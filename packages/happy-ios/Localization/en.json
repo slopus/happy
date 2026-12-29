@@ -298,6 +298,8 @@
   "native.genui.unavailable": "Unavailable here",
   "native.genui.saved": "Saved",
   "native.genui.setUp": "Set up",
+  "native.genui.expandChart": "Expand chart",
+  "native.genui.collapseChart": "Collapse chart",
   "native.genui.failed": "Failed",
   "native.genui.applied": "Applied",
   "native.genui.result.setUp": "${title} set up",
@@ -2347,6 +2349,12 @@
     "t": "[Command completed with no output]",
     "note": "CommandView.tsx (not in en.ts)"
   },
+  "native.cloudConnect.noServers": "No servers",
+  "native.cloudConnect.scanDesktop": "Open Happy Desktop and scan the QR code it shows.",
+  "native.cloudConnect.accounts": "Happy accounts",
+  "native.cloudConnect.addAccount": "Add account",
+  "native.cloudConnect.signOut": "Sign out",
+  "native.cloudConnect.signOutWarning": "This removes this account’s servers from this device. Other accounts won’t change.",
   "native.cloudConnect.appleFailed": "Couldn’t sign in with Apple. Try again or choose another sign-in method.",
   "native.cloudConnect.text": {
     "t": "A hardened, high-performance control plane for your agents, hosted by Happy.",
@@ -3574,7 +3582,7 @@
   },
   "native.computerSignIn.text": {
     "t": "Download Happy from happy.engineering on your computer and open it.",
-    "note": "labels them (its welcome's Happy Cloud toggle and rainbow Continue mobile onboarding) and this step's own rainbow Scan QR code; each of `stepControls` is drawn bold where it appears."
+    "note": "Open Happy on the computer before scanning its code."
   },
   "native.computerSignIn.text_3": {
     "t": "Tap the rainbow ${scan} button below and scan the code your computer shows.",
@@ -4045,6 +4053,9 @@
   "native.happyCalls.saving": "Saving recording…",
   "native.happyCalls.preparing": "Preparing recording…",
   "native.happyCalls.recordingUnavailable": "Recording unavailable",
+  "native.happyCalls.callUnavailable": "Call unavailable",
+  "native.happyCalls.deleteCall": "Delete call?",
+  "native.happyCalls.deleteCallBody": "The call and its recording are deleted for everyone. If it’s still going on, it ends.",
   "native.happyCalls.play": "Play recording",
   "native.happyCalls.pause": "Pause recording",
   "native.happyCalls.position": "Recording position",
@@ -7667,12 +7678,16 @@
     "note": "The tag on the toggle's Cloud. Happy Cloud's tag while a server of this phone's waits on the waitlist. Between Start and Scan QR code, faint: either way in will do."
   },
   "native.start.noComputer": {
-    "t": "No computer handy?",
-    "note": "Happy Cloud's tag while a server of this phone's waits on the waitlist. Between Start and Scan QR code, faint: either way in will do. Open Happy on your computer's way on without one: Happy Cloud's sign-in."
+    "t": "Can’t access a computer?",
+    "note": "A quiet text button under Scan QR code on Open Happy on your computer: sets Happy up on this phone instead."
   },
-  "native.start.onThisPhone": {
-    "t": "Continue on this phone",
-    "note": "Happy Cloud's tag while a server of this phone's waits on the waitlist. Between Start and Scan QR code, faint: either way in will do. Open Happy on your computer's way on without one: Happy Cloud's sign-in."
+  "native.start.signUpTitle": {
+    "t": "Create your account",
+    "note": "The sign-in screen between the intro and Open Happy on your computer."
+  },
+  "native.start.signUpBody": {
+    "t": "Sign in or sign up. Next, you’ll link your computer.",
+    "note": "Under Create your account. The next screen links the computer by QR code."
   },
   "native.start.stepDownloadPrefix": {
     "t": "Download Happy on your computer from ",
@@ -9367,16 +9382,16 @@
     "note": "Under @channel in the @ mention picker in a channel: picking it mentions every member. Keep @channel untranslated elsewhere."
   },
   "native.messaging.openMyHappy": {
-    "t": "Open my Happy conversation",
-    "note": "Menu item and settings row in a channel: open the person's own conversation with their Happy agent. Happy is the product/agent name; keep it."
+    "t": "Open my ${agent} conversation",
+    "note": "Menu item and settings row in a channel: open the person's own conversation with their Happy agent. agent is its name on this server, such as Happy."
   },
   "native.messaging.noHappyYet": {
-    "t": "No Happy conversation yet",
-    "note": "Happy is the agent's name; keep it."
+    "t": "No ${agent} conversation yet",
+    "note": "agent is the agent's name on this server, such as Happy."
   },
   "native.messaging.noHappyYetBody": {
-    "t": "Mention @happy here to ask your Happy. Its conversation opens from here once it has started.",
-    "note": "Keep @happy exactly as written (what the person types). Happy is the agent's name."
+    "t": "Mention @happy here to ask your ${agent}. Its conversation opens from here once it has started.",
+    "note": "Keep @happy exactly as written (what the person types). agent is the agent's name on this server, such as Happy."
   },
   "native.messaging.forYou": {
     "t": "you",
@@ -9391,8 +9406,8 @@
     "note": "Beside the agent name Happy on its message in a channel: the member it acts for. name is a person's name, or the word for “you”. Names can't be inflected; choose a wording that works with any name in its base form."
   },
   "native.messaging.thinking": {
-    "t": "Happy (for ${names}) is thinking…",
-    "note": "Channel header while members' Happy agents work. names is a list of people's names already joined (“Olga and Sam”), or “you”. Names can't be inflected; choose a wording that works with them in their base form. Keep Happy."
+    "t": "${agent} (for ${names}) is thinking…",
+    "note": "Channel header while members' Happy agents work. names is a list of people's names already joined (“Olga and Sam”), or “you”. Names can't be inflected; choose a wording that works with them in their base form. agent is the agents' name on this server, such as Happy."
   },
   "native.sidebarArrangement.pinAsAvatar": {
     "t": "Pin as large avatar",
@@ -9794,28 +9809,10 @@
     "t": "Browse your team’s vaults",
     "note": "Under the Files card on the New Tab page."
   },
-  "native.computerHandoff.cardTitle": "Get Happy on your computer",
-  "native.computerHandoff.cardBody": "Your projects live on your computer. Connect it, and your agents can open them, run code and do real work.",
-  "native.computerHandoff.continue": "Continue on desktop",
-  "native.computerHandoff.mobile": {
-    "t": "Continue here",
-    "note": "Second button on the chat's computer card, and on the screen it opens: set up on this phone instead. Under \"Continue on desktop\"; it may wrap."
-  },
-  "native.computerHandoff.mobileResult": {
-    "t": "Continuing here",
-    "note": "The computer card after \"Continue here\": the setup goes on here, on the phone."
-  },
-  "native.computerHandoff.done": {
-    "t": "Continued on your computer",
-    "note": "The computer card once the computer is connected and its name isn't known: the setup went on there."
-  },
-  "native.computerHandoff.doneNamed": {
-    "t": "Continued on ${computer}",
-    "note": "The computer card once the computer is connected; ${computer} is its name, such as Sam's MacBook Pro."
-  },
-  "native.computerHandoff.screenTitle": "Continue on your computer",
-  "native.computerHandoff.waitingTitle": "Continuing on your computer",
-  "native.computerHandoff.waitingBody": "Finish setup on your computer. This screen moves on by itself once it's done.",
+  "native.setupSteps.phoneTitle": "Set up Happy",
+  "native.setupSteps.phoneBody": "Finish setup on this phone.",
+  "native.setupSteps.stayHere": "Continue here",
+  "native.setupSteps.stayingHere": "Continuing here",
   "native.messaging.reply": {
     "t": "Reply",
     "note": "Message menu action, a verb: answer this message, quoting it."

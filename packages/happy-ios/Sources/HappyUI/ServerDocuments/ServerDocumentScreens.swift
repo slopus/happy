@@ -31,11 +31,12 @@ struct KindScreen {
 }
 
 extension ServerDocument.Kind {
-    /// Its animated emoji on the New Tab page, read ahead at launch.
+    /// Its animated emoji: its row on the New Tab page, and the face of one
+    /// with no picture of its own in home's list. Read ahead at launch.
     nonisolated var scene: StateScene {
         switch self {
-        case .document: .hatchingChick
-        case .todoList: .confettiBall
+        case .document: .memo
+        case .todoList: .checkmark
         }
     }
 
@@ -50,6 +51,62 @@ extension ServerDocument.Kind {
                 TodoListViewController(session: session, artifactId: ref.key, title: name, server: page, wallpapered: true)
             }
         }
+    }
+}
+
+extension Row {
+    /// The animated emoji a document's or todo list's row wears in its
+    /// mark's place, where its task has no picture of its own (its kind's
+    /// glyph stands for none, `SidebarRows.wear`). Nil for any other row.
+    nonisolated var contentScene: StateScene? {
+        guard let about, case .glyph(let name) = mark, name == about.kind.glyph else { return nil }
+        return about.kind.scene
+    }
+}
+
+/// A row's animated emoji in its mark's square (`Row.contentScene`):
+/// played once as the row first comes on screen, then held on its last
+/// frame; stopped off screen, and only that frame with Reduce Motion
+/// (`AnimatedSceneView`). It is the row's picture, not a control: it takes
+/// no touch and VoiceOver never reaches it, both are the row's.
+@MainActor
+final class ContentSceneMark: UIView {
+    let scene: StateScene
+    private let art: AnimatedSceneView
+
+    private init(scene: StateScene) {
+        self.scene = scene
+        // The New Tab page's rendering: its 30 pt is a row's mark.
+        art = AnimatedSceneView(scene: scene, size: NewTabLayout.Metrics.icon, play: .onAppear, replayLabel: "", immediate: true)
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        accessibilityElementsHidden = true
+        addSubview(art)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        art.frame = bounds
+    }
+
+    /// Whether frames are moving now. Tests read this.
+    var isAnimating: Bool { art.isAnimating }
+
+    /// `current`, kept where it already shows `scene`, so a row that is
+    /// only reconfigured does not play again; else made anew in `host`.
+    /// Nil, and `current` gone, where the row has none.
+    static func apply(_ scene: StateScene?, current: ContentSceneMark?, in host: UIView, above: UIView) -> ContentSceneMark? {
+        guard let scene else {
+            current?.removeFromSuperview()
+            return nil
+        }
+        if let current, current.scene == scene { return current }
+        current?.removeFromSuperview()
+        let view = ContentSceneMark(scene: scene)
+        host.insertSubview(view, aboveSubview: above)
+        return view
     }
 }
 

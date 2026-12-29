@@ -46,7 +46,7 @@ internal fun ShareTargetsEffect(graph: AppGraph, opened: AgentConnection?) {
             fun chats(): ChatPickerContent {
                 val people = session.people.value
                 val me = session.catalog.value.userId
-                return chatPickerContent(ChatPickerKinds.MessagingAndAgents, session.feed.value, session.messagingList(), null, people, me, ChatPickerWords(resources.value, me, people))
+                return chatPickerContent(ChatPickerKinds.MessagingAndAgents, session.feed.value, session.messagingList(), null, people, me, ChatPickerWords(resources.value, me, people, agentName = session.chiefOfStaffName.value ?: com.slopus.happy.messaging.HappyAgent.NAME))
             }
             launch {
                 merge(session.messaging?.sentTo?.map(ChatDestination::Channel) ?: emptyFlow(), session.sentToAgents.map(ChatDestination::Agent)).collect { sent ->

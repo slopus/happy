@@ -64,12 +64,16 @@ public struct ChatPicker: Codable, Equatable, Sendable {
     public var others: [Chat]
     /// The teammates the person has no DM with: only found by searching.
     public var people: [Chat]
+    /// What the server calls members' own agents (`ChannelAgent`), kept for
+    /// the share extension, which holds no home; nil where it isn't known.
+    public var agentName: String?
 
-    public init(pinned: [Chat] = [], recent: [Chat] = [], others: [Chat] = [], people: [Chat] = []) {
+    public init(pinned: [Chat] = [], recent: [Chat] = [], others: [Chat] = [], people: [Chat] = [], agentName: String? = nil) {
         self.pinned = pinned
         self.recent = recent
         self.others = others
         self.people = people
+        self.agentName = agentName
     }
 
     public var isEmpty: Bool { pinned.isEmpty && recent.isEmpty && others.isEmpty && people.isEmpty }
@@ -94,7 +98,7 @@ public struct ChatPicker: Codable, Equatable, Sendable {
             all.append((chat, time ?? 0))
         }
         for joined in messaging.channels where joined.channel.archivedAt == nil {
-            hold(chat(joined, me: me, names: names, photos: photos, plain: plain), at: joined.channel.lastMessageAt ?? joined.channel.createdAt)
+            hold(chat(joined, me: me, names: names, photos: photos, agent: home.chiefOfStaffName, plain: plain), at: joined.channel.lastMessageAt ?? joined.channel.createdAt)
         }
         let arranged = (home.arranged ?? []).filter { $0.depth == 0 && $0.arranged != nil }
         if agents {
@@ -113,7 +117,7 @@ public struct ChatPicker: Codable, Equatable, Sendable {
                 hold(Chat(destination: .agent(agentId), kind: .automaton, title: name, mark: mark, time: automaton.status?.updatedAt), at: automaton.status?.updatedAt)
             }
         }
-        var picker = ChatPicker()
+        var picker = ChatPicker(agentName: home.chiefOfStaffName)
         if home.arranged != nil {
             var placed: Set<Destination> = []
             for row in arranged {
@@ -161,20 +165,21 @@ public struct ChatPicker: Codable, Equatable, Sendable {
         return Chat(destination: .agent(agentId), kind: kind, title: row.label, mark: row.mark, line: row.detail, time: row.activityTime, isPlaceholder: row.isPlaceholder)
     }
 
-    private static func chat(_ joined: MessagingWire.JoinedChannel, me: String?, names: [String: String], photos: [String: String?], plain: (String) -> String) -> Chat {
+    private static func chat(_ joined: MessagingWire.JoinedChannel, me: String?, names: [String: String], photos: [String: String?], agent: String?, plain: (String) -> String) -> Chat {
         let row = MessagingRows.row(joined, me: me, names: names, photos: photos)
         return Chat(destination: .channel(joined.id), kind: row.isChannel ? .channel : .directMessage, title: row.label, mark: row.mark,
-                    line: joined.lastMessage.map { line($0, me: me, names: names, plain: plain) }, time: joined.lastMessage?.createdAt)
+                    line: joined.lastMessage.map { line($0, me: me, names: names, agent: agent, plain: plain) }, time: joined.lastMessage?.createdAt)
     }
 
-    /// "Olga: See you there", "You: Photo", "Happy: Done"; a line of the
+    /// "Olga: See you there", "You: Photo", "Happy: Done" by what the server
+    /// calls the agent (`agent`); a line of the
     /// server's, and a deleted message's, on its own.
-    static func line(_ message: MessagingWire.Message, me: String?, names: [String: String], plain: (String) -> String) -> String {
+    static func line(_ message: MessagingWire.Message, me: String?, names: [String: String], agent: String? = nil, plain: (String) -> String) -> String {
         if message.isService { return MessagingRules.serviceText(message, names: names) }
         let words = MessageExcerpt(message, plain: plain).words
         guard message.status == .active else { return words }
         let name: String
-        if message.isAgent { name = "Happy" } // localization: ignore (the agent's name)
+        if message.isAgent { name = ChannelAgent(name: agent).name }
         else if message.isOwn(me) { name = L.native_messaging_you }
         else {
             let whole = MessagingRules.name(of: message.authorUserId, in: names)
@@ -190,6 +195,7 @@ public struct ChatPicker: Codable, Equatable, Sendable {
     public func updated(channels: [MessagingWire.JoinedChannel], members: [TeamUser], me: String?, plain: (String) -> String = { $0 }) -> ChatPicker {
         var home = HomeSnapshot(), messaging = MessagingLibrary.State()
         home.userId = me
+        home.chiefOfStaffName = agentName
         messaging.channels = channels
         let next = Self.make(home: home, messaging: messaging, teammates: members, agents: false, plain: plain)
         // A server never opened in the app yet: by their last word.
@@ -214,7 +220,7 @@ public struct ChatPicker: Codable, Equatable, Sendable {
             return chat
         }
         let faces = Dictionary(people.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        var result = ChatPicker(pinned: fresh(pinned), recent: fresh(recent), others: fresh(others), people: next.people.map { marked($0, as: faces[$0.id]) })
+        var result = ChatPicker(pinned: fresh(pinned), recent: fresh(recent), others: fresh(others), people: next.people.map { marked($0, as: faces[$0.id]) }, agentName: agentName)
         let held = Set((result.pinned + result.recent + result.others).map(\.id))
         result.others += (next.recent + next.others).filter { !held.contains($0.id) }
         return result
@@ -246,7 +252,7 @@ public struct ChatPicker: Codable, Equatable, Sendable {
     /// one is only found by searching.
     public func refreshed(by next: ChatPicker) -> ChatPicker {
         let now = Dictionary((next.pinned + next.recent + next.others).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        var result = ChatPicker(pinned: pinned.compactMap { now[$0.id] }, recent: recent.compactMap { now[$0.id] }, people: next.people)
+        var result = ChatPicker(pinned: pinned.compactMap { now[$0.id] }, recent: recent.compactMap { now[$0.id] }, people: next.people, agentName: next.agentName)
         let shown = Set((result.pinned + result.recent).map(\.id))
         result.others = (next.pinned + next.recent + next.others).filter { !shown.contains($0.id) }
         return result

@@ -3,103 +3,107 @@ import HappyAnalytics
 import HappyCore
 import UIKit
 
-/// The two places that show the assigned landing page: a signed-out
+/// The two places that show the install's landing page: a signed-out
 /// window and the root of Add. Explicit Cloud destinations never enter here.
+/// The install's landing page: `StartViewController`, or the sign-in that
+/// is `login-first`'s.
+@MainActor
+protocol AssignedWelcome: UIViewController {
+    var context: AppContext { get }
+    /// Shown under a link that opens over it: no exposure to its variant.
+    var bypassedByLink: Bool { get set }
+    /// Add's Close: shown at the top left when set.
+    var onClose: (() -> Void)? { get set }
+    /// Whether no way to set up is chosen here, ⋯ having Set up a server.
+    var isIntro: Bool { get }
+}
+
+extension AssignedWelcome {
+    /// ⋯'s Set up a server: the toggle.
+    func setUpServer() {
+        guard isIntro else { return }
+        Analytics.shared.controlUsed(.open, on: .welcome)
+        navigationController?.pushViewController(StartViewController(context: context, role: .setup(.computer)), animated: true)
+    }
+}
+
 @MainActor
 enum WelcomeEntry {
     static func first(context: AppContext, bypassedByLink: Bool = false) -> UIViewController {
-        let variant = context.welcomeVariant
-        guard variant.signIn != nil else {
-            let start = StartViewController(context: context)
-            start.bypassedByLink = bypassedByLink
-            return start
+        if !bypassedByLink, context.account.cloudDirectory?.entries.isEmpty == false {
+            return CloudGroupsViewController(context: context)
         }
-        if CloudScreens.account?.isLive() == true {
-            return StartViewController(context: context, role: .connect)
+        // Signed in already, there is nothing to offer but the computer: the intro.
+        let start: any AssignedWelcome = context.welcomeVariant == .loginFirst && !isSignedIn(context)
+            ? CloudWelcomeViewController(context: context, beforeComputer: true, isFirst: true)
+            : StartViewController(context: context)
+        start.bypassedByLink = bypassedByLink
+        return start
+    }
+
+    /// After the intro: the computer, or first an account where the
+    /// variant asks for one and none is signed in. That sign-in is apart
+    /// from `CloudScreens.first`: it never starts the server driver or
+    /// takes an invitation.
+    static func afterIntro(context: AppContext) -> UIViewController {
+        let asks = context.welcomeVariant == .accountFirstThenComputer || context.welcomeVariant == .loginFirst
+        return asks && !isSignedIn(context)
+            ? CloudWelcomeViewController(context: context, beforeComputer: true)
+            : InstallDesktopViewController(context: context)
+    }
+
+    private static func isSignedIn(_ context: AppContext) -> Bool {
+        CloudScreens.account?.isLive() == true
+            || context.account.cloudDirectory?.entries.contains { $0.session != nil } == true
+    }
+
+    /// What stays under the screen a sign-in before the computer leads to:
+    /// the intro. `login-first`'s welcome, its account signed in, gives its
+    /// place to one.
+    static func under(_ stack: [UIViewController]) -> [UIViewController] {
+        if let welcome = stack.first as? CloudWelcomeViewController, welcome.isFirst {
+            let intro = StartViewController(context: welcome.context, role: .intro)
+            intro.onClose = welcome.onClose
+            return [intro]
         }
-        // Every iOS build offering Start also includes native Cloud sign-in
-        // and email. Keep this separate from CloudScreens.first: a welcome
-        // must never start the server driver or consume an invitation.
-        let signIn = CloudWelcomeViewController(context: context, entry: variant)
-        signIn.bypassedByLink = bypassedByLink
-        return signIn
+        return Array(stack.prefix { !($0 is CloudFlowScreen) })
     }
 
     /// Only this provider screen and its own email/test-account steps.
     /// A server or invitation sign-in opened later owns a different chain.
     static func signIn(for controller: UIViewController) -> CloudWelcomeViewController? {
-        guard let stack = controller.navigationController?.viewControllers,
-              stack.last === controller,
-              let root = stack.first as? CloudWelcomeViewController, root.entry != nil,
-              stack.dropFirst().allSatisfy({ $0 is CloudSignInStep }) else { return nil }
-        return root
+        guard let stack = controller.navigationController?.viewControllers, stack.last === controller,
+              let index = stack.lastIndex(where: { ($0 as? CloudWelcomeViewController)?.beforeComputer == true }),
+              stack[(index + 1)...].allSatisfy({ $0 is CloudSignInStep }) else { return nil }
+        return stack[index] as? CloudWelcomeViewController
     }
 
-    /// The Cloud phone handoff signs in on the computer. Invalid input
-    /// keeps the normal error path. Only pairing destinations wait.
-    static func needsSignIn(_ route: ScanRoute, context: AppContext) -> Bool {
-        guard context.welcomeVariant == .authRequired, CloudScreens.account?.isLive() != true else { return false }
-        switch route {
-        case .phonePairing, .problem: return false
-        case .connectAgent, .newAccountForComputer, .connectComputer, .confirmConnectComputer,
-             .connectComputerSwitching, .linkDevice, .approveSignIn, .signInToServer: return true
-        }
-    }
-
-    /// The newest request wins. Its lifetime is the welcome's, so closing
-    /// Add, switching accounts or abandoning the window drops it.
-    static func holdIfRequired(_ code: String, route: ScanRoute, on host: UIViewController, context: AppContext) -> Bool {
-        guard let navigation = host.navigationController else { return false }
-        let first = navigation.viewControllers.first
-        let welcome = first as? CloudWelcomeViewController
-        guard welcome?.entry == .authRequired || first is StartViewController,
-              needsSignIn(route, context: context) else { return false }
-        if let welcome {
-            welcome.deferredCode = code
-            if signIn(for: host) == nil { navigation.popToRootViewController(animated: true) }
-        } else if let start = first as? StartViewController {
-            // An in-memory session may have expired since QR appeared.
-            let next = CloudWelcomeViewController(context: context, entry: .authRequired)
-            next.deferredCode = code
-            next.closeEntry = start.onClose
-            next.navigationItem.leftBarButtonItem = start.navigationItem.leftBarButtonItem
-            navigation.setViewControllers([next], animated: true)
-        }
-        return true
+    /// Nobody here has chosen where their agents run, so a code goes to its
+    /// own route without asking to switch.
+    static func isNeutral(_ controller: UIViewController) -> Bool {
+        signIn(for: controller) != nil || (controller as? any AssignedWelcome)?.isIntro == true
+            || (controller as? InstallDesktopViewController)?.picked == false
     }
 }
 
 extension CloudWelcomeViewController {
-    /// Skip only pushes the scanner's landing page. Back returns to the
-    /// providers, and closing Add remains the owning flow's responsibility.
     func continueWithoutAccount() {
-        guard let policy = entry?.signIn, policy != .required, signingIn == nil,
-              navigationController?.topViewController === self else { return }
+        guard !isFirst, signingIn == nil, navigationController?.topViewController === self else { return }
         Analytics.shared.controlUsed(.skip, on: .signIn)
-        navigationController?.pushViewController(StartViewController(context: context, role: .connect), animated: true)
+        navigationController?.pushViewController(InstallDesktopViewController(context: context), animated: true)
     }
 
-    /// A successful sign-in consumes the whole provider stack, including
-    /// the email-code step. Any deferred URL is scoped to this instance
-    /// and replayed once through the same approval path as a fresh URL.
-    func showQR(after controller: UIViewController) {
+    /// The computer in place of the sign-in and its email steps, keeping
+    /// the intro under it.
+    func openComputer(after controller: UIViewController) {
         guard let navigation = controller.navigationController else { return }
         CloudScreens.whenStill(navigation) { [weak self, weak controller] in
             guard let self, let controller, CloudScreens.isShown(controller),
-                  WelcomeEntry.signIn(for: controller) === self, CloudScreens.account?.isLive() == true else { return }
-            let qr = StartViewController(context: context, role: .connect)
-            qr.onClose = closeEntry
+                  WelcomeEntry.signIn(for: controller) === self else { return }
+            let computer = InstallDesktopViewController(context: context)
+            let old = navigation.viewControllers
             navigation.view.window?.endEditing(true)
-            navigation.setViewControllers([qr], animated: true)
-            guard let code = deferredCode else { return }
-            deferredCode = nil
-            CloudScreens.whenStill(navigation) { [weak qr] in
-                Task { @MainActor in
-                    guard let qr, CloudScreens.isShown(qr), qr.navigationController?.topViewController === qr,
-                          CloudScreens.account?.isLive() == true else { return }
-                    await HappyScan.open(code, intent: .connect, context: qr.context, on: qr, start: .openedLink)
-                }
-            }
+            navigation.setViewControllers(WelcomeEntry.under(old) + [computer], animated: true)
         }
     }
 }

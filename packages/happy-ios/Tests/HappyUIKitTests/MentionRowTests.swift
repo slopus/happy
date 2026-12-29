@@ -26,6 +26,16 @@ final class MentionRowTests: XCTestCase {
         XCTAssertEqual(pictures(in: row).first?.frame, CGRect(x: 16, y: 8, width: 32, height: 32))
     }
 
+    func testTheWritersAgentWearsTheServersNameAndPicture() {
+        let row = self.row(Mentions.happy(ChannelAgent(name: "Jarvis", mark: .image(path: "/v0/bots/b/avatar", thumbhash: "1QcSHQRnh493V4dIh4eXh1h4kJUI"))))
+
+        XCTAssertEqual(row.accessibilityLabel, "Jarvis, Your agent")
+        XCTAssertEqual(labels(in: row), ["Jarvis", "Your agent"])
+        let face = row.subviews.compactMap { $0 as? FeedFaceView }
+        XCTAssertEqual(face.map(\.frame), [CGRect(x: 16, y: 8, width: 32, height: 32)])
+        XCTAssertTrue(pictures(in: row).isEmpty, "never the built-in picture under it")
+    }
+
     func testThePaletteOffersTheTeamAndPicksTheLink() {
         let palette = MentionPalette(images: Images(client: AgentClient(transport: MentionOffline(), token: "test")))
         var picked: [String] = []

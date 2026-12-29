@@ -20,6 +20,8 @@ struct ChatPeople: Equatable, Sendable {
     var messaging = false
     /// The names of channels messages forwarded here are from, by ID.
     var channels: [String: String] = [:]
+    /// What members' own agents are called and wear here.
+    var agent = ChannelAgent()
 
     func name(_ userId: String?) -> String {
         guard let userId else { return "" }
@@ -85,6 +87,9 @@ actor ChatPlanner {
         /// The screens' language as the key was made on the main thread:
         /// the planner's own words (a form's answer row) speak it.
         var language = AppLocalization.language
+        /// The one row's Gen UI charts the reader expanded, by card
+        /// (`GenUIMessageEmbed.identity`, `WidgetEmbed.card`).
+        var expanded: [String: Set<String>] = [:]
     }
 
     /// A row as it was planned, and what from.
@@ -169,8 +174,10 @@ actor ChatPlanner {
 
     /// `proposals` are the sidebar proposals the items show, as they stand;
     /// `opened` the other agents' messages opened to read.
-    /// `widgets`, the widgets they present, as they are now.
-    func plans(_ items: [ChatItem], key: Key, copied: String?, opened: Set<String> = [], proposals: [String: ProposalShown] = [:], widgets: [String: WidgetShown] = [:]) -> [ChatRowPlan] {
+    /// `widgets`, the widgets they present, as they are now;
+    /// `expanded`, each row's Gen UI charts the reader expanded.
+    func plans(_ items: [ChatItem], key: Key, copied: String?, opened: Set<String> = [], proposals: [String: ProposalShown] = [:], widgets: [String: WidgetShown] = [:],
+               expanded: [String: [String: Set<String>]] = [:]) -> [ChatRowPlan] {
         var next: [String: Planned] = [:]
         var plans: [ChatRowPlan] = []
         // Only a failure card reads the composer's model: another pick
@@ -203,6 +210,11 @@ actor ChatPlanner {
                 reads = key
                 if failureNumber == nil { failureNumber = number(key) }
                 readsNumber = failureNumber ?? 0
+            }
+            if let charts = expanded[item.id], !charts.isEmpty {
+                // Its own key, told by itself: no other row is planned with it.
+                reads.expanded = charts
+                readsNumber = 0
             }
             let plan: ChatRowPlan
             if let cached = cache[item.id], (cached.keyNumber == 0 ? cached.key == reads : cached.keyNumber == readsNumber), cached.item == item, cached.copied == isCopied, cached.opened == isOpened, cached.proposals == shown, cached.widgets == shownWidgets {
@@ -346,6 +358,7 @@ actor ChatPlanner {
         case .configuration(let change): return Self.configuration(change, id: item.id, key: key)
         case .service(let message): return Self.service(message, id: item.id, key: key)
         case .call(let entry): return Self.call(entry, id: item.id, key: key)
+        case .callUnavailable: return Self.callUnavailable(id: item.id, key: key)
         default: break
         }
         guard !item.pieces.isEmpty else { return ChatRowPlan(id: item.id, size: CGSize(width: width, height: 0), items: []) }
@@ -612,7 +625,7 @@ actor ChatPlanner {
             }
             return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: hits, accessibilityLabel: layout.reactions == nil ? label : BubbleReactions.spoken(label, item.reactions), toggles: layout.foldControl == nil ? nil : toggles, flight: flight, mine: true, fromAnotherPerson: other, selection: selection,
                                holdsReactions: layout.reactions != nil)
-        case .collaborator, .own, .failure, .unreadable, .tool, .turnEnd, .trace, .question, .section, .actionResult, .formAnswer, .formRecord, .thinking, .divider, .configuration, .service, .call:
+        case .collaborator, .own, .failure, .unreadable, .tool, .turnEnd, .trace, .question, .section, .actionResult, .formAnswer, .formRecord, .thinking, .divider, .configuration, .service, .call, .callUnavailable:
             // Planned above.
             return ChatRowPlan(id: item.id, size: CGSize(width: width, height: 0), items: [])
         }
@@ -671,6 +684,17 @@ actor ChatPlanner {
             }
         } ?? []
         return ChatRowPlan(id: id, size: layout.size, items: [.text(placed, layout.label)], hits: hits, accessibilityLabel: line)
+    }
+
+    /// A call message whose call is gone: one line, centred and faded as
+    /// a service message's.
+    static func callUnavailable(id: String, key: Key) -> ChatRowPlan {
+        let line = Strings.HappyCalls.callUnavailable
+        let style = ChatTextStyle(.figtreeOblique(.regular), size: MessagingMetrics.serviceTextSize, lineHeight: 18)
+        let words = MeasuredText(style.string(line, color: Palette.textSecondary, alignment: .center, in: key.environment))
+        let measured = words.layout(width: ServiceLineLayout.textWidth(width: key.width, maxWidth: key.maxContentWidth))
+        let layout = ServiceLineLayout(width: key.width, maxWidth: key.maxContentWidth, label: measured.size)
+        return ChatRowPlan(id: id, size: layout.size, items: [.text(words.layout(width: layout.label.width), layout.label)], accessibilityLabel: line)
     }
 
     /// A Happy Call: desktop's call card, on the side of whoever started
@@ -847,6 +871,8 @@ actor ChatPlanner {
             var embed = GenUIMessageEmbed(agentId: displayOnly ? nil : key.agentId, toolCallId: toolCallId, document: document, width: width, environment: environment,
                                           served: served, pictures: pictures, recorded: recorded, form: form, standsAlone: standsAlone)
             embed.displayOnly = displayOnly
+            embed.row = item.id
+            embed.expanded = key.expanded[embed.identity] ?? []
             drafts.append(.genUIMessage(embed))
             parts.append(.page(height: embed.height))
             spoken.append(document.fallback)
@@ -911,7 +937,8 @@ actor ChatPlanner {
                     line(widget.name)
                     let width = inner ?? MessageLayout.agentInner(width: key.width, maxContentWidth: key.maxContentWidth)
                     let traits = GenUITraits(text: environment, displayScale: environment?.displayScale ?? 2)
-                    let embed = WidgetEmbed(widget: widget, width: width, traits: traits, plugins: key.references.genUIServed.plugins)
+                    let embed = WidgetEmbed(widget: widget, width: width, traits: traits, plugins: key.references.genUIServed.plugins,
+                                            expanded: key.expanded[WidgetEmbed.card(widget.id)] ?? [], row: item.id)
                     drafts.append(.widget(embed))
                     parts.append(.page(height: embed.height))
                     spoken.append(widget.document.fallback)

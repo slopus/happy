@@ -52,8 +52,8 @@ object Analytics {
      * the app has read every signed-in account's opt-out, which records
      * nothing meanwhile. [agent] (the account on screen, and its agent) and
      * [configuration] are read as each event is made; [links] and [network] feed `agent_connection_lost` while
-     * analytics is on. [flags] is told the PostHog flags on for this
-     * install, and nothing (an empty set) whenever analytics is off.
+     * analytics is on. [flags] is told each answer for this install's
+     * PostHog flags, each ask that failed, and whenever analytics goes off.
      * [launch] is what this start found before analytics began (an
      * `rn_import_failed`): kept, as a crash from before is, only if this
      * launch's first answer is to send.
@@ -70,7 +70,7 @@ object Analytics {
         configuration: () -> AnalyticsEvent.AppOpened.Configuration,
         links: Flow<ConnectionIncidents.Link?>,
         network: Flow<Boolean>,
-        flags: (Set<String>) -> Unit,
+        flags: (FlagsNews) -> Unit,
         launch: List<AnalyticsEvent> = emptyList(),
     ) {
         val manager = context.getSystemService(ActivityManager::class.java)
@@ -454,8 +454,8 @@ internal class AnalyticsClient(
     private val crash: () -> AnalyticsEvent.AppCrashed? = { null },
     /** Marks this process as having analytics on (its version), or not (null), for the next start's [crash]. */
     private val mark: (String?) -> Unit = {},
-    /** Told the flags on for this install; null where this build never asks. */
-    private val flags: ((Set<String>) -> Unit)? = null,
+    /** Told what comes of asking for this install's flags; null where this build never asks. */
+    private val flags: ((FlagsNews) -> Unit)? = null,
     /** What this start found before analytics began; told with [crash], in the first generation only. */
     private val launch: List<AnalyticsEvent> = emptyList(),
     /** Told each time analytics goes off, after the generation ended. */
@@ -589,7 +589,7 @@ internal class AnalyticsClient(
         } catch (e: Exception) {
             Log.w(TAG, "Crash mark not cleared: ${e.javaClass.simpleName}")
         }
-        flags?.invoke(emptySet())
+        flags?.invoke(FlagsNews.Off)
     }
 
     private fun deleteId(): Boolean = try {
@@ -842,18 +842,19 @@ internal class AnalyticsClient(
     }
 
     /** The flags for this install, asked each time the app comes to the front; a failed ask keeps the last answer. */
-    private suspend fun followFlags(generation: Long, tell: (Set<String>) -> Unit) {
+    private suspend fun followFlags(generation: Long, tell: (FlagsNews) -> Unit) {
         foreground.collect { front ->
             if (!front) return@collect
             val id = withContext(lane) { if (isLive(generation)) id() else null } ?: return@collect
             try {
-                val on = posthog.flags(id) { isLive(generation) }
+                val answer = posthog.flags(id) { isLive(generation) }
                 // On the lane, where [forget] empties them: an answer never lands after.
-                withContext(lane) { if (isLive(generation)) tell(on) }
+                withContext(lane) { if (isLive(generation)) tell(answer) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "PostHog flags failed: ${e.javaClass.simpleName}")
+                withContext(lane) { if (isLive(generation)) tell(FlagsNews.Failed) }
             }
         }
     }

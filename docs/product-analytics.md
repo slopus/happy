@@ -383,17 +383,20 @@ Definitions:
   deletes the queue, the throttle, the dedupe set and the install id at
   once, without waiting for a request on its way. If the switch can't be
   written down, Settings says so.
-- PostHog's flags, today the migration card's alone
-  (`direct-connection-migration-note`; Happy Cloud's
+- PostHog's flags, today the migration card's
+  (`direct-connection-migration-note`) and the first launch's welcome
+  (`mobile-welcome`, [below](#mobile-welcome-experiment)); Happy Cloud's
   `happy-cloud-onboarding` is no longer asked, as Happy Cloud is always
-  offered), are asked for by HappyAnalytics alone, in one `/flags` request
+  offered. They are asked for by HappyAnalytics alone, in one `/flags` request
   naming them (`flag_keys_to_evaluate`), with the same install UUID as `distinct_id`
   and the same rules: a release build with a key, every account allowing
   analytics. It asks once that allows it (before any account, on the
   first screen, too) and each time the app comes back. Flag targeting is
   per install, not per account. The answers are kept in memory for the
   launch and dropped on an opt-out; HappyCore's `FeatureFlag` only holds
-  them, and without HappyAnalytics every flag reads as off.
+  them, and without HappyAnalytics every flag reads as off. The welcome's
+  variant alone is also kept on the phone (`WelcomeAssignment`), until an
+  answer replaces it or an opt-out deletes it.
 - Crashes and hangs come from MetricKit at the next launch. Of each, the
   exception type and signal (mapped to `reason`) and the build that
   crashed are read. Of a crash, also its signature (`CrashSignature`):
@@ -463,12 +466,12 @@ Definitions:
   members, team invites, teams, computers, model providers, plugins and
   vault. There is no handbook screen on iOS.
 - Getting in: **Scan QR code** on the first screen or Add records
-  `onboarding_way_chosen` with `scan_code`. In the QR-first variant,
-  **⋯ → Set up a server** opens the classic choices without committing
-  to a way. In the classic flow, Pair my
+  `onboarding_way_chosen` with `scan_code`. In every version but `toggle`,
+  **⋯ → Set up a server** opens the toggle without committing
+  to a way. There, Pair my
   computer records `my_computer`, Happy Cloud records `happy_cloud`, and
-  Scan QR code or Enter link records `scan_code`. Continue on this phone
-  on Open Happy on your computer records `happy_cloud`. That screen's
+  Scan QR code or Enter link records `scan_code`. Can’t access a
+  computer? on Open Happy on your computer records `happy_cloud`. That screen's
   Scan QR code and Enter link choose no way of
   their own: they are the `pair` step of the way already chosen. `onboarding_step_viewed` from each step's `viewDidAppear`,
   once per arrival: the same screen showing the same step again before
@@ -739,8 +742,8 @@ can stay or go:
   are no pages, so they tell as they show. Arrivals are kept only while
   analytics is on, and forgotten as it goes off. Android has no Handbook.
 - Onboarding and accounts: **Scan QR code** on the first screen or Add
-  records `onboarding_way_chosen` with `scan_code`. In the QR-first variant,
-  **⋮ → Set up a server** opens the classic choices. Choosing Happy Cloud records `happy_cloud`,
+  records `onboarding_way_chosen` with `scan_code`. In every version but `toggle`,
+  **⋮ → Set up a server** opens the toggle. Choosing Happy Cloud records `happy_cloud`,
   Pair my computer records `my_computer`, and Scan QR code or Enter link
   manually records `scan_code`. The app reads the surface as the person
   chooses, including `add_account` when adding another account.
@@ -905,11 +908,14 @@ can stay or go:
 - PostHog's flags are asked for by `:analytics` alone, with the same
   install UUID as `distinct_id` and the same consent, each time the app
   comes to the front (the first screen included, before any account).
-  The app reads one: the migration card's
-  (`direct-connection-migration-note`); Happy Cloud is always offered and
-  reads no flag. The answer is kept in memory for the launch; the app's
-  `FeatureFlags` only holds it, and without the module every flag reads as
-  off: the card never shows.
+  The app reads two: the migration card's
+  (`direct-connection-migration-note`) and the first launch's welcome
+  (`mobile-welcome`, [below](#mobile-welcome-experiment)); Happy Cloud is
+  always offered and reads no flag. The answer is kept in memory for the
+  launch; the app's `FeatureFlags` only holds it, and without the module
+  every flag reads as off: the card never shows. The welcome's variant alone
+  is also kept on the phone (`WelcomeAssignment`), until an answer replaces
+  it or an opt-out deletes it.
 - Crashes, native crashes, hangs and failed starts come from the system's
   `ApplicationExitInfo` at the next start. Only the reason, the importance,
   the status (a native crash's `signal`) and the version that crashed are
@@ -1152,35 +1158,57 @@ ORDER BY platform, version, event, outcome, duration, surface
 
 ## Mobile welcome experiment
 
-Each new installation gets one of five versions with equal probability (20% each).
-The app stores the choice locally, independent of the analytics switch and install
-ID. Relaunching and adding an account keep that choice. Opting out still stops
-measurement.
+PostHog's multivariate flag `mobile-welcome` gives each installation one of four
+versions. Its variant keys are the `welcome_variant` values below. PostHog sets
+who gets the flag and how the variants are split. The apps contain no split.
+
+A first launch waits up to 2 seconds for the answer behind the plain launch screen
+(`WelcomeAssignment.wait`, `WAIT_MS`). The app keeps the last answer on the phone,
+so later launches and Add use it at once, even offline. Each launch asks again,
+and a changed answer applies from the next launch. To stop a version, move its
+share to another variant or turn the flag off.
+
+The toggle screen appears without `welcome_variant` when no variant applies.
+This happens when the flag is off or missing, the variant is unknown to the build,
+the answer is late or fails on a first launch, analytics is off, or the build
+never asks. Those installs are outside the experiment. An install whose answer
+came late joins it at the next launch if it is still signed out, so its first
+measured entry isn't its first ever. Opting out deletes the kept answer.
+
+Split the flag evenly, 25% each: `toggle`, `computer-first`,
+`account-first-then-computer` and `login-first`. Changing the split moves some installs to another version, so start a new comparison after a
+change.
 
 Catalog version 16 adds `welcome_variant` to `onboarding_step_viewed` when the
-assigned entry screen appears. The [five versions](desktop-pairing.md) use the
+assigned entry screen appears. The [versions](desktop-pairing.md) use the
 following combinations.
 
-| Version | `welcome_variant` | `step` | Continue without an account |
-| --- | --- | --- | --- |
-| A | `classic` | `welcome` | Existing setup choices |
-| B | `qr_first` | `welcome` | Start at the QR screen |
-| C | `auth_first` | `sign_in` | Visible button |
-| D | `auth_menu` | `sign_in` | Three-dot menu only |
-| E | `auth_required` | `sign_in` | Unavailable |
+| `welcome_variant` | First screen | After **Continue** |
+| --- | --- | --- |
+| `toggle` | Slides with the Self Hosted / Cloud toggle | The way chosen |
+| `computer-first` | Slides, **Continue** and **Scan QR code** | Open Happy on your computer |
+| `account-first-then-computer` | The same | Sign-in, then the computer |
+| `login-first` | Slides, the ways to sign in and **Scan QR code** | No **Continue**: signing in opens the computer |
 
-The QR screen after sign-in or skip carries no second assignment. The same goes
-for the full setup reached from that screen, a direct link that bypasses the
-entry screen or a saved session that bypasses the sign-in choices. Ignore
-arrivals without a variant when assigning groups. Keep each install in its first
-measured group throughout. `control_used` distinguishes the menu (`more`),
-continuing without an account (`skip` on `step_sign_in`) and opening full
-setup (`open` on `step_welcome`).
+`toggle` against `computer-first` measures replacing the setup choices with a push to
+the computer. `computer-first` against `account-first-then-computer` measures adding
+an account step before it. `account-first-then-computer` against `login-first` measures
+asking for the account on the first screen. An install outside the experiment also sees the toggle,
+without a `welcome_variant`.
+
+All four tag the `welcome` step, `login-first` too: its first screen is no `sign_in`
+step. Later screens carry no second assignment: the
+sign-in, the computer screen, the setup opened from it, a direct link that bypasses
+the entry screen or a saved account that opens its servers. Ignore arrivals without a
+variant when assigning groups. Keep each install in its first measured group
+throughout. In `control_used`, `continue` and `welcome.scan_code` on `step_welcome`
+are the two buttons under the slides, `skip` on `step_sign_in` continues without an account
+and `install_desktop.continue_on_phone` is **Can’t access a computer?**.
 
 Compare the share of installs that connect within 24 hours of first seeing their
 entry screen. Count a pairing, Cloud server join or successful creation, Cloud
 phone sign-in by QR, team server sign-in, or relay account recovery once per
-install. A provider login by itself leaves the phone at the QR step. The
+install. A provider login by itself leaves the phone at the computer step. The
 `account_sign_ins` column measures Happy account sign-ins separately. The
 existing sign-in method `happy_cloud` identifies the account service. It says
 nothing about the kind of connection chosen later. A phone signed in by Cloud
@@ -1196,8 +1224,7 @@ WITH exposed AS (
            min(timestamp) AS shown_at
     FROM events
     WHERE event = 'onboarding_step_viewed'
-      AND ((properties.step = 'welcome' AND properties.welcome_variant IN ('classic', 'qr_first'))
-        OR (properties.step = 'sign_in' AND properties.welcome_variant IN ('auth_first', 'auth_menu', 'auth_required')))
+      AND properties.step = 'welcome' AND properties.welcome_variant IN ('toggle', 'computer-first', 'account-first-then-computer', 'login-first')
       AND properties.surface = 'first_launch'
       AND properties.os IN ('ios', 'android') AND properties.flavor = 'standard'
     GROUP BY distinct_id, properties.os

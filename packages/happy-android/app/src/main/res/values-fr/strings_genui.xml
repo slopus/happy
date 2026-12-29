@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="genui_chart_expand">Agrandir le graphique</string>
+    <string name="genui_chart_collapse">Réduire le graphique</string>
     <string name="genui_secret_new">Nouveau secret</string>
     <string name="genui_secret_change">Modifier le secret</string>
     <string name="genui_secret_checking">Recherche d’un secret portant ce nom…</string>

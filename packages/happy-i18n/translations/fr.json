@@ -1206,10 +1206,6 @@
     "newWork.botFailed": {
       "t": "Impossible de démarrer le bot. ${reason} Votre texte et vos pièces jointes sont toujours là."
     },
-    "computerStep.desktopButton": "Continuer la prise en main sur mobile",
-    "computerStep.switch": {
-      "t": "En haut, passez à ${cloud}, puis cliquez sur le bouton arc-en-ciel « ${desktopButton} »."
-    },
     "cloudInvites.revoke": "Révoquer",
     "cloudInvites.revokeTitle": "Révoquer cette invitation ?",
     "cloudInvites.revokeMessage": {

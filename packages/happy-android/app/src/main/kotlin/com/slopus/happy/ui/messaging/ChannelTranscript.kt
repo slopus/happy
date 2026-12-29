@@ -79,20 +79,27 @@ internal data class ChannelRows(val rows: List<ConversationRow>, val files: Map<
  * [view]'s messages as the shared transcript's rows. A service message is
  * a line of its own ([ConversationRow.Service]) and ends the run before it;
  * a joining or leaving is said with the person's name now where [knownName]
- * has one, else in the message's own words. A deleted one is gone.
+ * has one, else in the message's own words. A deleted one is gone. A `call`
+ * message is its call's card ([ConversationRow.Call]) at its own place,
+ * keyed by the message so the card changes in place as the call does, and
+ * ends the run before it too; deleted, it is gone with its call.
  */
 internal fun channelRows(
     view: ChannelView, me: String?, nameOf: (String) -> String, mediaPrefix: String = view.channel?.id.orEmpty(),
     zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
     knownName: (String) -> String? = { null },
     references: ChannelReferences? = null,
-    /** The channel's calls ([com.slopus.happy.calls.CallHistory]), each a card at its start among the messages. */
-    calls: List<com.slopus.happy.calls.Call> = emptyList(),
+    /** The calls its `call` messages stand for, read so far ([com.slopus.happy.calls.CallHistory]), by ID. */
+    calls: Map<String, com.slopus.happy.calls.Call> = emptyMap(),
+    /** Calls the server has no more. */
+    goneCalls: Set<String> = emptySet(),
     recordings: Map<String, com.slopus.happy.calls.RecordingState> = emptyMap(),
     /** The call the phone is in. */
     joinedCallId: String? = null,
     /** The name of a channel the reader is in, by its ID: where a forwarded message's original is. */
     channelName: (String) -> String? = { null },
+    /** What members' own agents are called ([ChannelAgent]). */
+    agentName: String = HappyAgent.NAME,
 ): ChannelRows {
     val rows = ArrayList<ConversationRow>()
     val files = LinkedHashMap<MediaRef, MessagingFile>()
@@ -117,23 +124,28 @@ internal fun channelRows(
     var divided = false
     // What a reply answers is the history's own copy, else the one that came beside it.
     val byId = view.referenced + view.messages.associateBy { it.id }
-    fun quote(id: String) = replyQuote(id, byId[id], nameOf, references) { original ->
+    fun quote(id: String) = replyQuote(id, byId[id], nameOf, references, agentName) { original ->
         // Its files are the channel's, read as every other's are.
         refs(original.id, original.attachments).firstOrNull { it.item.isVisual }
     }
-    // Oldest first; with older messages still to read, only calls since the oldest one held.
-    val since = if (view.hasOlder) view.messages.firstOrNull()?.createdAt ?: Long.MAX_VALUE else Long.MIN_VALUE
-    val waiting = ArrayDeque(calls.filter { it.startedAt >= since }.sortedBy { it.startedAt })
-    fun callsBefore(at: Long) {
-        while (waiting.isNotEmpty() && waiting.first().startedAt <= at) {
-            val call = waiting.removeFirst()
-            dayOf(call.startedAt, false)
-            rows += ConversationRow.Call("call:${call.id}", call, own = call.startedBy == me, recording = recordings[call.id], joined = call.id == joinedCallId)
-            previous = null
-        }
-    }
     for (message in view.messages) {
-        callsBefore(message.createdAt)
+        val placed = message.call
+        if (placed != null) {
+            if (message.deleted) continue
+            val own = message.authorUserId == me
+            val divider = !divided && view.dividerSeq?.let { message.seq >= it } == true && !own
+            dayOf(message.createdAt, divider)
+            if (divider) {
+                rows += ConversationRow.UnreadDivider
+                divided = true
+            }
+            val id = placed.callId
+            rows += ConversationRow.Call(
+                "message:${message.id}", message.id, id, calls[id], own = own, recording = recordings[id], joined = id == joinedCallId, gone = id in goneCalls,
+            )
+            previous = null
+            continue
+        }
         val service = message.service
         if (service != null) {
             if (message.deleted) continue
@@ -172,9 +184,9 @@ internal fun channelRows(
             pictures = emptyList(), delivery = Delivery.Sent, createdAt = message.createdAt,
             files = refs(message.id, if (message.deleted) emptyList() else message.attachments),
             person = if (agent != null) {
-                // Signed Happy, for the member it acts for, with its face even where nobody else has one.
+                // Signed with the Chief of Staff's name, for the member it acts for, with its face even where nobody else has one.
                 ConversationRow.Person(
-                    message.authorUserId, HappyAgent.NAME, own = false, first, message.editedAt != null, message.deleted, named = true,
+                    message.authorUserId, agentName, own = false, first, message.editedAt != null, message.deleted, named = true,
                     agent = ConversationRow.PersonAgent(agent.agentId, nameOf(agent.ownerUserId)),
                 )
             } else {
@@ -186,12 +198,11 @@ internal fun channelRows(
             link = com.slopus.happy.references.HappyReferences.firstLink(words),
             preview = com.slopus.happy.references.HappyReferences.firstLink(words)?.let(message.linkPreviews::get),
             reply = message.replyToId?.takeUnless { message.deleted }?.let(::quote),
-            forwarded = message.forwardedFrom?.takeUnless { message.deleted }?.let { forwardedLine(it, nameOf, references?.references, channelName) },
+            forwarded = message.forwardedFrom?.takeUnless { message.deleted }?.let { forwardedLine(it, nameOf, references?.references, agentName, channelName) },
             embeds = embeds,
         )
         previous = message
     }
-    callsBefore(Long.MAX_VALUE)
     val received = view.messages.mapTo(HashSet()) { it.id }
     // What the reader is sending goes on under their own last, in its run.
     var mine = previous?.writtenBy(me) == true
@@ -207,7 +218,7 @@ internal fun channelRows(
             person = ConversationRow.Person(me.orEmpty(), "", own = true, startsGroup = !mine, named = named),
             link = com.slopus.happy.references.HappyReferences.firstLink(pending.text),
             reply = pending.replyToId?.let(::quote),
-            forwarded = pending.forward?.let { forwardedLine(it.from, nameOf, references?.references, channelName) },
+            forwarded = pending.forward?.let { forwardedLine(it.from, nameOf, references?.references, agentName, channelName) },
             embeds = pending.forward?.let { embedsOf(key, it.message.embeds, references) },
         )
         mine = true
@@ -219,7 +230,7 @@ internal fun channelRows(
         val ends = (rows.getOrNull(index + 1) as? ConversationRow.User)?.person?.startsGroup != false
         if (ends != person.endsGroup) rows[index] = row.copy(person = person.copy(endsGroup = ends))
     }
-    val reacted = view.messages.filter { it.reactions?.isEmpty == false && !it.deleted && !it.isService }.associate { it.id to it.reactions }
+    val reacted = view.messages.filter { it.reactions?.isEmpty == false && !it.deleted && !it.isService && !it.isCall }.associate { it.id to it.reactions }
     return ChannelRows(withReactions(rows, reacted::get).asReversed(), files)
 }
 
@@ -228,13 +239,13 @@ private val ChannelMessage.runAuthor: String get() = agent?.let { "agent:${it.ag
 
 /** The quote of message [id] that [original] is (null while it isn't read): its author and its first line. */
 internal fun replyQuote(
-    id: String, original: ChannelMessage?, nameOf: (String) -> String, references: ChannelReferences?,
+    id: String, original: ChannelMessage?, nameOf: (String) -> String, references: ChannelReferences?, agentName: String = HappyAgent.NAME,
     /** Its first picture or recording as the page reads it; null for none, or where none shows. */
     media: (ChannelMessage) -> MediaRef? = { null },
 ): ConversationRow.ReplyQuote {
     if (original == null) return ConversationRow.ReplyQuote(id)
     if (original.deleted) return ConversationRow.ReplyQuote(id, deleted = true)
-    val author = if (original.isAgent) HappyAgent.NAME else nameOf(original.authorUserId)
+    val author = if (original.isAgent) agentName else nameOf(original.authorUserId)
     val line = com.slopus.happy.chat.markdown.markdownFirstLine(references.plain(original.text), REPLY_QUOTE_CHARS)
     // With no words it is what it carries: a file or an agent's link by its name.
     val file = original.attachments.firstOrNull()
@@ -261,7 +272,7 @@ internal fun replyQuote(
  * and where they are from, as [references] has it for this reader: a chat, channel or DM they can open by what it is
  * called now, else nothing of it but that it is a task's.
  */
-internal fun forwardedLine(from: ForwardedFrom, nameOf: (String) -> String, references: References? = null, channelName: (String) -> String?): ConversationRow.Forwarded {
+internal fun forwardedLine(from: ForwardedFrom, nameOf: (String) -> String, references: References? = null, agentName: String = HappyAgent.NAME, channelName: (String) -> String?): ConversationRow.Forwarded {
     val agent = from.agent
     val place = from.origin?.let { references?.place(it) }
     val channel = if (place?.kind == References.Place.Kind.Channel) place.name else from.channelId?.let(channelName)
@@ -276,7 +287,7 @@ internal fun forwardedLine(from: ForwardedFrom, nameOf: (String) -> String, refe
     }
     return ConversationRow.Forwarded(
         conversation = conversation, authored = authored || place?.kind == References.Place.Kind.Dm, fromTask = task && !authored && conversation == null, original = place?.opens,
-        author = agent?.name ?: if (agent != null) HappyAgent.NAME else nameOf(from.authorUserId), agentFor = agent?.takeIf { it.name == null }?.let { nameOf(it.ownerUserId) },
+        author = agent?.name ?: if (agent != null) agentName else nameOf(from.authorUserId), agentFor = agent?.takeIf { it.name == null }?.let { nameOf(it.ownerUserId) },
         channelId = from.channelId, messageId = from.messageId, channelName = channel, withAi = from.viaAgent != null,
     )
 }
@@ -388,10 +399,11 @@ internal fun ChannelTranscript(
     pins: List<com.slopus.happy.conversation.MessagePin> = emptyList(),
     receiptBoard: com.slopus.happy.conversation.ReceiptBoard? = null,
 ) {
-    val projected = remember(view, me, people, media, references, calls?.calls, calls?.recordings, joinedCallId, channelNames) {
+    val agentName = LocalChannelAgent.current.name
+    val projected = remember(agentName, view, me, people, media, references, calls?.calls, calls?.gone, calls?.recordings, joinedCallId, channelNames) {
         channelRows(
             view, me, nameOf, media?.namespace ?: view.channel?.id.orEmpty(), knownName = { id -> people[id]?.name?.takeIf { it.isNotBlank() } }, references = references,
-            calls = calls?.calls.orEmpty(), recordings = calls?.recordings.orEmpty(), joinedCallId = joinedCallId, channelName = channelNames::get,
+            calls = calls?.calls.orEmpty(), goneCalls = calls?.gone.orEmpty(), recordings = calls?.recordings.orEmpty(), joinedCallId = joinedCallId, channelName = channelNames::get, agentName = agentName,
         )
     }
     val folded = remember(listState) { FoldHold(listState) }
@@ -506,14 +518,21 @@ internal fun ChannelTranscript(
         },
         personFace = { person ->
             androidx.compose.foundation.layout.Box(Modifier.testTag(ChannelTags.FACE)) {
-                // A member's @happy agent wears Happy's own face, whoever it is for.
-                if (person.agent != null) com.slopus.happy.ui.connection.ChiefOfStaffMark(28.dp, 14.dp) else PersonFace(people[person.id], person.id, 28.dp)
+                // A member's @happy agent wears the Chief of Staff's face, whoever it is for.
+                if (person.agent != null) ChannelAgentFace(28.dp) else PersonFace(people[person.id], person.id, 28.dp)
             }
         },
         // Nobody edits or answers the server's own lines; whoever may delete others' messages may delete them.
         serviceMenu = { row ->
             val message = messages[row.messageId]
             if (message == null || !admin) emptyList() else listOf(
+                CopyMenuAction(resources.getString(R.string.messaging_delete), Ionicon.TrashOutline, ChannelTags.MENU_DELETE) { deleting = message },
+            )
+        },
+        // A call's message is deleted as any is, by its author or whoever may delete others'; the call goes with it.
+        callMenu = { row ->
+            val message = messages[row.messageId]
+            if (message == null || message.deleted || !(row.own || admin)) emptyList() else listOf(
                 CopyMenuAction(resources.getString(R.string.messaging_delete), Ionicon.TrashOutline, ChannelTags.MENU_DELETE) { deleting = message },
             )
         },
@@ -524,7 +543,7 @@ internal fun ChannelTranscript(
                 // The reader's own agent's message is their way into its conversation (the menu's narrow row says it short).
                 val agentId = message.agent?.takeIf { it.ownerUserId == me }?.agentId
                 val openAgent = actions.onOpenAgent
-                if (agentId != null && openAgent != null) add(CopyMenuAction(resources.getString(R.string.messaging_open_my_agent_short), Ionicon.ChatbubblesOutline, ChannelTags.MENU_AGENT) { openAgent(agentId) })
+                if (agentId != null && openAgent != null) add(CopyMenuAction(resources.getString(R.string.messaging_open_my_agent_short, agentName), Ionicon.ChatbubblesOutline, ChannelTags.MENU_AGENT) { openAgent(agentId) })
                 if (row.person?.own == false) add(CopyMenuAction(resources.getString(R.string.messaging_mark_unread_here), Ionicon.ChatbubbleEllipsesOutline, ChannelTags.MENU_UNREAD) { actions.onMarkUnread(message) })
                 // Forwarded words are someone else's, and a sticker has none: nobody edits either.
                 if (!message.deleted && row.person?.own == true && message.forwardedFrom == null && message.attachments.none { it.sticker != null }) add(CopyMenuAction(resources.getString(R.string.messaging_edit), Ionicon.CreateOutline, ChannelTags.MENU_EDIT) { onEdit(message) })
@@ -554,9 +573,14 @@ internal fun ChannelTranscript(
     val board = receiptBoard
     readsOf?.let { messageId -> if (board != null) com.slopus.happy.ui.conversation.ReadBySheet(board, messageId, nameOf) { readsOf = null } }
     deleting?.let { message ->
-        HappyAlert(Alert(stringResource(R.string.messaging_delete_title), stringResource(R.string.messaging_delete_body), buttons = listOf(
-            AlertButton(stringResource(R.string.common_cancel)),
-            AlertButton(stringResource(R.string.common_delete), destructive = true) { actions.onDelete(message) },
-        ))) { deleting = null }
+        val call = message.isCall
+        HappyAlert(Alert(
+            stringResource(if (call) R.string.calls_delete_title else R.string.messaging_delete_title),
+            stringResource(if (call) R.string.calls_delete_body else R.string.messaging_delete_body),
+            buttons = listOf(
+                AlertButton(stringResource(R.string.common_cancel)),
+                AlertButton(stringResource(R.string.common_delete), destructive = true) { actions.onDelete(message) },
+            ),
+        )) { deleting = null }
     }
 }

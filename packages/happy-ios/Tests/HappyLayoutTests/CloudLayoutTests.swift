@@ -13,7 +13,7 @@ final class CloudLayoutTests: XCTestCase {
         let action = CGSize(width: 280, height: 50)
         let safe = LayoutInsets(top: 20, left: 0, bottom: 0, right: 0)
         let welcome = CloudWelcomeLayout(size: size, safeArea: safe, button: action, google: action, secondary: action,
-                                        tertiary: action, slides: slides(), dots: CGSize(width: 150, height: 26), skip: action)
+                                        tertiary: action, slides: slides(), dots: CGSize(width: 150, height: 26), skip: CGSize(width: 220, height: 40))
         XCTAssertEqual(welcome.skip.maxY, size.height - 24)
         XCTAssertEqual(welcome.skip.minY, welcome.tertiary.maxY + 12)
         XCTAssertLessThan(welcome.start.gallery.maxY, welcome.button.minY)
@@ -93,7 +93,7 @@ final class CloudLayoutTests: XCTestCase {
         let first = StartLayout(size: large, safeArea: safe, button: button, cloud: button, separator: CGSize(width: 14, height: 20),
                                 slides: slides(), dots: dots, toggle: 36)
         let welcome = CloudWelcomeLayout(size: large, safeArea: safe, button: button, google: button, secondary: button, tertiary: button,
-                                         slides: slides(), dots: dots, startGallery: first.gallery.minY)
+                                         slides: slides(), dots: dots, place: first.place)
         XCTAssertEqual(welcome.tertiary, first.cloud, "email where Scan QR code is")
         XCTAssertEqual(welcome.tertiary.maxY, 932 - 34 - 24)
         XCTAssertEqual(welcome.button.width, first.button.width)
@@ -104,10 +104,51 @@ final class CloudLayoutTests: XCTestCase {
         let small = CGSize(width: 375, height: 667), smallSafe = LayoutInsets(top: 20, left: 0, bottom: 0, right: 0)
         let smallFirst = StartLayout(size: small, safeArea: smallSafe, button: button, cloud: button, separator: CGSize(width: 14, height: 20),
                                      slides: slides(), dots: dots, toggle: 36)
+        // `login-first`: the "or" in, all of it still fits an iPhone SE.
+        let se = CGSize(width: 375, height: 667), seSafe = LayoutInsets(top: 20, left: 0, bottom: 0, right: 0)
+        let login = CloudWelcomeLayout(size: se, safeArea: seSafe, button: button, google: button, secondary: button, tertiary: button,
+                                       slides: slides(), dots: CGSize(width: 150, height: 26), skip: button, separator: CGSize(width: 16, height: 21))
+        XCTAssertEqual(login.start.contentHeight, 647)
+        XCTAssertEqual(login.skip.maxY, 667 - 24)
+        XCTAssertEqual(login.skip.minY - login.separator.maxY, 12)
+        XCTAssertEqual(login.separator.minY - login.tertiary.maxY, 12)
+        XCTAssertGreaterThanOrEqual(login.start.gallery.minY, 20)
+        XCTAssertLessThanOrEqual(login.start.gallery.maxY, login.button.minY)
         let squeezed = CloudWelcomeLayout(size: small, safeArea: smallSafe, button: button, google: button, secondary: button, tertiary: button,
-                                          slides: slides(), dots: dots, startGallery: smallFirst.gallery.minY)
+                                          slides: slides(), dots: dots, place: smallFirst.place)
         XCTAssertLessThan(squeezed.start.gallery.minY, smallFirst.gallery.minY, "too tall to line up: they rise")
         XCTAssertGreaterThanOrEqual(squeezed.start.gallery.minY, 20 + StartLayout.Metrics.controlsPadding + StartLayout.Metrics.control - 0.5, "never over the top row")
+    }
+
+    /// Every onboarding screen takes the place `login-first`, whose
+    /// buttons are the tallest, has room for: the art's square and the
+    /// title are the same on each, their buttons where they were, and
+    /// none scrolls for it.
+    func testEveryScreenPutsItsSlidesWhereLoginFirstsAre() {
+        let button = CGSize(width: 220, height: 50), dots = CGSize(width: 150, height: 26), or = CGSize(width: 14, height: 21)
+        for (size, safe) in [(CGSize(width: 430, height: 932), LayoutInsets(top: 62, left: 0, bottom: 34, right: 0)),
+                             (phone, LayoutInsets(top: 59, left: 0, bottom: 34, right: 0)),
+                             (CGSize(width: 375, height: 812), LayoutInsets(top: 50, left: 0, bottom: 34, right: 0)),
+                             (CGSize(width: 375, height: 667), LayoutInsets(top: 20, left: 0, bottom: 0, right: 0))] {
+            func toggle(_ place: StartLayout.Place?) -> StartLayout {
+                StartLayout(size: size, safeArea: safe, button: button, cloud: button, separator: or, slides: slides(), dots: dots, toggle: 36, place: place)
+            }
+            func welcome(_ place: StartLayout.Place, skip: CGSize = .zero, separator: CGSize = .zero) -> CloudWelcomeLayout {
+                CloudWelcomeLayout(size: size, safeArea: safe, button: button, google: button, secondary: button, tertiary: button, slides: slides(),
+                                   dots: dots, place: place, skip: skip, separator: separator)
+            }
+            let centred = toggle(nil)
+            let login = welcome(centred.place, skip: button, separator: or)
+            let place = login.start.place
+            XCTAssertEqual(welcome(place, skip: button, separator: or), login, "login-first at its own place is itself, \(size)")
+            XCTAssertEqual(toggle(place).button, centred.button, "the buttons don't move, \(size)")
+            let intro = StartLayout(size: size, safeArea: safe, button: button, cloud: button, separator: or, slides: slides(), dots: dots, place: place)
+            for other in [toggle(place), intro, welcome(place, skip: button).start, welcome(place).start] {
+                XCTAssertEqual(InstallDesktopLayout.hero(other).art, InstallDesktopLayout.hero(login.start).art, "\(size)")
+                XCTAssertEqual(InstallDesktopLayout.hero(other).title, InstallDesktopLayout.hero(login.start).title, "\(size)")
+                XCTAssertEqual(other.contentHeight, size.height - safe.top - safe.bottom, "\(size)")
+            }
+        }
     }
 
     // MARK: The Connect choice

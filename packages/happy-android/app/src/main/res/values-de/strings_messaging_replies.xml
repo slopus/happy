@@ -11,7 +11,7 @@
     <string name="messaging_reply_gone">Die Nachricht, auf die du antwortest, wurde gelöscht.</string>
     <string name="messaging_reply_refused">Auf diese Nachricht kann nicht geantwortet werden.</string>
     <string name="messaging_reply_cancel">Antwort abbrechen</string>
-    <string name="messaging_agent_name">Happy (für %1$s)</string>
+    <string name="messaging_agent_name">%2$s (für %1$s)</string>
     <string name="messaging_forwarded_from">Weitergeleitet von %1$s</string>
     <string name="messaging_forwarded_from_in">Weitergeleitet von %1$s in #%2$s</string>
     <string name="messaging_forwarded_from_task">Weitergeleitet aus einer Aufgabe</string>

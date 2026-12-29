@@ -43,9 +43,9 @@ public protocol HappyCallMedia: AnyObject, Sendable {
 public typealias HappyCallMediaOpen = @Sendable (HappyCallWire.Session, HappyCallMediaEvents) async throws -> any HappyCallMedia
 
 /// The account's calls: the one call this phone is in, with its media, the
-/// DM calls ringing for the person, and each channel's call history as a
-/// channel's page asks for it. A port of the desktop's `callsStore.ts` and
-/// `callsHistoryStore.ts`.
+/// DM calls ringing for the person, and the calls the open channels' call
+/// messages refer to, each read by its ID as its message shows. A port of
+/// the desktop's `callsStore.ts`.
 ///
 /// `calls.*` events are hints: each says which call to read again from the
 /// server. A reconnect reads every call held again. Off the main thread.
@@ -108,17 +108,6 @@ public actor HappyCallsStore {
         public var outgoing: Bool
     }
 
-    /// A channel's calls as its page shows them.
-    public struct History: Sendable, Equatable {
-        public enum Status: Sendable, Equatable { case loading, ready, unavailable }
-        public var status: Status = .loading
-        /// The newest first, including one in progress.
-        public var calls: [HappyCallWire.Call] = []
-        public var next: String?
-        public var recordings: [String: HappyCallWire.Recording] = [:]
-        public var failed = false
-    }
-
     public struct State: Sendable, Equatable {
         /// Whether the server offers calls (`voice_calls` and `capabilities.calls`).
         /// Off, every entry point hides; a call going on still finishes.
@@ -128,14 +117,20 @@ public actor HappyCallsStore {
         public var incoming: [HappyCallWire.Call] = []
         /// Why the last start, join, leave or decline failed, or why the call dropped.
         public var failure: String?
-        /// The calls of the channels whose pages asked, by channel ID.
-        public var histories: [String: History] = [:]
+        /// The calls of the open channels, by call ID: those their call
+        /// messages refer to, and any the server said changed there.
+        public var held: [String: HappyCallWire.Call] = [:]
+        /// The recordings of the held calls that have one, by call ID.
+        public var recordings: [String: HappyCallWire.Recording] = [:]
+        /// Calls the server no longer has, or never had for the person:
+        /// deleted with their message, or not found.
+        public var gone: Set<String> = []
 
         public init() {}
 
-        /// The call going on in a channel, as its history last said.
+        /// The call going on in a channel, as the held calls say.
         public func live(in channelId: String) -> HappyCallWire.Call? {
-            histories[channelId]?.calls.first { $0.status != .ended }
+            held.values.filter { $0.channelId == channelId && $0.status != .ended }.max { $0.startedAt < $1.startedAt }
         }
     }
 
@@ -144,7 +139,8 @@ public actor HappyCallsStore {
     public static let renewLeadMs: Double = 120_000
     static let renewRetryMin: Double = 2
     static let renewRetryMax: Double = 30
-    public static let historyPage = 20
+    /// The event that says a call was deleted, with its message: `{ callId, channelId }`.
+    public static let callDeleted = "calls.call.deleted"
 
     private let routes: any HappyCallRoutes
     private let mediaOpen: HappyCallMediaOpen
@@ -158,6 +154,8 @@ public actor HappyCallsStore {
     /// Every call not ended the server told the phone of.
     private var calls: [String: HappyCallWire.Call] = [:]
     private var declined: Set<String> = []
+    /// The channels whose pages are open: their calls are held.
+    private var watching: Set<String> = []
     private var reading: [String: Bool] = [:]
     private var attempt: Attempt?
     private var ringTimer: Task<Void, Never>?
@@ -266,6 +264,10 @@ public actor HappyCallsStore {
             recordingRead(target.callId)
             return
         }
+        if type == Self.callDeleted {
+            deleted(target.callId)
+            return
+        }
         // Only while offered, or while a call here must hear its own end.
         guard state.available || attempt?.callId == target.callId else { return }
         callRead(target.callId)
@@ -279,8 +281,9 @@ public actor HappyCallsStore {
     private func reconcile() {
         var ids = Set(calls.keys)
         if let id = attempt?.callId { ids.insert(id) }
+        ids.formUnion(state.held.keys)
         for id in ids { callRead(id) }
-        for channelId in state.histories.keys { historyRead(channelId) }
+        for channelId in watching { liveRead(channelId) }
     }
 
     private func callRead(_ callId: String) {
@@ -291,21 +294,42 @@ public actor HappyCallsStore {
         reading[callId] = false
         let routes = routes
         Task {
-            let call = try? await routes.call(callId)
-            self.callReadDone(callId, call)
+            do {
+                let call = try await routes.call(callId)
+                self.callReadDone(callId, call, missing: false)
+            } catch AgentClientError.status(404, _, _) {
+                self.callReadDone(callId, nil, missing: true)
+            } catch {
+                self.callReadDone(callId, nil, missing: false)
+            }
         }
     }
 
-    private func callReadDone(_ callId: String, _ call: HappyCallWire.Call?) {
+    private func callReadDone(_ callId: String, _ call: HappyCallWire.Call?, missing: Bool) {
         let again = reading.removeValue(forKey: callId) == true
         if let call { take(call) }
-        if again { callRead(callId) }
+        if missing { deleted(callId) }
+        if again, !missing { callRead(callId) }
+    }
+
+    /// The call is gone from the server, deleted with its message or
+    /// never there: a live one ends here, and nothing of it is held.
+    private func deleted(_ callId: String) {
+        calls[callId] = nil
+        declined.remove(callId)
+        if let current = attempt, current.callId == callId { end(current) }
+        update {
+            $0.held[callId] = nil
+            $0.recordings[callId] = nil
+            $0.gone.insert(callId)
+        }
+        incomingUpdate()
     }
 
     /// Takes a call as the server answered it.
     private func take(_ call: HappyCallWire.Call) {
         if call.status == .ended { calls[call.id] = nil } else { calls[call.id] = call }
-        historyTake(call)
+        heldTake(call)
         if let current = attempt, current.callId == call.id, let active = state.active {
             let selfLeft = call.participants.first { $0.participantId == active.selfParticipantId }?.leftAt != nil
             // Ended, or left from somewhere else: the call is over here too.
@@ -384,7 +408,7 @@ public actor HappyCallsStore {
 
     /// Joins a call by its ID, such as one ringing.
     public func join(callId: String) async throws {
-        let channelId = calls[callId]?.channelId ?? state.histories.values.lazy.flatMap(\.calls).first { $0.id == callId }?.channelId
+        let channelId = calls[callId]?.channelId ?? state.held[callId]?.channelId
         guard let channelId else { throw HappyCallsError.gone }
         let routes = routes
         try await join(channelId: channelId, callId: callId, outgoing: false) { try await routes.callJoin(callId) }
@@ -637,80 +661,70 @@ public actor HappyCallsStore {
         activeUpdate { $0.selfSpeaking = speaking }
     }
 
-    // MARK: History
+    // MARK: Held calls
 
-    /// Reads a channel's newest calls and keeps them current while its page
-    /// shows; their recordings are read as they end.
-    public func historyOpen(_ channelId: String) {
-        if state.histories[channelId] == nil { update { $0.histories[channelId] = History() } }
-        historyRead(channelId)
+    /// Holds the calls of a channel whose page opened: those its call
+    /// messages ask for (`want`), and any the server says changed there.
+    public func channelOpen(_ channelId: String) {
+        watching.insert(channelId)
+        liveRead(channelId)
     }
 
-    public func historyClose(_ channelId: String) {
-        // The one the phone is in stays, so its card still offers what it should.
-        guard state.active?.channelId != channelId else { return }
-        update { $0.histories[channelId] = nil }
-    }
-
-    private func historyRead(_ channelId: String) {
+    /// Reads the channel's newest call, so a call already going on there
+    /// shows its strip and Join before its message is on screen. A channel
+    /// has at most one; the history stays its messages'.
+    private func liveRead(_ channelId: String) {
         let routes = routes
         Task {
-            do {
-                let page = try await routes.channelCalls(channelId, before: nil, limit: Self.historyPage)
-                self.historyLanded(channelId, page.calls, next: page.next, older: false)
-            } catch AgentClientError.status(404, _, _) {
-                self.update { $0.histories[channelId]?.status = .unavailable }
-            } catch {
-                self.update { $0.histories[channelId]?.failed = true }
+            guard let newest = try? await routes.channelCalls(channelId, limit: 1).first, newest.status != .ended,
+                  newest.channelId == channelId, self.watching.contains(channelId) else { return }
+            self.take(newest)
+        }
+    }
+
+    public func channelClose(_ channelId: String) {
+        watching.remove(channelId)
+        // The one the phone is in stays, so its card still offers what it should.
+        guard state.active?.channelId != channelId else { return }
+        update { state in
+            let leaving = state.held.values.filter { $0.channelId == channelId }.map(\.id)
+            for id in leaving {
+                state.held[id] = nil
+                state.recordings[id] = nil
             }
         }
     }
 
-    public func historyOlder(_ channelId: String) {
-        guard let next = state.histories[channelId]?.next else { return }
-        let routes = routes
-        Task {
-            guard let page = try? await routes.channelCalls(channelId, before: next, limit: Self.historyPage) else { return }
-            self.historyLanded(channelId, page.calls, next: page.next, older: true)
+    /// Reads the calls these call messages refer to that aren't held,
+    /// or known gone, or being read.
+    public func want(_ callIds: [String]) {
+        for id in callIds where state.held[id] == nil && !state.gone.contains(id) && reading[id] == nil {
+            callRead(id)
         }
     }
 
-    private func historyLanded(_ channelId: String, _ page: [HappyCallWire.Call], next: String?, older: Bool) {
-        guard var history = state.histories[channelId] else { return }
-        var byId = Dictionary(history.calls.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        for call in page {
-            byId[call.id] = call
-            if call.status != .ended { calls[call.id] = call }
-        }
-        history.calls = byId.values.sorted { $0.startedAt != $1.startedAt ? $0.startedAt > $1.startedAt : $0.id > $1.id }
-        if older || history.status == .loading || history.next == nil { history.next = next }
-        history.status = .ready
-        history.failed = false
-        update { $0.histories[channelId] = history }
-        for call in page where call.status == .ended && call.recording && history.recordings[call.id]?.status != .ready {
-            recordingRead(call.id)
-        }
-        incomingUpdate()
+    /// A call's message was deleted here: its call went with it.
+    public func messageDeleted(callId: String) {
+        guard !state.gone.contains(callId) else { return }
+        deleted(callId)
     }
 
-    private func historyTake(_ call: HappyCallWire.Call) {
-        guard var history = state.histories[call.channelId] else { return }
-        if let index = history.calls.firstIndex(where: { $0.id == call.id }) {
-            history.calls[index] = call
-        } else {
-            history.calls.insert(call, at: 0)
-            history.calls.sort { $0.startedAt > $1.startedAt }
+    private func heldTake(_ call: HappyCallWire.Call) {
+        guard state.held[call.id] != nil || watching.contains(call.channelId) || state.active?.callId == call.id else { return }
+        update {
+            $0.held[call.id] = call
+            $0.gone.remove(call.id)
         }
-        update { $0.histories[call.channelId] = history }
-        if call.status == .ended, call.recording { recordingRead(call.id) }
+        if call.status == .ended, call.recording, state.recordings[call.id]?.status != .ready { recordingRead(call.id) }
     }
 
     private func recordingRead(_ callId: String) {
-        guard let channelId = state.histories.first(where: { $0.value.calls.contains { $0.id == callId } })?.key else { return }
+        guard state.held[callId] != nil else { return }
         let routes = routes
         Task {
             guard let recording = try? await routes.callRecording(callId) else { return }
-            self.update { $0.histories[channelId]?.recordings[callId] = recording }
+            guard self.state.held[callId] != nil else { return }
+            self.update { $0.recordings[callId] = recording }
         }
     }
 

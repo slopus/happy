@@ -1053,9 +1053,6 @@
     <string name="new_work_task_failed">无法启动任务。%1$s你的文字和附件仍保留在这里。</string>
     <string name="new_work_bot_failed">无法启动机器人。%1$s你的文字和附件仍保留在这里。</string>
 
-    <string name="computer_step_desktop_button">继续手机端引导</string>
-    <string name="computer_step_switch">在顶部切换到 %1$s，然后点击彩虹色的“%2$s”按钮。</string>
-
     <string name="cloud_invites_revoke">撤销</string>
     <string name="cloud_invites_revoke_title">撤销此邀请？</string>
     <string name="cloud_invites_revoke_message">给 %1$s 的邀请将失效。你之后可以重新发送邀请。</string>

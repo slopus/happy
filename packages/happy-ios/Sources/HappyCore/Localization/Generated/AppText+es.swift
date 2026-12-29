@@ -183,10 +183,6 @@ extension SpanishText {
     public var components_emptyMainScreen_runIt: String { "Ejecútalo" }
     public var components_emptyMainScreen_scanQrCode: String { "Escanea el código QR" }
     public var components_emptyMainScreen_terminalAlternative: String { "¿Prefieres la terminal? Configura Happy CLI" }
-    public var computerStep_desktopButton: String { "Continuar la configuración en el móvil" }
-    public func computerStep_switch(cloud: String, desktopButton: String) -> String {
-        "Cambia a \(cloud) en la parte superior y haz clic en el botón multicolor «\(desktopButton)»."
-    }
     public var connect_enterSecretKey: String { "Ingresa tu clave secreta" }
     public var connect_enterUrlManually: String { "Ingresar URL manualmente" }
     public var connect_invalidSecretKey: String { "Clave secreta inválida. Verifica e intenta de nuevo." }
@@ -1387,6 +1383,8 @@ extension SpanishText {
     public var native_genui_unavailable: String { "No disponible aquí" }
     public var native_genui_saved: String { "Guardado" }
     public var native_genui_setUp: String { "Configurado" }
+    public var native_genui_expandChart: String { "Ampliar gráfico" }
+    public var native_genui_collapseChart: String { "Reducir gráfico" }
     public var native_genui_failed: String { "Error" }
     public var native_genui_applied: String { "Aplicado" }
     public func native_genui_result_setUp(title: String) -> String {
@@ -2618,6 +2616,12 @@ extension SpanishText {
     public var native_chat_label_processes: String { "procesos" }
     public var native_chat_label_tasks: String { "tareas" }
     public var native_tools_commandNoOutput: String { "[Comando completado sin salida]" }
+    public var native_cloudConnect_noServers: String { "Sin servidores" }
+    public var native_cloudConnect_scanDesktop: String { "Abre Happy Desktop y escanea el código QR que aparece." }
+    public var native_cloudConnect_accounts: String { "Cuentas de Happy" }
+    public var native_cloudConnect_addAccount: String { "Añadir cuenta" }
+    public var native_cloudConnect_signOut: String { "Cerrar sesión" }
+    public var native_cloudConnect_signOutWarning: String { "Los servidores de esta cuenta se eliminarán de este dispositivo. Las demás cuentas no cambiarán." }
     public var native_cloudConnect_appleFailed: String { "No se pudo iniciar sesión con Apple. Inténtalo de nuevo o elige otro método de inicio de sesión." }
     public var native_cloudConnect_text: String { "Un plano de control reforzado y de alto rendimiento para tus agentes, alojado por Happy." }
     public var native_cloudConnect_text_2: String { "Pensado para equipos" }
@@ -3416,6 +3420,9 @@ extension SpanishText {
     public var native_happyCalls_saving: String { "Guardando grabación…" }
     public var native_happyCalls_preparing: String { "Preparando grabación…" }
     public var native_happyCalls_recordingUnavailable: String { "Grabación no disponible" }
+    public var native_happyCalls_callUnavailable: String { "Llamada no disponible" }
+    public var native_happyCalls_deleteCall: String { "¿Eliminar la llamada?" }
+    public var native_happyCalls_deleteCallBody: String { "La llamada y su grabación se eliminan para todos. Si sigue en curso, termina." }
     public var native_happyCalls_play: String { "Reproducir grabación" }
     public var native_happyCalls_pause: String { "Pausar grabación" }
     public var native_happyCalls_position: String { "Posición de la grabación" }
@@ -5263,8 +5270,9 @@ extension SpanishText {
     public var native_start_cloudAction: String { "Continuar" }
     public var native_start_computerAction: String { "Vincular mi ordenador" }
     public var native_start_or: String { "o" }
-    public var native_start_noComputer: String { "¿No tienes un ordenador a mano?" }
-    public var native_start_onThisPhone: String { "Continuar en este teléfono" }
+    public var native_start_noComputer: String { "¿No tienes acceso a un ordenador?" }
+    public var native_start_signUpTitle: String { "Crea tu cuenta" }
+    public var native_start_signUpBody: String { "Inicia sesión o regístrate. Después vincularás tu ordenador." }
     public var native_start_stepDownloadPrefix: String { "Descarga Happy en tu ordenador desde " }
     public var native_start_stepFollow: String { "Sigue la configuración hasta que veas un código QR." }
     public var native_start_text: String { "Cualquier modelo. Tu equipo. Una sola app." }
@@ -6496,16 +6504,22 @@ extension SpanishText {
     public var native_sidebarArrangementStore_notABot: String { "Solo los bots se pueden fijar como avatares grandes." }
     public var native_messaging_yourAgent: String { "Tu agente" }
     public var native_messaging_notifyChannel: String { "Notificar a todos en este canal" }
-    public var native_messaging_openMyHappy: String { "Abrir mi conversación con Happy" }
-    public var native_messaging_noHappyYet: String { "Aún no hay conversación con Happy" }
-    public var native_messaging_noHappyYetBody: String { "Menciona a @happy aquí para preguntarle a tu Happy. Su conversación se abrirá desde aquí en cuanto empiece." }
+    public func native_messaging_openMyHappy(agent: String) -> String {
+        "Abrir mi conversación con \(agent)"
+    }
+    public func native_messaging_noHappyYet(agent: String) -> String {
+        "Aún no hay conversación con \(agent)"
+    }
+    public func native_messaging_noHappyYetBody(agent: String) -> String {
+        "Menciona a @happy aquí para preguntarle a tu \(agent). Su conversación se abrirá desde aquí en cuanto empiece."
+    }
     public var native_messaging_forYou: String { "ti" }
     public var native_messaging_space: String { "Space" }
     public func native_messaging_happyFor(name: String) -> String {
         "para \(name)"
     }
-    public func native_messaging_thinking(names: String) -> String {
-        "Happy (para \(names)) está pensando…"
+    public func native_messaging_thinking(agent: String, names: String) -> String {
+        "\(agent) (para \(names)) está pensando…"
     }
     public var native_sidebarArrangement_pinAsAvatar: String { "Fijar como avatar grande" }
     public var native_sidebarArrangement_separate: String { "Separar pestañas" }
@@ -6637,18 +6651,10 @@ extension SpanishText {
     public var native_newTab_handbookDetail: String { "Lee cómo se trabaja aquí" }
     public var native_newTab_memoryDetail: String { "Mira lo que recuerda tu equipo" }
     public var native_newTab_filesDetail: String { "Explora las bóvedas de tu equipo" }
-    public var native_computerHandoff_cardTitle: String { "Ten Happy en tu ordenador" }
-    public var native_computerHandoff_cardBody: String { "Tus proyectos están en tu ordenador. Conéctalo y tus agentes podrán abrirlos, ejecutar código y trabajar de verdad." }
-    public var native_computerHandoff_continue: String { "Continuar en el ordenador" }
-    public var native_computerHandoff_mobile: String { "Continuar aquí" }
-    public var native_computerHandoff_mobileResult: String { "Continuando aquí" }
-    public var native_computerHandoff_done: String { "Continuado en tu ordenador" }
-    public func native_computerHandoff_doneNamed(computer: String) -> String {
-        "Continuado en \(computer)"
-    }
-    public var native_computerHandoff_screenTitle: String { "Continúa en tu ordenador" }
-    public var native_computerHandoff_waitingTitle: String { "Continuando en tu ordenador" }
-    public var native_computerHandoff_waitingBody: String { "Termina la configuración en tu ordenador. Esta pantalla avanzará sola cuando acabes." }
+    public var native_setupSteps_phoneTitle: String { "Configurar Happy" }
+    public var native_setupSteps_phoneBody: String { "Termina la configuración en este teléfono." }
+    public var native_setupSteps_stayHere: String { "Continuar aquí" }
+    public var native_setupSteps_stayingHere: String { "Continuando aquí" }
     public var native_messaging_reply: String { "Responder" }
     public var native_messaging_forward: String { "Reenviar" }
     public func native_messaging_replyingTo(name: String) -> String {

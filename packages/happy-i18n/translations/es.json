@@ -1195,10 +1195,6 @@
     "newWork.botFailed": {
       "t": "No se pudo iniciar el bot. ${reason} Tu texto y tus adjuntos siguen aquí."
     },
-    "computerStep.desktopButton": "Continuar la configuración en el móvil",
-    "computerStep.switch": {
-      "t": "Cambia a ${cloud} en la parte superior y haz clic en el botón multicolor «${desktopButton}»."
-    },
     "cloudInvites.revoke": "Revocar",
     "cloudInvites.revokeTitle": "¿Revocar esta invitación?",
     "cloudInvites.revokeMessage": {

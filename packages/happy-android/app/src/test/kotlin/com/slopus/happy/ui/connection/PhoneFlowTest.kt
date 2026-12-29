@@ -94,6 +94,10 @@ internal fun phoneCloud(
     request.body?.let { body -> okio.Buffer().also(body::writeTo).readUtf8().let { bodies += it } }
     val (code, body) = when (path) {
         "/v1/invites/preview" -> 200 to """{"server":{"name":"acme","displayName":"Acme","image":null},"inviter":null,"roleName":"Member","expiresAt":"2030-12-05T10:00:00Z"}"""
+        "/v2/auth/email/verify" -> 200 to """{"id_token":"${jwt("happy", tag = "id")}","expires_in":300}"""
+        "/v1/session" -> 200 to """{"access_token":"${jwt(HappyCloud.api!!.value, tag = "sam")}","refresh_token":"account-refresh","expires_in":3600}"""
+        "/v1/me" -> 200 to """{"account":{"id":"sam","email":"sam@example.org"}}"""
+        "/v1/servers" -> 200 to """{"account":{"id":"sam"},"servers":[],"server_waitlist":true,"onboarding_chat":true}"""
         "/v1/phone-pairing/claim" -> claim()
         "/v1/phone-pairing/redeem" -> redeem()
         "/v1/phone-pairing/cancel" -> 204 to ""
@@ -224,6 +228,18 @@ class PhoneFlowTest {
         show()
         camera.codes += phoneLink
         rule.onNodeWithTag(StartTags.SCAN).performClick()
+        assertConfirm()
+        assertOpens()
+    }
+
+    @Test fun desktopCanSignInAnEmptyPhoneThroughItsOnlyScanAction() {
+        val account = checkNotNull(graph.cloudAccount)
+        kotlinx.coroutines.runBlocking { account.verifyEmail("sam@example.org", "123456") }
+        show()
+        await("No servers yet")
+        assertTrue(connections.accounts.value.isEmpty())
+        camera.codes += phoneLink
+        rule.onNodeWithText("Scan QR code").performClick()
         assertConfirm()
         assertOpens()
     }

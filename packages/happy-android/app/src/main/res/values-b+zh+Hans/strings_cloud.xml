@@ -136,4 +136,9 @@
     <string name="cloud_server_onboarding_title">新服务器</string>
     <string name="cloud_server_onboarding_subtitle">需要完成设置</string>
     <string name="cloud_server_continue_label">继续设置 %1$s</string>
+    <string name="cloud_accounts">Happy 账户</string>
+    <string name="cloud_account_sign_out">退出登录</string>
+    <string name="cloud_account_sign_out_warning">此账户的服务器将从此设备上移除。其他账户不受影响。</string>
+    <string name="cloud_no_servers_yet">暂无服务器</string>
+    <string name="cloud_scan_desktop">打开 Happy Desktop，扫描显示的二维码。</string>
 </resources>

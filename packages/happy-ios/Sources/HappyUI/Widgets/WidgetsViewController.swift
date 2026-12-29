@@ -21,6 +21,8 @@ final class WidgetsViewController: UIViewController, WidgetActing {
     private let placeholderTitle = UILabel()
     private let placeholderDetail = UILabel()
     private var sections: [String: SectionViews] = [:]
+    /// Each widget's charts opened past their `maxHeight`.
+    private var expandedCharts: [String: Set<String>] = [:]
     private var widgets: [Widget] = []
     private var arrangement: SidebarArrangementStore.State?
     private var homeWatch: Watch?
@@ -179,7 +181,7 @@ final class WidgetsViewController: UIViewController, WidgetActing {
                 scroll.addSubview(button)
                 return button
             }
-            let embed = WidgetEmbed(widget: widget, width: column, traits: traits, plugins: plugins)
+            let embed = WidgetEmbed(widget: widget, width: column, traits: traits, plugins: plugins, expanded: expandedCharts[widget.id] ?? [])
             embeds.append(embed)
             measured.append(WidgetsPageLayout.Section(
                 title: height(views.title, column), description: height(views.detail, column), card: embed.height,
@@ -204,7 +206,11 @@ final class WidgetsViewController: UIViewController, WidgetActing {
             views.detail.frame = placed.description ?? .zero
             views.detail.isHidden = placed.description == nil
             views.block.frame = placed.card
-            views.block.apply(embed)
+            views.block.apply(embed) { [weak self] expanded in
+                self?.expandedCharts[widget.id] = expanded
+                self?.laidOut = nil
+                self?.view.setNeedsLayout()
+            }
             for (button, frame) in zip(views.buttons, placed.buttons) { button.frame = frame }
         }
         scroll.contentSize = CGSize(width: width, height: result.contentHeight)

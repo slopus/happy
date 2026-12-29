@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <style>
+    g { fill: #fff; }
+    .optical, .tiny { display: none; }
+    @media (max-width: 32px) { .canonical { display: none; } .optical { display: inline; } }
+    @media (max-width: 16px) and (max-resolution: 1.5dppx) { .optical { display: none; } .tiny { display: inline; } }
+  </style>
+  <rect width="16" height="16" rx="3.592" fill="#000"/>
+  <g class="canonical" transform="translate(3.0800405 3.0800405) scale(0.016210739)">
+    <path d="M64 0H190V190H0V64A64 64 0 0 1 64 0Z"/>
+    <path d="M417 0H543A64 64 0 0 1 607 64V190H417Z"/>
+    <path d="M0 208.5H190V398.5H0ZM208.5 208.5H398.5V398.5H208.5ZM417 208.5H607V398.5H417Z"/>
+    <path d="M0 417H190V607H64A64 64 0 0 1 0 543Z"/>
+    <path d="M417 417H607V543A64 64 0 0 1 543 607H417Z"/>
+  </g>
+  <g class="optical" transform="scale(.5)">
+    <path d="M8 6H12V12H6V8A2 2 0 0 1 8 6Z"/>
+    <path d="M20 6H24A2 2 0 0 1 26 8V12H20Z"/>
+    <path d="M6 13H12V19H6ZM13 13H19V19H13ZM20 13H26V19H20Z"/>
+    <path d="M6 20H12V26H8A2 2 0 0 1 6 24Z"/>
+    <path d="M20 20H26V24A2 2 0 0 1 24 26H20Z"/>
+  </g>
+  <g class="tiny">
+    <path d="M4 3H6V7H10V3H12A1 1 0 0 1 13 4V12A1 1 0 0 1 12 13H10V9H6V13H4A1 1 0 0 1 3 12V4A1 1 0 0 1 4 3Z"/>
+  </g>
+</svg>

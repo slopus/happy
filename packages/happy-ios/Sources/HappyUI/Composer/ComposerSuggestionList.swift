@@ -182,6 +182,8 @@ final class ComposerSuggestionRowView: UIControl {
     private let picture = MarkPicture()
     /// A person without a picture wears their placeholder.
     private let placeholder = AvatarPlaceholderSlot()
+    /// The writer's own agent's face, whichever kind of picture it has.
+    private var agentFace: FeedFaceView?
     weak var images: Images?
 
     var suggestion: ComposerSuggestion? {
@@ -264,6 +266,8 @@ final class ComposerSuggestionRowView: UIControl {
         iconCircle.backgroundColor = UIColor(Palette.surfaceHigh)
         // Only a person without a picture wears a placeholder.
         if case .person(let user) = suggestion?.kind, user.photo?.thumbhash == nil {} else { placeholder.cancel() }
+        agentFace?.removeFromSuperview()
+        agentFace = nil
         // Only a public channel's "#" sits centred in the circle.
         pictureView.contentMode = .scaleAspectFill
         switch suggestion?.kind {
@@ -320,9 +324,9 @@ final class ComposerSuggestionRowView: UIControl {
             tagLabel.isHidden = true
             showPerson(user)
             accessibilityLabel = [user.name, user.role ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
-        case .happy:
-            // The writer's own agent: Happy's picture, "Your agent" under it.
-            nameLabel.attributedText = style(TextStyles.suggestionCommand).attributedString(Strings.Messaging.happy, color: UIColor(Palette.text), lineBreakMode: .byTruncatingTail)
+        case .happy(let agent):
+            // The writer's own agent: the Chief of Staff's name and picture, "Your agent" beside it.
+            nameLabel.attributedText = style(TextStyles.suggestionCommand).attributedString(agent.name, color: UIColor(Palette.text), lineBreakMode: .byTruncatingTail)
             detailLabel.attributedText = style(TextStyles.suggestionDescription).attributedString(Strings.Messaging.yourAgent, color: UIColor(Palette.textSecondary),
                                                                                                   lineBreakMode: .byTruncatingTail)
             nameLabel.isHidden = false
@@ -331,9 +335,11 @@ final class ComposerSuggestionRowView: UIControl {
             iconView.isHidden = true
             tagLabel.isHidden = true
             showPicture(nil)
-            pictureView.isHidden = false
-            pictureView.image = ClayIconImages.chiefOfStaff
-            accessibilityLabel = Strings.Messaging.happy + ", " + Strings.Messaging.yourAgent
+            let side = ComposerSuggestionRowLayout.Metrics.iconSize
+            let face = FeedFaceView(face: .mark(agent.mark, round: true), radius: side / 2, ringed: false, side: side, images: images)
+            addSubview(face)
+            agentFace = face
+            accessibilityLabel = agent.name + ", " + Strings.Messaging.yourAgent
         case .channel:
             // Everyone: a people glyph, what it does under it.
             nameLabel.attributedText = style(TextStyles.suggestionCommand).attributedString(MessagingRules.channelToken, color: UIColor(Palette.text), lineBreakMode: .byTruncatingTail)
@@ -500,7 +506,7 @@ final class ComposerSuggestionRowView: UIControl {
         case .happy:
             let layout = ComposerSuggestionRowLayout(width: bounds.width, input: .person(name: natural(nameLabel), role: natural(detailLabel)))
             iconCircle.setLayoutFrame(layout.icon ?? .zero)
-            pictureView.setLayoutFrame(layout.icon ?? .zero)
+            agentFace?.setLayoutFrame(layout.icon ?? .zero)
             nameLabel.setLayoutFrame(layout.name ?? .zero)
             detailLabel.setLayoutFrame(layout.description ?? .zero)
         case .channel, .place:

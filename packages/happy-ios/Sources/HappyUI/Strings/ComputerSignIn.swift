@@ -1,9 +1,7 @@
 import HappyCore
 
 extension Strings {
-    /// Signing a computer in from this phone (`ComputerSignInViewController`)
-    /// and onboarding's Continue on your computer
-    /// (`OnboardingComputerViewController`).
+    /// Approval of an explicit sign-in link and legacy chat formatting.
     enum ComputerSignIn {
         static var title: String { L.native_computerSignIn_title }
         static var body: String { L.native_computerSignIn_body }
@@ -71,29 +69,8 @@ extension Strings {
         static func stepBody(_ server: String) -> String { L.native_computerSignIn_stepBody(server: server) }
         /// With nothing linked for AI: the computer sets it up.
         static func stepBodyRequired(_ server: String) -> String { L.native_computerSignIn_stepBodyRequired(server: "\(stepBody(server))") }
-        // Highlight the same captions we insert into the instructions.
-        private static let cloud = "Happy Cloud"
-        static var steps: [String] { [
-            L.native_computerSignIn_text,
-            L.computerStep_switch(cloud: cloud, desktopButton: L.computerStep_desktopButton),
-            L.native_computerSignIn_text_3(scan: scan),
-        ] }
-        static var stepControls: [String] { [cloud, L.computerStep_desktopButton, scan] }
-        /// The chat's computer step: a handoff to the computer (Steve, 2026-12-21), the mirror of
-        /// Happy Desktop's Continue on the phone.
-        static var handoffCardTitle: String { L.native_computerHandoff_cardTitle }
-        static var handoffCardBody: String { L.native_computerHandoff_cardBody }
-        static var handoffContinue: String { L.native_computerHandoff_continue }
-        /// The card's other way on, and the screen's: this phone.
-        static var handoffMobile: String { L.native_computerHandoff_mobile }
-        /// What the card came to: that way taken, or the computer connected.
-        static var handoffMobileResult: String { L.native_computerHandoff_mobileResult }
-        static func handoffDone(_ computer: String?) -> String {
-            computer.map { L.native_computerHandoff_doneNamed(computer: $0) } ?? L.native_computerHandoff_done
-        }
-        static var handoffTitle: String { L.native_computerHandoff_screenTitle }
-        static var handoffWaitingTitle: String { L.native_computerHandoff_waitingTitle }
-        static var handoffWaitingBody: String { L.native_computerHandoff_waitingBody }
+        static var steps: [String] { [L.native_computerSignIn_text, L.native_computerSignIn_text_3(scan: scan)] }
+        static var stepControls: [String] { [scan] }
         static var scan: String { Strings.Onboarding.scanButton }
         static var notASignInCode: String { L.native_computerSignIn_notASignInCode }
     }

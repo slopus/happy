@@ -268,6 +268,7 @@ public final class AppCoordinator {
 
     /// Foreground/background, for the server's push suppression.
     public func appStateChanged(active: Bool) {
+        context.account.cloudDirectory?.setForeground(active)
         Task { await context.account.agentConnections.setForeground(active) }
         if active, accountRestored { HomeAnnouncements.recheck(context: context) }
         // Back from the background: what the store and RevenueCat say now (launch asks on its own).
@@ -354,7 +355,7 @@ public final class AppCoordinator {
         if let navigation = shell.presentedViewController as? UINavigationController,
            !navigation.isBeingDismissed, let host = navigation.topViewController,
            !(host is PhonePairingViewController), !(host is ComputerSignInViewController),
-           host is StartViewController || WelcomeEntry.signIn(for: host) != nil || OnboardingScan.source(host, context: context) != nil {
+           host is StartViewController || host is CloudGroupsViewController || WelcomeEntry.isNeutral(host) || OnboardingScan.source(host, context: context) != nil {
             if navigation.presentedViewController != nil {
                 navigation.dismiss(animated: true, completion: retry)
                 return nil
@@ -519,12 +520,7 @@ public final class AppCoordinator {
     }
 
     private func openPendingLink() {
-        guard accountRestored, let code = pendingLink, shell.topViewController != nil else { return }
-        if let host = onboardingHost,
-           WelcomeEntry.holdIfRequired(code, route: HappyScan.route(code, intent: .connect, context: context), on: host, context: context) {
-            pendingLink = nil
-            return
-        }
+        guard accountRestored, pendingLink != nil, shell.topViewController != nil else { return }
         guard let top = hostForCode(then: { [weak self] in self?.openPendingLink() }), let text = pendingLink else { return }
         pendingLink = nil
         Task { @MainActor in
@@ -614,9 +610,15 @@ public final class AppCoordinator {
         // Read here, on main; the account's settings are read off it.
         let deviceLanguages = Locale.preferredLanguages
         let deviceChoice = AppLanguage.deviceChoice()
+        // A first launch's welcome is PostHog's to choose: the launch
+        // screen's plain colour stays while it answers, briefly.
+        let choosesWelcome = session == nil && pending == nil && context.account.agentConnections.active == nil && context.welcome.kept == nil
         language.request(
             for: session,
-            resolve: { await Self.resolvedLanguage(for: session, deviceChoice: deviceChoice, deviceLanguages: deviceLanguages) },
+            resolve: {
+                if choosesWelcome { await Analytics.shared.flagsAnswered(within: WelcomeAssignment.wait) }
+                return await Self.resolvedLanguage(for: session, deviceChoice: deviceChoice, deviceLanguages: deviceLanguages)
+            },
             install: { [weak self] in self?.install(session: session, pending: pending, animated: animated) }
         )
     }
@@ -675,9 +677,7 @@ public final class AppCoordinator {
             root = LegacyHomeViewController(context: context, session: session)
         } else {
             // A queued link immediately opens over the signed-out root.
-            // A link held for required sign-in does show that root.
-            let bypass = pendingLink.map { !WelcomeEntry.needsSignIn(HappyScan.route($0, intent: .connect, context: context), context: context) } ?? false
-            root = WelcomeEntry.first(context: context, bypassedByLink: pendingCloudLink != nil || pendingInstanceLink != nil || bypass)
+            root = WelcomeEntry.first(context: context, bypassedByLink: pendingCloudLink != nil || pendingInstanceLink != nil || pendingLink != nil)
         }
         // V2' settings stays on top while the profile it chose
         // takes over underneath. Anything presented goes with the old root,
@@ -703,7 +703,10 @@ public final class AppCoordinator {
                 shell.setStack(stack, animated: false)
                 shell.view.layoutIfNeeded()
             }
-            addingFlow.dismiss(animated: animated)
+            // Your servers can be presented over a required setup step.
+            // Dismissing from that step would remove just the picker and
+            // leave the previous server's setup covering the new home.
+            (addingFlow.presentingViewController ?? addingFlow).dismiss(animated: animated)
         } else if animated, kept == nil, current.count == 1 || shell.isExpanded || pushedFlow, shell.view.window != nil {
             // Beside the sidebar, the whole split dissolves into the new
             // account's: its home in the sidebar, nothing open beside it.

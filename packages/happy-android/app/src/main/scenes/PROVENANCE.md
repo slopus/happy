@@ -30,3 +30,22 @@ The hatching chick and the confetti ball are from commit
 | `state_robot_anim_90.webp` | `robot-90.webp` | `190aa0d5d9cc1e4b724edce48657aae3684b5720c62bbb909c2f8e731369d392` |
 | `state_sparkles_anim_90.webp` | `sparkles-90.webp` | `7443fdfc85395a9983d7ba052a18f38b59ea23099135651ae8cb96a6483ffb5e` |
 | `state_tickets_anim_90.webp` | `tickets-90.webp` | `61ca4b735fdfc7da5a490e640f1f2d93ab544cb93a270f43e55906bf012bfe15` |
+
+## Document and todo list
+
+Two Telegram stickers (`.tgs`: gzipped Lottie 5.5.2, 512x512, 60 fps)
+supplied by Steve, the project owner, on 28 Dec 2026 for documents and todo
+lists: the New Tab's Document and Todo list pictures
+(`ui/conversation/NewTabAnimation.kt`) and the default mark of a task of
+either kind without a picture of its own (`ContentMark`,
+`ui/content/ContentLook.kt`). Gunzipped and kept unchanged in `res/raw`; no
+WebP is rendered for them, so Lottie draws them. Each mark's placeholder, and
+its picture with animations off, is its last frame as a 240 px WebP in
+`res/drawable-nodpi`, rendered with the stickers and kept as given.
+
+| file | from | SHA-256 |
+| ---- | ---- | ------- |
+| `res/raw/state_memo.json` (frames 0–176) | `memo.tgs` (`200176f939c3d075e9696d567fa579180cd4eabb5aa96c0ef3351dba3e6a47e1`) | `6d5ae79b258192b10b378ff8b1cd64164022ec107d2032ac38f7c07bb2454cee` |
+| `res/raw/state_checkmark.json` (frames 0–180) | `checkmark.tgs` (`4234e829565d50114f2a228cf69afe8d1d5f5497768933393e4794b645136b0b`) | `f4b52290c81e62c6abc5679a597c9e615cae829e3056547be25f88da4e459284` |
+| `res/drawable-nodpi/content_memo_still.webp` | `memo-still-240.webp` | `6c1d3511630d0099789483aca0fc9062e5b92894b97b8d7363bc80418cad6458` |
+| `res/drawable-nodpi/content_checkmark_still.webp` | `checkmark-still-240.webp` | `cbfb01aefb857bee3971200a2a72dde497001caf7a52e84ce5e1039d5b511abc` |

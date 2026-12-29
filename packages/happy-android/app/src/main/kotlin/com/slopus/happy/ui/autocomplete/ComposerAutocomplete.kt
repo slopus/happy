@@ -494,7 +494,7 @@ private fun RowScope.PersonSuggestion(suggestion: Suggestion.Person) {
 
 /**
  * The reader's own @happy agent, first in a channel's mention list (docs/channel-agents.md §7):
- * Happy's face in the 32 circle, 12 before "Happy" (14 semibold), then "Your agent" (13 secondary), 12 after.
+ * the Chief of Staff's face in the 32 circle, 12 before its name (14 semibold), then "Your agent" (13 secondary), 12 after.
  */
 @Composable
 private fun RowScope.HappySuggestion() {
@@ -507,10 +507,10 @@ private fun RowScope.HappySuggestion() {
             .clip(CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        com.slopus.happy.ui.connection.ChiefOfStaffMark(AutocompleteSpec.iconCircle, AutocompleteSpec.iconCircle / 2)
+        com.slopus.happy.ui.messaging.ChannelAgentFace(AutocompleteSpec.iconCircle)
     }
     Text(
-        com.slopus.happy.messaging.HappyAgent.NAME,
+        com.slopus.happy.ui.messaging.LocalChannelAgent.current.name,
         style = AutocompleteSpec.command,
         color = colors.text,
         maxLines = 1,
@@ -626,8 +626,8 @@ private fun RowScope.AgentSuggestion(agent: com.slopus.happy.autocomplete.Mentio
     val colors = HappyTheme.colors
     PlaceMark {
         when {
-            agent.happy -> com.slopus.happy.ui.connection.ChiefOfStaffMark(AutocompleteSpec.iconCircle, AutocompleteSpec.iconCircle / 2)
             agent.picture != null -> AgentPicture(agent.picture, agent.thumbhash, AutocompleteSpec.iconCircle, AutocompleteSpec.iconCircle / 2)
+            agent.happy -> com.slopus.happy.ui.connection.ChiefOfStaffMark(AutocompleteSpec.iconCircle, AutocompleteSpec.iconCircle / 2)
             else -> Icon(
                 when (agent.kind) {
                     com.slopus.happy.agent.ConversationKind.Bot -> Ionicon.SparklesOutline

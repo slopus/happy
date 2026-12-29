@@ -12,6 +12,8 @@ public enum MessageExcerpt: Equatable, Sendable {
     case sticker(StickerMark)
     /// An artifact, Space or Gen UI card with no words.
     case card
+    /// A voice call started there.
+    case call
     case deleted
 
     public static let limit = 200
@@ -25,6 +27,7 @@ public enum MessageExcerpt: Equatable, Sendable {
         case .file(let name): name
         case .sticker(let mark): StickerRules.excerpt(mark)
         case .card: L.native_messaging_card
+        case .call: L.native_happyCalls_voiceCall
         case .deleted: L.native_messaging_deletedMessage
         }
     }
@@ -32,6 +35,8 @@ public enum MessageExcerpt: Equatable, Sendable {
     /// `plain`: its words as they read, tags and links named (`HappyReferences.plain`).
     public init(_ message: MessagingWire.Message, plain: (String) -> String = { $0 }) {
         guard message.status == .active else { self = .deleted; return }
+        // Its words are the server's, in no reader's language.
+        if message.isCall { self = .call; return }
         // An agent writes Markdown, forwarded or not.
         let markdown = message.isAgent || message.forwardedFrom?.agent != nil
         let words = plain(message.text)

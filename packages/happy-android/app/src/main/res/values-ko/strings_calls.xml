@@ -34,6 +34,9 @@
     <string name="calls_card_declined">거절한 통화</string>
     <string name="calls_card_not_connected">통화가 연결되지 않음</string>
     <string name="calls_voice_call">음성 통화</string>
+    <string name="calls_unavailable_card">통화를 사용할 수 없음</string>
+    <string name="calls_delete_title">이 통화를 삭제할까요?</string>
+    <string name="calls_delete_body">통화와 녹음이 대화의 모든 사람에게서 삭제됩니다. 진행 중인 통화는 종료됩니다.</string>
     <string name="calls_started_at">%1$s 시작</string>
     <string name="calls_recording_saving">녹음 저장 중…</string>
     <string name="calls_recording_preparing">녹음 준비 중…</string>

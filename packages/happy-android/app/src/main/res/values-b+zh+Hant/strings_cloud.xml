@@ -136,4 +136,9 @@
     <string name="cloud_server_onboarding_title">新伺服器</string>
     <string name="cloud_server_onboarding_subtitle">需要完成設定</string>
     <string name="cloud_server_continue_label">繼續設定 %1$s</string>
+    <string name="cloud_accounts">Happy 帳號</string>
+    <string name="cloud_account_sign_out">登出</string>
+    <string name="cloud_account_sign_out_warning">這會從此裝置移除此帳號的伺服器，不影響其他帳號。</string>
+    <string name="cloud_no_servers_yet">尚無伺服器</string>
+    <string name="cloud_scan_desktop">開啟 Happy Desktop，掃描畫面上的 QR 碼。</string>
 </resources>

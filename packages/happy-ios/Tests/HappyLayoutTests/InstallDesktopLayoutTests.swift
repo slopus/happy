@@ -60,34 +60,29 @@ final class InstallDesktopLayoutTests: XCTestCase {
                                           numbers: numbers, steps: [.fixed(width: 250, height: 24), .fixed(width: 220, height: 24)],
                                           button: CGSize(width: 150, height: 56))
         XCTAssertEqual(start.bottomPadding, 80)
-        XCTAssertEqual(layout.secondary, CGRect(x: 56.5, y: 750, width: 280, height: 44))
         XCTAssertEqual(layout.button.minY, start.button.minY)
         XCTAssertEqual(layout.art.minY, start.gallery.minY + start.art.minY)
     }
 
-    /// "No computer handy?" sits where the first screen's "or" is, its own
-    /// size and centred, and Continue on this phone where its Scan QR code
-    /// is: the two screens' buttons and lines in the same places.
-    func testNoComputerAndContinueOnThisPhoneAreWhereOrAndScanWere() {
-        let slides = [(1, 2), (2, 1), (1, 1), (2, 2)].map { lines in
-            StartLayout.Slide(
-                title: Measurable { CGSize(width: $0, height: CGFloat(lines.0) * 34) },
-                body: Measurable { CGSize(width: $0, height: CGFloat(lines.1) * 24) }
-            )
-        }
+    /// Can't access a computer? is a text button 12 under Scan QR code,
+    /// which stays where the first screen's Start is.
+    func testCantAccessAComputerIsUnderScan() {
         let start = StartLayout(size: phone, safeArea: safe, button: CGSize(width: 120, height: 56), cloud: CGSize(width: 150, height: 56),
-                                separator: CGSize(width: 14, height: 20), slides: slides, dots: CGSize(width: 120, height: 26))
-        let layout = InstallDesktopLayout(size: phone, safeArea: safe, barBottom: 103, start: start, title: .fixed(width: 300, height: 26),
-                                          numbers: numbers, steps: [.fixed(width: 250, height: 24), .fixed(width: 220, height: 24)],
-                                          button: CGSize(width: 150, height: 56), note: CGSize(width: 125.6, height: 20))
-        XCTAssertEqual(start.button, CGRect(x: 56.5, y: 638, width: 280, height: 56))
-        XCTAssertEqual(layout.button, start.button)
-        XCTAssertEqual(layout.note, CGRect(x: 134, y: 706, width: 126, height: 20))
-        XCTAssertEqual(layout.note.minY, start.separator.minY)
-        XCTAssertEqual(layout.secondary, CGRect(x: 56.5, y: 738, width: 280, height: 56))
-        XCTAssertEqual(layout.secondary, start.cloud)
-        // Without a line, nothing is placed for it.
-        XCTAssertEqual(self.layout().0.note, .zero)
+                                separator: CGSize(width: 14, height: 20), dots: CGSize(width: 120, height: 26))
+        func layout(second: CGFloat) -> InstallDesktopLayout {
+            InstallDesktopLayout(size: phone, safeArea: safe, barBottom: 103, start: start, title: .fixed(width: 300, height: 26),
+                                 numbers: numbers, steps: [.fixed(width: 250, height: 24), .fixed(width: 220, height: second)],
+                                 button: CGSize(width: 150, height: 56), tertiary: CGSize(width: 200, height: 42))
+        }
+        let short = layout(second: 24)
+        XCTAssertEqual(short.button, start.button)
+        XCTAssertEqual(short.tertiary, start.cloud, "in the row of the first screen's Scan QR code")
+        XCTAssertLessThanOrEqual(short.tertiary.maxY, 852 - 34 - 24)
+        // It scrolls into reach with words too tall for the window.
+        let tall = layout(second: 500)
+        XCTAssertEqual(tall.tertiary.minY - tall.button.maxY, start.cloud.minY - start.button.maxY)
+        XCTAssertGreaterThanOrEqual(tall.contentHeight, tall.tertiary.maxY + 24 + 34)
+        XCTAssertEqual(self.layout().0.tertiary, .zero)
     }
 
     /// The art is the slides' square at the slides' place; the words follow it as a slide's do.
@@ -223,7 +218,8 @@ final class InstallDesktopLayoutTests: XCTestCase {
     /// A short phone: the pair shrinks together to what the tighter room
     /// holds, turned, with 12 between it and a control (the bar, the link,
     /// Scan QR code) and 6 between it and the art, which takes no tap;
-    /// under 44 that one is left out and the other is its own size. Nothing
+    /// under 44 the upper one moves beside the art, and where that has no
+    /// room either it is left out and the other is its own size. Nothing
     /// else is anywhere different for them.
     func testThePairShrinksToTheTighterRoomAndOneWithoutRoomIsLeftOut() throws {
         let (roomy, _) = layout()
@@ -242,9 +238,18 @@ final class InstallDesktopLayoutTests: XCTestCase {
         XCTAssertEqual(smallest.upper?.side, 44)
         XCTAssertEqual(smallest.lower?.side, 44)
         let (cramped, _) = layout(barBottom: roomy.art.minY - (18 + 43.5 * spread(12)))
-        XCTAssertNil(cramped.upper)
-        XCTAssertEqual(cramped.lower, roomy.lower, "the lower one has its own room, and is its own size again")
-        for other in [small, smallest, cramped] {
+        // Under that it is beside the art, as high as the bar lets it, and the pair is its own size again.
+        let beside = try XCTUnwrap(cramped.upper)
+        XCTAssertEqual(beside.side, 64)
+        XCTAssertEqual(beside.center.y - 32 * spread(12), roomy.art.minY - (18 + 43.5 * spread(12)) + 12, accuracy: 0.001)
+        XCTAssertLessThanOrEqual(beside.center.x + 32 * spread(12), cramped.art.minX - 6)
+        XCTAssertLessThanOrEqual(beside.center.y + 32 * spread(12), cramped.title.minY - 12)
+        XCTAssertEqual(cramped.lower, roomy.lower)
+        // No room beside the art either, over the title.
+        let (none, _) = layout(barBottom: roomy.title.minY - (24 + 43.5 * spread(12)))
+        XCTAssertNil(none.upper)
+        XCTAssertEqual(none.lower, roomy.lower, "the lower one has its own room")
+        for other in [small, smallest, cramped, none] {
             XCTAssertEqual(other.art, roomy.art)
             XCTAssertEqual(other.title, roomy.title)
             XCTAssertEqual(other.steps, roomy.steps)

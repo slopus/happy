@@ -183,7 +183,8 @@ enum MediaExport {
         }
         let video = UTType(filenameExtension: url.pathExtension)?.conforms(to: .movie) == true
         do {
-            try await PHPhotoLibrary.shared().performChanges {
+            // Photos runs this on its own queue: main-actor isolated, it would trap.
+            try await PHPhotoLibrary.shared().performChanges { @Sendable in
                 PHAssetCreationRequest.forAsset().addResource(with: video ? .video : .photo, fileURL: url, options: nil)
             }
             done(Strings.MediaExport.savedToPhotos)

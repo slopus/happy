@@ -183,10 +183,6 @@ extension CatalanText {
     public var components_emptyMainScreen_runIt: String { "Executa'l" }
     public var components_emptyMainScreen_scanQrCode: String { "Escaneja el codi QR" }
     public var components_emptyMainScreen_terminalAlternative: String { "Prefereixes el terminal? Configura Happy CLI" }
-    public var computerStep_desktopButton: String { "Continua la configuració al mòbil" }
-    public func computerStep_switch(cloud: String, desktopButton: String) -> String {
-        "A dalt, canvia a \(cloud) i fes clic al botó multicolor «\(desktopButton)»."
-    }
     public var connect_enterSecretKey: String { "Introdueix la teva clau secreta" }
     public var connect_enterUrlManually: String { "Introdueix l'URL manualment" }
     public var connect_invalidSecretKey: String { "Clau secreta no vàlida. Comprova-ho i torna-ho a provar." }
@@ -1387,6 +1383,8 @@ extension CatalanText {
     public var native_genui_unavailable: String { "No disponible aquí" }
     public var native_genui_saved: String { "Desat" }
     public var native_genui_setUp: String { "Configurat" }
+    public var native_genui_expandChart: String { "Amplia el gràfic" }
+    public var native_genui_collapseChart: String { "Redueix el gràfic" }
     public var native_genui_failed: String { "Error" }
     public var native_genui_applied: String { "Aplicat" }
     public func native_genui_result_setUp(title: String) -> String {
@@ -2618,6 +2616,12 @@ extension CatalanText {
     public var native_chat_label_processes: String { "processos" }
     public var native_chat_label_tasks: String { "tasques" }
     public var native_tools_commandNoOutput: String { "[L’ordre s’ha completat sense sortida]" }
+    public var native_cloudConnect_noServers: String { "Cap servidor" }
+    public var native_cloudConnect_scanDesktop: String { "Obre Happy Desktop i escaneja el codi QR que apareix." }
+    public var native_cloudConnect_accounts: String { "Comptes de Happy" }
+    public var native_cloudConnect_addAccount: String { "Afegeix un compte" }
+    public var native_cloudConnect_signOut: String { "Tanca la sessió" }
+    public var native_cloudConnect_signOutWarning: String { "S’eliminaran els servidors d’aquest compte d’aquest dispositiu. La resta de comptes no canviaran." }
     public var native_cloudConnect_appleFailed: String { "No s’ha pogut iniciar la sessió amb Apple. Torna-ho a provar o tria un altre mètode d’inici de sessió." }
     public var native_cloudConnect_text: String { "Un pla de control robust i d’alt rendiment per als teus agents, allotjat per Happy." }
     public var native_cloudConnect_text_2: String { "Pensat per a equips" }
@@ -3416,6 +3420,9 @@ extension CatalanText {
     public var native_happyCalls_saving: String { "Desant l’enregistrament…" }
     public var native_happyCalls_preparing: String { "Preparant l’enregistrament…" }
     public var native_happyCalls_recordingUnavailable: String { "Enregistrament no disponible" }
+    public var native_happyCalls_callUnavailable: String { "Trucada no disponible" }
+    public var native_happyCalls_deleteCall: String { "Vols suprimir la trucada?" }
+    public var native_happyCalls_deleteCallBody: String { "La trucada i el seu enregistrament se suprimeixen per a tothom. Si encara està en curs, s'acaba." }
     public var native_happyCalls_play: String { "Reprodueix l’enregistrament" }
     public var native_happyCalls_pause: String { "Posa en pausa l’enregistrament" }
     public var native_happyCalls_position: String { "Posició de l’enregistrament" }
@@ -5263,8 +5270,9 @@ extension CatalanText {
     public var native_start_cloudAction: String { "Continua" }
     public var native_start_computerAction: String { "Vincula el meu ordinador" }
     public var native_start_or: String { "o" }
-    public var native_start_noComputer: String { "No tens cap ordinador a mà?" }
-    public var native_start_onThisPhone: String { "Continua en aquest telèfon" }
+    public var native_start_noComputer: String { "No tens accés a un ordinador?" }
+    public var native_start_signUpTitle: String { "Crea el teu compte" }
+    public var native_start_signUpBody: String { "Inicia la sessió o registra’t. Després vincularàs l’ordinador." }
     public var native_start_stepDownloadPrefix: String { "Descarrega Happy a l’ordinador des de " }
     public var native_start_stepFollow: String { "Segueix la configuració fins que vegis un codi QR." }
     public var native_start_text: String { "Qualsevol model. El teu equip. Una aplicació." }
@@ -6496,16 +6504,22 @@ extension CatalanText {
     public var native_sidebarArrangementStore_notABot: String { "Només els bots es poden fixar com a avatars grans." }
     public var native_messaging_yourAgent: String { "El teu agent" }
     public var native_messaging_notifyChannel: String { "Notifica tothom en aquest canal" }
-    public var native_messaging_openMyHappy: String { "Obre la meva conversa amb Happy" }
-    public var native_messaging_noHappyYet: String { "Encara no hi ha cap conversa amb Happy" }
-    public var native_messaging_noHappyYetBody: String { "Menciona @happy aquí per preguntar al teu Happy. La seva conversa s’obrirà des d’aquí quan hagi començat." }
+    public func native_messaging_openMyHappy(agent: String) -> String {
+        "Obre la meva conversa amb \(agent)"
+    }
+    public func native_messaging_noHappyYet(agent: String) -> String {
+        "Encara no hi ha cap conversa amb \(agent)"
+    }
+    public func native_messaging_noHappyYetBody(agent: String) -> String {
+        "Menciona @happy aquí per preguntar al teu \(agent). La seva conversa s’obrirà des d’aquí quan hagi començat."
+    }
     public var native_messaging_forYou: String { "tu" }
     public var native_messaging_space: String { "Espai" }
     public func native_messaging_happyFor(name: String) -> String {
         "per a \(name)"
     }
-    public func native_messaging_thinking(names: String) -> String {
-        "Happy (per a \(names)) està pensant…"
+    public func native_messaging_thinking(agent: String, names: String) -> String {
+        "\(agent) (per a \(names)) està pensant…"
     }
     public var native_sidebarArrangement_pinAsAvatar: String { "Fixa com a avatar gran" }
     public var native_sidebarArrangement_separate: String { "Separa les pestanyes" }
@@ -6637,18 +6651,10 @@ extension CatalanText {
     public var native_newTab_handbookDetail: String { "Llegeix com es treballa aquí" }
     public var native_newTab_memoryDetail: String { "Mira què recorda el teu equip" }
     public var native_newTab_filesDetail: String { "Explora les caixes fortes del teu equip" }
-    public var native_computerHandoff_cardTitle: String { "Tingues Happy a l'ordinador" }
-    public var native_computerHandoff_cardBody: String { "Els teus projectes són a l'ordinador. Connecta'l i els teus agents podran obrir-los, executar codi i treballar de debò." }
-    public var native_computerHandoff_continue: String { "Continua a l'ordinador" }
-    public var native_computerHandoff_mobile: String { "Continua aquí" }
-    public var native_computerHandoff_mobileResult: String { "Continuant aquí" }
-    public var native_computerHandoff_done: String { "Continuat a l'ordinador" }
-    public func native_computerHandoff_doneNamed(computer: String) -> String {
-        "Continuat a \(computer)"
-    }
-    public var native_computerHandoff_screenTitle: String { "Continua a l'ordinador" }
-    public var native_computerHandoff_waitingTitle: String { "Continuant a l'ordinador" }
-    public var native_computerHandoff_waitingBody: String { "Acaba la configuració a l'ordinador. Aquesta pantalla avançarà sola quan acabis." }
+    public var native_setupSteps_phoneTitle: String { "Configura Happy" }
+    public var native_setupSteps_phoneBody: String { "Acaba la configuració en aquest telèfon." }
+    public var native_setupSteps_stayHere: String { "Continua aquí" }
+    public var native_setupSteps_stayingHere: String { "Continuant aquí" }
     public var native_messaging_reply: String { "Respon" }
     public var native_messaging_forward: String { "Reenvia" }
     public func native_messaging_replyingTo(name: String) -> String {

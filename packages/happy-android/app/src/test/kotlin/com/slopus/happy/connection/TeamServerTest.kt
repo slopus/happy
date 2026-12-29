@@ -129,6 +129,29 @@ class TeamServerTest {
         fun happy(status: Int, code: String) = TransportResponse(status, mapOf("content-type" to "application/json"), """{"error":"$code","code":"$code"}""".toByteArray())
     }
 
+    @Test
+    fun directoryMembershipSeparatesAccountsEvenWithoutMemberIdsAndPreservesQrConnections() = runBlocking {
+        val connections = connections()
+        suspend fun add(member: String?, token: String, replacing: String? = null, server: String = "team"): AgentConnection {
+            val membership = member?.let { CloudMembership("test", it, server) }
+            val credential = OAuthCredential("happy-accounts", "happy", refreshUrl, token, membership = membership)
+            return connections.keepServer(origin, credential, AccessToken(token, null), "Same server", replacing, ServerAccess.Waitlisted).account
+        }
+        val qr = add(null, "qr-only")
+        val first = add("first", "one")
+        val second = add("second", "two", replacing = first.id)
+        val other = add("first", "three", server = "other")
+        assertEquals(4, setOf(qr.id, first.id, second.id, other.id).size)
+        assertEquals(second.id, add("second", "second-again").id)
+        connections.remove(second.id)
+        val restored = connections()
+        assertEquals(setOf(qr.id, first.id, other.id), restored.accounts.value.map { it.id }.toSet())
+        assertEquals("qr-only", restored.credentials(qr.id)?.oauth?.refreshToken)
+        assertEquals("one", restored.credentials(first.id)?.oauth?.refreshToken)
+        assertEquals("three", restored.credentials(other.id)?.oauth?.refreshToken)
+        assertEquals(null, restored.credentials(second.id))
+    }
+
     @Before
     fun setUp() {
         secretPrefs.edit().clear().commit()

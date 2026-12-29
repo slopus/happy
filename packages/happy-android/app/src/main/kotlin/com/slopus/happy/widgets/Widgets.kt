@@ -53,7 +53,15 @@ data class Widget(
     val createdByUserId: String?,
     val createdAt: Long,
     val updatedAt: Long,
+    /** The card where a place draws it differently: without the nodes its author hides there. */
+    val renders: Map<Place, RenderDocument> = emptyMap(),
 ) {
+    /** A place that may draw a widget its own way, by its name in the server's `renders`. */
+    enum class Place(val key: String) { Sidebar("sidebar") }
+
+    /** The card as [place] draws it: the whole one, unless the place has its own. */
+    fun document(place: Place?): RenderDocument = place?.let(renders::get) ?: document
+
     /** Whether [userId] may delete it: its creator, or a server [owner]. */
     fun deletableBy(userId: String?, owner: Boolean): Boolean = owner || (userId != null && createdByUserId == userId)
 
@@ -93,9 +101,14 @@ data class Widget(
             }.toMap()
             var document = GenUiMessage.document(o["render"], pictures.keys)
             if (GenUiForms.isForm(document)) document = GenUiMessage.document(null)
+            // A place's card that can't be read leaves it the whole one.
+            val renders = Place.entries.mapNotNull { place ->
+                val sent = o["renders"].obj?.get(place.key) ?: return@mapNotNull null
+                GenUiMessage.document(sent, pictures.keys).takeIf { it.drawable && !GenUiForms.isForm(it) }?.let { place to it }
+            }.toMap()
             return Widget(
                 id, name, o["description"].str.orEmpty(), document, pictures, digests, version,
-                o["ownerAgentId"].str.orEmpty(), o["createdByUserId"].str, o["createdAt"].num?.toLong() ?: 0, o["updatedAt"].num?.toLong() ?: 0,
+                o["ownerAgentId"].str.orEmpty(), o["createdByUserId"].str, o["createdAt"].num?.toLong() ?: 0, o["updatedAt"].num?.toLong() ?: 0, renders,
             )
         }
 

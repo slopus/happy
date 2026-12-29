@@ -26,22 +26,6 @@ final class StartLayoutTests: XCTestCase {
         XCTAssertEqual(layout.button.maxY, 852 - 34 - 48)
         XCTAssertEqual(layout.contentHeight, 759)
         XCTAssertEqual(layout.cloud, .zero)
-        XCTAssertEqual(layout.hint, .zero)
-    }
-
-    func testQRHintKeepsItsGapAndScrollsWithTheGalleryAtLargeTextSizes() {
-        for height: CGFloat in [40, 140, 360] {
-            let hint = Measurable { CGSize(width: $0, height: height) }
-            let layout = StartLayout(size: phone, safeArea: safe, button: CGSize(width: 280, height: 56),
-                                     slides: slides(), dots: dots, hint: hint)
-            XCTAssertEqual(layout.hint.height, height)
-            XCTAssertEqual(layout.hint.width, phone.width - 48)
-            XCTAssertEqual(layout.hint.midX, layout.button.midX)
-            XCTAssertGreaterThanOrEqual(layout.hint.minY - layout.gallery.maxY, 16)
-            XCTAssertEqual(layout.button.minY - layout.hint.maxY, 16)
-            XCTAssertEqual(layout.button.maxY + 48, safe.top + layout.contentHeight)
-            XCTAssertEqual(layout.toggle, .zero)
-        }
     }
 
     /// Happy Cloud's text action sits 12 under Start and 24 above the

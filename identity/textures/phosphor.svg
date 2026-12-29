@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="phosphor" viewBox="0 0 987 987" role="img" aria-label="Happy icon, Phosphor">
+<style>
+#phosphor .r{animation:phosphor-r 6s linear infinite}
+@keyframes phosphor-r{to{transform:translateY(1460px)}}
+@media (prefers-reduced-motion:reduce){#phosphor *{animation:none!important}}
+</style>
+<defs><clipPath id="phosphor-tile"><rect width="987" height="987" rx="222"/></clipPath><clipPath id="phosphor-m"><path transform="translate(190 190)" d="M64 0H190V190H0V64A64 64 0 0 1 64 0ZM417 0H543A64 64 0 0 1 607 64V190H417ZM0 208.5H190V398.5H0ZM208.5 208.5H398.5V398.5H208.5ZM417 208.5H607V398.5H417ZM0 417H190V607H64A64 64 0 0 1 0 543ZM417 417H607V543A64 64 0 0 1 543 607H417Z"/></clipPath><pattern id="phosphor-l" width="20" height="20" patternUnits="userSpaceOnUse"><rect y="13" width="20" height="7" fill="#03110a" opacity=".5"/></pattern><linearGradient id="phosphor-b" x2="0" y2="1"><stop stop-color="#e6fff1" stop-opacity="0"/><stop offset=".8" stop-color="#e6fff1" stop-opacity=".75"/><stop offset="1" stop-color="#e6fff1" stop-opacity="0"/></linearGradient><radialGradient id="phosphor-c"><stop stop-color="#0f5a36"/><stop offset="1" stop-color="#04150c"/></radialGradient></defs>
+<g clip-path="url(#phosphor-tile)">
+<rect width="987" height="987" fill="url(#phosphor-c)"/><path transform="translate(190 190)" d="M64 0H190V190H0V64A64 64 0 0 1 64 0ZM417 0H543A64 64 0 0 1 607 64V190H417ZM0 208.5H190V398.5H0ZM208.5 208.5H398.5V398.5H208.5ZM417 208.5H607V398.5H417ZM0 417H190V607H64A64 64 0 0 1 0 543ZM417 417H607V543A64 64 0 0 1 543 607H417Z" fill="#56f29b"/><g clip-path="url(#phosphor-m)"><rect class="r" y="-420" width="987" height="380" fill="url(#phosphor-b)"/></g><rect width="987" height="987" fill="url(#phosphor-l)"/>
+</g>
+</svg>

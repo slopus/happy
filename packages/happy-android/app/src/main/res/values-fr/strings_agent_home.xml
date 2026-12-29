@@ -9,6 +9,9 @@
     <string name="agent_home_empty_body">Lancez une discussion avec cet agent : elle apparaîtra ici.</string>
     <string name="agent_home_revoked">Ce téléphone a été retiré dans Happy Agent. Reconnectez l’agent pour l’utiliser.</string>
     <string name="agent_home_update_required">Cet agent nécessite une version plus récente de Happy. Mettez l’app à jour pour l’utiliser.</string>
+    <string name="agent_home_archive_workspace">Archiver l’espace de travail</string>
+    <string name="agent_home_archive_workspace_title">Archiver « %1$s » ?</string>
+    <string name="agent_home_archive_workspace_message">Ses chats sont archivés avec lui et tout ce qui s’y exécute s’arrête. Son dossier est supprimé, et un espace de travail archivé ne peut pas être restauré.</string>
 
     <string name="agent_artifacts_untitled">Sans titre</string>
     <string name="agent_surface_add_todo">Ajouter une tâche à faire</string>

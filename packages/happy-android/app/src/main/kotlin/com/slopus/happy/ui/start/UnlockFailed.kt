@@ -76,7 +76,7 @@ fun UnlockFailed(graph: AppGraph, nav: NavHostController, add: ConnectFlow, lock
             more = listOfNotNull(
                 stringResource(R.string.account_unlock_failed_add) to {
                     com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.AccountAdd)
-                    if (graph.welcomeVariant == WelcomeVariant.Classic) nav.navigate(InstallDesktopRoute) else nav.navigate(ConnectRoute)
+                    if ((graph.welcomeVariant ?: WelcomeVariant.Toggle) == WelcomeVariant.Toggle) nav.navigate(InstallDesktopNeutralRoute) else nav.navigate(ConnectRoute)
                 },
                 cloud?.let { stringResource(R.string.start_cloud) to { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.WelcomeHappyCloud); it() } },
             ),

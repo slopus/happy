@@ -38,17 +38,18 @@ extension ChatPlanner {
             face = named && item.endsRun ? item.author.map { ChatPersonFace(userId: $0, mark: people?.marks[$0] ?? .placeholder(seed: $0)) } : nil
         case .agent, .tool:
             own = false
-            if let owner = item.agentOwner, people?.messaging == true {
+            if let owner = item.agentOwner, let people, people.messaging {
+                let agent = people.agent
                 // A member's @happy agent's: Happy's name and face, as over its bubble.
-                showsFaces = people?.showsAuthors ?? true
-                let ownerName = owner == people?.me ? Strings.Messaging.forYou : people?.name(owner) ?? ""
-                author = Strings.Messaging.happyMessage(for: ownerName)
+                showsFaces = people.showsAuthors
+                let ownerName = owner == people.me ? Strings.Messaging.forYou : people.name(owner)
+                author = Strings.Messaging.happyMessage(for: ownerName, agent: agent.name)
                 name = item.continues ? nil : {
-                    let line = NSMutableAttributedString(attributedString: ChatTextStyles.personName.string(Strings.Messaging.happy, color: Palette.agentName, lineBreakMode: .byTruncatingTail, in: environment))
+                    let line = NSMutableAttributedString(attributedString: ChatTextStyles.personName.string(agent.name, color: Palette.agentName, lineBreakMode: .byTruncatingTail, in: environment))
                     line.append(ChatTextStyles.agentOwner.string(" " + Strings.Messaging.happyFor(ownerName), color: Palette.textSecondary, lineBreakMode: .byTruncatingTail, in: environment))
                     return MeasuredText(line, maxLines: 1)
                 }()
-                face = item.endsRun ? ChatPersonFace(userId: "happy:\(owner)", mark: .happy) : nil
+                face = item.endsRun ? ChatPersonFace(userId: "happy:\(owner)", mark: agent.mark) : nil
             } else if key.bubbles {
                 // Where the agent's bubbles start, its face beside the last
                 // thing it sent, an automation's name over the first.

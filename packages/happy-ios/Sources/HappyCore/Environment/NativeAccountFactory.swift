@@ -23,6 +23,7 @@ public enum NativeAccountFactory {
             localSettings: UserDefaultsStore(suiteName: suite(LocalSettings.storageSuite)),
             accountCredentialStore: KeychainAccountCredentialStore(backend: backend),
             agentConnectionCredentialStore: KeychainAgentConnectionCredentialStore(backend: backend),
+            cloudDirectory: CloudDirectory(backend: backend),
             rnServerImport: importLegacyServer,
             localSettingsFactory: { UserDefaultsStore(suiteName: suite(LocalSettings.storageSuite(accountID: $0))) },
             appState: appState,

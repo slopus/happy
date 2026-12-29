@@ -686,5 +686,12 @@ extension Session {
         let row = snapshot.allRows.first { $0.isHappy && $0.agentId == agentId } ?? home.allRows.first { $0.isHappy && $0.agentId == agentId }
         return row?.mark ?? (snapshot.happyAgentId == agentId ? .happy : nil)
     }
+
+    /// What members' own agents are called and wear in channels: the
+    /// server's Chief of Staff's name and picture.
+    var channelAgent: ChannelAgent {
+        let row = home.allRows.first { $0.isHappy } ?? snapshot.allRows.first { $0.isHappy }
+        return ChannelAgent(name: home.chiefOfStaffName ?? ChiefOfStaffName.kept(for: accountID), mark: row?.mark ?? .happy)
+    }
 }
 #endif

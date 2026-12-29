@@ -65,7 +65,9 @@ final class SidebarWidgetCardView: ListRowView, UIGestureRecognizerDelegate {
         let box = next.entry.box
         let traits = GenUITraits(text: nil, displayScale: traitCollection.displayScale > 0 ? traitCollection.displayScale : 3)
         let plugins = widgetActing?.widgetSession?.snapshot.references.genUIServed.plugins ?? false
-        block.apply(WidgetEmbed(widget: widget, width: box.width, traits: traits, plugins: plugins))
+        block.apply(WidgetEmbed(widget: widget, in: .sidebar, width: box.width, traits: traits, plugins: plugins, expanded: next.entry.expanded)) { [weak self] expanded in
+            self?.item.owner?.expandCharts(expanded, widget: widget.id)
+        }
         setNeedsLayout()
     }
 

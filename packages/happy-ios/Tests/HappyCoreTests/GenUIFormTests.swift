@@ -236,7 +236,7 @@ final class GenUIFormTests: XCTestCase {
         func find(_ node: GenUINode) -> GenUINode? {
             if node.key == key { return node }
             switch node.kind {
-            case .box(_, let children), .grid(_, let children), .scroll(_, let children), .press(_, let children): return children.lazy.compactMap(find).first
+            case .box(_, let children), .grid(_, let children), .scroll(_, _, let children), .press(_, let children): return children.lazy.compactMap(find).first
             case .switcher(let compact, let regular): return (compact.flatMap(find)) ?? (regular.flatMap(find))
             default: return nil
             }

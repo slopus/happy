@@ -106,18 +106,6 @@ class OnboardingChatCardsTest {
         assertEquals(listOf(SetupStepAction.Primary, SetupStepAction.Primary), asked)
     }
 
-    @Test fun theComputersStepSaysWhatItWaitsOnThenThatItIsLinked() {
-        var card by mutableStateOf(SetupStepCard("a1", "computer", phase = SetupStepCard.Phase.Waiting, subject = "Sam's MacBook Pro"))
-        rule.setHappyContent { Box(Modifier.width(335.dp)) { ComputerStepFoot(card, StartSpec.lightText, onAction = {}) } }
-        rule.onNodeWithText("Waiting for Sam's MacBook Pro…").assertExists()
-        card = card.copy(linking = true)
-        rule.waitForIdle()
-        rule.onNodeWithText("Connecting Sam's MacBook Pro…").assertExists()
-        card = card.copy(phase = SetupStepCard.Phase.Done("Paired Sam's MacBook Pro"), linking = false)
-        rule.waitForIdle()
-        rule.onNodeWithText("Continued on Sam's MacBook Pro").assertExists()
-    }
-
     @Test fun aCardsActionsAskForItsStep() {
         val asked = mutableListOf<SetupStepAction>()
         var card by mutableStateOf(SetupStepCard("a1", "inference"))
@@ -263,40 +251,14 @@ class OnboardingChatCardsTest {
         override fun keep(look: ChatLook) = Unit
     }
 
-    @Test fun continueOnDesktopOpensTheScannerAndSkipAnswersTheActiveCard() {
+    @Test fun anOlderComputerOfferCanOnlyContinueHere() {
         val asked = mutableListOf<SetupStepAction>()
         val picked = mutableListOf<ChatOption>()
         screen(OnboardingChatState(items = computer, status = ChatStatus.Waiting, input = ChatInput.Step("computer"), awaiting = "a1", steady = true, avatar = ChatAvatar.Founder), Steps(asked), picked)
-        rule.node(HANDOFF_TAG).assertDoesNotExist()
-        val card = rule.node(SetupStepCardTags.card("a1")).bounds
-        assertDp("card width", 371 - 36, card.width)
-        rule.node(SetupStepCardTags.PRIMARY).performClick()
-        rule.node(HANDOFF_TAG).assertExists()
-        rule.onNodeWithText("Scan QR code").performClick()
-        assertEquals(listOf(SetupStepAction.Primary), asked)
-        rule.onNode(hasText("Continue here") and hasAnyAncestor(hasTestTag(HANDOFF_TAG))).performClick()
-        rule.node(HANDOFF_TAG).assertDoesNotExist()
-        assertEquals(listOf(SKIP_STEP), picked.map { it.id })
-    }
-
-    @Test fun approvedHandoffWaitsUntilCompletableAndCompletesOnce() {
-        val steps = Steps(mutableListOf())
-        var state by mutableStateOf(OnboardingChatState(items = computer, status = ChatStatus.Waiting, input = ChatInput.Step("computer"), awaiting = "a1", steady = true, avatar = ChatAvatar.Founder))
-        var completes = 0
-        rule.setHappyContent { OnboardingChatScreen(state, onSend = {}, onPick = {}, onComplete = { completes++ }, onRetry = {}, onBack = {}, steps = steps) }
-        val card = rule.node(SetupStepCardTags.card("a1")).bounds
-        rule.node(SetupStepCardTags.PRIMARY).performClick()
-        steps.live.value = mapOf("computer" to SetupStepLive(SetupStepCard.Phase.Waiting))
-        rule.onNodeWithText("Continuing on your computer").assertExists()
         rule.onNodeWithText("Scan QR code").assertDoesNotExist()
-        state = state.copy(items = computer + ChatItem("u1", ChatRole.User, "Paired", null, "t", step = ChatStepResult("computer", skipped = false)), status = ChatStatus.Working, input = ChatInput.None, awaiting = null)
-        rule.node(HANDOFF_TAG).assertExists()
-        assertEquals(0, completes)
-        state = state.copy(status = ChatStatus.Completable)
-        rule.waitForIdle()
-        rule.node(HANDOFF_TAG).assertDoesNotExist()
-        assertEquals(1, completes)
-        assertDp("the result keeps its height", card.height, rule.node(SetupStepCardTags.card("a1")).bounds.height)
+        rule.onNodeWithText("Continue here").performClick()
+        assertEquals(emptyList<SetupStepAction>(), asked)
+        assertEquals(listOf(SKIP_STEP), picked.map { it.id })
     }
 
     @Test fun optionsAreInlineOnTheAgentsSideBetweenItsBubblesAndThePersons() {

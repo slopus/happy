@@ -42,6 +42,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.snapshots.SnapshotStateMap
@@ -98,6 +100,7 @@ import com.slopus.happy.genui.IconName
 import com.slopus.happy.genui.IconRole
 import com.slopus.happy.genui.Justify
 import com.slopus.happy.genui.Leading
+import com.slopus.happy.genui.MaxHeight
 import com.slopus.happy.genui.Overflow
 import com.slopus.happy.genui.PressRole
 import com.slopus.happy.genui.RenderDocument
@@ -166,6 +169,21 @@ object GenUiSpec {
         IconRole.Leading -> 20.dp
         IconRole.Inline -> 14.dp
     }
+
+    /** The steps an author caps a chart, a picture or a mosaic at (RENDER.md, `maxHeight`). */
+    fun maxHeight(step: MaxHeight): Dp = when (step) {
+        MaxHeight.Short -> 120.dp
+        MaxHeight.Medium -> 200.dp
+        MaxHeight.Tall -> 360.dp
+    }
+
+    /** A capped chart's control, and the least the chart must gain for it to be shown. */
+    val expandTouch = 44.dp
+    val expandPlate = 28.dp
+    val expandGlyph = 16.dp
+    val expandMin = 24.dp
+    /** What a chart with the control leaves at its trailing edge for it. */
+    val expandClear = expandPlate + 8.dp
 
     /** Clamped text's line count. */
     const val clampLines = 2
@@ -240,7 +258,14 @@ class GenUiHost(
  * the version, so a row scrolled away and back keeps its choices.
  */
 @Stable
-class GenUiState {
+class GenUiState(
+    /**
+     * The charts the person expanded past their `maxHeight`, by key. A host
+     * whose card is updated in place, or scrolled away and back, passes the
+     * ones it kept ([rememberExpandedPlots]).
+     */
+    internal val expanded: SnapshotStateMap<String, Boolean> = mutableStateMapOf(),
+) {
     internal val chosen: SnapshotStateMap<String, String> = mutableStateMapOf()
 
     /** The form's local edits, kept with the document so a card scrolled away and back keeps them. */
@@ -291,7 +316,19 @@ class GenUiState {
     }
 }
 
+/** Which charts of the card [id] are expanded, kept through its updates and while a list has scrolled it away. */
+@Composable
+fun rememberExpandedPlots(id: Any): SnapshotStateMap<String, Boolean> = rememberSaveable(
+    id,
+    saver = listSaver(
+        save = { it.keys.toList() },
+        restore = { keys -> mutableStateMapOf<String, Boolean>().apply { keys.forEach { put(it, true) } } },
+    ),
+) { mutableStateMapOf() }
+
 object GenUiTags {
+    /** A capped chart's control. */
+    const val EXPAND = "genui.expand"
     const val VIEW = "genui"
     const val SCROLL = "genui.scroll"
     /** A button's leading glyph, by its [IconName]: `genui.glyph.Lock`, `genui.glyph.Check`. */
@@ -387,7 +424,7 @@ internal fun Draw(key: String, modifier: Modifier = Modifier, first: Boolean = t
         is Element.Bar -> BarView(e, modifier)
         is Element.Marker -> MarkerView(e, modifier)
         is Element.Spark -> SparkView(e, modifier)
-        is Element.Plot -> PlotView(e, modifier)
+        is Element.Plot -> PlotView(key, e, modifier)
         is Element.Code -> CodeView(key, e, modifier)
         is Element.Input -> InputView(key, e, modifier)
     }
@@ -428,7 +465,7 @@ private fun BoxView(key: String, box: Element.Box, modifier: Modifier, first: Bo
             return
         }
         BoxRole.Mosaic -> {
-            Mosaic(box.children, m)
+            Mosaic(box.children, m, box.maxHeight?.let(GenUiSpec::maxHeight))
             return
         }
         else -> Unit

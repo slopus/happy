@@ -27,6 +27,7 @@ import com.slopus.happy.ui.HappyApp
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.browser.StripePage
 import com.slopus.happy.ui.connection.CloudRoute
+import com.slopus.happy.ui.connection.CloudTags
 import com.slopus.happy.ui.connection.SetupStepCardTags
 import com.slopus.happy.ui.connection.offlineTransport
 import com.slopus.happy.ui.connection.tenantOrigin
@@ -98,7 +99,7 @@ class OnboardingChatCardStepTest {
             path == "/token" -> """{"id_token":"${jwt("happy", tag = "id1")}","expires_in":300}"""
             path == "/v1/session" -> """{"access_token":"${jwt(HappyCloud.api!!.value, tag = "a1")}","refresh_token":"r1","expires_in":3600}"""
             path == "/v1/me" -> """{"account":{"id":"sam","name":"Sam","email":"sam@example.com"}}"""
-            path == "/v1/servers" -> """{"servers":[$server],"onboarding_chat":true}"""
+            path == "/v1/servers" -> """{"account":{"id":"sam"},"servers":[$server],"onboarding_chat":true}"""
             path.startsWith("/v1/servers/s1/onboarding-chat") -> chat.also { if (request.url.queryParameter("wait") != "0") Thread.sleep(20) }
             path == "/v1/servers/s1/token" -> """{"access_token":"${jwt(tenantOrigin.value, tag = "sam")}","token_type":"Bearer","expires_in":3600,"refresh_token":"s-refresh"}"""
             path == "/v0/authentication" -> """{"authenticated":true,"userId":"sam"}"""
@@ -142,6 +143,12 @@ class OnboardingChatCardStepTest {
         rule.setContent { HappyApp(graph, onNavigationReady = { nav = it }) }
         rule.waitForIdle()
         rule.runOnUiThread { nav!!.navigate(CloudRoute) }
+        // Your servers comes first, a server whose chat is open among them: only its row opens the chat.
+        val row = CloudTags.server("tmp-1")
+        frames("the server with an open chat") { rule.onAllNodes(hasTestTag(row), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.mainClock.advanceTimeBy(1_000)
+        assertTrue("nothing opens the chat before the tap", asked.none { "onboarding-chat" in it })
+        rule.onNode(hasTestTag(row), useUnmergedTree = true).performClick()
         frames("the card's Add a card") { "GET /v0/onboarding" in calls && ready(SetupStepCardTags.PRIMARY, "Add a card") }
         rule.mainClock.advanceTimeBy(3_000)
         rule.waitForIdle()

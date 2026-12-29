@@ -14,7 +14,7 @@ final class BrowserPreviewUITests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = true
-        app.launchArguments += ["-v2.direct", "YES", "-HappyWelcomeVariant", "qr_first"]
+        app.launchArguments += ["-v2.direct", "YES", "-HappyWelcomeVariant", "computer-first"]
     }
 
     func testPreviewOpensFromAChat() throws {
@@ -100,7 +100,7 @@ final class BrowserPreviewUITests: XCTestCase {
     private func signIn(until home: XCUIElement) {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let browser = XCUIApplication(bundleIdentifier: "com.apple.SafariViewService")
-        let scan = app.buttons["connect-scan"]
+        let scan = app.buttons["intro-scan"]
         XCTAssertTrue(scan.waitForExistence(timeout: 30))
         scan.tap()
         pause(1)

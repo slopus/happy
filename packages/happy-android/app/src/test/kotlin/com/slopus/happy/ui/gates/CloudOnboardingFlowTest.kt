@@ -261,34 +261,6 @@ class CloudOnboardingFlowTest {
         assertEquals(listOf("skip teammates"), asked)
     }
 
-    private fun computer(linked: Boolean) = CloudOnboarding(false, gates = listOf(OnboardingGate(
-        OnboardingGate.CONTINUE_ON_COMPUTER, Scope.Member, if (linked) Requirement.Optional else Requirement.Required, Status.Open,
-        blocking = false, canComplete = true, kind = Kind.ContinueOnComputer(linked),
-    )))
-
-    /** With AI linked the step is optional: Set up your desktop, Scan QR code its one action, and Skip in the bar as Invite your team's. */
-    @Test
-    fun theOptionalComputerStepIsSetUpYourDesktopWithSkipInTheBar() {
-        show(computer(linked = true))
-        rule.onNodeWithText("Set up your desktop").assertIsDisplayed()
-        rule.onNodeWithText("Continue on your computer").assertDoesNotExist()
-        rule.onNodeWithTag(CloudTags.PRIMARY).assertTextEquals("Scan QR code")
-        rule.onAllNodesWithTag(CloudTags.SECONDARY).assertCountEquals(0)
-        assertDp("Scan QR code's foot", rule.onRoot().bounds.bottom - StartSpec.bottomPadding, rule.node(CloudTags.PRIMARY).bounds.bottom)
-        rule.barSkip().assertIsDisplayed().performClick()
-        rule.waitForIdle()
-        assertEquals(listOf("skip ${OnboardingGate.CONTINUE_ON_COMPUTER}"), asked)
-    }
-
-    /** Without AI linked the computer is the way on: Continue on your computer, and no Skip. */
-    @Test
-    fun theRequiredComputerStepIsContinueOnYourComputer() {
-        show(computer(linked = false))
-        rule.onNodeWithText("Continue on your computer").assertIsDisplayed()
-        rule.onNodeWithText("Set up your desktop").assertDoesNotExist()
-        rule.assertNoSkip()
-    }
-
     @Test
     fun aServerThatCantSendEmailSharesALinkInstead() {
         val shared = mutableListOf<String>()
