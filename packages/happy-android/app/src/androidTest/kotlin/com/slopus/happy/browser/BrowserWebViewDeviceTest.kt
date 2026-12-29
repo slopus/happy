@@ -314,7 +314,7 @@ class BrowserWebViewDeviceTest {
         val session = proxy.open(page.scope, isolated = true)
         assertTrue(runBlocking(Dispatchers.Main) { WebViewProxyOverride.acquire(proxy.port) })
         show("tongues", page, session)
-        await("tongues", "first:null:frame:null:0")
+        await("tongues", "first::frame:null:0")
         activity.onActivity { host ->
             val web = (host.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as LinearLayout).getChildAt(0) as WebView
             val origin = page.url.removeSuffix("/index.html")
