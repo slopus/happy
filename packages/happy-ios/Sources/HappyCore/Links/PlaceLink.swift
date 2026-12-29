@@ -135,13 +135,14 @@ public enum ComputerRefusal: Error, Equatable, Sendable {
 
 extension AgentClient {
     /// The network a page on `computerId` opens through now. `agentID`: the
-    /// conversation the link is in, whose agent may have started the server.
-    public func computerRoute(_ computerId: String, agentID: String? = nil) async throws -> (network: BrowserNetwork, destinations: BrowserDestinations) {
+    /// conversation the link is in, whose agent may have started the server;
+    /// the answer's is the one it goes through.
+    public func computerRoute(_ computerId: String, agentID: String? = nil) async throws -> (network: BrowserNetwork, destinations: BrowserDestinations, agentID: String?) {
         let query = agentID.map { "?agentId=\(Self.escape($0))" } ?? ""
         do {
             let answer = try await decode(JSONValue.self, "GET", "/v0/computers/\(Self.escape(computerId))/proxy\(query)")
             guard let id = answer["networkId"]?.stringValue, BrowserPolicy.validNetworkID(id) else { throw BrowserError.unavailable }
-            return (.network(id), BrowserDestinations(answer["destinations"]?.stringValue))
+            return (.network(id), BrowserDestinations(answer["destinations"]?.stringValue), answer["agentId"]?.stringValue)
         } catch AgentClientError.status(let status, let code, let message) {
             throw ComputerRefusal(status: status, code: code, message: message) ?? BrowserError.upstream(status)
         }

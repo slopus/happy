@@ -34,6 +34,7 @@ import com.slopus.happy.ui.connection.sidebarPlaced
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -155,7 +156,7 @@ class PlaceLinkTest {
         override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
             asked += path
             refusal?.let { (status, code) -> return TransportResponse(status, body = """{"code":"$code","error":"Only owners may use core."}""".toByteArray()) }
-            return TransportResponse(200, body = """{"networkId":"n1","kind":"runner","destinations":"all"}""".toByteArray())
+            return TransportResponse(200, body = """{"networkId":"n1","kind":"runner","destinations":"all","agentId":"a2"}""".toByteArray())
         }
         override suspend fun close() {}
     }
@@ -163,7 +164,7 @@ class PlaceLinkTest {
     @Test fun aComputersRouteAndWhyItRefuses() = runBlocking {
         val routes = Routes()
         val client = AgentClient(routes, "test", cloud = true)
-        assertEquals("/v0/networks/n1/proxy", client.computerNetwork("c1", "a1").path)
+        assertEquals("/v0/networks/n1/proxy", client.computerNetwork("c1", "a1").first.path)
         client.computerNetwork("c1", null)
         assertEquals(listOf("/v0/computers/c1/proxy?agentId=a1", "/v0/computers/c1/proxy"), routes.asked)
         for ((status, code, refusal) in listOf(
@@ -178,6 +179,26 @@ class PlaceLinkTest {
             assertEquals("a page already open says it too", BrowserProblem.Computer(refusal), BrowserProxyRefusal(failure.status, failure.code).problem)
             assertEquals(BrowserProblem.Computer(refusal), BrowserProblem.response(failure.status, failure.code, hasBody = true, link = null))
         }
+    }
+
+    /** A network goes with its agent: the one the answer names is followed, not the one asked for. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun aPageAsksAgainWhenTheAgentItGoesThroughMoves() = runTest {
+        val routes = Routes()
+        val events = MutableSharedFlow<AgentEvent>()
+        val route = ComputerRoute(AgentClient(routes, "test", cloud = true), "c1", "a1", events)
+        route.network()
+        var moved = 0
+        backgroundScope.launch { route.moved.collect { moved++ } }
+        runCurrent()
+        suspend fun changed(agent: String, change: String) { events.emit(AgentEvent(null, "agent.updated", json("""{"agentId":"$agent","changes":{$change}}"""))); runCurrent() }
+        changed("a1", """"compute":{"type":"none"}""")
+        changed("a2", """"title":"New"""")
+        assertEquals("another agent's move, or its own other news", 0, moved)
+        changed("a2", """"compute":{"type":"computer","computerId":"c2","status":"online"}""")
+        assertEquals(1, moved)
+        route.network()
+        assertEquals(listOf("/v0/computers/c1/proxy?agentId=a1", "/v0/computers/c1/proxy?agentId=a2"), routes.asked)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

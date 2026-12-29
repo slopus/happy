@@ -201,7 +201,7 @@ final class HostedWidgetPagesTests: XCTestCase {
 
     @discardableResult
     private func show(_ widget: Widget, in block: GenUIBlockView, width: CGFloat = 300) -> CGFloat {
-        let embed = WidgetEmbed(widget: widget, width: width, traits: GenUITraits(text: nil, displayScale: 3), plugins: false)
+        let embed = WidgetEmbed(widget: widget, width: width, traits: GenUITraits(text: nil, displayScale: 3), served: GenUIServed(plugins: false))
         block.frame.size = CGSize(width: width, height: embed.height)
         block.apply(embed)
         return embed.height

@@ -92,11 +92,13 @@ extension AgentClient {
 /// `CONNECT /v0/networks/:networkId/proxy`).
 public actor BrowserAgentNetwork {
     private let client: AgentClient
-    private let route: @Sendable () async throws -> (network: BrowserNetwork, destinations: BrowserDestinations)
+    private let route: @Sendable (_ through: String?) async throws -> (network: BrowserNetwork, destinations: BrowserDestinations, agentID: String?)
     /// A computer link's: whichever agent it opens through may leave the
     /// computer, and the server then names another.
     private nonisolated let isComputer: Bool
     private var known: BrowserNetwork?
+    /// The agent a computer link's network is of, preferred when it is read again.
+    private var through: String?
     private var destinations = BrowserDestinations.all
     /// The network refused a destination outside its loopback
     /// (`403 destination_not_allowed`) though its lookup didn't say so.
@@ -105,13 +107,22 @@ public actor BrowserAgentNetwork {
     public init(client: AgentClient, agentID: String) {
         self.client = client
         isComputer = false
-        route = { try await client.agentRoute(agentID) }
+        route = { _ in let route = try await client.agentRoute(agentID); return (route.network, route.destinations, nil) }
     }
 
     public init(client: AgentClient, computerID: String, agentID: String?) {
         self.client = client
         isComputer = true
-        route = { try await client.computerRoute(computerID, agentID: agentID) }
+        route = { try await client.computerRoute(computerID, agentID: $0 ?? agentID) }
+    }
+
+    /// A network goes with its agent, so one whose agent may have moved to
+    /// another computer is read again before the next tunnel.
+    public func follow(_ store: Store) async {
+        for await event in await store.events(matching: ["agent.updated"], wanted: { $0["payload"]?["changes"]?["compute"] != nil }) {
+            if case .event(let event) = event, event["payload"]?["agentId"]?.stringValue != through { continue }
+            known = nil
+        }
     }
 
     /// Whether a tunnel refused with `error` means its network is to be read again.
@@ -122,8 +133,9 @@ public actor BrowserAgentNetwork {
 
     public func current() async throws -> BrowserNetwork {
         if let known { return known }
-        let route = try await route()
+        let route = try await route(through)
         known = route.network
+        through = route.agentID
         destinations = route.destinations
         return route.network
     }

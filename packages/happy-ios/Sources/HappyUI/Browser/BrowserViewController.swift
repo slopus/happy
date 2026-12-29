@@ -218,6 +218,8 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
                 } else if let computer {
                     // Asked for on every open: it goes through an agent on the computer now.
                     let network = BrowserAgentNetwork(client: session.client, computerID: computer.id, agentID: computer.agentID)
+                    computeWatch?.cancel()
+                    computeWatch = Task { [store = session.store] in await network.follow(store) }
                     _ = try await network.current()
                     try Task.checkCancellation()
                     page = try await BrowserPage.agent(client: session.client, url: originalURL, network: network)

@@ -16,6 +16,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import okhttp3.Credentials
 import okhttp3.OkHttpClient
@@ -749,6 +752,23 @@ class BrowserProxyTest {
             assertEquals("never from the phone", emptyList<String>(), directs)
         } finally {
             gone.close()
+        }
+    }
+
+    /** A computer link's page whose agent moved asks for its network again before the next tunnel. */
+    @Test fun aComputersPageAsksAgainWhenItsAgentMoved() {
+        val moved = MutableSharedFlow<Unit>()
+        val asked = AtomicInteger(0)
+        val web = proxy.open(BrowserProxy.Scope.Web(client, computer = true, moved = moved) { asked.incrementAndGet(); BrowserNetwork.network("host") }, webView = true, isolated = true)
+        try {
+            fun load() = through(web).newCall(Request.Builder().url("http://localhost:4191/a").build()).execute().use { assertEquals("site:/a", it.body.string()) }
+            repeat(2) { load() }
+            assertEquals(1, asked.get())
+            runBlocking { moved.subscriptionCount.first { it > 0 }; moved.emit(Unit); moved.emit(Unit) }
+            load()
+            assertEquals(2, asked.get())
+        } finally {
+            web.close()
         }
     }
 

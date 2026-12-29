@@ -3,6 +3,7 @@ package com.slopus.happy.links
 import androidx.compose.runtime.Immutable
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentClient
+import com.slopus.happy.agent.AgentEvent
 import com.slopus.happy.agent.decode
 import com.slopus.happy.browser.BrowserDestinations
 import com.slopus.happy.browser.BrowserException
@@ -13,6 +14,8 @@ import com.slopus.happy.chat.str
 import com.slopus.happy.chat.strings
 import com.slopus.happy.conversation.Block
 import com.slopus.happy.conversation.Presentation
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.filter
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
@@ -106,11 +109,25 @@ enum class ComputerRefusal(val code: String) {
 class ComputerRefusedException(val refusal: ComputerRefusal, val said: String? = null) : Exception(refusal.code)
 
 /**
- * The network a page on [computerId] opens through now: asked for on every
+ * The way a page on [computerId] opens: its network is asked for on every
  * open, never kept. [agentId]: the conversation the link is in, whose agent
- * may have started the server.
+ * may have started the server; then the one it goes through.
  */
-suspend fun AgentClient.computerNetwork(computerId: String, agentId: String?): BrowserNetwork {
+class ComputerRoute(private val client: AgentClient, private val computerId: String, @Volatile private var agentId: String?, events: Flow<AgentEvent>) {
+    /** A network goes with its agent: one whose agent may have moved to another computer is asked for again. */
+    val moved: Flow<AgentEvent> = events.filter {
+        it.type == AgentEvent.HELLO || it.type == "agent.updated" && it.data["agentId"].str == agentId && it.data["changes"].obj?.containsKey("compute") == true
+    }
+
+    suspend fun network(): BrowserNetwork {
+        val (network, through) = client.computerNetwork(computerId, agentId)
+        through?.let { agentId = it }
+        return network
+    }
+}
+
+/** The network a page on [computerId] opens through now, and the agent it is of; [agentId] is preferred. */
+suspend fun AgentClient.computerNetwork(computerId: String, agentId: String?): Pair<BrowserNetwork, String?> {
     val query = agentId?.let { "?agentId=${AgentClient.escape(it)}" }.orEmpty()
     val answer = try {
         decode<JsonObject>("GET", "/v0/computers/${AgentClient.escape(computerId)}/proxy$query")
@@ -119,5 +136,5 @@ suspend fun AgentClient.computerNetwork(computerId: String, agentId: String?): B
         throw ComputerRefusedException(refusal, e.message?.takeIf { it.isNotBlank() })
     }
     val id = answer["networkId"].str?.takeIf(BrowserPolicy::validNetworkId) ?: throw BrowserException(BrowserException.Kind.Unavailable)
-    return BrowserNetwork.network(id, BrowserDestinations.of(answer["destinations"].str))
+    return BrowserNetwork.network(id, BrowserDestinations.of(answer["destinations"].str)) to answer["agentId"].str
 }

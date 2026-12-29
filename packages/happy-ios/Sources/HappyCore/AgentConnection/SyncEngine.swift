@@ -1592,7 +1592,7 @@ public actor SyncEngine {
         if !automataRead.done { readAutomata() }
         if !serverProjectsRead.done, !serverProjectsRead.reading { readServerProjects() }
         if !vaultsRead.reading, !vaultsRead.done || client.servesVaults != (vaultsHeld != nil) { readVaults() }
-        if !documentsRead.done, !documentsRead.reading { readDocumentsOffer() }
+        if documentsRead.done { readComputers() } else if !documentsRead.reading { readDocumentsOffer() }
         checkKeptContent()
         // The Feed's names wait for a bootstrap to know the rest by.
         await wantReferences()

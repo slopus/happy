@@ -52,7 +52,7 @@ import com.slopus.happy.browser.browserAgentCompute
 import com.slopus.happy.browser.BrowserNetwork
 import com.slopus.happy.browser.browserNetwork
 import com.slopus.happy.browser.computeAnswers
-import com.slopus.happy.links.computerNetwork
+import com.slopus.happy.links.ComputerRoute
 import com.slopus.happy.ui.browser.BrowserComputeWatch
 import com.slopus.happy.ui.browser.BrowserPage
 import com.slopus.happy.ui.browser.BrowserScreen
@@ -370,8 +370,9 @@ private fun BrowserEntry(graph: AppGraph, nav: NavHostController, route: Browser
             val client = session?.client ?: throw IllegalStateException("no connection")
             val computerId = route.computerId ?: return@BrowserScreen BrowserPage(route.url, BrowserProxy.Scope.Web(client) { client.browserNetwork(agentId = route.agentId) })
             // Asked for on every open, so a refusal is said in the server's words.
-            var asked: BrowserNetwork? = client.computerNetwork(computerId, route.agentId)
-            BrowserPage(route.url, BrowserProxy.Scope.Web(client, computer = true) { asked?.also { asked = null } ?: client.computerNetwork(computerId, route.agentId) })
+            val way = ComputerRoute(client, computerId, route.agentId, session.events)
+            var asked: BrowserNetwork? = way.network()
+            BrowserPage(route.url, BrowserProxy.Scope.Web(client, computer = true, moved = way.moved) { asked?.also { asked = null } ?: way.network() })
         },
         // A chat's page follows its agent's compute.
         compute = remember(session, route) {

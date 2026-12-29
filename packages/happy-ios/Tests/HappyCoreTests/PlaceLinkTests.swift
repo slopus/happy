@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 @testable import HappyCore
 import HappyWire
@@ -158,6 +159,31 @@ final class PlaceLinkTests: XCTestCase {
         XCTAssertFalse(agents.isStale(.computeGone), "an agent's own page waits for its compute, as before")
     }
 
+    /// A network goes with its agent: the one the answer names is followed, not the one asked for.
+    func testAPageAsksAgainWhenTheAgentItGoesThroughMoves() async throws {
+        let routes = Routes()
+        let client = AgentClient(transport: routes, token: "test")
+        let store = SyncEngine(client: client, directory: TestScratch.directory.appendingPathComponent(UUID().uuidString)).spaces
+        let network = BrowserAgentNetwork(client: client, computerID: "c1", agentID: "a1")
+        let following = Task { await network.follow(store) }
+        defer { following.cancel() }
+        _ = try await network.current()
+        try await Task.sleep(for: .milliseconds(200))
+        func changed(_ agent: String, _ changes: [String: JSONValue]) async throws -> [String] {
+            await store.externalEvent(.object(["type": "agent.updated", "payload": .object(["agentId": .string(agent), "changes": .object(changes)])]))
+            try await Task.sleep(for: .milliseconds(200))
+            _ = try await network.current()
+            return await routes.asked.filter { $0.hasPrefix("/v0/computers/") }
+        }
+        let first = "/v0/computers/c1/proxy?agentId=a1"
+        var asked = try await changed("a1", ["compute": .object(["type": "none"])])
+        XCTAssertEqual(asked, [first])
+        asked = try await changed("a2", ["title": "New"])
+        XCTAssertEqual(asked, [first])
+        asked = try await changed("a2", ["compute": .object(["type": "computer", "computerId": "c2", "status": "online"])])
+        XCTAssertEqual(asked, [first, "/v0/computers/c1/proxy?agentId=a2"])
+    }
+
     private actor Routes: AgentTransport {
         var asked: [String] = []
         private var refusal: (Int, String)?
@@ -165,7 +191,7 @@ final class PlaceLinkTests: XCTestCase {
         func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
             asked.append(path)
             if let refusal { return HTTP1Response(status: refusal.0, body: Data(#"{"code":"\#(refusal.1)","error":"Only owners may use core.","message":"Only owners may use core."}"#.utf8)) }
-            return HTTP1Response(status: 200, body: Data(#"{"networkId":"n1","kind":"runner","destinations":"all"}"#.utf8))
+            return HTTP1Response(status: 200, body: Data(#"{"networkId":"n1","kind":"runner","destinations":"all","agentId":"a2"}"#.utf8))
         }
         nonisolated func close() async {}
     }

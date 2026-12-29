@@ -21,6 +21,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import java.net.InetAddress
@@ -104,9 +105,10 @@ class BrowserProxy(parent: CoroutineScope) {
 
         /**
          * A web page: the web through [network], and no daemon or artifact API. A [computer] link's page goes through
-         * whichever agent is on the computer now, so a network that stopped answering is asked for again.
+         * whichever agent is on the computer now, so a network that stopped answering is asked for again, as one is when
+         * its agent [moved].
          */
-        class Web(override val client: AgentClient, val computer: Boolean = false, val network: suspend () -> BrowserNetwork) : Scope
+        class Web(override val client: AgentClient, val computer: Boolean = false, val moved: Flow<*>? = null, val network: suspend () -> BrowserNetwork) : Scope
     }
 
     /**
@@ -123,6 +125,7 @@ class BrowserProxy(parent: CoroutineScope) {
         /** Why tunnels to each host were refused, for the screen to say. */
         val refusals = BrowserRefusals()
         private var resolved: Deferred<BrowserNetwork>? = null
+        private val following = (scope as? Scope.Web)?.moved?.let { moved -> scopeJob.launch { moved.collect { synchronized(this@Page) { resolved = null } } } }
 
         /** Keep-alive connections for this page's artifact API, closed with the page. */
         internal val pool = BrowserConnectionPool(
@@ -202,6 +205,7 @@ class BrowserProxy(parent: CoroutineScope) {
         }
 
         fun close() {
+            following?.cancel()
             remove(this)
             pool.stop()
         }
