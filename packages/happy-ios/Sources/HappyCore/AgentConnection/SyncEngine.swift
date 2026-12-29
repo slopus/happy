@@ -1535,8 +1535,12 @@ public actor SyncEngine {
         // last taken is older in every part (Proofs/: `Refresh`).
         guard read > adopted else { return }
         try await database.commitData(data, cursor: desktop.cursor, named: "desktop", settings: desktop.userSettings ?? [], expectedSettingsRevision: settingRevision)
+        let settings = try await database.settings()
         guard current(generation), read > adopted else { return }
         adopted = read
+        // With the list they came with: home may be drawn before this read
+        // is through, and what the person hid must not show meanwhile.
+        snapshot.settings = settings
         if let chat = bootstrap.chat, chat.bootstrap.agent.id == agent, !desktop.cursor.isEmpty,
            chat.bootstrap.cursor == desktop.cursor, chat.history.cursor == desktop.cursor {
             opening?.yield(chat)

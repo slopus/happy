@@ -4780,9 +4780,12 @@ same line, which italic leaves the same height, so nothing moves.
 
 ### Hide subtasks
 
-`sidebar.hideSubtasks` (§11), a user setting on unless explicitly `false`,
-behind `capabilities.hideSubtasksSetting` (`AgentSession.hideSubtasksAvailable`).
-On, `AgentFeed.derive(hideSubtasks = true)` draws no subtask rows;
+`sidebar.hideSubtasks` (§11), a user setting: subtasks show by default, and
+only an explicit `true` hides them (unset, `null`, `false` or anything else
+shows them). The switch writes `true` or `false`; it is offered behind
+`capabilities.hideSubtasksSetting` (`AgentSession.hideSubtasksAvailable`).
+Home reads the value off the same catalog as its rows, so hidden subtasks
+never show for a moment on a start. On, `AgentFeed.derive(hideSubtasks = true)` draws no subtask rows;
 a parent with one at work still shows as delegating. Settings › Appearance
 has the switch (`AgentPagesTags.HIDE_SUBTASKS`), written with `setSetting`.
 

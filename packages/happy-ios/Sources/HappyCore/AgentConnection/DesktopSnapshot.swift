@@ -461,10 +461,11 @@ public enum DesktopSettingKeys {
         values[projectsVisibility]?["projectsHidden"] == .bool(true)
     }
 
-    /// Whether home leaves subtasks out (§11): on unless set to `false`.
+    /// Whether home leaves subtasks out (§11): only an explicit `true` does;
+    /// unset, cleared or anything else shows them.
     public static let hideSubtasks = "sidebar.hideSubtasks"
 
     public static func subtasksHidden(_ values: [String: JSONValue]) -> Bool {
-        values[hideSubtasks] != .bool(false)
+        values[hideSubtasks] == .bool(true)
     }
 }

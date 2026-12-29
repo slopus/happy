@@ -36,7 +36,7 @@ public enum SidebarRows {
         var rows: [Row] = []
         var descendants = Set<String>()
         // Subtasks stay out, as the person asked (§11): reached from their parent instead.
-        let hidesSubtasks = desktop.hidesSubtasksServed && DesktopSettingKeys.subtasksHidden(settings)
+        let hidesSubtasks = DesktopSettingKeys.subtasksHidden(settings)
         let tasksByID = Dictionary((desktop.tasks ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var memberships = desktop.taskMemberships ?? []
         let held = Set(memberships.map(\.taskId))

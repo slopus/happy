@@ -848,8 +848,8 @@ class AgentSession internal constructor(
         com.slopus.happy.stickers.StickerImages(cacheFile?.let { File(it.parentFile, it.nameWithoutExtension + ".stickers") }, pictureQueue) { path -> client.send("GET", path, category = RequestCategory.Picture).body },
     )
 
-    /** Hide subtasks as the person set it, on any device: on unless set off (§11), and off where the server doesn't keep it. */
-    val subtasksHidden: StateFlow<Boolean> = combine(catalogState.map { DesktopSettings.subtasksHidden(it.settingValues) }, hideSubtasksAvailable) { hidden, kept -> hidden && kept }
+    /** Hide subtasks as the person set it, on any device: off unless turned on (§11). */
+    val subtasksHidden: StateFlow<Boolean> = catalogState.map { DesktopSettings.subtasksHidden(it.settingValues) }
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, false)
 
@@ -1454,7 +1454,7 @@ class AgentSession internal constructor(
 
     /** Home's rows, derived off the main thread; equal rows keep their instances. */
     val feed: StateFlow<AgentFeed> = combine(
-        combine(catalogWithIntents, subtasksHidden, ::Pair), combine(gitSnapshots, taskChanges, ::Pair),
+        catalogWithIntents, combine(gitSnapshots, taskChanges, ::Pair),
         feedLibrary.state.map { if (it.available == true) it.unread else null }.distinctUntilChanged(),
         combine(
             combine(people, widgets.state.map { it != null }.distinctUntilChanged(), combine(handbookAvailable, memoryAvailable, vaultsAvailability.available, ::Triple), ::Triple),
@@ -1463,13 +1463,14 @@ class AgentSession internal constructor(
         ) { (users, widgets, team), (plugins, pipelines, automations), (channels, spaces, inbox), (shared, projects, contents) ->
             FeedExtras(users, plugins, pipelines, automations, channels, spaces, inbox, shared, widgets, team.first, team.second, team.third, projects, contents)
         },
-    ) { (current, subtasksHidden), (git, tasks), feedUnread, extras ->
-        val (catalog, pending) = current
+    ) { (catalog, pending), (git, tasks), feedUnread, extras ->
         AgentFeed.derive(
             catalog.withPending(pending).withTaskIntents(pending), git = git, taskChanges = tasks, intents = IntentOverlay.of(pending), feedUnread = feedUnread, users = extras.users,
             plugins = extras.plugins, pipelines = extras.pipelines, automations = extras.automations, widgets = extras.widgets,
             handbook = extras.handbook, memory = extras.memory, files = extras.files, recent = client.cloud, cloud = client.cloud, messaging = extras.channels, spaces = extras.spaces,
-            reads = catalog.reads(), hideSubtasks = subtasksHidden,
+            reads = catalog.reads(),
+            // Read off the catalog these rows are of, never a flow beside it: hidden ones would show for a moment.
+            hideSubtasks = DesktopSettings.subtasksHidden(catalog.settingValues),
             inboxUnread = extras.inbox,
             shared = extras.shared,
             serverProjects = extras.serverProjects,

@@ -1,5 +1,7 @@
 package com.slopus.happy.agent
 
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -18,11 +20,12 @@ class HideSubtasksTest {
     )
 
     @Test
-    fun onUnlessSetOff() {
-        assertTrue(DesktopSettings.subtasksHidden(emptyMap()))
+    fun shownUnlessExplicitlyHidden() {
+        assertFalse(DesktopSettings.subtasksHidden(emptyMap()))
+        for (value in listOf(JsonNull, JsonPrimitive(false), JsonPrimitive("true"), JsonPrimitive(1), JsonObject(emptyMap()))) {
+            assertFalse("$value", DesktopSettings.subtasksHidden(mapOf(DesktopSettings.HIDE_SUBTASKS to value)))
+        }
         assertTrue(DesktopSettings.subtasksHidden(mapOf(DesktopSettings.HIDE_SUBTASKS to JsonPrimitive(true))))
-        assertTrue(DesktopSettings.subtasksHidden(mapOf(DesktopSettings.HIDE_SUBTASKS to JsonPrimitive("no"))))
-        assertFalse(DesktopSettings.subtasksHidden(mapOf(DesktopSettings.HIDE_SUBTASKS to JsonPrimitive(false))))
     }
 
     @Test
