@@ -30,11 +30,12 @@ let cryptoBackend: Target.Dependency = .product(
 // build fails (HappyCallsApp.swift).
 let callsCore = FileManager.default.fileExists(atPath: Context.packageDirectory + "/../happy-calls-core/dist/HappyCallsCoreFFI.xcframework")
 
-// Widget scripts' interpreter: built in happy-cluster, whose source is private
-// (`clients/widget-core/build-ios.sh --into <this checkout>`), into
-// packages/happy-widget-core, all of it generated and ignored. Without it the
-// app draws widgets as the server sent them and runs no script (WidgetCore.swift).
-let widgetCore = FileManager.default.fileExists(atPath: Context.packageDirectory + "/../happy-widget-core/HappyWidgetCoreFFI.xcframework")
+// Widget scripts' interpreter (packages/happy-widget-core): linked once its
+// clients/widget-core/build-ios.sh has built the package it is, bindings and
+// all. Without it a Debug build runs no script and a Preview or Release build
+// fails (WidgetCore.swift).
+let widgetCorePath = "../happy-widget-core/clients/widget-core/dist/ios"
+let widgetCore = FileManager.default.fileExists(atPath: Context.packageDirectory + "/" + widgetCorePath + "/HappyWidgetCoreFFI.xcframework")
 
 let package = Package(
     name: "HappyIOS",
@@ -76,7 +77,7 @@ let package = Package(
         // without a web view, remotely loaded resources or a JS bridge.
         .package(url: "https://github.com/erweixin/RaTeX.git", exact: "0.1.16"),
     ] + (callsCore ? [.package(path: "../happy-calls-core")] : [])
-        + (widgetCore ? [.package(path: "../happy-widget-core")] : []),
+        + (widgetCore ? [.package(path: widgetCorePath)] : []),
     targets: [
         .target(name: "HappyTestSupport", path: "Tests/HappyTestSupport"),
         .target(name: "HappyGuest", dependencies: [cryptoBackend]),
@@ -157,7 +158,7 @@ let package = Package(
                 .product(name: "GoogleSignIn", package: "GoogleSignIn-iOS", condition: .when(platforms: [.iOS])),
                 .product(name: "RaTeX", package: "RaTeX", condition: .when(platforms: [.iOS])),
             ] + (callsCore ? [.product(name: "HappyCallsCore", package: "happy-calls-core", condition: .when(platforms: [.iOS]))] : [])
-                + (widgetCore ? [.product(name: "HappyWidgetCore", package: "happy-widget-core", condition: .when(platforms: [.iOS]))] : []),
+                + (widgetCore ? [.product(name: "HappyWidgetCore", package: "ios", condition: .when(platforms: [.iOS]))] : []),
             // Links to HappyDrawing's, for what reads them by this path
             // (happy-android's avatars, scripts/mobile-captures).
             exclude: ["Resources/Fonts", "Resources/AvatarPlaceholders"],

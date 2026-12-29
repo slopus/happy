@@ -1,12 +1,14 @@
 #if canImport(UIKit)
 import Foundation
 
-// Package.swift links the widget core only when happy-cluster's clients/widget-core/build-ios.sh
-// has built it into packages/happy-widget-core.
+// Package.swift links the widget core only when packages/happy-widget-core's build-ios.sh has
+// built it. A build that ships (Preview, Release, an archive) must carry it.
 #if canImport(HappyWidgetCore)
 import HappyWidgetCore
+#elseif DEBUG
+#warning("Widget scripts are left out, and widgets show only what the server drew: run packages/happy-widget-core/clients/widget-core/build-ios.sh, then resolve packages again (xcodegen, or File › Packages › Reset Package Caches).")
 #else
-#warning("Widget scripts are left out: widgets show only what the server drew. Run clients/widget-core/build-ios.sh --into <this checkout> in happy-cluster, then resolve packages again (xcodegen, or File › Packages › Reset Package Caches).")
+#error("A non-Debug build needs the widget core: run packages/happy-widget-core/clients/widget-core/build-ios.sh, then resolve packages again (xcodegen, or File › Packages › Reset Package Caches).")
 #endif
 
 /// One running script, as `WidgetScripts` drives it: the widget core's
