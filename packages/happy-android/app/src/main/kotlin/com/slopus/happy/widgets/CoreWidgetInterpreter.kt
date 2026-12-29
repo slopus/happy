@@ -23,9 +23,9 @@ object CoreWidgetInterpreter : WidgetInterpreter {
         }
     }
 
-    override fun start(script: WidgetScript, listener: WidgetInterpreter.Listener): WidgetInterpreter.Running {
+    override fun start(preamble: String, script: WidgetScript, listener: WidgetInterpreter.Listener): WidgetInterpreter.Running {
         check(available) { "The widget core isn't in this build" }
-        return Running(WidgetThread.start(script.code, script.ui, script.images, Listener(listener)))
+        return Running(WidgetThread.start(preamble, script.code, script.ui, script.images, Listener(listener)))
     }
 
     private class Running(private val thread: WidgetThread) : WidgetInterpreter.Running {

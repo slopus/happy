@@ -10,7 +10,11 @@ source is not public, so neither it nor what is built from it is in this reposit
   here, or name the folder that holds `jniLibs` with `HAPPY_WIDGET_CORE_DIR` or
   `-Phappy.widgetCoreDir`.
 
-Those with access build both with `clients/widget-core/build-android.sh` in happy-cluster.
+- `dist/android/debug-assets/widgets/preamble.py`: the Python a server runs before every script, for
+  `WidgetScriptsFixturesActivity`, which has no server. Debug builds alone carry it; the app gets
+  its preambles from its servers (`WidgetPreambles`).
+
+Those with access build all three with `clients/widget-core/build-android.sh` in happy-cluster.
 
 Without the libraries the app builds with a warning and shows every widget as its server drew it;
 one that is a script alone says it can't be shown. Libraries for only some of the shipped ABIs fail

@@ -792,7 +792,13 @@ class AgentSession internal constructor(
     val widgets = com.slopus.happy.widgets.WidgetStore({ method, path, body -> client.decode<JsonObject>(method, path, body) }, events)
 
     /** The scripts of the widgets on screen, closed as the session ends. */
-    val widgetScripts = com.slopus.happy.widgets.WidgetScripts(com.slopus.happy.widgets.CoreWidgetInterpreter, widgets.state)
+    val widgetScripts = com.slopus.happy.widgets.WidgetScripts(
+        com.slopus.happy.widgets.CoreWidgetInterpreter, widgets.state,
+        com.slopus.happy.widgets.WidgetPreambles(
+            cacheFile?.let { File(it.parentFile, it.nameWithoutExtension + ".preambles") }, seal,
+            ask = { path -> client.send("GET", path).body }, reread = widgets::reread,
+        )::text,
+    )
 
     /** Whether the server has home suggestion cards (happy-cluster's home cards): bootstrap health's `capabilities.homeCards`. */
     private val homeCardsAvailability = keptCapability(HOME_CARDS_AVAILABLE)

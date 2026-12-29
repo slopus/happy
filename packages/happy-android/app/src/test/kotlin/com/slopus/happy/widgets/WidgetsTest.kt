@@ -224,6 +224,15 @@ class WidgetsTest {
         runCurrent()
         assertEquals(asked, server.asked.size)
 
+        // A new preamble comes under the same version, by any read; an older server names none.
+        assertNull(store.state.value!!.widget("a")?.preamble)
+        val hash = FakeInterpreter.hash('b')
+        server.widgets["a"] = JsonObject(widgetJson("a", "2") + ("preamble" to kotlinx.serialization.json.JsonPrimitive(hash)))
+        store.reread()
+        runCurrent()
+        assertEquals(hash, store.state.value!!.widget("a")?.preamble)
+        assertEquals("2", store.state.value!!.widget("a")?.version)
+
         // Deleted elsewhere: gone at once, and a stale list read doesn't bring it back.
         events.emit(AgentEvent(null, Widget.UPDATED, buildJsonObject { put("widgetId", "a"); put("version", "3"); put("deleted", true) }))
         runCurrent()
