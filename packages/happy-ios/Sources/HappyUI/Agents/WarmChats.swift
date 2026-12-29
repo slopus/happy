@@ -177,9 +177,8 @@ final class WarmChats {
         return constrainedNetwork || pressed || ProcessInfo.processInfo.isLowPowerModeEnabled || thermal == .serious || thermal == .critical
     }
 
-    /// A Cloud page includes an entire history window. Speculate only
-    /// about the first few visible choices, leaving intent and the chats
-    /// the person opened under their own retention limits.
+    /// Keep Cloud's smaller layout budget for chats reached by intent
+    /// or opened by the person.
     private var limit: Int {
         if client.cluster { return constrained ? 0 : Warmth.Limits.constrained }
         return constrained ? Warmth.Limits.constrained : Warmth.Limits.preloaded
@@ -191,7 +190,9 @@ final class WarmChats {
     /// them on screen (nil before it is measured), and whether home is
     /// verified: read-ahead starts each time it is, never before.
     func update(rows: [Row], visible shown: ClosedRange<Int>?, references: References, verified: Bool) {
-        let next = Warmth.candidates(rows)
+        // A Cloud page includes an entire history window. Only a touch,
+        // a voice request or an explicit open should start reading one.
+        let next = client.cluster ? [] : Warmth.candidates(rows)
         var references = references
         references.busy.formUnion(References.busy(in: rows))
         let referencesChanged = references != self.references
@@ -285,8 +286,7 @@ final class WarmChats {
     // MARK: Ranking and reading
 
     private func rerank() {
-        let eligible = client.cluster ? candidates.filter { visible?.contains($0.row) == true } : candidates
-        ranked = Self.enabled && !background ? Warmth.ranked(eligible, visible: visible, limit: limit) : []
+        ranked = Self.enabled && !background ? Warmth.ranked(candidates, visible: visible, limit: limit) : []
         prune()
         replanAll()
         if started, verified, pump == nil, !background { schedule(after: .zero) }
@@ -305,18 +305,12 @@ final class WarmChats {
     /// Reads the ranking's conversations one at a time, each once nothing
     /// a person opened is still loading (`preloadRecentSessions`).
     private func schedule(after delay: Duration) {
-        guard Self.enabled else { return }
+        guard Self.enabled, !client.cluster else { return }
         pump?.cancel()
         pump = Task { [weak self] in
             if delay > .zero { try? await Task.sleep(for: delay) }
             while !Task.isCancelled {
                 guard let self, !self.background else { return }
-                // A conversation is open. Let the next sidebar ranking
-                // or screen release restart Cloud read-ahead.
-                if self.client.cluster && self.chats.values.contains(where: { !$0.watchers.isEmpty }) {
-                    self.pump = nil
-                    return
-                }
                 if self.chats.values.contains(where: { !$0.watchers.isEmpty && !$0.snapshot.loaded }) {
                     try? await Task.sleep(for: Warmth.Limits.busyWait)
                     continue
