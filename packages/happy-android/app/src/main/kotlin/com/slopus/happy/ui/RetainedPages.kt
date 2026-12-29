@@ -66,6 +66,7 @@ import kotlin.math.roundToInt
 import androidx.savedstate.compose.LocalSavedStateRegistryOwner
 import com.slopus.happy.ui.components.LocalShimmerClock
 import com.slopus.happy.ui.components.LocalPageActive
+import com.slopus.happy.ui.components.LocalPageLeaving
 import com.slopus.happy.ui.components.ShimmerClock
 
 @PublishedApi
@@ -174,6 +175,7 @@ internal fun RetainedNavHost(
                     LocalSavedStateRegistryOwner provides entry,
                     LocalShimmerClock provides clock,
                     LocalPageActive provides active,
+                    LocalPageLeaving provides (!active && position.present),
                 ) {
                     saved.SaveableStateProvider(entry.id) {
                         RetainedPage(position, active) { content(entry) }

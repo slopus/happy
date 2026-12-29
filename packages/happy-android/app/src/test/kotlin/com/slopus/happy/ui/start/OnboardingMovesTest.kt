@@ -426,7 +426,7 @@ class OnboardingMovesTest {
         latch.countDown()
         rule.waitUntil(15_000) { rule.mainClock.advanceTimeByFrame(); moves.isNotEmpty() }
         repeat(5) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() }
-        assertTrue("still leaving", has(CloudTags.EMAIL_CODE, unmerged = true))
+        assertTrue("still leaving", nav.visibleEntries.value.size > 1)
         assertFalse(keyboard.isSoftInputVisible)
         rule.mainClock.autoAdvance = true
         settled()

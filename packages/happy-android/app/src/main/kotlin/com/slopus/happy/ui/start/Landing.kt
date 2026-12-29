@@ -5,7 +5,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.withResumed
 import androidx.navigation.NavBackStackEntry
@@ -31,6 +30,7 @@ import com.slopus.happy.ui.connection.ConnectRoute
 import com.slopus.happy.ui.passOnBack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -133,7 +133,7 @@ internal suspend fun NavHostController.land(graph: AppGraph, limit: Long) {
 }
 
 /** A press that reads before it moves: its button spins, and the screen's others are off, until the next screen has fully replaced this one. */
-internal class Wait(private val entry: NavBackStackEntry) {
+internal class Wait(private val nav: NavHostController, private val entry: NavBackStackEntry) {
     var on by mutableStateOf(false)
         private set
 
@@ -143,8 +143,10 @@ internal class Wait(private val entry: NavBackStackEntry) {
         on = true
         scope.launch {
             try {
-                // Moving, this page is only started: covered or gone it is less, and come Back to on the way it is more.
-                if (move()) entry.lifecycle.currentStateFlow.first { it != Lifecycle.State.STARTED }
+                if (move()) combine(nav.currentBackStackEntryFlow, nav.visibleEntries) { top, visible ->
+                    // Gone once the slide is over, or come Back to on the way. Its lifecycle says neither: it stops as the slide begins.
+                    top.id == entry.id || visible.none { it.id == entry.id }
+                }.first { it }
             } finally {
                 on = false
             }
@@ -153,7 +155,7 @@ internal class Wait(private val entry: NavBackStackEntry) {
 }
 
 @Composable
-internal fun rememberWait(entry: NavBackStackEntry): Wait = remember(entry.id) { Wait(entry) }
+internal fun rememberWait(nav: NavHostController, entry: NavBackStackEntry): Wait = remember(nav, entry.id) { Wait(nav, entry) }
 
 /** The sign-in, over what is on screen: one more account, or one whose session ended. */
 internal fun NavHostController.signIn(graph: AppGraph) {

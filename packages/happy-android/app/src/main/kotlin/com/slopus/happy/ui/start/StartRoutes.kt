@@ -165,7 +165,7 @@ internal fun Computer(graph: AppGraph, nav: NavHostController, add: ConnectFlow,
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val waiting = rememberWait(entry)
+    val waiting = rememberWait(nav, entry)
     var failed by remember { mutableStateOf<CloudException.Reason?>(null) }
     OnboardingStepShown(OnboardingStep.InstallDesktop, surface = { graph.signInSurface() })
     val account = graph.cloudAccount

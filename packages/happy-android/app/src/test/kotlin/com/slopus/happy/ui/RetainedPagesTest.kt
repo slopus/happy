@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.SnapshotStateObserver
@@ -44,9 +45,13 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.slopus.happy.ui.components.LocalPageLeaving
 import com.slopus.happy.ui.settings.AppearanceRoute
 import com.slopus.happy.ui.components.StartedEffect
 import com.slopus.happy.ui.components.PageBackHandler
+import com.slopus.happy.ui.start.Wait
+import com.slopus.happy.ui.start.rememberWait
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
@@ -226,6 +231,34 @@ class RetainedPagesTest {
         }
         settle()
         assertEquals(1 to 1, created to disposed)
+    }
+
+    /** What a press set spinning spins on, as it did, until the page it leads to has fully replaced this one. */
+    @Test
+    fun aWaitSpinsUntilThePageHasLeft() {
+        lateinit var wait: Wait
+        lateinit var scope: CoroutineScope
+        var left = false
+        show(home = {
+            val entry = remember { nav.getBackStackEntry(HomeRoute) }
+            wait = rememberWait(nav, entry)
+            scope = rememberCoroutineScope()
+            if (wait.on) left = LocalPageLeaving.current
+        })
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { wait.launch(scope) { nav.navigate(SettingsRoute()); true } }
+        rule.mainClock.advanceTimeByFrame()
+        var frames = 0
+        while (nav.visibleEntries.value.size > 1 || frames == 0) {
+            rule.waitForIdle()
+            assertTrue("frame $frames", wait.on)
+            if (frames > 1) assertTrue("frame $frames, its spinner turns", left)
+            if (++frames > 200) break
+            rule.mainClock.advanceTimeByFrame()
+        }
+        assertTrue("$frames", frames in 5..200)
+        settle()
+        assertFalse(wait.on)
     }
 
     @Test
