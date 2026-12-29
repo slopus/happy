@@ -26,7 +26,9 @@ pub mod widget;
 use std::collections::HashMap;
 
 pub use action::{Action, ActionError, HandbookPage, action_at, has_action, has_handbook_apply};
-pub use compile::{COMPILER_VERSION, Image, ImageSource, compile, image_sources};
+pub use compile::{
+    COMPILER_VERSION, Image, ImageSource, compile, compile_with_pages, image_sources, page_sources,
+};
 pub use json::Json;
 pub use place::{PLACES, placed};
 pub use validate::{
@@ -49,6 +51,8 @@ pub const DERIVED_FOLDER: &str = ".genui";
 pub const RENDER_PATH: &str = ".genui/render.json";
 /// The largest authoring document, in bytes.
 pub const MAX_DOCUMENT_BYTES: u64 = 256 * 1024;
+/// The largest page an `html` of a widget's card shows, in bytes.
+pub const MAX_PAGE_BYTES: usize = 2 * 1024 * 1024;
 
 /// The picture types an image may name.
 pub const PICTURE_TYPES: [&str; 5] = [
@@ -74,6 +78,7 @@ pub struct Picture {
     pub width: Option<u32>,
     pub height: Option<u32>,
     pub thumbhash: Option<String>,
+    pub animated: bool,
 }
 
 /// Reads an entry's bytes as UTF-8 text, a leading byte order mark dropped as a text decoder
@@ -153,6 +158,7 @@ pub fn compile_entry(
                         width,
                         height,
                         thumbhash,
+                        animated: picture.animated,
                     },
                 );
             }

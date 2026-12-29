@@ -65,6 +65,11 @@ impl Check {
             ));
             return;
         }
+        if name == "html" {
+            self.errors
+                .push(format!("{at}: write a page as an html component, not raw"));
+            return;
+        }
         if depth > MAX_DEPTH {
             self.errors
                 .push(format!("{at}: nested deeper than {MAX_DEPTH}"));
