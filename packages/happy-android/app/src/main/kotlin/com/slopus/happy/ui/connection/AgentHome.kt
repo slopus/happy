@@ -1358,6 +1358,13 @@ private fun SignedInAgentHome(
     val push = servesPush(graph, id)
     val (messagingRows, messagingNotice) = com.slopus.happy.ui.messaging.rememberMessagingRowActions(session, permissions, messagingNavigation)
     val listState = rememberAgentHomeListState(graph, id)
+    LaunchedEffect(session, listState) {
+        snapshotFlow {
+            listState.layoutInfo.visibleItemsInfo.mapNotNull { item ->
+                (item.key as? String)?.takeIf { it.startsWith("agent-") }?.removePrefix("agent-")
+            }
+        }.collect { session.visibleChats(it) }
+    }
     // The new sidebar where the server keeps one: home's rows as its entries, and its layout over them.
     val layoutAvailable by session.sidebarLayoutAvailable.collectAsStateWithLifecycle()
     val widgets by session.widgets.state.collectAsStateWithLifecycle()
