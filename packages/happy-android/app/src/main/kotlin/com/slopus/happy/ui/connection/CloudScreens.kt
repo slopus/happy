@@ -57,6 +57,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.input.TextFieldValue
+import com.slopus.happy.ui.components.LocalPageActive
 import com.slopus.happy.ui.components.MaterialSymbols
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -580,7 +581,7 @@ internal fun CloudFrame(
             if (after != null) After(after, column.weight(1f)) else Spacer(Modifier.weight(1f))
         }
         val safe = WindowInsets.systemBars.union(WindowInsets.displayCutout)
-        val keyboard = WindowInsets.ime
+        val keyboard = pageKeyboard()
         val insets = safe.union(keyboard)
         // The window already excludes the taller inset. Keep the actions 48 above the safe
         // edge or 16 above the keyboard, whichever puts them higher. IME visibility can
@@ -931,6 +932,15 @@ object CloudServersSpec {
     val body = happyTextStyle(fontSize = 17, lineHeight = 24)
     val name = happyTextStyle(fontSize = 17, lineHeight = 22, weight = FontWeight.SemiBold)
     val handle = happyTextStyle(fontSize = 15, lineHeight = 20)
+}
+
+/** The keyboard's inset, held as it was once this page is leaving: the keyboard goes away with it, and the page doesn't lay itself out again as it goes. */
+@Composable
+private fun pageKeyboard(): WindowInsets {
+    val keyboard = WindowInsets.ime
+    val density = LocalDensity.current
+    val active = LocalPageActive.current
+    return remember(active, keyboard, density) { if (active) keyboard else WindowInsets(bottom = keyboard.getBottom(density)) }
 }
 
 /**
