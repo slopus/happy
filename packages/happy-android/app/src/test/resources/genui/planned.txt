@@ -310,3 +310,15 @@ max-height width 600 scale 1.0: 2673
 max-height width 600 scale 1.3: 2673
 max-height width 800 scale 1.0: 2673
 max-height width 800 scale 1.3: 2673
+twelve-bars width 320 scale 1.0: 456
+twelve-bars width 320 scale 1.3: 456
+twelve-bars width 360 scale 1.0: 456
+twelve-bars width 360 scale 1.3: 456
+twelve-bars width 390 scale 1.0: 456
+twelve-bars width 390 scale 1.3: 456
+twelve-bars width 411 scale 1.0: 456
+twelve-bars width 411 scale 1.3: 456
+twelve-bars width 600 scale 1.0: 456
+twelve-bars width 600 scale 1.3: 456
+twelve-bars width 800 scale 1.0: 456
+twelve-bars width 800 scale 1.3: 456
