@@ -702,6 +702,34 @@ class HomeCarryTest {
     }
 
     /**
+     * What is more than its picture shows, an entry with others nested under it, comes in under the picture before that
+     * goes: in no frame on its way down is its title gone.
+     */
+    @Test fun whatIsSetDownWithMoreUnderItIsNeverGone() {
+        home()
+        fun check(name: String, vararg legs: Pair<Offset, Int>) {
+            val seen = ArrayList<Pair<Int, Int>>()
+            carry(spot("i"), *legs) { at ->
+                if (layout.carry?.landing == null && seen.isEmpty()) return@carry
+                val list = rule.onNode(hasTestTag(AgentHomeTags.LIST))
+                val shot = list.captureToImage().toPixelMap()
+                val origin = list.fetchSemanticsNode().positionInRoot
+                // Where the picture is, then where its row is.
+                val box = boxes().let { it[HomeLayoutTags.CARRY] ?: it.getValue(row("i")) }
+                var ink = 0
+                for (y in (box.top * density - origin.y).toInt() + 3 until (box.bottom * density - origin.y).toInt() - 3 step 2)
+                    for (x in (60 * density).toInt() until (260 * density).toInt() step 2) if (y in 0 until shot.height && shot[x, y].red < 0.55f) ink++
+                seen += at to ink
+            }
+            val whole = seen.last().second
+            println("CARRY $name set down: ${seen.minOf { it.second }} of $whole at least")
+            assertTrue("$name: its title went to ${seen.minBy { it.second }} of $whole", whole > 50 && seen.all { it.second > whole * 0.6f })
+        }
+        check("put back", spot("g") to 24, spot("i") to 24, spot("i") to 12)
+        check("moved", spot("k", dy = 0.9f) to 24, spot("k", dy = 0.9f) to 12)
+    }
+
+    /**
      * No row is covered by the empty place of what is carried, nor does its card open a hole between two rows, in any
      * frame: a row's mark and words are drawn in full wherever the picture isn't over them. Positions alone don't say.
      */
