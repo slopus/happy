@@ -672,6 +672,7 @@ class AppGraph(
             // Saved accounts that can't be read are Your servers' to say, with its Retry.
             Landed(if (account.locked.value) OnboardingPlace.Servers else OnboardingPlace.of(account.profiles.value, lists), lists)
         }
+        com.slopus.happy.ui.start.LandingArt.read(appContext, landed)
         landedState.value = landed
         return landed
     }

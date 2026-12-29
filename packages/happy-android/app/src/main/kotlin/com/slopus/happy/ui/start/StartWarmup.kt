@@ -17,12 +17,14 @@ import kotlinx.coroutines.launch
  * without this the first screen would come late; made on the main thread
  * as the screen composed, they held its first frames (and the Happy Cloud
  * welcome's, which has a gradient of its own). Asked for once the app knows
- * the first screen is Start.
+ * the first screen is Start, with the next one's scenes ([LandingArt]).
  */
 object StartWarmup {
     fun warm(activity: Activity) {
         // Start fills the window, edge to edge.
         val bounds = activity.windowManager.currentWindowMetricsBounds()
+        val context = activity.applicationContext
+        CoroutineScope(Dispatchers.IO).launch { LandingArt.scenes(context) }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             val dark = activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
             ShaderStills.warmSky(bounds, if (dark) StartSpec.darkPalette else StartSpec.lightPalette)
