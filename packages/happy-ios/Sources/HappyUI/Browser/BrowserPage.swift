@@ -10,6 +10,10 @@ final class BrowserPage {
     let configuration: WKWebViewConfiguration
     let url: URL
     private(set) var isSpace = false
+    /// The origin whose documents are told the app's language: an HTML
+    /// artifact's or a Space's own, which only this page has. Nil for an
+    /// ordinary web page and a live artifact's address.
+    private(set) var languageOrigin: String?
     private let proxy: BrowserProxy
     /// Why the proxy refused tunnels, for the error page.
     var refusals: BrowserRefusals { proxy.refusals }
@@ -47,7 +51,9 @@ final class BrowserPage {
         guard let url = URL(string: "http://\(host)/\(path)"), let authority = BrowserPolicy.Authority(url: url) else { throw BrowserError.malformed }
         let workspaceID = try? await client.browserWorkspace(artifactID: source)
         try Task.checkCancellation()
-        return try await start(url: url, proxy: BrowserProxy(client: client, scope: scope(authority, workspaceID)))
+        let page = try await start(url: url, proxy: BrowserProxy(client: client, scope: scope(authority, workspaceID)))
+        page.languageOrigin = "http://\(host)"
+        return page
     }
 
     /// A vault's artifact entry at one version, on an origin of its own
@@ -56,7 +62,9 @@ final class BrowserPage {
         let host = "v\(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()).happy-artifact.invalid"
         let path = entry.split(separator: "/").map { String($0).addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~"))) ?? String($0) }.joined(separator: "/")
         guard let url = URL(string: "http://\(host)/\(path)"), let authority = BrowserPolicy.Authority(url: url) else { throw BrowserError.malformed }
-        return try await start(url: url, proxy: BrowserProxy(client: client, scope: .vaultArtifact(surfaceId: surfaceId, entryId: entryId, version: version, authority: authority)))
+        let page = try await start(url: url, proxy: BrowserProxy(client: client, scope: .vaultArtifact(surfaceId: surfaceId, entryId: entryId, version: version, authority: authority)))
+        page.languageOrigin = "http://\(host)"
+        return page
     }
 
     static func workspace(client: AgentClient, url: URL, workspaceID: String) async throws -> BrowserPage {

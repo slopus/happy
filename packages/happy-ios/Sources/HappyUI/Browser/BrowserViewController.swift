@@ -30,6 +30,8 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     private var page: BrowserPage?
     private(set) var web: WKWebView?
     private var spaceInsets: LayoutInsets?
+    /// The app's language as it changes, told to an artifact's or Space's page.
+    private var languageWatch: Task<Void, Never>?
     private var loading: Task<Void, Never>?
     private var observations: [NSKeyValueObservation] = []
     private let progressView = BrowserProgressView()
@@ -87,6 +89,8 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
+    deinit { languageWatch?.cancel() }
+
     private var computerName: String { session?.computerName ?? Strings.agentConnection }
     /// A bundled artifact's made-up origin, which means nothing outside.
     /// A loopback alias is not: it shows as the address it stands for.
@@ -116,6 +120,10 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         shareItem.accessibilityLabel = Strings.Browser.share
         shareItem.accessibilityIdentifier = "browser-share"
         for child in [failureView, progressView] { view.addSubview(child) }
+        let languages = AppLocalization.changes()
+        languageWatch = Task { [weak self] in
+            for await _ in languages { self?.languageChanged() }
+        }
         progressView.isHidden = isApp || page?.isSpace == true
         installHeader()
         if let session {
@@ -193,6 +201,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         web.navigationDelegate = self; web.uiDelegate = self
         self.web = web
         if isApp { makeApp(web) } else { makePage(web) }
+        installScripts()
         view.insertSubview(web, at: 0)
         observations = [
             web.observe(\.estimatedProgress) { [weak self] web, _ in
@@ -230,11 +239,43 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     func setSpaceInsets(_ insets: LayoutInsets) {
         guard let page, page.isSpace, spaceInsets != insets else { return }
         spaceInsets = insets
-        let script = Self.spaceInsetScript(insets)
-        let controller = page.configuration.userContentController
-        controller.removeAllUserScripts()
-        controller.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        web?.evaluateJavaScript(script, completionHandler: nil)
+        installScripts()
+        web?.evaluateJavaScript(Self.spaceInsetScript(insets), completionHandler: nil)
+    }
+
+    /// What every document of the page runs before its own first script, all
+    /// put in together, as WebKit can't take one out alone.
+    private func installScripts() {
+        guard let page else { return }
+        let content = page.configuration.userContentController
+        content.removeAllUserScripts()
+        if isApp { AppPageScripts.install(in: content, close: appClose) }
+        for script in [spaceInsets.map(Self.spaceInsetScript), languageScript].compactMap({ $0 }) {
+            content.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
+    }
+
+    /// The running page is told, without a reload, and every one after it.
+    private func languageChanged() {
+        guard let languageScript else { return }
+        installScripts()
+        web?.evaluateJavaScript(languageScript, completionHandler: nil)
+    }
+
+    /// The app's language on the root of the page's own documents (a page it
+    /// goes to elsewhere in this frame isn't told), and an event where it
+    /// changed. `lang` stays the page's: it says what the content is in.
+    private var languageScript: String? {
+        page?.languageOrigin.map { origin in
+            """
+            (() => {
+                const root = document.documentElement, language = \(AppPageScripts.quoted(AppLocalization.language));
+                if (!root || location.origin !== \(AppPageScripts.quoted(origin)) || root.getAttribute('data-happy-language') === language) return;
+                root.setAttribute('data-happy-language', language);
+                window.dispatchEvent(new CustomEvent('happy:languagechange', { detail: { language } }));
+            })();
+            """
+        }
     }
 
     private static func spaceInsetScript(_ insets: LayoutInsets) -> String {
@@ -265,7 +306,6 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         content.add(AppPageScripts.Modes { [weak self] app in self?.appDeclared(app) }, name: AppPageScripts.modeMessage)
         content.removeScriptMessageHandler(forName: AppPageScripts.appMessage)
         content.add(AppPageScripts.Requests { [weak self] in self?.appClosed?() }, name: AppPageScripts.appMessage)
-        AppPageScripts.install(in: content, close: appClose)
         web.allowsBackForwardNavigationGestures = false
         web.allowsLinkPreview = false
         web.isOpaque = false
@@ -589,6 +629,8 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         // A rotation may have overlapped a provisional navigation.
         if let spaceInsets { webView.evaluateJavaScript(Self.spaceInsetScript(spaceInsets), completionHandler: nil) }
+        // As may a change of language.
+        if let languageScript { webView.evaluateJavaScript(languageScript, completionHandler: nil) }
         // A page arrived: whatever failed before it is behind it now.
         if problem != nil { clearFailure() }
         reopenRetry.end()

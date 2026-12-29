@@ -15,6 +15,9 @@ public enum AppLocalization {
     nonisolated(unsafe) private static var catalog: TranslationCatalog?
     nonisolated(unsafe) private static var words: any AppText = EnglishText()
     nonisolated(unsafe) private static var currentLocale: Locale = locale(for: "en")
+    /// Whether the screens' language has been decided since launch.
+    nonisolated(unsafe) private static var isDecided = false
+    nonisolated(unsafe) private static var followers: [UUID: AsyncStream<String>.Continuation] = [:]
 
     /// The screens' words as typed members (`Strings` reads them), English
     /// included. Any thread may read it; what it says changes with `use`.
@@ -43,13 +46,49 @@ public enum AppLocalization {
     @discardableResult
     public static func use(_ catalog: TranslationCatalog?) -> Bool {
         let next = catalog?.language == "en" ? nil : catalog
-        return lock.withLock {
+        let changed = lock.withLock {
             guard next?.language != self.catalog?.language else { return false }
             self.catalog = next
             words = next?.text ?? EnglishText()
             currentLocale = locale(for: next?.language ?? "en")
+            isDecided = true
             return true
         }
+        if changed { tell() }
+        return changed
+    }
+
+    /// The screens' language is decided, whether or not that changed it.
+    /// Until the first time, `spoken` is nil: at launch the screens hold
+    /// English only because nothing has been decided yet.
+    public static func decided() {
+        let first = lock.withLock {
+            defer { isDecided = true }
+            return !isDecided
+        }
+        if first { tell() }
+    }
+
+    /// The screens' language code once it is decided, for what asks a
+    /// server for words in it. Any thread; it changes with `use`, so
+    /// whoever keeps what it asked for follows `changes` too.
+    public static var spoken: String? {
+        lock.withLock { isDecided ? catalog?.language ?? "en" : nil }
+    }
+
+    /// Each language `spoken` becomes from now on, the first decision
+    /// included; the newest alone where several came before it was read.
+    public static func changes() -> AsyncStream<String> {
+        let id = UUID()
+        let (stream, continuation) = AsyncStream.makeStream(of: String.self, bufferingPolicy: .bufferingNewest(1))
+        lock.withLock { followers[id] = continuation }
+        continuation.onTermination = { _ in lock.withLock { followers[id] = nil } }
+        return stream
+    }
+
+    private static func tell() {
+        let (language, all) = lock.withLock { (catalog?.language ?? "en", Array(followers.values)) }
+        for follower in all { follower.yield(language) }
     }
 
     /// The screens' locale, for every date, number, list and name shown to

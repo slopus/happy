@@ -329,6 +329,86 @@ final class HostedBrowserTests: XCTestCase {
         XCTAssertTrue(targets.allSatisfy { $0 == "none" })
     }
 
+    private static let languagePage = """
+    <!doctype html><html lang="fr"><body><p id="result"></p><script>
+    const root = document.documentElement, read = () => root.getAttribute('data-happy-language');
+    window.first = read(); window.heard = [];
+    addEventListener('happy:languagechange', e => { heard.push(e.detail.language + ' ' + read()); document.body.append('Now in ' + read()); });
+    document.querySelector('#result').textContent = 'ready';
+    </script></body></html>
+    """
+
+    private func language(_ web: WKWebView) async throws -> [String] {
+        let read = try await web.evaluateJavaScript("[String(window.first), String(document.documentElement.getAttribute('data-happy-language')), document.documentElement.lang, (window.heard || []).join()]")
+        return try XCTUnwrap(read as? [String])
+    }
+
+    /// An artifact's page (its own, a vault's, an app) is told the app's
+    /// language before its first script and as it changes, without a reload.
+    func testAnArtifactsPageIsToldTheAppsLanguage() async throws {
+        defer { AppLocalization.use(nil) }
+        for kind in ["artifact", "vault", "app"] {
+            AppLocalization.use(await TranslationCatalog.load("de"))
+            let daemon = BrowserDaemon(artifactHTML: Self.languagePage)
+            let client = AgentClient(transport: daemon, token: "native-secret")
+            let page = kind == "vault"
+                ? try await BrowserPage.vault(client: client, surfaceId: "s1", entryId: "e1", version: 1, entry: "index.html")
+                : try await BrowserPage.artifact(client: client, id: "art1", version: 1, entry: "index.html")
+            let browser = BrowserViewController(url: page.url, artifactID: kind == "vault" ? nil : "art1", page: page, app: kind == "app")
+            let window = hostedKeyWindow(in: try await hostedActiveScene(), root: UINavigationController(rootViewController: browser))
+            defer { window.isHidden = true }
+            let web = try await waitForWeb(browser)
+            try await waitForText("ready", web: web)
+            var told = try await language(web)
+            XCTAssertEqual(told, ["de", "de", "fr", ""], "\(kind): there before its first script, no event, its own lang untouched")
+
+            AppLocalization.use(await TranslationCatalog.load("zh-Hant"))
+            for _ in 0..<50 where told[1] == "de" {
+                try await Task.sleep(for: .milliseconds(50))
+                told = try await language(web)
+            }
+            try screenshot(window, name: "page-language-\(kind)")
+            XCTAssertEqual(told, ["de", "zh-Hant", "fr", "zh-Hant zh-Hant"], "\(kind): the attribute, then one event, without a reload")
+
+            _ = try await web.evaluateJavaScript("window.first = 'reloading'; location.reload(); void 0")
+            for _ in 0..<100 where told[0] != "zh-Hant" {
+                try await Task.sleep(for: .milliseconds(50))
+                told = (try? await language(web)) ?? told
+            }
+            XCTAssertEqual(told, ["zh-Hant", "zh-Hant", "fr", ""], "\(kind): a document after it starts in the new one")
+        }
+    }
+
+    /// Nothing that isn't the artifact's own origin is told: a web page, a
+    /// live artifact's address, or where an artifact's page went.
+    func testOtherPagesAreNotToldTheLanguage() async throws {
+        defer { AppLocalization.use(nil) }
+        AppLocalization.use(await TranslationCatalog.load("de"))
+        let address = try XCTUnwrap(URL(string: "http://public.example.invalid/"))
+        for kind in ["workspace", "live", "left"] {
+            let daemon = BrowserDaemon(artifactHTML: Self.languagePage)
+            let client = AgentClient(transport: daemon, token: "native-secret")
+            let page = switch kind {
+            case "workspace": try await BrowserPage.workspace(client: client, url: address, workspaceID: "work1")
+            case "live": try await BrowserPage.live(client: client, url: address, artifactID: "art1")
+            default: try await BrowserPage.artifact(client: client, id: "art1", version: 1, entry: "index.html")
+            }
+            let browser = BrowserViewController(url: page.url, artifactID: kind == "workspace" ? nil : "art1", page: page)
+            let window = hostedKeyWindow(in: try await hostedActiveScene(), root: UINavigationController(rootViewController: browser))
+            defer { window.isHidden = true }
+            let web = try await waitForWeb(browser)
+            if kind == "left" {
+                try await waitForText("ready", web: web)
+                _ = try await web.evaluateJavaScript("location.href = '\(address.absoluteString)'; void 0")
+            }
+            try await waitForText("ws-live", web: web)
+            AppLocalization.use(await TranslationCatalog.load(kind == "live" ? "de" : "ja"))
+            try await Task.sleep(for: .milliseconds(200))
+            let told = try await language(web)
+            XCTAssertEqual(told[1], "null", kind)
+        }
+    }
+
     private func waitForWeb(_ browser: BrowserViewController) async throws -> WKWebView {
         for _ in 0..<150 {
             if let web = browser.view.subviews.compactMap({ $0 as? WKWebView }).first { return web }

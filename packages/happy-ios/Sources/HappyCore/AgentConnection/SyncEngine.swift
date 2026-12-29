@@ -163,6 +163,9 @@ public actor SyncEngine {
     public nonisolated let widgets: WidgetLibrary
     private var widgetsState: WidgetLibrary.State?
     private var widgetsFollowing: Task<Void, Never>?
+    /// The screens' language as it changes, for the widgets followed.
+    private var widgetsSpeaking: Task<Void, Never>?
+    private var widgetsTranslated = false
     /// The stickers this member may send (`capabilities.stickers`): followed while the server has them.
     public nonisolated let stickers: StickerLibrary
     private var followsStickers = false
@@ -767,6 +770,7 @@ public actor SyncEngine {
         await arrangement.finish()
         arrangementFollowing?.cancel()
         widgetsFollowing?.cancel()
+        widgetsSpeaking?.cancel()
         await widgets.stop()
         await stickers.stop()
         messagingFollowing?.cancel()
@@ -1042,6 +1046,7 @@ public actor SyncEngine {
                     if event["type"]?.stringValue?.hasPrefix("feed.") == true { await feed.receive(event) }
                     if arrangementFollowing != nil, ["sidebar.updated", "bot.created"].contains(event["type"]?.stringValue ?? "") { await arrangement.receive(event) }
                     if widgetsFollowing != nil, event["type"]?.stringValue == Widget.event { await widgets.receive(event) }
+                    if widgetsFollowing != nil, event["type"]?.stringValue == Widget.translatedEvent { await widgets.receiveTranslated(event) }
                     // Off the stream: the whole shelf is read again.
                     if followsStickers, let type = event["type"]?.stringValue, StickerLibrary.events.contains(type) { let stickers = stickers; Task { await stickers.receive(event) } }
                     if let type = event["type"]?.stringValue { await automataNews(type, payload: event["payload"]) }
@@ -2121,7 +2126,7 @@ public actor SyncEngine {
                 for agentId in visited { visitedConversation(agentId) }
             }
             followArrangement(desktop.health?.supports(SidebarArrangementStore.capability) == true)
-            followWidgets(desktop.health?.supports(Widget.capability) == true)
+            followWidgets(desktop.health?.supports(Widget.capability) == true, translated: desktop.health?.supports(Widget.translationsCapability) == true)
             snapshot.widgets = widgetsState
             followStickers(desktop.health?.supports(StickerLibrary.capability) == true)
             arrange()
@@ -2466,13 +2471,17 @@ public actor SyncEngine {
     // MARK: Widgets
 
     /// Follows the widgets while the server keeps them, and forgets them
-    /// when it no longer says it does.
-    private func followWidgets(_ served: Bool) {
+    /// when it no longer says it does. `translated`: it answers in the
+    /// screens' language, which is followed too.
+    private func followWidgets(_ served: Bool, translated: Bool) {
         if served, widgetsFollowing == nil, !stopped {
             let widgets = widgets
+            widgetsTranslated = translated
+            let languages = AppLocalization.changes()
+            widgetsSpeaking = Task { for await _ in languages { await widgets.languageChanged() } }
             widgetsFollowing = Task { [weak self] in
                 let states = await widgets.states()
-                await widgets.start()
+                await widgets.start(translated: translated)
                 for await state in states {
                     guard let self else { return }
                     await self.widgetsChanged(state)
@@ -2481,9 +2490,15 @@ public actor SyncEngine {
         } else if !served, let following = widgetsFollowing {
             following.cancel()
             widgetsFollowing = nil
+            widgetsSpeaking?.cancel()
+            widgetsSpeaking = nil
             widgetsState = nil
             let widgets = widgets
             Task { await widgets.stop() }
+        } else if served, translated != widgetsTranslated, !stopped {
+            widgetsTranslated = translated
+            let widgets = widgets
+            Task { await widgets.setTranslated(translated) }
         }
     }
 

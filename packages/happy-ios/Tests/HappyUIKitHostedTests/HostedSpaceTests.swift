@@ -715,6 +715,42 @@ final class HostedSpaceTests: XCTestCase {
         XCTAssertEqual(writes, ["PUT", "DELETE"])
     }
 
+    /// The language and the insets are both there before a Space's first
+    /// script, published or preview, whichever of them changed last.
+    func testASpacesLanguageOutlivesAChangeOfInsets() async throws {
+        defer { AppLocalization.use(nil) }
+        for preview in [false, true] {
+            AppLocalization.use(await TranslationCatalog.load("de"))
+            let client = AgentClient(transport: SpaceTestServer(), token: "test-session")
+            let edition = try await client.spaceEdition(SpaceTestServer.id, preview: preview)
+            let page = try await BrowserPage.space(client: client, edition: edition, preview: preview)
+            let browser = BrowserViewController(url: page.url, page: page)
+            browser.setSpaceInsets(LayoutInsets(top: 10, left: 0, bottom: 20, right: 0))
+            let window = hostedKeyWindow(in: try await hostedActiveScene(), root: UINavigationController(rootViewController: browser))
+            defer { window.isHidden = true }
+            func read() async throws -> String {
+                let web = try XCTUnwrap(browser.web)
+                return try await web.evaluateJavaScript("[window.firstLanguage, window.firstInsets?.[0], document.documentElement.getAttribute('data-happy-language')].join()") as? String ?? ""
+            }
+            func loaded() async throws -> String {
+                try await waitFor("the Space's page") { browser.web?.isLoading == false && browser.web?.title?.isEmpty == false }
+                return try await read()
+            }
+            var told = try await loaded()
+            XCTAssertEqual(told, "de,10,de")
+            browser.setSpaceInsets(LayoutInsets(top: 30, left: 0, bottom: 20, right: 0))
+            browser.web?.reload()
+            for _ in 0..<100 where told != "de,30,de" { try await Task.sleep(for: .milliseconds(50)); told = (try? await read()) ?? told }
+            XCTAssertEqual(told, "de,30,de", "an inset change keeps the language")
+            AppLocalization.use(await TranslationCatalog.load("ja"))
+            for _ in 0..<50 where told != "de,30,ja" { try await Task.sleep(for: .milliseconds(50)); told = (try? await read()) ?? told }
+            XCTAssertEqual(told, "de,30,ja")
+            browser.web?.reload()
+            for _ in 0..<100 where told != "ja,30,ja" { try await Task.sleep(for: .milliseconds(50)); told = (try? await read()) ?? told }
+            XCTAssertEqual(told, "ja,30,ja", "and a language change the insets")
+        }
+    }
+
     func testHTMLArtifactLiveAndPreviewHaveIsolatedStorageAndEquivalentCodeAndNetworkAccess() async throws {
         var hosts = Set<String>()
         for preview: Bool? in [nil, false, true] {
@@ -888,6 +924,7 @@ private actor SpaceTestServer: AgentTransport {
         <!doctype html><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>waiting</title><script>
         window.firstInsets = ['top','right','bottom','left'].map(k=>parseFloat(document.documentElement.style.getPropertyValue('--happy-inset-' + k)) || 0);
         window.insetChanges = [];
+        window.firstLanguage = document.documentElement.getAttribute('data-happy-language');
         addEventListener('happy:insetschange', ({detail:d}) => window.insetChanges.push([d.top,d.right,d.bottom,d.left]));
         (async function() {
           if (!(await fetch('/api/v1/kv/test')).ok) throw Error('GET failed');

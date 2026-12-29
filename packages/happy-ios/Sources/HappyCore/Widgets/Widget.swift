@@ -45,6 +45,13 @@ public struct Widget: Equatable, Sendable, Identifiable {
     public static let capability = "widgets"
     /// The event every member hears when one changes: a hint to read it again.
     public static let event = "widget.updated"
+    /// The health flag of a server that answers a read in a language with
+    /// the widget's words in it. `translation` beside them says how far that
+    /// is; nothing draws it, so it isn't kept.
+    public static let translationsCapability = "widgetTranslations"
+    /// The event every member hears when a translation is stored: a hint for
+    /// those showing its language. The widget's version stays what it was.
+    public static let translatedEvent = "widget.translated"
     /// The sidebar's item for a widget.
     public static func item(_ id: String) -> String { "widget:\(id)" }
     /// The widget a sidebar item names, if it names one.
@@ -103,45 +110,50 @@ public struct Widget: Equatable, Sendable, Identifiable {
         owner || (userId != nil && createdByUserId == userId)
     }
 
-    /// What `widget.updated` says.
+    /// What `widget.updated` and `widget.translated` say.
     public struct Event: Equatable, Sendable {
         public var widgetId: String
         public var version: String?
         public var deleted: Bool
+        /// The language `widget.translated` is about.
+        public var language: String?
 
-        public init(widgetId: String, version: String? = nil, deleted: Bool = false) {
+        public init(widgetId: String, version: String? = nil, deleted: Bool = false, language: String? = nil) {
             self.widgetId = widgetId
             self.version = version
             self.deleted = deleted
+            self.language = language
         }
 
         /// The event's payload (or the event itself), as far as it can be read.
         public static func read(_ event: JSONValue) -> Event? {
             let payload = event["payload"] ?? event
             guard let id = payload["widgetId"]?.stringValue, !id.isEmpty else { return nil }
-            return Event(widgetId: id, version: payload["version"]?.stringValue, deleted: payload["deleted"]?.boolValue == true)
+            return Event(widgetId: id, version: payload["version"]?.stringValue, deleted: payload["deleted"]?.boolValue == true, language: payload["language"]?.stringValue)
         }
     }
 }
 
 /// What widgets are read and deleted through, so tests can stand in for a server.
 public protocol WidgetRoutes: Sendable {
-    /// `GET /v0/widgets`.
-    func widgets() async throws -> [Widget]
-    /// `GET /v0/widgets/:id`; nil where it is gone (404).
-    func widget(_ id: String) async throws -> Widget?
+    /// `GET /v0/widgets`, in `language` (`AppLanguage`), or as written.
+    func widgets(language: String?) async throws -> [Widget]
+    /// `GET /v0/widgets/:id`, in `language` or as written; nil where it is gone (404).
+    func widget(_ id: String, language: String?) async throws -> Widget?
     /// `DELETE /v0/widgets/:id`.
     func deleteWidget(_ id: String, mutationId: String) async throws
 }
 
 extension AgentClient: WidgetRoutes {
-    public func widgets() async throws -> [Widget] {
-        Widget.list(try await decode(JSONValue.self, "GET", "/v0/widgets"))
+    public func widgets(language: String?) async throws -> [Widget] {
+        Widget.list(try await decode(JSONValue.self, "GET", "/v0/widgets" + Self.widgetQuery(language)))
     }
 
-    public func widget(_ id: String) async throws -> Widget? {
+    private static func widgetQuery(_ language: String?) -> String { language.map { "?language=\(escape($0))" } ?? "" }
+
+    public func widget(_ id: String, language: String?) async throws -> Widget? {
         do {
-            return Widget.read(try await decode(JSONValue.self, "GET", "/v0/widgets/\(Self.escape(id))"))
+            return Widget.read(try await decode(JSONValue.self, "GET", "/v0/widgets/\(Self.escape(id))" + Self.widgetQuery(language)))
         } catch AgentClientError.status(404, _, _) {
             return nil
         }

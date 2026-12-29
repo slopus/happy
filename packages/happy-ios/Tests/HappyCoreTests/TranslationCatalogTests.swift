@@ -192,6 +192,25 @@ final class TranslationCatalogTests: XCTestCase {
         XCTAssertFalse(AppLocalization.use(nil))
     }
 
+    @MainActor
+    func testWhoFollowsTheLanguageHearsEachChangeOnce() async {
+        defer { AppLocalization.use(nil) }
+        AppLocalization.use(nil)
+        AppLocalization.decided()
+        XCTAssertEqual(AppLocalization.spoken, "en")
+        var changes = AppLocalization.changes().makeAsyncIterator()
+        let polish = await TranslationCatalog.load("pl")
+        AppLocalization.use(polish)
+        XCTAssertEqual(AppLocalization.spoken, "pl")
+        let first = await changes.next()
+        XCTAssertEqual(first, "pl")
+        AppLocalization.use(polish)
+        AppLocalization.decided()
+        AppLocalization.use(nil)
+        let second = await changes.next()
+        XCTAssertEqual(second, "en", "the same language again says nothing")
+    }
+
     func testCatalogsAreReadFromAnyThread() async {
         let languages = AppLanguage.supported.map(\.code)
         let answers = await withTaskGroup(of: String.self) { group in

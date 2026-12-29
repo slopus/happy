@@ -196,6 +196,9 @@ private actor SyncFixture: AgentTransport {
             acts.append("read:" + path.split(separator: "/")[2])
             return .init(status: 200, body: Data("{}".utf8))
         }
+        if method == "GET", path.hasPrefix("/v0/widgets") {
+            return .init(status: 200, body: Data(#"{"widgets":[]}"#.utf8))
+        }
         if method == "GET", path.hasPrefix("/v0/tasks/") {
             return .init(status: 200, body: Data(#"{"task":{"version":"v1"}}"#.utf8))
         }
@@ -966,6 +969,27 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(back.notice, "Only its owner may archive it.")
         XCTAssertTrue(back.rows.contains { $0.label == "First created" })
         await engine.stop()
+    }
+
+    /// Widgets are asked for in the screens' language, again as it changes,
+    /// and only of a server whose health says it translates them.
+    func testWidgetsAreReadInTheScreensLanguageWhereTheServerTranslates() async throws {
+        defer { AppLocalization.use(nil) }
+        AppLocalization.use(await TranslationCatalog.load("de"))
+        for (translates, expected) in [(true, ["/v0/widgets?language=de", "/v0/widgets?language=ja"]), (false, ["/v0/widgets"])] {
+            AppLocalization.use(await TranslationCatalog.load("de"))
+            let transport = SyncFixture()
+            await transport.report(.object(["widgets": .bool(true), "widgetTranslations": .bool(translates)]))
+            let engine = SyncEngine(client: AgentClient(transport: transport, token: "test"), directory: nil, rereadInterval: .zero)
+            await engine.start()
+            _ = try await wait(engine) { $0.live && !$0.syncing && $0.widgets?.loaded == true }
+            AppLocalization.use(await TranslationCatalog.load("ja"))
+            try await eventually { await transport.requestedPaths().last { $0.hasPrefix("/v0/widgets") } == expected.last }
+            if !translates { try await Task.sleep(for: .milliseconds(100)) }
+            let paths = await transport.requestedPaths().filter { $0.hasPrefix("/v0/widgets") }
+            XCTAssertEqual(Set(paths), Set(expected), "\(paths)")
+            await engine.stop()
+        }
     }
 
     /// Home is the classic sidebar, whatever the computer holds of the

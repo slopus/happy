@@ -100,6 +100,7 @@ final class ScreensLanguage {
                 self.isDeciding = false
                 var changed = false
                 if case .success(.replace(let catalog)) = result { changed = AppLocalization.use(catalog) }
+                AppLocalization.decided()
                 if let owed = self.owed {
                     self.owed = nil
                     owed()

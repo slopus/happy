@@ -163,16 +163,203 @@ final class WidgetTests: XCTestCase {
     }
 }
 
+/// Widgets in the screens' language: the same version read again, in whose
+/// words, and never in a language the screens have left.
+extension WidgetTests {
+    /// The screens' language, for a library of its own.
+    private final class Screens: @unchecked Sendable {
+        private let lock = NSLock()
+        private var code: String?
+        init(_ code: String?) { self.code = code }
+        var language: String? {
+            get { lock.withLock { code } }
+            set { lock.withLock { code = newValue } }
+        }
+    }
+
+    private static func translated(_ name: String, version: String = "1", language: String = "de", status: JSONValue = .string("ready")) throws -> Widget {
+        guard case .object(var served) = served(id: "a", name: name, version: version) else { throw XCTSkip() }
+        served["translation"] = .object(["language": .string(language), "status": status])
+        return try XCTUnwrap(Widget.read(.object(served)))
+    }
+
+    private static func hint(_ language: String, id: String = "a", version: String = "1") -> JSONValue {
+        .object(["type": .string("widget.translated"), "payload": .object(["widgetId": .string(id), "version": .string(version), "language": .string(language)])])
+    }
+
+    private func library(_ routes: FakeWidgetRoutes, _ screens: Screens) -> WidgetLibrary {
+        WidgetLibrary(routes: routes, spoken: { screens.language }, makeID: { "m" })
+    }
+
+    func testATranslationIsReadAsItsWordsWhateverItsStatus() throws {
+        let plain = try XCTUnwrap(Widget.read(Self.served(id: "a", name: "Bereitstellungen", version: "1")))
+        for status in ["original", "ready", "pending", "unavailable", "someday"] {
+            XCTAssertEqual(try Self.translated("Bereitstellungen", status: .string(status)), plain, "\(status) is an ordinary card")
+        }
+        XCTAssertEqual(try Self.translated("Bereitstellungen", status: .number(7)), plain, "a strange one never loses the card")
+        let event = try XCTUnwrap(Widget.Event.read(Self.hint("zh-Hant", version: "7")))
+        XCTAssertEqual(event, .init(widgetId: "a", version: "7", language: "zh-Hant"))
+    }
+
+    func testReadsNameTheLanguageOnlyWhereTheServerTranslates() async throws {
+        let transport = WidgetTransport()
+        let client = AgentClient(transport: transport, token: "t")
+        _ = try await client.widgets(language: "zh-Hans")
+        _ = try await client.widget("a/b", language: "pt")
+        _ = try await client.widgets(language: nil)
+        _ = try await client.widget("a", language: nil)
+        let paths = await transport.paths
+        XCTAssertEqual(paths, ["/v0/widgets?language=zh-Hans", "/v0/widgets/a%2Fb?language=pt", "/v0/widgets", "/v0/widgets/a"])
+
+        let routes = FakeWidgetRoutes(), screens = Screens("de")
+        let library = library(routes, screens)
+        await library.start()
+        screens.language = "fr"
+        await library.languageChanged()
+        await library.receiveTranslated(Self.hint("fr"))
+        var asked = await routes.asked
+        XCTAssertEqual(asked, [nil], "a server without it is asked once, as before")
+        await library.setTranslated(true)
+        await library.setTranslated(true)
+        asked = await routes.asked
+        XCTAssertEqual(asked, [nil, "fr"], "and in the language once it has it")
+    }
+
+    func testNoLanguageIsAskedForBeforeTheScreensHaveOne() async throws {
+        let routes = FakeWidgetRoutes(), screens = Screens(nil)
+        let library = library(routes, screens)
+        await library.start(translated: true)
+        screens.language = "en"
+        await library.languageChanged()
+        let asked = await routes.asked
+        XCTAssertEqual(asked, [nil, "en"])
+    }
+
+    func testAFinishedTranslationReplacesTheSameVersion() async throws {
+        let routes = FakeWidgetRoutes()
+        await routes.set([try Self.translated("Deploys", status: .string("pending"))], in: "de")
+        let library = library(routes, Screens("de"))
+        await library.start(translated: true)
+        await routes.set([try Self.translated("Bereitstellungen")], in: "de")
+        await library.receiveTranslated(Self.hint("ru"))
+        await library.receiveTranslated(Self.hint("de", id: "other"))
+        var asked = await routes.asked
+        XCTAssertEqual(asked, ["de"], "another language's, and a widget not held, are not read")
+        await library.receiveTranslated(Self.hint("de"))
+        var names = await library.current.widgets.map(\.name)
+        XCTAssertEqual(names, ["Bereitstellungen"])
+        asked = await routes.asked
+        XCTAssertEqual(asked, ["de", "de"])
+        // An older version still never replaces a newer one.
+        await routes.set([try Self.translated("Alt", version: "0")], in: "de")
+        await library.receiveTranslated(Self.hint("de", version: "0"))
+        await library.resync()
+        names = await library.current.widgets.map(\.name)
+        XCTAssertEqual(names, ["Bereitstellungen"])
+    }
+
+    func testAListAskedForBeforeATranslationDoesNotUndoIt() async throws {
+        let routes = FakeWidgetRoutes()
+        await routes.set([try Self.translated("Deploys")], in: "de")
+        let library = library(routes, Screens("de"))
+        await library.start(translated: true)
+        await routes.holdNextList()
+        let reading = Task { await library.resync() }
+        await routes.untilHeld()
+        await routes.set([try Self.translated("Bereitstellungen")], in: "de")
+        await library.receiveTranslated(Self.hint("de"))
+        await routes.release()
+        await reading.value
+        let names = await library.current.widgets.map(\.name)
+        XCTAssertEqual(names, ["Bereitstellungen"])
+    }
+
+    func testALanguageSwitchKeepsWhatIsHeldAndDropsTheOldLanguagesAnswers() async throws {
+        let routes = FakeWidgetRoutes(), screens = Screens("de")
+        await routes.set([try Self.translated("Bereitstellungen")], in: "de")
+        await routes.set([try Self.translated("Развёртывания", language: "ru")], in: "ru")
+        let library = library(routes, screens)
+        await library.start(translated: true)
+        await routes.set([try Self.translated("Zu spät", version: "2")], in: "de")
+        // A list and one widget on their way in German as the screens turn Russian.
+        await routes.holdNextList()
+        let list = Task { await library.resync() }
+        await routes.untilHeld()
+        await routes.holdNextWidget()
+        let one = Task { await library.receiveTranslated(Self.hint("de")) }
+        await routes.untilHeld(2)
+        screens.language = "ru"
+        await library.languageChanged()
+        var names = await library.current.widgets.map(\.name)
+        XCTAssertEqual(names, ["Bereitstellungen"], "what is held stays until the new language answers")
+        let states = await library.states()
+        await routes.release()
+        await list.value
+        await one.value
+        names = await library.current.widgets.map(\.name)
+        XCTAssertEqual(names, ["Развёртывания"])
+        await library.stop()
+        var seen: Set<String> = []
+        for await state in states {
+            seen.formUnion(state.widgets.map(\.name))
+            if !state.loaded { break }
+        }
+        XCTAssertFalse(seen.contains("Zu spät"))
+        let asked = await routes.asked
+        XCTAssertEqual(asked, ["de", "de", "de", "ru"])
+    }
+}
+
+/// Keeps the paths asked for, and answers with nothing.
+private actor WidgetTransport: AgentTransport {
+    var paths: [String] = []
+    func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
+        paths.append(path)
+        return .init(status: path.hasPrefix("/v0/widgets/") ? 404 : 200, body: Data(#"{"widgets":[]}"#.utf8))
+    }
+    func close() async {}
+}
+
 actor FakeWidgetRoutes: WidgetRoutes {
     private var held: [Widget] = []
+    private var translated: [String: [Widget]] = [:]
+    /// The language of every read, in order.
+    private(set) var asked: [String?] = []
+    private var holdsList = false
+    private var holdsWidget = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
     private var refusing: Int?
     private(set) var deleted: [String] = []
 
     func set(_ widgets: [Widget]) { held = widgets }
     func refuseDelete(_ status: Int = 403) { refusing = status }
 
-    func widgets() async throws -> [Widget] { Widget.sorted(held) }
-    func widget(_ id: String) async throws -> Widget? { held.first { $0.id == id } }
+    func set(_ widgets: [Widget], in language: String) { translated[language] = widgets }
+
+    /// The next read is answered, as things stood when it was asked, only at `release`.
+    func holdNextList() { holdsList = true }
+    func holdNextWidget() { holdsWidget = true }
+    func untilHeld(_ count: Int = 1) async { while waiting.count < count { await Task.yield() } }
+    func release() {
+        waiting.forEach { $0.resume() }
+        waiting = []
+    }
+
+    private func answer(_ language: String?) -> [Widget] {
+        asked.append(language)
+        return language.flatMap { translated[$0] } ?? held
+    }
+
+    func widgets(language: String?) async throws -> [Widget] {
+        let answer = Widget.sorted(answer(language))
+        if holdsList { holdsList = false; await withCheckedContinuation { waiting.append($0) } }
+        return answer
+    }
+    func widget(_ id: String, language: String?) async throws -> Widget? {
+        let answer = answer(language).first { $0.id == id }
+        if holdsWidget { holdsWidget = false; await withCheckedContinuation { waiting.append($0) } }
+        return answer
+    }
     func deleteWidget(_ id: String, mutationId: String) async throws {
         deleted.append(id)
         if let refusing { throw AgentClientError.status(refusing, code: "refused", message: "No") }

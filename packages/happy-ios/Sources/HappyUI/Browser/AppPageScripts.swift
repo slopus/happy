@@ -27,9 +27,8 @@ enum AppPageScripts {
         var rightToLeft: Bool
     }
 
-    /// The installed scripts, for an app whose close button is `close`.
+    /// Adds the scripts for an app whose close button is `close`.
     static func install(in content: WKUserContentController, close: Close) {
-        content.removeAllUserScripts()
         content.addUserScript(WKUserScript(source: documentStart(close: close), injectionTime: .atDocumentStart, forMainFrameOnly: true))
     }
 
