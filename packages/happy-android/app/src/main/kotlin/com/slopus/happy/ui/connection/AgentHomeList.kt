@@ -726,7 +726,8 @@ fun LazyListScope.agentHomeRows(
                     glides = !reduceMotion,
                     // The carried entry's own row keeps its room, empty, where it will land: the card's ground is drawn behind every row ([HomeLayout.grounds]), so it never covers one that glides past.
                     shows = if (away) ({ layout?.shown(item.key) ?: 1f }) else OPAQUE,
-                    ground = if (away) ({ if (layout?.carry?.widget != null) layout.shown(item.key) else 0f }) else OPAQUE,
+                    // Read as it is drawn: the frame it is set down, before this is composed again, it has its ground already.
+                    ground = if (away) ({ if (layout?.hides(item.key) == true && layout.carry?.widget == null) 0f else layout?.shown(item.key) ?: 1f }) else OPAQUE,
                 )
                 is AgentHomeItem.Card -> LayoutWidgetCard(item, layout, motion) { onOpenWidgets(item.row.widget.id) }
                 is AgentHomeItem.LayoutGap -> LayoutGapRoom(item, layout, motion)

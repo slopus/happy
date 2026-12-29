@@ -14,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.PixelMap
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -675,9 +674,7 @@ class HomeCarryTest {
         fun check(name: String, start: Offset, vararg legs: Pair<Offset, Int>) {
             var with: PixelMap? = null
             var after: PixelMap? = null
-            val dir = java.io.File("build/ripple").also { it.mkdirs() }
-            carry(start, *legs) { n ->
-                if (name == "row put back" && (n in 58..70 || n in 99..106)) java.io.File(dir, "f$n.png").outputStream().use { out -> rule.onNode(hasTestTag(AgentHomeTags.LIST)).captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out) }
+            carry(start, *legs) {
                 val landing = layout.carry?.landing
                 if (landing != null && landing.since > 0.2f) with = shot() else if (landing == null && with != null && after == null) after = shot()
             }
