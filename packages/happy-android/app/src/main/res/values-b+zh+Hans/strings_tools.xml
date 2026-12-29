@@ -49,7 +49,7 @@
     <string name="tool_title_list_tasks">列出任务</string>
     <string name="tool_title_list_workspaces">列出工作区</string>
     <string name="tool_title_list_projects">列出项目</string>
-    <string name="tool_title_list_quests">列出探索</string>
+    <string name="tool_title_list_quests">列出征程</string>
     <string name="tool_title_list_workflows">列出工作流</string>
     <string name="tool_title_list_scheduled_messages">列出定时消息</string>
     <string name="tool_title_list_presences">列出在线状态</string>
