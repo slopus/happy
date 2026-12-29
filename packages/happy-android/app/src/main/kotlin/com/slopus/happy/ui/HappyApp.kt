@@ -113,6 +113,7 @@ import com.slopus.happy.ui.start.ComputerRoute
 import com.slopus.happy.ui.start.InstallDesktopNeutralRoute
 import com.slopus.happy.ui.start.InstallDesktopRoute
 import com.slopus.happy.ui.start.Landing
+import com.slopus.happy.ui.start.LocalLeavesLanding
 import com.slopus.happy.ui.start.ServerSetupRoute
 import com.slopus.happy.ui.start.ServersRoute
 import com.slopus.happy.ui.start.Start
@@ -203,7 +204,11 @@ fun HappyApp(
             // Every scanner, signed in or out, sends happy://direct? codes here.
             val connections by graph.agentConnections.accounts.collectAsStateWithLifecycle()
             val openSpaces = com.slopus.happy.ui.spaces.rememberOpenedSpaces(graph, nav, connections.firstOrNull { it.id == agent })
-            CompositionLocalProvider(LocalAgentPairing provides connectAgent, LocalServerSignIn provides signInToServer, LocalHappyLinks provides happyLinks, com.slopus.happy.ui.shares.LocalShareSheet provides shareSheet,
+            // Connect (the account menu's, Settings' Add) and a link to the Happy account's servers: where the phone stands, read first.
+            val moves = rememberCoroutineScope()
+            val landing = remember(graph, nav) { Landing(graph, nav, moves) }
+            val leavesLanding = remember(landing) { landing::leave }
+            CompositionLocalProvider(LocalLeavesLanding provides leavesLanding, LocalAgentPairing provides connectAgent, LocalServerSignIn provides signInToServer, LocalHappyLinks provides happyLinks, com.slopus.happy.ui.shares.LocalShareSheet provides shareSheet,
                 com.slopus.happy.ui.spaces.LocalOpenedSpaces provides openSpaces) {
               // Add (the first screen's Connect, the account menu's Add): scan, then route the code.
               val serverUrl by graph.serverConfig.url.collectAsStateWithLifecycle()
@@ -214,9 +219,6 @@ fun HappyApp(
                   serverLabel = remember(serverUrl) { graph.serverConfig.customHostLabel },
               )
               add.scanSwitch = com.slopus.happy.ui.connect.rememberScanSwitch(graph, nav)
-              // Connect (the account menu's, Settings' Add) and a link to the Happy account's servers: where the phone stands, read first.
-              val moves = rememberCoroutineScope()
-              val landing = remember(graph, nav) { Landing(graph, nav, moves) }
               // The account menu's waitlist row: that server's waitlist page over home, with its ✕.
               val openWaitlist: (String) -> Unit = remember(nav) { { id -> nav.navigate(com.slopus.happy.ui.connection.CloudWaitlistRoute(id, closes = true)) { launchSingleTop = true } } }
               CompositionLocalProvider(LocalAddFlow provides add, com.slopus.happy.ui.connection.LocalConnect provides landing::add, com.slopus.happy.ui.connection.LocalCloudWaitlist provides openWaitlist) {
@@ -420,6 +422,7 @@ fun HappyApp(
                 DeepLinkEffect(
                     nav, signedIn = signedIn, onOpenSession = { id -> nav.navigate(SessionRoute(id)) }, openConnection = agent, onHappyLink = happyLinks::take,
                     cloudInvites = graph.cloudAccount != null,
+                    onLink = leavesLanding,
                     onCloudServers = landing::servers,
                     onCloudServer = { name -> nav.openNamedCloudServer(graph, name, servers = landing::servers) },
                     // A terminal link while no Happy account is open: the one it goes to opens, as from home's account menu.

@@ -40,6 +40,7 @@ import com.slopus.happy.ui.connect.ScanRequest
 import com.slopus.happy.ui.connect.ScanResult
 import com.slopus.happy.ui.gates.CloudOnboardingTags
 import com.slopus.happy.ui.start.StartTags
+import com.slopus.happy.ui.start.pages
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
@@ -142,8 +143,31 @@ class PhoneFlowTest {
     private val tenant = FakeAgent((AgentClient.json.parseToJsonElement(CloudWire.BOOTSTRAP.replace("\"${Wire.USER}\"", "\"sam\"")) as JsonObject), name = "Acme")
     private val graph = AppGraph(
         ApplicationProvider.getApplicationContext(), "android/test", "http://127.0.0.1:9", SoftwareKeys(), databaseName = null,
-        cloudHttp = http, agentTransport = { if (it.oauth != null) tenant else offlineTransport },
+        cloudHttp = http.newBuilder().apply { interceptors().add(0) { serverSignsIn(it) } }.build(),
+        agentTransport = { if (it.oauth != null) installed else offlineTransport },
     )
+    private val instance = "c" + "a1".repeat(11) + "b"
+
+    /** [tenant], its installation named as a real server's health does, once [named]. */
+    @Volatile private var named = true
+    private val installed = object : Transport by tenant {
+        override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse =
+            if (path == "/v0/health" && named) TransportResponse(200, mapOf("content-type" to "application/json"), health.toByteArray())
+            else tenant.request(method, path, credential, body, headers, category)
+    }
+    private val health get() = """{"ready":true,"version":{"protocol":30,"daemon":"1.0"},"instanceId":"$instance"}"""
+
+    /** A server's own code signs in with the account's token for it. */
+    private fun serverSignsIn(chain: okhttp3.Interceptor.Chain): Response {
+        val path = chain.request().url.encodedPath
+        val body = when {
+            path == "/v0/health" -> health
+            path.startsWith("/v1/servers/") && path.endsWith("/token") -> """{"access_token":"$token","token_type":"Bearer","expires_in":3600,"refresh_token":"code-refresh"}"""
+            else -> return chain.proceed(chain.request())
+        }
+        asked += path
+        return Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("test").body(body.toResponseBody()).build()
+    }
     private val connections get() = graph.agentConnections
 
     private class Camera : QrScanner {
@@ -161,7 +185,8 @@ class PhoneFlowTest {
     @After fun clear() { DeepLinks.pending.value?.let(DeepLinks::consume) }
 
     private fun offer(link: String = phoneLink) = assertTrue(DeepLinks.offer(Intent(Intent.ACTION_VIEW, Uri.parse(link))))
-    private fun show() = rule.setContent { CompositionLocalProvider(LocalQrScanner provides camera) { HappyApp(graph) } }
+    private lateinit var nav: androidx.navigation.NavHostController
+    private fun show() = rule.setContent { CompositionLocalProvider(LocalQrScanner provides camera) { HappyApp(graph, onNavigationReady = { nav = it }) } }
     private fun await(text: String) = rule.waitUntilAtLeastOneExists(hasText(text, substring = true), 15_000)
     private fun count(path: String) = asked.count { it == "/v1/phone-pairing/$path" }
 
@@ -315,6 +340,58 @@ class PhoneFlowTest {
         assertEquals(listOf(existing.id), connections.accounts.value.map { it.id })
         assertEquals(existing.membership, connections.accounts.value.single().membership)
         assertEquals("kept-refresh", runBlocking { connections.credentials(existing.id)?.oauth?.refreshToken })
+    }
+
+    /**
+     * Add, Create from computer, Scan QR code, for the server that is open:
+     * nothing about it changes, so its stack isn't replaced, and still the
+     * person ends on it with every page of Add gone.
+     */
+    private fun rescanned(membership: com.slopus.happy.connection.CloudMembership?, code: String, confirmed: Boolean) {
+        val existing = runBlocking {
+            checkNotNull(graph.cloudAccount).verifyEmail("sam@example.org", "123456")
+            connections.addServer(
+                tenantOrigin,
+                OAuthCredential("happy-accounts", CloudAccount.CLIENT_ID, "${HappyCloud.api!!.value}/token", "kept-refresh", "${tenantOrigin.value}/", "sam", membership = membership),
+                AccessToken(jwt(tenantOrigin.value, tag = "kept"), System.currentTimeMillis() + 3_600_000),
+                "Acme",
+            ).also { graph.open(it.id).join() }
+        }
+        named = true
+        show()
+        rule.waitUntil(15_000) { rule.waitForIdle(); graph.openAgentId.value == existing.id && stack() == listOf("HomeRoute") }
+        rule.runOnUiThread {
+            nav.navigate(com.slopus.happy.ui.start.ServersRoute)
+            nav.navigate(com.slopus.happy.ui.start.ComputerRoute(signedIn = true))
+        }
+        await("Continue on mobile")
+        assertEquals(listOf("HomeRoute", "ServersRoute", "ComputerRoute"), stack())
+        camera.codes += code
+        rule.onNodeWithText("Scan QR code").performClick()
+        if (confirmed) {
+            assertConfirm2()
+            approved = true
+        }
+        rule.waitUntil(15_000) { rule.waitForIdle(); stack() == listOf("HomeRoute") }
+        assertEquals(existing.id, graph.openAgentId.value)
+        val kept = connections.accounts.value.single()
+        assertEquals(existing.id, kept.id)
+        assertEquals(membership, kept.membership)
+    }
+
+    private fun stack() = nav.pages.map { it.destination.route.orEmpty().substringAfterLast('.').substringBefore('/').substringBefore('?') }
+    private val joined = com.slopus.happy.connection.CloudMembership("cloud", "sam", "1")
+    private val serverLink get() = "happy://$instance/server?url=${Uri.encode(tenantOrigin.value + "/")}"
+
+    @Test fun theOpenServerOfAnAccountRescannedFromAddIsWhereItEnds() = rescanned(joined, phoneLink, confirmed = true)
+    @Test fun theOpenServerScannedBeforeRescannedFromAddIsWhereItEnds() = rescanned(null, phoneLink, confirmed = true)
+    @Test fun theOpenServersOwnCodeFromAddIsWhereItEnds() = rescanned(joined, serverLink, confirmed = false)
+
+    /** Kept by a build that didn't know its installation: its own code signs in to it again, and it is the same one. */
+    @Test fun theOpenServersOwnCodeThatSignsInAgainIsWhereItEnds() {
+        named = false
+        rescanned(null, serverLink, confirmed = false)
+        assertTrue(asked.any { it.endsWith("/token") && it.startsWith("/v1/servers/") })
     }
 
     private fun assertConfirm2() {

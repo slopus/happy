@@ -2,6 +2,7 @@ package com.slopus.happy.ui.start
 
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -35,6 +36,9 @@ import com.slopus.happy.ui.HappyApp
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.connect.DeepLink
 import com.slopus.happy.ui.connect.DeepLinks
+import com.slopus.happy.ui.connect.LocalQrScanner
+import com.slopus.happy.ui.connect.QrScanner
+import com.slopus.happy.ui.connect.ScanResult
 import com.slopus.happy.ui.connect.TerminalScreenTags
 import com.slopus.happy.ui.connect.parseDeepLink
 import com.slopus.happy.ui.components.HeaderTags
@@ -48,6 +52,7 @@ import com.slopus.happy.ui.stackProcess
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import kotlin.concurrent.thread
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -153,7 +158,7 @@ class OnboardingMovesTest {
     private fun token(tag: String) = jwt("${HappyCloud.api!!.value}/", tag = tag)
 
     /** The app as it launches, with [accounts] signed in: MainActivity's splash stays while [AppGraph.land] reads. */
-    private fun launch(variant: WelcomeVariant, vararg accounts: String, cli: Boolean = false, slowly: Boolean = false, restoration: StateRestorationTester? = null) {
+    private fun launch(variant: WelcomeVariant, vararg accounts: String, cli: Boolean = false, slowly: Boolean = false, restoration: StateRestorationTester? = null, landed: () -> Unit = {}) {
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             asked += request.url.encodedPath
@@ -166,12 +171,18 @@ class OnboardingMovesTest {
         if (accounts.isNotEmpty()) account.leavePicker()
         if (cli) runBlocking { graph.auth.createAccount() } else {
             if (slowly) hold().let { latch -> thread { Thread.sleep(400); latch.countDown() } }
-            runBlocking { graph.land() }
+            runBlocking { graph.landAtLaunch() }
+            landed()
         }
-        val app: @androidx.compose.runtime.Composable () -> Unit = { HappyApp(graph, onNavigationReady = { if (watched.add(it)) { nav = it; it.addOnDestinationChangedListener(watch) } }) }
+        val app: @androidx.compose.runtime.Composable () -> Unit = { CompositionLocalProvider(LocalQrScanner provides scanner) { HappyApp(graph, onNavigationReady = { if (watched.add(it)) { nav = it; it.addOnDestinationChangedListener(watch) } }) } }
         restoration?.setContent(app) ?: rule.setContent(app)
         rule.waitForIdle()
     }
+
+    /** The camera, open until it is closed with nothing read. */
+    private val camera = CompletableDeferred<Unit>()
+    @Volatile private var scans = false
+    private val scanner = QrScanner { scans = true; camera.await(); ScanResult.Cancelled }
 
     private val watch = NavController.OnDestinationChangedListener { _, destination, _ -> moves += destination.name }
     private val NavDestination.name get() = route.orEmpty().substringAfterLast('.').substringBefore('/').substringBefore('?')
@@ -840,6 +851,80 @@ class OnboardingMovesTest {
         settled()
         assertEquals(listOf(START), stack)
         assertTrue(moves.isEmpty())
+    }
+
+    /** The launch read the lists for the very place the link asks for: an answer that differs a moment later moves nothing. */
+    private fun atLaunch(link: String) {
+        servers = mapOf("user" to emptyList())
+        failing = setOf("user")
+        open(link)
+        launch(WelcomeVariant.ComputerFirst, "user") { failing = emptySet() }
+        assertNull(DeepLinks.pending.value)
+        rule.waitUntil(10_000) { rule.waitForIdle(); says("No servers yet") }
+        settled()
+        assertEquals(listOf(SERVERS), stack)
+        assertEquals("every change", listOf(SERVERS), moves.toList())
+    }
+
+    @Test fun theServersLinkAtLaunchIsWhatTheLaunchDecided() = atLaunch("happy://cloud/servers")
+    @Test fun aLinkToAServerNotHereAtLaunchIsToo() = atLaunch("happy://cloud/servers/studio")
+
+    @Test fun theServersLinkAtLaunchSignedOutIsStillTheSignIn() {
+        DeepLinks.offer(DeepLink.CloudServers)
+        launch(WelcomeVariant.ComputerFirst)
+        rule.waitUntil(10_000) { rule.waitForIdle(); stack == listOf(START, SIGN_IN) }
+        settled()
+        assertEquals(listOf(START, SIGN_IN), moves.toList())
+    }
+
+    /**
+     * The servers link reads from [from]'s page; before its answer, which
+     * would lead to the computer's screen, [newer] opens something. The
+     * answer moves nothing then, nor once Back is on that page again.
+     */
+    private fun overtaken(newer: () -> Unit, then: List<String>, backTo: List<String> = listOf(SERVERS)) {
+        launch(WelcomeVariant.ComputerFirst, "user")
+        servers = mapOf("user" to emptyList())
+        val latch = hold()
+        asked.clear()
+        DeepLinks.offer(DeepLink.CloudServers)
+        rule.waitUntil(5_000) { rule.waitForIdle(); "/v1/servers" in asked }
+        newer()
+        rule.waitUntil(5_000) { rule.waitForIdle(); stack == then }
+        latch.countDown()
+        settled()
+        assertEquals(then, stack)
+        if (then != backTo) back()
+        rule.waitUntil(5_000) { rule.waitForIdle(); stack == backTo }
+        settled()
+        assertEquals("on the page it was read from again", backTo, stack)
+    }
+
+    @Test fun aSlowServersLinkLeavesTheInviteOpenedSince() = overtaken({ open(INVITATION) }, listOf(SERVERS, INVITE))
+    @Test fun aSlowServersLinkLeavesTheComputerOpenedSince() = overtaken({ click(CloudTags.PRIMARY) }, listOf(SERVERS, COMPUTER))
+    @Test fun aSlowServersLinkLeavesTheSignInOpenedSince() = overtaken({ click(CloudTags.MENU); click(StartTags.ADD_ACCOUNT) }, listOf(SERVERS, SIGN_IN))
+    @Test fun aSlowServersLinkLeavesTheSetupChatOpenedSince() = overtaken({ click(CloudTags.SECONDARY) }, listOf(SERVERS, SETUP))
+
+    /** A newer link that opens no page of its own here is newer all the same. */
+    @Test fun aSlowServersLinkGivesWayToAnyNewerLink() = overtaken({ open("happy://session/s1") }, listOf(SERVERS))
+
+    /** The scanner is no page of the stack. */
+    @Test fun aSlowServersLinkLeavesTheScannerOpenedSince() {
+        launch(WelcomeVariant.ComputerFirst, "user")
+        once(SERVERS, COMPUTER) { click(CloudTags.PRIMARY) }
+        val latch = hold()
+        asked.clear()
+        DeepLinks.offer(DeepLink.CloudServers)
+        rule.waitUntil(5_000) { rule.waitForIdle(); "/v1/servers" in asked }
+        moves.clear()
+        click(InstallDesktopTags.SCAN)
+        rule.waitUntil(5_000) { rule.waitForIdle(); scans }
+        latch.countDown()
+        settled()
+        camera.complete(Unit)
+        settled()
+        assertTrue(moves.isEmpty())
+        assertEquals(listOf(SERVERS, COMPUTER), stack)
     }
 
     /** No account is asked for first: a link goes straight to its own confirmation. */
