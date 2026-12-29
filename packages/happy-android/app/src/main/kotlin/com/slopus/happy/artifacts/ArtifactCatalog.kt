@@ -188,6 +188,7 @@ object ArtifactCatalog {
                     summary = if ("summary" in changes) ArtifactCover.summary(changes["summary"]) else before.summary,
                     background = if ("background" in changes) ArtifactCover.background(changes["background"]) else before.background,
                     image = if ("image" in changes) ArtifactSummary.image(changes["image"]) else before.image,
+                    avatar = if ("avatar" in changes) com.slopus.happy.agent.EntityIcon.pictured(artifactImagePath(id), changes["avatar"]) else before.avatar,
                 )
                 if (after == before) return Change.None
                 return Change.Changed(sorted(list.toMutableList().also { it[index] = after }))
