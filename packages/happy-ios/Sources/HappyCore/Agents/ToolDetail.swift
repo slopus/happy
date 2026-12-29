@@ -164,7 +164,9 @@ public struct ToolDetail: Equatable, Sendable {
         if let review = tool.review { sections.append(.review(review)) }
         let complete = tool.presentation.map { ToolRaw.complete.contains($0.type) } ?? false
         let missingRaw = !complete && (tool.arguments == nil || ToolRaw.isCut(tool.arguments) || ToolRaw.isCut(tool.result) || tool.result == nil)
-        wantsFullData = full == nil && !tool.running && (tool.summaryRevision != nil || missingRaw)
+        // A running label can omit the command itself. The presentation
+        // renderer still hides unfinished output while showing its input.
+        wantsFullData = full == nil && (tool.summaryRevision != nil || (!tool.running && missingRaw))
     }
 
     // MARK: Names
