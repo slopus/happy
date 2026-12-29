@@ -126,7 +126,7 @@ class PlaceLinkTest {
         assertEquals(AgentFeedRow.Link("l1", "Grafana", PlaceLink.Computer("c1", "http://localhost:3000/"), "core"), rows["link:l1"])
         assertEquals(AgentFeedRow.Link("l2", "Later", PlaceLink.Unknown), rows["link:l2"])
         assertEquals("a computer the person can't see opens nothing", PlaceLink.Unknown, (sidebarLinkRows(layout.links, emptyMap())["link:l1"] as AgentFeedRow.Link).link)
-        assertEquals("its computer's name isn't read yet", AgentFeedRow.Link("l1", "Grafana", PlaceLink.Computer("c1", "http://localhost:3000/")), sidebarLinkRows(layout.links, null)["link:l1"])
+        assertEquals("nor one whose name isn't read yet", AgentFeedRow.Link("l1", "Grafana", PlaceLink.Unknown), sidebarLinkRows(layout.links, null)["link:l1"])
         // With the flag off nothing is drawn for them.
         assertEquals(emptyMap<String, AgentFeedRow>(), drawn(emptyMap()))
         assertFalse(HomeLayoutBlocks.of(AgentFeed.Empty, entries = drawn(emptyMap())).blocks.keys.any { it.startsWith("link:") })

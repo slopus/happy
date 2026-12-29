@@ -35,7 +35,7 @@ public enum SidebarPlacedItems {
         let opens = PlaceLink(link.link)
         switch opens {
         case .web(let url): return .link(title: link.title, detail: url.host ?? "", opens)
-        case .computer(let page) where computers == nil || computers?[page.computerId] != nil:
+        case .computer(let page) where computers?[page.computerId] != nil:
             return .link(title: link.title, detail: page.place(computer: computers?[page.computerId]), opens)
         case .computer, .unknown: return .link(title: link.title, detail: L.native_links_unavailable, .unknown)
         }

@@ -104,7 +104,7 @@ final class PlaceLinkTests: XCTestCase {
         XCTAssertEqual(rows[1].link, .unknown)
         XCTAssertTrue(rows[1].muted)
         XCTAssertEqual(drawn([:])[0].link, .unknown, "a computer the person can't see opens nothing")
-        XCTAssertEqual(drawn(nil)[0].detail, "localhost:3000", "its computer's name isn't read yet")
+        XCTAssertEqual(drawn(nil)[0].link, .unknown, "nor one whose name isn't read yet")
         // As with the flag off: nothing read for them, nothing drawn, the rest as it was.
         XCTAssertEqual(SidebarPlacedItems.missing([], space: layout.spaces[0], things: [:]), [])
         XCTAssertEqual(SidebarPlacedItems.adding([], space: layout.spaces[0], things: [:], servesSpaces: false), [])

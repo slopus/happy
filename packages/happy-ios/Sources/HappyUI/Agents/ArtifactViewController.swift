@@ -673,7 +673,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
                 return GenUIActionRunner.openPlugin(pluginId, installationId: installationId, key: key, card: .version(artifactId: artifactId, version: version.number), in: block, session: self.session,
                                                     origin: version.origin, from: self)
             }
-            if GenUIActionRunner.run(action, session: self.session, from: self) { return }
+            if GenUIActionRunner.run(action, session: self.session, from: self, agentId: version.origin) { return }
             if case .open(let link) = action { return self.open(link: link) }
             guard !fromVault else { return }
             let tracker = GenUIActionTracker.make(session: self.session, block: block, key: key, origin: version.origin)
@@ -724,7 +724,9 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
             guard let health = try? await session.client.health(), !Task.isCancelled else { return }
             await session.store.externalCapabilities(health.capabilities)
             guard let self, var genUI = self.genUI else { return }
-            let host = GenUIHost(server: genUI.runs.host.server, origin: genUI.runs.host.origin, served: GenUIServed(health.capabilities))
+            var served = GenUIServed(health.capabilities)
+            served.links = session.snapshot.references.servesLinks
+            let host = GenUIHost(server: genUI.runs.host.server, origin: genUI.runs.host.origin, served: served)
             guard host != genUI.runs.host else { return }
             genUI.runs.host = host
             self.genUI = genUI

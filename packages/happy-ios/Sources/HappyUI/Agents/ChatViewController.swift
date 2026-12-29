@@ -4681,5 +4681,6 @@ extension ChatViewController: AgentChatTranscriptHost {
 extension ChatViewController: WidgetActing {
     /// A widget an agent presented runs its links here; a preview runs none.
     var widgetSession: Session? { previewing ? nil : session }
+    var widgetAgentId: String? { media.agentId }
 }
 #endif

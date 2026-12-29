@@ -192,7 +192,7 @@ fun sidebarEntryRows(
 fun sidebarLinkRows(links: List<com.slopus.happy.sidebar.SidebarLink>, computers: Map<String, String>?): Map<String, AgentFeedRow> = links.associate { link ->
     val computer = link.link as? com.slopus.happy.links.PlaceLink.Computer
     val name = computer?.let { computers?.get(it.computerId) }
-    val gone = computer != null && computers != null && name == null
+    val gone = computer != null && name == null
     SidebarItem.link(link.id) to AgentFeedRow.Link(link.id, link.title, if (gone) com.slopus.happy.links.PlaceLink.Unknown else link.link, name)
 }
 

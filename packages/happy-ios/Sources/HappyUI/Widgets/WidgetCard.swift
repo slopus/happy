@@ -82,11 +82,14 @@ protocol WidgetActing: AnyObject {
     var widgetScripts: WidgetScripts? { get }
     /// What reads its widgets' files and draws their web pages: its session's too.
     var widgetPages: WidgetPages? { get }
+    /// The conversation it stands in, whose agent a computer link opens through first.
+    var widgetAgentId: String? { get }
 }
 
 extension WidgetActing {
     var widgetScripts: WidgetScripts? { widgetSession?.scripts }
     var widgetPages: WidgetPages? { widgetSession?.widgetPages }
+    var widgetAgentId: String? { nil }
 }
 
 extension WidgetActing where Self: UIViewController {
@@ -95,7 +98,7 @@ extension WidgetActing where Self: UIViewController {
         guard let session = widgetSession, GenUIMessage.enables(action) else { return }
         if case .plugin = action, !session.snapshot.references.genUIServed.plugins { return }
         if case .openLink = action, !session.snapshot.references.servesLinks { return }
-        if GenUIActionRunner.run(action, session: session, from: self) { return }
+        if GenUIActionRunner.run(action, session: session, from: self, agentId: widgetAgentId) { return }
         if case .open(let link) = action { openWidgetLink(link, session: session) }
     }
 

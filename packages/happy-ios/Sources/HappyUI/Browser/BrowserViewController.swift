@@ -11,6 +11,7 @@ import WebKit
 /// `agentID`: the conversation the link is in, whose agent it prefers to go through.
 struct BrowserComputer {
     var id: String
+    /// As a chat's card names it; else the server's list does.
     var name: String?
     var agentID: String?
 }
@@ -578,7 +579,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         let pageTitle = problem == nil ? web?.title.flatMap { $0.isEmpty ? nil : $0 } : nil
         navigationItem.title = pageTitle ?? host ?? title
         navigationItem.subtitle = pageTitle != nil && host != pageTitle ? host : nil
-        if let computer { navigationItem.subtitle = [computer.name, url.flatMap(Self.address)].compactMap { $0 }.joined(separator: " · ") }
+        if let computer { navigationItem.subtitle = [computer.name ?? session?.home.computers?[computer.id], url.flatMap(Self.address)].compactMap { $0 }.joined(separator: " · ") }
     }
 
     func goBack() {
@@ -902,8 +903,7 @@ extension UIViewController {
         switch link {
         case .web(let url): openBrowser(url, session: session)
         case .computer(let page):
-            let name = computerName ?? session.home.computers?[page.computerId]
-            openBrowser(page.url, session: session, computer: BrowserComputer(id: page.computerId, name: name, agentID: agentID))
+            openBrowser(page.url, session: session, computer: BrowserComputer(id: page.computerId, name: computerName, agentID: agentID))
         case .unknown: break
         }
     }

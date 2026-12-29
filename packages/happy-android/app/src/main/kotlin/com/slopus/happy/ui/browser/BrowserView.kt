@@ -391,7 +391,9 @@ fun BrowserView(
         // A profile of its own where WebView has them: its own cookies, storage and proxy credential.
         // Keep viewer credentials and storage separate between live and preview. Insets can also
         // be applied on commit and finish when document-start scripting is unavailable.
-        if (shown.scope is BrowserProxy.Scope.Space && (!WebViewProfiles.supported || spaceInsets == null)) {
+        // One computer's localhost must not show what another's kept for the same address.
+        val computer = (shown.scope as? BrowserProxy.Scope.Web)?.computer == true
+        if ((shown.scope is BrowserProxy.Scope.Space && spaceInsets == null) || ((computer || shown.scope is BrowserProxy.Scope.Space) && !WebViewProfiles.supported)) {
             unsupported = true
             state.fail(BrowserProblem.Other(unsupportedText), null)
             return@LaunchedEffect
