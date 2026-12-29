@@ -156,9 +156,13 @@ describe('배선 가드: spawn 이 선택을 존중하고 검증하는가', () =
 
   it('적용된 원천이 spawn 결과에 실린다', async () => {
     const text = await runSource()
-    const passes = [...text.matchAll(/finishSpawn\((?:waitForSessionWebhook|spawnTrackedHappyProcess)\(\{[\s\S]*?\n\s*\}\), (\w+)\.appliedSource\)/g)]
+    const passes = [...text.matchAll(/finishSpawn\((?:waitForSessionWebhook|spawnTrackedHappyProcess)\(\{[\s\S]*?\n\s*\}\), ([\w.]+)\)/g)]
       .map(match => match[1])
-    expect(passes).toEqual(['tmuxSelection', 'spawnSelection'])
+    expect(passes).toEqual(['tmuxSelection.appliedSource', 'acknowledgedSource'])
+    expect(text).toMatch(/let acknowledgedSource = spawnSelection\.appliedSource;\s+if \(process\.platform === 'win32' && chatAttachmentLaunch && acknowledgedSource === 'unknown'/)
+    expect(text).toContain('const confirmed = await confirmAttachmentLogin(agentCommand,')
+    expect(text).toContain("if (confirmed) acknowledgedSource = 'personal-subscription';")
+    expect(text.match(/\backnowledgedSource\s*=(?!=)/g)).toHaveLength(2)
     // 넘기기만 하고 결과에 안 합치면 값은 조용히 사라진다 — 뮤테이션으로 확인한 구멍.
     expect(text).toMatch(/\.\.\.result,\s*appliedAiAuthSource,\s*\.\.\.\(appliedPersonalEndpoint \? \{ personalLlmEndpoint: appliedPersonalEndpoint \} : \{\}\)/)
   })

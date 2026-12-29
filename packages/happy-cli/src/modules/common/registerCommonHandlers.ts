@@ -904,7 +904,7 @@ export function registerCommonHandlers(rpcHandlerManager: RpcHandlerManager, wor
             const buffer = Buffer.from(data.content, 'base64');
             const contentHash = sha256Hex(buffer);
             const expectedHash = data.expectedHash ?? null;
-            const write = (acceptSameBytes: boolean) => withPathLock(path, () => withFilesystemMutation(async () => {
+            const writeAndRecord = (acceptSameBytes: boolean) => withPathLock(path, () => withFilesystemMutation(async () => {
                 const result = await writeFileWithHashGate(path, buffer, contentHash, expectedHash, acceptSameBytes);
                 const root = data.attachmentWorkspaceRoot;
                 if (result.success && !result.replayed && typeof root === 'string') {
@@ -912,6 +912,11 @@ export function registerCommonHandlers(rpcHandlerManager: RpcHandlerManager, wor
                 }
                 return result;
             }));
+            // A sibling write changes the directory timestamps verified by record(). Keep the file
+            // lock for hash checks, and serialize composer writes through the end of verification.
+            const write = (acceptSameBytes: boolean) => typeof data.attachmentWorkspaceRoot === 'string'
+                ? withPathLock('\0upload:' + dirname(path), () => writeAndRecord(acceptSameBytes))
+                : writeAndRecord(acceptSameBytes);
             if (data.attemptId === undefined) return await write(false);
 
             const attempt = writeFileAttempts.run(data.attemptId, { path, expectedHash, contentHash },

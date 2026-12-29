@@ -396,7 +396,9 @@ import { AgentPlanGrantEnvelopeConsumer, agentPlanCapabilityForPlatform, prepare
 import { agentPlanThreadsDir, isAgentPlanThread } from '@/launcher/agentPlanThreads';
 import { createSetupTokenBindingVerifier, readTrustedStudioOrigin } from './setupTokenBindingProof';
 import { createClaudeSwapSupervisor } from './claudeSwapSupervisor';
-import { createNodeAiCredentialRuntime } from './aiCredentialRuntime';
+import { createNodeAiCredentialRuntime, runAiCredentialCommand } from './aiCredentialRuntime';
+import { confirmAttachmentLogin } from './chatAttachmentLogin';
+import { createRequire as createAttachmentRequire } from 'node:module';
 import { hasActiveClaudeUse } from './personalProbeScheduler';
 import { resolveReconnectableSession, type ReconnectableHappySession } from '@/resume/resolveHappySession';
 import { claudeCheckSession } from '@/claude/utils/claudeCheckSession';
@@ -3014,6 +3016,38 @@ export async function startDaemon(): Promise<void> {
             }));
           }
 
+          // Only the staged reader needs proof for an unselected, native CLI login.
+          // This does not override provider choice, selection rejection or the child's usage ledger.
+          let acknowledgedSource = spawnSelection.appliedSource;
+          if (process.platform === 'win32' && chatAttachmentLaunch && acknowledgedSource === 'unknown'
+            && !options.aiAuthSelection && !options.agentPlan && !preparedMachineLaunch && !Object.keys(managedAiCredentialEnvironment).length
+            && !options.resumeClaudeSessionId && !options.resumeCodexThreadId) {
+            const confirmed = await confirmAttachmentLogin(agentCommand, {
+              env: spawnEnvironment, home: os.homedir(), cwd: directory,
+              read: path => fs.readFile(path, 'utf8').catch(error => {
+                if (error.code === 'ENOENT') return null;
+                throw error;
+              }),
+              claude: async () => {
+                const fromCli = createAttachmentRequire(join(projectPath(), 'package.json'));
+                const fromSdk = createAttachmentRequire(fromCli.resolve('@anthropic-ai/claude-agent-sdk'));
+                const exe = fromSdk.resolve(`@anthropic-ai/claude-agent-sdk-win32-${process.arch}/claude.exe`);
+                return (await runAiCredentialCommand(exe, ['auth', 'status', '--json'], {
+                  cwd: directory, environment: spawnEnvironment, maxOutputBytes: 32768, timeoutMs: 10000,
+                })).stdout;
+              },
+              codex: async cwd => {
+                const client = new CodexAppServerClient();
+                try {
+                  await client.connect();
+                  return await client.hasPersonalSkillLogin(cwd);
+                } finally { await client.disconnect(); }
+              },
+            });
+            logger.debug(`[chat-attachment] native ${agentCommand} login confirmed=${confirmed}`);
+            if (confirmed) acknowledgedSource = 'personal-subscription';
+          }
+
           if (writeScopeRuntime && isSessionWriteScopeLaunch({ provider: agentCommand, userHomeDir: stagedUserHomeDir,
             sandboxConfig: spawnEnvironment.HAPPY_PROJECT_SANDBOX_CONFIG })) {
             spawnEnvironment.HAPPY_WRITE_SCOPE_SESSION = '1';
@@ -3038,7 +3072,7 @@ export async function startDaemon(): Promise<void> {
             directoryCreated,
             message: directoryCreated ? `The path '${directory}' did not exist. We created a new folder and spawned a new session there.` : undefined,
             userHomeDir: stagedUserHomeDir,
-          }), spawnSelection.appliedSource);
+          }), acknowledgedSource);
         }
 
         // This should never be reached, but TypeScript requires a return statement
