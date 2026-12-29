@@ -16,7 +16,7 @@ private struct Unreachable: AgentTransport {
 }
 
 actor DirectoryAPI: HTTPTransport {
-    enum Reply { case normal, offline, differentMember, empty, emptyNoChat, waitlisted, paused, expired, long, unfinished }
+    enum Reply { case normal, offline, differentMember, empty, emptyNoChat, waitlisted, paused, pausedEmpty, expired, long, unfinished }
     private var replies: [String: Reply] = [:]
     private var paused: [CheckedContinuation<Void, Never>] = []
     /// How long a list takes to answer.
@@ -52,12 +52,12 @@ actor DirectoryAPI: HTTPTransport {
         case "/v1/servers":
             reads.append(id)
             let mode = replies[id] ?? .normal
-            if mode == .paused { await withCheckedContinuation { paused.append($0) } }
+            if mode == .paused || mode == .pausedEmpty { await withCheckedContinuation { paused.append($0) } }
             if delay > .zero { try await Task.sleep(for: delay) }
             if mode == .offline { return HTTPResponse(status: 503, body: Data()) }
             if mode == .expired { return HTTPResponse(status: 401, body: Data()) }
             let owner = mode == .differentMember ? "someone-else" : id
-            let servers = [.empty, .emptyNoChat, .waitlisted].contains(mode) ? "[]" : mode == .long ? Self.long : mode == .unfinished ?
+            let servers = [.empty, .emptyNoChat, .waitlisted, .pausedEmpty].contains(mode) ? "[]" : mode == .long ? Self.long : mode == .unfinished ?
                 #"[{"id":"personal","name":"\#(id)-home","private":true,"url":""},{"id":"new","name":"new-abcdefghijklmnopqrstuvwxyz","onboarding_chat_open":true,"url":""}]"# :
                 #"[{"id":"shared","name":"studio","displayName":"Studio","url":""},{"id":"personal","name":"\#(id)-home","private":true,"url":""}]"#
             json = #"{"account":{"id":"\#(owner)","username":"\#(owner)"},"servers":\#(servers),"server_waitlist":\#(mode == .waitlisted),"onboarding_chat":\#(mode == .empty)}"#

@@ -121,8 +121,10 @@ split contract (v1, frozen 2026-11-15).
   spins and 3 s where nothing does (a launch, which keeps its launch
   screen, Add and links). One that isn't read by then is Your servers with
   Try Again on its card. An answer after that changes the card, never the
-  screen. A servers link that launched the app is answered by that launch's
-  lists; one opened later moves nothing if, by the time they are read, a
+  screen. A servers link already waiting when a root's lists are read is
+  answered by them. One that comes while they are being read (a server just
+  joined in the browser, say) has them read once more before the root is in,
+  and never a third time. One opened later moves nothing if, by the time they are read, a
   screen or sheet is over the one it was opened on, or a newer link has come.
   Add is held to the same. While a new root is being decided (the open server
   signed out of), a link waits for it and Add does nothing

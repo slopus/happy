@@ -522,9 +522,10 @@ final class HostedLandingTests: DirectoryTestCase {
                 XCTAssertTrue(presented() == nil && navigation.viewControllers == [home], "\(comes): opened over the home that is going")
                 try await Task.sleep(for: .milliseconds(20))
             }
-            // A paused list has the account's servers.
+            // A paused list has the account's servers. A servers link has it
+            // read once more, and by then there are none.
             await api.resume()
-            try await wait { navigation.viewControllers.first is ServersViewController }
+            try await wait { comes == .servers ? navigation.viewControllers.first is ConnectViewController : navigation.viewControllers.first is ServersViewController }
             try await Task.sleep(for: .seconds(1))
             switch comes {
             case .invite:
@@ -538,6 +539,58 @@ final class HostedLandingTests: DirectoryTestCase {
             }
             XCTAssertFalse(context.account.isAddingAccount, "\(comes)")
             window.isHidden = true
+        }
+    }
+
+    /// A servers link that comes while a root's lists are being read, by when
+    /// one account has said it has none and then joined a server: that one
+    /// is on the root as it comes in. Another link meanwhile reads nothing more.
+    func testAServersLinkDuringTheReadsIsAnsweredByNewerOnes() async throws {
+        for afterSignOut in [false, true] {
+            for link in ["happy://cloud/servers", "happy://cloud/servers/elsewhere"] {
+                let what = "\(link), \(afterSignOut ? "signed out of the open server" : "launch")"
+                let api = DirectoryAPI()
+                await api.answer("maya", .empty)
+                await api.answer("river", afterSignOut ? .empty : .pausedEmpty)
+                var frames: LandingFrames?, first = 0
+                func joinsMeanwhile(_ navigation: UINavigationController, after reads: Int) async throws {
+                    (frames, first) = (LandingFrames(navigation), reads)
+                    try await wait { await api.reads.count == reads + 2 }
+                    // maya's has come; river's has not.
+                    try await Task.sleep(for: .milliseconds(200))
+                    await api.answer("maya", .normal)
+                    try open(link)
+                    await api.resume()
+                    for _ in 0..<50 where await api.reads.count < reads + 4 { try await Task.sleep(for: .milliseconds(20)) }
+                    try open(link)
+                    try await Task.sleep(for: .milliseconds(200))
+                    await api.resume()
+                }
+                let (context, navigation, window) = try await launch(api) { _, navigation in
+                    if !afterSignOut { try await joinsMeanwhile(navigation, after: 0) }
+                }
+                if afterSignOut {
+                    let id = try await openServer(context, navigation).id
+                    await api.answer("river", .pausedEmpty)
+                    let reads = await api.reads.count
+                    try await context.account.signOut(accountID: id)
+                    try await joinsMeanwhile(navigation, after: reads)
+                    try await wait { !(navigation.viewControllers.first is AgentHomeViewController) }
+                }
+                let reads = await api.reads.count
+                try await Task.sleep(for: .milliseconds(900))
+                let seen = try XCTUnwrap(frames)
+                seen.stop()
+                XCTAssertEqual(seen.tops.count, 2, "\(what): one move: \(seen.log)")
+                XCTAssertEqual(navigation.viewControllers.count, 1, what)
+                let servers = try XCTUnwrap(navigation.topViewController as? ServersViewController, "\(what): \(seen.log)")
+                XCTAssertEqual(servers.sections.first?.rows.count, 2, "\(what): the server just joined")
+                XCTAssertEqual(seen.said(by: servers).count, 1, "\(what): filled in as it comes")
+                let after = await api.reads.count
+                XCTAssertEqual(after, reads, "\(what): nothing read again")
+                XCTAssertEqual(after, first + 4, "\(what): each list twice")
+                window.isHidden = true
+            }
         }
     }
 }

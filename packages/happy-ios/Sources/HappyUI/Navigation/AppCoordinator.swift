@@ -34,6 +34,10 @@ public final class AppCoordinator {
     private var pendingInstanceLink: String?
     /// A Happy Cloud link (an invite, the servers), waiting for the stored accounts.
     private var pendingCloudLink: CloudLink?
+    /// How many Happy Cloud links have come, and how many of them `lists`
+    /// were read after, so answer.
+    private var cloudLinks = 0
+    private var answeredCloudLinks = 0
     /// Links a screen hands over to open as links from outside open (`openHappyLink`).
     private var linkRequests: NSObjectProtocol?
     /// What an instance link opens once its connection is home.
@@ -394,6 +398,7 @@ public final class AppCoordinator {
     private func open(_ link: CloudLink) {
         CloudScreens.pendingJoin = nil
         pendingCloudLink = link
+        cloudLinks += 1
         openPendingCloudLink()
     }
 
@@ -671,7 +676,13 @@ public final class AppCoordinator {
         GrainGradientView.prepare()
         ConnectViewController.prepare()
         if context.account.isSignedInToCloud {
+            answeredCloudLinks = cloudLinks
             lists = await Landing.read(context, within: Landing.still)
+            // A servers link that came meanwhile may be for a server joined
+            // after its account answered: once more, whatever else comes.
+            guard answeredCloudLinks != cloudLinks, isLandingLink else { return }
+            lists = await Landing.read(context, within: Landing.still)
+            answeredCloudLinks = cloudLinks
         } else if context.welcome.isOpen {
             await Analytics.shared.flagsAnswered(within: WelcomeAssignment.wait)
             context.welcome.settle()
@@ -735,7 +746,7 @@ public final class AppCoordinator {
         } else {
             // No server open. A queued link opens over it.
             root = Landing.screen(Landing.place(context, lists), context: context, lists: lists)
-            if isLandingLink { pendingCloudLink = nil }
+            if isLandingLink, answeredCloudLinks == cloudLinks { pendingCloudLink = nil }
             let isUnderLink = pendingCloudLink != nil || pendingInstanceLink != nil || pendingLink != nil
             (root as? StartViewController)?.isUnderLink = isUnderLink
             (root as? CloudWelcomeViewController)?.isUnderLink = isUnderLink
