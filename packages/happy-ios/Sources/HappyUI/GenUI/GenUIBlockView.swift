@@ -389,8 +389,11 @@ final class GenUIBlockView: UIView {
     /// The document's pictures that play, by their element, kept from one card to the next.
     private(set) var motions: [String: GenUIMotionView] = [:]
     private var watchesTouch = false
-    /// The widget's web pages, by their element: each stays the page it is while its file does.
+    /// Where the widget's web pages show, by their element: the pages are the server's (`WidgetRunningPages`).
     private(set) var pages: [String: WidgetPageView] = [:]
+    /// The pages of a card whose nodes aren't drawn yet, where its plan has
+    /// them: a page that runs already is never waited for.
+    private var ahead: UIView?
     /// A card that came while a finger was on the one shown, which would
     /// lose the tap: shown once the finger lifts.
     private var waiting: (built: GenUIBuilt, files: (any GenUIFiles)?)?
@@ -483,6 +486,7 @@ final class GenUIBlockView: UIView {
         }
         waiting = nil
         shown = (planner, width, identity, runs, expanded)
+        if host == nil, let files = files as? WidgetFiles { showAhead(planner.plan(width: width, expanded: expanded), files: files) }
         loading?.cancel()
         let interaction = interaction
         let dark = dark
@@ -524,7 +528,11 @@ final class GenUIBlockView: UIView {
         let carried = steady && leaving == nil ? self.built.flatMap(built.carried(onto:)) : nil
         let built = carried ?? built
         self.built = built
-        if carried == nil { mount(built.root, over: steady) }
+        if carried == nil {
+            if !steady, let files = files as? WidgetFiles { showAhead(built.plan, files: files) }
+            mount(built.root, over: steady)
+            if let ahead { bringSubviewToFront(ahead) }
+        }
         snapping = []
         interaction.adopt(built.choices, secrets: built.secrets)
         bindForm()
@@ -679,23 +687,62 @@ final class GenUIBlockView: UIView {
         let files = pictureFiles as? WidgetFiles
         var shown: [String: WidgetPageView] = [:]
         for place in built.pages {
-            guard let source = files?.page(place.page) else { continue }
-            let held = pages[place.key]
-            if let held, held.source.widgetId == source.widgetId, held.source.digest == source.digest {
-                held.update(source)
-                shown[place.key] = held
-            } else {
-                shown[place.key] = WidgetPageView(source, title: place.title, pages: { [weak self] in self?.widgetActing?.widgetPages }, open: { [weak self] action in
-                    self?.interaction.onAction?(place.key, action)
-                })
-            }
-            guard let page = shown[place.key], let view = place.node.view, page.superview !== view else { continue }
+            guard var source = files?.page(place.page) else { continue }
+            source.element = place.key
+            let page = page(source, title: place.title)
+            shown[place.key] = page
+            guard let view = place.node.view, page.superview !== view else { continue }
+            page.layer.cornerRadius = 0
             page.frame = view.bounds
             page.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             view.addSubview(page)
         }
         for (key, page) in pages where shown[key] !== page { page.removeFromSuperview() }
         pages = shown
+        if ahead?.subviews.isEmpty == true {
+            ahead?.removeFromSuperview()
+            ahead = nil
+        }
+    }
+
+    /// `source`'s view: the one there is, where it shows the same page.
+    private func page(_ source: WidgetPageSource, title: NSAttributedString) -> WidgetPageView {
+        if let held = pages[source.element], held.source.isSamePage(source) {
+            held.update(source)
+            return held
+        }
+        return WidgetPageView(source, title: title, pages: { [weak self] in self?.widgetActing?.widgetPages }, open: { [weak self] action in
+            self?.interaction.onAction?(source.element, action)
+        })
+    }
+
+    /// Puts `plan`'s pages where they stand, over a card still on its way.
+    private func showAhead(_ plan: GenUIPlan, files: WidgetFiles) {
+        ahead?.removeFromSuperview()
+        ahead = nil
+        var shown: [String: WidgetPageView] = [:]
+        let over = UIView(frame: CGRect(origin: .zero, size: plan.size))
+        for (placed, frame) in plan.root.flattened() {
+            guard case .html(let html, let title, let radius) = placed.mark, var source = files.page(html) else { continue }
+            source.element = placed.key
+            let page = page(source, title: title)
+            page.autoresizingMask = []
+            page.frame = frame
+            page.layer.cornerRadius = radius
+            over.addSubview(page)
+            shown[placed.key] = page
+        }
+        for (key, page) in pages where shown[key] !== page { page.removeFromSuperview() }
+        pages = shown
+        guard !shown.isEmpty else { return }
+        // The card's own corners, which cut a page that fills it.
+        if case .surface(let surface) = plan.root.mark, surface.clips {
+            over.layer.cornerRadius = surface.radius
+            over.layer.cornerCurve = .continuous
+            over.clipsToBounds = true
+        }
+        addSubview(over)
+        ahead = over
     }
 
     private func motion(at point: CGPoint) -> GenUIMotionView? {

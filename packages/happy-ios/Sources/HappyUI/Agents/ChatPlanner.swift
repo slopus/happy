@@ -938,7 +938,8 @@ actor ChatPlanner {
                     let width = inner ?? MessageLayout.agentInner(width: key.width, maxContentWidth: key.maxContentWidth)
                     let traits = GenUITraits(text: environment, displayScale: environment?.displayScale ?? 2)
                     let embed = WidgetEmbed(widget: widget, width: width, traits: traits, served: key.references.genUIServed,
-                                            expanded: key.expanded[WidgetEmbed.card(widget.id)] ?? [], row: item.id)
+                                            expanded: key.expanded[WidgetEmbed.card(widget.id)] ?? [], row: item.id,
+                                            turn: drafts.count { if case .widget(let other) = $0 { other.widget.id == widget.id } else { false } })
                     drafts.append(.widget(embed))
                     parts.append(.page(height: embed.height))
                     spoken.append(widget.document(in: nil).fallback)

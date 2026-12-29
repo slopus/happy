@@ -23,12 +23,14 @@ import UIKit
 /// next launch makes none. `-widgetpreamble changed` serves another
 /// preamble, `fail` answers 503, `corrupt` sends bytes that aren't the hash's.
 ///
+/// `-widgetlife`: whether the page lives on out of sight (`ClusterWidgetLife`).
+///
 /// `-widgetmeasure`: every two seconds a line of the process's threads,
 /// those of scripts among them, and its memory, to
 /// `Documents/widget-measure.log`.
 enum ClusterWidgets {
     static let served = ProcessInfo.processInfo.arguments.contains("-widgetscripts")
-    static let items = ["widget:release", "widget:flight", "widget:deploys", "widget:focus"]
+    static let items = ["widget:release", "widget:flight", "widget:deploys", "widget:focus"] + ClusterWidgetLife.pads.map { "widget:\($0)" }
 
     static func capable(_ bootstrap: String) -> String {
         guard served else { return bootstrap }
@@ -74,7 +76,7 @@ enum ClusterWidgets {
     }
     private static func hash(_ text: String) -> String { Hashing.sha256(Data(text.utf8)).map { String(format: "%02x", $0) }.joined() }
     private static let styles: (hash: String, text: String)? = ofTheServer("page.css").map { (hash($0), $0) }
-    private static let page = file("flight.html")
+    private static let page = ClusterWidgetLife.served ? ClusterWidgetLife.page : file("flight.html")
     private static let mode: String? = {
         let arguments = ProcessInfo.processInfo.arguments
         return arguments.firstIndex(of: "-widgetpreamble").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
@@ -108,7 +110,7 @@ enum ClusterWidgets {
             widget("flight", "Flight", "The next flight, and whether it is on time.", 1, [
                 "render": json("flight.render.json"), "pages": [["file": "media/0", "digest": hash(page), "mimeType": "text/html", "size": page.utf8.count, "name": "flight.html"]],
             ]),
-        ]
+        ] + ClusterWidgetLife.pads.map { widget($0, "Deploys", "One more.", 0, ["render": json("deploys.render.json")]) }
     }()
 
     /// Chief of Staff's conversation, presenting two of them.
@@ -123,7 +125,7 @@ enum ClusterWidgets {
              "content": [["type": "text", "text": "Is my flight on time, and what is left on the release?"]]],
             ["id": "w2", "role": "agent", "createdAt": at + 8000, "metadata": [:] as [String: Any],
              "content": [["type": "text", "text": "It leaves 45 minutes late, at 08:55. Three steps are left on the release."], present("flight", "Flight"), present("release", "Release")]],
-        ]]]
+        ]]] + (ClusterWidgetLife.served ? ClusterWidgetLife.filler(at: at + 10_000) : [])
     }
 
     // MARK: Measuring

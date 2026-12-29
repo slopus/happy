@@ -18,9 +18,15 @@ struct WidgetEmbed: Equatable, Sendable {
     var expanded: Set<String>
     /// The conversation's row it is in, where that keeps them.
     var row: String?
+    /// Where it stands, for a card drawn differently there.
+    var place: Widget.Place?
+    /// How many cards of the same widget its row has before it.
+    var turn: Int
 
     /// `place`: where it stands, for a card drawn differently there.
-    init(widget: Widget, in place: Widget.Place? = nil, width: CGFloat, traits: GenUITraits, served: GenUIServed, expanded: Set<String> = [], row: String? = nil) {
+    init(widget: Widget, in place: Widget.Place? = nil, width: CGFloat, traits: GenUITraits, served: GenUIServed, expanded: Set<String> = [], row: String? = nil, turn: Int = 0) {
+        self.place = place
+        self.turn = turn
         self.expanded = expanded
         self.row = row
         self.widget = widget
@@ -30,6 +36,8 @@ struct WidgetEmbed: Equatable, Sendable {
     }
 
     var height: CGFloat { planner.height(width: width, expanded: expanded) }
+    /// What tells its place from the widget's others on this server: its web pages are kept by it (`WidgetRunningPages`).
+    var spot: String { place?.rawValue ?? row.map { "\($0)/\(turn)" } ?? "" }
     /// Another version is another document: it starts with no answers.
     var identity: String { "widget/\(widget.id)/\(widget.version)" }
     /// What its expanded charts are kept by: the same through its versions.
@@ -48,7 +56,7 @@ struct WidgetEmbed: Equatable, Sendable {
     }
 
     static func == (a: Self, b: Self) -> Bool {
-        a.widget == b.widget && a.width == b.width && a.served == b.served && a.planner === b.planner && a.expanded == b.expanded && a.row == b.row
+        a.widget == b.widget && a.width == b.width && a.served == b.served && a.planner === b.planner && a.expanded == b.expanded && a.row == b.row && a.place == b.place && a.turn == b.turn
     }
 }
 
@@ -143,8 +151,10 @@ extension WidgetActing where Self: UIViewController {
 final class WidgetFiles: GenUIViewerFiles, ChatMediaSource {
     private weak var block: UIView?
     private let widget: Widget
+    private let spot: String
 
-    init(block: UIView, widget: Widget) {
+    init(block: UIView, widget: Widget, spot: String) {
+        self.spot = spot
         self.block = block
         self.widget = widget
     }
@@ -161,7 +171,7 @@ final class WidgetFiles: GenUIViewerFiles, ChatMediaSource {
     /// The web page an `html` shows; nil for one the widget doesn't hold.
     func page(_ page: GenUIHTML) -> WidgetPageSource? {
         guard let index = widget.pages[page.file], let digest = widget.digests[page.file] else { return nil }
-        return WidgetPageSource(widgetId: widget.id, index: index, digest: digest, title: page.title, style: widget.pageStyle)
+        return WidgetPageSource(widgetId: widget.id, index: index, digest: digest, title: page.title, style: widget.pageStyle, spot: spot)
     }
 
     func viewerPicture(_ path: String) -> Picture? {
@@ -212,7 +222,7 @@ extension GenUIBlockView {
                 acting.runWidget(action)
             }
         }
-        let files = embed.widget.pictures.isEmpty && embed.widget.pages.isEmpty ? nil : WidgetFiles(block: self, widget: embed.widget)
+        let files = embed.widget.pictures.isEmpty && embed.widget.pages.isEmpty ? nil : WidgetFiles(block: self, widget: embed.widget, spot: embed.spot)
         show(embed.planner, width: embed.width, identity: embed.identity, files: files, runs: runs, expanded: embed.expanded)
         seat(embed.widget)
     }
