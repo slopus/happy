@@ -12,6 +12,8 @@ public struct GenUIPicture: Equatable, Hashable, Sendable {
     public var width: Double?
     public var height: Double?
     public var thumbhash: String?
+    /// It holds more than one frame.
+    public var animated = false
     /// A card an agent posted to a channel: the channel's file it is, by
     /// digest, in place of a call's media item.
     public var digest: String?
@@ -30,6 +32,7 @@ public struct GenUIPicture: Equatable, Hashable, Sendable {
             pictures[file] = GenUIPicture(file: file, index: index, mimeType: item["mimeType"]?.stringValue ?? "",
                                           size: item["size"]?.numberValue, width: item["width"]?.numberValue,
                                           height: item["height"]?.numberValue, thumbhash: item["thumbhash"]?.stringValue)
+            pictures[file]?.animated = item["animated"]?.boolValue == true
         }
         return pictures
     }

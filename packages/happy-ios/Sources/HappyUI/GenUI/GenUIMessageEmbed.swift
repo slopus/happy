@@ -158,7 +158,14 @@ final class GenUIMessageFiles: GenUIViewerFiles {
         guard let picture = pictures[path] else { return nil }
         // The local placeholders in a forwarded draft have no channel file.
         if let digest = picture.digest, digest.isEmpty || MessageForward.isPreviewDigest(digest) { return nil }
-        return Picture(Self.media(toolCallId: toolCallId, picture))
+        var shown = Picture(Self.media(toolCallId: toolCallId, picture))
+        shown.animated = picture.animated
+        return shown
+    }
+
+    func film(_ path: String) async -> (data: Data, name: String)? {
+        guard let key = viewerPicture(path)?.key, let data = await viewerSource?.fileBytes(key) else { return nil }
+        return (data, pictures[path]?.digest ?? key)
     }
 
     func image(_ path: String, pixels: Int) async -> UIImage? {

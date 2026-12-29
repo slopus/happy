@@ -35,6 +35,8 @@ struct Picture: Equatable {
     var size: CGSize?
     /// A recording, played in its page by a source that plays them.
     var isVideo = false
+    /// It holds more than one frame, which its page plays over and over.
+    var animated = false
     /// The transcript's item it is in, whose message it is shared as.
     var itemId: String?
 
@@ -475,7 +477,23 @@ final class PicturePage: UIScrollView, UIScrollViewDelegate {
             let fade = showsPlaceholder
             showsPlaceholder = false
             show(image, fade: fade)
+            if picture.animated { await play() }
         }
+    }
+
+    /// The film over its still, once it has been read.
+    private(set) var motion: GenUIMotionView?
+    private func play() async {
+        let key = picture.key
+        guard let data = await source.fileBytes(key) else { return }
+        let film = await Task.detached(priority: .userInitiated) { GenUIFilm(data, name: key, pixels: 2048) }.value
+        guard !Task.isCancelled, let film else { return }
+        let motion = GenUIMotionView(film, animate: nil)
+        motion.contentMode = .scaleAspectFit
+        motion.frame = imageView.bounds
+        motion.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        imageView.addSubview(motion)
+        self.motion = motion
     }
 
     /// The thumbhash stands in: it is drawn at the picture's size, not its own.

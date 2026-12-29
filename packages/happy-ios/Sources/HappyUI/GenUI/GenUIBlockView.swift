@@ -9,9 +9,14 @@ protocol GenUIFiles: Sendable {
     /// The picture at `path`, relative to the document, decoded for display
     /// at no more than `pixels` on its longer side; nil when it can't be read.
     func image(_ path: String, pixels: Int) async -> UIImage?
+    /// The whole file at `path`, and what tells it from any other: for a
+    /// picture that plays. Nil where it can't be read: it is drawn still.
+    func film(_ path: String) async -> (data: Data, name: String)?
 }
 
 extension GenUIFiles {
+    func film(_ path: String) async -> (data: Data, name: String)? { nil }
+
     /// Whether `path` can name one of the document's own files: never a URL,
     /// never out of its folder.
     static func isOwn(_ path: String) -> Bool {
@@ -372,6 +377,9 @@ final class GenUIBlockView: UIView {
     private var leaving: NodeHostView?
     /// The document's pictures as decoded, for its next card to start with.
     private var decoded: [String: UIImage] = [:]
+    /// The document's pictures that play, by their element, kept from one card to the next.
+    private(set) var motions: [String: GenUIMotionView] = [:]
+    private var watchesTouch = false
     /// A card that came while a finger was on the one shown, which would
     /// lose the tap: shown once the finger lifts.
     private var waiting: (built: GenUIBuilt, files: (any GenUIFiles)?)?
@@ -455,6 +463,8 @@ final class GenUIBlockView: UIView {
         if shown?.identity != identity {
             interaction.reset()
             decoded = [:]
+            motions.values.forEach { $0.removeFromSuperview() }
+            motions = [:]
         }
         waiting = nil
         shown = (planner, width, identity, runs, expanded)
@@ -533,6 +543,7 @@ final class GenUIBlockView: UIView {
             self?.committedAt = CACurrentMediaTime()
             #endif
             self?.attachSnapping()
+            self?.placeMotions()
             guard let self, let leaving, host?.isContentComplete == true else { return }
             leaving.removeFromSuperview()
             self.leaving = nil
@@ -571,7 +582,8 @@ final class GenUIBlockView: UIView {
         var responder = next
         while let current = responder {
             if let screen = current as? UIViewController {
-                guard screen.presentedViewController == nil, let viewer = files.viewer(items, at: index) else { return }
+                guard screen.presentedViewController == nil,
+                      let viewer = files.viewer(items, at: index, animated: Set(built?.films.map(\.file) ?? [])) else { return }
                 screen.present(viewer, animated: true)
                 return
             }
@@ -581,10 +593,11 @@ final class GenUIBlockView: UIView {
 
     /// Reads the built document's pictures, once per build.
     private func loadPictures() {
-        guard let built, pictures.isEmpty, !built.images.isEmpty else { return }
+        guard let built, pictures.isEmpty, !(built.images.isEmpty && built.films.isEmpty) else { return }
         let files = pictureFiles
         let scale = traitCollection.displayScale
-        pictures = built.images.compactMap { node, file, side in
+        loadFilms(built, files, scale)
+        pictures += built.images.compactMap { node, file, side in
             let key = pictureKey(file, side)
             guard decoded[key] == nil else { return nil }
             let pixels = Int((side * scale).rounded(.up))
@@ -595,6 +608,60 @@ final class GenUIBlockView: UIView {
                 if keeps { await self?.keep(image, key) }
             }
         }
+    }
+
+    // MARK: Pictures that play
+
+    private func loadFilms(_ built: GenUIBuilt, _ files: (any GenUIFiles)?, _ scale: CGFloat) {
+        for (key, view) in motions where !built.films.contains(where: { $0.key == key }) {
+            view.removeFromSuperview()
+            motions[key] = nil
+        }
+        for film in built.films {
+            let pixels = Int((film.side * scale).rounded(.up))
+            pictures.append(Task { [weak self] in
+                let file = await files?.film(film.file)
+                let read = await Task.detached(priority: .utility) { file.flatMap { GenUIFilm($0.data, name: $0.name, pixels: pixels) } }.value
+                guard !Task.isCancelled, let self else { return }
+                if let read { return self.play(read, at: film) }
+                // Not one that plays after all: its first frame.
+                guard let image = await files?.image(film.file, pixels: pixels), !Task.isCancelled else { return }
+                film.node.drawing = GenUIPictureDrawing(image: image)
+            })
+        }
+        placeMotions()
+    }
+
+    private func play(_ film: GenUIFilm, at place: GenUIFilmNode) {
+        if let held = motions[place.key], held.film.name == film.name, held.animate == place.animate { return placeMotions() }
+        motions[place.key]?.removeFromSuperview()
+        motions[place.key] = GenUIMotionView(film, animate: place.animate)
+        if !watchesTouch {
+            watchesTouch = true
+            addGestureRecognizer(GenUITouchDown { [weak self] point in self?.motion(at: point)?.touched() })
+            addGestureRecognizer(UIHoverGestureRecognizer(target: self, action: #selector(hovered(_:))))
+        }
+        placeMotions()
+    }
+
+    /// Each over its node's view, once that is mounted, under what the document draws on it.
+    private func placeMotions() {
+        guard let built, !motions.isEmpty else { return }
+        for film in built.films {
+            guard let motion = motions[film.key], let view = film.node.view, motion.superview !== view else { continue }
+            motion.frame = view.bounds
+            motion.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            view.insertSubview(motion, at: 0)
+        }
+    }
+
+    private func motion(at point: CGPoint) -> GenUIMotionView? {
+        motions.values.first { $0.superview != nil && $0.convert($0.bounds, to: self).contains(point) }
+    }
+
+    @objc private func hovered(_ hover: UIHoverGestureRecognizer) {
+        let over = [.began, .changed].contains(hover.state) ? motion(at: hover.location(in: self)) : nil
+        for motion in motions.values { motion.isHovered = motion === over }
     }
 
     private func pictureKey(_ file: String, _ side: CGFloat) -> String { "\(file)#\(side)" }

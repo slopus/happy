@@ -1,5 +1,6 @@
 #if canImport(UIKit)
 import HappyCore
+import HappyCrypto
 import HappyWire
 import UIKit
 
@@ -56,6 +57,17 @@ final class AutomatonCanvasFiles: GenUIViewerFiles, ChatMediaSource {
     func image(_ path: String, pixels: Int) async -> UIImage? {
         guard let index = index(path), let data = try? await read(index) else { return nil }
         return await Task.detached(priority: .userInitiated) { Images.decode(data, maxPixels: pixels) }.value
+    }
+
+    func fileBytes(_ key: String) async -> Data? {
+        guard let index = index(key) else { return nil }
+        return try? await read(index)
+    }
+
+    /// Nothing names it but its bytes.
+    func film(_ path: String) async -> (data: Data, name: String)? {
+        guard let data = await fileBytes(path) else { return nil }
+        return (data, await Task.detached { Hashing.sha256(data).map { String(format: "%02x", $0) }.joined() }.value)
     }
 }
 #endif

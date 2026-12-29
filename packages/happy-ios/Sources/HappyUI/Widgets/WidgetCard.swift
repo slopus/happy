@@ -153,7 +153,16 @@ final class WidgetFiles: GenUIViewerFiles, ChatMediaSource {
 
     func viewerPicture(_ path: String) -> Picture? {
         guard let picture = widget.pictures[path], block?.widgetActing?.widgetBytes != nil else { return nil }
-        return Picture(key: path, thumbhash: picture.thumbhash, label: Strings.picture)
+        var shown = Picture(key: path, thumbhash: picture.thumbhash, label: Strings.picture)
+        shown.animated = picture.animated
+        return shown
+    }
+
+    func fileBytes(_ key: String) async -> Data? { await data(key) }
+
+    func film(_ path: String) async -> (data: Data, name: String)? {
+        guard let digest = widget.digests[path], let data = await data(path) else { return nil }
+        return (data, digest)
     }
 
     func image(_ path: String, pixels: Int) async -> UIImage? {
