@@ -2,6 +2,8 @@
 
 On your computer, get Happy Desktop at [happy.engineering](https://happy.engineering/) and choose **Link Mobile App** during setup. If you received an invitation by email, open its link on the phone to review it directly.
 
+iOS has one path: the slides, then **Connect your computer**. See [Server sign-in](../packages/happy-ios/docs/SERVER-SIGN-IN.md). The versions below are Android's.
+
 The [mobile welcome experiment](product-analytics.md#mobile-welcome-experiment) uses a PostHog flag to choose the version for first launch and Add. Without an answer it shows `toggle`. The slides are the original four, shown once.
 
 | Version | First screen | After **Continue** |
