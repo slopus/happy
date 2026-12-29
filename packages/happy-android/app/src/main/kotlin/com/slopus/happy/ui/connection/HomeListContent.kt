@@ -100,7 +100,7 @@ internal class HomeListContent(val items: List<AgentHomeItem>, private val colum
                     } else if (blocks.blocks[key]?.firstOrNull()?.key == drawn.key) {
                         val folder = section.nested[key]
                         shown += HomeLanding.Shown(
-                            HomeLanding.Shown.Kind.Row(key, SidebarItem.isFolder(key), box.height), folder ?: section.widget?.id, section.widget?.id, box, admits = folder == null || !SidebarItem.isGroup(item),
+                            HomeLanding.Shown.Kind.Row(key, SidebarItem.isFolder(key), box.height, card = drawn is AgentHomeItem.Card), folder ?: section.widget?.id, section.widget?.id, box, admits = folder == null || !SidebarItem.isGroup(item),
                         )
                         nests = true
                     } else if (nests) {
@@ -121,7 +121,7 @@ internal class HomeListContent(val items: List<AgentHomeItem>, private val colum
             val id = section.widget?.id ?: continue
             val at = items.indexOfFirst { it is AgentHomeItem.LayoutGap && it.sectionId == section.id }
             if (at < 0) continue
-            val drawn = items.drop(at + 1).takeWhile { it !is AgentHomeItem.LayoutGap || it.sectionId.endsWith("-after") || it.sectionId == PROJECTS_GAP }
+            val drawn = items.drop(at + 1).takeWhile { it !is AgentHomeItem.LayoutGap || it.within || it.sectionId.endsWith("-after") || it.sectionId == PROJECTS_GAP }
             if (drawn.isEmpty()) continue
             add(Widget(id, box(at + 1).union(box(at + drawn.size)), drawn, items[at] as AgentHomeItem.LayoutGap))
         }

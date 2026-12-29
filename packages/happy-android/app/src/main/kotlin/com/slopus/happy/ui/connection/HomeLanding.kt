@@ -69,8 +69,8 @@ object HomeLanding {
     @Immutable
     data class Shown(val kind: Kind, val place: String?, val widget: String?, val box: Rect, val admits: Boolean = true) {
         sealed interface Kind {
-            /** An entry's row, [box] spanning what nests under it. [folder]: it takes the carried entry in, on its own row, [head] tall. */
-            data class Row(val item: String, val folder: Boolean = false, val head: Float = 0f) : Kind
+            /** An entry's row, [box] spanning what nests under it. [folder]: it takes the carried entry in, on its own row, [head] tall. [card]: a widget's live card, with room around it. */
+            data class Row(val item: String, val folder: Boolean = false, val head: Float = 0f, val card: Boolean = false) : Kind
             data class Tiles(val items: List<String>, val frames: List<Rect>, val large: Boolean = false) : Kind
             /** An empty widget's place; [icons]: it takes tiles. */
             data class Empty(val icons: Boolean = false) : Kind
@@ -79,6 +79,9 @@ object HomeLanding {
         /** Its own row, without what nests under it. */
         internal val headed: Rect
             get() = (kind as? Kind.Row)?.head?.takeIf { it > 0 }?.let { Rect(box.left, box.top, box.right, box.top + it) } ?: box
+
+        /** There is a cards' gap between it and [under], the next in its section. */
+        internal fun parts(under: Shown): Boolean = listOf(this, under).any { it.place == it.widget && (it.kind as? Kind.Row)?.card == true }
 
         internal fun holds(item: String): Boolean = when (kind) {
             is Kind.Row -> kind.item == item
@@ -157,7 +160,7 @@ object HomeLanding {
         shown: List<Shown>,
         val width: Float,
         val side: Float = AgentHomeSpec.cardInset.value,
-        private val cardGap: Float = AgentHomeSpec.cardGap.value,
+        internal val cardGap: Float = AgentHomeSpec.cardGap.value,
         canAdd: Boolean = true,
         row: Boolean = false,
         /** Where the recents' title begins, over their rows. */
@@ -297,8 +300,11 @@ object HomeLanding {
                         add(Slot(entries[carried].headed.center.y, Landing.Home, after = after, apart = apart))
                         continue
                     }
-                    // Over the row under it, or at the end of what the place draws.
-                    var y = under?.let { entries[it].box.top } ?: if (folder) above?.let { entries[it].box.bottom } ?: end else end
+                    // Over the row under it, midway in the room beside a widget's card, or at the end of what the place draws.
+                    var y = under?.let { at ->
+                        val top = entries[at].box.top
+                        entries.getOrNull(at - 1)?.takeIf { it.parts(entries[at]) }?.let { (it.box.bottom + top) / 2 } ?: top
+                    } ?: if (folder) above?.let { entries[it].box.bottom } ?: end else end
                     val line = across(y)
                     if (folder && under == null) y -= NESTED
                     val last = under ?: entries.size
@@ -500,7 +506,10 @@ object HomeLanding {
             } ?: from
             rows.add(to, moved)
             var y = rest.below.first().box.top
-            return rows.map { entry -> entry.copy(box = entry.box.translate(0f, y - entry.box.top)).also { y += entry.box.height } }
+            return rows.mapIndexed { at, entry ->
+                if (at > 0 && rows[at - 1].parts(entry)) y += rest.cardGap
+                entry.copy(box = entry.box.translate(0f, y - entry.box.top)).also { y += entry.box.height }
+            }
         }
 
         /** Among the widgets: over a grid, beside its tiles; else at the nearest place between rows, or on a form offered there. */

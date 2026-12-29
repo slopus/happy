@@ -611,8 +611,9 @@ sealed interface AgentHomeItem {
     /**
      * The room before one of the new sidebar's cards ([homeLayoutItems]), named by its section: [first] the list's
      * top, [tight] beside a grid of tiles, the tiles' own gap. [handle]: at its foot, the small bar that carries the widget whole.
+     * [within]: inside its section, between a widget's card and what stands beside it, and named by what is under it.
      */
-    data class LayoutGap(val sectionId: String, val first: Boolean, val tight: Boolean = false, val handle: Boolean = false) : AgentHomeItem {
+    data class LayoutGap(val sectionId: String, val first: Boolean, val tight: Boolean = false, val handle: Boolean = false, val within: Boolean = false) : AgentHomeItem {
         override val key get() = "layout-$sectionId"
     }
 

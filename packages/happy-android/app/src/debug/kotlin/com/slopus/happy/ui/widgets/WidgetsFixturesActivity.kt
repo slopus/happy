@@ -38,6 +38,7 @@ import com.slopus.happy.connection.TransportSocket
 import com.slopus.happy.data.WriteSeal
 import com.slopus.happy.media.PictureQueue
 import com.slopus.happy.sidebar.SidebarFixtureServer
+import com.slopus.happy.sidebar.SidebarItem
 import com.slopus.happy.sidebar.SidebarLayoutStore
 import com.slopus.happy.sidebar.SidebarSpace
 import com.slopus.happy.sidebar.SidebarWidget
@@ -89,7 +90,7 @@ import kotlinx.serialization.json.jsonObject
  * from a tap to its render and to the frame that draws it.
  *
  * `adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.widgets.WidgetsFixturesActivity`, with
- * - `--ez widgets.sidebar true`: on home, as the sidebar draws them;
+ * - `--ez widgets.sidebar true`: on home, as the sidebar draws them, with `--ez widgets.rows true` among rows and in the recents;
  * - `--ez widgets.checks true`: the ones for tests instead (`Server.checks`);
  * - `--es widgets.only flight`, `--ei widgets.width 240` (a card's width), `--ei widgets.copies 20` (of Focus);
  * - `--ez widgets.fresh true`: forget what is on disk first;
@@ -131,7 +132,7 @@ class WidgetsFixturesActivity : ComponentActivity() {
                     val shown = widgets.collectAsState().value?.widgets.orEmpty()
                     when {
                         width > 0 -> Narrow(shown, width, if (sidebar) Widget.Place.Sidebar else null)
-                        sidebar -> Home(shown)
+                        sidebar -> Home(shown, intent.getBooleanExtra("widgets.rows", false))
                         else -> WidgetsScreen(shown, null, { false }, onBack = ::finish)
                     }
                 }
@@ -141,15 +142,16 @@ class WidgetsFixturesActivity : ComponentActivity() {
 
     /** Pinned on home, as the server's sidebar layout has them. */
     @Composable
-    private fun Home(widgets: List<Widget>) {
+    private fun Home(widgets: List<Widget>, rows: Boolean) {
         val store = remember {
-            val items = widgets.map { Widget.item(it.id) }
+            val items = widgets.map { Widget.item(it.id) }.let { if (rows) listOf(SidebarItem.ARTIFACTS, it[0], SidebarItem.PLUGINS, SidebarItem.FILES) + it.drop(1) else it }
+            val recent = if (rows) items.takeLast(1) else emptyList()
             val sidebar = SidebarFixtureServer(items)
-            sidebar.seed(listOf(SidebarSpace("home", "Home", listOf(SidebarWidget("pins", SidebarWidgetKind.List, items)), emptyList())))
+            sidebar.seed(listOf(SidebarSpace("home", "Home", listOf(SidebarWidget("pins", SidebarWidgetKind.List, items - recent.toSet())), recent)))
             SidebarLayoutStore(sidebar::call, sidebar.events, lifecycleScope).also { lifecycleScope.launch { it.follow() } }
         }
         val list = rememberLazyListState()
-        val feed = remember { AgentFeed(loaded = true, rows = listOf(AgentFeedRow.Section(AgentFeedSection.Places), AgentFeedRow.Artifacts)) }
+        val feed = remember { AgentFeed(loaded = true, rows = listOf(AgentFeedRow.Section(AgentFeedSection.Places), AgentFeedRow.Artifacts, AgentFeedRow.Plugins, AgentFeedRow.Files)) }
         val layout = rememberHomeLayout(store, true, list, remember(widgets) { HomeLayoutBlocks.of(feed, widgets = widgets) }, folders = true)
         AgentHomeScreen(
             "Acme", feed, AgentLinkStatus.Connected, AccountMenu(listOf(AccountMenuEntry("cloud", "Acme", agent = true, active = true))),
