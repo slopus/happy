@@ -56,6 +56,7 @@ class AgentSessions(
     private val network: Flow<Long?> = flowOf(0L),
     /** Each time the network comes to reach the internet, a Wi-Fi's sign-in done ([com.slopus.happy.connection.validations]). */
     private val validated: Flow<Unit> = emptyFlow(),
+    private val historyAllowed: Flow<Boolean> = flowOf(false),
     private val identityRefreshMillis: Long = 60_000,
     /** The sound of a person's message, for one that arrives while its connection is open ([com.slopus.happy.messaging.HumanSoundWatch]). */
     private val humanSound: () -> Unit = {},
@@ -268,6 +269,7 @@ class AgentSessions(
                         linkRuns(open == connectionId, chatShown = false, front, accounts.any { it.id == connectionId && it.needsKeptCloudProfile })
                     },
                     parent = scope,
+                    historyAllowed = historyAllowed,
                     makeTransport = makeTransport,
                     humanSound = humanSound,
                     openChat = { openChat?.takeIf { it.first == connectionId }?.second },

@@ -102,6 +102,7 @@ import com.slopus.happy.connection.TailcatTransport
 import com.slopus.happy.connection.agentTransport
 import com.slopus.happy.connection.networkPath
 import com.slopus.happy.connection.defaultNetwork
+import com.slopus.happy.connection.historyDownloadsAllowed
 import com.slopus.happy.connection.networkSnapshots
 import com.slopus.happy.connection.validations
 import com.slopus.happy.sync.AccountSync
@@ -980,6 +981,7 @@ class AppGraph(
         openId = openAgentId,
         foreground = isForeground,
         network = appContext.defaultNetwork(),
+        historyAllowed = appContext.historyDownloadsAllowed(),
         validated = appContext.networkSnapshots().validations(),
         // In the background its notification is what is heard.
         humanSound = { if (messageSound.enabled.value && isForeground.value) humanSound.play() },
