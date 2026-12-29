@@ -114,7 +114,7 @@ actor AgentEndpointTransport: AgentTransport {
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String], category: RequestCategory) async throws -> HTTP1Response {
         let (base, snapshot) = try await current()
         let response = try await base.request(method: method, path: path, credential: credential, body: body, headers: headers, category: category)
-        if method == "GET", path == "/v0/bootstrap/desktop", response.status == 200, credential == snapshot.credentials.deviceToken {
+        if method == "GET", path.prefix(while: { $0 != "?" }) == "/v0/bootstrap/desktop", response.status == 200, credential == snapshot.credentials.deviceToken {
             // Home's bootstrap carries the same `config`: the open account's
             // way kept current by its engine, which reads no `/v0/config`.
             // Read beside it, so home isn't held for it.

@@ -24,6 +24,7 @@ final class WarmChats {
         /// Rows laid out ahead, for these items at this key.
         fileprivate(set) var plans: (items: [ChatItem], key: ChatPlanner.Key, plans: [ChatRowPlan])?
         fileprivate var watchers: [UUID: (ChatSnapshot) -> Void] = [:]
+        fileprivate var starting: Task<Void, Never>?
         fileprivate var following: Task<Void, Never>?
         fileprivate var planning: Task<Void, Never>?
         fileprivate var left: Int?
@@ -176,7 +177,13 @@ final class WarmChats {
         return constrainedNetwork || pressed || ProcessInfo.processInfo.isLowPowerModeEnabled || thermal == .serious || thermal == .critical
     }
 
-    private var limit: Int { constrained ? Warmth.Limits.constrained : Warmth.Limits.preloaded }
+    /// A Cloud page includes an entire history window. Speculate only
+    /// about the first few visible choices, leaving intent and the chats
+    /// the person opened under their own retention limits.
+    private var limit: Int {
+        if client.cluster { return constrained ? 0 : Warmth.Limits.constrained }
+        return constrained ? Warmth.Limits.constrained : Warmth.Limits.preloaded
+    }
 
     // MARK: What the sidebar says
 
@@ -278,7 +285,8 @@ final class WarmChats {
     // MARK: Ranking and reading
 
     private func rerank() {
-        ranked = Self.enabled && !background ? Warmth.ranked(candidates, visible: visible, limit: limit) : []
+        let eligible = client.cluster ? candidates.filter { visible?.contains($0.row) == true } : candidates
+        ranked = Self.enabled && !background ? Warmth.ranked(eligible, visible: visible, limit: limit) : []
         prune()
         replanAll()
         if started, verified, pump == nil, !background { schedule(after: .zero) }
@@ -303,6 +311,12 @@ final class WarmChats {
             if delay > .zero { try? await Task.sleep(for: delay) }
             while !Task.isCancelled {
                 guard let self, !self.background else { return }
+                // A conversation is open. Let the next sidebar ranking
+                // or screen release restart Cloud read-ahead.
+                if self.client.cluster && self.chats.values.contains(where: { !$0.watchers.isEmpty }) {
+                    self.pump = nil
+                    return
+                }
                 if self.chats.values.contains(where: { !$0.watchers.isEmpty && !$0.snapshot.loaded }) {
                     try? await Task.sleep(for: Warmth.Limits.busyWait)
                     continue
@@ -341,12 +355,19 @@ final class WarmChats {
         }
         chat.thinking = showsThinking()
         let display: TranscriptDisplay = automaton(agentId) == nil ? .full : .automatonReplies
-        Task { [thinking = chat.thinking] in
+        chat.starting = Self.start(conversation, thinking: chat.thinking, display: display)
+        return chat
+    }
+
+    /// Let the conversation open beside the first layout. A task created
+    /// on the main actor waits for UIKit between each of these calls.
+    private nonisolated static func start(_ conversation: Conversation, thinking: Bool, display: TranscriptDisplay) -> Task<Void, Never> {
+        Task {
             await conversation.showThinking(thinking)
             await conversation.setDisplay(display)
+            guard !Task.isCancelled else { return }
             await conversation.start()
         }
-        return chat
     }
 
     /// Home's automata changed: a conversation read ahead before it was
@@ -363,8 +384,13 @@ final class WarmChats {
         if !chat.snapshot.actionResults.isEmpty { GenUIAnswers.join(client, agentId: chat.agentId, []) }
         chat.following?.cancel()
         chat.planning?.cancel()
+        let starting = chat.starting
+        starting?.cancel()
         let conversation = chat.conversation
-        Task { await conversation.stop() }
+        Task {
+            await starting?.value
+            await conversation.stop()
+        }
     }
 
     // MARK: Laying out ahead

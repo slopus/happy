@@ -516,6 +516,54 @@ public final class AgentClient: Sendable {
         return try await decode(Response.self, "GET", "/v0/agents/\(Self.escape(agentId))").agent
     }
 
+    struct Chat: Decodable, Sendable {
+        let bootstrap: AgentWire.Bootstrap
+        let history: AgentWire.MessagesResponse
+    }
+
+    /// Load the opening window together where the server offered it.
+    /// An older server can ignore `history` and give just the bootstrap.
+    func chat(_ agentId: String, after: String?, store: Store) async throws -> Chat {
+        if after == nil {
+            if let chat = await store.takeOpening(agentId) {
+                carriedLinkPreviews.carried(chat.history.linkPreviews)
+                return chat
+            }
+            try Task.checkCancellation()
+            if servedHealth.chatBootstrap {
+                struct Combined: Decodable, Sendable {
+                    let bootstrap: AgentWire.Bootstrap
+                    let history: AgentWire.MessagesResponse?
+                    enum CodingKeys: CodingKey { case history }
+                    init(from decoder: Decoder) throws {
+                        bootstrap = try AgentWire.Bootstrap(from: decoder)
+                        history = try? decoder.container(keyedBy: CodingKeys.self).decode(AgentWire.MessagesResponse.self, forKey: .history)
+                    }
+                }
+                do {
+                    let page = try await decode(Combined.self, "GET", "/v0/agents/\(Self.escape(agentId))/bootstrap?history=true")
+                    guard page.bootstrap.agent.id == agentId else { throw AgentClientError.invalidResponse }
+                    if let history = page.history {
+                        guard let cursor = page.bootstrap.cursor, !cursor.isEmpty, history.cursor == cursor else {
+                            throw AgentClientError.invalidResponse
+                        }
+                        carriedLinkPreviews.carried(history.linkPreviews)
+                        return Chat(bootstrap: page.bootstrap, history: history)
+                    }
+                    return try await Chat(bootstrap: page.bootstrap, history: messages(agentId))
+                } catch AgentClientError.status(400, _, _), AgentClientError.status(422, _, _), AgentClientError.invalidResponse {
+                    // An unsupported or inconsistent combined read can't replace
+                    // the saved conversation. Read the two original routes.
+                }
+            }
+        }
+        async let start = bootstrap(agentId)
+        async let page = messages(agentId, after: after)
+        let chat = try await Chat(bootstrap: start, history: page)
+        guard chat.bootstrap.agent.id == agentId else { throw AgentClientError.invalidResponse }
+        return chat
+    }
+
     public func bootstrap(_ agentId: String) async throws -> AgentWire.Bootstrap {
         try await decode(AgentWire.Bootstrap.self, "GET", "/v0/agents/\(Self.escape(agentId))/bootstrap")
     }
@@ -530,6 +578,7 @@ public final class AgentClient: Sendable {
     /// tool data for calls with presentations. `open_preview` keeps its result.
     public func messages(_ agentId: String, before: String? = nil, after: String? = nil, limit: Int = 100) async throws -> AgentWire.MessagesResponse {
         var query = "limit=\(limit)&omitToolData=true"
+        if servedHealth.chatBootstrap { query += "&toolData=summary" }
         if let before { query += "&before=\(Self.escape(before))" }
         if let after { query += "&after=\(Self.escape(after))" }
         let page = try await decode(AgentWire.MessagesResponse.self, "GET", "/v0/agents/\(Self.escape(agentId))/messages?\(query)")
@@ -551,10 +600,32 @@ public final class AgentClient: Sendable {
     /// The runs around one message, whole, about `limit / 2` messages
     /// either side (a link to it, a mention); 404 when it isn't there.
     public func messages(_ agentId: String, around messageId: String, limit: Int = 100) async throws -> AgentWire.MessagesResponse {
-        let page = try await decode(AgentWire.MessagesResponse.self, "GET",
-                                    "/v0/agents/\(Self.escape(agentId))/messages?limit=\(limit)&omitToolData=true&around=\(Self.escape(messageId))")
+        var query = "limit=\(limit)&omitToolData=true&around=\(Self.escape(messageId))"
+        if servedHealth.chatBootstrap { query += "&toolData=summary" }
+        let page = try await decode(AgentWire.MessagesResponse.self, "GET", "/v0/agents/\(Self.escape(agentId))/messages?\(query)")
         carriedLinkPreviews.carried(page.linkPreviews)
         return page
+    }
+
+    /// One summary expanded by the exact visible message and call it came
+    /// from. Keep the unbounded fields here, out of the conversation cache.
+    struct ToolData: Decodable, Sendable {
+        let id: String
+        let type: String
+        let name: String
+        let status: String
+        var presentation: AgentWire.Presentation?
+        var arguments: JSONValue?
+        var result: JSONValue?
+    }
+
+    func toolData(_ agentId: String, messageId: String, id: String) async throws -> ToolData {
+        struct Response: Decodable { let tool: ToolData }
+        let path = "/v0/agents/\(Self.escape(agentId))/messages/\(Self.escape(messageId))/tools/\(Self.escape(id))"
+        var tool = try await decode(Response.self, "GET", path).tool
+        guard tool.type == "tool_call", tool.id == id else { throw AgentClientError.invalidResponse }
+        if tool.name == ServerPreview.toolName { tool.result = ServerPreview.keptResult(tool.result) }
+        return tool
     }
 
     /// One tool call's whole block, raw data included: the run `before`
@@ -968,7 +1039,12 @@ public final class AgentClient: Sendable {
         let path = "/v0/events/stream"
         var headers = Self.messageHeaders(path, [:])
         if let cursor { headers["Last-Event-ID"] = cursor }
-        let response = try await transport.stream(path: path, credential: token, headers: headers)
+        // The first stream opens alongside home. Cloud servers ignoring
+        // this option send full events, which are read the same way.
+        var response = try await transport.stream(path: cluster ? path + "?toolData=summary" : path, credential: token, headers: headers)
+        if cluster, [400, 404, 422].contains(response.status) {
+            response = try await transport.stream(path: path, credential: token, headers: headers)
+        }
         if response.status == 401 { throw AgentClientError.revoked }
         guard response.status == 200 else { throw AgentClientError.status(response.status, code: nil, message: nil) }
         let body = response.body
@@ -1080,6 +1156,7 @@ final class ServedHealth: @unchecked Sendable {
     private var followed = false
     private var ended = false
     private var health: JSONValue?
+    private var servesChatBootstrap = false
     /// What the computer last said when asked, no engine having told.
     private var asked: JSONValue?
     private var waiting: [CheckedContinuation<JSONValue?, Error>] = []
@@ -1088,13 +1165,15 @@ final class ServedHealth: @unchecked Sendable {
 
     /// The health already had, without asking.
     var known: JSONValue? { lock.withLock { health } }
+    var chatBootstrap: Bool { lock.withLock { servesChatBootstrap } }
     /// `known`, else what it last answered.
     var said: JSONValue? { lock.withLock { health ?? asked } }
 
-    func take(_ health: JSONValue?) {
+    func take(_ health: JSONValue?, chatBootstrap: Bool = false) {
         let health = health ?? .object([:])
         let waiters = lock.withLock {
             self.health = health
+            servesChatBootstrap = chatBootstrap
             defer { waiting = [] }
             return waiting
         }
