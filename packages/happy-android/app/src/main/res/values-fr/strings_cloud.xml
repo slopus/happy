@@ -128,8 +128,9 @@
     <string name="cloud_no_servers_yet">Aucun serveur pour le moment</string>
     <string name="cloud_add_account">Ajouter un compte</string>
     <string name="cloud_try_again">Réessayer</string>
-    <string name="cloud_create_on_desktop">Créer un serveur sur l’ordinateur</string>
-    <string name="cloud_create_here">Créer un serveur ici</string>
+    <string name="cloud_create_from_computer">Créer depuis l’ordinateur</string>
+    <string name="cloud_create_from_phone">Créer depuis ce téléphone</string>
+    <string name="cloud_create_from_device">Créer depuis cet appareil</string>
     <string name="cloud_continue_on_mobile">Continuer sur mobile</string>
     <string name="cloud_sign_in">Se connecter</string>
 </resources>

@@ -227,8 +227,8 @@ class OnboardingMovesTest {
     private fun yourServers() {
         rule.node(CloudTags.TITLE).assertIsDisplayed()
         rule.onNodeWithText("Your servers").assertIsDisplayed()
-        rule.onNodeWithText("Create server on Desktop").assertIsDisplayed()
-        rule.onNodeWithText("Create server here").assertIsDisplayed()
+        rule.onNodeWithText("Create from computer").assertIsDisplayed()
+        rule.onNodeWithText("Create from this phone").assertIsDisplayed()
         assertFalse(has(CloudTags.EMAIL_SIGN_IN))
         assertTrue(creates.isEmpty())
     }

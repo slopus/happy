@@ -128,8 +128,9 @@
     <string name="cloud_no_servers_yet">サーバーはまだありません</string>
     <string name="cloud_add_account">アカウントを追加</string>
     <string name="cloud_try_again">もう一度試す</string>
-    <string name="cloud_create_on_desktop">デスクトップでサーバーを作成</string>
-    <string name="cloud_create_here">ここでサーバーを作成</string>
+    <string name="cloud_create_from_computer">コンピューターから作成</string>
+    <string name="cloud_create_from_phone">このスマートフォンから作成</string>
+    <string name="cloud_create_from_device">このデバイスから作成</string>
     <string name="cloud_continue_on_mobile">モバイルで続ける</string>
     <string name="cloud_sign_in">サインイン</string>
 </resources>

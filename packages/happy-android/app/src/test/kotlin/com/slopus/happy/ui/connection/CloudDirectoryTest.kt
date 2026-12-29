@@ -78,7 +78,7 @@ class CloudDirectoryTest {
                 failed = { (read(it) as? CloudException)?.reason },
                 here = setOf(sam.membership("shared")), image = { _, _ -> null }, busy = busy,
                 onDesktop = { taps += "desktop" },
-                createHere = StartWay("Create server here", { taps += "here" }, accounts = if (profiles.size < 2) emptyList() else profiles.map { accountLabel(it, profiles) to { taps += "here ${it.me.id}"; Unit } }),
+                createHere = StartWay("Create from this phone", { taps += "here" }, accounts = if (profiles.size < 2) emptyList() else profiles.map { accountLabel(it, profiles) to { taps += "here ${it.me.id}"; Unit } }),
                 onOpen = { owner, _, server -> opened += owner.me.id to server.id },
                 onRetry = { taps += "retry ${it.me.id}" }, onSignIn = { taps += "sign in" }, onSignOut = { taps += "sign out ${it.me.id}" },
                 menu = StartMenuItems(onEnterLink = { taps += "link" }, onAddAccount = { taps += "add" }), onClose = onClose,
@@ -99,8 +99,8 @@ class CloudDirectoryTest {
     /** The title under the bar and both buttons, on every phone and in every state alike. */
     private fun assertFixed() {
         assertDp("title top", StartSpec.controlsPadding + StartSpec.control + CloudServersSpec.titleTop, rule.node(CloudTags.TITLE).bounds.top)
-        rule.onNodeWithText("Create server on Desktop").assertIsDisplayed()
-        rule.onNodeWithText("Create server here").assertIsDisplayed()
+        rule.onNodeWithText("Create from computer").assertIsDisplayed()
+        rule.onNodeWithText("Create from this phone").assertIsDisplayed()
         assertDp("the second 24 over the bottom", 891 - 24, rule.node(CloudTags.SECONDARY).bounds.bottom)
         assertDp("the first 12 over it", 891 - 24 - 50 - 12, rule.node(CloudTags.PRIMARY).bounds.bottom)
         rule.onNodeWithText("Scan QR code").assertDoesNotExist()

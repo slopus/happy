@@ -740,7 +740,7 @@ can stay or go:
   first screen (its ⋮), Open Happy on your computer and Your servers
   records `onboarding_way_chosen` with `scan_code`; **Sign in** and
   `login-first`'s four ways record `happy_cloud`. **Continue on mobile**,
-  **Create server on Desktop** and **Create server here** choose no way:
+  **Create from computer** and **Create from this phone** choose no way:
   they are `install_desktop.continue_on_phone`, `open` on `servers` and
   `servers.create`. `my_computer` is no longer sent. The app reads the surface as the person
   chooses, including `add_account` when adding another account.

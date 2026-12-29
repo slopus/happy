@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -104,6 +105,7 @@ import com.slopus.happy.ui.start.StartGroup
 import com.slopus.happy.ui.start.StartMenuItems
 import com.slopus.happy.ui.start.StartSpec
 import com.slopus.happy.ui.start.StartWay
+import com.slopus.happy.ui.start.createFromHere
 import com.slopus.happy.ui.start.enterAny
 import com.slopus.happy.ui.start.heroText
 import com.slopus.happy.ui.start.isFirstStep
@@ -286,7 +288,7 @@ internal fun Servers(graph: AppGraph, nav: NavHostController, entry: NavBackStac
             nav.navigate(ComputerRoute(signedIn = true, known = model.lists.servers.toList())) { launchSingleTop = true }
         },
         createHere = StartWay(
-            stringResource(R.string.cloud_create_here), { profiles.firstOrNull()?.let(createHere) }, loading = waiting.on,
+            stringResource(createFromHere(LocalConfiguration.current)), { profiles.firstOrNull()?.let(createHere) }, loading = waiting.on,
             accounts = if (profiles.size < 2) emptyList() else profiles.filter { it.signedIn }.map { accountLabel(it, profiles) to { createHere(it) } },
         ),
         onOpen = { owner, home, server -> open(owner, home, server) },
@@ -322,7 +324,7 @@ internal fun ServersScreen(
     image: suspend (CloudProfile, String) -> ByteArray?,
     busy: Boolean,
     onDesktop: () -> Unit,
-    /** Create server here, asking which account with several. */
+    /** Create from this phone, asking which account with several. */
     createHere: StartWay,
     onOpen: (CloudProfile, CloudHome, CloudServer) -> Unit,
     onRetry: (CloudProfile) -> Unit,
@@ -388,7 +390,7 @@ internal fun ServersScreen(
                 }
             }
             StartGroup(Modifier.padding(bottom = StartSpec.cloudBottomPadding)) {
-                RoundButton(stringResource(R.string.cloud_create_on_desktop), onDesktop, Modifier.testTag(CloudTags.PRIMARY), enabled = !busy)
+                RoundButton(stringResource(R.string.cloud_create_from_computer), onDesktop, Modifier.testTag(CloudTags.PRIMARY), enabled = !busy)
                 SecondaryWay(createHere, ink, enabled = !busy, Modifier.testTag(CloudTags.SECONDARY))
             }
         }

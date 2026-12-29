@@ -50,7 +50,7 @@ class CloudServersDeviceShots {
             HappyTheme {
                 ServersScreen(
                     listOf(ada), home = { CloudHome(waitlist = false, servers = servers, account = Unit) }, failed = { null }, here = emptySet(), image = { _, _ -> null }, busy = false,
-                    onDesktop = {}, createHere = StartWay("Create server here", {}), onOpen = { _, _, _ -> }, onRetry = {}, onSignIn = {}, onSignOut = {}, menu = StartMenuItems(),
+                    onDesktop = {}, createHere = StartWay("Create from this phone", {}), onOpen = { _, _, _ -> }, onRetry = {}, onSignIn = {}, onSignOut = {}, menu = StartMenuItems(),
                 )
             }
         }

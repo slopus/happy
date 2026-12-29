@@ -11,7 +11,7 @@ The first screen is one of two, chosen by the [mobile onboarding experiment](pro
 | `computer-first` | **Continue** | Open Happy on your computer |
 | `login-first` | The ways to sign in | Where the rule says |
 
-**Open Happy on your computer** says where to download Happy and to follow setup until the pairing QR code appears. **Scan QR code** is its primary button. The one under it is **Sign in**, or, signed in, **Continue on mobile**, which sets a server up in a chat on the phone. **Your servers** offers the same two ways to one more: **Create server on Desktop** and **Create server here**. Signing in by itself never creates, selects or joins a server. The camera opens only after a tap.
+**Open Happy on your computer** says where to download Happy and to follow setup until the pairing QR code appears. **Scan QR code** is its primary button. The one under it is **Sign in**, or, signed in, **Continue on mobile**, which sets a server up in a chat on the phone. **Your servers** offers the same two ways to one more: **Create from computer** and **Create from this phone**. Signing in by itself never creates, selects or joins a server. The camera opens only after a tap.
 
 ## Scanner compatibility on iOS and Android
 
@@ -31,7 +31,7 @@ The URL fragment stays out of requests to the link page. Never send full links t
 Use a scratch Cloud server and a test account. Run these checks on both platforms with the candidate native desktop build.
 
 1. Try each version with no accounts and then from Add (**⋯** › **First screen (test)** in a development or preview build switches). Swipe through all four slides and check that the buttons stay in place and that no later screen repeats the slides. Dismissing Add should leave the current account unchanged.
-2. In each version, check provider and email success, cancellation and retry. An account with no servers should reach Open Happy on your computer without one being made, and an account with servers should reach its list, each in one move with nothing flashing between. Relaunch signed in to each and check the same screen comes straight up. Check **Continue on mobile** and **Create server here**.
+2. In each version, check provider and email success, cancellation and retry. An account with no servers should reach Open Happy on your computer without one being made, and an account with servers should reach its list, each in one move with nothing flashing between. Relaunch signed in to each and check the same screen comes straight up. Check **Continue on mobile** and **Create from this phone**.
 3. Try each row above through the in-app scanner. Check that a malformed or expired code and a look-alike domain cannot authorize access. Verify existing account recovery, team server and share links retain their routes.
 4. Open an email invitation with Happy running and after quitting. Check the invitation appears directly. Try an expired invitation and reject a valid one. Neither should add a server.
 5. Check both directions of Cloud pairing. Confirm the right server when several are available. Cancel on the phone, then leave the QR screen on desktop during a separate attempt. Neither action should silently install a session. Check that reusing an approved code fails.

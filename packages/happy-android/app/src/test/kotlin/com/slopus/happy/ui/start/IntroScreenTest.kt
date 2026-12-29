@@ -1,13 +1,18 @@
 package com.slopus.happy.ui.start
 
+import android.content.Context
+import android.content.res.Configuration
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
@@ -21,16 +26,19 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.R
 import com.slopus.happy.connection.CloudAccountState
 import com.slopus.happy.connection.CloudLastSignIn
 import com.slopus.happy.connection.CloudMe
 import com.slopus.happy.connection.CloudProfile
+import com.slopus.happy.model.settings.Languages
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.assertBox
 import com.slopus.happy.ui.assertDp
 import com.slopus.happy.ui.bounds
+import com.slopus.happy.ui.components.RoundButton
 import com.slopus.happy.ui.connection.CloudHome
 import com.slopus.happy.ui.connection.CloudTags
 import com.slopus.happy.ui.connection.CloudWelcome
@@ -38,6 +46,7 @@ import com.slopus.happy.ui.connection.LoginScreen
 import com.slopus.happy.ui.connection.ServersScreen
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -96,7 +105,7 @@ class IntroScreenTest {
                 "computer" -> InstallDesktopScreen(false, {}, {}, second, StartMenuItems(), onBack = {})
                 else -> ServersScreen(
                     lists, home = { CloudHome(waitlist = false, servers = emptyList(), account = Unit) }, failed = { null }, here = emptySet(), image = { _, _ -> null }, busy = false,
-                    onDesktop = {}, createHere = StartWay(context.getString(R.string.cloud_create_here), {}), onOpen = { _, _, _ -> }, onRetry = {}, onSignIn = {}, onSignOut = {}, menu = StartMenuItems(),
+                    onDesktop = {}, createHere = StartWay(context.getString(createFromHere(LocalConfiguration.current)), {}), onOpen = { _, _, _ -> }, onRetry = {}, onSignIn = {}, onSignOut = {}, menu = StartMenuItems(),
                 )
             }
         }
@@ -124,9 +133,36 @@ class IntroScreenTest {
         assertEquals("Continue on mobile is where Sign in is", second, rule.node(InstallDesktopTags.SECOND).bounds)
         assertEquals("Scan stays for either", primary, rule.node(InstallDesktopTags.SCAN).bounds)
         screen = "servers"
-        assertEquals("Create server on Desktop", primary, rule.node(CloudTags.PRIMARY).bounds)
-        assertEquals("Create server here", second, rule.node(CloudTags.SECONDARY).bounds)
+        assertEquals("Create from computer", primary, rule.node(CloudTags.PRIMARY).bounds)
+        assertEquals("Create from this phone", second, rule.node(CloudTags.SECONDARY).bounds)
         assertEquals("Your servers' menu", more, rule.node(CloudTags.MENU).bounds)
+    }
+
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun yourServersButtonsAreOneLineInEveryLanguage() = oneLine()
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun yourServersButtonsAreOneLineOnTheNarrowestPhone() = oneLine()
+
+    /** Both of its titles, and a tablet's, on one line of the button in all 13 languages. */
+    private fun oneLine() {
+        var titles by mutableStateOf(emptyList<String>())
+        rule.setHappyContent {
+            StartGroup { titles.forEach { RoundButton(it, onClick = {}, Modifier.testTag(it)) } }
+        }
+        val app = ApplicationProvider.getApplicationContext<Context>()
+        assertEquals(13, Languages.supported.size)
+        for (language in Languages.supported) {
+            val local = app.createConfigurationContext(Configuration(app.resources.configuration).apply { setLocale(Locale.forLanguageTag(language.code)) })
+            titles = listOf(R.string.cloud_create_from_computer, R.string.cloud_create_from_phone, R.string.cloud_create_from_device).map(local::getString)
+            for (title in titles) assertDp("${language.code}: $title", 50f, rule.node(title).bounds.height)
+        }
+    }
+
+    /** A tablet is no phone, and the app calls it this device. */
+    @Test @Config(qualifiers = "w800dp-h1280dp-mdpi") fun aTabletCreatesFromThisDevice() = createsFrom("Create from this device")
+    @Test fun aPhoneCreatesFromThisPhone() = createsFrom("Create from this phone")
+
+    private fun createsFrom(title: String) {
+        val app = ApplicationProvider.getApplicationContext<Context>()
+        assertEquals(title, app.getString(createFromHere(app.resources.configuration)))
     }
 
     @Test fun theStepsAfterKeepTheArtAndTitle() = stepsAfter()
