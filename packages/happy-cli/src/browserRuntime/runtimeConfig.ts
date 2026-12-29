@@ -37,6 +37,7 @@ const schema = z.object({
     schemaVersion: z.union([z.literal(1), z.literal(2)]).default(1),
     /** dedicated: one assigned user (default). shared: a profile per user, 0 to 8 (schema 2). */
     tenancyMode: z.enum(TENANCY_MODES).default('dedicated'),
+    sharedPageView: z.boolean().default(false),
     /** A reassignment awaits verification: task API and broker closed until opened on the admin socket. */
     admissionHold: z.boolean().default(false),
     authMode: z.enum(['harness', 'production']),
@@ -99,6 +100,8 @@ const schema = z.object({
         ctx.addIssue({ code: 'custom', path: ['profiles'], message: 'dedicated tenancy needs one profile' })
     if (config.tenancyMode === 'dedicated' && config.profileTombstones.length > 0)
         ctx.addIssue({ code: 'custom', path: ['profileTombstones'], message: 'only a shared machine removes profiles' })
+    if (config.sharedPageView && (config.tenancyMode !== 'shared' || config.authMode !== 'production'))
+        ctx.addIssue({ code: 'custom', path: ['sharedPageView'], message: 'requires shared production tenancy' })
     if (config.tenancyMode === 'shared') {
         if (config.schemaVersion !== 2) ctx.addIssue({ code: 'custom', path: ['schemaVersion'], message: 'shared tenancy needs schema 2' })
         if (config.profiles.length > MAX_SHARED_PROFILES) ctx.addIssue({ code: 'custom', path: ['profiles'], message: `shared tenancy runs at most ${MAX_SHARED_PROFILES} profiles` })

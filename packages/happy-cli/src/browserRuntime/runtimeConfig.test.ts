@@ -18,6 +18,14 @@ const valid = () => ({
 })
 
 describe('parseRuntimeConfig', () => {
+    it('only opts a shared production runtime into page views', () => {
+        const shared = { ...valid(), tenancyMode: 'shared', profiles: [] }
+        expect(parseRuntimeConfig(shared).sharedPageView).toBe(false)
+        expect(parseRuntimeConfig({ ...shared, sharedPageView: true }).sharedPageView).toBe(true)
+        expect(() => parseRuntimeConfig({ ...valid(), sharedPageView: true })).toThrow(/sharedPageView/)
+        expect(() => parseRuntimeConfig({ ...shared, authMode: 'harness', sharedPageView: true })).toThrow(/sharedPageView/)
+    })
+
     it('admits native production only with distinct service identities, local API and signed broker authority', () => {
         const nativeService = { platform: 'darwin', runtimeUid: 472, runtimeGid: 472, browserUid: 471, browserGid: 471, policyEpoch: 1, proxyPort: 18789 }
         const input = { ...valid(), daemonTokenSha256: undefined, runtimeHost: '127.0.0.1', nativeService,

@@ -43,7 +43,7 @@ describe.skipIf(!findChrome())('page view input recovery (real Runtime and Chrom
         await driver.connect()
         dir = await mkdtemp(join(tmpdir(), 'page-view-recovery-'))
         store = await TaskStore.open(dir)
-        runtime = new BrowserRuntime({ store, drivers: { main: driver }, sites: fixtureSitePolicies([site.origin]), pageViewEnabled: true })
+        runtime = new BrowserRuntime({ store, drivers: { main: driver }, sites: fixtureSitePolicies([site.origin]), pageViewMode: 'personal' })
         const api = new Proxy(runtime, { get(target, prop) {
             const value = (target as any)[prop]
             if (prop !== 'dispatchPageInput') return typeof value === 'function' ? value.bind(target) : value

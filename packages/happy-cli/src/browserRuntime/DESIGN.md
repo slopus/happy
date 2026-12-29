@@ -48,7 +48,7 @@ macOS host (execution machine H' + client C on the same box — see results)
 | contracts.ts | IDs, DTOs, error codes, limits, driver port, API port | I/O |
 | taskStore.ts | durable task/action/approval/event records, dedupe, seq, writer lock + fencing, quota | know about CDP |
 | stateMachine.ts | pure transition rules (status × event → status), pause reasons | I/O |
-| inputLease.ts | per-tab owner/epoch/segment, profile-wide user fence | persist by itself |
+| inputLease.ts | per-tab owner/epoch/segment, profile or tab user fence | persist by itself |
 | policy.ts | origin allowlist, fixture action risk classes, approval binding hash, redaction | trust page text |
 | auth.ts | grant/capability sign+verify, revocation list | accept identity from request JSON |
 | runtime.ts | BrowserRuntimeApi: all operations, batch worker, cancel fence, recovery | hold a lock across driver awaits |
@@ -204,6 +204,25 @@ Saydo `specs/agent-browser-deploy/` D3 (verify), D4, D8, D9, D10 (Runtime side).
   The harness still runs the image as uid 10870 directly.
 
   lease and fencing token stay. The container runs as uid 10870 (no host login user).
+
+## Shared Linux page view (opt-in)
+
+`sharedPageView: true` in `runtime.json` requires Linux, schema 2, production auth and shared tenancy.
+It selects the existing CDP Page View API instead of the profile-wide viewer. The Runtime does not load
+the VNC password or create a viewer proxy, even when endpoints are configured. Omission keeps legacy behavior.
+This is a runtime switch, not a Desktop connection or a server capability issuer.
+
+- Bootstrap with `pageViewInfo`; all other interactive calls require a signed `pageViewScope` for the
+  logical session and current browser binding. A restart needs a new binding. Session-exclusive spaces
+  only: no joining another chat, delegated client, or reuse of a previously multi-member space. Quotas,
+  capture budget and site storage (including login) are still shared **within** one user's profile.
+- User ownership, pending takeover and CDP input drain fence just the target tab. Each space persists
+  one human owner in its own `profileUserOwner` field. A second tab in that space needs release first.
+  Unknown input on restart fences the task's tabs, or the profile if the tabs are unknown. Explicit
+  profile fences are always global. Giving control back does not resume the agent.
+- Finish active work, release control and reconcile uncertain input before switching modes in either
+  direction: ownership and request deduplication have different scopes. Remove the option and restart
+  for rollback. Do not expose CDP or x11vnc outside the private profile networks.
 
 ## Runtime viewer (S4, 2026-09-25)
 
