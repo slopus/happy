@@ -84,13 +84,15 @@ object GenUiMessage {
     /**
      * Whether direct Gen UI runs [action]: `message`, `copy`, an `open` of a
      * plain https address or a Happy link ([happyLink]), `billing`, and
-     * `plugin` where the host allows opening plugin pages ([plugins]).
+     * `plugin` where the host allows opening plugin pages ([plugins]), and
+     * `open_link` where the server's links are on ([links]).
      * `secret`, `cluster_secret` and `tool` never: a recorded inline card's
      * `cluster_secret` is its host's to enable.
      */
-    fun enables(action: Action, plugins: Boolean = false): Boolean = when (action) {
+    fun enables(action: Action, plugins: Boolean = false, links: Boolean = false): Boolean = when (action) {
         is Action.Message, is Action.Copy, is Action.Billing -> true
         is Action.Plugin -> plugins
+        is Action.OpenLink -> links
         is Action.Open -> safeHttps(action.url) || happyLink(action.url)
         else -> false
     }

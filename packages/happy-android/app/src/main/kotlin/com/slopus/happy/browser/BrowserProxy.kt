@@ -7,6 +7,8 @@ import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.connection.TransportSocket
 import com.slopus.happy.connection.mayPass
+import com.slopus.happy.links.ComputerRefusal
+import com.slopus.happy.links.ComputerRefusedException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -100,8 +102,11 @@ class BrowserProxy(parent: CoroutineScope) {
             val network = BrowserNetwork.artifact(id)
         }
 
-        /** A web page: the web through [network], and no daemon or artifact API. */
-        class Web(override val client: AgentClient, val network: suspend () -> BrowserNetwork) : Scope
+        /**
+         * A web page: the web through [network], and no daemon or artifact API. A [computer] link's page goes through
+         * whichever agent is on the computer now, so a network that stopped answering is asked for again.
+         */
+        class Web(override val client: AgentClient, val computer: Boolean = false, val network: suspend () -> BrowserNetwork) : Scope
     }
 
     /**
@@ -146,10 +151,34 @@ class BrowserProxy(parent: CoroutineScope) {
                 throw e
             } catch (e: BrowserException) {
                 throw e
+            } catch (e: ComputerRefusedException) {
+                throw e
             } catch (_: Exception) {
                 throw BrowserException(BrowserException.Kind.Unavailable)
             }
         }
+
+        /** [network] again, in place of [stale]. */
+        private suspend fun renewed(stale: BrowserNetwork): BrowserNetwork {
+            synchronized(this) { if (resolved?.let { it.isCompleted && it.getCompletionExceptionOrNull() == null && it.getCompleted() === stale } == true) resolved = null }
+            return network()
+        }
+
+        /** A tunnel to [authority] through [network]; a computer link's through the network it is on now, where that one is gone. */
+        private suspend fun tunnel(network: BrowserNetwork, authority: BrowserPolicy.Authority): TransportSocket = try {
+            BrowserTunnel.open(scope.client, network, authority)
+        } catch (e: BrowserException) {
+            if ((scope as? Scope.Web)?.computer != true || !e.networkGone) throw e
+            try {
+                BrowserTunnel.open(scope.client, renewed(network), authority)
+            } catch (e: BrowserException) {
+                // It follows no agent's compute: only trying again finds another way to it.
+                throw if (e.networkGone) ComputerRefusedException(ComputerRefusal.Changed) else e
+            }
+        }
+
+        private val BrowserException.networkGone: Boolean
+            get() = kind == BrowserException.Kind.ComputeGone || kind == BrowserException.Kind.Upstream && status in setOf(403, 404, 409)
 
         /**
          * The network refused a destination past its loopback
@@ -163,7 +192,7 @@ class BrowserProxy(parent: CoroutineScope) {
             val destinations = if (refusedOutside) BrowserDestinations.Loopback else network.destinations
             if (!destinations.tunnels(authority)) return BrowserDirect.open(authority)
             return try {
-                BrowserTunnel.open(scope.client, network, authority)
+                tunnel(network, authority)
             } catch (e: BrowserException) {
                 // A loopback port it refuses (a reserved one) is never dialed from the phone.
                 if (e.kind != BrowserException.Kind.OutsideNetwork || BrowserDestinations.isLoopback(authority)) throw e
@@ -775,6 +804,9 @@ data class BrowserFailure(val status: Int, val reason: String, val code: String)
         private fun refused(error: Throwable?): Boolean = error is AgentConnectionException && !error.mayPass()
 
         fun of(error: Throwable): BrowserFailure {
+            generateSequence(error) { it.cause }.take(8).firstNotNullOfOrNull { it as? ComputerRefusedException }?.let {
+                return failure(503, "Service Unavailable", it.refusal.code)
+            }
             if (error is BrowserUpstreamException) {
                 // Coroutines' stack trace recovery (assertions on, as in tests) may wrap it in a copy of itself.
                 val cause = generateSequence(error.cause) { it.cause }.firstOrNull { it !is BrowserUpstreamException }

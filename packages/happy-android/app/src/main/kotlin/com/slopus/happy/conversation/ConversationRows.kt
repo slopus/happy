@@ -76,6 +76,8 @@ data class ToolUse(
     /** Short builtin label, projected before raw arguments leave the row state; never MCP input. */
     val summary: String? = null,
     val space: com.slopus.happy.spaces.SpaceResult? = null,
+    /** The link it showed, only while the server's `links` flag is on ([References.links]). */
+    val link: com.slopus.happy.links.ShownLink? = null,
     /** The GenUI form the call raised ([com.slopus.happy.forms.FormRows]); null for none. */
     val formRef: com.slopus.happy.forms.FormRef? = null,
     /** While it runs, when it began (ms since 1970): what its line's clock counts from ([Conversation]'s `callStarts`). */
@@ -84,8 +86,11 @@ data class ToolUse(
     val running: Boolean get() = status == "running"
     val failed: Boolean get() = status == "failed"
 
+    /** It is drawn as a card of its own, never a line among others. */
+    val isCard: Boolean get() = space != null || link != null
+
     /** A file edit, presented media or an artifact is a result to open: it stays when its turn folds. */
-    val isResult: Boolean get() = space != null || presentation is Presentation.FileDiff || presentation is Presentation.Media || presentation is Presentation.GenUi
+    val isResult: Boolean get() = isCard || presentation is Presentation.FileDiff || presentation is Presentation.Media || presentation is Presentation.GenUi
 }
 
 /** Where a message's reactions stand: under the agent's words, the reader's own bubble, or another person's, with or without a face's lane. */
@@ -900,6 +905,7 @@ class ConversationRowBuilder(
             val tool = ToolUse(
                 call.name, call.status, call.presentation, skill, call.id, ToolHint.of(call), ToolSummary.of(call.name, call.arguments),
                 com.slopus.happy.spaces.SpaceResult.of(call),
+                if (references?.links == true) com.slopus.happy.links.ShownLink.of(call) else null,
                 com.slopus.happy.forms.FormWire.ref(call.formRef),
             )
             return when (val p = call.presentation) {

@@ -1240,6 +1240,14 @@ class AgentSession internal constructor(
         }
     }
 
+    /** Whether a Happy Cloud server's links are on, and the computers they may name; null on any other server. */
+    val links: com.slopus.happy.links.ServerLinks? = if (!client.cloud) null else com.slopus.happy.links.ServerLinks(
+        cloudConfig, events, scope,
+        read = { checkSessionAllowed(); Computers.names(client) },
+        kept = { keptFlag(com.slopus.happy.links.ServerLinks.RESOURCE) },
+        keep = { keepFlag(com.slopus.happy.links.ServerLinks.RESOURCE, it) },
+    )
+
     /**
      * A Happy Cloud server's projects (prototype, `/v0/projects`): null on any
      * other server. Its list is null while the config's `featureFlags` lack
@@ -1690,6 +1698,7 @@ class AgentSession internal constructor(
             readSpaces = ::readMentionSpaces,
             cloud = client.cloud,
             projects = serverProjects?.let { com.slopus.happy.serverprojects.ServerProjectsStore.names(it.projects) } ?: kotlinx.coroutines.flow.flowOf(emptyMap()),
+            links = links?.on ?: kotlinx.coroutines.flow.flowOf(false),
             // Channels and DMs by ID, as a share link (`surfaces/<id>`) names them.
             chats = messaging?.let { source ->
                 combine(source.list, team.users) { list, people ->

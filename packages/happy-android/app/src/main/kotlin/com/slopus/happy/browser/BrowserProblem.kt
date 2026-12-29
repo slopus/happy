@@ -3,6 +3,8 @@ package com.slopus.happy.browser
 import android.webkit.WebViewClient
 import com.slopus.happy.agent.AgentLinkStatus
 import com.slopus.happy.connection.transientStatus
+import com.slopus.happy.links.ComputerRefusal
+import com.slopus.happy.links.ComputerRefusedException
 
 /**
  * How the way to the computer stands, as the browser reads it (iOS's
@@ -59,6 +61,8 @@ sealed interface BrowserProblem {
     data class Http(val status: Int, val reason: String? = null) : BrowserProblem
     /** The agent's compute went away (detached or offline): the page opens again by itself when it is back. */
     data object ComputeDisconnected : BrowserProblem
+    /** A computer link its server refused to open; [said] is the server's words, if it gave any. */
+    data class Computer(val refusal: ComputerRefusal, val said: String? = null) : BrowserProblem
     /** The page's renderer stopped again after being reloaded once. */
     data object Crashed : BrowserProblem
     /** A link to an app or scheme this phone has nothing to open with. */
@@ -78,7 +82,7 @@ sealed interface BrowserProblem {
         is Http -> transientStatus(status) || status == 407
         // Chromium's own words: a network that changed, a body cut short. Ours (an unsupported WebView) are an answer.
         is Other -> description.startsWith("net::") && FINAL.none { description.startsWith("net::$it") }
-        Unavailable, LiveUnavailable, Insecure, Cleartext, Crashed, is Unsupported -> false
+        Unavailable, LiveUnavailable, Insecure, Cleartext, Crashed, is Computer, is Unsupported -> false
     }
 
     companion object {
@@ -143,6 +147,7 @@ sealed interface BrowserProblem {
         /** Opening the page failed before WebView had it: finding the workspace, or starting the proxy. */
         fun opening(error: Throwable, link: BrowserLink?): BrowserProblem = when {
             link == BrowserLink.NoNetwork -> NoNetwork
+            error is ComputerRefusedException -> Computer(error.refusal, error.said)
             error is BrowserException && error.kind == BrowserException.Kind.LiveUnavailable -> LiveUnavailable
             error is BrowserException && error.kind == BrowserException.Kind.ComputeGone -> ComputeDisconnected
             error is BrowserException || error is com.slopus.happy.agent.AgentApiException -> Unavailable
@@ -169,7 +174,7 @@ data class BrowserProxyRefusal(val status: Int, val code: String) {
         "browser_proxy_upstream_refused" if status == 429 -> BrowserProblem.Http(status)
         "browser_proxy_live_unavailable" -> BrowserProblem.LiveUnavailable
         COMPUTE_GONE -> BrowserProblem.ComputeDisconnected
-        else -> BrowserProblem.Unavailable
+        else -> ComputerRefusal.entries.firstOrNull { "browser_proxy_${it.code}" == code }?.let { BrowserProblem.Computer(it) } ?: BrowserProblem.Unavailable
     }
 
     companion object {

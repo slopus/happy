@@ -49,8 +49,10 @@ import com.slopus.happy.ui.conversation.linkState
 import com.slopus.happy.feed.FeedSubject
 import com.slopus.happy.browser.BrowserProxy
 import com.slopus.happy.browser.browserAgentCompute
+import com.slopus.happy.browser.BrowserNetwork
 import com.slopus.happy.browser.browserNetwork
 import com.slopus.happy.browser.computeAnswers
+import com.slopus.happy.links.computerNetwork
 import com.slopus.happy.ui.browser.BrowserComputeWatch
 import com.slopus.happy.ui.browser.BrowserPage
 import com.slopus.happy.ui.browser.BrowserScreen
@@ -93,9 +95,10 @@ import kotlinx.serialization.Serializable
  * A web page in the in-app browser, through the computer of [connectionId];
  * [agentId]'s workspace when given. A route is saved with the back stack,
  * so it is only ever made by [browserRoute], which makes none for a Happy
- * Cloud invite.
+ * Cloud invite. [computerId]: the computer whose own loopback a link names, which
+ * it opens through ([com.slopus.happy.links.PlaceLink.Computer]), and the name it was shown with.
  */
-@Serializable data class BrowserRoute(val connectionId: String, val url: String, val agentId: String? = null)
+@Serializable data class BrowserRoute(val connectionId: String, val url: String, val agentId: String? = null, val computerId: String? = null, val computerName: String? = null)
 
 /**
  * The in-app browser's route for [url], and the one place it is made
@@ -105,12 +108,17 @@ import kotlinx.serialization.Serializable
  * ([DeepLinks.offerCloudInvite]), so its token is in no route, no saved
  * back stack and no page.
  */
-fun browserRoute(connectionId: String, url: String, agentId: String? = null): BrowserRoute? =
-    if (DeepLinks.offerCloudInvite(url)) null else BrowserRoute(connectionId, url, agentId)
+fun browserRoute(connectionId: String, url: String, agentId: String? = null, computerId: String? = null, computerName: String? = null): BrowserRoute? =
+    if (DeepLinks.offerCloudInvite(url)) null else BrowserRoute(connectionId, url, agentId, computerId, computerName)
 
 /** Opens [url] in the in-app browser over whatever screen is up ([browserRoute]); a Happy Cloud invite opens its invite screen instead. */
 fun NavController.openBrowser(connectionId: String, url: String, agentId: String? = null) {
     browserRoute(connectionId, url, agentId)?.let { navigate(it) }
+}
+
+/** Opens [link] through its computer, never on the phone; [agentId]: the conversation it is in. */
+fun NavController.openComputerLink(connectionId: String, link: com.slopus.happy.links.PlaceLink.Computer, agentId: String? = null, computerName: String? = null) {
+    browserRoute(connectionId, link.url, agentId, link.computerId, computerName)?.let { navigate(it) }
 }
 
 /** Opens [ref] over whatever screen is up. */
@@ -280,6 +288,7 @@ private fun ArtifactViewerEntry(graph: AppGraph, nav: NavHostController, route: 
     val named = session?.artifacts?.state?.collectAsStateWithLifecycle()?.value?.items?.firstOrNull { it.id == route.artifactId }?.title
     val title = named?.takeIf { route.path == null && !route.pinned && it.isNotBlank() } ?: read
     val plugins = session?.pluginsAvailable?.collectAsStateWithLifecycle()?.value == true
+    val links = session?.links?.on?.collectAsStateWithLifecycle()?.value == true
     val scope = rememberCoroutineScope()
     // What a Happy link names opens in the app, as one in a message does, and shimmers while it works.
     val opener = remember(nav, session, happyLinks) { ReferenceOpener(nav, route.connectionId, session!!.references, happyLinks, session::isHere) }
@@ -288,7 +297,7 @@ private fun ArtifactViewerEntry(graph: AppGraph, nav: NavHostController, route: 
         ui = ui,
         media = loader.media,
         computer = computer,
-        actions = remember(loader, nav, plugins) {
+        actions = remember(loader, nav, plugins, links) {
             ArtifactActions(
                 onBack = { nav.popBackStack() },
                 link = loader::link,
@@ -315,6 +324,7 @@ private fun ArtifactViewerEntry(graph: AppGraph, nav: NavHostController, route: 
                 onDelete = if (route.path == null) ({ ArtifactClient(session.client).delete(route.artifactId) }) else null,
                 genUiSecrets = GenUiSecretApi(session.client),
                 onOpenPlugin = if (plugins) ({ plugin, submit -> nav.openPlugin(route.connectionId, plugin.id, submit, plugin.installationId) }) else null,
+                onOpenComputer = if (links) ({ link, agentId -> nav.openComputerLink(route.connectionId, link, agentId) }) else null,
                 onOpenBilling = { nav.openBilling(graph, route.connectionId, scope) },
                 genUiActions = GenUiActionApi(session.client, session.conversations),
                 more = if (route.path != null) null else ({ start, end ->
@@ -358,20 +368,24 @@ private fun BrowserEntry(graph: AppGraph, nav: NavHostController, route: Browser
         agentStatus = session?.status?.collectAsStateWithLifecycle()?.value,
         prepare = {
             val client = session?.client ?: throw IllegalStateException("no connection")
-            BrowserPage(route.url, BrowserProxy.Scope.Web(client) { client.browserNetwork(agentId = route.agentId) })
+            val computerId = route.computerId ?: return@BrowserScreen BrowserPage(route.url, BrowserProxy.Scope.Web(client) { client.browserNetwork(agentId = route.agentId) })
+            // Asked for on every open, so a refusal is said in the server's words.
+            var asked: BrowserNetwork? = client.computerNetwork(computerId, route.agentId)
+            BrowserPage(route.url, BrowserProxy.Scope.Web(client, computer = true) { asked?.also { asked = null } ?: client.computerNetwork(computerId, route.agentId) })
         },
         // A chat's page follows its agent's compute.
-        compute = remember(session, route.agentId) {
-            val agentId = route.agentId?.takeIf { it.isNotEmpty() } ?: return@remember null
+        compute = remember(session, route) {
+            val agentId = route.agentId?.takeIf { it.isNotEmpty() && route.computerId == null } ?: return@remember null
             session?.let { BrowserComputeWatch(browserAgentCompute(it.client, it.events, agentId)) { url -> it.client.computeAnswers(agentId, url) } }
         },
         onBack = { nav.popBackStack() },
         onOpenElsewhere = { url ->
             // A share link the page followed opens in the app.
             if (happyLinks?.open(url, route.connectionId) != true && BrowserPolicy.route(url) == BrowserPolicy.Route.Web) {
-                nav.openBrowser(route.connectionId, url, route.agentId)
+                browserRoute(route.connectionId, url, route.agentId, route.computerId, route.computerName)?.let { nav.navigate(it) }
             }
         },
+        opensOn = route.computerId?.let { id -> route.computerName ?: session?.links?.computers?.collectAsStateWithLifecycle()?.value?.get(id) ?: stringResource(R.string.browser_default_computer) },
     )
 }
 

@@ -60,8 +60,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
+import com.slopus.happy.browser.BrowserPolicy
 import com.slopus.happy.browser.BrowserProblem
 import com.slopus.happy.browser.BrowserProgress
+import com.slopus.happy.browser.BrowserProxy
+import com.slopus.happy.links.ComputerRefusal
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.LocalPageActive
 import com.slopus.happy.ui.components.MaterialSymbols
@@ -173,6 +176,13 @@ fun browserProblemWords(problem: BrowserProblem, computer: String, host: String?
     BrowserProblem.Unavailable, BrowserProblem.ProxyStopped -> stringResource(R.string.browser_problem_unavailable_title) to stringResource(R.string.browser_problem_unavailable_message)
     BrowserProblem.LiveUnavailable -> stringResource(R.string.browser_problem_live_unavailable_title) to stringResource(R.string.browser_problem_live_unavailable_message)
     BrowserProblem.ComputeDisconnected -> stringResource(R.string.browser_problem_compute_disconnected_title) to stringResource(R.string.browser_problem_compute_disconnected_message)
+    is BrowserProblem.Computer -> when (problem.refusal) {
+        ComputerRefusal.Gone -> stringResource(R.string.links_gone) to stringResource(R.string.links_gone_detail)
+        ComputerRefusal.Forbidden -> stringResource(R.string.links_forbidden) to (problem.said ?: stringResource(R.string.links_forbidden_detail))
+        ComputerRefusal.Offline -> stringResource(R.string.links_offline) to stringResource(R.string.links_offline_detail)
+        ComputerRefusal.NoAgent -> stringResource(R.string.links_no_agent) to stringResource(R.string.links_no_agent_detail)
+        ComputerRefusal.Changed -> stringResource(R.string.browser_problem_unavailable_title) to stringResource(R.string.links_changed_detail)
+    }
     BrowserProblem.HostNotFound -> stringResource(R.string.browser_problem_host_not_found_title) to
         (if (host != null) stringResource(R.string.browser_problem_host_not_found_message, computer, host) else stringResource(R.string.browser_problem_host_not_found_message_no_host, computer))
     BrowserProblem.ServerNotResponding -> stringResource(R.string.browser_problem_server_title) to
@@ -195,6 +205,11 @@ fun browserProblemWords(problem: BrowserProblem, computer: String, host: String?
 fun browserProblemGlyph(problem: BrowserProblem): Ionicon = when (problem) {
     BrowserProblem.NoNetwork, BrowserProblem.ComputerUnreachable, BrowserProblem.ComputeDisconnected -> Ionicon.CloudOfflineOutline
     BrowserProblem.Unavailable, BrowserProblem.ProxyStopped, BrowserProblem.LiveUnavailable -> Ionicon.LaptopOutline
+    is BrowserProblem.Computer -> when (problem.refusal) {
+        ComputerRefusal.Offline -> Ionicon.CloudOfflineOutline
+        ComputerRefusal.Forbidden -> Ionicon.LockClosedOutline
+        else -> Ionicon.LaptopOutline
+    }
     BrowserProblem.HostNotFound -> Ionicon.GlobeOutline
     BrowserProblem.ServerNotResponding -> Ionicon.ServerOutline
     BrowserProblem.TimedOut -> Ionicon.TimeOutline
@@ -373,7 +388,9 @@ private fun ShareButton(state: BrowserState) {
     val page = state.page
     val synthetic = page?.synthetic == true
     // A bundled artifact's origin exists only here: its share link is what can be shared, if its server has one.
-    val shareUrl = if (synthetic) page.artifactId?.let(state.artifactLink) else if (page?.artifactId == null) state.currentUrl else page.url
+    val shareUrl = (if (synthetic) page.artifactId?.let(state.artifactLink) else if (page?.artifactId == null) state.currentUrl else page.url)
+        // A computer's own address opens nothing elsewhere: there it is that device's.
+        ?.takeUnless { (page?.scope as? BrowserProxy.Scope.Web)?.computer == true && !BrowserPolicy.opensLocally(it) }
     Box {
         IconButton(onClick = { open = true }, enabled = page != null && shareUrl != null, modifier = Modifier.testTag(BrowserTags.SHARE)) {
             Icon(MaterialSymbols.Share, stringResource(R.string.artifact_share))

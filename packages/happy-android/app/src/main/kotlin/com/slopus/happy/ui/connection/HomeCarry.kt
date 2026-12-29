@@ -312,6 +312,7 @@ private fun TilesPicture(item: AgentHomeItem.Tiles) {
 @Composable
 private fun rowTitle(row: AgentFeedRow): String = when (row) {
     is AgentFeedRow.Channel -> row.name
+    is AgentFeedRow.Link -> row.title
     is AgentFeedRow.Vault -> row.name.ifBlank { stringResource(R.string.vaults_files_untitled) }
     is AgentFeedRow.ServerProject -> row.name.ifBlank { stringResource(R.string.server_project_untitled) }
     else -> tileLabel(row)

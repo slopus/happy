@@ -189,6 +189,8 @@ class ConversationScreenActions(
     /** The connection's media kept on this phone, with Telegram's download ring on each tile; null where nothing is kept. */
     val kept: com.slopus.happy.conversation.KeptMedia? = null,
     val onOpenSpace: ((com.slopus.happy.spaces.SpaceResult) -> Unit)? = null,
+    /** Opens a link the agent showed. */
+    val onOpenLink: (com.slopus.happy.links.ShownLink) -> Unit = {},
     val onOpenArtifact: ((com.slopus.happy.conversation.ConversationRow.Artifact) -> Unit)? = null,
     /** What a `gen_ui` tool result's block acts through; null where nothing does. */
     val genUi: com.slopus.happy.ui.genui.GenUiInline? = null,
@@ -428,6 +430,7 @@ fun ConversationScreen(
             loadMedia = if (!drawsStickers) store::bytes else { ref -> if (ref.item.sticker != null) store.file(ref) else store.bytes(ref) },
             onOpenArtifact = actions.onOpenArtifact,
             onOpenSpace = actions.onOpenSpace,
+            onOpenLink = actions.onOpenLink,
             onOpenPicture = { key -> pictures.show(ConversationViewing.entries(rows, pictureLabel, videoLabel, stickers = drawsStickers), key) },
             loadVideo = store::poster,
             onOpenMedia = { ref -> media.open(ref.key, ref.item, inApp = true) { store.file(ref) } },

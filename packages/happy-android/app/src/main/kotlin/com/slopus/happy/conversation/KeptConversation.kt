@@ -227,6 +227,12 @@ data class KeptConversation(
                 presentation.version?.let { put("version", it) }
                 presentation.shows?.let { put("shows", it) }
             }
+            is Presentation.Link -> buildJsonObject {
+                put("type", "link")
+                presentation.link?.let { put("link", it) }
+                put("title", presentation.title)
+                presentation.computerName?.let { put("computerName", it) }
+            }
             is Presentation.UserInput -> buildJsonObject {
                 put("type", "user_input")
                 put(

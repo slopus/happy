@@ -145,6 +145,14 @@ sealed interface AgentFeedRow {
     }
 
     /**
+     * A link standing in the new sidebar (`link:<id>`): its title, which an agent
+     * wrote, over [place], where it opens, or that it doesn't here ([link] Unknown).
+     */
+    data class Link(val id: String, val title: String, val link: com.slopus.happy.links.PlaceLink, val computerName: String? = null) : AgentFeedRow {
+        override val key get() = "link-$id"
+    }
+
+    /**
      * A Happy Cloud server's project (prototype, `/v0/projects`), in two
      * places (Steve): a [tab] where the new sidebar places its
      * `project:<id>` item ([com.slopus.happy.ui.connection.HomeLayoutBlocks.of]),

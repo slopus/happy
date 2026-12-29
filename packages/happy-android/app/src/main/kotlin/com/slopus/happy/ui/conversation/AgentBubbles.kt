@@ -220,7 +220,7 @@ class AgentBubbles(val rows: List<ConversationRow>, val runs: Map<String, AgentR
             is ConversationRow.Text, is ConversationRow.Picture, is ConversationRow.GenUi, is ConversationRow.Artifact -> false
             is ConversationRow.Ask, is ConversationRow.Failure, is ConversationRow.Undisplayable -> false
             is ConversationRow.Media -> tool != null
-            is ConversationRow.Tool -> tool.space == null
+            is ConversationRow.Tool -> !tool.isCard
             is ConversationRow.Section, is ConversationRow.Reasoning, is ConversationRow.Collaborator, is ConversationRow.Trace, is ConversationRow.TurnEnd -> true
             is ConversationRow.SelfNote -> if (pipeline == null) true else null
             else -> null

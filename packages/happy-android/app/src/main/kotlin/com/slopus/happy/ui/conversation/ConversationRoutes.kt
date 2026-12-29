@@ -86,6 +86,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import com.slopus.happy.ui.artifacts.openBrowser
+import com.slopus.happy.ui.artifacts.openComputerLink
 import com.slopus.happy.ui.genui.GenUiInline
 import com.slopus.happy.artifacts.ArtifactClient
 import com.slopus.happy.ui.artifacts.ArtifactThumbnails
@@ -227,6 +228,7 @@ internal fun rememberWidgetHost(
             opensLink = references::opens,
             onOpenPlugin = { plugin -> shownGo.open(null) { nav.openPlugin(connectionId, plugin.id, installationId = plugin.installationId) } },
             onOpenBilling = { shownGo.open(null) { nav.openBilling(graph, connectionId, scope) } },
+            onOpenComputer = { link -> shownGo.open(null) { nav.openComputerLink(connectionId, link, agentId) } },
         )
     }
 }
@@ -912,6 +914,13 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                     onOpenSpace = if (!spacesAvailable) null else { result ->
                         nav.openSpace(com.slopus.happy.ui.spaces.SpaceRoute(route.connectionId, result.id, result.preview))
                     },
+                    onOpenLink = { shown ->
+                        when (val link = shown.link) {
+                            is com.slopus.happy.links.PlaceLink.Computer -> nav.openComputerLink(route.connectionId, link, conversation.agentId, shown.computerName)
+                            is com.slopus.happy.links.PlaceLink.Web -> uriHandler.openUri(link.url)
+                            com.slopus.happy.links.PlaceLink.Unknown -> Unit
+                        }
+                    },
                     genUi = GenUiInline(
                         session.client, conversation.agentId,
                         onMessage = { words -> conversation.send(words) },
@@ -922,6 +931,8 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                         conversations = session.conversations,
                         onOpenLink = references::open,
                         opensLink = references::opens,
+                        links = session.links?.on ?: kotlinx.coroutines.flow.MutableStateFlow(false),
+                        onOpenComputer = { link -> nav.openComputerLink(route.connectionId, link, conversation.agentId) },
                     ),
                     artifactCovers = session.feedCovers,
                     artifactThumbnails = thumbnails,

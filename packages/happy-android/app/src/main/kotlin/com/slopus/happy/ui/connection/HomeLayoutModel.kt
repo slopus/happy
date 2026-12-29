@@ -156,7 +156,7 @@ fun sidebarPlaced(spaces: List<SidebarSpace>, folders: List<SidebarFolder> = emp
 
 /**
  * The rows of [placed] entries that are none of home's own: an artifact
- * ([artifacts]), a vault ([vaults]) or a subtask's or helper's
+ * ([artifacts]), a vault ([vaults]), a link ([sidebarLinkRows]) or a subtask's or helper's
  * conversation ([agentTitle]), as the app draws them elsewhere. One whose
  * data isn't here (not read yet, deleted, not the person's) is left out, and
  * so not drawn, as an entry of any kind is.
@@ -167,6 +167,7 @@ fun sidebarEntryRows(
     vaults: com.slopus.happy.agent.VaultList,
     agentTitle: (String) -> String?,
     feed: AgentFeed,
+    links: Map<String, AgentFeedRow> = emptyMap(),
 ): Map<String, AgentFeedRow> = buildMap {
     for (key in placed) {
         val kind = key.substringBefore(':')
@@ -174,12 +175,25 @@ fun sidebarEntryRows(
         when (kind) {
             "artifact" -> artifacts[id]?.let { put(key, AgentFeedRow.Artifact(it)) }
             "vault" -> vaults[id]?.let { put(key, AgentFeedRow.Vault(it.id, it.name, it.showsLock, it.picture, it.thumbhash)) }
+            "link" -> links[key]?.let { put(key, it) }
             "agent" -> agentTitle(id)?.let { title ->
                 val row = feed.rows.firstOrNull { it is AgentFeedRow.Conversation && it.agentId == id } as? AgentFeedRow.Conversation
                 put(key, AgentFeedRow.AgentEntry(id, title, row?.copy(depth = 0)))
             }
         }
     }
+}
+
+/**
+ * [links]' rows by their item keys: a computer's says which it opens on, one
+ * the person can't see opens nothing. [computers]: the names of those they
+ * can, by ID; null until read.
+ */
+fun sidebarLinkRows(links: List<com.slopus.happy.sidebar.SidebarLink>, computers: Map<String, String>?): Map<String, AgentFeedRow> = links.associate { link ->
+    val computer = link.link as? com.slopus.happy.links.PlaceLink.Computer
+    val name = computer?.let { computers?.get(it.computerId) }
+    val gone = computer != null && computers != null && name == null
+    SidebarItem.link(link.id) to AgentFeedRow.Link(link.id, link.title, if (gone) com.slopus.happy.links.PlaceLink.Unknown else link.link, name)
 }
 
 /** It wears a picture, an icon or an emoji of its own: a bot's avatar, a task's, channel's or Space's own icon. */

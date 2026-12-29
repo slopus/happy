@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="links_on">A %1$s</string>
+    <string name="links_unavailable">No es pot obrir aquí</string>
+    <string name="links_gone">Ordinador no disponible</string>
+    <string name="links_gone_detail">Aquest ordinador ja no hi és o no hi tens accés.</string>
+    <string name="links_forbidden">No pots fer servir aquest ordinador</string>
+    <string name="links_forbidden_detail">El servidor no et permet obrir-hi pàgines.</string>
+    <string name="links_offline">Ordinador sense connexió</string>
+    <string name="links_offline_detail">Aquest ordinador està sense connexió. Torna-ho a provar quan torni.</string>
+    <string name="links_no_agent">Cap agent en aquest ordinador</string>
+    <string name="links_no_agent_detail">Les seves pàgines s’obren a través d’un agent que hi treballa. Demana a un agent que s’uneixi a l’ordinador i torna-ho a provar.</string>
+    <string name="links_changed_detail">Alguna cosa ha canviat a l’ordinador mentre s’obria la pàgina. Torna-ho a provar.</string>
+</resources>

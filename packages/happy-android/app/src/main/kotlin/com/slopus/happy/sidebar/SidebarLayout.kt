@@ -7,6 +7,7 @@ import com.slopus.happy.chat.arr
 import com.slopus.happy.chat.long
 import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
+import com.slopus.happy.links.PlaceLink
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -21,7 +22,7 @@ import kotlinx.serialization.json.put
  * What one sidebar entry stands for, by the server's own ID for it
  * (happy-cluster docs/sidebar-layout.md, "Items"): a bot, a task, a channel or
  * direct message, an automaton, a Happy Space, a widget, one of the app's own
- * pages, two of them split ([SidebarSplit]), or a folder of them ([SidebarFolder]).
+ * pages, a link ([SidebarLink]), two of them split ([SidebarSplit]), or a folder of them ([SidebarFolder]).
  * Keys are plain strings (`bot:<id>`); these read and make them.
  */
 object SidebarItem {
@@ -42,7 +43,7 @@ object SidebarItem {
     const val WIDGETS = com.slopus.happy.widgets.Widget.NAV_ITEM
 
     private val NAV = setOf(ACTIVITY, ARTIFACTS, AUTOMATIONS, PIPELINES, WIDGETS, HANDBOOK, MEMORY, FILES, PLUGINS, INBOX, SPACES, PROJECTS)
-    private val KINDS = setOf("nav", "bot", "task", "channel", "automaton", "space", "widget", "split", "project", "artifact", "vault", "agent", "folder")
+    private val KINDS = setOf("nav", "bot", "task", "channel", "automaton", "space", "widget", "split", "project", "artifact", "vault", "agent", "folder", "link")
     private const val OLD_VAULT = "surface"
     private const val SPLIT = "split:"
     private const val FOLDER = "folder:"
@@ -59,6 +60,7 @@ object SidebarItem {
     fun agent(id: String) = "agent:$id"
     /** A Happy Cloud server's project's tab (prototype), not Happy Agent's projects. */
     fun project(id: String) = "project:$id"
+    fun link(id: String) = "link:$id"
     fun widget(id: String) = com.slopus.happy.widgets.Widget.item(id)
     fun split(id: String) = SPLIT + id
     fun folder(id: String) = FOLDER + id
@@ -209,6 +211,17 @@ data class SidebarSpace(
     fun stands(key: String) = key in recents || widgetOf(key) != null
 }
 
+/** A link the person has in their layout (`links`): `link:<id>` stands as any item, but in no split. */
+@Immutable
+data class SidebarLink(val id: String, val title: String, val link: PlaceLink) {
+    companion object {
+        fun of(value: JsonElement?): SidebarLink? {
+            val o = value.obj ?: return null
+            return SidebarLink(o["id"].str ?: return null, o["title"].str ?: return null, PlaceLink.of(o["link"]))
+        }
+    }
+}
+
 /**
  * The member's whole layout as the server keeps it, every order the server's,
  * and the [revision] it was read at. The client never makes an order key: it
@@ -222,6 +235,8 @@ data class SidebarLayout(
     val revision: Long,
     /** Every folder that stands in one of the spaces, by ID. */
     val folders: List<SidebarFolder> = emptyList(),
+    /** Every link the person has in one of the spaces. */
+    val links: List<SidebarLink> = emptyList(),
 ) {
     /** The folders standing in [space], in no order. */
     fun foldersIn(space: SidebarSpace): List<SidebarFolder> = folders.filter { space.stands(it.key) }
@@ -491,6 +506,7 @@ data class SidebarLayout(
                 },
                 revision = revision,
                 folders = folders,
+                links = o["links"].arr.orEmpty().mapNotNull(SidebarLink::of),
             )
         }
 

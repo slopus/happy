@@ -83,6 +83,9 @@ sealed interface Action {
     data class Message(val text: String) : Action
     data class Open(val url: String) : Action
     data class Copy(val text: String) : Action
+
+    /** Opens a page on a computer, through that computer; where the server's links are off, it can't run. */
+    data class OpenLink(val link: com.slopus.happy.links.PlaceLink.Computer) : Action
     data class Tool(val name: String, val input: JsonObject) : Action
 
     /** Opens the Happy Agent secret form on [secret]; the person types the values. */
@@ -514,6 +517,7 @@ object GenUi {
         return when (type) {
             "message" -> a.string("text")?.let { Action.Message(it) }
             "open" -> a.string("url")?.let { Action.Open(it) }
+            "open_link" -> com.slopus.happy.links.PlaceLink.computer(a["link"])?.let { Action.OpenLink(it) }
             "copy" -> a.string("text")?.let { Action.Copy(it) }
             "tool" -> a.string("name")?.let { Action.Tool(it, a.obj("input") ?: JsonObject(emptyMap())) }
             "secret" -> GenUiActions.secret(a.obj("secret"))

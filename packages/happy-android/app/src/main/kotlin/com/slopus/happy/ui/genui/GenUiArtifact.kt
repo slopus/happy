@@ -78,6 +78,8 @@ fun rememberGenUiArtifactHost(
     results: GenUiResults? = null,
     /** Opens the connection's Billing (or Settings, where it isn't offered); null where there is no connection. */
     onBilling: (() -> Unit)? = null,
+    /** Opens a computer link through its computer, preferring the agent given; null where the server's links are off. */
+    onOpenComputer: ((link: com.slopus.happy.links.PlaceLink.Computer, agentId: String?) -> Unit)? = null,
 ): GenUiHost {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -87,15 +89,18 @@ fun rememberGenUiArtifactHost(
     val message by rememberUpdatedState(onMessage)
     val plugin by rememberUpdatedState(onPlugin)
     val billing by rememberUpdatedState(onBilling)
+    val openComputer by rememberUpdatedState(onOpenComputer)
+    val links = onOpenComputer != null
     val sends = onMessage != null
     val plugins = onPlugin != null
     val bills = onBilling != null
-    return remember(ui, media, sends, secrets, plugins, results, bills, lifecycle, returns) {
+    return remember(ui, media, sends, secrets, plugins, links, results, bills, lifecycle, returns) {
         GenUiHost(
             onAction = { key, action ->
                 when (action) {
                     // A Happy link goes where the screen's links go ([onOpenWeb] tries the app's own first).
                     is Action.Open -> if (isHttps(action.url) || GenUiMessage.happyLink(action.url)) open(action.url)
+                    is Action.OpenLink -> openComputer?.invoke(action.link, ui.origin)
                     is Action.Copy -> copyToClipboard(context, action.text)
                     is Action.Message -> message?.invoke(action.text)
                     is Action.Secret -> secrets?.open(key, action)
@@ -111,7 +116,7 @@ fun rememberGenUiArtifactHost(
             },
             supports = { action ->
                 // Read in composition, so the button enables once the computer's health has said.
-                val capabilities = GenUiCapabilities(secretActions = secrets?.served == true, plugins = plugins)
+                val capabilities = GenUiCapabilities(secretActions = secrets?.served == true, plugins = plugins, links = links)
                 GenUiActions.enabled(action, secrets?.host ?: GenUiHostKind.HappyAgent, origin = ui.origin != null, capabilities) && when (action) {
                     is Action.Open -> isHttps(action.url) || GenUiMessage.happyLink(action.url)
                     is Action.Message -> sends

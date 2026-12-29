@@ -39,7 +39,7 @@ import kotlinx.coroutines.flow.StateFlow
 /**
  * What draws a widget's card needs from its screen (iOS's `WidgetActing`):
  * the server's widgets, live; its pictures' bytes; and where its elements
- * go. A widget acts for nobody, so only `open`, `copy`, `plugin` and
+ * go. A widget acts for nobody, so only `open`, `open_link`, `copy`, `plugin` and
  * `billing` run, and a `widget.tap` its own running script drew; never a
  * form, a message, another tool or a secret.
  */
@@ -58,6 +58,9 @@ class WidgetHost(
     val scripts: WidgetScripts? = null,
     /** Draws widgets' web pages; null shows their titles. */
     val pages: WidgetPages? = null,
+    /** Whether the server's links are on, so an `open_link` element runs. */
+    val links: StateFlow<Boolean> = MutableStateFlow(false),
+    val onOpenComputer: (com.slopus.happy.links.PlaceLink.Computer) -> Unit = {},
 )
 
 /** [session]'s [WidgetHost]: its widgets, and their files as they are kept. */
@@ -68,6 +71,7 @@ fun widgetHost(
     opensLink: (String) -> Boolean = { false },
     onOpenPlugin: (Action.Plugin) -> Unit = {},
     onOpenBilling: (() -> Unit)? = null,
+    onOpenComputer: (com.slopus.happy.links.PlaceLink.Computer) -> Unit = {},
 ): WidgetHost = WidgetHost(
     state = session.widgets.state,
     load = session.widgetFiles::read,
@@ -79,6 +83,8 @@ fun widgetHost(
     onOpenBilling = onOpenBilling,
     scripts = session.widgetScripts,
     pages = WidgetPages(session.client, session.widgetPageStyles),
+    links = session.links?.on ?: MutableStateFlow(false),
+    onOpenComputer = onOpenComputer,
 )
 
 /** The screen's [WidgetHost]: an agent connection's home and conversations provide one. */
@@ -113,6 +119,7 @@ object WidgetTags {
 fun WidgetCard(widget: Widget, modifier: Modifier = Modifier, inset: Dp = 0.dp, place: Widget.Place? = null, host: WidgetHost? = LocalWidgetHost.current) {
     val context = LocalContext.current
     val plugins = host?.plugins?.collectAsState()?.value == true
+    val links = host?.links?.collectAsState()?.value == true
     // Another version is another document, but the charts opened in it stay open.
     val expanded = rememberExpandedPlots(widget.id)
     val state = remember(widget.id, widget.version, expanded) { GenUiState(expanded) }
@@ -124,7 +131,7 @@ fun WidgetCard(widget: Widget, modifier: Modifier = Modifier, inset: Dp = 0.dp, 
         onStopOrDispose { run.hide() }
     }
     val scripted = drawn?.document != null
-    val genUi = remember(widget, host, plugins, context, run, scripted) {
+    val genUi = remember(widget, host, plugins, links, context, run, scripted) {
         fun opens(url: String) = host != null && (GenUiMessage.safeHttps(url) || GenUiMessage.happyLink(url) && host.opensLink(url))
         fun open(url: String) {
             if (GenUiMessage.safeHttps(url)) host?.onOpenWeb?.invoke(url) else host?.onOpenLink?.invoke(url)
@@ -133,6 +140,7 @@ fun WidgetCard(widget: Widget, modifier: Modifier = Modifier, inset: Dp = 0.dp, 
             supports = { action ->
                 when (action) {
                     is Action.Open -> opens(action.url)
+                    is Action.OpenLink -> links
                     is Action.Copy -> true
                     is Action.Plugin -> host != null && plugins
                     is Action.Billing -> host?.onOpenBilling != null
@@ -143,6 +151,7 @@ fun WidgetCard(widget: Widget, modifier: Modifier = Modifier, inset: Dp = 0.dp, 
             onAction = { _, action ->
                 when (action) {
                     is Action.Open -> if (opens(action.url)) open(action.url)
+                    is Action.OpenLink -> if (links) host?.onOpenComputer?.invoke(action.link)
                     is Action.Copy -> copyToClipboard(context, action.text)
                     is Action.Plugin -> if (plugins) host?.onOpenPlugin?.invoke(action)
                     is Action.Billing -> host?.onOpenBilling?.invoke()

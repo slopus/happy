@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="links_on">En %1$s</string>
+    <string name="links_unavailable">No se puede abrir aquí</string>
+    <string name="links_gone">Ordenador no disponible</string>
+    <string name="links_gone_detail">Este ordenador ya no existe o no tienes acceso a él.</string>
+    <string name="links_forbidden">No puedes usar este ordenador</string>
+    <string name="links_forbidden_detail">El servidor no te permite abrir páginas en él.</string>
+    <string name="links_offline">Ordenador sin conexión</string>
+    <string name="links_offline_detail">Este ordenador está sin conexión. Inténtalo de nuevo cuando vuelva.</string>
+    <string name="links_no_agent">No hay ningún agente en este ordenador</string>
+    <string name="links_no_agent_detail">Sus páginas se abren a través de un agente que trabaja en él. Pide a un agente que se una al ordenador e inténtalo de nuevo.</string>
+    <string name="links_changed_detail">Algo cambió en el ordenador mientras se abría la página. Inténtalo de nuevo.</string>
+</resources>

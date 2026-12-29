@@ -240,9 +240,9 @@ object AgentHomeSpec {
 
     fun rowHeight(density: Density): Dp = with(density) { paddingVertical * 2 + TITLE_LINE.sp.toDp() }
 
-    /** How tall [row] stands on home: a line more where it says who shared it, or that a form waits. */
+    /** How tall [row] stands on home: a line more where it says who shared it, that a form waits, or where a link opens. */
     fun heightOf(row: AgentFeedRow, density: Density): Dp = when {
-        (row as? AgentFeedRow.Shared)?.new == true || (row as? AgentFeedRow.TabFolder)?.new == true || (row as? AgentFeedRow.Conversation)?.forms != null -> detailRowHeight(density)
+        (row as? AgentFeedRow.Shared)?.new == true || (row as? AgentFeedRow.TabFolder)?.new == true || (row as? AgentFeedRow.Conversation)?.forms != null || row is AgentFeedRow.Link -> detailRowHeight(density)
         else -> rowHeight(density)
     }
 
@@ -308,6 +308,7 @@ internal fun PlaceMark(row: AgentFeedRow) {
         is AgentFeedRow.ServerProject -> ServerProjectMark(row.id, row.icon, AgentHomeSpec.mark)
         is AgentFeedRow.Artifact -> row.summary.avatar?.let { EntityIconMark(it, AgentHomeSpec.mark) }
             ?: com.slopus.happy.ui.artifacts.artifactTile(row.summary).let { (glyph, tile) -> TileMark(glyph, tile) }
+        is AgentFeedRow.Link -> TileMark(Ionicon.LinkOutline, if (row.link == com.slopus.happy.links.PlaceLink.Unknown) RowTile.Gray else RowTile.Blue)
         AgentFeedRow.SpacesCatalog -> TileMark(Ionicon.LayersOutline, RowTile.Blue)
         is AgentFeedRow.AgentEntry -> row.conversation?.takeIf { AgentHomeSpec.hasMark(it.kind) }?.let { ConversationMark(it, AgentHomeSpec.mark) }
             ?: TileMark(Ionicon.ChatbubbleEllipsesOutline, RowTile.Teal)
@@ -325,7 +326,7 @@ internal fun VaultMark(picture: String?, thumbhash: String?, locked: Boolean, si
 /** A row the new sidebar's hold offers its place for (pin, move, remove), beside conversations and messaging's own. */
 private val AgentFeedRow.layoutHeld: Boolean
     get() = homePage || this is AgentFeedRow.ServerProject || this is AgentFeedRow.Artifact || this == AgentFeedRow.SpacesCatalog ||
-        this is AgentFeedRow.AgentEntry || this is AgentFeedRow.Vault
+        this is AgentFeedRow.AgentEntry || this is AgentFeedRow.Vault || this is AgentFeedRow.Link
 
 /**
  * A Happy Cloud server's project's avatar at [size], as a task's, Space's or
@@ -851,6 +852,11 @@ internal fun AgentHomeCardRow(
                 val open = LocalTeamPageOpener.current
                 PlaceRow(row.summary.title.ifBlank { stringResource(R.string.agent_artifacts_untitled) }, { PlaceMark(row) }, { open?.invoke(row) }, onLongClick = hold)
             }
+            is AgentFeedRow.Link -> {
+                val open = LocalTeamPageOpener.current
+                val opens = row.link != com.slopus.happy.links.PlaceLink.Unknown
+                PlaceRow(row.title, { PlaceMark(row) }, { if (opens) open?.invoke(row) }, onLongClick = hold, detail = com.slopus.happy.ui.links.linkPlace(row.link, row.computerName), muted = !opens)
+            }
             AgentFeedRow.SpacesCatalog -> {
                 val open = LocalTeamPageOpener.current
                 PlaceRow(stringResource(R.string.spaces_title), { PlaceMark(row) }, { open?.invoke(row) }, onLongClick = hold)
@@ -1136,7 +1142,7 @@ private fun titleStart(row: AgentFeedRow): Dp {
         is AgentFeedRow.Conversation -> row.depth to AgentHomeSpec.hasMark(row.kind)
         is AgentFeedRow.Folder -> row.depth to (row.mark != null)
         AgentFeedRow.Artifacts, is AgentFeedRow.OpenSpace, AgentFeedRow.Plugins, AgentFeedRow.Pipelines, AgentFeedRow.Automations, AgentFeedRow.Widgets, AgentFeedRow.Handbook, AgentFeedRow.Memory, AgentFeedRow.Files, is AgentFeedRow.Widget, is AgentFeedRow.Feed, is AgentFeedRow.Inbox, is AgentFeedRow.Surface, is AgentFeedRow.Vault,
-        is AgentFeedRow.ServerProject, is AgentFeedRow.Artifact, AgentFeedRow.SpacesCatalog, is AgentFeedRow.AgentEntry, is AgentFeedRow.Channel, is AgentFeedRow.DirectMessage, is AgentFeedRow.Shared, is AgentFeedRow.Split, is AgentFeedRow.TabFolder -> 0 to true
+        is AgentFeedRow.ServerProject, is AgentFeedRow.Artifact, AgentFeedRow.SpacesCatalog, is AgentFeedRow.AgentEntry, is AgentFeedRow.Link, is AgentFeedRow.Channel, is AgentFeedRow.DirectMessage, is AgentFeedRow.Shared, is AgentFeedRow.Split, is AgentFeedRow.TabFolder -> 0 to true
         is AgentFeedRow.Section -> return 0.dp
     }
     return AgentHomeSpec.markInset + AgentHomeSpec.indent * depth + if (marked) AgentHomeSpec.mark + AgentHomeSpec.markGap else 0.dp
@@ -1265,9 +1271,9 @@ private fun InboxPlaceRow(unread: Int, onClick: () -> Unit, onLongClick: (() -> 
     PlaceRow(stringResource(R.string.tabs_inbox), { PlaceMark(AgentFeedRow.Inbox(unread)) }, onClick, onLongClick, count = count, countLabel = label)
 }
 
-/** Artifacts, the Feed, or a vault: its [mark] (a glyph on its tile), and its name, its end fading where it runs out of room ([com.slopus.happy.ui.components.TitleFade]); bold with a [count] after it while something in it is unread. */
+/** Artifacts, the Feed, or a vault: its [mark] (a glyph on its tile), and its name, its end fading where it runs out of room ([com.slopus.happy.ui.components.TitleFade]); bold with a [count] after it while something in it is unread, with a [detail] line under it, grey while [muted]. */
 @Composable
-private fun PlaceRow(name: String, mark: @Composable () -> Unit, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, count: Int? = null, countLabel: String? = null, modifier: Modifier = Modifier) {
+private fun PlaceRow(name: String, mark: @Composable () -> Unit, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, count: Int? = null, countLabel: String? = null, modifier: Modifier = Modifier, detail: String? = null, muted: Boolean = false) {
     Row(
         modifier = modifier
             .fillMaxSize()
@@ -1276,7 +1282,10 @@ private fun PlaceRow(name: String, mark: @Composable () -> Unit, onClick: () -> 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(modifier = Modifier.size(AgentHomeSpec.mark).testTag(AgentHomeTags.ROW_MARK)) { mark() }
-        ShimmerText(
+        if (detail != null) Column(Modifier.padding(start = AgentHomeSpec.markGap).weight(1f)) {
+            Text(name, style = AgentHomeSpec.title, color = if (muted) HappyTheme.colors.textSecondary else HappyTheme.colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(AgentHomeTags.ROW_TITLE))
+            Text(detail, style = AgentHomeSpec.detail, color = HappyTheme.colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(AgentHomeTags.ROW_DETAIL))
+        } else ShimmerText(
             name,
             style = if (count != null) AgentHomeSpec.title.copy(fontWeight = FontWeight.SemiBold) else AgentHomeSpec.title,
             baseColor = HappyTheme.colors.text,

@@ -56,6 +56,8 @@ data class References(
     val cloud: Boolean = false,
     /** Happy Cloud's vaults haven't been read yet: what isn't among [vaults] may still be one. */
     val vaultsUnread: Boolean = false,
+    /** The server's `links` flag ([com.slopus.happy.links.PlaceLink]): without it a link an agent showed is an ordinary call. */
+    val links: Boolean = false,
 ) {
     /** Something a reference can open: a conversation. */
     data class Entity(val label: String, val agentId: String)

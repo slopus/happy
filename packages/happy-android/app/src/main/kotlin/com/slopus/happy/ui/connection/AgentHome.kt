@@ -466,7 +466,7 @@ fun AgentHomeScreen(
                 // The new sidebar's alone: each half is found as its own row.
                 is AgentFeedRow.Split -> null
                 // The new sidebar's own entries; search finds them as artifacts, pages and conversations.
-                is AgentFeedRow.Artifact, AgentFeedRow.SpacesCatalog, is AgentFeedRow.AgentEntry -> null
+                is AgentFeedRow.Artifact, AgentFeedRow.SpacesCatalog, is AgentFeedRow.AgentEntry, is AgentFeedRow.Link -> null
                 // Its items are found as their own rows.
                 is AgentFeedRow.TabFolder -> null
                 is AgentFeedRow.Section -> null
@@ -1380,10 +1380,12 @@ private fun SignedInAgentHome(
     val references by session.references.references.collectAsStateWithLifecycle()
     val artifactsById = remember(artifactCatalog.items, references.summaries) { references.summaries + artifactCatalog.items.associateBy { it.id } }
     LaunchedEffect(placed, artifactsById, references) { session.references.readEntries(idsOf("artifact"), idsOf("agent"), artifactsById.keys) }
-    val entryRows = remember(placed, artifactsById, vaultList, references, feed) {
+    val computers = session.links?.computers?.collectAsStateWithLifecycle()?.value
+    val linkRows = remember(references.links, sidebarState.links, computers) { if (references.links) sidebarLinkRows(sidebarState.links, computers) else emptyMap() }
+    val entryRows = remember(placed, artifactsById, vaultList, references, feed, linkRows) {
         sidebarEntryRows(placed, artifactsById, vaultList, { id ->
             references.agents[id]?.label ?: (references.agentTitles[id] as? com.slopus.happy.references.References.AgentTitle.Ready)?.title
-        }, feed)
+        }, feed, linkRows)
     }
     val blocks = remember(feed, widgets, serverProjects, entryRows) { HomeLayoutBlocks.of(feed, widgets?.widgets.orEmpty(), serverProjects.orEmpty(), entryRows) }
     val splitsAvailable by session.sidebarSplitsAvailable.collectAsStateWithLifecycle()

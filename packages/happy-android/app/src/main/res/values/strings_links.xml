@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Links to a computer's own localhost (links/, ui/links/). Words follow iOS's. Translated in values-*/ (AndroidStringsTranslatedTest). -->
+<resources>
+    <string name="links_on">On %1$s</string>
+    <string name="links_unavailable">Can’t be opened here</string>
+    <string name="links_gone">Computer Not Available</string>
+    <string name="links_gone_detail">This computer is gone, or it isn’t yours to use.</string>
+    <string name="links_forbidden">You Can’t Use This Computer</string>
+    <string name="links_forbidden_detail">The server doesn’t let you open pages on it.</string>
+    <string name="links_offline">Computer Offline</string>
+    <string name="links_offline_detail">This computer is offline. Try again when it’s back.</string>
+    <string name="links_no_agent">No Agent on This Computer</string>
+    <string name="links_no_agent_detail">Its pages open through an agent working on it. Ask an agent to join the computer, then try again.</string>
+    <string name="links_changed_detail">Something changed on the computer while the page was opening. Try again.</string>
+</resources>

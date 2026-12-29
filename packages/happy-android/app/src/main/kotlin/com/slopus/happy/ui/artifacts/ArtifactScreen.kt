@@ -159,6 +159,8 @@ class ArtifactActions(
      * doesn't report `capabilities.plugins`.
      */
     val onOpenPlugin: ((plugin: Action.Plugin, submit: String?) -> Unit)? = null,
+    /** Opens a computer link through its computer; null where the server's links are off. */
+    val onOpenComputer: ((link: com.slopus.happy.links.PlaceLink.Computer, agentId: String?) -> Unit)? = null,
     /** Opens the connection's Billing for a Gen UI `billing` button (Settings, where it isn't offered); null where there is no connection. */
     val onOpenBilling: (() -> Unit)? = null,
     /** Where a Gen UI version's action results are read and submitted; null where there is no computer. */
@@ -315,7 +317,7 @@ fun ArtifactScreen(
                         val results = rememberGenUiResults(actions.genUiActions, media.artifactId, ui.version, ui.origin)
                         val secrets = rememberGenUiSecretForm(actions.genUiSecrets, media.artifactId, ui.version, state, results)
                         val host = rememberGenUiArtifactHost(
-                            ui, media, actions.onOpenWeb, onView = { items, index -> viewing = items to index }, secrets = secrets, onPlugin = actions.onOpenPlugin, results = results,
+                            ui, media, actions.onOpenWeb, onView = { items, index -> viewing = items to index }, secrets = secrets, onPlugin = actions.onOpenPlugin, onOpenComputer = actions.onOpenComputer, results = results,
                             onBilling = actions.onOpenBilling,
                         )
                         GenUiArtifactView(ui, host, state, document = genUiArtifactDocument(ui, results))

@@ -66,6 +66,8 @@ class SidebarLayoutStore(
         val failed: Boolean = false,
         /** Every folder standing in one of the spaces, the changes not yet answered laid over the server's. */
         val folders: List<SidebarFolder> = emptyList(),
+        /** Every link the person has in one of the spaces. */
+        val links: List<SidebarLink> = emptyList(),
         /** The folders shown open: the phone's own choice, kept with the layout. */
         val expanded: Set<String> = emptySet(),
         /** A folder whose link was opened, for home to bring its row on screen, until [revealed]. */
@@ -234,6 +236,7 @@ class SidebarLayoutStore(
                 space = space,
                 failed = failed,
                 folders = if (layout.folders == before.folders) before.folders else layout.folders,
+                links = if (layout.links == before.links) before.links else layout.links,
                 expanded = expanded,
                 revealing = revealing,
                 madeAs = madeAs(spaces).let { if (it == before.madeAs) before.madeAs else it },

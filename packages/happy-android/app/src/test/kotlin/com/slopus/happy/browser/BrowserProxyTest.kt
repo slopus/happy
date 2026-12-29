@@ -8,6 +8,8 @@ import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.Transport
 import com.slopus.happy.connection.TransportResponse
 import com.slopus.happy.connection.TransportSocket
+import com.slopus.happy.links.ComputerRefusal
+import com.slopus.happy.links.ComputerRefusedException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -715,6 +717,38 @@ class BrowserProxyTest {
             assertTrue(daemon.heads.none { it.contains("/v0/workspaces/") })
         } finally {
             live.close()
+        }
+    }
+
+    /** A computer link's page: its agent left, so another way to the computer is asked for, and a refusal of that is said. */
+    @Test fun aComputersPageFindsAnotherWayWhenItsAgentLeaves() {
+        val networks = ArrayDeque(listOf("left", "host"))
+        var asked = 0
+        val web = proxy.open(
+            BrowserProxy.Scope.Web(client, computer = true) {
+                asked++
+                networks.removeFirstOrNull()?.let { BrowserNetwork.network(it) } ?: throw ComputerRefusedException(ComputerRefusal.NoAgent)
+            },
+            webView = true, isolated = true,
+        )
+        try {
+            repeat(2) { through(web).newCall(Request.Builder().url("http://localhost:4191/a").build()).execute().use { assertEquals("site:/a", it.body.string()) } }
+            assertEquals("asked once, and again once its network was gone", 2, asked)
+        } finally {
+            web.close()
+        }
+        networks += "left"
+        val gone = proxy.open(
+            BrowserProxy.Scope.Web(client, computer = true) { networks.removeFirstOrNull()?.let { BrowserNetwork.network(it) } ?: throw ComputerRefusedException(ComputerRefusal.NoAgent) },
+            webView = true, isolated = true,
+        )
+        try {
+            through(gone).newCall(Request.Builder().url("http://localhost:4191/a").build()).execute().use {
+                assertEquals(BrowserProblem.Computer(ComputerRefusal.NoAgent), BrowserProblem.response(it.code, it.header("X-Happy-Proxy-Error"), hasBody = true, link = null))
+            }
+            assertEquals("never from the phone", emptyList<String>(), directs)
+        } finally {
+            gone.close()
         }
     }
 

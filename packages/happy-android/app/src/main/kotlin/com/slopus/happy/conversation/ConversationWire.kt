@@ -127,6 +127,8 @@ sealed interface Presentation {
         val read: Boolean = false,
     ) : Presentation
     data class Artifact(val artifactId: String, val artifactType: String?, val title: String?, val version: Int?, val shows: String? = null) : Presentation
+    /** A link the agent showed (`show_link`), [link] as sent: [com.slopus.happy.links.PlaceLink] reads it. */
+    data class Link(val link: JsonElement?, val title: String, val computerName: String? = null) : Presentation
     /** A compiled render document carried by this tool call, without an artifact, and the pictures it showed (`images`), by file. */
     data class GenUi(
         val document: JsonElement?,
@@ -204,6 +206,7 @@ sealed interface Presentation {
                 )
                 "media" -> Media(o["items"].arr.orEmpty().mapNotNull(MediaItem::parse), columns(o["layout"]), read = o["read"].bool == true)
                 "artifact" -> Artifact(o["artifactId"].str ?: return null, o["artifactType"].str, o["title"].str, o["version"].num?.toInt(), o["shows"].str)
+                "link" -> Link(o["link"], o["title"].str?.takeIf { it.isNotBlank() } ?: return null, o["computerName"].str)
                 "gen_ui" -> GenUi(o["document"], com.slopus.happy.genui.GenUiPicture.list(o["images"]), PresentedWidget.parse(o["widget"]))
                 "user_input" -> UserInput(
                     o["questions"].arr.orEmpty().mapNotNull { value ->
