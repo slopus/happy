@@ -565,6 +565,11 @@ final class SidebarArranger: NSObject, UIGestureRecognizerDelegate {
         }
         if let target = target(carry, prepared) { carry.motion.go(target.pose, gliding: false) }
         carry.picture.show(carry.motion.shown)
+        // The rows have all but arrived: the card closes under it.
+        if landing.crosses, now - shown > 0.16 {
+            carry.landing?.crosses = false
+            hide()
+        }
         if !landing.drawn, !landing.fades { carry.landing?.drawn = draw(carry, prepared) }
         // The rows glide for as long as the list's curve does.
         guard !carry.motion.gliding, now - shown > 0.28, carry.landing?.drawn == true || landing.fades || now - shown > 0.6 else { return }

@@ -19,7 +19,7 @@ final class HarnessFinger: NSObject {
         super.init()
         dot.isUserInteractionEnabled = false
         dot.layer.cornerRadius = 22
-        dot.backgroundColor = UIColor.black.withAlphaComponent(0.22)
+        dot.backgroundColor = UIColor.black.withAlphaComponent(0.16)
         dot.layer.borderWidth = 1.5
         dot.layer.borderColor = UIColor.white.withAlphaComponent(0.9).cgColor
         dot.layer.zPosition = 10_000
@@ -102,7 +102,7 @@ final class HarnessFinger: NSObject {
         var line = at(box(crash), 0.3, 0.05)
         await drag(landing, from: at(box(landing), 0.3, 0.5), [(line, 1.1), (line, 0.9)])
         // Along the line to the "+": small icons of its own.
-        line = at(box(crash), 0.3, 0.95)
+        line = CGPoint(x: line.x, y: box(crash).minY - 8)
         await drag(landing, from: at(box(landing), 0.3, 0.5), [(line, 0.7), (line, 0.6), (CGPoint(x: right, y: line.y), 1.0), (CGPoint(x: right, y: line.y), 0.6)])
         // A large avatar among the small icons.
         let beside = at(box(landing), 0.85, 0.5)

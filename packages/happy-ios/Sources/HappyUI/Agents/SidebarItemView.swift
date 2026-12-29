@@ -87,9 +87,13 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
         }
     }
     /// Let go somewhere else, it comes down there in its picture: its empty
-    /// place doesn't cross the list with it.
+    /// place goes, and is there again under the picture before that hands over.
     var isLanding = false {
-        didSet { if isLanding != oldValue { fill.alpha = isLifted || isLanding ? 0 : 1 } }
+        didSet {
+            guard isLanding != oldValue else { return }
+            guard isCarried else { return fill.alpha = isLifted || isLanding ? 0 : 1 }
+            UIView.animate(withDuration: 0.12, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) { self.fill.alpha = self.isLifted || self.isLanding ? 0 : 1 }
+        }
     }
     /// Over the first row of a widget, what carries it whole.
     private var handle: SidebarHandleView?
