@@ -637,6 +637,7 @@ final class Session {
         home = snapshot
         // Out of the person's reach: no event ends a run they no longer
         // see, so what was read of its conversation is dropped.
+        warm.home(snapshot)
         for agentId in lost { warm.forget(agentId) }
         if automata { warm.automataChanged() }
         let channels = References.Channel.all(in: snapshot.allRows)
