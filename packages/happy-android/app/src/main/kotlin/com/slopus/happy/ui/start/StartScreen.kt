@@ -1,5 +1,7 @@
 package com.slopus.happy.ui.start
 
+import android.content.res.Configuration
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -30,6 +32,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import com.slopus.happy.ui.components.isPhone
 import com.slopus.happy.ui.connection.CloudSpec
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -234,7 +238,7 @@ internal fun StartGroup(modifier: Modifier = Modifier, content: @Composable Colu
                 layout(width, 0) {}
             },
         ) {
-            for (title in GroupTitles) RoundButton(stringResource(title), onClick = {})
+            for (title in GroupTitles + createFromHere(LocalConfiguration.current)) RoundButton(stringResource(title), onClick = {})
         }
         content()
     }
@@ -243,8 +247,13 @@ internal fun StartGroup(modifier: Modifier = Modifier, content: @Composable Colu
 /** Every title a [StartGroup]'s first two buttons take. */
 private val GroupTitles = listOf(
     R.string.common_continue, R.string.onboarding_scan_button, R.string.cloud_sign_in, R.string.cloud_continue_on_mobile,
-    R.string.cloud_create_on_desktop, R.string.cloud_create_here,
+    R.string.cloud_create_from_computer,
 )
+
+/** Your servers' second button's title ([GroupTitles]' last). The app has no word for a tablet, where it says this device. */
+@StringRes
+internal fun createFromHere(configuration: Configuration): Int =
+    if (isPhone(configuration)) R.string.cloud_create_from_phone else R.string.cloud_create_from_device
 
 /**
  * A screen's second button, [StartSpec.buttonGap] under its first: a

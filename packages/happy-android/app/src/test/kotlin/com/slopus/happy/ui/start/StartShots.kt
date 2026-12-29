@@ -14,8 +14,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.performClick
@@ -83,7 +85,7 @@ class StartShots {
             profiles,
             home = { profile -> (by[profile.me.id] as? List<*>)?.let { CloudHome(waitlist = false, servers = it.filterIsInstance<CloudServer>(), account = Unit) } },
             failed = { (by[it.me.id] as? CloudException)?.reason }, here = emptySet(), image = { _, _ -> null }, busy = false, onDesktop = {},
-            createHere = StartWay(ApplicationProvider.getApplicationContext<Context>().getString(R.string.cloud_create_here), {}, accounts = if (profiles.size < 2) emptyList() else profiles.map { accountLabel(it, profiles) to {} }),
+            createHere = StartWay(stringResource(createFromHere(LocalConfiguration.current)), {}, accounts = if (profiles.size < 2) emptyList() else profiles.map { accountLabel(it, profiles) to {} }),
             onOpen = { _, _, _ -> }, onRetry = {}, onSignIn = {}, onSignOut = {}, menu = StartMenuItems(onEnterLink = {}, onAddAccount = {}),
         )
     }

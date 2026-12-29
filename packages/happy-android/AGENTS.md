@@ -308,14 +308,14 @@ win:
   builds (`testsFirstScreen`), never release, show either by hand: "First
   screen (test)" in the ⋮ and "First screen (test A/B)" in Settings.
 - **Your servers** (`Servers`, `ServersScreen`, `ServersRoute`) is under
-  "Happy Cloud" below. Its Create server here, and Continue on mobile
+  "Happy Cloud" below. Its Create from this phone, and Continue on mobile
   below, open `CloudSetupRoute`, a page of its own, and ask which account
   with several. The name form there is for an account the service gives no
   chat, or when the chat fails. Back from it, once it made a server, is
   Your servers with that server first (`serversUnder`), and never a
   sign-out.
 - **No button moves between those screens.** Continue, Scan QR code and
-  Create server on Desktop have one frame, and each second action
+  Create from computer have one frame, and each second action
   (`SecondaryWay`) another. `StartGroup` measures all their words, unseen,
   so a longer language widens them alike: new words for either row go in
   it. The sign-in's four pills (`LoginActions`) need more room and start
@@ -343,7 +343,7 @@ win:
   only leave, so a saved back stack restores (`retired`).
 - **"Open Happy on your computer"** (`Computer`, `InstallDesktopScreen`,
   `ComputerRoute`) has Scan QR code over Sign in, or signed in over
-  Continue on mobile. Create server on Desktop pushes it over Your
+  Continue on mobile. Create from computer pushes it over Your
   servers, with Back. Where it is the first screen instead, its ⋮ has each
   account's Sign out. Continue on mobile reads the lists again: a server
   that wasn't there as the screen opened leads to Your servers, otherwise
@@ -2176,8 +2176,9 @@ change its wire behaviour on Android alone.
   asked again quietly once, and while every list is empty they are all read
   again every 5 s and on coming back (`ServersModel`); an answer changes
   the cards in place. Under the list, held where every first screen has
-  its two buttons: Create server on Desktop (`ComputerRoute`) and Create
-  server here (the setup chat). They never change. `CloudDirectoryTest`'s
+  its two buttons: Create from computer (`ComputerRoute`) and Create
+  from this phone (the setup chat; from this device on a tablet, `createFromHere`).
+  "From", since the server runs on neither. They never change. `CloudDirectoryTest`'s
   pictures `HAPPY_SHOTS_DIR` writes. The accounts alone, to pick one for an
   invite or a server's sign-in, are `CloudAccounts`.
   There is no join with a code: an invite is a private link, in exactly four

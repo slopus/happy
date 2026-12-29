@@ -90,8 +90,8 @@ object InstallDesktopTags {
 /**
  * Open Happy on your computer (iOS's ConnectViewController): after the
  * slides, while nobody is signed in; where someone signed in goes while none
- * of their accounts has a server; and Your servers' Create server on
- * Desktop. Kirill's words, on the first screen's Grain Gradient and in its
+ * of their accounts has a server; and Your servers' Create from
+ * computer. Kirill's words, on the first screen's Grain Gradient and in its
  * frame, so the two read as one: the art and the title at the slides' place
  * ([HeroStep]), Scan QR code where Continue was, and the words growing down
  * from the title:

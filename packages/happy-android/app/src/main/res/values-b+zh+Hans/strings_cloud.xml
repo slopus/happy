@@ -128,8 +128,9 @@
     <string name="cloud_no_servers_yet">还没有服务器</string>
     <string name="cloud_add_account">添加账号</string>
     <string name="cloud_try_again">重试</string>
-    <string name="cloud_create_on_desktop">在电脑上创建服务器</string>
-    <string name="cloud_create_here">在此创建服务器</string>
+    <string name="cloud_create_from_computer">从电脑创建</string>
+    <string name="cloud_create_from_phone">从这部手机创建</string>
+    <string name="cloud_create_from_device">从此设备创建</string>
     <string name="cloud_continue_on_mobile">在手机上继续</string>
     <string name="cloud_sign_in">登录</string>
 </resources>

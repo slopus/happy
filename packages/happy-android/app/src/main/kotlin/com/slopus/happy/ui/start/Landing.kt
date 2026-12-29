@@ -51,7 +51,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object InstallDesktopNeutralRoute
 @Serializable data object WelcomeSignInRoute
 
-/** How long the lists may take where the button pressed spins: the end of a sign-in, Continue on mobile, Create server here. */
+/** How long the lists may take where the button pressed spins: the end of a sign-in, Continue on mobile, Create from this phone. */
 internal const val SPIN_MILLIS = 10_000L
 
 /** Every page of the stack, bottom first. */

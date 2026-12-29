@@ -133,8 +133,9 @@
     <string name="cloud_add_account">Add account</string>
     <string name="cloud_try_again">Try Again</string>
     <!-- Your servers' two ways to one more; Open Happy on your computer's second button, signed in and signed out. -->
-    <string name="cloud_create_on_desktop">Create server on Desktop</string>
-    <string name="cloud_create_here">Create server here</string>
+    <string name="cloud_create_from_computer">Create from computer</string>
+    <string name="cloud_create_from_phone">Create from this phone</string>
+    <string name="cloud_create_from_device">Create from this device</string>
     <string name="cloud_continue_on_mobile">Continue on mobile</string>
     <string name="cloud_sign_in">Sign in</string>
 </resources>
