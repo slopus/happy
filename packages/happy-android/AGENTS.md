@@ -4815,8 +4815,9 @@ above. With it, home and the phone's drawer draw the server's layout.
   large grid of 3 (each a bot's 44 avatar, or any other entry's mark as
   large, over its name, 12 medium, its name shimmering while it works); every
   tile is its own small card, tiles 6 apart and a grid 6 from what is before
-  and after it (`HomeLayoutSpec`, `HomeTiles`), and glides to its place when
-  the grid changes. An empty widget is a hint card whose ✕ removes it,
+  and after it (`HomeLayoutSpec`, `HomeTiles`). Every line fills the whole
+  width, a short one's tiles sharing it, icons and large avatars alike (Steve,
+  2026-12-29). A tile glides to its place and width when the grid changes. An empty widget is a hint card whose ✕ removes it,
   except an empty avatars widget, which is nothing at all (no card, no
   gap) as on desktop until something is pinned into it.
 - **Pins and removal:** a row's or tile's held menu (and the chat preview's)

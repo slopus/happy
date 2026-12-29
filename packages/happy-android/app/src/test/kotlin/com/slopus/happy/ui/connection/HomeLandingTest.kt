@@ -42,13 +42,11 @@ class HomeLandingTest {
 
     private fun folder(item: String, y: Float, widget: String? = null) = Shown(Shown.Kind.Row(item, folder = true, head = 48f), widget, widget, box(y, 48f))
 
-    /** Icons 85 wide, 6 apart: their middles at 58.5, 149.5, 240.5 and 331.5. Large ones 115.33 wide. */
+    /** A line's tiles share its width, 6 apart: four icons 85 wide, their middles at 58.5, 149.5, 240.5 and 331.5; three large ones 115.33. */
     private fun tiles(id: String, y: Float, vararg items: String, large: Boolean = false, admits: Boolean = true): Shown {
-        val columns = if (large) 3 else 4
         val height = if (large) 90f else 56f
-        val wide = (358f - 6 * (columns - 1)) / columns
-        val shift = if (large) (columns - items.size) * (wide + 6) / 2 else 0f
-        val frames = items.indices.map { Rect(Offset(16f + shift + it * (wide + 6), y), Size(wide, height)) }
+        val wide = (358f - 6 * (items.size - 1)) / items.size
+        val frames = items.indices.map { Rect(Offset(16f + it * (wide + 6), y), Size(wide, height)) }
         return Shown(Shown.Kind.Tiles(items.toList(), frames, large), id, id, box(y, height), admits)
     }
 

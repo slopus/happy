@@ -55,8 +55,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.roundToIntRect
+import androidx.compose.ui.unit.toRect
+import androidx.compose.ui.geometry.Rect
 import com.slopus.happy.R
 import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.sidebar.SidebarFolder
@@ -349,9 +351,9 @@ internal fun LayoutEmptyFace(kind: SidebarWidgetKind, modifier: Modifier = Modif
  * An icons widget's tiles: its entries' marks, [HomeLayoutSpec.TILE_COLUMNS]
  * to a row, in its order; an avatars widget's ([AgentHomeItem.Tiles.large]),
  * each mark large over its name, [HomeLayoutSpec.AVATAR_COLUMNS] to a row,
- * a row short of full centered ([HomeTiles.frames]).
+ * a row short of full sharing its whole width ([HomeTiles.frames]).
  * Each tile is a small card of its own, [HomeLayoutSpec.tileGap] apart, and
- * glides to its place when the grid changes, as home's rows do. A tap
+ * glides to its place and width when the grid changes, as home's rows do. A tap
  * opens the entry as its row would; a hold offers its menu, and held and
  * moved it is carried ([HomeLayout]).
  */
@@ -377,30 +379,31 @@ internal fun LayoutTilesCard(item: AgentHomeItem.Tiles, layout: HomeLayout, open
             modifier = Modifier.fillMaxWidth(),
         ) { measurables, constraints ->
             val frames = HomeTiles.frames(measurables.size, constraints.maxWidth, large, density)
-            val placeables = measurables.mapIndexed { index, measurable -> measurable.measure(Constraints.fixed(frames[index].width, frames[index].height)) }
-            layout(constraints.maxWidth, HomeTiles.height(frames)) {
-                val rows = shown
-                glides.keys.retainAll(rows.mapTo(HashSet()) { it.key })
-                placeables.forEachIndexed { index, placeable ->
-                    val to = frames[index].topLeft
-                    val key = rows.getOrNull(index)?.key ?: return@forEachIndexed placeable.placeRelative(to)
-                    val glide = glides[key]
-                    // New, in a list turned or resized, or where a finger left it empty, it is there at once.
-                    if (glide == null || glide.width != constraints.maxWidth || layout.reduced || layout.hides(key)) glides[key] = TileGlide(to, constraints.maxWidth)
-                    else if (glide.to != to) {
-                        glide.to = to
-                        scope.launch { glide.at.animateTo(to, tween(HomeCardSpec.MOVE_MS)) }
-                    }
-                    placeable.placeRelative(glides.getValue(key).at.value)
+            val rows = shown
+            glides.keys.retainAll(rows.mapTo(HashSet()) { it.key })
+            val stand = frames.mapIndexed { index, frame ->
+                val to = frame.toRect()
+                val key = rows.getOrNull(index)?.key ?: return@mapIndexed frame
+                val glide = glides[key]
+                // New, in a list turned or resized, or where a finger left it empty, it is there at once.
+                if (glide == null || glide.width != constraints.maxWidth || layout.reduced || layout.hides(key)) glides[key] = TileGlide(to, constraints.maxWidth)
+                else if (glide.to != to) {
+                    glide.to = to
+                    scope.launch { glide.at.animateTo(to, tween(HomeCardSpec.MOVE_MS)) }
                 }
+                glides.getValue(key).at.value.roundToIntRect()
+            }
+            val placeables = measurables.mapIndexed { index, measurable -> measurable.measure(Constraints.fixed(stand[index].width, stand[index].height)) }
+            layout(constraints.maxWidth, HomeTiles.height(frames)) {
+                placeables.forEachIndexed { index, placeable -> placeable.placeRelative(stand[index].topLeft) }
             }
         }
     }
 }
 
 /** Where a tile of a grid [width] wide stands on its way [to] its place. */
-private class TileGlide(var to: IntOffset, val width: Int) {
-    val at = Animatable(to, IntOffset.VectorConverter)
+private class TileGlide(var to: Rect, val width: Int) {
+    val at = Animatable(to, Rect.VectorConverter)
 }
 
 /** The room before one of the new sidebar's cards; at its foot, just over the card, the small quiet bar that carries a widget whole ([HomeLanding.handle]). */

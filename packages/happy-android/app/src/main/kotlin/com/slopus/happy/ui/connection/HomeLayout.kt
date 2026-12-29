@@ -857,7 +857,8 @@ class HomeLayout internal constructor(
                     if (at < 0) return@forEachIndexed
                     val frame = content.tiles(index)[at].translate(top)
                     val pose = HomeCarryPose.tile(frame.center, frame.size, item.large, grip.tall)
-                    val same = carry.kind == Kind.Tile && carry.large == item.large
+                    // The same tile, elsewhere: as it was lifted. In a line of another width it is drawn as wide as that.
+                    val same = carry.kind == Kind.Tile && carry.large == item.large && abs(frame.width - grip.box.width) < 1
                     return Target(if (same) HomeCarryPose.whole(grip, frame.center) else pose, LandedFace(null, item.large, frame.size, pose.mark))
                 }
                 is AgentHomeItem.Row -> {

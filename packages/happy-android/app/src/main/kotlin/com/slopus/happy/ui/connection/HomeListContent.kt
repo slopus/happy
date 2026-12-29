@@ -3,30 +3,30 @@ package com.slopus.happy.ui.connection
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.sidebar.SidebarItem
 import com.slopus.happy.sidebar.SidebarWidgetKind
+import kotlin.math.roundToInt
 
 /**
  * Where each tile of a grid stands ([HomeLayoutSpec]): icons four to a line,
- * large avatars three, a line of those short of full centred; in reading
+ * large avatars three. Every line fills the whole width, a short one's tiles
+ * sharing it (Steve): one is the line, two are half of it each. In reading
  * order, whole pixels, from the grid's top and start.
  */
 internal object HomeTiles {
     fun frames(count: Int, width: Int, large: Boolean, density: Density): List<IntRect> {
         val columns = if (large) HomeLayoutSpec.AVATAR_COLUMNS else HomeLayoutSpec.TILE_COLUMNS
         val gap = with(density) { HomeLayoutSpec.tileGap.roundToPx() }
-        val wide = ((width - gap * (columns - 1)) / columns).coerceAtLeast(0)
         val tall = if (large) HomeLayoutSpec.avatarTileHeight(density) else with(density) { HomeLayoutSpec.tileHeight.roundToPx() }
         return List(count) { index ->
-            // Large tiles centre a line short of full, as desktop does.
-            val inLine = if (large) minOf(columns, count - index / columns * columns) else columns
-            val shift = (columns - inLine) * (wide + gap) / 2
-            IntRect(IntOffset(shift + index % columns * (wide + gap), index / columns * (tall + gap)), IntSize(wide, tall))
+            val inLine = minOf(columns, count - index / columns * columns)
+            val wide = ((width - gap * (inLine - 1)) / inLine.toFloat()).coerceAtLeast(0f)
+            val left = index % columns * (wide + gap)
+            val top = index / columns * (tall + gap)
+            IntRect(left.roundToInt(), top, (left + wide).roundToInt(), top + tall)
         }
     }
 
