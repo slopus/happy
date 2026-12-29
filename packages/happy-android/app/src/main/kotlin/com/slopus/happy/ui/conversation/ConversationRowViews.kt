@@ -448,7 +448,7 @@ private fun RowContent(row: ConversationRow, bubble: BubblePalette, actions: Con
             }
         }
         // Reply content, not a tool's result: no call line above it, and nothing opens it elsewhere.
-        is ConversationRow.GenUi -> CardHold(actions.cardMenu(row.key.substringBefore(':')), over = false) { com.slopus.happy.ui.widgets.PresentedOrSnapshot(row.widget, content.padding(vertical = ConversationRowSpec.marginVertical)) { modifier ->
+        is ConversationRow.GenUi -> CardHold(actions.cardMenu(row.key.substringBefore(':')), over = false) { com.slopus.happy.ui.widgets.PresentedOrSnapshot(row.widget, row.key, content.padding(vertical = ConversationRowSpec.marginVertical)) { modifier ->
             com.slopus.happy.ui.genui.GenUiMessageBlock(
                 row.key, row.document, actions.genUi, modifier,
                 callId = row.tool.id, pictures = row.pictures, recorded = row.recorded, ownerOnly = row.ownerOnly, loadMedia = actions.loadMedia, form = row.form,

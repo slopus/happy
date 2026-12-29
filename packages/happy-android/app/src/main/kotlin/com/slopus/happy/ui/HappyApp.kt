@@ -175,6 +175,8 @@ fun HappyApp(
             onWindowBackground(window)
         }
 
+        com.slopus.happy.ui.widgets.HoldsWidgetPages()
+
         val open by graph.openAccount.collectAsStateWithLifecycle()
         val agent = (open as? OpenAccount.Agent)?.id
         val signedIn = open is OpenAccount.Happy

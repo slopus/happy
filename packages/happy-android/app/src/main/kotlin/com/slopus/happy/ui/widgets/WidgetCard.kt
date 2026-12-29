@@ -82,7 +82,7 @@ fun widgetHost(
     onOpenPlugin = onOpenPlugin,
     onOpenBilling = onOpenBilling,
     scripts = session.widgetScripts,
-    pages = WidgetPages(session.client, session.widgetPageStyles),
+    pages = session.widgetPages,
     links = session.links?.on ?: MutableStateFlow(false),
     onOpenComputer = onOpenComputer,
 )
@@ -114,9 +114,12 @@ object WidgetTags {
  * the script last drew for [place], in the server's card's stead.
  * One that is a script alone is an empty card until then, and says it can't
  * be shown where the script never drew.
+ *
+ * [spot] names where this card stands among the server's others: a web page
+ * in it goes on as it was wherever the same spot draws the widget again.
  */
 @Composable
-fun WidgetCard(widget: Widget, modifier: Modifier = Modifier, inset: Dp = 0.dp, place: Widget.Place? = null, host: WidgetHost? = LocalWidgetHost.current) {
+fun WidgetCard(widget: Widget, modifier: Modifier = Modifier, inset: Dp = 0.dp, place: Widget.Place? = null, spot: String = place?.key ?: "page", host: WidgetHost? = LocalWidgetHost.current) {
     val context = LocalContext.current
     val plugins = host?.plugins?.collectAsState()?.value == true
     val links = host?.links?.collectAsState()?.value == true
@@ -131,7 +134,8 @@ fun WidgetCard(widget: Widget, modifier: Modifier = Modifier, inset: Dp = 0.dp, 
         onStopOrDispose { run.hide() }
     }
     val scripted = drawn?.document != null
-    val genUi = remember(widget, host, plugins, links, context, run, scripted) {
+    val twins = remember(widget.id) { PageTwins() }
+    val genUi = remember(widget, host, spot, twins, plugins, links, context, run, scripted) {
         fun opens(url: String) = host != null && (GenUiMessage.safeHttps(url) || GenUiMessage.happyLink(url) && host.opensLink(url))
         fun open(url: String) {
             if (GenUiMessage.safeHttps(url)) host?.onOpenWeb?.invoke(url) else host?.onOpenLink?.invoke(url)
@@ -164,7 +168,7 @@ fun WidgetCard(widget: Widget, modifier: Modifier = Modifier, inset: Dp = 0.dp, 
             // The same picture wherever it stands: a digest is its bytes'.
             key = { file -> if (host == null) null else widget.digests[file]?.let { "widget/$it" } },
             animated = { file -> widget.pictures[file]?.animated == true },
-            page = if (host == null) null else { file, title -> WidgetPage(widget, file, title, host) { url -> if (opens(url)) open(url) } },
+            page = if (host == null) null else { file, title -> WidgetPage(widget, file, title, host, spot, twins) { url -> if (opens(url)) open(url) } },
         )
     }
     val document = drawn?.document(place) ?: when {
@@ -191,13 +195,13 @@ fun WidgetRemovedNote(name: String, modifier: Modifier = Modifier) {
 
 /** A widget's name over its card in a chat. */
 @Composable
-fun PresentedWidget(widget: Widget, modifier: Modifier = Modifier, inset: Dp) {
+fun PresentedWidget(widget: Widget, spot: String, modifier: Modifier = Modifier, inset: Dp) {
     Column(modifier) {
         Text(
             widget.name, style = happyTextStyle(15, 20), color = HappyTheme.colors.textSecondary,
             modifier = Modifier.padding(start = inset, end = inset, bottom = 6.dp),
         )
-        WidgetCard(widget, inset = inset)
+        WidgetCard(widget, inset = inset, spot = spot)
     }
 }
 
@@ -206,10 +210,12 @@ fun PresentedWidget(widget: Widget, modifier: Modifier = Modifier, inset: Dp) {
  * server keeps widgets ([LocalWidgetHost]) and it is live, the widget as it
  * is now under its name; gone, the card as it was presented ([snapshot])
  * under a note; otherwise, or while the list is read, the snapshot alone.
+ * [key] is the row's, the card's own among the chats'.
  */
 @Composable
 fun PresentedOrSnapshot(
     widget: com.slopus.happy.conversation.Presentation.PresentedWidget?,
+    key: String,
     modifier: Modifier,
     snapshot: @Composable (Modifier) -> Unit,
 ) {
@@ -217,7 +223,7 @@ fun PresentedOrSnapshot(
     if (widget == null || host == null) return snapshot(modifier)
     val state by host.state.collectAsState()
     when (val shown = com.slopus.happy.widgets.WidgetShown.of(widget.id, state)) {
-        is com.slopus.happy.widgets.WidgetShown.Live -> PresentedWidget(shown.widget, modifier, inset = com.slopus.happy.ui.genui.GenUiSpec.chatInset)
+        is com.slopus.happy.widgets.WidgetShown.Live -> PresentedWidget(shown.widget, "chat/$key", modifier, inset = com.slopus.happy.ui.genui.GenUiSpec.chatInset)
         com.slopus.happy.widgets.WidgetShown.Gone -> Column(modifier) {
             WidgetRemovedNote(widget.name, Modifier.padding(start = com.slopus.happy.ui.genui.GenUiSpec.chatInset, end = com.slopus.happy.ui.genui.GenUiSpec.chatInset, bottom = 6.dp))
             snapshot(Modifier)

@@ -1,0 +1,21 @@
+<style>
+  body { padding: 12px 16px; background: light-dark(#fff3d6, #3a2a10); color: light-dark(#222, #eee); font-size: 14px; }
+  #list { height: 64px; overflow: auto; border: 1px solid #8888; }
+  button, input { font-size: 15px; padding: 6px 10px; }
+</style>
+<b id="who"></b> <span id="ticks"></span><br>
+<button id="add">Add</button> <b id="count">0</b> <input id="text" size="12" placeholder="Type here">
+<div id="list"></div>
+<script>
+  // All it knows is in this document: loaded again, it is another page.
+  const id = crypto.randomUUID().slice(0, 8), at = name => document.getElementById(name);
+  let ticks = 0, count = 0;
+  at("who").textContent = id;
+  at("list").innerHTML = Array.from({ length: 40 }, (_, i) => `<div>Line ${i + 1}</div>`).join("");
+  at("add").onclick = () => { at("count").textContent = ++count; };
+  setInterval(() => {
+    at("ticks").textContent = ++ticks;
+    const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+    console.log(`state ${id} ticks=${ticks} count=${count} scroll=${Math.round(at("list").scrollTop)} text=${at("text").value} ${document.visibilityState} ${dark ? "dark" : "light"} ${innerWidth}x${innerHeight}`);
+  }, 1000);
+</script>
