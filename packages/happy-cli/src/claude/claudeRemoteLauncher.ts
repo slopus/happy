@@ -92,7 +92,7 @@ import {
 } from './claudeTransientRetry';
 import { SETUP_TOKEN_BINDING_ENV, SETUP_TOKEN_RESUME_REBOUND_ENV, SETUP_TOKEN_SHARED_ACCOUNT_ENV, sharedMachineSetupTokenAuthority } from '@/daemon/sessionEnv';
 import { orgEndpointLocalModeRefusal } from './utils/orgEndpointLocalMode';
-import { isPromptCommand, clientTurnPromptChange, describeClientPromptChange, launchPromptBlocks, legacyProfileText, splitTurnOnlyPromptBlocks } from '@/prompt/promptProvenance';
+import { isPromptCommand, clientTurnPromptChange, describeClientPromptChange, launchPromptBlocks, legacyProfileText, splitTurnOnlyPromptBlocks, withoutTurnScopedBlocks } from '@/prompt/promptProvenance';
 import { AppWarmTurnError } from './appWarm';
 
 /** Sent when the member retries a turn the organization account refused to authenticate (Saycode specs/org-auth-failure-account-switch). */
@@ -1337,6 +1337,14 @@ export async function claudeRemoteLauncher(session: Session): Promise<'switch' |
             // The mode this provider started with: what its system prompt was built from.
             let launched: EnhancedMode | null = null;
             let mode: EnhancedMode | null = null;
+            const isShellRunning = () => Boolean(backgroundTasks?.available && backgroundTasks.tasks?.some(task => task.kind === 'shell'));
+            /** `claudeRemote` can send the changed instructions with this turn: nothing else about it needs a new process. */
+            const instructionsTravel = (batch: CollectedBatch<EnhancedMode>) => launched !== null
+                && !batch.isolate && !session.managedRun
+                // A command must stay the first input token, so nothing can go with it.
+                && !isCommandText(batch.message)
+                && samePromptSettings(launched, batch.mode)
+                && sameToolPolicy(mode, batch.mode);
             // A warm provider starts before its first message: that message is compared with the mode it started
             // on, so one that matches runs on it instead of tearing it down for a new one. A message an earlier
             // generation held back for its different mode is this one's first, so this one starts on its mode.
@@ -1669,9 +1677,11 @@ export async function claudeRemoteLauncher(session: Session): Promise<'switch' |
                             const org = msg && session.orgRequirements ? session.orgRequirements.checkTurn(msg.mode) : null;
                             if (msg) {
                                 // Closing input cannot restart a provider while a long-running shell (e.g. a dev server)
-                                // keeps it alive. Never kill the shell or run this request under stale instructions.
-                                const shellRunning = backgroundTasks?.available && backgroundTasks.tasks?.some(task => task.kind === 'shell');
-                                const needsRestart = profileChanged(launched, msg.mode) && shellRunning;
+                                // keeps it alive. Never kill the shell or run this request under stale instructions:
+                                // changed instructions travel with the turn, and what cannot travel is refused.
+                                const shellRunning = isShellRunning();
+                                const needsRestart = shellRunning && profileChanged(launched, msg.mode)
+                                    && !instructionsTravel({ ...msg, mode: org?.kind === 'run' ? org.mode : msg.mode });
                                 const isolatedCommand = shellRunning && msg.isolate && isCommandText(msg.message);
                                 const otherRefusal = msg.mode.promptError ?? (org?.kind === 'refuse' ? org.message : inputControlRefusal(msg.inputText ?? msg.message))
                                     ?? (isolatedCommand ? 'This command needs a separate process. A background command is still running. Retry after it finishes.' : null);
@@ -1876,12 +1886,11 @@ export async function claudeRemoteLauncher(session: Session): Promise<'switch' |
                                  * allow what the message disallows.
                                  */
                                 const keepForBackgroundWork = !msg.isolate && !session.managedRun
-                                    // A running provider cannot adopt or remove another client's standing profile.
-                                    && !profileChanged(launched, msg.mode)
+                                    // A running provider cannot adopt or remove another client's standing profile. Only a
+                                    // shell, which may never end, makes the new one travel with the turn instead.
+                                    && (!profileChanged(launched, msg.mode) || (isShellRunning() && instructionsTravel(msg)))
                                     && (backgroundTasks?.tasks?.length ?? 0) > 0
-                                    && isDeepStrictEqual(mode?.allowedTools, msg.mode.allowedTools)
-                                    && isDeepStrictEqual(mode?.disallowedTools, msg.mode.disallowedTools)
-                                    && (mode?.permissionMode === 'plan') === (msg.mode.permissionMode === 'plan');
+                                    && sameToolPolicy(mode, msg.mode);
                                 if (!keepForBackgroundWork && providerTurnRunning && msg.items?.length) return deferUntilResult(msg);
                                 if (!keepForBackgroundWork) {
                                     // Which part asked for the restart; block tokens are checksums, never prompt text.
@@ -1900,7 +1909,8 @@ export async function claudeRemoteLauncher(session: Session): Promise<'switch' |
                                     drain?.releaseClaim();
                                     return null;
                                 }
-                                logger.debug('[remote]: mode has changed, kept provider for its background work');
+                                logger.debug(`[remote]: mode has changed, kept provider for its background work${
+                                    launched && profileChanged(launched, msg.mode) ? `; instructions sent with the turn: ${describeProfileChange(launched, msg.mode)}` : ''}`);
                             } else if (!turnBlocksOnly) {
                                 // Only the message that starts the provider: a later one of the same hash may
                                 // mark its blocks differently, and the provider's prompt does not change with it.
@@ -2449,6 +2459,20 @@ function profileChanged(launched: EnhancedMode | null, next: EnhancedMode): bool
     }
     return !!next.sessionPromptHash && (launched.saycodeSystemPromptEnabled !== next.saycodeSystemPromptEnabled
         || !isDeepStrictEqual(launchPromptBlocks(launched.saycodePromptBlocks), launchPromptBlocks(next.saycodePromptBlocks)));
+}
+
+/** The person's own prompt settings, which only a launch applies. What the sending client can draw is switched per turn. */
+function samePromptSettings(launched: EnhancedMode, next: EnhancedMode): boolean {
+    return launched.customSystemPrompt === next.customSystemPrompt
+        && (launched.saycodeSystemPromptEnabled !== false) === (next.saycodeSystemPromptEnabled !== false)
+        && isDeepStrictEqual(withoutTurnScopedBlocks(launched.saycodePromptBlocks) ?? {}, withoutTurnScopedBlocks(next.saycodePromptBlocks) ?? {});
+}
+
+/** Tool lists and plan mode reach the SDK only at launch. */
+function sameToolPolicy(running: EnhancedMode | null, next: EnhancedMode): boolean {
+    return isDeepStrictEqual(running?.allowedTools, next.allowedTools)
+        && isDeepStrictEqual(running?.disallowedTools, next.disallowedTools)
+        && (running?.permissionMode === 'plan') === (next.permissionMode === 'plan');
 }
 
 /** What a provider's system prompt may hold of a mode's prompt: everything but the blocks marked for one turn. */

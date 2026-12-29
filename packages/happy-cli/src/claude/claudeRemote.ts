@@ -5,7 +5,7 @@ import type { SandboxPolicyMode } from '@/sandbox/sandboxPolicy';
 import type { ClaudeLessonReviewLifecycle } from './session';
 import type { LessonProposalTurn } from '@/utils/lessonProposalTurn';
 import type { TurnCardSwitch } from './utils/turnCardTools';
-import { isPromptCommand, turnReference, clientTurnPromptChange, isSaycodePromptBlockEnabled, splitTurnOnlyPromptBlocks } from '@/prompt/promptProvenance';
+import { isPromptCommand, turnReference, clientTurnPromptChange, isSaycodePromptBlockEnabled, splitTurnOnlyPromptBlocks, standingPromptUpdate, STANDING_PROMPT_RESTORED, STANDING_PROMPT_SUPERSEDED } from '@/prompt/promptProvenance';
 import { createCarryOverPromptBlocks, type CarryOverTurn } from '@/prompt/carryOverPromptBlocks';
 import { EnhancedMode } from "./loop";
 import { endManagedTurnInput } from '@/managed/managedGracefulStop';
@@ -561,14 +561,18 @@ async function runClaudeRemote(
         agentEnv: envNarrowedBySandbox ? filterClaudeProcessEnv(inSessionEnv) : inSessionEnv,
         sandboxed: envNarrowedBySandbox,
     });
-    // Every message this process takes shares the initial mode's hash (a different
-    // `nextSteps` restarts it), so the tool and the prompt agree turn by turn.
+    // Set again for every turn: a provider kept for its background work also answers another client's
+    // message, and the tools refuse what that client does not do whatever the launched prompt says.
     // No switch means no next_steps tool (mandatory sandbox), so no guidance for it either.
-    const turnCardsDrawn = Boolean(opts.turnCards)
-        && isSaycodePromptBlockEnabled('nextSteps', initial.mode.saycodePromptBlocks, initial.mode.saycodeSystemPromptEnabled);
-    opts.turnCards?.set(turnCardsDrawn);
-    // A capability of this turn's client, not under the Saycode instructions switch.
-    opts.turnCards?.setArchives(initial.mode.saycodePromptBlocks?.archiveRequest === true);
+    const switchTurnCards = (turnMode: EnhancedMode) => {
+        const drawn = Boolean(opts.turnCards)
+            && isSaycodePromptBlockEnabled('nextSteps', turnMode.saycodePromptBlocks, turnMode.saycodeSystemPromptEnabled);
+        opts.turnCards?.set(drawn);
+        // A capability of this turn's client, not under the Saycode instructions switch.
+        opts.turnCards?.setArchives(turnMode.saycodePromptBlocks?.archiveRequest === true);
+        return drawn;
+    };
+    const turnCardsDrawn = switchTurnCards(initial.mode);
     // A block marked for one turn goes with that turn's input, never into the prompt this provider keeps.
     const launchedPrompt = splitTurnOnlyPromptBlocks(initial.mode.appendSystemPrompt, initial.mode.turnOnlyPromptTokens);
     /*
@@ -579,6 +583,8 @@ async function runClaudeRemote(
     const carryOver = createCarryOverPromptBlocks();
     // Assigned by `withTurnPrompt`, which control-flow narrowing does not follow.
     let carryOverTurn = null as CarryOverTurn | null;
+    /** The replacement the last turn that could carry instructions sent, if it replaced the launched ones. */
+    let sentStandingPromptUpdate: string | undefined;
     // A scoped process sandbox and a managed run keep the in-turn title: their
     // boundary is the outer process wrapper or the approved plan, which a
     // second query would not share.
@@ -901,8 +907,17 @@ function readTurnText(content: unknown): string {
         carryOverTurn = carryOver.prepare(clientTurnPromptChange(launchedPrompt.provider, turnMode.appendSystemPrompt).added, turnMode.carryOverPromptTokens);
         // Every turn while it differs: a compaction may drop an earlier one, and a restart puts it in the prompt.
         const policyChange = integrationPolicyChangeGuidance(integrationRule, currentIntegrationRule());
+        // The same for a session profile the launcher could not restart for (specs/claude-background-refusal).
+        // Between two messages without one, the change waits for the restart as before.
+        const changedPrompt = initial.mode.sessionPromptHash === turnMode.sessionPromptHash ? undefined
+            : standingPromptUpdate(launchedPrompt.provider, turnMode.appendSystemPrompt);
+        const promptUpdate = changedPrompt === undefined ? (sentStandingPromptUpdate !== undefined ? STANDING_PROMPT_RESTORED : undefined)
+            : sentStandingPromptUpdate !== undefined && sentStandingPromptUpdate !== changedPrompt ? `${STANDING_PROMPT_SUPERSEDED}\n\n${changedPrompt}`
+            : changedPrompt;
+        sentStandingPromptUpdate = changedPrompt;
         const turnPrompt = [
             policyChange && wrapClientTurnPrompt(policyChange),
+            promptUpdate && wrapClientTurnPrompt(promptUpdate),
             turnMode.saycodePromptBlocks?.automationDelivery === true ? AUTOMATION_DELIVERY_PROMPT : undefined,
             carryOverTurn.send,
             reference,
@@ -1595,6 +1610,7 @@ function readTurnText(content: unknown): string {
                             logger.debug('[claudeRemote] In-place model/effort switch failed', error);
                         }
                         mode = { ...next.mode, model, effort };
+                        switchTurnCards(mode);
                         // Content can be structured blocks; only plain text is
                         // usable as a recall query or as review evidence — but
                         // the blocks themselves are what gets sent, so recall

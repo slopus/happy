@@ -170,6 +170,33 @@ export function clientTurnPromptChange(
   };
 }
 
+/**
+ * For a provider that keeps running while its standing instructions changed (a live shell rules out a
+ * restart): what to tell it with a turn. New paragraphs go in full, dropped ones by their opening. A
+ * client-turn block only `next` has is not repeated here: it already travels as `added` above.
+ */
+export function standingPromptUpdate(launched: string | undefined, next: string | undefined): string | undefined {
+  const paragraphs = (prompt: string | undefined) => (prompt ?? '').split(/\n{2,}/).filter((paragraph) => paragraph.trim());
+  const before = paragraphs(legacyProfileText(launched ?? ''));
+  const after = paragraphs(legacyProfileText(next ?? ''));
+  const added = paragraphs(stripClientTurnPromptBlocks(next)).filter((paragraph) => !before.includes(paragraph));
+  const dropped = before.filter((paragraph) => !after.includes(paragraph))
+    .map((paragraph) => paragraph.trim().split('\n')[0])
+    .map((opening) => `- ${opening.length > 80 ? `${opening.slice(0, 80)}…` : opening}`);
+  if (added.length === 0 && dropped.length === 0) return undefined;
+  return [
+    'The standing instructions from the app changed after this process started. From this request on, the following replaces what the system prompt says and any earlier replacement.',
+    ...(dropped.length ? [`These system prompt paragraphs, named by how they begin, do not apply:\n${dropped.join('\n')}`] : []),
+    ...(added.length ? ['These instructions apply:', ...added] : []),
+  ].join('\n\n');
+}
+
+/** In front of an update that differs from the last one sent: each update is measured against the launched prompt only. */
+export const STANDING_PROMPT_SUPERSEDED = 'The replacement sent with an earlier request no longer applies.';
+
+/** Once, on the first turn back on the launched instructions: the model otherwise keeps following the last update. */
+export const STANDING_PROMPT_RESTORED = `The standing instructions in the system prompt apply again in full. ${STANDING_PROMPT_SUPERSEDED}`;
+
 export const clientTurnBlockToken = (block: string) => /^<!-- saycode:client-turn-prompt:([a-z0-9]+-[a-z0-9]+):start -->/.exec(block)?.[1] ?? '?';
 
 /**
