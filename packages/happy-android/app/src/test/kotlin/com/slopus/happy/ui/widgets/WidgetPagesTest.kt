@@ -49,7 +49,7 @@ class WidgetPagesTest {
 
     /** Stands in for a WebView: what it was told, and each time it left a window. */
     private class Fake(context: Context, val events: PageEngine.Events) : View(context), PageEngine.Drawing {
-        var left = 0
+        var departures = 0
         var loads = 0
         var released = false
         var running: Boolean? = null
@@ -60,7 +60,7 @@ class WidgetPagesTest {
         override fun run(running: Boolean) { this.running = running }
         override fun contextChanged(dark: Boolean, onKept: (Boolean) -> Unit) { themes += dark; onKept(follows) }
         override fun release() { released = true }
-        override fun onDetachedFromWindow() { super.onDetachedFromWindow(); left++ }
+        override fun onDetachedFromWindow() { super.onDetachedFromWindow(); departures++ }
         val parked get() = parent is PageParking
         val inCard get() = parent is PageHolder && !parked
     }
@@ -154,7 +154,7 @@ class WidgetPagesTest {
 
         assertSame("one, all along", page, engine.made.single())
         assertEquals("loaded once", 1, page.loads)
-        assertEquals("never out of its window, which would blank it", 0, page.left)
+        assertEquals("never out of its window, which would blank it", 0, page.departures)
         assertEquals(0, engine.shut)
     }
 
