@@ -11,6 +11,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -91,6 +92,7 @@ internal interface PageEngine {
  * is no limit on how many run. One whose renderer the system took is loaded
  * again in its place.
  */
+@Stable
 class WidgetPages internal constructor(
     private val client: AgentClient,
     internal val styles: WidgetTexts,
@@ -133,6 +135,7 @@ class WidgetPages internal constructor(
         kept.values.toList().forEach(Kept::end)
     }
 
+    @Stable
     internal inner class Kept(val key: Key) : PageEngine.Events, PageWindow.Resident {
         /** Whether there is something of its own to show. */
         var drawn by mutableStateOf(false)
@@ -140,7 +143,7 @@ class WidgetPages internal constructor(
         /** The cards showing it, the latest last, which has it: a card carried over home and the row it left are both there. */
         private val slots = ArrayList<PageSlot>()
         private val shown = MutableStateFlow(false)
-        private var job: Job? = null
+        @Volatile private var job: Job? = null
         @Volatile private var ended = false
         @Volatile private var route: PageEngine.Route? = null
         private var drawing: PageEngine.Drawing? = null
@@ -189,7 +192,7 @@ class WidgetPages internal constructor(
         }
 
         private suspend fun run() {
-            val html = html()
+            val html = html() ?: return
             val route = engine.route(client, key.widget, html) ?: awaitCancellation()
             this.route = route
             // The session may have closed on another thread meanwhile.
@@ -218,10 +221,12 @@ class WidgetPages internal constructor(
 
         /** The file under the base styles, once both are here. */
         @OptIn(ExperimentalCoroutinesApi::class)
-        private suspend fun html(): ByteArray {
+        private suspend fun html(): ByteArray? {
             var wait = 1_000L
             var bytes: ByteArray?
             while (true) {
+                // Closed as it started: nothing cancelled it, as it had no job yet.
+                if (ended || closed) return null
                 val now = widgets.value?.widget(key.widget)
                 // Another version may have it elsewhere.
                 bytes = now?.pages?.entries?.firstOrNull { it.value == key.digest }?.key?.let(now::mediaPath)?.let { load(it, key.digest) }

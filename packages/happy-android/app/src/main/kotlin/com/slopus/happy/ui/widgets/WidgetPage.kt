@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -86,6 +87,7 @@ fun WidgetPage(widget: Widget, file: String, title: String, host: WidgetHost, sp
 }
 
 /** Which of a card's pages of the same file each one is, so that two of them are two. */
+@Stable
 class PageTwins {
     private val taken = HashSet<Pair<String, Int>>()
     internal fun take(digest: String): Int = generateSequence(0) { it + 1 }.first { taken.add(digest to it) }
