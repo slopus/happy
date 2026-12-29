@@ -1240,8 +1240,9 @@ ORDER BY platform, variant
 
 ## Mobile welcome experiment
 
-The experiment before, Android's alone, until its app reads
-`mobile-onboarding`. iOS no longer reads this flag.
+The experiment before [`mobile-onboarding`](#mobile-onboarding-experiment). Only
+releases from before it read this flag; neither app does now. The screens
+described here are those releases'.
 
 PostHog's multivariate flag `mobile-welcome` gives each installation one of four
 versions. Its variant keys are the `welcome_variant` values below. PostHog sets
@@ -1265,7 +1266,7 @@ Split the flag evenly, 25% each: `toggle`, `computer-first`,
 change.
 
 Catalog version 16 adds `welcome_variant` to `onboarding_step_viewed` when the
-assigned entry screen appears. The [versions](desktop-pairing.md) use the
+assigned entry screen appears. The versions use the
 following combinations.
 
 | `welcome_variant` | First screen | After **Continue** |
