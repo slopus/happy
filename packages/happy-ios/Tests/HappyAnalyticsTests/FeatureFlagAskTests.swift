@@ -89,7 +89,7 @@ final class FeatureFlagAskTests: XCTestCase {
         XCTAssertEqual(http.requests(route).count, 1)
         let body = try XCTUnwrap(http.requests(route).first).jsonBody([String: JSONValue].self)
         XCTAssertEqual(body["flag_keys_to_evaluate"], .array([.string("direct-connection-migration-note"), .string("other-flag")]))
-        XCTAssertEqual(FeatureFlag.all.map(\.key), ["direct-connection-migration-note", "desktop-local-one-qr", "desktop-cloud-qr-signin", "mobile-welcome"])
+        XCTAssertEqual(FeatureFlag.all.map(\.key), ["direct-connection-migration-note", "desktop-local-one-qr", "desktop-cloud-qr-signin"])
     }
 
     /// Coming back to the app asks again; an ask on its way is the one
@@ -227,37 +227,11 @@ final class FeatureFlagAskTests: XCTestCase {
     /// A flag with several variants says which this install has, and an off
     /// one none.
     func testAVariantIsRead() async {
-        let flag = FeatureFlag(key: FeatureFlag.mobileWelcomeKey)
-        await ask(answering(#"{"flags":{"mobile-welcome":{"key":"mobile-welcome","enabled":true,"variant":"account-first-then-computer"}}}"#), flag: flag)
-        XCTAssertEqual(flag.answer, FlagAnswer(isOn: true, variant: "account-first-then-computer"))
-        await ask(answering(#"{"flags":{"mobile-welcome":{"key":"mobile-welcome","enabled":false,"variant":"account-first-then-computer"}}}"#), flag: flag)
+        let flag = FeatureFlag(key: "several")
+        await ask(answering(#"{"flags":{"several":{"key":"several","enabled":true,"variant":"second"}}}"#), flag: flag)
+        XCTAssertEqual(flag.answer, FlagAnswer(isOn: true, variant: "second"))
+        await ask(answering(#"{"flags":{"several":{"key":"several","enabled":false,"variant":"second"}}}"#), flag: flag)
         XCTAssertEqual(flag.answer, false)
-    }
-
-    /// A first launch waits for the answer, not past its limit, and not at
-    /// all where nothing is asked or the ask failed.
-    func testWaitingForTheFirstAnswer() async {
-        let clock = ContinuousClock()
-        let flag = FeatureFlag(key: FeatureFlag.mobileWelcomeKey)
-        let gated = GatedHTTP(status: 200, body: #"{"flags":{"mobile-welcome":{"enabled":true,"variant":"computer-first"}}}"#)
-        let analytics = started(gated, flag: flag)
-        await gated.started(1)
-        let capped = await clock.measure { await analytics.flagsAnswered(within: .milliseconds(100)) }
-        XCTAssertGreaterThanOrEqual(capped, .milliseconds(100))
-        XCTAssertNil(flag.answer)
-        gated.release()
-        await analytics.flagsAnswered(within: .seconds(30))
-        XCTAssertEqual(flag.answer?.variant, "computer-first")
-
-        let failing = FakeHTTP()
-        failing.on(route) { _ in throw URLError(.notConnectedToInternet) }
-        let consent = AnalyticsConsent(storage: InMemoryKeyValueStore())
-        consent.setDeviceOptOut(true)
-        for quick in [started(failing, flag: other()), started(failing, flag: other(), flagKey: nil, accounts: nil),
-                      started(failing, flag: other(), consent: consent)] {
-            let taken = await clock.measure { await quick.flagsAnswered(within: .seconds(30)) }
-            XCTAssertLessThan(taken, .seconds(10))
-        }
     }
 
     /// PostHog's v1 answer, a variant name counting as on; and a key xtool

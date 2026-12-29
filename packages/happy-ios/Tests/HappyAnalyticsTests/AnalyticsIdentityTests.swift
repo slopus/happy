@@ -302,40 +302,23 @@ final class AnalyticsIdentityTests: XCTestCase {
 
     // MARK: Onboarding
 
-    func testOnlyTheAssignedFirstScreenSaysWhichVariantItShowed() async throws {
+    /// Each arrival on the slides counts once, says how the person got
+    /// there, and never a welcome variant: iOS has one path.
+    func testTheSlidesAreViewedOnceAnArrivalAndNameNoVariant() async throws {
         let http = http()
         let analytics = started(http)
-        for variant in WelcomeVariant.allCases {
-            let root = NSObject()
-            analytics.onboardingStepViewed(.welcome, on: root, welcomeVariant: variant)
-            analytics.onboardingStepViewed(.welcome, on: root, welcomeVariant: variant)
-            analytics.onboardingStepLeft(root)
-        }
-        analytics.onboardingStepViewed(.welcome)
-        // The sign-in after the intro is no second exposure.
-        analytics.onboardingStepViewed(.signIn, welcomeVariant: .accountFirstThenComputer)
-        let events = try await sent(analytics, http)
-        XCTAssertEqual(events.map { $0["properties"]?["welcome_variant"]?.stringValue }, ["toggle", "computer-first", "account-first-then-computer", "login-first", nil, nil])
-        XCTAssertEqual(events.map { $0["properties"]?["step"]?.stringValue }, ["welcome", "welcome", "welcome", "welcome", "welcome", "sign_in"])
-    }
-
-    func testWelcomeAssignmentOnlyTagsAnAssignedArrivalAndHonorsOptOut() async throws {
-        let http = http()
-        let analytics = started(http)
-        let root = NSObject(), setup = NSObject()
+        let root = NSObject(), again = NSObject()
         analytics.hasOtherAccounts = { _ in false }
-        analytics.onboardingStepViewed(.welcome, on: root, welcomeVariant: .toggle)
-        analytics.onboardingStepViewed(.welcome, on: root, welcomeVariant: .toggle)
+        analytics.onboardingStepViewed(.welcome, on: root)
+        analytics.onboardingStepViewed(.welcome, on: root)
         analytics.onboardingStepLeft(root)
         analytics.hasOtherAccounts = { _ in true }
-        analytics.onboardingStepViewed(.welcome, on: root, welcomeVariant: .computerFirst)
-        analytics.onboardingStepViewed(.welcome, on: setup)
-        analytics.onboardingStepViewed(.pair, welcomeVariant: .computerFirst)
+        analytics.onboardingStepViewed(.welcome, on: again)
         let events = try await sent(analytics, http)
-        XCTAssertEqual(events.map { $0["properties"]?["welcome_variant"]?.stringValue }, ["toggle", "computer-first", nil, nil])
-        XCTAssertEqual(events.prefix(2).map { $0["properties"]?["surface"]?.stringValue }, ["first_launch", "add_account"])
+        XCTAssertEqual(events.map { $0["properties"]?["surface"]?.stringValue }, ["first_launch", "add_account"])
+        XCTAssertTrue(events.allSatisfy { $0["properties"]?["welcome_variant"] == nil })
         consent.setDeviceOptOut(true)
-        analytics.onboardingStepViewed(.welcome, welcomeVariant: .toggle)
+        analytics.onboardingStepViewed(.welcome)
         let afterOptOut = try await sent(analytics, http)
         XCTAssertEqual(afterOptOut.count, events.count)
     }

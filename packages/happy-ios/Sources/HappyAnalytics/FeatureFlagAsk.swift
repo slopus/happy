@@ -125,19 +125,6 @@ extension Analytics {
         return asking
     }
 
-    /// Waits for the flags' first answer, at most `limit`: over as soon as
-    /// the ask ends, answered or failed, and at once where nothing is
-    /// asked (a build without a key, an opt-out). Looked at every frame
-    /// or so, as nothing waits here but a first launch.
-    public func flagsAnswered(within limit: Duration) async {
-        guard flagAsk != nil, engine != nil else { return }
-        let deadline = ContinuousClock.now + limit
-        // Settling the accounts' settings starts the ask in the same call.
-        while !(consent.isSettled && flagAsking == nil), ContinuousClock.now < deadline, !Task.isCancelled {
-            try? await Task.sleep(for: .milliseconds(20))
-        }
-    }
-
     /// The flags count their answers only while this build may ask.
     func updateFlags() {
         let answering = flagAsk != nil && engine != nil && consent.isSettled && !consent.isOptedOut

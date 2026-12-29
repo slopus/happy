@@ -9,10 +9,6 @@ public final class AppContext {
     public let account: AccountController
     public let variant: AppVariant
     public let version: String
-    let welcome = WelcomeAssignment()
-    /// The welcome this launch shows, the same from the first time it is
-    /// asked for; nil draws the classic one, outside the experiment.
-    lazy var welcomeVariant: WelcomeVariant? = welcome.kept
     /// The build number (`CFBundleVersion`): every build of a version
     /// carries the same CalVer one and differs only by this.
     public let build: String?
