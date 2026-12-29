@@ -2734,7 +2734,7 @@ change its wire behaviour on Android alone.
   Cloud to go there, and never opens elsewhere. Chat Markdown, the in-app
   browser (from any page but that web app's own), the scanner and paste
   (`ScanRoute.Open`) all take it. Every build claims `*.WEB` on the share
-  paths (`/artifacts/`, `/agents/`, `/workspaces/`, `/projects/`,
+  paths (`/artifacts/`, `/agents/`, `/workspaces/`, `/projects/`, `/quests/`,
   `/surfaces/`, `/users/`, `/spaces/`, `/channels/` (a channel message's link); not `/settings/`, whose pages the
   phone lacks open in a Custom Tab, which a claimed path would send straight
   back to the app) with `autoVerify`; a
@@ -3666,7 +3666,7 @@ move only for an account without a picture or thumbhash of its own
 (`AvatarPlaceholder.liveSeed`); the menu's rows stay still. Seeds follow
 happy-ios: an agent connection is
 `agent:<address>`, a Happy Cloud server its bare name (`acme`,
-`HappyCloud.serverName`), a bot or task its own id, a project its id. Agent
+`HappyCloud.serverName`), a bot or task its own id, a project or quest its id. Agent
 home's project folders read the wire's `avatar`: `kind: "image"` is
 `/v0/projects/:id/avatar` over its thumbhash, `"home"` the home glyph,
 anything else the placeholder (happy-ios still looks for a `url` the wire
@@ -3696,12 +3696,12 @@ channel).
 is shown, and opens one picker (`EntityIconPicker`, mostly through
 `rememberEntityAvatarEdits`) for its name and its picture. It is greyed, never
 hidden, for whoever may not change it: the server's `canEdit`/`canRename`, else
-the phone's own guess. Only a server's project shows none but to its owner. A
+the phone's own guess. Only a server's quest shows none but to its owner. A
 thing whose picture can't change opens the picker without Upload and Remove
 (`onUpload` null). Where it stands:
 - Home's held entries: conversations and channels in their own rows' menus, and
   `HomeLayout.tileActions` for a tile, which has no row; a Space (open or
-  shared), automaton, artifact, vault or project through
+  shared), automaton, artifact, vault or quest through
   `HomeLayout.entryActions` (`EntryEdits`). A Space's row says neither whether
   it is the person's nor its version, so it is read as it is held
   (`SpaceEdits`). A split's hold is the pair's, and has none.
@@ -4678,7 +4678,7 @@ one (`HomeSectionAdds`): Bots asks the Chief of Staff for a new bot (desktop's
 Cloud `botCreate` words in its composer, wherever a Chief of Staff is listed
 and the person has `bots.manage`), Recent is New Tab, Channels makes or
 browses channels (a search glyph named Browse where the person may only
-join), Direct messages starts one. Projects and Spaces have none. Channels
+join), Direct messages starts one. Projects, Quests and Spaces have none. Channels
 and Direct messages are listed empty too, so a home with nothing else is
 no empty page: their + is the way in.
 A held bot row whose bot says `canRename` (docs/sidebar-folders-mentions-presence.md
@@ -5132,8 +5132,8 @@ out. It is the one place; never add a per-tap or per-screen open call.
 - **Keys** (`SidebarVisits.itemOf`): a conversation is `bot:`/`task:` (home's
   row), `automaton:` (a shared row or `AgentKinds`), else `agent:<id>`, which
   the server turns into a root conversation's own item; `channel:` (channels
-  and DMs), `space:`, `widget:` (Widgets opened on one), `project:` (flag
-  `projects`), `artifact:<id>`, `vault:<id>` (any page of a vault),
+  and DMs), `space:`, `widget:` (Widgets opened on one), `quest:` (flag
+  `quests`), `artifact:<id>`, `vault:<id>` (any page of a vault),
   and the pages `nav:activity` (the Feed), `nav:inbox`, `nav:artifacts`,
   `nav:spaces` (Artifacts opened on Spaces), `nav:automations`, `nav:files`,
   `nav:handbook`, `nav:memory`, `nav:pipelines`, `nav:plugins`,
@@ -5159,10 +5159,10 @@ out. It is the one place; never add a per-tap or per-screen open call.
   server places `nav:inbox`, `nav:plugins` and `nav:spaces` (it places them by
   default, with every vault as `vault:<id>`). Only bots, tasks and
   channels the server keeps in the recents on its own show before their
-  placement arrives. A server's Projects section is the entry `nav:projects`
-  (flag `projects`): its title and its projects in the person's order (Move
+  placement arrives. A server's Quests section is the entry `nav:quests`
+  (flag `quests`): its title and its quests in the person's order (Move
   up / Move down), drawn where placed as a card of its own, never as a tile;
-  the first project's hold also offers the layout's actions for the section.
+  the first quest's hold also offers the layout's actions for the section.
   Happy Agent's projects stay under the recents. The drawer and the old
   sidebar are unchanged.
 - **Pages within pages** are visited as their page: a pipeline, run or node
@@ -5239,70 +5239,73 @@ untouched, and neither's ID is ever asked on the other's routes.
   `NewTabFlowTest` run over it. `ContentLiveTest` runs two members' phones on
   a real local happy-cluster, and is skipped without `HAPPY_LIVE_CLUSTER`.
 
-### Happy Cloud projects (prototype)
+### Happy Cloud quests (prototype)
 
-Steve, 2026-12-25 (the cross-repo Projects contract): a Happy Cloud server's
-own projects (`/v0/projects`), made by agents, with a name and the shared
-entity avatar. Unrelated to Happy Agent's projects (`projects/`,
-`AgentCatalog.projects`, `AgentFeedSection.Projects`, folders on home); the
-code says `ServerProject*` (`serverprojects/`, `ui/serverprojects/`) and never
-reuses those names.
+Steve, 2026-12-25, named quests on 2026-12-29 (they were "projects"; happy-cluster
+docs/quests.md): a Happy Cloud server's own quests (`/v0/quests`), made by
+agents, with a name and the shared entity avatar. The code is `Quest*`
+(`quests/`, `ui/quests/`). Happy Agent's projects are another thing and keep
+the word: `projects/`, `AgentCatalog.projects`, `AgentFeedSection.Projects`,
+folders on home, `happy://projects/<id>`, and Settings' Hide projects, which
+is theirs alone (a Happy Cloud server's settings don't show it).
 
 - **When shown.** Only on a Happy Cloud server whose `GET /v0/config`
-  `featureFlags` hold `projects` (`serverProjectsOffered`); the config is read
+  `featureFlags` hold `quests` (`questsOffered`); the config is read
   on every connect and `config.updated` (`AgentSession.cloudConfig`, shared
   with calls' `voice_calls`). Off: no section, no page, links inert.
-- **Data.** `ServerProjectsStore` (`AgentSession.serverProjects`, null off Happy
-  Cloud) reads `GET /v0/projects` when the flag turns on, on HELLO and on
-  `projects.changed` (a hint), keeps the list as the `server-projects` resource,
+- **Data.** `QuestsStore` (`AgentSession.quests`, null off Happy
+  Cloud) reads `GET /v0/quests` when the flag turns on, on HELLO and on
+  `quests.changed` (a hint), keeps the list as the `quests` resource,
   and drops it when the flag goes off.
-- **Two places** (Steve: "project is tab", then "keep projects as separate
-  section as well ... reorderable by client").
-  - **Tabs.** In the new sidebar a project is the item `project:<id>`
-    (`SidebarItem.project`), which the server places in its owner's sidebar.
-    `HomeLayoutBlocks.of` makes each project's block from the store's list
-    (`AgentFeedRow.ServerProject(tab = true)`), not listed on its own, so it
+- **Two places** (Steve, of what were projects: "project is tab", then "keep projects as
+  separate section as well ... reorderable by client").
+  - **Tabs.** In the new sidebar a quest is the item `quest:<id>`
+    (`SidebarItem.quest`), which the server places in its owner's sidebar.
+    `HomeLayoutBlocks.of` makes each quest's block from the store's list
+    (`AgentFeedRow.Quest(tab = true)`), not listed on its own, so it
     is drawn only where the layout puts it, as a row or a tile. Its hold is
     the sidebar's (pin, pin as icon, remove from sidebar). Its page is
-    visited as every page is (below). A project the layout places before
+    visited as every page is (below). A quest the layout places before
     the list holds it (an agent made it a moment ago) reads the list again
-    (`ServerProjectsStore.want`).
-  - **Projects section.** `AgentFeedSection.ServerProjects` ("Projects", no
+    (`QuestsStore.want`).
+  - **Quests section.** `AgentFeedSection.Quests` ("Quests", no
     +) after Recent on the old home, and in the new sidebar wherever the
-    server places `nav:projects`: every project in the person's
-    order (`ServerProjectsStore.ordered`), kept on the phone with the list
-    (no server API): projects it doesn't name yet first, newest first, gone
+    server places `nav:quests`: every quest in the person's
+    order (`QuestsStore.ordered`), kept on the phone with the list
+    (no server API): quests it doesn't name yet first, newest first, gone
     ones dropped. A row's hold is Move up / Move down
-    (`LocalServerProjectMover`).
-  - Either draws its avatar (`ServerProjectMark`: `EntityIconMark`, else its
+    (`LocalQuestActions`).
+  - Either draws its avatar (`QuestMark`: `EntityIconMark`, else its
     ID's placeholder) and name, opens through `LocalTeamPageOpener` /
     `agentPlaceRoute`, and is selected while its page is open
-    (`MainPanelKey.serverProject`).
-- **Page** (`ServerProjectRoute`, `ServerProjectScreen`): the bar's back and
+    (`MainPanelKey.quest`).
+- **Page** (`QuestRoute`, `QuestScreen`): the bar's back and
   name; its 72 avatar, name (22 semibold) and owner ("Owned by …", from the
   team directory) centred; an empty body. One the list lacks is read by
-  `GET /v0/projects/:id`; a 404 is "Project not available". Words are
-  `strings_server_projects.xml`.
+  `GET /v0/quests/:id`; a 404 is "Quest not available". Words are
+  `strings_quests.xml`.
 - **Rename and icon** (Steve: "implement in all clients renaming and changing
-  icons"): the project's owner alone (`ServerProjectsStore.editable`:
+  icons"): the quest's owner alone (`QuestsStore.editable`:
   `ownerUserId` is the reader) gets Edit name and icon… (`entity_icon_edit`)
-  in the project page bar's menu, a Projects row's hold (after Move up / Move
-  down, `ServerProjectActions`) and its tab's hold (`HomeLayout.entryActions`).
+  in the quest page bar's menu, a Quests row's hold (after Move up / Move
+  down, `QuestActions`) and its tab's hold (`HomeLayout.entryActions`).
   It opens the picker tasks, Spaces and channels use (`rememberEntityAvatarEdits`,
-  `editServerProject`): photo, built-in icon and colour, art, emoji, remove,
-  and the name; a name is `PATCH /v0/projects/:id` `{name}`, an icon
-  `PUT|DELETE /v0/projects/:id/avatar`. Nothing changes until the server
-  answers; its `{ project }` goes to the list at once, a refusal says why.
-- **Search.** On Happy Cloud a `POST /v0/search` `project` result is the
-  server's project (`SearchHit.ServerProject`: `id`, `name`, `avatar`,
-  `ownerUserId`, keyed `project:<id>`), never Happy Agent's `Project`; it is
-  dropped while the flag is off (`AgentFeed.serverProjects`). The phone's own
-  search finds the Projects section's rows by name under the same key, so
-  the two fuse. Either draws the project's avatar and name, "Project" under
+  `editQuest`): photo, built-in icon and colour, art, emoji, remove,
+  and the name; a name is `PATCH /v0/quests/:id` `{name}`, an icon
+  `PUT|DELETE /v0/quests/:id/avatar`. Nothing changes until the server
+  answers; its `{ quest }` goes to the list at once, a refusal says why.
+- **Search.** On Happy Cloud a `POST /v0/search` `quest` result is the
+  server's quest (`SearchHit.Quest`: `id`, `name`, `avatar`,
+  `ownerUserId`, keyed `quest:<id>`), never Happy Agent's `project`
+  (`SearchHit.Project`); a cloud server is asked for `quest` where a computer
+  is asked for `project` (`SearchClient.request`). It is
+  dropped while the flag is off (`AgentFeed.quests`). The phone's own
+  search finds the Quests section's rows by name under the same key, so
+  the two fuse. Either draws the quest's avatar and name, "Quest" under
   it, and opens its page.
-- **Links.** `happy://projects/<id>` on such a server reads as the project's
-  name (`References.projects`) and opens its page (`ReferenceOpener`,
-  `HappyLinks.go`); elsewhere it stays what it was.
+- **Links.** `happy://quests/<id>` on such a server reads as the quest's
+  name (`References.quests`) and opens its page (`ReferenceOpener`,
+  `HappyLinks.go`); elsewhere it is inert.
 
 ### Sharing Spaces and automata
 

@@ -28,6 +28,7 @@
     <string name="share_kind_settings">设置</string>
     <string name="share_kind_workspace">工作区</string>
     <string name="share_kind_project">项目</string>
+    <string name="share_kind_quest">探索</string>
     <plurals name="share_preview_members">
         <item quantity="other">%d 位成员</item>
     </plurals>

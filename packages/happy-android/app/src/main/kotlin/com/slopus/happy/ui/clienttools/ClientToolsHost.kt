@@ -273,7 +273,7 @@ internal class AppClientToolsScreen(
     }
 
     private companion object {
-        val NO_PAGE = setOf(HappyReferenceKind.Workspace, HappyReferenceKind.Project, HappyReferenceKind.Service)
+        val NO_PAGE = setOf(HappyReferenceKind.Workspace, HappyReferenceKind.Project, HappyReferenceKind.Quest, HappyReferenceKind.Service)
         const val SHOWN_MILLIS = 6_000L
     }
 }

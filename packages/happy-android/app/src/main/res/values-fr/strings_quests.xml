@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_quests.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="quests_title">Quêtes</string>
+    <string name="quest_untitled">Quête sans titre</string>
+    <string name="quest_owner">Propriétaire : %1$s</string>
+    <string name="quest_empty_title">Rien ici pour l\'instant</string>
+    <string name="quest_empty_body">Cette quête est vide pour le moment.</string>
+    <string name="quest_missing_title">Quête indisponible</string>
+    <string name="quest_missing_body">Cette quête n\'existe pas ou n\'est pas disponible sur ce serveur.</string>
+</resources>

@@ -62,7 +62,7 @@ import kotlinx.coroutines.CancellationException
 import java.util.concurrent.ConcurrentHashMap
 
 /** What a Happy link names, as its preview card says it. */
-enum class LinkKind { Task, Bot, Subtask, Subagent, Conversation, Artifact, Space, Folder, Channel, Dm, Person, Vault, Surface, File, Message, Settings, Workspace, Project }
+enum class LinkKind { Task, Bot, Subtask, Subagent, Conversation, Artifact, Space, Folder, Channel, Dm, Person, Vault, Surface, File, Message, Settings, Workspace, Project, Quest }
 
 /**
  * A Happy link's preview: its [kind], [title] (null where nothing names it yet, the kind then
@@ -218,6 +218,7 @@ object LinkPreviews {
             }
             HappyReferenceKind.Workspace, HappyReferenceKind.Service -> LinkKind.Workspace
             HappyReferenceKind.Project -> LinkKind.Project
+            HappyReferenceKind.Quest -> LinkKind.Quest
         }
         is HappyLink.Space -> LinkKind.Space
         is HappyLink.Folder -> LinkKind.Folder
@@ -242,7 +243,7 @@ object LinkPreviews {
         LinkKind.File -> Ionicon.DocumentOutline to RowTile.Orange
         LinkKind.Message -> Ionicon.ChatbubbleEllipsesOutline to RowTile.Blue
         LinkKind.Settings -> Ionicon.SettingsOutline to RowTile.Gray
-        LinkKind.Workspace, LinkKind.Project -> Ionicon.FolderOpenOutline to RowTile.Gray
+        LinkKind.Workspace, LinkKind.Project, LinkKind.Quest -> Ionicon.FolderOpenOutline to RowTile.Gray
     }
 
     /**
@@ -268,6 +269,7 @@ object LinkPreviews {
             "folder" -> LinkKind.Folder
             "workspace" -> LinkKind.Workspace
             "project" -> LinkKind.Project
+            "quest" -> LinkKind.Quest
             "settings" -> LinkKind.Settings
             else -> if (cloud) LinkKind.Artifact else LinkKind.Surface
         }
@@ -317,6 +319,7 @@ private fun kindWord(kind: LinkKind): String = stringResource(
         LinkKind.Settings -> R.string.share_kind_settings
         LinkKind.Workspace -> R.string.share_kind_workspace
         LinkKind.Project -> R.string.share_kind_project
+        LinkKind.Quest -> R.string.share_kind_quest
     },
 )
 

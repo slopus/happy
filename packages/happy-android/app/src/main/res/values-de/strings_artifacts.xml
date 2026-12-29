@@ -69,6 +69,7 @@
     <string name="reference_unavailable_agent">ein nicht verfügbarer Agent</string>
     <string name="reference_unavailable_workspace">ein nicht verfügbarer Arbeitsbereich</string>
     <string name="reference_unavailable_project">ein nicht verfügbares Projekt</string>
+    <string name="reference_unavailable_quest">eine nicht verfügbare Quest</string>
     <string name="reference_unavailable_service">ein nicht verfügbarer Dienst</string>
     <string name="reference_unavailable_user">eine nicht verfügbare Person</string>
     <string name="reference_unavailable_surface">eine nicht verfügbare Surface</string>

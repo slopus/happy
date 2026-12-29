@@ -49,6 +49,7 @@
     <string name="tool_title_list_tasks">Llista les tasques</string>
     <string name="tool_title_list_workspaces">Llista els espais de treball</string>
     <string name="tool_title_list_projects">Llista els projectes</string>
+    <string name="tool_title_list_quests">Llista les missions</string>
     <string name="tool_title_list_workflows">Llista els fluxos de treball</string>
     <string name="tool_title_list_scheduled_messages">Llista els missatges programats</string>
     <string name="tool_title_list_presences">Llista els estats de presència</string>

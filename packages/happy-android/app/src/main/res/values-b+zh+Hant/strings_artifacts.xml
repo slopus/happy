@@ -65,6 +65,7 @@
     <string name="reference_unavailable_agent">無法使用的代理</string>
     <string name="reference_unavailable_workspace">無法使用的工作區</string>
     <string name="reference_unavailable_project">無法使用的專案</string>
+    <string name="reference_unavailable_quest">無法使用的探索</string>
     <string name="reference_unavailable_service">無法使用的服務</string>
     <string name="reference_unavailable_user">無法使用的使用者</string>
     <string name="reference_unavailable_surface">無法使用的空間</string>

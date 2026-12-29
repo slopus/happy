@@ -28,6 +28,7 @@ class HappyShareLinksTest {
             Triple("happy://$instance/artifacts/$id?version=12", "1/$instance/artifacts/$id?version=12", null),
             Triple("happy://$instance/workspaces/$id", "1/$instance/workspaces/$id", null),
             Triple("happy://$instance/projects/$id", "1/$instance/projects/$id", null),
+            Triple("happy://$instance/quests/$id", "1/$instance/quests/$id", null),
             Triple("happy://$instance/surfaces/$id", "1/$instance/surfaces/$id", null),
             Triple("happy://$instance/users/$id", "1/$instance/users/$id", null),
             Triple("happy://$instance/workspaces/ws_1/services/web-2", "1/$instance/workspaces/ws_1/services/web-2", null),

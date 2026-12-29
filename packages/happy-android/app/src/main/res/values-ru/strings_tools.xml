@@ -49,6 +49,7 @@
     <string name="tool_title_list_tasks">Список задач</string>
     <string name="tool_title_list_workspaces">Список рабочих пространств</string>
     <string name="tool_title_list_projects">Список проектов</string>
+    <string name="tool_title_list_quests">Список квестов</string>
     <string name="tool_title_list_workflows">Список рабочих процессов</string>
     <string name="tool_title_list_scheduled_messages">Список запланированных сообщений</string>
     <string name="tool_title_list_presences">Список статусов</string>

@@ -153,15 +153,15 @@ sealed interface AgentFeedRow {
     }
 
     /**
-     * A Happy Cloud server's project (prototype, `/v0/projects`), in two
+     * A Happy Cloud server's quest (prototype, `/v0/quests`), in two
      * places (Steve): a [tab] where the new sidebar places its
-     * `project:<id>` item ([com.slopus.happy.ui.connection.HomeLayoutBlocks.of]),
-     * and a row of the Projects section, in the person's own order. Its avatar
+     * `quest:<id>` item ([com.slopus.happy.ui.connection.HomeLayoutBlocks.of]),
+     * and a row of the Quests section, in the person's own order. Its avatar
      * ([icon], else the placeholder its ID picks) and [name]; it opens its own
      * page. Not Happy Agent's project, which is a [Folder].
      */
-    data class ServerProject(val id: String, val name: String, val icon: EntityIcon? = null, val tab: Boolean = false) : AgentFeedRow {
-        override val key get() = if (tab) "server-project-tab-$id" else "server-project-$id"
+    data class Quest(val id: String, val name: String, val icon: EntityIcon? = null, val tab: Boolean = false) : AgentFeedRow {
+        override val key get() = if (tab) "quest-tab-$id" else "quest-$id"
     }
 
     /**
@@ -387,8 +387,8 @@ sealed interface FolderMark {
 /** Home's sections; [Tasks] is Recent. */
 enum class AgentFeedSection(val key: String) {
     Spaces("spaces"), Places("places"), Bots("bots"), Tasks("tasks"), Projects("projects"),
-    /** A Happy Cloud server's projects ([AgentFeedRow.ServerProject]) in the person's order, where its config turns them on; not Happy Agent's [Projects]. */
-    ServerProjects("server-projects"),
+    /** A Happy Cloud server's quests ([AgentFeedRow.Quest]) in the person's order, where its config turns them on; not Happy Agent's [Projects]. */
+    Quests("quests"),
     /** Happy Messaging's, each under its title: the person's channels, then their DMs. */
     Channels("channels"), DirectMessages("dms");
 
@@ -413,8 +413,8 @@ data class AgentFeed(
     val rows: List<AgentFeedRow> = emptyList(),
     /** Enables remote Space search results even when no Space is open. */
     val spaces: Boolean = false,
-    /** The server shows its projects (its `projects` flag): search shows the projects it finds. */
-    val serverProjects: Boolean = false,
+    /** The server shows its quests (its `quests` flag): search shows the quests it finds. */
+    val quests: Boolean = false,
     /** The Chief of Staff's name as the server calls it ([AgentCatalog.chiefOfStaffName]), for when its row isn't here. */
     val chiefOfStaff: String? = null,
 ) {
@@ -512,8 +512,8 @@ data class AgentFeed(
             inboxUnread: Int? = null,
             /** What was shared with the person (`GET /v0/shares`), newest first: in Recent by when it was shared. */
             shared: List<com.slopus.happy.shares.SharedEntry> = emptyList(),
-            /** A Happy Cloud server's projects in the person's order: their section after Recent; null where the server shows none. */
-            serverProjects: List<com.slopus.happy.serverprojects.ServerProject>? = null,
+            /** A Happy Cloud server's quests in the person's order: their section after Recent; null where the server shows none. */
+            quests: List<com.slopus.happy.quests.Quest>? = null,
             /** The server's tasks have content (its `documents` flag); off, one that does is the plain task it is. */
             contents: Boolean = false,
         ): AgentFeed {
@@ -711,8 +711,8 @@ data class AgentFeed(
                 }
                 pending.forEach(::sharedRow)
             }
-            if (!serverProjects.isNullOrEmpty()) section(AgentFeedSection.ServerProjects) {
-                serverProjects.forEach { rows += AgentFeedRow.ServerProject(it.id, it.name, it.icon) }
+            if (!quests.isNullOrEmpty()) section(AgentFeedSection.Quests) {
+                quests.forEach { rows += AgentFeedRow.Quest(it.id, it.name, it.icon) }
             }
             if (!catalog.projectsHidden) section(AgentFeedSection.Projects) {
                 catalog.projects.values.filter(::active).sortedWith(byOrderKey).forEach { project ->
@@ -745,7 +745,7 @@ data class AgentFeed(
                     folderActivity(projectAt)
                 }
             }
-            return AgentFeed(loaded = true, rows = rows, spaces = spaces, serverProjects = serverProjects != null, chiefOfStaff = catalog.chiefOfStaffName())
+            return AgentFeed(loaded = true, rows = rows, spaces = spaces, quests = quests != null, chiefOfStaff = catalog.chiefOfStaffName())
         }
 
         /**

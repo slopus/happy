@@ -49,6 +49,7 @@
     <string name="tool_title_list_tasks">タスク一覧</string>
     <string name="tool_title_list_workspaces">ワークスペース一覧</string>
     <string name="tool_title_list_projects">プロジェクト一覧</string>
+    <string name="tool_title_list_quests">クエスト一覧</string>
     <string name="tool_title_list_workflows">ワークフロー一覧</string>
     <string name="tool_title_list_scheduled_messages">予約メッセージ一覧</string>
     <string name="tool_title_list_presences">プレゼンス状態一覧</string>

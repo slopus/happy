@@ -183,13 +183,13 @@ class HomeRowOpeners(
     val onOpenAutomations: () -> Unit = {},
     /** The Widgets page, on the widget given (a `widget:` entry's own) or at its top. */
     val onOpenWidgets: (String?) -> Unit = {},
-    /** Handbook, Memory, Files, a vault or a server's project. */
+    /** Handbook, Memory, Files, a vault or a server's quest. */
     val onOpenTeamPage: (AgentFeedRow) -> Unit = {},
 ) {
     /** [shared] opens a Space or automaton shared with the person ([LocalSharedRowActions]). */
     fun open(row: AgentFeedRow, shared: SharedRowActions? = null) {
         when (row) {
-            AgentFeedRow.Handbook, AgentFeedRow.Memory, AgentFeedRow.Files, is AgentFeedRow.ServerProject, is AgentFeedRow.Artifact, is AgentFeedRow.Vault, is AgentFeedRow.Link, AgentFeedRow.SpacesCatalog -> onOpenTeamPage(row)
+            AgentFeedRow.Handbook, AgentFeedRow.Memory, AgentFeedRow.Files, is AgentFeedRow.Quest, is AgentFeedRow.Artifact, is AgentFeedRow.Vault, is AgentFeedRow.Link, AgentFeedRow.SpacesCatalog -> onOpenTeamPage(row)
             is AgentFeedRow.Conversation -> onOpen(row.agentId)
             is AgentFeedRow.AgentEntry -> onOpen(row.agentId)
             AgentFeedRow.Artifacts -> onOpenArtifacts()
@@ -831,7 +831,7 @@ internal fun tileLabel(row: AgentFeedRow): String = when (row) {
     is AgentFeedRow.Channel -> "#${row.name}"
     is AgentFeedRow.DirectMessage -> com.slopus.happy.ui.messaging.dmTitle(row.people)
     is AgentFeedRow.OpenSpace -> row.title
-    is AgentFeedRow.ServerProject -> row.name
+    is AgentFeedRow.Quest -> row.name
     is AgentFeedRow.Artifact -> row.summary.title.ifBlank { stringResource(R.string.agent_artifacts_untitled) }
     AgentFeedRow.SpacesCatalog -> stringResource(R.string.spaces_title)
     is AgentFeedRow.AgentEntry -> row.title.ifBlank { stringResource(R.string.session_new_chat) }

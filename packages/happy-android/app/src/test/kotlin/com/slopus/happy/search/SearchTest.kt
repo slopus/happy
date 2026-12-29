@@ -185,6 +185,19 @@ class SearchTest {
         assertEquals(listOf("Everything", "Channels", "People", "Agents", "Artifacts"), SearchScope.entries.map { it.name })
     }
 
+    /** Happy Cloud is asked for its quests where a computer is asked for its projects, and answers each as its own hit. */
+    @Test
+    fun aCloudServersQuestIsNoProject() {
+        fun types(vaults: Boolean?) = SearchClient.request("launch", v2 = true, vaults = vaults).getValue("types").jsonArray.map { it.jsonPrimitive.content }
+        assertTrue("quest" in types(true) && "project" !in types(true))
+        assertTrue("project" in types(null) && "quest" !in types(null))
+        val quest = Json.parseToJsonElement("""{"type":"quest","key":"quest:q1","rank":2,"id":"q1","questId":"q1","name":"Launch","ownerUserId":"u1"}""")
+        assertEquals(SearchHit.Quest("quest:q1", 2, "q1", "Launch", ownerUserId = "u1"), SearchHit.parse(quest, cloud = true))
+        assertNull(SearchHit.parse(quest))
+        val project = Json.parseToJsonElement("""{"type":"project","key":"project:p1","rank":1,"projectId":"p1","name":"rig"}""")
+        assertEquals(SearchHit.Project("project:p1", 1, "p1", "rig"), SearchHit.parse(project))
+    }
+
     /** A message is its channel's or its agent's by where it was said. */
     @Test
     fun aMessageBelongsToWhereItWasSaid() {

@@ -171,31 +171,31 @@ sealed interface SearchHit {
     data class Project(override val key: String, override val rank: Int, val projectId: String, val name: String, val archived: Boolean = false) : SearchHit
 
     /**
-     * A Happy Cloud server's project (prototype), found by name: what a
-     * cluster's `project` result is (`id`, `name`, `avatar`, `ownerUserId`),
-     * shown only while the server's `projects` flag is on. Keyed
-     * `project:<id>`, as the phone's own Projects rows are. Happy Agent's
-     * `project` results stay [Project].
+     * A Happy Cloud server's quest (prototype), found by name: what a
+     * cluster's `quest` result is (`id`, `name`, `avatar`, `ownerUserId`),
+     * shown only while the server's `quests` flag is on. Keyed
+     * `quest:<id>`, as the phone's own Quests rows are. Happy
+     * Agent's own projects are [Project].
      */
-    data class ServerProject(
+    data class Quest(
         override val key: String,
         override val rank: Int,
-        val projectId: String,
+        val questId: String,
         val name: String,
         val avatar: JsonObject? = null,
         val ownerUserId: String? = null,
     ) : SearchHit {
-        val icon: com.slopus.happy.agent.EntityIcon? get() = com.slopus.happy.agent.EntityIcon.of(com.slopus.happy.serverprojects.ServerProject.path(projectId), avatar)
+        val icon: com.slopus.happy.agent.EntityIcon? get() = com.slopus.happy.agent.EntityIcon.of(com.slopus.happy.quests.Quest.path(questId), avatar)
 
         companion object {
-            /** A cluster's `project` result, its [rank] its place in the list where it says none; null without an ID. */
-            fun of(obj: JsonObject, rank: Int): ServerProject? {
+            /** A cluster's `quest` result, its [rank] its place in the list where it says none; null without an ID. */
+            fun of(obj: JsonObject, rank: Int): Quest? {
                 fun string(name: String) = (obj[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
-                val id = (string("id") ?: string("projectId"))?.takeIf { it.isNotBlank() } ?: return null
-                return ServerProject(
-                    key = "project:$id",
+                val id = (string("id") ?: string("questId"))?.takeIf { it.isNotBlank() } ?: return null
+                return Quest(
+                    key = "quest:$id",
                     rank = (obj["rank"] as? JsonPrimitive)?.content?.toIntOrNull() ?: rank,
-                    projectId = id,
+                    questId = id,
                     name = string("name").orEmpty(),
                     avatar = obj["avatar"] as? JsonObject,
                     ownerUserId = string("ownerUserId"),
@@ -236,8 +236,8 @@ sealed interface SearchHit {
          */
         fun parse(value: kotlinx.serialization.json.JsonElement, cloud: Boolean = false, rank: Int = 1): SearchHit? {
             val obj = value as? JsonObject ?: return null
-            // On Happy Cloud a `project` is the server's own (prototype), never Happy Agent's folder.
-            if (cloud && (obj["type"] as? JsonPrimitive)?.content == "project") return ServerProject.of(obj, rank)
+            // A Happy Cloud server's own (prototype), never Happy Agent's `project`.
+            if (cloud && (obj["type"] as? JsonPrimitive)?.content == "quest") return Quest.of(obj, rank)
             if (cloud && (obj["type"] as? JsonPrimitive)?.content.let { it == "surface" || it == "vault" }) return Vault.of(obj, rank)
             val serializer: KSerializer<out SearchHit> = when ((obj["type"] as? JsonPrimitive)?.content) {
                 "vault_file" -> VaultFile.serializer()
@@ -325,6 +325,8 @@ class SearchClient(private val client: AgentClient) {
             when {
                 vaults == null -> type
                 type == "surface" -> "vault".takeIf { vaults }
+                // Happy Cloud has quests where a computer has projects.
+                type == "project" -> "quest"
                 type == "vault_file" || type == "vault_folder" -> type.takeIf { vaults }
                 else -> type
             }

@@ -161,11 +161,11 @@ class HappyLinks internal constructor(
             if (session != null) return nav.openSurface(graph, connectionId, link.id)
         }
         if (link is HappyLink.Reference && link.kind == HappyReferenceKind.Vault) return nav.openVault(graph, connectionId, link.id)
-        // A project on a Happy Cloud server that shows them is its page (not Happy Agent's projects, which the phone has none of).
-        if (link is HappyLink.Reference && link.kind == HappyReferenceKind.Project) {
-            val projects = graph.agentSessions.session(connectionId)?.serverProjects?.projects?.value
-            if (projects != null) {
-                return nav.navigate(com.slopus.happy.ui.serverprojects.ServerProjectRoute(connectionId, link.id, projects.firstOrNull { it.id == link.id }?.name.orEmpty()))
+        // A quest on a Happy Cloud server that shows them is its page.
+        if (link is HappyLink.Reference && link.kind == HappyReferenceKind.Quest) {
+            val quests = graph.agentSessions.session(connectionId)?.quests?.quests?.value
+            if (quests != null) {
+                return nav.navigate(com.slopus.happy.ui.quests.QuestRoute(connectionId, link.id, quests.firstOrNull { it.id == link.id }?.name.orEmpty()))
             }
         }
         nav.openHappyLink(connectionId, link)
@@ -230,7 +230,7 @@ fun rememberHappyLinks(graph: AppGraph, nav: NavHostController, openConnection: 
  * [link] on [connectionId]: an artifact, a conversation, a vault, a channel,
  * a workspace's file at its line, a vault's file by its path, a person's
  * profile. What the phone has no screen for (a workspace, project or
- * service) opens the connection's home.
+ * service, or a quest where the server shows none) opens the connection's home.
  */
 fun NavHostController.openHappyLink(connectionId: String, link: HappyLink) {
     when (link) {

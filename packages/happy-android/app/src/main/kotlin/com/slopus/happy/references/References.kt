@@ -48,8 +48,8 @@ data class References(
     val channels: Map<String, String> = emptyMap(),
     /** The Spaces the reader joined, by ID, as titled: a link to one reads as its title now. */
     val spaces: Map<String, String> = emptyMap(),
-    /** A Happy Cloud server's projects, by ID, as named: a project link (`happy://projects/<id>`) reads as one and opens its page. */
-    val projects: Map<String, String> = emptyMap(),
+    /** A Happy Cloud server's quests, by ID, as named: a quest link (`happy://quests/<id>`) reads as one and opens its page. */
+    val quests: Map<String, String> = emptyMap(),
     /** Happy Cloud's vaults the reader sees, by ID, as named ("" unnamed). */
     val vaults: Map<String, String> = emptyMap(),
     /** Happy Cloud's, where a `happy://surfaces/<id>` link is an old one to a vault, a channel or DM, or an artifact. */
@@ -137,8 +137,8 @@ data class References(
             "vault" -> vaults[reference.id]?.let { name -> View.Link(name.trim().ifEmpty { words.untitledSurface }) } ?: inert
             // A channel is "#" and its live name, a chip that opens it.
             "channel" -> channels[reference.id]?.trim()?.removePrefix("#")?.takeIf { it.isNotEmpty() }?.let { View.Link("#$it") } ?: inert
-            // A Happy Cloud server's project, where it shows them; Happy Agent's projects aren't on this phone. Services open nowhere yet.
-            "project" -> projects[reference.id]?.let { name -> View.Link(name.trim().ifEmpty { words.untitledSurface }) } ?: inert
+            // A Happy Cloud server's quest, where it shows them; Happy Agent's projects aren't on this phone. Services open nowhere yet.
+            "quest" -> quests[reference.id]?.let { name -> View.Link(name.trim().ifEmpty { words.untitledSurface }) } ?: inert
             else -> inert
         }
     }

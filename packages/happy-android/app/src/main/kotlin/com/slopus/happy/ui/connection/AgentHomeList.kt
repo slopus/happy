@@ -305,7 +305,7 @@ internal fun PlaceMark(row: AgentFeedRow) {
         AgentFeedRow.Files -> TileMark(Ionicon.FolderOpenOutline, RowTile.Blue)
         is AgentFeedRow.Surface -> RowTile.surface(row.type).let { (glyph, tile) -> TileMark(if (row.locked) Ionicon.LockClosedOutline else glyph, tile) }
         is AgentFeedRow.Vault -> VaultMark(row.picture, row.thumbhash, row.locked)
-        is AgentFeedRow.ServerProject -> ServerProjectMark(row.id, row.icon, AgentHomeSpec.mark)
+        is AgentFeedRow.Quest -> QuestMark(row.id, row.icon, AgentHomeSpec.mark)
         is AgentFeedRow.Artifact -> row.summary.avatar?.let { EntityIconMark(it, AgentHomeSpec.mark) }
             ?: com.slopus.happy.ui.artifacts.artifactTile(row.summary).let { (glyph, tile) -> TileMark(glyph, tile) }
         is AgentFeedRow.Link -> TileMark(Ionicon.LinkOutline, if (row.link == com.slopus.happy.links.PlaceLink.Unknown) RowTile.Gray else RowTile.Blue)
@@ -325,16 +325,16 @@ internal fun VaultMark(picture: String?, thumbhash: String?, locked: Boolean, si
 
 /** A row the new sidebar's hold offers its place for (pin, move, remove), beside conversations and messaging's own. */
 private val AgentFeedRow.layoutHeld: Boolean
-    get() = homePage || this is AgentFeedRow.ServerProject || this is AgentFeedRow.Artifact || this == AgentFeedRow.SpacesCatalog ||
+    get() = homePage || this is AgentFeedRow.Quest || this is AgentFeedRow.Artifact || this == AgentFeedRow.SpacesCatalog ||
         this is AgentFeedRow.AgentEntry || this is AgentFeedRow.Vault || this is AgentFeedRow.Link
 
 /**
- * A Happy Cloud server's project's avatar at [size], as a task's, Space's or
+ * A Happy Cloud server's quest's avatar at [size], as a task's, Space's or
  * channel's is drawn: its photo, icon, art or emoji ([EntityIconMark]), else
  * the placeholder its ID picks.
  */
 @Composable
-fun ServerProjectMark(id: String, icon: com.slopus.happy.agent.EntityIcon?, size: Dp, radius: Dp = AgentHomeSpec.tileRadius * (size / AgentHomeSpec.mark)) {
+fun QuestMark(id: String, icon: com.slopus.happy.agent.EntityIcon?, size: Dp, radius: Dp = AgentHomeSpec.tileRadius * (size / AgentHomeSpec.mark)) {
     if (icon != null) EntityIconMark(icon, size, radius)
     else PlaceholderAvatar(id, size, shape = RoundedCornerShape(radius))
 }
@@ -364,15 +364,15 @@ private fun TileBox(tile: RowTile, size: Dp, radius: Dp = AgentHomeSpec.tileRadi
 val LocalAgentPictures = staticCompositionLocalOf<AgentPictures?> { null }
 
 /**
- * What a Happy Cloud server's project's held row offers: [move] it up (-1) or down (1) in its
- * Projects section, the person's order on this phone, and, to its owner alone ([editable]), Edit
+ * What a Happy Cloud server's quest's held row offers: [move] it up (-1) or down (1) in its
+ * Quests section, the person's order on this phone, and, to its owner alone ([editable]), Edit
  * name and icon… ([edit]). Null where nothing is offered (tests, fixtures).
  */
-class ServerProjectActions(val move: (String, Int) -> Unit, val editable: (String) -> Boolean, val edit: (String) -> Unit)
+class QuestActions(val move: (String, Int) -> Unit, val editable: (String) -> Boolean, val edit: (String) -> Unit)
 
-val LocalServerProjectActions = staticCompositionLocalOf<ServerProjectActions?> { null }
+val LocalQuestActions = staticCompositionLocalOf<QuestActions?> { null }
 
-/** Opens Handbook, Memory, Files or a server's project by its row, wherever home draws one; null opens nothing (tests, fixtures). */
+/** Opens Handbook, Memory, Files or a server's quest by its row, wherever home draws one; null opens nothing (tests, fixtures). */
 val LocalTeamPageOpener = staticCompositionLocalOf<((AgentFeedRow) -> Unit)?> { null }
 
 /** The sidebar item of one of the team's pages ([AgentFeedRow.teamPage]); null for any other row. */
@@ -862,12 +862,12 @@ internal fun AgentHomeCardRow(
                 PlaceRow(stringResource(R.string.spaces_title), { PlaceMark(row) }, { open?.invoke(row) }, onLongClick = hold)
             }
             is AgentFeedRow.AgentEntry -> PlaceRow(row.title.ifBlank { stringResource(R.string.session_new_chat) }, { PlaceMark(row) }, { onOpen(row.agentId) }, onLongClick = hold)
-            is AgentFeedRow.ServerProject -> {
+            is AgentFeedRow.Quest -> {
                 val open = LocalTeamPageOpener.current
-                val name = row.name.ifBlank { stringResource(R.string.server_project_untitled) }
-                // The sidebar's tab holds as its other tabs do; a row of the Projects section moves up or down in the person's order.
-                val projects = LocalServerProjectActions.current?.takeIf { !row.tab }
-                if (projects == null) PlaceRow(name, { PlaceMark(row) }, { open?.invoke(row) }, onLongClick = hold)
+                val name = row.name.ifBlank { stringResource(R.string.quest_untitled) }
+                // The sidebar's tab holds as its other tabs do; a row of the Quests section moves up or down in the person's order.
+                val quests = LocalQuestActions.current?.takeIf { !row.tab }
+                if (quests == null) PlaceRow(name, { PlaceMark(row) }, { open?.invoke(row) }, onLongClick = hold)
                 else {
                     var moving by remember { mutableStateOf(false) }
                     PlaceRow(name, { PlaceMark(row) }, { open?.invoke(row) }, onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); moving = true })
@@ -878,9 +878,9 @@ internal fun AgentHomeCardRow(
                         moving,
                         menuActions(moving) {
                             listOfNotNull(
-                                HoldAction(up, Ionicon.ArrowUp, enabled = !item.first) { projects.move(row.id, -1) },
-                                HoldAction(down, Ionicon.ArrowDown, enabled = !item.last) { projects.move(row.id, 1) },
-                                HoldAction(editWords, Ionicon.CreateOutline) { projects.edit(row.id) }.takeIf { projects.editable(row.id) },
+                                HoldAction(up, Ionicon.ArrowUp, enabled = !item.first) { quests.move(row.id, -1) },
+                                HoldAction(down, Ionicon.ArrowDown, enabled = !item.last) { quests.move(row.id, 1) },
+                                HoldAction(editWords, Ionicon.CreateOutline) { quests.edit(row.id) }.takeIf { quests.editable(row.id) },
                             ) + (if (layout != null && !row.tab) layout.holdActions(row.key) else emptyList())
                         },
                     ) { moving = false }
@@ -1113,7 +1113,7 @@ internal fun AgentFeedRow.panelKey(): String? = when (val row = this) {
     is AgentFeedRow.Conversation -> MainPanelKey.conversation(row.agentId)
     is AgentFeedRow.Surface -> MainPanelKey.surface(row.id)
     is AgentFeedRow.Vault -> MainPanelKey.vault(row.id)
-    is AgentFeedRow.ServerProject -> MainPanelKey.serverProject(row.id)
+    is AgentFeedRow.Quest -> MainPanelKey.quest(row.id)
     is AgentFeedRow.AgentEntry -> MainPanelKey.conversation(row.agentId)
     AgentFeedRow.Artifacts, AgentFeedRow.SpacesCatalog -> MainPanelKey.ARTIFACTS
     is AgentFeedRow.OpenSpace -> MainPanelKey.space(row.id)
@@ -1142,7 +1142,7 @@ private fun titleStart(row: AgentFeedRow): Dp {
         is AgentFeedRow.Conversation -> row.depth to AgentHomeSpec.hasMark(row.kind)
         is AgentFeedRow.Folder -> row.depth to (row.mark != null)
         AgentFeedRow.Artifacts, is AgentFeedRow.OpenSpace, AgentFeedRow.Plugins, AgentFeedRow.Pipelines, AgentFeedRow.Automations, AgentFeedRow.Widgets, AgentFeedRow.Handbook, AgentFeedRow.Memory, AgentFeedRow.Files, is AgentFeedRow.Widget, is AgentFeedRow.Feed, is AgentFeedRow.Inbox, is AgentFeedRow.Surface, is AgentFeedRow.Vault,
-        is AgentFeedRow.ServerProject, is AgentFeedRow.Artifact, AgentFeedRow.SpacesCatalog, is AgentFeedRow.AgentEntry, is AgentFeedRow.Link, is AgentFeedRow.Channel, is AgentFeedRow.DirectMessage, is AgentFeedRow.Shared, is AgentFeedRow.Split, is AgentFeedRow.TabFolder -> 0 to true
+        is AgentFeedRow.Quest, is AgentFeedRow.Artifact, AgentFeedRow.SpacesCatalog, is AgentFeedRow.AgentEntry, is AgentFeedRow.Link, is AgentFeedRow.Channel, is AgentFeedRow.DirectMessage, is AgentFeedRow.Shared, is AgentFeedRow.Split, is AgentFeedRow.TabFolder -> 0 to true
         is AgentFeedRow.Section -> return 0.dp
     }
     return AgentHomeSpec.markInset + AgentHomeSpec.indent * depth + if (marked) AgentHomeSpec.mark + AgentHomeSpec.markGap else 0.dp

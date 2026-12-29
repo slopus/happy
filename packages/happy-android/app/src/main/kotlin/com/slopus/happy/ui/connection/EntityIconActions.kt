@@ -150,7 +150,7 @@ fun rememberTaskIconActions(session: AgentSession, offered: Boolean, icons: Bool
 
 /**
  * Edit for anything whose name or picture goes through a route of its own: an automaton, an artifact,
- * a Space, a vault, a computer, a team, a server's project or the server itself.
+ * a Space, a vault, a computer, a team, a server's quest or the server itself.
  * The picker on its [EntityAvatarEdit.target], each change put through that route
  * ([EntityAvatarEdit.change]; null where only its name can change), its name changed where it has one that can be ([EntityAvatarEdit.rename]).
  * Nothing changes on screen until the server answers.

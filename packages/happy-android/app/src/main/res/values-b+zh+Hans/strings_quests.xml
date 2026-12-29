@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_quests.xml in zh-Hans: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="quests_title">探索</string>
+    <string name="quest_untitled">未命名探索</string>
+    <string name="quest_owner">所有者：%1$s</string>
+    <string name="quest_empty_title">这里还没有内容</string>
+    <string name="quest_empty_body">此探索目前为空。</string>
+    <string name="quest_missing_title">探索不可用</string>
+    <string name="quest_missing_body">此探索不存在，或在此服务器上不可用。</string>
+</resources>

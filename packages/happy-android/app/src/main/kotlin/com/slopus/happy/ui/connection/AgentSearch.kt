@@ -421,8 +421,8 @@ class AgentSearchWords(
     val directMessage: String = "Direct message",
     val archived: String = "Archived",
     val draft: String = "Draft",
-    /** A Happy Cloud server's project. */
-    val project: String = "Project",
+    /** A Happy Cloud server's quest. */
+    val quest: String = "Quest",
     /** One of the app's own pages' name ([SearchHit.Page.pageId]), as home names its row. */
     val page: (String) -> String? = { null },
 )
@@ -552,10 +552,10 @@ private fun localSearch(
             AgentSearchResult.Home(AgentHomeItem.Row(row, place.first, place.last))
         }
     }
-    // A Happy Cloud server's projects, by name, as its Projects section lists them (each also a sidebar tab); keyed as the server finds them.
+    // A Happy Cloud server's quests, by name, as its Quests section lists them (each also a sidebar tab); keyed as the server finds them.
     for (row in feed.rows) {
-        if (row !is AgentFeedRow.ServerProject || row.tab) continue
-        candidates += Local("project:${row.id}", label(row) ?: row.name, listOf(words.project), 0, words.project) { place ->
+        if (row !is AgentFeedRow.Quest || row.tab) continue
+        candidates += Local("quest:${row.id}", label(row) ?: row.name, listOf(words.quest), 0, words.quest) { place ->
             AgentSearchResult.Home(AgentHomeItem.Row(row, place.first, place.last))
         }
     }
@@ -864,7 +864,7 @@ private class SearchNames(feed: AgentFeed, label: (AgentFeedRow) -> String?, sou
                     else -> null
                 },
             )
-            is SearchHit.ServerProject -> words.project
+            is SearchHit.Quest -> words.quest
             is SearchHit.Project, is SearchHit.Workspace, is SearchHit.User, is SearchHit.Page -> null
         }
     }
@@ -1049,10 +1049,10 @@ fun AgentSearchResults(
                                         onClick = { open?.invoke(row) }, mark = { PlaceMark(row) },
                                     )
                                 }
-                                is AgentFeedRow.ServerProject -> {
+                                is AgentFeedRow.Quest -> {
                                     val open = LocalTeamPageOpener.current
                                     AgentSearchEntryRow(
-                                        result.title.ifBlank { stringResource(R.string.server_project_untitled) }, Ionicon.FolderOutline, result.place, tag, result.detail,
+                                        result.title.ifBlank { stringResource(R.string.quest_untitled) }, Ionicon.FolderOutline, result.place, tag, result.detail,
                                         onClick = { open?.invoke(row) }, mark = { PlaceMark(row) },
                                     )
                                 }
@@ -1062,9 +1062,9 @@ fun AgentSearchResults(
                                 onOpenArtifact(local.artifact)
                             }
                             is AgentSearchResult.Entry -> AgentSearchEntryRow(result.title, local.entry.icon, result.place, tag, result.detail, onClick = local.entry.run)
-                            else -> if (hit is SearchHit.ServerProject) AgentSearchEntryRow(
-                                result.title.ifBlank { stringResource(R.string.server_project_untitled) }, Ionicon.FolderOutline, result.place, tag, result.detail,
-                                onClick = onOpenHit(hit), mark = { ServerProjectMark(hit.projectId, hit.icon, AgentHomeSpec.mark) },
+                            else -> if (hit is SearchHit.Quest) AgentSearchEntryRow(
+                                result.title.ifBlank { stringResource(R.string.quest_untitled) }, Ionicon.FolderOutline, result.place, tag, result.detail,
+                                onClick = onOpenHit(hit), mark = { QuestMark(hit.questId, hit.icon, AgentHomeSpec.mark) },
                             )
                             // A page home has no row of, with its row's mark.
                             else if (hit is SearchHit.Page) AgentSearchEntryRow(result.title, searchHitGlyph(hit), result.place, tag, onClick = onOpenHit(hit), mark = { PageMark(hit.pageId) })
@@ -1154,7 +1154,7 @@ internal fun searchHitTitle(hit: SearchHit): String = when (hit) {
     is SearchHit.Vault -> hit.name
     is SearchHit.Agent -> hit.title
     is SearchHit.Project -> hit.name
-    is SearchHit.ServerProject -> hit.name
+    is SearchHit.Quest -> hit.name
     is SearchHit.Workspace -> hit.name
     is SearchHit.User -> hit.name
     is SearchHit.Task -> hit.title
@@ -1194,7 +1194,7 @@ private fun searchHitGlyph(hit: SearchHit): Ionicon = when (hit) {
     is SearchHit.Surface -> RowTile.surface(hit.surfaceType).first
     is SearchHit.Vault -> RowTile.Vault.first
     is SearchHit.Agent -> if (hit.kind == "bot") Ionicon.PersonCircleOutline else Ionicon.ChatbubbleEllipsesOutline
-    is SearchHit.Project, is SearchHit.Workspace, is SearchHit.ServerProject -> Ionicon.FolderOutline
+    is SearchHit.Project, is SearchHit.Workspace, is SearchHit.Quest -> Ionicon.FolderOutline
     is SearchHit.User -> Ionicon.PersonCircleOutline
     is SearchHit.Task -> Ionicon.ChatbubbleEllipsesOutline
     is SearchHit.Bot -> Ionicon.PersonCircleOutline

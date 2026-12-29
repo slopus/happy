@@ -460,7 +460,7 @@ private fun agentPlaceRoute(connectionId: String, row: AgentFeedRow): Any? = whe
     AgentFeedRow.Handbook -> com.slopus.happy.ui.knowledge.HandbookRoute(connectionId)
     AgentFeedRow.Memory -> com.slopus.happy.ui.knowledge.MemoryRoute(connectionId)
     AgentFeedRow.Files -> com.slopus.happy.ui.vaults.FilesRoute(connectionId)
-    is AgentFeedRow.ServerProject -> com.slopus.happy.ui.serverprojects.ServerProjectRoute(connectionId, row.id, row.name)
+    is AgentFeedRow.Quest -> com.slopus.happy.ui.quests.QuestRoute(connectionId, row.id, row.name)
     is AgentFeedRow.Link -> (row.link as? com.slopus.happy.links.PlaceLink.Computer)?.let {
         com.slopus.happy.ui.artifacts.browserRoute(connectionId, it.url, computerId = it.computerId, computerName = row.computerName)
     }

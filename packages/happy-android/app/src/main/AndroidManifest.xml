@@ -126,6 +126,7 @@
                 <data android:pathPrefix="/agents/" />
                 <data android:pathPrefix="/workspaces/" />
                 <data android:pathPrefix="/projects/" />
+                <data android:pathPrefix="/quests/" />
                 <data android:pathPrefix="/surfaces/" />
                 <data android:pathPrefix="/users/" />
                 <data android:pathPrefix="/spaces/" />

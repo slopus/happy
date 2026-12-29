@@ -79,7 +79,7 @@ class PlaceLinkTest {
         assertEquals("a web link never opens the phone's own machine", PlaceLink.Unknown, PlaceLink.of(link("http://localhost:3000/", "web")))
         assertEquals(PlaceLink.Unknown, PlaceLink.of(link("http://localhost:3000/", "vault")))
         assertEquals(PlaceLink.Unknown, PlaceLink.of(null))
-        assertTrue(PlaceLink.flagOn(json("""{"featureFlags":["projects","links"]}""")))
+        assertTrue(PlaceLink.flagOn(json("""{"featureFlags":["quests","links"]}""")))
         assertFalse(PlaceLink.flagOn(json("""{"featureFlags":["documents"]}""")))
         assertFalse(PlaceLink.flagOn(null))
     }
@@ -209,7 +209,7 @@ class PlaceLinkTest {
         var reads = 0
         val links = ServerLinks(config, events, backgroundScope, read = { reads++; mapOf("c1" to "core$reads") }, kept = { null }, keep = { kept += it })
         runCurrent()
-        config.value = json("""{"featureFlags":["projects"]}""")
+        config.value = json("""{"featureFlags":["quests"]}""")
         runCurrent()
         assertFalse(links.on.value)
         assertEquals("nothing is asked or kept with the flag off", 0 to emptyList<Boolean>(), reads to kept)

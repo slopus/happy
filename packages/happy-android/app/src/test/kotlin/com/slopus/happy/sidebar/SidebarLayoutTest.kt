@@ -79,6 +79,11 @@ class SidebarLayoutTest {
     @Test fun itemKeysAreTheServersGrammarAlone() {
         assertEquals("bot:a1", SidebarItem.read("bot:a1"))
         assertEquals("nav:pipelines", SidebarItem.read("nav:pipelines"))
+        assertEquals("quest:q1", SidebarItem.read("quest:q1"))
+        assertEquals("nav:quests", SidebarItem.read("nav:quests"))
+        // A quest's keys before the rename, as this phone may still hold them, name nothing.
+        assertNull(SidebarItem.read("project:q1"))
+        assertNull(SidebarItem.read("nav:projects"))
         assertNull(SidebarItem.read("nav:settings"))
         assertNull(SidebarItem.read("shelf:x"))
         assertEquals("folder:x1", SidebarItem.read("folder:x1"))
@@ -153,20 +158,20 @@ class SidebarLayoutTest {
         assertEquals("agent-entry-ag-a1", blocks.blocks["agent:ag-a1"]!!.single().key)
     }
 
-    @Test fun theServersProjectsSectionStandsWhereNavProjectsIsPlaced() {
+    @Test fun theServersQuestsSectionStandsWhereNavQuestsIsPlaced() {
         val rows = feed().rows + listOf(
-            AgentFeedRow.Section(AgentFeedSection.ServerProjects),
-            AgentFeedRow.ServerProject("p1", "One"),
-            AgentFeedRow.ServerProject("p2", "Two"),
+            AgentFeedRow.Section(AgentFeedSection.Quests),
+            AgentFeedRow.Quest("p1", "One"),
+            AgentFeedRow.Quest("p2", "Two"),
         )
         val blocks = HomeLayoutBlocks.of(feed().copy(rows = rows))
-        assertEquals(listOf("server-project-p1", "server-project-p2"), blocks.blocks["nav:projects"]!!.map { it.key })
-        assertTrue(blocks.projects.none { it is AgentFeedRow.ServerProject })
-        val keys = homeLayoutItems(homeLayoutSections(space(recents = listOf("nav:projects", "task:1")), blocks), blocks).map { it.key }
-        val at = keys.indexOf("layout-server-projects")
-        assertEquals(listOf("layout-server-projects", "section-server-projects", "server-project-p1", "server-project-p2", "layout-nav:projects-after", "agent-ag-1"), keys.subList(at, at + 6))
+        assertEquals(listOf("quest-p1", "quest-p2"), blocks.blocks["nav:quests"]!!.map { it.key })
+        assertTrue(blocks.projects.none { it is AgentFeedRow.Quest })
+        val keys = homeLayoutItems(homeLayoutSections(space(recents = listOf("nav:quests", "task:1")), blocks), blocks).map { it.key }
+        val at = keys.indexOf("layout-quests")
+        assertEquals(listOf("layout-quests", "section-quests", "quest-p1", "quest-p2", "layout-nav:quests-after", "agent-ag-1"), keys.subList(at, at + 6))
         // Nowhere placed, nowhere drawn.
-        assertTrue("section-server-projects" !in homeLayoutItems(homeLayoutSections(space(), blocks), blocks).map { it.key })
+        assertTrue("section-quests" !in homeLayoutItems(homeLayoutSections(space(), blocks), blocks).map { it.key })
     }
 
     @Test fun aWidgetGoneGivesItsItemsToTheTopOfTheRecents() {

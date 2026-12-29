@@ -447,7 +447,7 @@ fun AgentHomeScreen(
                 is AgentFeedRow.Folder -> row.name
                 is AgentFeedRow.Surface -> row.name
                 is AgentFeedRow.Vault -> row.name
-                is AgentFeedRow.ServerProject -> row.name
+                is AgentFeedRow.Quest -> row.name
                 AgentFeedRow.Artifacts -> artifacts
                 is AgentFeedRow.OpenSpace -> null
                 AgentFeedRow.Plugins -> plugins
@@ -475,8 +475,8 @@ fun AgentHomeScreen(
         }
         // Only the answer to what is typed now, in this scope, joins in; an earlier one's would bring in what no longer answers.
         val answer = remote?.takeIf { it.first == scope }?.second?.takeIf { it.query == query.trim().take(SearchClient.MAX_QUERY) }?.let { found ->
-            // A server's projects are found only while its `projects` flag is on; a Space, or the Spaces catalog, only where Spaces are.
-            found.copy(hits = found.hits.filterNot { ((it is SearchHit.Space || (it as? SearchHit.Page)?.pageId == "spaces") && !feed.spaces) || (it is SearchHit.ServerProject && !feed.serverProjects) })
+            // A server's quests are found only while its `quests` flag is on; a Space, or the Spaces catalog, only where Spaces are.
+            found.copy(hits = found.hits.filterNot { ((it is SearchHit.Space || (it as? SearchHit.Page)?.pageId == "spaces") && !feed.spaces) || (it is SearchHit.Quest && !feed.quests) })
         }
         // The Spaces catalog has no home row, but a New Tab's Go to opens it, so search finds it too.
         val places = if (feed.spaces) listOf(AgentSearchEntry("spaces", spacesTitle, Ionicon.LayersOutline, actions.onOpenSpaces)) else emptyList()
@@ -868,7 +868,7 @@ private fun openHit(hit: SearchHit, actions: AgentHomeActions): (() -> Unit)? = 
     is SearchHit.VaultFile -> { { actions.onOpenVaultItem(hit.vaultId, hit.fileId, false, hit.name) } }
     is SearchHit.VaultFolder -> { { actions.onOpenVaultItem(hit.vaultId, hit.folderId, true, hit.name) } }
     is SearchHit.User -> actions.onOpenPerson?.let { open -> { open(hit.userId) } }
-    is SearchHit.ServerProject -> { { actions.onOpenTeamPage(AgentFeedRow.ServerProject(hit.projectId, hit.name, hit.icon)) } }
+    is SearchHit.Quest -> { { actions.onOpenTeamPage(AgentFeedRow.Quest(hit.questId, hit.name, hit.icon)) } }
     // As a New Tab's Go to opens it, into the sidebar's recents whether or not it lists it; Plugins only its page.
     is SearchHit.Page -> when (hit.pageId) {
         "spaces" -> actions.onOpenSpaces
@@ -913,7 +913,7 @@ private fun rememberAgentSearchWords(): AgentSearchWords {
             directMessage = resources.getString(R.string.messaging_direct_message),
             archived = resources.getString(R.string.pipelines_archived),
             draft = resources.getString(R.string.pins_draft),
-            project = resources.getString(R.string.share_kind_project),
+            quest = resources.getString(R.string.share_kind_quest),
             page = { pageId -> pageName(pageId)?.let(resources::getString) },
         )
     }
@@ -1367,15 +1367,15 @@ private fun SignedInAgentHome(
     // The new sidebar where the server keeps one: home's rows as its entries, and its layout over them.
     val layoutAvailable by session.sidebarLayoutAvailable.collectAsStateWithLifecycle()
     val widgets by session.widgets.state.collectAsStateWithLifecycle()
-    // A Happy Cloud server's projects are its tabs too, where its config turns them on.
-    val serverProjects = (session.serverProjects?.projects ?: remember { kotlinx.coroutines.flow.MutableStateFlow(null) }).collectAsStateWithLifecycle().value
+    // A Happy Cloud server's quests are its tabs too, where its config turns them on.
+    val quests = (session.quests?.quests ?: remember { kotlinx.coroutines.flow.MutableStateFlow(null) }).collectAsStateWithLifecycle().value
     val sidebarState = session.sidebarLayout.state.collectAsStateWithLifecycle().value
     val placed = remember(sidebarState.spaces, sidebarState.folders) { sidebarPlaced(sidebarState.spaces, sidebarState.folders) }
     fun idsOf(kind: String) = placed.filter { it.startsWith("$kind:") }.map { it.substringAfter(':') }
-    // A project the sidebar places that the list doesn't hold yet (an agent made it a moment ago, its `sidebar.updated`
-    // ahead of `projects.changed`): the list is read again, so its tab shows.
-    val placedProjects = remember(placed) { idsOf("project").toSet() }
-    LaunchedEffect(placedProjects, serverProjects != null) { session.serverProjects?.want(placedProjects) }
+    // A quest the sidebar places that the list doesn't hold yet (an agent made it a moment ago, its `sidebar.updated`
+    // ahead of `quests.changed`): the list is read again, so its tab shows.
+    val placedQuests = remember(placed) { idsOf("quest").toSet() }
+    LaunchedEffect(placedQuests, quests != null) { session.quests?.want(placedQuests) }
     // Artifacts, vaults and subtasks' conversations stand in the sidebar too: named from the catalogs, else read by ID.
     val artifactCatalog by session.artifacts.state.collectAsStateWithLifecycle()
     val vaultList by session.vaultList.collectAsStateWithLifecycle()
@@ -1389,7 +1389,7 @@ private fun SignedInAgentHome(
             references.agents[id]?.label ?: (references.agentTitles[id] as? com.slopus.happy.references.References.AgentTitle.Ready)?.title
         }, feed, linkRows)
     }
-    val blocks = remember(feed, widgets, serverProjects, entryRows) { HomeLayoutBlocks.of(feed, widgets?.widgets.orEmpty(), serverProjects.orEmpty(), entryRows) }
+    val blocks = remember(feed, widgets, quests, entryRows) { HomeLayoutBlocks.of(feed, widgets?.widgets.orEmpty(), quests.orEmpty(), entryRows) }
     val splitsAvailable by session.sidebarSplitsAvailable.collectAsStateWithLifecycle()
     val foldersAvailable by session.sidebarFoldersAvailable.collectAsStateWithLifecycle()
     // A folder's Copy link: its share link, which anyone on the server opens to add it to their sidebar.
@@ -1400,16 +1400,16 @@ private fun SignedInAgentHome(
     // A folder's Share…: people picked on the server, where it shares folders (`capabilities.sidebarFolderShares`).
     val folderSharesAvailable = session.sidebarFolderSharesAvailable.collectAsStateWithLifecycle().value && session.sharesAvailable.collectAsStateWithLifecycle().value
     var sharingFolder by remember { mutableStateOf<com.slopus.happy.sidebar.SidebarFolder?>(null) }
-    // The picker a project's, a folder's and home's other entries' Edit opens.
-    val projectEdits = com.slopus.happy.ui.connection.rememberEntityAvatarEdits(session)
+    // The picker a quest's, a folder's and home's other entries' Edit opens.
+    val questEdits = com.slopus.happy.ui.connection.rememberEntityAvatarEdits(session)
     // A folder's Edit, name and picture, where the server keeps one (`capabilities.sidebarFolderAvatars`).
     val folderAvatarsAvailable by session.sidebarFolderAvatarsAvailable.collectAsStateWithLifecycle()
     val layout = rememberHomeLayout(
         session.sidebarLayout, layoutAvailable, listState, blocks, separates = splitsAvailable, folders = foldersAvailable, folderLink = folderLink,
         folderShare = remember(folderSharesAvailable) { if (folderSharesAvailable) { folder -> sharingFolder = folder } else null },
         folderSeen = remember(session) { { folderId -> session.shares.seen(com.slopus.happy.shares.ShareItem.Folder(folderId)) } },
-        folderEdit = remember(session, projectEdits, folderAvatarsAvailable) {
-            if (folderAvatarsAvailable) { folder, row -> editFolder(projectEdits, session.sidebarLayout, folder, row) } else null
+        folderEdit = remember(session, questEdits, folderAvatarsAvailable) {
+            if (folderAvatarsAvailable) { folder, row -> editFolder(questEdits, session.sidebarLayout, folder, row) } else null
         },
     )
     sharingFolder?.let { folder ->
@@ -1424,19 +1424,19 @@ private fun SignedInAgentHome(
     // A widget's creator or a server owner deletes it from its sidebar menu, asked first.
     val me = session.catalog.collectAsStateWithLifecycle().value.userId
     var deleting by remember { mutableStateOf<com.slopus.happy.widgets.Widget?>(null) }
-    // A Happy Cloud server's projects: moved in their section, and renamed or given an icon by their owner (the picker's own flow).
-    val editProjectWords = stringResource(R.string.entity_icon_edit)
+    // A Happy Cloud server's quests: moved in their section, and renamed or given an icon by their owner (the picker's own flow).
+    val editQuestWords = stringResource(R.string.entity_icon_edit)
     val openedSpaces = com.slopus.happy.ui.spaces.LocalOpenedSpaces.current
     val sharedSpaces = remember(feed) { feed.rows.mapNotNull { ((it as? AgentFeedRow.Shared)?.item as? com.slopus.happy.shares.ShareItem.Space)?.id } }
     val entryScope = rememberCoroutineScope()
-    val entryEdits = rememberEntryEdits(session, projectEdits, artifactsById, sharedSpaces) {
+    val entryEdits = rememberEntryEdits(session, questEdits, artifactsById, sharedSpaces) {
         session.shares.refresh()
         openedSpaces?.let { opened -> entryScope.launch { opened.refresh(read = com.slopus.happy.spaces.SpacesClient(session.client)::read) } }
     }
-    val projectActions = session.serverProjects?.let { store ->
-        remember(store, projectEdits) {
-            ServerProjectActions(store::move, store::editable) { id ->
-                store.projects.value?.firstOrNull { it.id == id }?.let { project -> com.slopus.happy.ui.serverprojects.editServerProject(projectEdits, store, project) }
+    val questActions = session.quests?.let { store ->
+        remember(store, questEdits) {
+            QuestActions(store::move, store::editable) { id ->
+                store.quests.value?.firstOrNull { it.id == id }?.let { quest -> com.slopus.happy.ui.quests.editQuest(questEdits, store, quest) }
             }
         }
     }
@@ -1447,14 +1447,14 @@ private fun SignedInAgentHome(
         val currentPermissions by rememberUpdatedState(permissions)
         layout.widgetDeletable = { key -> currentWidgets?.deletable(key, me, currentPermissions.owner, currentPermissions.gated) != null }
         layout.deleteWidget = { key -> deleting = currentWidgets?.deletable(key, me, currentPermissions.owner, currentPermissions.gated) }
-        // A Space, an automaton, an artifact or a vault: Edit, greyed where it isn't the person's; a project's tab, its owner's alone.
+        // A Space, an automaton, an artifact or a vault: Edit, greyed where it isn't the person's; a quest's tab, its owner's alone.
         layout.onHeld = entryEdits::held
         layout.entryActions = entryActions@{ key ->
             entryEdits.actions(key).takeIf { it.isNotEmpty() }?.let { return@entryActions it }
-            val actions = projectActions ?: return@entryActions emptyList()
-            val projectId = key.removePrefix(com.slopus.happy.sidebar.SidebarItem.project(""))
-            if (key == projectId || !actions.editable(projectId)) emptyList()
-            else listOf(HoldAction(editProjectWords, Ionicon.CreateOutline) { actions.edit(projectId) })
+            val actions = questActions ?: return@entryActions emptyList()
+            val questId = key.removePrefix(com.slopus.happy.sidebar.SidebarItem.quest(""))
+            if (key == questId || !actions.editable(questId)) emptyList()
+            else listOf(HoldAction(editQuestWords, Ionicon.CreateOutline) { actions.edit(questId) })
         }
     }
     deleting?.let { widget ->
@@ -1484,7 +1484,7 @@ private fun SignedInAgentHome(
     layout?.tileActions = { row ->
         when (row) {
             is AgentFeedRow.Conversation -> botActions.actions(row) + taskIcons.actions(row)
-            is AgentFeedRow.Channel -> listOfNotNull(messaging?.edit(row, editProjectWords))
+            is AgentFeedRow.Channel -> listOfNotNull(messaging?.edit(row, editQuestWords))
             else -> emptyList()
         }
     }
@@ -1592,7 +1592,7 @@ private fun SignedInAgentHome(
     val searchExtras by rememberUpdatedState(searchExtras(feed, shareState, sharesAvailable))
     // A widget's card on home: its own buttons open their links; a tap elsewhere opens it on the Widgets page.
     val widgetHost = widgetHostOf(session)
-    CompositionLocalProvider(LocalAgentPictures provides session.pictures, LocalSharedRowActions provides sharedRows, com.slopus.happy.ui.widgets.LocalWidgetHost provides widgetHost, LocalTeamPageOpener provides actions.onOpenTeamPage, LocalServerProjectActions provides projectActions) {
+    CompositionLocalProvider(LocalAgentPictures provides session.pictures, LocalSharedRowActions provides sharedRows, com.slopus.happy.ui.widgets.LocalWidgetHost provides widgetHost, LocalTeamPageOpener provides actions.onOpenTeamPage, LocalQuestActions provides questActions) {
         AgentHomeScreen(
             name = agents.firstOrNull { it.id == id }?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.account_kind_agent),
             feed = feed,

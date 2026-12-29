@@ -1218,7 +1218,7 @@ class AgentSession internal constructor(
 
     /**
      * A Happy Cloud server's `GET /v0/config` `config`, read again on every
-     * connect and `config.updated`, for its `featureFlags` (calls, projects);
+     * connect and `config.updated`, for its `featureFlags` (calls, quests);
      * null until read, and on any other server. A failed read keeps what was known.
      */
     private val cloudConfig: StateFlow<JsonObject?> = MutableStateFlow<JsonObject?>(null).also { config ->
@@ -1255,22 +1255,22 @@ class AgentSession internal constructor(
     )
 
     /**
-     * A Happy Cloud server's projects (prototype, `/v0/projects`): null on any
+     * A Happy Cloud server's quests (prototype, `/v0/quests`): null on any
      * other server. Its list is null while the config's `featureFlags` lack
-     * `projects`; Happy Agent's own projects are [AgentCatalog.projects], unrelated.
+     * `quests`; Happy Agent's own projects are [AgentCatalog.projects], unrelated.
      */
-    val serverProjects: com.slopus.happy.serverprojects.ServerProjectsStore? =
+    val quests: com.slopus.happy.quests.QuestsStore? =
         if (client.cloud) {
-            val api = com.slopus.happy.serverprojects.ServerProjectsClient(client)
-            com.slopus.happy.serverprojects.ServerProjectsStore(
+            val api = com.slopus.happy.quests.QuestsClient(client)
+            com.slopus.happy.quests.QuestsStore(
                 read = { checkSessionAllowed(); api.list() },
-                readOne = { id -> checkSessionAllowed(); api.project(id) },
+                readOne = { id -> checkSessionAllowed(); api.quest(id) },
                 renameOne = { id, name -> checkSessionAllowed(); api.rename(id, name) },
                 avatarOne = { id, change -> checkSessionAllowed(); api.setAvatar(id, change) },
                 me = { catalogState.value.userId },
                 events = events, config = cloudConfig, scope = scope,
-                kept = { withContext(Dispatchers.IO) { cachedResource(com.slopus.happy.serverprojects.ServerProjectsStore.RESOURCE) } },
-                keep = { value -> withContext(Dispatchers.IO) { keepResource(com.slopus.happy.serverprojects.ServerProjectsStore.RESOURCE, value) } },
+                kept = { withContext(Dispatchers.IO) { cachedResource(com.slopus.happy.quests.QuestsStore.RESOURCE) } },
+                keep = { value -> withContext(Dispatchers.IO) { keepResource(com.slopus.happy.quests.QuestsStore.RESOURCE, value) } },
             )
         } else {
             null
@@ -1473,9 +1473,9 @@ class AgentSession internal constructor(
         combine(
             combine(people, widgets.state.map { it != null }.distinctUntilChanged(), combine(handbookAvailable, memoryAvailable, vaultsAvailability.available, ::Triple), ::Triple),
             combine(pluginsAvailable, pipelinesAvailable, automataAvailable, ::Triple), combine(messaging?.list ?: MutableStateFlow(null), spacesAvailable, inboxUnread, ::Triple),
-            combine(sharedEntries, serverProjects?.ordered ?: MutableStateFlow(null), contentsOn, ::Triple),
-        ) { (users, widgets, team), (plugins, pipelines, automations), (channels, spaces, inbox), (shared, projects, contents) ->
-            FeedExtras(users, plugins, pipelines, automations, channels, spaces, inbox, shared, widgets, team.first, team.second, team.third, projects, contents)
+            combine(sharedEntries, quests?.ordered ?: MutableStateFlow(null), contentsOn, ::Triple),
+        ) { (users, widgets, team), (plugins, pipelines, automations), (channels, spaces, inbox), (shared, quests, contents) ->
+            FeedExtras(users, plugins, pipelines, automations, channels, spaces, inbox, shared, widgets, team.first, team.second, team.third, quests, contents)
         },
     ) { (catalog, pending), (git, tasks), feedUnread, extras ->
         AgentFeed.derive(
@@ -1487,7 +1487,7 @@ class AgentSession internal constructor(
             hideSubtasks = DesktopSettings.subtasksHidden(catalog.settingValues),
             inboxUnread = extras.inbox,
             shared = extras.shared,
-            serverProjects = extras.serverProjects,
+            quests = extras.quests,
             contents = extras.contents,
         )
     }
@@ -1703,7 +1703,7 @@ class AgentSession internal constructor(
             spaces = mentionSpaces.map { spaces -> spaces.associate { it.id to it.title } },
             readSpaces = ::readMentionSpaces,
             cloud = client.cloud,
-            projects = serverProjects?.let { com.slopus.happy.serverprojects.ServerProjectsStore.names(it.projects) } ?: kotlinx.coroutines.flow.flowOf(emptyMap()),
+            quests = quests?.let { com.slopus.happy.quests.QuestsStore.names(it.quests) } ?: kotlinx.coroutines.flow.flowOf(emptyMap()),
             links = links?.on ?: kotlinx.coroutines.flow.flowOf(false),
             // Channels and DMs by ID, as a share link (`surfaces/<id>`) names them.
             chats = messaging?.let { source ->
@@ -3650,7 +3650,7 @@ private data class FeedExtras(
     val handbook: Boolean = false,
     val memory: Boolean = false,
     val files: Boolean = false,
-    val serverProjects: List<com.slopus.happy.serverprojects.ServerProject>? = null,
+    val quests: List<com.slopus.happy.quests.Quest>? = null,
     val contents: Boolean = false,
 )
 
