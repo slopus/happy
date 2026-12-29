@@ -2,8 +2,8 @@
 
 Runs a widget's script on the client. The script is Monty (restricted Python) and changes a
 typed tree of Gen UI components; the core validates and compiles that tree with the server's own
-compiler (`hc-genui`), so each app draws the render documents it already draws. Client only for
-now: the server neither stores nor sends scripts yet.
+compiler (`hc-genui`), so each app draws the render documents it already draws. The server stores a
+widget's code, type-checks it when an agent writes it and sends it; it never runs it.
 
 ## Modes
 
@@ -15,7 +15,7 @@ A widget has one of three shapes. The app decides by what is there:
 | Snapshot and code | yes: drawn at once | yes | yes: the authoring tree the script starts with, in `ui.root` |
 | Code only | no: a placeholder until the first render | yes | no: `main()` returns the tree |
 
-On the wire (proposed; clients read it as optional): `script?: { code: string; ui?: object;
+On the wire (`docs/widgets.md`, API): `script?: { code: string; ui?: object;
 files?: Record<src, { file, mimeType, width?, height?, thumbhash?, animated? }> }`, and `render` may be absent only
 when `script` is there without `ui`.
 
@@ -109,7 +109,9 @@ python3 ../../crates/hc-genui/widget/generate.py --check
 cargo test --release
 ./build-web.sh
 ./build-android.sh
+./build-ios.sh
 ```
 
 `build-android.sh` leaves the libraries and the Kotlin bindings in `dist/android`, which
-happy-android's build runs and packages itself.
+happy-android's build runs and packages itself. `build-ios.sh` leaves a Swift package in `dist/ios`,
+which happy-ios links from its copy.
