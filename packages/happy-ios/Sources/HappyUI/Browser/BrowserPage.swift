@@ -35,8 +35,9 @@ final class BrowserPage {
     /// Listens again if the system took the proxy's listener away while the
     /// app was suspended, and points the page's own store at the new port:
     /// what it shows stays, and what it asks for next goes through.
-    func revive() async throws {
-        let now = try await proxy.revive()
+    /// `anew`: even one that seems to listen.
+    func revive(anew: Bool = false) async throws {
+        let now = try await proxy.revive(anew: anew)
         guard now != port else { return }
         port = now
         configureProxy()

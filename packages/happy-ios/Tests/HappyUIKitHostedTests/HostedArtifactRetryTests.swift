@@ -245,6 +245,61 @@ final class HostedArtifactRetryTests: XCTestCase {
         try await until("the page") { await text(browser.web) == "ready" }
     }
 
+    /// The way to the server takes the load and says nothing.
+    func testAHungLoadIsStartedOver() async throws {
+        PageRetrier.pace = 30
+        let daemon = BrowserStateDaemon()
+        await daemon.set("/index.html", .init(body: BrowserStateDaemon.page(title: "Report", text: "late"), delay: .seconds(600)))
+        let page = try await BrowserPage.artifact(client: HostedDeadProxyTests.cloudClient(daemon), id: "art1", version: 1, entry: "index.html")
+        let browser = BrowserViewController(url: page.url, artifactID: "art1", page: page)
+        let window = hostedKeyWindow(in: try await hostedActiveScene(), root: UINavigationController(rootViewController: browser))
+        defer { window.isHidden = true }
+        try await until("a load given up on") { checkNoError(window); return browser.retryState.failures >= 1 }
+        XCTAssertEqual(words(window), "Connecting…")
+        await daemon.set("/index.html", .init(body: BrowserStateDaemon.page(title: "Report", text: "ready")))
+        try await until("the page") { await text(browser.web) == "ready" }
+    }
+
+    func testEveryThirdFailureMakesTheWebViewAnew() async throws {
+        let daemon = BrowserStateDaemon()
+        await daemon.setDown(true)
+        let page = try await BrowserPage.artifact(client: HostedDeadProxyTests.cloudClient(daemon), id: "art1", version: 1, entry: "index.html")
+        let port = try await page.proxy.revive()
+        let browser = BrowserViewController(url: page.url, artifactID: "art1", page: page)
+        let window = hostedKeyWindow(in: try await hostedActiveScene(), root: UINavigationController(rootViewController: browser))
+        defer { window.isHidden = true }
+        try await until("the first web view") { browser.web != nil }
+        let first = browser.web
+        try await until("more than three failures") { checkNoError(window); return browser.retryState.failures >= 4 }
+        XCTAssertNotNil(browser.web)
+        XCTAssertFalse(browser.web === first)
+        let now = try await page.proxy.revive()
+        XCTAssertNotEqual(now, port)
+        await daemon.setDown(false)
+        try await until("the page") { await text(browser.web) == "ready" }
+    }
+
+    /// A bundled page's 500 is Happy's; a live one's is the site's own page.
+    func testA500IsWaitedOutUnlessItIsTheSitesOwn() async throws {
+        let broken = BrowserStateDaemon.Page(status: 500, body: BrowserStateDaemon.page(title: "Broken", text: "its own error"))
+        let daemon = BrowserStateDaemon()
+        await daemon.set("/index.html", broken)
+        let page = try await BrowserPage.artifact(client: HostedDeadProxyTests.cloudClient(daemon), id: "art1", version: 1, entry: "index.html")
+        let bundled = BrowserViewController(url: page.url, artifactID: "art1", page: page)
+        let window = hostedKeyWindow(in: try await hostedActiveScene(), root: UINavigationController(rootViewController: bundled))
+        defer { window.isHidden = true }
+        try await until("a few tries") { checkNoError(window); return bundled.retryState.failures >= 2 }
+        await daemon.set("/index.html", .init(body: BrowserStateDaemon.page(title: "Report", text: "ready")))
+        try await until("the page") { await text(bundled.web) == "ready" }
+
+        let site = WeakDaemon(.live, up: true)
+        await site.pages.set("/", broken)
+        let (second, _, screen) = try await open(site)
+        defer { second.isHidden = true }
+        try await until("the site's own page") { await text(browser(in: screen)?.web) == "its own error" }
+        XCTAssertEqual(browser(in: screen)?.retryState.failures, 0)
+    }
+
     func testALiveArtifactWaitsForItsServer() async throws {
         let daemon = WeakDaemon(.live)
         let (window, _, screen) = try await open(daemon)

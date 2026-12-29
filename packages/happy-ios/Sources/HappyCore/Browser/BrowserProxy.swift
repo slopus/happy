@@ -67,10 +67,11 @@ public actor BrowserProxy {
     /// one fails for good. Always a new port then, as another app may have
     /// taken the old one meanwhile: the page must be told (`BrowserPage.revive`).
     /// Connections already open are left alone.
-    public func revive() async throws -> UInt16 {
+    /// `anew`: whatever the old one says.
+    public func revive(anew: Bool = false) async throws -> UInt16 {
         if let reviving { return try await reviving.value }
         let task = Task { () throws -> UInt16 in
-            if let port, listener?.state == .ready, await Self.answers(port) { return port }
+            if !anew, let port, listener?.state == .ready, await Self.answers(port) { return port }
             guard !stopped else { throw CancellationError() }
             listener?.cancel(); listener = nil
             return try await listen()

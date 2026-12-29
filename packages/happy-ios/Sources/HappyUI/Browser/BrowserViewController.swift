@@ -418,11 +418,21 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
 
     /// The next try, in place of any still on its way. The proxy may have
     /// lost its listener while the app was away, so that is seen to first.
+    /// Every third time in a row an artifact's page that never showed gets
+    /// a new listener and web view, whatever may be wrong with the old.
     private func loadAgain() {
         loading?.cancel()
+        let anew = waits && !showsDocument && retrier.state.rebuilds
+        if anew, let web, web.backForwardList.currentItem == nil {
+            observations = []
+            web.navigationDelegate = nil
+            web.stopLoading()
+            web.removeFromSuperview()
+            self.web = nil
+        }
         loading = Task { [weak self] in
             if let page = self?.page {
-                do { try await page.revive() } catch {
+                do { try await page.revive(anew: anew) } catch {
                     guard !Task.isCancelled else { return }
                     guard let self else { return }
                     if waits { retrier.failed() } else { fail(BrowserProblem.opening(error, link: link), url: failedURL, beforeCommit: false) }
@@ -760,7 +770,11 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         )
         guard let problem else {
             // Whatever a gateway says of being busy, an artifact's page isn't it.
-            guard waits, [429, 502, 503, 504].contains(http.statusCode) else { return .allow }
+            // A bundled page's files come from Happy alone, so its 500 is
+            // Happy's; a live page's may be the site's own words.
+            let live = page.map { !Self.isSynthetic($0.url) } ?? true
+            let busy = live ? [408, 429, 502, 503, 504].contains(http.statusCode) : PageAnswer.passes(status: http.statusCode)
+            guard waits, busy else { return .allow }
             fail(.http(status: http.statusCode), url: http.url, beforeCommit: webView.url != nil, passes: true)
             return .cancel
         }

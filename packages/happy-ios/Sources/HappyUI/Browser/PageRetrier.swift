@@ -17,6 +17,7 @@ final class PageRetrier {
 
     private var timer: Task<Void, Never>?
     private var words: Task<Void, Never>?
+    private var watch: Task<Void, Never>?
     private var pauses: [UUID: CheckedContinuation<Void, any Error>] = [:]
     private var closed = false
     private var link: LinkState?
@@ -48,7 +49,20 @@ final class PageRetrier {
     func start() {
         timer?.cancel()
         state.start(now: now)
+        watchTry()
         update()
+    }
+
+    /// Starts a try over that hangs. A screen without tries of its own
+    /// (its reads wait in `pause`) leaves its reads their own deadlines.
+    private func watchTry() {
+        watch?.cancel()
+        guard retry != nil, !closed, let left = state.left(now: now) else { return }
+        watch = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(left / Self.pace + 0.01))
+            guard !Task.isCancelled, let self else { return }
+            self.step(self.state.overdue(now: self.now))
+        }
     }
 
     func failed() { step(state.failed(now: now)) }
@@ -68,7 +82,7 @@ final class PageRetrier {
     /// The screen is gone: nothing is tried or waited for any more.
     func close() {
         closed = true
-        timer?.cancel(); words?.cancel()
+        timer?.cancel(); words?.cancel(); watch?.cancel()
         linkWatch = nil
         let waiting = pauses.values
         pauses = [:]

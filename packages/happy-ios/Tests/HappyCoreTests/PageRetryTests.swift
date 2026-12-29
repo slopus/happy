@@ -37,6 +37,35 @@ final class PageRetryTests: XCTestCase {
         XCTAssertNil(retry.linked(reached: false, now: 60), "One on a link that was there all along is left alone")
     }
 
+    func testAHungTryIsStartedOverEachTimeLater() {
+        var retry = shown()
+        XCTAssertNil(retry.overdue(now: 29), "Not yet")
+        var now: TimeInterval = 0
+        for limit in [30.0, 60, 120, 120] {
+            XCTAssertEqual(retry.left(now: now), limit)
+            now += limit
+            XCTAssertEqual(retry.overdue(now: now), .retry)
+            retry.start(now: now)
+        }
+        XCTAssertEqual(retry.failures, 4)
+        XCTAssertTrue(retry.says(now: now))
+        retry.arrived()
+        XCTAssertNil(retry.left(now: now), "What arrives is never started over")
+        XCTAssertNil(retry.overdue(now: now + 900))
+
+        var covered = shown()
+        XCTAssertNil(covered.setVisible(false, now: 1))
+        XCTAssertNil(covered.overdue(now: 40), "Off screen nothing is tried")
+        XCTAssertEqual(covered.setVisible(true, now: 50), .retry)
+    }
+
+    func testEveryThirdFailureInARowMakesThePageAnew() {
+        var retry = shown()
+        var anew: [Int] = []
+        for n in 1...7 { _ = retry.failed(now: Double(n)); if retry.rebuilds { anew.append(n) }; retry.start(now: Double(n)) }
+        XCTAssertEqual(anew, [3, 6])
+    }
+
     func testNothingIsTriedOffScreenOrInTheBackground() {
         var retry = PageRetry()
         retry.start(now: 0)

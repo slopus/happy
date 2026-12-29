@@ -258,7 +258,9 @@ WebKit and the proxy, and assert the bar's whole run and the buttons.
 page for a connection that failed, timed out or isn't there, nor for a 429 or
 5xx (but 501 and 505): it tries again for as long as its screen is in front,
 after 1, 2, 4 and 8 s and then every 12 s, with no last try (`PageRetry`, the
-rules; `PageRetrier`, the screen's timer). For the first 3 s it looks like any
+rules; `PageRetrier`, the screen's timer). A try that brings nothing is started
+over after 30 s, then 60 s, then every 120 s. Every third failure in a row, a
+page that never showed gets a new listener and web view. For the first 3 s it looks like any
 load; then a spinner and the header's own words, "Connecting…" or "Waiting for
 network…" (`ConnectionWaitView`). It stops under another screen and in the
 background, and tries at once, from the first delay again, when it is back in
@@ -271,7 +273,8 @@ and waits like any other.
 `PageAnswer` decides what may pass. Final, and said as before: deleted (404),
 no access (403), signed out (401, or a refused token refresh), not live any
 more, blocked tunnels, an untrusted certificate, a page that keeps stopping,
-content the app can't show. Whatever can't be told apart is tried again.
+content the app can't show. A live page's own 500 is the site's and shows; a
+bundled page's is Happy's and is tried again. Whatever can't be told apart is tried again.
 
 **The listener after a suspension.** iOS may take a suspended app's listening
 socket, and often the page's web process with it. WebKit then gets connection
@@ -281,6 +284,14 @@ scene comes to the front, before every retry and Try Again, and before the
 reload that follows a lost web process: it dials the port, and where nothing
 answers makes a new listener on a new port and gives the page's data store that
 one. The web view, its document and its history stay.
+
+**Connections after a suspension.** URLSession sends every request down one
+HTTP/2 connection and keeps using it after a request on it timed out, so one
+that died silently held up every try. `CloudHTTPPool` and the token client
+(`NoRedirectURLSessionTransport`) start a new session when the old one brought
+nothing for 20 s (an open event stream brings a heartbeat every 15 s) or left a
+request unanswered. What still runs on the old one, the event stream included,
+goes on.
 
 ## Native artifact viewer
 

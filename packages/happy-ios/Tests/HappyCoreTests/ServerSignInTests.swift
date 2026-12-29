@@ -1707,3 +1707,39 @@ private final class Told: @unchecked Sendable {
     func add(_ value: CloudServer.Access) { lock.withLock { values.append(value) } }
     var all: [CloudServer.Access] { lock.withLock { values } }
 }
+
+/// Answers everything but `/lost`, which times out.
+private final class SessionProtocol: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        guard let url = request.url, let client else { return }
+        if url.path == "/lost" { client.urlProtocol(self, didFailWithError: URLError(.timedOut)); return }
+        client.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: [:])!, cacheStoragePolicy: .notAllowed)
+        client.urlProtocolDidFinishLoading(self)
+    }
+}
+
+/// What a token is refreshed over.
+final class NoRedirectTransportTests: XCTestCase {
+    private func ask(_ http: NoRedirectURLSessionTransport, _ path: String) async throws {
+        _ = try await http.send(HTTPRequest(method: "GET", url: URL(string: "https://accounts.test\(path)")!, headers: [:], body: nil))
+    }
+
+    func testAConnectionThatDidNotAnswerOrWentQuietIsNotUsedAgain() async throws {
+        let http = NoRedirectURLSessionTransport(quiet: .milliseconds(300), protocols: [SessionProtocol.self])
+        try await ask(http, "/a")
+        let first = http.kept
+        try await ask(http, "/a")
+        XCTAssertEqual(http.kept, first, "One that answers is kept")
+        await XCTAssertThrowsAsync(try await self.ask(http, "/lost"))
+        XCTAssertNil(http.kept)
+        try await ask(http, "/a")
+        let second = http.kept
+        XCTAssertNotNil(second)
+        try await Task.sleep(for: .milliseconds(500))
+        try await ask(http, "/a")
+        XCTAssertNotEqual(http.kept, second, "Quiet as long as a sleep")
+    }
+}

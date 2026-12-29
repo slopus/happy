@@ -21,6 +21,13 @@ public struct PageRetry: Equatable, Sendable {
     /// and may hang there: it is started over.
     public static let stale: TimeInterval = 3
 
+    /// A try that brought nothing for this long hangs, and is started over:
+    /// each time in a row it is given longer, for a link that is only slow.
+    public static let patience: [TimeInterval] = [30, 60, 120]
+    /// Every so many failures in a row the page is made anew, not only
+    /// loaded again.
+    public static let rebuild = 3
+
     public enum Phase: Equatable, Sendable {
         /// Nothing to do: open, or ended on a definite answer.
         case idle
@@ -42,6 +49,7 @@ public struct PageRetry: Equatable, Sendable {
     public private(set) var phase = Phase.idle
     /// Tries failed in a row since the page opened, or was last back.
     public private(set) var failures = 0
+    private var hangs = 0
     private var visible: Bool
     private var foreground: Bool
     private var began: TimeInterval = 0
@@ -81,12 +89,30 @@ public struct PageRetry: Equatable, Sendable {
         return active ? .wait(Self.delay(after: failures)) : .hold
     }
 
+    /// How much longer the try on its way may take.
+    public func left(now: TimeInterval) -> TimeInterval? {
+        phase == .trying ? max(0, began + Self.patience[min(hangs, Self.patience.count - 1)] - now) : nil
+    }
+
+    /// That time is over (`left`): a hung try is a failed one, its next at once.
+    public mutating func overdue(now: TimeInterval) -> Step? {
+        guard active, left(now: now) == 0 else { return nil }
+        if trouble == nil { trouble = began }
+        failures += 1
+        hangs += 1
+        return .retry
+    }
+
+    /// The next try makes the page anew.
+    public var rebuilds: Bool { failures > 0 && failures.isMultiple(of: Self.rebuild) }
+
     /// The page's bytes arrive: it shows, and is never started over. The
     /// failures count on until it is whole, so one that keeps breaking off
     /// backs off too.
     public mutating func arrived() {
         phase = .idle
         trouble = nil
+        hangs = 0
         suspended = false
     }
 
@@ -127,7 +153,7 @@ public struct PageRetry: Equatable, Sendable {
         failures = 0
         // Back: it looks like a load again before it says anything.
         if trouble != nil { trouble = now }
-        return phase == .waiting || (phase == .trying && suspended) ? .retry : nil
+        return phase == .waiting || (phase == .trying && (suspended || left(now: now) == 0)) ? .retry : nil
     }
 
     // MARK: What it says

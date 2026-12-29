@@ -16,13 +16,23 @@ final class CloudHTTPPool: NSObject, URLSessionDataDelegate, @unchecked Sendable
     private let configuration: URLSessionConfiguration
     private let lock = NSLock()
     private var session: URLSession?
+    /// When `session` last brought anything, or was made.
+    private var heard = ContinuousClock.now
+    private let quiet: Duration
     private var closed = false
     // Task identifiers are local to a session. A category reset can leave
     // requests from a previous session draining beside the new one.
     private var active: [ObjectIdentifier: Exchange] = [:]
 
-    init(origin: AgentOrigin, configuration: URLSessionConfiguration = CloudHTTPPool.configuration()) {
+    /// A connection quiet for this long, longer than an open event
+    /// stream's heartbeats, may have died with the app's suspension
+    /// without a word. HTTP/2 would send every request after it the same
+    /// way, each to its deadline.
+    static let quiet = AgentClient.EventLiveness.cloud.probeAfter ?? .seconds(20)
+
+    init(origin: AgentOrigin, configuration: URLSessionConfiguration = CloudHTTPPool.configuration(), quiet: Duration = CloudHTTPPool.quiet) {
         self.origin = origin
+        self.quiet = quiet
         self.configuration = configuration
     }
 
@@ -138,10 +148,11 @@ final class CloudHTTPPool: NSObject, URLSessionDataDelegate, @unchecked Sendable
                 var retiring: URLSession?
                 let task: URLSessionTask? = lock.withLock {
                     guard !closed, !Task.isCancelled else { return nil }
-                    if category == .realtime, Self.freshConnection {
+                    if category == .realtime && Self.freshConnection || heard.duration(to: .now) > quiet {
                         retiring = session
                         session = nil
                     }
+                    if session == nil { heard = .now }
                     let current = session ?? URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
                     session = current
                     let task = current.dataTask(with: request)
@@ -189,6 +200,10 @@ final class CloudHTTPPool: NSObject, URLSessionDataDelegate, @unchecked Sendable
         old?.finishTasksAndInvalidate()
     }
 
+    private func heard(from session: URLSession) {
+        lock.withLock { if session === self.session { heard = .now } }
+    }
+
     private func exchange(_ task: URLSessionTask) -> Exchange? { lock.withLock { active[ObjectIdentifier(task)] } }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
@@ -211,6 +226,7 @@ final class CloudHTTPPool: NSObject, URLSessionDataDelegate, @unchecked Sendable
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
                     completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void) {
+        heard(from: session)
         guard let exchange = exchange(dataTask) else { completionHandler(.cancel); return }
         do {
             try exchange.receive(response)
@@ -222,6 +238,7 @@ final class CloudHTTPPool: NSObject, URLSessionDataDelegate, @unchecked Sendable
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        heard(from: session)
         exchange(dataTask)?.receive(data)
     }
 

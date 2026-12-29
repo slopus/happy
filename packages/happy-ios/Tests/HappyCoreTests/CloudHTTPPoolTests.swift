@@ -308,6 +308,28 @@ final class CloudHTTPPoolTests: XCTestCase {
         XCTAssertNotNil(first)
     }
 
+    /// What a sleep leaves: a connection that says nothing, not even that
+    /// it is gone. One the event stream still speaks on is kept.
+    func testAConnectionGoneQuietIsNotUsedAgain() async throws {
+        let config = CloudHTTPPool.configuration()
+        config.protocolClasses = [CloudProtocol.self]
+        let pool = CloudHTTPPool(origin: try AgentOrigin("https://fixture.test"), configuration: config, quiet: .milliseconds(500))
+        defer { pool.reset(close: true) }
+        func session() async throws -> String? {
+            try await pool.request(method: "GET", path: "/v0/config", credential: "fake", body: nil, headers: [:], metrics: nil).headers["x-session"]
+        }
+        var answered = try await session()
+        config.protocolClasses = [ReplacementCloudProtocol.self]
+        for _ in 0..<6 {
+            try await Task.sleep(for: .milliseconds(100))
+            answered = try await session()
+            XCTAssertEqual(answered, "original", "Still heard from")
+        }
+        try await Task.sleep(for: .milliseconds(700))
+        answered = try await session()
+        XCTAssertEqual(answered, "replacement")
+    }
+
     func testInitialDeadlineAndCallerCancellation() async throws {
         let transport = try makeTransport()
         let pool = try XCTUnwrap(transport.cloudPool)
