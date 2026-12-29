@@ -136,7 +136,7 @@ final class HostedUserLocationTests: XCTestCase {
     func testOnesOwnProfileSaysWhenWhereAndOnWhatWithCoordinates() async throws {
         let rows = try await profile(rig(), "me").shownPlace
         XCTAssertEqual(rows.map(\.id), ["local-time", "language", "last-device", "place", "coordinates"])
-        XCTAssertEqual(rows[1].value, "German (Germany)")
+        XCTAssertEqual(rows[1].subtitle, "German (Germany)")
         XCTAssertEqual(rows[2].value, "Phone")
         XCTAssertTrue(rows[0].subtitle?.contains("GMT+") == true, rows[0].subtitle ?? "")
         XCTAssertTrue(rows[3].subtitle?.contains("from device") == true, rows[3].subtitle ?? "")
@@ -155,7 +155,7 @@ final class HostedUserLocationTests: XCTestCase {
         XCTAssertEqual(profile.shownPlace.map(\.id), [])
         let privacy = try await privacy(rig)
         XCTAssertNil(privacy.shownRow("location"))
-        XCTAssertNotNil(privacy.shownRow("analytics"))
+        XCTAssertNotNil(privacy.shownRow(SettingsIndex.analytics.id))
         let asked = await rig.transport.requests
         XCTAssertFalse(asked.contains { $0.contains("/v0/environment") }, "\(asked)")
     }
@@ -164,7 +164,7 @@ final class HostedUserLocationTests: XCTestCase {
         let settings = SettingsViewController(context: rig.context, computer: rig.session.accountID)
         let navigation = try await host(settings)
         settings.tapRow(SettingsIndex.privacySettings.id)
-        try await until { navigation.topViewController is SettingsPageViewController }
+        try await until { (navigation.topViewController as? SettingsPageViewController)?.viewIfLoaded?.window != nil }
         return try XCTUnwrap(navigation.topViewController as? SettingsPageViewController)
     }
 

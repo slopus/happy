@@ -213,7 +213,7 @@ final class UserProfileViewController: UIViewController {
             rows.append(SettingsRow(id: "local-time", title: Text.localTime, value: Text.time(now, in: zone), accessory: .none, subtitle: Text.zone(zone, now: now), subtitleLines: 0))
         }
         if let language = environment.language(reader: AppLocalization.locale) {
-            rows.append(SettingsRow(id: "language", title: Text.language, value: language, accessory: .none))
+            rows.append(SettingsRow(id: "language", title: Text.language, accessory: .none, subtitle: language, subtitleLines: 0))
         }
         if let kind = environment.deviceKind, let at = environment.lastActiveAt {
             rows.append(SettingsRow(id: "last-device", title: Text.lastDevice, value: Text.device(kind), accessory: .none,
