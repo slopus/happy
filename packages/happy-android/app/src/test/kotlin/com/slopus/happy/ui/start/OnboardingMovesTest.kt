@@ -908,6 +908,54 @@ class OnboardingMovesTest {
     /** A newer link that opens no page of its own here is newer all the same. */
     @Test fun aSlowServersLinkGivesWayToAnyNewerLink() = overtaken({ open("happy://session/s1") }, listOf(SERVERS))
 
+    /** Nor is a menu: the answer never takes the screen from under it. */
+    @Test fun aSlowServersLinkLeavesTheMenuOpenedSince() {
+        launch(WelcomeVariant.ComputerFirst, "user")
+        servers = mapOf("user" to emptyList())
+        val latch = hold()
+        asked.clear()
+        DeepLinks.offer(DeepLink.CloudServers)
+        rule.waitUntil(5_000) { rule.waitForIdle(); "/v1/servers" in asked }
+        moves.clear()
+        click(CloudTags.MENU)
+        waitFor(StartTags.ADD_ACCOUNT)
+        latch.countDown()
+        settled()
+        rule.node(StartTags.ADD_ACCOUNT).assertIsDisplayed()
+        assertTrue(moves.isEmpty())
+        assertEquals(listOf(SERVERS), stack)
+    }
+
+    /**
+     * The open account is signed out, and what comes in its place is still
+     * read: its home stays meanwhile, and [act] on it moves nothing there.
+     */
+    private fun closing(act: () -> Unit, vararg to: String) {
+        launch(WelcomeVariant.ComputerFirst, "user", cli = true)
+        waitFor(AccountMenuTags.BUTTON)
+        val latch = hold()
+        runBlocking { graph.auth.logout() }
+        rule.waitUntil(5_000) { rule.waitForIdle(); graph.closes.value }
+        moves.clear()
+        act()
+        settled()
+        assertEquals("home stays", listOf(HOME), stack)
+        assertTrue(moves.isEmpty())
+        latch.countDown()
+        rule.waitUntil(10_000) { rule.waitForIdle(); stack == to.toList() }
+        settled()
+        assertEquals("every change", to.toList(), moves.toList())
+        assertNull(DeepLinks.pending.value)
+    }
+
+    @Test fun anInviteWhileTheOpenAccountClosesOpensOverTheNewRoot() = closing({ open(INVITATION) }, SERVERS, INVITE)
+    @Test fun aServersLinkWhileTheOpenAccountClosesIsTheNewRoot() = closing({ DeepLinks.offer(DeepLink.CloudServers) }, SERVERS)
+    @Test fun addWhileTheOpenAccountClosesDoesNothing() = closing({
+        click(AccountMenuTags.BUTTON)
+        waitFor(AccountMenuTags.ADD)
+        click(AccountMenuTags.ADD)
+    }, SERVERS)
+
     /** The scanner is no page of the stack. */
     @Test fun aSlowServersLinkLeavesTheScannerOpenedSince() {
         launch(WelcomeVariant.ComputerFirst, "user")

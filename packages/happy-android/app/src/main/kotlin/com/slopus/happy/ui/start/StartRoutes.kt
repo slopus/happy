@@ -110,7 +110,7 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
 @Composable
 internal fun NobodySignedIn(graph: AppGraph, nav: NavHostController, entry: NavBackStackEntry) = LaunchedEffect(entry.id) {
     // Its open server closing with it brings a stack of its own.
-    if (!graph.closes) nav.landFrom(entry, graph, graph.landFirst())
+    if (!graph.closes.value) nav.landFrom(entry, graph, graph.landFirst())
 }
 
 /** Every code goes to its own route, and a Happy CLI terminal waits for its approval as a new account: no setup is chosen on any of these screens. */

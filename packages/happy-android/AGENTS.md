@@ -298,6 +298,9 @@ win:
   (`landAtLaunch`); signed out, it goes on to the sign-in. Anything newer
   ends a read under way, for good (`Landing.leave`): a page opened or left,
   another link, the scanner or its link prompt, a press that reads.
+  A menu, sheet or dialog up over the screen holds the answer off too.
+  While the open account closes and its place is read (`AppGraph.closes`)
+  a link waits for the new stack, and Add does nothing.
 - **A code for the server already open** changes no account, so no stack is
   replaced: whatever takes one goes to `HomeRoute` itself, over Add.
 - **Nothing changes in either page while one replaces the other** (Kirill:
