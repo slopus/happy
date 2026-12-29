@@ -510,7 +510,7 @@ def clean(args):
                + sorted((ROOT / CONTEXT).glob('mobile-release-*'))]
     removed += ignored([str(ANDROID)], {'build', '.gradle', '.kotlin', '.cxx'})
     if not args.keep_calls_core:
-        removed += ignored(['packages/happy-calls-core'], {'target'})
+        removed += ignored(['packages/happy-calls-core', 'packages/happy-widget-core'], {'target'})
     for path in removed:
         target = ROOT / path
         if target.is_dir() and not target.is_symlink():
@@ -548,7 +548,7 @@ def arguments(argv=None):
                                 help="Play's highest versionCode, plus one")
     clean_parser = commands.add_parser('clean', help="remove this checkout's build outputs")
     clean_parser.add_argument('--keep-calls-core', action='store_true',
-                              help="keep the calls core's Rust target/ for a later build in this checkout")
+                              help="keep the calls and widget cores' Rust target/ for a later build in this checkout")
     args = parser.parse_args(argv)
     if args.command == 'ios':
         if args.variant == 'preview' and not args.profile:

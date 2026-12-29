@@ -86,6 +86,19 @@ final class SidebarTilesLayoutTests: XCTestCase {
         ])
     }
 
+    /// Large avatars do too: two are half each, one is the line, and so is
+    /// a fourth under three.
+    func testAShortLineOfAvatarsFillsTheWidth() {
+        let grid = SidebarTilesLayout.Grid.avatars
+        let box = CGRect(x: 0, y: 0, width: 352, height: 84)
+        XCTAssertEqual(SidebarTilesLayout.frames(count: 2, box: box, scale: 1, grid: grid), [
+            CGRect(x: 0, y: 0, width: 172, height: 84),
+            CGRect(x: 180, y: 0, width: 172, height: 84),
+        ])
+        XCTAssertEqual(SidebarTilesLayout.frames(count: 1, box: box, scale: 1, grid: grid), [box])
+        XCTAssertEqual(SidebarTilesLayout.frames(count: 4, box: box, scale: 1, grid: grid)[3], CGRect(x: 0, y: 92, width: 352, height: 84))
+    }
+
     /// In the grouped list the tiles stand on the ground: no card, no
     /// cell, the cards before and after them a tile's gap away (desktop's
     /// grid spacing).

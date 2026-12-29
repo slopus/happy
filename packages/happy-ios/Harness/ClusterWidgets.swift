@@ -11,7 +11,7 @@ import UIKit
 /// `-sidebar`) and presented in Chief of Staff's conversation
 /// (`-open chat`). `-widgettick <seconds>`: how often `code` ticks.
 ///
-/// Their preamble is the one built beside the widget core, read from this
+/// Their preamble is the widget core's own copy of the server's, read from this
 /// Mac's disk (`preambleFile`), so only a simulator has it: without it the
 /// widgets name none, as an older server's. It goes through the app's own
 /// download and cache; each request is a line of
@@ -54,9 +54,9 @@ enum ClusterWidgets {
         return (200, ClusterPipelines.encode(widget))
     }
 
-    /// Placed by `build-ios.sh --into` in a folder git ignores: never in a bundle, nor in this repository.
+    /// Read from the checkout: no bundle carries it, and the app takes a server's from the server.
     private static let preambleFile = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("happy-widget-core/preamble.py")
+        .appendingPathComponent("happy-widget-core/crates/hc-genui/widget/preamble.py")
     private static let mode: String? = {
         let arguments = ProcessInfo.processInfo.arguments
         return arguments.firstIndex(of: "-widgetpreamble").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }

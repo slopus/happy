@@ -56,11 +56,18 @@ import kotlinx.coroutines.launch
  * new; its Share… picks people and posts `POST /v0/shares` to the fixture server. Sent again (`-f 0x20000000`), `--es sidebar.raise task:t3`
  * is new activity in an entry, `--ez sidebar.offline true|false` drops or
  * restores the connection (a change waits, shown, and goes once it is back),
- * `--ei sidebar.latency 1500` holds every answer back.
+ * `--ei sidebar.latency 1500` holds every answer back, `--ez sidebar.finger true`
+ * shows where the finger is and logs how late frames came around it ([FingerTrace]).
  */
 class SidebarFixturesActivity : ComponentActivity() {
     private val server = SidebarFixtureServer(IMPLICIT)
     private lateinit var store: SidebarLayoutStore
+    private var finger: FingerTrace? = null
+
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        finger?.touched(event)
+        return super.dispatchTouchEvent(event)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -149,6 +156,7 @@ class SidebarFixturesActivity : ComponentActivity() {
             Log.i(TAG, "offline=${server.offline}")
             if (!server.offline) server.events.tryEmit(com.slopus.happy.agent.AgentEvent(null, com.slopus.happy.agent.AgentEvent.HELLO, kotlinx.serialization.json.JsonObject(emptyMap())))
         }
+        if (intent.hasExtra("sidebar.finger")) finger = if (intent.getBooleanExtra("sidebar.finger", false)) FingerTrace(this) else null
         if (intent.hasExtra("sidebar.latency")) server.latency = intent.getIntExtra("sidebar.latency", 0).toLong()
     }
 

@@ -379,6 +379,20 @@ class AndroidVerificationTests(unittest.TestCase):
             release.verify_android(aab, env, '2026.12.6', 205, 'abc')
 
 
+class CleanTests(unittest.TestCase):
+    def test_clean_removes_the_ios_cores_rust_builds_unless_kept(self):
+        def looked(*flags):
+            root = scratch(self)
+            with patch.object(release, 'ROOT', root), patch.object(release, 'stop_gradle'), quiet(), \
+                    patch.object(release, 'ignored', return_value=[]) as ignored, \
+                    patch.object(release.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, '')):
+                release.clean(release.arguments(['clean', *flags]))
+            return [path for call in ignored.call_args_list if call.args[1] == {'target'} for path in call.args[0]]
+
+        self.assertEqual(looked(), ['packages/happy-calls-core', 'packages/happy-widget-core'])
+        self.assertEqual(looked('--keep-calls-core'), [])
+
+
 class ManifestTests(unittest.TestCase):
     def test_manifest_is_written_and_printed_last(self):
         out = scratch(self)

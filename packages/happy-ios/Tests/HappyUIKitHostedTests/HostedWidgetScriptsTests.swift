@@ -135,9 +135,9 @@ private final class WidgetsScreen: UIViewController, WidgetActing, UIScrollViewD
 final class HostedWidgetScriptsTests: XCTestCase {
     /// What a fake core's scripts run after; `real` where the widget core runs them.
     private static let stand = "# a preamble"
-    /// The server's own, which `build-ios.sh --into` leaves beside the widget core on this Mac.
+    /// The server's own, from the widget core's copy in this checkout.
     private static let real = try? String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("happy-widget-core/preamble.py"), encoding: .utf8)
+        .appendingPathComponent("happy-widget-core/crates/hc-genui/widget/preamble.py"), encoding: .utf8)
 
     private func following(_ start: WidgetProgramStart?) -> WidgetScripts {
         let server = FakePreambles()
