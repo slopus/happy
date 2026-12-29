@@ -6,9 +6,9 @@ import UIKit
 
 /// Open Happy on your computer: after the intro, after its sign-in, and
 /// the picker's Pair my computer. Desktop
-/// chooses Local or Happy Cloud; both end in a QR code this scanner reads
-/// (Local's pairing, or Happy Cloud's sign-in for this phone,
-/// `PhonePairingLink`). Two numbered steps say how to get to it, the first
+/// chooses Local or Happy Cloud. After sign-in, the account's first
+/// servers replace this prompt as soon as they are available. Two
+/// numbered steps say how to get to a computer's code, the first
 /// a link to the download; Scan QR code opens the scanner, and manual
 /// entry stays in reach in ⋯ and the scanner. Under it, the text button
 /// Can’t access a computer? sets up on this phone instead
@@ -22,6 +22,7 @@ final class InstallDesktopViewController: UIViewController {
     /// Opened from a choice of where the agents run (the picker, the
     /// waitlist), so a code for elsewhere asks first.
     let picked: Bool
+    private var discovery: Task<Void, Never>?
     private let gradient = GrainGradientView(palette: StartViewController.Colors.grain)
     private let scroll = UIScrollView()
     /// The first screen, measured and never shown, so this one lines up with it.
@@ -112,6 +113,8 @@ final class InstallDesktopViewController: UIViewController {
             scroll.addSubview(subview)
         }
         reference.install(in: view)
+        NotificationCenter.default.addObserver(self, selector: #selector(checkAfterForegrounding), name: UIApplication.willEnterForegroundNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(stopWatching), name: UIApplication.didEnterBackgroundNotification, object: nil)
     }
 
     override func viewDidLayoutSubviews() {
@@ -191,10 +194,13 @@ final class InstallDesktopViewController: UIViewController {
         super.viewDidAppear(animated)
         Analytics.shared.onboardingStepViewed(.installDesktop, on: self)
         stepAppeared()
+        // The provider step just read the directory before showing this page.
+        watchForServers(immediately: false)
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        stopWatching()
         placeWillDisappear()
     }
 
@@ -202,6 +208,40 @@ final class InstallDesktopViewController: UIViewController {
         super.viewDidDisappear(animated)
         stepDisappeared(.installDesktop)
         Analytics.shared.onboardingStepLeft(self)
+    }
+
+    @objc private func stopWatching() {
+        discovery?.cancel()
+        discovery = nil
+    }
+
+    @objc private func checkAfterForegrounding() { watchForServers(immediately: true) }
+
+    /// Only the neutral prompt after sign-in. Never redirect someone who
+    /// explicitly picked pairing, is scanning, or already left for another flow.
+    private func watchForServers(immediately: Bool) {
+        stopWatching()
+        guard !picked, viewIfLoaded?.window != nil, navigationController?.topViewController === self,
+              let directory = context.account.cloudDirectory,
+              let entry = directory.entry(for: CloudScreens.account), let session = entry.session else { return }
+        discovery = Task { [weak self] in
+            if !immediately { try? await Task.sleep(for: CloudGroupsViewController.discoveryInterval) }
+            while !Task.isCancelled, self != nil, directory.contains(entry) {
+                if self?.canShowServers == true,
+                   let home = try? await CloudAccountSection.load(session, for: entry), !home.servers.isEmpty,
+                   !Task.isCancelled, directory.contains(entry), let self, canShowServers, let navigation = navigationController {
+                    let picker = CloudGroupsViewController(context: context, discovered: (entry, home))
+                    navigation.setViewControllers(Array(navigation.viewControllers.dropLast()) + [picker], animated: true)
+                    return
+                }
+                try? await Task.sleep(for: CloudGroupsViewController.discoveryInterval)
+            }
+        }
+    }
+
+    private var canShowServers: Bool {
+        !busy && viewIfLoaded?.window != nil && navigationController?.topViewController === self
+            && navigationController?.transitionCoordinator == nil && presentedViewController == nil
     }
 
     /// No computer: set up on this phone.
