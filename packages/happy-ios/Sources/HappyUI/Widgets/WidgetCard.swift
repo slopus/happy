@@ -80,13 +80,13 @@ protocol WidgetActing: AnyObject {
     var widgetSession: Session? { get }
     /// What runs its widgets' scripts: its session's, unless it says otherwise.
     var widgetScripts: WidgetScripts? { get }
-    /// What reads its widgets' files: its session's too.
-    var widgetBytes: WidgetBytes? { get }
+    /// What reads its widgets' files and draws their web pages: its session's too.
+    var widgetPages: WidgetPages? { get }
 }
 
 extension WidgetActing {
     var widgetScripts: WidgetScripts? { widgetSession?.scripts }
-    var widgetBytes: WidgetBytes? { widgetSession?.widgetBytes }
+    var widgetPages: WidgetPages? { widgetSession?.widgetPages }
 }
 
 extension WidgetActing where Self: UIViewController {
@@ -132,7 +132,7 @@ extension WidgetActing where Self: UIViewController {
     }
 }
 
-/// A widget's pictures (`media/<n>`), kept on this phone by digest
+/// A widget's files (`media/<n>`), kept on this phone by digest
 /// (`WidgetBytes`): a new version, or another widget, with the same picture
 /// reads nothing again.
 @MainActor
@@ -147,12 +147,21 @@ final class WidgetFiles: GenUIViewerFiles, ChatMediaSource {
 
     /// A file's bytes, from this phone or else the server.
     func data(_ path: String) async -> Data? {
-        guard let picture = widget.pictures[path], let digest = widget.digests[path], let bytes = block?.widgetActing?.widgetBytes else { return nil }
+        guard let picture = widget.pictures[path], let digest = widget.digests[path], let bytes = block?.widgetActing?.widgetPages?.files else { return nil }
         return await bytes.read(widget.id, index: picture.index, digest: digest)
     }
 
+    /// What tells the file at `path` from any other.
+    func digest(_ path: String) -> String? { widget.digests[path] }
+
+    /// The web page an `html` shows; nil for one the widget doesn't hold.
+    func page(_ page: GenUIHTML) -> WidgetPageSource? {
+        guard let index = widget.pages[page.file], let digest = widget.digests[page.file] else { return nil }
+        return WidgetPageSource(widgetId: widget.id, index: index, digest: digest, title: page.title, style: widget.pageStyle)
+    }
+
     func viewerPicture(_ path: String) -> Picture? {
-        guard let picture = widget.pictures[path], block?.widgetActing?.widgetBytes != nil else { return nil }
+        guard let picture = widget.pictures[path], block?.widgetActing?.widgetPages != nil else { return nil }
         var shown = Picture(key: path, thumbhash: picture.thumbhash, label: Strings.picture)
         shown.animated = picture.animated
         return shown
@@ -199,7 +208,7 @@ extension GenUIBlockView {
                 acting.runWidget(action)
             }
         }
-        let files = embed.widget.pictures.isEmpty ? nil : WidgetFiles(block: self, widget: embed.widget)
+        let files = embed.widget.pictures.isEmpty && embed.widget.pages.isEmpty ? nil : WidgetFiles(block: self, widget: embed.widget)
         show(embed.planner, width: embed.width, identity: embed.identity, files: files, runs: runs, expanded: embed.expanded)
         seat(embed.widget)
     }

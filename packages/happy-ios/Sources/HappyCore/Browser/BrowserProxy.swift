@@ -21,6 +21,10 @@ public actor BrowserProxy {
         /// data bridge and no network beyond them.
         case vaultArtifact(surfaceId: String, entryId: String, version: Int, authority: BrowserPolicy.Authority)
 
+        /// A widget's web page: `document` at the origin's root, the page API
+        /// under `/api/v1/`, and nothing else anywhere.
+        case widget(id: String, document: Data, authority: BrowserPolicy.Authority)
+
         /// Only the page's private origin reaches the authenticated file/API
         /// bridge. Other destinations use its separately resolved network.
         fileprivate func files(for authority: BrowserPolicy.Authority, vaults: BrowserFiles.VaultBase) -> BrowserFiles? {
@@ -31,6 +35,7 @@ public actor BrowserProxy {
                 .space(id: id, version: version, preview: preview)
             case .vaultArtifact(let surfaceId, let entryId, let version, let allowed) where allowed == authority:
                 .vault(vaults, surfaceId: surfaceId, entryId: entryId, version: version)
+            case .widget(let id, _, let allowed) where allowed == authority: .widget(id: id)
             default: nil
             }
         }
@@ -127,6 +132,11 @@ public actor BrowserProxy {
                 guard rest.isEmpty else { throw BrowserError.malformed }
                 let request = try await BrowserRelay.head(local)
                 try BrowserPolicy.checkArtifactOrigin(request.0, authority: authority)
+                if case .widget(_, let document, _) = scope {
+                    // One GET of the page, and no socket.
+                    if request.0.line == "GET / HTTP/1.1" { return try await writeResponse(widgetPage(document), to: local) }
+                    guard request.0.value("upgrade") == nil else { throw BrowserError.forbidden }
+                }
                 try await artifact(local, client: client, upstream: upstream, files: files, initial: request)
             } else {
                 var network: BrowserNetwork
@@ -137,7 +147,7 @@ public actor BrowserProxy {
                 case .liveArtifact(let id): network = .artifact(id)
                 case .workspace(let workspace): network = .workspace(workspace)
                 case .agent(let agent): network = try await agent.current()
-                case .vaultArtifact: throw BrowserError.unavailable
+                case .vaultArtifact, .widget: throw BrowserError.unavailable
                 }
                 // Even public CDNs, redirects and WebSockets are resolved and
                 // connected by the computer, unless the network carries only
@@ -275,6 +285,16 @@ public actor BrowserProxy {
             let failure = BrowserProxyFailure.upstream(error)
             throw responseStarted ? BrowserProxyFailure.responseStarted(failure) : failure
         }
+    }
+
+    /// The page's own policy says the same; this holds one that has none.
+    static let widgetPolicy = "default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' data: blob:; style-src 'self' 'unsafe-inline' data: blob:; img-src 'self' data: blob:; font-src data: blob:; media-src data: blob:; connect-src 'self' data: blob:; worker-src blob:; form-action 'none'; base-uri 'self'; frame-src 'none'; object-src 'none'"
+
+    private nonisolated static func widgetPage(_ document: Data) -> Data {
+        BrowserHTTPHead(line: "HTTP/1.1 200 OK", fields: [
+            ("Content-Type", "text/html; charset=utf-8"), ("Content-Length", "\(document.count)"), ("Cache-Control", "no-store"),
+            ("Content-Security-Policy", widgetPolicy), ("X-DNS-Prefetch-Control", "off"), ("Referrer-Policy", "no-referrer"), ("Connection", "close"),
+        ]).data + document
     }
 
     private nonisolated static func writeResponse(_ bytes: Data, to local: any BrowserStream) async throws {

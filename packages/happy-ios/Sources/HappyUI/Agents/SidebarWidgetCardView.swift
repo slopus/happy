@@ -101,6 +101,8 @@ final class SidebarWidgetCardView: ListRowView, UIGestureRecognizerDelegate {
     func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         var view = touch.view
         while let at = view, at !== self {
+            // A web page takes its own taps; a hold on it is the card's.
+            if at is WidgetPageView { return gesture is UILongPressGestureRecognizer }
             if at is UIControl || !at.accessibilityTraits.isDisjoint(with: [.button, .link]) { return false }
             view = at.superview
         }

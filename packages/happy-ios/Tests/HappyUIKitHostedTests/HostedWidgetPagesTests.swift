@@ -1,0 +1,442 @@
+#if canImport(UIKit)
+import Foundation
+@testable import HappyCore
+import HappyCrypto
+@testable import HappyUI
+import HappyWire
+import Network
+import UIKit
+import WebKit
+import XCTest
+
+/// A server of widgets' pages: their files, the base styles, and a page API
+/// that keeps what `happy.kv` writes, down to the bytes of its connections.
+private final class PageServer: AgentTransport, @unchecked Sendable {
+    private let lock = NSLock()
+    private var held: [String: Data] = [:]
+    private var asked: [String] = []
+    private var values: [String: JSONValue] = [:]
+    private var credentials: Set<String> = []
+    private var stylesDown = false
+
+    static func hash(_ data: Data) -> String { Hashing.sha256(data).map { String(format: "%02x", $0) }.joined() }
+
+    func put(_ text: String) -> String {
+        let data = Data(text.utf8), hash = Self.hash(data)
+        lock.withLock { held[hash] = data }
+        return hash
+    }
+    func failStyles(_ down: Bool) { lock.withLock { stylesDown = down } }
+    func requests(_ part: String) -> Int { lock.withLock { asked.filter { $0.contains(part) }.count } }
+    var paths: [String] { lock.withLock { asked } }
+    var tokens: Set<String> { lock.withLock { credentials } }
+    func value(_ key: String) -> JSONValue? { lock.withLock { values[key] } }
+
+    func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
+        lock.withLock {
+            asked.append(path)
+            if stylesDown, path.contains("/page-styles/") { return HTTP1Response(status: 503) }
+            let hash = path.components(separatedBy: path.contains("digest=") ? "digest=" : "/").last ?? ""
+            return held[hash].map { HTTP1Response(status: 200, body: $0) } ?? HTTP1Response(status: 404)
+        }
+    }
+
+    func close() async {}
+    func browserConnection() async throws -> any BrowserStream { Connection(self) }
+
+    /// The page API's answer; nil keeps the events open.
+    fileprivate func answer(_ head: BrowserHTTPHead, _ body: Data) -> (type: String, body: Data)? {
+        let parts = head.line.split(separator: " ").map(String.init), target = parts[1]
+        return lock.withLock {
+            asked.append("\(parts[0]) \(target)")
+            credentials.insert(head.value("authorization") ?? "")
+            if target.hasSuffix("/client.js") { return ("text/javascript", Self.client) }
+            if target.contains("/kv/events") { return nil }
+            if target.contains("/kv/entry") {
+                let key = target.components(separatedBy: "key=").last ?? ""
+                if parts[0] == "PUT" { values[key] = (try? JSONValue.decode(body))?["value"] }
+                let entry: JSONValue = values[key].map { .object(["key": .string(key), "value": $0, "version": .string("1"), "deleted": .bool(false)]) } ?? .null
+                return ("application/json", (try? JSONEncoder().encode(JSONValue.object(["entry": entry, "cursor": .string("1")]))) ?? Data())
+            }
+            return ("application/json", Data("{}".utf8))
+        }
+    }
+
+    /// The server's own `client.js` where its path is given, else as much of `happy.kv` as this needs.
+    private static let client: Data = ProcessInfo.processInfo.environment["HAPPY_PAGE_CLIENT"].flatMap { try? Data(contentsOf: URL(fileURLWithPath: $0)) } ?? Data("""
+    const entry = (key) => '/api/v1/kv/entry?key=' + encodeURIComponent(key);
+    window.happy = { kv: {
+      get: async (key) => (await (await fetch(entry(key))).json()).entry?.value,
+      set: async (key, value) => { await fetch(entry(key), { method: 'PUT', body: JSON.stringify({ value }) }); },
+    } };
+    """.utf8)
+
+    private final class Connection: BrowserStream, @unchecked Sendable {
+        private let server: PageServer
+        private let lock = NSLock()
+        private var sent = Data()
+        private var answer = Data()
+        private var isEvents = false
+        private var closed = false
+        init(_ server: PageServer) { self.server = server }
+
+        func write(_ data: Data) async throws {
+            lock.withLock {
+                sent.append(data)
+                guard let (head, body) = try? BrowserHTTPHead.parse(sent), body.count >= Int(head.value("content-length") ?? "0") ?? 0 else { return }
+                sent = Data()
+                if let made = server.answer(head, body) {
+                    answer.append(Data("HTTP/1.1 200 OK\r\nContent-Type: \(made.type)\r\nContent-Length: \(made.body.count)\r\n\r\n".utf8) + made.body)
+                } else {
+                    isEvents = true
+                    answer.append(Data("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\nevent: ready\ndata: {\"cursor\":\"1\"}\n\n".utf8))
+                }
+            }
+        }
+
+        func read(maximumBytes: Int) async throws -> Data {
+            while true {
+                try Task.checkCancellation()
+                let (data, done) = lock.withLock { () -> (Data, Bool) in
+                    let piece = answer.prefix(maximumBytes)
+                    answer.removeFirst(piece.count)
+                    return (Data(piece), closed)
+                }
+                if !data.isEmpty || done { return data }
+                try await Task.sleep(for: .milliseconds(5))
+            }
+        }
+
+        func close() async { lock.withLock { closed = true } }
+    }
+}
+
+/// A widget's web pages (RENDER.md, Web pages) in a real web view.
+@MainActor
+final class HostedWidgetPagesTests: XCTestCase {
+    private final class Screen: UIViewController, WidgetActing {
+        let pages: WidgetPages
+        let scroll = UIScrollView()
+        var widgetSession: Session? { nil }
+        var widgetScripts: WidgetScripts? { nil }
+        var widgetPages: WidgetPages? { pages }
+
+        init(_ pages: WidgetPages) {
+            self.pages = pages
+            super.init(nibName: nil, bundle: nil)
+        }
+        @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            scroll.frame = view.bounds
+            scroll.contentSize = CGSize(width: 300, height: 4000)
+            scroll.contentInsetAdjustmentBehavior = .never
+            view.addSubview(scroll)
+        }
+    }
+
+    private let server = PageServer()
+    private var folder: URL!
+    private var rereads = 0
+    private var screen: Screen!
+    private var window: UIWindow!
+
+    /// The server's own styles, from the widget core's copy in this checkout, and a mark a page can read back.
+    private static func styles(_ mark: String) throws -> String {
+        try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("happy-widget-core/crates/hc-genui/widget/page.css"), encoding: .utf8) + "\n:root{--mark:\(mark)}"
+    }
+
+    override func setUp() async throws {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("pages-\(UUID())")
+        try await open()
+    }
+
+    override func tearDown() async throws {
+        window.isHidden = true
+        window.rootViewController = nil
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    /// The app, as it starts with what `folder` keeps.
+    private func open() async throws {
+        window?.isHidden = true
+        let client = AgentClient(transport: server, token: "the-persons-token", cluster: true), offline = OfflineFile(directory: folder)
+        screen = Screen(WidgetPages(
+            client: client,
+            files: WidgetBytes(offline: offline) { try await client.widgetMedia($0, index: $1, digest: $2) },
+            styles: WidgetPageStyles(WidgetTexts(offline: offline, in: .pageStyles, download: { try await client.widgetPageStyles($0) }, reread: { @MainActor [weak self] in self?.rereads += 1 }),
+                                     wait: { _ in .milliseconds(20) })
+        ))
+        window = hostedKeyWindow(in: try await hostedActiveScene(), root: screen)
+        window.layoutIfNeeded()
+    }
+
+    /// What the server writes into a page's start when it stores it.
+    private static let start = #"<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">"#
+
+    private func widget(_ page: String, style: String?, version: String = "1", height: String = "medium", titled: Bool = false) throws -> Widget {
+        let html = #"{"type":"html","props":{"file":"media/0","title":"World clock","height":"\#(height)"}}"#
+        let card = titled
+            ? #""card":{"type":"box","props":{"role":"card","gap":"blocks"},"children":["title","page"]},"title":{"type":"text","props":{"role":"title","spans":[{"text":"Clock"}]}}"#
+            : #""card":{"type":"box","props":{"role":"card","gap":"blocks","flush":true},"children":["page"]}"#
+        var served: [String: JSONValue] = [
+            "id": .string("clock"), "name": .string("Clock"), "version": .string(version),
+            "render": try JSONValue.decode(Data(#"{"genuiRender":1,"root":"card","elements":{\#(card),"page":\#(html)}}"#.utf8)),
+            "pages": .array([.object(["file": .string("media/0"), "digest": .string(server.put(Self.start + page)), "mimeType": .string("text/html"), "size": .number(1)])]),
+        ]
+        if let style { served["pageStyle"] = .string(style) }
+        return try XCTUnwrap(Widget.read(.object(served)))
+    }
+
+    private func block(at y: CGFloat = 80) -> GenUIBlockView {
+        let block = GenUIBlockView()
+        block.frame.origin = CGPoint(x: 20, y: y)
+        screen.scroll.addSubview(block)
+        return block
+    }
+
+    @discardableResult
+    private func show(_ widget: Widget, in block: GenUIBlockView, width: CGFloat = 300) -> CGFloat {
+        let embed = WidgetEmbed(widget: widget, width: width, traits: GenUITraits(text: nil, displayScale: 3), plugins: false)
+        block.frame.size = CGSize(width: width, height: embed.height)
+        block.apply(embed)
+        return embed.height
+    }
+
+    private func until(_ what: String, seconds: Double = 15, _ met: () async -> Bool) async throws {
+        let end = ContinuousClock.now + .seconds(seconds)
+        while !(await met()) {
+            guard ContinuousClock.now < end else { return XCTFail("never: \(what)") }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    private func drawn(_ block: GenUIBlockView) async throws -> (view: WidgetPageView, web: WKWebView) {
+        try await until("the page is drawn") { block.pages["page"]?.isShown == true }
+        let view = try XCTUnwrap(block.pages["page"])
+        return (view, try XCTUnwrap(view.web))
+    }
+
+    private func run(_ script: String, in web: WKWebView) async throws -> String {
+        try await web.callAsyncJavaScript("return String(await (async () => { \(script) })())", contentWorld: .page) as? String ?? ""
+    }
+
+    // MARK: Size
+
+    func testItsBoxIsItsStepWhateverThePageDoes() async throws {
+        let style = server.put(try Self.styles("one"))
+        for (step, height) in [("short", 120), ("medium", 200), ("tall", 360)] as [(String, CGFloat)] {
+            for width in [240, 343] as [CGFloat] {
+                XCTAssertEqual(GenUIPlanner(document: try widget("x", style: style, height: step).document, traits: GenUITraits(text: nil, displayScale: 3), framed: true).height(width: width), height)
+            }
+        }
+        let alone = block()
+        XCTAssertEqual(show(try widget("<div style='height:3000px'>a</div><script>document.body.style.height='9000px'</script>", style: style), in: alone), 200)
+        let (view, web) = try await drawn(alone)
+        XCTAssertEqual(view.convert(view.bounds, to: alone), CGRect(x: 0, y: 0, width: 300, height: 200), "edge to edge")
+        let inner = try await run("return innerWidth + 'x' + innerHeight + ' ' + getComputedStyle(document.body).margin + ' ' + getComputedStyle(document.documentElement).overflow", in: web)
+        XCTAssertEqual(inner, "300x200 0px hidden")
+
+        let beside = block(at: 400)
+        let height = show(try widget("x", style: style, titled: true), in: beside)
+        let (inset, _) = try await drawn(beside)
+        XCTAssertGreaterThan(height, 200 + 2 * 16)
+        let frame = inset.convert(inset.bounds, to: beside)
+        XCTAssertEqual([frame.minX, frame.width, frame.height], [16, 268, 200])
+    }
+
+    // MARK: The page API and nothing else
+
+    func testThePageAPIReachesItsWidgetsStoreWithTheTokenThePageNeverSees() async throws {
+        let block = block()
+        show(try widget("<script src='/api/v1/client.js'></script>", style: server.put(try Self.styles("one"))), in: block)
+        let (_, web) = try await drawn(block)
+        let got = try await run("await happy.kv.set('city', 'Oslo'); return await happy.kv.get('city')", in: web)
+        XCTAssertEqual(got, "Oslo")
+        XCTAssertEqual(server.value("city"), .string("Oslo"))
+        XCTAssertTrue(server.paths.filter { $0.contains("/api/") }.allSatisfy { $0.contains(" /v0/widgets/clock/api/v1/") }, "\(server.paths)")
+        XCTAssertEqual(server.tokens, ["Bearer the-persons-token"])
+        let seen = try await run("return document.documentElement.outerHTML + document.cookie + location.href", in: web)
+        XCTAssertFalse(seen.contains("the-persons-token"))
+        for path in ["/v0/widgets", "/api/v2/x", "/api/v1/../../secrets", "/other"] {
+            let status = try await run("try { return (await fetch('\(path)')).status } catch { return 'failed' }", in: web)
+            XCTAssertNotEqual(status, "200", path)
+        }
+        XCTAssertFalse(server.paths.contains { $0.contains("secrets") || $0.contains("/api/v2") || $0.contains("other") })
+    }
+
+    func testItReachesNoOtherNetworkGoesNowhereAndAsksNothing() async throws {
+        // A server on this phone that would hear anything let through.
+        let heard = Heard()
+        let listener = try NWListener(using: .tcp, on: .any)
+        listener.newConnectionHandler = { connection in heard.add(); connection.cancel() }
+        listener.start(queue: .main)
+        defer { listener.cancel() }
+        try await until("it listens") { (listener.port?.rawValue ?? 0) > 0 }
+        let there = "127.0.0.1:\(listener.port!.rawValue)"
+
+        let block = block()
+        var opened: [GenUIAction] = []
+        // No policy of its own: what holds it is the app's.
+        show(try widget("<a id=a href='https://example.com/x' style='position:absolute;inset:0'>x</a>", style: server.put(try Self.styles("one"))), in: block)
+        block.interaction.onAction = { _, action in opened.append(action) }
+        let (_, web) = try await drawn(block)
+        let own = web.url
+
+        let result = try await run("""
+        const tries = {
+          fetch: () => fetch('http://\(there)/a'), post: () => fetch('http://\(there)/b', { method: 'POST', mode: 'no-cors' }),
+          outside: () => fetch('https://example.com/'),
+          image: () => new Promise((ok, no) => { const i = new Image(); i.onload = ok; i.onerror = no; i.src = 'http://\(there)/c.png'; }),
+          socket: () => new Promise((ok, no) => { const s = new WebSocket('ws://\(there)/d'); s.onopen = ok; s.onerror = no; }),
+          frame: () => new Promise((ok, no) => { const f = document.createElement('iframe'); f.src = 'http://\(there)/e'; document.body.append(f); setTimeout(() => { try { f.contentWindow.location.href === 'about:blank' ? no() : ok(); } catch { ok(); } }, 500); }),
+          worker: () => new Promise((ok, no) => { const w = new Worker('http://\(there)/f.js'); w.onerror = no; w.onmessage = ok; }),
+          script: () => new Promise((ok, no) => { const s = document.createElement('script'); s.onload = ok; s.onerror = no; s.src = 'http://\(there)/g.js'; document.body.append(s); }),
+        };
+        const got = [];
+        for (const [name, go] of Object.entries(tries)) { try { await go(); if (name !== 'frame') got.push(name); } catch {} }
+        navigator.sendBeacon('http://\(there)/h');
+        if (window.RTCPeerConnection) got.push('rtc');
+        if (window.open('http://\(there)/i')) got.push('window');
+        if (confirm('?')) got.push('confirm');
+        alert('!');
+        if (prompt('?') !== null) got.push('prompt');
+        const form = document.createElement('form'); form.action = 'http://\(there)/j'; document.body.append(form); form.submit();
+        document.getElementById('a').click();
+        location.href = 'http://\(there)/k';
+        return got.join();
+        """, in: web)
+        XCTAssertEqual(result, "")
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(heard.count, 0)
+        XCTAssertEqual(web.url, own)
+        XCTAssertEqual(opened, [], "a script's click is no tap")
+
+        // The proxy alone holds too, whatever the page's policy says.
+        let page = try await BrowserPage.widget(client: screen.pages.client, id: "clock", document: Data())
+        let settings = try XCTUnwrap(page.configuration.websiteDataStore.proxyConfigurations.first)
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.proxyConfigurations = [settings]
+        do {
+            _ = try await URLSession(configuration: configuration).data(from: URL(string: "https://example.com/")!)
+            XCTFail("let through")
+        } catch {}
+        XCTAssertNotNil(page.refusals.last(for: URL(string: "https://example.com/")!), "refused by the proxy, not by a missing network")
+
+        guard HostedFinger.available else { return }
+        try await HostedFinger.tap(at: block.convert(CGPoint(x: 150, y: 100), to: window), in: window)
+        try await until("a finger's tap opens the link") { opened == [.open("https://example.com/x")] }
+        XCTAssertEqual(web.url, own)
+    }
+
+    // MARK: Files and styles
+
+    func testAPageAndItsStylesAreAskedForOnceAndTheyStayThroughVersions() async throws {
+        let first = server.put(try Self.styles("one")), page = "<script>window.born = Math.random()</script>"
+        let one = block(), two = block(at: 400)
+        show(try widget(page, style: first), in: one)
+        show(try widget(page, style: first), in: two)
+        let (view, web) = try await drawn(one)
+        _ = try await drawn(two)
+        XCTAssertEqual(server.requests("media/0"), 1, "\(server.paths)")
+        XCTAssertEqual(server.requests("page-styles"), 1)
+        XCTAssertTrue(server.paths.contains { $0.hasPrefix("/v0/widgets/clock/media/0?digest=") })
+        let mark = "return getComputedStyle(document.documentElement).getPropertyValue('--mark')"
+        let shown = try await run(mark, in: web)
+        XCTAssertEqual(shown, "one")
+        let born = try await run("return born", in: web)
+
+        // Another version, and a deploy's new styles: the page drawn stays as it is.
+        let next = server.put(try Self.styles("two"))
+        show(try widget(page, style: next, version: "2"), in: one)
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertTrue(one.pages["page"] === view)
+        let kept = try await run("return born", in: web)
+        XCTAssertEqual(kept, born)
+        XCTAssertNotNil(web.window)
+
+        // The next page drawn has them.
+        let three = block(at: 640)
+        show(try widget(page, style: next, version: "2"), in: three)
+        let (_, later) = try await drawn(three)
+        let changed = try await run(mark, in: later)
+        XCTAssertEqual(changed, "two")
+
+        // The next launch asks for nothing.
+        let asked = server.paths.count
+        try await open()
+        let again = block()
+        show(try widget(page, style: next, version: "2"), in: again)
+        _ = try await drawn(again)
+        XCTAssertEqual(server.paths.count, asked)
+    }
+
+    func testWithoutTheStylesItsTitleStandsInOrTheNewestHeldAreUsed() async throws {
+        server.failStyles(true)
+        let old = server.put(try Self.styles("old"))
+        let waiting = block()
+        show(try widget("x", style: old), in: waiting)
+        try await until("tried more than once") { server.requests("page-styles") > 1 }
+        XCTAssertEqual(waiting.pages["page"]?.isShown, false)
+        XCTAssertEqual(waiting.pages["page"]?.subviews.compactMap { ($0 as? UILabel)?.text }, ["World clock"])
+        server.failStyles(false)
+        _ = try await drawn(waiting)
+
+        server.failStyles(true)
+        let behind = block(at: 400)
+        show(try widget("y", style: server.put(try Self.styles("new"))), in: behind)
+        let (_, web) = try await drawn(behind)
+        let mark = try await run("return getComputedStyle(document.documentElement).getPropertyValue('--mark')", in: web)
+        XCTAssertEqual(mark, "old")
+
+        // One the server no longer has: its widgets are read again.
+        server.failStyles(false)
+        let gone = block(at: 640)
+        show(try widget("z", style: PageServer.hash(Data("nowhere".utf8))), in: gone)
+        _ = try await drawn(gone)
+        XCTAssertGreaterThan(rereads, 0)
+    }
+
+    func testAPageFromAServerWithNoStylesIsDrawnWithNone() async throws {
+        let block = block()
+        show(try widget("<p>x</p>", style: nil), in: block)
+        let (_, web) = try await drawn(block)
+        let margin = try await run("return getComputedStyle(document.body).margin", in: web)
+        XCTAssertEqual(margin, "8px", "the browser's own")
+    }
+
+    // MARK: Theme and sight
+
+    func testItFollowsTheThemeOnAClearGroundAndStopsOffScreen() async throws {
+        let block = block()
+        show(try widget("<script>window.ticks = 0; setInterval(() => ticks++, 20)</script>", style: server.put(try Self.styles("one"))), in: block)
+        let (_, web) = try await drawn(block)
+        XCTAssertFalse(web.isOpaque)
+        for (style, name) in [(UIUserInterfaceStyle.dark, "true"), (.light, "false")] {
+            window.overrideUserInterfaceStyle = style
+            try await until("the page is \(name == "true" ? "dark" : "light")") { (try? await run("return matchMedia('(prefers-color-scheme: dark)').matches", in: web)) == name }
+        }
+        let clear = try await run("return getComputedStyle(document.body).backgroundColor", in: web)
+        XCTAssertEqual(clear, "rgba(0, 0, 0, 0)")
+
+        screen.scroll.contentOffset.y = 2000
+        try await until("it is held") { web.window == nil }
+        try await Task.sleep(for: .seconds(3))
+        screen.scroll.contentOffset.y = 0
+        try await until("it is back") { web.window != nil }
+        let ticks = Int(try await run("return ticks", in: web)) ?? 0
+        print("PAGE ticks after 3 s off screen: \(ticks)")
+        XCTAssertLessThan(ticks, 120, "150 more had it gone on")
+        try await until("it goes on") { (Int((try? await run("return ticks", in: web)) ?? "") ?? 0) > ticks + 5 }
+    }
+}
+
+private final class Heard: @unchecked Sendable {
+    private let lock = NSLock()
+    private var times = 0
+    var count: Int { lock.withLock { times } }
+    func add() { lock.withLock { times += 1 } }
+}
+#endif

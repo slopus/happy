@@ -380,6 +380,8 @@ final class GenUIBlockView: UIView {
     /// The document's pictures that play, by their element, kept from one card to the next.
     private(set) var motions: [String: GenUIMotionView] = [:]
     private var watchesTouch = false
+    /// The widget's web pages, by their element: each stays the page it is while its file does.
+    private(set) var pages: [String: WidgetPageView] = [:]
     /// A card that came while a finger was on the one shown, which would
     /// lose the tap: shown once the finger lifts.
     private var waiting: (built: GenUIBuilt, files: (any GenUIFiles)?)?
@@ -463,8 +465,12 @@ final class GenUIBlockView: UIView {
         if shown?.identity != identity {
             interaction.reset()
             decoded = [:]
-            motions.values.forEach { $0.removeFromSuperview() }
-            motions = [:]
+            // A widget's own stay through its versions: one that names another file goes by its digest.
+            if !(files is WidgetFiles) {
+                (Array(motions.values) + Array(pages.values)).forEach { $0.removeFromSuperview() }
+                motions = [:]
+                pages = [:]
+            }
         }
         waiting = nil
         shown = (planner, width, identity, runs, expanded)
@@ -517,6 +523,7 @@ final class GenUIBlockView: UIView {
         if built.dark != dark { redraw() }
         pictureFiles = files
         pictures = []
+        placePages()
         // A conversation's card reads its pictures through the conversation, once it is in it.
         if window != nil { loadPictures() }
         setNeedsLayout()
@@ -544,6 +551,7 @@ final class GenUIBlockView: UIView {
             #endif
             self?.attachSnapping()
             self?.placeMotions()
+            self?.placePages()
             guard let self, let leaving, host?.isContentComplete == true else { return }
             leaving.removeFromSuperview()
             self.leaving = nil
@@ -613,7 +621,8 @@ final class GenUIBlockView: UIView {
     // MARK: Pictures that play
 
     private func loadFilms(_ built: GenUIBuilt, _ files: (any GenUIFiles)?, _ scale: CGFloat) {
-        for (key, view) in motions where !built.films.contains(where: { $0.key == key }) {
+        let named = files as? WidgetFiles
+        for (key, view) in motions where !built.films.contains(where: { $0.key == key && (named == nil || named?.digest($0.file) == view.film.name) }) {
             view.removeFromSuperview()
             motions[key] = nil
         }
@@ -653,6 +662,31 @@ final class GenUIBlockView: UIView {
             motion.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             view.insertSubview(motion, at: 0)
         }
+    }
+
+    /// Each `html`'s page over its node's view, once that is mounted.
+    private func placePages() {
+        guard let built, !(pages.isEmpty && built.pages.isEmpty) else { return }
+        let files = pictureFiles as? WidgetFiles
+        var shown: [String: WidgetPageView] = [:]
+        for place in built.pages {
+            guard let source = files?.page(place.page) else { continue }
+            let held = pages[place.key]
+            if let held, held.source.widgetId == source.widgetId, held.source.digest == source.digest {
+                held.update(source)
+                shown[place.key] = held
+            } else {
+                shown[place.key] = WidgetPageView(source, title: place.title, pages: { [weak self] in self?.widgetActing?.widgetPages }, open: { [weak self] action in
+                    self?.interaction.onAction?(place.key, action)
+                })
+            }
+            guard let page = shown[place.key], let view = place.node.view, page.superview !== view else { continue }
+            page.frame = view.bounds
+            page.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            view.addSubview(page)
+        }
+        for (key, page) in pages where shown[key] !== page { page.removeFromSuperview() }
+        pages = shown
     }
 
     private func motion(at point: CGPoint) -> GenUIMotionView? {

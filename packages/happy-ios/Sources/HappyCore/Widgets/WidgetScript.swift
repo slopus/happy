@@ -43,10 +43,10 @@ public struct WidgetScript: Equatable, Hashable, Sendable {
     }
 
     /// A card the script drew, held to what a widget's own is: only the
-    /// widget's pictures, no form. Nil when nothing of it can be drawn.
-    public static func card(_ render: String, pictures: Set<String>) -> GenUIRenderDocument? {
+    /// widget's pictures and pages, no form. Nil when nothing of it can be drawn.
+    public static func card(_ render: String, pictures: Set<String>, pages: Set<String> = []) -> GenUIRenderDocument? {
         guard let json = try? JSONDecoder().decode(JSONValue.self, from: Data(render.utf8)) else { return nil }
-        let document = GenUIMessage.document(json, pictures: pictures)
+        let document = GenUIMessage.document(json, pictures: pictures, pages: pages)
         return document.isForm || document.tree() == nil ? nil : document
     }
 }
