@@ -760,6 +760,7 @@ public actor Conversation {
     /// The agents this one spawns or retitles while it is open.
     private var children: Task<Void, Never>?
     private var reading: Task<Void, Never>?
+    private var readingAhead: Bool
     private var reloadSoon: Task<Void, Never>?
     /// History reads finished, read or failed.
     private var reads = 0
@@ -950,8 +951,9 @@ public actor Conversation {
 
     /// `newTask` opens the conversation of a task its first message makes,
     /// under the ID named for it here.
-    public init(client: AgentClient, store: Store, agentId: String, newTask: NewTask? = nil, mode: AgentWire.Mode? = nil, persistence: SyncEngine? = nil, reviewProgress: ReviewProgress? = ReviewProgress.device) {
+    public init(client: AgentClient, store: Store, agentId: String, newTask: NewTask? = nil, mode: AgentWire.Mode? = nil, persistence: SyncEngine? = nil, reviewProgress: ReviewProgress? = ReviewProgress.device, readingAhead: Bool = false) {
         self.client = client
+        self.readingAhead = readingAhead && client.cluster
         self.reviewProgress = reviewProgress
         self.store = store
         self.persistence = persistence
@@ -968,7 +970,7 @@ public actor Conversation {
 
     public func start() async {
         guard following == nil else { return }
-        if creation == nil, !holdsHome { holdsHome = store.chatsFirst.opening() }
+        if creation == nil, !holdsHome, !readingAhead { holdsHome = store.chatsFirst.opening() }
         do { try await checkpointClaim(for: "conversation:\(agentId)").value }
         catch {
             checkpointClaims.removeValue(forKey: "conversation:\(agentId)")
@@ -1012,12 +1014,26 @@ public actor Conversation {
         let sends = Array(delivering.values)
         sends.forEach { $0.cancel() }
         for send in sends { await send.value }
-        _ = await saveConversationNow()
+        if !readingAhead { _ = await saveConversationNow() }
         continuation.finish()
+    }
+
+    /// A touch or a screen took this conversation. Keep its live transcript,
+    /// but never leave a person waiting behind a stalled background request.
+    public func prioritize() {
+        guard readingAhead else { return }
+        readingAhead = false
+        if publishing != nil { publish() }
+        if reading != nil, !snapshot.synced { reload() }
+        if snapshot.synced {
+            keepConversation()
+            if mode == nil, defaultMode == nil { defaultMode = readDefaultMode() }
+        }
     }
 
     /// The conversation is on screen: what arrives is read.
     public func setVisible(_ visible: Bool) {
+        if visible { prioritize() }
         self.visible = visible
         if visible, publishing != nil { publish() }
         if visible, !transcript.runs.isEmpty { markRead() }
@@ -1263,34 +1279,45 @@ public actor Conversation {
         let agentId = agentId
         let anchors = anchoring
         anchoring = false
-        reading = Task {
+        let speculative = readingAhead
+        reading = Task(priority: speculative ? .background : nil) {
             var failures = 0
             var anchored = anchors && !refreshesInFull
             while true {
                 if heldEvents == nil { heldEvents = [] }
-                let after = anchored ? anchor() : nil
+                let after = anchored && !speculative ? anchor() : nil
                 let resets = await store.carrierResets
                 // Its engine stopped (signed out): nothing is asked, and the
                 // read fails as one on its closed client did.
                 guard await store.chatsFirst.wait() else { letHomeAsk(); failed(CancellationError()); return }
                 let opening = holdsHome ? openings : nil
-                client.chatReads.began()
+                if !speculative { client.chatReads.began() }
                 do {
-                    async let page = client.chat(agentId, after: after?.message, store: store)
-                    letHomeAsk()
-                    let chat = try await page
+                    let chat: AgentClient.Chat
+                    if speculative {
+                        chat = try await client.chatReads.warm { [store] in
+                            try await client.chat(agentId, after: nil, store: store)
+                        }
+                    } else {
+                        async let page = client.chat(agentId, after: after?.message, store: store)
+                        letHomeAsk()
+                        chat = try await page
+                    }
                     let start = chat.bootstrap
                     var history = chat.history
                     var since = after?.run
                     if since != nil, history.hasMore { history = try await client.messages(agentId); since = nil }
-                    client.chatReads.ended()
+                    if !speculative { client.chatReads.ended() }
                     if Task.isCancelled { return }
                     if let opening { readAtOpening = opening }
                     adopt(start, history, since: since)
                     return
                 } catch {
-                    client.chatReads.ended()
+                    if !speculative { client.chatReads.ended() }
                     if Task.isCancelled { return }
+                    // Failed speculation is discarded by the warmer. No
+                    // retry loop, error banner or account failure report.
+                    if speculative { failed(error); return }
                     // A message the computer no longer holds: the newest runs instead, at once.
                     if after != nil, case AgentClientError.status = error { anchored = false; continue }
                     // Let go with its client (a network change): asked again, unsaid.
@@ -1308,7 +1335,7 @@ public actor Conversation {
         snapshot.synced = false
         snapshot.error = Store.describe(error)
         snapshot.notFound = (error as? AgentClientError)?.status == 404
-        if let account = persistence?.cloudConnection, !snapshot.notFound, !staleReported, !(error is CancellationError) {
+        if !readingAhead, let account = persistence?.cloudConnection, !snapshot.notFound, !staleReported, !(error is CancellationError) {
             Happenings.post(.cloudSyncFailed(account, .chat))
             staleReported = true
         }
@@ -1346,7 +1373,7 @@ public actor Conversation {
         mode = picked ?? agentMode ?? start.draft?.value?.mode ?? mode
         snapshot.mode = mode
         if let draft = start.draft { adoptDraft(draft, publishes: false) }
-        if mode == nil, defaultMode == nil { defaultMode = readDefaultMode() }
+        if !readingAhead, mode == nil, defaultMode == nil { defaultMode = readDefaultMode() }
         // A newest-page refresh is not a deletion of older pages already
         // downloaded. Retain them until a complete history says otherwise.
         let refreshed = Set(history.runs.map(\.id))
@@ -1900,9 +1927,9 @@ public actor Conversation {
             return
         }
         guard publishes else { return }
-        // Off screen, a word at a time is drawn by nobody: a warm
-        // conversation's streaming text arrives once a second.
-        if type == "message.delta", !visible { publishSoon() } else { publish() }
+        // Apply every event, but build rows in batches while speculative.
+        // Intent flushes the latest state before the chat is shown.
+        if readingAhead || (type == "message.delta" && !visible) { publishSoon() } else { publish() }
     }
 
     private func publishSoon() {
@@ -2390,6 +2417,9 @@ public actor Conversation {
     }
 
     private func keepConversation() {
+        // Speculation alone never puts a new transcript on disk. An open
+        // takes over this same conversation and its usual checkpointing.
+        guard !readingAhead else { return }
         conversationDirty = true
         // A window far back isn't the conversation to open on next time.
         guard persistence != nil, !detached else { return }

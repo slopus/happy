@@ -125,6 +125,7 @@ final class HomeViewController: UIViewController {
     /// The rows home's list draws: the new sidebar's while the server
     /// keeps a layout (`HomeSnapshot.arranged`), else home's own.
     private var shownRows: [Row] = []
+    private var waitingForViewport = false
 
     /// The rows home's list draws; with the drawer beside it, without the
     /// places the drawer lists. A Space or an automaton shared with the
@@ -261,6 +262,11 @@ final class HomeViewController: UIViewController {
         sidebar.selectedRowId = nil
         if let store = session?.store { Task { await store.attentionVisibleUpdate(false) } }
         keepPlace()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if session?.isCloud == true { warmUp() }
     }
 
     /// No ground as the iPad's sidebar: the system's sidebar shows there.
@@ -1810,7 +1816,24 @@ extension HomeViewController {
     private func warmUp() {
         guard let session, !snapshot.allRows.isEmpty else { return }
         let shown = sidebar.shownRows
-        session.warm.update(rows: shown.isEmpty ? snapshot.rows : shown, visible: shown.isEmpty ? nil : sidebar.visibleRange, references: snapshot.references, verified: agentHome.live && !agentHome.syncing)
+        let visible = shown.isEmpty ? nil : sidebar.visibleRange
+        if session.isCloud, sidebar.window != nil {
+            if visible != nil { session.warm.didDisplay() }
+            else if !shown.isEmpty, !waitingForViewport {
+                // A list can have applied the rows before their views exist.
+                // Don't depend on a later home event to measure the viewport.
+                waitingForViewport = true
+                Task { [weak self, weak session] in
+                    await self?.sidebar.settle()
+                    guard let self else { return }
+                    defer { waitingForViewport = false }
+                    guard let session, self.session === session, sidebar.window != nil else { return }
+                    session.warm.didDisplay()
+                    warmUp()
+                }
+            }
+        }
+        session.warm.update(rows: shown.isEmpty ? snapshot.rows : shown, visible: visible, references: snapshot.references, verified: agentHome.live && !agentHome.syncing)
     }
 }
 

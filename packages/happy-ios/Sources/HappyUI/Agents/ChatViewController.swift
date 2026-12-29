@@ -786,6 +786,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        session.warm.didDisplay()
         appeared = true
         if belongsBeside(chat) { return }
         placed()

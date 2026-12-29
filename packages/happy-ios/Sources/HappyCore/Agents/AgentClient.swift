@@ -525,7 +525,7 @@ public final class AgentClient: Sendable {
     /// An older server can ignore `history` and give just the bootstrap.
     func chat(_ agentId: String, after: String?, store: Store) async throws -> Chat {
         if after == nil {
-            if let chat = await store.takeOpening(agentId) {
+            if !ChatReads.speculative, let chat = await store.takeOpening(agentId) {
                 carriedLinkPreviews.carried(chat.history.linkPreviews)
                 return chat
             }
@@ -557,6 +557,9 @@ public final class AgentClient: Sendable {
                 }
             }
         }
+        // A speculative refresh can outlive a capability change. Leave a
+        // legacy or inconsistent server's two full reads for an actual open.
+        guard !ChatReads.speculative else { throw AgentClientError.invalidResponse }
         async let start = bootstrap(agentId)
         async let page = messages(agentId, after: after)
         let chat = try await Chat(bootstrap: start, history: page)
@@ -572,6 +575,10 @@ public final class AgentClient: Sendable {
     public func sessionDetail(_ agentId: String) async throws -> AgentWire.Detail {
         try await decode(AgentWire.Detail.self, "GET", "/v0/agents/\(Self.escape(agentId))/bootstrap")
     }
+
+    /// Without this marker a single history can include megabytes of tool
+    /// data, even when the server respects `omitToolData`.
+    public var supportsCompactHistory: Bool { servedHealth.chatBootstrap }
 
     /// A display label until the reader opens the call. A server ignoring
     /// this field still sends its usual summary or the call itself.
@@ -1251,6 +1258,34 @@ public final class ChatReads: @unchecked Sendable {
     private let lock = NSLock()
     private var reading = 0
     private var waiting: [CheckedContinuation<Void, Never>] = []
+    private var warming = false
+    private var queued: [CheckedContinuation<Void, Never>] = []
+    @TaskLocal static var speculative = false
+
+    /// The sidebar starts one at a time. A stream reset can also wake
+    /// several kept conversations together. Serialize those reads too,
+    /// without ever making an open, a picture or a sync stage wait on us.
+    func warm<T: Sendable>(_ read: @Sendable () async throws -> T) async throws -> T {
+        await withCheckedContinuation { waiter in
+            lock.withLock { queued.append(waiter) }
+            startNext()
+        }
+        defer {
+            lock.withLock { warming = false }
+            startNext()
+        }
+        try Task.checkCancellation()
+        return try await Self.$speculative.withValue(true, operation: read)
+    }
+
+    private func startNext() {
+        let next: CheckedContinuation<Void, Never>? = lock.withLock {
+            guard !warming, reading == 0, !queued.isEmpty else { return nil }
+            warming = true
+            return queued.removeFirst()
+        }
+        next?.resume()
+    }
 
     public func began() { lock.withLock { reading += 1 } }
 
@@ -1262,6 +1297,7 @@ public final class ChatReads: @unchecked Sendable {
             return waiting
         }
         for waiter in waiters { waiter.resume() }
+        startNext()
     }
 
     /// Returns once no chat history read is on its way.
