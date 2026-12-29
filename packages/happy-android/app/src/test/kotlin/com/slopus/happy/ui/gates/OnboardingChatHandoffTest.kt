@@ -89,7 +89,8 @@ class OnboardingChatHandoffTest {
     }
 
     private fun server() = """{"id":"s1","name":"${if (over) "acme" else "tmp-1"}","url":"${tenantOrigin.value}/","onboarding_chat_open":${!over}}"""
-    private fun chat() = """{"status":"${if (over) "completed" else "completable"}","items":[
+    @Volatile private var desktop = false
+    private fun chat() = """{"continue_on_desktop":$desktop,"status":"${if (over) "completed" else "completable"}","items":[
         {"id":"a1","role":"agent","text":"Bring your team.","created_at":"2026-12-21T00:00:00Z","offers_step":"teammates"},
         {"id":"u1","role":"user","text":"","created_at":"2026-12-21T00:00:01Z","reply_to":"a1","step":{"id":"teammates","outcome":"skipped"}},
         {"id":"a2","role":"agent","text":"You're all set.","created_at":"2026-12-21T00:00:02Z"}],
@@ -155,6 +156,12 @@ class OnboardingChatHandoffTest {
         frames("the server with an open chat") { top?.destination?.hasRoute<com.slopus.happy.ui.start.ServersRoute>() == true && exists(row) }
         rule.mainClock.advanceTimeBy(1_000)
         rule.onNode(hasTestTag(row), useUnmergedTree = true).performClick()
+        if (desktop) {
+            frames("Continue setup on your computer", each = {
+                assertFalse("the phone offered to complete computer setup", exists(OnboardingChatTags.COMPLETE))
+            }) { exists(com.slopus.happy.ui.connection.SetupWaitTags.WAITING) }
+            return
+        }
         frames("the chat's Complete") { exists(OnboardingChatTags.COMPLETE) }
         frames("signed in to its server behind the chat") { "GET /v0/onboarding" in calls }
     }
@@ -220,6 +227,16 @@ class OnboardingChatHandoffTest {
         over = true
         theChiefOfStaffOpensAndStarts()
         assertFalse(asked.any { it.endsWith("onboarding-chat/complete") })
+    }
+
+    @Test
+    fun companionReadsUntilDesktopCompletesWithoutOfferingActions() {
+        desktop = true
+        atTheChatsEnd()
+        assertFalse(exists(com.slopus.happy.ui.connection.SetupWaitTags.OPEN))
+        over = true
+        theChiefOfStaffOpensAndStarts()
+        assertFalse(asked.any { it.startsWith("POST ") && "onboarding-chat" in it })
     }
 
     private companion object {
