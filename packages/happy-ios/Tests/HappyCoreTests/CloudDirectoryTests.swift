@@ -133,6 +133,45 @@ final class CloudDirectoryTests: XCTestCase {
         XCTFail("Expected session operation did not finish")
     }
 
+    /// Desktop's code names a server and its member, never an account. The
+    /// same member's connection, joined through an account, takes the
+    /// scanned session in place and stays that account's: no second row.
+    func testAScannedServerOpensTheConnectionItsAccountAlreadyHas() async throws {
+        let directory = directory()
+        let one = try await signIn("one", on: directory)
+        let two = try await signIn("two", on: directory)
+        let controller = AccountController(serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
+            credentialStore: SecureStoreCredentialStore(backend: keychain), storeDirectory: nil, cloudDirectory: directory,
+            transport: http, connector: FakeConnector())
+        let connections = controller.agentConnections
+        connections.tokens = OAuthTokenClient(http: http)
+        await connections.setForeground(false)
+        func join(_ account: CloudDirectory.Entry?, user: String, grant refresh: String) async throws -> (id: String, added: Bool) {
+            let origin = try AgentOrigin(HappyCloud.server(named: "same"))
+            let method = HappyCloud.method(server: origin.value)
+            let grant = OAuthGrant(refreshToken: refresh, refreshUrl: method.refreshUrl, clientId: "happy", resource: method.resource, audience: method.resource)
+            let access = OAuthAccess(token: jwt("server", aud: origin.value + "/"), expiresAt: .distantFuture)
+            return try await controller.addServer(.init(origin: origin, record: .init(method: method, grant: grant, userId: user), access: access),
+                                                  open: false, owner: account?.session, serverID: account == nil ? nil : "same")
+        }
+        let a = try await join(one, user: "maya", grant: "maya")
+        let b = try await join(two, user: "river", grant: "river")
+        let scanned = try await join(nil, user: "maya", grant: "scanned")
+        XCTAssertEqual(scanned.id, a.id)
+        XCTAssertFalse(scanned.added)
+        XCTAssertEqual(connections.accounts.map(\.id).sorted(), [a.id, b.id].sorted())
+        XCTAssertEqual(connections.credential(for: a.id)?.signIn?.grant.refreshToken, "scanned")
+        XCTAssertEqual(connections.membership(for: a.id), CloudMembership(accountID: one.id, serverID: "same"), "still the account's")
+        XCTAssertEqual(connections.credential(for: b.id)?.signIn?.grant.refreshToken, "river", "the other member's is untouched")
+        // Its account's own tap still finds it, and another person's scan is their own.
+        let tapped = try await join(one, user: "maya", grant: "again")
+        XCTAssertEqual(tapped.id, a.id)
+        let guest = try await join(nil, user: "guest", grant: "guest")
+        XCTAssertTrue(guest.added)
+        XCTAssertNil(connections.membership(for: guest.id))
+        XCTAssertEqual(directory.entries.map(\.id), [one.id, two.id])
+    }
+
     func testSameServerIsolatedByAccountEvenBeforeProfileAndLogoutLeavesTheOtherOpen() async throws {
         let directory = directory()
         let one = try await signIn("one", on: directory)

@@ -552,14 +552,23 @@ public final class AgentConnections {
                           waitlisted: Bool = false) async throws -> AgentConnection {
         let select = select && !waitlisted
         if !loaded { try await restore() }
-        let value = AgentConnectionCredentials.server(origin, signIn: signIn)
-        let matching = credentials.first { id, credential in
+        let exact = credentials.first { id, credential in
             guard let prior = credential.signIn, prior.membership == signIn.membership else { return false }
             if signIn.membership != nil { return true }
             // Earlier server-only connections and QR credentials retain
             // their original matching rules, never claiming a membership.
             return credential.publicUrl == origin.value && (prior.userId == signIn.userId || (prior.userId == nil && isWaitlisted(id)))
         }
+        // A computer's code names the member, never an account. The member's
+        // one connection joined through an account takes it and stays that
+        // account's, rather than being listed twice.
+        var signIn = signIn
+        let owned = exact != nil || signIn.membership != nil || signIn.userId == nil ? [] : credentials.filter {
+            $0.value.publicUrl == origin.value && $0.value.signIn?.membership != nil && $0.value.signIn?.userId == signIn.userId
+        }
+        let matching = exact ?? (owned.count == 1 ? owned.first : nil)
+        if exact == nil { signIn.membership = signIn.membership ?? matching?.value.signIn?.membership }
+        let value = AgentConnectionCredentials.server(origin, signIn: signIn)
         let id = matching?.key ?? "server-\(UUID().uuidString.lowercased())"
         var account = accounts.first { $0.id == id } ?? AgentConnection(id: id, name: AgentName.friendly(name))
         account.server = origin.value
