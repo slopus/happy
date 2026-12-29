@@ -152,7 +152,7 @@ class IntroScreenTest {
         for (language in Languages.supported) {
             val local = app.createConfigurationContext(Configuration(app.resources.configuration).apply { setLocale(Locale.forLanguageTag(language.code)) })
             titles = listOf(R.string.cloud_create_from_computer, R.string.cloud_create_from_phone, R.string.cloud_create_from_device).map(local::getString)
-            for (title in titles) assertDp("${language.code}: $title", 50f, rule.node(title).bounds.height)
+            for (title in titles) assertDp("${language.code}: $title", 50, rule.node(title).bounds.height)
         }
     }
 
