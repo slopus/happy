@@ -694,6 +694,7 @@ class HomeCarryTest {
             assertTrue("$name: $differ pixels change by up to $most as it hands over", differ < 20 && most < 0.05f)
         }
         val line = spot("b", dy = 0.05f)
+        check("row put back", spot("i"), spot("g") to 24, spot("i") to 24, spot("i") to 12)
         check("row", spot("h"), line to 24, line to 12)
         check("icon", spot("g"), spot("d", dx = 0.9f) to 24, spot("d", dx = 0.9f) to 12)
         check("avatar", spot("k"), spot("f", dx = 0.9f) to 24, spot("f", dx = 0.9f) to 12)
