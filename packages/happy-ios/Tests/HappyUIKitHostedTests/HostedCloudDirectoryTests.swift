@@ -258,6 +258,92 @@ final class HostedCloudDirectoryTests: XCTestCase {
         }
     }
 
+    func testDesktopCreatesServersWhilePhoneIsAway() async throws {
+        let api = DirectoryAPI()
+        await api.answer("maya", .empty)
+        let (context, navigation, _) = try await launch(api, saved: [])
+        let welcome = try await signInAfterTheIntro(navigation)
+        await welcome.signIn(with: .github) { self.session("maya", api) }
+        try await wait { navigation.topViewController is InstallDesktopViewController && navigation.transitionCoordinator == nil }
+        NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        await api.answer("maya", .normal)
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        try await wait { navigation.topViewController is CloudGroupsViewController && navigation.transitionCoordinator == nil }
+        let group = try XCTUnwrap(navigation.topViewController as? CloudGroupsViewController)
+        try await wait { group.sections.first?.rows.count == 2 }
+        XCTAssertEqual(navigation.viewControllers.count, 2, "Back must not return to the waiting screen")
+        XCTAssertTrue(navigation.viewControllers.first is StartViewController)
+        XCTAssertNil(context.account.agentConnections.activeID)
+        let taps = await api.taps
+        XCTAssertTrue(taps.isEmpty, "discovery must not join a server")
+        try XCTUnwrap(group.sections.first?.rows["shared"]).tapped()
+        try await wait { await api.taps == ["maya"] }
+    }
+
+    func testDesktopCreatesServersWithLoginFirstStillOnScreen() async throws {
+        let api = DirectoryAPI()
+        await api.answer("maya", .empty)
+        let (_, navigation, _) = try await launch(api, saved: [], variant: .loginFirst)
+        let welcome = try XCTUnwrap(navigation.topViewController as? CloudWelcomeViewController)
+        await welcome.signIn(with: .github) { self.session("maya", api) }
+        try await wait { navigation.topViewController is InstallDesktopViewController && navigation.transitionCoordinator == nil }
+        await api.answer("maya", .normal)
+        try await wait { (navigation.topViewController as? CloudGroupsViewController)?.sections.first?.rows.count == 2 }
+    }
+
+    func testDesktopCreatesServersWhileRestoredDirectoryIsEmpty() async throws {
+        let api = DirectoryAPI()
+        await api.answer("maya", .empty)
+        let (_, navigation, _) = try await launch(api, saved: ["maya"])
+        let group = try XCTUnwrap(navigation.topViewController as? CloudGroupsViewController)
+        try await wait { group.sections.first?.home?.servers.isEmpty == true }
+        await api.answer("maya", .normal)
+        try await wait { group.sections.first?.rows.count == 2 }
+        XCTAssertTrue(navigation.topViewController === group)
+    }
+
+    /// The setup card needs a server token before the person opens a server.
+    /// Relaunch with that membership on disk, then with an explicit choice.
+    func testBackgroundJoinRestoresThePickerUntilAServerIsOpened() async throws {
+        let api = DirectoryAPI()
+        let backend = NamespacedKeychainBackend(base: SecurityKeychainBackend(), namespace: UUID().uuidString)
+        let root = TestScratch.directory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        func coldLaunch() async -> AccountController {
+            let directory = CloudDirectory(backend: backend, http: api)
+            directory.setForeground(false)
+            let account = AccountController(serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
+                credentialStore: InMemoryCredentialStore(), storeDirectory: root,
+                agentConnectionCredentialStore: KeychainAgentConnectionCredentialStore(backend: backend), cloudDirectory: directory,
+                rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }, transport: api)
+            account.fallsBackToAgentConnection = true
+            await account.agentConnections.setForeground(false)
+            await account.restore()
+            return account
+        }
+        let phone = await coldLaunch()
+        let owner = session("maya", api)
+        let directory = try XCTUnwrap(phone.cloudDirectory)
+        try await directory.keep(owner)
+        let origin = try AgentOrigin(HappyCloud.server(named: "studio"))
+        let method = HappyCloud.method(server: origin.value)
+        let grant = OAuthGrant(refreshToken: "fixture", refreshUrl: method.refreshUrl, clientId: "happy", resource: method.resource, audience: method.resource)
+        let record = ServerSignInRecord(method: method, grant: grant, userId: "member")
+        let signedIn = ServerSignInFlow.SignedIn(origin: origin, record: record, access: OAuthAccess(token: "fixture", expiresAt: .distantFuture))
+        let id = try await phone.addServer(signedIn, open: false, owner: owner, serverID: "shared").id
+        XCTAssertNil(phone.agentConnections.activeID)
+        let restored = await coldLaunch()
+        XCTAssertNil(restored.agentConnections.activeID, "a background join is not a home selection")
+        guard case .signedOut = restored.state else { return XCTFail("Relaunch bypassed the Cloud picker") }
+        let context = AppContext(account: restored, variant: .production, version: "test")
+        XCTAssertTrue(WelcomeEntry.first(context: context) is CloudGroupsViewController)
+        XCTAssertEqual(restored.agentConnections.membership(for: id)?.serverID, "shared")
+        try await restored.switchAccount(to: id)
+        let chosen = await coldLaunch()
+        XCTAssertEqual(chosen.agentConnections.activeID, id)
+        try await chosen.signOutCloud(XCTUnwrap(chosen.cloudDirectory?.entries.first))
+    }
+
     /// Can't access a computer? sets up here even for an account without
     /// servers, signed in or not: past the list, which offers the computer alone.
     func testCantAccessAComputerSetsUpOnThePhone() async throws {
