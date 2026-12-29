@@ -93,34 +93,51 @@ All three are compiled into the app (`HappyCloud.accounts`,
 The contract shared with Android, desktop and the backend is the accounts
 split contract (v1, frozen 2026-11-15).
 
-- **Where.** Two screens, one for each way in, the same from everywhere:
-  - **Connect your computer** (`ConnectViewController`, `ConnectLayout`) is
-    the main path: what the slides' Continue, the account switcher's Add and
-    Settings' Connect open. It says where to get Happy and what to do there,
-    over Scan QR code and Sign in. Once an account is signed in, that second
-    button is Your servers and skips the sign-in. Nothing else on it
-    changes, and it never lists or makes a server.
-  - **Your servers** (`ServersViewController`, `ServersLayout`) is the other
-    path: what signing in ends on, whichever way it was opened. The list
-    leads, and Create a server is under it.
+- **Where.** With no server and no Happy CLI account open, one function
+  (`OnboardingPlace`) says where someone belongs, from each signed-in
+  account's list of servers, and `Landing` takes them there: at launch, at
+  the end of a sign-in, from the switcher's Add and Settings, on a
+  sign-out and for a link.
+  - Nobody signed in: the **first screen**, one of two (the
+    [experiment](../../../docs/product-analytics.md#mobile-onboarding-experiment)).
+    `computer-first` is the slides over Continue (`StartViewController`),
+    which opens Open Happy on your computer. `login-first` is the slides over
+    the four ways to sign in (`CloudWelcomeViewController`, `isFirst`), with
+    no Continue: signing in moves on by itself. Add, signed out, skips the
+    slides of the first.
+  - Every list read, and all empty: **Open Happy on your computer**
+    (`ConnectViewController`, `ConnectLayout`). Where to get Happy and what
+    to do there, over Scan QR code and Continue on mobile, which makes a
+    server in the setup chat. Signed out its second button is Sign in. The
+    button is settled as the screen is made.
+  - Anything else, an unread list too: **Your servers**
+    (`ServersViewController`, `ServersLayout`). The cards, over Create server
+    on Desktop, which pushes Open Happy on your computer, and Create server
+    here, the setup chat. Neither ever changes.
 
-  A signed-out launch starts on the slides (`StartViewController`: four
-  slides over Continue). One signed in with no server open starts on Your
-  servers, over Connect. Otherwise the server that was open comes back.
-  Back from Your servers is Connect, never the sign-in form; signing out of
-  the last account goes there too.
+  `Landing` reads every list first, decides once and then moves once, to a
+  screen that is its stack's root and already filled in. What was tapped
+  spins until the new screen has taken over. A list gets 10 s where a button
+  spins and 3 s where nothing does (a launch, which keeps its launch
+  screen, Add and links). One that isn't read by then is Your servers with
+  Try Again on its card. An answer after that changes the card, never the
+  screen. `HostedLandingTests` reads every frame of each way.
 
-  Continue and Scan QR code share one place, as do Sign in, Your servers
-  and Create a server, and the art and title of the slides, Connect and the
-  sign-in (`StartViewController.Reference`), so nothing jumps between them.
-- **⋯.** Connect and the slides have Enter link, Restore Happy CLI account
-  and Get help. Your servers has Enter link, for someone invited, Add
-  account and Get help; each card has its account's create and Sign out.
+  The first button has one place on the slides, Open Happy on your computer
+  and Your servers, as do the second and the art and title, the sign-in's
+  too (`StartViewController.Reference`), so nothing jumps between them. The
+  sign-in's four buttons start higher.
+- **⋯.** Either first screen has Scan QR code, Enter link, Restore Happy CLI
+  account and Get help. Open Happy on your computer has the last three and,
+  as the root, each account's name with its Sign out. Your servers has Enter
+  link, for someone invited, Add account and Get help; each card has its
+  account's Sign out. Development and preview builds add First screen
+  (test), which switches between the two first screens.
 - **Scanning.** Whatever the camera reads goes where the code leads
   (`HappyScan`), signed in or not. Desktop's phone code signs the phone in
   to that one server, once its emoji are approved on the computer, and opens
   it with no screen between; it is attached to no account.
-- **Routing.** On the slides, Connect, Your servers and a sign-in over them
+- **Routing.** On the first screen, Connect, Your servers and a sign-in over them
   nobody has chosen where their agents run (`OnboardingScan.isNeutral`), so
   a scan or link needs no setup-switch prompt. Steps of a chosen setup still
   ask before switching. CLI and device handoffs require explicit
@@ -305,12 +322,14 @@ split contract (v1, frozen 2026-11-15).
   session ended), and Set up Happy on my machine over the waitlist.
   The model is every client's, so what this app does differently is in how
   the driver uses it, never in the model:
-  - A flow starts from a tap on Your servers, with the list that card read
-    (`begin(from:entry:home:server:)`). The model makes a chat by itself
-    when a fresh sign-in's list is empty; here signing in only shows Your
-    servers, and nothing is made until Create a server is tapped.
-  - Back from a flow's first screen is Your servers, still signed in
-    (`left(_:)`). The model signs out where the list holds only unfinished
+  - A flow starts from a tap on Your servers, with the list that card read,
+    or on Continue on mobile (`begin(from:entry:home:server:lists:)`). The
+    model makes a chat by itself when a fresh sign-in's list is empty; here
+    nothing is made until that tap. Continue on mobile reads the lists again
+    first: a server that has appeared since is Your servers instead.
+  - Back from a flow's first screen is the screen it began on, still signed
+    in (`left(_:)`); from Continue on mobile, once a server was made, Your
+    servers. The model signs out where the list holds only unfinished
     chats. The unfinished server is on its card at once, first, and a tap
     goes on with its chat.
 - **Your servers** (`ServersViewController`). One card an account
@@ -322,18 +341,17 @@ split contract (v1, frozen 2026-11-15).
   expired grant offers sign-in. The other cards remain usable. After a
   sign-in, the list it read is there as the screen comes in.
 
-  A card is its account's handle and email with its own + and ⋯ (Sign out),
+  A card is its account's handle and email with its ⋯ (Sign out),
   then its servers, or why they aren't here: loading, a failure with Try
   Again, Sign in again, or No servers yet once the list was read and is
-  empty. Only when every list was read and is empty is Create a server the
-  screen's filled main action, and the line about opening a server gone.
+  empty. When every list was read and is empty the line about opening a
+  server is gone.
 
-  Create a server goes on as the account's settings say: with the
+  Create server here goes on as the account's settings say: with the
   onboarding chat on (`onboarding_chat`), straight to the chat, whose agent
   names the server at the end, also for an account that has servers; else,
   or when the chat can't be made, Create your server; on the waitlist, the
-  handle's form. With several accounts, its menu asks which; a card's + is
-  that account's. Reading the list never creates a chat or server.
+  handle's form. With several accounts, its menu asks which. Reading the list never creates a chat or server.
 
   The list is read again on return to the foreground. While every card is
   empty it is read every five seconds too, so someone who restarted Happy

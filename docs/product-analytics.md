@@ -384,9 +384,9 @@ Definitions:
   once, without waiting for a request on its way. If the switch can't be
   written down, Settings says so.
 - PostHog's flags (`FeatureFlag.all`), such as the migration card's
-  (`direct-connection-migration-note`); neither Happy Cloud's
-  `happy-cloud-onboarding` nor `mobile-welcome` is asked here any more: every
-  iPhone has the one welcome. They are asked for by HappyAnalytics alone, in one `/flags` request
+  (`direct-connection-migration-note`); the first screen's is `mobile-onboarding`
+  ([the experiment](#mobile-onboarding-experiment)); neither Happy Cloud's
+  `happy-cloud-onboarding` nor `mobile-welcome` is asked here any more. They are asked for by HappyAnalytics alone, in one `/flags` request
   naming them (`flag_keys_to_evaluate`), with the same install UUID as `distinct_id`
   and the same rules: a release build with a key, every account allowing
   analytics. It asks once that allows it (before any account, on the
@@ -462,15 +462,18 @@ Definitions:
   its type), settings, account_add (Connect opened over an account), team
   members, team invites, teams, computers, model providers, plugins and
   vault. There is no handbook screen on iOS.
-- Getting in: on Connect your computer, **Scan QR code** records
-  `onboarding_way_chosen` with `scan_code` and **Sign in** `happy_cloud`; its
-  ⋯'s Enter link, the slides' and Your servers' record `scan_code`. **Your
-  servers**, once signed in, chooses no way. `onboarding_step_viewed` from each step's `viewDidAppear`,
+- Getting in: on Open Happy on your computer, **Scan QR code** records
+  `onboarding_way_chosen` with `scan_code` and **Sign in** `happy_cloud`, as
+  do the first screen's Scan QR code (⋯) and, in `login-first`, its four ways
+  to sign in; Enter link on any of them records `scan_code`. **Continue on
+  mobile** (`install_desktop.continue_on_phone`), **Create server on
+  Desktop** (`open` on `servers`, going to `install_desktop`) and **Create
+  server here** (`servers.create`) choose no way. `onboarding_step_viewed` from each step's `viewDidAppear`,
   once per arrival: the same screen showing the same step again before
   its `viewDidDisappear` (an edge swipe let go of halfway, a sheet over
   it) is none; covered by a full-screen one (the scanner) and back is a
-  new arrival. `welcome` is the slides, `install_desktop`
-  Connect your computer, `server_sign_in` `ServerSignInScreen`,
+  new arrival. `welcome` is the first screen, either one, `install_desktop`
+  Open Happy on your computer, `server_sign_in` `ServerSignInScreen`,
   `sign_in` the sign-in, `email` and `email_code` its email
   steps, `servers` Your servers, `create_server` Create your server and
   `waitlist` the waitlist (the switcher's too). The other arrivals are
@@ -1148,10 +1151,100 @@ GROUP BY platform, version, event, outcome, duration, surface
 ORDER BY platform, version, event, outcome, duration, surface
 ```
 
+## Mobile onboarding experiment
+
+PostHog's multivariate flag `mobile-onboarding` compares two first screens in
+both phone apps. Its variants are `computer-first` and `login-first`. PostHog
+sets the split; the apps contain none, and fall back to `computer-first`.
+
+| `welcome_variant` | First screen | Then |
+| --- | --- | --- |
+| `computer-first` (A) | Slides, **Continue** | Open Happy on your computer: **Scan QR code**, **Sign in** |
+| `login-first` (B) | Slides, the four ways to sign in | Signing in moves on by itself. Scanning is in ⋯ |
+
+What follows is the same in both: Your servers for an account that has one,
+else Open Happy on your computer with **Continue on mobile**.
+
+Only a new install takes part: one with nothing of analytics on the phone as
+the first launch began, and nobody signed in. That launch waits up to 2
+seconds behind the launch screen. The answer is then kept for good, so a
+changed split never moves an install. No answer in time, an opt-out, a
+missing flag and an unknown variant are kept for good too: they see
+`computer-first`, and are outside the experiment.
+
+The `welcome` step's `onboarding_step_viewed` carries `welcome_variant` for an
+install that takes part. An arrival without it isn't part of either group.
+It is left out when a link opens over the first screen before it is seen.
+
+**The comparison starts when the split does.** The flag began at 100%
+`computer-first`. Those installs carry `welcome_variant: computer-first` and
+keep it, but nobody could have been given B beside them. Count only installs
+whose first arrival is after the split was changed, and set `split_at` in the
+query to that moment. Do the same after any later change of the split.
+Development and preview builds can switch between the two by hand
+(⋯ › First screen (test)); the query leaves them out.
+
+Two measures, each a share of the new installs in a group within 24 hours of
+their first arrival. The events that existed before are enough for the first:
+
+- **Got a server open.** By scan: `mobile_pairing_completed`, and
+  `cloud_server_joined` from Happy Desktop's QR. By sign-in:
+  `cloud_server_joined`, which a server set up in the phone's chat also sends
+  as it opens, and `cloud_server_created` with `ok` from the name form. The
+  older ways count too: a restored Happy CLI account and a team server.
+- **Connected a computer.** `mobile_pairing_completed`, a Happy Cloud
+  `sign_in_completed` with `qr_code`, or the computer step of a server's setup
+  done (`onboarding_gate_completed`, `gate: computer`). This is a lower bound.
+  Nothing on the phone says that a server opened by signing in already has a
+  computer, such as one Happy Desktop made while the person was on Open
+  Happy on your computer. That group is counted under the first measure
+  only, and it is likely larger in `login-first`, so don't read a gap in this
+  measure alone as fewer computers.
+
+```sql
+WITH toDateTime('2027-01-01 00:00:00') AS split_at, -- when the split was last changed
+exposed AS (
+    SELECT distinct_id, properties.os AS platform,
+           argMin(properties.welcome_variant, timestamp) AS variant,
+           min(timestamp) AS shown_at
+    FROM events
+    WHERE event = 'onboarding_step_viewed'
+      AND properties.step = 'welcome' AND properties.welcome_variant IN ('computer-first', 'login-first')
+      AND properties.surface = 'first_launch'
+      AND properties.os IN ('ios', 'android') AND properties.flavor = 'standard'
+    GROUP BY distinct_id, properties.os
+    HAVING min(timestamp) >= split_at AND min(timestamp) <= now() - INTERVAL 24 HOUR
+), outcomes AS (
+    SELECT distinct_id, properties.os AS platform, timestamp AS happened_at,
+           event IN ('mobile_pairing_completed', 'cloud_server_joined')
+             OR (event = 'cloud_server_created' AND properties.result = 'ok')
+             OR (event = 'sign_in_completed' AND properties.method IN ('computer_code', 'team_server', 'happy_relay_restore')) AS opened,
+           event = 'mobile_pairing_completed'
+             OR (event = 'sign_in_completed' AND properties.sign_in_provider = 'qr_code')
+             OR (event = 'onboarding_gate_completed' AND properties.gate = 'computer' AND properties.outcome = 'done') AS computer
+    FROM events
+    WHERE event IN ('mobile_pairing_completed', 'cloud_server_joined', 'cloud_server_created', 'sign_in_completed', 'onboarding_gate_completed')
+      AND properties.os IN ('ios', 'android') AND properties.flavor = 'standard'
+), per_install AS (
+    SELECT e.platform AS platform, e.variant AS variant, e.distinct_id AS install,
+           countIf(o.opened AND o.happened_at >= e.shown_at AND o.happened_at < e.shown_at + INTERVAL 24 HOUR) AS opens,
+           countIf(o.computer AND o.happened_at >= e.shown_at AND o.happened_at < e.shown_at + INTERVAL 24 HOUR) AS computers
+    FROM exposed AS e
+    LEFT JOIN outcomes AS o ON o.distinct_id = e.distinct_id AND o.platform = e.platform
+    GROUP BY e.platform, e.variant, e.distinct_id
+)
+SELECT platform, variant, count() AS installs,
+       round(100.0 * countIf(opens > 0) / nullIf(installs, 0), 2) AS server_open_pct,
+       round(100.0 * countIf(computers > 0) / nullIf(installs, 0), 2) AS computer_pct
+FROM per_install
+GROUP BY platform, variant
+ORDER BY platform, variant
+```
+
 ## Mobile welcome experiment
 
-This is Android's alone now. iOS no longer reads the flag and sends no
-`welcome_variant`: every iPhone has the slides, then Connect your computer.
+The experiment before, Android's alone, until its app reads
+`mobile-onboarding`. iOS no longer reads this flag.
 
 PostHog's multivariate flag `mobile-welcome` gives each installation one of four
 versions. Its variant keys are the `welcome_variant` values below. PostHog sets
