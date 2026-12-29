@@ -55,7 +55,13 @@ data class Widget(
     val updatedAt: Long,
     /** The card where a place draws it differently: without the nodes its author hides there. */
     val renders: Map<Place, RenderDocument> = emptyMap(),
+    /** Code that draws the card on this phone ([WidgetScripts]); [document] is what shows until it has. */
+    val script: WidgetScript? = null,
 ) {
+    /** Whether its script alone draws it: the server compiled no card to show meanwhile. */
+    val codeOnly: Boolean get() = script != null && script.ui == null && !document.drawable
+
+
     /** A place that may draw a widget its own way, by its name in the server's `renders`. */
     enum class Place(val key: String) { Sidebar("sidebar") }
 
@@ -109,6 +115,7 @@ data class Widget(
             return Widget(
                 id, name, o["description"].str.orEmpty(), document, pictures, digests, version,
                 o["ownerAgentId"].str.orEmpty(), o["createdByUserId"].str, o["createdAt"].num?.toLong() ?: 0, o["updatedAt"].num?.toLong() ?: 0, renders,
+                WidgetScript.parse(o["script"]),
             )
         }
 

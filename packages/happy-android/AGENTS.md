@@ -4830,6 +4830,22 @@ Discard draft) in every locale. Tests: `AgentFeedTest`, `ConversationReadsTest`.
 Where health says `capabilities.sidebarLayout`, the sidebar layout below
 replaces this order; the old pins stay gone.
 
+### Widget scripts
+
+A widget may carry a `script` (`{code, ui?, images?}`, `WidgetScript`) that
+runs on the phone and draws the card: the server's `render` at once, then
+the script's; a script without `ui` may come without a `render`, an empty
+card until it draws, or "This can't be shown here yet" where it never does.
+The shared Rust core runs it, on a thread of its own (`widget-core/README.md`:
+its source isn't public, its libraries are optional outside store builds).
+`WidgetScripts`, one per `AgentSession`, keeps one run per widget version for
+every place showing it: started when first on screen, paused while none is or
+the app is behind, closed on a new version, a delete or the session's end.
+`WidgetCard` alone draws it. A `tool` action runs only as `widget.tap`, and only
+once the script has drawn. An error keeps the last render. Tests use
+`FakeInterpreter`; `WidgetScriptsFixturesActivity` runs the real core and logs
+its times.
+
 ### Sidebar layout (spaces, pinned widgets, drag and drop)
 
 Steve's new sidebar (happy-cluster docs/sidebar-layout.md; desktop's

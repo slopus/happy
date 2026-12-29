@@ -791,6 +791,9 @@ class AgentSession internal constructor(
     /** Every live widget, followed while health says `widgets`; its state is null while it doesn't. */
     val widgets = com.slopus.happy.widgets.WidgetStore({ method, path, body -> client.decode<JsonObject>(method, path, body) }, events)
 
+    /** The scripts of the widgets on screen, closed as the session ends. */
+    val widgetScripts = com.slopus.happy.widgets.WidgetScripts(com.slopus.happy.widgets.CoreWidgetInterpreter, widgets.state)
+
     /** Whether the server has home suggestion cards (happy-cluster's home cards): bootstrap health's `capabilities.homeCards`. */
     private val homeCardsAvailability = keptCapability(HOME_CARDS_AVAILABLE)
 
@@ -2578,6 +2581,7 @@ class AgentSession internal constructor(
         followOnConnect { homeCardsAvailability.available.collectLatest { if (it) homeCards.follow() } }
         scope.launch { stickersAvailability.available.collectLatest { if (it) stickers.follow() } }
         followOnConnect { widgetsAvailability.available.collectLatest { if (it) widgets.follow() } }
+        scope.launch { widgetScripts.follow() }
         followOnConnect { genuiFormsAvailability.available.collectLatest { if (it) genuiForms.follow(events) } }
         scope.launch {
             intents.rejections.collectLatest { rejection ->
