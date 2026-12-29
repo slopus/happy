@@ -55,8 +55,10 @@ sealed interface HappyLink {
      * A page of the client's own settings, one of [HappyUrls.SETTINGS_PAGES];
      * it names no entity. [query] holds only what [HappyUrls.SETTINGS_QUERY]
      * allows (an add flow's `vendor` and `to`), never a credential.
+     * [setting] is the one setting on the page a link names
+     * (`?setting=<id>`): the page opens on it, or just opens where it has none.
      */
-    data class Settings(val page: String, val query: Map<String, String> = emptyMap()) : HappyLink
+    data class Settings(val page: String, val query: Map<String, String> = emptyMap(), val setting: String? = null) : HappyLink
 
     /** A Space opens its published version unless the link explicitly asks for the draft. */
     data class Space(val id: String, val preview: Boolean = false) : HappyLink
@@ -120,19 +122,28 @@ data class HappyUrl(val link: HappyLink, val instanceId: String? = null, val ser
 }
 
 object HappyUrls {
-    /** The settings pages a settings link may name, a closed list (API.md, "Settings links"). */
+    /**
+     * The settings pages a settings link may name, a closed list (API.md,
+     * "Settings links"): the desktop's, by its IDs, whether or not the phone
+     * has them. `computes`, `roles` and `policy` are older names of `compute`,
+     * `teams` and `policies`, still written and read.
+     */
     val SETTINGS_PAGES = listOf(
         "general", "account", "sharing", "servers", "instructions", "secrets", "providers", "providers/import",
         "providers/add", "providers/add/openai", "providers/add/anthropic", "providers/add/api-key",
         "usage", "voice", "mobile-access", "members", "roles", "policy", "mcp", "computes", "permissions",
+        "devices", "browser", "teams", "policies", "compute", "tunnels", "repositories", "plugins", "skills",
+        "administration", "payments", "danger",
     )
 
     /** What a settings link's query may carry, and each key's values: navigation only, never a secret. */
-    val SETTINGS_QUERY = mapOf("vendor" to setOf("openai", "anthropic"), "to" to setOf("private", "team"))
+    val SETTINGS_QUERY = mapOf("vendor" to setOf("openai", "anthropic", "grok"), "to" to setOf("private", "team"))
 
     /** The longest URL, in characters. */
     const val MAX_LENGTH = 4096
 
+    /** The longest setting ID, in characters. */
+    private const val MAX_SETTING = 64
     private const val MAX_NUMBER = 999_999_999
     private const val ID = "[A-Za-z0-9_-]{1,128}"
     private const val VERSION = "[1-9][0-9]{0,8}"
@@ -153,10 +164,14 @@ object HappyUrls {
     private val MESSAGE = Regex("happy://(agents|channels)/($ID)/messages/($ID)")
     private val SURFACE_FILE = Regex("happy://(surfaces|vaults)/($ID)/files/($ENCODED_PATH)")
     private val SETTINGS = Regex("happy://settings/(.+)")
+    private val SETTING = Regex("setting=([a-z0-9]+(?:-[a-z0-9]+)*)")
     private val EXTERNAL = Regex("happy://([a-z][a-z0-9]{23})/(.+)")
 
     /** A host that is this grammar's, well-formed or not: the entity hosts, or anything shaped like an instance id. */
     private val OWNED = Regex("happy://(artifacts|spaces|folders|agents|channels|workspaces|projects|services|surfaces|vaults|users|settings|[a-z][a-z0-9]{23})(?:[/?#].*)?", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+
+    /** Whether a link to settings page [page] may name one setting there. */
+    private fun namesSettings(page: String): Boolean = '/' !in page
 
     /** Whether [instanceId] is an installation's id as health reports it. */
     fun isInstanceId(instanceId: String): Boolean = INSTANCE_ID.matches(instanceId)
@@ -185,7 +200,12 @@ object HappyUrls {
             val (page, query) = settings.groupValues[1].split('?', limit = 2).let { it[0] to it.getOrNull(1) }
             if (page !in SETTINGS_PAGES) return null
             if (query == null) return HappyLink.Settings(page)
-            // Only an add flow takes a query, and only keys and values it knows: anything else isn't a settings link.
+            // Any page but the providers' own flows may name one setting on it, and nothing else.
+            if (namesSettings(page)) {
+                val setting = SETTING.matchEntire(query)?.groupValues?.get(1)?.takeIf { it.length <= MAX_SETTING } ?: return null
+                return HappyLink.Settings(page, setting = setting)
+            }
+            // Only an add flow takes any other query, and only keys and values it knows: anything else isn't a settings link.
             if (!page.startsWith("providers/add")) return null
             val values = query.split('&').map { pair ->
                 val (key, value) = pair.split('=', limit = 2).takeIf { it.size == 2 } ?: return null
@@ -243,7 +263,9 @@ object HappyUrls {
             is HappyLink.VaultFile -> vaultFile("vaults", link.vaultId, link.path)
             is HappyLink.Settings -> {
                 require(link.page in SETTINGS_PAGES) { "The settings page is unknown." }
-                val query = SETTINGS_QUERY.keys.mapNotNull { key -> link.query[key]?.takeIf { it in SETTINGS_QUERY.getValue(key) }?.let { "$key=$it" } }
+                val setting = link.setting
+                require(setting == null || (namesSettings(link.page) && setting.length <= MAX_SETTING && SETTING.matches("setting=$setting"))) { "The setting is invalid." }
+                val query = listOfNotNull(setting?.let { "setting=$it" }) + SETTINGS_QUERY.keys.mapNotNull { key -> link.query[key]?.takeIf { it in SETTINGS_QUERY.getValue(key) }?.let { "$key=$it" } }
                 "happy://settings/${link.page}" + if (query.isEmpty()) "" else query.joinToString("&", prefix = "?")
             }
             // A push's or share's destination; a channel's link is a [HappyLink.Reference].

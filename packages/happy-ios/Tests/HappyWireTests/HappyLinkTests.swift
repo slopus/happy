@@ -118,6 +118,8 @@ final class HappyLinkTests: XCTestCase {
             "general", "account", "sharing", "servers", "instructions", "secrets", "providers", "providers/import",
             "providers/add", "providers/add/openai", "providers/add/anthropic", "providers/add/api-key",
             "usage", "voice", "mobile-access", "members", "roles", "policy", "mcp", "computes", "permissions",
+            "devices", "browser", "teams", "policies", "compute", "tunnels", "repositories", "plugins", "skills",
+            "administration", "payments", "danger",
         ])
         for page in HappyLink.SettingsPage.allCases {
             let url = "happy://settings/\(page.rawValue)"
@@ -139,6 +141,29 @@ final class HappyLinkTests: XCTestCase {
         for url in ["happy://direct?x", "happy://oauth/callback", "https://settings/providers", "happy://settingsx/providers"] {
             XCTAssertFalse(HappyLink.owns(url), url)
         }
+    }
+
+    func testASettingsLinkMayNameOneSetting() {
+        let url = "happy://settings/general?setting=hide-subtasks"
+        XCTAssertEqual(HappyLink(url), HappyLink(.settings(.general), setting: "hide-subtasks"))
+        XCTAssertEqual(HappyLink(.settings(.general), setting: "hide-subtasks").url, url)
+        let onInstance = "happy://\(instance)/settings/general?setting=hide-subtasks"
+        XCTAssertEqual(HappyLink(onInstance), HappyLink(.settings(.general), instanceId: instance, setting: "hide-subtasks"))
+        XCTAssertEqual(HappyLink(onInstance)?.url, onInstance)
+        // One nothing has is still a link: its page just opens.
+        XCTAssertEqual(HappyLink("happy://settings/voice?setting=no-such-2")?.setting, "no-such-2")
+        for page in HappyLink.SettingsPage.allCases {
+            XCTAssertEqual(HappyLink("happy://settings/\(page.rawValue)?setting=theme") != nil, !page.rawValue.contains("/"), page.rawValue)
+        }
+        for query in [
+            "setting=", "setting", "setting=Hide", "setting=hide_subtasks", "setting=-a", "setting=a-", "setting=a--b", "setting=a%20b",
+            "setting=a&setting=b", "setting=a&to=team", "to=team&setting=a", "setting=a#top", "setting=a\n", "Setting=a", "x=1",
+            "setting=" + String(repeating: "a", count: 65),
+        ] {
+            XCTAssertNil(HappyLink("happy://settings/general?\(query)"), query)
+        }
+        XCTAssertNil(HappyLink(.settings(.general), setting: "Not One").url)
+        XCTAssertNil(HappyLink(.settings(.providersAdd), setting: "theme").url)
     }
 
     private func path(_ url: String) -> String? {

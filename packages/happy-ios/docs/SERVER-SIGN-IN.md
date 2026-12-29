@@ -1013,10 +1013,12 @@ ported from happy-agent-client's `happyLinks.ts`.
   and the server code) aren't instance links. An instance link to a
   settings page opens that page as below.
 - **Settings links** (`happy://settings/<page>`, API.md "Settings
-  links"): a closed list of pages (`HappyLink.SettingsPage`). In an
+  links"): a closed list of pages (`HappyLink.SettingsPage`), the
+  desktop's by its IDs (`computes`, `roles` and `policy` are older names of
+  `compute`, `teams` and `policies`). In an
   agent's message one is drawn as a link and opens where
   `SettingsLinkPlace` says: `general` Settings, `account` Profile, `voice`
-  the computer's Voice row, `servers` Happy Cloud's servers (Settings off
+  the Voice page, `usage` Usage, `servers` Happy Cloud's servers (Settings off
   Happy Cloud). `providers` opens the native Inference list (the AI providers) on Cloud.
   Its `add` chooser offers the server's ChatGPT sign-in, a Claude setup
   token when enabled (Claude's only way in: no browser sign-in, whatever
@@ -1024,6 +1026,14 @@ ported from happy-agent-client's `happyLinks.ts`.
   `providers/add/api-key?vendor=openai|anthropic|grok` opens the
   secure key form. Every add link accepts `to=private|team`, subject to
   the member's permissions. Bedrock setup remains on desktop.
+  On Cloud `members`, `teams`, `policies`, `compute`, `secrets` and
+  `devices` open their pages. `plugins` and `administration` (the Server
+  page) open where this server and person have them, else as a page the app
+  hasn't, or Settings off Cloud; `payments` opens Billing, or Settings for
+  who may not see it (`BillingViewController.open`).
+  `?setting=<id>` on any page but the providers' flows names one setting
+  there: the page scrolls to its row and flashes it; an ID the page doesn't
+  know just opens the page.
   Every other page opens
   `https://<name>.happybases.com/settings/<page>` (a plain path, never
   after a `#`) in Safari over the app (`SFSafariViewController`: the app

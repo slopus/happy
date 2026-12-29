@@ -21,6 +21,7 @@ class SettingsPageViewController: UIViewController, AnalyticsPlaced {
     private var settingsLayout = SettingsLayout(width: 0, nameHeight: 0, subtitleHeight: 0, cards: [], searching: true)
     /// The row home's search found, scrolled to and flashed once shown.
     var reveal: String?
+    private var appeared = false
     /// The keyboard's top in the view, as its last notification said; nil
     /// while it is down.
     private var keyboardTop: CGFloat?
@@ -109,9 +110,19 @@ class SettingsPageViewController: UIViewController, AnalyticsPlaced {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         placeAppeared(analyticsScreen)
-        guard let id = reveal, let card = rows.firstIndex(where: { $0.contains { $0.id == id } }),
+        appeared = true
+        showRevealed()
+        // A row that hasn't come by now isn't coming: never jump to it later.
+        if reveal != nil { DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.reveal = nil } }
+    }
+
+    /// Scrolls to the row `reveal` names and flashes it, once: a page whose
+    /// rows are read from the server has it a moment after it appears.
+    private func showRevealed() {
+        guard appeared, let id = reveal, let card = rows.firstIndex(where: { $0.contains { $0.id == id } }),
               let index = rows[card].firstIndex(where: { $0.id == id }), cards.indices.contains(card) else { return }
         reveal = nil
+        view.layoutIfNeeded()
         if let y = settingsLayout.revealOffset(card: card, row: index, viewport: scroll.bounds.height, insets: LayoutInsets(scroll.adjustedContentInset)) {
             scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: true)
         }
@@ -147,6 +158,7 @@ class SettingsPageViewController: UIViewController, AnalyticsPlaced {
         while cards.count < rows.count { let card = SettingsCardView(); scroll.addSubview(card); cards.append(card) }
         while cards.count > rows.count { cards.removeLast().removeFromSuperview() }
         view.setNeedsLayout()
+        if reveal != nil, appeared { DispatchQueue.main.async { [weak self] in self?.showRevealed() } }
     }
 
     override func viewDidLayoutSubviews() {

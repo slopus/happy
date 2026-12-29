@@ -35,7 +35,7 @@ extension UIViewController {
                 openReference(.init(kind: named.kind.rawValue, id: named.id, version: named.version, workspaceId: named.workspaceId), references: references, rows: rows, session: session)
                 return true
             case .settings(let page):
-                SettingsLinks.open(page, options: link.providerOptions, session: session, from: self)
+                SettingsLinks.open(page, options: link.providerOptions, setting: link.setting, session: session, from: self)
                 return true
             case .file(let linked):
                 // A vault's file opens in its vault.
@@ -72,7 +72,7 @@ extension UIViewController {
         if link.server != nil { openHappyLink(text); return true }
         // A link naming no installation is this conversation's.
         let instanceId = link.instanceId ?? session.instanceId
-        openHappyLink(instanceId.flatMap { HappyLink(link.target, instanceId: $0).url } ?? text)
+        openHappyLink(instanceId.flatMap { HappyLink(link.target, instanceId: $0, setting: link.setting).url } ?? text)
         return true
     }
 

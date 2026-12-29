@@ -499,7 +499,7 @@ public final class AppCoordinator {
     /// `link`'s screen over the connection on screen, nothing presented over it.
     private func show(_ link: HappyLink, session: Session) {
         if case .settings(let page) = link.target, let top = shell.topViewController {
-            return SettingsLinks.open(page, options: link.providerOptions, session: session, from: top)
+            return SettingsLinks.open(page, options: link.providerOptions, setting: link.setting, session: session, from: top)
         }
         if case .message(let message) = link.target, let top = shell.topViewController {
             return top.openMessage(message, rows: session.snapshot.allRows, session: session)

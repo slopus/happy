@@ -203,6 +203,7 @@ class HappyUrlsTest {
         assertEquals("happy://settings/providers/add/api-key?vendor=openai&to=team", HappyUrls.format(HappyLink.Settings("providers/add/api-key", mapOf("to" to "team", "vendor" to "openai"))))
         assertEquals(HappyLink.Settings("providers/add/openai", mapOf("to" to "private")), parse("happy://settings/providers/add/openai?to=private"))
         assertEquals(HappyLink.Settings("providers/add", mapOf("to" to "team")), parse("happy://settings/providers/add?to=team"))
+        assertEquals(HappyLink.Settings("providers/add/api-key", mapOf("vendor" to "grok")), parse("happy://settings/providers/add/api-key?vendor=grok"))
         // Anything else, a secret above all, isn't a settings link.
         assertNull(parse("happy://settings/providers/add/openai?key=sk-123"))
         assertNull(parse("happy://settings/providers/add/openai?to=everyone"))
@@ -234,6 +235,26 @@ class HappyUrlsTest {
             assertTrue(url, HappyUrls.owns(url))
         }
         assertThrows(IllegalArgumentException::class.java) { HappyUrls.format(HappyLink.Settings("billing")) }
+    }
+
+    @Test
+    fun aSettingsUrlMayNameOneSetting() {
+        val url = "happy://settings/general?setting=hide-subtasks"
+        val link = HappyLink.Settings("general", setting = "hide-subtasks")
+        assertEquals(link, parse(url))
+        assertEquals(url, HappyUrls.format(link))
+        assertEquals(HappyUrl(link, instance), HappyUrls.parse("happy://$instance/settings/general?setting=hide-subtasks"))
+        assertEquals("happy://$instance/settings/general?setting=hide-subtasks", HappyUrls.format(link, instance))
+        // One nothing has is still a link: its page just opens.
+        assertEquals(HappyLink.Settings("voice", setting = "no-such-2"), parse("happy://settings/voice?setting=no-such-2"))
+        for (page in HappyUrls.SETTINGS_PAGES) assertEquals(page, '/' !in page, HappyUrls.parse("happy://settings/$page?setting=theme") != null)
+        for (query in listOf(
+            "setting=", "setting", "setting=Hide", "setting=hide_subtasks", "setting=-a", "setting=a-", "setting=a--b", "setting=a%20b",
+            "setting=a&setting=b", "setting=a&to=team", "to=team&setting=a", "setting=a#top", "setting=a\n", "Setting=a", "x=1",
+            "setting=" + "a".repeat(65),
+        )) assertNull(query, HappyUrls.parse("happy://settings/general?$query"))
+        assertThrows(IllegalArgumentException::class.java) { HappyUrls.format(HappyLink.Settings("general", setting = "Not One")) }
+        assertThrows(IllegalArgumentException::class.java) { HappyUrls.format(HappyLink.Settings("providers/add", setting = "theme")) }
     }
 
     @Test

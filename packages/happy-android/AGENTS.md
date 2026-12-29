@@ -2815,8 +2815,12 @@ change its wire behaviour on Android alone.
   stacked in order. A malformed or blank-labelled settings link, and a
   malformed button, are their label as inert text. Pages open as iOS maps them:
   general → Settings, account → Profile, sharing, voice, servers → Happy Cloud's
-  servers (Settings elsewhere), members → Members, teams → Teams and policy → Policies on Happy Cloud; every other
-  page opens `https://<name>.HAPPY_CLOUD_WEB/settings/<page>` (a plain path, never `#/`) in a Custom Tab
+  servers (Settings elsewhere), usage → Usage; members, teams (`roles`), policies (`policy`), compute (`computes`),
+  secrets and devices → their pages on Happy Cloud; plugins and administration (the Server page) → theirs where this
+  server and person have them, else as a page the phone lacks, or Settings off Happy Cloud; payments → Billing, or
+  Settings for who may not see it (`openBilling`). `?setting=<id>` on any page but the providers' flows names one
+  setting there: the page scrolls to its row and flashes it (`ProvideRowReveal`); an ID it doesn't know just opens
+  the page. Every other page opens `https://<name>.HAPPY_CLOUD_WEB/settings/<page>` (a plain path, never `#/`) in a Custom Tab
   on a Happy Cloud server and is inert anywhere else. A conversation's rows
   are parsed for their connection (`AgentSession.settingsPages`, through
   `ConversationRowBuilder.hasPage` and `LiveText`): a settings link to a page

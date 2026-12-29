@@ -40,7 +40,7 @@ public enum CloudWebLink {
     /// server the link names is left out: the server is `name`.
     public static func format(_ link: HappyLink, server name: String) -> String? {
         guard HappyCloud.isValidName(name),
-              let url = HappyLink(shared(link.target), providerOptions: link.providerOptions).url, url.hasPrefix("happy://") else { return nil }
+              let url = HappyLink(shared(link.target), providerOptions: link.providerOptions, setting: link.setting).url, url.hasPrefix("happy://") else { return nil }
         return scheme + name + "." + HappyCloud.web + "/" + url.dropFirst("happy://".count)
     }
 

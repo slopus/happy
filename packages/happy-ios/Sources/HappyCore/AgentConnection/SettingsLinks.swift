@@ -18,9 +18,20 @@ public enum SettingsLinkPlace: Equatable, Sendable {
     /// Read-only Happy Cloud compute pools and machines.
     case computes
     case secrets
-    /// Happy Cloud's Members and Teams (`roles`, the page's old name).
+    /// Happy Cloud's Members and Teams (`teams`, or `roles`, its old name).
     case members
     case teams
+    /// Everywhere the person's Happy account is signed in, on Happy Cloud.
+    case devices
+    /// What the accounts spent; every agent connection has it.
+    case usage
+    /// The plugins store, where the server serves plugins.
+    case plugins
+    /// The server's own settings, for its owner (desktop's Administration).
+    case administration
+    /// Billing (desktop's `payments`), for who may manage payments; its
+    /// own opening says where it goes for anyone else.
+    case billing
     /// Happy Cloud's access policies, read-only.
     case policies
     /// The page in the web app, in Safari over the app.
@@ -29,25 +40,34 @@ public enum SettingsLinkPlace: Equatable, Sendable {
     /// way of adding (`HappyLink.SettingsPage.providers…`).
     case providers(HappyLink.SettingsPage)
 
-    /// `page` on a connection to `server`; nil where it's inert.
-    public static func place(_ page: HappyLink.SettingsPage, server: String?) -> SettingsLinkPlace? {
+    /// `page` on a connection to `server`; nil where it's inert. `setting`,
+    /// the one the link names, goes along to the web app: the app's own
+    /// pages find their row for it (`SettingsLinkRow`).
+    public static func place(_ page: HappyLink.SettingsPage, server: String?, setting: String? = nil) -> SettingsLinkPlace? {
         let cloud = HappyCloud.isCloud(server)
+        let web = HappyCloud.webSettings(server: server, page: page, setting: setting).map(SettingsLinkPlace.web)
         switch page {
         case .general: return .general
         case .account: return .profile
         case .voice: return .voice
         case .servers: return cloud ? .servers : .general
         case .providers, .providersAdd, .providersAddOpenAI, .providersAddAnthropic, .providersAddAPIKey:
-            return cloud ? .providers(page) : HappyCloud.webSettings(server: server, page: page).map(SettingsLinkPlace.web)
+            return cloud ? .providers(page) : web
         // Reading this phone's files is the desktop's: here, the chooser.
         case .providersImport:
-            return cloud ? .providers(.providersAdd) : HappyCloud.webSettings(server: server, page: page).map(SettingsLinkPlace.web)
-        case .computes: return cloud ? .computes : nil
+            return cloud ? .providers(.providersAdd) : web
+        case .compute, .computes: return cloud ? .computes : nil
         case .secrets: return cloud ? .secrets : nil
-        case .policy: return cloud ? .policies : HappyCloud.webSettings(server: server, page: page).map(SettingsLinkPlace.web)
-        case .members: return cloud ? .members : HappyCloud.webSettings(server: server, page: page).map(SettingsLinkPlace.web)
-        case .roles: return cloud ? .teams : HappyCloud.webSettings(server: server, page: page).map(SettingsLinkPlace.web)
-        default: return HappyCloud.webSettings(server: server, page: page).map(SettingsLinkPlace.web)
+        case .policies, .policy: return cloud ? .policies : web
+        case .members: return cloud ? .members : web
+        case .teams, .roles: return cloud ? .teams : web
+        case .devices: return cloud ? .devices : nil
+        case .usage: return .usage
+        case .plugins: return .plugins
+        case .administration: return .administration
+        case .payments: return .billing
+        // No page of the app's: the web app's, on Happy Cloud.
+        case .sharing, .instructions, .mobileAccess, .mcp, .permissions, .browser, .tunnels, .repositories, .skills, .danger: return web
         }
     }
 
