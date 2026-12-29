@@ -377,7 +377,9 @@ class HomeCarryTest {
     private fun assertNamed(name: String, tiles: List<String>, start: Offset, to: Offset, expected: List<String>) {
         val seen = tiles.associateWith { ArrayList<Pair<Int, Int>>() }
         var astray = 0f to ""
+        println("TRACE $name $start $to " + boxes())
         carry(start, to to 36, to to 18) { at ->
+            if (at % 6 == 0) println("TRACE $name $at ${layout.aimed} ${layout.carry?.landing}")
             for (id in tiles) {
                 val within = hasAnyAncestor(hasTestTag(tile(id)))
                 val label = rule.onAllNodes(hasText(names.getValue(id)) and within, useUnmergedTree = true).fetchSemanticsNodes().singleOrNull() ?: continue
@@ -390,6 +392,7 @@ class HomeCarryTest {
             }
         }
         println("CARRY $name names: astray $astray, letters shown $seen")
+        println("TRACE $name end $widgets $recents")
         assertEquals(expected, widgets.last())
         assertTrue("$name: a name is $astray off its picture", astray.first <= 1f)
         for ((id, cuts) in seen) assertTrue("$name: $id's name was cut anew on the way: $cuts", cuts.size in 1..2)
