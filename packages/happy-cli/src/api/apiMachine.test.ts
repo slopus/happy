@@ -42,7 +42,7 @@ const {
     registeredCommonHandlers,
 } = vi.hoisted(() => ({
     mockIo: vi.fn(),
-    mockShouldReconnect: vi.fn(() => true),
+    mockShouldReconnect: vi.fn((): boolean | Promise<boolean> => true),
     rpcManagerConfigs: [] as RpcHandlerConfig[],
     registeredCommonHandlers: vi.fn(),
 }));
@@ -1742,7 +1742,7 @@ describe('ApiMachineClient socket reconnection', () => {
      * never moves and the backoff cannot pace that branch. Rescheduling from
      * the backoff there re-asks `shouldReconnect()` every base delay for as
      * long as the machine stays shut, and the predicate is not free: on macOS
-     * it shells out synchronously on the daemon's only thread.
+     * it starts `ioreg` and `system_profiler`.
      */
     it('polls the not-ready check on its own clock rather than at the base delay', async () => {
         vi.useFakeTimers();
@@ -1770,6 +1770,48 @@ describe('ApiMachineClient socket reconnection', () => {
         expect(mockSocket.connect).not.toHaveBeenCalled();
 
         client.shutdown();
+    });
+
+    /*
+     * The readiness check runs `ioreg` on macOS and can take seconds, so the
+     * socket may connect, drop or be shut down while it is still pending.
+     */
+    it('does not stack a second cadence while the readiness check is pending', async () => {
+        vi.useFakeTimers();
+        const answers: Array<(ready: boolean) => void> = [];
+        mockShouldReconnect.mockImplementation(() => new Promise<boolean>(resolve => { answers.push(resolve); }));
+
+        const client = new ApiMachineClient('fake-token', makeMachine());
+        client.connect();
+        emitSocketEvent('connect_error', new Error('ECONNREFUSED'));
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(answers).toHaveLength(1);
+
+        emitSocketEvent('connect_error', new Error('ECONNREFUSED'));
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(answers).toHaveLength(1);
+
+        answers[0](true);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(mockSocket.connect).toHaveBeenCalledTimes(1);
+
+        client.shutdown();
+    });
+
+    it('does not dial after a shutdown that arrives during the readiness check', async () => {
+        vi.useFakeTimers();
+        let answer!: (ready: boolean) => void;
+        mockShouldReconnect.mockImplementation(() => new Promise<boolean>(resolve => { answer = resolve; }));
+
+        const client = new ApiMachineClient('fake-token', makeMachine());
+        client.connect();
+        emitSocketEvent('connect_error', new Error('ECONNREFUSED'));
+        await vi.advanceTimersByTimeAsync(1_000);
+
+        client.shutdown();
+        answer(true);
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(mockSocket.connect).not.toHaveBeenCalled();
     });
 
     /*

@@ -3084,7 +3084,7 @@ export class ApiSessionClient extends EventEmitter {
 
     private scheduleReconnectDial(overrideDelayMs?: number) {
         const delayMs = overrideDelayMs ?? reconnectDelayMs(this.reconnectAttempts);
-        this.reconnectInterval = setTimeout(() => {
+        const timer = setTimeout(async () => {
             this.reconnectInterval = null;
             // 예약 시점이 아니라 발사 시점에 다시 읽는다 — 그 사이 close() 가
             // 들어왔을 수 있고, 그러면 이 세션은 다시 붙으면 안 된다.
@@ -3098,7 +3098,13 @@ export class ApiSessionClient extends EventEmitter {
                 this.scheduleReconnectDial();
                 return;
             }
-            if (!shouldReconnect()) {
+            // 확인에 몇 초 걸릴 수 있다. 그동안 이 타이머가 자리를 지켜 두 번째 cadence 를 막고,
+            // 연결·정지·종료가 자리를 비우면 이 dial 은 무효다.
+            this.reconnectInterval = timer;
+            const ready = await shouldReconnect();
+            if (this.reconnectInterval !== timer) return;
+            this.reconnectInterval = null;
+            if (!ready) {
                 logger.debug('[API] Still not ready to reconnect');
                 // Not a failed dial: `reconnectAttempts` stays where it is, so
                 // the backoff cannot pace this branch. Poll on its own clock
@@ -3113,5 +3119,6 @@ export class ApiSessionClient extends EventEmitter {
             this.socket.connect();
             this.scheduleReconnectDial();
         }, delayMs);
+        this.reconnectInterval = timer;
     }
 }

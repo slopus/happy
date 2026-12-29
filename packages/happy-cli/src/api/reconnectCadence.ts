@@ -29,9 +29,8 @@ export const RECONNECT_MAX_DELAY_MS = 30_000;
  * backoff only advances when a dial actually goes out, so rescheduling from it
  * here would re-evaluate `shouldReconnect()` every `RECONNECT_BASE_DELAY_MS`
  * for as long as the machine stays not-ready, however long that is. The
- * predicate is not free — on macOS it shells out synchronously (`ioreg`, and
- * `system_profiler` with a 10s budget once the lid is closed) on the daemon's
- * only thread. 3s is the cadence the old `setInterval` polled at.
+ * predicate is not free — on macOS it starts `ioreg`, and `system_profiler` with
+ * a 10s budget once the lid is closed. 3s is the cadence the old `setInterval` polled at.
  */
 export const RECONNECT_NOT_READY_POLL_MS = 3_000;
 

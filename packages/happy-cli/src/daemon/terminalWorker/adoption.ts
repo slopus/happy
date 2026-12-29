@@ -32,7 +32,7 @@ export interface AdoptedWorker {
 
 export interface AdoptionDeps {
     currentBootId: () => string | undefined
-    processStartedAt: (pid: number) => number | undefined
+    processStartedAt: (pid: number) => number | undefined | Promise<number | undefined>
     isAlive: (pid: number) => boolean
     connect: (record: TerminalWorkerRecord) => Promise<WorkerConnection>
     retire: (record: TerminalWorkerRecord) => boolean
@@ -96,7 +96,7 @@ export async function adoptTerminalWorkers(input: {
             log(`[TERMINAL-WORKER] ${tag} is gone; record retired`)
             continue
         }
-        const observedStart = deps.processStartedAt(record.pid)
+        const observedStart = await deps.processStartedAt(record.pid)
         if (record.startedAt === null || observedStart === undefined) {
             // HR6: the process cannot be told apart from another holding its pid — touch nothing.
             summary.failed++

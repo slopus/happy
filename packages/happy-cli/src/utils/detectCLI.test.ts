@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -73,4 +73,28 @@ it('falls back to the default executable extensions when PATHEXT holds only empt
   process.env.PATHEXT = ' ; ;';
 
   expect(detectCLIAvailability()).toMatchObject({ codex: true });
+});
+
+// 2026-12-29: macOS stopped answering new processes, and the daemon froze for three hours inside the
+// `sh -c "command -v …"` it ran every minute. POSIX detection must not start a process either.
+it.skipIf(process.platform === 'win32')('finds POSIX CLIs on PATH without starting a process', () => {
+  mocks.platform.mockReturnValue('darwin');
+  writeFileSync(join(binDir, 'claude'), '', { mode: 0o755 });
+  writeFileSync(join(binDir, 'real-codex'), '', { mode: 0o755 });
+  symlinkSync(join(binDir, 'real-codex'), join(binDir, 'codex'));
+  process.env.PATH = ['/missing', '', binDir].join(':');
+
+  expect(detectCLIAvailability()).toMatchObject({ claude: true, codex: true, gemini: false });
+  expect(mocks.execSync).not.toHaveBeenCalled();
+});
+
+it.skipIf(process.platform === 'win32')('ignores POSIX entries that cannot be executed', () => {
+  mocks.platform.mockReturnValue('linux');
+  mkdirSync(join(binDir, 'claude'));
+  writeFileSync(join(binDir, 'codex'), '');
+  chmodSync(join(binDir, 'codex'), 0o644);
+  symlinkSync(join(binDir, 'missing-gemini'), join(binDir, 'gemini'));
+  process.env.PATH = binDir;
+
+  expect(detectCLIAvailability()).toMatchObject({ claude: false, codex: false, gemini: false });
 });

@@ -1468,7 +1468,7 @@ export async function startDaemon(): Promise<void> {
           pid: persisted.pid,
           recordedStartedAt: persisted.startedAt,
           isPidAlive,
-          getProcessStartedAt,
+          processStartedAt: isPidAlive(persisted.pid) ? await getProcessStartedAt(persisted.pid) : undefined,
         });
         if (processIdentity === 'verified') {
           const recovered: TrackedSession = {
@@ -1690,7 +1690,7 @@ export async function startDaemon(): Promise<void> {
     // every startup, not just when the previous state was lost — a partially
     // written state file leaves the same gap.
     try {
-      const startupOrphans = collectStartupOrphans({
+      const startupOrphans = await collectStartupOrphans({
         persistedSessions,
         trackedPids: new Set(pidToTrackedSession.keys()),
         isPidAlive,
@@ -1751,7 +1751,7 @@ export async function startDaemon(): Promise<void> {
     };
 
     // Handle webhook from happy session reporting itself
-    const onHappySessionWebhook = (sessionId: string, sessionMetadata: Metadata, encryption?: SessionEncryptionData) => {
+    const onHappySessionWebhook = async (sessionId: string, sessionMetadata: Metadata, encryption?: SessionEncryptionData): Promise<void> => {
       logger.debugLargeJson(`[DAEMON RUN] Session reported`, sessionMetadata);
 
       const pid = sessionMetadata.hostPid;
@@ -1759,6 +1759,10 @@ export async function startDaemon(): Promise<void> {
         logger.debug(`[DAEMON RUN] Session webhook missing hostPid for sessionId: ${sessionId}`);
         return;
       }
+
+      // Looked up first, and only for a recovered placeholder: everything below reads and writes the
+      // tracking maps in one turn, so another report cannot land in between.
+      const processStartedAt = recoveredPendingSpawnStartedAt.has(pid) ? await getProcessStartedAt(pid) : undefined;
 
       logger.debug(`[DAEMON RUN] Session webhook: ${sessionId}, PID: ${pid}, started by: ${sessionMetadata.startedBy || 'unknown'}, hasEncryption: ${!!encryption}`);
       logger.debug(`[DAEMON RUN] Current tracked sessions before webhook: ${Array.from(pidToTrackedSession.keys()).join(', ')}`);
@@ -1787,7 +1791,7 @@ export async function startDaemon(): Promise<void> {
           resumable: preserved,
           recoveredPendingStartedAt,
           isPidAlive,
-          getProcessStartedAt,
+          processStartedAt,
         });
         if (decision.action === 'promote') {
           existingSession = decision.session;
@@ -1904,7 +1908,7 @@ export async function startDaemon(): Promise<void> {
       return session;
     };
 
-    const onHappySessionRuntime = (
+    const onHappySessionRuntime = async (
       sessionId: string,
       runtime: {
         reportSeq?: number;
@@ -1923,7 +1927,10 @@ export async function startDaemon(): Promise<void> {
         updatedAt: number;
       },
       reporter?: { hostPid?: number },
-    ) => {
+    ): Promise<void> => {
+      // Same order as the webhook: look up first, then decide on current state in one turn.
+      const processStartedAt = reporter?.hostPid !== undefined && recoveredPendingSpawnStartedAt.has(reporter.hostPid)
+        ? await getProcessStartedAt(reporter.hostPid) : undefined;
       let trackedSession = getCurrentChildren().find(session => session.happySessionId === sessionId);
       if (!trackedSession && reporter?.hostPid !== undefined) {
         const promotion = resolveRecoveredPendingPromotion({
@@ -1933,7 +1940,7 @@ export async function startDaemon(): Promise<void> {
           resumable: sessionIdToFinishedSession.get(sessionId),
           recoveredPendingStartedAt: recoveredPendingSpawnStartedAt.get(reporter.hostPid),
           isPidAlive,
-          getProcessStartedAt,
+          processStartedAt,
         });
         if (promotion.promoted) {
           trackedSession = promotion.session;

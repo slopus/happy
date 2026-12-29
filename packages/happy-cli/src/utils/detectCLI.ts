@@ -1,6 +1,5 @@
-import { execSync } from 'child_process';
 import os from 'os';
-import { existsSync, lstatSync, statSync } from 'fs';
+import { accessSync, constants, existsSync, lstatSync, statSync } from 'fs';
 import { join } from 'path';
 
 export interface CLIAvailability {
@@ -13,7 +12,8 @@ export interface CLIAvailability {
 
 /**
  * Detects which CLI tools are available on this machine.
- * Cross-platform: uses `command -v` on POSIX and a Path lookup on Windows.
+ * Looks the names up on PATH in-process: the daemon re-detects on its keep-alive, and a shell started
+ * there blocks the whole daemon for as long as the OS holds it (2026-12-29: three hours).
  */
 export function detectCLIAvailability(): CLIAvailability {
   const isWindows = os.platform() === 'win32';
@@ -24,16 +24,10 @@ export function detectCLIAvailability(): CLIAvailability {
   return detectPosix();
 }
 
-function commandExists(command: string): boolean {
-  try {
-    execSync(`command -v ${command} >/dev/null 2>&1`, { stdio: 'ignore' });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function detectPosix(): CLIAvailability {
+  const pathEntries = (process.env.PATH ?? '').split(':').filter(Boolean);
+  const commandExists = (name: string): boolean => pathEntries.some((dir) => isExecutableFile(join(dir, name)));
+
   const claude = commandExists('claude');
   const codex = commandExists('codex');
   const gemini = commandExists('gemini');
@@ -70,6 +64,15 @@ function detectWindows(): CLIAvailability {
   const openclaw = openclawCommand || openclawConfig || openclawEnv;
 
   return { claude, codex, gemini, openclaw, detectedAt: Date.now() };
+}
+
+function isExecutableFile(candidate: string): boolean {
+  try {
+    accessSync(candidate, constants.X_OK);
+    return statSync(candidate).isFile();
+  } catch {
+    return false;
+  }
 }
 
 /** A file, or a link that does not dangle. Directories named like `claude.exe` are not commands. */

@@ -187,14 +187,14 @@ export function startDaemonControlServer({
   stopSession: (sessionId: string, context?: StopSessionContext) => StopSessionResult;
   spawnSession: (options: SpawnSessionOptions) => Promise<SpawnSessionResult>;
   requestShutdown: () => void;
-  onHappySessionWebhook: (sessionId: string, metadata: Metadata, encryption?: SessionEncryptionData) => void;
+  onHappySessionWebhook: (sessionId: string, metadata: Metadata, encryption?: SessionEncryptionData) => void | Promise<void>;
   /** `reporter` carries facts about the process that sent the report (not about
    *  the conversation) — the daemon uses it to adopt sessions it isn't tracking. */
   onHappySessionRuntime?: (
     sessionId: string,
     runtime: Partial<SessionRuntimeState> & { updatedAt: number; providerIdentity?: ProviderIdentity },
     reporter?: { hostPid?: number },
-  ) => void;
+  ) => void | Promise<void>;
   /**
    * The turn that answered a scheduled prompt (Saycode specs/_archive/automation-result-delivery D1). Not a
    * managed report path: a managed child holds no bearer for it, so a managed runtime never
@@ -579,7 +579,7 @@ export function startDaemonControlServer({
         return refusal;
       }
 
-      onHappySessionRuntime(sessionId, {
+      await onHappySessionRuntime(sessionId, {
         ...(reportSeq !== undefined ? { reportSeq } : {}),
         ...(thinking !== undefined ? { thinking } : {}),
         ...(hasOpenToolCall !== undefined ? { hasOpenToolCall } : {}),

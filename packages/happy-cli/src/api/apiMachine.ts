@@ -5221,7 +5221,7 @@ export class ApiMachineClient {
 
     private scheduleReconnectDial(overrideDelayMs?: number) {
         const delayMs = overrideDelayMs ?? reconnectDelayMs(this.reconnectAttempts);
-        this.reconnectInterval = setTimeout(() => {
+        const timer = setTimeout(async () => {
             this.reconnectInterval = null;
             /*
              * Every condition is re-read when the timer fires, not when it was
@@ -5240,7 +5240,13 @@ export class ApiMachineClient {
                 this.scheduleReconnectDial();
                 return;
             }
-            if (!shouldReconnect()) {
+            // The check can take seconds. This timer keeps the slot meanwhile, so nothing starts a second
+            // cadence; a connect, a stop or a shutdown clears the slot, and then this dial is void.
+            this.reconnectInterval = timer;
+            const ready = await shouldReconnect();
+            if (this.reconnectInterval !== timer) return;
+            this.reconnectInterval = null;
+            if (!ready) {
                 logger.debug('[API MACHINE] Still not ready to reconnect');
                 // Not a failed dial: `reconnectAttempts` stays where it is, so
                 // the backoff cannot pace this branch. Poll on its own clock
@@ -5255,6 +5261,7 @@ export class ApiMachineClient {
             this.socket.connect();
             this.scheduleReconnectDial();
         }, delayMs);
+        this.reconnectInterval = timer;
     }
 
     private stopKeepAlive() {
