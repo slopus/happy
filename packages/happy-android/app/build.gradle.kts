@@ -158,6 +158,12 @@ val translationLintChecks = listOf(
 val testForks = providers.gradleProperty("happy.testForks").orNull?.toInt()
     ?: (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 4)
 
+// The widget core's libraries, from a repository that isn't public (widget-core/README.md):
+// HAPPY_WIDGET_CORE_DIR or -Phappy.widgetCoreDir names the dist/android its build-android.sh made.
+val widgetCore: File = (providers.environmentVariable("HAPPY_WIDGET_CORE_DIR").orNull?.takeIf { it.isNotBlank() }
+    ?: providers.gradleProperty("happy.widgetCoreDir").orNull?.takeIf { it.isNotBlank() })
+    ?.let(::File) ?: rootDir.resolve("widget-core/dist/android")
+
 val releaseKey = signingKey("release")
 val previewKey = signingKey("preview")
 
@@ -305,6 +311,11 @@ android {
     // buildCallsCore below.
     sourceSets.getByName("main").kotlin.srcDir("../../happy-calls-core/kotlin")
     sourceSets.getByName("main").jniLibs.srcDir("../../happy-calls-core/dist/android/jniLibs")
+
+    // The widget core runs widgets' scripts (widget-core/README.md): its bindings compile here, its
+    // libraries are built elsewhere and packaged where the build is given them (widgetCore below).
+    sourceSets.getByName("main").kotlin.srcDir("../widget-core/kotlin")
+    sourceSets.getByName("main").jniLibs.srcDir(widgetCore.resolve("jniLibs"))
 
     testOptions {
         unitTests {
@@ -611,6 +622,34 @@ for (variant in listOf("Release", "Preview")) {
 }
 
 /**
+ * The widget core is in every shipped ABI or in none, and none is said: widgets' scripts don't
+ * run in that build. A store build asks for it, or for HAPPY_RELEASE_WITHOUT_WIDGET_CORE=1.
+ */
+val shippedWidgetCore = shippedAbis.associateWith { widgetCore.resolve("jniLibs/$it/libhappy_widget_core.so") }
+val checkWidgetCore = tasks.register("checkWidgetCore") {
+    val libraries = shippedWidgetCore
+    val dir = widgetCore
+    doLast {
+        val missing = libraries.filterValues { !it.isFile }.keys
+        if (missing.size == libraries.size) {
+            logger.warn("w: No widget core in $dir: this build shows widgets as their server drew them and runs no widget script (packages/happy-android/widget-core/README.md)")
+        } else check(missing.isEmpty()) { "The widget core in $dir is missing for ${missing.joinToString()}: build it for every ABI in abiFilters" }
+    }
+}
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach { dependsOn(checkWidgetCore) }
+tasks.configureEach {
+    if (name == "preReleaseBuild" || name == "prePreviewBuild") {
+        val libraries = shippedWidgetCore.values.toList()
+        val waived = providers.environmentVariable("HAPPY_RELEASE_WITHOUT_WIDGET_CORE").orNull == "1"
+        doFirst {
+            check(waived || libraries.all { it.isFile }) {
+                "A store build carries the widget core: set HAPPY_WIDGET_CORE_DIR, or HAPPY_RELEASE_WITHOUT_WIDGET_CORE=1 to go without (packages/happy-android/widget-core/README.md)"
+            }
+        }
+    }
+}
+
+/**
  * What lint can't see about translations, before anything compiles:
  *
  * - No user-visible English in Kotlin: `Text("…")` or `contentDescription = "…"`
@@ -788,7 +827,7 @@ dependencies {
     implementation(libs.camera.compose)
     implementation(libs.zxing.core)
     implementation(libs.tailcat)
-    // The calls core's UniFFI bindings (packages/happy-calls-core/kotlin).
+    // The calls core's and the widget core's UniFFI bindings (packages/happy-calls-core/kotlin, widget-core/kotlin).
     implementation(libs.jna) { artifact { type = "aar" } }
     implementation(libs.bouncycastle.prov)
 
