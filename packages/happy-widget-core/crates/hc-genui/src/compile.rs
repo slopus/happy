@@ -10,7 +10,7 @@ use crate::markdown::parse_inline;
 /// The compiler's version, recorded in every render document. Bump it whenever the same
 /// authoring document would compile differently, so stored render documents can be told apart
 /// and rebuilt. It follows Happy Agent's compiler, whose output this one matches.
-pub const COMPILER_VERSION: &str = "1.1.0";
+pub const COMPILER_VERSION: &str = "1.2.0";
 
 /// A stored picture an authoring `src` resolved to, measured on write.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -20,6 +20,8 @@ pub struct Image {
     pub width: u32,
     pub height: u32,
     pub thumbhash: String,
+    /// Whether it holds more than one frame.
+    pub animated: bool,
 }
 
 /// Where an element sits, which some components draw differently.
@@ -69,6 +71,18 @@ fn walk(document: &Json) -> Vec<(&Json, String)> {
 pub struct ImageSource {
     pub path: String,
     pub src: String,
+}
+
+/// Every page an `html` of the document shows, in document order.
+pub fn page_sources(document: &Json) -> Vec<ImageSource> {
+    walk(document)
+        .into_iter()
+        .filter(|(node, _)| str_of(node, "type") == Some("html"))
+        .map(|(node, path)| ImageSource {
+            path: format!("{path}.src"),
+            src: str_of(node, "src").unwrap_or_default().to_owned(),
+        })
+        .collect()
 }
 
 /// Every image `src` a document shows, in document order.
@@ -194,6 +208,16 @@ fn plain(text: &str) -> Spans {
 /// primitives inside it are keyed below it (`revenue.label`), so an action reports against the
 /// node.
 pub fn compile(document: &Json, images: &HashMap<String, Image>) -> Result<Json, String> {
+    compile_with_pages(document, images, &HashMap::new())
+}
+
+/// [`compile`] of a widget's card, whose `html` pages resolved, by `src`, to the files of
+/// `pages` ([`page_sources`]).
+pub fn compile_with_pages(
+    document: &Json,
+    images: &HashMap<String, Image>,
+    pages: &HashMap<String, String>,
+) -> Result<Json, String> {
     let root_node = document
         .get("root")
         .ok_or_else(|| "The Gen UI document has no root.".to_owned())?;
@@ -202,6 +226,7 @@ pub fn compile(document: &Json, images: &HashMap<String, Image>) -> Result<Json,
         out: HashMap::new(),
         viewers: Object::new(),
         images,
+        pages,
     };
     let root = c.lower(
         root_node,
@@ -252,6 +277,7 @@ struct Compiler<'a> {
     out: HashMap<String, Json>,
     viewers: Object,
     images: &'a HashMap<String, Image>,
+    pages: &'a HashMap<String, String>,
 }
 
 type Lowered = Result<String, String>;
@@ -331,6 +357,18 @@ impl Compiler<'_> {
             .opt("alt", source.get("alt").cloned()))
     }
 
+    /// When a picture plays; `None` for a still one.
+    fn animate(&self, source: &Json) -> Option<&'static str> {
+        let src = str_of(source, "src").or_else(|| str_of(source, "file"))?;
+        self.images.get(src).filter(|i| i.animated)?;
+        Some(match str_of(source, "animate") {
+            Some("once") => "once",
+            Some("hover") => "hover",
+            Some("once-hover") => "once-hover",
+            _ => "always",
+        })
+    }
+
     /// Register once per logical picture, even if two switch branches draw it. The index is
     /// its position among the group's previewable pictures, including any behind a +N tile.
     fn viewer(
@@ -366,7 +404,11 @@ impl Compiler<'_> {
         role: &str,
         extra: Props,
     ) -> Lowered {
-        let mut props = self.measured(source)?.set("shape", shape).set("role", role);
+        let mut props = self
+            .measured(source)?
+            .set("shape", shape)
+            .set("role", role)
+            .opt("animate", self.animate(source));
         for (k, v) in extra.0.iter() {
             props.0.insert(k, v.clone());
         }
@@ -443,10 +485,11 @@ impl Compiler<'_> {
         let props = if ty == "image" {
             let mut measured = self.measured(given)?;
             for (k, v) in given.as_object().into_iter().flat_map(Object::iter) {
-                if !matches!(k, "file" | "alt" | "preview") {
+                if !matches!(k, "file" | "alt" | "preview" | "animate") {
                     measured.0.insert(k, v.clone());
                 }
             }
+            measured = measured.opt("animate", self.animate(given));
             if !in_press {
                 measured = measured.opt("viewer", self.viewer(&key, given, None)?);
             }
@@ -630,11 +673,14 @@ impl Compiler<'_> {
                 }
                 // A card inside a card keeps its content and actions but not its frame or header.
                 let role = if nested { "plain" } else { "card" };
-                self.container(
-                    key,
-                    Props::new().set("role", role).set("gap", "blocks"),
-                    parts,
-                )
+                let mut props = Props::new().set("role", role).set("gap", "blocks");
+                if !nested
+                    && let [only] = parts.as_slice()
+                    && self.out.get(only).and_then(|e| str_of(e, "type")) == Some("html")
+                {
+                    props = props.set("flush", true);
+                }
+                self.container(key, props, parts)
             }
             "stack" => {
                 let children = self.children(node, inner)?;
@@ -1017,6 +1063,18 @@ impl Compiler<'_> {
                 self.container(key, Props::new().set("gap", "labeled"), parts)
             }
             "gallery" => self.gallery(key, node)?,
+            "html" => {
+                let src = s("src").unwrap_or_default();
+                let file = self
+                    .pages
+                    .get(src)
+                    .ok_or_else(|| format!("The page {src} was not resolved."))?;
+                let props = Props::new()
+                    .set("file", file.as_str())
+                    .opt("title", s("title"))
+                    .set("height", s("height").unwrap_or("medium"));
+                self.add(key, "html", props, None)
+            }
             "image" => {
                 let shape = s("aspect").unwrap_or("landscape");
                 let extra = Props::new()

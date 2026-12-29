@@ -1,9 +1,8 @@
-use happy_widget_core::{Frame, Widget};
+use happy_widget_core::{Files, Frame, Widget};
 use hc_genui::widget::{PREAMBLE, STUB};
 use monty_type_checking::{SourceFile, TypeChecker};
 use monty_types::{TypeCheckingConfig, TypeCheckingFormat};
 use serde_json::Value;
-use std::collections::HashMap;
 
 const COUNTER: &str = r#"
 count = 0
@@ -30,7 +29,7 @@ ui.get("n", Stat).value = "5"
 "#;
 
 fn start(code: &str, ui: Option<&str>) -> Result<(Widget, Frame), String> {
-    Widget::start(PREAMBLE, code, ui, HashMap::new(), 0.0)
+    Widget::start(PREAMBLE, code, ui, Files::default(), 0.0)
 }
 fn doc(f: &Frame) -> Value {
     serde_json::from_str(f.render.as_ref().expect("a new render")).unwrap()
@@ -182,9 +181,44 @@ def Meter(label, share):
         {'type': 'bar', 'props': {'value': share, 'tone': 'accent'}}]})
 "#;
     let code = "def main():\n    return Card(children=[Meter('Storage', 0.8)])";
-    let (_, first) = Widget::start(&newer, code, None, HashMap::new(), 0.0).unwrap();
+    let (_, first) = Widget::start(&newer, code, None, Files::default(), 0.0).unwrap();
     assert!(first.render.unwrap().contains("Storage"));
     assert!(start(code, None).err().unwrap().contains("Meter"));
-    let nothing = Widget::start("", COUNTER, None, HashMap::new(), 0.0);
+    let nothing = Widget::start("", COUNTER, None, Files::default(), 0.0);
     assert!(nothing.err().unwrap().contains("_begin"));
+}
+
+#[test]
+fn a_script_shows_the_files_the_widget_holds() {
+    let files = || Files {
+        images: [(
+            "plane.webp".to_owned(),
+            hc_genui::Image {
+                file: "media/0".to_owned(),
+                width: 40,
+                height: 30,
+                thumbhash: String::new(),
+                animated: true,
+            },
+        )]
+        .into(),
+        pages: [("map.html".to_owned(), "media/1".to_owned())].into(),
+    };
+    let picture = "def main() -> Component:\n    return Card(children=[Image(src='plane.webp', alt='Plane', animate='once-hover')])\n";
+    let page =
+        "def main() -> Component:\n    return Card(children=[Html(src='map.html', title='Map')])\n";
+    assert_eq!(check(picture), None);
+    assert_eq!(check(page), None);
+    let (_, first) = Widget::start(PREAMBLE, picture, None, files(), 0.0).unwrap();
+    let render = doc(&first).to_string();
+    assert!(render.contains(r#""animate":"once-hover""#), "{render}");
+    let (_, first) = Widget::start(PREAMBLE, page, None, files(), 0.0).unwrap();
+    let render = doc(&first).to_string();
+    assert!(
+        render.contains(r#""file":"media/1""#) && render.contains(r#""flush":true"#),
+        "{render}"
+    );
+    let gone = page.replace("map.html", "gone.html");
+    let why = Widget::start(PREAMBLE, &gone, None, files(), 0.0);
+    assert!(why.err().unwrap().contains("gone.html"));
 }

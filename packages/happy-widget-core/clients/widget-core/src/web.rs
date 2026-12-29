@@ -2,7 +2,7 @@
 
 use wasm_bindgen::prelude::*;
 
-use crate::{Frame, Widget, images};
+use crate::{Frame, Widget, files};
 
 #[wasm_bindgen]
 pub struct WebWidget {
@@ -17,11 +17,11 @@ impl WebWidget {
         preamble: &str,
         code: &str,
         ui: Option<String>,
-        pictures: Option<String>,
+        held: Option<String>,
         now: f64,
     ) -> Result<WebWidget, JsError> {
-        let (widget, frame) = images(pictures.as_deref())
-            .and_then(|images| Widget::start(preamble, code, ui.as_deref(), images, now))
+        let (widget, frame) = files(held.as_deref())
+            .and_then(|files| Widget::start(preamble, code, ui.as_deref(), files, now))
             .map_err(|e| JsError::new(&e))?;
         Ok(Self { widget, frame })
     }

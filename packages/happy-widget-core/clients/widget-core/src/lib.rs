@@ -19,7 +19,7 @@ uniffi::setup_scaffolding!();
 use std::collections::HashMap;
 use std::time::Duration;
 
-use hc_genui::{Image, compile, placed, validate_placed_document};
+use hc_genui::{Image, compile_with_pages, placed, validate_placed_document};
 use monty::MontyRepl;
 use monty_types::{CompileOptions, MontyObject, PrintWriter, ResourceLimits, ResourceTracker};
 use serde_json::Value;
@@ -41,9 +41,17 @@ pub struct Frame {
     pub due: Option<f64>,
 }
 
+/// The files a tree may show, by the `src` that names them.
+#[derive(Clone, Debug, Default)]
+pub struct Files {
+    pub images: HashMap<String, Image>,
+    /// The page of an `html`, by `src`.
+    pub pages: HashMap<String, String>,
+}
+
 pub struct Widget {
     repl: MontyRepl,
-    images: HashMap<String, Image>,
+    files: Files,
     drawn: (String, Option<String>),
 }
 
@@ -60,7 +68,7 @@ impl Widget {
         preamble: &str,
         code: &str,
         ui: Option<&str>,
-        images: HashMap<String, Image>,
+        files: Files,
         now: f64,
     ) -> Result<(Self, Frame), String> {
         if code.len() > MAX_CODE_BYTES {
@@ -84,7 +92,7 @@ impl Widget {
             .map_err(text)?;
         let mut widget = Self {
             repl,
-            images,
+            files,
             drawn: Default::default(),
         };
         let tree = ui.map_or(MontyObject::none(), |s| MontyObject::string(s.to_owned()));
@@ -132,9 +140,9 @@ impl Widget {
         let out: Value = serde_json::from_str(&out).map_err(text)?;
         let document =
             validate_placed_document(&out["ui"].to_string()).map_err(|e| e.join("\n"))?;
-        let render = compile(&document, &self.images)?.stringify();
+        let render = self.compile(&document)?;
         let sidebar = placed(&document, "sidebar")?
-            .map(|d| compile(&d, &self.images).map(|r| r.stringify()))
+            .map(|d| self.compile(&d))
             .transpose()?;
         let due = out["due"].as_f64();
         let next = (render, sidebar);
@@ -151,6 +159,11 @@ impl Widget {
             sidebar: next.1,
             due,
         })
+    }
+
+    fn compile(&self, document: &hc_genui::Json) -> Result<String, String> {
+        let files = &self.files;
+        compile_with_pages(document, &files.images, &files.pages).map(|r| r.stringify())
     }
 
     /// Refuses a property no component of that kind has, such as `stat.vlaue = "4"`.
@@ -178,30 +191,34 @@ impl Widget {
     }
 }
 
-/// The pictures a card may show: `{src: {file, width, height, thumbhash}}`.
-fn images(json: Option<&str>) -> Result<HashMap<String, Image>, String> {
+/// The files a card may show, by `src`: each an entry of the widget's `images` or `pages`, or
+/// for a page any object with its `file` and `mimeType: "text/html"`.
+fn files(json: Option<&str>) -> Result<Files, String> {
+    let mut files = Files::default();
     let Some(json) = json else {
-        return Ok(HashMap::new());
+        return Ok(files);
     };
     let all: HashMap<String, Value> = serde_json::from_str(json).map_err(text)?;
-    all.into_iter()
-        .map(|(src, i)| {
-            let side = |k: &str| i[k].as_u64().and_then(|n| u32::try_from(n).ok());
-            let (Some(file), Some(width), Some(height)) =
-                (i["file"].as_str(), side("width"), side("height"))
-            else {
-                return Err(format!("the picture {src:?} has no file or size"));
-            };
-            let thumbhash = i["thumbhash"].as_str().unwrap_or_default().to_owned();
-            Ok((
-                src,
-                Image {
-                    file: file.to_owned(),
-                    width,
-                    height,
-                    thumbhash,
-                },
-            ))
-        })
-        .collect()
+    for (src, i) in all {
+        let Some(file) = i["file"].as_str().map(str::to_owned) else {
+            return Err(format!("the file {src:?} has no `file`"));
+        };
+        if i["mimeType"] == "text/html" {
+            files.pages.insert(src, file);
+            continue;
+        }
+        let side = |k: &str| i[k].as_u64().and_then(|n| u32::try_from(n).ok());
+        let (Some(width), Some(height)) = (side("width"), side("height")) else {
+            return Err(format!("the picture {src:?} has no size"));
+        };
+        let image = Image {
+            file,
+            width,
+            height,
+            thumbhash: i["thumbhash"].as_str().unwrap_or_default().to_owned(),
+            animated: i["animated"] == true,
+        };
+        files.images.insert(src, image);
+    }
+    Ok(files)
 }

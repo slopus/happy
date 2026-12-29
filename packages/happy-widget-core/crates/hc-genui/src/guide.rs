@@ -22,6 +22,7 @@ components!(
     "code",
     "diff",
     "gallery",
+    "html",
     "image",
     "keyvalue",
     "list",
