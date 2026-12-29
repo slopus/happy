@@ -62,7 +62,7 @@ private final class FakePreambles: @unchecked Sendable {
     var rereads: Int { lock.withLock { again } }
 
     @MainActor func scripts(in directory: URL?, start: WidgetProgramStart?) -> WidgetScripts {
-        WidgetScripts(preambles: WidgetPreambles(offline: directory.map(OfflineFile.init(directory:)), download: { hash in
+        WidgetScripts(preambles: WidgetTexts(offline: directory.map(OfflineFile.init(directory:)), in: .preambles, download: { hash in
             try self.lock.withLock {
                 self.asked.append(hash)
                 if self.down { throw AgentClientError.status(503, code: nil, message: nil) }

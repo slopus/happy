@@ -4,7 +4,7 @@ import HappyWire
 /// A widget: a named Gen UI card the whole server shares (happy-cluster's
 /// Widgets, where `GET /v0/health` says `capabilities.widgets`). Its card is
 /// compiled as an activity's is: `render` is the bare render document, and
-/// a picture in it is `media/<n>`, the widget's `images[n]`, read from
+/// a picture in it is `media/<n>`, one of the widget's `images`, read from
 /// `GET /v0/widgets/:id/media/:n?digest=`. Only its owner agent writes it;
 /// its creator or a server owner deletes it.
 public struct Widget: Equatable, Sendable, Identifiable {
@@ -17,13 +17,13 @@ public struct Widget: Equatable, Sendable, Identifiable {
     public var renders: [Place: GenUIRenderDocument]
     /// What the card shows, by the document's `media/<n>`.
     public var pictures: [String: GenUIPicture]
-    /// Each picture's digest, by its file: asked for with the picture, so a
-    /// stale one is refused rather than drawn.
+    /// Each file's digest, by the file: what this phone keeps it by
+    /// (`WidgetBytes`), and asks for it with, so a stale one is refused.
     public var digests: [String: String]
     /// The code that runs on this phone and changes the card, where it has one.
     public var script: WidgetScript?
     /// The SHA-256 of the code its server has run before a script
-    /// (`WidgetPreambles`); nil from a server that names none, whose scripts
+    /// (`WidgetTexts`); nil from a server that names none, whose scripts
     /// can't run. A deploy changes it and leaves `version` as it was.
     public var preamble: String?
     /// What its running script draws now (`WidgetScripts`), in place of the
@@ -130,7 +130,7 @@ public struct Widget: Equatable, Sendable, Identifiable {
             let own = GenUIMessage.document(sent, pictures: Set(pictures.keys))
             if own.tree() != nil, !own.isForm { renders[place] = own }
         }
-        return Widget(id: id, name: name, description: value["description"]?.stringValue ?? "", document: document, renders: renders, pictures: pictures, digests: digests, script: script, preamble: value["preamble"]?.stringValue.flatMap { WidgetPreambles.names($0) ? $0 : nil },
+        return Widget(id: id, name: name, description: value["description"]?.stringValue ?? "", document: document, renders: renders, pictures: pictures, digests: digests, script: script, preamble: value["preamble"]?.stringValue.flatMap { WidgetTexts.names($0) ? $0 : nil },
                       version: version, ownerAgentId: value["ownerAgentId"]?.stringValue ?? "", createdByUserId: value["createdByUserId"]?.stringValue,
                       createdAt: value["createdAt"]?.numberValue ?? 0, updatedAt: value["updatedAt"]?.numberValue ?? 0)
     }

@@ -79,8 +79,8 @@ final class WidgetTests: XCTestCase {
         XCTAssertNil(plain.live)
         let tree: JSONValue = .object(["type": .string("card")])
 
-        let both = try widget(["script": .object(["code": .string("x"), "ui": tree, "images": .object([:])])])
-        XCTAssertEqual(both.script, WidgetScript(code: "x", ui: #"{"type":"card"}"#, images: "{}"))
+        let both = try widget(["script": .object(["code": .string("x"), "ui": tree, "files": .object([:])])])
+        XCTAssertEqual(both.script, WidgetScript(code: "x", ui: #"{"type":"card"}"#, files: "{}"))
         XCTAssertEqual(both.document(in: nil), plain.document, "drawn at once")
 
         let code = try widget(["render": nil, "script": .object(["code": .string("x")])])
@@ -133,7 +133,7 @@ final class WidgetTests: XCTestCase {
         XCTAssertNil(WidgetScript.card("not json", pictures: []))
     }
 
-    private static func hash(_ text: String) -> String { Hashing.sha256(Data(text.utf8)).map { String(format: "%02x", $0) }.joined() }
+    static func hash(_ text: String) -> String { Hashing.sha256(Data(text.utf8)).map { String(format: "%02x", $0) }.joined() }
 
     func testAPreambleIsNamedByAHashAndNothingElse() throws {
         let hash = Self.hash("x")
@@ -157,6 +157,57 @@ final class WidgetTests: XCTestCase {
         XCTAssertEqual(held, new)
     }
 
+    /// A picture is asked for once, whoever shows it: many places at a time,
+    /// another widget, another position, another launch.
+    func testAFileIsAskedForOnceForItsDigest() async throws {
+        actor Server {
+            var asked: [String] = []
+            func get(_ id: String, _ index: Int, _ digest: String) async throws -> Data? {
+                asked.append("\(id)/\(index)")
+                try await Task.sleep(for: .milliseconds(30))
+                return digest == WidgetTests.hash("gone") ? nil : Data((digest == WidgetTests.hash("bad") ? "not it" : "sun").utf8)
+            }
+        }
+        let folder = TestScratch.directory.appendingPathComponent("files-\(UUID())"), server = Server(), sun = Self.hash("sun")
+        func opened() -> WidgetBytes { WidgetBytes(offline: OfflineFile(directory: folder)) { try await server.get($0, $1, $2) } }
+        let first = opened()
+        await withTaskGroup(of: Data?.self) { group in
+            for index in 0..<5 { group.addTask { await first.read(index < 3 ? "one" : "two", index: index, digest: sun) } }
+            for await data in group { XCTAssertEqual(data, Data("sun".utf8)) }
+        }
+        var asked = await server.asked.count
+        XCTAssertEqual(asked, 1)
+        let again = await opened().read("three", index: 7, digest: sun)
+        XCTAssertEqual(again, Data("sun".utf8))
+        asked = await server.asked.count
+        XCTAssertEqual(asked, 1, "the next launch has it")
+
+        for name in ["gone", "bad"] {
+            let nothing = await first.read("one", index: 0, digest: Self.hash(name))
+            XCTAssertNil(nothing)
+        }
+        // Damaged on disk: never shown, read again.
+        try Data("oops".utf8).write(to: folder.appendingPathComponent("widget-files/\(sun)"))
+        let mended = await first.read("one", index: 0, digest: sun)
+        XCTAssertEqual(mended, Data("sun".utf8))
+        asked = await server.asked.count
+        XCTAssertEqual(asked, 4)
+    }
+
+    func testTheFilesShownLongestAgoGoWhenThereAreTooMany() throws {
+        let file = OfflineFile(directory: TestScratch.directory.appendingPathComponent("files-\(UUID())"))
+        func age(_ name: String, _ seconds: Double) throws {
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -seconds)], ofItemAtPath: file.directory.appendingPathComponent("widget-files/\(name)").path)
+        }
+        for (index, name) in ["a", "b", "c"].enumerated() {
+            file.keep(Data(count: 40), as: name, in: .widgetFiles)
+            try age(name, Double(100 - index))
+        }
+        XCTAssertNotNil(file.kept("a", in: .widgetFiles), "shown now")
+        file.keep(Data(count: 40), as: "d", in: .widgetFiles, most: (.max, 120))
+        XCTAssertEqual(["a", "b", "c", "d"].filter { file.kept($0, in: .widgetFiles) != nil }, ["a", "c", "d"])
+    }
+
     func testAPreambleIsKeptOnDiskCheckedAndTheOldestDropped() async throws {
         actor Server {
             var asked = 0
@@ -165,7 +216,7 @@ final class WidgetTests: XCTestCase {
             func get(_ hash: String) -> Data? { asked += 1; return bytes[hash] }
         }
         let folder = TestScratch.directory.appendingPathComponent("preambles-\(UUID())"), server = Server()
-        func opened() -> WidgetPreambles { WidgetPreambles(offline: OfflineFile(directory: folder), download: { await server.get($0) }, reread: {}) }
+        func opened() -> WidgetTexts { WidgetTexts(offline: OfflineFile(directory: folder), in: .preambles, download: { await server.get($0) }, reread: {}) }
         let one = Self.hash("one")
         var answer = await opened().read(one)
         XCTAssertEqual(answer, .gone)
