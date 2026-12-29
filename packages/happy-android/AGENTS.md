@@ -1581,7 +1581,7 @@ ANDROID_SERIAL=<device> ./gradlew :benchmark:connectedBenchmarkBenchAndroidTest 
 - There is no Android CI: run `assembleDebug assembleRelease
   testDebugUnitTest :crypto:test` locally, in one invocation (`:app:bundleRelease`
   too for a store build: it shares R8 with `assembleRelease`). Without signing secrets or a voice
-  agent, set `HAPPY_RELEASE_WITHOUT_CALL_AGENT=1`.
+  agent, set `HAPPY_RELEASE_WITHOUT_CALL_AGENT=1`. Without the widget core, `HAPPY_RELEASE_WITHOUT_WIDGET_CORE=1`.
 
 The JDK toolchain (21) is provisioned by the foojay resolver if the machine
 only has a JRE. In the agent sandbox Gradle needs network and local sockets:
