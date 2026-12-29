@@ -55,6 +55,8 @@ final class Session {
     var gate: RoleGate { isCloud ? .cloud(permissions) : .open }
     /// The widgets' scripts running for this server.
     let scripts: WidgetScripts
+    /// Their pictures and pages, kept on this phone.
+    let widgetBytes: WidgetBytes
     let engine: SyncEngine
     let client: AgentClient
     let store: Store
@@ -266,8 +268,9 @@ final class Session {
         let offline = engine.offline
         self.offline = offline
         Task.detached(priority: .utility) { OfflineFile.removeLegacy(accountID) }
-        scripts = WidgetScripts(preambles: WidgetPreambles(
-            offline: offline,
+        widgetBytes = WidgetBytes(offline: offline) { try await client.widgetMedia($0, index: $1, digest: $2) }
+        scripts = WidgetScripts(preambles: WidgetTexts(
+            offline: offline, in: .preambles,
             download: { try await client.widgetPreamble($0) },
             reread: { [widgets = engine.widgets] in await widgets.resync() }
         ))

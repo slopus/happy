@@ -8,7 +8,7 @@ import UIKit
 /// starts when its widget is first seen, is held while the widget can't be
 /// seen or the app is in the background, and ends when the widget has a new
 /// version, is deleted, or its session stops. Its server's preamble
-/// (`WidgetPreambles`) runs before it: until that is on this phone the
+/// (`WidgetTexts`) runs before it: until that is on this phone the
 /// server's card stays, and a new one counts from the next start. What it draws takes the place
 /// of the server's card in every widget handed through `showing`.
 @MainActor
@@ -61,7 +61,7 @@ final class WidgetScripts {
     private nonisolated static let log = Logger(subsystem: "com.slopus.happy", category: "widget-scripts")
     private static var serial = 0
     private let start: WidgetProgramStart?
-    private let preambles: WidgetPreambles
+    private let preambles: WidgetTexts
     private let wait: (Int) -> Duration
     /// The preambles read, by hash.
     private var ready: [String: String] = [:]
@@ -79,7 +79,7 @@ final class WidgetScripts {
     private var observers: [any NSObjectProtocol] = []
 
     /// `start`: what runs a script; nil runs none. `wait`: how long after so many failures a preamble is asked for again.
-    init(preambles: WidgetPreambles, start: WidgetProgramStart? = WidgetCore.start, wait: @escaping (Int) -> Duration = WidgetPreambles.wait) {
+    init(preambles: WidgetTexts, start: WidgetProgramStart? = WidgetCore.start, wait: @escaping (Int) -> Duration = WidgetTexts.wait) {
         self.preambles = preambles
         self.start = start
         self.wait = wait
@@ -239,7 +239,7 @@ final class WidgetScripts {
                 }
             }
         }
-        run.program = start(preamble, script.code, script.ui, script.images, { render, sidebar in
+        run.program = start(preamble, script.code, script.ui, script.files, { render, sidebar in
             tell(WidgetScript.card(render, pictures: pictures).map { whole in
                 Card(whole: whole, sidebar: sidebar.flatMap { WidgetScript.card($0, pictures: pictures) })
             })

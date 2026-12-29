@@ -23,7 +23,7 @@ protocol WidgetProgram: Sendable {
 /// Starts a script after its server's preamble. What it draws, as render JSON (and the sidebar's own,
 /// where the card differs there), and its errors are told
 /// on the script's own thread.
-typealias WidgetProgramStart = @Sendable (_ preamble: String, _ code: String, _ ui: String?, _ images: String?,
+typealias WidgetProgramStart = @Sendable (_ preamble: String, _ code: String, _ ui: String?, _ files: String?,
                                           _ onRender: @escaping @Sendable (_ card: String, _ sidebar: String?) -> Void,
                                           _ onError: @escaping @Sendable (String) -> Void) -> any WidgetProgram
 
@@ -31,8 +31,8 @@ enum WidgetCore {
     /// The widget core; nil in a build without it.
     static var start: WidgetProgramStart? {
         #if canImport(HappyWidgetCore)
-        return { preamble, code, ui, images, onRender, onError in
-            Program(thread: WidgetThread.start(preamble: preamble, code: code, ui: ui, images: images, listener: Listener(onRender: onRender, onError: onError)))
+        return { preamble, code, ui, files, onRender, onError in
+            Program(thread: WidgetThread.start(preamble: preamble, code: code, ui: ui, files: files, listener: Listener(onRender: onRender, onError: onError)))
         }
         #else
         return nil

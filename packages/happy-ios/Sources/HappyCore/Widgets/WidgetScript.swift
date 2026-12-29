@@ -5,16 +5,16 @@ import HappyWire
 /// (`HappyUI/Widgets/WidgetScripts.swift`): it changes the tree the server
 /// sent (`ui`), drawn at once from its `render`, or makes the whole card
 /// itself where the server sent none. Optional on the wire:
-/// `script: {code, ui?, images?}`.
+/// `script: {code, ui?, files?}`.
 public struct WidgetScript: Equatable, Hashable, Sendable {
     public var code: String
     /// The authoring tree the script starts with, as JSON; nil where its `main()` makes it.
     public var ui: String?
-    /// The pictures its cards may show, by `src`, as JSON.
-    public var images: String?
+    /// The widget's files its cards may show, each by the name it was attached under, as JSON.
+    public var files: String?
 
-    public init(code: String, ui: String? = nil, images: String? = nil) {
-        self.code = code; self.ui = ui; self.images = images
+    public init(code: String, ui: String? = nil, files: String? = nil) {
+        self.code = code; self.ui = ui; self.files = files
     }
 
     /// Code only: its `main()` returns the whole card.
@@ -27,7 +27,7 @@ public struct WidgetScript: Equatable, Hashable, Sendable {
         guard let value, let code = value["code"]?.stringValue, !code.isEmpty else { return nil }
         let ui = value["ui"].flatMap { $0.objectValue == nil ? nil : text($0) }
         guard rendered || ui == nil else { return nil }
-        return WidgetScript(code: code, ui: ui, images: value["images"].flatMap { $0.objectValue == nil ? nil : text($0) })
+        return WidgetScript(code: code, ui: ui, files: value["files"].flatMap { $0.objectValue == nil ? nil : text($0) })
     }
 
     private static func text(_ json: JSONValue) -> String? {

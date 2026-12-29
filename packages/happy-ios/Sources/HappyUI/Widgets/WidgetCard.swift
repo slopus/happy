@@ -80,10 +80,13 @@ protocol WidgetActing: AnyObject {
     var widgetSession: Session? { get }
     /// What runs its widgets' scripts: its session's, unless it says otherwise.
     var widgetScripts: WidgetScripts? { get }
+    /// What reads its widgets' files: its session's too.
+    var widgetBytes: WidgetBytes? { get }
 }
 
 extension WidgetActing {
     var widgetScripts: WidgetScripts? { widgetSession?.scripts }
+    var widgetBytes: WidgetBytes? { widgetSession?.widgetBytes }
 }
 
 extension WidgetActing where Self: UIViewController {
@@ -129,9 +132,9 @@ extension WidgetActing where Self: UIViewController {
     }
 }
 
-/// A widget's pictures (`media/<n>`), read at their digest and kept for the
-/// app's life by widget, index and digest: a new version with the same
-/// picture reads nothing again.
+/// A widget's pictures (`media/<n>`), kept on this phone by digest
+/// (`WidgetBytes`): a new version, or another widget, with the same picture
+/// reads nothing again.
 @MainActor
 final class WidgetFiles: GenUIViewerFiles, ChatMediaSource {
     private weak var block: UIView?
@@ -142,25 +145,19 @@ final class WidgetFiles: GenUIViewerFiles, ChatMediaSource {
         self.widget = widget
     }
 
-    private static let bytes = NSCache<NSString, NSData>()
+    /// A file's bytes, from this phone or else the server.
+    func data(_ path: String) async -> Data? {
+        guard let picture = widget.pictures[path], let digest = widget.digests[path], let bytes = block?.widgetActing?.widgetBytes else { return nil }
+        return await bytes.read(widget.id, index: picture.index, digest: digest)
+    }
 
     func viewerPicture(_ path: String) -> Picture? {
-        guard let picture = widget.pictures[path], block?.widgetActing?.widgetSession != nil else { return nil }
+        guard let picture = widget.pictures[path], block?.widgetActing?.widgetBytes != nil else { return nil }
         return Picture(key: path, thumbhash: picture.thumbhash, label: Strings.picture)
     }
 
     func image(_ path: String, pixels: Int) async -> UIImage? {
-        guard let picture = widget.pictures[path], let session = block?.widgetActing?.widgetSession else { return nil }
-        let digest = widget.digests[path]
-        let key = "\(widget.id)/\(picture.index)/\(digest ?? "")" as NSString
-        let data: Data
-        if let held = Self.bytes.object(forKey: key) {
-            data = held as Data
-        } else {
-            guard let read = try? await session.client.widgetMedia(widget.id, index: picture.index, digest: digest) else { return nil }
-            Self.bytes.setObject(read as NSData, forKey: key)
-            data = read
-        }
+        guard let data = await data(path) else { return nil }
         return await Task.detached(priority: .userInitiated) { Images.decode(data, maxPixels: pixels) }.value
     }
 }
