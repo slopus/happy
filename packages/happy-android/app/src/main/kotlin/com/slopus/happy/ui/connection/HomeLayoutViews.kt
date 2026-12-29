@@ -438,9 +438,9 @@ internal fun LayoutGapRoom(item: AgentHomeItem.LayoutGap, layout: HomeLayout?, m
 
 /**
  * A widget pinned in a list widget: its live card, full width, a card of its
- * own. Its buttons work as on its page; a tap anywhere else opens it on the
- * Widgets page, and a hold offers its menu. Held and moved it is carried by
- * its top, however tall the card.
+ * own, a cards' gap from its neighbours. Its buttons work as on its page; a
+ * tap anywhere else opens it on the Widgets page, and a hold offers its menu.
+ * Held and moved it is carried by its top, however tall the card.
  */
 @Composable
 internal fun LayoutWidgetCard(item: AgentHomeItem.Card, layout: HomeLayout?, modifier: Modifier = Modifier, onOpen: () -> Unit) {

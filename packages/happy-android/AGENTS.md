@@ -4889,7 +4889,9 @@ above. With it, home and the phone's drawer draw the server's layout.
   never deletes the last space), one dot per space, and + (New space, New
   bot, channel actions). A horizontal swipe changes space when there is
   one beside it, so the drawer's own swipe still works. List widgets are
-  cards of rows, icons widgets a grid of 4 tiles, avatars widgets desktop's
+  cards of rows (a `widget:` entry's live card stands among them on its own, a
+  cards' gap from each neighbour: `LayoutGap.within`, which `HomeLanding`
+  reckons with too), icons widgets a grid of 4 tiles, avatars widgets desktop's
   large grid of 3 (each a bot's 44 avatar, or any other entry's mark as
   large, over its name, 12 medium, its name shimmering while it works); every
   tile is its own small card, tiles 6 apart and a grid 6 from what is before

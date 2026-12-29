@@ -420,8 +420,10 @@ fun homeLayoutAgrees(shown: List<HomeLayoutSection>, home: List<HomeLayoutSectio
  * projects. The room before a card is an item of its own, its title another,
  * so that a title moves with its card. A grid of tiles stands as close to what
  * is before and after it as its tiles to each other
- * ([AgentHomeItem.LayoutGap.tight]). A widget wears its handle where there are
- * others to move it among.
+ * ([AgentHomeItem.LayoutGap.tight]). A widget's live card among a list's rows
+ * is a card of its own, as far from what is beside it as cards are from each
+ * other ([AgentHomeItem.LayoutGap.within]). A widget wears its handle where
+ * there are others to move it among.
  */
 fun homeLayoutItems(sections: List<HomeLayoutSection>, blocks: HomeLayoutBlocks): List<AgentHomeItem> {
     val out = ArrayList<AgentHomeItem>()
@@ -440,6 +442,11 @@ fun homeLayoutItems(sections: List<HomeLayoutSection>, blocks: HomeLayoutBlocks)
                 continue
             }
             val card = block.first() as? AgentFeedRow.Widget
+            val alone = card != null && key !in section.nested
+            val above = out.lastOrNull()
+            if (above is AgentHomeItem.Card || (alone && above is AgentHomeItem.Row)) {
+                out += AgentHomeItem.LayoutGap("before-${block.first().key}", first = false, within = true)
+            }
             when {
                 // In a folder an entry is its own row alone, a level in.
                 key in section.nested -> out += AgentHomeItem.Row(block.first(), first = false, last = false, nested = true)

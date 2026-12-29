@@ -208,6 +208,39 @@ class HomeLandingTest {
         assertEquals("halfway to the title, not into it", 76f, listed.line!!.center.y)
     }
 
+    // Around a widget's live card, a cards' gap (24) from what is beside it.
+
+    private fun card(item: String, y: Float, height: Float, widget: String? = null) =
+        Shown(Shown.Kind.Row(item, head = height, card = true), widget, widget, box(y, height))
+
+    /** a row 8–56, two cards 80–180 and 204–304, a row 328–376. */
+    private val cards = listOf(row("a", 8f, widget = "list"), card("v", 80f, 100f, "list"), card("w", 204f, 100f, "list"), row("b", 328f, widget = "list"))
+
+    @Test fun betweenCardsTheLineStandsMidwayInTheirGap() {
+        val aim = aim("i", cards + row("i", 424f))
+        for ((y, index, line) in listOf(Triple(66f, 1, 68f), Triple(190f, 2, 192f), Triple(314f, 3, 316f), Triple(374f, 4, 376f))) {
+            val at = aim.at(60f, y)
+            assertEquals(Landing.Place("list", index), at.landing)
+            assertEquals(line, at.line!!.center.y)
+        }
+        // One of the cards itself: nothing where it stands, a line past the other.
+        val held = aim("v", cards)
+        assertEquals(Landing.Home, held.at(60f, 130f).landing)
+        assertEquals(Landing.Place("list", 2), held.at(60f, 314f).landing)
+        assertEquals(316f, held.at(60f, 314f).line!!.center.y)
+        assertEquals(Landing.Place("list", 0), held.at(60f, 8f).landing)
+    }
+
+    /** a 8–56, b 56–104, then a card 128–228. */
+    @Test fun theRecentsPartWithTheCardsGapWhereverItGoes() {
+        val aim = aim("a", listOf(row("a", 8f), row("b", 56f), card("w", 128f, 100f)))
+        assertEquals(Landing.Place(null, 1), aim.at(60f, 90f).landing)
+        // Past the card's middle: b 8–56, the card 80–180, a 204–252.
+        assertEquals(Landing.Place(null, 2), aim.at(60f, 190f).landing)
+        assertEquals("the card's middle is at 130 now", Landing.Place(null, 2), aim.at(60f, 131f).landing)
+        assertEquals(Landing.Place(null, 1), aim.at(60f, 129f).landing)
+    }
+
     // Among the recents.
 
     @Test fun theRecentsPartForOneOfThemAndHoldStill() {

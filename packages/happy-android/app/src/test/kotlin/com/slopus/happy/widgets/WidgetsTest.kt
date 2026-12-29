@@ -5,6 +5,7 @@ import com.slopus.happy.agent.AgentEvent
 import com.slopus.happy.agent.AgentFeed
 import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.conversation.Presentation
+import androidx.compose.ui.unit.Density
 import com.slopus.happy.sidebar.SidebarItem
 import com.slopus.happy.sidebar.SidebarLayout
 import com.slopus.happy.sidebar.SidebarSpace
@@ -14,6 +15,7 @@ import com.slopus.happy.ui.connection.AgentHomeItem
 import com.slopus.happy.ui.connection.HomeLayoutBlocks
 import com.slopus.happy.ui.connection.HomeLanding
 import com.slopus.happy.ui.connection.HomeLayoutChange
+import com.slopus.happy.ui.connection.HomeListContent
 import com.slopus.happy.ui.connection.homeLayoutLanded
 import com.slopus.happy.ui.connection.homeLayoutItems
 import com.slopus.happy.ui.connection.homeLayoutSections
@@ -144,6 +146,35 @@ class WidgetsTest {
         // A widget the server no longer has is drawn nowhere.
         val none = HomeLayoutBlocks.of(feed)
         assertTrue(homeLayoutItems(homeLayoutSections(list, none), none).none { it is AgentHomeItem.Card })
+    }
+
+    /** A widget's card is a card's gap from what is beside it, a row or another, and still its list's. */
+    @Test fun itsCardStandsApartFromWhatIsBesideItInItsList() {
+        val feed = AgentFeed(rows = listOf(AgentFeedRow.Artifacts, AgentFeedRow.Plugins, AgentFeedRow.Widgets), loaded = true)
+        val blocks = HomeLayoutBlocks.of(feed, listOf("w1", "w2", "w3").map { Widget.parse(served(id = it))!! })
+        val space = SidebarSpace(
+            "s", "Home",
+            listOf(SidebarWidget("l", SidebarWidgetKind.List, listOf("widget:w1", "widget:w2", "nav:artifacts", "nav:plugins")), SidebarWidget("m", SidebarWidgetKind.List, listOf("nav:widgets"))),
+            listOf("widget:w3"),
+        )
+        val sections = homeLayoutSections(space, blocks)
+        val items = homeLayoutItems(sections, blocks)
+        fun gap(item: AgentHomeItem) = (item as? AgentHomeItem.LayoutGap)?.let { if (it.within) "within" else "gap" }
+        assertEquals(
+            listOf("gap", "widget-w1", "within", "widget-w2", "within", AgentFeedRow.Artifacts.key, AgentFeedRow.Plugins.key, "gap", AgentFeedRow.Widgets.key, "gap", "section-tasks", "widget-w3"),
+            items.map { gap(it) ?: it.key },
+        )
+        assertEquals("each its own key", items.size, items.map { it.key }.toSet().size)
+        assertTrue("no handle but the lists' own", items.filterIsInstance<AgentHomeItem.LayoutGap>().filter { it.within }.none { it.handle || it.tight || it.first })
+        val content = HomeListContent(items, 400, Density(1f), mapOf("widget-w1" to 100, "widget-w2" to 200))
+        assertEquals(24, content.heights[2])
+        val drawn = content.widgets(sections)
+        assertEquals(listOf("l", "m"), drawn.map { it.id })
+        // The top 8, two cards, two gaps and two rows of its own.
+        assertEquals("the whole list goes with its handle", content.tops[7].toFloat(), drawn[0].box.bottom)
+        assertEquals(6, drawn[0].items.size)
+        val shown = content.shown(sections, blocks, "nav:artifacts")
+        assertEquals(listOf(true, true, false, false, false, true), shown.map { (it.kind as HomeLanding.Shown.Kind.Row).card })
     }
 
     @Test fun aPresentedWidgetIsAGenUiCardWhateverItsWidgetFieldSays() {
