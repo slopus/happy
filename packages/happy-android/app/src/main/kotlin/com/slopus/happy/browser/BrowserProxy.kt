@@ -5,6 +5,7 @@ import android.util.Log
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.connection.TransportSocket
+import com.slopus.happy.connection.mayPass
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -15,6 +16,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
@@ -166,7 +168,7 @@ class BrowserProxy(parent: CoroutineScope) {
 
     private val scopeJob = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]) + Dispatchers.IO)
     private val pages = CopyOnWriteArrayList<Page>()
-    private var server: ServerSocket? = null
+    @Volatile private var server: ServerSocket? = null
     private var accepting: Job? = null
     private val jobs = AtomicInteger(0)
 
@@ -184,8 +186,8 @@ class BrowserProxy(parent: CoroutineScope) {
     fun open(scope: Scope, webView: Boolean = true, isolated: Boolean = !webView): Page {
         require(scope !is Scope.Space || isolated)
         val page = Page(scope, webView, isolated)
-        pages += page
         if (server == null) start()
+        pages += page
         return page
     }
 
@@ -206,14 +208,22 @@ class BrowserProxy(parent: CoroutineScope) {
         val socket = ServerSocket(0, 50, LOOPBACK)
         server = socket
         accepting = scopeJob.launch {
+            var listener = socket
+            var failures = 0
             while (isActive) {
                 val connection = try {
-                    runInterruptible { socket.accept() }
+                    runInterruptible { listener.accept() }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    break
+                    // Closed by [stop], or failed under open pages, which would find nobody listening from then on.
+                    if (server !== listener) break
+                    if (++failures > 1 || listener.isClosed) listener = listenAgain(listener) ?: break
+                    // Out of descriptors, say: a moment, never a spin.
+                    if (failures > 1) delay(ACCEPT_RETRY_MILLIS)
+                    continue
                 }
+                failures = 0
                 if (jobs.get() >= MAX_CONNECTIONS) {
                     runCatching { connection.close() }
                     continue
@@ -232,6 +242,27 @@ class BrowserProxy(parent: CoroutineScope) {
                 }
             }
         }
+    }
+
+    /**
+     * A new listener for [failed], on its port, which WebView's override and
+     * the fetchers name, or any other while that is taken; [failed] itself
+     * when neither can be had yet, and null once the last page has gone.
+     */
+    @Synchronized
+    private fun listenAgain(failed: ServerSocket): ServerSocket? {
+        if (server !== failed) return null
+        val port = failed.localPort
+        runCatching { failed.close() }
+        val next = runCatching { ServerSocket(port, 50, LOOPBACK) }.recoverCatching { ServerSocket(0, 50, LOOPBACK) }.getOrNull() ?: return failed
+        Log.w(TAG, "Browser proxy listens again")
+        server = next
+        return next
+    }
+
+    /** Takes the listener away as the system might, for tests. */
+    internal fun dropListener() {
+        server?.close()
     }
 
     private fun stop() {
@@ -675,6 +706,7 @@ class BrowserProxy(parent: CoroutineScope) {
     companion object {
         private const val TAG = "BrowserProxy"
         const val MAX_CONNECTIONS = 64
+        private const val ACCEPT_RETRY_MILLIS = 100L
 
         /** Where the listener is, and what WebView's proxy rule and the fetcher name. */
         val LOOPBACK: InetAddress = InetAddress.getByAddress("127.0.0.1", byteArrayOf(127, 0, 0, 1))
@@ -712,6 +744,9 @@ data class BrowserFailure(val status: Int, val reason: String, val code: String)
         private fun atCapacity(error: Throwable?): Boolean = generateSequence(error) { it.cause }.take(8)
             .any { it is io.tailcat.stack.TailcatTransportException && it.reason == io.tailcat.stack.TailcatTransportException.Reason.RESOURCE_LIMIT }
 
+        /** The computer's own no to this phone or its sign-in, not a connection that failed. */
+        private fun refused(error: Throwable?): Boolean = error is AgentConnectionException && !error.mayPass()
+
         fun of(error: Throwable): BrowserFailure {
             if (error is BrowserUpstreamException) {
                 // Coroutines' stack trace recovery (assertions on, as in tests) may wrap it in a copy of itself.
@@ -725,6 +760,7 @@ data class BrowserFailure(val status: Int, val reason: String, val code: String)
                         failure(502, "Bad Gateway", "upstream_response_invalid")
                     cause is BrowserException && (cause.kind == BrowserException.Kind.Upstream || cause.kind == BrowserException.Kind.OutsideNetwork) && cause.status in 400..599 ->
                         failure(cause.status, "Upstream Refused", "upstream_refused")
+                    refused(cause) -> failure(403, "Forbidden", "access_refused")
                     atCapacity(cause) -> failure(503, "Service Unavailable", "upstream_capacity")
                     else -> failure(502, "Bad Gateway", "upstream_transport")
                 }
@@ -743,6 +779,7 @@ data class BrowserFailure(val status: Int, val reason: String, val code: String)
                         if (error.status in 400..599) failure(error.status, "Upstream Refused", "upstream_refused") else failure(502, "Bad Gateway", "upstream_transport")
                 }
             }
+            if (refused(error)) return failure(403, "Forbidden", "access_refused")
             if (error is AgentConnectionException) return failure(502, "Bad Gateway", "upstream_transport")
             if (error is java.io.IOException) return failure(502, "Bad Gateway", "socket_transport")
             return failure(500, "Internal Server Error", "internal")

@@ -548,6 +548,28 @@ class BrowserProxyTest {
         assertEquals(0, daemon.connections.get())
     }
 
+    /** The listener gone under an open page (iOS's suspension; here a failed accept): it listens again, on its port, by itself. */
+    @Test fun aDeadListenerListensAgainForTheSamePage() {
+        val port = proxy.port
+        response("/index.html") { assertEquals(200, it.code) }
+        repeat(3) {
+            proxy.dropListener()
+            val deadline = System.currentTimeMillis() + 5_000
+            // One that reached the old listener as it went is dropped, and asked again as the page would.
+            while (System.currentTimeMillis() < deadline && runCatching { response("/index.html") { it.code } }.isFailure) Thread.sleep(10)
+            assertEquals(port, proxy.port)
+            response("/index.html") { assertEquals(200, it.code) }
+        }
+    }
+
+    @Test fun aSignInThatEndedIsNotAConnectionThatFailed() {
+        fun of(reason: AgentConnectionException.Reason) = BrowserFailure.of(BrowserUpstreamException(AgentConnectionException(reason)))
+        assertEquals(BrowserFailure(502, "Bad Gateway", "browser_proxy_upstream_transport"), of(AgentConnectionException.Reason.Unavailable))
+        for (reason in listOf(AgentConnectionException.Reason.SignInRequired, AgentConnectionException.Reason.Revoked, AgentConnectionException.Reason.ServerBanned)) {
+            assertEquals(BrowserFailure(403, "Forbidden", BrowserProxyRefusal.ACCESS_REFUSED), of(reason))
+        }
+    }
+
     @Test fun closingThePageClosesPooledConnections() {
         response("/api/echo") { assertEquals(200, it.code) }
         assertEquals(1, daemon.connections.get())

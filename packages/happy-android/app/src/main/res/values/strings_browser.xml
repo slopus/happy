@@ -6,6 +6,7 @@
 <resources>
     <string name="browser_stop">Stop</string>
     <string name="browser_try_again">Try Again</string>
+    <string name="browser_waiting_for_network">Waiting for network…</string>
     <string name="browser_problem_offline_title">You’re Offline</string>
     <string name="browser_problem_offline_message">This phone isn’t connected to the internet. Pages open once it is.</string>
     <string name="browser_problem_unreachable_title">Can’t Reach %1$s</string>

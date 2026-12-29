@@ -21,8 +21,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.slopus.happy.artifacts.ArtifactMedia
 import com.slopus.happy.artifacts.ArtifactMediaItem
+import com.slopus.happy.connection.whileStarted
 import com.slopus.happy.genui.Action
 import com.slopus.happy.genui.GenUiActions
 import com.slopus.happy.genui.GenUiCapabilities
@@ -31,6 +33,7 @@ import com.slopus.happy.genui.Element
 import com.slopus.happy.genui.GenUiMessage
 import com.slopus.happy.genui.RenderDocument
 import com.slopus.happy.ui.artifacts.ArtifactUi
+import com.slopus.happy.ui.components.LocalLinkReturns
 import com.slopus.happy.ui.home.copyToClipboard
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
@@ -77,6 +80,8 @@ fun rememberGenUiArtifactHost(
     onBilling: (() -> Unit)? = null,
 ): GenUiHost {
     val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val returns = LocalLinkReturns.current
     val open by rememberUpdatedState(onOpenWeb)
     val view by rememberUpdatedState(onView)
     val message by rememberUpdatedState(onMessage)
@@ -85,7 +90,7 @@ fun rememberGenUiArtifactHost(
     val sends = onMessage != null
     val plugins = onPlugin != null
     val bills = onBilling != null
-    return remember(ui, media, sends, secrets, plugins, results, bills) {
+    return remember(ui, media, sends, secrets, plugins, results, bills, lifecycle, returns) {
         GenUiHost(
             onAction = { key, action ->
                 when (action) {
@@ -118,7 +123,7 @@ fun rememberGenUiArtifactHost(
                 }
             },
             cached = { path -> ui.pictures[path]?.let { media.cached(it.key) } },
-            load = { path -> ui.pictures[path]?.let { media.data(it.key) } },
+            load = { path -> ui.pictures[path]?.let { lifecycle.whileStarted { media.await(it.key, returns) } } },
             key = { path -> ui.pictures[path]?.key },
             mark = { key -> results?.mark(key) },
             handbook = { key -> results?.handbook(key) },
