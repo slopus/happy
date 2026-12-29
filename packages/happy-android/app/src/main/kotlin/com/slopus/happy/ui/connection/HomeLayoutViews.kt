@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Density
 import com.slopus.happy.ui.components.ShimmerSpec
 import com.slopus.happy.ui.components.ShimmerText
@@ -91,6 +92,7 @@ import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 object HomeLayoutTags {
     const val STRIP = "homeLayout.strip"
@@ -108,6 +110,7 @@ object HomeLayoutTags {
     fun handle(sectionId: String) = "homeLayout.handle.$sectionId"
     fun dot(spaceId: String) = "homeLayout.dot.$spaceId"
     fun tile(key: String) = "homeLayout.tile.$key"
+    fun mark(key: String) = "homeLayout.mark.$key"
     fun half(key: String) = "homeLayout.half.$key"
     fun folder(id: String) = "homeLayout.folder.$id"
     fun empty(widgetId: String) = "homeLayout.empty.$widgetId"
@@ -373,7 +376,7 @@ internal fun LayoutTilesCard(item: AgentHomeItem.Tiles, layout: HomeLayout, open
         Layout(
             content = {
                 for (row in item.rows) key(row.key) {
-                    LayoutTile(row, layout, openers, selected != null && row.asTile().panelKey() == selected, large)
+                    LayoutTile(row, layout, openers, selected != null && row.asTile().panelKey() == selected, large) { null }
                 }
             },
             modifier = Modifier.fillMaxWidth(),
@@ -488,9 +491,9 @@ private fun BoxScope.WidgetTileFace(row: AgentFeedRow.Widget) {
     }
 }
 
-/** One tile: the entry's mark (large, over its name), a dot at its corner while it waits or is unread. */
+/** One tile: the entry's mark (large, over its name), a dot at its corner while it waits or is unread. [settles]: how wide it is once it stands in its place. */
 @Composable
-private fun LayoutTile(row: AgentFeedRow, layout: HomeLayout, openers: HomeRowOpeners, selected: Boolean, large: Boolean) {
+private fun LayoutTile(row: AgentFeedRow, layout: HomeLayout, openers: HomeRowOpeners, selected: Boolean, large: Boolean, settles: () -> Int?) {
     val colors = HappyTheme.colors
     val haptics = LocalHapticFeedback.current
     var menu by remember { mutableStateOf(false) }
@@ -512,15 +515,20 @@ private fun LayoutTile(row: AgentFeedRow, layout: HomeLayout, openers: HomeRowOp
             .testTag(HomeLayoutTags.tile(row.key)),
         contentAlignment = Alignment.Center,
     ) {
-        if (large) AvatarTileFace(row, label) else TileFace(row.asTile())
+        if (large) AvatarTileFace(row, label, settles) else TileFace(row.asTile())
         val own = menuActions(menu) { layout.tileActions(row) }
         ActionMenu(menu, layout.menuOf(row.key, menu) + own) { menu = false }
     }
 }
 
-/** A large tile's face, also carried: a bot's avatar, or any other entry's mark as large, over its name, shimmering while it works, and its status. */
+/**
+ * A large tile's face, also carried: a bot's avatar, or any other entry's mark
+ * as large, over its name, shimmering while it works, and its status. The name
+ * takes the room of the width its tile [settles] at from the start, so it is
+ * never cut anew on the way; only its middle moves, with the mark's.
+ */
 @Composable
-internal fun BoxScope.AvatarTileFace(row: AgentFeedRow, name: String) {
+internal fun BoxScope.AvatarTileFace(row: AgentFeedRow, name: String, settles: () -> Int? = { null }) {
     val colors = HappyTheme.colors
     Column(
         Modifier
@@ -533,7 +541,7 @@ internal fun BoxScope.AvatarTileFace(row: AgentFeedRow, name: String) {
             ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(HomeLayoutSpec.avatar)) {
+        Box(Modifier.size(HomeLayoutSpec.avatar).testTag(HomeLayoutTags.mark(row.key))) {
             if (row is AgentFeedRow.Conversation) ConversationMark(row, HomeLayoutSpec.avatar, HomeLayoutSpec.avatarRadius, iconBackground = false)
             else ScaledMark(HomeLayoutSpec.avatar, AgentHomeSpec.mark) { EntryMark(row) }
         }
@@ -543,7 +551,14 @@ internal fun BoxScope.AvatarTileFace(row: AgentFeedRow, name: String) {
             baseColor = colors.text,
             highlightColor = ShimmerSpec.sheen(colors.text, colors.surfaceHigh),
             shimmering = (row as? AgentFeedRow.Conversation)?.running == true,
-            modifier = Modifier.padding(top = HomeLayoutSpec.avatarNameGap),
+            modifier = Modifier
+                .padding(top = HomeLayoutSpec.avatarNameGap)
+                .layout { measurable, constraints ->
+                    val room = settles()?.let { (it - 2 * HomeLayoutSpec.avatarTileSide.roundToPx()).coerceAtLeast(0) } ?: constraints.maxWidth
+                    val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = room))
+                    val width = placeable.width.coerceIn(constraints.minWidth, constraints.maxWidth)
+                    layout(width, placeable.height) { placeable.placeRelative((width - placeable.width) / 2, 0) }
+                },
         )
     }
     TileStatus(row)

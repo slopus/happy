@@ -237,7 +237,7 @@ internal fun BoxScope.CarriedEntry(layout: HomeLayout, selected: String?, render
                     Box(Modifier.at { Rect(pose().mark - grip.mark, grip.box.size) }.graphicsLayer { alpha = pose().whole }) { Lifted(carry, selected, render) }
                     val row = carry.row?.asTile() ?: return@Box
                     CarryTitle(carry, row, ::pose)
-                    CarryName(row, ::pose)
+                    CarryName(row, { carry.motion.nameWidth }, ::pose)
                     Box(
                         Modifier.at { pose().let { Rect(it.mark - Offset(BASE, BASE) / 2f, Size(BASE, BASE)) } }.graphicsLayer {
                             alpha = pose().markShown
@@ -379,9 +379,9 @@ private fun CarryTitle(carry: HomeLayout.Carry, row: AgentFeedRow, pose: () -> H
 private const val TITLE_END = 10f
 private const val TITLE_FADE = 20f
 
-/** An avatar's name under its mark, as a large tile has it. */
+/** An avatar's name under its mark, as a large tile has it: cut to a card [wide], and carried by the mark. */
 @Composable
-private fun CarryName(row: AgentFeedRow, pose: () -> HomeCarryPose) {
+private fun CarryName(row: AgentFeedRow, wide: () -> Float, pose: () -> HomeCarryPose) {
     Text(
         tileLabel(row),
         style = HomeLayoutSpec.avatarName,
@@ -393,8 +393,8 @@ private fun CarryName(row: AgentFeedRow, pose: () -> HomeCarryPose) {
             .layout { measurable, constraints ->
                 val shown = pose()
                 val side = HomeLayoutSpec.avatarTileSide.roundToPx()
-                val placeable = measurable.measure(Constraints.fixedWidth((shown.size.width.dp.roundToPx() - 2 * side).coerceAtLeast(0)))
-                layout(constraints.maxWidth, constraints.maxHeight) { placeable.placeRelative(side, shown.nameTop.dp.roundToPx()) }
+                val placeable = measurable.measure(Constraints.fixedWidth((wide().dp.roundToPx() - 2 * side).coerceAtLeast(0)))
+                layout(constraints.maxWidth, constraints.maxHeight) { placeable.placeRelative((shown.mark.x.dp.toPx() - placeable.width / 2f).roundToInt(), shown.nameTop.dp.roundToPx()) }
             }
             .graphicsLayer { alpha = pose().nameShown },
     )

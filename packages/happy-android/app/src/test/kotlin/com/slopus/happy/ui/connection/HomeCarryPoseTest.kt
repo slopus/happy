@@ -111,6 +111,19 @@ class HomeCarryPoseTest {
         assertEquals(held(Shape.Icon, 195f, 312f), motion.shown)
     }
 
+    /** A name is cut once for the avatar's card it becomes, not at every width on the way, and keeps that as it goes. */
+    @Test fun aNameIsCutForTheWidthItComesDownAt() {
+        val motion = HomeCarryMotion(held(Shape.Avatar, 195f, 312f))
+        val wide = HomeCarryPose.tile(Offset(195f, 100f), Size(180f, 90f), avatar = true, 90f)
+        motion.go(wide, glides = true)
+        assertEquals(180f, motion.nameWidth)
+        motion.step(1f / 60)
+        assertTrue(motion.shown.size.width < 180f)
+        assertEquals(180f, motion.nameWidth)
+        motion.go(held(Shape.Chip, 195f, 312f), glides = true)
+        assertEquals(180f, motion.nameWidth)
+    }
+
     /** The list scrolls only near its top and foot, faster the nearer. */
     @Test fun theListScrollsUnderItNearItsEdges() {
         fun speed(top: Float) = homeCarryScroll(top, top + 48, 60f, 800f)

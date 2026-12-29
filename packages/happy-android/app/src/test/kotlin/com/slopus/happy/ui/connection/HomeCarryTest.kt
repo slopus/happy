@@ -19,16 +19,19 @@ import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -365,6 +368,51 @@ class HomeCarryTest {
         val frames = carry(spot("d"), to to 36, to to 18)
         assertEquals(listOf(listOf("a", "b"), listOf("c", "e"), listOf("f", "d")), widgets)
         assertDrop(frames, "d", "small to large")
+    }
+
+    /**
+     * As a line of avatars gives its tiles another width, each name stays under its picture in every frame and is cut
+     * once, for the width its tile comes to: not letter by letter on the way.
+     */
+    private fun assertNamed(name: String, tiles: List<String>, start: Offset, to: Offset, expected: List<String>) {
+        val seen = tiles.associateWith { ArrayList<Pair<Int, Int>>() }
+        var astray = 0f to ""
+        carry(start, to to 36, to to 18) { at ->
+            for (id in tiles) {
+                val within = hasAnyAncestor(hasTestTag(tile(id)))
+                val label = rule.onAllNodes(hasText(names.getValue(id)) and within, useUnmergedTree = true).fetchSemanticsNodes().singleOrNull() ?: continue
+                val mark = rule.onNode(hasTestTag(HomeLayoutTags.mark("agent-a-$id")), useUnmergedTree = true).fetchSemanticsNode()
+                val off = abs(label.positionInRoot.x + label.size.width / 2f - mark.positionInRoot.x - mark.size.width / 2f) / density
+                if (off > astray.first) astray = off to "$id at $at"
+                val laid = ArrayList<TextLayoutResult>().also { label.config[SemanticsActions.GetTextLayoutResult].action!!(it) }.single()
+                val cut = laid.getLineEnd(0, visibleEnd = true)
+                if (seen.getValue(id).lastOrNull()?.second != cut) seen.getValue(id) += at to cut
+            }
+        }
+        println("CARRY $name names: astray $astray, letters shown $seen")
+        assertEquals(expected, widgets.last())
+        assertTrue("$name: a name is $astray off its picture", astray.first <= 1f)
+        for ((id, cuts) in seen) assertTrue("$name: $id's name was cut anew on the way: $cuts", cuts.size in 1..2)
+    }
+
+    @Test fun namesStayUnderTheirPicturesAsTwoAvatarsBecomeThree() {
+        home(listOf(list("pins", "a"), avatars("large", "f", "j")))
+        assertNamed("two to three", listOf("f", "j"), spot("a"), spot("j", dx = 0.9f), listOf("f", "j", "a"))
+    }
+
+    @Test fun namesStayUnderTheirPicturesAsThreeAvatarsBecomeTwo() {
+        home(listOf(avatars("large", "f", "j", "c")))
+        assertNamed("three to two", listOf("f", "j"), spot("c"), spot("h", dy = 0.05f), listOf("f", "j"))
+    }
+
+    @Test fun aNameStaysUnderItsPictureAsOneAvatarBecomesTwo() {
+        home(listOf(list("pins", "a"), avatars("large", "j")))
+        assertNamed("one to two", listOf("j"), spot("a"), spot("j", dx = 0.9f), listOf("j", "a"))
+    }
+
+    @Test fun aNameStaysUnderItsPictureAsTwoAvatarsBecomeOne() {
+        home(listOf(avatars("large", "j", "c")))
+        assertNamed("two to one", listOf("j"), spot("c"), spot("h", dy = 0.05f), listOf("j"))
     }
 
     @Test fun anIconGoesFromOneSectionToAnother() {

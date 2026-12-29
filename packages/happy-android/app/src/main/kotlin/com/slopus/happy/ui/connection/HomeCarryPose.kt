@@ -141,9 +141,14 @@ class HomeCarryMotion(pose: HomeCarryPose) {
     val shown: HomeCarryPose get() = lag?.let { pose + it } ?: pose
     val gliding: Boolean get() = lag != null
 
+    /** How wide the avatar's card is that it becomes, or was last: its name is cut to that at once, not anew on the way. */
+    var nameWidth: Float = pose.size.width
+        private set
+
     /** It belongs at [next]: there at once, or [glides] from where it stands. */
     fun go(next: HomeCarryPose, glides: Boolean) {
         if (glides) lag = shown - next
+        if (next.name > 0f) nameWidth = next.size.width
         pose = next
     }
 
