@@ -619,6 +619,36 @@ class HomeCarryTest {
         check("tile to row", spot("c"), spot("j", dy = 0.05f) to 24, spot("j", dy = 0.05f) to 12)
     }
 
+    /** While it is held nothing of it is left where it stood, and the forms' shadow comes in round, never cut off square. */
+    @Test fun nothingIsLeftBehindAndNoShadowIsCutOff() {
+        home()
+        val from = box("h")
+        val forms = SemanticsMatcher("the forms") { it.config.getOrNull(SemanticsProperties.TestTag) == HomeLayoutTags.LANDING_FORMS }
+        var room: PixelMap? = null
+        val edges = ArrayList<Float>()
+        val line = spot("b", dy = 0.05f)
+        carry(spot("h"), line to 24, line to 24, watch = 0) {
+            val panel = rule.onAllNodes(forms, useUnmergedTree = true).fetchSemanticsNodes().firstOrNull() ?: return@carry
+            val origin = rule.onNode(hasTestTag(AgentHomeTags.LIST)).fetchSemanticsNode().positionInRoot
+            val shot = rule.onNode(hasTestTag(AgentHomeTags.LIST)).captureToImage().toPixelMap()
+            room = shot
+            // Just inside its box's lower corner, and just outside.
+            val x = (panel.positionInRoot.x - origin.x).toInt()
+            val foot = (panel.positionInRoot.y - origin.y).toInt() + panel.size.height
+            edges += abs(shot[x + 2, foot - 3].red - shot[x - 2, foot - 3].red)
+        }
+        println("CARRY the forms' corner: " + edges.joinToString(" "))
+        assertTrue(edges.size > 5)
+        assertTrue("its shadow is cut off: ${edges.max()}", edges.max() < 0.012f)
+        // The recents have closed up over its room but for the ground it keeps: one colour all along, title and mark gone.
+        val origin = rule.onNode(hasTestTag(AgentHomeTags.LIST)).fetchSemanticsNode().positionInRoot
+        val shot = room!!
+        val colors = HashSet<androidx.compose.ui.graphics.Color>()
+        for (y in (from.top * density + 6).toInt() until (from.bottom * density - 6).toInt() step 2) for (x in ((from.left + 24) * density).toInt() until ((from.right - 24) * density).toInt() step 2) colors += shot[x - origin.x.toInt(), y - origin.y.toInt()]
+        println("CARRY left behind: ${colors.size} colours $colors")
+        assertEquals("something is left where it stood", 1, colors.size)
+    }
+
     /** The list's rows stand exactly where a carry reckons them, at any text size, or it would land beside them. */
     @Test fun everyRowStandsWhereItIsReckoned() {
         home(folders = listOf(SidebarFolder("x", "Launch", listOf("task:c"))), widgets = usual + list("more", "folder:x"), open = setOf("x"), fontScale = 1.3f)
