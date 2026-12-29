@@ -385,9 +385,9 @@ enum StartMenu {
         ])
     }
 
-    /// A bar's ⋯ with Get help alone, for a screen with no other ways in.
-    static func helpButton(from controller: UIViewController, identifier: String) -> UIBarButtonItem {
-        let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: [help(from: controller)]))
+    /// A bar's ⋯ with Get help after any actions specific to this screen.
+    static func helpButton(from controller: UIViewController, identifier: String, actions: [UIMenuElement] = []) -> UIBarButtonItem {
+        let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: actions + [help(from: controller)]))
         more.accessibilityLabel = Strings.Start.more
         more.accessibilityIdentifier = identifier
         return more

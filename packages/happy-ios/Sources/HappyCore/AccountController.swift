@@ -384,7 +384,22 @@ public final class AccountController {
         await ServerProbe(transport: transport).check(url)
     }
 
-    /// `openingComputer`: a paired computer opens rather than the Happy
+    /// A directory membership can be saved just to drive an unfinished
+    /// setup chat. With no explicit selection, ask in Your servers. Older
+    /// pairings without a directory still need the automatic fallback.
+    private var fallbackConnections: [AgentConnection] {
+        agentConnections.usable.filter { connection in
+            guard let owner = agentConnections.membership(for: connection.id)?.accountID else { return true }
+            return cloudDirectory?.entries.contains { $0.id == owner } != true
+        }
+    }
+
+    private var fallbackConnection: AgentConnection? {
+        let candidates = fallbackConnections
+        return candidates.first(where: { !$0.revoked }) ?? candidates.first
+    }
+
+    /// `openingAgentConnection`: a paired computer opens rather than the Happy
     /// account chosen last, `preferred` if it is one (carrying over the
     /// filter that showed a computer's V2 over the account's home).
     public func restore(openingAgentConnection: Bool = false, preferred: String? = nil) async {
@@ -396,8 +411,8 @@ public final class AccountController {
         do {
             try await agentConnections.restore()
             if openingAgentConnection, showsAgentConnections, agentConnections.active == nil {
-                let computers = agentConnections.usable.filter { !$0.revoked }
-                if let computer = computers.first(where: { $0.id == preferred }) ?? computers.first { try await agentConnections.select(computer.id) }
+                let chosen = agentConnections.usable.first { $0.id == preferred && !$0.revoked }
+                if let computer = chosen ?? fallbackConnections.first(where: { !$0.revoked }) { try await agentConnections.select(computer.id) }
             }
             if showsAgentConnections, let active = agentConnections.active {
                 _ = try await reconcile()
@@ -412,7 +427,7 @@ public final class AccountController {
         await restoreLegacy()
         // Nothing chosen opens: a paired computer does, unless the person
         // left them all.
-        if fallsBackToAgentConnection, showsAgentConnections, !agentConnections.left, case .signedOut = state, pendingServerConfirmation == nil, let computer = agentConnections.usable.first(where: { !$0.revoked }) ?? agentConnections.usable.first {
+        if fallsBackToAgentConnection, showsAgentConnections, !agentConnections.left, case .signedOut = state, pendingServerConfirmation == nil, let computer = fallbackConnection {
             try? await activateAgentConnection(computer.id)
         }
     }
@@ -620,7 +635,7 @@ public final class AccountController {
         let teardown = agentConnections.forget(id)
         var handOff: Task<AccountSession?, Never>?
         if wasActive, case .agentConnection = state {
-            if let next = agentConnections.usable.first {
+            if let next = fallbackConnections.first {
                 agentConnections.open(next.id)
                 localSettings = settings(for: next.id)
                 state = .agentConnection(next)
@@ -699,7 +714,7 @@ public final class AccountController {
     /// connection opens in its place, else what launch would open (a Happy
     /// account, or the first screen). It stays kept, waitlisted.
     private func closeWaitlisted(_ id: String) {
-        if let next = agentConnections.usable.first(where: { !$0.revoked }) ?? agentConnections.usable.first {
+        if let next = fallbackConnection {
             agentConnections.open(next.id)
             localSettings = settings(for: next.id)
             state = .agentConnection(next)
@@ -719,7 +734,7 @@ public final class AccountController {
     /// confirmed (`pendingServerConfirmation`).
     private func showWithoutHappyAccount() {
         if registry.entries.isEmpty, fallsBackToAgentConnection, showsAgentConnections,
-           let computer = agentConnections.usable.first(where: { !$0.revoked }) ?? agentConnections.usable.first {
+           let computer = fallbackConnection {
             agentConnections.open(computer.id)
             localSettings = settings(for: computer.id)
             state = .agentConnection(computer)
@@ -1177,7 +1192,7 @@ public final class AccountController {
         defer { finishOperation() }
         if showsAgentConnections {
             guard fallsBackToAgentConnection, case .signedOut = state, pendingServerConfirmation == nil,
-                  let computer = agentConnections.usable.first(where: { !$0.revoked }) ?? agentConnections.usable.first else { return }
+                  let computer = fallbackConnection else { return }
             try? await activateAgentConnection(computer.id)
             return
         }
