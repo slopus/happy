@@ -4817,9 +4817,10 @@ above. With it, home and the phone's drawer draw the server's layout.
   tile is its own small card, tiles 6 apart and a grid 6 from what is before
   and after it (`HomeLayoutSpec`, `HomeTiles`). Every line fills the whole
   width, a short one's tiles sharing it, icons and large avatars alike (Steve,
-  2026-12-29). A tile glides to its place and width when the grid changes. A large avatar's name is cut for that width
-  at once, never anew on the way; only its middle glides, with the picture's. An empty widget is a hint card whose ✕ removes it,
-  except an empty avatars widget, which is nothing at all (no card, no
+  2026-12-29). A tile glides to its place and width when the grid changes. A
+  large avatar's name is cut for that width at once, never anew on the way; only
+  its middle glides, with the picture's. An empty widget is a hint card whose ✕
+  removes it, except an empty avatars widget, which is nothing at all (no card, no
   gap) as on desktop until something is pinned into it.
 - **Pins and removal:** a row's or tile's held menu (and the chat preview's)
   starts with Pin / Pin as icon, or Unpin, then Pin as large avatar where the
@@ -4857,9 +4858,10 @@ above. With it, home and the phone's drawer draw the server's layout.
   is made while the finger still holds (`HomeLayout.hold`), so lifting costs
   little. What it left is an empty place with no ground of its own: the card
   is drawn whole behind its rows (`HomeLayout.grounds`), or the place would
-  cover the rows that glide past it. Let go, it follows its place in the list every frame, is down in
-  about 0.35 s, and hands over in one frame to a row that is drawn exactly as it
-  is. The dropped order holds until the store's agrees (`homeLayoutAgrees`,
+  cover the rows that glide past it. The row there takes no press's light
+  meanwhile (`Unlit`), which would flash as it comes back. Let go, it follows its
+  place in the list every frame, is down in about 0.35 s, and hands over in one
+  frame to a row that is drawn exactly as it is. The dropped order holds until the store's agrees (`homeLayoutAgrees`,
   4 s at most), so a late answer moves nothing. Never tell the list to scroll
   where it would hold still by itself: `requestScrollToItem` to another place
   drops every row's glide (`HomeLayout.put`). A gesture the system takes away
