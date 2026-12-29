@@ -328,7 +328,7 @@ class OnboardingMovesTest {
         once(to) { latch.countDown() }
     }
 
-    private val ways = { assertTrue(has(CloudTags.BUSY, unmerged = true)); rule.node(CloudTags.EMAIL_SIGN_IN).assertIsDisplayed(); Unit }
+    private val ways = { assertTrue(has(CloudTags.BUSY, unmerged = true)); assertFalse(has(CloudTags.LAST_USED, unmerged = true)); rule.node(CloudTags.EMAIL_SIGN_IN).assertIsDisplayed(); Unit }
     private val verify = { rule.node(CloudTags.EMAIL_CODE).assertIsDisplayed(); Unit }
 
     @Test fun aSignInWithServers() {
