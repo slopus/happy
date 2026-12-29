@@ -285,9 +285,18 @@ final class OnboardingPresenter {
 
     @discardableResult
     private func dressed(_ screen: UIViewController) -> UIViewController {
-        // No way back to an earlier step, and no way out (Steve, 2026-12-14):
-        // the bar has ⋯ with Get help, or a step's Skip in its place.
+        // A required step still blocks this server. Another server may be
+        // available in the directory even when the switcher has one entry.
         screen.navigationItem.hidesBackButton = true
+        if session.isCloud, screen is any OnboardingStepScreen, screen.navigationItem.rightBarButtonItem == nil,
+           context.account.cloudDirectory?.entries.isEmpty == false {
+            let servers = UIAction(title: Strings.CloudConnect.serversTitle, image: UIImage(systemName: "server.rack")) { [weak screen, context] _ in
+                guard let screen, screen.navigationController?.topViewController === screen,
+                      screen.presentedViewController == nil else { return }
+                AccountAdding.connect(context: context, from: screen)
+            }
+            screen.navigationItem.rightBarButtonItem = StartMenu.helpButton(from: screen, identifier: "cloud-step-more", actions: [servers])
+        }
         return screen
     }
 

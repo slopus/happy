@@ -65,11 +65,16 @@ final class SidebarList: UIView {
     /// A bot or task was carried somewhere new; nil: nothing is carried.
     var onReorder: ((SidebarReorder.Move) -> Void)?
     /// The new sidebar (`SidebarArrangementRows`): a row or tile carried
-    /// anywhere among the widgets and the recents was set down there, said
-    /// as its item, its widget (nil: the recents) and what it now follows.
-    /// Set, every arranged row moves this way and a hold shows its menu
-    /// first; nil: the old list's moves.
-    var onArrange: ((_ item: String, _ widgetId: String?, _ after: SidebarArrangement.Op.Place) -> Void)?
+    /// anywhere among the widgets and the recents, or a whole widget by its
+    /// handle, was let go somewhere new. Set, every arranged row moves this
+    /// way (`SidebarArranger`) and a hold shows its menu first; nil: the
+    /// old list's moves.
+    var onArrange: ((SidebarArrangementRows.Change) -> Void)? {
+        didSet { if onArrange == nil, oldValue != nil { arranger.leave() } }
+    }
+    /// The shown space has room for another widget.
+    var admitsWidget = true
+    private(set) lazy var arranger = SidebarArranger(self)
     /// A bot's or task's swipe let go on its action: a bot's archives it, a
     /// task's takes it off the person's list; nil: nothing swipes.
     var onSwipe: ((Row) -> Void)?
@@ -125,7 +130,7 @@ final class SidebarList: UIView {
     }
     /// The room above the rows and below them, and the indicator's.
     private(set) var contentInsets = UIEdgeInsets.zero
-    private var prepared: Prepared?
+    private(set) var prepared: Prepared?
     /// The slots at another width, for a width change that lays the rows
     /// on screen out again before the list derives them there.
     private(set) var replan: ListReplan<Entry>?
@@ -134,7 +139,7 @@ final class SidebarList: UIView {
     private var noticeItem: SidebarNoticeItem?
     private var requested: Input?
     private var observation: ApplyObservation?
-    private var hold: HoldOverlay?
+    private(set) var hold: HoldOverlay?
     private var indicatorFlashed: CFTimeInterval = 0
     /// Applies waiting for their rows to be drawn.
     private var waiters: [CheckedContinuation<Void, Never>] = []
@@ -151,11 +156,25 @@ final class SidebarList: UIView {
     private var carry: Carry?
     private var landing: String?
     /// The rows home gave while one was carried or set down: shown once it lands.
-    private var heldRows: [Row]?
+    var heldRows: [Row]?
     /// The carried row's own view, empty under its picture.
     private weak var hiddenView: SidebarItemView?
     /// When the last carry ended: the lift that ends it is not a tap.
-    private var carriedAt: CFTimeInterval = 0
+    var carriedAt: CFTimeInterval = 0
+    /// A finger holds something here, or has it in the air: it moves that
+    /// and nothing else, whichever way it goes.
+    var isHeld: Bool { hold != nil || isCarrying || arranger.isHeld }
+    /// The list `view` is in, if any.
+    static func holding(_ view: UIView) -> SidebarList? {
+        var at: UIView? = view
+        while let next = at {
+            if let list = next as? SidebarList { return list }
+            at = next.superview
+        }
+        return nil
+    }
+    /// A finger has a row, a tile or a whole widget in the air.
+    private var isCarrying: Bool { carry != nil || arranger.isCarrying }
     /// Each widget card's charts opened past their `maxHeight`, by widget.
     private var expandedCharts: [String: Set<String>] = [:]
 
@@ -193,6 +212,8 @@ final class SidebarList: UIView {
         var titleRun: CGFloat?
         /// A widget card's charts opened past their `maxHeight`.
         var expanded: Set<String> = []
+        /// Over a widget's first row or its tiles, what carries it whole.
+        var handle: CGRect?
     }
 
     struct Prepared: Sendable {
@@ -205,6 +226,10 @@ final class SidebarList: UIView {
 
         /// The list's items, the notice first.
         var identities: [String] { (notice == nil ? [] : [SidebarNoticeItem.id]) + entries.map(\.row.id) }
+        /// The list's item `index`.
+        func identity(at index: Int) -> String? {
+            row(at: index).map { entries[$0].row.id } ?? (notice != nil && index == 0 ? SidebarNoticeItem.id : nil)
+        }
 
         /// Where the list's item `index` starts in the content.
         func top(at index: Int) -> CGFloat? {
@@ -260,7 +285,7 @@ final class SidebarList: UIView {
         list.didEndScrolling = { [weak self] in self?.onDidEndDecelerating?() }
         addSubview(edge)
         edge.addSubview(list)
-        addGestureRecognizer(arrangeHold)
+        arranger.attach()
         observation = pipeline.observation
         registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self, UITraitDisplayScale.self]) { (self: Self, _) in self.update() }
     }
@@ -307,6 +332,7 @@ final class SidebarList: UIView {
         if newWindow == nil {
             hold?.close(animated: false)
             closeSwipe(animated: false)
+            arranger.leave()
         }
     }
 
@@ -321,10 +347,17 @@ final class SidebarList: UIView {
         if !removing.isEmpty { removing.formIntersection(rows.map(\.id)) }
         // A row in a finger's hand stays where the finger put it: what came
         // meanwhile shows once it is set down.
-        guard carry == nil, landing == nil else {
+        guard carry == nil, landing == nil, !arranger.holds(rows) else {
             heldRows = rows
             return
         }
+        heldRows = nil
+        self.rows = rows
+        update()
+    }
+
+    /// The rows a carry shows, or let go: these whatever home sends meanwhile.
+    func put(_ rows: [Row]) {
         self.rows = rows
         update()
     }
@@ -378,6 +411,12 @@ final class SidebarList: UIView {
             return Notice(text: text, layout: layout, revision: sequence)
         }
         let below = notice?.layout.size.height ?? 0
+        // Each widget's first row, where there is another one to carry it past.
+        var heads: [String: String] = [:]
+        for row in input.rows where row.depth == 0 {
+            if let widget = row.arranged?.widgetId, heads[widget] == nil { heads[widget] = row.id }
+        }
+        let handled = heads.count > 1 ? Set(heads.values) : []
         let entries = slots.map { slot -> Entry in
             let row = input.rows[slot.row]
             let drawing = SidebarItemDrawing(
@@ -386,7 +425,8 @@ final class SidebarList: UIView {
             )
             var entry = Entry(row: row, size: slot.frame.size, box: slot.box, top: below + slot.frame.minY, drawing: drawing, revision: 0, titleRun: drawing.shimmers ? drawing.titleAdvance() : nil)
             if let widget = row.widget { entry.expanded = input.expanded[widget.id] ?? [] }
-            if let kept = old[row.id], kept.drawing == drawing, kept.size == entry.size, kept.expanded == entry.expanded, row.kind != .tiles || kept.row.tiles == row.tiles {
+            if handled.contains(row.id) { entry.handle = SidebarLandingLayout.handle(over: slot.box) }
+            if let kept = old[row.id], kept.drawing == drawing, kept.size == entry.size, kept.expanded == entry.expanded, kept.handle == entry.handle, row.kind != .tiles || kept.row.tiles == row.tiles {
                 entry.revision = kept.revision
             } else {
                 sequence += 1
@@ -399,6 +439,7 @@ final class SidebarList: UIView {
 
     private func show(_ next: Prepared) {
         let previousIDs = prepared?.identities
+        let previousTiles = Dictionary((prepared?.entries ?? []).filter { $0.row.kind == .tiles }.map { ($0.row.id, $0.row.tiles) }, uniquingKeysWith: { first, _ in first })
         let target = startsEachChangeAtTop ? top(next, previous: previousIDs) : opening(next) ?? anchor(next)
         prepared = next
         var shown: [any ListRow] = []
@@ -455,7 +496,12 @@ final class SidebarList: UIView {
         }
         items = kept
         tileItems = keptTiles
-        let structural = previousIDs != nil && previousIDs != next.identities
+        // A grid whose tiles changed moves as rows do, and what is under it with it.
+        let regridded = next.entries.contains { entry in
+            guard entry.row.kind == .tiles, let was = previousTiles[entry.row.id] else { return false }
+            return was.map(\.arranged?.item) != entry.row.tiles.map(\.arranged?.item)
+        }
+        let structural = previousIDs != nil && (previousIDs != next.identities || regridded)
         let animated = structural && !startsEachChangeAtTop && window != nil && !UIAccessibility.isReduceMotionEnabled
         if animated, next.notice == nil, previousIDs?.first == SidebarNoticeItem.id { departNotice() }
         resizeList()
@@ -472,6 +518,7 @@ final class SidebarList: UIView {
         mirror()
         hideCarried()
         if carry != nil { follow() }
+        arranger.shown()
         let waiting = waiters
         waiters = []
         for waiter in waiting { waiter.resume() }
@@ -561,10 +608,20 @@ final class SidebarList: UIView {
     var contentOffsetY: CGFloat {
         guard let prepared else { return -contentInsets.top }
         for index in list.loadedIndexRange {
-            guard let top = prepared.top(at: index), let frame = list.settledFrame(at: index) else { continue }
+            // Rows the list has yet to take stand where others do in it.
+            guard list.items.indices.contains(index), list.items[index].identity == prepared.identity(at: index),
+                  let top = prepared.top(at: index), let frame = list.settledFrame(at: index) else { continue }
+            lastOffsetY = top - frame.minY
             return top - frame.minY
         }
-        return -contentInsets.top
+        return list.items.isEmpty ? -contentInsets.top : lastOffsetY ?? -contentInsets.top
+    }
+    private var lastOffsetY: CGFloat?
+
+    /// The list has taken the rows last worked out.
+    var showsPrepared: Bool {
+        guard let prepared, requested == prepared.input, list.items.count == prepared.entries.count + (prepared.notice == nil ? 0 : 1) else { return false }
+        return list.items.enumerated().allSatisfy { $1.identity == prepared.identity(at: $0) }
     }
 
     var isAtTop: Bool { contentOffsetY <= -contentInsets.top + 1 }
@@ -756,20 +813,20 @@ final class SidebarList: UIView {
 
     /// A press began on `view`'s row.
     func pressed(_ view: SidebarItemView) {
-        guard onSelect != nil, hold == nil, swiped == nil, carry == nil, !inactive(view.row) else { return }
+        guard onSelect != nil, hold == nil, swiped == nil, !isCarrying, !inactive(view.row) else { return }
         onIntent?(view.pressedHalf ?? view.row)
     }
 
     /// Whether a press lights `row`: it opens something.
     func lightsOnPress(_ row: Row) -> Bool {
-        guard hold == nil, swiped == nil, carry == nil, !inactive(row) else { return false }
+        guard hold == nil, swiped == nil, !isCarrying, !inactive(row) else { return false }
         return row.kind == .section ? false : onSelect != nil
     }
 
     /// A tap on `view` at `point`, in the view.
     func tap(_ view: SidebarItemView, at point: CGPoint) {
         // The touch that opened a hold, let go: the hold stays and that is all.
-        guard hold == nil, carry == nil, !inactive(view.row), CACurrentMediaTime() - carriedAt > 0.3 else { return }
+        guard hold == nil, !isCarrying, !inactive(view.row), CACurrentMediaTime() - carriedAt > 0.3 else { return }
         // A row stands swiped open: a tap on its action does it, any other
         // tap only puts it back.
         if let open = swiped {
@@ -801,15 +858,15 @@ final class SidebarList: UIView {
     /// under the finger at `point`, in this view.
     func openHold(_ view: SidebarItemView, at point: CGPoint? = nil) {
         closeSwipe()
-        guard hold == nil, carry == nil, !inactive(view.row), let window else { return }
+        guard hold == nil, !isCarrying, !inactive(view.row), let window else { return }
         let row = view.row
         if Self.holdCarries, onArrange == nil, carries(row) {
             lift(view, at: point ?? view.convert(CGPoint(x: view.box.midX, y: view.box.midY), to: self))
             return
         }
         // The row as it rests, not pressed.
-        view.pressed = false
-        if onArrange != nil, let point { heldRow = (view, point) }
+        view.unpress()
+        if onArrange != nil, let point { arranger.hold(view, at: point) }
         presentHold(row, source: view.convert(view.box, to: window), snapshot: { view.resizableSnapshotView(from: view.box, afterScreenUpdates: true, withCapInsets: .zero) })
     }
 
@@ -872,7 +929,7 @@ final class SidebarList: UIView {
     /// off the person's list, which anyone in it may do; a bot's archives
     /// it, where the person may.
     func swipes(_ row: Row) -> Bool {
-        guard hold == nil, carry == nil else { return false }
+        guard hold == nil, !isCarrying else { return false }
         if row.openSpace != nil, onArrange == nil { return !inactive(row) && spaceRemoval != nil }
         // In the new sidebar every entry swipes out of it, and nothing else.
         if onArrange != nil { return onSwipe != nil && (row.depth == 0 || row.arranged?.folderId != nil) && row.arranged?.item != nil }
@@ -945,35 +1002,26 @@ final class SidebarList: UIView {
 
     // MARK: Carry
 
-    /// A row in a finger's hand: its picture over the list, where the finger
+    /// A row in a finger's hand in the old list: its picture over the list, where the finger
     /// took it, and the rows as they were when it was lifted.
     private final class Carry {
         let rowId: String
-        /// The new sidebar's item it stands for; nil in the old list.
-        let item: String?
         let lifted: [Row]
         let picture: UIView
         /// The row's box in this view when lifted, and the finger in it.
         let box: CGRect
         let grab: CGFloat
-        let grabX: CGFloat
         var finger: CGFloat
-        var fingerX: CGFloat
-        /// Where the new sidebar's item stands now among the rows shown.
-        var target: SidebarArrangementRows.Target?
         var link: CADisplayLink?
         var ticked: CFTimeInterval = 0
 
-        init(rowId: String, item: String?, lifted: [Row], picture: UIView, box: CGRect, grab: CGPoint) {
+        init(rowId: String, lifted: [Row], picture: UIView, box: CGRect, grab: CGFloat) {
             self.rowId = rowId
-            self.item = item
             self.lifted = lifted
             self.picture = picture
             self.box = box
-            self.grab = grab.y
-            grabX = grab.x
-            finger = box.minY + grab.y
-            fingerX = box.minX + grab.x
+            self.grab = grab
+            finger = box.minY + grab
         }
     }
 
@@ -984,11 +1032,9 @@ final class SidebarList: UIView {
     /// (`SidebarCarryLayout.liftDistance`).
     static let holdCarries = true
 
-    /// Whether `row` is carried: a bot or task on a list that moves them; in
-    /// the new sidebar, any of its entries, an unfolded folder's items too.
+    /// Whether `row` is carried: a bot or task on a list that moves them.
     private func carries(_ row: Row) -> Bool {
         guard landing == nil else { return false }
-        if onArrange != nil { return (row.depth == 0 || row.arranged?.folderId != nil) && row.arranged?.item != nil }
         return onReorder != nil && SidebarReorder.movable(row)
     }
 
@@ -1007,7 +1053,6 @@ final class SidebarList: UIView {
     private func moveCarry(to point: CGPoint) {
         guard let carry else { return }
         carry.finger = point.y
-        carry.fingerX = point.x
         follow()
     }
 
@@ -1019,15 +1064,11 @@ final class SidebarList: UIView {
     }
 
     private func holdEnded(cancelled: Bool) {
-        heldTile = nil
-        heldRow = nil
-        heldCard = nil
         guard let carry else { return }
         self.carry = nil
         carry.link?.invalidate()
         carriedAt = CACurrentMediaTime()
         landing = carry.rowId
-        if let item = carry.item { return land(carry, item: item, cancelled: cancelled) }
         // The row's place among its peers now, as a move from where it was.
         var move: SidebarReorder.Move?
         if !cancelled, let index = rows.firstIndex(where: { $0.id == carry.rowId }),
@@ -1049,42 +1090,11 @@ final class SidebarList: UIView {
         }
     }
 
-    /// The new sidebar's item set down: where it now stands is told as its
-    /// widget and the placed item above it there, unless that is where it
-    /// stood; the rows keep it there, over whatever home sent meanwhile,
-    /// until home has it too, so nothing moves once it lands.
-    private func land(_ carry: Carry, item: String, cancelled: Bool) {
-        let now = cancelled ? nil : SidebarArrangementRows.move(rows, item: item)
-        let was = SidebarArrangementRows.move(carry.lifted, item: item)
-        let moved = now.flatMap { now in now.widgetId == was?.widgetId && now.after == was?.after ? nil : now }
-        Haptics.play(.drop)
-        if let moved { onArrange?(item, moved.widgetId, moved.after) }
-        let target = carry.target
-        // Where it lands: its row, or its tile.
-        let frame = view(for: carry.rowId).map { $0.convert($0.box, to: self) }
-            ?? cardViews.first { $0.item.entry.row.id == carry.rowId }.map { card in
-                // The preview settles over the card's top.
-                let box = card.convert(card.item.entry.box, to: self)
-                return CGRect(x: box.minX, y: box.minY, width: box.width, height: min(box.height, carry.box.height))
-            }
-            ?? tilesViews.lazy.compactMap { tiles in tiles.index(of: item).flatMap { tiles.tile(at: $0, in: self)?.frame } }.first
-            ?? carry.box
-        settle(carry, at: frame) { [weak self] in
-            guard let self else { return }
-            let base = heldRows ?? carry.lifted
-            heldRows = nil
-            rows = moved != nil ? target.map { SidebarArrangementRows.moved(base, item: item, to: $0) } ?? base : base
-            update()
-        }
-    }
-
     /// The picture glides into `frame` and goes; `then` shows the rows.
     private func settle(_ carry: Carry, at frame: CGRect, then: @escaping () -> Void) {
         let picture = carry.picture
-        // A row set down among tiles, or a tile among rows, shrinks or grows into its place.
-        let scale = CGSize(width: frame.width / max(1, carry.box.width), height: frame.height / max(1, carry.box.height))
         UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
-            picture.transform = abs(scale.width - 1) < 0.01 && abs(scale.height - 1) < 0.01 ? .identity : CGAffineTransform(scaleX: scale.width, y: scale.height)
+            picture.transform = .identity
             picture.center = CGPoint(x: frame.midX, y: frame.midY)
             picture.layer.shadowOpacity = 0
         } completion: { [weak self] _ in
@@ -1100,16 +1110,8 @@ final class SidebarList: UIView {
     /// `start`: its picture grows over the list and its own place empties;
     /// what nests under it folds away until it is set down.
     private func lift(_ view: SidebarItemView, at start: CGPoint) {
-        guard let index = rows.firstIndex(where: { $0.id == view.row.id }) else { return }
-        let unit: Range<Int>
-        if onArrange != nil {
-            var end = index + 1
-            while end < rows.count, rows[end].depth > rows[index].depth { end += 1 }
-            unit = index..<end
-        } else {
-            guard let family = SidebarReorder.family(rows, at: index)?.first(where: { $0.lowerBound == index }) else { return }
-            unit = family
-        }
+        guard let index = rows.firstIndex(where: { $0.id == view.row.id }),
+              let unit = SidebarReorder.family(rows, at: index)?.first(where: { $0.lowerBound == index }) else { return }
         view.pressed = false
         let box = view.convert(view.box, to: self)
         // The row's card as it rests, drawn once: a picture, not a live
@@ -1118,16 +1120,30 @@ final class SidebarList: UIView {
         let image = UIGraphicsImageRenderer(size: card.size).image { _ in
             view.drawHierarchy(in: CGRect(origin: CGPoint(x: -card.minX, y: -card.minY), size: view.bounds.size), afterScreenUpdates: true)
         }
-        beginCarry(rowId: view.row.id, item: onArrange != nil ? view.row.arranged?.item : nil, image: image,
-                   radius: GroupedSidebarMetrics.cornerRadius(height: card.height), box: box, start: start)
+        beginCarry(rowId: view.row.id, image: image, radius: GroupedSidebarMetrics.cornerRadius(height: card.height), box: box, start: start)
         if unit.count > 1 {
             rows.removeSubrange(unit.lowerBound + 1..<unit.upperBound)
             update()
         }
     }
 
+    /// The finger carries something now, not the list.
+    func holdStill() {
+        for pan in list.contentView.gestureRecognizers ?? [] where pan is UIPanGestureRecognizer {
+            pan.isEnabled = false
+            pan.isEnabled = true
+        }
+        list.haltScrolling()
+    }
+
+    /// The hold's menu goes back as what it was held over lifts.
+    func leaveHold() {
+        hold?.close(animated: true, duration: 0.18)
+        closeSwipe()
+    }
+
     /// The picture of what is carried over the list, and the carry under way.
-    private func beginCarry(rowId: String, item: String?, image: UIImage, radius: CGFloat, box: CGRect, start: CGPoint) {
+    private func beginCarry(rowId: String, image: UIImage, radius: CGFloat, box: CGRect, start: CGPoint) {
         hold?.close(animated: false)
         closeSwipe(animated: false)
         let snapshot = UIImageView(image: image)
@@ -1144,19 +1160,9 @@ final class SidebarList: UIView {
         picture.addSubview(snapshot)
         picture.accessibilityIdentifier = "home-carry"
         addSubview(picture)
-        let carry = Carry(rowId: rowId, item: item, lifted: rows, picture: picture, box: box, grab: CGPoint(x: start.x - box.minX, y: start.y - box.minY))
-        if let item {
-            carry.target = SidebarArrangementRows.places(rows).lazy.compactMap { place in
-                place.items.firstIndex(of: item).map { SidebarArrangementRows.Target(widgetId: place.widgetId, index: $0) }
-            }.first
-        }
+        let carry = Carry(rowId: rowId, lifted: rows, picture: picture, box: box, grab: start.y - box.minY)
         self.carry = carry
-        // The finger carries the row now, not the list.
-        for pan in list.contentView.gestureRecognizers ?? [] where pan is UIPanGestureRecognizer {
-            pan.isEnabled = false
-            pan.isEnabled = true
-        }
-        list.haltScrolling()
+        holdStill()
         Haptics.play(.lift)
         UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
             picture.transform = CGAffineTransform(scaleX: SidebarCarryLayout.liftScale, y: SidebarCarryLayout.liftScale)
@@ -1173,7 +1179,6 @@ final class SidebarList: UIView {
     private func follow() {
         guard let carry else { return }
         let frame = SidebarCarryLayout.frame(box: carry.box, grab: carry.grab, finger: carry.finger, top: contentInsets.top, bottom: bounds.height - contentInsets.bottom)
-        if let item = carry.item { return followArranged(carry, item: item, frame: frame) }
         carry.picture.center = CGPoint(x: frame.midX, y: frame.midY)
         // Until the list shows the rows last given, their places are not known.
         guard let prepared, prepared.input.rows == rows, let index = rows.firstIndex(where: { $0.id == carry.rowId }),
@@ -1194,118 +1199,8 @@ final class SidebarList: UIView {
         update()
     }
 
-    /// In the new sidebar the picture follows the finger both ways, and the
-    /// item goes where the picture's middle is: among an icons widget's
-    /// tiles over them, else at the nearest gap between the rows of a
-    /// widget or the recents (`SidebarDropLayout`).
-    private func followArranged(_ carry: Carry, item: String, frame: CGRect) {
-        let x = SidebarCarryLayout.sideways(box: carry.box, grab: carry.grabX, finger: carry.fingerX, width: bounds.width)
-        carry.picture.center = CGPoint(x: x + carry.box.width / 2, y: frame.midY)
-        guard let prepared, prepared.input.rows == rows else { return }
-        let point = convert(CGPoint(x: x + carry.box.width / 2, y: frame.midY), to: list)
-        let center = CGPoint(x: point.x, y: point.y + contentOffsetY)
-        var shown: [SidebarDropLayout.Shown] = []
-        for entry in prepared.entries {
-            let box = entry.box.offsetBy(dx: 0, dy: entry.top)
-            let row = entry.row
-            // An unfolded folder's items stand in a place of their own.
-            let stands = row.depth == 0 || row.arranged?.folderId != nil
-            if !stands, let last = shown.indices.last, case .row = shown[last].kind {
-                // What nests under a row is part of its span.
-                shown[last].box = shown[last].box.union(box)
-                continue
-            }
-            // A place that would refuse it (a full avatars widget, one for
-            // bots only, a folder for a folder) is not one it can land in.
-            guard stands, let arranged = row.arranged, SidebarArrangementRows.admits(row, item: item) else { continue }
-            if row.kind == .tiles {
-                shown.append(.init(kind: .tiles(items: row.tiles.compactMap(\.arranged?.item), grid: row.avatars ? .avatars : .icons), place: arranged.place, box: box))
-            } else if let rowItem = arranged.item {
-                shown.append(.init(kind: .row(item: rowItem), place: arranged.place, box: box))
-            } else {
-                shown.append(.init(kind: .empty, place: arranged.place, box: box))
-            }
-        }
-        guard let drop = SidebarDropLayout.drop(center: center, item: item, shown: shown, scale: prepared.input.displayScale) else { return }
-        let target = SidebarArrangementRows.Target(widgetId: drop.place, index: drop.index)
-        guard target != carry.target else { return }
-        carry.target = target
-        rows = SidebarArrangementRows.moved(rows, item: item, to: target)
-        Haptics.play(.slot)
-        update()
-    }
-
-    // MARK: Tiles
-
-    /// The row or tile a finger holds in the new sidebar, and where it
-    /// was first held, for a carry it may lift.
-    private var heldRow: (view: SidebarItemView, start: CGPoint)?
-    private var heldTile: (view: SidebarTilesView, index: Int, start: CGPoint)?
-    private var heldCard: (view: UIView, row: Row, start: CGPoint)?
-
-    /// Follows the finger that holds a row or tile in the new sidebar, from
-    /// the list itself: the row's own view may go while it is carried (it
-    /// becomes a tile, a tile a row, an emptied widget's tiles its empty
-    /// place), and its own recognizer with it.
-    private(set) lazy var arrangeHold: UILongPressGestureRecognizer = {
-        let hold = UILongPressGestureRecognizer(target: self, action: #selector(arrangeHeld(_:)))
-        hold.minimumPressDuration = 0.5
-        hold.cancelsTouchesInView = false
-        hold.delegate = PressRecognizer.simultaneous
-        return hold
-    }()
-
-    @objc private func arrangeHeld(_ gesture: UILongPressGestureRecognizer) {
-        guard onArrange != nil else { return }
-        let point = gesture.location(in: self)
-        switch gesture.state {
-        case .changed:
-            if carry == nil { liftHeld(at: point) }
-            moveCarry(to: point)
-        case .ended, .cancelled, .failed:
-            holdEnded(cancelled: gesture.state != .ended)
-        default:
-            break
-        }
-    }
-
-    /// The held row or tile lifts once the finger has moved far enough.
-    private func liftHeld(at point: CGPoint) {
-        if let held = heldRow {
-            guard held.view.window != nil, carries(held.view.row),
-                  hypot(point.x - held.start.x, point.y - held.start.y) >= SidebarCarryLayout.liftDistance else { return }
-            lift(held.view, at: held.start)
-        } else if let held = heldTile {
-            guard held.view.window != nil, held.view.rows.indices.contains(held.index), carries(held.view.rows[held.index]),
-                  hypot(point.x - held.start.x, point.y - held.start.y) >= SidebarCarryLayout.liftDistance,
-                  let tile = held.view.tile(at: held.index, in: self) else { return }
-            let row = held.view.rows[held.index]
-            beginCarry(rowId: row.id, item: row.arranged?.item, image: tile.view.picture(scale: traitCollection.displayScale),
-                       radius: held.view.grid.radius, box: tile.frame, start: held.start)
-        } else if let held = heldCard {
-            guard held.view.window != nil, carries(held.row),
-                  hypot(point.x - held.start.x, point.y - held.start.y) >= SidebarCarryLayout.liftDistance else { return }
-            liftCard(held.view, row: held.row, at: held.start)
-        }
-    }
-
-    /// A widget's card lifts as a compact picture of its top
-    /// (`SidebarCarryLayout.cardPreview` high) under the finger, however
-    /// tall the card: it moves among rows and tiles as a row does, and the
-    /// list scrolls under it near its edges.
-    private func liftCard(_ view: UIView, row: Row, at start: CGPoint) {
-        let card = view.convert(view.bounds, to: self)
-        let height = min(card.height, SidebarCarryLayout.cardPreview)
-        let image = UIGraphicsImageRenderer(size: CGSize(width: view.bounds.width, height: height)).image { _ in
-            view.drawHierarchy(in: view.bounds, afterScreenUpdates: false)
-        }
-        let top = min(max(start.y - height / 2, card.minY), card.maxY - height)
-        let box = CGRect(x: card.minX, y: top, width: card.width, height: height)
-        beginCarry(rowId: row.id, item: row.arranged?.item, image: image, radius: GroupedSidebarMetrics.cornerRadius(height: height), box: box, start: start)
-    }
-
     /// The widget cards the list shows.
-    private var cardViews: [SidebarWidgetCardView] { list.loadedItemViews.compactMap { $0 as? SidebarWidgetCardView } }
+    var cardViews: [SidebarWidgetCardView] { list.loadedItemViews.compactMap { $0 as? SidebarWidgetCardView } }
 
     /// A widget card's charts, expanded or folded back where it is.
     func expandCharts(_ expanded: Set<String>, widget id: String) {
@@ -1317,20 +1212,20 @@ final class SidebarList: UIView {
     /// the finger, at `point` in this view, moves.
     func openCardHold(_ view: UIView, row: Row, at point: CGPoint) {
         closeSwipe()
-        guard hold == nil, carry == nil, let window else { return }
-        if onArrange != nil { heldCard = (view, row, point) }
+        guard hold == nil, !isCarrying, let window else { return }
+        if onArrange != nil { arranger.hold(view, row: row, at: point) }
         presentHold(row, source: view.convert(view.bounds, to: window), snapshot: { view.snapshotView(afterScreenUpdates: true) })
     }
 
     /// A tile was tapped: it opens, as its row would.
     func tapTile(_ row: Row) {
-        guard hold == nil, carry == nil, CACurrentMediaTime() - carriedAt > 0.3 else { return }
+        guard hold == nil, !isCarrying, CACurrentMediaTime() - carriedAt > 0.3 else { return }
         if swiped != nil { return closeSwipe() }
         onSelect?(row)
     }
 
     func pressedTile(_ row: Row) {
-        guard onSelect != nil, hold == nil, swiped == nil, carry == nil else { return }
+        guard onSelect != nil, hold == nil, swiped == nil, !isCarrying else { return }
         onIntent?(row)
     }
 
@@ -1338,8 +1233,8 @@ final class SidebarList: UIView {
     /// once the finger moves.
     func openTileHold(_ view: SidebarTilesView, index: Int, at point: CGPoint) {
         closeSwipe()
-        guard hold == nil, carry == nil, let window, let tile = view.tile(at: index, in: window), view.rows.indices.contains(index) else { return }
-        heldTile = (view, index, point)
+        guard hold == nil, !isCarrying, let window, let tile = view.tile(at: index, in: window), view.rows.indices.contains(index) else { return }
+        if onArrange != nil { arranger.hold(view, tile: index, at: point) }
         presentHold(view.rows[index], source: tile.frame, snapshot: { tile.view.snapshotView(afterScreenUpdates: true) })
     }
 
@@ -1349,29 +1244,33 @@ final class SidebarList: UIView {
         guard let carry else { return link.invalidate() }
         let elapsed = carry.ticked == 0 ? 0 : min(link.timestamp - carry.ticked, 0.05)
         carry.ticked = link.timestamp
-        let frame = SidebarCarryLayout.frame(box: carry.box, grab: carry.grab, finger: carry.finger, top: contentInsets.top, bottom: bounds.height - contentInsets.bottom)
+        if scrollUnder(box: carry.box, grab: carry.grab, finger: carry.finger, elapsed: CGFloat(elapsed)) { follow() }
+    }
+
+    /// Scrolls the list under what a finger holds near its top or bottom;
+    /// whether it moved.
+    func scrollUnder(box: CGRect, grab: CGFloat, finger: CGFloat, elapsed: CGFloat) -> Bool {
+        let frame = SidebarCarryLayout.frame(box: box, grab: grab, finger: finger, top: contentInsets.top, bottom: bounds.height - contentInsets.bottom)
         let speed = SidebarCarryLayout.scrollSpeed(frame: frame, top: contentInsets.top, bottom: bounds.height - contentInsets.bottom)
-        guard speed != 0, elapsed > 0, let prepared else { return }
+        guard speed != 0, elapsed > 0, let prepared else { return false }
         let lowest = -contentInsets.top
         let highest = max(lowest, prepared.contentHeight + contentInsets.bottom - bounds.height)
         let offset = contentOffsetY
-        let next = min(max(offset + speed * CGFloat(elapsed), lowest), highest)
-        guard abs(next - offset) > 0.1 else { return }
+        let next = min(max(offset + speed * elapsed, lowest), highest)
+        guard abs(next - offset) > 0.1 else { return false }
         setContentOffsetY(next)
-        follow()
+        return true
     }
 
     /// The carried row's own view stays hidden under its picture, whichever
     /// view shows it as the list mounts rows; a carried tile's place too.
-    private func hideCarried() {
+    func hideCarried() {
+        if onArrange != nil || arranger.isBusy { return arranger.hide() }
         let id = carry?.rowId ?? landing
         let shown = id.flatMap(view(for:))
         if hiddenView !== shown { hiddenView?.isCarried = false }
         hiddenView = shown
         shown?.isCarried = true
-        let item = carry?.item ?? landing.flatMap { landing in (heldRows ?? rows).first { $0.id == landing }?.arranged?.item ?? landing }
-        for tiles in tilesViews { tiles.carried = id == nil ? nil : item }
-        for card in cardViews { card.isCarried = id != nil && card.item.entry.row.id == id }
     }
 }
 

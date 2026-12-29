@@ -1372,7 +1372,7 @@ class AgentSession internal constructor(
         AgentFeed.derive(
             catalog.withPending(pending).withTaskIntents(pending), git = git, taskChanges = tasks, intents = IntentOverlay.of(pending), feedUnread = feedUnread, users = extras.users,
             plugins = extras.plugins, pipelines = extras.pipelines, automations = extras.automations, widgets = extras.widgets,
-            handbook = extras.handbook, memory = extras.memory, files = extras.files, recent = client.cloud, messaging = extras.channels, spaces = extras.spaces,
+            handbook = extras.handbook, memory = extras.memory, files = extras.files, recent = client.cloud, cloud = client.cloud, messaging = extras.channels, spaces = extras.spaces,
             reads = catalog.reads(), hideSubtasks = subtasksHidden,
             inboxUnread = extras.inbox,
             shared = extras.shared,
@@ -1883,6 +1883,8 @@ class AgentSession internal constructor(
                 Intent.ARCHIVE -> when (intent.of) {
                     "agent" -> client.send("POST", "/v0/agents/$id/archive", mutation)
                     "bot" -> archiveAt("/v0/bots/$id", "bot")
+                    // With its chats, the work in it stopped and its worktree's folder removed (API.md).
+                    "workspace" -> archiveAt("/v0/workspaces/$id", "workspace")
                     else -> archiveAt("/v0/tasks/$id", "task")
                 }
                 Intent.RENAME -> {

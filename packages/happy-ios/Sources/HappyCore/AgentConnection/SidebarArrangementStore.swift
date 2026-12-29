@@ -57,6 +57,9 @@ public actor SidebarArrangementStore {
         /// The folders the person folded on this phone, by ID: theirs alone,
         /// never sent. A folder shows its items until it is folded.
         public var collapsed: Set<String> = []
+        /// The ID a widget made here was first shown under, by the server's
+        /// for it: its rows keep it, so naming it draws nothing anew.
+        public var madeAs: [String: String] = [:]
 
         public init() {}
 
@@ -366,9 +369,11 @@ public actor SidebarArrangementStore {
         case .spaceCreate(let local, _):
             if let id = answer["spaceId"]?.stringValue {
                 named[local] = id
+                // The widget it starts with, too, which a later change may name.
+                if let pinned = confirmed?.spaces.first(where: { $0.id == id })?.widgets.first?.id { named[SidebarArrangement.startingWidgetId(local)] = pinned }
                 if spaceChosen == local { spaceChosen = id }
             }
-        case .widgetCreate(_, let local, _):
+        case .widgetCreate(_, let local, _, _):
             if let id = answer["widgetId"]?.stringValue { named[local] = id }
         case .folderCreate(_, let local, _, _):
             if let id = answer["folderId"]?.stringValue {
@@ -448,6 +453,8 @@ public actor SidebarArrangementStore {
         next.shared = shown.shared ?? [:]
         next.folders = shown.folders
         next.collapsed = collapsed
+        let widgets = Set(next.spaces.flatMap { $0.widgets.map(\.id) })
+        next.madeAs = Dictionary(named.filter { widgets.contains($0.value) }.map { ($0.value, $0.key) }, uniquingKeysWith: min)
         guard next != state else { return }
         state = next
         for listener in listeners.values { listener.yield(state) }
@@ -465,13 +472,31 @@ public actor SidebarArrangementStore {
     /// Queues `op` and shows it at once; false for one that would change
     /// nothing, or before the layout is known.
     @discardableResult
-    private func enqueue(_ op: SidebarArrangement.Op) -> Bool {
+    private func enqueue(_ op: SidebarArrangement.Op) -> Bool { enqueue([op]) }
+
+    /// Queues `ops`, one change to the person, and shows them together,
+    /// never one without the next; false, with none queued, where one of
+    /// them would change nothing.
+    ///
+    /// `leaving`: the item they take from where it is pinned: a widget it
+    /// was the last in goes with it, as on desktop.
+    @discardableResult
+    private func enqueue(_ ops: [SidebarArrangement.Op], leaving item: String? = nil) -> Bool {
         guard confirmed != nil else { return false }
         // Asked from a menu or a sheet opened before the server named the thing.
-        let op = op.renamed(idOf)
-        let shown = shown
-        guard shown.applying(op) != shown else { return false }
-        queue.append(Queued(op: op, mutationId: makeID()))
+        var ops = ops.map { $0.renamed(idOf) }
+        var layout = shown
+        let space = shownSpace
+        let left = item.flatMap { item in space.widget(pinning: space.split(holding: item)?.item ?? item)?.id }
+        for op in ops {
+            let next = layout.applying(op)
+            guard next != layout else { return false }
+            layout = next
+        }
+        if let left, layout.spaces.first(where: { $0.id == space.id })?.widgets.first(where: { $0.id == left })?.items.isEmpty == true {
+            ops.append(.widgetRemove(spaceId: space.id, widgetId: left))
+        }
+        queue += ops.map { Queued(op: $0, mutationId: makeID()) }
         failure = nil
         save()
         publish()
@@ -523,8 +548,10 @@ public actor SidebarArrangementStore {
         enqueue(.spaceRemove(spaceId: spaceId))
     }
 
+    /// A new empty widget, after the others.
     public func widgetCreate(_ kind: SidebarArrangement.WidgetKind) {
-        enqueue(.widgetCreate(spaceId: shownSpace.id, widgetId: Self.localPrefix + makeID(), kind: kind))
+        let space = shownSpace
+        enqueue(.widgetCreate(spaceId: space.id, widgetId: Self.localPrefix + makeID(), kind: kind, afterWidgetId: space.widgets.last?.id))
     }
 
     public func widgetRemove(_ widgetId: String) {
@@ -536,28 +563,50 @@ public actor SidebarArrangementStore {
     }
 
     /// Pins an item at the end of the shown space's first widget of `kind`,
-    /// adding one (first in the space) when it has none.
+    /// adding one, last in the space, when it has none.
     public func itemPin(_ item: String, kind: SidebarArrangement.WidgetKind) {
-        guard SidebarArrangement.Widget(id: "", kind: kind).admits(item) else { return }
         let space = shownSpace
-        var widgetId = space.widgets.first { $0.kind == kind }?.id
-        if widgetId == nil {
-            let made = Self.localPrefix + makeID()
-            guard enqueue(.widgetCreate(spaceId: space.id, widgetId: made, kind: kind)) else { return }
-            widgetId = made
+        guard let widget = space.widgets.first(where: { $0.kind == kind }) else {
+            itemPinApart(item, kind: kind, after: space.widgets.last?.id)
+            return
         }
-        enqueue(.itemMove(spaceId: space.id, item: item, widgetId: widgetId, after: .stays))
+        // After its last item, so it joins the end whatever the server would choose.
+        let last = widget.items.last { $0 != item }
+        enqueue([.itemMove(spaceId: space.id, item: item, widgetId: widget.id, after: last.map { .after($0) } ?? .first)], leaving: item)
     }
+
+    /// Pins an item in a widget of its own, added after the widget `after`,
+    /// or first for nil. `widgetId`: the ID it is shown under until the
+    /// server names it (`localWidgetId`), where the caller already draws it.
+    public func itemPinApart(_ item: String, kind: SidebarArrangement.WidgetKind, after: String?, widgetId: String? = nil) {
+        let spaceId = shownSpace.id
+        let made = widgetId ?? Self.localPrefix + makeID()
+        // An empty avatars widget is drawn nowhere: it is the one that shows.
+        if kind == .avatars, let empty = shownSpace.widgets.firstIndex(where: { $0.kind == .avatars && $0.items.isEmpty }) {
+            let widgets = shownSpace.widgets, id = widgets[empty].id
+            named = named.filter { $0.value != id }
+            named[made] = id
+            var ops: [SidebarArrangement.Op] = [.itemMove(spaceId: spaceId, item: item, widgetId: id, after: .first)]
+            if after != id, after != (empty > 0 ? widgets[empty - 1].id : nil) { ops.append(.widgetMove(spaceId: spaceId, widgetId: id, afterWidgetId: after)) }
+            enqueue(ops, leaving: item)
+            return
+        }
+        enqueue([.widgetCreate(spaceId: spaceId, widgetId: made, kind: kind, afterWidgetId: after),
+                 .itemMove(spaceId: spaceId, item: item, widgetId: made, after: .first)], leaving: item)
+    }
+
+    /// An ID for a widget about to be made here (`itemPinApart`).
+    public static func localWidgetId() -> String { localPrefix + ClientID.make() }
 
     /// To the top of the shown space's recents.
     public func itemUnpin(_ item: String) {
-        enqueue(.itemMove(spaceId: shownSpace.id, item: item, widgetId: nil, after: .stays))
+        enqueue([.itemMove(spaceId: shownSpace.id, item: item, widgetId: nil, after: .stays)], leaving: item)
     }
 
     /// Out of the shown space's sidebar, until it is opened, moved or raised.
     /// It only hides: the bot, task or channel is untouched.
     public func itemRemove(_ item: String) {
-        enqueue(.itemRemove(spaceId: shownSpace.id, item: item))
+        enqueue([.itemRemove(spaceId: shownSpace.id, item: item)], leaving: item)
     }
 
     /// A split's two items stand on their own again where it stood.
@@ -569,7 +618,7 @@ public actor SidebarArrangementStore {
 
     /// Into a widget, or the recents for nil, at `place`.
     public func itemMove(_ item: String, widgetId: String?, after place: SidebarArrangement.Op.Place) {
-        enqueue(.itemMove(spaceId: shownSpace.id, item: item, widgetId: widgetId, after: place))
+        enqueue([.itemMove(spaceId: shownSpace.id, item: item, widgetId: widgetId, after: place)], leaving: item)
     }
 
     /// An item was opened: it joins the top of the recents unless it
@@ -658,7 +707,7 @@ public actor SidebarArrangementStore {
     /// Into a folder, or to `place` within it: out of its own place in the
     /// shown space, and out of any other folder.
     public func folderItemMove(_ folderId: String, item: String, after place: SidebarArrangement.Op.Place = .stays) {
-        enqueue(.folderItemMove(spaceId: shownSpace.id, folderId: folderId, item: item, after: place))
+        enqueue([.folderItemMove(spaceId: shownSpace.id, folderId: folderId, item: item, after: place)], leaving: item)
     }
 
     /// Out of a folder, for everyone: it stands right after the folder.

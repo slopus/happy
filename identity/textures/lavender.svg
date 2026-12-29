@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="lavender" viewBox="0 0 987 987" role="img" aria-label="Happy icon, Lavender">
+<style>
+#lavender .a{animation:lavender-a 12s ease-in-out infinite}
+#lavender .b{animation:lavender-b 12s ease-in-out infinite}
+#lavender .c{animation:lavender-a 12s ease-in-out -4s infinite reverse}
+#lavender .d{animation:lavender-b 12s ease-in-out -7s infinite reverse}
+@keyframes lavender-a{50%{transform:translate(230px,170px)}}
+@keyframes lavender-b{50%{transform:translate(-210px,220px)}}
+@media (prefers-reduced-motion:reduce){#lavender *{animation:none!important}}
+</style>
+<defs><clipPath id="lavender-tile"><rect width="987" height="987" rx="222"/></clipPath><radialGradient id="lavender-a"><stop stop-color="#6d6af6"/><stop offset="1" stop-color="#6d6af6" stop-opacity="0"/></radialGradient><radialGradient id="lavender-b"><stop stop-color="#93c5fd"/><stop offset="1" stop-color="#93c5fd" stop-opacity="0"/></radialGradient><radialGradient id="lavender-c"><stop stop-color="#a78bfa"/><stop offset="1" stop-color="#a78bfa" stop-opacity="0"/></radialGradient><radialGradient id="lavender-d"><stop stop-color="#c9a5fd"/><stop offset="1" stop-color="#c9a5fd" stop-opacity="0"/></radialGradient><filter id="lavender-g" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  1.6 0 0 0 -.45"/></filter></defs>
+<g clip-path="url(#lavender-tile)">
+<rect width="987" height="987" fill="#efeaff"/><circle class="a" cx="90" cy="150" r="620" fill="url(#lavender-a)"/><circle class="b" cx="900" cy="60" r="600" fill="url(#lavender-b)"/><circle class="c" cx="930" cy="900" r="680" fill="url(#lavender-c)"/><circle class="d" cx="60" cy="930" r="600" fill="url(#lavender-d)"/><rect width="987" height="987" filter="url(#lavender-g)" opacity="0.55" style="mix-blend-mode:overlay"/><path transform="translate(190 190)" d="M64 0H190V190H0V64A64 64 0 0 1 64 0ZM417 0H543A64 64 0 0 1 607 64V190H417ZM0 208.5H190V398.5H0ZM208.5 208.5H398.5V398.5H208.5ZM417 208.5H607V398.5H417ZM0 417H190V607H64A64 64 0 0 1 0 543ZM417 417H607V543A64 64 0 0 1 543 607H417Z" fill="#14112e"/>
+</g>
+</svg>

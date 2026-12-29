@@ -12,6 +12,10 @@ import UIKit
 @MainActor
 final class CloudGroupsViewController: CloudStageViewController {
     override var onboardingStep: AnalyticsEvent.OnboardingStep? { .servers }
+    /// The same interval as the waitlist. A returned app checks immediately.
+    static let discoveryInterval: Duration = .seconds(5)
+    private var discovery: Task<Void, Never>?
+    private var discovered: (CloudDirectory.Entry, CloudFlowDriver.Model.Home)?
     private(set) var sections: [CloudAccountSection] = []
     /// Every account was read and has no server.
     private var isEmpty = false
@@ -26,7 +30,8 @@ final class CloudGroupsViewController: CloudStageViewController {
         didSet { primary.isLoading = busy }
     }
 
-    init(context: AppContext) {
+    init(context: AppContext, discovered: (CloudDirectory.Entry, CloudFlowDriver.Model.Home)? = nil) {
+        self.discovered = discovered
         super.init(context: context, scene: nil, title: Strings.CloudConnect.serversTitle,
                    body: Strings.CloudConnect.serversMessage, primary: Strings.Onboarding.scanButton)
         header = .compact
@@ -74,6 +79,29 @@ final class CloudGroupsViewController: CloudStageViewController {
         super.viewDidAppear(animated)
         if appeared { refresh() }
         appeared = true
+        watchEmptyDirectory()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        discovery?.cancel()
+        discovery = nil
+    }
+
+    /// A restart while Desktop is still setting up lands here. Refresh only
+    /// while waiting for the first server, leaving the normal picker alone.
+    private func watchEmptyDirectory() {
+        guard isEmpty else { discovery?.cancel(); discovery = nil; return }
+        guard discovery == nil, viewIfLoaded?.window != nil, navigationController?.topViewController === self else { return }
+        discovery = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: Self.discoveryInterval) } catch { return }
+                guard let self else { return }
+                if UIApplication.shared.applicationState == .active, !busy, presentedViewController == nil {
+                    sections.forEach { $0.read(discovering: true) }
+                }
+            }
+        }
     }
 
     @objc private func directoryChanged(_ notification: Notification) {
@@ -102,9 +130,14 @@ final class CloudGroupsViewController: CloudStageViewController {
             }
             let section = CloudAccountSection(entry: entry, host: self)
             content.addSubview(section)
-            section.read()
+            if let (source, home) = discovered, source.id == entry.id, directory.contains(source) {
+                section.show(home)
+            } else {
+                section.read()
+            }
             return section
         }
+        discovered = nil
         sectionChanged()
         if sections.isEmpty, let navigation = navigationController, navigation.topViewController === self {
             // Explicit sign-out of the last account returns to the assigned
@@ -134,6 +167,7 @@ final class CloudGroupsViewController: CloudStageViewController {
         let hasServer = sections.contains { !$0.rows.isEmpty }
         let empty = !sections.isEmpty && sections.allSatisfy { $0.home?.servers.isEmpty == true }
         show(empty: empty)
+        watchEmptyDirectory()
         let actions = hasServer ? serverActions : []
         if navigationItem.rightBarButtonItems ?? [] != actions { navigationItem.rightBarButtonItems = actions }
         let copy = empty ? Strings.CloudDirectory.noServers : Strings.CloudConnect.serversMessage
@@ -296,24 +330,38 @@ final class CloudAccountSection: UIView {
 
     func cancel() { request?.cancel(); request = nil }
 
-    func read() {
+    /// The computer prompt and the directory accept the same account and
+    /// server identities. Pass that first usable list through without a second GET.
+    static func load(_ session: CloudAccount, for entry: CloudDirectory.Entry) async throws -> CloudFlowDriver.Model.Home {
+        let result = try await CloudScreens.inTime(HappyCloud.name) { try await session.home() }
+        guard result.account?.id == entry.me.id else { throw CloudAccountError.invalidResponse }
+        var seen = Set<String>()
+        let list = result.servers.filter { !$0.id.isEmpty && $0.origin != nil && seen.insert($0.id).inserted }.map { CloudFlowServer($0) }
+        return CloudFlowDriver.Model.Home(waitlist: result.serverWaitlist ?? false, servers: list,
+            chat: result.onboardingChat ?? false, chats: list.filter { $0.server.onboardingChatOpen == true }, account: result.account)
+    }
+
+    func show(_ home: CloudFlowDriver.Model.Home) {
+        present(home, message: Strings.CloudDirectory.noServers, id: "cloud-group-empty", enabled: false)
+    }
+
+    func read(discovering: Bool = false) {
         guard request == nil else { return }
         guard let session = entry.session else { return present(nil, message: Strings.ServerSignIn.signInAgain, id: "cloud-group-sign-in") }
         if home == nil { present(nil, message: Strings.CloudMetadata.loading, id: "cloud-group-loading", enabled: false) }
-        request = Task { [weak self] in
+        request = Task { [weak self, entry] in
             do {
-                let result = try await CloudScreens.inTime(HappyCloud.name) { try await session.home() }
+                let home = try await Self.load(session, for: entry)
                 guard let self, !Task.isCancelled, let host, host.context.account.cloudDirectory?.contains(entry) == true else { return }
-                guard result.account?.id == entry.me.id else { throw CloudAccountError.invalidResponse }
-                var seen = Set<String>()
-                let list = result.servers.filter { !$0.id.isEmpty && $0.origin != nil && seen.insert($0.id).inserted }.map { CloudFlowServer($0) }
-                let home = CloudFlowDriver.Model.Home(waitlist: result.serverWaitlist ?? false, servers: list,
-                    chat: result.onboardingChat ?? false, chats: list.filter { $0.server.onboardingChatOpen == true }, account: result.account)
                 request = nil
-                present(home, message: Strings.CloudDirectory.noServers, id: "cloud-group-empty", enabled: false)
+                if discovering, home.servers.isEmpty { return }
+                show(home)
             } catch {
                 guard let self, !Task.isCancelled, host?.context.account.cloudDirectory?.contains(entry) == true else { return }
                 request = nil
+                // Keep the confirmed empty state on a failed background check.
+                // Otherwise one transient failure would stop discovery forever.
+                if discovering { return }
                 // An invalid grant changes the directory itself. A read or
                 // identity error can only offer a retry for this section.
                 present(nil, message: Strings.HappyCloud.tryAgain, id: "cloud-group-retry", problem: Strings.HappyCloud.failure(error))

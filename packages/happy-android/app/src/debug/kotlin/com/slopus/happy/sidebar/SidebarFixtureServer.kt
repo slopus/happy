@@ -144,7 +144,6 @@ class SidebarFixtureServer(
                         val target = widgetId?.let { id -> space.widgets.first { it.id == id } }
                         if (target != null && item !in target.items && target.items.size >= SidebarLayout.LIMIT_PINNED) refuse(409, "too_many_pinned")
                         if (target != null && target.kind != SidebarWidgetKind.List && SidebarItem.isGroup(item)) refuse(400, "not_a_list")
-                        if (target?.kind == SidebarWidgetKind.Avatars && !SidebarItem.isBot(item)) refuse(400, "not_a_bot")
                         if (target != null && !target.admits(item)) refuse(400, "too_many_avatars")
                         layout = layout.apply(SidebarOp.MoveItem(spaceId, item, widgetId, after, placed))
                     }

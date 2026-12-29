@@ -132,6 +132,9 @@ import com.slopus.happy.connection.LinkState
 import com.slopus.happy.ui.chat.rememberShownLinkState
 import com.slopus.happy.ui.conversation.linkState
 import com.slopus.happy.ui.components.TopBar
+import com.slopus.happy.ui.components.Alert
+import com.slopus.happy.ui.components.AlertButton
+import com.slopus.happy.ui.components.HappyAlert
 import com.slopus.happy.ui.components.GlassBarLayout
 import com.slopus.happy.ui.components.GlassSpec
 import com.slopus.happy.ui.components.HomeCardSpec
@@ -186,6 +189,19 @@ class AgentHomeActions(
     val onOpenArtifact: (ArtifactRef) -> Unit = {},
     /** Opens the person's Feed on this computer. */
     val onOpenFeed: () -> Unit = {},
+    /**
+     * Leaves or archives what a conversation row names ([AgentFeedRow.Conversation.archive],
+     * [com.slopus.happy.agent.ArchiveTarget]): its row goes at once and comes
+     * back if the computer refuses. Null offers neither.
+     */
+    val onArchive: (suspend (AgentFeedRow.Conversation) -> Unit)? = null,
+    /**
+     * Archives the worktree's workspace a folder row names
+     * ([AgentFeedRow.Folder.archive], [com.slopus.happy.agent.AgentSession.archive]),
+     * once the person confirms: its row and chats go at once and come back if
+     * the computer refuses. Null offers no Archive workspace.
+     */
+    val onArchiveWorkspace: (suspend (AgentFeedRow.Folder) -> Unit)? = null,
     /** Signs a team server in again, once its sign-in expired (edge SSO). */
     val onSignIn: () -> Unit = {},
     /** Opens new work with "+"'s sheet up, for its first message's picture. */
@@ -339,6 +355,9 @@ fun AgentHomeScreen(
     // What it looks in: everything, until the person narrows it, and again once it closes.
     var scope by rememberSaveable { mutableStateOf(SearchScope.Everything) }
     val focus = LocalFocusManager.current
+    val coroutines = rememberCoroutineScope()
+    // The workspace whose Archive waits on the confirm: archiving one removes its folder for good.
+    var confirmingArchive by remember { mutableStateOf<AgentFeedRow.Folder?>(null) }
     val closeSearch = {
         focus.clearFocus()
         searching = false
@@ -365,7 +384,7 @@ fun AgentHomeScreen(
 
     val ownItems = remember(shownFeed) { agentHomeItems(shownFeed) }
     // With the layout, the shown space's cards: home's own places (but those the drawer holds), its widgets, its recents.
-    val items = if (layout != null) homeLayoutItems(layout.sections, layout.blocks, folded = layout.folded) else ownItems
+    val items = if (layout != null) layout.items else ownItems
     // New work takes the screen, so the search gives it back first (iOS); everything else leaves it for coming back.
     val compose = {
         closeSearch()
@@ -548,6 +567,12 @@ fun AgentHomeScreen(
             },
         )
     }
+    // A row's swipe and its preview's menu archive alike, without waiting on the computer.
+    val archive: ((AgentFeedRow.Conversation) -> Unit)? = remember(actions.onArchive, coroutines) {
+        actions.onArchive?.let { run -> { row: AgentFeedRow.Conversation -> coroutines.launch { run(row) }; Unit } }
+    }
+    val archiveTitle = stringResource(R.string.session_archive_action)
+    val leaveTitle = stringResource(R.string.task_leave)
     val previewBlur = with(LocalDensity.current) { MessageLiftSpec.blur.toPx() }
     Box(Modifier.fillMaxSize()) {
         GlassBarLayout(
@@ -645,6 +670,8 @@ fun AgentHomeScreen(
                                 actions.sectionAdds.let { HomeSectionAdds(it.onNewBot, it.onNewThread, it.messaging, onNewFolder = { folders.naming = emptyList() }) }
                             } ?: actions.sectionAdds,
                             layout = layout,
+                            onArchive = archive,
+                            onArchiveWorkspace = actions.onArchiveWorkspace?.let { { folder: AgentFeedRow.Folder -> confirmingArchive = folder } },
                             // The list starts under the glass bar and scrolls on beneath it.
                             contentPadding = PaddingValues(top = top),
                             // The notice is the list's first row (iOS ba0d7da0e): it comes and goes as a row does, the rows it
@@ -741,17 +768,55 @@ fun AgentHomeScreen(
             }
         }
         // Over the bar too: the whole screen blurs under a held row's preview.
-        if (preview != null) ChatPreviewOverlay(chatPreview, actions.onOpenConversation, menu = { row -> layout?.holdActions(row.key).orEmpty() + actions.holdActions(row) + draftActions(row) }, content = preview)
+        if (preview != null) ChatPreviewOverlay(chatPreview, actions.onOpenConversation, menu = { row ->
+                // The held row's own items, then Leave task or Archive where home offers it (a draft's is Discard).
+                // In the new sidebar its Remove stands for both, as on iOS.
+                layout?.holdActions(row.key).orEmpty() + actions.holdActions(row) + draftActions(row) + listOfNotNull(
+                    archive?.takeIf { layout == null && !row.draft }?.let { run ->
+                        when {
+                            row.archive == null -> null
+                            row.archive.leaves -> HoldAction(leaveTitle, Ionicon.ExitOutline) { run(row) }
+                            else -> HoldAction(archiveTitle, Ionicon.ArchiveOutline, destructive = true) { run(row) }
+                        }
+                    },
+                )
+            }, content = preview)
         // Carrying a held row closes its preview: the row goes with the finger instead.
-        if (layout != null) {
-            val carried = layout.carried
-            val seen = remember { intArrayOf(carried) }
-            LaunchedEffect(carried) {
-                if (seen[0] != carried) chatPreview.close()
-                seen[0] = carried
-            }
-        }
+        WhenCarried(layout) { chatPreview.close() }
     }
+    ArchiveWorkspaceDialog(
+        confirming = confirmingArchive,
+        onConfirm = { folder -> actions.onArchiveWorkspace?.let { archive -> coroutines.launch { archive(folder) } } },
+        onDismiss = { confirmingArchive = null },
+    )
+}
+
+/**
+ * Archiving a worktree's workspace, after its row's Archive workspace:
+ * "Archive “name”?" with what that does (its chats archived with it, the work
+ * in it stopped, its folder deleted, and no way back), Cancel or Archive in
+ * the error colour; the row and its chats then go at once (API.md,
+ * `POST /v0/workspaces/:workspaceId/archive`).
+ */
+@Composable
+private fun ArchiveWorkspaceDialog(
+    confirming: AgentFeedRow.Folder?,
+    onConfirm: (AgentFeedRow.Folder) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    if (confirming == null) return
+    HappyAlert(
+        Alert(
+            title = stringResource(R.string.agent_home_archive_workspace_title, confirming.name),
+            message = stringResource(R.string.agent_home_archive_workspace_message),
+            buttons = listOf(
+                AlertButton(stringResource(R.string.common_cancel)),
+                AlertButton(stringResource(R.string.session_archive_action), destructive = true) { onConfirm(confirming) },
+            ),
+            cancelable = false,
+        ),
+        onDismiss = onDismiss,
+    )
 }
 
 /** What home's page shows under the bar. */
@@ -1447,6 +1512,11 @@ private fun SignedInAgentHome(
                     else -> messaging?.onOpen?.invoke((place as com.slopus.happy.agent.HappyLink.MessagePlace.Channel).channelId)
                 }
             },
+            // Leaving a task changes the person's own list alone, so a viewer may too. What is archived is a computer's,
+            // which gates nothing by the server's permissions; a task there says itself whether they may ([ArchiveTarget.task]).
+            onArchive = { row -> row.archive?.let { if (it.leaves) session.leave(it.kind, it.id) else session.archive(it.kind, it.id) } },
+            // A workspace too, after its confirm (desktop archives one from its sidebar row).
+            onArchiveWorkspace = if (canCompose) { row -> row.archive?.let { session.archive(it.kind, it.id) } } else null,
             onSignIn = { graph.agentConnections.accounts.value.firstOrNull { it.id == id }?.server?.let(onSignIn) },
             onVoice = voice.takeIf { canCompose },
             onOpenVaultItem = onOpenVaultItem,

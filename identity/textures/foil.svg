@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="foil" viewBox="0 0 987 987" role="img" aria-label="Happy icon, Foil">
+<style>
+#foil .p{animation:foil-p 12s linear infinite}
+#foil .q{animation:foil-q 12s linear infinite}
+@keyframes foil-p{to{transform:translate(560px,560px)}}
+@keyframes foil-q{to{transform:translate(-480px,280px)}}
+@media (prefers-reduced-motion:reduce){#foil *{animation:none!important}}
+</style>
+<defs><clipPath id="foil-tile"><rect width="987" height="987" rx="222"/></clipPath><clipPath id="foil-m"><path transform="translate(190 190)" d="M64 0H190V190H0V64A64 64 0 0 1 64 0ZM417 0H543A64 64 0 0 1 607 64V190H417ZM0 208.5H190V398.5H0ZM208.5 208.5H398.5V398.5H208.5ZM417 208.5H607V398.5H417ZM0 417H190V607H64A64 64 0 0 1 0 543ZM417 417H607V543A64 64 0 0 1 543 607H417Z"/></clipPath><linearGradient id="foil-a" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="560" y2="560" spreadMethod="repeat"><stop stop-color="#6d5cff"/><stop offset=".2" stop-color="#c04be0"/><stop offset=".4" stop-color="#f2557f"/><stop offset=".55" stop-color="#f58a3c"/><stop offset=".75" stop-color="#18a999"/><stop offset=".88" stop-color="#2f86f2"/><stop offset="1" stop-color="#6d5cff"/></linearGradient><linearGradient id="foil-b" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="-240" y2="140" spreadMethod="repeat"><stop stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".38"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+<g clip-path="url(#foil-tile)">
+<rect width="987" height="987" fill="#fbfaff"/><g clip-path="url(#foil-m)"><rect class="p" x="-600" y="-600" width="2200" height="2200" fill="url(#foil-a)"/><rect class="q" x="-600" y="-600" width="2200" height="2200" fill="url(#foil-b)"/></g>
+</g>
+</svg>

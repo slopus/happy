@@ -362,16 +362,26 @@ final class HomeViewController: UIViewController {
         // old list's bots and tasks move among their peers and leave the
         // person's list.
         if (agentHome.arranged != nil) != (sidebar.onArrange != nil) {
-            sidebar.onArrange = agentHome.arranged == nil ? nil : { [weak self] item, place, after in
+            sidebar.onArrange = agentHome.arranged == nil ? nil : { [weak self] change in
                 guard let store = self?.session?.engine.arrangement else { return }
-                // Into a folder or within it; anywhere else takes it out of one.
-                if let folderId = place.flatMap(SidebarArrangement.folderId) {
-                    Task { await store.folderItemMove(folderId, item: item, after: after) }
-                } else {
-                    Task { await store.itemMove(item, widgetId: place, after: after) }
+                Task {
+                    switch change {
+                    case .item(let item, let place, let after):
+                        // Into a folder or within it; anywhere else takes it out of one.
+                        if let folderId = place.flatMap(SidebarArrangement.folderId) {
+                            await store.folderItemMove(folderId, item: item, after: after)
+                        } else {
+                            await store.itemMove(item, widgetId: place, after: after)
+                        }
+                    case .apart(let item, let kind, let after, let widgetId):
+                        await store.itemPinApart(item, kind: kind, after: after, widgetId: widgetId)
+                    case .widget(let widgetId, let after):
+                        await store.widgetMove(widgetId, after: after)
+                    }
                 }
             }
         }
+        sidebar.admitsWidget = (arrangement?.space.widgets.count ?? 0) < SidebarArrangement.Limits.widgets
         if previousShown != shownRows {
             sidebar.apply(listed(shownRows))
             if shownBeside != nil { updateSelection() }
@@ -1246,10 +1256,10 @@ final class HomeViewController: UIViewController {
                 place.append(MenuItem(title: S.pinAsIcon, icon: "apps-outline") { Task { await store.itemPin(item, kind: .icons) } })
             }
         }
-        // A bot goes large where the space has no avatars widget yet, or
-        // its one has room for it.
+        // Anything but a split goes large where the space has no avatars
+        // widget yet, or its one has room for it.
         let avatars = arrangement?.space.widgets.first { $0.kind == .avatars }
-        if item.hasPrefix("bot:"), avatars.map({ !$0.items.contains(item) && $0.admits(item) }) ?? true {
+        if !SidebarArrangement.isSplit(item), avatars.map({ !$0.items.contains(item) && $0.admits(item) }) ?? true {
             place.append(MenuItem(title: S.pinAsAvatar, icon: "person-circle-outline") { Task { await store.itemPin(item, kind: .avatars) } })
         }
         // A split's own first: its two items stand on their own again.
