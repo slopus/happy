@@ -213,6 +213,21 @@ class RetainedPagesTest {
     @Test fun pushAndPopFollowTheExistingAnchorWithoutAHole() = checkMotion(LayoutDirection.Ltr)
     @Test fun rightToLeftUsesTheSameAnchorAndParallax() = checkMotion(LayoutDirection.Rtl)
 
+    /** A page whose whole stack is replaced leaves as it is: made again, it would start its art and its fields over just as it moves. */
+    @Test
+    fun aPageReplacedWithItsWholeStackIsNotMadeAgainAsItLeaves() {
+        show()
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { nav.navigate(SettingsRoute()) { popUpTo(nav.graph.id) { inclusive = true } } }
+        repeat(12) { frame ->
+            rule.mainClock.advanceTimeByFrame()
+            rule.waitForIdle()
+            assertEquals("frame $frame", 1 to 0, created to disposed)
+        }
+        settle()
+        assertEquals(1 to 1, created to disposed)
+    }
+
     @Test
     fun aCoveredSettingsPageKeepsItsExactListWithoutNewItemsOrMeasurements() {
         lateinit var list: LazyListState
