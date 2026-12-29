@@ -2778,7 +2778,7 @@ class AgentSession internal constructor(
         val path = "/v0/bootstrap/desktop"
         if (client.cloud) {
             try {
-                val response = client.decode<WireDesktopBootstrap>("GET", "$path?view=sidebar")
+                val response = client.decode<WireDesktopBootstrap>("GET", "$path?view=sidebar&toolView=labels")
                 // A full response from a server ignoring the view is valid. Some older
                 // endpoints wrap an unsupported query in a 200 with no account profile.
                 // Never adopt one, or retry a response naming a different person.
