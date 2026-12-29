@@ -821,7 +821,9 @@
     <string name="onboarding_open_step">打开 Happy 并选择 Link Mobile App</string>
     <string name="onboarding_open_body">这是电脑上设置的最后一步，二维码会显示在那里。</string>
     <string name="onboarding_scan_step">扫描二维码</string>
+    <string name="onboarding_set_up_server">设置服务器</string>
     <string name="onboarding_welcome_email_body">我们会向你的邮箱发送验证码，输入后即可继续。</string>
+    <string name="onboarding_continue_without_account">不使用账号继续</string>
     <string name="onboarding_scan_hint">从 happy.engineering 下载 Happy Desktop，选择“关联手机 App”。</string>
     <string name="onboarding_scan_button">扫描二维码</string>
     <string name="onboarding_paste_link">无法扫描二维码？改为粘贴链接</string>

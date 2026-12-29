@@ -842,7 +842,9 @@
     <string name="onboarding_open_step">Open Happy and choose Link\u00A0Mobile\u00A0App</string>
     <string name="onboarding_open_body">It’s the last step of setup on your computer. A QR code appears there.</string>
     <string name="onboarding_scan_step">Scan the QR code</string>
+    <string name="onboarding_set_up_server">Set up a server</string>
     <string name="onboarding_welcome_email_body">We’ll email you a code to continue.</string>
+    <string name="onboarding_continue_without_account">Continue without an account</string>
     <string name="onboarding_scan_hint">Get Happy Desktop at happy.engineering\nand choose Link\u00A0Mobile\u00A0App.</string>
     <string name="onboarding_scan_button">Scan QR code</string>
     <string name="onboarding_paste_link">Can’t scan QR code? Paste link instead</string>
