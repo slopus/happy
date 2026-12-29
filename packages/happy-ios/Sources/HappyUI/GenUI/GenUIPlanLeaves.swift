@@ -495,6 +495,27 @@ final class GenUIImageElement: GenUIElement {
     }
 }
 
+/// `html`: a web page's box, as tall as its step says whatever the page holds (RENDER.md M3a).
+final class GenUIHTMLElement: GenUIElement {
+    private let page: GenUIHTML
+    private let flush: Bool
+    private let title: NSAttributedString
+
+    init(key: String, _ page: GenUIHTML, inFlush: Bool, context: GenUIPlanContext) {
+        self.page = page
+        flush = inFlush
+        title = genuiLine(page.title, ChatTextStyles.genuiMicro, Palette.genuiTertiary, alignment: .center, in: context.environment)
+        super.init(key: key)
+    }
+
+    override func natural(_ width: CGFloat) -> CGSize { CGSize(width: width, height: GenUIMetrics.maxHeight(page.height.rawValue) ?? 200) }
+    override var minWidth: CGFloat { 160 }
+
+    override func place(_ frame: CGRect, below: CGFloat) -> GenUIPlaced {
+        GenUIPlaced(key: key, frame: frame, mark: .html(page, title: title, radius: flush ? 0 : GenUIMetrics.imageRadius))
+    }
+}
+
 /// `code`: a mono well that scrolls sideways and never wraps, its title or
 /// language and a copy control over it.
 final class GenUICodeElement: GenUIElement {

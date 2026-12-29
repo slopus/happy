@@ -62,6 +62,8 @@ enum GenUIMark {
     case spark([Double], ink: ColorToken)
     case plot(GenUIPlotShape)
     case image(GenUIImage, radius: CGFloat)
+    /// A widget's web page, and its title as drawn until that is.
+    case html(GenUIHTML, title: NSAttributedString, radius: CGFloat)
     /// Content wider than the frame that scrolls sideways; its children
     /// are in the content's space.
     case scroll(GenUIScrollMark)
@@ -230,6 +232,8 @@ struct GenUIPlace {
     var inCard: Bool
     /// How far a carousel may run past the column on each side.
     var bleed: CGFloat
+    /// The one child of a card with no padding, which clips it to its own corners.
+    var flush = false
     /// First among its siblings: a section draws no hairline above it.
     var first = true
     /// In a grid: whether the cell's column aligns to the end. Nil elsewhere.
@@ -294,6 +298,11 @@ extension GenUINode {
         if case .box(let box, _) = kind { return box.role == .card }
         return false
     }
+
+    var isPage: Bool {
+        if case .html = kind { return true }
+        return false
+    }
 }
 
 /// Builds the layout for a node.
@@ -308,6 +317,7 @@ enum GenUIElements {
         case .text(let text): GenUITextElement(key: node.key, text, place: place, context: context)
         case .icon(let icon): GenUIIconElement(key: node.key, icon)
         case .image(let image): GenUIImageElement(key: node.key, image, context: context)
+        case .html(let page): GenUIHTMLElement(key: node.key, page, inFlush: place.flush, context: context)
         case .pill(let pill): GenUIPillElement(key: node.key, pill, context: context)
         case .button(let button): GenUIButtonElement(key: node.key, button, context: context)
         case .bar(let bar): GenUIBarElement(key: node.key, bar)

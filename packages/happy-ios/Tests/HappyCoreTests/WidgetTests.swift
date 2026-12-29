@@ -251,6 +251,40 @@ final class WidgetTests: XCTestCase {
         XCTAssertEqual(Set(kept), Set([one] + (2..<5).map { Self.hash("next \($0)") }))
     }
 
+    func testAWidgetsPagesAreItsOwnAndNoOtherCardShowsOne() throws {
+        let digest = String(repeating: "a", count: 64), style = String(repeating: "b", count: 64)
+        func served(_ pages: String) throws -> Widget {
+            try XCTUnwrap(Widget.read(JSONValue.decode(Data("""
+            {"id":"w1","name":"Flight","version":"1","pageStyle":"\(style)","pages":\(pages),"render":{"genuiRender":1,"root":"card","elements":{
+              "card":{"type":"box","props":{"role":"card","flush":true},"children":["page"]},
+              "page":{"type":"html","props":{"file":"media/2","title":"SU543","height":"tall"}}}}}
+            """.utf8))))
+        }
+        let widget = try served(#"[{"file":"media/2","digest":"\#(digest)","mimeType":"text/html","size":1}]"#)
+        XCTAssertEqual(widget.pages, ["media/2": 2])
+        XCTAssertEqual(widget.digests["media/2"], digest)
+        XCTAssertEqual(widget.pageStyle, style)
+        guard case .box(let box, let children) = widget.document.tree()?.kind else { return XCTFail("a card") }
+        XCTAssertTrue(box.flush)
+        XCTAssertEqual(children.map(\.kind), [.html(GenUIHTML(file: "media/2", title: "SU543", height: .tall))])
+
+        // One it doesn't hold, one that is no page, and one with no digest to check it by.
+        for pages in ["[]", #"[{"file":"media/1","digest":"\#(digest)","mimeType":"text/html"}]"#,
+                      #"[{"file":"media/2","digest":"\#(digest)","mimeType":"image/png"}]"#, #"[{"file":"media/2","digest":"x","mimeType":"text/html"}]"#] {
+            guard case .box(_, let left) = try served(pages).document.tree()?.kind else { return XCTFail("a card") }
+            XCTAssertEqual(left, [], pages)
+        }
+    }
+
+    func testAPageReachesOnlyItsWidgetsPageAPI() throws {
+        let files = BrowserFiles.widget(id: "w1")
+        XCTAssertEqual(try BrowserPolicy.path(target: "/api/v1/kv/entry?key=a%20b", files: files), "/v0/widgets/w1/api/v1/kv/entry?key=a%20b")
+        for target in ["/", "/index.html", "/api/v1", "/api/v2/x", "/api/v1/../../w2/api/v1/x", "/api/v1/%2e%2e/x", "/v0/widgets", "//example.com/api/v1/x"] {
+            XCTAssertThrowsError(try BrowserPolicy.path(target: target, files: files), target)
+        }
+        XCTAssertThrowsError(try BrowserPolicy.path(target: "/api/v1/x", files: .widget(id: "../w2")))
+    }
+
     func testAPageIsItsStylesThenItsFileAndManyWaitOnOneRequest() async {
         XCTAssertEqual(WidgetPageStyles.document(Data("<p>é".utf8), styles: "p{}"), Data("<!doctype html><style>p{}</style><p>é".utf8))
         let css = Data("p{}".utf8), hash = Hashing.sha256(css).map { String(format: "%02x", $0) }.joined()

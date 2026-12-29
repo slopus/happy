@@ -227,7 +227,7 @@ final class WidgetScripts {
         let run = Run(version: widget.version, preamble: hash, live: Widget.Live(serial: Self.next(), document: nil, running: true))
         runs[id] = run
         let mailbox = Mailbox()
-        let pictures = Set(widget.pictures.keys)
+        let pictures = Set(widget.pictures.keys), pages = Set(widget.pages.keys)
         // On the script's thread: its card is read there, never on the main one.
         let tell: @Sendable (Card?) -> Void = { [weak self, weak run] card in
             guard mailbox.put(card) else { return }
@@ -240,8 +240,8 @@ final class WidgetScripts {
             }
         }
         run.program = start(preamble, script.code, script.ui, script.files, { render, sidebar in
-            tell(WidgetScript.card(render, pictures: pictures).map { whole in
-                Card(whole: whole, sidebar: sidebar.flatMap { WidgetScript.card($0, pictures: pictures) })
+            tell(WidgetScript.card(render, pictures: pictures, pages: pages).map { whole in
+                Card(whole: whole, sidebar: sidebar.flatMap { WidgetScript.card($0, pictures: pictures, pages: pages) })
             })
         }, { message in
             // The author's words, never anyone's data beyond this phone.

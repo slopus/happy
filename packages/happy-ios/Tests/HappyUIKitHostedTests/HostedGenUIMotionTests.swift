@@ -111,6 +111,21 @@ final class HostedGenUIMotionTests: XCTestCase {
         XCTAssertEqual(block.bounds.height, height)
     }
 
+    /// The kind agents make most: a WebP of its own frames and times.
+    func testAnAnimatedWebPPlaysInEachMode() async throws {
+        let webp = try Data(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("HappyUIKitTests/Fixtures/moving.webp"))
+        let frames = CGImageSourceGetCount(try XCTUnwrap(CGImageSourceCreateWithData(webp as CFData, nil)))
+        XCTAssertGreaterThan(frames, 1)
+        show(["always", "once", "hover", "once-hover", nil], files: Films(webp))
+        try await until("always goes round") { block.motions["p0"]?.advanced ?? 0 > frames }
+        let once = try motion(1), hover = try motion(2), both = try motion(3)
+        try await until("the two that play once end") { [once, both].allSatisfy { $0.advanced == frames - 1 && !$0.isPlaying } }
+        XCTAssertEqual([once.index, both.index, hover.index], [frames - 1, frames - 1, 0])
+        for motion in [hover, both] { motion.isHovered = true }
+        try await until("both play under a pointer") { hover.advanced > frames && both.advanced > 2 * frames }
+        XCTAssertNil(block.motions["p4"])
+    }
+
     func testFirstShownIsOncePerDigestHoweverOftenItIsShown() async throws {
         let files = Films(Self.film())
         show(["once"], files: files)

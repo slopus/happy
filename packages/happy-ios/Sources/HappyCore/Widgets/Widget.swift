@@ -20,6 +20,11 @@ public struct Widget: Equatable, Sendable, Identifiable {
     /// Each file's digest, by the file: what this phone keeps it by
     /// (`WidgetBytes`), and asks for it with, so a stale one is refused.
     public var digests: [String: String]
+    /// The web pages it may show, by the document's `media/<n>`.
+    public var pages: [String: Int]
+    /// The SHA-256 of the styles its server has put before every page
+    /// (`WidgetPageStyles`); nil from one that names none.
+    public var pageStyle: String?
     /// The code that runs on this phone and changes the card, where it has one.
     public var script: WidgetScript?
     /// The SHA-256 of the code its server has run before a script
@@ -37,10 +42,10 @@ public struct Widget: Equatable, Sendable, Identifiable {
     public var updatedAt: Double
 
     public init(id: String, name: String, description: String = "", document: GenUIRenderDocument, renders: [Place: GenUIRenderDocument] = [:], pictures: [String: GenUIPicture] = [:],
-                digests: [String: String] = [:], script: WidgetScript? = nil, preamble: String? = nil, version: String, ownerAgentId: String = "", createdByUserId: String? = nil,
+                digests: [String: String] = [:], pages: [String: Int] = [:], pageStyle: String? = nil, script: WidgetScript? = nil, preamble: String? = nil, version: String, ownerAgentId: String = "", createdByUserId: String? = nil,
                 createdAt: Double = 0, updatedAt: Double = 0) {
         self.id = id; self.name = name; self.description = description; self.document = document; self.renders = renders; self.pictures = pictures
-        self.digests = digests; self.script = script; self.preamble = preamble; self.version = version; self.ownerAgentId = ownerAgentId; self.createdByUserId = createdByUserId
+        self.digests = digests; self.pages = pages; self.pageStyle = pageStyle; self.script = script; self.preamble = preamble; self.version = version; self.ownerAgentId = ownerAgentId; self.createdByUserId = createdByUserId
         self.createdAt = createdAt; self.updatedAt = updatedAt
     }
 
@@ -117,8 +122,15 @@ public struct Widget: Equatable, Sendable, Identifiable {
         for image in value["images"]?.arrayValue ?? [] {
             if let file = image["file"]?.stringValue, let digest = image["digest"]?.stringValue, pictures[file] != nil { digests[file] = digest }
         }
+        var pages: [String: Int] = [:]
+        for page in value["pages"]?.arrayValue ?? [] {
+            guard page["mimeType"]?.stringValue == "text/html", let file = page["file"]?.stringValue, let index = GenUIPicture.index(file),
+                  let digest = page["digest"]?.stringValue, WidgetTexts.names(digest) else { continue }
+            pages[file] = index
+            digests[file] = digest
+        }
         // Forms, and actions that act for someone, are never a widget's.
-        var document = GenUIMessage.document(value["render"], pictures: Set(pictures.keys))
+        var document = GenUIMessage.document(value["render"], pictures: Set(pictures.keys), pages: Set(pages.keys))
         if document.isForm { document = GenUIRenderDocument(fallback: document.fallback, root: nil, elements: [:]) }
         let script = WidgetScript.read(value["script"], rendered: value["render"]?.objectValue != nil)
         // Not the words for a card that can't be read: there was none to read.
@@ -127,10 +139,12 @@ public struct Widget: Equatable, Sendable, Identifiable {
         var renders: [Place: GenUIRenderDocument] = [:]
         for place in Place.allCases {
             guard let sent = value["renders"]?[place.rawValue] else { continue }
-            let own = GenUIMessage.document(sent, pictures: Set(pictures.keys))
+            let own = GenUIMessage.document(sent, pictures: Set(pictures.keys), pages: Set(pages.keys))
             if own.tree() != nil, !own.isForm { renders[place] = own }
         }
-        return Widget(id: id, name: name, description: value["description"]?.stringValue ?? "", document: document, renders: renders, pictures: pictures, digests: digests, script: script, preamble: value["preamble"]?.stringValue.flatMap { WidgetTexts.names($0) ? $0 : nil },
+        func hash(_ name: String) -> String? { value[name]?.stringValue.flatMap { WidgetTexts.names($0) ? $0 : nil } }
+        return Widget(id: id, name: name, description: value["description"]?.stringValue ?? "", document: document, renders: renders, pictures: pictures, digests: digests, pages: pages,
+                      pageStyle: hash("pageStyle"), script: script, preamble: hash("preamble"),
                       version: version, ownerAgentId: value["ownerAgentId"]?.stringValue ?? "", createdByUserId: value["createdByUserId"]?.stringValue,
                       createdAt: value["createdAt"]?.numberValue ?? 0, updatedAt: value["updatedAt"]?.numberValue ?? 0)
     }
@@ -198,7 +212,7 @@ extension AgentClient: WidgetRoutes {
         _ = try await send("DELETE", "/v0/widgets/\(Self.escape(id))", json: .object(["mutationId": .string(mutationId)]), category: .query)
     }
 
-    /// A widget's picture `media/<n>` at its digest: nil where it is gone or
+    /// A widget's file `media/<n>`, a picture or a web page, at its digest: nil where it is gone or
     /// no longer current (404), so the widget is read again.
     public func widgetMedia(_ id: String, index: Int, digest: String?) async throws -> Data? {
         var path = "/v0/widgets/\(Self.escape(id))/media/\(index)"

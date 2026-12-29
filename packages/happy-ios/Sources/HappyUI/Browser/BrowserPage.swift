@@ -89,6 +89,14 @@ final class BrowserPage {
         return page
     }
 
+    /// A widget's web page on an origin of its own, with the page API and no
+    /// other network.
+    static func widget(client: AgentClient, id: String, document: Data) async throws -> BrowserPage {
+        let host = "w\(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()).happy-artifact.invalid"
+        guard let url = URL(string: "http://\(host)/"), let authority = BrowserPolicy.Authority(url: url) else { throw BrowserError.malformed }
+        return try await start(url: url, proxy: BrowserProxy(client: client, scope: .widget(id: id, document: document, authority: authority)))
+    }
+
     static func workspace(client: AgentClient, url: URL, workspaceID: String) async throws -> BrowserPage {
         guard BrowserPolicy.Authority(url: url) != nil else { throw BrowserError.malformed }
         return try await start(url: url, proxy: BrowserProxy(client: client, scope: .workspace(id: workspaceID)))

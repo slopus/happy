@@ -15,10 +15,14 @@ final class GenUIBoxElement: GenUIElement {
     /// child fills it (else the column is left empty).
     private let leadingWidth: CGFloat
     private let leadingChild: Bool
+    /// A card its one page fills.
+    private let flush: Bool
 
     init(key: String, _ box: GenUIBox, _ nodes: [GenUINode], context: GenUIPlanContext, place: GenUIPlace) {
         self.box = box
         var inner = place
+        flush = box.role == .card && box.flush && nodes.count == 1 && nodes[0].isPage
+        inner.flush = flush
         if box.role == .card {
             inner.inCard = true
             inner.bleed = GenUIMetrics.cardPadding
@@ -39,6 +43,7 @@ final class GenUIBoxElement: GenUIElement {
     private var row: Bool { box.direction == .row }
 
     private var padding: LayoutInsets {
+        if flush { return .zero }
         var padding = GenUIMetrics.padding(role: box.role.rawValue)
         if rule { padding.top += GenUIMetrics.sectionRule }
         // A leading column no child fills is left empty.

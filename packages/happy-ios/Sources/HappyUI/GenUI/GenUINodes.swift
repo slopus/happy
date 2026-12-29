@@ -27,6 +27,8 @@ struct GenUIBuilt: @unchecked Sendable {
     let images: [(node: UltraNode, file: String, side: CGFloat)]
     /// Those that play, in place of a still: each one's place in the document, too.
     let films: [GenUIFilmNode]
+    /// A widget's web pages.
+    let pages: [GenUIPageNode]
     /// A form's parts drawn from its state (`GenUIForm`).
     let form: GenUIFormNodes
 
@@ -60,8 +62,17 @@ struct GenUIBuilt: @unchecked Sendable {
         }
         func place(_ node: UltraNode) -> UltraNode { places[ObjectIdentifier(node)] ?? node }
         return GenUIBuilt(plan: plan, root: shown.root, dark: dark, drawn: drawn.map { (place($0.node), $0.make) }, choices: [:], secrets: [:], snaps: [],
-                          images: images.map { (place($0.node), $0.file, $0.side) }, films: films.map { $0.on(place($0.node)) }, form: form)
+                          images: images.map { (place($0.node), $0.file, $0.side) }, films: films.map { $0.on(place($0.node)) },
+                          pages: pages.map { GenUIPageNode(node: place($0.node), key: $0.key, page: $0.page, title: $0.title) }, form: form)
     }
+}
+
+/// A web page (`WidgetPageView`), over its node.
+struct GenUIPageNode: @unchecked Sendable {
+    let node: UltraNode
+    let key: String
+    let page: GenUIHTML
+    let title: NSAttributedString
 }
 
 /// A picture that plays (`GenUIMotionView`), over its node.
@@ -227,6 +238,7 @@ final class GenUINodeBuilder {
     private var snaps: [(node: UltraScrollNode, stops: [CGFloat])] = []
     private var images: [(node: UltraNode, file: String, side: CGFloat)] = []
     private var films: [GenUIFilmNode] = []
+    private var pages: [GenUIPageNode] = []
     private var form = GenUIFormNodes()
 
     private init(interaction: GenUIInteraction, dark: Bool, runs: GenUIRuns, words: GenUIWords) {
@@ -243,7 +255,7 @@ final class GenUINodeBuilder {
         let builder = GenUINodeBuilder(interaction: interaction, dark: dark, runs: runs, words: words)
         let root = builder.node(plan.root, absolute: false)
         return GenUIBuilt(plan: plan, root: root, dark: dark, drawn: builder.drawn, choices: builder.choices, secrets: builder.secrets, snaps: builder.snaps,
-                          images: builder.images, films: builder.films, form: builder.form)
+                          images: builder.images, films: builder.films, pages: builder.pages, form: builder.form)
     }
 
     /// The longer side, in points, of `image` scaled to cover `box`; the
@@ -289,6 +301,7 @@ final class GenUINodeBuilder {
         case .spark(let values, let ink): return spark(values, ink, style)
         case .plot(let shape): return plot(shape, style)
         case .image(let image, let radius): return self.image(placed, image, radius, style)
+        case .html(let page, let title, let radius): return html(placed, page, title, radius, style)
         case .scroll(let scroll): return self.scroll(placed, scroll, style)
         case .press(let press): return self.press(placed, press, style)
         case .button(let button): return self.button(placed, button, style)
@@ -569,6 +582,16 @@ final class GenUINodeBuilder {
             node.pressedOpacity = 0.85
             node.accessibility.role = .button
         }
+        return node
+    }
+
+    /// The page's box, which `WidgetPageView` fills.
+    private func html(_ placed: GenUIPlaced, _ page: GenUIHTML, _ title: NSAttributedString, _ radius: CGFloat, _ style: Style) -> UltraNode {
+        var style = style
+        style.borderRadius = radius
+        style.overflow = .hidden
+        let node = UltraNode(style: style)
+        pages.append(GenUIPageNode(node: node, key: placed.key, page: page, title: title))
         return node
     }
 
