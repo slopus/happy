@@ -6836,4 +6836,36 @@ extension GermanText {
     public var native_sidebarArrangementRows_emptyFolder: String { "Leerer Ordner" }
     public var native_sidebarArrangementStore_notAList: String { "Ordner und geteilte Tabs lassen sich nur in einer Liste anheften, nicht als Symbole." }
     public var native_sidebarArrangement_shareFolder: String { "Teilen…" }
+    public var native_userLocation_title: String { "Standort" }
+    public var native_userLocation_share: String { "Gerätestandort teilen" }
+    public var native_userLocation_shareFooter: String { "Happy sendet diesem Server deinen ungefähren Standort, nur während die App geöffnet ist. Agents erfahren ihn nicht. Artefakte und Spaces, die du öffnest, können ihn lesen. Gilt für dieses Gerät auf diesem Server; beim Ausschalten wird der Standort vom Server gelöscht." }
+    public var native_userLocation_onProfile: String { "Meinen Standort im Profil zeigen" }
+    public var native_userLocation_onProfileFooter: String { "Personen auf diesem Server sehen Stadt, Region und Land in deinem Profil, nie Koordinaten. Das gilt auch für den aus deinem Netzwerk geschätzten Ort." }
+    public var native_userLocation_deniedTitle: String { "Standortzugriff ist aus" }
+    public var native_userLocation_denied: String { "Um deinen ungefähren Standort zu teilen, erlaube Happy den Zugriff in den Einstellungen und schalte dies dann wieder ein." }
+    public var native_userLocation_restricted: String { "Der Standortzugriff ist auf diesem Gerät durch die Bildschirmzeit oder ein Geräteprofil eingeschränkt." }
+    public var native_userLocation_openSettings: String { "Einstellungen öffnen" }
+    public var native_userLocation_loadFailed: String { "Deine Standorteinstellungen konnten nicht geladen werden." }
+    public var native_userLocation_saveFailed: String { "Deine Standorteinstellungen konnten nicht gespeichert werden." }
+    public var native_userLocation_timeAndPlace: String { "Zeit und Standort" }
+    public var native_userLocation_localTime: String { "Ortszeit" }
+    public var native_userLocation_language: String { "Sprache" }
+    public var native_userLocation_lastDevice: String { "Zuletzt aktives Gerät" }
+    public var native_userLocation_phone: String { "Telefon" }
+    public var native_userLocation_tablet: String { "Tablet" }
+    public var native_userLocation_computer: String { "Computer" }
+    public var native_userLocation_place: String { "Standort" }
+    public var native_userLocation_coordinates: String { "Koordinaten" }
+    public func native_userLocation_fromNetwork(place: String) -> String {
+        "\(place) (aus dem Netzwerk geschätzt)"
+    }
+    public func native_userLocation_fromDevice(distance: String) -> String {
+        "Im Umkreis von \(distance) (vom Gerät)"
+    }
+    public func native_userLocation_placeFromDevice(place: String, distance: String) -> String {
+        "\(place), im Umkreis von \(distance) (vom Gerät)"
+    }
+    public func native_userLocation_placeOnlyFromDevice(place: String) -> String {
+        "\(place) (vom Gerät)"
+    }
 }

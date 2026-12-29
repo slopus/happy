@@ -190,13 +190,14 @@ public final class AgentClient: Sendable {
     /// when its health says it takes one and it changed since it was last
     /// told. Health is asked until it says yes: a computer updated while
     /// the app runs starts taking reports. A 404 is a computer that doesn't.
-    public func reportEnvironment(_ environment: UserEnvironment, deviceId: String) async throws {
+    /// `again` tells it though nothing changed: the server lost it.
+    public func reportEnvironment(_ environment: UserEnvironment, deviceId: String, again: Bool = false) async throws {
         if self.environment.takesReports != true {
             let takes = try await health().capabilities?.userEnvironment == true
             self.environment.serves(takes, deviceId: deviceId)
             guard takes else { return }
         }
-        guard !self.environment.told(environment) else { return }
+        guard again || !self.environment.told(environment) else { return }
         do { _ = try await send("PUT", "/v0/environment", json: environment.report(deviceId: deviceId)) }
         catch AgentClientError.status(404, _, _) {
             self.environment.serves(false, deviceId: deviceId)

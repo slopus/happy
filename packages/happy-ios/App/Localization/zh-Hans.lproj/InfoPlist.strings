@@ -1,0 +1,2 @@
+/* Why Happy asks for location: said in iOS's own prompt. */
+"NSLocationWhenInUseUsageDescription" = "仅在应用打开时，Happy 会为你开启了“共享设备位置”的服务器使用你的大致位置。智能体不会得知你的位置；你打开的工件和空间可以读取它。";

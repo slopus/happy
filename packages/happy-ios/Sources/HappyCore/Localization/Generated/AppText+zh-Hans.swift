@@ -6836,4 +6836,36 @@ extension SimplifiedChineseText {
     public var native_sidebarArrangementRows_emptyFolder: String { "空文件夹" }
     public var native_sidebarArrangementStore_notAList: String { "文件夹和拆分标签页只能固定在列表中，不能以图标固定。" }
     public var native_sidebarArrangement_shareFolder: String { "共享…" }
+    public var native_userLocation_title: String { "位置" }
+    public var native_userLocation_share: String { "共享设备位置" }
+    public var native_userLocation_shareFooter: String { "仅在应用打开时，Happy 会将你的大致位置发送到此服务器。智能体不会得知你的位置。你打开的工件和空间可以读取它。此设置适用于此服务器上的这台设备；关闭后，服务器上的位置会被删除。" }
+    public var native_userLocation_onProfile: String { "在我的个人资料中显示我的位置" }
+    public var native_userLocation_onProfileFooter: String { "此服务器上的人可以在你的个人资料中看到城市、地区和国家/地区，但看不到坐标。其中也包括根据你的网络估算的位置。" }
+    public var native_userLocation_deniedTitle: String { "位置访问已关闭" }
+    public var native_userLocation_denied: String { "要共享你的大致位置，请在“设置”中允许 Happy 使用位置，然后重新打开此开关。" }
+    public var native_userLocation_restricted: String { "屏幕使用时间或设备描述文件限制了此设备的位置访问。" }
+    public var native_userLocation_openSettings: String { "打开设置" }
+    public var native_userLocation_loadFailed: String { "无法加载位置设置。" }
+    public var native_userLocation_saveFailed: String { "无法保存位置设置。" }
+    public var native_userLocation_timeAndPlace: String { "时间与位置" }
+    public var native_userLocation_localTime: String { "当地时间" }
+    public var native_userLocation_language: String { "语言" }
+    public var native_userLocation_lastDevice: String { "上次活跃的设备" }
+    public var native_userLocation_phone: String { "手机" }
+    public var native_userLocation_tablet: String { "平板电脑" }
+    public var native_userLocation_computer: String { "电脑" }
+    public var native_userLocation_place: String { "位置" }
+    public var native_userLocation_coordinates: String { "坐标" }
+    public func native_userLocation_fromNetwork(place: String) -> String {
+        "\(place)（根据网络估算）"
+    }
+    public func native_userLocation_fromDevice(distance: String) -> String {
+        "\(distance)以内（来自设备）"
+    }
+    public func native_userLocation_placeFromDevice(place: String, distance: String) -> String {
+        "\(place)，\(distance)以内（来自设备）"
+    }
+    public func native_userLocation_placeOnlyFromDevice(place: String) -> String {
+        "\(place)（来自设备）"
+    }
 }

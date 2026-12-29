@@ -6836,4 +6836,36 @@ extension RussianText {
     public var native_sidebarArrangementRows_emptyFolder: String { "Пустая папка" }
     public var native_sidebarArrangementStore_notAList: String { "Папки и разделённые вкладки можно закрепить только в списке, не значками." }
     public var native_sidebarArrangement_shareFolder: String { "Поделиться…" }
+    public var native_userLocation_title: String { "Геопозиция" }
+    public var native_userLocation_share: String { "Делиться геопозицией устройства" }
+    public var native_userLocation_shareFooter: String { "Happy отправляет этому серверу вашу приблизительную геопозицию, только пока приложение открыто. Агентам она не сообщается. Артефакты и пространства, которые вы открываете, могут её прочитать. Действует для этого устройства на этом сервере; при выключении геопозиция удаляется с сервера." }
+    public var native_userLocation_onProfile: String { "Показывать мою геопозицию в профиле" }
+    public var native_userLocation_onProfileFooter: String { "Люди на этом сервере видят в вашем профиле город, регион и страну, но не координаты. Это относится и к месту, определённому по вашей сети." }
+    public var native_userLocation_deniedTitle: String { "Доступ к геопозиции выключен" }
+    public var native_userLocation_denied: String { "Чтобы делиться приблизительной геопозицией, разрешите Happy доступ к ней в Настройках, а затем снова включите этот переключатель." }
+    public var native_userLocation_restricted: String { "Доступ к геопозиции на этом устройстве ограничен Экранным временем или профилем устройства." }
+    public var native_userLocation_openSettings: String { "Открыть настройки" }
+    public var native_userLocation_loadFailed: String { "Не удалось загрузить настройки геопозиции." }
+    public var native_userLocation_saveFailed: String { "Не удалось сохранить настройки геопозиции." }
+    public var native_userLocation_timeAndPlace: String { "Время и геопозиция" }
+    public var native_userLocation_localTime: String { "Местное время" }
+    public var native_userLocation_language: String { "Язык" }
+    public var native_userLocation_lastDevice: String { "Последнее активное устройство" }
+    public var native_userLocation_phone: String { "Телефон" }
+    public var native_userLocation_tablet: String { "Планшет" }
+    public var native_userLocation_computer: String { "Компьютер" }
+    public var native_userLocation_place: String { "Геопозиция" }
+    public var native_userLocation_coordinates: String { "Координаты" }
+    public func native_userLocation_fromNetwork(place: String) -> String {
+        "\(place) (приблизительно, по сети)"
+    }
+    public func native_userLocation_fromDevice(distance: String) -> String {
+        "В радиусе \(distance) (с устройства)"
+    }
+    public func native_userLocation_placeFromDevice(place: String, distance: String) -> String {
+        "\(place), в радиусе \(distance) (с устройства)"
+    }
+    public func native_userLocation_placeOnlyFromDevice(place: String) -> String {
+        "\(place) (с устройства)"
+    }
 }

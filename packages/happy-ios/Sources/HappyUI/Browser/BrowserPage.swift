@@ -22,6 +22,7 @@ final class BrowserPage {
         configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.userContentController.add(rules)
+        PageGeolocation.deny(in: configuration.userContentController)
         configureProxy()
     }
 

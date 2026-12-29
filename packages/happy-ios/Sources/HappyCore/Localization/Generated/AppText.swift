@@ -12445,6 +12445,58 @@ public protocol AppText: Sendable {
     /// native.sidebarArrangement.shareFolder: Share…
     /// - Note: Menu item on a sidebar folder: opens a list of people on the server to share the folder with (with an optional message). It then stands in their sidebar too, ma
     var native_sidebarArrangement_shareFolder: String { get }
+    /// native.userLocation.title: Location
+    var native_userLocation_title: String { get }
+    /// native.userLocation.share: Share device location
+    var native_userLocation_share: String { get }
+    /// native.userLocation.shareFooter: Happy sends this server your approximate location, only while the app is open. Agents aren’t told it. Artifacts and Spaces you open can read it. Applies to this
+    var native_userLocation_shareFooter: String { get }
+    /// native.userLocation.onProfile: Show my location on my profile
+    var native_userLocation_onProfile: String { get }
+    /// native.userLocation.onProfileFooter: People on this server see your city, region and country on your profile, never coordinates. That includes the place estimated from your network.
+    var native_userLocation_onProfileFooter: String { get }
+    /// native.userLocation.deniedTitle: Location Access Is Off
+    var native_userLocation_deniedTitle: String { get }
+    /// native.userLocation.denied: To share your approximate location, allow Happy to use it in the Settings app, then turn this on again.
+    var native_userLocation_denied: String { get }
+    /// native.userLocation.restricted: Location access is restricted on this device, by Screen Time or a device profile.
+    var native_userLocation_restricted: String { get }
+    /// native.userLocation.openSettings: Open Settings
+    var native_userLocation_openSettings: String { get }
+    /// native.userLocation.loadFailed: Couldn’t load your location settings.
+    var native_userLocation_loadFailed: String { get }
+    /// native.userLocation.saveFailed: Couldn’t save your location settings.
+    var native_userLocation_saveFailed: String { get }
+    /// native.userLocation.timeAndPlace: Time and location
+    var native_userLocation_timeAndPlace: String { get }
+    /// native.userLocation.localTime: Local time
+    var native_userLocation_localTime: String { get }
+    /// native.userLocation.language: Language
+    var native_userLocation_language: String { get }
+    /// native.userLocation.lastDevice: Last active device
+    var native_userLocation_lastDevice: String { get }
+    /// native.userLocation.phone: Phone
+    var native_userLocation_phone: String { get }
+    /// native.userLocation.tablet: Tablet
+    var native_userLocation_tablet: String { get }
+    /// native.userLocation.computer: Computer
+    var native_userLocation_computer: String { get }
+    /// native.userLocation.place: Location
+    var native_userLocation_place: String { get }
+    /// native.userLocation.coordinates: Coordinates
+    var native_userLocation_coordinates: String { get }
+    /// native.userLocation.fromNetwork: ${place} (estimated from network)
+    /// - Note: A profile's Location row: "Berlin, Germany (estimated from network)".
+    func native_userLocation_fromNetwork(place: String) -> String
+    /// native.userLocation.fromDevice: Within ${distance} (from device)
+    /// - Note: "Within 40 m (from device)".
+    func native_userLocation_fromDevice(distance: String) -> String
+    /// native.userLocation.placeFromDevice: ${place}, within ${distance} (from device)
+    /// - Note: "Berlin, Germany, within 40 m (from device)".
+    func native_userLocation_placeFromDevice(place: String, distance: String) -> String
+    /// native.userLocation.placeOnlyFromDevice: ${place} (from device)
+    /// - Note: The device's own reading, its radius unknown.
+    func native_userLocation_placeOnlyFromDevice(place: String) -> String
 }
 
 extension AppText where Self == EnglishText {
@@ -12475,7 +12527,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5417)
+        index.reserveCapacity(5441)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -18675,5 +18727,29 @@ extension TranslationCatalog {
         index["native.sidebarArrangementRows.emptyFolder"] = { text, _ in text.native_sidebarArrangementRows_emptyFolder }
         index["native.sidebarArrangementStore.notAList"] = { text, _ in text.native_sidebarArrangementStore_notAList }
         index["native.sidebarArrangement.shareFolder"] = { text, _ in text.native_sidebarArrangement_shareFolder }
+        index["native.userLocation.title"] = { text, _ in text.native_userLocation_title }
+        index["native.userLocation.share"] = { text, _ in text.native_userLocation_share }
+        index["native.userLocation.shareFooter"] = { text, _ in text.native_userLocation_shareFooter }
+        index["native.userLocation.onProfile"] = { text, _ in text.native_userLocation_onProfile }
+        index["native.userLocation.onProfileFooter"] = { text, _ in text.native_userLocation_onProfileFooter }
+        index["native.userLocation.deniedTitle"] = { text, _ in text.native_userLocation_deniedTitle }
+        index["native.userLocation.denied"] = { text, _ in text.native_userLocation_denied }
+        index["native.userLocation.restricted"] = { text, _ in text.native_userLocation_restricted }
+        index["native.userLocation.openSettings"] = { text, _ in text.native_userLocation_openSettings }
+        index["native.userLocation.loadFailed"] = { text, _ in text.native_userLocation_loadFailed }
+        index["native.userLocation.saveFailed"] = { text, _ in text.native_userLocation_saveFailed }
+        index["native.userLocation.timeAndPlace"] = { text, _ in text.native_userLocation_timeAndPlace }
+        index["native.userLocation.localTime"] = { text, _ in text.native_userLocation_localTime }
+        index["native.userLocation.language"] = { text, _ in text.native_userLocation_language }
+        index["native.userLocation.lastDevice"] = { text, _ in text.native_userLocation_lastDevice }
+        index["native.userLocation.phone"] = { text, _ in text.native_userLocation_phone }
+        index["native.userLocation.tablet"] = { text, _ in text.native_userLocation_tablet }
+        index["native.userLocation.computer"] = { text, _ in text.native_userLocation_computer }
+        index["native.userLocation.place"] = { text, _ in text.native_userLocation_place }
+        index["native.userLocation.coordinates"] = { text, _ in text.native_userLocation_coordinates }
+        index["native.userLocation.fromNetwork"] = { text, values in text.native_userLocation_fromNetwork(place: values.text("place")) }
+        index["native.userLocation.fromDevice"] = { text, values in text.native_userLocation_fromDevice(distance: values.text("distance")) }
+        index["native.userLocation.placeFromDevice"] = { text, values in text.native_userLocation_placeFromDevice(place: values.text("place"), distance: values.text("distance")) }
+        index["native.userLocation.placeOnlyFromDevice"] = { text, values in text.native_userLocation_placeOnlyFromDevice(place: values.text("place")) }
     }
 }

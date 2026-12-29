@@ -6836,4 +6836,36 @@ extension FrenchText {
     public var native_sidebarArrangementRows_emptyFolder: String { "Dossier vide" }
     public var native_sidebarArrangementStore_notAList: String { "Les dossiers et les onglets scindés ne s’épinglent que dans une liste, pas en icônes." }
     public var native_sidebarArrangement_shareFolder: String { "Partager…" }
+    public var native_userLocation_title: String { "Position" }
+    public var native_userLocation_share: String { "Partager la position de l’appareil" }
+    public var native_userLocation_shareFooter: String { "Happy envoie à ce serveur votre position approximative, uniquement lorsque l’app est ouverte. Les agents n’en sont pas informés. Les artefacts et les Spaces que vous ouvrez peuvent la lire. S’applique à cet appareil sur ce serveur ; la désactivation supprime la position du serveur." }
+    public var native_userLocation_onProfile: String { "Afficher ma position sur mon profil" }
+    public var native_userLocation_onProfileFooter: String { "Les personnes de ce serveur voient votre ville, votre région et votre pays sur votre profil, jamais vos coordonnées. Cela comprend le lieu estimé à partir de votre réseau." }
+    public var native_userLocation_deniedTitle: String { "L’accès à la position est désactivé" }
+    public var native_userLocation_denied: String { "Pour partager votre position approximative, autorisez Happy à l’utiliser dans Réglages, puis réactivez cette option." }
+    public var native_userLocation_restricted: String { "L’accès à la position est restreint sur cet appareil par Temps d’écran ou un profil d’appareil." }
+    public var native_userLocation_openSettings: String { "Ouvrir Réglages" }
+    public var native_userLocation_loadFailed: String { "Impossible de charger vos réglages de position." }
+    public var native_userLocation_saveFailed: String { "Impossible d’enregistrer vos réglages de position." }
+    public var native_userLocation_timeAndPlace: String { "Heure et position" }
+    public var native_userLocation_localTime: String { "Heure locale" }
+    public var native_userLocation_language: String { "Langue" }
+    public var native_userLocation_lastDevice: String { "Dernier appareil actif" }
+    public var native_userLocation_phone: String { "Téléphone" }
+    public var native_userLocation_tablet: String { "Tablette" }
+    public var native_userLocation_computer: String { "Ordinateur" }
+    public var native_userLocation_place: String { "Position" }
+    public var native_userLocation_coordinates: String { "Coordonnées" }
+    public func native_userLocation_fromNetwork(place: String) -> String {
+        "\(place) (estimée à partir du réseau)"
+    }
+    public func native_userLocation_fromDevice(distance: String) -> String {
+        "Dans un rayon de \(distance) (depuis l’appareil)"
+    }
+    public func native_userLocation_placeFromDevice(place: String, distance: String) -> String {
+        "\(place), dans un rayon de \(distance) (depuis l’appareil)"
+    }
+    public func native_userLocation_placeOnlyFromDevice(place: String) -> String {
+        "\(place) (depuis l’appareil)"
+    }
 }

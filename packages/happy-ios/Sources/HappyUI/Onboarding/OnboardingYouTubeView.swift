@@ -40,6 +40,7 @@ final class OnboardingYouTubeView: UIView, WKNavigationDelegate, WKUIDelegate {
         configuration.websiteDataStore = .nonPersistent()
         let messages = WKUserContentController()
         configuration.userContentController = messages
+        PageGeolocation.deny(in: messages)
         web = WKWebView(frame: .zero, configuration: configuration)
         super.init(frame: .zero)
         messages.add(YouTubeMessages(self), name: "youtube")

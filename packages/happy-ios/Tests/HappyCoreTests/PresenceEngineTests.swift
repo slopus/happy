@@ -8,16 +8,17 @@ import XCTest
 final class PresenceEngineTests: XCTestCase {
     private actor Transport: AgentTransport {
         let capable: Bool
+        let location: Bool
         private(set) var asked: [(method: String, path: String, body: JSONValue?)] = []
         private var streams: [AsyncThrowingStream<Data, Error>.Continuation] = []
-        init(capable: Bool) { self.capable = capable }
+        init(capable: Bool, location: Bool = false) { self.capable = capable; self.location = location }
 
         func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
             asked.append((method, path, body.flatMap { try? JSONValue.decode($0) }))
             if path == "/v0/bootstrap/desktop" {
                 return .init(status: 200, body: Data(#"""
                 {"cursor":"c1","profile":{"userId":null},"userSettings":[],"projects":[],"workspaces":[],"bots":[],"tasks":[],"taskMemberships":[],"surfaces":[],
-                 "health":{"ready":true,"capabilities":{"presence":\#(capable),"viewersPresence":\#(capable)}}}
+                 "health":{"ready":true,"capabilities":{"presence":\#(capable),"viewersPresence":\#(capable),"userLocation":\#(location)}}}
                 """#.utf8))
             }
             if path.hasPrefix("/v0/viewers/streams/") { return .init(status: 200, body: Data(#"{"targets":[]}"#.utf8)) }
@@ -54,6 +55,21 @@ final class PresenceEngineTests: XCTestCase {
         await eventually("away") { await transport.said.last == .some(["targets": [], "active": .bool(false), "deviceKind": "phone"]) }
         await engine.foreground()
         await eventually("back") { await transport.said.last == .some(["targets": [], "active": .bool(true), "deviceKind": "phone"]) }
+        await engine.stop()
+    }
+
+    func testAServerThatKeepsLocationsIsToldWhichDevice() async {
+        let transport = Transport(capable: true, location: true)
+        let engine = SyncEngine(client: AgentClient(transport: transport, token: "test"), directory: nil, connectionID: "server-1", streamHold: { _ in { } })
+        await engine.viewers.setDevice(.phone, id: "device-1")
+        var news = engine.environmentNews.watch().makeAsyncIterator()
+        await engine.start()
+        await eventually("in the app") { await transport.said.last == .some(["targets": [], "active": .bool(true), "deviceKind": "phone", "deviceId": "device-1"]) }
+        let opened = await news.next()
+        XCTAssertEqual(opened, .mine, "a new stream may have missed some")
+        await transport.emit(#"{"type":"user_environment.current.updated","payload":{}}"#)
+        let moved = await news.next()
+        XCTAssertEqual(moved, .mine)
         await engine.stop()
     }
 

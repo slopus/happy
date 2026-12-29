@@ -6836,4 +6836,36 @@ extension EnglishText {
     public var native_sidebarArrangementRows_emptyFolder: String { "Empty folder" }
     public var native_sidebarArrangementStore_notAList: String { "Folders and split tabs can only be pinned in a list, not as icons." }
     public var native_sidebarArrangement_shareFolder: String { "Share…" }
+    public var native_userLocation_title: String { "Location" }
+    public var native_userLocation_share: String { "Share device location" }
+    public var native_userLocation_shareFooter: String { "Happy sends this server your approximate location, only while the app is open. Agents aren’t told it. Artifacts and Spaces you open can read it. Applies to this device on this server; turning it off deletes the location from the server." }
+    public var native_userLocation_onProfile: String { "Show my location on my profile" }
+    public var native_userLocation_onProfileFooter: String { "People on this server see your city, region and country on your profile, never coordinates. That includes the place estimated from your network." }
+    public var native_userLocation_deniedTitle: String { "Location Access Is Off" }
+    public var native_userLocation_denied: String { "To share your approximate location, allow Happy to use it in the Settings app, then turn this on again." }
+    public var native_userLocation_restricted: String { "Location access is restricted on this device, by Screen Time or a device profile." }
+    public var native_userLocation_openSettings: String { "Open Settings" }
+    public var native_userLocation_loadFailed: String { "Couldn’t load your location settings." }
+    public var native_userLocation_saveFailed: String { "Couldn’t save your location settings." }
+    public var native_userLocation_timeAndPlace: String { "Time and location" }
+    public var native_userLocation_localTime: String { "Local time" }
+    public var native_userLocation_language: String { "Language" }
+    public var native_userLocation_lastDevice: String { "Last active device" }
+    public var native_userLocation_phone: String { "Phone" }
+    public var native_userLocation_tablet: String { "Tablet" }
+    public var native_userLocation_computer: String { "Computer" }
+    public var native_userLocation_place: String { "Location" }
+    public var native_userLocation_coordinates: String { "Coordinates" }
+    public func native_userLocation_fromNetwork(place: String) -> String {
+        "\(place) (estimated from network)"
+    }
+    public func native_userLocation_fromDevice(distance: String) -> String {
+        "Within \(distance) (from device)"
+    }
+    public func native_userLocation_placeFromDevice(place: String, distance: String) -> String {
+        "\(place), within \(distance) (from device)"
+    }
+    public func native_userLocation_placeOnlyFromDevice(place: String) -> String {
+        "\(place) (from device)"
+    }
 }

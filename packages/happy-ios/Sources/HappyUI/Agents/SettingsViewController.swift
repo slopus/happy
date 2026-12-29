@@ -771,7 +771,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         switch page {
         case .appearance: SettingsPageViewController(title: SettingsIndex.appearance.title, screen: .settingsAppearance) { [weak self] in self?.appearanceRows() ?? [] }
         case .agents: SettingsPageViewController(title: SettingsIndex.agents.title, screen: .settingsAgents) { [weak self] in self?.agentRows() ?? [] }
-        case .privacy: SettingsPageViewController(title: SettingsIndex.privacySettings.title, screen: .settingsPrivacy) { [weak self] in self.map { [$0.agentActionsRow().map { [$0] } ?? [], [$0.analyticsRow()], [$0.privacyPolicyRow()]].filter { !$0.isEmpty } } ?? [] }
+        case .privacy: SettingsPageViewController(title: SettingsIndex.privacySettings.title, screen: .settingsPrivacy) { [weak self] in self.map { [[$0.agentActionsRow(), $0.locationRow()].compactMap { $0 }, [$0.analyticsRow()], [$0.privacyPolicyRow()]].filter { !$0.isEmpty } } ?? [] }
         case .supportUs: SupportUsViewController()
         case .account: activeSession.map { AccountSettingsViewController(context: context, session: $0) }
         case .backup: activeSession.map { BackupSettingsViewController(context: context, session: $0) }
@@ -985,6 +985,17 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         guard !allowed.isEmpty || Session.session(for: id, context: context)?.home.capabilities.contains(ClientToolWire.capability) == true else { return nil }
         return SettingsRow(SettingsIndex.agentActions, value: allowed.isEmpty ? nil : "\(allowed.count)", action: { [weak self] in
             self?.navigationController?.pushViewController(AgentActionsViewController(connection: id), animated: true)
+        })
+    }
+
+    /// Who is told where this device is, on the Privacy page of a server
+    /// that keeps it.
+    private func locationRow() -> SettingsRow? {
+        guard let profile = shown, profile.isAgentConnection, let session = Session.session(for: profile.id, context: context),
+              session.home.serves(UserLocation.capability) else { return nil }
+        let sharing = context.account.agentConnections.location
+        return SettingsRow(SettingsIndex.location, action: { [weak self] in
+            self?.navigationController?.pushViewController(LocationSettingsViewController(session: session, sharing: sharing), animated: true)
         })
     }
 
