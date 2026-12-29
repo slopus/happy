@@ -8,8 +8,8 @@ import HappyCore
 extension Analytics {
     // MARK: Start
 
-    /// Signed-out Connect's way on: Sign in (Happy Cloud), or Scan QR code
-    /// or Enter link (`scanCode`).
+    /// Start's way on: its button (Happy Cloud, or the person's own
+    /// computer), or Scan QR code or Enter link (`scanCode`).
     public func onboardingWayChosen(_ way: AnalyticsEvent.OnboardingWay) {
         log(.onboardingWayChosen(way: way, surface: hasOtherAccounts(.none) ? .addAccount : .firstLaunch), in: .none)
     }
@@ -28,16 +28,16 @@ extension Analytics {
     /// step is a kept server's (a waitlisted one's). A server's sign-in is
     /// `serverSignInViewed`'s.
     public func onboardingStepViewed(_ step: AnalyticsEvent.OnboardingStep, on screen: AnyObject? = nil, connection: String? = nil,
-                                     avatar: InterviewAvatar? = nil) {
+                                     avatar: InterviewAvatar? = nil, welcomeVariant: WelcomeVariant? = nil) {
         switch step {
         case .welcome, .installDesktop, .pair:
-            stepViewed(step, surface: { $0.surface(.none) }, in: .none, on: screen)
+            stepViewed(step, surface: { $0.surface(.none) }, in: .none, on: screen, welcomeVariant: welcomeVariant)
         // Happy Desktop's code: a Happy Cloud sign-in outside the flow.
         case .qrSignIn:
             stepViewed(step, surface: { $0.surface(.cloudAccount) }, in: .cloudAccount, on: screen)
         case .signIn, .email, .emailCode, .servers, .interview, .createServer, .waitlist, .invite, .profile:
             let account = connection.map(EventAccount.connection) ?? .cloudAccount
-            stepViewed(step, surface: { $0.cloudFlowSurface ?? $0.surface(account) }, in: account, on: screen, avatar: avatar)
+            stepViewed(step, surface: { $0.cloudFlowSurface ?? $0.surface(account) }, in: account, on: screen, avatar: avatar, welcomeVariant: welcomeVariant)
         // A Happy CLI account restored, or its server's address: no account yet.
         case .restoreAccount, .customServer:
             stepViewed(step, surface: { $0.surface(.none) }, in: .flow(.happyRelay), on: screen)
@@ -56,7 +56,7 @@ extension Analytics {
     }
 
     private func stepViewed(_ step: AnalyticsEvent.OnboardingStep, surface: @escaping (Analytics) -> AnalyticsEvent.OnboardingSurface,
-                            in account: EventAccount, on screen: AnyObject?, avatar: InterviewAvatar? = nil) {
+                            in account: EventAccount, on screen: AnyObject?, avatar: InterviewAvatar? = nil, welcomeVariant: WelcomeVariant? = nil) {
         guard isRecording else { return }
         stepsShown.removeAll { $0.screen == nil }
         if let screen {
@@ -67,7 +67,7 @@ extension Analytics {
                 stepArrivals += 1
                 stepsShown.append(ShownStep(screen: screen, step: step, arrival: stepArrivals, resume: { [weak self, weak screen] in
                     guard let screen else { return }
-                    self?.stepViewed(step, surface: surface, in: account, on: screen, avatar: avatar)
+                    self?.stepViewed(step, surface: surface, in: account, on: screen, avatar: avatar, welcomeVariant: welcomeVariant)
                 }))
             }
         }
@@ -75,7 +75,7 @@ extension Analytics {
         stepArrivedAt[step] = now()
         stepSurfaces[step] = surface
         stepAccounts[step] = account
-        log(.onboardingStepViewed(step: step, surface: surface, previous: arrive(.step(step)), avatar: avatar), in: account)
+        log(.onboardingStepViewed(step: step, surface: surface, previous: arrive(.step(step)), avatar: avatar, welcomeVariant: welcomeVariant), in: account)
     }
 
     /// `screen`'s arrival on its step now, for `onboardingStepResumed`;

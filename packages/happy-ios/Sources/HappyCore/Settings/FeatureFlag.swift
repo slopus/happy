@@ -21,7 +21,8 @@ public struct FlagAnswer: Equatable, Sendable, ExpressibleByBooleanLiteral {
 ///
 /// A flag is on only for a yes while something may ask. No ask allowed,
 /// an opted-out person, a request on its way, a failure or no answer yet
-/// all read as off, and nothing waits on it.
+/// all read as off, and connections and pairing never wait on it. Only a
+/// new install's first screen does, briefly (`Analytics.flagsAnswered`).
 @MainActor
 public final class FeatureFlag {
     /// The Happy CLI home's migration card (`DesktopMigrationCard`).
@@ -37,11 +38,16 @@ public final class FeatureFlag {
     /// phone approves one whenever it reads it; nothing here gates that.
     public nonisolated static let desktopCloudQRSignInKey = "desktop-cloud-qr-signin"
 
+    /// Which first screen a new install sees: its variants are
+    /// `WelcomeVariant`'s names (`WelcomeAssignment`).
+    public nonisolated static let mobileOnboardingKey = "mobile-onboarding"
+
     public static let migrationNote = FeatureFlag(key: migrationNoteKey)
     public static let desktopLocalOneQR = FeatureFlag(key: desktopLocalOneQRKey)
     public static let desktopCloudQRSignIn = FeatureFlag(key: desktopCloudQRSignInKey)
+    public static let mobileOnboarding = FeatureFlag(key: mobileOnboardingKey)
     /// Every flag the app asks PostHog for, in one request.
-    public static var all: [FeatureFlag] { [migrationNote, desktopLocalOneQR, desktopCloudQRSignIn] }
+    public static var all: [FeatureFlag] { [migrationNote, desktopLocalOneQR, desktopCloudQRSignIn, mobileOnboarding] }
 
     public nonisolated let key: String
     /// Harnesses: the answer, and nothing asked.

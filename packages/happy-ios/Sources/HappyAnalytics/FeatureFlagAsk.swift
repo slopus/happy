@@ -3,8 +3,8 @@ import HappyCore
 import HappyWire
 
 /// PostHog's `/flags` for the app's flags (`FeatureFlag.all`: the
-/// migration card's, Happy Desktop's two onboarding QRs and the mobile
-/// welcome's), all in one request, asked as
+/// migration card's, Happy Desktop's two onboarding QRs and the first
+/// screen's), all in one request, asked as
 /// happy-app's `getFeatureFlag` would but for this install: the same random
 /// id analytics sends as `distinct_id`, never an account's. No SDK and
 /// nothing captured. Only a build that may send asks, and only while every
@@ -123,6 +123,19 @@ extension Analytics {
         }
         flagAsking = asking
         return asking
+    }
+
+    /// Waits for the flags' first answer, at most `limit`: over as soon as
+    /// the ask ends, answered or failed, and at once where nothing is
+    /// asked (a build without a key, an opt-out). Looked at every frame
+    /// or so, as nothing waits here but a new install's first launch.
+    public func flagsAnswered(within limit: Duration) async {
+        guard flagAsk != nil, engine != nil else { return }
+        let deadline = ContinuousClock.now + limit
+        // Settling the accounts' settings starts the ask in the same call.
+        while !(consent.isSettled && flagAsking == nil), ContinuousClock.now < deadline, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
     }
 
     /// The flags count their answers only while this build may ask.
