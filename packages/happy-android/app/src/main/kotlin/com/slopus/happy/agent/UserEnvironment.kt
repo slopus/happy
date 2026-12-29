@@ -137,6 +137,11 @@ class UserEnvironmentReports {
         reported = environment
     }
 
+    /** The computer doesn't know this device after all: the next [report] tells it again, changed or not. */
+    fun unknown() {
+        reported = null
+    }
+
     @Synchronized
     private fun serves(value: Boolean, deviceId: String) {
         served = value

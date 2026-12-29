@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_location.xml in ko: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="location_title">위치</string>
+    <string name="location_share">기기 위치 공유</string>
+    <string name="location_share_footer">앱이 열려 있는 동안에만 이 휴대폰의 대략적인 위치를 이 서버로 보냅니다. 에이전트에게는 알리지 않습니다. 내가 여는 아티팩트와 스페이스는 위치를 읽을 수 있습니다.</string>
+    <string name="location_denied">Happy에 이 휴대폰의 위치 사용 권한이 없습니다.</string>
+    <string name="location_profile">프로필에 내 위치 표시</string>
+    <string name="location_profile_footer">이 서버의 사람들에게 도시, 지역 또는 국가가 표시되며 좌표는 표시되지 않습니다. 위치는 기기에서 가져오거나 네트워크로 추정합니다.</string>
+    <string name="location_section">시간 및 위치</string>
+    <string name="location_row_time">현지 시간</string>
+    <string name="location_row_device">마지막 활동 기기</string>
+    <string name="location_row_coordinates">좌표</string>
+    <string name="location_from_network">%1$s (네트워크로 추정)</string>
+    <string name="location_from_device">%1$s (기기 위치)</string>
+    <string name="location_within">%1$s 이내</string>
+</resources>

@@ -63,6 +63,8 @@ data class MemberProfile(
     /** By window, the four in [WINDOWS]; a window the server left out counted none. */
     val usage: Map<String, MemberUsage> = emptyMap(),
     val recentTasks: List<MemberProfileTask> = emptyList(),
+    /** Their last active device, its time zone and language, and where they are; null where none reported or the server doesn't keep it. */
+    val environment: com.slopus.happy.location.PersonEnvironment? = null,
 ) {
     companion object {
         /** The usage windows, shortest first. */
@@ -93,6 +95,7 @@ object MemberProfiles {
             activeDays = stats.long("activeDays")?.toInt() ?: 0,
             usage = MemberProfile.WINDOWS.associateWith { window -> sum(usage?.get(window) as? JsonObject) },
             recentTasks = (body["recentTasks"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::task) },
+            environment = (body["environment"] as? JsonObject)?.let(com.slopus.happy.location.PersonEnvironment::parse),
         )
     }
 

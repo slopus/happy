@@ -80,6 +80,12 @@ class UserEnvironmentRuntime(
         }
     }
 
+    /** Tells [client]'s computer this phone's environment again, as it says it doesn't know the phone. */
+    suspend fun reportAgain(client: AgentClient) {
+        client.environment.unknown()
+        withContext(Dispatchers.IO) { client.environment.report(client, current(), installation.getOrCreate()) }
+    }
+
     private fun current(): UserEnvironment {
         val tablet = installation.isTablet()
         val languages = LocaleList.getDefault().let { list -> List(list.size()) { list[it] } }

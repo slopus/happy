@@ -99,4 +99,21 @@ class MemberProfilesTest {
         runCurrent()
         assertEquals(MemberProfileSource.State.Failed, failed.profile.value)
     }
+
+    /** The contract's `environment`: a teammate's has no coordinates, and a server that keeps none leaves it out or says null. */
+    @Test
+    fun theirEnvironmentIsReadWhereTheServerKeepsIt() {
+        fun read(environment: String) = MemberProfiles.parse(
+            AgentClient.json.parseToJsonElement("""{"user":{"id":"u1","name":"Ada"},"environment":$environment}""") as kotlinx.serialization.json.JsonObject,
+        )!!.environment
+        assertNull(read("null"))
+        assertEquals(
+            com.slopus.happy.location.PersonEnvironment(
+                "phone", 1767225600000, "Europe/Berlin", listOf("de-DE"),
+                com.slopus.happy.location.PersonLocation(fromDevice = false, city = "Berlin", region = "Berlin", country = "DE"),
+            ),
+            read("""{"deviceKind":"phone","lastActiveAt":1767225600000,"timeZone":"Europe/Berlin","languages":["de-DE"],"location":{"source":"network","precision":"city","accuracyMeters":null,"latitude":null,"longitude":null,"city":"Berlin","region":"Berlin","country":"DE","observedAt":1}}"""),
+        )
+        assertEquals(com.slopus.happy.location.PersonEnvironment(), read("""{"deviceKind":null,"lastActiveAt":null,"timeZone":null,"languages":null,"location":{"source":"later"}}"""))
+    }
 }

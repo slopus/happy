@@ -124,7 +124,7 @@ data class AgentSettingsRow(val id: String, val title: String, val icon: Ionicon
  * connection away. The titles are the page's own (`AgentSettingsIndexTest`).
  */
 @Composable
-fun agentSettingsIndex(projectsAvailable: Boolean = true, notificationsAvailable: Boolean = false, providerAccountsAvailable: Boolean = false, cloud: Boolean = false, billingAvailable: Boolean = false, hideSubtasksAvailable: Boolean = false, receiptsAvailable: Boolean = false, serverAvailable: Boolean = false, clientToolsAvailable: Boolean = false): List<AgentSettingsRow> {
+fun agentSettingsIndex(projectsAvailable: Boolean = true, notificationsAvailable: Boolean = false, providerAccountsAvailable: Boolean = false, cloud: Boolean = false, billingAvailable: Boolean = false, hideSubtasksAvailable: Boolean = false, receiptsAvailable: Boolean = false, serverAvailable: Boolean = false, clientToolsAvailable: Boolean = false, locationAvailable: Boolean = false): List<AgentSettingsRow> {
     fun row(id: String, title: String, icon: Ionicon, place: AgentSettingsPlace = AgentSettingsPlace.Settings, ask: String? = null) =
         AgentSettingsRow(id, title, icon, place, ask)
     return listOfNotNull(
@@ -155,6 +155,7 @@ fun agentSettingsIndex(projectsAvailable: Boolean = true, notificationsAvailable
         row(PolicyTags.ROW, stringResource(R.string.policies_title), Ionicon.ShieldOutline).takeIf { cloud },
         row(AgentBillingTags.ROW, stringResource(R.string.billing_title), Ionicon.CardOutline).takeIf { billingAvailable },
         row(PrivacyTags.ROW, stringResource(R.string.settings_account_privacy), Ionicon.LockClosedOutline),
+        row(LocationSettingsTags.ROW, stringResource(R.string.location_title), Ionicon.LocationOutline).takeIf { locationAvailable },
         row(ClientToolSettingsTags.ROW, stringResource(R.string.client_tools_title), Ionicon.PhonePortraitOutline).takeIf { clientToolsAvailable },
         row(SettingsPageTags.ADD_AGENT, stringResource(R.string.settings_add_agent), Ionicon.Add),
         row(SettingsTags.WHATS_NEW, stringResource(R.string.settings_whats_new), Ionicon.SparklesOutline),
@@ -251,6 +252,8 @@ class AgentSettingsActions(
     val onPrivacy: () -> Unit = {},
     /** What agents may always do in this app; null where the server's agents have no client tools. */
     val onClientTools: (() -> Unit)? = null,
+    /** Location: sharing this phone's, and showing one's own on the profile; null where the server keeps none. */
+    val onLocation: (() -> Unit)? = null,
     /** Disconnects this connection; asked for only after the person confirmed. */
     val onRemove: () -> Unit = {},
     /** Opens this connection's Chief of Staff with [prefix] typed, unsent; null where the person's role can't write to it. */
@@ -516,7 +519,7 @@ fun AgentConnectionSettingsScreen(
             ),
             title = stringResource(R.string.settings_group_team),
         ),
-        privacySection(actions.onPrivacy, actions.onClientTools),
+        privacySection(actions.onPrivacy, actions.onClientTools, actions.onLocation),
         SettingsSection(
             listOfNotNull(
                 daemonVersion?.takeIf(String::isNotBlank)?.let { version ->
@@ -621,6 +624,7 @@ internal suspend fun removeAgentConnection(graph: AppGraph, id: String) = graph.
     val open = graph.openAgentId.value == id
     val next = graph.usableAccount(excluding = id)
     // While the connection can still ask: a daemon keeps a phone it was never told to forget, and would go on notifying it.
+    graph.locationSharing.beforeRemoval(id)
     graph.cloudPush.beforeRemoval(id)
     if (HappyCloud.isServer(graph.agentConnections.accounts.value.firstOrNull { it.id == id }?.server)) {
         graph.agentConnections.credentials(id)?.oauth?.let { graph.cloudAccount?.revoke(it) }
@@ -716,12 +720,13 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
     // Asked of the server's health each time Settings shows: only a Cloud server that lists the account's devices has the row.
     val devices by produceState(false, session, cloud) { value = cloud && session?.client?.let(::AccountDevicesSource)?.offered() == true }
     val clientTools = clientToolsAvailable(graph, connectionId, session)
+    val location = session?.client?.conversationFeatures?.collectAsStateWithLifecycle()?.value?.userLocation == true
     // The server's own Edit, where it takes every avatar kind: greyed for whoever may not manage its configuration.
     val everywhere = session?.entityAvatarsEverywhereAvailable?.collectAsStateWithLifecycle()?.value == true
     val serverEdits = session?.let { rememberEntityAvatarEdits(it) }
     val (face, faceDark) = com.slopus.happy.ui.home.serverFace(agent)
     val serverEditable = agent.nodeCanEdit ?: (permissions?.allows(Permission.CONFIG_MANAGE) == true)
-    val actions = remember(graph, nav, connectionId, switcher, cloud, push, askChief, compute, policy, providerAccounts, plugins, monitor, billing, devices, server, clientTools) {
+    val actions = remember(graph, nav, connectionId, switcher, cloud, push, askChief, compute, policy, providerAccounts, plugins, monitor, billing, devices, server, clientTools, location) {
         AgentSettingsActions(
             onBack = { nav.popBackStack() },
             onProfile = { nav.navigate(AgentProfileRoute(connectionId)) },
@@ -749,6 +754,7 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
             onNotificationsRow = { reveal -> nav.navigate(AgentSharingRoute(connectionId, reveal = reveal)) },
             onPrivacy = { nav.navigate(PrivacyRoute) },
             onClientTools = if (clientTools) ({ nav.navigate(ClientToolSettingsRoute(connectionId)) }) else null,
+            onLocation = if (location) ({ nav.navigate(LocationSettingsRoute(connectionId)) }) else null,
             onAskChief = if (askChief) ({ prefix -> nav.openChiefOfStaff(connectionId, prefix) }) else null,
             onRemove = {
                 if (switcher != null) switcher.removingFromSettings { removeAgentConnection(graph, connectionId) }

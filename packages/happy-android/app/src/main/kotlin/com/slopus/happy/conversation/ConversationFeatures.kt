@@ -50,6 +50,8 @@ data class ConversationFeatures(
     val vaults: Boolean = false,
     /** `vaultLinks`: every app here opens `happy://vaults/<id>`, so what others read may be written with it. */
     val vaultLinks: Boolean = false,
+    /** `userLocation`: where a person is and their last active device are kept, and shown on their profile ([com.slopus.happy.location]). */
+    val userLocation: Boolean = false,
 ) {
     companion object {
         fun of(health: JsonObject): ConversationFeatures {
@@ -61,6 +63,7 @@ data class ConversationFeatures(
                 channelMentions = flag("channelMentions"), channelReplies = flag("channelReplies"), channelForwards = flag("channelForwards"),
                 agentForwards = flag("agentForwards"), agentMessageForwards = flag("agentMessageForwards"), agentReplies = flag("agentReplies"), stickers = flag("stickers"), happyLinkPreviews = flag("happyLinkPreviews"),
                 presence = flag("presence"), userStatus = flag("userStatus"), vaults = flag("vaultsApi"), vaultLinks = flag("vaultLinks"),
+                userLocation = flag("userLocation"),
             )
         }
     }
