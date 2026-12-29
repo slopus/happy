@@ -619,6 +619,72 @@ class HomeCarryTest {
         check("tile to row", spot("c"), spot("j", dy = 0.05f) to 24, spot("j", dy = 0.05f) to 12)
     }
 
+    /**
+     * No row is covered by the empty place of what is carried, nor does its card open a hole between two rows, in any
+     * frame: a row's mark and words are drawn in full wherever the picture isn't over them. Positions alone don't say.
+     */
+    private fun assertNothingCovered(name: String, start: Offset, vararg legs: Pair<Offset, Int>) {
+        fun shot() = rule.onNode(hasTestTag(AgentHomeTags.LIST)).captureToImage().toPixelMap()
+        val origin = rule.onNode(hasTestTag(AgentHomeTags.LIST)).fetchSemanticsNode().positionInRoot
+        val dark = { shot: PixelMap, x: Int, y: Int -> shot[x, y].let { it.red < 0.55f && it.alpha > 0.9f } }
+        /** The ink of a row's words, and how much of it stands over the page, not its card. */
+        fun ink(shot: PixelMap, box: Rect): Int {
+            var ink = 0
+            val rows = (box.top * density - origin.y).toInt() + 3 until (box.bottom * density - origin.y).toInt() - 3
+            for (y in rows step 2) for (x in (box.left * density + 60 * density).toInt() until (box.right * density - 40 * density).toInt() step 2) if (y in 0 until shot.height && dark(shot, x, y)) ink++
+            return ink
+        }
+        val page = shot()[2, 40]
+        val rest = shot().let { shot -> boxes().filterKeys { it.startsWith(ROW + "agent") }.mapValues { ink(shot, it.value) } }
+        val faults = ArrayList<String>()
+        var frames = 0
+        carry(start, *legs, watch = 40) { at ->
+            // As the last frame drew it.
+            val shot = shot()
+            val all = boxes()
+            val picture = all[HomeLayoutTags.CARRY]?.let { Rect(it.left - 12, it.top - 6, it.right + 12, it.bottom + 14) }
+            val rows = all.filterKeys { it in rest && layout.hides(it.removePrefix(ROW)) != true }
+            frames++
+            for ((tag, box) in rows) {
+                if (picture != null && picture.top < box.bottom && picture.bottom > box.top) continue
+                val seen = ink(shot, box)
+                if (seen < rest.getValue(tag) * 0.85f) faults += "$tag at $at: $seen of ${rest.getValue(tag)}"
+            }
+            // Down the recents, from their first row to their last: card all the way.
+            val recents = rows.filterKeys { tag -> layout.sections.last().keys.any { tag == row(it.removePrefix("task:")) } }.values
+            val x = (24 * density).toInt()
+            for (y in (recents.minOf { it.top } * density - origin.y + 30 * density).toInt() until (recents.maxOf { it.bottom } * density - origin.y - 30 * density).toInt().coerceAtMost(shot.height) step 3) {
+                if (picture != null && y > picture.top * density - origin.y && y < picture.bottom * density - origin.y) continue
+                if (shot[x, y] == page) {
+                    faults += "a hole at $at, ${y / density} down"
+                    break
+                }
+            }
+        }
+        println("CARRY $name covered: ${faults.size} faults in $frames frames ${faults.take(6)}")
+        assertTrue("$name: ${faults.size} faults: ${faults.take(6)}", faults.isEmpty())
+    }
+
+    @Test fun nothingIsCoveredAsTheRecentsPart() {
+        home()
+        assertNothingCovered("recents", spot("h"), spot("k", dy = 0.9f) to 30, spot("k", dy = 0.9f) to 12)
+    }
+
+    @Test fun nothingIsCoveredAsItIsPinned() {
+        home()
+        assertNothingCovered("pin", spot("h"), spot("b", dy = 0.05f) to 30, spot("b", dy = 0.05f) to 12)
+    }
+
+    @Test fun nothingIsCoveredWithinAList() {
+        home(listOf(list("pins", "a", "b", "c", "d", "e")), listOf("g", "h", "k"))
+        assertNothingCovered("within a list", spot("a"), spot("e", dy = 0.95f) to 30, spot("e", dy = 0.95f) to 12)
+    }
+
+    @Test fun nothingIsCoveredAsItIsUnpinned() {
+        home()
+        assertNothingCovered("unpin", spot("a"), spot("h", dy = 0.05f) to 30, spot("h", dy = 0.05f) to 12)
+    }
+
     /** While it is held nothing of it is left where it stood, and the forms' shadow comes in round, never cut off square. */
     @Test fun nothingIsLeftBehindAndNoShadowIsCutOff() {
         home()
