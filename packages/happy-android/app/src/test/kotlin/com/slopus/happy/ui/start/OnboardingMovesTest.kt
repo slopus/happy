@@ -37,6 +37,7 @@ import com.slopus.happy.ui.connect.DeepLink
 import com.slopus.happy.ui.connect.DeepLinks
 import com.slopus.happy.ui.connect.TerminalScreenTags
 import com.slopus.happy.ui.connect.parseDeepLink
+import com.slopus.happy.ui.components.HeaderTags
 import com.slopus.happy.ui.connection.CloudTags
 import com.slopus.happy.ui.connection.OnboardingChatTags
 import com.slopus.happy.ui.connection.offlineTransport
@@ -101,8 +102,12 @@ class OnboardingMovesTest {
     /** No list is answered until this is down. */
     @Volatile private var listing = CountDownLatch(0)
 
+    /** Nor the setup chat's items until this is. */
+    @Volatile private var chatReads = CountDownLatch(0)
+
     @After fun tearDown() {
         listing.countDown()
+        chatReads.countDown()
         DeepLinks.pending.value?.let(DeepLinks::consume)
         stackProcess = sameProcess
         server.close()
@@ -136,6 +141,7 @@ class OnboardingMovesTest {
             "/v1/servers/shared/token" -> { tokenOwners += owner; 503 to "{}" }
             "/v1/servers/chat/onboarding-chat" -> {
                 if (request.url.queryParameter("wait") != "0") Thread.sleep(50)
+                chatReads.await()
                 200 to """{"status":"waiting","items":[{"id":"a1","role":"agent","text":"What are you building?","created_at":"2026-12-21T00:00:00Z"}],
                     "cursor":"c1","awaiting":"a1","input":{"kind":"text"},"server":$CHAT}"""
             }
@@ -561,6 +567,28 @@ class OnboardingMovesTest {
         click(CloudTags.server("tmp-1"))
         rule.waitUntil(15_000) { says("What are you building?") }
         assertEquals(1, creates.size)
+    }
+
+    /** The page the agent is about to speak on is the chat itself: the server made, its dots go on where they are, and only Back comes. */
+    @Test fun theChatIsOnePageWhileItsServerIsMade() {
+        servers = mapOf("user" to emptyList())
+        launch(WelcomeVariant.ComputerFirst, "user")
+        val made = CountDownLatch(1)
+        val create = chatCreate
+        chatCreate = { made.await(); create() }
+        chatReads = CountDownLatch(1)
+        click(InstallDesktopTags.SECOND)
+        waitFor(OnboardingChatTags.TYPING)
+        settled()
+        fun dots() = rule.onNode(hasTestTag(OnboardingChatTags.TYPING), useUnmergedTree = true).fetchSemanticsNode().let { it.id to it.boundsInRoot }
+        assertFalse(has(HeaderTags.LEFT))
+        val before = dots()
+        made.countDown()
+        waitFor(HeaderTags.LEFT)
+        settled()
+        assertEquals(before, dots())
+        chatReads.countDown()
+        rule.waitUntil(15_000) { says("What are you building?") }
     }
 
     /** Happy Desktop made one meanwhile. */
