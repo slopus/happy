@@ -126,8 +126,8 @@ public enum Search {
             if row.targetKind == "space", let id = row.targetId { return "space:\(id)" }
             // A channel is its own, wherever it is filed.
             if row.targetKind == MessagingRows.channelKind, let id = row.targetId { return "channel:\(id)" }
-            // A server project, its tab and its row in Projects as one.
-            if let id = ServerProject.opened(row) { return ServerProject.searchKey(id) }
+            // A quest, its tab and its row in Quests as one.
+            if let id = Quest.opened(row) { return Quest.searchKey(id) }
             if let page = PlaceRows.pageId(row) { return "page:\(page)" }
             return row.id
         default:
@@ -201,8 +201,8 @@ public enum Search {
                 candidate.detail = row.about?.kind.label ?? agentKindLabel(row.targetKind == "agent" ? "chat" : row.targetKind)
             case "space", "openSpace":
                 candidate.detail = L.native_search_space
-            case ServerProject.rowKind, ServerProject.sectionKind:
-                candidate.detail = L.native_serverProjects_untitled
+            case Quest.rowKind, Quest.sectionKind:
+                candidate.detail = L.native_quests_untitled
             default:
                 if row.kind == .session {
                     // A project's conversation is one of its tabs on desktop, after what the sidebar lists.

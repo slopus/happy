@@ -25,8 +25,8 @@ extension Search {
         case channelMessage(channelId: String, messageId: String, title: String)
         /// A channel or DM; one the reader isn't in opens as its preview, to join.
         case channel(id: String, title: String)
-        /// A Happy Cloud server's project (`ServerProject`), its screen.
-        case serverProject(id: String, title: String)
+        /// A Happy Cloud server's quest (`Quest`), its screen.
+        case quest(id: String, title: String)
         /// One of the app's own pages, as a New Tab's Go to opens it (`PlaceRows.page`).
         case page(id: String)
     }
@@ -42,7 +42,7 @@ extension Search {
         /// The words a content match was found in, which a row the phone
         /// holds shows under its title too.
         public var snippet: String?
-        /// Its own face in place of the glyph: a project's avatar.
+        /// Its own face in place of the glyph: a quest's avatar.
         public var mark: Row.Mark?
     }
 
@@ -64,9 +64,9 @@ extension Search {
         /// conversations are in no workspace, and whose message results
         /// name the message.
         public var v2: Bool
-        /// The server has projects on (`ServerProject.featureFlag`): its
-        /// `project` results are its projects, shown; off, they are passed over.
-        public var serverProjects: Bool
+        /// The server has quests on (`Quest.featureFlag`): its
+        /// `quest` results are its quests, shown; off, they are passed over.
+        public var quests: Bool
         /// The server has documents and todo lists on (`ServerDocument`): a
         /// task that is one says so.
         public var documents: Bool
@@ -75,9 +75,9 @@ extension Search {
         public var cluster: Bool
 
         public init(surfaces: [String: AgentWire.Surface] = [:], artifacts: [String: String] = [:], conversations: [String: String] = [:], channels: [String: Row] = [:], people: [String: String] = [:], timeZone: TimeZone = .current, locale: Locale = AppLocalization.locale,
-                    v2: Bool = false, serverProjects: Bool = false, cluster: Bool = false, documents: Bool = false) {
+                    v2: Bool = false, quests: Bool = false, cluster: Bool = false, documents: Bool = false) {
             self.documents = documents
-            self.serverProjects = serverProjects
+            self.quests = quests
             self.cluster = cluster
             self.surfaces = surfaces
             self.artifacts = artifacts
@@ -168,7 +168,7 @@ extension Search {
     /// One thing the computer found, as the row that opens it here (desktop's
     /// `remoteRow`); nil for what the phone has nowhere to open: a skill,
     /// Happy Agent's project or a workspace, which have no screen on the
-    /// phone (a Happy Cloud server's project has, while its flag is on), anything
+    /// phone (a Happy Cloud server's quest has, while its flag is on), anything
     /// archived, a conversation, or a message of one, in no workspace, and
     /// a vault's file or folder, or a Surface, the phone doesn't show
     /// (`SurfaceKinds`). A document, a todo or an event opens its artifact.
@@ -273,12 +273,12 @@ extension Search {
             // A channel's name under its hash, as the sidebar draws it.
             shown = Shown(title: name, detail: joined([dm ? L.native_searchShown_directMessage : L.native_searchShown_channel, state]), glyph: dm ? "people-outline" : "hash",
                           opens: .channel(id: channelId, title: dm ? name : "# " + name))
-        case "project":
-            // Only a Happy Cloud server's, with projects on; Happy Agent's open nowhere here.
-            guard names.serverProjects, let id = result.id else { return nil }
-            let project = ServerProject(id: id, name: result.name ?? result.title ?? "", avatar: result.avatar, ownerUserId: result.ownerUserId)
-            let name = project.name.isEmpty ? L.native_serverProjects_untitled : project.name
-            shown = Shown(title: name, detail: L.native_serverProjects_untitled, glyph: "folder-outline", opens: .serverProject(id: id, title: name), mark: project.mark)
+        case "quest":
+            // Only with quests on.
+            guard names.quests, let id = result.questId else { return nil }
+            let quest = Quest(id: id, name: result.name ?? result.title ?? "", avatar: result.avatar, ownerUserId: result.ownerUserId)
+            let name = quest.name.isEmpty ? L.native_quests_untitled : quest.name
+            shown = Shown(title: name, detail: L.native_quests_untitled, glyph: "folder-outline", opens: .quest(id: id, title: name), mark: quest.mark)
         case "page":
             // One of the app's own pages, in the person's language; one this build doesn't know isn't shown.
             guard let id = result.pageId, let row = PlaceRows.page(id) else { return nil }

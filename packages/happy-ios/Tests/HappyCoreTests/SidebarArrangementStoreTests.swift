@@ -570,16 +570,16 @@ final class SidebarArrangementStoreTests: XCTestCase {
     /// answers is kept.
     func testAVisitIsSentOnceForEverySpaceAndItsAnswerKept() async {
         let server = Server(layout: sidebar)
-        let after = SidebarArrangementTests.sidebar(revision: 4, extra: [.object(["spaceId": "home", "item": "project:p1", "widgetId": .null, "orderKey": "0"])])
+        let after = SidebarArrangementTests.sidebar(revision: 4, extra: [.object(["spaceId": "home", "item": "quest:q1", "widgetId": .null, "orderKey": "0"])])
         await server.answering { _ in after }
         let store = store(server)
         await store.start()
         await store.setOnline(true)
         await eventually { await store.current.loaded }
-        await store.visit("project:p1")
-        await eventually { await store.current.space.recents.first == "project:p1" }
+        await store.visit("quest:q1")
+        await eventually { await store.current.space.recents.first == "quest:q1" }
         let sent = await server.sent
-        XCTAssertEqual(sent, [SidebarArrangement.Request(method: "POST", path: "/v0/sidebar/entries/open", body: ["item": "project:p1"])])
+        XCTAssertEqual(sent, [SidebarArrangement.Request(method: "POST", path: "/v0/sidebar/entries/open", body: ["item": "quest:q1"])])
         let queued = await store.queued
         XCTAssertEqual(queued, [], "nothing waits to be sent again")
     }

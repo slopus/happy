@@ -207,9 +207,9 @@ final class EntityIconActions {
                            pick: row.avatarPick, removable: row.ownIcon, customColor: row.customIconColor,
                            icons: faces.icons, art: faces.art, emoji: faces.emoji, editable: may && pictures)
         }
-        if let projectId = ServerProject.opened(row) {
-            guard let project = session.home.serverProjects?.first(where: { $0.id == projectId }) else { return nil }
-            return projectSubject(project, session: session)
+        if let questId = Quest.opened(row) {
+            guard let quest = session.home.quests?.first(where: { $0.id == questId }) else { return nil }
+            return questSubject(quest, session: session)
         }
         guard everywhere(session), row.targetKind == "automaton" else { return nil }
         if let automaton = session.home.automataListed?.first(where: { $0.id == id }) {
@@ -222,17 +222,17 @@ final class EntityIconActions {
                        editable: may(session, row.canEdit, else: session.gate.allows(.contentWrite)))
     }
 
-    /// A server project's Edit (`ServerProject`): its name (`PATCH
-    /// /v0/projects/:id`) and its picture, icon, art or emoji, its owner's
+    /// A quest's Edit (`Quest`): its name (`PATCH
+    /// /v0/quests/:id`) and its picture, icon, art or emoji, its owner's
     /// alone; nil for anyone else, who sees no Edit.
-    static func projectSubject(_ project: ServerProject, session: Session) -> Subject? {
-        guard project.owned(by: session.home.userId) else { return nil }
+    static func questSubject(_ quest: Quest, session: Session) -> Subject? {
+        guard quest.owned(by: session.home.userId) else { return nil }
         let client = session.client, engine = session.engine
-        var subject = Subject(target: .project(project.id), name: project.name, renamable: true, mark: project.mark, pick: project.avatar?.pick,
-                              removable: project.avatar?.isOwn == true, customColor: project.avatar?.isCustomIcon == true ? project.avatar?.iconColor : nil,
+        var subject = Subject(target: .quest(quest.id), name: quest.name, renamable: true, mark: quest.mark, pick: quest.avatar?.pick,
+                              removable: quest.avatar?.isOwn == true, customColor: quest.avatar?.isCustomIcon == true ? quest.avatar?.iconColor : nil,
                               rename: { name in
-                                  try await client.renameServerProject(project.id, name: name)
-                                  await engine.refreshServerProjects()
+                                  try await client.renameQuest(quest.id, name: name)
+                                  await engine.refreshQuests()
                               })
         subject.icons = icons(session)
         subject.art = art(session)
@@ -254,9 +254,9 @@ final class EntityIconActions {
                                   rename: { name in await store.folderRename(id, name: name) }), session: session)
     }
 
-    /// A server project's Edit, from its screen.
-    func editProject(_ project: ServerProject) {
-        guard let subject = Self.projectSubject(project, session: session) else { return }
+    /// A quest's Edit, from its screen.
+    func editQuest(_ quest: Quest) {
+        guard let subject = Self.questSubject(quest, session: session) else { return }
         choose(subject)
     }
 
@@ -344,7 +344,7 @@ final class EntityIconActions {
                     changed?(subject.target)
                 case .artifact(let id):
                     _ = try await session.engine.intents.enqueue(.rename, target: id, value: .object(["title": .string(name), "kind": .string("artifact")]))
-                case .repository, .server, .project, .team, .sidebarFolder:
+                case .repository, .server, .quest, .team, .sidebarFolder:
                     break
                 }
                 }
@@ -400,8 +400,8 @@ final class EntityIconActions {
                let channel = try? JSONDecoder().decode(MessagingWire.Channel.self, from: JSONEncoder().encode(value)) {
                 await session.engine.messaging.changed(channel)
             }
-            // A project's list is read again, before its `projects.changed`.
-            if case .project = subject.target { await session.engine.refreshServerProjects() }
+            // The list of quests is read again, before its `quests.changed`.
+            if case .quest = subject.target { await session.engine.refreshQuests() }
             // An artifact's answer goes to the list at once, before its event.
             if case .artifact = subject.target, let value = answer["artifact"], let artifact = ArtifactSummary(json: value) {
                 await session.engine.artifacts.add(artifact)

@@ -153,10 +153,10 @@ public struct References: Equatable, Sendable {
     /// Surface, so `happy://surfaces/<id>` names one too and opens it.
     public var chats: [String: Channel] = [:]
     public var servesSpaces = false
-    /// A Happy Cloud server's projects by ID, as named, while its
-    /// `projects` flag is on (`ServerProject`): `happy://projects/<id>`
+    /// A Happy Cloud server's quests by ID, as named, while its
+    /// `quests` flag is on (`Quest`): `happy://quests/<id>`
     /// opens one. Nil while it is off, where such a link is inert.
-    public var serverProjects: [String: String]?
+    public var quests: [String: String]?
     /// The server previews Happy links for the reader
     /// (`capabilities.happyLinkPreviews`): their cards are its, and the
     /// phone's own fill (`happyCard`) only stands in where it doesn't.
@@ -443,11 +443,11 @@ public struct References: Equatable, Sendable {
             // Set apart as a person is, and it opens; one the reader can't see is its words.
             guard let name = channels[reference.id]?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return inert }
             return .mention("#" + name, me: false)
-        case "project" where serverProjects != nil:
-            // A Happy Cloud server's project (`ServerProject`), by its name;
+        case "quest" where quests != nil:
+            // A Happy Cloud server's quest (`Quest`), by its name;
             // one not read yet still opens, and reads itself.
-            let name = serverProjects?[reference.id]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return .link(name.isEmpty ? L.native_serverProjects_untitled : name)
+            let name = quests?[reference.id]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return .link(name.isEmpty ? L.native_quests_untitled : name)
         default:
             // Happy Agent's projects aren't on this phone; services open nowhere yet.
             return inert

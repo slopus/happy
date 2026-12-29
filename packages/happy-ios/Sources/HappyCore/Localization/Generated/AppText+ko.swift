@@ -6213,6 +6213,7 @@ extension KoreanText {
     public var native_toolTitle_archiveWorkspace: String { "워크스페이스 보관" }
     public var native_toolTitle_readBranchMetadata: String { "브랜치 메타데이터 읽기" }
     public var native_toolTitle_listProjects: String { "프로젝트 목록" }
+    public var native_toolTitle_listQuests: String { "퀘스트 목록" }
     public var native_toolTitle_setProjectAvatar: String { "프로젝트 아바타 설정" }
     public var native_toolTitle_runWorkflow: String { "워크플로 실행" }
     public var native_toolTitle_listWorkflows: String { "워크플로 목록" }
@@ -6766,9 +6767,10 @@ extension KoreanText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name)(AI 사용)"
     }
-    public var native_serverProjects_untitled: String { "프로젝트" }
-    public var native_serverProjects_empty: String { "아직 아무것도 없습니다." }
-    public func native_serverProjects_owner(name: String) -> String {
+    public var native_quests_untitled: String { "퀘스트" }
+    public var native_quests_section: String { "퀘스트" }
+    public var native_quests_empty: String { "아직 아무것도 없습니다." }
+    public func native_quests_owner(name: String) -> String {
         "소유자: \(name)"
     }
     public var native_serverDocuments_untitledDocument: String { "제목 없는 문서" }

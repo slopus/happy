@@ -6213,6 +6213,7 @@ extension JapaneseText {
     public var native_toolTitle_archiveWorkspace: String { "ワークスペースをアーカイブ" }
     public var native_toolTitle_readBranchMetadata: String { "ブランチのメタデータを読み取り" }
     public var native_toolTitle_listProjects: String { "プロジェクトを一覧表示" }
+    public var native_toolTitle_listQuests: String { "クエストを一覧表示" }
     public var native_toolTitle_setProjectAvatar: String { "プロジェクトのアバターを設定" }
     public var native_toolTitle_runWorkflow: String { "ワークフローを実行" }
     public var native_toolTitle_listWorkflows: String { "ワークフローを一覧表示" }
@@ -6766,9 +6767,10 @@ extension JapaneseText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name)（AI使用）"
     }
-    public var native_serverProjects_untitled: String { "プロジェクト" }
-    public var native_serverProjects_empty: String { "まだ何もありません。" }
-    public func native_serverProjects_owner(name: String) -> String {
+    public var native_quests_untitled: String { "クエスト" }
+    public var native_quests_section: String { "クエスト" }
+    public var native_quests_empty: String { "まだ何もありません。" }
+    public func native_quests_owner(name: String) -> String {
         "オーナー: \(name)"
     }
     public var native_serverDocuments_untitledDocument: String { "無題のドキュメント" }

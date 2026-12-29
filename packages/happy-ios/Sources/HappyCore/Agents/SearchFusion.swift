@@ -20,8 +20,8 @@ extension Search {
 
     /// The types a server with `capabilities.searchV2` adds (sidebar-
     /// folders-mentions-presence 4): tasks, bots and automata as
-    /// themselves, and channels and DMs.
-    public static let v2Types = ["task", "bot", "automaton", "channel"]
+    /// themselves, channels and DMs, and quests (`Quest`).
+    public static let v2Types = ["task", "bot", "automaton", "channel", "quest"]
 
     /// What a cluster is asked for (`request`'s `vaults`): its vaults as
     /// themselves, and no Surfaces; none of either while it has no vaults.
@@ -62,8 +62,8 @@ extension Search {
         // A cluster's vault, however its result is typed.
         case "vault", "surface": result.vaultId.map(Vaults.item) ?? result.key
         case "space": result.spaceId.map { "space:\($0)" } ?? result.key
-        // A Happy Cloud server's project, as its rows are keyed (`ServerProject.searchKey`).
-        case "project" where result.id != nil: ServerProject.searchKey(result.id!)
+        // A Happy Cloud server's quest, as its rows are keyed (`Quest.searchKey`).
+        case "quest": result.questId.map(Quest.searchKey) ?? result.key
         default: result.key
         }
     }
@@ -75,10 +75,8 @@ extension Search {
         public var type: String
         public var key: String
         public var rank: Int
-        /// A Happy Cloud server's project's own ID, its avatar and owner
-        /// (`project`, `ServerProject`); Happy Agent's projects name theirs
-        /// `projectId`.
-        public var id: String?
+        /// A Happy Cloud server's quest (`quest`, `Quest`), its avatar and owner.
+        public var questId: String?
         public var avatar: AgentWire.Avatar?
         public var ownerUserId: String?
         public var surfaceId: String?

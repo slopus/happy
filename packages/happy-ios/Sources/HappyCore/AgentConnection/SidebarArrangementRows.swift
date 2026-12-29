@@ -9,7 +9,7 @@ import Foundation
 ///
 /// Only what the layout places is drawn: a page, the Inbox or a vault it
 /// doesn't place is drawn nowhere (the server places them by default). The
-/// server's Projects section (`undrawnItem`) is drawn nowhere at all.
+/// server's Quests section (`undrawnItem`) is drawn nowhere at all.
 public enum SidebarArrangementRows {
     /// The heading-less gap between two cards.
     static func gap(_ id: String) -> Row { Row(id: "arrangement:gap:\(id)", nodeId: "arrangement:gap:\(id)", kind: .separator, label: "") }
@@ -151,8 +151,8 @@ public enum SidebarArrangementRows {
         case "space": return row.targetId.map { "space:\($0)" }
         case folderKind: return row.targetId.map(SidebarArrangement.folderItem)
         case "automaton": return row.targetId.map { "automaton:\($0)" }
-        // A server project's tab (`ServerProject`), not Happy Agent's.
-        case ServerProject.rowKind: return row.targetId.map { "project:\($0)" }
+        // A quest's tab (`Quest`).
+        case Quest.rowKind: return row.targetId.map { "quest:\($0)" }
         case "feed": return "nav:activity"
         case "artifacts": return "nav:artifacts"
         case "automations": return "nav:automations"
@@ -178,8 +178,8 @@ public enum SidebarArrangementRows {
     }
 
     /// The items the server keeps in the recents on its own: bots, tasks,
-    /// channels and direct messages. A server project's tab
-    /// (`project:<id>`) isn't one: it stands where the layout placed it,
+    /// channels and direct messages. A quest's tab
+    /// (`quest:<id>`) isn't one: it stands where the layout placed it,
     /// its owner's recents on its making, anyone else's once they place it.
     public static func listed(_ item: String) -> Bool {
         item.hasPrefix("bot:") || item.hasPrefix("task:") || item.hasPrefix("channel:")
@@ -192,10 +192,10 @@ public enum SidebarArrangementRows {
         var listed: [String] = []
     }
 
-    /// The server's Projects section, which it places by default and the
+    /// The server's Quests section, which it places by default and the
     /// phone draws nowhere: it keeps its place in the layout, unseen. A
-    /// project's own tab (`project:<id>`) is drawn as any item.
-    static let undrawnItem = "nav:projects"
+    /// quest's own tab (`quest:<id>`) is drawn as any item.
+    static let undrawnItem = "nav:quests"
 
     static func entries(_ rows: [Row]) -> Entries {
         var entries = Entries()

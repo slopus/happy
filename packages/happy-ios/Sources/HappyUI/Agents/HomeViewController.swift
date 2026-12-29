@@ -705,8 +705,8 @@ final class HomeViewController: UIViewController {
                 var row: Row
                 switch found {
                 case .row(let held):
-                    // A project wears its own avatar, as its tab does.
-                    row = Row(id: id, nodeId: id, kind: .result, label: held.label, mark: ServerProject.opened(held) != nil || held.about != nil ? held.mark : .glyph(Self.glyph(held)))
+                    // A quest wears its own avatar, as its tab does.
+                    row = Row(id: id, nodeId: id, kind: .result, label: held.label, mark: Quest.opened(held) != nil || held.about != nil ? held.mark : .glyph(Self.glyph(held)))
                     row.isPlaceholder = held.isPlaceholder
                     runs[id] = { [weak self] in self?.open(held) }
                 case .surface(let surface):
@@ -825,7 +825,7 @@ final class HomeViewController: UIViewController {
         }
         let names = Dictionary(teammates.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         return HappyCore.Search.Names(surfaces: named, artifacts: titles, conversations: conversations, channels: channels, people: names, v2: session?.home.serves("searchV2") == true,
-                                      serverProjects: session?.home.serverProjects != nil, cluster: session?.isCloud == true, documents: session?.home.documents?.on == true)
+                                      quests: session?.home.quests != nil, cluster: session?.isCloud == true, documents: session?.home.documents?.on == true)
     }
 
     /// A sidebar row's glyph among the results, as the computer's result
@@ -864,8 +864,8 @@ final class HomeViewController: UIViewController {
             show(ChannelViewController(session: session, channelId: channelId, title: title, focusing: messageId), for: row)
         case .channel(let id, let title):
             show(ChannelViewController(session: session, channelId: id, title: title), for: row)
-        case .serverProject(let id, let title):
-            show(ServerProjectViewController(session: session, projectId: id, title: title), for: row)
+        case .quest(let id, let title):
+            show(QuestViewController(session: session, questId: id, title: title), for: row)
         case .surface(let id, let type, let name):
             openSurface(AgentWire.Surface(id: id, type: type, name: name), row: row)
         case .space(let id, let preview, let title):
@@ -1060,7 +1060,7 @@ final class HomeViewController: UIViewController {
         if shown is FilesViewController { return rows.first { $0.targetKind == "files" }?.id }
         if let channel = shown as? ChannelViewController { return MessagingRows.rowId(channel.channelId) }
         if let ref = (shown as? any ServerDocumentShowing)?.server?.ref { return rows.first { $0.about == ref }?.id }
-        if let project = shown as? ServerProjectViewController { return rows.first { ServerProject.opened($0) == project.projectId }?.id }
+        if let quest = shown as? QuestViewController { return rows.first { Quest.opened($0) == quest.questId }?.id }
         return nil
     }
 
@@ -1098,7 +1098,7 @@ final class HomeViewController: UIViewController {
         case .space where row.targetKind == MessagingRows.channelKind:
             guard let id = row.targetId else { return }
             show(ChannelViewController(session: session, channelId: id, title: MessagingRows.screenTitle(row), focusing: row.mentionAt?.messageId), for: row, animated: animated)
-        case .space where ServerProject.opened(row) != nil:
+        case .space where Quest.opened(row) != nil:
             guard let controller = place(row) else { return }
             sidebar.selectedRowId = row.id
             show(controller, for: row, animated: animated)
@@ -1233,9 +1233,9 @@ final class HomeViewController: UIViewController {
     /// Unpin, Remove from sidebar, as desktop's), then what else it has; an
     /// empty widget's takes the widget away.
     func menu(_ row: Row) -> [[MenuItem]]? {
-        // A Projects row: its owner's Edit, then Move up and Move down.
-        if row.targetKind == ServerProject.sectionKind {
-            let groups = iconMenu(row) + (serverProjectMenu(row).map { [$0] } ?? [])
+        // A Quests row: its owner's Edit, then Move up and Move down.
+        if row.targetKind == Quest.sectionKind {
+            let groups = iconMenu(row) + (questMenu(row).map { [$0] } ?? [])
             return groups.isEmpty ? nil : groups
         }
         let groups = (messagingMenu(row) ?? []) + (sharedMenu(row) ?? []) + iconMenu(row)
@@ -1321,15 +1321,15 @@ final class HomeViewController: UIViewController {
         }
     }
 
-    /// A row of the Projects section: Move up and Move down, the person's
-    /// own order on this device (`SyncEngine.moveServerProject`).
-    private func serverProjectMenu(_ row: Row) -> [MenuItem]? {
-        guard row.targetKind == ServerProject.sectionKind, let id = row.targetId, let session,
-              let shown = session.home.serverProjects, let index = shown.firstIndex(where: { $0.id == id }) else { return nil }
+    /// A row of the Quests section: Move up and Move down, the person's
+    /// own order on this device (`SyncEngine.moveQuest`).
+    private func questMenu(_ row: Row) -> [MenuItem]? {
+        guard row.targetKind == Quest.sectionKind, let id = row.targetId, let session,
+              let shown = session.home.quests, let index = shown.firstIndex(where: { $0.id == id }) else { return nil }
         let engine = session.engine
         var items: [MenuItem] = []
-        if index > 0 { items.append(MenuItem(title: Strings.Todos.moveUp, icon: "arrow-up") { Task { await engine.moveServerProject(id, by: -1) } }) }
-        if index < shown.count - 1 { items.append(MenuItem(title: Strings.Todos.moveDown, icon: "arrow-down") { Task { await engine.moveServerProject(id, by: 1) } }) }
+        if index > 0 { items.append(MenuItem(title: Strings.Todos.moveUp, icon: "arrow-up") { Task { await engine.moveQuest(id, by: -1) } }) }
+        if index < shown.count - 1 { items.append(MenuItem(title: Strings.Todos.moveDown, icon: "arrow-down") { Task { await engine.moveQuest(id, by: 1) } }) }
         return items.isEmpty ? nil : items
     }
 
@@ -1575,7 +1575,7 @@ final class HomeViewController: UIViewController {
         case "memory": return MemoryViewController(session: session)
         case "files": return FilesViewController(session: session)
         default:
-            return ServerProject.opened(row).map { ServerProjectViewController(session: session, projectId: $0, title: row.label) }
+            return Quest.opened(row).map { QuestViewController(session: session, questId: $0, title: row.label) }
         }
     }
 

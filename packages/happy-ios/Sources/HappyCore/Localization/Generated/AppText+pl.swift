@@ -6213,6 +6213,7 @@ extension PolishText {
     public var native_toolTitle_archiveWorkspace: String { "Zarchiwizuj obszar roboczy" }
     public var native_toolTitle_readBranchMetadata: String { "Odczytaj metadane gałęzi" }
     public var native_toolTitle_listProjects: String { "Wyświetl projekty" }
+    public var native_toolTitle_listQuests: String { "Wyświetl misje" }
     public var native_toolTitle_setProjectAvatar: String { "Ustaw awatar projektu" }
     public var native_toolTitle_runWorkflow: String { "Uruchom przepływ pracy" }
     public var native_toolTitle_listWorkflows: String { "Wyświetl przepływy pracy" }
@@ -6766,9 +6767,10 @@ extension PolishText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name) (z AI)"
     }
-    public var native_serverProjects_untitled: String { "Projekt" }
-    public var native_serverProjects_empty: String { "Nic tu jeszcze nie ma." }
-    public func native_serverProjects_owner(name: String) -> String {
+    public var native_quests_untitled: String { "Misja" }
+    public var native_quests_section: String { "Misje" }
+    public var native_quests_empty: String { "Nic tu jeszcze nie ma." }
+    public func native_quests_owner(name: String) -> String {
         "Właściciel: \(name)"
     }
     public var native_serverDocuments_untitledDocument: String { "Dokument bez tytułu" }

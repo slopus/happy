@@ -220,6 +220,7 @@ final class ClientToolScreens: ClientToolHost {
             case .agent: return known(named.id) != nil
             case .space: return references.servesSpaces
             case .user: return UserProfileViewController.offered(session)
+            case .quest: return references.quests != nil
             case .workspace, .project, .service: return false
             // Joined or shown in the sidebar, where the server keeps folders.
             case .folder: return session.home.serves(SidebarArrangementStore.foldersCapability)

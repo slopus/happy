@@ -6213,6 +6213,7 @@ extension TraditionalChineseText {
     public var native_toolTitle_archiveWorkspace: String { "封存工作區" }
     public var native_toolTitle_readBranchMetadata: String { "讀取分支中繼資料" }
     public var native_toolTitle_listProjects: String { "列出專案" }
+    public var native_toolTitle_listQuests: String { "列出征程" }
     public var native_toolTitle_setProjectAvatar: String { "設定專案大頭貼" }
     public var native_toolTitle_runWorkflow: String { "執行工作流程" }
     public var native_toolTitle_listWorkflows: String { "列出工作流程" }
@@ -6766,9 +6767,10 @@ extension TraditionalChineseText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name)（使用 AI）"
     }
-    public var native_serverProjects_untitled: String { "專案" }
-    public var native_serverProjects_empty: String { "這裡還沒有內容。" }
-    public func native_serverProjects_owner(name: String) -> String {
+    public var native_quests_untitled: String { "征程" }
+    public var native_quests_section: String { "征程" }
+    public var native_quests_empty: String { "這裡還沒有內容。" }
+    public func native_quests_owner(name: String) -> String {
         "擁有者：\(name)"
     }
     public var native_serverDocuments_untitledDocument: String { "未命名文件" }
