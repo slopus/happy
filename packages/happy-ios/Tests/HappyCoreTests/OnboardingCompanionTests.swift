@@ -16,4 +16,20 @@ final class OnboardingCompanionTests: XCTestCase {
             XCTAssertFalse(state.completable)
         }
     }
+
+    func testOpenChatChecksOwnershipBeforeTheNativePluginsWalk() throws {
+        var answer = try OnboardingTests.read(#"""
+        {"chat":{"status":"open"},"finished":false,"desktopHandoff":{"state":"none","required":false,"desktop":true},
+         "gates":[{"id":"plugins","scope":"member","requirement":"optional","status":"open","canComplete":true}]}
+        """#)
+        XCTAssertTrue(answer.hasOpenChat)
+        XCTAssertEqual(answer.computerStep().gates.map(\.id), ["plugins"])
+        answer.continueOnDesktop = true
+        var flow = OnboardingFlow(onboarding: answer.computerStep())
+        XCTAssertNil(flow.step(.opened(joined: true)))
+        XCTAssertNil(flow.step(.shown(.home)))
+        XCTAssertEqual(flow.pinned, Onboarding.setupGate)
+        XCTAssertFalse(try XCTUnwrap(flow.plan).skippable)
+        XCTAssertFalse(answer.canFinishOnPhone)
+    }
 }

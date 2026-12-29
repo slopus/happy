@@ -123,7 +123,8 @@ final class OnboardingDriver {
 
     /// The initial read from this join can only precede a live response.
     func seed(_ onboarding: Onboarding) {
-        if answered == nil { try? take(onboarding) }
+        // A join snapshot has no chat ownership. Wait for the live read before opening gates.
+        if answered == nil, !onboarding.hasOpenChat { try? take(onboarding) }
     }
 
     private func take(_ onboarding: Onboarding) throws {
@@ -136,7 +137,7 @@ final class OnboardingDriver {
             // previous binding may carry over to this session.
             resetWalk()
         }
-        if onboarding.desktopHandoff != nil, !onboarding.canFinishOnPhone { cancelCompletion() }
+        if onboarding.continueOnDesktop || (onboarding.desktopHandoff != nil && !onboarding.canFinishOnPhone) { cancelCompletion() }
         rechecking = false
         answered = onboarding
         if onboarding.finished, let chief = onboarding.chiefOfStaff { chiefIntro = chief.started ? nil : chief }
@@ -415,7 +416,7 @@ final class OnboardingDriver {
         do {
             notifications = await Self.notificationPermission()
             let answer: Onboarding
-            if let initial { answer = initial } else { answer = try await client.onboarding() }
+            if let initial, !initial.hasOpenChat { answer = initial } else { answer = try await client.onboarding() }
             try Task.checkCancellation()
             guard !stopped else { throw CancellationError() }
             if revision == readRevision { try take(answer) }

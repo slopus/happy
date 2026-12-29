@@ -168,7 +168,7 @@ final class OnboardingPresenter {
         if plan.gates.contains(where: \.isPayment) { OnboardingCardViewController.prefetch(session) }
         // An in-flight handoff keeps the same gate ID when the server
         // releases its requirement. Replace the notice to update its exit.
-        let mayExit = gate.id == Onboarding.setupGate && onboarding.desktopHandoff?.canExitWait == true
+        let mayExit = gate.id == Onboarding.setupGate && !onboarding.continueOnDesktop && onboarding.desktopHandoff?.canExitWait == true
         let next = Shown(gate: gate.id, stance: stance, optional: gate.requirement == .optional || mayExit, done: plan.currentDone)
         if let navigation, let top = navigation.viewControllers.first, next.gate == shown?.gate, next.stance == shown?.stance,
            next.optional == shown?.optional, next.done || shown?.done == false {
@@ -359,7 +359,7 @@ final class OnboardingPresenter {
             step = OnboardingCardViewController(context: context, session: session, optional: optional, skippable: plan.skippable)
         case .payment(let payment):
             step = OnboardingCreditViewController(context: context, session: session, payment: payment, optional: optional, skippable: plan.skippable)
-        case .setup where !session.isCloud || onboarding.desktopHandoff?.canExitWait == true:
+        case .setup where !session.isCloud || (!onboarding.continueOnDesktop && onboarding.desktopHandoff?.canExitWait == true):
             // A local pairing or an optional Cloud wait may be left without
             // approving a device or marking the server setup complete.
             let screen = OnboardingNoticeViewController.setupWait(context: context)
