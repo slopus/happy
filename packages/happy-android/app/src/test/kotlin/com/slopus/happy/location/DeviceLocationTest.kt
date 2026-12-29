@@ -57,8 +57,9 @@ class DeviceLocationTest {
     private fun readsOnceFrom(provider: String) {
         allow()
         for (each in manager.allProviders) shadowOf(manager).setProviderEnabled(each, each == provider)
-        // What the switches above announced arrives before the reading, not during it.
-        shadowOf(Looper.getMainLooper()).idle()
+        // Before Android 9 Robolectric 4.17 only changes the location mode the first time, and still
+        // tells a new listener the provider is off; the second time it takes the provider itself.
+        shadowOf(manager).setProviderEnabled(provider, true)
         val reading = CoroutineScope(Dispatchers.Unconfined).async { device.current(0) }
         assertFalse(reading.isCompleted)
         val at = location(provider)
