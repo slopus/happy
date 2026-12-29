@@ -39,7 +39,7 @@ final class CloudAccountSectionLayoutTests: XCTestCase {
         XCTAssertEqual(frames.height, 162)
     }
 
-    func testAnAccountInAnEmptyDirectoryIsItsHeadingAlone() {
+    func testWithNothingUnderItACardIsItsHeadingAlone() {
         let frames = CloudAccountSectionLayout(width: 280, title: owner, rowHeights: [], showsCreate: false)
         XCTAssertEqual(frames.height, 56)
         XCTAssertEqual(frames.separators, [])
@@ -51,21 +51,5 @@ final class CloudAccountSectionLayoutTests: XCTestCase {
         XCTAssertEqual(frames.title, CGRect(x: 14, y: 10, width: 170, height: 70))
         XCTAssertEqual(frames.more, CGRect(x: 228, y: 38, width: 44, height: 44))
         XCTAssertEqual(frames.rows, [CGRect(x: 0, y: 120, width: 272, height: 120)])
-    }
-
-    func testAccountsAreFurtherApartThanTheirRows() {
-        let layout = CloudDirectoryLayout(width: 320, hint: nil, sections: [200, 100])
-        XCTAssertEqual(layout.sections, [CGRect(x: 0, y: 8, width: 320, height: 200), CGRect(x: 0, y: 228, width: 320, height: 100)])
-        XCTAssertEqual(layout.height, 328)
-        XCTAssertEqual(layout.art, .zero)
-        XCTAssertEqual(layout.hint, .zero)
-    }
-
-    func testAnEmptyDirectorySaysWhatToDoOnceOverItsAccounts() {
-        let layout = CloudDirectoryLayout(width: 320, hint: .fixed(width: 200, height: 48), sections: [56, 56])
-        XCTAssertEqual(layout.art, CGRect(x: 104, y: 12, width: 112, height: 112))
-        XCTAssertEqual(layout.hint, CGRect(x: 24, y: 136, width: 272, height: 48))
-        XCTAssertEqual(layout.sections, [CGRect(x: 0, y: 212, width: 320, height: 56), CGRect(x: 0, y: 276, width: 320, height: 56)])
-        XCTAssertEqual(layout.height, 332)
     }
 }

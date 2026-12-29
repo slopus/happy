@@ -29,7 +29,6 @@ final class ServerSignInUITests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = false
-        app.launchArguments = ["-HappyWelcomeVariant", "computer-first"]
     }
 
     private func element(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id] }
@@ -124,8 +123,11 @@ final class ServerSignInUITests: XCTestCase {
 
     /// Connect’s Scan QR code, whose scanner reads the launch's code.
     private func scanFromStart() {
-        let scan = app.buttons["intro-scan"]
-        XCTAssertTrue(scan.waitForExistence(timeout: 30))
+        let next = app.buttons["intro-continue"]
+        XCTAssertTrue(next.waitForExistence(timeout: 30))
+        next.tap()
+        let scan = app.buttons["connect-scan"]
+        XCTAssertTrue(scan.waitForExistence(timeout: 5))
         scan.tap()
         Thread.sleep(forTimeInterval: 1)
         allowCamera()
@@ -196,7 +198,7 @@ final class ServerSignInUITests: XCTestCase {
         capture("6-wrong-server")
 
         launch(scanning: Self.code)
-        XCTAssertTrue(app.buttons["intro-scan"].waitForExistence(timeout: 30), "a refused code kept the server")
+        XCTAssertTrue(app.buttons["intro-continue"].waitForExistence(timeout: 30), "a refused code kept the server")
         scanFromStart()
         continueToSignIn(shot: "7-scanned-server")
         signInInBrowser("8-identity-provider")
@@ -281,8 +283,8 @@ final class ServerSignInUITests: XCTestCase {
         let add = element("settings:connect-agent")
         XCTAssertTrue(add.waitForExistence(timeout: 10), "no Add Agent")
         add.tap()
-        // Add opens the same neutral scanner entry.
-        let scan = app.buttons["intro-scan"]
+        // Add opens Connect, without the slides.
+        let scan = app.buttons["connect-scan"]
         XCTAssertTrue(scan.waitForExistence(timeout: 10), "no Scan QR code on Add Account")
         scan.tap()
         allowCamera()

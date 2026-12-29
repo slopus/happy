@@ -293,7 +293,7 @@ final class OnboardingPresenter {
             let servers = UIAction(title: Strings.CloudConnect.serversTitle, image: UIImage(systemName: "server.rack")) { [weak screen, context] _ in
                 guard let screen, screen.navigationController?.topViewController === screen,
                       screen.presentedViewController == nil else { return }
-                AccountAdding.connect(context: context, from: screen)
+                AccountAdding.servers(context: context, from: screen)
             }
             screen.navigationItem.rightBarButtonItem = StartMenu.helpButton(from: screen, identifier: "cloud-step-more", actions: [servers])
         }
@@ -559,10 +559,10 @@ final class OnboardingNoticeViewController: CloudStageViewController, Onboarding
     var onPrimary: (() async -> Void)?
     /// Where Open Happy on your computer has its TV and title, for a step
     /// that puts its own there (`setupWait`); nil: under the bar.
-    private var anchor: InstallDesktopViewController.Anchor?
+    private var anchor: StartViewController.Reference?
 
     override var letterAnchors: (art: CGRect, title: CGFloat)? {
-        anchor?.place(in: view, bar: navigationController?.navigationBar)
+        anchor?.hero(in: view, bar: navigationController?.navigationBar)
     }
     override var artSide: CGFloat { anchor == nil ? super.artSide : letterAnchors?.art.width ?? super.artSide }
     /// The block centred on the screen, not where the first screen has its mark.
@@ -577,7 +577,7 @@ final class OnboardingNoticeViewController: CloudStageViewController, Onboarding
     override func viewDidLoad() {
         super.viewDidLoad()
         view.accessibilityIdentifier = "onboarding-notice"
-        anchor?.attach(to: view)
+        anchor?.install(in: view)
         primary.accessibilityIdentifier = "onboarding-primary"
         secondary?.accessibilityIdentifier = "onboarding-secondary"
         primary.action = { [weak self] in await self?.onPrimary?() }
@@ -603,7 +603,7 @@ final class OnboardingNoticeViewController: CloudStageViewController, Onboarding
         screen.primary.isHidden = true
         // The TV and title where the pairing and Open Happy on your
         // computer have theirs, so the three read as one; the TV still.
-        let anchor = InstallDesktopViewController.Anchor()
+        let anchor = StartViewController.Reference()
         screen.anchor = anchor
         screen.header = .letter
         return screen

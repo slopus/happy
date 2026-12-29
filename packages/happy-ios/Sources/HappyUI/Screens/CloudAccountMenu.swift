@@ -17,12 +17,17 @@ extension CloudDirectory.Entry {
     }
 }
 
+extension AccountController {
+    /// Whether a Happy account is saved here, its session live or not.
+    var isSignedInToCloud: Bool { cloudDirectory?.entries.isEmpty == false }
+}
+
 /// Choosing an account is outside CloudFlow. Its sign-out effect means
 /// leaving a picker. Only the destructive actions below end a saved grant.
 @MainActor
 enum CloudAccountMenu {
     static func item(context: AppContext, from controller: UIViewController) -> UIBarButtonItem? {
-        guard context.account.cloudDirectory?.entries.isEmpty == false else { return nil }
+        guard context.account.isSignedInToCloud else { return nil }
         let item = UIBarButtonItem(image: UIImage(systemName: "person.2"))
         item.accessibilityLabel = Strings.CloudDirectory.accounts
         item.accessibilityIdentifier = "cloud-accounts"
@@ -75,13 +80,9 @@ enum CloudAccountMenu {
 
     private static func show(_ session: CloudAccount?, context: AppContext, from controller: UIViewController) {
         CloudScreens.account = session
-        if controller is CloudFlowScreen {
-            if session != nil, context.account.cloudDirectory?.entries.isEmpty == false {
-                CloudGroupsViewController.afterSignIn(context: context, from: controller)
-            } else { CloudScreens.driver(for: context).begin(inPlaceOf: controller) }
-        } else {
-            AccountAdding.connectToCloud(context: context, from: controller, selected: true)
-        }
+        if session == nil { return AccountAdding.signIn(context: context, from: controller) }
+        guard controller is CloudFlowScreen else { return AccountAdding.servers(context: context, from: controller) }
+        ServersViewController.takePlace(of: controller, context: context)
     }
 
     static func removal(_ entry: CloudDirectory.Entry, context: AppContext, from controller: UIViewController) -> UIAction {
@@ -99,8 +100,8 @@ enum CloudAccountMenu {
                         try await context.account.signOutCloud(entry)
                         if current, CloudScreens.account === entry.session {
                             CloudScreens.account = nil
-                            if controller is CloudFlowScreen, !(controller is CloudGroupsViewController), CloudScreens.isShown(controller) {
-                                CloudScreens.driver(for: context).begin(inPlaceOf: controller)
+                            if controller is CloudFlowScreen, CloudScreens.isShown(controller) {
+                                ServersViewController.takePlace(of: controller, context: context)
                             }
                         }
                     } catch { showFailure(error, from: controller) }

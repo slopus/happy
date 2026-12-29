@@ -2623,24 +2623,13 @@ extension KoreanText {
     public var native_chat_label_processes: String { "프로세스" }
     public var native_chat_label_tasks: String { "작업" }
     public var native_tools_commandNoOutput: String { "[명령이 출력 없이 완료되었습니다]" }
-    public var native_cloudConnect_noServers: String { "서버 없음" }
-    public var native_cloudConnect_scanDesktop: String { "Happy Desktop을 열고 표시된 QR 코드를 스캔하세요." }
+    public var native_cloudConnect_noServers: String { "아직 서버가 없음" }
     public var native_cloudConnect_accounts: String { "Happy 계정" }
     public var native_cloudConnect_addAccount: String { "계정 추가" }
     public var native_cloudConnect_signOut: String { "로그아웃" }
     public var native_cloudConnect_signOutWarning: String { "이 계정의 서버를 이 기기에서 제거합니다. 다른 계정에는 영향을 주지 않습니다." }
     public var native_cloudConnect_appleFailed: String { "Apple로 로그인할 수 없습니다. 다시 시도하거나 다른 로그인 방법을 선택하십시오." }
     public var native_cloudConnect_text: String { "에이전트를 위한 강화된 고성능 컨트롤 플레인으로, Happy가 호스팅합니다." }
-    public var native_cloudConnect_text_2: String { "팀을 위해 설계됨" }
-    public var native_cloudConnect_text_3: String { "팀과 함께 작업과 문서를 공동 작업하고 피드를 공유하십시오." }
-    public var native_cloudConnect_text_4: String { "수많은 에이전트를 위해 설계됨" }
-    public var native_cloudConnect_text_5: String { "원하는 만큼 많은 에이전트를 무인으로 실행하십시오. 노트북을 닫아도 계속 작업합니다." }
-    public var native_cloudConnect_text_6: String { "프로그래밍 가능한 권한" }
-    public var native_cloudConnect_text_7: String { "각 에이전트가 보고 수행할 수 있는 범위를 정하고, 각각을 격리된 상태로 유지하십시오." }
-    public var native_cloudConnect_text_8: String { "종속 없음" }
-    public var native_cloudConnect_text_9: String { "다른 사람의 컴퓨팅에 묶이지 않습니다. Happy의 컴퓨팅이든 직접 마련한 컴퓨팅이든 사용하고, 토큰과 RAM도 어디서든 조달하십시오." }
-    public var native_cloudConnect_text_10: String { "비공개 오픈 소스" }
-    public var native_cloudConnect_text_11: String { "Happy Cloud의 모든 코드를 일부 고객과 보안 업체에 공유하여 검토받고 있습니다." }
     public var native_cloudConnect_continueAction: String { "계속" }
     public var native_cloudConnect_expired: String { "Happy Cloud 로그인이 종료되었습니다. 다시 로그인하십시오." }
     public var native_cloudConnect_apple: String { "Apple로 로그인" }
@@ -2650,17 +2639,11 @@ extension KoreanText {
     public var native_cloudConnect_lastUsed: String { "마지막 사용" }
     public var native_cloudConnect_serversTitle: String { "내 서버" }
     public var native_cloudConnect_serversMessage: String { "계정이 속한 서버를 열 수 있습니다." }
-    public var native_cloudConnect_pasteLinkMessage: String { "초대 링크 또는 Happy Desktop에 표시된 링크를 붙여넣으십시오." }
-    public func native_cloudConnect_signedInAs(email: String) -> String {
-        "\(email)(으)로 로그인됨"
-    }
-    public var native_cloudConnect_signedIn: String { "Happy Cloud에 로그인됨" }
     public var native_cloudConnect_privateServerTitle: String { "개인" }
     public var native_cloudConnect_privateServerSubtitle: String { "비공개 · 나만" }
     public func native_cloudConnect_continueSetup(name: String) -> String {
         "\(name) 설정 계속하기"
     }
-    public var native_cloudConnect_useAnotherAccount: String { "다른 계정 사용" }
     public var native_cloudConnect_join: String { "참여" }
     public var native_cloudConnect_joined: String { "참여함" }
     public var native_cloudConnect_createServer: String { "서버 생성" }
@@ -2734,7 +2717,6 @@ extension KoreanText {
     public var native_cloudConnect_photoFailed: String { "사진을 업로드하지 못했습니다. 나중에 설정 › 프로필에서 추가할 수 있습니다." }
     public var native_cloudEmail_action: String { "이메일로 계속하기" }
     public var native_cloudEmail_emailTitle: String { "이메일로 로그인" }
-    public var native_cloudEmail_emailMessage: String { "로그인하거나 Happy Cloud 계정을 만들 수 있도록 코드를 이메일로 보내드립니다." }
     public var native_cloudEmail_send: String { "코드 보내기" }
     public var native_cloudEmail_emailMissing: String { "이메일 주소를 입력하십시오." }
     public var native_cloudEmail_codeTitle: String { "이메일을 확인하십시오" }
@@ -5260,9 +5242,7 @@ extension KoreanText {
     public func native_spaces_source(version: String) -> String {
         "v\(version)의 포크"
     }
-    public var native_start_button: String { "시작" }
     public var native_start_more: String { "더 보기" }
-    public var native_start_close: String { "닫기" }
     public var native_start_enterLink: String { "링크 직접 입력" }
     public var native_start_enterLinkTitle: String { "링크 입력" }
     public func native_start_replay(title: String) -> String {
@@ -5271,18 +5251,8 @@ extension KoreanText {
     public var native_start_installChoose: String { "온보딩 중에 Link Mobile App을 선택하십시오." }
     public var native_start_installSettings: String { "또는 Settings › Mobile access로 이동하십시오." }
     public var native_start_installDownloadPrefix: String { "다운로드: " }
-    public var native_start_toggleSelfHosted: String { "자체 호스팅" }
-    public var native_start_toggleCloud: String { "클라우드" }
-    public var native_start_cloudTag: String { "베타" }
-    public var native_start_cloudTagWaitlist: String { "베타 · 대기 명단" }
-    public var native_start_cloudAction: String { "계속" }
-    public var native_start_computerAction: String { "내 컴퓨터 페어링" }
-    public var native_start_or: String { "또는" }
-    public var native_start_noComputer: String { "컴퓨터를 사용할 수 없나요?" }
-    public var native_start_signUpTitle: String { "계정 만들기" }
-    public var native_start_signUpBody: String { "로그인하거나 가입하세요. 다음으로 컴퓨터를 연결합니다." }
     public var native_start_stepDownloadPrefix: String { "컴퓨터에서 Happy를 다운로드하십시오: " }
-    public var native_start_stepFollow: String { "QR 코드가 표시될 때까지 설정을 진행하십시오." }
+    public var native_start_stepFollow: String { "페어링 QR 코드가 표시될 때까지 설정을 진행하십시오." }
     public var native_start_text: String { "모든 모델. 나의 팀. 하나의 앱." }
     public var native_start_text_2: String { "Happy는 모델, 팀, 컴퓨팅을 하나의 오픈 소스 앱으로 통합합니다." }
     public var native_start_text_3: String { "멀티플레이어 기본 지원" }

@@ -373,7 +373,7 @@ public final class AppCoordinator {
         if let navigation = shell.presentedViewController as? UINavigationController,
            !navigation.isBeingDismissed, let host = navigation.topViewController,
            !(host is PhonePairingViewController), !(host is ComputerSignInViewController),
-           host is StartViewController || host is CloudGroupsViewController || WelcomeEntry.isNeutral(host) || OnboardingScan.source(host, context: context) != nil {
+           OnboardingScan.isNeutral(host) || OnboardingScan.source(host, context: context) != nil {
             if navigation.presentedViewController != nil {
                 navigation.dismiss(animated: true, completion: retry)
                 return nil
@@ -395,9 +395,9 @@ public final class AppCoordinator {
 
     /// The Cloud flow over whatever is shown, as the account menu's
     /// Connect opens it: on the invite, which is shown before any sign-in;
-    /// or, for `happy://cloud/servers`, on the account's servers, loaded
-    /// then (the one just joined in a browser among them), the welcome
-    /// while the account is signed out.
+    /// or, for `happy://cloud/servers`, on Your servers with the account's
+    /// servers, loaded then (the one just joined in a browser among them),
+    /// or its Sign in.
     private func openPendingCloudLink() {
         guard accountRestored, pendingCloudLink != nil, shell.topViewController != nil else { return }
         guard clearedForLink(then: { [weak self] in self?.openPendingCloudLink() }),
@@ -628,15 +628,9 @@ public final class AppCoordinator {
         // Read here, on main; the account's settings are read off it.
         let deviceLanguages = Locale.preferredLanguages
         let deviceChoice = AppLanguage.deviceChoice()
-        // A first launch's welcome is PostHog's to choose: the launch
-        // screen's plain colour stays while it answers, briefly.
-        let choosesWelcome = session == nil && pending == nil && context.account.agentConnections.active == nil && context.welcome.kept == nil
         language.request(
             for: session,
-            resolve: {
-                if choosesWelcome { await Analytics.shared.flagsAnswered(within: WelcomeAssignment.wait) }
-                return await Self.resolvedLanguage(for: session, deviceChoice: deviceChoice, deviceLanguages: deviceLanguages)
-            },
+            resolve: { await Self.resolvedLanguage(for: session, deviceChoice: deviceChoice, deviceLanguages: deviceLanguages) },
             install: { [weak self] in self?.install(session: session, pending: pending, animated: animated) }
         )
     }
@@ -686,6 +680,8 @@ public final class AppCoordinator {
             transition.animate(alongsideTransition: nil) { [weak self] _ in self?.install(session: session, pending: pending, animated: animated) }
             return
         }
+        // Connect under Your servers, for its Back.
+        var under: [UIViewController] = []
         let root: UIViewController
         if let direct = context.account.agentConnections.active {
             root = AgentHomeViewController(context: context, id: direct.id)
@@ -694,8 +690,11 @@ public final class AppCoordinator {
         } else if let session {
             root = LegacyHomeViewController(context: context, session: session)
         } else {
-            // A queued link immediately opens over the signed-out root.
-            root = WelcomeEntry.first(context: context, bypassedByLink: pendingCloudLink != nil || pendingInstanceLink != nil || pendingLink != nil)
+            // No server open: Your servers for whoever is signed in to a
+            // Happy account, else the slides. A queued link opens over either.
+            let signedIn = context.account.isSignedInToCloud
+            if signedIn { under = [ConnectViewController(context: context)] }
+            root = signedIn ? ServersViewController(context: context) : StartViewController(context: context)
         }
         // V2' settings stays on top while the profile it chose
         // takes over underneath. Anything presented goes with the old root,
@@ -715,7 +714,7 @@ public final class AppCoordinator {
         // One pushed on the stack ends as a switch does, in a dissolve, not
         // a push forward.
         let pushedFlow = presented == nil && current.last is AccountAddingFlow
-        let stack = [root] + [kept].compactMap { $0 }
+        let stack = under + [root] + [kept].compactMap { $0 }
         if let addingFlow {
             UIView.performWithoutAnimation {
                 shell.setStack(stack, animated: false)

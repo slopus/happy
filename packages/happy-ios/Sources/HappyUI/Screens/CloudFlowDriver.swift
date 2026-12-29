@@ -23,9 +23,13 @@ enum CloudFlowPass: Equatable, Sendable {
 
 /// Happy Cloud's connect flow: runs the shared model (`CloudFlow`), its
 /// effects, each answer under its ticket and time limit, and arranges the
-/// navigation stack to match `flow.screen`. Screens draw and send taps; a
-/// popped screen is told to the model as Back. The sign-in, invites, the
-/// scanner and the name check are outside the model.
+/// navigation stack to match `flow.screen`, over Your servers: it stands
+/// for the model's list and its signed-out screen, and reads the accounts'
+/// lists itself. So the model never makes a server for an empty list, nor
+/// signs out as Back leaves one: only a tap makes a server, and Back from
+/// any step is Your servers. Screens draw and send taps; a popped screen is told to
+/// the model as Back. The sign-in, invites, the scanner and the name check
+/// are outside the model.
 @MainActor
 final class CloudFlowDriver {
     typealias Model = CloudFlow<CloudFlowServer, String, CloudFlowPass, CloudMe>
@@ -50,7 +54,6 @@ final class CloudFlowDriver {
 
     private var events: [(Model.Event, (any Error)?)] = []
     private var stepping = false
-    private var loaded: [CheckedContinuation<Void, Never>] = []
     /// Each server's connection, once signed in or kept.
     private var entered: [String: String] = [:]
     /// The server an invite was just taken for.
@@ -113,43 +116,25 @@ final class CloudFlowDriver {
         }
     }
 
-    /// The grouped picker already has a validated, read-only snapshot. Enter
-    /// the existing list state only after a tap. Loading a normal flow with
-    /// an empty home would otherwise automatically start the first chat.
-    private weak var groups: CloudGroupsViewController?
-
-    func begin(from groups: CloudGroupsViewController, entry: CloudDirectory.Entry, home: Model.Home, server: CloudFlowServer?) {
-        guard let navigation = groups.navigationController, navigation.topViewController === groups,
+    /// A tap on Your servers: one of `entry`'s servers, or a new one (nil). Its
+    /// list is there already, so the flow starts from it.
+    func begin(from servers: ServersViewController, entry: CloudDirectory.Entry, home: Model.Home, server: CloudFlowServer?) {
+        guard let navigation = servers.navigationController, navigation.topViewController === servers,
               navigation.transitionCoordinator == nil, let owner = entry.session,
-              context.account.cloudDirectory?.contains(entry) == true, home.account?.id == entry.me.id, !home.servers.isEmpty,
+              context.account.cloudDirectory?.contains(entry) == true, home.account?.id == entry.me.id,
               server.map({ home.servers.contains($0) }) ?? true else { return }
         offScreen()
         CloudScreens.account = owner
-        self.groups = groups
+        start(home, server, on: navigation)
+    }
+
+    private func start(_ home: Model.Home, _ server: CloudFlowServer?, on navigation: UINavigationController) {
         attached = navigation
-        placed = [groups]
-        shown = [groups]
+        // Everything from Your servers up is the flow's: an invite's steps go as it starts.
+        placed = Array(navigation.viewControllers.drop { !($0 is CloudFlowScreen) && !($0 is ServersViewController) })
+        shown = [serversScreen()]
         flow.screen = .list(home, reload: nil)
         send(server.map(Model.Event.serverTapped) ?? .createTapped)
-    }
-
-    /// Its sign-in is Can’t access a computer?'s (`CloudScreens.setUpHere`).
-    private var setsUpHere = false
-
-    func begin(setsUpHere: Bool = false) -> UIViewController {
-        offScreen()
-        self.setsUpHere = setsUpHere
-        send(.opened(account: CloudScreens.account != nil))
-        placed = shown
-        return shown.last ?? welcomeScreen()
-    }
-
-    /// The flow in place of `controller`'s Happy Cloud steps (an invite's).
-    func begin(inPlaceOf controller: UIViewController) {
-        guard let navigation = controller.navigationController else { return }
-        offScreen()
-        attached = navigation
-        send(.opened(account: CloudScreens.account != nil))
     }
 
     /// A kept waitlisted server's own screen; nil when `id` isn't one.
@@ -163,8 +148,6 @@ final class CloudFlowDriver {
     }
 
     func offScreen() {
-        groups = nil
-        setsUpHere = false
         entered = [:]
         invited = nil
         if screen != .closed { send(.dismissed) }
@@ -177,36 +160,19 @@ final class CloudFlowDriver {
         if navigation === self.navigation { offScreen() }
     }
 
-    /// A sign-in finished on `controller`: returns once the list is read,
-    /// so the sign-in spins until then.
-    func signedIn(method: CloudLastSignIn.Method?, on controller: UIViewController) async {
-        if case .signedOut = screen, controller.navigationController != nil, controller.navigationController === shown.last?.navigationController {
-            send(.signedIn)
-        } else {
-            begin(inPlaceOf: controller)
-        }
-        let home = await read()
-        if case .signedOut = screen {
-            Analytics.shared.cloudSignInCancelled(provider: method)
-            return
-        }
-        CloudLastSignIn.remember(email: home?.account?.email, method: method)
-        Analytics.shared.cloudSignedIn(listed: home?.servers.count, provider: method)
-    }
-
-    /// An invite taken for `server`: the flow in the invite's place, which
-    /// opens it from the list as a tap does.
+    /// An invite taken for `server`: opened from the account's list as a
+    /// tap on its row does, the invite's steps on screen until it is read.
+    /// Not listed, or no list: Your servers, which has its own retry.
     func join(_ server: CloudServer, inPlaceOf controller: UIViewController) async {
-        begin(inPlaceOf: controller)
-        guard let listed = await read()?.servers.first(where: { $0.server.id == server.id }) else { return }
+        let owner = CloudScreens.account
+        let answer = try? await CloudScreens.inTime(HappyCloud.name) { await self.load() }
+        guard CloudScreens.isShown(controller), CloudScreens.account === owner, let navigation = controller.navigationController else { return }
+        guard case .home(let home)? = answer?.result, let listed = home.servers.first(where: { $0.server.id == server.id }) else {
+            return ServersViewController.takePlace(of: controller, context: context)
+        }
+        offScreen()
         invited = server.id
-        send(.serverTapped(listed))
-    }
-
-    /// The account's list once read; nil where there is none.
-    func read() async -> Model.Home? {
-        while case .loading = screen { await withCheckedContinuation { loaded.append($0) } }
-        return screen.home
+        start(home, listed, on: navigation)
     }
 
     // MARK: flow.screen → the navigation stack
@@ -231,30 +197,19 @@ final class CloudFlowDriver {
     }
 
     private func stepped(_ event: Model.Event, why: (any Error)?) {
-        if case .signedOut = screen {
-            switch event {
-            case .answer(_, .expired), .sessionEnded:
-                // Under the chat, signed out of the account it was for: the chat is left unfinished.
-                if shown.last is CloudOnboardingChatViewController { Analytics.shared.onboardingLeft(.interview, how: .signedOut) }
-                Analytics.shared.cloudSignInOffered(again: true)
-            case .anotherAccount:
-                Analytics.shared.onboardingLeft(.servers, how: .signedOut)
-                Analytics.shared.cloudSignInOffered(again: false)
-            default: break
-            }
-        }
-        // The outer picker replaces the single-account list beneath a
-        // deliberate action, including a first create, waitlist or chat.
-        if let groups, screen != .closed, !isEntered {
-            let steps = plan().filter { !($0 is CloudServersViewController) && !($0 is CloudWelcomeViewController) }
-            shown = [groups] + steps
-        } else { shown = plan() }
         var answered = false, expired = event == .sessionEnded
         if case .answer(_, let result) = event { (answered, expired) = (true, result == .expired) }
-        for controller in shown { draw(controller, why: why, answered: answered, expired: expired) }
-        if case .loading = screen {} else {
-            loaded.forEach { $0.resume() }
-            loaded = []
+        if case .signedOut = screen, expired {
+            // Under the chat, signed out of the account it was for: the chat is left unfinished.
+            if shown.last is CloudOnboardingChatViewController { Analytics.shared.onboardingLeft(.interview, how: .signedOut) }
+            Analytics.shared.cloudSignInOffered(again: true)
+        }
+        // A step that ends back on Your servers says why there; its own reads say so themselves.
+        let returned = shown.count > 1
+        shown = plan()
+        for controller in shown { draw(controller, why: why, answered: answered) }
+        if returned, shown.count == 1, let servers = shown.first as? ServersViewController {
+            if expired { servers.warn(Strings.CloudConnect.expired) } else if answered, let why { servers.warn(CloudScreens.problem(why)) }
         }
         if shown.isEmpty { (placed, attached) = ([], nil) }
         guard !shown.isEmpty, !popping else { return }
@@ -275,25 +230,17 @@ final class CloudFlowDriver {
     /// The screens `flow.screen` is, reusing those already there.
     private func plan() -> [UIViewController] {
         let top = shown.last
-        func over(_ home: Model.Home?, _ screen: UIViewController) -> [UIViewController] {
-            groups == nil && home?.servers.isEmpty == false ? [listScreen(), screen] : [screen]
-        }
+        /// A kept server's screens have no list, and nothing under them.
+        func over(_ home: Model.Home?, _ screen: UIViewController) -> [UIViewController] { home == nil ? [screen] : [serversScreen(), screen] }
         switch screen {
         case .closed, .entered:
             return []
-        case .signedOut:
-            return [welcomeScreen()]
-        case .loading:
-            let welcome: UIViewController? = top as? CloudWelcomeViewController
-            return [welcome ?? listScreen()]
-        case .loadFailed, .list:
-            return [listScreen()]
+        case .signedOut, .loading, .loadFailed, .list:
+            return [serversScreen()]
         case .creatingChat(let home, _):
             return over(home, chatScreen(nil))
         case .chatting(let home, let server):
-            // Nothing but chats under it: Back signs out, so no list to show.
-            let chat = chatScreen(server)
-            return groups != nil || home.onlyChats ? [chat] : [listScreen(), chat]
+            return over(home, chatScreen(server))
         case .naming(let home, _), .creating(let home, _, _):
             if home.waitlist { return over(home, (top as? CloudWaitlistViewController).flatMap { $0.reserved == nil ? $0 : nil } ?? made(CloudWaitlistViewController(context: context, email: home.account?.email))) }
             return over(home, top as? CloudCreateViewController ?? made(CloudCreateViewController(context: context, first: home.servers.isEmpty)))
@@ -323,12 +270,8 @@ final class CloudFlowDriver {
         return controller
     }
 
-    private func welcomeScreen() -> CloudWelcomeViewController {
-        shown.lazy.compactMap { $0 as? CloudWelcomeViewController }.first ?? made(CloudWelcomeViewController(context: context, setsUpHere: setsUpHere))
-    }
-
-    private func listScreen() -> CloudServersViewController {
-        shown.lazy.compactMap { $0 as? CloudServersViewController }.first ?? made(CloudServersViewController(context: context))
+    private func serversScreen() -> ServersViewController {
+        ServersViewController.home(in: shown) ?? ServersViewController.home(in: placed) ?? ServersViewController(context: context)
     }
 
     private func connectingScreen(_ server: CloudFlowServer) -> CloudConnectingViewController {
@@ -386,23 +329,12 @@ final class CloudFlowDriver {
         return waitlist
     }
 
-    private func draw(_ controller: UIViewController, why: (any Error)?, answered: Bool, expired: Bool) {
+    private func draw(_ controller: UIViewController, why: (any Error)?, answered: Bool) {
         switch (controller, screen) {
-        case (let welcome as CloudWelcomeViewController, .signedOut):
-            welcome.signInEnded()
-            if expired { welcome.sayExpired() }
-        case (let list as CloudServersViewController, .loading), (let list as CloudServersViewController, .loadFailed):
-            list.show(screen == .loadFailed ? .failed : .loading, account: nil)
-            if let why { list.warn(CloudScreens.problem(why)) }
-        case (let list as CloudServersViewController, .list(let home, _)):
-            list.show(.servers(home.servers), account: home.account)
-            if answered { list.warn(why.map { CloudScreens.problem($0) }) }
-        case (let list as CloudServersViewController, _):
-            if let home = screen.home { list.show(.servers(home.servers), account: home.account) }
         case (let chat as CloudOnboardingChatViewController, .creatingChat):
             chat.show(server: nil, offersBack: false)
-        case (let chat as CloudOnboardingChatViewController, .chatting(let home, let server)):
-            chat.show(server: server.server, offersBack: groups != nil || !home.onlyChats)
+        case (let chat as CloudOnboardingChatViewController, .chatting(_, let server)):
+            chat.show(server: server.server, offersBack: true)
         case (let chat as CloudOnboardingChatViewController, _):
             chat.connecting()
         case (let form as CloudCreateViewController, .naming(let home, let problem)):
@@ -448,26 +380,31 @@ final class CloudFlowDriver {
     private func arrangeNow() {
         guard let navigation = attached, !shown.isEmpty, !popping else { return }
         let old = navigation.viewControllers
-        var base = Array(old.prefix { !($0 is CloudFlowScreen) || ($0 as? CloudWelcomeViewController)?.beforeComputer == true })
+        var base = Array(old.prefix { !($0 is CloudFlowScreen) })
         var over: [UIViewController] = []
         if let first = old.firstIndex(where: { placed.contains($0) }), let last = old.lastIndex(where: { placed.contains($0) }) {
             base = Array(old[..<first])
-            // What is over the flow stays; sign-in steps over the welcome go.
+            // What is over the flow stays.
             over = Array(old[(last + 1)...])
-            if old[last] is CloudWelcomeViewController, !(shown.last is CloudWelcomeViewController) { over = Array(over.drop { $0 is CloudSignInStep }) }
         }
+        // An invite's steps opened on the slides: Your servers is over Connect.
+        if shown.first is ServersViewController, base.last is StartViewController { base.append(ConnectViewController(context: context)) }
         let stack = base + shown + over
         placed = shown
         floor = base.last
-        guard stack != old else { return }
-        if base.isEmpty, let first = stack.first, let was = old.first, first !== was,
-           let close = (was as? CloudWaitlistViewController)?.close ?? was.navigationItem.leftBarButtonItem {
-            if let waitlist = first as? CloudWaitlistViewController { waitlist.close = close } else { first.navigationItem.leftBarButtonItem = close }
-        }
+        guard stack != old else { return endIfBack() }
         let moves = stack.last !== old.last
         let animated = moves && navigation.view.window != nil
         if moves { navigation.view.window?.endEditing(true) }
-        navigation.setViewControllers(stack, animated: animated)
+        CloudScreens.put(stack, on: navigation, animated: animated)
+        endIfBack()
+    }
+
+    /// Back on Your servers alone the flow is over: it reads the lists
+    /// itself, and the model's own read, answered later, would open a
+    /// form nobody asked for.
+    private func endIfBack() {
+        if shown.count == 1, shown.first is ServersViewController { offScreen() }
     }
 
     /// `controller` left the stack: popped, it is Back to the model; a
@@ -476,12 +413,16 @@ final class CloudFlowDriver {
         guard shown.last === controller, let navigation = attached, !navigation.viewControllers.contains(controller) else { return }
         let under = placed.firstIndex(of: controller).flatMap { $0 > 0 ? placed[$0 - 1] : floor }
         guard let under, navigation.topViewController === under else { return offScreen() }
-        // A chat with no other servers, left once its Complete failed: the model's Back would sign out. Opened again, it is the chat.
-        if let chat = controller as? CloudOnboardingChatViewController, !chat.offersBack { return offScreen() }
+        // Back to Your servers, whatever the model would make of it (it
+        // signs out where the list has no server, or only chats). A server
+        // made meanwhile is in the list at once.
+        if let servers = under as? ServersViewController {
+            if let home = screen.home, let owner = CloudScreens.account { servers.show(home, of: owner) }
+            return offScreen()
+        }
         popping = true
         for _ in 0..<3 where shown.last === controller { send(.back) }
         popping = false
-        if case .signedOut = screen { return offScreen() }
         arrange()
     }
 

@@ -1,9 +1,9 @@
 import XCTest
 import UIKit
 
-/// Happy Cloud end to end on a phone, against the live cloud: Connect to
-/// Happy Cloud, Sign in with Apple (a person at the phone finishes Apple's
-/// sheet), create a server in the picker, connect to it with no browser,
+/// Happy Cloud end to end on a phone, against the live cloud: Connect's
+/// Sign in, Sign in with Apple (a person at the phone finishes Apple's
+/// sheet), Create a server, connect to it with no browser,
 /// land on its home, start a task and see its answer. Runs only with
 /// `TEST_RUNNER_HAPPY_CLOUD_E2E=1`.
 @MainActor
@@ -13,7 +13,6 @@ final class HappyCloudUITests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = false
-        app.launchArguments = ["-HappyWelcomeVariant", "toggle"]
     }
 
     private func element(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id] }
@@ -39,38 +38,34 @@ final class HappyCloudUITests: XCTestCase {
         XCTFail(message)
     }
 
-    /// Happy Cloud's first screen: the first screen's Sign in to Happy
-    /// Cloud, or home's switcher, its Connect and the same screen's.
+    /// Connect, from the slides or home's switcher, and its Sign in when no
+    /// account is.
     private func openCloud(capturing name: String) {
         let switcher = element("account-switcher")
-        let start = app.buttons["start-scan"]
+        let start = app.buttons["intro-continue"]
         guard let entry = first([switcher, start], timeout: 30) else { return require(false, "neither home nor Start") }
         capture(name)
         guard entry === switcher else { return signInFromStart() }
         entry.tap()
-        chooseCloudFromConnect()
+        addFromTheSwitcher()
     }
 
-    /// The switcher's Add, then Happy Cloud on the first screen it opens.
-    private func chooseCloudFromConnect() {
+    /// The switcher's Add, which opens Connect.
+    private func addFromTheSwitcher() {
         let connect = first([app.buttons["account-add"]], timeout: 5)
         require(connect != nil, "no Add in the switcher")
         connect?.tap()
         signInFromStart()
     }
 
-    /// Open server setup and choose Happy Cloud.
+    /// Past the slides if they show, then Connect's Sign in, or Your servers
+    /// for an account already signed in.
     private func signInFromStart() {
-        let cloud = element("start-toggle-cloud")
-        require(cloud.waitForExistence(timeout: 5), "no Happy Cloud on the first screen's toggle")
-        cloud.tap()
-        app.buttons["start-button"].tap()
-    }
-
-    /// A phone no longer creates servers: Create your own is off, and
-    /// desktop's alone sets one up.
-    private func skipCreating() throws {
-        throw XCTSkip("creating a server is desktop's alone; phones show Create your own off")
+        let next = app.buttons["intro-continue"]
+        if next.exists { next.tap() }
+        let way = first([app.buttons["connect-sign-in"], app.buttons["connect-servers"]], timeout: 10)
+        require(way != nil, "no Connect")
+        way?.tap()
     }
 
     /// Opens `server` from the servers' list: one tap on its row joins,
@@ -692,7 +687,7 @@ final class HappyCloudUITests: XCTestCase {
         app.launchArguments += ["-HappyCloudAccounts", accounts, "-HappyCloudAPI", env["CLOUD_API"] ?? "https://api.\(base)", "-HappyCloudBase", base,
                                "-HappyCloudWeb", web]
         app.launch()
-        require(first([element("account-switcher"), app.buttons["start-scan"]], timeout: 30) != nil, "the app didn't start")
+        require(first([element("account-switcher"), app.buttons["intro-continue"]], timeout: 30) != nil, "the app didn't start")
         app.terminate()
 
         openFromNotes(link)
@@ -749,7 +744,7 @@ final class HappyCloudUITests: XCTestCase {
             if state == "expired" {
                 // Show My Servers: the servers list, Bootstrap a new one a button under it.
                 join.tap()
-                film("f-servers", seconds: 20) { self.element("cloud-servers").exists }
+                film("f-servers", seconds: 20) { self.element("servers").exists }
                 Thread.sleep(forTimeInterval: 2)
                 capture("i8-servers")
             }
@@ -769,7 +764,7 @@ final class HappyCloudUITests: XCTestCase {
     func testAnInviteLinkOpensItsInviteWithNoSignIn() throws {
         guard let link = env["INVITE_LOOK"].flatMap(URL.init(string:)) else { throw XCTSkip("no invite look") }
         app.launch()
-        require(first([element("account-switcher"), app.buttons["start-scan"]], timeout: 30) != nil, "the app didn't start")
+        require(first([element("account-switcher"), app.buttons["intro-continue"]], timeout: 30) != nil, "the app didn't start")
         capture("l1-before")
         if env["INVITE_LOOK_FROM"] != "outside" { XCUIDevice.shared.system.open(link) }
         let ask = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Open"]
@@ -803,11 +798,13 @@ final class HappyCloudUITests: XCTestCase {
         guard let login = env["FIRST_LOGIN"], let password = env["FIRST_PASSWORD"], let link = env["INVITE_URL"].flatMap(URL.init(string:)),
               let accounts = env["CLOUD_ACCOUNTS"], let base = env["CLOUD_BASE"], let web = env["CLOUD_WEB"]
         else { throw XCTSkip("no first-bootstrap run") }
-        try skipCreating()
         app.launchArguments += ["-HappyCloudAccounts", accounts, "-HappyCloudAPI", env["CLOUD_API"] ?? "https://api.\(base)", "-HappyCloudBase", base,
                                "-HappyCloudWeb", web]
         app.launch()
         signInWithTestAccount(login: login, password: password)
+        let create = element("servers-create")
+        require(create.waitForExistence(timeout: 30), "no Create a server for an account with no server")
+        create.tap()
         let name = element("cloud-create-name")
         film("a-first-bootstrap", seconds: 30) { name.exists }
         require(name.exists, "no first Bootstrap for an account with no server")
@@ -835,8 +832,8 @@ final class HappyCloudUITests: XCTestCase {
         capture("b2-server-home")
 
         switcher.tap()
-        chooseCloudFromConnect()
-        let servers = element("cloud-servers")
+        addFromTheSwitcher()
+        let servers = element("servers")
         let welcome = element("cloud-welcome")
         film("e-cloud-again", seconds: 20) { servers.exists || welcome.exists }
         Thread.sleep(forTimeInterval: 1.5)
@@ -916,7 +913,6 @@ final class HappyCloudUITests: XCTestCase {
 
     func testConnectSignUpAndTalkToAnAgent() throws {
         try XCTSkipUnless(env["HAPPY_CLOUD_E2E"] == "1")
-        try skipCreating()
         app.launch()
 
         let switcher = element("account-switcher")
@@ -929,7 +925,7 @@ final class HappyCloudUITests: XCTestCase {
         apple.tap()
         // Apple's sheet needs the person: Face ID or the passcode.
         // Join a server's Bootstrap a new one, or Bootstrap itself for an account with none.
-        let create = element("cloud-create")
+        let create = element("servers-create")
         let name = element("cloud-create-name")
         require(create.waitForExistence(timeout: 180) || name.exists, "no picker after the account's sign-in")
         capture("7-picker")
@@ -978,13 +974,12 @@ final class HappyCloudUITests: XCTestCase {
     /// `TEST_RUNNER_LIVE_DELETE=1`.
     func testHAFreshServersOnboardingOnARealDeployment() throws {
         guard let login = env["QA_LOGIN"], let password = env["QA_PASSWORD"], let server = env["LIVE_SERVER"] else { throw XCTSkip("no live onboarding run") }
-        try skipCreating()
         if env["LIVE_DELETE"] == "1" {
             addTeardownBlock { await Self.deleteServers(named: [server], login: login, password: password) }
         }
         app.launch()
         signInWithTestAccount(login: login, password: password)
-        let create = element("cloud-create")
+        let create = element("servers-create")
         let name = element("cloud-create-name")
         let join = element("cloud-server-\(server)")
         require(first([create, name, join], timeout: 30) != nil, "no servers after the test account's sign-in")
@@ -1276,12 +1271,11 @@ final class HappyCloudUITests: XCTestCase {
     /// password is pasted, never typed or written down.
     func testATestAccountRunsTheWholeFlow() throws {
         guard let login = env["QA_LOGIN"], let password = env["QA_PASSWORD"] else { throw XCTSkip("no test account") }
-        try skipCreating()
         app.launch()
         let switcher = element("account-switcher")
         signInWithTestAccount(login: login, password: password)
 
-        let create = element("cloud-create")
+        let create = element("servers-create")
         let name = element("cloud-create-name")
         require(create.waitForExistence(timeout: 30) || name.exists, "no servers after the test account's sign-in")
         Thread.sleep(forTimeInterval: 2)
@@ -1324,8 +1318,8 @@ final class HappyCloudUITests: XCTestCase {
 
         // A second server: one the account already has, or a new one.
         switcher.tap()
-        chooseCloudFromConnect()
-        require(element("cloud-servers").waitForExistence(timeout: 15), "the pass didn't open Your servers")
+        addFromTheSwitcher()
+        require(element("servers").waitForExistence(timeout: 15), "the pass didn't open Your servers")
         Thread.sleep(forTimeInterval: 2)
         capture("10-servers-again")
         let cards = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'cloud-server-' AND identifier != %@", "cloud-server-\(server)"))
@@ -1336,7 +1330,7 @@ final class HappyCloudUITests: XCTestCase {
             open(server: second, login: login)
         } else {
             second = server + "-b"
-            element("cloud-create").tap()
+            element("servers-create").tap()
             require(name.waitForExistence(timeout: 10), "no name field")
             name.tap()
             name.typeText(second)

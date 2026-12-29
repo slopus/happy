@@ -2623,24 +2623,13 @@ extension CatalanText {
     public var native_chat_label_processes: String { "processos" }
     public var native_chat_label_tasks: String { "tasques" }
     public var native_tools_commandNoOutput: String { "[L’ordre s’ha completat sense sortida]" }
-    public var native_cloudConnect_noServers: String { "Cap servidor" }
-    public var native_cloudConnect_scanDesktop: String { "Obre Happy Desktop i escaneja el codi QR que apareix." }
+    public var native_cloudConnect_noServers: String { "Encara no hi ha servidors" }
     public var native_cloudConnect_accounts: String { "Comptes de Happy" }
     public var native_cloudConnect_addAccount: String { "Afegeix un compte" }
     public var native_cloudConnect_signOut: String { "Tanca la sessió" }
     public var native_cloudConnect_signOutWarning: String { "S’eliminaran els servidors d’aquest compte d’aquest dispositiu. La resta de comptes no canviaran." }
     public var native_cloudConnect_appleFailed: String { "No s’ha pogut iniciar la sessió amb Apple. Torna-ho a provar o tria un altre mètode d’inici de sessió." }
     public var native_cloudConnect_text: String { "Un pla de control robust i d’alt rendiment per als teus agents, allotjat per Happy." }
-    public var native_cloudConnect_text_2: String { "Pensat per a equips" }
-    public var native_cloudConnect_text_3: String { "Col·labora amb el teu equip en tasques i documents, i comparteix un feed." }
-    public var native_cloudConnect_text_4: String { "Pensat per a molts agents" }
-    public var native_cloudConnect_text_5: String { "Executa tants agents com vulguis, sense supervisió. Continuen treballant amb el portàtil tancat." }
-    public var native_cloudConnect_text_6: String { "Permisos programables" }
-    public var native_cloudConnect_text_7: String { "Decideix què pot veure i fer cada agent, i mantén-los aïllats." }
-    public var native_cloudConnect_text_8: String { "Sense dependències" }
-    public var native_cloudConnect_text_9: String { "Mai no quedaràs lligat al còmput d’altri. Fes servir el nostre o el teu, i obtén tokens i RAM d’on vulguis." }
-    public var native_cloudConnect_text_10: String { "Codi obert privat" }
-    public var native_cloudConnect_text_11: String { "Compartim cada línia de Happy Cloud amb clients selectes i empreses de seguretat perquè la revisin." }
     public var native_cloudConnect_continueAction: String { "Continua" }
     public var native_cloudConnect_expired: String { "El teu inici de sessió a Happy Cloud ha acabat. Torna a iniciar la sessió." }
     public var native_cloudConnect_apple: String { "Inicia la sessió amb Apple" }
@@ -2650,17 +2639,11 @@ extension CatalanText {
     public var native_cloudConnect_lastUsed: String { "Darrer ús" }
     public var native_cloudConnect_serversTitle: String { "Els teus servidors" }
     public var native_cloudConnect_serversMessage: String { "Obre qualsevol servidor al qual pertanyi el teu compte." }
-    public var native_cloudConnect_pasteLinkMessage: String { "Enganxa un enllaç d’invitació o l’enllaç que mostra Happy Desktop." }
-    public func native_cloudConnect_signedInAs(email: String) -> String {
-        "Sessió iniciada com a \(email)"
-    }
-    public var native_cloudConnect_signedIn: String { "Sessió iniciada a Happy Cloud" }
     public var native_cloudConnect_privateServerTitle: String { "Personal" }
     public var native_cloudConnect_privateServerSubtitle: String { "Privat · només tu" }
     public func native_cloudConnect_continueSetup(name: String) -> String {
         "Continua configurant \(name)"
     }
-    public var native_cloudConnect_useAnotherAccount: String { "Fes servir un altre compte" }
     public var native_cloudConnect_join: String { "Uneix-t’hi" }
     public var native_cloudConnect_joined: String { "T’hi has unit" }
     public var native_cloudConnect_createServer: String { "Crea un servidor" }
@@ -2734,7 +2717,6 @@ extension CatalanText {
     public var native_cloudConnect_photoFailed: String { "La teva foto no s’ha pujat. Pots afegir-la més tard a Configuració › Perfil." }
     public var native_cloudEmail_action: String { "Continua amb el correu" }
     public var native_cloudEmail_emailTitle: String { "Inicia la sessió amb el correu" }
-    public var native_cloudEmail_emailMessage: String { "T’enviarem un codi per correu perquè iniciïs la sessió o creïs el teu compte de Happy Cloud." }
     public var native_cloudEmail_send: String { "Envia el codi" }
     public var native_cloudEmail_emailMissing: String { "Escriu la teva adreça electrònica." }
     public var native_cloudEmail_codeTitle: String { "Revisa el correu" }
@@ -5260,9 +5242,7 @@ extension CatalanText {
     public func native_spaces_source(version: String) -> String {
         "Bifurcació de v\(version)"
     }
-    public var native_start_button: String { "Comença" }
     public var native_start_more: String { "Més" }
-    public var native_start_close: String { "Tanca" }
     public var native_start_enterLink: String { "Escriu l’enllaç manualment" }
     public var native_start_enterLinkTitle: String { "Escriu l’enllaç" }
     public func native_start_replay(title: String) -> String {
@@ -5271,18 +5251,8 @@ extension CatalanText {
     public var native_start_installChoose: String { "Tria Link Mobile App durant la configuració inicial." }
     public var native_start_installSettings: String { "O ves a Settings › Mobile access." }
     public var native_start_installDownloadPrefix: String { "Descarrega’l de " }
-    public var native_start_toggleSelfHosted: String { "Autoallotjat" }
-    public var native_start_toggleCloud: String { "Cloud" }
-    public var native_start_cloudTag: String { "Beta" }
-    public var native_start_cloudTagWaitlist: String { "Beta · Llista d’espera" }
-    public var native_start_cloudAction: String { "Continua" }
-    public var native_start_computerAction: String { "Vincula el meu ordinador" }
-    public var native_start_or: String { "o" }
-    public var native_start_noComputer: String { "No tens accés a un ordinador?" }
-    public var native_start_signUpTitle: String { "Crea el teu compte" }
-    public var native_start_signUpBody: String { "Inicia la sessió o registra’t. Després vincularàs l’ordinador." }
     public var native_start_stepDownloadPrefix: String { "Descarrega Happy a l’ordinador des de " }
-    public var native_start_stepFollow: String { "Segueix la configuració fins que vegis un codi QR." }
+    public var native_start_stepFollow: String { "Segueix la configuració fins que vegis el codi QR de vinculació." }
     public var native_start_text: String { "Qualsevol model. El teu equip. Una aplicació." }
     public var native_start_text_2: String { "Happy integra models, equips i còmput en una sola aplicació de codi obert." }
     public var native_start_text_3: String { "Multijugador per naturalesa" }

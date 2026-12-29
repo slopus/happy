@@ -4,7 +4,7 @@ import CoreGraphics
 #endif
 
 /// The migration screen (DesktopMigrationViewController), in the first-run
-/// screens' look (`InstallDesktopLayout`): their column, 24 in from the safe
+/// screens' look (`ConnectLayout`): their column, 24 in from the safe
 /// area and at most 440 wide; the path's picture where their animated TV
 /// is; the title and its line centred in a slide's type; the numbered
 /// steps, the same 22 between what each shows; Scan QR code centred, as wide as its label (at least 200), and

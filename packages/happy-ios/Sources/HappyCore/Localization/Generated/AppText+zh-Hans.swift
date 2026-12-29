@@ -2623,24 +2623,13 @@ extension SimplifiedChineseText {
     public var native_chat_label_processes: String { "进程" }
     public var native_chat_label_tasks: String { "任务" }
     public var native_tools_commandNoOutput: String { "[命令已完成，无输出]" }
-    public var native_cloudConnect_noServers: String { "暂无服务器" }
-    public var native_cloudConnect_scanDesktop: String { "打开 Happy Desktop，扫描显示的二维码。" }
+    public var native_cloudConnect_noServers: String { "还没有服务器" }
     public var native_cloudConnect_accounts: String { "Happy 账号" }
     public var native_cloudConnect_addAccount: String { "添加账号" }
     public var native_cloudConnect_signOut: String { "退出登录" }
     public var native_cloudConnect_signOutWarning: String { "此账号的服务器将从此设备移除。其他账号不受影响。" }
     public var native_cloudConnect_appleFailed: String { "无法使用 Apple 登录。请重试或选择其他登录方式。" }
     public var native_cloudConnect_text: String { "由 Happy 托管、安全加固的高性能智能体控制平面。" }
-    public var native_cloudConnect_text_2: String { "为团队而生" }
-    public var native_cloudConnect_text_3: String { "与团队协作处理任务和文档，并共享动态。" }
-    public var native_cloudConnect_text_4: String { "为大量智能体而生" }
-    public var native_cloudConnect_text_5: String { "可无人值守地运行任意数量的智能体。即使合上笔记本电脑，它们也会继续工作。" }
-    public var native_cloudConnect_text_6: String { "可编程的权限" }
-    public var native_cloudConnect_text_7: String { "决定每个智能体能看到什么、能做什么，并让每个智能体彼此隔离。" }
-    public var native_cloudConnect_text_8: String { "无锁定" }
-    public var native_cloudConnect_text_9: String { "不会被他人的计算资源绑定。可用我们的或你自己的，令牌和内存也可来自任何地方。" }
-    public var native_cloudConnect_text_10: String { "私有开源" }
-    public var native_cloudConnect_text_11: String { "我们向部分客户和安全公司公开 Happy Cloud 的每一行代码，供其审查。" }
     public var native_cloudConnect_continueAction: String { "继续" }
     public var native_cloudConnect_expired: String { "你的 Happy Cloud 登录已结束。请重新登录。" }
     public var native_cloudConnect_apple: String { "使用 Apple 登录" }
@@ -2650,17 +2639,11 @@ extension SimplifiedChineseText {
     public var native_cloudConnect_lastUsed: String { "上次使用" }
     public var native_cloudConnect_serversTitle: String { "你的服务器" }
     public var native_cloudConnect_serversMessage: String { "打开你的账户所在的任一服务器。" }
-    public var native_cloudConnect_pasteLinkMessage: String { "粘贴邀请链接，或 Happy Desktop 显示的链接。" }
-    public func native_cloudConnect_signedInAs(email: String) -> String {
-        "已登录：\(email)"
-    }
-    public var native_cloudConnect_signedIn: String { "已登录 Happy Cloud" }
     public var native_cloudConnect_privateServerTitle: String { "个人" }
     public var native_cloudConnect_privateServerSubtitle: String { "私有 · 仅限你" }
     public func native_cloudConnect_continueSetup(name: String) -> String {
         "继续设置 \(name)"
     }
-    public var native_cloudConnect_useAnotherAccount: String { "使用其他账户" }
     public var native_cloudConnect_join: String { "加入" }
     public var native_cloudConnect_joined: String { "已加入" }
     public var native_cloudConnect_createServer: String { "创建服务器" }
@@ -2734,7 +2717,6 @@ extension SimplifiedChineseText {
     public var native_cloudConnect_photoFailed: String { "你的照片未能上传。你可以稍后在 Settings › Profile 中添加。" }
     public var native_cloudEmail_action: String { "使用电子邮件继续" }
     public var native_cloudEmail_emailTitle: String { "使用电子邮件登录" }
-    public var native_cloudEmail_emailMessage: String { "我们会向你发送验证码，用于登录或创建 Happy Cloud 账户。" }
     public var native_cloudEmail_send: String { "发送验证码" }
     public var native_cloudEmail_emailMissing: String { "请输入你的电子邮件地址。" }
     public var native_cloudEmail_codeTitle: String { "请查收邮件" }
@@ -5260,9 +5242,7 @@ extension SimplifiedChineseText {
     public func native_spaces_source(version: String) -> String {
         "分叉自 v\(version)"
     }
-    public var native_start_button: String { "开始" }
     public var native_start_more: String { "更多" }
-    public var native_start_close: String { "关闭" }
     public var native_start_enterLink: String { "手动输入链接" }
     public var native_start_enterLinkTitle: String { "输入链接" }
     public func native_start_replay(title: String) -> String {
@@ -5271,18 +5251,8 @@ extension SimplifiedChineseText {
     public var native_start_installChoose: String { "在引导过程中选择 Link Mobile App。" }
     public var native_start_installSettings: String { "或前往 Settings › Mobile access。" }
     public var native_start_installDownloadPrefix: String { "从以下网址下载 " }
-    public var native_start_toggleSelfHosted: String { "自托管" }
-    public var native_start_toggleCloud: String { "云端" }
-    public var native_start_cloudTag: String { "测试版" }
-    public var native_start_cloudTagWaitlist: String { "测试版 · 候补名单" }
-    public var native_start_cloudAction: String { "继续" }
-    public var native_start_computerAction: String { "配对我的电脑" }
-    public var native_start_or: String { "或" }
-    public var native_start_noComputer: String { "无法使用电脑？" }
-    public var native_start_signUpTitle: String { "创建账号" }
-    public var native_start_signUpBody: String { "登录或注册。接下来将连接你的电脑。" }
     public var native_start_stepDownloadPrefix: String { "在电脑上从以下网址下载 Happy " }
-    public var native_start_stepFollow: String { "按照设置步骤操作，直到看到二维码。" }
+    public var native_start_stepFollow: String { "按照设置步骤操作，直到看到配对二维码。" }
     public var native_start_text: String { "任意模型。你的团队。一个应用。" }
     public var native_start_text_2: String { "Happy 将模型、团队和算力整合到一个开源应用中。" }
     public var native_start_text_3: String { "原生多人协作" }

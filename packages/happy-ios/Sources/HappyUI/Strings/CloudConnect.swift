@@ -8,19 +8,11 @@ import HappyCore
 extension Strings {
     enum CloudConnect {
         static var appleFailed: String { L.native_cloudConnect_appleFailed }
-        /// Desktop's CLOUD_SLIDES: what Happy Cloud is, then what its plan
-        /// promises.
-        static var slides: [(title: String, body: String)] { [
-            ("Happy Cloud", L.native_cloudConnect_text),
-            (L.native_cloudConnect_text_2, L.native_cloudConnect_text_3),
-            (L.native_cloudConnect_text_4, L.native_cloudConnect_text_5),
-            (L.native_cloudConnect_text_6, L.native_cloudConnect_text_7),
-            (L.native_cloudConnect_text_8, L.native_cloudConnect_text_9),
-            (L.native_cloudConnect_text_10, L.native_cloudConnect_text_11),
-        ] }
+        /// What Happy Cloud is, over the ways to sign in, as desktop's first
+        /// CLOUD_SLIDES says it.
+        static var about: String { L.native_cloudConnect_text }
         static var continueAction: String { L.native_cloudConnect_continueAction }
-        /// Over the sign-in buttons when the account's hour-long sign-in
-        /// has ended.
+        /// When the account's hour-long sign-in has ended.
         static var expired: String { L.native_cloudConnect_expired }
 
         /// The welcome's first way in, in the words Apple's guidelines give
@@ -31,22 +23,15 @@ extension Strings {
         static var google: String { L.native_cloudConnect_google }
         /// The third, under Google's.
         static var github: String { L.native_cloudConnect_github }
-        /// A test account's sign-in.
+        /// Connect's way to the sign-in, and a test account's.
         static var signInTitle: String { L.native_cloudConnect_signInTitle }
 
         /// The way the last sign-in on this phone was made.
         static var lastUsed: String { L.native_cloudConnect_lastUsed }
 
-        /// Your servers, desktop's: one list, the ones in the app first.
+        /// Your servers, and Connect's second button once signed in.
         static var serversTitle: String { L.native_cloudConnect_serversTitle }
         static var serversMessage: String { L.native_cloudConnect_serversMessage }
-        /// The list's way to an invite on the phone: its code scanned, or
-        /// its link pasted.
-        static var pasteLinkMessage: String { L.native_cloudConnect_pasteLinkMessage }
-        /// The ⋯ menu's title over Use another account.
-        static func signedInAs(_ email: String) -> String { L.native_cloudConnect_signedInAs(email: email) }
-        static var signedIn: String { L.native_cloudConnect_signedIn }
-        static var useAnotherAccount: String { L.native_cloudConnect_useAnotherAccount }
         /// Your servers: the account's private server, its alone, without a
         /// name of its own; and under its name, in place of its generated
         /// `@handle`.
@@ -56,7 +41,7 @@ extension Strings {
         static func continueSetup(_ name: String) -> String { L.native_cloudConnect_continueSetup(name: name) }
         static var join: String { L.native_cloudConnect_join }
         static var joined: String { L.native_cloudConnect_joined }
-        /// The bar's +, to VoiceOver.
+        /// Your servers' button, and each card's +.
         static var createServer: String { L.native_cloudConnect_createServer }
 
         /// Creating a server, desktop's step 0.

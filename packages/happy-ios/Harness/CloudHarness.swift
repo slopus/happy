@@ -3,7 +3,7 @@ import HappyCore
 import HappyUI
 import UIKit
 
-/// One of Happy Cloud's screens (`-cloudScreen welcome|servers|create|connecting|email|code|invite`,
+/// One of Happy Cloud's screens (`-cloudScreen start|connect|welcome|servers|create|connecting|email|code|invite`,
 /// a name, an email or an invite link with `-cloudName`) under the account token in
 /// `-cloudToken`, for device screenshots. `-cloudAccounts <origin>` sends
 /// the welcome's sign-ins, and the account they make, to a stand-in for
@@ -17,6 +17,8 @@ final class CloudHarness {
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/cloud-harness",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
+            // A launch's own accounts: nothing of an earlier one's.
+            cloudDirectory: CloudDirectory(backend: NamespacedKeychainBackend(base: SecurityKeychainBackend(), namespace: "cloud-harness-" + UUID().uuidString)),
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) })
         let context = AppContext(account: account, variant: .development, version: "cloud-harness")
         let http: any HTTPTransport = value("-cloudAccounts").map { MockAccountsTransport(origin: $0) } ?? NoRedirectURLSessionTransport()

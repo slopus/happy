@@ -15,8 +15,7 @@ import CoreGraphics
 ///     server row
 ///
 /// Without servers, the reason (when there is one) and the section's state
-/// or action take the rows' place. On a directory confirmed empty the card
-/// is its heading alone (`status` nil): the screen says it once.
+/// or action take the rows' place.
 public struct CloudAccountSectionLayout: Equatable, Sendable {
     public enum Metrics {
         public static let radius: CGFloat = 22
@@ -85,54 +84,5 @@ public struct CloudAccountSectionLayout: Equatable, Sendable {
         self.note = noteFrame
         self.status = statusFrame
         height = y
-    }
-}
-
-/// What scrolls on Your servers: the accounts' cards, further apart than
-/// anything inside one, and as far under the screen's line. With every
-/// account confirmed empty, a computer over what to do with it comes first,
-/// said once, and the cards, headings alone, close up under it.
-public struct CloudDirectoryLayout: Equatable, Sendable {
-    public enum Metrics {
-        public static let sectionGap: CGFloat = 20
-        /// With the header's own gap, `sectionGap` under its line.
-        public static let top: CGFloat = sectionGap - CloudStageLayout.Metrics.compactContentGap
-        public static let emptySectionGap: CGFloat = 8
-        public static let art: CGFloat = 112
-        public static let artTop: CGFloat = 12
-        public static let hintGap: CGFloat = 12
-        /// Narrower than the column, so its lines break evenly.
-        public static let hintInset: CGFloat = 24
-        public static let hintBottom: CGFloat = 28
-    }
-
-    /// Zero unless the directory is empty.
-    public let art, hint: CGRect
-    public let sections: [CGRect]
-    public let height: CGFloat
-
-    /// `hint`: what to do on the computer, only when every account has no server.
-    public init(width: CGFloat, hint: Measurable?, sections heights: [CGFloat]) {
-        typealias M = Metrics
-        var y = M.top
-        if let hint {
-            let side = min(M.art, width)
-            art = CGRect(x: (width - side) / 2, y: M.artTop, width: side, height: side)
-            let hintWidth = max(0, width - 2 * M.hintInset)
-            self.hint = CGRect(x: M.hintInset, y: art.maxY + M.hintGap, width: hintWidth, height: hint.height(fitting: hintWidth))
-            y = self.hint.maxY + M.hintBottom
-        } else {
-            art = .zero
-            self.hint = .zero
-        }
-        let gap = hint == nil ? M.sectionGap : M.emptySectionGap
-        var frames: [CGRect] = []
-        for height in heights {
-            if !frames.isEmpty { y += gap }
-            frames.append(CGRect(x: 0, y: y, width: width, height: height))
-            y += height
-        }
-        sections = frames
-        height = frames.isEmpty ? 0 : y
     }
 }

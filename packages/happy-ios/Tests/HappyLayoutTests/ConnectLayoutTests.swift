@@ -1,12 +1,12 @@
 import XCTest
 @testable import HappyLayout
 
-final class InstallDesktopLayoutTests: XCTestCase {
+final class ConnectLayoutTests: XCTestCase {
     private let phone = CGSize(width: 393, height: 852)
-    /// The window's: the bar is this screen's own and sits over the first screen's top row.
+    /// The window's: the bar is this screen's own and sits over the slides' top row.
     private let safe = LayoutInsets(top: 59, left: 0, bottom: 34, right: 0)
 
-    /// The first screen for the same window: four slides, two title lines and two body lines at the tallest.
+    /// The slides for the same window: four, two title lines and two body lines at the tallest.
     private func start(size: CGSize) -> StartLayout {
         let slides = [(1, 2), (2, 1), (1, 1), (2, 2)].map { lines in
             StartLayout.Slide(
@@ -14,75 +14,78 @@ final class InstallDesktopLayoutTests: XCTestCase {
                 body: Measurable { CGSize(width: $0, height: CGFloat(lines.1) * 24) }
             )
         }
-        return StartLayout(size: size, safeArea: safe, button: CGSize(width: 120, height: 56), slides: slides, dots: CGSize(width: 120, height: 26))
+        return StartLayout(size: size, safeArea: safe, button: CGSize(width: 150, height: 56), cloud: CGSize(width: 150, height: 56),
+                           slides: slides, dots: CGSize(width: 120, height: 26))
     }
 
     /// "1." is narrower than "2.", as in most faces.
     private let numbers: [Measurable] = [.fixed(width: 14, height: 24), .fixed(width: 16, height: 24)]
 
     /// The link's step, 250 wide on one line, and a second step of `second` height.
-    private func layout(size: CGSize? = nil, second: CGFloat = 24, barBottom: CGFloat = 103) -> (InstallDesktopLayout, StartLayout) {
+    private func layout(size: CGSize? = nil, second: CGFloat = 24, barBottom: CGFloat = 103) -> (ConnectLayout, StartLayout) {
         let size = size ?? phone
         let start = start(size: size)
-        let layout = InstallDesktopLayout(
-            size: size,
-            safeArea: safe,
-            barBottom: barBottom,
-            start: start,
-            title: .fixed(width: 300, height: 26),
-            numbers: numbers,
-            steps: [.fixed(width: 250, height: 24), .fixed(width: 220, height: second)],
-            button: CGSize(width: 150, height: 56)
-        )
-        return (layout, start)
+        return (ConnectLayout(size: size, safeArea: safe, barBottom: barBottom, start: start, title: .fixed(width: 300, height: 26),
+                              numbers: numbers, words: [.fixed(width: 250, height: 24), .fixed(width: 220, height: second)]), start)
     }
 
-    /// Scan QR code is where Start was: 48 above the bottom inset, at least 280 wide.
-    func testScanIsWhereStartWas() {
-        let (layout, start) = layout()
-        XCTAssertEqual(layout.button, CGRect(x: 56.5, y: 852 - 34 - 48 - 56, width: 280, height: 56))
-        XCTAssertEqual(layout.button.minY, start.button.minY)
+    private func servers(size: CGSize? = nil, message: Measurable? = .fixed(width: 250, height: 24), _ cards: [CGFloat]) -> ServersLayout {
+        let size = size ?? phone
+        return ServersLayout(size: size, safeArea: safe, barBottom: 103, start: start(size: size), title: .fixed(width: 300, height: 26), message: message, cards: cards)
+    }
+
+    /// Both buttons are where the slides' Continue and the room under it
+    /// are, whatever is over them; Your servers' one is where the second is.
+    func testTheButtonsAreWhereTheSlidesAre() {
+        for size in [phone, CGSize(width: 375, height: 667), CGSize(width: 430, height: 932), CGSize(width: 1024, height: 1366)] {
+            let (steps, start) = layout(size: size)
+            for other in [steps, layout(size: size, second: 450).0] {
+                XCTAssertEqual(other.primary, start.button, "\(size)")
+                XCTAssertEqual(other.secondary, start.cloud, "\(size)")
+            }
+            for list in [servers(size: size, [208]), servers(size: size, [400, 700]), servers(size: size, message: nil, [108])] {
+                XCTAssertEqual(list.button, start.cloud, "\(size)")
+            }
+        }
+        let (layout, _) = layout()
+        XCTAssertEqual(layout.primary, CGRect(x: 56.5, y: 852 - 34 - 24 - 56 - 12 - 56, width: 280, height: 56))
+        XCTAssertEqual(layout.secondary, CGRect(x: 56.5, y: 852 - 34 - 24 - 56, width: 280, height: 56))
         XCTAssertEqual(layout.contentHeight, 852)
+        XCTAssertEqual(layout.fade, [])
     }
 
-    /// Where the first screen offers Happy Cloud under Start, Start rises,
-    /// and Scan QR code rises with it.
-    func testScanRisesWithStartOverHappyCloud() {
-        let slides = [(1, 2), (2, 1), (1, 1), (2, 2)].map { lines in
-            StartLayout.Slide(
-                title: Measurable { CGSize(width: $0, height: CGFloat(lines.0) * 34) },
-                body: Measurable { CGSize(width: $0, height: CGFloat(lines.1) * 24) }
-            )
-        }
-        let start = StartLayout(size: phone, safeArea: safe, button: CGSize(width: 120, height: 56), cloud: CGSize(width: 200, height: 44),
-                                slides: slides, dots: CGSize(width: 120, height: 26))
-        let layout = InstallDesktopLayout(size: phone, safeArea: safe, barBottom: 103, start: start, title: .fixed(width: 300, height: 26),
-                                          numbers: numbers, steps: [.fixed(width: 250, height: 24), .fixed(width: 220, height: 24)],
-                                          button: CGSize(width: 150, height: 56))
-        XCTAssertEqual(start.bottomPadding, 80)
-        XCTAssertEqual(layout.button.minY, start.button.minY)
-        XCTAssertEqual(layout.art.minY, start.gallery.minY + start.art.minY)
+    /// Your servers starts 8 under the bar: its line 6 under the title,
+    /// each account's card as wide as the column, 20 from what is over it.
+    func testTheListStartsUnderTheBar() {
+        let layout = servers([208, 132])
+        XCTAssertEqual(layout.title, CGRect(x: 46.5, y: 111, width: 300, height: 26))
+        XCTAssertEqual(layout.message, CGRect(x: 71.5, y: 143, width: 250, height: 24))
+        XCTAssertEqual(layout.cards, [CGRect(x: 24, y: 187, width: 345, height: 208), CGRect(x: 24, y: 415, width: 345, height: 132)])
+        XCTAssertEqual(ServersLayout.column(size: phone, safeArea: safe), 345)
+        XCTAssertEqual(layout.contentHeight, 852)
+        XCTAssertEqual(layout.fade, [])
+        // None to open: no line, the cards 20 under the title.
+        let empty = servers(message: nil, [108])
+        XCTAssertEqual(empty.message, .zero)
+        XCTAssertEqual(empty.cards, [CGRect(x: 24, y: 157, width: 345, height: 108)])
+        XCTAssertEqual(empty.button, layout.button)
     }
 
-    /// Can't access a computer? is a text button 12 under Scan QR code,
-    /// which stays where the first screen's Start is.
-    func testCantAccessAComputerIsUnderScan() {
-        let start = StartLayout(size: phone, safeArea: safe, button: CGSize(width: 120, height: 56), cloud: CGSize(width: 150, height: 56),
-                                separator: CGSize(width: 14, height: 20), dots: CGSize(width: 120, height: 26))
-        func layout(second: CGFloat) -> InstallDesktopLayout {
-            InstallDesktopLayout(size: phone, safeArea: safe, barBottom: 103, start: start, title: .fixed(width: 300, height: 26),
-                                 numbers: numbers, steps: [.fixed(width: 250, height: 24), .fixed(width: 220, height: second)],
-                                 button: CGSize(width: 150, height: 56), tertiary: CGSize(width: 200, height: 42))
-        }
-        let short = layout(second: 24)
-        XCTAssertEqual(short.button, start.button)
-        XCTAssertEqual(short.tertiary, start.cloud, "in the row of the first screen's Scan QR code")
-        XCTAssertLessThanOrEqual(short.tertiary.maxY, 852 - 34 - 24)
-        // It scrolls into reach with words too tall for the window.
-        let tall = layout(second: 500)
-        XCTAssertEqual(tall.tertiary.minY - tall.button.maxY, start.cloud.minY - start.button.maxY)
-        XCTAssertGreaterThanOrEqual(tall.contentHeight, tall.tertiary.maxY + 24 + 34)
-        XCTAssertEqual(self.layout().0.tertiary, .zero)
+    /// A list taller than its room scrolls until its end is 16 over the
+    /// button, fading out under the bar and over it.
+    func testALongListScrollsClearOfTheButtonAndFades() {
+        let layout = servers([300, 300])
+        XCTAssertEqual(layout.cards[1].maxY, 807)
+        XCTAssertEqual(layout.button.minY, 738)
+        // Scrolled to its end, 807 is 16 over 738.
+        XCTAssertEqual(layout.contentHeight, 807 + 16 + (852 - 738))
+        let expected: [(CGFloat, Double)] = [(0, 0), (103, 0), (111, 1), (706, 1), (734, 0), (852, 0)]
+        XCTAssertEqual(layout.fade.map(\.alpha), expected.map(\.1))
+        for (stop, (y, _)) in zip(layout.fade, expected) { XCTAssertEqual(stop.location, Double(y / 852), accuracy: 0.0001) }
+        // One more point than fits is what it takes.
+        let room = 738 - 16 - layout.cards[0].minY
+        XCTAssertEqual(servers([room]).contentHeight, 852)
+        XCTAssertEqual(servers([room + 1]).contentHeight, 853)
     }
 
     /// The art is the slides' square at the slides' place; the words follow it as a slide's do.
@@ -91,7 +94,7 @@ final class InstallDesktopLayoutTests: XCTestCase {
         XCTAssertEqual(layout.art, start.art.offsetBy(dx: start.gallery.minX, dy: start.gallery.minY))
         XCTAssertEqual(layout.title.minY, layout.art.maxY + 24)
         XCTAssertEqual(layout.steps.first?.text.minY, layout.title.maxY + 12)
-        for frame in [layout.art, layout.title, layout.button] {
+        for frame in [layout.art, layout.title, layout.primary, layout.secondary] {
             XCTAssertEqual(frame.midX, 196.5, accuracy: 0.001)
         }
     }
@@ -121,8 +124,8 @@ final class InstallDesktopLayoutTests: XCTestCase {
         let column = min(StartLayout.Metrics.columnMaxWidth, 320 - StartLayout.Metrics.sidePadding * 2)
         let words = column - 16 - 8
         let long = Measurable { offered in offered < 300 ? CGSize(width: offered, height: 48) : CGSize(width: 300, height: 24) }
-        let layout = InstallDesktopLayout(size: size, safeArea: safe, barBottom: 103, start: start, title: .fixed(width: 250, height: 26), numbers: numbers,
-                                          steps: [long, .fixed(width: 200, height: 24)], button: CGSize(width: 150, height: 56))
+        let layout = ConnectLayout(size: size, safeArea: safe, barBottom: 103, start: start, title: .fixed(width: 250, height: 26),
+                                   numbers: numbers, words: [long, .fixed(width: 200, height: 24)])
         let top = layout.title.maxY + 12
         let left = (320 - column) / 2
         XCTAssertEqual(layout.steps, [
@@ -157,11 +160,12 @@ final class InstallDesktopLayoutTests: XCTestCase {
         XCTAssertEqual(narrow.centred(in: column, y: 10).first?.number.origin, CGPoint(x: 31.5, y: 10))
     }
 
-    func testTallerWordsPreserveTheHeroAndScrollWithBothActions() {
+    func testTallerWordsKeepTheHeroAndScrollUnderTheButtons() {
         let (layout, start) = layout(second: 450)
         XCTAssertEqual(layout.art.minY, start.gallery.minY)
-        XCTAssertEqual(layout.button.minY, layout.steps[1].text.maxY + 16)
-        XCTAssertEqual(layout.contentHeight, layout.button.maxY + 48 + 34)
+        XCTAssertEqual(layout.primary, start.button)
+        XCTAssertEqual(layout.contentHeight, layout.steps[1].text.maxY + 16 + 852 - layout.primary.minY)
+        XCTAssertEqual(layout.fade.count, 6)
     }
 
     /// The site is the first step's words, a 40 tall target around their
@@ -173,13 +177,13 @@ final class InstallDesktopLayoutTests: XCTestCase {
         XCTAssertEqual(layout.linkLabel, CGRect(x: 6, y: 8, width: 250, height: 24))
     }
 
-    private func spread(_ degrees: CGFloat) -> CGFloat { InstallDesktopLayout.spread(degrees) }
+    private func spread(_ degrees: CGFloat) -> CGFloat { ConnectLayout.spread(degrees) }
 
     /// The screens after this one put their TV and title where this one has them.
     func testTheHeroIsThisScreensTVAndTitleTop() {
         for size in [phone, CGSize(width: 375, height: 667), CGSize(width: 393, height: 500)] {
             let (layout, start) = layout(size: size)
-            let hero = InstallDesktopLayout.hero(start)
+            let hero = start.hero
             XCTAssertEqual(hero.art, layout.art)
             XCTAssertEqual(hero.title, layout.title.minY)
         }
@@ -203,14 +207,14 @@ final class InstallDesktopLayoutTests: XCTestCase {
         // The site's target reaches below the last step only when the steps are one line each: here it doesn't.
         let wordsBottom = layout.steps[1].text.maxY
         XCTAssertGreaterThan(wordsBottom, layout.link.maxY)
-        XCTAssertEqual(lower.center.y, wordsBottom + (layout.button.minY - wordsBottom) * 0.44, accuracy: 0.001)
+        XCTAssertEqual(lower.center.y, wordsBottom + (layout.primary.minY - wordsBottom) * 0.44, accuracy: 0.001)
         // Turned, each keeps 12 clear of a control at either end of its room (6 of the art), and 8 of the window's sides.
         let up = 32 * spread(12), low = 32 * spread(11)
         XCTAssertEqual(spread(12), 1.1861, accuracy: 0.0001)
         XCTAssertGreaterThanOrEqual(upper.center.y - up, 103 + 12)
         XCTAssertLessThanOrEqual(upper.center.y + up, layout.art.minY - 6)
         XCTAssertGreaterThanOrEqual(lower.center.y - low, wordsBottom + 12)
-        XCTAssertLessThanOrEqual(lower.center.y + low, layout.button.minY - 12)
+        XCTAssertLessThanOrEqual(lower.center.y + low, layout.primary.minY - 12)
         XCTAssertGreaterThanOrEqual(upper.center.x - up, 8)
         XCTAssertLessThanOrEqual(lower.center.x + low, 393 - 8)
     }
@@ -254,14 +258,14 @@ final class InstallDesktopLayoutTests: XCTestCase {
             XCTAssertEqual(other.title, roomy.title)
             XCTAssertEqual(other.steps, roomy.steps)
             XCTAssertEqual(other.link, roomy.link)
-            XCTAssertEqual(other.button, roomy.button)
+            XCTAssertEqual(other.primary, roomy.primary)
             XCTAssertEqual(other.contentHeight, roomy.contentHeight)
         }
 
         // Longer words (large text) take the lower one's room.
-        let free = roomy.button.minY - roomy.steps[1].text.maxY
+        let free = roomy.primary.minY - roomy.steps[1].text.maxY
         let (wordy, _) = layout(second: 24 + free - (24 + 50.5 * spread(11)))
-        XCTAssertEqual(wordy.button, roomy.button, "still Start's place")
+        XCTAssertEqual(wordy.primary, roomy.primary)
         XCTAssertEqual(wordy.lower?.side, 50)
         XCTAssertEqual(wordy.upper?.side, 50)
         XCTAssertEqual(wordy.upper?.center, roomy.upper?.center)
@@ -295,12 +299,16 @@ final class InstallDesktopLayoutTests: XCTestCase {
         XCTAssertNil(sliver.lower)
     }
 
-    /// A short window: still the slides' place, which now scrolls with 16 around it.
-    func testTooTallItScrollsAsTheFirstScreenDoes() {
-        let (layout, start) = layout(size: CGSize(width: 393, height: 300))
+    /// A window too short for the slides: the art stays where theirs is,
+    /// and the buttons at the window's foot, what is over them scrolling.
+    func testAShortWindowKeepsTheButtonsAtItsFoot() {
+        let (layout, start) = layout(size: CGSize(width: 393, height: 400))
         XCTAssertEqual(layout.art.minY, 59 + 52 + 16)
         XCTAssertEqual(layout.art.minY, start.gallery.minY)
-        XCTAssertEqual(layout.button.minY, layout.art.minY + start.gallery.height + 16, accuracy: 0.001)
-        XCTAssertEqual(layout.contentHeight, layout.button.maxY + 48 + 34)
+        XCTAssertGreaterThan(start.cloud.maxY, 400)
+        XCTAssertEqual(layout.secondary, CGRect(x: 56.5, y: 400 - 34 - 24 - 56, width: 280, height: 56))
+        XCTAssertEqual(layout.primary, CGRect(x: 56.5, y: 400 - 34 - 24 - 56 - 12 - 56, width: 280, height: 56))
+        XCTAssertEqual(layout.contentHeight, layout.steps[1].text.maxY + 16 + 400 - layout.primary.minY)
+        XCTAssertEqual(layout.fade.map(\.location), layout.fade.map(\.location).sorted())
     }
 }

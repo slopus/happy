@@ -2357,8 +2357,7 @@
     "t": "[Command completed with no output]",
     "note": "CommandView.tsx (not in en.ts)"
   },
-  "native.cloudConnect.noServers": "No servers",
-  "native.cloudConnect.scanDesktop": "Open Happy Desktop and scan the QR code it shows.",
+  "native.cloudConnect.noServers": "No servers yet",
   "native.cloudConnect.accounts": "Happy accounts",
   "native.cloudConnect.addAccount": "Add account",
   "native.cloudConnect.signOut": "Sign out",
@@ -2368,40 +2367,6 @@
     "t": "A hardened, high-performance control plane for your agents, hosted by Happy.",
     "note": "Desktop's CLOUD_SLIDES: what Happy Cloud is, then what its plan promises."
   },
-  "native.cloudConnect.text_2": {
-    "t": "Built for teams",
-    "note": "Desktop's CLOUD_SLIDES: what Happy Cloud is, then what its plan promises."
-  },
-  "native.cloudConnect.text_3": {
-    "t": "Collaborate with your team on tasks and documents, and share a feed.",
-    "note": "Desktop's CLOUD_SLIDES: what Happy Cloud is, then what its plan promises."
-  },
-  "native.cloudConnect.text_4": {
-    "t": "Built for lots of agents",
-    "note": "Desktop's CLOUD_SLIDES: what Happy Cloud is, then what its plan promises."
-  },
-  "native.cloudConnect.text_5": {
-    "t": "Run any number of agents, unattended. They keep working even with your laptop closed.",
-    "note": "Desktop's CLOUD_SLIDES: what Happy Cloud is, then what its plan promises."
-  },
-  "native.cloudConnect.text_6": {
-    "t": "Programmable permissions",
-    "note": "Desktop's CLOUD_SLIDES: what Happy Cloud is, then what its plan promises."
-  },
-  "native.cloudConnect.text_7": {
-    "t": "Decide what every agent can see and do, and keep each one isolated.",
-    "note": "Desktop's CLOUD_SLIDES: what Happy Cloud is, then what its plan promises."
-  },
-  "native.cloudConnect.text_8": {
-    "t": "No lock-in",
-    "note": "promises."
-  },
-  "native.cloudConnect.text_9": {
-    "t": "Never locked into someone else's compute. Use ours or yours, and source tokens and RAM from anywhere.",
-    "note": "promises."
-  },
-  "native.cloudConnect.text_10": "Private open source",
-  "native.cloudConnect.text_11": "We share every line of Happy Cloud with select customers and security companies to review.",
   "native.cloudConnect.continueAction": "Continue",
   "native.cloudConnect.expired": {
     "t": "Your Happy Cloud sign-in has ended. Sign in again.",
@@ -2435,18 +2400,6 @@
     "t": "Open any server your account is on.",
     "note": "A test account's sign-in. The way the last sign-in on this phone was made. Your servers, desktop's: one list, the ones in the app first."
   },
-  "native.cloudConnect.pasteLinkMessage": {
-    "t": "Paste an invite link, or the link Happy Desktop shows.",
-    "note": "Your servers, desktop's: one list, the ones in the app first. The list's way to an invite on the phone: its code scanned, or its link pasted."
-  },
-  "native.cloudConnect.signedInAs": {
-    "t": "Signed in as ${email}",
-    "note": "The list's way to an invite on the phone: its code scanned, or its link pasted. The ⋯ menu's title over Use another account."
-  },
-  "native.cloudConnect.signedIn": {
-    "t": "Signed in to Happy Cloud",
-    "note": "The list's way to an invite on the phone: its code scanned, or its link pasted. The ⋯ menu's title over Use another account."
-  },
   "native.cloudConnect.privateServerTitle": {
     "t": "Personal",
     "note": "Your servers: the account's private server, its alone, when it has no name of its own."
@@ -2459,10 +2412,6 @@
     "t": "Continue setting up ${name}",
     "note": "Your servers: a server whose onboarding is still open, to VoiceOver; its button says Continue."
   },
-  "native.cloudConnect.useAnotherAccount": {
-    "t": "Use another account",
-    "note": "The list's way to an invite on the phone: its code scanned, or its link pasted. The ⋯ menu's title over Use another account."
-  },
   "native.cloudConnect.join": {
     "t": "Join",
     "note": "The list's way to an invite on the phone: its code scanned, or its link pasted. The ⋯ menu's title over Use another account."
@@ -2472,7 +2421,7 @@
     "note": "The list's way to an invite on the phone: its code scanned, or its link pasted. The ⋯ menu's title over Use another account."
   },
   "native.cloudConnect.createServer": {
-    "t": "Create server",
+    "t": "Create a server",
     "note": "its link pasted. The ⋯ menu's title over Use another account. The bar's +, to VoiceOver."
   },
   "native.cloudConnect.createTitle": {
@@ -2653,10 +2602,6 @@
   },
   "native.cloudEmail.emailTitle": {
     "t": "Sign in with email",
-    "note": "The welcome's third way in, under GitHub's."
-  },
-  "native.cloudEmail.emailMessage": {
-    "t": "We’ll email you a code to sign in or create your Happy Cloud account.",
     "note": "The welcome's third way in, under GitHub's."
   },
   "native.cloudEmail.send": {
@@ -7622,17 +7567,9 @@
   "native.spaces.sharing_3": "Private",
   "native.spaces.sharing_4": "Shared",
   "native.spaces.source": "Fork of v${version}",
-  "native.start.button": {
-    "t": "Start",
-    "note": "The first screen. Not in happy-app's catalogs; English only, as Android's are."
-  },
   "native.start.more": {
     "t": "More",
     "note": "The first screen. Not in happy-app's catalogs; English only, as Android's are."
-  },
-  "native.start.close": {
-    "t": "Close",
-    "note": "The first screen. Not in happy-app's catalogs; English only, as Android's are. Connect's way out, at the top left."
   },
   "native.start.enterLink": {
     "t": "Enter link manually",
@@ -7658,52 +7595,12 @@
     "t": "Download from ",
     "note": "The screen after Start (Kirill's words): where desktop offers this phone its code, during its onboarding or later in its settings, and where to get it. Desktop's own names for the two."
   },
-  "native.start.toggleSelfHosted": {
-    "t": "Self Hosted",
-    "note": "settings, and where to get it. Desktop's own names for the two. The toggle over Start: where the agents run, and Start's words for each (the next step it opens)."
-  },
-  "native.start.toggleCloud": {
-    "t": "Cloud",
-    "note": "settings, and where to get it. Desktop's own names for the two. The toggle over Start: where the agents run, and Start's words for each (the next step it opens)."
-  },
-  "native.start.cloudTag": {
-    "t": "Beta",
-    "note": "The toggle over Start: where the agents run, and Start's words for each (the next step it opens). The tag on the toggle's Cloud."
-  },
-  "native.start.cloudTagWaitlist": {
-    "t": "Beta · Waitlist",
-    "note": "for each (the next step it opens). The tag on the toggle's Cloud. Happy Cloud's tag while a server of this phone's waits on the waitlist."
-  },
-  "native.start.cloudAction": {
-    "t": "Continue",
-    "note": "for each (the next step it opens). The tag on the toggle's Cloud. Happy Cloud's tag while a server of this phone's waits on the waitlist."
-  },
-  "native.start.computerAction": {
-    "t": "Pair my computer",
-    "note": "for each (the next step it opens). The tag on the toggle's Cloud. Happy Cloud's tag while a server of this phone's waits on the waitlist."
-  },
-  "native.start.or": {
-    "t": "or",
-    "note": "The tag on the toggle's Cloud. Happy Cloud's tag while a server of this phone's waits on the waitlist. Between Start and Scan QR code, faint: either way in will do."
-  },
-  "native.start.noComputer": {
-    "t": "Can’t access a computer?",
-    "note": "A quiet text button under Scan QR code on Open Happy on your computer: sets Happy up on this phone instead."
-  },
-  "native.start.signUpTitle": {
-    "t": "Create your account",
-    "note": "The sign-in screen between the intro and Open Happy on your computer."
-  },
-  "native.start.signUpBody": {
-    "t": "Sign in or sign up. Next, you’ll link your computer.",
-    "note": "Under Create your account. The next screen links the computer by QR code."
-  },
   "native.start.stepDownloadPrefix": {
     "t": "Download Happy on your computer from ",
     "note": "Open Happy on your computer's two steps, for Local and Happy Cloud alike: both end in a code this phone scans. The first ends in the site, a link."
   },
   "native.start.stepFollow": {
-    "t": "Follow setup until you see a QR code.",
+    "t": "Follow setup until you see the pairing QR code.",
     "note": "Open Happy on your computer's two steps, for Local and Happy Cloud alike: both end in a code this phone scans. The first ends in the site, a link."
   },
   "native.start.text": {

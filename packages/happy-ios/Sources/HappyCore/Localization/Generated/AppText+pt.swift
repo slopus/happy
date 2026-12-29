@@ -2623,24 +2623,13 @@ extension PortugueseText {
     public var native_chat_label_processes: String { "processos" }
     public var native_chat_label_tasks: String { "tarefas" }
     public var native_tools_commandNoOutput: String { "[Comando concluído sem saída]" }
-    public var native_cloudConnect_noServers: String { "Nenhum servidor" }
-    public var native_cloudConnect_scanDesktop: String { "Abra o Happy Desktop e escaneie o código QR exibido." }
+    public var native_cloudConnect_noServers: String { "Ainda não há servidores" }
     public var native_cloudConnect_accounts: String { "Contas do Happy" }
     public var native_cloudConnect_addAccount: String { "Adicionar conta" }
     public var native_cloudConnect_signOut: String { "Sair" }
     public var native_cloudConnect_signOutWarning: String { "Os servidores desta conta serão removidos deste dispositivo. As outras contas não serão alteradas." }
     public var native_cloudConnect_appleFailed: String { "Não foi possível entrar com a Apple. Tente de novo ou escolha outro método de login." }
     public var native_cloudConnect_text: String { "Um plano de controle reforçado e de alto desempenho para os seus agentes, hospedado pelo Happy." }
-    public var native_cloudConnect_text_2: String { "Feito para equipes" }
-    public var native_cloudConnect_text_3: String { "Colabore com a sua equipe em tarefas e documentos e compartilhe um feed." }
-    public var native_cloudConnect_text_4: String { "Feito para muitos agentes" }
-    public var native_cloudConnect_text_5: String { "Rode quantos agentes quiser, sem supervisão. Eles continuam trabalhando mesmo com o notebook fechado." }
-    public var native_cloudConnect_text_6: String { "Permissões programáveis" }
-    public var native_cloudConnect_text_7: String { "Decida o que cada agente pode ver e fazer e mantenha cada um isolado." }
-    public var native_cloudConnect_text_8: String { "Sem dependência" }
-    public var native_cloudConnect_text_9: String { "Nada de ficar preso à computação de terceiros. Use a nossa ou a sua, e obtenha tokens e RAM de onde quiser." }
-    public var native_cloudConnect_text_10: String { "Código aberto privado" }
-    public var native_cloudConnect_text_11: String { "Compartilhamos cada linha do Happy Cloud com clientes selecionados e empresas de segurança para revisão." }
     public var native_cloudConnect_continueAction: String { "Continuar" }
     public var native_cloudConnect_expired: String { "Seu login no Happy Cloud terminou. Entre de novo." }
     public var native_cloudConnect_apple: String { "Entrar com a Apple" }
@@ -2650,20 +2639,14 @@ extension PortugueseText {
     public var native_cloudConnect_lastUsed: String { "Usado por último" }
     public var native_cloudConnect_serversTitle: String { "Seus servidores" }
     public var native_cloudConnect_serversMessage: String { "Abra qualquer servidor em que a sua conta esteja." }
-    public var native_cloudConnect_pasteLinkMessage: String { "Cole um link de convite ou o link que o Happy Desktop mostra." }
-    public func native_cloudConnect_signedInAs(email: String) -> String {
-        "Conectado como \(email)"
-    }
-    public var native_cloudConnect_signedIn: String { "Conectado ao Happy Cloud" }
     public var native_cloudConnect_privateServerTitle: String { "Pessoal" }
     public var native_cloudConnect_privateServerSubtitle: String { "Privado · só você" }
     public func native_cloudConnect_continueSetup(name: String) -> String {
         "Continuar configurando \(name)"
     }
-    public var native_cloudConnect_useAnotherAccount: String { "Usar outra conta" }
     public var native_cloudConnect_join: String { "Entrar" }
     public var native_cloudConnect_joined: String { "Entrou" }
-    public var native_cloudConnect_createServer: String { "Criar servidor" }
+    public var native_cloudConnect_createServer: String { "Criar um servidor" }
     public var native_cloudConnect_createTitle: String { "Crie o seu servidor" }
     public func native_cloudConnect_createMessage(changeLater: String) -> String {
         "Dê um nome ao novo servidor da sua equipe. \(changeLater)"
@@ -2734,7 +2717,6 @@ extension PortugueseText {
     public var native_cloudConnect_photoFailed: String { "Sua foto não foi enviada. Você pode adicioná-la depois em Ajustes › Perfil." }
     public var native_cloudEmail_action: String { "Continuar com e-mail" }
     public var native_cloudEmail_emailTitle: String { "Entrar com e-mail" }
-    public var native_cloudEmail_emailMessage: String { "Enviaremos um código por e-mail para você entrar ou criar a sua conta do Happy Cloud." }
     public var native_cloudEmail_send: String { "Enviar código" }
     public var native_cloudEmail_emailMissing: String { "Digite o seu endereço de e-mail." }
     public var native_cloudEmail_codeTitle: String { "Verifique o seu e-mail" }
@@ -5260,9 +5242,7 @@ extension PortugueseText {
     public func native_spaces_source(version: String) -> String {
         "Fork da v\(version)"
     }
-    public var native_start_button: String { "Começar" }
     public var native_start_more: String { "Mais" }
-    public var native_start_close: String { "Fechar" }
     public var native_start_enterLink: String { "Digitar link manualmente" }
     public var native_start_enterLinkTitle: String { "Digitar link" }
     public func native_start_replay(title: String) -> String {
@@ -5271,18 +5251,8 @@ extension PortugueseText {
     public var native_start_installChoose: String { "Escolha Vincular app para celular durante a configuração inicial." }
     public var native_start_installSettings: String { "Ou vá para Ajustes › Acesso móvel." }
     public var native_start_installDownloadPrefix: String { "Baixe em " }
-    public var native_start_toggleSelfHosted: String { "Auto-hospedado" }
-    public var native_start_toggleCloud: String { "Nuvem" }
-    public var native_start_cloudTag: String { "Beta" }
-    public var native_start_cloudTagWaitlist: String { "Beta · Lista de espera" }
-    public var native_start_cloudAction: String { "Continuar" }
-    public var native_start_computerAction: String { "Parear meu computador" }
-    public var native_start_or: String { "ou" }
-    public var native_start_noComputer: String { "Sem acesso a um computador?" }
-    public var native_start_signUpTitle: String { "Crie sua conta" }
-    public var native_start_signUpBody: String { "Entre ou cadastre-se. Depois, você vai vincular seu computador." }
     public var native_start_stepDownloadPrefix: String { "Baixe o Happy no computador em " }
-    public var native_start_stepFollow: String { "Siga a configuração até aparecer um código QR." }
+    public var native_start_stepFollow: String { "Siga a configuração até aparecer o código QR de pareamento." }
     public var native_start_text: String { "Qualquer modelo. Sua equipe. Um app." }
     public var native_start_text_2: String { "O Happy integra modelos, equipes e computação em um só app de código aberto." }
     public var native_start_text_3: String { "Multijogador nativo" }

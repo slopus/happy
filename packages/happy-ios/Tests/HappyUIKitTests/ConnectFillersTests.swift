@@ -6,18 +6,18 @@ import HappyLayout
 import UIKit
 import XCTest
 
-/// Open Happy on your computer's two fillers: Happy's own robot and
+/// Connect's two fillers beside the computer's steps: Happy's own robot and
 /// sparkles, tilted in the room that is left, and nothing but pictures.
 /// They never move, take no touch, and assistive technology hears nothing
 /// of them; where there is no room, one is simply not there.
 @MainActor
-final class InstallDesktopFillersTests: XCTestCase {
-    private func screen(_ size: CGSize) -> (UIWindow, InstallDesktopViewController) {
+final class ConnectFillersTests: XCTestCase {
+    private func screen(_ size: CGSize) -> (UIWindow, ConnectViewController) {
         LegacyFonts.registerBundledFonts()
         let account = AccountController(serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
                                         credentialStore: InMemoryCredentialStore(), storeDirectory: nil)
         let context = AppContext(account: account, variant: .development, version: "test")
-        let screen = InstallDesktopViewController(context: context)
+        let screen = ConnectViewController(context: context)
         let navigation = UINavigationController(rootViewController: screen)
         let window = UIWindow(frame: CGRect(origin: .zero, size: size))
         window.rootViewController = navigation
@@ -119,10 +119,10 @@ final class InstallDesktopFillersTests: XCTestCase {
         XCTAssertGreaterThan(shrunken, 0, "the pair never shrank: it went straight from full size to hidden")
     }
 
-    /// A window too short for them: they are not there, and the steps and
+    /// A window too short and narrow for them: they are not there, and the steps and
     /// the buttons are where they would be anyway.
     func testWithoutRoomAFillerIsHidden() {
-        let (window, screen) = screen(CGSize(width: 320, height: 480))
+        let (window, screen) = screen(CGSize(width: 220, height: 480))
         defer { window.isHidden = true }
         XCTAssertTrue(screen.upperFiller.isHidden)
         XCTAssertTrue(screen.lowerFiller.isHidden)

@@ -2623,24 +2623,13 @@ extension TraditionalChineseText {
     public var native_chat_label_processes: String { "個處理程序" }
     public var native_chat_label_tasks: String { "個任務" }
     public var native_tools_commandNoOutput: String { "［指令已完成，沒有輸出］" }
-    public var native_cloudConnect_noServers: String { "沒有伺服器" }
-    public var native_cloudConnect_scanDesktop: String { "開啟 Happy Desktop，掃描畫面上的 QR 碼。" }
+    public var native_cloudConnect_noServers: String { "還沒有伺服器" }
     public var native_cloudConnect_accounts: String { "Happy 帳號" }
     public var native_cloudConnect_addAccount: String { "新增帳號" }
     public var native_cloudConnect_signOut: String { "登出" }
     public var native_cloudConnect_signOutWarning: String { "此帳號的伺服器將從此裝置移除。其他帳號不受影響。" }
     public var native_cloudConnect_appleFailed: String { "無法使用 Apple 登入。請再試一次，或選擇其他登入方式。" }
     public var native_cloudConnect_text: String { "由 Happy 代管、強化安全且高效能的代理控制平台。" }
-    public var native_cloudConnect_text_2: String { "為團隊打造" }
-    public var native_cloudConnect_text_3: String { "與團隊一起處理任務和文件，並共享動態。" }
-    public var native_cloudConnect_text_4: String { "為大量代理打造" }
-    public var native_cloudConnect_text_5: String { "可同時執行任意數量的代理，無需看管。即使筆電闔上，它們也持續工作。" }
-    public var native_cloudConnect_text_6: String { "可程式化的權限" }
-    public var native_cloudConnect_text_7: String { "決定每個代理可以查看和執行的內容，並讓每個代理彼此隔離。" }
-    public var native_cloudConnect_text_8: String { "沒有綁定" }
-    public var native_cloudConnect_text_9: String { "不被他人的運算資源綁定。可使用我們的或你自己的，並從任何地方取得 token 和記憶體。" }
-    public var native_cloudConnect_text_10: String { "私有開源" }
-    public var native_cloudConnect_text_11: String { "我們會與特定客戶和資安公司分享 Happy Cloud 的每一行程式碼，供其審查。" }
     public var native_cloudConnect_continueAction: String { "繼續" }
     public var native_cloudConnect_expired: String { "你的 Happy Cloud 登入已失效。請重新登入。" }
     public var native_cloudConnect_apple: String { "使用 Apple 登入" }
@@ -2650,17 +2639,11 @@ extension TraditionalChineseText {
     public var native_cloudConnect_lastUsed: String { "上次使用" }
     public var native_cloudConnect_serversTitle: String { "你的伺服器" }
     public var native_cloudConnect_serversMessage: String { "開啟你的帳戶所在的任何伺服器。" }
-    public var native_cloudConnect_pasteLinkMessage: String { "貼上邀請連結，或 Happy Desktop 顯示的連結。" }
-    public func native_cloudConnect_signedInAs(email: String) -> String {
-        "已登入：\(email)"
-    }
-    public var native_cloudConnect_signedIn: String { "已登入 Happy Cloud" }
     public var native_cloudConnect_privateServerTitle: String { "個人" }
     public var native_cloudConnect_privateServerSubtitle: String { "私人 · 僅限你" }
     public func native_cloudConnect_continueSetup(name: String) -> String {
         "繼續設定 \(name)"
     }
-    public var native_cloudConnect_useAnotherAccount: String { "使用其他帳戶" }
     public var native_cloudConnect_join: String { "加入" }
     public var native_cloudConnect_joined: String { "已加入" }
     public var native_cloudConnect_createServer: String { "建立伺服器" }
@@ -2734,7 +2717,6 @@ extension TraditionalChineseText {
     public var native_cloudConnect_photoFailed: String { "你的相片未能上傳。你可以稍後在「設定」›「個人檔案」中新增。" }
     public var native_cloudEmail_action: String { "使用電子郵件繼續" }
     public var native_cloudEmail_emailTitle: String { "使用電子郵件登入" }
-    public var native_cloudEmail_emailMessage: String { "我們會寄一組驗證碼給你，用於登入或建立 Happy Cloud 帳戶。" }
     public var native_cloudEmail_send: String { "傳送驗證碼" }
     public var native_cloudEmail_emailMissing: String { "請輸入你的電子郵件地址。" }
     public var native_cloudEmail_codeTitle: String { "查看你的電子郵件" }
@@ -5260,9 +5242,7 @@ extension TraditionalChineseText {
     public func native_spaces_source(version: String) -> String {
         "v\(version) 的分叉"
     }
-    public var native_start_button: String { "開始" }
     public var native_start_more: String { "更多" }
-    public var native_start_close: String { "關閉" }
     public var native_start_enterLink: String { "手動輸入連結" }
     public var native_start_enterLinkTitle: String { "輸入連結" }
     public func native_start_replay(title: String) -> String {
@@ -5271,18 +5251,8 @@ extension TraditionalChineseText {
     public var native_start_installChoose: String { "在導覽過程中選擇「連結行動 App」。" }
     public var native_start_installSettings: String { "或前往 Settings › Mobile access。" }
     public var native_start_installDownloadPrefix: String { "下載網址： " }
-    public var native_start_toggleSelfHosted: String { "自行代管" }
-    public var native_start_toggleCloud: String { "雲端" }
-    public var native_start_cloudTag: String { "Beta" }
-    public var native_start_cloudTagWaitlist: String { "Beta · 候補名單" }
-    public var native_start_cloudAction: String { "繼續" }
-    public var native_start_computerAction: String { "配對我的電腦" }
-    public var native_start_or: String { "或" }
-    public var native_start_noComputer: String { "無法使用電腦？" }
-    public var native_start_signUpTitle: String { "建立帳號" }
-    public var native_start_signUpBody: String { "登入或註冊。接著將連結你的電腦。" }
     public var native_start_stepDownloadPrefix: String { "在電腦上下載 Happy，網址： " }
-    public var native_start_stepFollow: String { "依照設定步驟操作，直到看見 QR 碼。" }
+    public var native_start_stepFollow: String { "依照設定步驟操作，直到看見配對 QR 碼。" }
     public var native_start_text: String { "任何模型。你的團隊。一個 App。" }
     public var native_start_text_2: String { "Happy 將模型、團隊和運算整合到一個開源 App 中。" }
     public var native_start_text_3: String { "原生多人協作" }

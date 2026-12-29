@@ -2623,24 +2623,13 @@ extension RussianText {
     public var native_chat_label_processes: String { "процессов" }
     public var native_chat_label_tasks: String { "задач" }
     public var native_tools_commandNoOutput: String { "[Команда выполнена без вывода]" }
-    public var native_cloudConnect_noServers: String { "Нет серверов" }
-    public var native_cloudConnect_scanDesktop: String { "Откройте Happy Desktop и отсканируйте QR-код на экране." }
+    public var native_cloudConnect_noServers: String { "Серверов пока нет" }
     public var native_cloudConnect_accounts: String { "Аккаунты Happy" }
     public var native_cloudConnect_addAccount: String { "Добавить аккаунт" }
     public var native_cloudConnect_signOut: String { "Выйти" }
     public var native_cloudConnect_signOutWarning: String { "Серверы этого аккаунта будут удалены с устройства. Другие аккаунты не изменятся." }
     public var native_cloudConnect_appleFailed: String { "Не удалось войти через Apple. Повторите попытку или выберите другой способ входа." }
     public var native_cloudConnect_text: String { "Защищённая высокопроизводительная панель управления вашими агентами, размещённая в Happy." }
-    public var native_cloudConnect_text_2: String { "Для команд" }
-    public var native_cloudConnect_text_3: String { "Работайте с командой над задачами и документами и делитесь общей лентой." }
-    public var native_cloudConnect_text_4: String { "Для множества агентов" }
-    public var native_cloudConnect_text_5: String { "Запускайте любое число агентов без присмотра. Они продолжают работать, даже когда ноутбук закрыт." }
-    public var native_cloudConnect_text_6: String { "Программируемые права" }
-    public var native_cloudConnect_text_7: String { "Решайте, что может видеть и делать каждый агент, и держите их изолированными." }
-    public var native_cloudConnect_text_8: String { "Без привязки" }
-    public var native_cloudConnect_text_9: String { "Никакой привязки к чужим вычислениям. Используйте наши или свои, а токены и память берите откуда угодно." }
-    public var native_cloudConnect_text_10: String { "Открытый код для избранных" }
-    public var native_cloudConnect_text_11: String { "Мы показываем весь код Happy Cloud избранным клиентам и компаниям по безопасности для проверки." }
     public var native_cloudConnect_continueAction: String { "Продолжить" }
     public var native_cloudConnect_expired: String { "Вход в Happy Cloud завершён. Войдите снова." }
     public var native_cloudConnect_apple: String { "Войти с Apple" }
@@ -2650,17 +2639,11 @@ extension RussianText {
     public var native_cloudConnect_lastUsed: String { "Использовано в прошлый раз" }
     public var native_cloudConnect_serversTitle: String { "Ваши серверы" }
     public var native_cloudConnect_serversMessage: String { "Откройте любой сервер, к которому привязана ваша учётная запись." }
-    public var native_cloudConnect_pasteLinkMessage: String { "Вставьте ссылку-приглашение или ссылку, которую показывает Happy Desktop." }
-    public func native_cloudConnect_signedInAs(email: String) -> String {
-        "Вы вошли как \(email)"
-    }
-    public var native_cloudConnect_signedIn: String { "Вход в Happy Cloud выполнен" }
     public var native_cloudConnect_privateServerTitle: String { "Личный" }
     public var native_cloudConnect_privateServerSubtitle: String { "Приватный · только вы" }
     public func native_cloudConnect_continueSetup(name: String) -> String {
         "Продолжить настройку \(name)"
     }
-    public var native_cloudConnect_useAnotherAccount: String { "Использовать другую учётную запись" }
     public var native_cloudConnect_join: String { "Присоединиться" }
     public var native_cloudConnect_joined: String { "Присоединено" }
     public var native_cloudConnect_createServer: String { "Создать сервер" }
@@ -2734,7 +2717,6 @@ extension RussianText {
     public var native_cloudConnect_photoFailed: String { "Ваше фото не загрузилось. Добавить его можно позже в разделе «Настройки» › «Профиль»." }
     public var native_cloudEmail_action: String { "Продолжить с почтой" }
     public var native_cloudEmail_emailTitle: String { "Вход по почте" }
-    public var native_cloudEmail_emailMessage: String { "Мы отправим вам код для входа или создания учётной записи Happy Cloud." }
     public var native_cloudEmail_send: String { "Отправить код" }
     public var native_cloudEmail_emailMissing: String { "Введите адрес электронной почты." }
     public var native_cloudEmail_codeTitle: String { "Проверьте почту" }
@@ -5260,9 +5242,7 @@ extension RussianText {
     public func native_spaces_source(version: String) -> String {
         "Форк v\(version)"
     }
-    public var native_start_button: String { "Начать" }
     public var native_start_more: String { "Ещё" }
-    public var native_start_close: String { "Закрыть" }
     public var native_start_enterLink: String { "Ввести ссылку вручную" }
     public var native_start_enterLinkTitle: String { "Ввод ссылки" }
     public func native_start_replay(title: String) -> String {
@@ -5271,18 +5251,8 @@ extension RussianText {
     public var native_start_installChoose: String { "Выберите Link Mobile App во время настройки." }
     public var native_start_installSettings: String { "Или откройте Settings › Mobile access." }
     public var native_start_installDownloadPrefix: String { "Скачайте с " }
-    public var native_start_toggleSelfHosted: String { "Self Hosted" }
-    public var native_start_toggleCloud: String { "Cloud" }
-    public var native_start_cloudTag: String { "Бета" }
-    public var native_start_cloudTagWaitlist: String { "Бета · Лист ожидания" }
-    public var native_start_cloudAction: String { "Продолжить" }
-    public var native_start_computerAction: String { "Связать мой компьютер" }
-    public var native_start_or: String { "или" }
-    public var native_start_noComputer: String { "Нет доступа к компьютеру?" }
-    public var native_start_signUpTitle: String { "Создайте аккаунт" }
-    public var native_start_signUpBody: String { "Войдите или зарегистрируйтесь. Затем вы подключите компьютер." }
     public var native_start_stepDownloadPrefix: String { "Скачайте Happy на компьютер с " }
-    public var native_start_stepFollow: String { "Следуйте настройке, пока не появится QR-код." }
+    public var native_start_stepFollow: String { "Следуйте настройке, пока не появится QR-код сопряжения." }
     public var native_start_text: String { "Любая модель. Ваша команда. Одно приложение." }
     public var native_start_text_2: String { "Happy объединяет модели, команды и вычисления в одном приложении с открытым кодом." }
     public var native_start_text_3: String { "Изначально многопользовательский" }
