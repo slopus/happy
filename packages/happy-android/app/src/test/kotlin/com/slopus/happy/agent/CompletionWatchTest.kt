@@ -66,6 +66,24 @@ class CompletionWatchTest {
     }
 
     @Test
+    fun aStandaloneRunStaysQuietAndLeavesTheTurnBesideItToChime() {
+        fun standalone(runId: String) = Wire.event(
+            "c", "run.finished",
+            buildJsonObject { put("agentId", "a1"); put("run", JsonObject(run(runId, now) + ("kind" to JsonPrimitive("standalone")))) },
+        )
+        val catalog = catalog()
+        val skipped = CompletionWatch()
+        skipped.finished(started("a1", "r1"), catalog, listed, now)
+        assertNull("a turn the agent skipped", skipped.finished(standalone("r1"), catalog, listed, now))
+        skipped.finished(started("a1", "r2"), catalog, listed, now)
+        assertEquals("the next turn", "a1", skipped.finished(finished("a1", "r2"), catalog, listed, now))
+        // A record posted during a turn whose start this connect never heard.
+        val posted = CompletionWatch()
+        assertNull("a posted record", posted.finished(standalone("p1"), catalog, listed, now))
+        assertEquals("a1", posted.finished(finished("a1", "r3"), catalog, listed, now))
+    }
+
+    @Test
     fun neverOrAMutedOrHiddenBotSilencesIt() {
         val never = catalog(listOf(Wire.setting(DesktopSettings.COMPLETION_SOUND, JsonPrimitive("never"), "v1")))
         assertEquals(CompletionSound.Never, DesktopSettings.completionSound(never.settingValues))
