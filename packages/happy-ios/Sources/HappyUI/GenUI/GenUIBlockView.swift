@@ -284,6 +284,8 @@ final class GenUIInteraction {
     func activate(_ key: String, _ action: GenUIAction, group: String?) {
         // A form's answer is the server's to mark, never a choice made here.
         if case .submit = action { return onAction?(key, action) ?? () }
+        // A script's button may be tapped again and again.
+        if WidgetScript.tap(action) != nil { return onAction?(key, action) ?? () }
         if let group {
             guard chosen[group] == nil else { return }
             answers.choose(group, key: key)
@@ -330,6 +332,12 @@ final class GenUIBlockView: UIView {
     /// The height of each document shown, once its plan is in.
     var onHeight: ((CGFloat) -> Void)?
     private(set) var built: GenUIBuilt?
+    private var builtIdentity: String?
+    #if DEBUG
+    /// For tests that time it: the documents put on screen, and when the last of one was drawn.
+    private(set) var applied = 0
+    private(set) var committedAt: CFTimeInterval = 0
+    #endif
     private var host: NodeHostView?
     private var snapping: [GenUICarouselSnap] = []
     private var loading: Task<Void, Never>?
@@ -357,6 +365,16 @@ final class GenUIBlockView: UIView {
         didSet { if form !== oldValue { bindForm() } }
     }
     private var formBinding: GenUIFormBinding?
+    /// The widget with a script it shows, for as long as it does (`WidgetScripts`).
+    private(set) var widgetSeat: WidgetSeat?
+    /// The last document's nodes, under the next one's until those are drawn:
+    /// a script's card changes in place, never by way of an empty one.
+    private var leaving: NodeHostView?
+    /// The document's pictures as decoded, for its next card to start with.
+    private var decoded: [String: UIImage] = [:]
+    /// A card that came while a finger was on the one shown, which would
+    /// lose the tap: shown once the finger lifts.
+    private var waiting: (built: GenUIBuilt, files: (any GenUIFiles)?)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -375,6 +393,40 @@ final class GenUIBlockView: UIView {
             sharesAnswers()
             loadPictures()
         }
+        widgetSeat?.moved()
+    }
+
+    override var isHidden: Bool {
+        didSet { if isHidden != oldValue { widgetSeat?.moved() } }
+    }
+
+    /// Shows `widget`, whose script runs while it can be seen here; nil, or
+    /// one without a script, and it no longer counts for any.
+    func seat(_ widget: Widget?) {
+        guard let widget, widget.script != nil else {
+            widgetSeat?.leave()
+            widgetSeat = nil
+            return
+        }
+        let seat = widgetSeat ?? {
+            let seat = WidgetSeat(block: self)
+            widgetSeat = seat
+            let hold = GenUITouchHold { [weak self] in self?.showWaiting() }
+            hold.delegate = hold
+            addGestureRecognizer(hold)
+            return seat
+        }()
+        seat.widget = widget
+        seat.moved()
+    }
+
+    /// Whether its last document is all on screen, nothing of it on its way.
+    var showsWhole: Bool { host?.isContentComplete == true && leaving == nil }
+
+    private func showWaiting() {
+        guard let next = waiting else { return }
+        waiting = nil
+        apply(next.built, files: next.files)
     }
 
     deinit {
@@ -400,7 +452,11 @@ final class GenUIBlockView: UIView {
         if shown?.identity != identity { expanded = [] }
         let expanded = kept ?? expanded
         if let shown, shown.planner === planner, shown.width == width, shown.identity == identity, shown.runs == runs, shown.expanded == expanded { return }
-        if shown?.identity != identity { interaction.reset() }
+        if shown?.identity != identity {
+            interaction.reset()
+            decoded = [:]
+        }
+        waiting = nil
         shown = (planner, width, identity, runs, expanded)
         loading?.cancel()
         let interaction = interaction
@@ -410,8 +466,12 @@ final class GenUIBlockView: UIView {
             let built = await Task.detached(priority: .userInitiated) {
                 GenUINodeBuilder.build(planner.plan(width: width, expanded: expanded), interaction: interaction, dark: dark, runs: runs, words: words)
             }.value
-            guard !Task.isCancelled else { return }
-            self?.apply(built, files: files)
+            guard !Task.isCancelled, let self else { return }
+            if widgetSeat != nil, gestureRecognizers?.contains(where: { ($0 as? GenUITouchHold)?.touching == true }) == true {
+                waiting = (built, files)
+            } else {
+                apply(built, files: files)
+            }
         }
     }
 
@@ -426,15 +486,20 @@ final class GenUIBlockView: UIView {
 
     /// Shows nodes built off the main thread.
     func apply(_ built: GenUIBuilt, files: (any GenUIFiles)?) {
-        self.built = built
         pictures.forEach { $0.cancel() }
-        host?.removeFromSuperview()
-        let host = NodeHostView(rootNode: built.root)
-        // A carousel runs out past the block into the margins it was given.
-        host.clipsToBounds = false
-        host.onCommit = { [weak self] in self?.attachSnapping() }
-        addSubview(host)
-        self.host = host
+        for (node, file, side) in built.images {
+            if let image = decoded[pictureKey(file, side)] { node.drawing = GenUIPictureDrawing(image: image) }
+        }
+        // A script's next card, in the place of its last.
+        let steady = widgetSeat != nil && builtIdentity == shown?.identity && window != nil
+        builtIdentity = shown?.identity
+        #if DEBUG
+        applied += 1
+        #endif
+        let carried = steady && leaving == nil ? self.built.flatMap(built.carried(onto:)) : nil
+        let built = carried ?? built
+        self.built = built
+        if carried == nil { mount(built.root, over: steady) }
         snapping = []
         interaction.adopt(built.choices, secrets: built.secrets)
         bindForm()
@@ -446,6 +511,34 @@ final class GenUIBlockView: UIView {
         if window != nil { loadPictures() }
         setNeedsLayout()
         onHeight?(built.plan.size.height)
+    }
+
+    /// Shows `root`; `over` what is there, which goes once `root` is all drawn.
+    private func mount(_ root: UltraNode, over: Bool) {
+        leaving?.removeFromSuperview()
+        leaving = nil
+        if over, let before = host {
+            leaving = before
+            before.onCommit = nil
+            before.isUserInteractionEnabled = false
+            before.accessibilityElementsHidden = true
+        } else {
+            host?.removeFromSuperview()
+        }
+        let host = NodeHostView(rootNode: root)
+        // A carousel runs out past the block into the margins it was given.
+        host.clipsToBounds = false
+        host.onCommit = { [weak self, weak host] in
+            #if DEBUG
+            self?.committedAt = CACurrentMediaTime()
+            #endif
+            self?.attachSnapping()
+            guard let self, let leaving, host?.isContentComplete == true else { return }
+            leaving.removeFromSuperview()
+            self.leaving = nil
+        }
+        addSubview(host)
+        self.host = host
     }
 
     /// The built document's fields, drawn from its form, with their native
@@ -491,14 +584,21 @@ final class GenUIBlockView: UIView {
         guard let built, pictures.isEmpty, !built.images.isEmpty else { return }
         let files = pictureFiles
         let scale = traitCollection.displayScale
-        pictures = built.images.map { node, file, side in
+        pictures = built.images.compactMap { node, file, side in
+            let key = pictureKey(file, side)
+            guard decoded[key] == nil else { return nil }
             let pixels = Int((side * scale).rounded(.up))
-            return Task.detached(priority: .utility) {
+            let keeps = widgetSeat != nil
+            return Task.detached(priority: .utility) { [weak self] in
                 guard let image = await files?.image(file, pixels: pixels), !Task.isCancelled else { return }
                 node.drawing = GenUIPictureDrawing(image: image)
+                if keeps { await self?.keep(image, key) }
             }
         }
     }
+
+    private func pictureKey(_ file: String, _ side: CGFloat) -> String { "\(file)#\(side)" }
+    private func keep(_ image: UIImage, _ key: String) { decoded[key] = image }
 
     /// Redraws what follows light and dark; Ultraview draws it off the main thread.
     private func redraw() {
@@ -522,10 +622,46 @@ final class GenUIBlockView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        widgetSeat?.moved()
         guard let built else { return }
         host?.frame = CGRect(origin: .zero, size: built.plan.size)
         formBinding?.controls.frame = CGRect(origin: .zero, size: built.plan.size)
     }
+}
+
+/// Knows while a finger is on the card and says when the last one lifts. It
+/// recognizes nothing, so it takes no touch from anything.
+@MainActor
+final class GenUITouchHold: UIGestureRecognizer, UIGestureRecognizerDelegate {
+    private(set) var touching = false
+    private let onLift: () -> Void
+
+    init(onLift: @escaping () -> Void) {
+        self.onLift = onLift
+        super.init(target: nil, action: nil)
+        cancelsTouchesInView = false
+        delaysTouchesEnded = false
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) { touching = true }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { lift(event) }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { lift(event) }
+
+    private func lift(_ event: UIEvent) {
+        let held = event.touches(for: self)?.contains { $0.phase != .ended && $0.phase != .cancelled } ?? false
+        if !held { state = .failed }
+    }
+
+    override func reset() {
+        super.reset()
+        guard touching else { return }
+        touching = false
+        // After the touch's own view has had its end: that is the tap.
+        DispatchQueue.main.async { [onLift] in onLift() }
+    }
+
+    func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 }
 
 /// A carousel settling one card at a time: when a swipe ends it goes to

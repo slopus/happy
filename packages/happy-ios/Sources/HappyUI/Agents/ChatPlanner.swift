@@ -941,7 +941,7 @@ actor ChatPlanner {
                                             expanded: key.expanded[WidgetEmbed.card(widget.id)] ?? [], row: item.id)
                     drafts.append(.widget(embed))
                     parts.append(.page(height: embed.height))
-                    spoken.append(widget.document.fallback)
+                    spoken.append(widget.document(in: nil).fallback)
                 } else {
                     if shown == .gone { line(Strings.Widgets.removed(name)) } else if shown == .loading, !name.isEmpty { line(name) }
                     if case .genUI(let toolCallId, let document, let pictures, let recorded, let form) = snapshot {

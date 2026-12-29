@@ -6,7 +6,8 @@ import UIKit
 /// A widget's card as it is drawn wherever it shows (its page, the sidebar,
 /// a chat): its render document in one card frame, measured with the same
 /// planner as any Gen UI, its pictures the widget's own. A widget runs no
-/// form and acts for nobody: only `open`, `copy`, `plugin` and `billing`.
+/// form and acts for nobody: only `open`, `copy`, `plugin`, `billing` and,
+/// while its own script runs, the script's buttons (`WidgetScripts`).
 struct WidgetEmbed: Equatable, Sendable {
     var widget: Widget
     var width: CGFloat
@@ -37,6 +38,7 @@ struct WidgetEmbed: Equatable, Sendable {
     var runs: GenUIRuns {
         var runs = GenUIRuns(host: GenUIHost(server: .cluster, origin: false, secretActions: false, plugins: plugins), sends: false, forms: false)
         runs.messageOnly = true
+        runs.scriptTaps = widget.live?.running == true && widget.live?.document != nil
         return runs
     }
 
@@ -58,8 +60,9 @@ enum WidgetPlanners {
     nonisolated(unsafe) private static var cached: [Key: (GenUIRenderDocument, GenUIPlanner)] = [:]
 
     static func planner(_ widget: Widget, in place: Widget.Place? = nil, traits: GenUITraits) -> GenUIPlanner {
+        // A script's card takes the place of the one before it, measured anew.
         let document = widget.document(in: place)
-        let key = Key(id: widget.id, version: widget.version, place: place.flatMap { widget.renders[$0] == nil ? nil : $0 }, traits: traits)
+        let key = Key(id: widget.id, version: widget.version, place: widget.ownCard(in: place)?.place, traits: traits)
         return lock.withLock {
             if let held = cached[key], held.0 == document { return held.1 }
             if cached.count >= 64 { cached.removeAll() }
@@ -75,6 +78,12 @@ enum WidgetPlanners {
 @MainActor
 protocol WidgetActing: AnyObject {
     var widgetSession: Session? { get }
+    /// What runs its widgets' scripts: its session's, unless it says otherwise.
+    var widgetScripts: WidgetScripts? { get }
+}
+
+extension WidgetActing {
+    var widgetScripts: WidgetScripts? { widgetSession?.scripts }
 }
 
 extension WidgetActing where Self: UIViewController {
@@ -178,10 +187,15 @@ extension GenUIBlockView {
         let runs = embed.runs
         interaction.onAction = { [weak self] _, action in
             guard let self, runs(action), let acting = self.widgetActing as? (UIViewController & WidgetActing) else { return }
-            acting.runWidget(action)
+            if let handler = WidgetScript.tap(action) {
+                acting.widgetScripts?.tap(handler, of: embed.widget)
+            } else {
+                acting.runWidget(action)
+            }
         }
         let files = embed.widget.pictures.isEmpty ? nil : WidgetFiles(block: self, widget: embed.widget)
         show(embed.planner, width: embed.width, identity: embed.identity, files: files, runs: runs, expanded: embed.expanded)
+        seat(embed.widget)
     }
 }
 #endif

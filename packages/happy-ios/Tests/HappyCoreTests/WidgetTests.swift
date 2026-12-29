@@ -64,6 +64,73 @@ final class WidgetTests: XCTestCase {
         }
     }
 
+    /// `served` with these fields put in, or taken out where nil.
+    private func widget(_ fields: [String: JSONValue?]) throws -> Widget {
+        guard case .object(var served) = Self.served() else { throw XCTSkip() }
+        for (name, value) in fields { served[name] = value }
+        return try XCTUnwrap(Widget.read(.object(served)))
+    }
+
+    func testAScriptIsReadInItsTwoShapesAndNothingElseChangesAWidget() throws {
+        let plain = try XCTUnwrap(Widget.read(Self.served()))
+        XCTAssertNil(plain.script)
+        XCTAssertNil(plain.live)
+        let tree: JSONValue = .object(["type": .string("card")])
+
+        let both = try widget(["script": .object(["code": .string("x"), "ui": tree, "images": .object([:])])])
+        XCTAssertEqual(both.script, WidgetScript(code: "x", ui: #"{"type":"card"}"#, images: "{}"))
+        XCTAssertEqual(both.document(in: nil), plain.document, "drawn at once")
+
+        let code = try widget(["render": nil, "script": .object(["code": .string("x")])])
+        XCTAssertEqual(code.script?.isWhole, true)
+        XCTAssertNil(code.document(in: nil).tree())
+        XCTAssertEqual(code.document(in: nil).fallback, L.native_widgets_loading)
+
+        // No code, or a tree with no card to stand for it: as before there were scripts.
+        for strange in [JSONValue.null, .number(1), .object([:]), .object(["code": .string("")]), .object(["code": .number(1)])] {
+            XCTAssertEqual(try widget(["script": strange]), plain)
+        }
+        let bare = try widget(["render": nil, "script": .object(["code": .string("x"), "ui": tree])])
+        XCTAssertEqual(bare, try widget(["render": nil]))
+    }
+
+    func testAScriptsCardStandsInForTheServersAndTheSidebarKeepsItsOwn() throws {
+        func card(_ words: String) -> GenUIRenderDocument {
+            GenUIRenderDocument(fallback: "", root: "t", elements: ["t": .object(["type": .string("text"), "props": .object(["spans": .array([.object(["text": .string(words)])])])])])
+        }
+        var shown = try widget(["script": .object(["code": .string("x"), "ui": .object([:])])])
+        shown.renders = [.sidebar: card("server's sidebar")]
+        shown.live = .init(serial: 1, document: nil, running: true)
+        XCTAssertEqual(shown.document(in: .sidebar), card("server's sidebar"), "until the script draws")
+        shown.live = .init(serial: 2, document: card("whole"), sidebar: card("small"), running: true)
+        XCTAssertEqual(shown.document(in: nil), card("whole"))
+        XCTAssertEqual(shown.document(in: .sidebar), card("small"))
+        shown.live = .init(serial: 3, document: card("whole"), running: true)
+        XCTAssertEqual(shown.document(in: .sidebar), card("whole"), "with no sidebar of its own, never the server's behind it")
+
+        var code = try widget(["render": nil, "script": .object(["code": .string("x")])])
+        code.live = .init(serial: 4, document: nil, running: false, failed: true)
+        XCTAssertEqual(code.document(in: nil).fallback, L.native_genui_unavailable)
+    }
+
+    func testOnlyAScriptsOwnTapNamesAHandler() {
+        func action(_ name: String, _ input: JSONValue) -> GenUIAction { .tool(name: name, input: input) }
+        XCTAssertEqual(WidgetScript.tap(action("widget.tap", .object(["handler": .number(7)]))), 7)
+        XCTAssertNil(WidgetScript.tap(action("widget.tap", .object(["handler": .number(7.5)]))))
+        XCTAssertNil(WidgetScript.tap(action("widget.tap", .object([:]))))
+        XCTAssertNil(WidgetScript.tap(action("deploy", .object(["handler": .number(7)]))))
+        XCTAssertNil(WidgetScript.tap(.copy("widget.tap")))
+        XCTAssertFalse(GenUIMessage.enables(action("widget.tap", .object(["handler": .number(7)]))), "never a message's")
+    }
+
+    func testAScriptsCardIsHeldToWhatAWidgetsIs() {
+        func render(_ element: String) -> String { #"{"genuiRender":1,"root":"a","elements":{"a":\#(element)}}"# }
+        XCTAssertNotNil(WidgetScript.card(render(#"{"type":"text","props":{"spans":[{"text":"4"}]}}"#), pictures: []))
+        let picture = render(#"{"type":"image","props":{"file":"media/0","width":4,"height":2}}"#)
+        XCTAssertNil(WidgetScript.card(picture, pictures: []), "a picture the widget doesn't hold")
+        XCTAssertNil(WidgetScript.card("not json", pictures: []))
+    }
+
     func testAListIsNewestUpdatedFirst() {
         let list = Widget.list(.object(["widgets": .array([Self.served(id: "old", updatedAt: 1), Self.served(id: "new", updatedAt: 2), .string("junk")])]))
         XCTAssertEqual(list.map(\.id), ["new", "old"])

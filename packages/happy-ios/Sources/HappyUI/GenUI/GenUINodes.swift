@@ -27,6 +27,39 @@ struct GenUIBuilt: @unchecked Sendable {
     let images: [(node: UltraNode, file: String, side: CGFloat)]
     /// A form's parts drawn from its state (`GenUIForm`).
     let form: GenUIFormNodes
+
+    /// This card carried onto the nodes `shown` has on screen, where the
+    /// two are the same shape: a script's next card, in which only words
+    /// and numbers moved. The views stay, so VoiceOver keeps its place and
+    /// nothing is mounted again. Nil where the shapes differ, the card is
+    /// large, or it has answers, carousels or fields, which hold on to
+    /// their own nodes.
+    func carried(onto shown: GenUIBuilt) -> GenUIBuilt? {
+        for card in [self, shown] where !(card.choices.isEmpty && card.secrets.isEmpty && card.snaps.isEmpty && card.form.isEmpty) { return nil }
+        var pairs: [(from: UltraNode, to: UltraNode)] = [(root, shown.root)]
+        var next = 0
+        while next < pairs.count {
+            let (from, to) = pairs[next]
+            next += 1
+            let new = from.children, old = to.children
+            guard type(of: from) == type(of: to), new.count == old.count, pairs.count + new.count <= 400,
+                  (from.onPress == nil) == (to.onPress == nil), (from.onPressIn == nil) == (to.onPressIn == nil), (from.drawing == nil) == (to.drawing == nil) else { return nil }
+            pairs += zip(new, old).map { ($0, $1) }
+        }
+        var places: [ObjectIdentifier: UltraNode] = [:]
+        for (from, to) in pairs {
+            places[ObjectIdentifier(from)] = to
+            to.style = from.style
+            to.accessibility = from.accessibility
+            to.pressedOpacity = from.pressedOpacity
+            // Not its press-in and -out, which light the ground beside them: the shown node's own.
+            to.onPress = from.onPress
+            if let drawing = from.drawing { to.drawing = drawing }
+        }
+        func place(_ node: UltraNode) -> UltraNode { places[ObjectIdentifier(node)] ?? node }
+        return GenUIBuilt(plan: plan, root: shown.root, dark: dark, drawn: drawn.map { (place($0.node), $0.make) }, choices: [:], secrets: [:], snaps: [],
+                          images: images.map { (place($0.node), $0.file, $0.side) }, form: form)
+    }
 }
 
 /// A choice's nodes: what its group's answer changes.
@@ -104,6 +137,8 @@ struct GenUIRuns: Equatable, Sendable {
     var handbook: GenUIHandbookRights?
     /// Drawn only (a card in a channel): nothing in it runs.
     var displayOnly = false
+    /// A widget whose script is running: its own buttons (`WidgetScript.tap`), and no other `tool`.
+    var scriptTaps = false
 
     init(host: GenUIHost, sends: Bool, forms: Bool = false) {
         self.host = host
@@ -117,6 +152,7 @@ struct GenUIRuns: Equatable, Sendable {
     func callAsFunction(_ action: GenUIAction) -> Bool {
         if displayOnly { return false }
         if case .submit = action { return submits }
+        if WidgetScript.tap(action) != nil { return scriptTaps }
         if messageOnly && !GenUIMessage.enables(action) { return false }
         guard host.enables(action) else { return false }
         switch action {

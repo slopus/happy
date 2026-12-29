@@ -69,3 +69,6 @@ happy-workspaces/
 
 .context/
 .happy-tmp/
+
+# Built from a private repository (happy-cluster's clients/widget-core): never committed here.
+/packages/happy-widget-core/

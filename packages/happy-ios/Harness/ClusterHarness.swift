@@ -307,7 +307,7 @@ actor ClusterServer: AgentTransport {
         // With `-iconavatars`, #media (in its custom icon) stands in for #seven.
         let fourth = ProcessInfo.processInfo.arguments.contains("-iconavatars") ? "channel:jump" : "channel:seven"
         let pinned = icons ? ["channel:general", "channel:launch", "channel:humans", fourth, "bot:helper", "channel:olga"] : ["channel:general", "bot:helper", "channel:olga"]
-        let made = (ClusterServerProjects.served ? ["project:prjrelaunch"] : []) + (ClusterServerDocuments.served ? ClusterServerDocuments.items : []) + (placesItems ? placedItems : [])
+        let made = (ClusterWidgets.served ? ClusterWidgets.items : []) + (ClusterServerProjects.served ? ["project:prjrelaunch"] : []) + (ClusterServerDocuments.served ? ClusterServerDocuments.items : []) + (placesItems ? placedItems : [])
         // With projects, the server places `nav:projects` too, which the new sidebar draws nowhere.
         // `-folders`: the folders under #release, what they hold standing nowhere else.
         let folders = ClusterSidebarFolders.served ? ClusterSidebarFolders.items : []
@@ -1131,6 +1131,7 @@ actor ClusterServer: AgentTransport {
             return ok(String(decoding: (try? JSONEncoder().encode(JSONValue.object(["form": taken.form]))) ?? Data(), as: UTF8.self))
         }
         if servesAutomata, let answer = await ClusterAutomata.answer(method, path, body: body) { return answer }
+        if let widgets = await ClusterWidgets.answer(method, path) { return ok(widgets.json, status: widgets.status) }
         switch (method, path) {
         case ("GET", "/v0/bootstrap/desktop"):
             var bootstrap = botKinds ? botsBootstrap : servesCalls ? Self.callsBootstrap : Self.bootstrap
@@ -1193,6 +1194,7 @@ actor ClusterServer: AgentTransport {
                 bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"forms":true,"#)
             }
             bootstrap = ClusterStickers.capable(bootstrap)
+            bootstrap = ClusterWidgets.capable(bootstrap)
             bootstrap = ClusterPresence.capable(bootstrap)
             bootstrap = ClusterPins.capable(bootstrap)
             bootstrap = ClusterSearch.capable(bootstrap)
@@ -1223,6 +1225,7 @@ actor ClusterServer: AgentTransport {
                 + (servesReplies ? ["\"channelReplies\":true", "\"channelForwards\":true"] : [])
                 + (servesSidebar ? ["\"sidebarLayout\":true"] : []) + (ClusterSidebarFolders.served ? ClusterSidebarFolders.capabilities : []) + (servesAgentForwards ? ["\"agentForwards\":true", "\"agentMessageForwards\":true", "\"agentReplies\":true"] : [])
                 + (ClusterStickers.offered ? ["\"stickers\":true"] : [])
+                + (ClusterWidgets.served ? ["\"widgets\":true"] : [])
                 + (ClusterPresence.served ? [ClusterPresence.capabilities] : [])
                 + (ClusterPins.served ? ["\"messagePins\":true"] : [])
                 + (ClusterReactions.served ? ["\"reactions\":true"] : [])
@@ -1704,6 +1707,7 @@ final class ClusterHarness {
                 try? await Task.sleep(for: .seconds(2))
                 await session.engine.moveServerProject(id, by: -1)
             }
+            ClusterWidgets.measureIfAsked()
             switch open {
             // `-places -open handbook|handbook:<page>|memory|memory:<entity>|files|files:<vault>`: the team's places,
             // `-table` Memory's table, `-select <entity>` one picked on its graph (`-zoom <factor>` in on it).
@@ -1753,6 +1757,9 @@ final class ClusterHarness {
             case let open? where ClusterServerDocuments.served:
                 try? await Task.sleep(for: .seconds(1))
                 _ = await ClusterServerDocuments.open(open, session: session, home: home, window: window) { navigation.pushViewController($0, animated: false) }
+            case "widgets":
+                // `-widgetscripts`: the Widgets page, one of each shape.
+                navigation.pushViewController(WidgetsViewController(session: session), animated: false)
             case "drawer":
                 // The phone's drawer open over home, its places listed.
                 PhoneDrawer.of(navigation)?.open(animated: false)
