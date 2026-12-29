@@ -57,6 +57,8 @@ class DeviceLocationTest {
     private fun readsOnceFrom(provider: String) {
         allow()
         for (each in manager.allProviders) shadowOf(manager).setProviderEnabled(each, each == provider)
+        // What the switches above announced arrives before the reading, not during it.
+        shadowOf(Looper.getMainLooper()).idle()
         val reading = CoroutineScope(Dispatchers.Unconfined).async { device.current(0) }
         assertFalse(reading.isCompleted)
         val at = location(provider)
