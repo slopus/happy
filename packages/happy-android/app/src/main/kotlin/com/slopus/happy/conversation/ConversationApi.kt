@@ -173,14 +173,28 @@ open class ConversationApi(
             .firstOrNull { it["systemKey"].str == "chief_of_staff" && it["status"].str == "active" }
             ?.get("agent").obj?.get("id").str
 
-    open suspend fun bootstrap(agentId: String): Bootstrap =
-        Bootstrap.parse(call("GET", "/v0/agents/${escape(agentId)}/bootstrap")) ?: throw invalid()
+    /** Chat needs no process history. The agent page shows only running terminals, even on old servers. */
+    private suspend fun readBootstrap(agentId: String): JsonObject {
+        val path = "/v0/agents/${escape(agentId)}/bootstrap"
+        if (cloud) {
+            try {
+                return call("GET", "$path?processView=running")
+            } catch (e: ConversationApiException) {
+                if (e.status != 400 && e.status != 404 && e.status != 422) throw e
+            }
+        }
+        return call("GET", path)
+    }
+
+    open suspend fun bootstrap(agentId: String): Bootstrap = Bootstrap.parse(readBootstrap(agentId)) ?: throw invalid()
+
+    internal suspend fun agentDetail(agentId: String): AgentDetail = AgentDetail.parse(readBootstrap(agentId)) ?: throw invalid()
 
     /** Only advertised by the sidebar snapshot. A server ignoring the option still supplied the agent. */
     internal suspend fun bootstrapWithHistory(agentId: String, requireBundled: Boolean = false): Pair<Bootstrap, MessagesPage>? {
         if (!cloud) return null
         val response = try {
-            call("GET", "/v0/agents/${escape(agentId)}/bootstrap?history=true&toolView=labels")
+            call("GET", "/v0/agents/${escape(agentId)}/bootstrap?history=true&toolView=labels&processView=running")
         } catch (e: ConversationApiException) {
             if (e.status == 400 || e.status == 404 || e.status == 422) return null
             throw e
