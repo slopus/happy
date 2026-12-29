@@ -77,9 +77,9 @@ final class StartBarTests: XCTestCase {
         XCTAssertTrue(navigation.topViewController === intro)
     }
 
-    /// Connect's two buttons are at one place, signed in or not, the first
-    /// where the slides' Continue is. Your servers' one button is where
-    /// Connect's second is, whatever its accounts have. ⋯ stays in the bar.
+    /// Connect's and Your servers' two buttons are at one place, signed in
+    /// or not, whatever the accounts have, the first where the slides'
+    /// Continue is. ⋯ stays in the bar.
     func testTheButtonsHoldStillFromTheSlidesOn() async throws {
         for size in Self.sizes {
             var (window, navigation, context) = start(size: size)
@@ -99,14 +99,14 @@ final class StartBarTests: XCTestCase {
                 let connect = ConnectViewController(context: context), servers = ServersViewController(context: context)
                 navigation.pushViewController(connect, animated: false)
                 window.layoutIfNeeded()
-                XCTAssertEqual([try frame("connect-scan", in: window), try frame("connect-servers", in: window)], [scan, second], "signed in, \(size)")
+                XCTAssertEqual([try frame("connect-scan", in: window), try frame("connect-continue", in: window)], [scan, second], "signed in, \(size)")
                 navigation.pushViewController(servers, animated: false)
                 window.layoutIfNeeded()
-                XCTAssertEqual(try frame("servers-create", in: window), second, "loading, \(size)")
+                XCTAssertEqual([try frame("servers-create-desktop", in: window), try frame("servers-create-here", in: window)], [scan, second], "loading, \(size)")
                 for _ in 0..<200 where servers.sections.first?.home == nil { try await Task.sleep(for: .milliseconds(10)) }
                 window.layoutIfNeeded()
                 XCTAssertEqual(servers.isEmpty, listed.isEmpty)
-                XCTAssertEqual(try frame("servers-create", in: window), second, "\(listed), \(size)")
+                XCTAssertEqual([try frame("servers-create-desktop", in: window), try frame("servers-create-here", in: window)], [scan, second], "\(listed), \(size)")
                 XCTAssertEqual([connect, servers].map { $0.navigationItem.rightBarButtonItems?.map(\.accessibilityIdentifier) }, [["connect-more"], ["servers-more"]])
             }
             window.isHidden = true
@@ -133,7 +133,8 @@ final class StartBarTests: XCTestCase {
             let (window, navigation, context) = start(size: size)
             defer { window.isHidden = true }
             let slides = try hero(XCTUnwrap(navigation.topViewController), in: window)
-            for (what, screen) in [("Connect", ConnectViewController(context: context)), ("the sign-in", CloudWelcomeViewController(context: context))] as [(String, UIViewController)] {
+            for (what, screen) in [("Connect", ConnectViewController(context: context)), ("the sign-in", CloudWelcomeViewController(context: context)),
+                                   ("the other first screen", CloudWelcomeViewController(context: context, isFirst: true))] as [(String, UIViewController)] {
                 navigation.setViewControllers([screen], animated: false)
                 let other = try hero(screen, in: window)
                 for (x, y) in [(other.art.minX, slides.art.minX), (other.art.minY, slides.art.minY), (other.art.width, slides.art.width), (other.title, slides.title)] {

@@ -821,7 +821,7 @@ final class HostedCloudSignInMotionTests: XCTestCase {
             XCTAssertFalse(connect.isEmpty, "loading is never no servers")
             func title(in view: UIView) -> UIView? { view.accessibilityIdentifier == "servers-title" ? view : view.subviews.lazy.compactMap { title(in: $0) }.first }
             let frames = CloudFrames(window: window, navigation: navigation, views: [
-                "title": { title(in: connect.view) }, "card": { connect.sections.first }, "create": { connect.create },
+                "title": { title(in: connect.view) }, "card": { connect.sections.first }, "create": { connect.primary }, "here": { connect.secondary },
             ])
             await frames.sample(seconds: 0.6) {
                 await gate.open()
@@ -829,7 +829,7 @@ final class HostedCloudSignInMotionTests: XCTestCase {
             }
             XCTAssertEqual(connect.isEmpty, name == "empty", name)
             frames.attachStrip("servers-\(name)", to: self)
-            XCTAssertLessThanOrEqual(frames.drift("create"), 0.5, "the button stays put, \(name)\n" + frames.log(["title", "create"]))
+            for part in ["create", "here"] { XCTAssertLessThanOrEqual(frames.drift(part), 0.5, "\(part) stays put, \(name)\n" + frames.log(["title", part])) }
             // The line under the title goes with none to open.
             guard name != "empty" else { continue }
             for part in ["title", "card"] { XCTAssertLessThanOrEqual(frames.topDrift(part), 0.5, "\(part)'s top stays put, \(name)\n" + frames.log(["title", "card"])) }

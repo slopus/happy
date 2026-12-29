@@ -2646,7 +2646,9 @@ extension PolishText {
     }
     public var native_cloudConnect_join: String { "Dołącz" }
     public var native_cloudConnect_joined: String { "Dołączono" }
-    public var native_cloudConnect_createServer: String { "Utwórz serwer" }
+    public var native_cloudConnect_createOnDesktop: String { "Utwórz serwer na komputerze" }
+    public var native_cloudConnect_createHere: String { "Utwórz serwer tutaj" }
+    public var native_cloudConnect_continueOnMobile: String { "Kontynuuj na telefonie" }
     public var native_cloudConnect_createTitle: String { "Utwórz swój serwer" }
     public func native_cloudConnect_createMessage(changeLater: String) -> String {
         "Nazwij nowy serwer swojego zespołu. \(changeLater)"

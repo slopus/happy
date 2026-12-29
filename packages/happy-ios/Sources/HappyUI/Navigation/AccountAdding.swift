@@ -21,20 +21,39 @@ enum AccountAdding {
         }
     }
 
-    /// Connect your computer, full screen with Close: the switcher's Add and
-    /// Settings' Connect.
+    /// The switcher's Add and Settings' Connect: where the accounts here
+    /// belong (`Landing`), full screen with Close. Their lists are read
+    /// before anything is presented, so it comes in as it stays.
     static func connect(context: AppContext, from controller: UIViewController) {
-        present(ConnectViewController(context: context), context: context, from: controller)
+        guard !opening else { return }
+        opening = true
+        Task {
+            defer { opening = false }
+            let lists = await Landing.read(context, within: Landing.still)
+            // The menu it was tapped in goes first, and the screen it is on is back.
+            for _ in 0..<40 where controller.presentedViewController != nil || controller.viewIfLoaded?.window == nil { try? await Task.sleep(for: .milliseconds(50)) }
+            guard controller.viewIfLoaded?.window != nil else { return }
+            present(Landing.screen(Landing.place(context, lists), context: context, lists: lists, adding: true), context: context, from: controller)
+        }
+    }
+    /// The lists are being read for one: a second tap opens nothing.
+    private static var opening = false
+
+    /// Development and preview builds' look at the first screen again, over
+    /// whatever is open; its ⋯ switches between the two (`StartMenu.welcomes`).
+    static func firstScreen(context: AppContext, from controller: UIViewController) {
+        guard context.variant != .production else { return }
+        present(Landing.screen(.first, context: context), context: context, from: controller)
     }
 
-    /// Your servers, full screen with Close, or, with nobody signed in, the
-    /// sign-in it follows.
+    /// Where the accounts here belong, as Add, or, with nobody signed in,
+    /// the sign-in it follows.
     static func servers(context: AppContext, from controller: UIViewController) {
         guard context.account.isSignedInToCloud else { return signIn(context: context, from: controller) }
-        present(ServersViewController(context: context), context: context, from: controller)
+        connect(context: context, from: controller)
     }
 
-    /// The sign-in, whose end is Your servers: over Connect or Your servers,
+    /// The sign-in, whose end is where the account belongs: over Connect or Your servers,
     /// in the place of Happy Cloud's steps, else full screen with Close.
     /// `again`: an account's session ended.
     static func signIn(context: AppContext, from controller: UIViewController, again: Bool = false) {
@@ -43,7 +62,7 @@ enum AccountAdding {
         CloudScreens.driver(for: context).offScreen()
         CloudScreens.pendingJoin = nil
         Analytics.shared.cloudSignInOffered(again: again)
-        if controller is CloudFlowScreen { return ServersViewController.takePlace(of: controller, context: context, signingIn: true) }
+        if controller is CloudFlowScreen { return Landing.signIn(from: controller, context: context) }
         let welcome = CloudWelcomeViewController(context: context)
         if over { controller.navigationController?.pushViewController(welcome, animated: true) } else { present(welcome, context: context, from: controller) }
     }
@@ -86,7 +105,7 @@ enum AccountAdding {
     }
 
     /// Happy Cloud from a link or a server that needs it: the invite, or
-    /// Your servers, through the sign-in where nobody is signed in.
+    /// where the accounts belong (`Landing`), through the sign-in where nobody is signed in.
     /// Cloud servers need no scanned code: their addresses are built from
     /// the app's own base. An invite link opens on its invite, signed in
     /// or not, in the place of any invite already shown.
@@ -96,25 +115,18 @@ enum AccountAdding {
     static func connectToCloud(context: AppContext, from controller: UIViewController, invite: CloudInviteLink? = nil) {
         CloudScreens.pendingJoin = nil
         guard let invite else {
-            if controller is ServersViewController { return }
-            // Connect goes on as its second button does; over a Happy Cloud step, or the list it came from, back there.
-            let steps = controller.navigationController?.viewControllers ?? []
-            if controller is ConnectViewController || controller is CloudFlowScreen || ServersViewController.home(in: steps) != nil {
-                return ServersViewController.takePlace(of: controller, context: context, signingIn: !context.account.isSignedInToCloud)
+            // In an onboarding stack, in the place of what is there; else over what is.
+            guard let steps = controller.navigationController, !(steps is OnboardingNavigationController), steps.viewControllers.contains(where: Landing.isOnboarding) else {
+                return servers(context: context, from: controller)
             }
-            // On the first screen's own stack, over Connect.
-            if context.account.accounts.isEmpty, let navigation = controller.navigationController {
-                let signedIn = context.account.isSignedInToCloud
-                let first = signedIn ? ServersViewController(context: context) : CloudWelcomeViewController(context: context)
-                let connect = steps.contains { $0 is ConnectViewController } ? [] : [ConnectViewController(context: context)]
-                return CloudScreens.put(steps + connect + [first], on: navigation)
-            }
-            return servers(context: context, from: controller)
+            guard context.account.isSignedInToCloud else { return Landing.signIn(from: controller, context: context) }
+            Task { await Landing.open(from: controller, context: context) }
+            return
         }
         let first = CloudScreens.invited(by: invite, context: context)
         // Over a Happy Cloud flow pushed on the first screen (another
         // invite, say): in its place, not on top of it.
-        if controller is CloudFlowScreen, controller.navigationController != nil, !(controller.navigationController is CloudNavigationController) {
+        if CloudScreens.isStep(controller), controller.navigationController != nil, !(controller.navigationController is CloudNavigationController) {
             return CloudScreens.replace(from: controller, with: first)
         }
         if context.account.accounts.isEmpty, let navigation = controller.navigationController {

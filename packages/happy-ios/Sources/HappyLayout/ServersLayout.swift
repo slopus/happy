@@ -4,9 +4,8 @@ import CoreGraphics
 #endif
 
 /// Your servers (`ServersViewController`): a list from under the bar over
-/// one button, pinned in the window where Connect's second button is, so
-/// the list has the most room. What scrolls fades out under the bar and
-/// over the button.
+/// two buttons, pinned in the window where Connect's are. What scrolls
+/// fades out under the bar and over the buttons.
 ///
 ///     8
 ///     Your servers
@@ -25,8 +24,8 @@ public struct ServersLayout: Equatable, Sendable {
         public static let cardGap: CGFloat = 20
     }
 
-    /// In the window: it never scrolls.
-    public let button: CGRect
+    /// In the window: they never scroll.
+    public let primary, secondary: CGRect
     /// In the scrolled content, as everything after it.
     public let title: CGRect
     public let message: CGRect
@@ -47,7 +46,7 @@ public struct ServersLayout: Equatable, Sendable {
         func centred(_ size: CGSize, _ y: CGFloat) -> CGRect {
             CGRect(x: safeArea.left + (width - size.width) / 2, y: y, width: size.width, height: size.height)
         }
-        button = start.pinned(size: size, safeArea: safeArea).secondary
+        (primary, secondary) = start.pinned(size: size, safeArea: safeArea)
         self.title = centred(title.size(fitting: column), barBottom + M.top)
         self.message = message.map { [title = self.title] in centred($0.size(fitting: column), title.maxY + M.messageGap) } ?? .zero
         var y = max(self.title.maxY, self.message.maxY)
@@ -56,8 +55,8 @@ public struct ServersLayout: Equatable, Sendable {
             y = card.maxY
             return card
         }
-        contentHeight = max(size.height, y + ConnectLayout.Metrics.margin + size.height - button.minY)
-        fade = ScrollFade.stops(height: size.height, contentHeight: contentHeight, barBottom: barBottom, buttonsTop: button.minY)
+        contentHeight = max(size.height, y + ConnectLayout.Metrics.margin + size.height - primary.minY)
+        fade = ScrollFade.stops(height: size.height, contentHeight: contentHeight, barBottom: barBottom, buttonsTop: primary.minY)
     }
 }
 

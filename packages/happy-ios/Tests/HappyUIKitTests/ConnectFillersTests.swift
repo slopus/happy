@@ -27,11 +27,6 @@ final class ConnectFillersTests: XCTestCase {
         return (window, screen)
     }
 
-    private func loaded(_ view: StateSceneView) async throws {
-        for _ in 0..<300 where !view.isLoaded { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertTrue(view.isLoaded, "the picture never arrived")
-    }
-
     private func tilt(_ view: UIView) -> CGFloat { atan2(view.transform.b, view.transform.a) * 180 / .pi }
 
     private func descendants(of view: UIView) -> [UIView] { view.subviews + view.subviews.flatMap(descendants) }
@@ -47,7 +42,6 @@ final class ConnectFillersTests: XCTestCase {
             XCTAssertFalse(view.isHidden, "\(scene): there is room on this phone")
             XCTAssertEqual(view.bounds.size, CGSize(width: 64, height: 64), "two thirds of the TV's 96: secondary")
             XCTAssertEqual(tilt(view), degrees, accuracy: 0.01)
-            try await loaded(view)
             // Its resting frame from the start, and nothing moves it.
             XCTAssertFalse(view.isAnimating, "\(scene) moved on arrival")
             XCTAssertEqual(view.progress, 1, accuracy: 0.001)
@@ -89,6 +83,19 @@ final class ConnectFillersTests: XCTestCase {
             XCTAssertFalse(view.isAccessibilityElement, "\(scene)")
             XCTAssertFalse(view.isUserInteractionEnabled, "\(scene)")
             XCTAssertEqual(tilt(view), degrees, accuracy: 0.01)
+        }
+    }
+
+    /// A launch comes straight here: nothing has read the pictures yet, and they are in its first frame all the same.
+    func testItsPicturesAreInItsFirstFrame() {
+        StateSceneView.forgetRead()
+        let (window, screen) = screen(CGSize(width: 393, height: 852))
+        defer { window.isHidden = true }
+        let scenes = descendants(of: screen.view).compactMap { $0 as? StateSceneView }
+        XCTAssertEqual(scenes.count, 3)
+        for view in scenes {
+            XCTAssertTrue(view.isLoaded, "\(view.scene) comes a frame late")
+            XCTAssertEqual(view.progress, 1, accuracy: 0.001, "\(view.scene)")
         }
     }
 

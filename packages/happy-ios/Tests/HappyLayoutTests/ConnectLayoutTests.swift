@@ -35,7 +35,7 @@ final class ConnectLayoutTests: XCTestCase {
     }
 
     /// Both buttons are where the slides' Continue and the room under it
-    /// are, whatever is over them; Your servers' one is where the second is.
+    /// are, whatever is over them, and Your servers' two with them.
     func testTheButtonsAreWhereTheSlidesAre() {
         for size in [phone, CGSize(width: 375, height: 667), CGSize(width: 430, height: 932), CGSize(width: 1024, height: 1366)] {
             let (steps, start) = layout(size: size)
@@ -44,7 +44,7 @@ final class ConnectLayoutTests: XCTestCase {
                 XCTAssertEqual(other.secondary, start.cloud, "\(size)")
             }
             for list in [servers(size: size, [208]), servers(size: size, [400, 700]), servers(size: size, message: nil, [108])] {
-                XCTAssertEqual(list.button, start.cloud, "\(size)")
+                XCTAssertEqual([list.primary, list.secondary], [start.button, start.cloud], "\(size)")
             }
         }
         let (layout, _) = layout()
@@ -68,22 +68,22 @@ final class ConnectLayoutTests: XCTestCase {
         let empty = servers(message: nil, [108])
         XCTAssertEqual(empty.message, .zero)
         XCTAssertEqual(empty.cards, [CGRect(x: 24, y: 157, width: 345, height: 108)])
-        XCTAssertEqual(empty.button, layout.button)
+        XCTAssertEqual([empty.primary, empty.secondary], [layout.primary, layout.secondary])
     }
 
     /// A list taller than its room scrolls until its end is 16 over the
-    /// button, fading out under the bar and over it.
-    func testALongListScrollsClearOfTheButtonAndFades() {
+    /// first button, fading out under the bar and over it.
+    func testALongListScrollsClearOfTheButtonsAndFades() {
         let layout = servers([300, 300])
         XCTAssertEqual(layout.cards[1].maxY, 807)
-        XCTAssertEqual(layout.button.minY, 738)
-        // Scrolled to its end, 807 is 16 over 738.
-        XCTAssertEqual(layout.contentHeight, 807 + 16 + (852 - 738))
-        let expected: [(CGFloat, Double)] = [(0, 0), (103, 0), (111, 1), (706, 1), (734, 0), (852, 0)]
+        XCTAssertEqual(layout.primary.minY, 670)
+        // Scrolled to its end, 807 is 16 over 670.
+        XCTAssertEqual(layout.contentHeight, 807 + 16 + (852 - 670))
+        let expected: [(CGFloat, Double)] = [(0, 0), (103, 0), (111, 1), (638, 1), (666, 0), (852, 0)]
         XCTAssertEqual(layout.fade.map(\.alpha), expected.map(\.1))
         for (stop, (y, _)) in zip(layout.fade, expected) { XCTAssertEqual(stop.location, Double(y / 852), accuracy: 0.0001) }
         // One more point than fits is what it takes.
-        let room = 738 - 16 - layout.cards[0].minY
+        let room = 670 - 16 - layout.cards[0].minY
         XCTAssertEqual(servers([room]).contentHeight, 852)
         XCTAssertEqual(servers([room + 1]).contentHeight, 853)
     }

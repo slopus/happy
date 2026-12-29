@@ -15,6 +15,11 @@ extension CloudDirectory.Entry {
         guard let email = me.email, !email.isEmpty, email != label else { return nil }
         return email
     }
+
+    /// This account, in a menu that asks which.
+    @MainActor func choice(_ chosen: @escaping () -> Void) -> UIAction {
+        UIAction(title: label, subtitle: detail, image: UIImage(systemName: "person.circle")) { _ in chosen() }
+    }
 }
 
 extension AccountController {
@@ -82,7 +87,7 @@ enum CloudAccountMenu {
         CloudScreens.account = session
         if session == nil { return AccountAdding.signIn(context: context, from: controller) }
         guard controller is CloudFlowScreen else { return AccountAdding.servers(context: context, from: controller) }
-        ServersViewController.takePlace(of: controller, context: context)
+        Task { await Landing.open(from: controller, context: context) }
     }
 
     static func removal(_ entry: CloudDirectory.Entry, context: AppContext, from controller: UIViewController) -> UIAction {
@@ -101,7 +106,7 @@ enum CloudAccountMenu {
                         if current, CloudScreens.account === entry.session {
                             CloudScreens.account = nil
                             if controller is CloudFlowScreen, CloudScreens.isShown(controller) {
-                                ServersViewController.takePlace(of: controller, context: context)
+                                await Landing.open(from: controller, context: context)
                             }
                         }
                     } catch { showFailure(error, from: controller) }

@@ -1042,7 +1042,11 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
     /// Developer mode's own rows, after Version, in English only.
     private func developerRows() -> [SettingsRow] {
         guard context.account.localSettings.devModeEnabled else { return [] }
-        return [SettingsRow(id: "genui-fixtures", title: "Gen UI fixtures", action: { [weak self] in self?.show(GenUIFixturesViewController()) })]  // localization: ignore (developer-only)
+        let welcome = SettingsRow(id: "first-screen", title: "First screen (test A/B)", action: { [weak self] in  // localization: ignore (developer-only)
+            guard let self else { return }
+            AccountAdding.firstScreen(context: context, from: self)
+        })
+        return (context.variant == .production ? [] : [welcome]) + [SettingsRow(id: "genui-fixtures", title: "Gen UI fixtures", action: { [weak self] in self?.show(GenUIFixturesViewController()) })]  // localization: ignore (developer-only)
     }
 
     /// Cloud lists Inference and access policies. Desktop's machine-local

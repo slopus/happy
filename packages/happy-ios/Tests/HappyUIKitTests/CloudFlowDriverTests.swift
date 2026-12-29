@@ -229,7 +229,7 @@ final class CloudFlowDriverTests: XCTestCase {
         let servers = try await open()
         XCTAssertTrue(servers.isEmpty)
         XCTAssertEqual(stack, ["Start", "Servers"], "nothing opens by itself")
-        servers.create.tapped()
+        servers.secondary.tapped()
         let create = try await on(CloudCreateViewController.self)
         XCTAssertEqual(stack, ["Start", "Servers", "Create"])
         create.field.text.text = "happy"
@@ -246,7 +246,7 @@ final class CloudFlowDriverTests: XCTestCase {
     func testBackFromTheFirstServersFormIsYourServers() async throws {
         await lists([])
         let servers = try await open()
-        servers.create.tapped()
+        servers.secondary.tapped()
         _ = try await on(CloudCreateViewController.self)
         await back()
         XCTAssertTrue(top === servers, "\(stack)")
@@ -263,7 +263,7 @@ final class CloudFlowDriverTests: XCTestCase {
     func testAFirstServerOnTheWaitlistIsReservedKeptAndLetIn() async throws {
         await lists([], waitlist: true)
         await serves("hello", "waitlisted")
-        try await open().create.tapped()
+        try await open().secondary.tapped()
         let form = try await on(CloudWaitlistViewController.self)
         form.field.text.text = "hello"
         form.primary.tapped()
@@ -287,7 +287,7 @@ final class CloudFlowDriverTests: XCTestCase {
             await lists(["acme"], waitlist: waitlist)
             let servers = try await open()
             XCTAssertFalse(servers.isEmpty)
-            servers.create.tapped()
+            servers.secondary.tapped()
             await settle("the form") { (waitlist ? top is CloudWaitlistViewController : top is CloudCreateViewController) && navigation.transitionCoordinator == nil }
             XCTAssertEqual(stack, ["Start", "Servers", waitlist ? "Waitlist" : "Create"])
             navigation.popToRootViewController(animated: false)
@@ -350,7 +350,7 @@ final class CloudFlowDriverTests: XCTestCase {
         await cloud.answer("GET /v1/servers", 200, #"{"servers":[],"onboarding_chat":true,"account":{"id":"a1"}}"#)
         let servers = try await open()
         XCTAssertTrue(servers.isEmpty)
-        servers.create.tapped()
+        servers.secondary.tapped()
         let chat = try await on(CloudOnboardingChatViewController.self)
         XCTAssertEqual(stack, ["Start", "Servers", "OnboardingChat"])
         await settle("the chat made") { chat.server != nil }
@@ -368,7 +368,7 @@ final class CloudFlowDriverTests: XCTestCase {
         let servers = try await open()
         await quiet()
         XCTAssertEqual(stack, ["Start", "Servers"], "signing in made a server nobody asked for")
-        servers.create.tapped()
+        servers.secondary.tapped()
         var chat = try await on(CloudOnboardingChatViewController.self)
         await settle("the chat made") { chat.server != nil }
         XCTAssertFalse(chat.navigationItem.hidesBackButton, "no Back from the account's only server")
@@ -391,35 +391,108 @@ final class CloudFlowDriverTests: XCTestCase {
         XCTAssertEqual(stack, ["Start", "Servers", "OnboardingChat"])
     }
 
-    /// An account that has servers gets the chat too, from the button and
-    /// from its card's +.
-    func testCreateBesideAServerOpensTheChatFromTheButtonAndTheCard() async throws {
+    /// An account that has servers gets the chat too, over them.
+    func testCreateBesideAServerOpensTheChat() async throws {
         driver.chatPending = .memory()
+        driver.chats = OnboardingChatFake(scene: .options)
         defer { (driver.chats, driver.chatPending) = (nil, .standard) }
         await cloud.answer("GET /v1/servers", 200, #"{"servers":[\#(server("acme"))],"onboarding_chat":true,"account":{"id":"a1"}}"#)
         let servers = try await open()
-        for card in [false, true] {
-            driver.chats = OnboardingChatFake(scene: .options)
-            if card { try cardCreate(in: servers).sendActions(for: .touchUpInside) } else { servers.create.tapped() }
-            _ = try await on(CloudOnboardingChatViewController.self)
-            XCTAssertEqual(stack, ["Start", "Servers", "OnboardingChat"])
-            await settle("the chat made") { (top as? CloudOnboardingChatViewController)?.server != nil }
-            await back()
-            XCTAssertTrue(top === servers)
-        }
+        servers.secondary.tapped()
+        _ = try await on(CloudOnboardingChatViewController.self)
+        XCTAssertEqual(stack, ["Start", "Servers", "OnboardingChat"])
+        await settle("the chat made") { (top as? CloudOnboardingChatViewController)?.server != nil }
+        await back()
+        XCTAssertTrue(top === servers)
+    }
+
+    /// The computer's screen, signed in with no server.
+    private func computer(known: Set<String> = [], over servers: ServersViewController? = nil) async throws -> ConnectViewController {
+        let directory = try XCTUnwrap(context.account.cloudDirectory)
+        if directory.entry(for: account) == nil { try await directory.keep(account) }
+        let connect = ConnectViewController(context: context, known: known)
+        navigation.pushViewController(connect, animated: false)
+        await settle("the computer") { connect.viewIfLoaded?.window != nil && navigation.transitionCoordinator == nil }
+        return connect
+    }
+
+    /// Continue on mobile with no server: the chat over the computer's
+    /// screen. Once its server is made, Back is Your servers with it, in
+    /// one move; signed in still.
+    func testContinueOnMobileIsTheChatAndBackIsYourServers() async throws {
+        let fake = OnboardingChatFake(scene: .options)
+        (driver.chats, driver.chatPending) = (fake, .memory())
+        defer { (driver.chats, driver.chatPending) = (nil, .standard) }
+        await cloud.answer("GET /v1/servers", 200, #"{"servers":[],"onboarding_chat":true,"account":{"id":"a1"}}"#)
+        let connect = try await computer()
+        XCTAssertEqual(connect.secondary.title, Strings.CloudConnect.continueOnMobile)
+        connect.secondary.tapped()
+        XCTAssertTrue(connect.secondary.isLoading)
+        let chat = try await on(CloudOnboardingChatViewController.self)
+        await settle("the chat made") { chat.server != nil && stack == ["Start", "Servers", "OnboardingChat"] }
+        XCTAssertEqual(stack, ["Start", "Servers", "OnboardingChat"])
+        await cloud.hold("GET /v1/servers")
+        await back()
+        let servers = try XCTUnwrap(top as? ServersViewController, "\(stack)")
+        XCTAssertNotNil(try row(fake.temporary.id, in: servers), "the unfinished server is there before the list is read again")
+        XCTAssertNotNil(context.account.cloudDirectory?.entry(for: account), "Back signed out")
+        await cloud.release("GET /v1/servers")
+    }
+
+    /// The name form in its place has made nothing yet: Back is the
+    /// computer's screen as it was, ready for another tap.
+    func testBackFromContinueOnMobilesFormIsTheComputer() async throws {
+        await lists([])
+        let connect = try await computer()
+        connect.secondary.tapped()
+        _ = try await on(CloudCreateViewController.self)
+        XCTAssertEqual(stack, ["Start", "Connect", "Create"])
+        await back()
+        XCTAssertTrue(top === connect, "\(stack)")
+        XCTAssertEqual(driver.screen, .closed)
+        await settle("the button back") { !connect.secondary.isLoading }
+        XCTAssertTrue(connect.secondary.isEnabled)
+    }
+
+    /// A server has appeared since the screen opened (Happy Desktop made
+    /// it): Continue on mobile makes no other, and Your servers has it. One
+    /// that was there as Create server on Desktop was tapped is not new.
+    func testContinueOnMobileMakesNothingWhereAServerHasAppeared() async throws {
+        await lists(["acme"])
+        let connect = try await computer()
+        connect.secondary.tapped()
+        let servers = try await on(ServersViewController.self)
+        XCTAssertEqual(stack, ["Start", "Servers"], "in the computer's place")
+        XCTAssertNotNil(try row("acme", in: servers))
+        let made = await cloud.count("POST /v1/servers")
+        XCTAssertEqual(made, 0)
+        servers.primary.tapped()
+        let over = try await on(ConnectViewController.self)
+        XCTAssertEqual(stack, ["Start", "Servers", "Connect"])
+        over.secondary.tapped()
+        _ = try await on(CloudCreateViewController.self)
+        XCTAssertEqual(stack, ["Start", "Servers", "Connect", "Create"])
+    }
+
+    /// The list can't be read: the reason, on the same screen, and nothing made.
+    func testContinueOnMobileOfflineStaysAndSaysSo() async throws {
+        await cloud.answer("GET /v1/servers", 503, "{}")
+        let connect = try await computer()
+        connect.secondary.tapped()
+        await settle("the reason") { connect.toast.message != nil && !connect.secondary.isLoading }
+        XCTAssertNotNil(connect.toast.message)
+        XCTAssertTrue(top === connect)
+        let made = await cloud.count("POST /v1/servers")
+        XCTAssertEqual(made, 0)
     }
 
     /// The chat refused (turned off since the list was read): the name form in its place.
     func testAChatThatCantBeMadeIsTheNameForm() async throws {
         await cloud.answer("GET /v1/servers", 200, #"{"servers":[],"onboarding_chat":true,"account":{"id":"a1"}}"#)
         await cloud.answer("POST /v1/servers", 503, #"{"code":"unavailable","error":"Try again in a moment."}"#)
-        try await open().create.tapped()
+        try await open().secondary.tapped()
         _ = try await on(CloudCreateViewController.self)
         XCTAssertEqual(stack, ["Start", "Servers", "Create"])
-    }
-
-    private func cardCreate(in servers: ServersViewController) throws -> UIButton {
-        try XCTUnwrap(servers.sections.first?.subviews.first { $0.accessibilityIdentifier == "cloud-group-create" } as? UIButton)
     }
 
     /// The account's only server, its chat's Complete failing: Try again is

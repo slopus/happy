@@ -11,7 +11,9 @@ import XCTest
 actor DirectoryAPI: HTTPTransport {
     enum Reply { case normal, offline, differentMember, empty, emptyNoChat, waitlisted, paused, expired, long, unfinished }
     private var replies: [String: Reply] = [:]
-    private var paused: CheckedContinuation<Void, Never>?
+    private var paused: [CheckedContinuation<Void, Never>] = []
+    /// How long a list takes to answer.
+    private var delay: Duration = .zero
     private(set) var renewed = Set<String>()
     private(set) var reads: [String] = []
     private(set) var taps: [String] = []
@@ -24,7 +26,8 @@ actor DirectoryAPI: HTTPTransport {
     ].map { #"{"id":"\#($0.0)","name":"\#($0.0)","displayName":"\#($0.1)","url":""}"# }.joined(separator: ",") + "]"
 
     func answer(_ id: String, _ reply: Reply) { replies[id] = reply }
-    func resume() { paused?.resume(); paused = nil }
+    func take(_ delay: Duration) { self.delay = delay }
+    func resume() { paused.forEach { $0.resume() }; paused = [] }
 
     private func bearer(_ id: String) -> String {
         let json = Data(#"{"aud":"\#(HappyCloud.api)/","sub":"\#(id)"}"#.utf8)
@@ -42,7 +45,8 @@ actor DirectoryAPI: HTTPTransport {
         case "/v1/servers":
             reads.append(id)
             let mode = replies[id] ?? .normal
-            if mode == .paused { await withCheckedContinuation { paused = $0 } }
+            if mode == .paused { await withCheckedContinuation { paused.append($0) } }
+            if delay > .zero { try await Task.sleep(for: delay) }
             if mode == .offline { return HTTPResponse(status: 503, body: Data()) }
             if mode == .expired { return HTTPResponse(status: 401, body: Data()) }
             let owner = mode == .differentMember ? "someone-else" : id
@@ -61,6 +65,10 @@ actor DirectoryAPI: HTTPTransport {
             if replies[owner] == .expired { return HTTPResponse(status: 400, body: Data(#"{"error":"invalid_grant"}"#.utf8)) }
             renewed.insert(owner)
             json = #"{"access_token":"\#(bearer(owner))","token_type":"Bearer","refresh_token":"r-\#(owner)-next","expires_in":3600}"#
+        // Email's sign-in is always maya's.
+        case "/v2/auth/email/start": return HTTPResponse(status: 202, body: Data("{}".utf8))
+        case "/v2/auth/email/verify": json = #"{"id_token":"e30.eyJhdWQiOiJoYXBweSIsInN1YiI6Im1heWEifQ.c2ln","expires_in":300}"#
+        case "/v1/session": json = #"{"access_token":"\#(bearer("maya"))","refresh_token":"r-maya","expires_in":3600}"#
         case "/revoke": json = "{}"
         case "/v1/phone-pairing/claim": json = #"{"emoji":["🐶","🍕","🚀","🌵"],"expiresAt":4102444800000}"#
         case "/v1/phone-pairing/redeem": return HTTPResponse(status: 202, body: Data(#"{"state":"claimed"}"#.utf8))
@@ -78,22 +86,25 @@ extension CloudDirectory {
     }
 }
 
-/// Connect (`ConnectViewController`) and Your servers
-/// (`ServersViewController`) over the saved accounts and their lists: each
-/// launch, and the way from one screen to the next.
+/// Tests that launch the app's own coordinator over saved accounts whose
+/// lists `DirectoryAPI` answers.
 @MainActor
-final class HostedCloudDirectoryTests: XCTestCase {
+class DirectoryTestCase: XCTestCase {
     private var coordinator: AppCoordinator?
 
-    private func session(_ id: String, _ api: DirectoryAPI) -> CloudAccount {
+    func session(_ id: String, _ api: DirectoryAPI) -> CloudAccount {
         var grant = CloudAccount.session
         grant.refreshToken = "r-" + id
         return CloudAccount(access: OAuthAccess(token: id, expiresAt: .distantFuture), grant: grant, http: api, now: Date.init)
     }
 
     /// The app's own launch with these accounts saved: its stack's first
-    /// screen is whatever the coordinator made it.
-    private func launch(_ api: DirectoryAPI, saved: [String] = ["maya", "river"]) async throws -> (AppContext, UINavigationController, UIWindow) {
+    /// screen is whatever the coordinator made it. `variant`: the first
+    /// screen kept on this phone. `starting`: the window before anything is in it.
+    func launch(_ api: DirectoryAPI, saved: [String] = ["maya", "river"], variant: WelcomeVariant? = nil, isNewInstall: Bool = false, build: AppVariant = .production,
+                starting: (UIWindow, UINavigationController) async throws -> Void = { _, _ in }) async throws -> (AppContext, UINavigationController, UIWindow) {
+        UserDefaults.standard.set(variant?.rawValue, forKey: WelcomeAssignment.key)
+        addTeardownBlock { UserDefaults.standard.removeObject(forKey: "HappyMobileOnboarding") }
         CloudScreens.account = nil
         let keychain = NamespacedKeychainBackend(base: SecurityKeychainBackend(), namespace: UUID().uuidString)
         let original = CloudDirectory(backend: keychain, http: api)
@@ -105,14 +116,15 @@ final class HostedCloudDirectoryTests: XCTestCase {
                                         rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }, transport: api)
         await account.agentConnections.setForeground(false)
         await account.restore()
-        let context = AppContext(account: account, variant: .production, version: "test")
+        let context = AppContext(account: account, variant: build, version: "test", isNewInstall: isNewInstall)
         let scene = try await hostedActiveScene()
         let previous = scene.keyWindow
         let window = UIWindow(windowScene: scene)
         let coordinator = AppCoordinator(window: window, context: context)
-        coordinator.start()
         self.coordinator = coordinator
+        coordinator.start()
         let navigation = try XCTUnwrap(window.rootViewController as? ShellViewController).phone
+        try await starting(window, navigation)
         try await wait { navigation.topViewController?.viewIfLoaded?.window != nil && navigation.transitionCoordinator == nil }
         window.layoutIfNeeded()
         addTeardownBlock { @MainActor in
@@ -131,40 +143,74 @@ final class HostedCloudDirectoryTests: XCTestCase {
         return (context, navigation, window)
     }
 
-    private func wait(timeout: Duration = .seconds(6), _ condition: () async -> Bool) async throws {
+    func wait(timeout: Duration = .seconds(6), file: StaticString = #filePath, line: UInt = #line, _ condition: () async -> Bool) async throws {
         let deadline = ContinuousClock.now + timeout
         while ContinuousClock.now < deadline {
             if await condition() { return }
             try await Task.sleep(for: .milliseconds(20))
         }
+        XCTFail("never came", file: file, line: line)
         throw URLError(.timedOut)
     }
+}
 
-    /// Signed out, a launch is the slides; signed in with no server open,
-    /// Your servers, whatever its accounts' lists say, with Back to Connect.
-    func testALaunchIsTheSlidesOrYourServers() async throws {
+/// Open Happy on your computer (`ConnectViewController`) and Your servers
+/// (`ServersViewController`) over the saved accounts and their lists: each
+/// launch, and the way from one screen to the next.
+@MainActor
+final class HostedCloudDirectoryTests: DirectoryTestCase {
+    /// Signed out, a launch is the first screen; signed in with no server
+    /// open, Your servers or the computer, alone and as the list says.
+    func testALaunchIsWhereTheAccountsBelong() async throws {
         let api = DirectoryAPI()
         let (_, first, slides) = try await launch(api, saved: [])
-        XCTAssertTrue(first.topViewController is StartViewController)
+        XCTAssertTrue(first.viewControllers.count == 1 && first.topViewController is StartViewController)
         slides.isHidden = true
-        for (reply, empty) in [(.empty, true), (.waitlisted, true), (.normal, false), (.offline, false)] as [(DirectoryAPI.Reply, Bool)] {
+        for reply in [DirectoryAPI.Reply.empty, .waitlisted, .normal, .unfinished, .offline] {
             await api.answer("maya", reply)
             let (_, navigation, window) = try await launch(api, saved: ["maya"])
-            let servers = try XCTUnwrap(navigation.topViewController as? ServersViewController)
-            XCTAssertEqual(navigation.viewControllers.count, 2)
-            try await wait { servers.isEmpty == empty && servers.sections.first?.status.accessibilityIdentifier != "cloud-group-loading" }
-            XCTAssertEqual(servers.create.isEnabled, reply != .offline)
-            navigation.popViewController(animated: false)
-            let connect = try XCTUnwrap(navigation.topViewController as? ConnectViewController)
-            window.layoutIfNeeded()
-            XCTAssertEqual(connect.primary.title, Strings.Onboarding.scanButton)
-            XCTAssertEqual(connect.secondary.title, Strings.CloudConnect.serversTitle)
-            // Your servers again, with no sign-in.
-            connect.secondary.tapped()
-            try await wait { navigation.topViewController is ServersViewController && navigation.transitionCoordinator == nil }
-            XCTAssertEqual(navigation.viewControllers.count, 2)
+            XCTAssertEqual(navigation.viewControllers.count, 1, "nothing to go Back to")
+            if reply == .empty || reply == .waitlisted {
+                let computer = try XCTUnwrap(navigation.topViewController as? ConnectViewController)
+                XCTAssertEqual([computer.primary.title, computer.secondary.title], [Strings.Onboarding.scanButton, Strings.CloudConnect.continueOnMobile])
+                XCTAssertEqual((computer.accountItems().first as? UIMenu)?.title, "@maya")
+            } else {
+                let servers = try XCTUnwrap(navigation.topViewController as? ServersViewController)
+                XCTAssertEqual(servers.sections.first?.rows.count, reply == .offline ? 0 : 2, "filled in as it comes")
+                XCTAssertEqual(servers.sections.first?.status.accessibilityIdentifier, reply == .offline ? "cloud-group-retry" : "cloud-group-empty")
+            }
+            let unexpected = await api.unexpected
+            XCTAssertTrue(unexpected.isEmpty, "a launch made something: \(unexpected)")
             window.isHidden = true
         }
+    }
+
+    /// Signing out on the computer's ⋯: the first screen, the variant's own.
+    func testSigningOutOnTheComputerIsTheFirstScreen() async throws {
+        for variant in [nil, WelcomeVariant.computerFirst, .loginFirst] {
+            let api = DirectoryAPI()
+            await api.answer("maya", .empty)
+            let (context, navigation, window) = try await launch(api, saved: ["maya"], variant: variant)
+            XCTAssertTrue(navigation.topViewController is ConnectViewController)
+            try await context.account.signOutCloud(XCTUnwrap(context.account.cloudDirectory?.entries.first))
+            try await wait { !(navigation.topViewController is ConnectViewController) && navigation.transitionCoordinator == nil }
+            XCTAssertEqual(navigation.viewControllers.count, 1)
+            if variant == .loginFirst { XCTAssertEqual((navigation.topViewController as? CloudWelcomeViewController)?.isFirst, true) }
+            else { XCTAssertTrue(navigation.topViewController is StartViewController) }
+            window.isHidden = true
+        }
+    }
+
+    /// Out of two accounts, the one with servers signs out: the other has
+    /// none, so the computer takes its place, by that tap.
+    func testSigningOutOfTheAccountWithServersIsTheComputer() async throws {
+        let api = DirectoryAPI()
+        await api.answer("river", .empty)
+        let (context, navigation, _) = try await launch(api)
+        XCTAssertTrue(navigation.topViewController is ServersViewController)
+        try await context.account.signOutCloud(XCTUnwrap(context.account.cloudDirectory?.entries.first))
+        try await wait { navigation.topViewController is ConnectViewController && navigation.transitionCoordinator == nil }
+        XCTAssertEqual(navigation.viewControllers.count, 1)
     }
 
     func testBothMembersAreShownAndExchangeTheirOwnGrantsAtLaunchAndInAdd() async throws {
@@ -207,23 +253,20 @@ final class HostedCloudDirectoryTests: XCTestCase {
         let close = try XCTUnwrap(added.navigationItem.leftBarButtonItem?.primaryAction)
         close.performWithSender(added, target: nil)
         try await wait { presented() == nil }
-        // Signed out of one, the other stays; of the last, Connect.
+        // Signed out of one, the other stays; of the last, the first screen.
         try await context.account.signOutCloud(directory.entries[0])
         XCTAssertEqual(groups.sections.map(\.entry.label), ["@river"])
         XCTAssertEqual(groups.sections.first?.rows.count, 2)
         XCTAssertTrue(navigation.topViewController === groups)
         try await context.account.signOutCloud(directory.entries[0])
-        try await wait { navigation.topViewController is ConnectViewController && navigation.transitionCoordinator == nil }
+        try await wait { navigation.topViewController is StartViewController && navigation.transitionCoordinator == nil }
         XCTAssertEqual(navigation.viewControllers.count, 1, "nothing of the account's is left")
-        let connect = try XCTUnwrap(navigation.topViewController as? ConnectViewController)
-        XCTAssertEqual(connect.secondary.title, Strings.CloudConnect.signInTitle)
-        connect.secondary.tapped()
-        try await wait { navigation.topViewController is CloudWelcomeViewController && navigation.transitionCoordinator == nil }
+        _ = try await signInAfterTheSlides(navigation)
     }
 
-    /// The last account signed out in a sheet of Your servers: Connect in
-    /// its place, with the sheet's Close.
-    func testSigningOutInASheetIsConnectWithItsClose() async throws {
+    /// The last account signed out in Add's sheet: what Add shows signed
+    /// out in its place, with the sheet's Close.
+    func testSigningOutInASheetKeepsItsClose() async throws {
         let api = DirectoryAPI()
         let (context, navigation, window) = try await launch(api, saved: ["maya"])
         AccountAdding.servers(context: context, from: try XCTUnwrap(navigation.topViewController))
@@ -232,6 +275,7 @@ final class HostedCloudDirectoryTests: XCTestCase {
         XCTAssertTrue(sheet.topViewController is ServersViewController)
         try await context.account.signOutCloud(XCTUnwrap(context.account.cloudDirectory?.entries.first))
         try await wait { sheet.topViewController is ConnectViewController && sheet.transitionCoordinator == nil }
+        XCTAssertEqual((sheet.topViewController as? ConnectViewController)?.isSignedIn, false)
         XCTAssertEqual(sheet.viewControllers.count, 1)
         XCTAssertEqual(sheet.topViewController?.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "cloud-close")
     }
@@ -239,12 +283,15 @@ final class HostedCloudDirectoryTests: XCTestCase {
     func testOneSlowOrInvalidAccountCannotBlockTheOtherOrReappearAfterSignOut() async throws {
         let api = DirectoryAPI()
         await api.answer("maya", .paused)
+        let still = Landing.still
+        Landing.still = .milliseconds(300)
+        defer { Landing.still = still }
         let (context, navigation, _) = try await launch(api)
         let groups = try XCTUnwrap(navigation.topViewController as? ServersViewController)
-        try await wait { groups.sections.last?.rows.count == 2 }
-        XCTAssertEqual(groups.sections.first?.status.accessibilityIdentifier, "cloud-group-loading")
+        XCTAssertEqual(groups.sections.last?.rows.count, 2)
+        XCTAssertEqual(groups.sections.first?.status.accessibilityIdentifier, "cloud-group-retry", "not answered in time")
         let directory = try XCTUnwrap(context.account.cloudDirectory)
-        XCTAssertFalse(groups.isEmpty, "loading is never no servers")
+        XCTAssertFalse(groups.isEmpty, "unanswered is never no servers")
         try await context.account.signOutCloud(directory.entries[0])
         await api.resume()
         try await Task.sleep(for: .milliseconds(100))
@@ -265,7 +312,7 @@ final class HostedCloudDirectoryTests: XCTestCase {
         try await wait { navigation.topViewController is CloudWelcomeViewController }
     }
 
-    private func signInAfterTheSlides(_ navigation: UINavigationController) async throws -> CloudWelcomeViewController {
+    fileprivate func signInAfterTheSlides(_ navigation: UINavigationController) async throws -> CloudWelcomeViewController {
         try XCTUnwrap(navigation.topViewController as? StartViewController).goOn()
         try await wait { navigation.topViewController is ConnectViewController && navigation.transitionCoordinator == nil }
         let connect = try XCTUnwrap(navigation.topViewController as? ConnectViewController)
@@ -275,70 +322,49 @@ final class HostedCloudDirectoryTests: XCTestCase {
         return try XCTUnwrap(navigation.topViewController as? CloudWelcomeViewController)
     }
 
-    /// Slides, Connect, Sign in, and Your servers over that same Connect; a
-    /// list that can't be read opens with its own retry. From there a
-    /// server opens, or one is made, by a tap alone.
-    func testSignInIsYourServersOverConnect() async throws {
-        for reply in [DirectoryAPI.Reply.normal, .empty, .waitlisted, .offline] {
-            let api = DirectoryAPI()
-            await api.answer("maya", reply)
-            let (context, navigation, window) = try await launch(api, saved: [])
-            let welcome = try await signInAfterTheSlides(navigation)
-            let under = Array(navigation.viewControllers.prefix(2))
-            await welcome.signIn(with: .github) { self.session("maya", api) }
-            try await wait { navigation.topViewController is ServersViewController && navigation.transitionCoordinator == nil }
-            let servers = try XCTUnwrap(navigation.topViewController as? ServersViewController)
-            XCTAssertEqual(navigation.viewControllers, under + [servers], "Back is Connect, not the sign-in")
-            XCTAssertTrue(under[0] is StartViewController && under[1] is ConnectViewController)
-            XCTAssertEqual(servers.isEmpty, reply == .empty || reply == .waitlisted)
-            XCTAssertEqual(context.account.cloudDirectory?.entries.count, 1)
-            if reply == .offline { try await wait { servers.sections.first?.status.accessibilityIdentifier == "cloud-group-retry" } }
-            try await Task.sleep(for: .milliseconds(200))
-            let unexpected = await api.unexpected
-            XCTAssertTrue(unexpected.isEmpty, "signing in made something: \(unexpected)")
-            XCTAssertTrue(navigation.topViewController === servers)
-            if reply == .normal {
-                try XCTUnwrap(servers.sections.first?.rows["shared"]).tapped()
-                try await wait { await api.taps == ["maya"] }
-            } else if servers.isEmpty {
-                servers.create.tapped()
-                try await wait { navigation.topViewController !== servers && navigation.transitionCoordinator == nil }
-            }
-            window.isHidden = true
-        }
-    }
-
-    func testAddAccountReturnsToTheServersWithBoth() async throws {
+    /// One more account, signed in from Your servers: back there, the same
+    /// screen, with it.
+    func testSignInToAnotherAccountComesBackToYourServers() async throws {
         let api = DirectoryAPI()
         let (_, navigation, _) = try await launch(api, saved: ["maya"])
         let connect = try XCTUnwrap(navigation.topViewController as? ServersViewController)
-        try await wait { connect.sections.first?.rows.count == 2 }
+        XCTAssertEqual(connect.sections.first?.rows.count, 2)
         connect.signIn()
         try await wait { navigation.topViewController is CloudWelcomeViewController && navigation.transitionCoordinator == nil }
         let add = try XCTUnwrap(navigation.topViewController as? CloudWelcomeViewController)
         await add.signIn(with: .github) { self.session("river", api) }
         try await wait { navigation.topViewController === connect && connect.sections.count == 2 && navigation.transitionCoordinator == nil }
+        XCTAssertEqual(navigation.viewControllers, [connect])
         XCTAssertTrue(connect.sections.allSatisfy { $0.rows.count == 2 })
     }
 
-    func testDesktopCreatesServersWhilePhoneIsAway() async throws {
-        let api = DirectoryAPI()
-        await api.answer("maya", .empty)
+    /// Your servers with nothing in it: the sign-in's list couldn't be read,
+    /// and the answer that came later was empty.
+    private func emptyServers(_ api: DirectoryAPI) async throws -> (AppContext, UINavigationController, ServersViewController) {
+        await api.answer("maya", .offline)
         let (context, navigation, _) = try await launch(api, saved: [])
         let welcome = try await signInAfterTheSlides(navigation)
         await welcome.signIn(with: .github) { self.session("maya", api) }
         try await wait { navigation.topViewController is ServersViewController && navigation.transitionCoordinator == nil }
         let group = try XCTUnwrap(navigation.topViewController as? ServersViewController)
-        XCTAssertTrue(group.isEmpty)
-        let button = group.create.frame
+        XCTAssertEqual(navigation.viewControllers, [group], "no Back to the sign-in")
+        await api.answer("maya", .empty)
+        group.sections.first?.status.sendActions(for: .touchUpInside)
+        try await wait { group.isEmpty }
+        XCTAssertTrue(navigation.topViewController === group, "a late answer never changes the screen")
+        return (context, navigation, group)
+    }
+
+    func testDesktopCreatesServersWhilePhoneIsAway() async throws {
+        let api = DirectoryAPI()
+        let (context, navigation, group) = try await emptyServers(api)
+        let buttons = [group.primary.frame, group.secondary.frame]
         NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
         await api.answer("maya", .normal)
         NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
         try await wait { !group.isEmpty && group.sections.first?.rows.count == 2 }
-        XCTAssertTrue(navigation.topViewController === group, "in place")
-        XCTAssertEqual(group.create.frame, button, "the button jumped")
-        XCTAssertEqual(navigation.viewControllers.count, 3)
-        XCTAssertTrue(navigation.viewControllers.first is StartViewController)
+        XCTAssertEqual(navigation.viewControllers, [group], "in place")
+        XCTAssertEqual([group.primary.frame, group.secondary.frame], buttons, "a button jumped")
         XCTAssertNil(context.account.agentConnections.activeID)
         let taps = await api.taps
         XCTAssertTrue(taps.isEmpty, "discovery must not join a server")
@@ -346,32 +372,48 @@ final class HostedCloudDirectoryTests: XCTestCase {
         try await wait { await api.taps == ["maya"] }
     }
 
-    func testDesktopCreatesServersWhileRestoredDirectoryIsEmpty() async throws {
+    func testDesktopCreatesServersWhileYourServersIsEmpty() async throws {
         let api = DirectoryAPI()
-        await api.answer("maya", .empty)
-        let (_, navigation, _) = try await launch(api, saved: ["maya"])
-        let group = try XCTUnwrap(navigation.topViewController as? ServersViewController)
-        try await wait { group.isEmpty }
+        let (_, navigation, group) = try await emptyServers(api)
         // A single missed refresh must not stop checking for the new server.
         await api.answer("maya", .offline)
-        try await wait(timeout: .seconds(10)) { await api.reads.count >= 2 }
+        let reads = await api.reads.count
+        try await wait(timeout: .seconds(10)) { await api.reads.count > reads }
         XCTAssertTrue(group.isEmpty, "a missed check is not a failed list")
         await api.answer("maya", .normal)
         try await wait(timeout: .seconds(10)) { group.sections.first?.rows.count == 2 }
         XCTAssertTrue(navigation.topViewController === group)
     }
 
-    func testLateDesktopReplyDoesNotUndoBack() async throws {
+    /// On the computer's screen nothing moves by itself: a server Happy
+    /// Desktop makes is found by Continue on mobile, which makes no other.
+    func testTheComputersScreenStaysUntilATap() async throws {
         let api = DirectoryAPI()
         await api.answer("maya", .empty)
-        let (_, navigation, _) = try await launch(api, saved: [])
-        let welcome = try await signInAfterTheSlides(navigation)
-        await welcome.signIn(with: .github) { self.session("maya", api) }
-        try await wait { navigation.topViewController is ServersViewController && navigation.transitionCoordinator == nil }
-        await api.answer("maya", .paused)
+        let (_, navigation, _) = try await launch(api, saved: ["maya"])
+        let computer = try XCTUnwrap(navigation.topViewController as? ConnectViewController)
+        await api.answer("maya", .normal)
         NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
-        try await wait { await api.reads.count >= 2 }
-        navigation.popViewController(animated: false)
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(navigation.viewControllers, [computer])
+        computer.secondary.tapped()
+        try await wait { navigation.topViewController is ServersViewController && navigation.transitionCoordinator == nil }
+        XCTAssertEqual(navigation.viewControllers.count, 1)
+        XCTAssertEqual((navigation.topViewController as? ServersViewController)?.sections.first?.rows.count, 2)
+        let unexpected = await api.unexpected
+        XCTAssertTrue(unexpected.isEmpty, "made something: \(unexpected)")
+    }
+
+    func testALateReplyDoesNotUndoATap() async throws {
+        let api = DirectoryAPI()
+        let (_, navigation, group) = try await emptyServers(api)
+        await api.answer("maya", .paused)
+        let reads = await api.reads.count
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        try await wait { await api.reads.count > reads }
+        group.primary.tapped()
+        try await wait { navigation.topViewController is ConnectViewController && navigation.transitionCoordinator == nil }
+        await api.answer("maya", .normal)
         await api.resume()
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertTrue(navigation.topViewController is ConnectViewController)
@@ -380,7 +422,8 @@ final class HostedCloudDirectoryTests: XCTestCase {
 
     /// The waitlist's Set up Happy on my machine: Connect over it, with the
     /// computer's steps whatever servers the account has, Back to the
-    /// waitlist, and Your servers going back to the list it came from.
+    /// waitlist. The account has its server, so Continue on mobile makes no
+    /// other and goes back to the list it is in.
     func testTheWaitlistsComputerIsConnect() async throws {
         let api = DirectoryAPI()
         let (context, navigation, _) = try await launch(api, saved: ["maya"])
@@ -394,7 +437,7 @@ final class HostedCloudDirectoryTests: XCTestCase {
         try await wait { navigation.topViewController is ConnectViewController && navigation.transitionCoordinator == nil }
         let connect = try XCTUnwrap(navigation.topViewController as? ConnectViewController)
         XCTAssertEqual(navigation.viewControllers, under + [waitlist, connect])
-        XCTAssertEqual(connect.secondary.title, Strings.CloudConnect.serversTitle)
+        XCTAssertEqual(connect.secondary.title, Strings.CloudConnect.continueOnMobile)
         connect.secondary.tapped()
         try await wait { navigation.topViewController === servers && navigation.transitionCoordinator == nil }
         XCTAssertEqual(navigation.viewControllers, under)
@@ -440,20 +483,19 @@ final class HostedCloudDirectoryTests: XCTestCase {
         try await chosen.signOutCloud(XCTUnwrap(chosen.cloudDirectory?.entries.first))
     }
 
-    /// Create a server with no server yet: the onboarding chat where the
+    /// Continue on mobile with no server yet: the onboarding chat where the
     /// account has it, the waitlist's handle form where servers start
-    /// there, else the name form; Back is Your servers again.
-    func testCreateFromNoServersOpensTheAccountsOwnWay() async throws {
+    /// there, else the name form; Back is the computer again.
+    func testContinueOnMobileOpensTheAccountsOwnWay() async throws {
         for reply in [DirectoryAPI.Reply.empty, .waitlisted, .emptyNoChat] {
             let api = DirectoryAPI()
             await api.answer("maya", reply)
             let (_, navigation, window) = try await launch(api, saved: ["maya"])
-            let servers = try XCTUnwrap(navigation.topViewController as? ServersViewController)
-            try await wait { servers.isEmpty && servers.create.isEnabled }
+            let computer = try XCTUnwrap(navigation.topViewController as? ConnectViewController)
             let unexpected = await api.unexpected
             XCTAssertEqual(unexpected, [], "nothing is made before the tap")
-            servers.create.tapped()
-            try await wait { navigation.topViewController !== servers }
+            computer.secondary.tapped()
+            try await wait { navigation.topViewController !== computer }
             let form = try XCTUnwrap(navigation.topViewController)
             switch reply {
             case .empty: XCTAssertTrue(form is CloudOnboardingChatViewController, "\(form)")
@@ -463,34 +505,34 @@ final class HostedCloudDirectoryTests: XCTestCase {
             // The chat's server can't be made here: the name form takes its place.
             try await wait { (reply != .empty || navigation.topViewController is CloudCreateViewController) && navigation.transitionCoordinator == nil }
             navigation.popViewController(animated: false)
-            try await wait { navigation.topViewController === servers && navigation.transitionCoordinator == nil }
-            try await Task.sleep(for: .milliseconds(300))
-            XCTAssertTrue(navigation.topViewController === servers)
-            XCTAssertTrue(servers.isEmpty)
+            try await wait { navigation.topViewController === computer && navigation.transitionCoordinator == nil }
+            // Popped with no transition, it may miss having left.
+            try await wait { computer.secondary.isEnabled && !computer.secondary.isLoading }
+            XCTAssertEqual(navigation.viewControllers, [computer])
             window.isHidden = true
         }
     }
 
-    /// Several accounts, none with a server: a card each, saying so, and
-    /// Create asks which. The switcher's Add opens Connect, whose scanner
-    /// has the other ways in.
-    func testEmptyAccountsEachSaySoAndAddIsConnect() async throws {
+    /// Several accounts, none with a server: Continue on mobile asks which,
+    /// and ⋯ has each with its Sign out. The switcher's Add opens the same
+    /// screen with Close, whose scanner has the other ways in.
+    func testEmptyAccountsAreAskedWhichAndAddIsTheSameScreen() async throws {
         let api = DirectoryAPI()
         await api.answer("maya", .empty)
         await api.answer("river", .waitlisted)
         let (context, navigation, window) = try await launch(api)
-        let servers = try XCTUnwrap(navigation.topViewController as? ServersViewController)
-        try await wait { servers.isEmpty }
-        XCTAssertEqual(servers.sections.map { $0.status.accessibilityIdentifier }, ["cloud-group-empty", "cloud-group-empty"])
-        XCTAssertEqual(servers.create.menu?().children.map(\.title), ["@maya", "@river"])
+        let computer = try XCTUnwrap(navigation.topViewController as? ConnectViewController)
+        XCTAssertEqual(computer.secondary.menu?().children.map(\.title), ["@maya", "@river"])
+        XCTAssertEqual(computer.accountItems().map { ($0 as? UIMenu)?.title }, ["@maya", "@river"])
         let unexpected = await api.unexpected
         XCTAssertEqual(unexpected, [], "an empty directory asks only for its accounts and servers")
         XCTAssertNil(CloudScreens.account)
-        AccountAdding.connect(context: context, from: servers)
+        AccountAdding.connect(context: context, from: computer)
         func presented() -> UIViewController? { window.rootViewController?.presentedViewController }
         try await wait { presented().map { !$0.isBeingPresented } ?? false }
         let sheet = try XCTUnwrap(presented() as? UINavigationController)
         let added = try XCTUnwrap(sheet.topViewController as? ConnectViewController)
+        XCTAssertTrue(added.isSignedIn)
         XCTAssertEqual(added.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "cloud-close")
         added.primary.tapped()
         try await wait { (sheet.presentedViewController as? QRScannerViewController)?.isBeingPresented == false }
@@ -498,11 +540,12 @@ final class HostedCloudDirectoryTests: XCTestCase {
         XCTAssertEqual(scanner.otherWays.map(\.title), [Strings.Start.enterLink, Strings.AccountKind.restoreCLIAccount])
         scanner.cancelRead()
         try await wait { sheet.presentedViewController == nil }
-        // Your servers over it, with the sheet's Close still under Back.
-        added.secondary.tapped()
+        // A server has appeared: Your servers in its place, with the sheet's Close.
+        await api.answer("maya", .normal)
+        try XCTUnwrap(added.secondary.menu?().children.first as? UIAction).performWithSender(nil, target: nil)
         try await wait { sheet.topViewController is ServersViewController && sheet.transitionCoordinator == nil }
-        XCTAssertTrue(sheet.viewControllers.first === added)
-        XCTAssertNil(sheet.topViewController?.navigationItem.leftBarButtonItem)
+        XCTAssertEqual(sheet.viewControllers.count, 1)
+        XCTAssertEqual(sheet.topViewController?.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "cloud-close")
     }
 
     private static func view(_ identifier: String, in root: UIView) -> UIView? {
@@ -511,8 +554,8 @@ final class HostedCloudDirectoryTests: XCTestCase {
     }
 
     /// A long list at a very large text size on whatever phone this is:
-    /// every name whole inside its row, every control a finger's size, and the list's end over the pinned button.
-    func testLongNamesAndLargeTextWrapInsideTheirCardsAndScrollClearOfTheButton() async throws {
+    /// every name whole inside its row, every control a finger's size, and the list's end over the pinned buttons.
+    func testLongNamesAndLargeTextWrapInsideTheirCardsAndScrollClearOfTheButtons() async throws {
         let api = DirectoryAPI()
         await api.answer("river", .long)
         let (_, navigation, window) = try await launch(api)
@@ -523,11 +566,9 @@ final class HostedCloudDirectoryTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(200))
             window.layoutIfNeeded()
             for section in groups.sections {
-                for control in ["cloud-group-create", "cloud-group-actions"] {
-                    let control = try XCTUnwrap(Self.view(control, in: section))
-                    XCTAssertGreaterThanOrEqual(min(control.bounds.width, control.bounds.height), 44, size.rawValue)
-                    XCTAssertTrue(section.bounds.contains(control.frame))
-                }
+                let control = try XCTUnwrap(Self.view("cloud-group-actions", in: section))
+                XCTAssertGreaterThanOrEqual(min(control.bounds.width, control.bounds.height), 44, size.rawValue)
+                XCTAssertTrue(section.bounds.contains(control.frame))
                 for row in section.rows.values {
                     XCTAssertGreaterThanOrEqual(row.bounds.height, 76)
                     XCTAssertEqual(row.bounds.width, section.bounds.width)
@@ -546,7 +587,7 @@ final class HostedCloudDirectoryTests: XCTestCase {
             scroll.contentOffset.y = end
             window.layoutIfNeeded()
             let last = try XCTUnwrap(groups.sections.last)
-            XCTAssertLessThanOrEqual(last.convert(last.bounds, to: window).maxY, groups.create.convert(groups.create.bounds, to: window).minY)
+            XCTAssertLessThanOrEqual(last.convert(last.bounds, to: window).maxY, groups.primary.convert(groups.primary.bounds, to: window).minY)
             scroll.contentOffset.y = 0
         }
     }
@@ -559,30 +600,30 @@ final class HostedCloudDirectoryTests: XCTestCase {
         let environment = ProcessInfo.processInfo.environment
         guard let dir = environment["HAPPY_SHOTS_DIR"] else { throw XCTSkip("renders only for review") }
         let device = environment["HAPPY_SHOTS_NAME"] ?? "ios"
-        enum Place { case slides, connect, emoji, signIn, servers, chat }
+        enum Place { case root, connect, emoji, signIn, over, chat }
         /// maya and river; nil: that account isn't here.
-        typealias Shot = (name: String, place: Place, maya: DirectoryAPI.Reply?, river: DirectoryAPI.Reply?)
+        typealias Shot = (name: String, place: Place, variant: WelcomeVariant, maya: DirectoryAPI.Reply?, river: DirectoryAPI.Reply?)
         let shots: [Shot] = [
-            ("01-slides", .slides, nil, nil), ("02-connect-signed-out", .connect, nil, nil), ("03-connect-signed-in", .connect, .normal, nil),
-            ("04-emoji", .emoji, nil, nil), ("05-sign-in", .signIn, nil, nil), ("06-servers", .servers, .normal, nil),
-            ("07-servers-two-accounts", .servers, .normal, .normal), ("08-servers-empty", .servers, .empty, nil), ("09-create-chat", .chat, .empty, nil),
-            ("10-servers-unfinished", .servers, .unfinished, nil), ("11-failed-account", .servers, .offline, .normal),
-            ("12-ended-session", .servers, .normal, .expired), ("13-long-list", .servers, .normal, .long),
+            ("01-a-first", .root, .computerFirst, nil, nil), ("02-a-computer-signed-out", .connect, .computerFirst, nil, nil),
+            ("03-b-first", .root, .loginFirst, nil, nil), ("04-your-servers", .root, .computerFirst, .normal, nil),
+            ("05-computer-signed-in", .root, .computerFirst, .empty, nil), ("06-computer-over-servers", .over, .computerFirst, .normal, nil),
+            ("07-a-sign-in", .signIn, .computerFirst, nil, nil), ("08-emoji", .emoji, .computerFirst, nil, nil),
+            ("09-servers-two-accounts", .root, .computerFirst, .normal, .normal), ("10-continue-chat", .chat, .computerFirst, .empty, nil),
+            ("11-servers-unfinished", .root, .computerFirst, .unfinished, nil), ("12-servers-try-again", .root, .computerFirst, .offline, nil),
+            ("13-long-list", .root, .computerFirst, .normal, .long),
         ]
         for (look, style, size) in [("light", .light, .large), ("dark", .dark, .large), ("large-text", .light, .accessibilityExtraLarge)] as [(String, UIUserInterfaceStyle, UIContentSizeCategory)] {
             for shot in shots {
                 let api = DirectoryAPI()
                 if let maya = shot.maya { await api.answer("maya", maya) }
                 if let river = shot.river { await api.answer("river", river) }
-                let (context, navigation, window) = try await launch(api, saved: [shot.maya.map { _ in "maya" }, shot.river.map { _ in "river" }].compactMap { $0 })
+                let (context, navigation, window) = try await launch(api, saved: [shot.maya.map { _ in "maya" }, shot.river.map { _ in "river" }].compactMap { $0 }, variant: shot.variant)
                 window.overrideUserInterfaceStyle = style
                 window.traitOverrides.preferredContentSizeCategory = size
-                if let servers = navigation.topViewController as? ServersViewController {
-                    try await wait { servers.sections.allSatisfy { $0.isKnown && $0.status.accessibilityIdentifier != "cloud-group-loading" } }
-                    if shot.place == .connect { navigation.popViewController(animated: false) }
-                } else if shot.place != .slides {
+                if [.connect, .emoji, .signIn].contains(shot.place) {
                     navigation.pushViewController(ConnectViewController(context: context), animated: false)
                 }
+                if shot.place == .over { (navigation.topViewController as? ServersViewController)?.primary.tapped() }
                 if shot.place == .signIn { navigation.pushViewController(CloudWelcomeViewController(context: context), animated: false) }
                 if shot.place == .emoji {
                     context.account.agentConnections.tokens = OAuthTokenClient(http: api)
@@ -594,7 +635,7 @@ final class HostedCloudDirectoryTests: XCTestCase {
                 if shot.place == .chat {
                     let driver = CloudScreens.driver(for: context)
                     (driver.chats, driver.chatPending) = (OnboardingChatFake(scene: .options), .memory())
-                    (navigation.topViewController as? ServersViewController)?.create.tapped()
+                    (navigation.topViewController as? ConnectViewController)?.secondary.tapped()
                     try await wait { (navigation.topViewController as? CloudOnboardingChatViewController)?.server != nil }
                     try await Task.sleep(for: .seconds(3))
                 }
@@ -610,7 +651,7 @@ final class HostedCloudDirectoryTests: XCTestCase {
     }
 
     /// One account with servers beside one without: Your servers, the empty
-    /// one saying so in its card, and Create asks which.
+    /// one saying so in its card, and Create server here asks which.
     func testAnEmptyAccountBesideOneWithServersSaysSoInItsCard() async throws {
         let api = DirectoryAPI()
         await api.answer("maya", .empty)
@@ -623,7 +664,7 @@ final class HostedCloudDirectoryTests: XCTestCase {
         XCTAssertFalse(empty.status.isEnabled)
         XCTAssertEqual(empty.status.accessibilityIdentifier, "cloud-group-empty")
         XCTAssertNotNil(connect.sections.last?.rows["shared"])
-        XCTAssertEqual(connect.create.menu?().children.map(\.title), ["@maya", "@river"])
+        XCTAssertEqual(connect.secondary.menu?().children.map(\.title), ["@maya", "@river"])
     }
 
     func testLegacyComputerCardOnlyContinuesOnThisPhone() throws {

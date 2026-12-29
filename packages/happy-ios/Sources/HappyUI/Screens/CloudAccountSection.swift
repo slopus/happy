@@ -6,7 +6,7 @@ import UIKit
 
 /// Scoped by account and revision. Its server and image dictionaries are
 /// local to this section, even when another member has the same server.
-/// One glass card on Your servers: the owner, its + and its ⋯, then its servers.
+/// One glass card on Your servers: the owner and its ⋯, then its servers.
 @MainActor
 final class CloudAccountSection: UIView {
     private weak var host: ServersViewController?
@@ -24,7 +24,6 @@ final class CloudAccountSection: UIView {
     /// Why the account's servers aren't here.
     private let note = StyledLabel(style: detailStyle, color: Palette.startTextSecondary)
     private var separators: [UIView] = []
-    private let create = UIButton(type: .system)
     private let more = UIButton(type: .system)
     let status = UIButton(type: .system)
     private var request: Task<Void, Never>?
@@ -47,12 +46,6 @@ final class CloudAccountSection: UIView {
         detail.string = entry.detail ?? ""
         detail.accessibilityIdentifier = "cloud-account-detail"
         note.accessibilityIdentifier = "cloud-group-problem"
-        create.tintColor = StartViewController.Colors.text
-        create.setImage(UIImage(systemName: "plus"), for: .normal)
-        create.accessibilityLabel = "\(Strings.CloudConnect.createServer), \(entry.label)"
-        create.accessibilityIdentifier = "cloud-group-create"
-        create.isHidden = true
-        create.addAction(UIAction { [weak self] _ in self?.open(nil) }, for: .touchUpInside)
         more.tintColor = StartViewController.Colors.text
         more.setImage(UIImage(systemName: "ellipsis"), for: .normal)
         more.accessibilityLabel = "\(Strings.Start.more), \(entry.label)"
@@ -88,7 +81,7 @@ final class CloudAccountSection: UIView {
             section.status.setNeedsUpdateConfiguration()
             section.host?.view.setNeedsLayout()
         }
-        for item in [glass, heading, detail, note, create, more, status] as [UIView] { addSubview(item) }
+        for item in [glass, heading, detail, note, more, status] as [UIView] { addSubview(item) }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -99,8 +92,8 @@ final class CloudAccountSection: UIView {
     var isKnown: Bool { home != nil || request != nil || status.accessibilityIdentifier != nil }
 
     /// The list `session` has for `entry`, and no other account's.
-    static func load(_ session: CloudAccount, for entry: CloudDirectory.Entry) async throws -> CloudFlowDriver.Model.Home {
-        let result = try await CloudScreens.inTime(HappyCloud.name) { try await session.home() }
+    static func load(_ session: CloudAccount, for entry: CloudDirectory.Entry, within limit: Duration = CloudScreens.connectLimit) async throws -> CloudFlowDriver.Model.Home {
+        let result = try await CloudScreens.inTime(HappyCloud.name, limit: limit) { try await session.home() }
         guard result.account?.id == entry.me.id else { throw CloudAccountError.invalidResponse }
         var seen = Set<String>()
         let list = result.servers.filter { !$0.id.isEmpty && $0.origin != nil && seen.insert($0.id).inserted }.map { CloudFlowServer($0) }
@@ -113,13 +106,27 @@ final class CloudAccountSection: UIView {
         present(home, message: Strings.CloudDirectory.noServers, id: "cloud-group-empty", enabled: false)
     }
 
-    /// Reads the list again. One confirmed empty stays so on a failure:
+    /// What was read before the card showed. One that couldn't be read is
+    /// asked for again under its Try Again, which a late answer replaces.
+    func show(_ answer: Result<CloudFlowDriver.Model.Home, any Error>) {
+        switch answer {
+        case .success(let home): show(home)
+        case .failure where entry.session == nil: read()
+        case .failure(let error):
+            cancel()
+            fail(error)
+            read(quietly: true)
+        }
+    }
+
+    /// Reads the list again; `quietly`, with what the card says left as it
+    /// is meanwhile. One confirmed empty stays so on a failure:
     /// it is being watched for its first server (`ServersViewController`),
     /// and the next read may find it.
-    func read() {
-        guard request == nil else { return }
+    func read(quietly: Bool = false) {
         guard let session = entry.session else { return present(nil, message: Strings.ServerSignIn.signInAgain, id: "cloud-group-sign-in") }
-        if home == nil { present(nil, message: Strings.CloudMetadata.loading, id: "cloud-group-loading", enabled: false) }
+        if home == nil, !quietly { present(nil, message: Strings.CloudMetadata.loading, id: "cloud-group-loading", enabled: false) }
+        guard request == nil else { return }
         request = Task { [weak self, entry] in
             do {
                 let home = try await Self.load(session, for: entry)
@@ -130,11 +137,15 @@ final class CloudAccountSection: UIView {
                 guard let self, !Task.isCancelled, host?.context.account.cloudDirectory?.contains(entry) == true else { return }
                 request = nil
                 if self.home?.servers.isEmpty == true { return }
-                // An invalid grant changes the directory itself. A read or
-                // identity error can only offer a retry for this section.
-                present(nil, message: Strings.HappyCloud.tryAgain, id: "cloud-group-retry", problem: Strings.HappyCloud.failure(error))
+                fail(error)
             }
         }
+    }
+
+    /// An invalid grant changes the directory itself. A read or identity
+    /// error can only offer a retry for this section.
+    private func fail(_ error: any Error) {
+        present(nil, message: Strings.HappyCloud.tryAgain, id: "cloud-group-retry", problem: Strings.HappyCloud.failure(error))
     }
 
     /// One of its servers, or a new one (nil).
@@ -167,8 +178,6 @@ final class CloudAccountSection: UIView {
             buckets[bucket].append(server.id)
         }
         order = buckets.flatMap { $0 }
-        // Only a list that was read says how its account makes a server.
-        create.isHidden = home == nil
         note.string = problem
         var look = UIButton.Configuration.plain()
         look.title = message
@@ -195,7 +204,7 @@ final class CloudAccountSection: UIView {
         status.isHidden = !order.isEmpty
         note.isHidden = status.isHidden || note.string.isEmpty
         detail.isHidden = detail.string.isEmpty
-        accessibilityElements = ([heading, detail, create, more, note, status] as [UIView]).filter { !$0.isHidden } + order.compactMap { rows[$0] as UIView? }
+        accessibilityElements = ([heading, detail, more, note, status] as [UIView]).filter { !$0.isHidden } + order.compactMap { rows[$0] as UIView? }
     }
 
     private func picture(_ server: CloudServer, row: CloudServerRow) {
@@ -218,7 +227,7 @@ final class CloudAccountSection: UIView {
         CloudAccountSectionLayout(width: width, title: heading.measurable, detail: detail.isHidden ? nil : detail.measurable,
                                   rowHeights: order.compactMap { rows[$0]?.height(width: width) },
                                   note: note.isHidden ? nil : note.measurable, status: status.isHidden ? nil : status.intrinsicContentSize.height,
-                                  showsCreate: !create.isHidden, hairline: hairline, rightToLeft: effectiveUserInterfaceLayoutDirection == .rightToLeft)
+                                  hairline: hairline, rightToLeft: effectiveUserInterfaceLayoutDirection == .rightToLeft)
     }
 
     override func layoutSubviews() {
@@ -227,7 +236,6 @@ final class CloudAccountSection: UIView {
         glass.setLayoutFrame(bounds)
         heading.setLayoutFrame(frames.title)
         detail.setLayoutFrame(frames.detail)
-        create.setLayoutFrame(frames.create)
         more.setLayoutFrame(frames.more)
         note.setLayoutFrame(frames.note)
         status.setLayoutFrame(frames.status)

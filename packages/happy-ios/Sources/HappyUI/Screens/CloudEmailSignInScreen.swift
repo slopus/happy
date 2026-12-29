@@ -253,8 +253,8 @@ final class CloudEmailCodeViewController: CloudEmailStepViewController {
         say(nil)
         do {
             let account = try await CloudAccount.signIn(email: email, code: code, http: http)
-            // The keyboard stays while the servers are read, and goes down with the push.
-            await CloudScreens.signedIn(account, method: .email, context: context, from: self)
+            // The keyboard stays while the servers are read, and goes down with the push; Verify spins until then.
+            if await CloudScreens.signedIn(account, method: .email, context: context, from: self) { await CloudScreens.gone(self) }
         } catch {
             Analytics.shared.cloudSignInFailed(error, provider: .email)
             say(Strings.CloudEmail.failure(error))

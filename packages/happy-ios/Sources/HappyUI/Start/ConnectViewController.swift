@@ -4,14 +4,21 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// Connect your computer, the main path: the screen after the slides, and
-/// what the switcher's Add and Settings' Connect open. The same whether or
-/// not anyone is signed in, but for its second button:
+/// Open Happy on your computer: after the slides, while nobody is signed
+/// in; where someone signed in goes while none of their accounts has a
+/// server (`Landing`); and Your servers' Create server on Desktop. Only its
+/// second button differs, settled as it is made and never changed on
+/// screen:
 ///
 ///     Open Happy on your computer
 ///     1. Download, 2. Show the QR
 ///     Scan QR code
-///     Sign in, or Your servers once an account is     (`ServersViewController`)
+///     Sign in, or Continue on mobile while signed in
+///
+/// Continue on mobile makes a server in the setup chat, but reads the lists
+/// again first: one that has appeared meanwhile (Happy Desktop's, say)
+/// leads to Your servers instead. Where it is the root, ⋯ names the account
+/// with its Sign out, which no card here does.
 ///
 /// The buttons, Back or Close and ⋯ are where the slides' are and never
 /// move (`ConnectLayout`). Whatever the scanner reads, `HappyScan` routes.
@@ -26,7 +33,8 @@ final class ConnectViewController: CloudFullscreenViewController, AccountAddingF
     /// The slides, measured and never shown, so this lines up with them.
     private let reference = StartViewController.Reference()
     private let titleLabel = StartGalleryView.titleLabel(Strings.Onboarding.offlineOpenStep)
-    private let art = StateSceneView(scene: .tv, size: StartLayout.Metrics.art, play: .still, replayLabel: Strings.Start.replay(Strings.Onboarding.offlineOpenStep))
+    private let art = StateSceneView(scene: .tv, size: StartLayout.Metrics.art, play: .still, replayLabel: Strings.Start.replay(Strings.Onboarding.offlineOpenStep),
+                                     immediate: true)
     /// The fillers: the robot at the upper left, the sparkles at the lower
     /// right, each held on its resting frame.
     private(set) lazy var upperFiller = Self.filler(.robot)
@@ -36,14 +44,30 @@ final class ConnectViewController: CloudFullscreenViewController, AccountAddingF
     private let site = SiteLink(prefix: Strings.Start.stepDownloadPrefix, label: ConnectViewController.stepLabel(""), linkColor: Palette.startText)
     private let follow = ConnectViewController.stepLabel(Strings.Start.stepFollow)
     let primary = RoundButton(title: Strings.Onboarding.scanButton)
-    let secondary = RoundButton(title: "")
-    private lazy var more = StartMenu.button(context: context, from: self, identifier: "connect-more", isBusy: { [weak self] in self?.busy == true }) { [weak self] in self?.busy = $0 }
+    let secondary: RoundButton
+    private lazy var more = StartMenu.button(context: context, from: self, identifier: "connect-more", isBusy: { [weak self] in self?.free == false },
+                                             accounts: { [weak self] in self?.accountItems() ?? [] }) { [weak self] in self?.busy = $0 }
+    /// Someone was signed in as this was made.
+    let isSignedIn: Bool
+    /// The servers there were as this was opened: any other is one that has
+    /// appeared since.
+    private let known: Set<String>
+    /// A code or link is being answered.
     private var busy = false {
-        didSet {
-            primary.isLoading = busy
-            secondary.isEnabled = !busy
-            more.isEnabled = !busy
-        }
+        didSet { updateBusy() }
+    }
+    /// Continue on mobile reads the lists.
+    private var continuing = false {
+        didSet { updateBusy() }
+    }
+    private var free: Bool { !busy && !continuing }
+
+    private func updateBusy() {
+        primary.isLoading = busy
+        primary.isEnabled = !continuing
+        secondary.isLoading = continuing
+        secondary.isEnabled = !busy
+        more.isEnabled = free
     }
 
     /// The frames last applied; a test reads them.
@@ -51,16 +75,23 @@ final class ConnectViewController: CloudFullscreenViewController, AccountAddingF
 
     override var onboardingStep: AnalyticsEvent.OnboardingStep? { .installDesktop }
 
-    init(context: AppContext) {
+    init(context: AppContext, known: Set<String> = []) {
         self.context = context
+        self.known = known
+        isSignedIn = context.account.isSignedInToCloud
+        secondary = RoundButton(title: isSignedIn ? Strings.CloudConnect.continueOnMobile : Strings.CloudConnect.signInTitle)
         super.init(nibName: nil, bundle: nil)
         followsTextSize()
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
+    /// Reads its pictures off the main thread, ahead of whatever may lead
+    /// here: it comes in with them drawn, never a frame before them.
+    static func prepare() { StateSceneView.preload([.tv, .robot, .sparkles]) }
+
     private static func filler(_ scene: StateScene) -> StateSceneView {
-        let view = StateSceneView(scene: scene, size: ConnectLayout.Metrics.fillerMaxSide, play: .still, replayLabel: "")
+        let view = StateSceneView(scene: scene, size: ConnectLayout.Metrics.fillerMaxSide, play: .still, replayLabel: "", immediate: true)
         view.isUserInteractionEnabled = false
         view.isAccessibilityElement = false
         view.accessibilityElementsHidden = true
@@ -91,11 +122,18 @@ final class ConnectViewController: CloudFullscreenViewController, AccountAddingF
         primary.onTap = { [weak self] in self?.startScan() }
         secondary.glass = .regular
         secondary.label.color = Palette.startText
+        secondary.spinner.color = UIColor(Palette.startText)
+        secondary.accessibilityIdentifier = isSignedIn ? "connect-continue" : "connect-sign-in"
+        secondary.onTap = { [weak self] in
+            guard let self else { return }
+            if isSignedIn { continueOnMobile() } else { signIn() }
+        }
         view.addSubview(primary)
         view.addSubview(secondary)
         reference.install(in: view)
-        NotificationCenter.default.addObserver(self, selector: #selector(updateSecondary), name: CloudDirectory.didChange, object: nil)
-        updateSecondary()
+        guard isSignedIn else { return }
+        NotificationCenter.default.addObserver(self, selector: #selector(directoryChanged(_:)), name: CloudDirectory.didChange, object: nil)
+        askWhich()
     }
 
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portraitOnPhone }
@@ -109,25 +147,67 @@ final class ConnectViewController: CloudFullscreenViewController, AccountAddingF
         super.viewDidAppear(animated)
         if navigationController is CloudNavigationController { Analytics.shared.screenViewed(.accountAdd) }
         // The sign-in opens on the liquid metal cloud.
-        if !context.account.isSignedInToCloud { LiquidMetalView.prepare() }
+        if !isSignedIn { LiquidMetalView.prepare() }
     }
 
     // MARK: Its ways on
 
-    @objc private func updateSecondary() {
-        let signedIn = context.account.isSignedInToCloud
-        secondary.title = signedIn ? Strings.CloudConnect.serversTitle : Strings.CloudConnect.signInTitle
-        secondary.accessibilityIdentifier = signedIn ? "connect-servers" : "connect-sign-in"
-        secondary.onTap = { [weak self] in
-            guard let self, !busy else { return }
-            if signedIn { return ServersViewController.takePlace(of: self, context: context) }
-            Analytics.shared.onboardingWayChosen(.happyCloud)
-            AccountAdding.signIn(context: context, from: self)
+    private var entries: [CloudDirectory.Entry] { context.account.cloudDirectory?.entries ?? [] }
+
+    private func signIn() {
+        guard free else { return }
+        Analytics.shared.onboardingWayChosen(.happyCloud)
+        AccountAdding.signIn(context: context, from: self)
+    }
+
+    @objc private func directoryChanged(_ notification: Notification) {
+        guard let directory = notification.object as? CloudDirectory, directory === context.account.cloudDirectory else { return }
+        // The last account signed out: the first screen.
+        if directory.entries.isEmpty, navigationController?.topViewController === self {
+            return Landing.go(from: self, context: context, lists: Landing.Lists())
+        }
+        askWhich()
+    }
+
+    /// With several accounts, Continue on mobile asks which.
+    private func askWhich() {
+        secondary.menu = entries.count < 2 ? nil : { [weak self] in
+            UIMenu(children: (self?.entries ?? []).map { entry in entry.choice { self?.continueOnMobile(entry) } })
+        }
+    }
+
+    /// Where it is the root there is no card to sign out on.
+    func accountItems() -> [UIMenuElement] {
+        guard isSignedIn, navigationController?.viewControllers.first === self else { return [] }
+        return entries.map { UIMenu(title: $0.label, options: .displayInline, children: [CloudAccountMenu.removal($0, context: context, from: self)]) }
+    }
+
+    /// The setup chat for `chosen`, or the only account; Your servers where
+    /// a server has appeared, or the account must sign in again.
+    private func continueOnMobile(_ chosen: CloudDirectory.Entry? = nil) {
+        guard free, let entry = chosen ?? entries.first else { return }
+        Analytics.shared.controlUsed(.installDesktopContinueOnPhone, on: .installDesktop)
+        warn(nil)
+        continuing = true
+        Task {
+            defer { continuing = false }
+            let lists = await Landing.read(context, within: Landing.spinning)
+            guard navigationController?.topViewController === self, presentedViewController == nil else { return }
+            if !lists.servers.isSubset(of: known) || entries.first(where: { $0.id == entry.id })?.session == nil {
+                Landing.go(from: self, context: context, lists: lists)
+            } else if case .success(let home) = lists.answer(entry) {
+                CloudScreens.driver(for: context).begin(from: self, entry: entry, home: home, server: nil, lists: lists)
+            } else {
+                if case .failure(let error) = lists.answer(entry) { warn(Strings.HappyCloud.failure(error)) }
+                return
+            }
+            // It spins until the next screen is in.
+            await CloudScreens.gone(self)
         }
     }
 
     private func startScan() {
-        guard !busy else { return }
+        guard free else { return }
         Analytics.shared.controlUsed(.installDesktopScan, on: .installDesktop)
         Analytics.shared.onboardingWayChosen(.scanCode)
         AccountAdding.begin(context: context, from: self) { [weak self] in self?.busy = $0 }

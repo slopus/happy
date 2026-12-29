@@ -1,6 +1,7 @@
 #if canImport(UIKit)
 import AVFoundation
 @testable import HappyCore
+import HappyCrypto
 import HappyStore
 @testable import HappyUI
 import HappyWire
@@ -62,6 +63,12 @@ private final class EveryNetwork: HTTPTransport, @unchecked Sendable {
         set { lock.withLock { _servers = newValue } }
     }
     private var _servers: [String] = []
+    /// The Happy CLI account another phone gives this one.
+    var approves: Data? {
+        get { lock.withLock { _approves } }
+        set { lock.withLock { _approves = newValue } }
+    }
+    private var _approves: Data?
     func asked(_ request: String) -> [HTTPRequest] { requests.filter { "\($0.method) \($0.url.path)" == request } }
     func forget() { lock.withLock { _requests = [] } }
 
@@ -71,6 +78,11 @@ private final class EveryNetwork: HTTPTransport, @unchecked Sendable {
         switch "\(request.method) \(request.url.path)" {
         case "POST /v1/auth": return ok(#"{"success":true,"token":"token-\#(UUID().uuidString)"}"#)
         case "GET /v1/auth/request/status": return ok(#"{"status":"pending","supportsV2":true}"#)
+        // The signed-in phone that scans this one's Restore code approves it at once.
+        case "POST /v1/auth/account/request":
+            let body = try JSONDecoder().decode(AccountAuthRequest.self, from: request.body ?? Data())
+            guard let secret = approves, let key = Base64.decode(body.publicKey) else { return ok(#"{"state":"requested"}"#) }
+            return ok(#"{"state":"authorized","token":"restored","response":"\#(try Box.sealAnonymous(secret, recipientPublicKey: key).base64EncodedString())"}"#)
         case "POST /v1/auth/response", "POST /v1/auth/account/response": return ok(#"{"success":true}"#)
         case "POST /v1/invites/preview": return ok(#"{"server":{"name":"acme"},"roleName":"Viewer"}"#)
         case "POST /v1/phone-pairing/claim": return ok(#"{"emoji":["🐶","🍕","🚀","🌵"],"expiresAt":4102444800000}"#)
@@ -347,7 +359,8 @@ final class HostedQRScannerTests: XCTestCase {
     }
 
     /// The app launched for someone whose Happy account has `servers` (nil:
-    /// signed out), on Connect: past the slides, or back from Your servers.
+    /// signed out), on Connect: past the slides, where an account with no
+    /// server starts, or Create server on Desktop on Your servers.
     private func connect(_ servers: [String]?, _ context: AppContext, _ network: EveryNetwork) async throws -> (AppCoordinator, ShellViewController, ConnectViewController) {
         CloudScreens.account = nil
         network.servers = servers ?? []
@@ -364,9 +377,9 @@ final class HostedQRScannerTests: XCTestCase {
         if servers == nil {
             try await wait { navigation.topViewController is StartViewController && navigation.transitionCoordinator == nil }
             try XCTUnwrap(navigation.topViewController as? StartViewController).goOn()
-        } else {
+        } else if servers?.isEmpty == false {
             try await wait { (navigation.topViewController as? ServersViewController)?.sections.first?.home != nil && navigation.transitionCoordinator == nil }
-            navigation.popViewController(animated: false)
+            try XCTUnwrap(navigation.topViewController as? ServersViewController).primary.tapped()
         }
         try await wait { navigation.topViewController is ConnectViewController && navigation.topViewController?.viewIfLoaded?.window != nil && navigation.transitionCoordinator == nil }
         return (coordinator, shell, try XCTUnwrap(navigation.topViewController as? ConnectViewController))
@@ -450,12 +463,15 @@ final class HostedQRScannerTests: XCTestCase {
         XCTAssertEqual(network.asked("POST /v1/invites/preview").count, 2)
         navigation.popViewController(animated: false)
 
-        // The web's Open in Happy: the servers, or signing in to have them.
+        // The web's Open in Happy: where the account belongs, or signing in to have one.
         try await ready()
         try open("happy://cloud/servers")
-        try await wait { (servers == nil ? navigation.topViewController is CloudWelcomeViewController : navigation.topViewController is ServersViewController) && navigation.transitionCoordinator == nil }
-        XCTAssertEqual(navigation.viewControllers.count, depth + 1)
-        XCTAssertTrue(navigation.viewControllers.contains(connect), "over the Connect it was on")
+        try await wait {
+            guard navigation.transitionCoordinator == nil, let servers else { return navigation.topViewController is CloudWelcomeViewController && navigation.transitionCoordinator == nil }
+            return servers.isEmpty ? navigation.topViewController === connect : navigation.topViewController is ServersViewController
+        }
+        XCTAssertEqual(navigation.viewControllers.count, servers == nil ? depth + 1 : 1)
+        XCTAssertEqual(navigation.viewControllers.contains(connect), servers?.isEmpty ?? true, "over the Connect it was on")
         XCTAssertTrue(context.account.accounts.isEmpty)
     }
 
@@ -537,7 +553,7 @@ final class HostedQRScannerTests: XCTestCase {
     }
 
     /// A code opened over the sign-in goes its own way too, and Back is the
-    /// sign-in; signed in there, Your servers over Connect.
+    /// sign-in; signed in there with no server, the computer's screen takes their place.
     func testACodeOverTheSignInSwitchesNothing() async throws {
         let network = EveryNetwork()
         let context = everything(network)
@@ -554,10 +570,133 @@ final class HostedQRScannerTests: XCTestCase {
         navigation.popViewController(animated: false)
         try await wait { welcome.viewIfLoaded?.window != nil && navigation.transitionCoordinator == nil }
         await welcome.signIn(with: .github) { CloudAccount.preview(token: "fixture", refreshToken: "fresh", http: network) }
-        try await wait { navigation.topViewController is ServersViewController && navigation.transitionCoordinator == nil }
-        XCTAssertTrue(navigation.viewControllers.contains(connect))
-        XCTAssertEqual(navigation.viewControllers.count, 3)
+        try await wait { (navigation.topViewController as? ConnectViewController)?.isSignedIn == true && navigation.transitionCoordinator == nil }
+        XCTAssertFalse(navigation.viewControllers.contains(connect))
+        XCTAssertEqual(navigation.viewControllers.count, 1)
         XCTAssertTrue(context.account.accounts.isEmpty)
+    }
+
+    // MARK: Older users, from the first screen's ⋯
+
+    /// The app launched signed out on `variant`'s first screen.
+    private func firstScreen(_ variant: WelcomeVariant, _ context: AppContext) async throws -> (AppCoordinator, ShellViewController, UIViewController) {
+        UserDefaults.standard.set(variant.rawValue, forKey: WelcomeAssignment.key)
+        CloudScreens.account = nil
+        await context.account.agentConnections.setForeground(false)
+        await context.account.restore()
+        window?.rootViewController?.presentedViewController?.dismiss(animated: false)
+        window?.isHidden = true
+        let window = UIWindow(windowScene: try await hostedActiveScene())
+        self.window = window
+        let coordinator = AppCoordinator(window: window, context: context)
+        coordinator.start()
+        let shell = try XCTUnwrap(window.rootViewController as? ShellViewController)
+        try await wait { shell.phone.topViewController?.viewIfLoaded?.window != nil && shell.phone.transitionCoordinator == nil }
+        let first = try XCTUnwrap(shell.phone.topViewController)
+        XCTAssertTrue(variant == .loginFirst ? (first as? CloudWelcomeViewController)?.isFirst == true : first is StartViewController, "\(first)")
+        return (coordinator, shell, first)
+    }
+
+    /// The row `title` of `screen`'s own ⋯, tapped.
+    private func choose(_ title: String, on screen: UIViewController, _ context: AppContext) throws {
+        XCTAssertEqual(screen.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "intro-more")
+        func actions(_ elements: [UIMenuElement]) -> [UIAction] { elements.flatMap { ($0 as? UIMenu).map { actions($0.children) } ?? [$0 as? UIAction].compactMap { $0 } } }
+        let rows = actions(StartMenu.items(context: context, from: screen, busy: false) { _ in })
+        XCTAssertEqual(rows.prefix(4).map(\.title), [Strings.Onboarding.scanButton, Strings.Start.enterLink, Strings.AccountKind.restoreCLIAccount, Strings.Onboarding.getHelp])
+        try XCTUnwrap(rows.first { $0.title == title }).performWithSender(nil, target: nil)
+    }
+
+    private func answer(_ title: String, over screen: UIViewController) async throws -> String {
+        try await wait { (screen.presentedViewController as? UIAlertController)?.isBeingPresented == false }
+        let alert = try XCTUnwrap(screen.presentedViewController as? UIAlertController)
+        let action = try XCTUnwrap(alert.actions.first { $0.title == title })
+        typealias Handler = @convention(block) (UIAlertAction) -> Void
+        let handler = unsafeBitCast(try XCTUnwrap(action.value(forKey: "handler") as AnyObject?), to: Handler.self)
+        alert.dismiss(animated: false)
+        handler(action)
+        return alert.title ?? ""
+    }
+
+    /// Scan QR code in ⋯ opens the camera at once and takes every code,
+    /// from either first screen, with no question about switching setups:
+    /// a computer's direct code pairs, Happy Desktop's shows its emoji, a
+    /// retired one says so, and a Happy CLI terminal's makes the account
+    /// and lands in its home.
+    func testTheFirstScreensScanTakesEveryCode() async throws {
+        let original = OnboardingScan.confirm
+        defer { OnboardingScan.confirm = original }
+        addTeardownBlock { UserDefaults.standard.removeObject(forKey: "HappyMobileOnboarding") }
+        OnboardingScan.confirm = { _, _ in XCTFail("No setup to switch from"); return false }
+        for variant in WelcomeVariant.allCases {
+            let network = EveryNetwork()
+            let context = everything(network)
+            let (coordinator, shell, first) = try await firstScreen(variant, context)
+            let navigation = shell.phone
+            func scan(_ code: String) async throws {
+                try await wait { navigation.topViewController === first && first.viewIfLoaded?.window != nil && navigation.transitionCoordinator == nil && shell.presentedViewController == nil }
+                try choose(Strings.Onboarding.scanButton, on: first, context)
+                try await wait { (shell.presentedViewController as? QRScannerViewController)?.isBeingPresented == false }
+                deliver([ScannedQR.make(code)], to: try XCTUnwrap(shell.presentedViewController as? QRScannerViewController))
+            }
+            let direct = try directCodes()
+            for code in [direct.raw, direct.wrapped] {
+                try await scan(code)
+                try await wait { navigation.topViewController is AgentPairingViewController && navigation.transitionCoordinator == nil }
+                navigation.popViewController(animated: false)
+            }
+            try await scan(cloudCode)
+            try await wait { self.pairingStep(over: shell)?.stage == .confirming(["🐶", "🍕", "🚀", "🌵"]) && self.pairingStep(over: shell)?.navigationController?.isBeingPresented == false }
+            pairingStep(over: shell)?.secondary?.tapped()
+            try await scan(retiredCode)
+            try await wait { (shell.presentedViewController as? UIAlertController)?.title == Strings.Scan.retiredDesktopSignInTitle }
+            shell.dismiss(animated: false)
+            XCTAssertTrue(context.account.accounts.isEmpty, "\(variant): nothing signed in so far")
+
+            try await scan(terminalCode)
+            let asked = try await answer(Strings.Common.continueAction, over: shell)
+            XCTAssertEqual(asked, Strings.Modals.authenticateTerminal, "\(variant): the question the scan always asked, and no other")
+            try await wait(10) { navigation.viewControllers.count == 1 && navigation.topViewController is LegacyHomeViewController }
+            XCTAssertEqual(context.account.accounts.count, 1, "\(variant)")
+            XCTAssertEqual(network.asked("POST /v1/auth/response").count, 1, "\(variant): handed to the computer")
+            XCTAssertTrue(network.asked("GET /v1/servers").isEmpty, "\(variant): the Happy account's rule isn't asked")
+            withExtendedLifetime(coordinator) {}
+        }
+    }
+
+    /// Restore Happy CLI account in ⋯, from either first screen, both ways:
+    /// the code another phone scans, and the secret key typed in. Either
+    /// lands in the CLI account's home.
+    func testTheFirstScreensRestoreBringsTheCLIAccountBack() async throws {
+        addTeardownBlock { UserDefaults.standard.removeObject(forKey: "HappyMobileOnboarding") }
+        let secret = Data(repeating: 7, count: 32)
+        func find<View: UIView>(_ kind: View.Type, in view: UIView, _ matches: @escaping (View) -> Bool = { _ in true }) -> View? {
+            if let view = view as? View, matches(view) { return view }
+            return view.subviews.lazy.compactMap { find(kind, in: $0, matches) }.first
+        }
+        for variant in WelcomeVariant.allCases {
+            for typed in [false, true] {
+                let network = EveryNetwork()
+                let context = everything(network)
+                let (coordinator, shell, first) = try await firstScreen(variant, context)
+                let navigation = shell.phone
+                if !typed { network.approves = secret }
+                try choose(Strings.AccountKind.restoreCLIAccount, on: first, context)
+                try await wait { navigation.viewControllers.contains { $0 is RestoreQRViewController } || navigation.topViewController is LegacyHomeViewController }
+                if typed {
+                    try await wait { navigation.topViewController is RestoreQRViewController && navigation.transitionCoordinator == nil }
+                    let restore = try XCTUnwrap(navigation.topViewController)
+                    try XCTUnwrap(find(RoundButton.self, in: restore.view) { $0.title == Strings.Onboarding.restoreUseKey }).tapped()
+                    try await wait { navigation.topViewController is RestoreSecretKeyViewController && navigation.transitionCoordinator == nil }
+                    let key = try XCTUnwrap(navigation.topViewController)
+                    try XCTUnwrap(find(UITextView.self, in: key.view)).text = SecretKeyBackup.format(secret: secret)
+                    try XCTUnwrap(find(RoundButton.self, in: key.view)).tapped()
+                }
+                try await wait(10) { navigation.viewControllers.count == 1 && navigation.topViewController is LegacyHomeViewController }
+                XCTAssertEqual(context.account.accounts.count, 1, "\(variant), typed: \(typed)")
+                XCTAssertEqual(context.account.session?.credentials.secretData, secret, "\(variant), typed: \(typed)")
+                withExtendedLifetime(coordinator) {}
+            }
+        }
     }
 
     func testExternalCodeOverAddKeepsItsHostAndAccount() async throws {

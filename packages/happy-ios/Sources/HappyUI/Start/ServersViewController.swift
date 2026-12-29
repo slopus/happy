@@ -4,17 +4,23 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// Your servers, the other path: what signing in opens, and Connect's
-/// second button once an account is signed in. A card for each account
-/// (`CloudAccountSection`), whose servers open with one tap, over Create a
-/// server. The button never moves; while no account has a server it is the
-/// screen's main action, filled.
+/// Your servers: where someone signed in goes while any of their accounts
+/// has a server (`Landing`). A card for each account
+/// (`CloudAccountSection`), whose servers open with one tap, over two ways
+/// to one more:
+///
+///     Create server on Desktop     Open Happy on your computer (`ConnectViewController`)
+///     Create server here           the setup chat
+///
+/// Neither button ever changes its words, its look or its place.
 ///
 /// Only a tap opens or makes a server, through the connect flow
-/// (`CloudFlowDriver`), whose steps go over this screen. While every
-/// account's list is empty they are read again every `discoveryInterval`,
-/// so a server Happy Desktop is making shows up here by itself. Signing out
-/// of the last account goes to Connect.
+/// (`CloudFlowDriver`), whose steps go over this screen. It comes in with
+/// the lists already read (`lists`). One that couldn't be read says so and
+/// is asked for again where it is; what comes back never leaves the screen.
+/// While every list is empty they are read again every
+/// `discoveryInterval`, so a server Happy Desktop is making shows up here
+/// by itself.
 final class ServersViewController: CloudFullscreenViewController, AccountAddingFlow {
     let context: AppContext
     private(set) var sections: [CloudAccountSection] = []
@@ -32,27 +38,30 @@ final class ServersViewController: CloudFullscreenViewController, AccountAddingF
     private let reference = StartViewController.Reference()
     private let titleLabel = StartGalleryView.titleLabel(Strings.CloudConnect.serversTitle)
     private let message = StartGalleryView.bodyLabel(Strings.CloudConnect.serversMessage)
-    let create = RoundButton(title: Strings.CloudConnect.createServer)
+    let primary = RoundButton(title: Strings.CloudConnect.createOnDesktop)
+    let secondary = RoundButton(title: Strings.CloudConnect.createHere)
     private lazy var more = StartMenu.button(context: context, from: self, identifier: "servers-more", isBusy: { [weak self] in self?.busy == true },
                                              accounts: { [weak self] in self?.accountItems() ?? [] }) { [weak self] in self?.busy = $0 }
+    /// A code or link is being answered.
     private var busy = false {
-        didSet {
-            create.isLoading = busy
-            more.isEnabled = !busy
-        }
+        didSet { updateBusy() }
+    }
+    /// Create server here reads a list its card doesn't have.
+    private var creating = false {
+        didSet { updateBusy() }
     }
 
-    /// A list read before this was made, for its account's card.
-    private var known: (entry: CloudDirectory.Entry, home: CloudFlowDriver.Model.Home)?
+    /// The lists read before this was made.
+    private var lists: Landing.Lists
 
     /// The frames last applied; a test reads them.
     private(set) var layout: ServersLayout?
 
     override var onboardingStep: AnalyticsEvent.OnboardingStep? { .servers }
 
-    init(context: AppContext, known: (entry: CloudDirectory.Entry, home: CloudFlowDriver.Model.Home)? = nil) {
+    init(context: AppContext, lists: Landing.Lists = Landing.Lists()) {
         self.context = context
-        self.known = known
+        self.lists = lists
         super.init(nibName: nil, bundle: nil)
         followsTextSize()
     }
@@ -67,9 +76,18 @@ final class ServersViewController: CloudFullscreenViewController, AccountAddingF
         titleLabel.accessibilityIdentifier = "servers-title"
         scroll.addSubview(titleLabel)
         scroll.addSubview(message)
-        create.accessibilityIdentifier = "servers-create"
-        create.onTap = { [weak self] in self?.creators.first?.open(nil) }
-        view.addSubview(create)
+        primary.accessibilityIdentifier = "servers-create-desktop"
+        primary.onTap = { [weak self] in self?.createOnDesktop() }
+        secondary.accessibilityIdentifier = "servers-create-here"
+        secondary.glass = .regular
+        secondary.label.color = Palette.startText
+        secondary.spinner.color = UIColor(Palette.startText)
+        secondary.onTap = { [weak self] in
+            guard let self, let section = sections.first else { return }
+            createHere(section)
+        }
+        view.addSubview(primary)
+        view.addSubview(secondary)
         reference.install(in: view)
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(directoryChanged(_:)), name: CloudDirectory.didChange, object: nil)
@@ -82,14 +100,16 @@ final class ServersViewController: CloudFullscreenViewController, AccountAddingF
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         turnsUprightOnPhone()
+        // Under a sign-in until now: nothing was read for it.
+        for section in sections where !section.isKnown { section.read() }
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        // The last account signed out on a step over it.
+        if !context.account.isSignedInToCloud { return Landing.go(from: self, context: context, lists: read) }
         if appeared { refresh() }
         appeared = true
-        // The last account signed out on a step over it.
-        if !context.account.isSignedInToCloud { return Self.takePlace(of: self, context: context) }
         watch()
     }
 
@@ -99,14 +119,27 @@ final class ServersViewController: CloudFullscreenViewController, AccountAddingF
         discovery = nil
     }
 
+    private func updateBusy() {
+        primary.isEnabled = !busy && !creating
+        secondary.isLoading = busy || creating
+        more.isEnabled = !busy && !creating
+    }
+
     // MARK: The accounts
 
     private var isOnTop: Bool { navigationController == nil || navigationController?.topViewController === self }
 
+    /// What the cards know now.
+    private var read: Landing.Lists {
+        Landing.Lists(answers: sections.compactMap { section in section.home.map { (section.entry, .success($0)) } })
+    }
+
     @objc private func directoryChanged(_ notification: Notification) {
         guard let directory = notification.object as? CloudDirectory, directory === context.account.cloudDirectory else { return }
-        // The last account signed out: to Connect.
-        if directory.entries.isEmpty, isOnTop { return Self.takePlace(of: self, context: context) }
+        // Someone signed out here: where the accounts left, if any, belong.
+        let signedOut = sections.contains { section in !directory.entries.contains { $0.id == section.entry.id } }
+        let lists = Landing.Lists(answers: read.answers.filter { directory.contains($0.entry) })
+        if signedOut, isOnTop, Landing.place(context, lists) != .servers { return Landing.go(from: self, context: context, lists: lists) }
         reconcile()
     }
 
@@ -130,31 +163,34 @@ final class ServersViewController: CloudFullscreenViewController, AccountAddingF
             scroll.addSubview(section)
             return section
         }
-        if let known { sections.first { $0.entry.id == known.entry.id }?.show(known.home) }
-        known = nil
-        // Under a sign-in, its own read comes with it (`takePlace`).
+        for section in sections {
+            // A list its card has already is worth more than a failure to read it again.
+            if let answer = lists.answer(section.entry), section.home == nil || (try? answer.get()) != nil { section.show(answer) }
+        }
+        lists = Landing.Lists()
+        // Under a sign-in, its own read comes with it (`Landing`).
         if isOnTop { for section in sections where !section.isKnown { section.read() } }
         sectionChanged()
+    }
+
+    /// What was just read, for the screen a sign-in or a link comes back to.
+    func show(_ lists: Landing.Lists) {
+        self.lists = lists
+        if isViewLoaded { reconcile() }
     }
 
     /// A section read its list, or its account's session ended.
     func sectionChanged() {
         message.isHidden = isEmpty
-        create.glass = isEmpty ? nil : .regular
-        create.label.color = isEmpty ? Palette.roundButtonText : Palette.startText
-        create.isEnabled = !creators.isEmpty
         // With several accounts, asked which.
-        create.menu = sections.count < 2 ? nil : { [weak self] in
-            UIMenu(children: (self?.creators ?? []).map { section in
-                UIAction(title: section.entry.label, subtitle: section.entry.detail, image: UIImage(systemName: "person.circle")) { [weak section] _ in section?.open(nil) }
+        secondary.menu = sections.count < 2 ? nil : { [weak self] in
+            UIMenu(children: (self?.sections ?? []).filter { $0.entry.session != nil }.map { section in
+                section.entry.choice { [weak self, weak section] in section.map { self?.createHere($0) } }
             })
         }
         view.setNeedsLayout()
         watch()
     }
-
-    /// Only an account whose list was read says how it makes a server.
-    private var creators: [CloudAccountSection] { sections.filter { $0.home != nil && $0.entry.session != nil } }
 
     /// ⋯'s Add account; each account's Sign out is on its card.
     func accountItems() -> [UIMenuElement] {
@@ -185,56 +221,57 @@ final class ServersViewController: CloudFullscreenViewController, AccountAddingF
 
     /// One more account, or, `again`, one whose session ended.
     func signIn(again: Bool = false) {
-        guard !busy else { return }
+        guard !busy, !creating else { return }
         AccountAdding.signIn(context: context, from: self, again: again)
+    }
+
+    /// Open Happy on your computer, over this.
+    private func createOnDesktop() {
+        guard !busy, !creating else { return }
+        Analytics.shared.controlUsed(.open, on: .servers, target: .step(.installDesktop))
+        navigationController?.pushViewController(ConnectViewController(context: context, known: read.servers), animated: true)
+    }
+
+    /// The setup chat, for `section`'s account; its list is read first where its card has none.
+    private func createHere(_ section: CloudAccountSection) {
+        guard !busy, !creating else { return }
+        if section.home != nil { return section.open(nil) }
+        guard let session = section.entry.session else { return signIn(again: true) }
+        creating = true
+        Task {
+            defer { creating = false }
+            do {
+                let home = try await CloudAccountSection.load(session, for: section.entry, within: Landing.spinning)
+                guard isOnTop, context.account.cloudDirectory?.contains(section.entry) == true else { return }
+                section.show(home)
+                begin(nil, of: section.entry, home: home)
+                await CloudScreens.gone(self)
+            } catch {
+                warn(Strings.HappyCloud.failure(error))
+            }
+        }
     }
 
     /// A server of `entry`'s, or a new one (nil), through the connect flow.
     func open(_ server: CloudFlowServer?, of entry: CloudDirectory.Entry, home: CloudFlowDriver.Model.Home) {
-        guard !busy, context.account.cloudDirectory?.contains(entry) == true else { return }
+        guard !busy, !creating, context.account.cloudDirectory?.contains(entry) == true else { return }
+        begin(server, of: entry, home: home)
+    }
+
+    private func begin(_ server: CloudFlowServer?, of entry: CloudDirectory.Entry, home: CloudFlowDriver.Model.Home) {
         Analytics.shared.controlUsed(server == nil ? .serversCreate : .serversOpen, on: .servers)
         CloudScreens.driver(for: context).begin(from: self, entry: entry, home: home, server: server)
     }
 
     /// What a flow it began knows of `owner`'s servers.
     func show(_ home: CloudFlowDriver.Model.Home, of owner: CloudAccount) {
+        loadViewIfNeeded()
         sections.first { $0.entry.session === owner }?.show(home)
     }
-
-    // MARK: Being where a flow ends
 
     /// The Your servers a flow in `stack` goes back to, if there is one.
     static func home(in stack: [UIViewController]) -> ServersViewController? {
         stack.lazy.compactMap { $0 as? ServersViewController }.last
-    }
-
-    /// Your servers in the place of `controller` and the Happy Cloud steps
-    /// under it: the one they came from, else a new one over what they were
-    /// on. With nobody signed in, Connect. `read`: a list just read, so what
-    /// it says is there as the screen comes in. `signingIn`: with the
-    /// sign-in over it.
-    static func takePlace(of controller: UIViewController, context: AppContext, read: (entry: CloudDirectory.Entry, home: CloudFlowDriver.Model.Home)? = nil,
-                          signingIn: Bool = false) {
-        guard let navigation = controller.navigationController else { return }
-        CloudScreens.whenStill(navigation) {
-            guard navigation.viewControllers.contains(controller), CloudScreens.isShown(controller) else { return }
-            CloudScreens.driver(for: context).offScreen()
-            navigation.view.window?.endEditing(true)
-            var stack = Array(navigation.viewControllers.prefix { !($0 is CloudFlowScreen) && !($0 is ServersViewController) })
-            if context.account.isSignedInToCloud {
-                if stack.last is StartViewController { stack.append(ConnectViewController(context: context)) }
-                let servers = home(in: navigation.viewControllers) ?? ServersViewController(context: context, known: read)
-                servers.loadViewIfNeeded()
-                for section in servers.sections {
-                    if let read, section.entry.id == read.entry.id { section.show(read.home) } else if !section.isKnown { section.read() }
-                }
-                stack.append(servers)
-            } else if !(stack.last is ConnectViewController) {
-                stack.append(ConnectViewController(context: context))
-            }
-            if signingIn { stack.append(CloudWelcomeViewController(context: context)) }
-            CloudScreens.put(stack, on: navigation)
-        }
     }
 
     // MARK: Layout
@@ -251,7 +288,8 @@ final class ServersViewController: CloudFullscreenViewController, AccountAddingF
         scroll.setLayoutFrame(view.bounds)
         scroll.contentSize = CGSize(width: size.width, height: layout.contentHeight)
         scroll.fade = layout.fade
-        create.setLayoutFrame(layout.button)
+        primary.setLayoutFrame(layout.primary)
+        secondary.setLayoutFrame(layout.secondary)
         titleLabel.setLayoutFrame(layout.title)
         message.setLayoutFrame(layout.message)
         for (section, frame) in zip(sections, layout.cards) { section.setLayoutFrame(frame) }

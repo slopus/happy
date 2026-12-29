@@ -2646,7 +2646,9 @@ extension TraditionalChineseText {
     }
     public var native_cloudConnect_join: String { "加入" }
     public var native_cloudConnect_joined: String { "已加入" }
-    public var native_cloudConnect_createServer: String { "建立伺服器" }
+    public var native_cloudConnect_createOnDesktop: String { "在電腦上建立伺服器" }
+    public var native_cloudConnect_createHere: String { "在這裡建立伺服器" }
+    public var native_cloudConnect_continueOnMobile: String { "在手機上繼續" }
     public var native_cloudConnect_createTitle: String { "建立你的伺服器" }
     public func native_cloudConnect_createMessage(changeLater: String) -> String {
         "為你團隊的新伺服器命名。\(changeLater)"

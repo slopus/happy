@@ -209,7 +209,12 @@ final class CloudInviteViewController: CloudStageViewController {
                 return CloudScreens.finish(from: self, opened: false)
             }
             // Your servers in its place, with the sheet's Close where it is the first.
-            ServersViewController.takePlace(of: self, context: context)
+            primary.isLoading = true
+            Task {
+                await Landing.open(from: self, context: context)
+                await CloudScreens.gone(self)
+                primary.isLoading = false
+            }
         case .failed:
             Analytics.shared.controlUsed(.retry, on: .invite)
             if offer == nil { load() } else { joinOrSignIn() }

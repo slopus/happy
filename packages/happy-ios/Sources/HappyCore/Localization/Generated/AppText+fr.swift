@@ -2646,7 +2646,9 @@ extension FrenchText {
     }
     public var native_cloudConnect_join: String { "Rejoindre" }
     public var native_cloudConnect_joined: String { "Rejoint" }
-    public var native_cloudConnect_createServer: String { "Créer un serveur" }
+    public var native_cloudConnect_createOnDesktop: String { "Créer un serveur sur l’ordinateur" }
+    public var native_cloudConnect_createHere: String { "Créer un serveur ici" }
+    public var native_cloudConnect_continueOnMobile: String { "Continuer sur mobile" }
     public var native_cloudConnect_createTitle: String { "Créez votre serveur" }
     public func native_cloudConnect_createMessage(changeLater: String) -> String {
         "Donnez un nom au nouveau serveur de votre équipe. \(changeLater)"

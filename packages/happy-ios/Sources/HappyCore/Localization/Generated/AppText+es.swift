@@ -2646,7 +2646,9 @@ extension SpanishText {
     }
     public var native_cloudConnect_join: String { "Unirse" }
     public var native_cloudConnect_joined: String { "Unido" }
-    public var native_cloudConnect_createServer: String { "Crear un servidor" }
+    public var native_cloudConnect_createOnDesktop: String { "Crear servidor en el ordenador" }
+    public var native_cloudConnect_createHere: String { "Crear servidor aquí" }
+    public var native_cloudConnect_continueOnMobile: String { "Continuar en el móvil" }
     public var native_cloudConnect_createTitle: String { "Crea tu servidor" }
     public func native_cloudConnect_createMessage(changeLater: String) -> String {
         "Pon nombre al nuevo servidor de tu equipo. \(changeLater)"

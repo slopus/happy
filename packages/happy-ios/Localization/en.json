@@ -2420,9 +2420,17 @@
     "t": "Joined",
     "note": "The list's way to an invite on the phone: its code scanned, or its link pasted. The ⋯ menu's title over Use another account."
   },
-  "native.cloudConnect.createServer": {
-    "t": "Create a server",
-    "note": "its link pasted. The ⋯ menu's title over Use another account. The bar's +, to VoiceOver."
+  "native.cloudConnect.createOnDesktop": {
+    "t": "Create server on Desktop",
+    "note": "Your servers' first button: opens the screen Open Happy on your computer, whose Happy Desktop makes the server."
+  },
+  "native.cloudConnect.createHere": {
+    "t": "Create server here",
+    "note": "Your servers' second button: makes a server on this phone, in the setup chat."
+  },
+  "native.cloudConnect.continueOnMobile": {
+    "t": "Continue on mobile",
+    "note": "Under Scan QR code on Open Happy on your computer, signed in: makes the server on this phone instead, in the setup chat."
   },
   "native.cloudConnect.createTitle": {
     "t": "Create your server",

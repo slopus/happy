@@ -7,8 +7,8 @@ import CoreGraphics
 /// what that account can open, all in one surface so a server never reads
 /// as another account's.
 ///
-///     name                       | + | ⋯     at least 56, grows with the
-///     detail                     |   |       words; ⋯ over the chevrons
+///     name                           | ⋯     at least 56, grows with the
+///     detail                         |       words; ⋯ over the chevrons
 ///     ─────────────────────────────────
 ///     server row
 ///            ──────────────────────────     from the servers' names
@@ -31,7 +31,7 @@ public struct CloudAccountSectionLayout: Equatable, Sendable {
         public static let rowText: CGFloat = padding + CloudServerRowLayout.Metrics.picture + CloudServerRowLayout.Metrics.gap
     }
 
-    public let title, detail, create, more, note, status: CGRect
+    public let title, detail, more, note, status: CGRect
     /// The header's, then one between each two rows.
     public let separators: [CGRect]
     public let rows: [CGRect]
@@ -40,14 +40,13 @@ public struct CloudAccountSectionLayout: Equatable, Sendable {
     /// `status`: the state's or action's height, nil to show none; ignored
     /// with rows. `note`: why the account's servers aren't there.
     public init(width: CGFloat, title: Measurable, detail: Measurable? = nil, rowHeights: [CGFloat], note: Measurable? = nil, status: CGFloat? = nil,
-                showsCreate: Bool, hairline: CGFloat = 1, rightToLeft: Bool = false) {
+                hairline: CGFloat = 1, rightToLeft: Bool = false) {
         typealias M = Metrics
         func place(_ x: CGFloat, _ y: CGFloat, _ itemWidth: CGFloat, _ height: CGFloat) -> CGRect {
             CGRect(x: rightToLeft ? width - x - itemWidth : x, y: y, width: itemWidth, height: height)
         }
         let action = min(M.action, width / 2)
-        let actionsLeft = width - action * (showsCreate ? 2 : 1)
-        let textWidth = max(0, actionsLeft - M.padding)
+        let textWidth = max(0, width - action - M.padding)
         let titleHeight = title.height(fitting: textWidth)
         let detailHeight = detail?.height(fitting: textWidth) ?? 0
         let header = max(M.headerHeight, titleHeight + detailHeight + 2 * M.headerPadding)
@@ -56,7 +55,6 @@ public struct CloudAccountSectionLayout: Equatable, Sendable {
         self.detail = detailHeight > 0 ? place(M.padding, textTop + titleHeight, textWidth, detailHeight) : .zero
         let actionTop = (header - M.action) / 2
         more = place(width - action, actionTop, action, M.action)
-        create = showsCreate ? place(actionsLeft, actionTop, action, M.action) : .zero
 
         var y = header
         var lines: [CGRect] = []

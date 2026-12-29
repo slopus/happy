@@ -4,7 +4,8 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// The slides, a signed-out launch's first screen: what Happy is, over
+/// The slides, the first screen (`computer-first`; the other is
+/// `CloudWelcomeViewController`'s): what Happy is, over
 /// Continue, which goes to Connect (`ConnectViewController`). Continue is
 /// where Connect's first button is, and the room of its second is kept
 /// under it, so nothing jumps between the two.
@@ -26,6 +27,8 @@ final class StartViewController: UIViewController {
     }
 
     let context: AppContext
+    /// A link opens over it before anybody sees it: that arrival is not one of the experiment's.
+    var isUnderLink = false
     private let gradient = GrainGradientView(palette: Colors.grain)
     private let scroll = UIScrollView()
     private let gallery = StartGalleryView(slides: StartGalleryView.startSlides)
@@ -82,7 +85,8 @@ final class StartViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        Analytics.shared.onboardingStepViewed(.welcome, on: self)
+        Analytics.shared.onboardingStepViewed(.welcome, on: self, welcomeVariant: isUnderLink ? nil : context.welcome.kept)
+        isUnderLink = false
         stepAppeared()
         gallery.isRunning = true
     }
@@ -122,9 +126,10 @@ final class StartViewController: UIViewController {
     @MainActor
     final class Reference {
         private let slides = StartGalleryView.Measure()
-        /// Every title the slides' and Connect's two buttons take: as wide
+        /// Every title the slides', Connect's and Your servers' buttons take: as wide
         /// as the widest, the buttons are one size on all of them.
-        private let buttons = [Strings.Common.continueAction, Strings.Onboarding.scanButton, Strings.CloudConnect.signInTitle, Strings.CloudConnect.serversTitle, Strings.CloudConnect.createServer]
+        private let buttons = [Strings.Common.continueAction, Strings.Onboarding.scanButton, Strings.CloudConnect.signInTitle, Strings.CloudConnect.continueOnMobile,
+                               Strings.CloudConnect.createOnDesktop, Strings.CloudConnect.createHere]
             .map { RoundButton(title: $0) }
         /// The ways to sign in, Apple's, Google's, GitHub's and email's.
         private let providers = [CloudProviderButton(.apple, title: Strings.CloudConnect.apple, identifier: ""),
@@ -198,7 +203,17 @@ enum StartMenu {
                       setBusy: @escaping (Bool) -> Void) -> [UIMenuElement] {
         let step = step(controller)
         if let step { Analytics.shared.controlUsed(.more, on: step) }
-        let ways = AccountAdding.otherWays(context: context, from: controller, busy: setBusy).map { way in
+        // The first screen, either one, has no Scan button of its own.
+        let isFirst = controller is StartViewController || (controller as? CloudWelcomeViewController)?.isFirst == true
+        let scan = !isFirst ? [] : [
+            UIAction(title: Strings.Onboarding.scanButton, image: UIImage(systemName: "qrcode.viewfinder"), attributes: busy ? .disabled : []) { [weak controller] _ in
+                guard let controller else { return }
+                Analytics.shared.controlUsed(.welcomeScanCode, on: .welcome)
+                Analytics.shared.onboardingWayChosen(.scanCode)
+                AccountAdding.begin(context: context, from: controller, busy: setBusy)
+            },
+        ]
+        let ways = scan + AccountAdding.otherWays(context: context, from: controller, busy: setBusy).map { way in
             UIAction(title: way.title, image: UIImage(systemName: way.symbol), attributes: busy ? .disabled : []) { _ in
                 if let step, let control = control(way, on: step) { Analytics.shared.controlUsed(control, on: step) }
                 // Enter link is Scan QR code's other half. Restore is
@@ -210,6 +225,23 @@ enum StartMenu {
         return [UIMenu(options: .displayInline, children: ways)]
             + (accounts.isEmpty ? [] : [UIMenu(options: .displayInline, children: accounts)])
             + [help(from: controller)]
+            + (context.variant == .production ? [] : [UIMenu(options: .displayInline, children: [welcomes(context: context, from: controller)])])
+    }
+
+    /// Development and preview builds only: either of the experiment's
+    /// first screens, from any onboarding screen, kept as this phone's.
+    static func welcomes(context: AppContext, from controller: UIViewController) -> UIMenu {
+        let titles: [(WelcomeVariant, String)] = [(.computerFirst, "A: computer first"), (.loginFirst, "B: login first")]  // localization: ignore (developer-only)
+        return UIMenu(title: "First screen (test)", image: UIImage(systemName: "ladybug"), children: titles.map { variant, title in  // localization: ignore (developer-only)
+            UIAction(title: title, state: context.welcome.kept == variant ? .on : .off) { [weak controller] _ in
+                guard let controller, let navigation = controller.navigationController else { return }
+                context.welcome.choose(variant)
+                CloudScreens.whenStill(navigation) {
+                    CloudScreens.driver(for: context).offScreen()
+                    CloudScreens.put([Landing.screen(.first, context: context)], on: navigation, animated: false)
+                }
+            }
+        })
     }
 
     /// The getting-in step `controller` is, for its menu's controls.

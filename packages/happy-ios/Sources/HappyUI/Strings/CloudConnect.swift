@@ -29,7 +29,7 @@ extension Strings {
         /// The way the last sign-in on this phone was made.
         static var lastUsed: String { L.native_cloudConnect_lastUsed }
 
-        /// Your servers, and Connect's second button once signed in.
+        /// Your servers.
         static var serversTitle: String { L.native_cloudConnect_serversTitle }
         static var serversMessage: String { L.native_cloudConnect_serversMessage }
         /// Your servers: the account's private server, its alone, without a
@@ -41,8 +41,11 @@ extension Strings {
         static func continueSetup(_ name: String) -> String { L.native_cloudConnect_continueSetup(name: name) }
         static var join: String { L.native_cloudConnect_join }
         static var joined: String { L.native_cloudConnect_joined }
-        /// Your servers' button, and each card's +.
-        static var createServer: String { L.native_cloudConnect_createServer }
+        /// Your servers' two buttons.
+        static var createOnDesktop: String { L.native_cloudConnect_createOnDesktop }
+        static var createHere: String { L.native_cloudConnect_createHere }
+        /// Connect's second button once signed in.
+        static var continueOnMobile: String { L.native_cloudConnect_continueOnMobile }
 
         /// Creating a server, desktop's step 0.
         static var createTitle: String { L.native_cloudConnect_createTitle }

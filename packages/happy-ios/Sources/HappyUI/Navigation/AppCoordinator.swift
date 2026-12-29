@@ -59,6 +59,8 @@ public final class AppCoordinator {
     /// Decides the language of the screens about to be built, holding the
     /// window's touches meanwhile; a newer root replaces a pending one.
     private let language: ScreensLanguage
+    /// The accounts' lists the root with no server open was decided by.
+    private var lists = Landing.Lists()
 
     public init(window: UIWindow, context: AppContext) {
         self.window = window
@@ -395,9 +397,9 @@ public final class AppCoordinator {
 
     /// The Cloud flow over whatever is shown, as the account menu's
     /// Connect opens it: on the invite, which is shown before any sign-in;
-    /// or, for `happy://cloud/servers`, on Your servers with the account's
-    /// servers, loaded then (the one just joined in a browser among them),
-    /// or its Sign in.
+    /// or, for `happy://cloud/servers`, where the accounts belong, their
+    /// lists read then (the server just joined in a browser among them),
+    /// or the sign-in.
     private func openPendingCloudLink() {
         guard accountRestored, pendingCloudLink != nil, shell.topViewController != nil else { return }
         guard clearedForLink(then: { [weak self] in self?.openPendingCloudLink() }),
@@ -628,11 +630,31 @@ public final class AppCoordinator {
         // Read here, on main; the account's settings are read off it.
         let deviceLanguages = Locale.preferredLanguages
         let deviceChoice = AppLanguage.deviceChoice()
+        let opensNothing = session == nil && pending == nil && context.account.agentConnections.active == nil
+        // Somebody is here already: the first screen's experiment is only for who starts on it.
+        if !opensNothing || context.account.isSignedInToCloud { context.welcome.settle(asked: false) }
         language.request(
             for: session,
-            resolve: { await Self.resolvedLanguage(for: session, deviceChoice: deviceChoice, deviceLanguages: deviceLanguages) },
+            resolve: { [weak self] in
+                if opensNothing { await self?.decideLanding() }
+                return await Self.resolvedLanguage(for: session, deviceChoice: deviceChoice, deviceLanguages: deviceLanguages)
+            },
             install: { [weak self] in self?.install(session: session, pending: pending, animated: animated) }
         )
+    }
+
+    /// With no server open, what the root waits for while the launch screen
+    /// (or the home that is going) stays: the accounts' lists, or a new
+    /// install's first screen, each for a short time.
+    private func decideLanding() async {
+        GrainGradientView.prepare()
+        ConnectViewController.prepare()
+        if context.account.isSignedInToCloud {
+            lists = await Landing.read(context, within: Landing.still)
+        } else if context.welcome.isOpen {
+            await Analytics.shared.flagsAnswered(within: WelcomeAssignment.wait)
+            context.welcome.settle()
+        }
     }
 
     /// The window's screens again, from the root, in the language the
@@ -680,8 +702,6 @@ public final class AppCoordinator {
             transition.animate(alongsideTransition: nil) { [weak self] _ in self?.install(session: session, pending: pending, animated: animated) }
             return
         }
-        // Connect under Your servers, for its Back.
-        var under: [UIViewController] = []
         let root: UIViewController
         if let direct = context.account.agentConnections.active {
             root = AgentHomeViewController(context: context, id: direct.id)
@@ -690,11 +710,11 @@ public final class AppCoordinator {
         } else if let session {
             root = LegacyHomeViewController(context: context, session: session)
         } else {
-            // No server open: Your servers for whoever is signed in to a
-            // Happy account, else the slides. A queued link opens over either.
-            let signedIn = context.account.isSignedInToCloud
-            if signedIn { under = [ConnectViewController(context: context)] }
-            root = signedIn ? ServersViewController(context: context) : StartViewController(context: context)
+            // No server open. A queued link opens over it.
+            root = Landing.screen(Landing.place(context, lists), context: context, lists: lists)
+            let isUnderLink = pendingCloudLink != nil || pendingInstanceLink != nil || pendingLink != nil
+            (root as? StartViewController)?.isUnderLink = isUnderLink
+            (root as? CloudWelcomeViewController)?.isUnderLink = isUnderLink
         }
         // V2' settings stays on top while the profile it chose
         // takes over underneath. Anything presented goes with the old root,
@@ -714,7 +734,7 @@ public final class AppCoordinator {
         // One pushed on the stack ends as a switch does, in a dissolve, not
         // a push forward.
         let pushedFlow = presented == nil && current.last is AccountAddingFlow
-        let stack = under + [root] + [kept].compactMap { $0 }
+        let stack = [root] + [kept].compactMap { $0 }
         if let addingFlow {
             UIView.performWithoutAnimation {
                 shell.setStack(stack, animated: false)

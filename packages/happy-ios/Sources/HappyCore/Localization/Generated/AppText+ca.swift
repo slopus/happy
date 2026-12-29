@@ -2646,7 +2646,9 @@ extension CatalanText {
     }
     public var native_cloudConnect_join: String { "Uneix-t’hi" }
     public var native_cloudConnect_joined: String { "T’hi has unit" }
-    public var native_cloudConnect_createServer: String { "Crea un servidor" }
+    public var native_cloudConnect_createOnDesktop: String { "Crea un servidor a l’ordinador" }
+    public var native_cloudConnect_createHere: String { "Crea un servidor aquí" }
+    public var native_cloudConnect_continueOnMobile: String { "Continua al mòbil" }
     public var native_cloudConnect_createTitle: String { "Crea el teu servidor" }
     public func native_cloudConnect_createMessage(changeLater: String) -> String {
         "Posa nom al nou servidor del teu equip. \(changeLater)"

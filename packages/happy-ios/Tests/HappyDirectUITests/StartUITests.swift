@@ -145,9 +145,11 @@ final class StartUITests: XCTestCase {
         XCTAssertEqual([scan.frame, signIn.frame], frames)
     }
 
-    /// The slides' ⋯ and Connect's are one: Enter link, Restore, Get help.
+    /// The first screen's ⋯, either variant's, has Scan QR code, Enter link,
+    /// Restore and Get help; the computer screen's the last three.
     func testBothMenusRestoreHappyCLIAndHelp() {
-        for name in ["intro-more", "connect-more"] {
+        for (name, variant) in [("intro-more", "computer-first"), ("intro-more", "login-first"), ("connect-more", "computer-first")] {
+            app.launchArguments = ["-HappyMobileOnboarding", variant]
             if name == "intro-more" { app.launch() } else { connect() }
             let more = app.buttons[name]
             XCTAssertTrue(more.waitForExistence(timeout: 20), name)
@@ -155,11 +157,13 @@ final class StartUITests: XCTestCase {
             let restore = app.buttons["Restore Happy CLI account"]
             XCTAssertTrue(restore.waitForExistence(timeout: 5), name)
             XCTAssertTrue(app.buttons["Enter link manually"].exists, name)
+            // The computer screen has one Scan QR code, its main button.
+            XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == 'Scan QR code'")).count, 1, "\(name), \(variant)")
             for gone in ["Set up a server", "Happy CLI server", "Happy CLI server, Default", "Add account"] {
                 XCTAssertFalse(app.buttons[gone].exists, "\(gone) is still under \(name)")
             }
             pause(0.6)
-            capture("menu-\(name)")
+            capture("menu-\(name)-\(variant)")
             app.buttons["Get help"].tap()
             XCTAssertTrue(app.alerts["Get help"].waitForExistence(timeout: 5), "Get help opens nothing")
             app.alerts["Get help"].buttons["Cancel"].tap()
@@ -175,6 +179,30 @@ final class StartUITests: XCTestCase {
             XCTAssertTrue(app.buttons["Restore"].waitForExistence(timeout: 5), name)
             app.terminate()
         }
+    }
+
+    /// Login first: the slides over the four ways to sign in, with no
+    /// Continue and no Scan button; ⋯'s Scan QR code opens the scanner.
+    func testTheLoginFirstScreenSignsInOrScans() {
+        app.launchArguments = ["-HappyMobileOnboarding", "login-first"]
+        app.launch()
+        let ways = ["cloud-apple", "cloud-google", "cloud-github", "cloud-email"].map { app.buttons[$0] }
+        XCTAssertTrue(ways[0].waitForExistence(timeout: 20), "Run on a fresh install with no accounts")
+        XCTAssertFalse(next.exists || scan.exists)
+        swipeThroughTheSlides(over: ways, "login-first")
+        ways[3].tap()
+        XCTAssertTrue(app.textFields["cloud-email-address"].waitForExistence(timeout: 5))
+        back()
+        XCTAssertTrue(ways[0].waitForExistence(timeout: 5))
+        pause(0.8)
+        app.buttons["intro-more"].tap()
+        let row = app.buttons["Scan QR code"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(app.buttons["scanner-more"].waitForExistence(timeout: 8), "Scan QR code opened no scanner")
+        answerTheCamera()
+        app.buttons["Close"].tap()
+        XCTAssertTrue(ways[0].waitForExistence(timeout: 5))
     }
 
     /// The simulator has no camera, so the scanner says so; its ⋯ has the same ways in.
