@@ -66,6 +66,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
@@ -2455,7 +2456,11 @@ class AgentSession internal constructor(
             // even with its event stream still open, and it resumes from its cursor after.
             val signedIn = connections.accounts.map { list -> list.none { it.id == connectionId && it.signInRequired } }.distinctUntilChanged()
             // A redial ([networkReturned], [networkMoved]) starts the link over, as iOS's `SyncEngine.reconnect` pauses and starts it.
-            combine(active.distinctUntilChanged(), signedIn, redials, ::Triple).collectLatest { (on, signedIn) ->
+            combine(active.distinctUntilChanged(), signedIn, redials, ::Triple).onEach { (on, signedIn) ->
+                // collectLatest cancels the link before running its next block. Close
+                // the gate first, before any cancelled chat claim wakes its reader.
+                if (!on || !signedIn) phaseState.value = SyncPhase.Offline
+            }.collectLatest { (on, signedIn) ->
                 if (on && signedIn) synchronized(returnLock) { if (!away) redialOnReturn = false }
                 linking = on && signedIn
                 if (!linking) {
