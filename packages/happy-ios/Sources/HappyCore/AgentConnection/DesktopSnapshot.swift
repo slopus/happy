@@ -68,18 +68,13 @@ extension AgentClient {
     /// catalog. Only the explicit scope selects the sparse read contract.
     func desktopBootstrap(opening agent: String? = nil) async throws -> (bootstrap: DesktopBootstrap, checkpoint: Data) {
         let path = "/v0/bootstrap/desktop"
-        func read(_ path: String) async throws -> (DesktopBootstrap, Data) {
-            let data = try await send("GET", path).body
-            guard let home = try? JSONDecoder().decode(DesktopBootstrap.self, from: data) else { throw AgentClientError.invalidResponse }
-            return (home, data)
-        }
-        guard cluster else { return try await read(path) }
+        guard cluster else { return try await bootstrap(DesktopBootstrap.self, at: path, includesAgent: false) }
         var (home, data): (DesktopBootstrap, Data)
         let selected = agent.map { "&agentId=\(Self.escape($0))" } ?? ""
-        do { (home, data) = try await read(path + "?view=sidebar" + selected + toolView) }
+        do { (home, data) = try await bootstrap(DesktopBootstrap.self, at: path + "?view=sidebar" + selected + toolView, includesAgent: agent != nil) }
         catch AgentClientError.status(400, _, _), AgentClientError.status(404, _, _), AgentClientError.status(422, _, _), AgentClientError.invalidResponse {
             if agent != nil { return try await desktopBootstrap() }
-            return try await read(path)
+            return try await bootstrap(DesktopBootstrap.self, at: path, includesAgent: false)
         }
         guard home.snapshot.sidebarOnly else { return (home, data) }
         if !home.mentionsComplete {
