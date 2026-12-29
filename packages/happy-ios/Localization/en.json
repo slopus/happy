@@ -10241,5 +10241,41 @@
   "native.sidebarArrangement.shareFolder": {
     "t": "Share…",
     "note": "Menu item on a sidebar folder: opens a list of people on the server to share the folder with (with an optional message). It then stands in their sidebar too, marked new."
+  },
+  "native.userLocation.title": "Location",
+  "native.userLocation.share": "Share device location",
+  "native.userLocation.shareFooter": "Happy sends this server your approximate location, only while the app is open. Agents aren’t told it. Artifacts and Spaces you open can read it. Applies to this device on this server; turning it off deletes the location from the server.",
+  "native.userLocation.onProfile": "Show my location on my profile",
+  "native.userLocation.onProfileFooter": "People on this server see your city, region and country on your profile, never coordinates. That includes the place estimated from your network.",
+  "native.userLocation.deniedTitle": "Location Access Is Off",
+  "native.userLocation.denied": "To share your approximate location, allow Happy to use it in the Settings app, then turn this on again.",
+  "native.userLocation.restricted": "Location access is restricted on this device, by Screen Time or a device profile.",
+  "native.userLocation.openSettings": "Open Settings",
+  "native.userLocation.loadFailed": "Couldn’t load your location settings.",
+  "native.userLocation.saveFailed": "Couldn’t save your location settings.",
+  "native.userLocation.timeAndPlace": "Time and location",
+  "native.userLocation.localTime": "Local time",
+  "native.userLocation.language": "Language",
+  "native.userLocation.lastDevice": "Last active device",
+  "native.userLocation.phone": "Phone",
+  "native.userLocation.tablet": "Tablet",
+  "native.userLocation.computer": "Computer",
+  "native.userLocation.place": "Location",
+  "native.userLocation.coordinates": "Coordinates",
+  "native.userLocation.fromNetwork": {
+    "t": "${place} (estimated from network)",
+    "note": "A profile's Location row: \"Berlin, Germany (estimated from network)\"."
+  },
+  "native.userLocation.fromDevice": {
+    "t": "Within ${distance} (from device)",
+    "note": "\"Within 40 m (from device)\"."
+  },
+  "native.userLocation.placeFromDevice": {
+    "t": "${place}, within ${distance} (from device)",
+    "note": "\"Berlin, Germany, within 40 m (from device)\"."
+  },
+  "native.userLocation.placeOnlyFromDevice": {
+    "t": "${place} (from device)",
+    "note": "The device's own reading, its radius unknown."
   }
 }

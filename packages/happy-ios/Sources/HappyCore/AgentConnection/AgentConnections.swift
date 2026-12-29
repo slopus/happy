@@ -76,6 +76,11 @@ public final class AgentConnections {
         }
     }
     private var environmentObservers: [NSObjectProtocol] = []
+    /// This device's location, for the servers the person turned it on for.
+    /// Nil in an app that never shares one.
+    public var location: DeviceLocationSharing? {
+        didSet { location?.servers = self; if loaded { location?.serversLoaded() } }
+    }
     /// The open connection's tunnel, connecting since launch: its engine
     /// takes it, and it is let go for any other (`keepStartup`).
     public var startup: StartupLink?
@@ -487,6 +492,7 @@ public final class AgentConnections {
         }
         keepStartup()
         onChange?(); startConnections()
+        location?.serversLoaded()
     }
 
     /// Only the engine of the open connection, in the foreground, takes
@@ -697,11 +703,20 @@ public final class AgentConnections {
         }
     }
 
-    /// `cloudFarewell` to a server about to be removed, on a client of its
-    /// own while everything it needs is still in place.
+    /// `cloudFarewell` to a server about to be removed, and the location
+    /// it was given taken back, on a client of its own while everything it
+    /// needs is still in place.
     private func farewell(_ id: String) -> Task<Void, Never>? {
-        guard let say = cloudFarewell, !signedOut(id), let credential = credential(for: id), let client = agentClient(for: id) else { return nil }
-        return Task { await waitAtMost(Self.farewellLimit) { await say(id, credential, client) } }
+        let forgets = location?.leave(id)
+        guard cloudFarewell != nil || forgets != nil, !signedOut(id), let credential = credential(for: id), let client = agentClient(for: id) else { return nil }
+        let say = cloudFarewell
+        return Task {
+            await waitAtMost(Self.farewellLimit) {
+                async let location: Void? = forgets?(client)
+                await say?(id, credential, client)
+                _ = await location
+            }
+        }
     }
 
     /// What `forget` took away, for its owner to stop off screen.
@@ -827,8 +842,9 @@ public final class AgentConnections {
     /// Which kind of device the person is on, said with their being in the
     /// app (`ViewerActivity`); nothing where no environment is told.
     private func sayDevice(to engine: SyncEngine) {
-        guard let kind = environment?.current().deviceKind else { return }
-        Task { await engine.viewers.setDevice(kind) }
+        guard let source = environment, let kind = source.current().deviceKind else { return }
+        // The id is in the Keychain: read off the main thread.
+        Task.detached { await engine.viewers.setDevice(kind, id: source.deviceId()) }
     }
 
     /// Tells `client`'s computer this device's environment, if it changed
@@ -961,6 +977,25 @@ public final class AgentConnections {
             || previous.instanceId != account.instanceId || previous.member != account.member || previous.memberKnown != account.memberKnown
             || previous.setup != account.setup {
             try? await storage.update(account)
+        }
+    }
+}
+
+extension AgentConnections: DeviceLocationServers {
+    public var locationServers: Set<String>? { loaded ? Set(accounts.map(\.id)) : nil }
+
+    /// The running engine's own client, else one of its own, closed after.
+    public func withLocationClient<T: Sendable>(for id: String, _ body: @Sendable (AgentClient) async throws -> T) async throws -> T {
+        guard !signedOut(id), !isWaitlisted(id) else { throw AgentClientError.revoked }
+        if let engine = engines[id], await engine.running, engines[id] === engine { return try await body(engine.client) }
+        guard let client = agentClient(for: id) else { throw AgentClientError.revoked }
+        do {
+            let result = try await body(client)
+            await client.close()
+            return result
+        } catch {
+            await client.close()
+            throw error
         }
     }
 }

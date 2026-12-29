@@ -6836,4 +6836,36 @@ extension PolishText {
     public var native_sidebarArrangementRows_emptyFolder: String { "Pusty folder" }
     public var native_sidebarArrangementStore_notAList: String { "Foldery i podzielone karty można przypiąć tylko na liście, nie jako ikony." }
     public var native_sidebarArrangement_shareFolder: String { "Udostępnij…" }
+    public var native_userLocation_title: String { "Lokalizacja" }
+    public var native_userLocation_share: String { "Udostępniaj lokalizację urządzenia" }
+    public var native_userLocation_shareFooter: String { "Happy wysyła temu serwerowi Twoją przybliżoną lokalizację, tylko gdy aplikacja jest otwarta. Agenci jej nie otrzymują. Artefakty i przestrzenie, które otwierasz, mogą ją odczytać. Dotyczy tego urządzenia na tym serwerze; wyłączenie usuwa lokalizację z serwera." }
+    public var native_userLocation_onProfile: String { "Pokazuj moją lokalizację w profilu" }
+    public var native_userLocation_onProfileFooter: String { "Osoby na tym serwerze widzą w Twoim profilu miasto, region i kraj, nigdy współrzędne. Dotyczy to też miejsca oszacowanego na podstawie sieci." }
+    public var native_userLocation_deniedTitle: String { "Dostęp do lokalizacji jest wyłączony" }
+    public var native_userLocation_denied: String { "Aby udostępniać przybliżoną lokalizację, zezwól Happy na jej używanie w Ustawieniach, a potem włącz tę opcję ponownie." }
+    public var native_userLocation_restricted: String { "Dostęp do lokalizacji na tym urządzeniu ogranicza Czas przed ekranem lub profil urządzenia." }
+    public var native_userLocation_openSettings: String { "Otwórz Ustawienia" }
+    public var native_userLocation_loadFailed: String { "Nie udało się wczytać ustawień lokalizacji." }
+    public var native_userLocation_saveFailed: String { "Nie udało się zapisać ustawień lokalizacji." }
+    public var native_userLocation_timeAndPlace: String { "Czas i lokalizacja" }
+    public var native_userLocation_localTime: String { "Czas lokalny" }
+    public var native_userLocation_language: String { "Język" }
+    public var native_userLocation_lastDevice: String { "Ostatnio aktywne urządzenie" }
+    public var native_userLocation_phone: String { "Telefon" }
+    public var native_userLocation_tablet: String { "Tablet" }
+    public var native_userLocation_computer: String { "Komputer" }
+    public var native_userLocation_place: String { "Lokalizacja" }
+    public var native_userLocation_coordinates: String { "Współrzędne" }
+    public func native_userLocation_fromNetwork(place: String) -> String {
+        "\(place) (oszacowano na podstawie sieci)"
+    }
+    public func native_userLocation_fromDevice(distance: String) -> String {
+        "W promieniu \(distance) (z urządzenia)"
+    }
+    public func native_userLocation_placeFromDevice(place: String, distance: String) -> String {
+        "\(place), w promieniu \(distance) (z urządzenia)"
+    }
+    public func native_userLocation_placeOnlyFromDevice(place: String) -> String {
+        "\(place) (z urządzenia)"
+    }
 }

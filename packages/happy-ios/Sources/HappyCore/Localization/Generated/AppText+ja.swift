@@ -6836,4 +6836,36 @@ extension JapaneseText {
     public var native_sidebarArrangementRows_emptyFolder: String { "空のフォルダ" }
     public var native_sidebarArrangementStore_notAList: String { "フォルダと分割タブはアイコンではなく、リストにのみピン留めできます。" }
     public var native_sidebarArrangement_shareFolder: String { "共有…" }
+    public var native_userLocation_title: String { "位置情報" }
+    public var native_userLocation_share: String { "デバイスの位置情報を共有" }
+    public var native_userLocation_shareFooter: String { "Happyは、アプリを開いている間だけ、おおよその位置情報をこのサーバーに送信します。エージェントには伝えません。あなたが開いたアーティファクトとスペースは読み取ることができます。このサーバーでのこのデバイスに適用され、オフにすると位置情報はサーバーから削除されます。" }
+    public var native_userLocation_onProfile: String { "プロフィールに自分の位置情報を表示" }
+    public var native_userLocation_onProfileFooter: String { "このサーバーのメンバーには、プロフィールに市区町村、地域、国が表示されます。座標は表示されません。ネットワークから推定した場所も含まれます。" }
+    public var native_userLocation_deniedTitle: String { "位置情報へのアクセスがオフです" }
+    public var native_userLocation_denied: String { "おおよその位置情報を共有するには、設定アプリでHappyに位置情報の使用を許可してから、もう一度オンにしてください。" }
+    public var native_userLocation_restricted: String { "このデバイスでは、スクリーンタイムまたはデバイスのプロファイルにより位置情報へのアクセスが制限されています。" }
+    public var native_userLocation_openSettings: String { "設定を開く" }
+    public var native_userLocation_loadFailed: String { "位置情報の設定を読み込めませんでした。" }
+    public var native_userLocation_saveFailed: String { "位置情報の設定を保存できませんでした。" }
+    public var native_userLocation_timeAndPlace: String { "時刻と位置情報" }
+    public var native_userLocation_localTime: String { "現地時刻" }
+    public var native_userLocation_language: String { "言語" }
+    public var native_userLocation_lastDevice: String { "最後に使用したデバイス" }
+    public var native_userLocation_phone: String { "スマートフォン" }
+    public var native_userLocation_tablet: String { "タブレット" }
+    public var native_userLocation_computer: String { "コンピュータ" }
+    public var native_userLocation_place: String { "位置情報" }
+    public var native_userLocation_coordinates: String { "座標" }
+    public func native_userLocation_fromNetwork(place: String) -> String {
+        "\(place)（ネットワークから推定）"
+    }
+    public func native_userLocation_fromDevice(distance: String) -> String {
+        "\(distance)以内（デバイスから取得）"
+    }
+    public func native_userLocation_placeFromDevice(place: String, distance: String) -> String {
+        "\(place)、\(distance)以内（デバイスから取得）"
+    }
+    public func native_userLocation_placeOnlyFromDevice(place: String) -> String {
+        "\(place)（デバイスから取得）"
+    }
 }

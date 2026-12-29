@@ -71,8 +71,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // Each computer that takes it is told this phone's time zone and language.
         let installation = PushNotifications.installationID
         let kind: UserEnvironment.DeviceKind = UIDevice.current.userInterfaceIdiom == .pad ? .tablet : .phone
-        coordinator.context.account.agentConnections.environment = UserEnvironmentSource(
-            deviceId: { (try? installation.read())?.lowercased() }, current: { .current(kind: kind) })
+        let environment = UserEnvironmentSource(deviceId: { (try? installation.read())?.lowercased() }, current: { .current(kind: kind) })
+        coordinator.context.account.agentConnections.environment = environment
+        // Where it is, only for the servers the person turned that on for.
+        coordinator.context.account.agentConnections.location = DeviceLocationSharing(provider: DeviceLocation(), environment: environment)
         coordinator.start()
         // New work's pictures, read now off the main thread, are on screen in its first frame.
         // New work's art and the New Tab page's cards, pre-rendered.
@@ -148,6 +150,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func sceneDidBecomeActive(_ scene: UIScene) {
         Analytics.shared.appBecameActive()
         coordinator?.appStateChanged(active: true)
+        coordinator?.context.account.agentConnections.location?.setActive(true)
         activeGuest?.setActive(true)
         PushNotifications.shared.appBecameActive()
     }
@@ -159,6 +162,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             if task != .invalid { UIApplication.shared.endBackgroundTask(task) }
         }
         coordinator?.appStateChanged(active: false)
+        coordinator?.context.account.agentConnections.location?.setActive(false)
         activeGuest?.setActive(false)
     }
 

@@ -72,6 +72,10 @@
 	<string>Allow Happy to save pictures and videos your agents made to your library.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Allow Happy (dev) to access your camera to scan QR codes and share photos with AI.</string>
+	<key>NSLocationDefaultAccuracyReduced</key>
+	<true/>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Happy uses your approximate location, only while the app is open, for the servers you turn on “Share device location” for. Agents aren’t told it; artifacts and Spaces you open can read it.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Allow Happy (dev) to find and connect to local devices on your network.</string>
 	<key>UIApplicationSceneManifest</key>

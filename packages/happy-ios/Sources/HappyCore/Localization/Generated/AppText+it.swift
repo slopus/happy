@@ -6836,4 +6836,36 @@ extension ItalianText {
     public var native_sidebarArrangementRows_emptyFolder: String { "Cartella vuota" }
     public var native_sidebarArrangementStore_notAList: String { "Cartelle e schede divise si possono fissare solo in un elenco, non come icone." }
     public var native_sidebarArrangement_shareFolder: String { "Condividi…" }
+    public var native_userLocation_title: String { "Posizione" }
+    public var native_userLocation_share: String { "Condividi la posizione del dispositivo" }
+    public var native_userLocation_shareFooter: String { "Happy invia a questo server la tua posizione approssimativa, solo mentre l’app è aperta. Gli agenti non la ricevono. Gli artefatti e gli spazi che apri possono leggerla. Vale per questo dispositivo su questo server; se la disattivi, la posizione viene eliminata dal server." }
+    public var native_userLocation_onProfile: String { "Mostra la mia posizione sul mio profilo" }
+    public var native_userLocation_onProfileFooter: String { "Le persone su questo server vedono città, regione e Paese sul tuo profilo, mai le coordinate. Vale anche per il luogo stimato dalla tua rete." }
+    public var native_userLocation_deniedTitle: String { "L’accesso alla posizione è disattivato" }
+    public var native_userLocation_denied: String { "Per condividere la tua posizione approssimativa, consenti a Happy di usarla in Impostazioni, poi riattiva questa opzione." }
+    public var native_userLocation_restricted: String { "L’accesso alla posizione è limitato su questo dispositivo da Tempo di utilizzo o da un profilo del dispositivo." }
+    public var native_userLocation_openSettings: String { "Apri Impostazioni" }
+    public var native_userLocation_loadFailed: String { "Impossibile caricare le impostazioni della posizione." }
+    public var native_userLocation_saveFailed: String { "Impossibile salvare le impostazioni della posizione." }
+    public var native_userLocation_timeAndPlace: String { "Ora e posizione" }
+    public var native_userLocation_localTime: String { "Ora locale" }
+    public var native_userLocation_language: String { "Lingua" }
+    public var native_userLocation_lastDevice: String { "Ultimo dispositivo attivo" }
+    public var native_userLocation_phone: String { "Telefono" }
+    public var native_userLocation_tablet: String { "Tablet" }
+    public var native_userLocation_computer: String { "Computer" }
+    public var native_userLocation_place: String { "Posizione" }
+    public var native_userLocation_coordinates: String { "Coordinate" }
+    public func native_userLocation_fromNetwork(place: String) -> String {
+        "\(place) (stimata dalla rete)"
+    }
+    public func native_userLocation_fromDevice(distance: String) -> String {
+        "Entro \(distance) (dal dispositivo)"
+    }
+    public func native_userLocation_placeFromDevice(place: String, distance: String) -> String {
+        "\(place), entro \(distance) (dal dispositivo)"
+    }
+    public func native_userLocation_placeOnlyFromDevice(place: String) -> String {
+        "\(place) (dal dispositivo)"
+    }
 }

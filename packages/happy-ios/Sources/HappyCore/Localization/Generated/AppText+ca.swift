@@ -6836,4 +6836,36 @@ extension CatalanText {
     public var native_sidebarArrangementRows_emptyFolder: String { "Carpeta buida" }
     public var native_sidebarArrangementStore_notAList: String { "Les carpetes i les pestanyes dividides només es poden fixar en una llista, no com a icones." }
     public var native_sidebarArrangement_shareFolder: String { "Comparteix…" }
+    public var native_userLocation_title: String { "Ubicació" }
+    public var native_userLocation_share: String { "Comparteix la ubicació del dispositiu" }
+    public var native_userLocation_shareFooter: String { "Happy envia a aquest servidor la teva ubicació aproximada, només mentre l’app és oberta. Els agents no la reben. Els artefactes i espais que obris la poden llegir. S’aplica a aquest dispositiu en aquest servidor; si ho desactives, la ubicació s’esborra del servidor." }
+    public var native_userLocation_onProfile: String { "Mostra la meva ubicació al meu perfil" }
+    public var native_userLocation_onProfileFooter: String { "Les persones d’aquest servidor veuen la teva ciutat, regió i país al teu perfil, mai les coordenades. Això inclou el lloc estimat a partir de la teva xarxa." }
+    public var native_userLocation_deniedTitle: String { "L’accés a la ubicació està desactivat" }
+    public var native_userLocation_denied: String { "Per compartir la teva ubicació aproximada, permet que Happy la faci servir a Configuració i torna a activar aquesta opció." }
+    public var native_userLocation_restricted: String { "L’accés a la ubicació està restringit en aquest dispositiu per Temps d’ús o per un perfil de dispositiu." }
+    public var native_userLocation_openSettings: String { "Obre la configuració" }
+    public var native_userLocation_loadFailed: String { "No s’ha pogut carregar la configuració d’ubicació." }
+    public var native_userLocation_saveFailed: String { "No s’ha pogut desar la configuració d’ubicació." }
+    public var native_userLocation_timeAndPlace: String { "Hora i ubicació" }
+    public var native_userLocation_localTime: String { "Hora local" }
+    public var native_userLocation_language: String { "Idioma" }
+    public var native_userLocation_lastDevice: String { "Darrer dispositiu actiu" }
+    public var native_userLocation_phone: String { "Telèfon" }
+    public var native_userLocation_tablet: String { "Tauleta" }
+    public var native_userLocation_computer: String { "Ordinador" }
+    public var native_userLocation_place: String { "Ubicació" }
+    public var native_userLocation_coordinates: String { "Coordenades" }
+    public func native_userLocation_fromNetwork(place: String) -> String {
+        "\(place) (estimada a partir de la xarxa)"
+    }
+    public func native_userLocation_fromDevice(distance: String) -> String {
+        "En un radi de \(distance) (del dispositiu)"
+    }
+    public func native_userLocation_placeFromDevice(place: String, distance: String) -> String {
+        "\(place), en un radi de \(distance) (del dispositiu)"
+    }
+    public func native_userLocation_placeOnlyFromDevice(place: String) -> String {
+        "\(place) (del dispositiu)"
+    }
 }

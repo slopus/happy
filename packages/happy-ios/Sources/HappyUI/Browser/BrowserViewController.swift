@@ -233,6 +233,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         let script = Self.spaceInsetScript(insets)
         let controller = page.configuration.userContentController
         controller.removeAllUserScripts()
+        PageGeolocation.deny(in: controller)
         controller.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         web?.evaluateJavaScript(script, completionHandler: nil)
     }

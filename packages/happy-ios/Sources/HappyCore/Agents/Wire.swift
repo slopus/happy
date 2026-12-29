@@ -125,6 +125,9 @@ extension AgentWire {
             public var sidebarAttachments: Bool?
             /// `PUT /v0/environment` and `deviceId` on sends (API.md, "User environment").
             public var userEnvironment: Bool?
+            /// The person's last active device and where it is
+            /// (`UserLocation`); missing is none, and nothing of it is sent.
+            public var userLocation: Bool?
             /// The plugin routes (`/v0/plugins`); missing is none.
             public var plugins: Bool?
             /// The pipeline routes (`/v0/pipelines`, `/v0/pipeline-runs`); missing is none.

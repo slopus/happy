@@ -137,6 +137,9 @@ public actor SyncEngine {
     public nonisolated let clientTools: ClientToolsStore
     private var servesClientTools = false
     private var saysActivity = false
+    private var saysDeviceId = false
+    /// When the person's own environment, or someone's profile, is worth reading again.
+    public nonisolated let environmentNews = EnvironmentNews()
     /// The todo lists open on this account or with changes on their way.
     public nonisolated let todos: TodoLibrary
     /// The vaults' folders, Trash and settings open on this account, and
@@ -757,6 +760,7 @@ public actor SyncEngine {
         await documents.stop()
         await viewers.stop()
         await presence.stop()
+        environmentNews.stop()
         await clientTools.stop()
         await todos.stop()
         await vaults.stop()
@@ -990,6 +994,7 @@ public actor SyncEngine {
                         await documents.opened(hello)
                         await viewers.opened(hello)
                         await presence.opened()
+                        environmentNews.opened()
                         await clientTools.opened(hello)
                         // Conversations and lists read again only for what they missed.
                         await spaces.externalOpened(missedBefore: continued ? nil : streamStart)
@@ -1073,6 +1078,7 @@ public actor SyncEngine {
                     // The person wrote in a chat, here or elsewhere: its notifications go.
                     if event["type"] == .string("push.notification.cleared") { client.pushClears.heard(event["payload"]) }
                     if let type = event["type"]?.stringValue, PresenceStore.events.contains(type) { await presence.receive(event) }
+                    environmentNews.heard(event)
                     if event["type"] == .string("profile.updated") {
                         profileChanged()
                         memberChanged(event["payload"]?["userId"]?.stringValue, generation)
@@ -2138,7 +2144,7 @@ public actor SyncEngine {
             snapshot.lostContent = lostContent
             snapshot.unsavedEdits = unsavedEdits
             snapshot.hidesSubtasksServed = desktop.hidesSubtasksServed
-            sayActivity(desktop.health?.supports("viewersPresence") == true)
+            sayActivity(desktop.health?.supports("viewersPresence") == true, deviceId: desktop.health?.supports(UserLocation.capability) == true)
             serveClientTools(desktop.health?.supports(ClientToolWire.capability) == true)
             snapshot.capabilities = Set((desktop.health?.capabilities ?? [:]).filter(\.value).map(\.key))
             snapshot.shares = sharesShown
@@ -2154,11 +2160,13 @@ public actor SyncEngine {
         if publishing { publish() }
     }
 
-    /// Whether the server takes that the person is in the app (`ViewerActivity`).
-    private func sayActivity(_ served: Bool) {
-        guard served != saysActivity else { return }
+    /// Whether the server takes that the person is in the app
+    /// (`ViewerActivity`), and on which device.
+    private func sayActivity(_ served: Bool, deviceId: Bool) {
+        guard served != saysActivity || deviceId != saysDeviceId else { return }
         saysActivity = served
-        Task { await viewers.setTakesActivity(saysActivity) }
+        saysDeviceId = deviceId
+        Task { await viewers.setTakesActivity(saysActivity, deviceId: saysDeviceId) }
     }
 
     private func serveClientTools(_ served: Bool) {

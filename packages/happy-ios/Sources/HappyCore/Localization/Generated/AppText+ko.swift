@@ -6836,4 +6836,36 @@ extension KoreanText {
     public var native_sidebarArrangementRows_emptyFolder: String { "빈 폴더" }
     public var native_sidebarArrangementStore_notAList: String { "폴더와 분할 탭은 아이콘이 아닌 목록에만 고정할 수 있습니다." }
     public var native_sidebarArrangement_shareFolder: String { "공유…" }
+    public var native_userLocation_title: String { "위치" }
+    public var native_userLocation_share: String { "기기 위치 공유" }
+    public var native_userLocation_shareFooter: String { "Happy는 앱이 열려 있는 동안에만 대략적인 위치를 이 서버로 보냅니다. 에이전트에게는 알리지 않습니다. 내가 여는 아티팩트와 스페이스는 위치를 읽을 수 있습니다. 이 서버의 이 기기에 적용되며, 끄면 서버에서 위치가 삭제됩니다." }
+    public var native_userLocation_onProfile: String { "내 프로필에 내 위치 표시" }
+    public var native_userLocation_onProfileFooter: String { "이 서버의 사람들은 내 프로필에서 도시, 지역, 국가를 볼 수 있지만 좌표는 볼 수 없습니다. 네트워크로 추정한 장소도 포함됩니다." }
+    public var native_userLocation_deniedTitle: String { "위치 접근이 꺼져 있음" }
+    public var native_userLocation_denied: String { "대략적인 위치를 공유하려면 설정 앱에서 Happy의 위치 사용을 허용한 다음 다시 켜세요." }
+    public var native_userLocation_restricted: String { "스크린 타임 또는 기기 프로파일이 이 기기의 위치 접근을 제한하고 있습니다." }
+    public var native_userLocation_openSettings: String { "설정 열기" }
+    public var native_userLocation_loadFailed: String { "위치 설정을 불러오지 못했습니다." }
+    public var native_userLocation_saveFailed: String { "위치 설정을 저장하지 못했습니다." }
+    public var native_userLocation_timeAndPlace: String { "시간 및 위치" }
+    public var native_userLocation_localTime: String { "현지 시간" }
+    public var native_userLocation_language: String { "언어" }
+    public var native_userLocation_lastDevice: String { "마지막 활동 기기" }
+    public var native_userLocation_phone: String { "휴대폰" }
+    public var native_userLocation_tablet: String { "태블릿" }
+    public var native_userLocation_computer: String { "컴퓨터" }
+    public var native_userLocation_place: String { "위치" }
+    public var native_userLocation_coordinates: String { "좌표" }
+    public func native_userLocation_fromNetwork(place: String) -> String {
+        "\(place)(네트워크로 추정)"
+    }
+    public func native_userLocation_fromDevice(distance: String) -> String {
+        "\(distance) 이내(기기 제공)"
+    }
+    public func native_userLocation_placeFromDevice(place: String, distance: String) -> String {
+        "\(place), \(distance) 이내(기기 제공)"
+    }
+    public func native_userLocation_placeOnlyFromDevice(place: String) -> String {
+        "\(place)(기기 제공)"
+    }
 }

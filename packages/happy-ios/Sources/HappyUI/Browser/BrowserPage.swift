@@ -19,6 +19,7 @@ final class BrowserPage {
         configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.userContentController.add(rules)
+        PageGeolocation.deny(in: configuration.userContentController)
         var settings = ProxyConfiguration(httpCONNECTProxy: .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: port)!))
         settings.allowFailover = false
         settings.applyCredential(username: proxy.username, password: proxy.password)

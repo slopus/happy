@@ -1,0 +1,2 @@
+/* Why Happy asks for location: said in iOS's own prompt. */
+"NSLocationWhenInUseUsageDescription" = "Happy utilise votre position approximative, uniquement lorsque l’app est ouverte, pour les serveurs où vous activez « Partager la position de l’appareil ». Les agents n’en sont pas informés ; les artefacts et les Spaces que vous ouvrez peuvent la lire.";

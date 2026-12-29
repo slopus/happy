@@ -43,6 +43,8 @@ targets:
       - path: Sources/HappyApp
       - path: App/Assets.xcassets
       - path: App/PrivacyInfo.xcprivacy
+      # Why iOS's own prompts ask, in each language the app speaks.
+      - path: App/Localization
       # The "human" sound at the bundle's root, which messaging pushes name
       # (`"sound": "human.caf"`); App/Sounds/render_human.py makes it.
       - path: App/Sounds/human.caf
