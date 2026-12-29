@@ -513,7 +513,8 @@ class HomeLayout internal constructor(
         val radius = if (lifted.items.first() is AgentHomeItem.Tiles) HomeLayoutSpec.tileRadius.value else minOf(AgentHomeSpec.cardRadius.value, height / 2)
         val carry = Carry(
             Kind.Widget, null, widget, null, lifted.items, large = false, cards = sections,
-            hidden = lifted.items.mapTo(hashSetOf(lifted.gap.key)) { it.key },
+            // A grid's tiles each go by their own row's key.
+            hidden = lifted.items.flatMapTo(hashSetOf(lifted.gap.key)) { item -> listOf(item.key) + (item as? AgentHomeItem.Tiles)?.rows.orEmpty().map { it.key } },
             grip = HomeCarryPose.Lifted(box, finger - box.topLeft, radius, Offset.Zero, 0f),
         )
         // It is aimed with what is in the hand, however tall the widget is.
