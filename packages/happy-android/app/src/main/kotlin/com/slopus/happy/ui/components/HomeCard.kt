@@ -62,7 +62,7 @@ fun Modifier.shows(amount: () -> Float): Modifier = graphicsLayer { alpha = amou
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Unlit(away: Boolean, content: @Composable () -> Unit) =
-    CompositionLocalProvider(LocalRippleConfiguration provides if (away && false) null else LocalRippleConfiguration.current, content = content)
+    CompositionLocalProvider(LocalRippleConfiguration provides if (away) null else LocalRippleConfiguration.current, content = content)
 
 /**
  * Where a row stands in its card (iOS's HomeCardPlace): the [first]
