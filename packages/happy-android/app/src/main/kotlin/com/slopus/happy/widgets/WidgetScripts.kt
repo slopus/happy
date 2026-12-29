@@ -11,9 +11,18 @@ import com.slopus.happy.genui.RenderDocument
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -53,8 +62,8 @@ data class WidgetScript(val code: String, val ui: String?, val images: String?) 
 
 /** What runs a widget's script: the shared core ([CoreWidgetInterpreter]), or a test's own. */
 fun interface WidgetInterpreter {
-    /** Starts [script] on a thread of its own; throws where this build has no interpreter. */
-    fun start(script: WidgetScript, listener: Listener): Running
+    /** Starts [script] after [preamble] on a thread of its own; throws where this build has no interpreter. */
+    fun start(preamble: String, script: WidgetScript, listener: Listener): Running
 
     /** Told on the script's own thread. */
     interface Listener {
@@ -75,10 +84,16 @@ fun interface WidgetInterpreter {
 
 /**
  * One widget's script, shared by every place that shows the widget: it
- * starts when the first does ([show]) and is paused while none does.
+ * starts when the first does ([show]), once its server's preamble is on the
+ * phone, and is paused while none does. A new preamble never restarts it; one
+ * that failed before it drew anything starts again on a new preamble alone.
  */
 class WidgetRun internal constructor(
     private val script: WidgetScript,
+    /** The hash of the preamble the server names now; null for none. */
+    private val hashes: Flow<String?>,
+    /** The preamble a hash names, however long that takes. */
+    private val preamble: suspend (hash: String) -> String,
     private val pictures: Set<String>,
     private val interpreter: WidgetInterpreter,
     /** Runs one thing at a time, in order: all that touches the script goes through it, never the main thread. */
@@ -100,18 +115,25 @@ class WidgetRun internal constructor(
 
     // These are control's alone, but closed, which the script's thread reads.
     private var running: WidgetInterpreter.Running? = null
-    private var started = false
+    /** Waits for the preamble, while a place shows it. */
+    private var starting: Job? = null
+    private var startedWith: String? = null
+    private var failedWith: String? = null
     private var places = 0
     @Volatile private var closed = false
 
     /** One more place shows it. */
     fun show() = inOrder {
         if (++places > 1 || closed) return@inOrder
-        if (started) running?.setPaused(false) else start()
+        if (running != null) running?.setPaused(false) else start()
     }
 
     /** That place no longer does: off screen, gone, or the app in the background. */
-    fun hide() = inOrder { if (--places == 0) running?.setPaused(true) }
+    fun hide() = inOrder {
+        if (--places > 0) return@inOrder
+        starting?.cancel()
+        running?.setPaused(true)
+    }
 
     fun tap(handler: Long) = inOrder { running?.tap(handler) }
 
@@ -136,14 +158,30 @@ class WidgetRun internal constructor(
         if (closed) return
         log("A widget's script failed: $message", cause)
         stateFlow.update { it.copy(failed = true) }
-        // It never started, so its thread has ended.
-        if (stateFlow.value.document == null) inOrder { stop() }
+        // It never started, so its thread has ended: only another preamble may do better.
+        if (stateFlow.value.document == null) inOrder {
+            stop()
+            failedWith = startedWith
+            if (places > 0 && !closed) start()
+        }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     private fun start() {
-        started = true
+        starting = control.launch {
+            val (hash, text) = hashes.distinctUntilChanged().filter { it == null || it != failedWith }.mapLatest { hash ->
+                // An older server's: no script of it can start.
+                stateFlow.value = State(failed = hash == null)
+                hash?.let { it to preamble(it) }
+            }.filterNotNull().first()
+            startedWith = hash
+            start(text)
+        }
+    }
+
+    private fun start(preamble: String) {
         try {
-            running = interpreter.start(script, this)
+            running = interpreter.start(preamble, script, this)
         } catch (e: Exception) {
             failed("it couldn't start", e)
         } catch (e: LinkageError) {
@@ -152,6 +190,7 @@ class WidgetRun internal constructor(
     }
 
     private fun stop() {
+        starting?.cancel()
         running?.close()
         running = null
     }
@@ -169,6 +208,8 @@ class WidgetRun internal constructor(
 class WidgetScripts(
     private val interpreter: WidgetInterpreter,
     private val widgets: StateFlow<WidgetsState?>,
+    /** The preamble a hash names ([WidgetPreambles.text]). */
+    private val preamble: suspend (hash: String) -> String,
     dispatcher: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
     private val log: (String, Throwable?) -> Unit = { message, e -> android.util.Log.w("Widgets", message, e) },
 ) {
@@ -186,7 +227,8 @@ class WidgetScripts(
             val held = runs[widget.id]
             if (held?.first == widget.version) return held.second
             held?.second?.close()
-            WidgetRun(script, widget.pictures.keys, interpreter, control, log).also { runs[widget.id] = widget.version to it }
+            val hashes = widgets.map { it?.widget(widget.id)?.preamble }
+            WidgetRun(script, hashes, preamble, widget.pictures.keys, interpreter, control, log).also { runs[widget.id] = widget.version to it }
         }
     }
 

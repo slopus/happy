@@ -3,6 +3,7 @@ package com.slopus.happy.widgets
 import com.slopus.happy.genui.Action
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -21,7 +22,7 @@ import org.junit.Test
 
 /** An interpreter that does what the test tells it, and keeps what it was asked. */
 class FakeInterpreter : WidgetInterpreter {
-    class Started(val script: WidgetScript, val listener: WidgetInterpreter.Listener) : WidgetInterpreter.Running {
+    class Started(val preamble: String, val script: WidgetScript, val listener: WidgetInterpreter.Listener) : WidgetInterpreter.Running {
         val asked = mutableListOf<String>()
         override fun tap(handler: Long) { asked += "tap $handler" }
         override fun setPaused(paused: Boolean) { asked += if (paused) "pause" else "resume" }
@@ -30,8 +31,8 @@ class FakeInterpreter : WidgetInterpreter {
 
     val started = mutableListOf<Started>()
 
-    override fun start(script: WidgetScript, listener: WidgetInterpreter.Listener): WidgetInterpreter.Running {
-        return Started(script, listener).also { started += it }
+    override fun start(preamble: String, script: WidgetScript, listener: WidgetInterpreter.Listener): WidgetInterpreter.Running {
+        return Started(preamble, script, listener).also { started += it }
     }
 
     companion object {
@@ -41,9 +42,12 @@ class FakeInterpreter : WidgetInterpreter {
               "t":{"type":"text","props":{"spans":[{"text":"$text"}]}}
               ${if (handler != null) ""","b":{"type":"button","props":{"label":"Tap","action":{"type":"tool","name":"widget.tap","input":{"handler":$handler}},"variant":"primary"}}""" else ""}}}"""
 
-        fun widget(id: String = "w1", version: String = "1", render: String? = render("Served"), script: String? = """{"code":"x = 1","ui":{"type":"card"}}""") = Widget.parse(
+        /** A hash of one character, as [WidgetPreambles] takes them. */
+        fun hash(of: Char) = of.toString().repeat(64)
+
+        fun widget(id: String = "w1", preamble: String? = hash('a'), version: String = "1", render: String? = render("Served"), script: String? = """{"code":"x = 1","ui":{"type":"card"}}""") = Widget.parse(
             Json.parseToJsonElement(
-                """{"id":"$id","name":"W","version":"$version"${render?.let { ",\"render\":$it" } ?: ""}${script?.let { ",\"script\":$it" } ?: ""}}""",
+                """{"id":"$id","name":"W","version":"$version"${render?.let { ",\"render\":$it" } ?: ""}${script?.let { ",\"script\":$it" } ?: ""}${preamble?.let { ",\"preamble\":\"$it\"" } ?: ""}}""",
             ),
         )!!
     }
@@ -53,8 +57,12 @@ class FakeInterpreter : WidgetInterpreter {
 @OptIn(ExperimentalCoroutinesApi::class)
 class WidgetScriptsTest {
     private val interpreter = FakeInterpreter()
+    /** The preambles on the phone, by their hash's character; one that isn't is waited for. */
+    private val here = MutableStateFlow("ab")
+    private val awaited = mutableListOf<Char>()
+
     private fun TestScope.scripts(of: MutableStateFlow<WidgetsState?>, with: WidgetInterpreter = interpreter) =
-        WidgetScripts(with, of, StandardTestDispatcher(testScheduler)) { _, _ -> }
+        WidgetScripts(with, of, { hash -> awaited += hash[0]; here.first { hash[0] in it }; "preamble ${hash[0]}" }, StandardTestDispatcher(testScheduler)) { _, _ -> }
 
     private fun held(vararg widgets: Widget) = MutableStateFlow<WidgetsState?>(WidgetsState(true, widgets.toList()))
 
@@ -85,6 +93,76 @@ class WidgetScriptsTest {
         assertNull(WidgetScript.handler(Action.Tool("widget.tap", input("{}"))))
         assertNull(WidgetScript.handler(Action.Tool("deploy", input("""{"handler":7}"""))))
         assertNull(WidgetScript.handler(Action.Copy("7")))
+    }
+
+    @Test fun aScriptWaitsForItsPreambleWhileAPlaceShowsIt() = runTest {
+        here.value = ""
+        val widget = FakeInterpreter.widget()
+        val run = scripts(held(widget)).of(widget)!!
+        run.show(); run.hide()
+        runCurrent()
+        here.value = "a"
+        runCurrent()
+        assertTrue("nobody looks any more", interpreter.started.isEmpty())
+        here.value = ""
+        run.show()
+        runCurrent()
+        assertEquals("the snapshot stands meanwhile", WidgetRun.State(), run.state.value)
+        here.value = "a"
+        runCurrent()
+        assertEquals("preamble a", interpreter.started.single().preamble)
+    }
+
+    @Test fun aNewHashIsTakenWhileWaitingAndLeavesARunningScriptAlone() = runTest {
+        here.value = "b"
+        val state = held(FakeInterpreter.widget())
+        val scripts = scripts(state)
+        backgroundScope.launch { scripts.follow() }
+        val run = scripts.of(state.value!!.widgets.single())!!
+        run.show()
+        runCurrent()
+        // The same version, as a deploy leaves it.
+        state.value = WidgetsState(true, listOf(FakeInterpreter.widget(preamble = FakeInterpreter.hash('b'))))
+        runCurrent()
+        val started = interpreter.started.single()
+        assertEquals("preamble b", started.preamble)
+        started.listener.rendered(FakeInterpreter.render("Drawn"))
+        state.value = WidgetsState(true, listOf(FakeInterpreter.widget(preamble = FakeInterpreter.hash('a'))))
+        runCurrent()
+        run.hide(); run.show()
+        runCurrent()
+        assertSame(run, scripts.of(state.value!!.widgets.single()))
+        assertEquals(listOf("pause", "resume"), started.asked)
+        assertEquals(1, interpreter.started.size)
+        assertEquals("never even asked for", listOf('a', 'b'), awaited)
+    }
+
+    @Test fun anOlderServersScriptNeverStartsUntilItNamesAPreamble() = runTest {
+        val state = held(FakeInterpreter.widget(preamble = null))
+        val run = scripts(state).of(state.value!!.widgets.single())!!
+        run.show()
+        runCurrent()
+        assertEquals(WidgetRun.State(failed = true), run.state.value)
+        assertTrue(interpreter.started.isEmpty())
+        assertNull("not a hash", FakeInterpreter.widget(preamble = "../x").preamble)
+        state.value = WidgetsState(true, listOf(FakeInterpreter.widget()))
+        runCurrent()
+        assertEquals(1, interpreter.started.size)
+    }
+
+    @Test fun oneThatNeverDrewStartsAgainOnANewPreambleAlone() = runTest {
+        val state = held(FakeInterpreter.widget())
+        val run = scripts(state).of(state.value!!.widgets.single())!!
+        run.show()
+        runCurrent()
+        interpreter.started.single().listener.failed("NameError")
+        runCurrent()
+        assertEquals(1, interpreter.started.size)
+        state.value = WidgetsState(true, listOf(FakeInterpreter.widget(preamble = FakeInterpreter.hash('b'))))
+        runCurrent()
+        assertEquals(listOf("preamble a", "preamble b"), interpreter.started.map { it.preamble })
+        interpreter.started[1].listener.rendered(FakeInterpreter.render("Drawn"))
+        assertEquals(WidgetRun.State(run.state.value.document), run.state.value)
     }
 
     @Test fun placesShareOneRunThatPausesWhenNoneShowsIt() = runTest {
@@ -192,7 +270,7 @@ class WidgetScriptsTest {
         assertEquals(WidgetRun.State(failed = true), run.state.value)
         assertEquals("closed, and never started again", listOf("close"), interpreter.started.single().asked)
 
-        val without = scripts(held(widget), { _, _ -> error("no core in this build") }).of(widget)!!
+        val without = scripts(held(widget), { _, _, _ -> error("no core in this build") }).of(widget)!!
         without.show()
         runCurrent()
         assertTrue(without.state.value.failed)

@@ -57,6 +57,8 @@ data class Widget(
     val renders: Map<Place, RenderDocument> = emptyMap(),
     /** Code that draws the card on this phone ([WidgetScripts]); [document] is what shows until it has. */
     val script: WidgetScript? = null,
+    /** The hash of what the server runs before a script ([WidgetPreambles]): its own, so it changes under the same [version]. */
+    val preamble: String? = null,
 ) {
     /** Whether its script alone draws it: the server compiled no card to show meanwhile. */
     val codeOnly: Boolean get() = script != null && script.ui == null && !document.drawable
@@ -115,7 +117,7 @@ data class Widget(
             return Widget(
                 id, name, o["description"].str.orEmpty(), document, pictures, digests, version,
                 o["ownerAgentId"].str.orEmpty(), o["createdByUserId"].str, o["createdAt"].num?.toLong() ?: 0, o["updatedAt"].num?.toLong() ?: 0, renders,
-                WidgetScript.parse(o["script"]),
+                WidgetScript.parse(o["script"]), WidgetPreambles.hash(o["preamble"].str),
             )
         }
 
@@ -193,11 +195,18 @@ class WidgetStore(
     private val lock = Mutex()
     /** Deleted here or said deleted: a list read that still has one keeps it out. */
     private val gone = HashSet<String>()
+    /** What [follow] reads next: a widget by its ID, null for all. */
+    @Volatile private var reads: Channel<String?>? = null
+
+    /** Reads every widget again, once what is being read is in. */
+    fun reread() {
+        reads?.trySend(null)
+    }
 
     suspend fun follow() = try {
         stateFlow.value = WidgetsState()
         coroutineScope {
-            val reads = Channel<String?>(Channel.UNLIMITED)
+            val reads = Channel<String?>(Channel.UNLIMITED).also { reads = it }
             launch { for (id in reads) if (id == null) readAll() else readOne(id) }
             events.onSubscription { emit(AgentEvent(null, AgentEvent.HELLO, JsonObject(emptyMap()))) }
                 .filter { it.type == AgentEvent.HELLO || it.type == Widget.UPDATED }
@@ -212,6 +221,7 @@ class WidgetStore(
                 }
         }
     } finally {
+        reads = null
         stateFlow.value = null
         gone.clear()
     }

@@ -750,7 +750,7 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_happy_widget_core_fn_free_widgetthread(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_happy_widget_core_fn_constructor_widgetthread_start(`code`: RustBuffer.ByValue,`ui`: RustBuffer.ByValue,`images`: RustBuffer.ByValue,`listener`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_happy_widget_core_fn_constructor_widgetthread_start(`preamble`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,`ui`: RustBuffer.ByValue,`images`: RustBuffer.ByValue,`listener`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_happy_widget_core_fn_method_widgetthread_close(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
@@ -892,7 +892,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_happy_widget_core_checksum_method_widgetthread_tap() and 0xFFFF) != 47845) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_happy_widget_core_checksum_constructor_widgetthread_start() and 0xFFFF) != 55366) {
+    if ((lib.uniffi_happy_widget_core_checksum_constructor_widgetthread_start() and 0xFFFF) != 58669) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1826,15 +1826,16 @@ open class WidgetThread: Disposable, AutoCloseable, WidgetThreadInterface
     companion object {
         
     /**
-     * Starts `code` on a new thread. `ui` is the server's authoring root node as JSON, or
+     * Starts `code` on a new thread, after `preamble`, whose hash the caller has checked. `ui` is the server's authoring root node as JSON, or
      * `None` for a script whose `main()` makes the tree; `images` maps `src` to
      * `{file, width, height, thumbhash}`.
-     */ fun `start`(`code`: kotlin.String, `ui`: kotlin.String?, `images`: kotlin.String?, `listener`: WidgetListener): WidgetThread {
+     */ fun `start`(`preamble`: kotlin.String, `code`: kotlin.String, `ui`: kotlin.String?, `images`: kotlin.String?, `listener`: WidgetListener): WidgetThread {
             return FfiConverterTypeWidgetThread.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_happy_widget_core_fn_constructor_widgetthread_start(
     
         
+        FfiConverterString.lower(`preamble`),
         FfiConverterString.lower(`code`),
         FfiConverterOptionalString.lower(`ui`),
         FfiConverterOptionalString.lower(`images`),

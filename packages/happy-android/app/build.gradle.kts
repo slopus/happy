@@ -316,6 +316,8 @@ android {
     // libraries are built elsewhere and packaged where the build is given them (widgetCore below).
     sourceSets.getByName("main").kotlin.srcDir("../widget-core/kotlin")
     sourceSets.getByName("main").jniLibs.srcDir(widgetCore.resolve("jniLibs"))
+    // A preamble for the widget fixtures, which have no server to ask: debug builds alone.
+    sourceSets.getByName("debug").assets.srcDir(widgetCore.resolve("debug-assets"))
 
     testOptions {
         unitTests {
