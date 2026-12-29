@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyCore
 import HappyIcons
 import HappyLayout
 @testable import HappyUI
@@ -89,6 +90,24 @@ final class UIKitMeasurementTests: XCTestCase {
         XCTAssertEqual(height(group, width: 375), 59 + 46.33 + 46, accuracy: 0.001)
         XCTAssertTrue((group.rows[0] as? ItemRowView)?.showsDivider == true)
         XCTAssertTrue((group.rows[1] as? ItemRowView)?.showsDivider == false)
+    }
+
+    /// Every onboarding button is as wide as the first screen's, 280 on the
+    /// narrowest phone, and keeps one line: Your servers' and the computer
+    /// screen's words fit whole in all languages, in the app's own type.
+    func testTheOnboardingButtonsWordsFitInEveryLanguage() {
+        LegacyFonts.registerBundledFonts()
+        let room = StartLayout.Metrics.buttonMinWidth - 2 * RoundButtonMetrics.of(.large).paddingHorizontal
+        for language in AppLanguage.supported {
+            let catalog = TranslationCatalog.catalog(for: language.code)
+            for word in ["createOnDesktop", "createHere", "createHereTablet", "continueOnMobile"] {
+                let title = catalog("native.cloudConnect.\(word)")
+                let width = RoundButton(title: title).label.intrinsicContentSize.width
+                print("FIT \(language.code) \(word) \(Int(width.rounded(.up))) of \(Int(room)): \(title)")
+                XCTAssertGreaterThan(width, 0)
+                XCTAssertLessThanOrEqual(width, room, "\(language.code): \(title)")
+            }
+        }
     }
 
     /// Its spinner is in the middle as it starts, before any layout pass: one inside a push's animation would slide it there.

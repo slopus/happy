@@ -866,7 +866,7 @@ final class CloudScreensTests: XCTestCase {
             let (screen, _) = try await self.connect(http, context: self.context(.production), servers: servers)
             XCTAssertEqual(screen.isEmpty, servers.isEmpty)
             words = Self.texts(in: screen.view)
-            XCTAssertTrue(words.isSuperset(of: ["Your servers", "Create server on Desktop", "Create server here", "alex@example.com"]), "\(words)")
+            XCTAssertTrue(words.isSuperset(of: ["Your servers", "Create from computer", "Create from this phone", "alex@example.com"]), "\(words)")
             XCTAssertTrue(words.isDisjoint(with: steps), "\(words)")
             XCTAssertEqual(words.contains(Strings.CloudConnect.serversMessage), !servers.isEmpty)
             if servers.isEmpty { XCTAssertEqual(screen.sections.first?.status.configuration?.title, "No servers yet") }
@@ -906,7 +906,7 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertTrue(navigation.topViewController is CloudTestSignInViewController)
     }
 
-    /// Several accounts: Create server here asks which, and makes it as that
+    /// Several accounts: Create from this phone asks which, and makes it as that
     /// one. One whose list couldn't be read is asked for it again first.
     func testCreateAsksWhichAccountWithSeveral() async throws {
         let http = CloudHTTP()

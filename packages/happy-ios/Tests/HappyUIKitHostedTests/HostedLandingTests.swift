@@ -150,7 +150,7 @@ final class HostedLandingTests: DirectoryTestCase {
         let said = frames.said(by: screen)
         XCTAssertEqual(said.count, 1, "\(what): it says the same from its first frame on: \(said)", file: file, line: line)
         let buttons = said.first?.filter { $0.hasPrefix("[") }
-        XCTAssertEqual(buttons, servers ? ["[Create server on Desktop]", "[Create server here, glass]"] : ["[Scan QR code]", "[Continue on mobile, glass]"], what, file: file, line: line)
+        XCTAssertEqual(buttons, servers ? ["[Create from computer]", "[Create from this phone, glass]"] : ["[Scan QR code]", "[Continue on mobile, glass]"], what, file: file, line: line)
         if servers {
             XCTAssertEqual((screen as? ServersViewController)?.sections.first?.rows.count, launch ? 5 : 2, what, file: file, line: line)
             XCTAssertEqual(said.first?.contains("Studio"), true, "\(what): filled in", file: file, line: line)

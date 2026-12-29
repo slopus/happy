@@ -2646,8 +2646,9 @@ extension PortugueseText {
     }
     public var native_cloudConnect_join: String { "Entrar" }
     public var native_cloudConnect_joined: String { "Entrou" }
-    public var native_cloudConnect_createOnDesktop: String { "Criar servidor no computador" }
-    public var native_cloudConnect_createHere: String { "Criar servidor aqui" }
+    public var native_cloudConnect_createOnDesktop: String { "Criar pelo computador" }
+    public var native_cloudConnect_createHere: String { "Criar por este telefone" }
+    public var native_cloudConnect_createHereTablet: String { "Criar por este dispositivo" }
     public var native_cloudConnect_continueOnMobile: String { "Continuar no celular" }
     public var native_cloudConnect_createTitle: String { "Crie o seu servidor" }
     public func native_cloudConnect_createMessage(changeLater: String) -> String {

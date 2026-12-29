@@ -456,7 +456,7 @@ final class CloudFlowDriverTests: XCTestCase {
 
     /// A server has appeared since the screen opened (Happy Desktop made
     /// it): Continue on mobile makes no other, and Your servers has it. One
-    /// that was there as Create server on Desktop was tapped is not new.
+    /// that was there as Create from computer was tapped is not new.
     func testContinueOnMobileMakesNothingWhereAServerHasAppeared() async throws {
         await lists(["acme"])
         let connect = try await computer()

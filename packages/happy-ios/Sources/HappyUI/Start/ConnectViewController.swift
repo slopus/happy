@@ -6,7 +6,7 @@ import UIKit
 
 /// Open Happy on your computer: after the slides, while nobody is signed
 /// in; where someone signed in goes while none of their accounts has a
-/// server (`Landing`); and Your servers' Create server on Desktop. Only its
+/// server (`Landing`); and Your servers' Create from computer. Only its
 /// second button differs, settled as it is made and never changed on
 /// screen:
 ///

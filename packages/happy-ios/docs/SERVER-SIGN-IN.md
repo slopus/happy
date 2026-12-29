@@ -347,7 +347,7 @@ split contract (v1, frozen 2026-11-15).
   empty. When every list was read and is empty the line about opening a
   server is gone.
 
-  Create server here goes on as the account's settings say: with the
+  Create from this phone goes on as the account's settings say: with the
   onboarding chat on (`onboarding_chat`), straight to the chat, whose agent
   names the server at the end, also for an account that has servers; else,
   or when the chat can't be made, Create your server; on the waitlist, the

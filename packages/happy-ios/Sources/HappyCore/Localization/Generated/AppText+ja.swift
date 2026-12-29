@@ -2646,8 +2646,9 @@ extension JapaneseText {
     }
     public var native_cloudConnect_join: String { "参加" }
     public var native_cloudConnect_joined: String { "参加済み" }
-    public var native_cloudConnect_createOnDesktop: String { "デスクトップでサーバーを作成" }
-    public var native_cloudConnect_createHere: String { "ここでサーバーを作成" }
+    public var native_cloudConnect_createOnDesktop: String { "コンピューターから作成" }
+    public var native_cloudConnect_createHere: String { "このスマートフォンから作成" }
+    public var native_cloudConnect_createHereTablet: String { "このデバイスから作成" }
     public var native_cloudConnect_continueOnMobile: String { "モバイルで続ける" }
     public var native_cloudConnect_createTitle: String { "サーバーを作成" }
     public func native_cloudConnect_createMessage(changeLater: String) -> String {

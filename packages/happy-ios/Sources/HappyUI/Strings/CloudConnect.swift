@@ -43,7 +43,7 @@ extension Strings {
         static var joined: String { L.native_cloudConnect_joined }
         /// Your servers' two buttons.
         static var createOnDesktop: String { L.native_cloudConnect_createOnDesktop }
-        static var createHere: String { L.native_cloudConnect_createHere }
+        static func createHere(isPad: Bool) -> String { isPad ? L.native_cloudConnect_createHereTablet : L.native_cloudConnect_createHere }
         /// Connect's second button once signed in.
         static var continueOnMobile: String { L.native_cloudConnect_continueOnMobile }
 

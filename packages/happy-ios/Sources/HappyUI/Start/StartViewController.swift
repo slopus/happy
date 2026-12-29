@@ -129,7 +129,7 @@ final class StartViewController: UIViewController {
         /// Every title the slides', Connect's and Your servers' buttons take: as wide
         /// as the widest, the buttons are one size on all of them.
         private let buttons = [Strings.Common.continueAction, Strings.Onboarding.scanButton, Strings.CloudConnect.signInTitle, Strings.CloudConnect.continueOnMobile,
-                               Strings.CloudConnect.createOnDesktop, Strings.CloudConnect.createHere]
+                               Strings.CloudConnect.createOnDesktop, ServersViewController.createHere]
             .map { RoundButton(title: $0) }
         /// The ways to sign in, Apple's, Google's, GitHub's and email's.
         private let providers = [CloudProviderButton(.apple, title: Strings.CloudConnect.apple, identifier: ""),

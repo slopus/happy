@@ -69,7 +69,7 @@ final class HappyCloudUITests: XCTestCase {
         if shown === signIn { signIn.tap() }
     }
 
-    /// The way to a new server on this phone: Create server here on Your
+    /// The way to a new server on this phone: Create from this phone on Your
     /// servers, or Continue on mobile where the account has none.
     private var create: XCUIElement {
         app.buttons.matching(NSPredicate(format: "identifier IN %@", ["servers-create-here", "connect-continue"])).firstMatch

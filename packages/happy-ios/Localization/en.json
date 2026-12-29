@@ -2421,12 +2421,16 @@
     "note": "The list's way to an invite on the phone: its code scanned, or its link pasted. The ⋯ menu's title over Use another account."
   },
   "native.cloudConnect.createOnDesktop": {
-    "t": "Create server on Desktop",
-    "note": "Your servers' first button: opens the screen Open Happy on your computer, whose Happy Desktop makes the server."
+    "t": "Create from computer",
+    "note": "Your servers' first button: a server made from the computer, not one running on it. Opens the screen Open Happy on your computer. Keep it short: 232 points at 17 semibold."
   },
   "native.cloudConnect.createHere": {
-    "t": "Create server here",
-    "note": "Your servers' second button: makes a server on this phone, in the setup chat."
+    "t": "Create from this phone",
+    "note": "Your servers' second button: a server made from this phone, in the setup chat, not one running on it. As short as the first."
+  },
+  "native.cloudConnect.createHereTablet": {
+    "t": "Create from this device",
+    "note": "Create from this phone, on an iPad."
   },
   "native.cloudConnect.continueOnMobile": {
     "t": "Continue on mobile",

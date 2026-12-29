@@ -2646,8 +2646,9 @@ extension RussianText {
     }
     public var native_cloudConnect_join: String { "Присоединиться" }
     public var native_cloudConnect_joined: String { "Присоединено" }
-    public var native_cloudConnect_createOnDesktop: String { "Создать сервер на компьютере" }
-    public var native_cloudConnect_createHere: String { "Создать сервер здесь" }
+    public var native_cloudConnect_createOnDesktop: String { "Создать с компьютера" }
+    public var native_cloudConnect_createHere: String { "Создать с этого телефона" }
+    public var native_cloudConnect_createHereTablet: String { "Создать с этого устройства" }
     public var native_cloudConnect_continueOnMobile: String { "Продолжить на телефоне" }
     public var native_cloudConnect_createTitle: String { "Создайте свой сервер" }
     public func native_cloudConnect_createMessage(changeLater: String) -> String {

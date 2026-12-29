@@ -9,8 +9,8 @@ import UIKit
 /// (`CloudAccountSection`), whose servers open with one tap, over two ways
 /// to one more:
 ///
-///     Create server on Desktop     Open Happy on your computer (`ConnectViewController`)
-///     Create server here           the setup chat
+///     Create from computer         Open Happy on your computer (`ConnectViewController`)
+///     Create from this phone       the setup chat
 ///
 /// Neither button ever changes its words, its look or its place.
 ///
@@ -39,14 +39,16 @@ final class ServersViewController: CloudFullscreenViewController, AccountAddingF
     private let titleLabel = StartGalleryView.titleLabel(Strings.CloudConnect.serversTitle)
     private let message = StartGalleryView.bodyLabel(Strings.CloudConnect.serversMessage)
     let primary = RoundButton(title: Strings.CloudConnect.createOnDesktop)
-    let secondary = RoundButton(title: Strings.CloudConnect.createHere)
+    let secondary = RoundButton(title: ServersViewController.createHere)
+    /// "this phone", or "this device" on an iPad.
+    static var createHere: String { Strings.CloudConnect.createHere(isPad: UIDevice.current.userInterfaceIdiom == .pad) }
     private lazy var more = StartMenu.button(context: context, from: self, identifier: "servers-more", isBusy: { [weak self] in self?.busy == true },
                                              accounts: { [weak self] in self?.accountItems() ?? [] }) { [weak self] in self?.busy = $0 }
     /// A code or link is being answered.
     private var busy = false {
         didSet { updateBusy() }
     }
-    /// Create server here reads a list its card doesn't have.
+    /// Create from this phone reads a list its card doesn't have.
     private var creating = false {
         didSet { updateBusy() }
     }

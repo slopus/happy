@@ -2646,8 +2646,9 @@ extension GermanText {
     }
     public var native_cloudConnect_join: String { "Beitreten" }
     public var native_cloudConnect_joined: String { "Beigetreten" }
-    public var native_cloudConnect_createOnDesktop: String { "Server am Computer erstellen" }
-    public var native_cloudConnect_createHere: String { "Server hier erstellen" }
+    public var native_cloudConnect_createOnDesktop: String { "Mit dem Computer erstellen" }
+    public var native_cloudConnect_createHere: String { "Mit diesem Telefon erstellen" }
+    public var native_cloudConnect_createHereTablet: String { "Mit diesem Gerät erstellen" }
     public var native_cloudConnect_continueOnMobile: String { "Auf dem Telefon fortfahren" }
     public var native_cloudConnect_createTitle: String { "Erstelle deinen Server" }
     public func native_cloudConnect_createMessage(changeLater: String) -> String {

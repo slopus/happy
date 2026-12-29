@@ -599,6 +599,7 @@ final class HostedCloudDirectoryTests: DirectoryTestCase {
     func testShots() async throws {
         let environment = ProcessInfo.processInfo.environment
         guard let dir = environment["HAPPY_SHOTS_DIR"] else { throw XCTSkip("renders only for review") }
+        LegacyFonts.registerBundledFonts()
         let device = environment["HAPPY_SHOTS_NAME"] ?? "ios"
         enum Place { case root, connect, emoji, signIn, over, chat }
         /// maya and river; nil: that account isn't here.
@@ -651,7 +652,7 @@ final class HostedCloudDirectoryTests: DirectoryTestCase {
     }
 
     /// One account with servers beside one without: Your servers, the empty
-    /// one saying so in its card, and Create server here asks which.
+    /// one saying so in its card, and Create from this phone asks which.
     func testAnEmptyAccountBesideOneWithServersSaysSoInItsCard() async throws {
         let api = DirectoryAPI()
         await api.answer("maya", .empty)

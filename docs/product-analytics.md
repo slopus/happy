@@ -466,9 +466,9 @@ Definitions:
   `onboarding_way_chosen` with `scan_code` and **Sign in** `happy_cloud`, as
   do the first screen's Scan QR code (⋯) and, in `login-first`, its four ways
   to sign in; Enter link on any of them records `scan_code`. **Continue on
-  mobile** (`install_desktop.continue_on_phone`), **Create server on
-  Desktop** (`open` on `servers`, going to `install_desktop`) and **Create
-  server here** (`servers.create`) choose no way. `onboarding_step_viewed` from each step's `viewDidAppear`,
+  mobile** (`install_desktop.continue_on_phone`), **Create from
+  computer** (`open` on `servers`, going to `install_desktop`) and **Create
+  from this phone** (`servers.create`) choose no way. `onboarding_step_viewed` from each step's `viewDidAppear`,
   once per arrival: the same screen showing the same step again before
   its `viewDidDisappear` (an edge swipe let go of halfway, a sheet over
   it) is none; covered by a full-screen one (the scanner) and back is a

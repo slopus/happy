@@ -2646,8 +2646,9 @@ extension KoreanText {
     }
     public var native_cloudConnect_join: String { "참여" }
     public var native_cloudConnect_joined: String { "참여함" }
-    public var native_cloudConnect_createOnDesktop: String { "데스크톱에서 서버 생성" }
-    public var native_cloudConnect_createHere: String { "여기에서 서버 생성" }
+    public var native_cloudConnect_createOnDesktop: String { "컴퓨터에서 생성" }
+    public var native_cloudConnect_createHere: String { "이 휴대폰에서 생성" }
+    public var native_cloudConnect_createHereTablet: String { "이 기기에서 생성" }
     public var native_cloudConnect_continueOnMobile: String { "모바일에서 계속" }
     public var native_cloudConnect_createTitle: String { "서버 만들기" }
     public func native_cloudConnect_createMessage(changeLater: String) -> String {

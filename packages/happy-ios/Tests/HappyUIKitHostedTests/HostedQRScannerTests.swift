@@ -360,7 +360,7 @@ final class HostedQRScannerTests: XCTestCase {
 
     /// The app launched for someone whose Happy account has `servers` (nil:
     /// signed out), on Connect: past the slides, where an account with no
-    /// server starts, or Create server on Desktop on Your servers.
+    /// server starts, or Create from computer on Your servers.
     private func connect(_ servers: [String]?, _ context: AppContext, _ network: EveryNetwork) async throws -> (AppCoordinator, ShellViewController, ConnectViewController) {
         CloudScreens.account = nil
         network.servers = servers ?? []
