@@ -674,7 +674,10 @@ class HomeCarryTest {
         fun check(name: String, start: Offset, vararg legs: Pair<Offset, Int>) {
             var with: PixelMap? = null
             var after: PixelMap? = null
-            carry(start, *legs) {
+            val spot0 = shot().let { s -> val o = rule.onNode(hasTestTag(AgentHomeTags.LIST)).fetchSemanticsNode().positionInRoot; { m: PixelMap -> m[(300 * density).toInt(), (legs.last().first.y * density - o.y).toInt() + 40].red * 255 } to s[(300 * density).toInt(), (legs.last().first.y * density - o.y).toInt() + 40].red * 255 }
+            println("TRACE $name rest ${spot0.second}")
+            carry(start, *legs) { n ->
+                if (name == "row put back" && n >= 55 && n < 110) println("TRACE $n ${spot0.first(shot())} carry ${layout.carry != null} since ${layout.carry?.landing?.since}")
                 val landing = layout.carry?.landing
                 if (landing != null && landing.since > 0.2f) with = shot() else if (landing == null && with != null && after == null) after = shot()
             }
