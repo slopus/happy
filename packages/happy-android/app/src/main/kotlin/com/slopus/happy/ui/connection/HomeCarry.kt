@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -34,6 +33,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
@@ -43,16 +43,20 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.slopus.happy.R
 import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.ui.components.HomeCardSpec
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
+import com.slopus.happy.ui.messaging.MessagingHomeSpec
 import com.slopus.happy.ui.theme.HappyTheme
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
@@ -122,9 +126,8 @@ internal fun BoxScope.LandingMarks(layout: HomeLayout) {
         // Kept while they go.
         val kept = remember(carry) { arrayOfNulls<HomeLanding.Offered>(1) }
         if (offered != null) kept[0] = offered
-        LandingMark(offered?.frame, ride, HomeLayoutTags.LANDING_FORMS) {
-            val shape = RoundedCornerShape(HomeLayoutSpec.tileRadius + HomeLanding.FORM_INSET.dp)
-            Box(Modifier.fillMaxSize().shadow(10.dp, shape).background(HappyTheme.colors.surface)) {
+        LandingMark(offered?.frame, ride, HomeLayoutTags.LANDING_FORMS, raised = RoundedCornerShape(HomeLayoutSpec.tileRadius + HomeLanding.FORM_INSET.dp)) {
+            Box(Modifier.fillMaxSize().background(HappyTheme.colors.surface)) {
                 val shown = kept[0] ?: return@Box
                 shown.forms.forEachIndexed { index, form ->
                     LandingForm(carry.row ?: return@Box, form, over = offered?.over == index, Modifier.at { form.frame.translate(-shown.frame.left, -shown.frame.top) })
@@ -134,9 +137,9 @@ internal fun BoxScope.LandingMarks(layout: HomeLayout) {
     }
 }
 
-/** One mark at [rect] of the list's content, or none for null. */
+/** One mark at [rect] of the list's content, or none for null. A [raised] one is a card of that shape, whose shadow comes and goes with it. */
 @Composable
-private fun LandingMark(rect: Rect?, origin: () -> Float, tag: String, content: @Composable () -> Unit) {
+private fun LandingMark(rect: Rect?, origin: () -> Float, tag: String, raised: Shape? = null, content: @Composable () -> Unit) {
     val at = remember { Animatable(rect ?: Rect.Zero, Rect.VectorConverter) }
     val alpha = remember { Animatable(0f) }
     LaunchedEffect(rect) {
@@ -149,7 +152,20 @@ private fun LandingMark(rect: Rect?, origin: () -> Float, tag: String, content: 
     }
     if (rect == null && alpha.value == 0f) return
     val density = LocalDensity.current.density
-    Box(Modifier.at { at.value.translate(0f, origin() / density) }.graphicsLayer { this.alpha = alpha.value }.clearAndSetSemantics { testTag = tag }) { content() }
+    Box(
+        Modifier
+            .at { at.value.translate(0f, origin() / density) }
+            .graphicsLayer {
+                this.alpha = alpha.value
+                // The fading layer's own shadow: one inside it would be cut off at its edges.
+                if (raised != null) {
+                    shape = raised
+                    clip = true
+                    shadowElevation = 10.dp.toPx()
+                }
+            }
+            .clearAndSetSemantics { testTag = tag },
+    ) { content() }
 }
 
 private const val MARK_MS = 160
@@ -290,19 +306,43 @@ private fun TilesPicture(item: AgentHomeItem.Tiles) {
     }
 }
 
-/** A short row's title from its mark on, fading out where the card is too short for it. */
+/** What [row]'s own row calls it: as its tile is called, but for a channel, whose `#` is its mark. */
+@Composable
+private fun rowTitle(row: AgentFeedRow): String = when (row) {
+    is AgentFeedRow.Channel -> row.name
+    is AgentFeedRow.Vault -> row.name.ifBlank { stringResource(R.string.vaults_files_untitled) }
+    is AgentFeedRow.ServerProject -> row.name.ifBlank { stringResource(R.string.server_project_untitled) }
+    else -> tileLabel(row)
+}
+
+/** [row]'s title is bold in its own row: something in it is unread, or it was just shared. */
+private fun boldTitle(row: AgentFeedRow): Boolean = when (row) {
+    is AgentFeedRow.Channel -> row.unread > 0 || row.marked
+    is AgentFeedRow.DirectMessage -> row.unread > 0 || row.marked
+    is AgentFeedRow.Feed -> row.unread > 0
+    is AgentFeedRow.Inbox -> row.unread > 0
+    is AgentFeedRow.Shared -> row.new
+    is AgentFeedRow.TabFolder -> row.new
+    else -> false
+}
+
+/** A short row's title, as its own row writes it, from its mark on, fading out where the card is too short for it. */
 @Composable
 private fun CarryTitle(carry: HomeLayout.Carry, row: AgentFeedRow, pose: () -> HomeCarryPose, faded: Boolean) {
     val density = LocalDensity.current
     val gone by animateFloatAsState(if (faded) 0f else 1f, tween(120), label = "title")
     val start = AgentHomeSpec.mark / 2 + AgentHomeSpec.markGap
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val bold = boldTitle(row)
+    val placeholder = (row as? AgentFeedRow.Conversation)?.untitledDraft == true
+    // A channel or person with nothing unread is quieter.
+    val quiet = !bold && (row is AgentFeedRow.Channel || row is AgentFeedRow.DirectMessage)
     // How much of it there is room for.
     fun room() = pose().let { it.size.width - it.mark.x } - start.value - TITLE_END
     Text(
-        tileLabel(row),
-        style = AgentHomeSpec.title,
-        color = HappyTheme.colors.text,
+        rowTitle(row),
+        style = (if (bold) AgentHomeSpec.title.copy(fontWeight = FontWeight.SemiBold) else AgentHomeSpec.title).placeholder(placeholder),
+        color = placeholderColor(placeholder, HappyTheme.colors.text.let { if (quiet) it.copy(alpha = MessagingHomeSpec.READ) else it }),
         maxLines = 1,
         softWrap = false,
         overflow = TextOverflow.Clip,

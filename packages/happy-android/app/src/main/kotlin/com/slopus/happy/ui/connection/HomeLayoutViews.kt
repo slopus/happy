@@ -75,6 +75,7 @@ import com.slopus.happy.ui.components.HomeCardSpec
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.StatusDot
+import com.slopus.happy.ui.components.shows
 import com.slopus.happy.ui.home.BlockedDotColor
 import com.slopus.happy.ui.home.UnreadDotColor
 import com.slopus.happy.ui.layout.LocalWindowLayout
@@ -441,7 +442,7 @@ internal fun LayoutWidgetCard(item: AgentHomeItem.Card, layout: HomeLayout?, mod
         modifier
             .contentMaxWidth(LocalWindowLayout.current)
             .padding(horizontal = HomeCardSpec.inset)
-            .graphicsLayer { alpha = layout?.shown(item.key) ?: 1f }
+            .shows { layout?.shown(item.key) ?: 1f }
             .testTag(AgentHomeTags.row(item.key)),
     ) {
         // The card's own buttons take their taps first; what they leave opens it or holds it.
@@ -500,7 +501,7 @@ private fun LayoutTile(row: AgentFeedRow, layout: HomeLayout, openers: HomeRowOp
     val shape = RoundedCornerShape(if (large) HomeLayoutSpec.avatarTileRadius else HomeLayoutSpec.tileRadius)
     Box(
         Modifier
-            .graphicsLayer { alpha = layout.shown(row.key) }
+            .shows { layout.shown(row.key) }
             .clip(shape)
             .background(if (selected) colors.surfaceSelected else colors.surfaceHigh)
             .combinedClickable(role = Role.Button, onLongClick = hold) { openers.open(row.asTile(), shared) }

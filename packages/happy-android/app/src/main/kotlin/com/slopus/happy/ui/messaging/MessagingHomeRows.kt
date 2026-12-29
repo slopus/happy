@@ -84,6 +84,8 @@ object MessagingHomeSpec {
     val markGlyph = happyTextStyle(fontSize = 18, lineHeight = 22, weight = FontWeight.SemiBold)
     /** Red for a mention's capsule and for the marked-unread dot. */
     val mention = Color(0xFFE5484D)
+    /** How much of its ink the title of a row with nothing unread has. */
+    const val READ = 0.82f
     /** Over 99, a count reads "99+". */
     const val MAX_SHOWN = 99
 
@@ -246,7 +248,7 @@ private fun MessagingRow(
             Text(
                 title,
                 style = if (isUnread) AgentHomeSpec.title.copy(fontWeight = FontWeight.SemiBold) else AgentHomeSpec.title,
-                color = if (isUnread) HappyTheme.colors.text else HappyTheme.colors.text.copy(alpha = 0.82f),
+                color = if (isUnread) HappyTheme.colors.text else HappyTheme.colors.text.copy(alpha = MessagingHomeSpec.READ),
                 maxLines = 1,
                 softWrap = false,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,

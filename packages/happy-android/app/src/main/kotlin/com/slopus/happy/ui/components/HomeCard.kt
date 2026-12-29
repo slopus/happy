@@ -23,6 +23,8 @@ import com.slopus.happy.ui.theme.HappyTheme
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 
 object HomeCardTags {
@@ -48,6 +50,17 @@ object HomeCardSpec {
 }
 
 private val OPAQUE: () -> Float = { 1f }
+
+/**
+ * [amount] (0 to 1) of what it is on shows, read as it is drawn. At none it is
+ * drawn still, a speck too faint to see: undrawn, a hold's light on it would
+ * wait, and show as it comes back.
+ */
+fun Modifier.shows(amount: () -> Float): Modifier = this
+    .graphicsLayer { alpha = maxOf(amount(), FAINTEST) }
+    .drawWithContent { if (amount() > 0f) drawContent() else clipRect(right = 1f, bottom = 1f) { this@drawWithContent.drawContent() } }
+
+private const val FAINTEST = 1f / 255
 
 /**
  * Where a row stands in its card (iOS's HomeCardPlace): the [first]
@@ -108,7 +121,7 @@ fun HomeCardRow(
                 }
                 .background(if (selected) colors.surfaceSelected else colors.surfaceHigh),
         ) {
-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = shows() }, content = content)
+            Box(Modifier.fillMaxSize().shows(shows), content = content)
             if (place.separated || line.value > 0f) {
                 Box(
                     modifier = Modifier

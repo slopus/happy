@@ -377,8 +377,8 @@ class HomeLayout internal constructor(
     /** It went with a whole widget, which leaves no room behind. */
     internal fun lifts(rowKey: String): Boolean = carry?.kind == Kind.Widget && hides(rowKey)
 
-    /** How much of what [rowKey]'s row or tile draws shows. Under its picture it is drawn still, too faint to see: undrawn, the light of the hold that lifted it would wait and show as it comes back. */
-    internal fun shown(rowKey: String): Float = if (hides(rowKey)) maxOf(veil.value, UNSEEN) else 1f
+    /** How much of what [rowKey]'s row or tile draws shows. */
+    internal fun shown(rowKey: String): Float = if (hides(rowKey)) veil.value else 1f
 
     /** The column the cards stand in: its left edge and width, px of the box. */
     internal val column: Pair<Int, Int> get() = window.contentColumn(boxSize.width, density)
@@ -884,7 +884,6 @@ class HomeLayout internal constructor(
         /** A widget's card is carried as its top this high at most: a tall card moves as easily as a row. */
         const val CARD_TOP = 96f
         const val REMOVED_MS = 5_000L
-        const val UNSEEN = 1f / 255
         /** px/s past which a short swipe still turns the page. */
         const val FLING = 800f
         val SETTLE_EASING = CubicBezierEasing(0.22f, 0.4f, 0f, 1f)
