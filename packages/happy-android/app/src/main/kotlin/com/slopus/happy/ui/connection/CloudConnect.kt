@@ -14,6 +14,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,7 +22,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -33,17 +38,22 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.toRoute
+import com.slopus.happy.analytics.Analytics
 import com.slopus.happy.analytics.AnalyticsAccount
 import com.slopus.happy.analytics.CloudJoinVia
 import com.slopus.happy.analytics.OnboardingStep
 import com.slopus.happy.analytics.OnboardingStepShown
 import com.slopus.happy.analytics.metric
 import com.slopus.happy.AppGraph
+import com.slopus.happy.ui.start.InstallDesktopNeutralRoute
+import com.slopus.happy.ui.start.WelcomeSignInRoute
+import com.slopus.happy.ui.start.welcomeScan
 import com.slopus.happy.R
 import com.slopus.happy.agent.PolicyDocument
 import com.slopus.happy.connection.CloudAccount
 import com.slopus.happy.connection.CloudAccountState
 import com.slopus.happy.connection.CloudInviteLink
+import com.slopus.happy.connection.CloudLastSignIn
 import com.slopus.happy.connection.CloudInviteService
 import com.slopus.happy.connection.inviteImage
 import com.slopus.happy.connection.CloudServer
@@ -105,6 +115,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** Happy Cloud: the account's sign-in, then its servers, all of it its connect flow's screen ([CloudFlowPage]). */
 @Serializable data object CloudRoute
+
+/**
+ * Can't access a computer? on the computer screen: Happy set up on this
+ * phone alone ([CloudSetup]). The one route by which an account with no
+ * servers makes one here; Your servers ([CloudRoute]) never does.
+ */
+@Serializable data object CloudSetupRoute
 
 /** An invite link's Join screen; its token waits in [CloudInvites], never in the route. */
 @Serializable data object CloudInviteRoute
@@ -171,7 +188,16 @@ internal fun NavHostController.openNamedCloudServer(graph: AppGraph, name: Strin
 
 fun NavGraphBuilder.cloudRoutes(graph: AppGraph, nav: NavHostController) {
     val account = graph.cloudAccount ?: return
-    page<CloudRoute> { entry -> CloudFlowPage(graph, account, nav, entry) }
+    page<CloudRoute> {
+        val consent = rememberSaveable {
+            val previous = nav.previousBackStackEntry?.destination
+            previous?.hasRoute<CloudInviteRoute>() == true || previous?.hasRoute<ServerSignInRoute>() == true &&
+                graph.serverSignIn.value?.state?.value is ServerSignInState.AccountRequired
+        }
+        CloudFlowPage(graph, account, nav, onBack = { nav.popBackStack() }, consent = consent)
+    }
+    page<CloudSetupRoute> { CloudFlowPage(graph, account, nav, onBack = { nav.popBackStack() }, setup = true) }
+    page<WelcomeSignInRoute> { WelcomeSignIn(graph, account, nav) }
     cloudCreateRedirect(nav)
     page<PhoneSignInRoute> { entry -> PhoneSignInEntry(graph, nav, entry) }
     page<ComputerSignInRoute> { entry -> ComputerSignInEntry(graph, nav, entry) }
@@ -180,7 +206,8 @@ fun NavGraphBuilder.cloudRoutes(graph: AppGraph, nav: NavHostController) {
         CloudStepShown(graph, account, OnboardingStep.Email)
         val fromWelcome = rememberSaveable {
             val from = nav.previousBackStackEntry?.destination
-            from?.hasRoute<com.slopus.happy.ui.StartRoute>() == true || from?.hasRoute<ConnectRoute>() == true
+            from?.hasRoute<com.slopus.happy.ui.StartRoute>() == true || from?.hasRoute<ConnectRoute>() == true ||
+                from?.hasRoute<WelcomeSignInRoute>() == true
         }
         CloudEmailStart(account, nav, graph.cloudLastSignIn.label.value?.email, fromWelcome)
     }
@@ -373,7 +400,7 @@ private fun CloudInviteEntry(graph: AppGraph, account: CloudAccount, nav: NavHos
         nav.popBackStack<CloudInviteRoute>(inclusive = true)
         nav.joinCloudServer(graph, joined.server, joined.signIn)
     }
-    val signIn = { nav.navigate(CloudRoute) { launchSingleTop = true } }
+    val signIn = { account.leavePicker(); nav.navigate(CloudRoute) { launchSingleTop = true } }
     OnboardingStepShown(OnboardingStep.Invite, surface = { graph.signInSurface() }, account = { AnalyticsAccount.HappyCloud(null, null, null) })
     CloudInviteScreen(
         step = step,
@@ -382,7 +409,7 @@ private fun CloudInviteEntry(graph: AppGraph, account: CloudAccount, nav: NavHos
         onJoin = { flow.join(signIn) },
         onRetry = flow::load,
         onOtherAccount = {
-            account.signOut()
+            account.leavePicker()
             flow.signInAgain(signIn)
         },
         onBack = { nav.popBackStack() },
@@ -638,8 +665,12 @@ class CloudFlowDriver(
     internal val network: CloudFlowNetwork,
     private val limit: Long = 30_000,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
+    home: CloudHome? = null,
+    /** The onboarding chat couldn't be started for now (offline, no answer): told instead of showing the name form, which is for a service that has no chat. */
+    private val onChatUnreached: (() -> Unit)? = null,
 ) : ViewModel() {
-    val flow = MutableStateFlow<Flow<CloudServer, NewServer, Unit>>(Flow.start)
+    private val grouped = home != null
+    val flow = MutableStateFlow<Flow<CloudServer, NewServer, Unit>>(home?.let { Flow(Screen.List(it, null), 0) } ?: Flow.start)
 
     /** The answer that last moved the screen, while that screen stays: what it may say. */
     val note = MutableStateFlow<CloudAnswer?>(null)
@@ -656,6 +687,14 @@ class CloudFlowDriver(
     fun send(event: Event<CloudServer, NewServer, CloudPass, Unit>, answer: CloudAnswer? = null) {
         val before = flow.value
         val (after, effects) = step(before, event)
+        if (onChatUnreached != null && before.screen is Screen.CreatingChat && after.screen is Screen.Naming && answer?.cloud == CloudException.Reason.Unreachable) return onChatUnreached()
+        // At the boundary of a grouped action the directory owns every reload. Letting the single-account
+        // load run here could create a chat just because the last server disappeared while going Back.
+        if (grouped && (after.screen is Screen.List || after.screen == Screen.SignedOut)) {
+            flow.value = step(after, Event.Dismissed).first
+            endEntry()
+            return
+        }
         if (answer != null && before.screen.waits == (event as Event.Answer).t) note.value = answer else if (after.screen != before.screen) note.value = null
         flow.value = after
         effects.forEach(::perform)
@@ -721,7 +760,13 @@ class CloudFlowDriver(
 }
 
 /** The connect flow's effects against Happy Cloud and its servers. */
-internal class AppCloudFlowNetwork(private val graph: AppGraph, private val account: CloudAccount, private val context: android.content.Context) : CloudFlowNetwork {
+internal class AppCloudFlowNetwork(
+    private val graph: AppGraph,
+    private val account: CloudAccount,
+    private val context: android.content.Context,
+    val signIn: Long,
+    val owner: com.slopus.happy.connection.CloudProfile,
+) : CloudFlowNetwork {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** The app's switcher, from the page on screen now ([CloudFlowPage]): the server opens dissolving in from this page. */
@@ -747,7 +792,7 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
      */
     suspend fun joinForChat(server: CloudServer): String? {
         val address = server.origin ?: server.url
-        fun here() = HappyCloud.connection(graph.agentConnections.accounts.value, address, graph.openAgentId.value)?.takeIf { !it.waitlisted && !it.signInRequired }
+        fun here() = graph.agentConnections.accounts.value.firstOrNull { it.server == address && it.membership == owner.membership(server.id) }?.takeIf { !it.waitlisted && !it.signInRequired }
         here()?.let { return it.id }
         val admitted = ask(server).result as? Result.Admitted ?: return null
         if (admitted.access != Access.Active) return null
@@ -765,7 +810,7 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
         // with the name the account has, else one made from the email, and the person can change it in Settings.
         (end as? ServerSignInState.NeedsName)?.takeIf { !it.failed }?.let { asking ->
             val name = asking.suggested?.trim()?.takeIf { it.isNotEmpty() }
-                ?: nameFromEmail(asking.email ?: graph.cloudLastSignIn.label.value?.email)
+                ?: nameFromEmail(asking.email ?: owner.me.email)
             if (name != null) {
                 flow.submitName(name)
                 end = ended()
@@ -782,7 +827,7 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
 
     private val expired = CloudAnswer(Result.Expired, ServerAuthException.Reason.SignInRequired, CloudException.Reason.SignInRequired)
 
-    private val chatCalls = CloudOnboardingChat(account, graph.onboardingContext::header)
+    private val chatCalls = CloudOnboardingChat(account, graph.onboardingContext::header, signIn)
 
     /** The onboarding chat's calls; the server its Complete names was made here, so its sign-in is no join. */
     val chat: OnboardingChatApi = object : OnboardingChatApi by chatCalls {
@@ -808,14 +853,14 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
     }
 
     override suspend fun load(): CloudAnswer = try {
-        CloudAnswer(Result.Home(account.home()))
+        CloudAnswer(Result.Home(account.home(owner)))
     } catch (e: CloudException) {
         if (e.reason == CloudException.Reason.SignInRequired) expired else CloudAnswer(Result.Failed, cloud = e.reason)
     }
 
     override suspend fun create(name: String, form: Form, picture: (suspend () -> ByteArray?)?, key: String): CloudAnswer = try {
         // Reserved on the waitlist, it is told once it lets its creator in; made outright, now.
-        val server = if (form == Form.Create) AnalyticsReasons.creatingCloudServer { account.create(name, key) } else account.create(name, key)
+        val server = if (form == Form.Create) AnalyticsReasons.creatingCloudServer { account.create(name, key, signIn) } else account.create(name, key, signIn)
         server.origin?.let { origin ->
             made += origin
             // Its picture, for once its creator's profile is saved.
@@ -834,7 +879,7 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
 
     override suspend fun ask(server: CloudServer): CloudAnswer = try {
         val origin = HappyCloud.originOf(server.origin ?: server.url) ?: throw ServerAuthException(ServerAuthException.Reason.InvalidAddress)
-        val pass = account.serverToken(origin, server.id)
+        val pass = account.serverToken(origin, server.id, signIn)
         val access = graph.serverAuth.access(origin, pass.first.access.value)
         CloudAnswer(Result.Admitted(if (access == ServerAccess.Active) Access.Active else if (access == ServerAccess.Waitlisted) Access.Waitlisted else Access.Banned, pass))
     } catch (e: ServerAuthException) {
@@ -851,7 +896,7 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
 
     override fun enter(server: CloudServer, pass: CloudPass): SignInSteps {
         val address = server.origin ?: server.url
-        val existing = HappyCloud.connection(graph.agentConnections.accounts.value, address, graph.openAgentId.value)
+        val existing = graph.agentConnections.accounts.value.firstOrNull { it.server == address && it.membership == owner.membership(server.id) }
         // Kept on its waitlist here: this sign-in takes that connection over, and is the server's join.
         val waited = existing?.takeIf { it.waitlisted }
         graph.cloudOnboardingMarks.keepTitle(address, server.shownTitle(graph.string(R.string.cloud_server_private_title)))
@@ -885,7 +930,7 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
 
     override fun signOut() {
         // A session that ended on its own is signed out already, and says so on the welcome.
-        if (account.state.value == CloudAccountState.SignedIn) account.signOut()
+        if (account.signIn.value == signIn) account.leavePicker()
     }
 }
 
@@ -920,45 +965,95 @@ internal fun createFormShows(screen: CloudFlowScreen, held: Boolean): Boolean = 
     else -> false
 }
 
+/** One action at a time, retained across rotation and scoped to the page that owns the directory. */
+private class DirectoryAction : ViewModel(), androidx.lifecycle.ViewModelStoreOwner {
+    // The setup host and chat retain an API scoped to one sign-in. Release both on return to the list.
+    override val viewModelStore = androidx.lifecycle.ViewModelStore()
+    var driver by mutableStateOf<CloudFlowDriver?>(null)
+        private set
+
+    /** [CloudSetup] couldn't read the account or start its chat: why, until Try again. */
+    var failed by mutableStateOf<CloudException.Reason?>(null)
+
+    fun start(network: AppCloudFlowNetwork, home: CloudHome, server: CloudServer?, onChatUnreached: (() -> Unit)? = null) {
+        if (driver != null) return
+        driver = CloudFlowDriver(network, home = home, onChatUnreached = onChatUnreached).also {
+            it.send(if (server == null) Event.CreateTapped else Event.ServerTapped(server))
+        }
+    }
+
+    fun finish() {
+        viewModelStore.clear()
+        driver?.onCleared()
+        driver = null
+    }
+
+    override fun onCleared() = finish()
+}
+
 /**
- * [CloudRoute]: the whole connect flow on one page, whose ViewModel its driver is: it draws the flow's
- * screen, sends it every tap and Back, and leaves when the flow closes or opens a server.
+ * The same directory on splash, Add server and Cloud. Pending consent uses
+ * the account picker alone, and [setup] ([CloudSetupRoute]) sets up a server
+ * for the account rather than list them.
  */
 @Composable
-internal fun CloudFlowPage(graph: AppGraph, account: CloudAccount, nav: NavHostController, entry: NavBackStackEntry) {
-    val context = LocalContext.current.applicationContext
-    val network = viewModel(entry) { CloudFlowDriver(AppCloudFlowNetwork(graph, account, context)) }.let { it to it.network as? AppCloudFlowNetwork }
-    val driver = network.first
+internal fun CloudFlowPage(
+    graph: AppGraph,
+    account: CloudAccount,
+    nav: NavHostController,
+    onBack: (() -> Unit)?,
+    consent: Boolean = false,
+    setup: Boolean = false,
+) {
+    val ready by account.ready.collectAsStateWithLifecycle()
+    val locked by account.locked.collectAsStateWithLifecycle()
+    if (!ready || locked) {
+        val scope = rememberCoroutineScope()
+        CloudFrame(
+            title = stringResource(if (locked) R.string.account_unlock_failed_title else R.string.cloud_accounts),
+            onBack = onBack,
+            body = if (locked) stringResource(R.string.account_unlock_failed_body) else null,
+            primary = if (locked) CloudAction(stringResource(R.string.common_retry), { scope.launch { account.restore() } }) else null,
+            // Where the directory's title is, which comes next.
+            pinActions = !locked,
+            raised = !locked,
+        ) { if (!ready) Spinner() }
+        return
+    }
+    val action = viewModel { DirectoryAction() }
+    val driver = action.driver
+    val signIn by account.signIn.collectAsStateWithLifecycle()
+    if (driver == null) {
+        if (setup) CloudSetup(graph, account, nav, action, onBack)
+        else DirectoryPage(graph, account, nav, action, onBack, onChosen = if (consent) ({ nav.popBackStack() }) else null)
+        return
+    }
+    androidx.compose.runtime.CompositionLocalProvider(androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner provides action) {
+        // Left, the setup's page goes too, and with it the action: staying, it would start another server. Its session over, it asks for the sign-in again.
+        ServerActionPage(graph, account, nav, driver, signIn, onLeft = { if (setup && account.hasValidSession()) onBack?.invoke() else action.finish() })
+    }
+}
+
+@Composable
+private fun ServerActionPage(graph: AppGraph, account: CloudAccount, nav: NavHostController, driver: CloudFlowDriver, signIn: Long?, onLeft: () -> Unit) {
+    val network = driver.network as AppCloudFlowNetwork
     val switcher = com.slopus.happy.ui.LocalAccountSwitcher.current
-    SideEffect { network.second?.switcher = switcher }
+    SideEffect { network.switcher = switcher }
     val flow by driver.flow.collectAsStateWithLifecycle()
     val note by driver.note.collectAsStateWithLifecycle()
     LifecycleResumeEffect(driver) {
-        // A session that is over signs out here: the welcome, not a list that would refuse.
-        if (!driver.flow.value.screen.shown) driver.send(Event.Opened(account.signedIn()))
-        // Back on top, or back from the browser, where an invite may have added a server: the list, read again.
         driver.send(Event.Tick)
         onPauseOrDispose {}
     }
-    val signIn by account.signIn.collectAsStateWithLifecycle()
-    LaunchedEffect(signIn) {
-        // Begun for an invite: back to its Join screen, which accepts it. Begun for a server's sign-in that waits on the
-        // account: back to it, which goes on with the account's token.
-        if (signIn != null && driver.flow.value.screen == Screen.SignedOut) {
-            val waiting = graph.serverSignIn.value?.state?.value is ServerSignInState.AccountRequired
-            if (!nav.popBackStack<CloudInviteRoute>(inclusive = false) && !(waiting && nav.popBackStack<ServerSignInRoute>(inclusive = false))) driver.send(Event.SignedIn)
-        }
+    LaunchedEffect(flow.screen, signIn) {
+        if (flow.screen is Screen.Entered) {
+            if (driver.openedHere) nav.popBackStack<HomeRoute>(inclusive = false)
+        } else if (!flow.screen.shown || account.signIn.value != network.signIn) onLeft()
     }
-    // What the page last showed, kept while it leaves.
-    val shown = rememberLast(flow.screen.takeIf { it.shown })
-    LaunchedEffect(flow.screen) {
-        if (flow.screen == Screen.Closed && shown != null && nav.currentBackStackEntry?.id == entry.id) nav.popBackStack()
-        // Opened in place of what was open, the whole stack goes with it; the one open already, its home is under this page.
-        if (flow.screen is Screen.Entered && driver.openedHere) nav.popBackStack<HomeRoute>(inclusive = false)
-    }
+    val shown = rememberLast(flow.screen.takeIf { it.shown }) ?: return
     val back = { driver.send(Event.Back) }
     BackHandler(enabled = flow.screen.shown, onBack = back)
-    val screen = shown ?: Screen.SignedOut
+    val screen = shown
     val (home, server) = screen.parts()
     val entering by driver.entry.collectAsStateWithLifecycle()
     val profile = key(entering) { entering?.state?.collectAsStateWithLifecycle()?.value } as? ServerSignInState.NeedsName
@@ -981,14 +1076,15 @@ internal fun CloudFlowPage(graph: AppGraph, account: CloudAccount, nav: NavHostC
         // The temporary server on its way: the chat's page already, the agent about to speak.
         screen is Screen.CreatingChat -> OnboardingChatScreen(OnboardingChatState(), onSend = {}, onPick = {}, onComplete = {}, onRetry = {}, onBack = back, canGoBack = !screen.home.onlyChats)
         chatting != null -> {
-            val steps = network.second?.let { cloud -> rememberCloudSetupSteps(graph, nav, chatting) { cloud.joinForChat(chatting) } }
+            val steps = rememberCloudSetupSteps(graph, nav, chatting) { network.joinForChat(chatting) }
             // Once per opening: the chat's own sign-in to its server would make it another account's.
             val surface = rememberSaveable { graph.signInSurface() }
             OnboardingChatPage(
-                api = network.second?.chat ?: CloudOnboardingChat(account, graph.onboardingContext::header),
+                api = network.chat,
+                membership = network.owner.membership(chatting.id),
                 server = chatting,
                 onCompleted = { named ->
-                    network.second?.chatOver(named)
+                    network.chatOver(named)
                     driver.send(Event.ChatCompleted(named))
                 },
                 onBack = back,
@@ -1005,8 +1101,7 @@ internal fun CloudFlowPage(graph: AppGraph, account: CloudAccount, nav: NavHostC
             )
         }
         screen.form != null || holdsForm -> CloudNameForm(graph, account, nav, driver, screen, home, note)
-        server == null || fromList && (screen is Screen.Connecting || screen is Screen.Keeping || screen is Screen.Entering) ->
-            CloudServers(graph, account, nav, driver, screen, home, server, note)
+        server == null -> Spinner()
         screen is Screen.Banned -> CloudAccessScreen(ServerAccess.Banned, onCheck = {}, onBack = back)
         // Reserved, and on its way there from the form: the waitlist page, spinning, then joined in place.
         screen is Screen.Reserved || !fromList && home?.waitlist == true && (screen is Screen.Connecting || screen is Screen.Keeping) -> {
@@ -1022,12 +1117,9 @@ internal fun CloudFlowPage(graph: AppGraph, account: CloudAccount, nav: NavHostC
     }
 }
 
-/** The flow's welcome (with the account's own sign-in) and Your servers, a server opening from its row spinning there. */
-internal enum class AuthSkip { Button, Menu, Required }
-
 private class ProviderActions(val browser: (CloudProvider) -> Unit, val google: () -> Unit, val email: () -> Unit)
 
-/** The same provider callbacks for normal Cloud sign-in and the assigned welcome. */
+/** The same provider callbacks for normal Cloud sign-in and the welcome's. */
 @Composable
 private fun providerActions(graph: AppGraph, account: CloudAccount, nav: NavHostController): ProviderActions {
     val context = LocalContext.current
@@ -1051,47 +1143,237 @@ private fun providerActions(graph: AppGraph, account: CloudAccount, nav: NavHost
     )
 }
 
-/** Sign in only. No server picker, automatic join, or server creation on success. */
+/**
+ * The sign-in after the intro ([WelcomeSignInRoute]), to a Happy account and
+ * optional: Continue without an account opens the computer screen. Nothing
+ * here makes, picks or joins a server.
+ *
+ * Signed in, the way it was made spins while the account's servers are
+ * read: with none, the computer screen; with any, or where they can't be
+ * read, Your servers, which has its own retry. Either takes this page's
+ * place, the intro still under it.
+ */
 @Composable
-internal fun WelcomeProviders(graph: AppGraph, account: CloudAccount, nav: NavHostController, skip: AuthSkip, onClose: (() -> Unit)?, onSkip: () -> Unit) {
+internal fun WelcomeSignIn(graph: AppGraph, account: CloudAccount, nav: NavHostController) {
     val state by account.state.collectAsStateWithLifecycle()
     val remembered by graph.cloudLastSignIn.label.collectAsStateWithLifecycle()
     val actions = providerActions(graph, account, nav)
-    CloudWelcome(
-        state, actions.browser, actions.google, actions.email, account::signInWithPassword,
-        onBack = null, remembered = remembered, onClose = onClose, skip = skip,
-        onSkip = onSkip.takeUnless { skip == AuthSkip.Required },
+    val signedIn = state == CloudAccountState.SignedIn
+    CloudStepShown(graph, account, OnboardingStep.SignIn.takeUnless { signedIn })
+    OnceSignedIn(account, signedIn) { next -> nav.navigate(next) { popUpTo<WelcomeSignInRoute> { inclusive = true } } }
+    AccountScreen(
+        state, actions.browser, actions.google, actions.email,
+        onBack = { nav.popBackStack() }, remembered = remembered,
+        entering = if (signedIn) account.signInMethod ?: CloudLastSignIn.Method.Email else null,
+        onSkip = {
+            Analytics.control(com.slopus.happy.analytics.Control.Skip)
+            nav.navigate(InstallDesktopNeutralRoute) { launchSingleTop = true }
+        },
     )
 }
 
+/**
+ * The first screen of [com.slopus.happy.analytics.WelcomeVariant.LoginFirst],
+ * signed out ([LoginScreen]): the sign-in of [WelcomeSignIn], going on to the
+ * same places, with this screen kept under them. [onAsked] as a way in is
+ * pressed, [onLeft] once what it led to covers this screen: the intro takes
+ * its place there, so Back never asks a signed-in person to sign in, nor
+ * sends them on again.
+ */
 @Composable
-private fun CloudServers(graph: AppGraph, account: CloudAccount, nav: NavHostController, driver: CloudFlowDriver, screen: CloudFlowScreen, home: CloudHome?, server: CloudServer?, note: CloudAnswer?) {
+internal fun WelcomeLogin(
+    graph: AppGraph,
+    account: CloudAccount,
+    nav: NavHostController,
+    scanning: Boolean,
+    onAsked: () -> Unit,
+    onLeft: () -> Unit,
+    onScan: () -> Unit,
+    onSetUpServer: () -> Unit,
+    onClose: (() -> Unit)?,
+) {
     val state by account.state.collectAsStateWithLifecycle()
-    val actions = providerActions(graph, account, nav)
-    val accounts by graph.agentConnections.accounts.collectAsStateWithLifecycle()
     val remembered by graph.cloudLastSignIn.label.collectAsStateWithLifecycle()
-    val welcome = screen == Screen.SignedOut
-    CloudStepShown(graph, account, if (welcome) OnboardingStep.SignIn else if (screen == Screen.LoadFailed || home != null) OnboardingStep.Servers else null)
-    CloudScreen(
-        // The welcome draws the account's own sign-in as it goes; landed, it spins until the flow has the list to read.
-        state = if (welcome) state.takeUnless { it == CloudAccountState.SignedIn } ?: CloudAccountState.Finishing else CloudAccountState.SignedIn,
-        servers = home?.servers,
-        failure = if (screen == Screen.LoadFailed) note?.cloud ?: CloudException.Reason.Failed else null,
-        here = accounts.filter { !it.signInRequired }.mapNotNull { it.server }.toSet(),
-        joins = server?.let { mapOf(it.id to CloudJoin.Joining) }.orEmpty(),
-        image = account::image,
-        onOpenBrowser = actions.browser,
-        onSignInWithGoogle = actions.google,
-        onEmail = actions.email,
-        signInWithPassword = account::signInWithPassword,
-        onReload = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Retry); driver.send(Event.Retry) },
-        onJoinServer = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.ServersOpen); driver.send(Event.ServerTapped(it)) },
-        onOpenServer = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.ServersOpen); driver.send(Event.ServerTapped(it)) },
-        onSignOut = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.ServersSignOut); driver.send(Event.AnotherAccount) },
-        onCreate = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.ServersCreate); driver.send(Event.CreateTapped) },
-        onBack = { driver.send(Event.Back) },
-        remembered = remembered,
-        email = remembered?.email,
+    val actions = providerActions(graph, account, nav)
+    val signedIn = state == CloudAccountState.SignedIn
+    var gone by rememberSaveable { mutableStateOf(false) }
+    OnceSignedIn(account, signedIn && !gone) { next ->
+        nav.navigate(next) { launchSingleTop = true }
+        gone = true
+    }
+    // Started only: still in view under the page coming in. Covered, or back on top before it was, this screen is over.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val shown by lifecycle.currentStateAsState()
+    LaunchedEffect(gone, shown) { if (gone && lifecycle.currentState != Lifecycle.State.STARTED) onLeft() }
+    LoginScreen(
+        state, scanning,
+        onSignIn = { onAsked(); actions.browser(it) },
+        onSignInWithGoogle = { onAsked(); actions.google() },
+        onEmail = { onAsked(); actions.email() },
+        onScan = onScan, onSetUpServer = onSetUpServer, remembered = remembered,
+        entering = if (signedIn) account.signInMethod ?: CloudLastSignIn.Method.Email else null,
+        onClose = onClose,
+    )
+}
+
+/** Signed in, on the page still on top: [go] to the computer screen with no servers, else to Your servers. */
+@Composable
+private fun OnceSignedIn(account: CloudAccount, signedIn: Boolean, go: (next: Any) -> Unit) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle, signedIn) {
+        if (signedIn) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            go(if (account.hasNoServers()) InstallDesktopNeutralRoute else CloudRoute)
+        }
+    }
+}
+
+/** The open sign-in's account as it is saved here. */
+private val CloudAccount.current: com.slopus.happy.connection.CloudProfile? get() = selected?.let { me -> profiles.value.firstOrNull { it.me.id == me.id } }
+
+/** Whether the account just signed in has no servers; false where that can't be told. */
+private suspend fun CloudAccount.hasNoServers(): Boolean {
+    val owner = current ?: return false
+    return try {
+        withTimeoutOrNull(30_000) { home(owner) }?.servers?.isEmpty() == true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
+    }
+}
+
+/**
+ * [CloudSetupRoute] until its server's own page. Signed out, the sign-in
+ * (Happy Cloud's first slide still, the carousel was seen), which stays,
+ * its way in spinning, until what comes next is known: nothing shows
+ * between the two. An account with no servers, or none but a chat left
+ * open, then gets the onboarding chat ([DirectoryAction]); the name form
+ * is only for one the service gives no chat. An account that has servers
+ * opens Your servers. Signed in already, the same without the sign-in;
+ * several accounts here, which of them is asked first.
+ */
+@Composable
+private fun CloudSetup(graph: AppGraph, account: CloudAccount, nav: NavHostController, action: DirectoryAction, onBack: (() -> Unit)?) {
+    val state by account.state.collectAsStateWithLifecycle()
+    val signIn by account.signIn.collectAsStateWithLifecycle()
+    val profiles by account.profiles.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(account) {
+        account.signedIn() // Expire a stale session when returning to this page.
+        onPauseOrDispose {}
+    }
+    val signedIn = signIn != null && state == CloudAccountState.SignedIn
+    // The sign-in was asked for here.
+    var asked by rememberSaveable { mutableStateOf(!signedIn && profiles.none { it.signedIn }) }
+    if (!signedIn && !asked) {
+        val saved = profiles.filter { it.signedIn }
+        when {
+            saved.isEmpty() || state != CloudAccountState.SignedOut() -> LaunchedEffect(Unit) { asked = true }
+            saved.size == 1 -> LaunchedEffect(Unit) { if (account.choose(saved.single()) == null) asked = true }
+            else -> return DirectoryPage(graph, account, nav, action, onBack, onChosen = {}, still = true)
+        }
+    }
+    val context = LocalContext.current.applicationContext
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var tries by remember { mutableIntStateOf(0) }
+    LaunchedEffect(lifecycle, signedIn, signIn, tries) {
+        if (!signedIn) action.failed = null
+        else lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            val selection = signIn ?: return@repeatOnLifecycle
+            if (action.failed != null) return@repeatOnLifecycle
+            val (owner, servers) = try {
+                val owner = account.current ?: throw CloudException(CloudException.Reason.SignInRequired)
+                owner to (withTimeoutOrNull(30_000) { account.home(owner) } ?: throw CloudException(CloudException.Reason.Unreachable))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                action.failed = (e as? CloudException)?.reason ?: CloudException.Reason.Failed
+                return@repeatOnLifecycle
+            }
+            // onlyChats is true of no servers too: a new one, or the chat left open.
+            if (servers.onlyChats) action.start(AppCloudFlowNetwork(graph, account, context, selection, owner), servers, servers.servers.firstOrNull()) {
+                action.finish()
+                action.failed = CloudException.Reason.Unreachable
+            }
+            else nav.navigate(CloudRoute) { popUpTo<CloudSetupRoute> { inclusive = true } }
+        }
+    }
+    val failed = action.failed
+    CloudStepShown(graph, account, OnboardingStep.SignIn.takeIf { asked && !signedIn })
+    when {
+        signedIn && failed != null -> CloudFrame(
+            title = stringResource(R.string.cloud_title),
+            onBack = onBack,
+            body = cloudFailureMessage(failed),
+            primary = CloudAction(stringResource(R.string.common_retry), { action.failed = null; tries++ }),
+        ) {}
+        asked -> {
+            val remembered by graph.cloudLastSignIn.label.collectAsStateWithLifecycle()
+            val actions = providerActions(graph, account, nav)
+            CloudWelcome(
+                state, actions.browser, actions.google, actions.email, account::signInWithPassword, onBack, remembered,
+                entering = if (signedIn) account.signInMethod ?: CloudLastSignIn.Method.Email else null, still = true,
+            )
+        }
+        else -> CloudWait(onBack)
+    }
+}
+
+@Composable
+private fun DirectoryPage(
+    graph: AppGraph,
+    account: CloudAccount,
+    nav: NavHostController,
+    action: DirectoryAction,
+    onBack: (() -> Unit)?,
+    /** Only an account is asked for (an invite's consent, [CloudSetup]), no server: told once it is signed in. */
+    onChosen: (() -> Unit)? = null,
+    /** The sign-in shows Happy Cloud's first slide alone. */
+    still: Boolean = false,
+) {
+    val state by account.state.collectAsStateWithLifecycle()
+    val profiles by account.profiles.collectAsStateWithLifecycle()
+    val signIn by account.signIn.collectAsStateWithLifecycle()
+    var adding by rememberSaveable { mutableStateOf(false) }
+    val signedIn = signIn != null && state == CloudAccountState.SignedIn
+    LaunchedEffect(signedIn) {
+        if (signedIn) {
+            adding = false
+            if (account.signIn.value == signIn) onChosen?.invoke()
+        }
+    }
+    if (profiles.isEmpty() || adding && !signedIn) {
+        val remembered by graph.cloudLastSignIn.label.collectAsStateWithLifecycle()
+        val actions = providerActions(graph, account, nav)
+        val back = { if (profiles.isNotEmpty()) { account.leavePicker(); adding = false } else onBack?.invoke(); Unit }
+        BackHandler(enabled = adding, onBack = back)
+        CloudStepShown(graph, account, OnboardingStep.SignIn)
+        CloudWelcome(state, actions.browser, actions.google, actions.email, account::signInWithPassword, back, remembered, still = still)
+        return
+    }
+    val context = LocalContext.current.applicationContext
+    val add = com.slopus.happy.ui.connect.LocalAddFlow.current
+    val connections by graph.agentConnections.accounts.collectAsStateWithLifecycle()
+    val startSignIn = { account.leavePicker(); adding = true }
+    if (onChosen == null) CloudStepShown(graph, account, OnboardingStep.Servers)
+    CloudAccounts(
+        profiles, busy = state == CloudAccountState.Finishing || add?.isLoading == true, failed = state is CloudAccountState.Failed,
+        onChoose = { if (it.signedIn) account.choose(it) else startSignIn() },
+        onAdd = startSignIn,
+        onRemove = { id -> graph.signOutCloud(id).await() },
+        onBack = onBack,
+        directory = if (onChosen != null) null else ServerDirectory(
+            load = account::home,
+            image = account::image,
+            here = remember(connections) { connections.filterNot { it.signInRequired }.mapNotNull { it.membership }.toSet() },
+            open = open@{ owner, home, server ->
+                if (action.driver != null || home.servers.isEmpty()) return@open
+                val selection = account.choose(owner) ?: return@open
+                Analytics.control(if (server == null) com.slopus.happy.analytics.Control.ServersCreate else com.slopus.happy.analytics.Control.ServersOpen)
+                action.start(AppCloudFlowNetwork(graph, account, context, selection, owner), home, server)
+            },
+            scan = { graph.welcomeScan(com.slopus.happy.analytics.Control.WelcomeScanCode) { add?.scan { nav.navigate(it) } } },
+            setup = { nav.navigate(com.slopus.happy.ui.start.ServerSetupRoute) },
+        ),
     )
 }
 
@@ -1162,7 +1444,7 @@ private fun CloudNameForm(graph: AppGraph, account: CloudAccount, nav: NavHostCo
         judged = name
         if (!CloudNames.valid(name)) return@LaunchedEffect
         availability = try {
-            account.availability(name)
+            account.availability(name, (driver.network as AppCloudFlowNetwork).signIn)
         } catch (e: CloudException) {
             if (e.reason == CloudException.Reason.SignInRequired) driver.send(Event.SessionEnded) else checkFailed = true
             null

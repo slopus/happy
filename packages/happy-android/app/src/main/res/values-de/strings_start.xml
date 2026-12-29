@@ -28,7 +28,9 @@
     <string name="start_computer_action">Meinen Computer koppeln</string>
     <string name="start_close">Schließen</string>
     <string name="start_or">oder</string>
-    <string name="start_no_computer">Kein Computer zur Hand?</string>
+    <string name="start_no_computer">Kein Zugriff auf einen Computer?</string>
+    <string name="start_sign_up_title">Erstelle deinen Account</string>
+    <string name="start_sign_up_body">Melde dich an oder registriere dich. Danach verbindest du deinen Computer.</string>
     <string name="scan_retired_sign_in">Dieser Code stammt aus einer älteren Version von Happy. Aktualisiere Happy auf deinem Computer und scanne den neuen Code.</string>
     <string name="phone_sign_in_gone">Dieser Code ist abgelaufen oder wurde schon verwendet. Hol dir auf deinem Computer einen neuen Code.</string>
     <string name="phone_sign_in_title">Auf deinem Computer bestätigen</string>

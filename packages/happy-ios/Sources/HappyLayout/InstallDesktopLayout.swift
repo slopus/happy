@@ -7,9 +7,8 @@ import CoreGraphics
 /// Android's InstallDesktopScreen), laid out as the first screen is so the
 /// two read as one: the art in the slides' square at the slides' place,
 /// Scan QR code where Start was (centred, as wide as its label, at
-/// least 280, as far above the bottom inset as it), "No computer handy?"
-/// where the "or" was and Continue on this phone where Scan QR code was,
-/// and the words where the slides' words and dots were, in a slide's type:
+/// least 280, as far above the bottom inset as it), a text button 12 under
+/// it for whoever has no computer, and the words where the slides' words and dots were, in a slide's type:
 ///
 ///     TV scene                       the slides' art square and place
 ///     24 (16 in a short window)
@@ -28,7 +27,7 @@ import CoreGraphics
 /// slides'. Taller words extend the scrollable content below the same art.
 ///
 /// Two smaller pictures sit in what room is left, tilted, as Android's do
-/// (`Filler`): one at the upper left between the bar and the art, one at
+/// (`Filler`): one at the upper left between the bar and the art (beside it, as high as it goes, where that is too low a room), one at
 /// the lower right between the steps and Scan QR code. Each is placed by
 /// the room it has, and the pair is one size: 64 where both have room,
 /// smaller on a short phone so the tighter room still holds its picture,
@@ -90,10 +89,9 @@ public struct InstallDesktopLayout: Equatable, Sendable {
     public var link: CGRect
     public var linkLabel: CGRect
     public var button: CGRect
-    /// The line over the second action, its own size, centred where the
-    /// first screen's "or" is; zero without one.
-    public var note: CGRect
-    public var secondary: CGRect
+    /// The text button under it, in the row of the first screen's second
+    /// action (Scan QR code there); zero without one.
+    public var tertiary: CGRect
     /// The fillers; nil where there is no room for one.
     public var upper: Filler?
     public var lower: Filler?
@@ -106,9 +104,9 @@ public struct InstallDesktopLayout: Equatable, Sendable {
     /// `numbers` and `steps` are each step's number and its words; the
     /// first step's words are the site's link. `barBottom` is where this
     /// screen's bar ends, from the window's top: the upper filler's room
-    /// starts there. `note` is the line over the second action, its own size.
+    /// starts there. `tertiary` is the text button's own size.
     public init(size: CGSize, safeArea: LayoutInsets, barBottom: CGFloat, start: StartLayout, title: Measurable, numbers: [Measurable], steps stepWords: [Measurable],
-                button buttonSize: CGSize, note noteSize: CGSize = .zero) {
+                button buttonSize: CGSize, tertiary tertiarySize: CGSize = .zero) {
         typealias M = Metrics
         let width = max(0, size.width - safeArea.horizontal)
         // The slides' column.
@@ -128,14 +126,11 @@ public struct InstallDesktopLayout: Equatable, Sendable {
             CGRect(x: safeArea.left + (width - size.width) / 2, y: y, width: size.width, height: size.height)
         }
         button = centred(CGSize(width: buttonWidth, height: buttonSize.height), buttonY)
-        secondary = start.cloud == .zero ? .zero : start.cloud.offsetBy(dx: 0, dy: button.minY - start.button.minY)
-        if noteSize.height > 0, start.separator != .zero {
-            let noteWidth = min(textWidth, ceil(noteSize.width))
-            note = CGRect(x: safeArea.left + ((width - noteWidth) / 2).rounded(), y: start.separator.minY + button.minY - start.button.minY,
-                          width: noteWidth, height: ceil(noteSize.height))
-        } else {
-            note = .zero
-        }
+        tertiary = tertiarySize.height > 0
+            ? start.cloud.height > 0
+                ? start.cloud.offsetBy(dx: 0, dy: button.minY - start.button.minY)
+                : centred(CGSize(width: buttonWidth, height: tertiarySize.height), button.maxY + StartLayout.Metrics.buttonGap)
+            : .zero
         art = centred(CGSize(width: side, height: side), artY)
         var y = art.maxY + start.artGap
         self.title = centred(titleSize, y)
@@ -147,17 +142,23 @@ public struct InstallDesktopLayout: Equatable, Sendable {
         let targetHeight = max(M.linkMinHeight, site.height)
         link = CGRect(x: site.minX - M.linkPadding, y: site.midY - targetHeight / 2, width: site.width + M.linkPadding * 2, height: targetHeight)
         linkLabel = CGRect(x: M.linkPadding, y: (targetHeight - site.height) / 2, width: site.width, height: site.height)
-        contentHeight = max(size.height, button.maxY + start.bottomPadding + safeArea.bottom)
+        let under = tertiary == .zero ? 0 : tertiary.maxY - button.maxY + StartLayout.Metrics.cloudBottomPadding
+        contentHeight = max(size.height, button.maxY + max(start.bottomPadding, under) + safeArea.bottom)
 
         let wordsBottom = rows.map { max($0.number.maxY, $0.text.maxY) }.max() ?? self.title.maxY
         // Each room, and what a filler keeps clear at its bottom end (at its top, always a control's margin).
         typealias Room = (top: CGFloat, bottom: CGFloat, below: CGFloat)
-        let upperRoom: Room = (barBottom, art.minY, M.fillerArtMargin)
+        let above: Room = (barBottom, art.minY, M.fillerArtMargin)
         let lowerRoom: Room = (max(wordsBottom, link.maxY), button.minY, M.fillerMargin)
         /// The largest square that, turned by `degrees`, fits `room` with its margins.
         func fit(_ room: Room, _ degrees: CGFloat) -> CGFloat {
             (room.bottom - room.top - M.fillerMargin - room.below) / Self.spread(degrees)
         }
+        // With too little over the art, down beside it to the title, where that is clear of the art.
+        let upperReach = M.fillerMaxSide * Self.spread(M.upperDegrees) / 2
+        let besideArt = fit(above, M.upperDegrees) < M.fillerMinSide
+            && max(width * M.upperAcross, M.fillerEdge + upperReach) + upperReach + M.fillerArtMargin <= self.art.minX - safeArea.left
+        let upperRoom: Room = besideArt ? (barBottom, self.title.minY, M.fillerMargin) : above
         // One size for the pair: the tighter room's, of those that hold a picture at all.
         let fits = [fit(upperRoom, M.upperDegrees), fit(lowerRoom, M.lowerDegrees)]
         let pairSide = min(M.fillerMaxSide, fits.filter { $0 >= M.fillerMinSide }.min() ?? 0).rounded(.down)
@@ -171,7 +172,7 @@ public struct InstallDesktopLayout: Equatable, Sendable {
             let y = min(max(room.top + (room.bottom - room.top) * down, room.top + M.fillerMargin + reach), room.bottom - room.below - reach)
             return Filler(center: CGPoint(x: x, y: y), side: pairSide, degrees: degrees)
         }
-        upper = filler(upperRoom, across: M.upperAcross, down: M.upperDown, degrees: M.upperDegrees)
+        upper = filler(upperRoom, across: M.upperAcross, down: besideArt ? 0 : M.upperDown, degrees: M.upperDegrees)
         lower = filler(lowerRoom, across: M.lowerAcross, down: M.lowerDown, degrees: M.lowerDegrees)
     }
 

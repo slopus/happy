@@ -15,9 +15,14 @@ struct GenUIPlotShape: @unchecked Sendable {
     private let legendStrings: [NSAttributedString]
     private let tickLabelWidth: CGFloat
     private let legendSizes: [CGSize]
+    /// The tallest its author lets it be; nil once the person expanded it.
+    private let most: CGFloat?
+    /// What a line, area or bar plot leaves at its trailing edge, for the control that expands it.
+    var clear: CGFloat = 0
 
-    init(_ plot: GenUIPlot, environment: TextEnvironment?, hairline: CGFloat) {
+    init(_ plot: GenUIPlot, environment: TextEnvironment?, hairline: CGFloat, expanded: Bool = false) {
         self.plot = plot
+        most = expanded ? nil : GenUIMetrics.maxHeight(plot.maxHeight?.rawValue)
         self.environment = environment
         self.hairline = hairline
         tickStrings = (plot.y?.ticks ?? []).map { genuiLine($0.label, ChatTextStyles.genuiAxis, GenUIColors.axisLabel, alignment: .right, in: environment, tabular: true) }
@@ -41,19 +46,24 @@ struct GenUIPlotShape: @unchecked Sendable {
     func layout(_ width: CGFloat) -> GenUIPlotLayout {
         GenUIPlotLayout(
             width: width, fractions: (plot.y?.ticks ?? []).map { plot.y?.fraction($0.value) ?? 0 },
-            tickLabelWidth: tickLabelWidth, categories: plot.x.count, labelLine: labelLine, legend: legendSizes
+            tickLabelWidth: tickLabelWidth, categories: plot.x.count, labelLine: labelLine, legend: legendSizes, most: most, clear: clear
         )
     }
 
     func donut(_ width: CGFloat) -> GenUIDonutLayout {
         GenUIDonutLayout(
             width: width, rows: plot.legend.count, totalLine: genuiLineHeight(ChatTextStyles.genuiDonutTotal, environment),
-            labelLine: genuiLineHeight(ChatTextStyles.genuiCaption, environment)
+            labelLine: genuiLineHeight(ChatTextStyles.genuiCaption, environment), most: most
         )
     }
 
     func height(_ width: CGFloat) -> CGFloat {
         plot.kind == .donut ? donut(width).size.height : layout(width).size.height
+    }
+
+    /// Where the plot itself, or the ring, starts.
+    func top(_ width: CGFloat) -> CGFloat {
+        plot.kind == .donut ? donut(width).ring.minY : layout(width).plot.minY
     }
 
     /// Draws into the current UIKit context, `bounds` the plot's frame from its origin.
@@ -218,7 +228,7 @@ struct GenUIPlotShape: @unchecked Sendable {
         let slices = plot.slices.filter { $0.value > 0 }
         let total = slices.map(\.value).reduce(0, +)
         let ring = layout.ring
-        let thickness = GenUIDonutLayout.Metrics.thickness
+        let thickness = layout.thickness
         let radius = ring.width / 2 - thickness / 2
         let center = CGPoint(x: ring.midX, y: ring.midY)
         if total <= 0 {

@@ -132,44 +132,40 @@ final class HostedDesktopHandoffTests: XCTestCase {
         while driver.flow.pinned == Onboarding.computerGate && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
     }
 
-    func testAcceptedInferenceHoldsUntilDesktopFinishesEvenIfRequestedAsOptional() async throws {
-        for required in [true, false] {
-            let server = GrantServer(required: required, accept: .inference)
-            let phone = try await open(server)
-            try await approve(phone, on: server)
-            let requested = await server.requested
-            XCTAssertEqual(requested, required ? "inference" : "pair")
-            XCTAssertEqual(phone.flow.pinned, Onboarding.setupGate)
-            await server.setOffline(false)
-            await server.update("waiting", required: false)
-            try await phone.read()
-            XCTAssertEqual(phone.flow.pinned, Onboarding.setupGate)
-            phone.stop()
-            let restored = try await open(server)
-            XCTAssertEqual(restored.flow.pinned, Onboarding.setupGate)
-            await server.update("complete", required: false)
-            try await restored.read()
-            try await restored.read()
-            XCTAssertEqual(restored.flow.screen, .away)
-            let count = await server.completions
-            XCTAssertEqual(count, 0)
-        }
+    func testAcceptedInferenceHoldsUntilDesktopFinishes() async throws {
+        let server = GrantServer(required: true, accept: .inference)
+        let phone = try await open(server)
+        try await approve(phone, on: server)
+        let requested = await server.requested
+        XCTAssertEqual(requested, "inference")
+        XCTAssertEqual(phone.flow.pinned, Onboarding.setupGate)
+        await server.setOffline(false)
+        await server.update("waiting", required: false)
+        try await phone.read()
+        XCTAssertEqual(phone.flow.pinned, Onboarding.setupGate)
+        phone.stop()
+        let restored = try await open(server)
+        XCTAssertEqual(restored.flow.pinned, Onboarding.setupGate)
+        await server.update("complete", required: false)
+        try await restored.read()
+        try await restored.read()
+        XCTAssertEqual(restored.flow.screen, .away)
+        let count = await server.completions
+        XCTAssertEqual(count, 0)
     }
 
     func testAcceptedPairFinishesOnThePhoneEvenIfRequestedAsRequired() async throws {
-        for required in [true, false] {
-            let server = GrantServer(required: required, accept: .pair)
-            let phone = try await open(server)
-            try await approve(phone, on: server)
-            let requested = await server.requested
-            XCTAssertEqual(requested, required ? "inference" : "pair")
-            XCTAssertEqual(phone.flow.screen, .away)
-            try await phone.read()
-            let reopened = try await open(server)
-            XCTAssertEqual(reopened.flow.screen, .away)
-            let count = await server.completions
-            XCTAssertEqual(count, 1)
-        }
+        let server = GrantServer(required: true, accept: .pair)
+        let phone = try await open(server)
+        try await approve(phone, on: server)
+        let requested = await server.requested
+        XCTAssertEqual(requested, "inference")
+        XCTAssertEqual(phone.flow.screen, .away)
+        try await phone.read()
+        let reopened = try await open(server)
+        XCTAssertEqual(reopened.flow.screen, .away)
+        let count = await server.completions
+        XCTAssertEqual(count, 1)
     }
 
     func testRestoredRedemptionRetriesOnlyIfCompletionNeverArrived() async throws {
@@ -192,12 +188,12 @@ final class HostedDesktopHandoffTests: XCTestCase {
         }
     }
 
-    func testInterruptedOptionalApprovalOnlyResumesAfterRedemption() async throws {
+    func testOptionalSetupCompletesOnceWithoutWaitingForRedemption() async throws {
         let server = GrantServer(required: false, accept: .pair)
         let phone = try await open(server)
-        XCTAssertEqual(phone.flow.pinned, Onboarding.computerGate)
-        let before = await server.completions
-        XCTAssertEqual(before, 0)
+        XCTAssertNil(phone.flow.pinned)
+        let deadline = ContinuousClock.now + .seconds(2)
+        while await server.completions == 0 && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
         await server.redeem()
         try await phone.read()
         for _ in 0..<8 { try await phone.read() }
@@ -211,9 +207,8 @@ final class HostedDesktopHandoffTests: XCTestCase {
         OnboardingDriver.completionTimeout = .milliseconds(100)
         defer { OnboardingDriver.completionTimeout = timeout }
         let server = GrantServer(required: false, accept: .pair)
-        let phone = try await open(server)
         await server.redeem(losing: .stalled)
-        phone.skipComputer()
+        let phone = try await open(server)
         let deadline = ContinuousClock.now + .seconds(2)
         while phone.flow.onboarding?.desktopHandoff?.state != .complete && ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(10))
@@ -242,7 +237,7 @@ final class HostedDesktopHandoffTests: XCTestCase {
     func testSessionConflictRechecksWithoutRetryingTheOldWrite() async throws {
         for skipping in [false, true] {
             let server = GrantServer(required: false, accept: .pair)
-            if skipping { await server.offerTeam() }
+            await server.offerTeam()
             let phone = try await open(server)
             await server.replaceLoginOnWrite()
             if skipping {
@@ -251,7 +246,7 @@ final class HostedDesktopHandoffTests: XCTestCase {
                 do { try await phone.read(skipping: current); XCTFail("old session") }
                 catch AgentClientError.status(409, code: "onboarding_session_changed", message: _) {}
             } else {
-                phone.skipComputer()
+                phone.send(.leave("teammates"))
             }
             let deadline = ContinuousClock.now + .seconds(2)
             while phone.flow.pinned != "inference" && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }

@@ -4,20 +4,25 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// Open Happy on your computer, the first screen's Pair my computer. Desktop
-/// chooses Local or Happy Cloud; both end in a QR code this scanner reads
-/// (Local's pairing, or Happy Cloud's sign-in for this phone,
-/// `PhonePairingLink`). Two numbered steps say how to get to it, the first
+/// Open Happy on your computer: after the intro, after its sign-in, and
+/// the picker's Pair my computer. Desktop
+/// chooses Local or Happy Cloud. After sign-in, the account's first
+/// servers replace this prompt as soon as they are available. Two
+/// numbered steps say how to get to a computer's code, the first
 /// a link to the download; Scan QR code opens the scanner, and manual
-/// entry stays in reach in ⋯ and the scanner. Under it, "No computer
-/// handy?" and Continue on this phone open Happy Cloud's sign-in here
-/// (`CloudScreens.first`). Its picture is still:
+/// entry stays in reach in ⋯ and the scanner. Under it, the text button
+/// Can’t access a computer? sets up on this phone instead
+/// (`CloudScreens.setUpHere`). Its picture is still:
 /// nothing here moves beside the instructions, on arrival or under a tap.
 /// Two more of Happy's pictures fill what room is left, tilted and as still
 /// (`InstallDesktopLayout.Filler`): decoration only, so they take no touch
 /// and assistive technology is told nothing of them.
 final class InstallDesktopViewController: UIViewController {
     private let context: AppContext
+    /// Opened from a choice of where the agents run (the picker, the
+    /// waitlist), so a code for elsewhere asks first.
+    let picked: Bool
+    private var discovery: Task<Void, Never>?
     private let gradient = GrainGradientView(palette: StartViewController.Colors.grain)
     private let scroll = UIScrollView()
     /// The first screen, measured and never shown, so this one lines up with it.
@@ -53,9 +58,7 @@ final class InstallDesktopViewController: UIViewController {
         return label
     }
     private let scan = RoundButton(title: Strings.Onboarding.scanButton)
-    /// Over Continue on this phone, faint, where the first screen's "or" is.
-    private let note = StyledLabel(style: TextStyles.startSeparator, color: Palette.startTextFaint, lines: 0, alignment: .center)
-    private let phone = RoundButton(title: Strings.Start.onThisPhone)
+    private let phone = RoundButton(title: Strings.Start.noComputer, display: .inverted)
     private lazy var more = UIBarButtonItem(
         image: UIImage(systemName: "ellipsis"),
         menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in
@@ -67,8 +70,9 @@ final class InstallDesktopViewController: UIViewController {
         didSet { scan.isLoading = busy; phone.isEnabled = !busy; more.isEnabled = !busy }
     }
 
-    init(context: AppContext) {
+    init(context: AppContext, picked: Bool = false) {
         self.context = context
+        self.picked = picked
         super.init(nibName: nil, bundle: nil)
         followsTextSize()
     }
@@ -101,17 +105,16 @@ final class InstallDesktopViewController: UIViewController {
         }
         scan.accessibilityIdentifier = "install-desktop-scan"
         scan.onTap = { [weak self] in self?.startScan() }
-        note.string = Strings.Start.noComputer
-        note.accessibilityIdentifier = "install-desktop-no-computer"
         phone.accessibilityIdentifier = "install-desktop-phone"
-        phone.glass = .regular
-        phone.label.color = Palette.startText
+        phone.label.color = Palette.startTextSecondary
         phone.onTap = { [weak self] in self?.continueOnPhone() }
         // Under everything else: a filler never covers a word or a control.
-        for subview in [upperFiller, lowerFiller, art, titleLabel] + numbers + [site, follow, scan, note, phone] as [UIView] {
+        for subview in [upperFiller, lowerFiller, art, titleLabel] + numbers + [site, follow, scan, phone] as [UIView] {
             scroll.addSubview(subview)
         }
         reference.install(in: view)
+        NotificationCenter.default.addObserver(self, selector: #selector(checkAfterForegrounding), name: UIApplication.willEnterForegroundNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(stopWatching), name: UIApplication.didEnterBackgroundNotification, object: nil)
     }
 
     override func viewDidLayoutSubviews() {
@@ -128,13 +131,13 @@ final class InstallDesktopViewController: UIViewController {
             safeArea: safeArea,
             barBottom: view.safeAreaInsets.top,
             // The first screen's own: the TV where its mark is, Scan QR
-            // code and Continue on this phone where its two buttons are.
+            // code where Start is.
             start: reference.layout(size: view.bounds.size, safeArea: safeArea),
             title: titleLabel.measurable,
             numbers: numbers.map(\.measurable),
             steps: [site.label.measurable, follow.measurable],
             button: button,
-            note: note.measurable.size(fitting: StartLayout.Metrics.buttonMinWidth)
+            tertiary: phone.layout(width: StartLayout.Metrics.buttonMinWidth).size
         )
         self.layout = layout
         scroll.frame = view.bounds
@@ -146,8 +149,7 @@ final class InstallDesktopViewController: UIViewController {
         site.apply(layout)
         if layout.steps.count > 1 { follow.setLayoutFrame(layout.steps[1].text) }
         scan.setLayoutFrame(layout.button)
-        note.setLayoutFrame(layout.note)
-        phone.setLayoutFrame(layout.secondary)
+        phone.setLayoutFrame(layout.tertiary)
         place(upperFiller, layout.upper)
         place(lowerFiller, layout.lower)
     }
@@ -192,10 +194,13 @@ final class InstallDesktopViewController: UIViewController {
         super.viewDidAppear(animated)
         Analytics.shared.onboardingStepViewed(.installDesktop, on: self)
         stepAppeared()
+        // The provider step just read the directory before showing this page.
+        watchForServers(immediately: false)
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        stopWatching()
         placeWillDisappear()
     }
 
@@ -205,12 +210,46 @@ final class InstallDesktopViewController: UIViewController {
         Analytics.shared.onboardingStepLeft(self)
     }
 
-    /// No computer: Happy Cloud's sign-in, on this phone.
+    @objc private func stopWatching() {
+        discovery?.cancel()
+        discovery = nil
+    }
+
+    @objc private func checkAfterForegrounding() { watchForServers(immediately: true) }
+
+    /// Only the neutral prompt after sign-in. Never redirect someone who
+    /// explicitly picked pairing, is scanning, or already left for another flow.
+    private func watchForServers(immediately: Bool) {
+        stopWatching()
+        guard !picked, viewIfLoaded?.window != nil, navigationController?.topViewController === self,
+              let directory = context.account.cloudDirectory,
+              let entry = directory.entry(for: CloudScreens.account), let session = entry.session else { return }
+        discovery = Task { [weak self] in
+            if !immediately { try? await Task.sleep(for: CloudGroupsViewController.discoveryInterval) }
+            while !Task.isCancelled, self != nil, directory.contains(entry) {
+                if self?.canShowServers == true,
+                   let home = try? await CloudAccountSection.load(session, for: entry), !home.servers.isEmpty,
+                   !Task.isCancelled, directory.contains(entry), let self, canShowServers, let navigation = navigationController {
+                    let picker = CloudGroupsViewController(context: context, discovered: (entry, home))
+                    navigation.setViewControllers(Array(navigation.viewControllers.dropLast()) + [picker], animated: true)
+                    return
+                }
+                try? await Task.sleep(for: CloudGroupsViewController.discoveryInterval)
+            }
+        }
+    }
+
+    private var canShowServers: Bool {
+        !busy && viewIfLoaded?.window != nil && navigationController?.topViewController === self
+            && navigationController?.transitionCoordinator == nil && presentedViewController == nil
+    }
+
+    /// No computer: set up on this phone.
     private func continueOnPhone() {
         guard !busy else { return }
         Analytics.shared.controlUsed(.installDesktopContinueOnPhone, on: .installDesktop)
         Analytics.shared.onboardingWayChosen(.happyCloud)
-        navigationController?.pushViewController(CloudScreens.first(context: context), animated: true)
+        navigationController?.pushViewController(CloudScreens.setUpHere(context: context), animated: true)
     }
 
     /// The scanner; whatever it reads, `HappyScan` routes.

@@ -1,5 +1,19 @@
 import Foundation
 
+/// PostHog's answer for a flag: off, or on, with the name of the variant
+/// this install has where the flag has several.
+public struct FlagAnswer: Equatable, Sendable, ExpressibleByBooleanLiteral {
+    public var isOn: Bool
+    public var variant: String?
+
+    public init(isOn: Bool, variant: String? = nil) {
+        self.isOn = isOn
+        self.variant = isOn ? variant : nil
+    }
+
+    public init(booleanLiteral value: Bool) { self.init(isOn: value) }
+}
+
 /// One of PostHog's feature flags for this install. Only the answer lives
 /// here, in memory for this launch: asking PostHog is the analytics
 /// module's, for its install id, so a build without that module never asks
@@ -7,8 +21,8 @@ import Foundation
 ///
 /// A flag is on only for a yes while something may ask. No ask allowed,
 /// an opted-out person, a request on its way, a failure or no answer yet
-/// all read as off, and nothing waits on it: startup, connections and
-/// pairing never ask.
+/// all read as off, and connections and pairing never wait on it. Only a
+/// first launch's welcome does, briefly (`Analytics.flagsAnswered`).
 @MainActor
 public final class FeatureFlag {
     /// The Happy CLI home's migration card (`DesktopMigrationCard`).
@@ -24,11 +38,16 @@ public final class FeatureFlag {
     /// phone approves one whenever it reads it; nothing here gates that.
     public nonisolated static let desktopCloudQRSignInKey = "desktop-cloud-qr-signin"
 
+    /// Which welcome a first launch and Add show: its variants are
+    /// `WelcomeVariant`'s names (`WelcomeAssignment`).
+    public nonisolated static let mobileWelcomeKey = "mobile-welcome"
+
     public static let migrationNote = FeatureFlag(key: migrationNoteKey)
     public static let desktopLocalOneQR = FeatureFlag(key: desktopLocalOneQRKey)
     public static let desktopCloudQRSignIn = FeatureFlag(key: desktopCloudQRSignInKey)
+    public static let mobileWelcome = FeatureFlag(key: mobileWelcomeKey)
     /// Every flag the app asks PostHog for, in one request.
-    public static var all: [FeatureFlag] { [migrationNote, desktopLocalOneQR, desktopCloudQRSignIn] }
+    public static var all: [FeatureFlag] { [migrationNote, desktopLocalOneQR, desktopCloudQRSignIn, mobileWelcome] }
 
     public nonisolated let key: String
     /// Harnesses: the answer, and nothing asked.
@@ -39,7 +58,7 @@ public final class FeatureFlag {
         didSet { if isAnswering != oldValue { notify() } }
     }
     /// PostHog's last answer this launch; nil before one.
-    public private(set) var answer: Bool?
+    public private(set) var answer: FlagAnswer?
 
     private var observers: [UUID: () -> Void] = [:]
 
@@ -51,7 +70,7 @@ public final class FeatureFlag {
     public func isOn(optedOut: Bool) -> Bool {
         guard !optedOut else { return false }
         if let fixedAnswer { return fixedAnswer }
-        return isAnswering && answer == true
+        return isAnswering && answer?.isOn == true
     }
 
     public func observe(_ handler: @escaping () -> Void) -> AccountsObservation {
@@ -63,7 +82,7 @@ public final class FeatureFlag {
     }
 
     /// PostHog's answer; nil drops it.
-    public func store(_ value: Bool?) {
+    public func store(_ value: FlagAnswer?) {
         guard answer != value else { return }
         answer = value
         notify()

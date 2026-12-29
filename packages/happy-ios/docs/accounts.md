@@ -110,10 +110,11 @@ from the confirm on, `beginSignOut(accountID:)` does in the same call:
 2. takes the account out of the registry in memory (or, for an agent,
    `AgentConnections.forget`) and tells the observers, so it leaves the
    switcher and the accounts card;
-3. if it was the one open, opens the next: another agent at once; the
-   next Happy account by added order once its store is open, off the main
-   thread, a few milliseconds; an agent where computers are a home of their
-   own; or nothing, the first screen.
+3. if it was the one open, opens the next eligible agent or the next Happy
+   account by added order once its store is open. The automatic choice
+   excludes connections tied to a saved Cloud directory account. Onboarding
+   can save one before the person chooses to open it. With nothing else to
+   open, the first screen lists the saved accounts' servers.
 
 It returns the cleanup, which nothing on screen waits for:
 

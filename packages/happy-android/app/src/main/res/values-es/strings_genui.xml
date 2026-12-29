@@ -4,6 +4,8 @@
   AndroidStringsTranslatedTest fails while one is missing here.
 -->
 <resources>
+    <string name="genui_chart_expand">Ampliar gráfico</string>
+    <string name="genui_chart_collapse">Reducir gráfico</string>
     <string name="genui_secret_new">Secreto nuevo</string>
     <string name="genui_secret_change">Cambiar el secreto</string>
     <string name="genui_secret_checking">Buscando un secreto con este nombre…</string>

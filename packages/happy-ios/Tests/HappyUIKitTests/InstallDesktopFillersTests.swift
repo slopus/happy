@@ -66,9 +66,10 @@ final class InstallDesktopFillersTests: XCTestCase {
             let hit = screen.view.hitTest(point, with: nil)
             XCTAssertFalse(hit === view || hit?.isDescendant(of: view) == true, "\(scene) takes a touch")
         }
-        // The upper one at the left above the TV, the lower one at the right under the steps, over no word or control.
+        // The upper one at the left of the TV over the title, the lower one at the right under the steps, over no word or control.
         let tv = try XCTUnwrap(scenes.first { $0.scene == .tv })
-        XCTAssertLessThan(screen.upperFiller.frame.maxY, tv.frame.minY)
+        XCTAssertLessThan(screen.upperFiller.frame.maxY, try XCTUnwrap(screen.layout).title.minY)
+        XCTAssertLessThan(screen.upperFiller.center.y, tv.frame.midY)
         XCTAssertLessThan(screen.upperFiller.center.x, tv.frame.minX)
         XCTAssertGreaterThan(screen.lowerFiller.center.x, tv.frame.maxX)
         let words = descendants(of: screen.view).filter { ($0 is StyledLabel && $0.superview is UIScrollView) || $0 is RoundButton || $0 is SiteLink }.filter { !$0.isHidden }

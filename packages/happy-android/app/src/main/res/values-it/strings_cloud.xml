@@ -136,4 +136,9 @@
     <string name="cloud_server_onboarding_title">Nuovo server</string>
     <string name="cloud_server_onboarding_subtitle">Da configurare</string>
     <string name="cloud_server_continue_label">Continua a configurare %1$s</string>
+    <string name="cloud_accounts">Account Happy</string>
+    <string name="cloud_account_sign_out">Esci</string>
+    <string name="cloud_account_sign_out_warning">I server di questo account verranno rimossi dal dispositivo. Gli altri account non cambieranno.</string>
+    <string name="cloud_no_servers_yet">Nessun server al momento</string>
+    <string name="cloud_scan_desktop">Apri Happy Desktop e scansiona il codice QR visualizzato.</string>
 </resources>

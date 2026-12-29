@@ -24,7 +24,9 @@
     <string name="start_computer_action">내 컴퓨터 페어링</string>
     <string name="start_close">닫기</string>
     <string name="start_or">또는</string>
-    <string name="start_no_computer">컴퓨터가 없나요?</string>
+    <string name="start_no_computer">컴퓨터를 사용할 수 없나요?</string>
+    <string name="start_sign_up_title">계정 만들기</string>
+    <string name="start_sign_up_body">로그인하거나 가입하세요. 다음으로 컴퓨터를 연결합니다.</string>
     <string name="scan_retired_sign_in">이전 버전의 Happy에서 만든 코드입니다. 컴퓨터에서 Happy를 업데이트하고 새 코드를 스캔하세요.</string>
     <string name="phone_sign_in_gone">이 코드는 만료되었거나 이미 사용되었습니다. 컴퓨터에서 새 코드를 받으세요.</string>
     <string name="phone_sign_in_title">컴퓨터에서 확인</string>

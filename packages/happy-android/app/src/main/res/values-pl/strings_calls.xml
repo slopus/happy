@@ -34,6 +34,9 @@
     <string name="calls_card_declined">Rozmowa odrzucona</string>
     <string name="calls_card_not_connected">Nie udało się połączyć</string>
     <string name="calls_voice_call">Rozmowa głosowa</string>
+    <string name="calls_unavailable_card">Połączenie niedostępne</string>
+    <string name="calls_delete_title">Usunąć to połączenie?</string>
+    <string name="calls_delete_body">Połączenie i jego nagranie zostaną usunięte dla wszystkich w rozmowie. Trwające połączenie zostanie zakończone.</string>
     <string name="calls_started_at">Rozpoczęta %1$s</string>
     <string name="calls_recording_saving">Zapisywanie nagrania…</string>
     <string name="calls_recording_preparing">Przygotowywanie nagrania…</string>

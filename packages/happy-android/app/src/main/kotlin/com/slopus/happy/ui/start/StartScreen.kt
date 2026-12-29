@@ -5,6 +5,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.systemBars
@@ -21,8 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -36,14 +34,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.slopus.happy.ui.connection.CloudSpec
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
@@ -74,8 +74,9 @@ object StartTags {
     const val TOGGLE_SELF_HOSTED = "start.toggle.selfHosted"
     /** The faint "or" between Start and Scan QR code. */
     const val OR = "start.or"
-    const val SCAN_HINT = "start.scanHint"
     const val SCAN = "start.scan"
+    /** The intro's filled button ([IntroScreen]), where [CONNECT] is. */
+    const val CONTINUE = "start.continue"
     /** The ⋮ drop-down ([StartMenu]) and its rows. */
     const val MENU = "start.menu"
     const val SET_UP_SERVER = "start.setUpServer"
@@ -117,6 +118,8 @@ object StartSpec {
     /** The "or" between Start and Scan QR code (iOS's): quiet, the text's ink at 50%, centred with 12 either side of its line. */
     const val OR_ALPHA = 0.5f
     val orGap = 12.dp
+    /** The least kept beside the group of buttons, where larger or longer words widen it. */
+    val groupMargin = 16.dp
     /** Between two buttons of the group stacked with no "or" (Happy Cloud's sign-in's four). */
     val buttonGap = 12.dp
     val or = happyTextStyle(fontSize = 15, lineHeight = 20)
@@ -128,12 +131,12 @@ object StartSpec {
 }
 
 /**
- * The original welcome and Add's ✕, also opened from [ConnectScreen]'s
+ * The original welcome and Add's ✕, also opened from [IntroScreen]'s
  * Set up a server with Back instead of the original controls.
  *
  *   ⋮ (top right)  [StartMore], a 48 target 4 in
- *   slides         [StartGallery], centred between the ⋮'s row (no logotype,
- *                  Steve) and the toggle:
+ *   slides         [StartGallery], where every onboarding screen has its
+ *                  art and title ([HeroLead]):
  *                  what Happy is ([StartSlides]), whichever way is chosen
  *   toggle         [ConnectToggle], Self Hosted (chosen first) or Happy
  *                  Cloud with its Beta pill, as wide as Start, 16 over it
@@ -148,8 +151,7 @@ object StartSpec {
  *                  isn't important)
  *
  * A tap on the toggle only chooses; Start moves on. If it all outgrows the
- * window (large text, a phone on its side) it scrolls, 16 kept above and
- * below the slides.
+ * window (large text, a phone on its side) it scrolls.
  */
 @Composable
 fun StartScreen(
@@ -195,7 +197,7 @@ fun StartScreen(
                 }
             }
         },
-        actions = { tint ->
+        actions = { tint, _ ->
             StartActions(way, { way = it }, connecting, { onStart(way) }, onScan, tint, waitlist = waitlist)
         },
     )
@@ -210,69 +212,51 @@ private fun StartClose(tint: Color, onClose: () -> Unit) {
 }
 
 /**
- * First launch and Add keep the original four slides. The instruction stays
- * above one filled Scan QR code pill on every slide. Only Add has Close.
+ * The intro ([com.slopus.happy.analytics.WelcomeVariant.ComputerFirst] and
+ * `AccountFirstThenComputer`): [StartScreen] with no toggle, whose room is
+ * kept, and Continue where its Start is. So the slides, the filled button,
+ * the "or" and Scan QR code stand where they stand there, and the computer
+ * screen's button ([InstallDesktopScreen]) lands on Continue.
  */
 @Composable
-internal fun ConnectScreen(
-    scanning: Boolean,
-    onScan: () -> Unit,
-    onSetUpServer: () -> Unit,
-    onClose: (() -> Unit)? = null,
-) {
+internal fun IntroScreen(scanning: Boolean, onContinue: () -> Unit, onScan: () -> Unit, onSetUpServer: () -> Unit, onClose: (() -> Unit)? = null) {
     StartFrame(
-        controls = { tint ->
-            TopBar(
-                navigationIcon = {
-                    if (onClose != null) StartClose(tint, onClose)
-                },
-                title = {},
-            ) {
-                StartMore(
-                    tint = tint,
-                    modifier = Modifier.testTag(StartTags.MORE),
+        controls = { tint -> IntroControls(tint, enabled = !scanning, onSetUpServer, onClose) },
+        actions = { tint, _ ->
+            StartGroup(Modifier.padding(bottom = StartSpec.cloudBottomPadding)) {
+                HeroActionsTop()
+                RoundButton(
+                    title = stringResource(R.string.common_continue),
+                    onClick = onContinue,
                     enabled = !scanning,
-                    onSetUpServer = onSetUpServer,
+                    modifier = Modifier.testTag(StartTags.CONTINUE),
                 )
+                SecondaryWay(tint, onScan, loading = scanning)
             }
-        },
-        actions = { tint ->
-            Text(
-                text = emphasized(
-                    stringResource(R.string.onboarding_scan_hint), tint,
-                    stringResource(R.string.onboarding_install_body_link),
-                ),
-                style = happyTextStyle(fontSize = 15, lineHeight = 20).copy(lineBreak = LineBreak.Heading),
-                color = tint.copy(alpha = StartSpec.SECONDARY_ALPHA),
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .padding(horizontal = StartGallerySpec.sidePadding)
-                    .widthIn(max = 320.dp)
-                    .testTag(StartTags.SCAN_HINT),
-            )
-            Spacer(Modifier.height(16.dp))
-            RoundButton(
-                title = stringResource(R.string.onboarding_scan_button),
-                onClick = onScan,
-                loading = scanning,
-                wraps = true,
-                modifier = Modifier
-                    .padding(horizontal = StartGallerySpec.sidePadding)
-                    .padding(bottom = StartSpec.cloudBottomPadding)
-                    .widthIn(min = StartSpec.connectMinWidth)
-                    .width(IntrinsicSize.Max)
-                    .testTag(StartTags.SCAN),
-            )
         },
     )
 }
 
-/** The gallery centres in the space left by each screen's actual actions. */
+/** The bar of a first screen with no toggle: Set up a server and Get help in the ⋮, and Close on Add alone. */
 @Composable
-private fun StartFrame(
+internal fun IntroControls(tint: Color, enabled: Boolean, onSetUpServer: () -> Unit, onClose: (() -> Unit)?) = TopBar(
+    navigationIcon = { if (onClose != null) StartClose(tint, onClose) },
+    title = {},
+) {
+    StartMore(tint = tint, modifier = Modifier.testTag(StartTags.MORE), enabled = enabled, onSetUpServer = onSetUpServer)
+}
+
+/**
+ * The gradient, the [controls] over the top row and the [actions] at the
+ * bottom, the gallery where every onboarding screen has its art
+ * ([HeroColumn]). The actions are told the window's [HeroFrame].
+ */
+@Composable
+internal fun StartFrame(
     modifier: Modifier = Modifier,
+    slides: List<StartSlide> = StartSlides,
     controls: @Composable (Color) -> Unit,
-    actions: @Composable (Color) -> Unit,
+    actions: @Composable (tint: Color, frame: HeroFrame) -> Unit,
 ) {
     val dark = HappyTheme.colors.dark
     val tint = if (dark) StartSpec.darkText else StartSpec.lightText
@@ -288,43 +272,59 @@ private fun StartFrame(
                 .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
                 .testTag(StartTags.CONTENT),
         ) {
-            val viewport = maxHeight
-            val art = StartGallerySpec.artFor(maxWidth, maxHeight)
-            val compact = maxHeight < StartGallerySpec.compactHeight
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .heightIn(min = viewport),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                // The ⋮'s row, kept clear (no logotype, Steve).
-                Spacer(Modifier.height(StartSpec.controlsPadding + StartSpec.control))
-                Spacer(Modifier.height(StartGallerySpec.margin))
-                Spacer(Modifier.weight(1f))
-                StartGallery(
-                    textColor = tint,
-                    secondaryColor = tint.copy(alpha = StartSpec.SECONDARY_ALPHA),
-                    dotColor = if (dark) StartSpec.darkDot else StartSpec.lightDot,
-                    art = art,
-                    compact = compact,
-                    slides = StartSlides,
-                )
-                Spacer(Modifier.weight(1f))
-                Spacer(Modifier.height(StartGallerySpec.margin))
-                actions(tint)
-            }
+            val frame = HeroFrame.of(maxWidth, maxHeight)
+            HeroColumn(
+                frame,
+                constraints.maxHeight,
+                hero = {
+                    StartGallery(
+                        textColor = tint,
+                        secondaryColor = tint.copy(alpha = StartSpec.SECONDARY_ALPHA),
+                        dotColor = if (dark) StartSpec.darkDot else StartSpec.lightDot,
+                        frame = frame,
+                        slides = slides,
+                    )
+                },
+                actions = { Box { actions(tint, frame) } },
+            )
             controls(tint)
         }
     }
 }
 
 /**
+ * The column of buttons every first screen and hero step ([HeroStep]) has at
+ * its bottom, its first and second action in two fixed rows: the first where
+ * Start is, the second where Scan QR code is ([SecondaryWay], [QuietWay]).
+ * One width on all of them, at least 280, and as wide as the longest of all
+ * their words needs in this language, whichever of them a screen shows. So
+ * no button shifts between two screens.
+ */
+@Composable
+internal fun StartGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.padding(horizontal = StartSpec.groupMargin).widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max)) {
+        // Measured for its width alone, never placed.
+        Column(
+            Modifier.clearAndSetSemantics {}.layout { measurable, constraints ->
+                val width = measurable.measure(constraints).width
+                layout(width, 0) {}
+            },
+        ) {
+            ConnectToggle(toggleLabels(), tags = listOf("", ""), selected = 0, onSelect = {})
+            for (first in listOf(R.string.start_computer_action, R.string.onboarding_scan_button)) RoundButton(stringResource(first), onClick = {})
+            for (second in listOf(R.string.start_no_computer, R.string.onboarding_continue_without_account)) TextAction(stringResource(second), Color.Unspecified, onClick = {})
+        }
+        content()
+    }
+}
+
+@Composable
+private fun toggleLabels() = listOf(stringResource(R.string.start_toggle_self_hosted), stringResource(R.string.start_toggle_cloud))
+
+/**
  * The first screen's group of buttons, at the bottom: the toggle, 16, Start,
  * then the "or" and Scan QR code ([SecondaryWay]), 24 above the bottom inset;
- * as wide as Start's label, at least 280. Happy Cloud's sign-in measures
- * it, unseen ([tagged] false), to put its slides where these put the
- * first screen's.
+ * [StartGroup] wide.
  */
 @Composable
 internal fun StartActions(
@@ -334,68 +334,87 @@ internal fun StartActions(
     onStart: () -> Unit,
     onScan: () -> Unit,
     tint: Color,
-    tagged: Boolean = true,
     waitlist: Boolean = false,
 ) {
-    fun Modifier.tag(tag: String) = if (tagged) testTag(tag) else this
-    Column(Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max).padding(bottom = StartSpec.cloudBottomPadding)) {
+    StartGroup(Modifier.padding(bottom = StartSpec.cloudBottomPadding)) {
         ConnectToggle(
-            labels = listOf(stringResource(R.string.start_toggle_self_hosted), stringResource(R.string.start_toggle_cloud)),
-            tags = if (tagged) listOf(StartTags.TOGGLE_SELF_HOSTED, StartTags.TOGGLE_CLOUD) else listOf("", ""),
+            labels = toggleLabels(),
+            tags = listOf(StartTags.TOGGLE_SELF_HOSTED, StartTags.TOGGLE_CLOUD),
             badges = listOf(null, stringResource(if (waitlist) R.string.start_toggle_beta_waitlist else R.string.start_toggle_beta)),
             selected = way.ordinal,
             onSelect = {
                 com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.WelcomeToggle)
                 onWay(StartWay.entries[it])
             },
-            modifier = Modifier.tag(StartTags.TOGGLE),
+            modifier = Modifier.testTag(StartTags.TOGGLE),
         )
         Spacer(Modifier.height(ConnectToggleSpec.gap))
         RoundButton(
             title = stringResource(if (way == StartWay.Cloud) R.string.common_continue else R.string.start_computer_action),
             onClick = onStart,
             loading = connecting,
-            modifier = Modifier.tag(StartTags.CONNECT),
+            modifier = Modifier.testTag(StartTags.CONNECT),
         )
-        SecondaryWay(tint, onScan, enabled = !connecting, tagged = tagged)
+        SecondaryWay(tint, onScan, enabled = !connecting)
     }
 }
 
-/**
- * Under Start, the faint "or" ([lead]) and Scan QR code ([label]), a
- * secondary pill of Start's size (Happy Cloud's steps' secondary,
- * [CloudSpec.SURFACE_ALPHA]): the first screen's. [InstallDesktopScreen]
- * has its own, "No computer handy?" over Continue on this phone, in the
- * same room, so its Scan falls where Start is.
- */
+/** The second row, with the faint "or" over it: Scan QR code, a secondary pill of the first button's size ([SecondaryPill]). Every first screen's. */
 @Composable
-internal fun SecondaryWay(
-    tint: Color, onClick: () -> Unit, enabled: Boolean, modifier: Modifier = Modifier, tagged: Boolean = true,
-    label: Int = R.string.onboarding_scan_button, tag: String = StartTags.SCAN,
-    lead: Int = R.string.start_or, leadTag: String = StartTags.OR,
-) {
-    Column(modifier) {
-        // Quiet, so either way in reads as fine.
-        Text(
-            text = stringResource(lead),
-            style = StartSpec.or,
-            color = tint.copy(alpha = StartSpec.OR_ALPHA),
-            textAlign = TextAlign.Center,
-            modifier = Modifier.then(if (tagged) Modifier.testTag(leadTag) else Modifier).fillMaxWidth().padding(vertical = StartSpec.orGap),
-        )
-        RoundButton(
-            title = stringResource(label),
-            onClick = onClick,
-            enabled = enabled,
-            display = RoundButtonDisplay.Inverted,
-            contentColor = tint,
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (tagged) Modifier.testTag(tag) else Modifier)
-                .clip(RoundedCornerShape(percent = 50))
-                .background(HappyTheme.colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA)),
-        )
-    }
+internal fun SecondaryWay(tint: Color, onClick: () -> Unit, enabled: Boolean = true, tagged: Boolean = true, loading: Boolean = false) {
+    // Quiet, so either way in reads as fine.
+    Or(tint, if (tagged) Modifier.testTag(StartTags.OR) else Modifier)
+    SecondaryPill(
+        stringResource(R.string.onboarding_scan_button), tint, onClick, enabled = enabled, loading = loading,
+        modifier = if (tagged) Modifier.testTag(StartTags.SCAN) else Modifier,
+    )
+}
+
+/** The second row as a way out few want ([TextAction]), in [SecondaryWay]'s frame: the "or" keeps its room, unseen. */
+@Composable
+internal fun QuietWay(title: String, tint: Color, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    Or(tint, Modifier.alpha(0f).clearAndSetSemantics {})
+    TextAction(title, tint, onClick, modifier, enabled)
+}
+
+@Composable
+private fun Or(tint: Color, modifier: Modifier) = Text(
+    text = stringResource(R.string.start_or),
+    style = StartSpec.or,
+    color = tint.copy(alpha = StartSpec.OR_ALPHA),
+    textAlign = TextAlign.Center,
+    modifier = modifier.fillMaxWidth().padding(vertical = StartSpec.orGap),
+)
+
+/** A second way on: Happy Cloud's steps' secondary, the see-through surface ([CloudSpec.SURFACE_ALPHA]) under the ink. */
+@Composable
+internal fun SecondaryPill(title: String, tint: Color, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, loading: Boolean = false) {
+    RoundButton(
+        title = title,
+        onClick = onClick,
+        enabled = enabled,
+        loading = loading,
+        display = RoundButtonDisplay.Inverted,
+        contentColor = tint,
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(modifier)
+            .clip(RoundedCornerShape(percent = 50))
+            .background(HappyTheme.colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA)),
+    )
+}
+
+/** Words alone, no outline and no fill, as tall as the pills. */
+@Composable
+private fun TextAction(title: String, tint: Color, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    RoundButton(
+        title = title,
+        onClick = onClick,
+        enabled = enabled,
+        display = RoundButtonDisplay.Inverted,
+        contentColor = tint.copy(alpha = StartSpec.SECONDARY_ALPHA),
+        modifier = modifier,
+    )
 }
 
 /** A 48 round touch target with a 24 glyph in the palette's text colour, straight on the gradient. */
@@ -416,7 +435,7 @@ internal fun StartControl(icon: Ionicon, description: String, tint: Color, onCli
     }
 }
 
-/** [ConnectScreen] offers setup, [StartScreen] and [InstallDesktopScreen] offer recovery. All have help. */
+/** [IntroScreen] offers setup, [StartScreen] and [InstallDesktopScreen] offer recovery. All have help. */
 @Composable
 internal fun StartMore(
     tint: Color,

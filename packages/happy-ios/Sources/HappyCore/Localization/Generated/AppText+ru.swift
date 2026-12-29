@@ -183,10 +183,6 @@ extension RussianText {
     public var components_emptyMainScreen_runIt: String { "Запустите его" }
     public var components_emptyMainScreen_scanQrCode: String { "Отсканируйте QR-код" }
     public var components_emptyMainScreen_terminalAlternative: String { "Предпочитаете терминал? Установите Happy CLI" }
-    public var computerStep_desktopButton: String { "Продолжить настройку на телефоне" }
-    public func computerStep_switch(cloud: String, desktopButton: String) -> String {
-        "Вверху переключитесь на \(cloud), затем нажмите радужную кнопку «\(desktopButton)»."
-    }
     public var connect_enterSecretKey: String { "Пожалуйста, введите секретный ключ" }
     public var connect_enterUrlManually: String { "Ввести URL вручную" }
     public var connect_invalidSecretKey: String { "Неверный секретный ключ. Проверьте и попробуйте снова." }
@@ -1387,6 +1383,8 @@ extension RussianText {
     public var native_genui_unavailable: String { "Здесь недоступно" }
     public var native_genui_saved: String { "Сохранено" }
     public var native_genui_setUp: String { "Настроено" }
+    public var native_genui_expandChart: String { "Развернуть график" }
+    public var native_genui_collapseChart: String { "Свернуть график" }
     public var native_genui_failed: String { "Ошибка" }
     public var native_genui_applied: String { "Применено" }
     public func native_genui_result_setUp(title: String) -> String {
@@ -2618,6 +2616,12 @@ extension RussianText {
     public var native_chat_label_processes: String { "процессов" }
     public var native_chat_label_tasks: String { "задач" }
     public var native_tools_commandNoOutput: String { "[Команда выполнена без вывода]" }
+    public var native_cloudConnect_noServers: String { "Нет серверов" }
+    public var native_cloudConnect_scanDesktop: String { "Откройте Happy Desktop и отсканируйте QR-код на экране." }
+    public var native_cloudConnect_accounts: String { "Аккаунты Happy" }
+    public var native_cloudConnect_addAccount: String { "Добавить аккаунт" }
+    public var native_cloudConnect_signOut: String { "Выйти" }
+    public var native_cloudConnect_signOutWarning: String { "Серверы этого аккаунта будут удалены с устройства. Другие аккаунты не изменятся." }
     public var native_cloudConnect_appleFailed: String { "Не удалось войти через Apple. Повторите попытку или выберите другой способ входа." }
     public var native_cloudConnect_text: String { "Защищённая высокопроизводительная панель управления вашими агентами, размещённая в Happy." }
     public var native_cloudConnect_text_2: String { "Для команд" }
@@ -3416,6 +3420,9 @@ extension RussianText {
     public var native_happyCalls_saving: String { "Сохранение записи…" }
     public var native_happyCalls_preparing: String { "Подготовка записи…" }
     public var native_happyCalls_recordingUnavailable: String { "Запись недоступна" }
+    public var native_happyCalls_callUnavailable: String { "Звонок недоступен" }
+    public var native_happyCalls_deleteCall: String { "Удалить звонок?" }
+    public var native_happyCalls_deleteCallBody: String { "Звонок и его запись будут удалены для всех. Если он ещё идёт, он завершится." }
     public var native_happyCalls_play: String { "Воспроизвести запись" }
     public var native_happyCalls_pause: String { "Приостановить запись" }
     public var native_happyCalls_position: String { "Позиция записи" }
@@ -5263,8 +5270,9 @@ extension RussianText {
     public var native_start_cloudAction: String { "Продолжить" }
     public var native_start_computerAction: String { "Связать мой компьютер" }
     public var native_start_or: String { "или" }
-    public var native_start_noComputer: String { "Нет компьютера под рукой?" }
-    public var native_start_onThisPhone: String { "Продолжить на этом телефоне" }
+    public var native_start_noComputer: String { "Нет доступа к компьютеру?" }
+    public var native_start_signUpTitle: String { "Создайте аккаунт" }
+    public var native_start_signUpBody: String { "Войдите или зарегистрируйтесь. Затем вы подключите компьютер." }
     public var native_start_stepDownloadPrefix: String { "Скачайте Happy на компьютер с " }
     public var native_start_stepFollow: String { "Следуйте настройке, пока не появится QR-код." }
     public var native_start_text: String { "Любая модель. Ваша команда. Одно приложение." }
@@ -6496,16 +6504,22 @@ extension RussianText {
     public var native_sidebarArrangementStore_notABot: String { "Закрепить крупным аватаром можно только бота." }
     public var native_messaging_yourAgent: String { "Ваш агент" }
     public var native_messaging_notifyChannel: String { "Уведомить всех в этом канале" }
-    public var native_messaging_openMyHappy: String { "Открыть мой разговор с Happy" }
-    public var native_messaging_noHappyYet: String { "Разговора с Happy пока нет" }
-    public var native_messaging_noHappyYetBody: String { "Упомяните @happy здесь, чтобы спросить своего Happy. Его разговор откроется отсюда, когда он начнётся." }
+    public func native_messaging_openMyHappy(agent: String) -> String {
+        "Открыть мой разговор с \(agent)"
+    }
+    public func native_messaging_noHappyYet(agent: String) -> String {
+        "Разговора с \(agent) пока нет"
+    }
+    public func native_messaging_noHappyYetBody(agent: String) -> String {
+        "Упомяните @happy здесь, чтобы спросить своего \(agent). Его разговор откроется отсюда, когда он начнётся."
+    }
     public var native_messaging_forYou: String { "вы" }
     public var native_messaging_space: String { "Space" }
     public func native_messaging_happyFor(name: String) -> String {
         "участник: \(name)"
     }
-    public func native_messaging_thinking(names: String) -> String {
-        "Happy (\(names)) думает…"
+    public func native_messaging_thinking(agent: String, names: String) -> String {
+        "\(agent) (\(names)) думает…"
     }
     public var native_sidebarArrangement_pinAsAvatar: String { "Закрепить как большой аватар" }
     public var native_sidebarArrangement_separate: String { "Разделить вкладки" }
@@ -6637,18 +6651,10 @@ extension RussianText {
     public var native_newTab_handbookDetail: String { "Узнайте, как здесь работают" }
     public var native_newTab_memoryDetail: String { "Посмотрите, что помнит команда" }
     public var native_newTab_filesDetail: String { "Просматривайте хранилища команды" }
-    public var native_computerHandoff_cardTitle: String { "Happy на вашем компьютере" }
-    public var native_computerHandoff_cardBody: String { "Ваши проекты — на компьютере. Подключите его, и агенты смогут открывать их, запускать код и делать настоящую работу." }
-    public var native_computerHandoff_continue: String { "Продолжить на компьютере" }
-    public var native_computerHandoff_mobile: String { "Продолжить здесь" }
-    public var native_computerHandoff_mobileResult: String { "Продолжаем здесь" }
-    public var native_computerHandoff_done: String { "Продолжено на компьютере" }
-    public func native_computerHandoff_doneNamed(computer: String) -> String {
-        "Продолжено на \(computer)"
-    }
-    public var native_computerHandoff_screenTitle: String { "Продолжите на компьютере" }
-    public var native_computerHandoff_waitingTitle: String { "Продолжение на компьютере" }
-    public var native_computerHandoff_waitingBody: String { "Завершите настройку на компьютере. Этот экран сам перейдёт дальше, когда всё будет готово." }
+    public var native_setupSteps_phoneTitle: String { "Настройка Happy" }
+    public var native_setupSteps_phoneBody: String { "Завершите настройку на этом телефоне." }
+    public var native_setupSteps_stayHere: String { "Продолжить здесь" }
+    public var native_setupSteps_stayingHere: String { "Продолжаем здесь" }
     public var native_messaging_reply: String { "Ответить" }
     public var native_messaging_forward: String { "Переслать" }
     public func native_messaging_replyingTo(name: String) -> String {

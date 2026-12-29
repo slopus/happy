@@ -22,11 +22,5 @@
     <string name="computer_sign_in_error_forbidden">Du kannst bei diesem Server keine Computer anmelden.</string>
     <string name="computer_sign_in_error_ineligible">Dieses Smartphone wurde von einem anderen Gerät aus angemeldet und kann daher keine anderen Geräte anmelden.</string>
     <string name="computer_sign_in_error_no_server">Melde dich auf diesem Smartphone zuerst bei einem Happy-Cloud-Server an und scanne den Code dann erneut.</string>
-    <string name="computer_step_title">Auf deinem Computer weitermachen</string>
-    <string name="computer_step_title_optional">Richte deinen Desktop ein</string>
-    <string name="computer_step_body">Melde dich mit diesem Smartphone auf deinem Computer bei %1$s an.</string>
-    <string name="computer_step_body_ai">Melde dich mit diesem Smartphone auf deinem Computer bei %1$s an. Die KI richtest du auf deinem Computer ein.</string>
-    <string name="computer_step_download">Lade Happy auf deinem Computer von %1$s herunter und öffne es.</string>
-    <string name="computer_step_scan">Tippe unten auf die Regenbogen-Schaltfläche %1$s und scanne den Code, den dein Computer zeigt.</string>
     <string name="computer_step_not_code">Das ist kein Anmeldecode. Scanne den QR-Code, den Happy auf deinem Computer zeigt.</string>
 </resources>

@@ -183,10 +183,6 @@ extension KoreanText {
     public var components_emptyMainScreen_runIt: String { "실행하기" }
     public var components_emptyMainScreen_scanQrCode: String { "QR 코드 스캔" }
     public var components_emptyMainScreen_terminalAlternative: String { "터미널이 더 편한가요? Happy CLI 설정하기" }
-    public var computerStep_desktopButton: String { "모바일 온보딩 계속하기" }
-    public func computerStep_switch(cloud: String, desktopButton: String) -> String {
-        "상단에서 \(cloud)로 전환한 다음 무지개색 ‘\(desktopButton)’ 버튼을 클릭하세요."
-    }
     public var connect_enterSecretKey: String { "비밀 키를 입력하세요" }
     public var connect_enterUrlManually: String { "URL 직접 입력" }
     public var connect_invalidSecretKey: String { "비밀 키가 올바르지 않습니다. 확인 후 다시 시도하세요." }
@@ -1387,6 +1383,8 @@ extension KoreanText {
     public var native_genui_unavailable: String { "여기서는 사용할 수 없음" }
     public var native_genui_saved: String { "저장됨" }
     public var native_genui_setUp: String { "설정됨" }
+    public var native_genui_expandChart: String { "차트 확대" }
+    public var native_genui_collapseChart: String { "차트 축소" }
     public var native_genui_failed: String { "실패" }
     public var native_genui_applied: String { "적용됨" }
     public func native_genui_result_setUp(title: String) -> String {
@@ -2618,6 +2616,12 @@ extension KoreanText {
     public var native_chat_label_processes: String { "프로세스" }
     public var native_chat_label_tasks: String { "작업" }
     public var native_tools_commandNoOutput: String { "[명령이 출력 없이 완료되었습니다]" }
+    public var native_cloudConnect_noServers: String { "서버 없음" }
+    public var native_cloudConnect_scanDesktop: String { "Happy Desktop을 열고 표시된 QR 코드를 스캔하세요." }
+    public var native_cloudConnect_accounts: String { "Happy 계정" }
+    public var native_cloudConnect_addAccount: String { "계정 추가" }
+    public var native_cloudConnect_signOut: String { "로그아웃" }
+    public var native_cloudConnect_signOutWarning: String { "이 계정의 서버를 이 기기에서 제거합니다. 다른 계정에는 영향을 주지 않습니다." }
     public var native_cloudConnect_appleFailed: String { "Apple로 로그인할 수 없습니다. 다시 시도하거나 다른 로그인 방법을 선택하십시오." }
     public var native_cloudConnect_text: String { "에이전트를 위한 강화된 고성능 컨트롤 플레인으로, Happy가 호스팅합니다." }
     public var native_cloudConnect_text_2: String { "팀을 위해 설계됨" }
@@ -3416,6 +3420,9 @@ extension KoreanText {
     public var native_happyCalls_saving: String { "녹음 저장 중…" }
     public var native_happyCalls_preparing: String { "녹음 준비 중…" }
     public var native_happyCalls_recordingUnavailable: String { "녹음을 사용할 수 없습니다" }
+    public var native_happyCalls_callUnavailable: String { "통화를 사용할 수 없습니다" }
+    public var native_happyCalls_deleteCall: String { "통화를 삭제할까요?" }
+    public var native_happyCalls_deleteCallBody: String { "통화와 녹음이 모든 사람에게서 삭제됩니다. 진행 중인 통화는 종료됩니다." }
     public var native_happyCalls_play: String { "녹음 재생" }
     public var native_happyCalls_pause: String { "녹음 일시 정지" }
     public var native_happyCalls_position: String { "녹음 위치" }
@@ -5263,8 +5270,9 @@ extension KoreanText {
     public var native_start_cloudAction: String { "계속" }
     public var native_start_computerAction: String { "내 컴퓨터 페어링" }
     public var native_start_or: String { "또는" }
-    public var native_start_noComputer: String { "근처에 컴퓨터가 없습니까?" }
-    public var native_start_onThisPhone: String { "이 휴대폰에서 계속" }
+    public var native_start_noComputer: String { "컴퓨터를 사용할 수 없나요?" }
+    public var native_start_signUpTitle: String { "계정 만들기" }
+    public var native_start_signUpBody: String { "로그인하거나 가입하세요. 다음으로 컴퓨터를 연결합니다." }
     public var native_start_stepDownloadPrefix: String { "컴퓨터에서 Happy를 다운로드하십시오: " }
     public var native_start_stepFollow: String { "QR 코드가 표시될 때까지 설정을 진행하십시오." }
     public var native_start_text: String { "모든 모델. 나의 팀. 하나의 앱." }
@@ -6496,16 +6504,22 @@ extension KoreanText {
     public var native_sidebarArrangementStore_notABot: String { "봇만 큰 아바타로 고정할 수 있습니다." }
     public var native_messaging_yourAgent: String { "내 에이전트" }
     public var native_messaging_notifyChannel: String { "이 채널의 모든 사람에게 알림" }
-    public var native_messaging_openMyHappy: String { "내 Happy 대화 열기" }
-    public var native_messaging_noHappyYet: String { "아직 Happy 대화가 없어요" }
-    public var native_messaging_noHappyYetBody: String { "여기에서 @happy를 멘션해 내 Happy에게 요청해 보세요. 대화가 시작되면 여기서 열 수 있어요." }
+    public func native_messaging_openMyHappy(agent: String) -> String {
+        "내 \(agent) 대화 열기"
+    }
+    public func native_messaging_noHappyYet(agent: String) -> String {
+        "아직 \(agent) 대화가 없어요"
+    }
+    public func native_messaging_noHappyYetBody(agent: String) -> String {
+        "여기에서 @happy를 멘션해 내 \(agent)에게 요청해 보세요. 대화가 시작되면 여기서 열 수 있어요."
+    }
     public var native_messaging_forYou: String { "본인" }
     public var native_messaging_space: String { "스페이스" }
     public func native_messaging_happyFor(name: String) -> String {
         "\(name)용"
     }
-    public func native_messaging_thinking(names: String) -> String {
-        "Happy(\(names)용) 생각 중…"
+    public func native_messaging_thinking(agent: String, names: String) -> String {
+        "\(agent)(\(names)용) 생각 중…"
     }
     public var native_sidebarArrangement_pinAsAvatar: String { "큰 아바타로 고정" }
     public var native_sidebarArrangement_separate: String { "탭 분리" }
@@ -6637,18 +6651,10 @@ extension KoreanText {
     public var native_newTab_handbookDetail: String { "여기서 일하는 방식 읽기" }
     public var native_newTab_memoryDetail: String { "팀이 기억하는 것 보기" }
     public var native_newTab_filesDetail: String { "팀의 볼트 둘러보기" }
-    public var native_computerHandoff_cardTitle: String { "컴퓨터에서 Happy 사용하기" }
-    public var native_computerHandoff_cardBody: String { "프로젝트는 컴퓨터에 있습니다. 연결하면 에이전트가 프로젝트를 열고 코드를 실행하며 실제 작업을 할 수 있습니다." }
-    public var native_computerHandoff_continue: String { "데스크톱에서 계속" }
-    public var native_computerHandoff_mobile: String { "여기서 계속" }
-    public var native_computerHandoff_mobileResult: String { "여기서 계속하는 중" }
-    public var native_computerHandoff_done: String { "컴퓨터에서 계속함" }
-    public func native_computerHandoff_doneNamed(computer: String) -> String {
-        "\(computer)에서 계속함"
-    }
-    public var native_computerHandoff_screenTitle: String { "컴퓨터에서 계속하기" }
-    public var native_computerHandoff_waitingTitle: String { "컴퓨터에서 계속하는 중" }
-    public var native_computerHandoff_waitingBody: String { "컴퓨터에서 설정을 마치세요. 완료되면 이 화면이 자동으로 넘어갑니다." }
+    public var native_setupSteps_phoneTitle: String { "Happy 설정" }
+    public var native_setupSteps_phoneBody: String { "이 휴대폰에서 설정을 완료하세요." }
+    public var native_setupSteps_stayHere: String { "여기서 계속" }
+    public var native_setupSteps_stayingHere: String { "여기서 계속하는 중" }
     public var native_messaging_reply: String { "답장" }
     public var native_messaging_forward: String { "전달" }
     public func native_messaging_replyingTo(name: String) -> String {

@@ -133,8 +133,12 @@ struct GenUIRuns: Equatable, Sendable {
 struct GenUIWords: Equatable, Sendable {
     var copy = "Copy"
     var unavailable = "Unavailable here"
+    var expandChart = "Expand chart"
+    var collapseChart = "Collapse chart"
 
-    @MainActor static var current: GenUIWords { GenUIWords(copy: Strings.Chat.copy, unavailable: Strings.GenUI.unavailable) }
+    @MainActor static var current: GenUIWords {
+        GenUIWords(copy: Strings.Chat.copy, unavailable: Strings.GenUI.unavailable, expandChart: Strings.GenUI.expandChart, collapseChart: Strings.GenUI.collapseChart)
+    }
 }
 
 extension GenUIAction {
@@ -225,6 +229,7 @@ final class GenUINodeBuilder {
         switch placed.mark {
         case .group: return holding(UltraNode(style: style), placed.children)
         case .surface(let surface): return self.surface(placed, surface, style)
+        case .expand(let expand): return self.expand(expand, style)
         case .hairline: return hairline(style)
         case .text(let text): return self.text(placed.key, text, style)
         case .glyph(let name, let ink, let rect): return glyph(name, ink, rect, style)
@@ -465,6 +470,30 @@ final class GenUINodeBuilder {
             shape.draw(in: context, bounds: bounds)
         }
         node.accessibility = Accessibility(label: shape.plot.summary, role: .image)
+        return node
+    }
+
+    /// A capped chart's control: a glyph on a plate of the card's ground,
+    /// so the lines under it don't run through it.
+    private func expand(_ expand: GenUIExpandMark, _ style: Style) -> UltraNode {
+        let node = UltraNode(style: style)
+        let plate = expand.plate
+        let glyph = Glyphs.image(expand.expanded ? "contract-outline" : "expand-outline", size: GenUIMetrics.expandGlyph)
+        draws(node) { _ in
+            let ground = UIBezierPath(roundedRect: plate.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 8)
+            UIColor(Palette.cardFill).withAlphaComponent(0.92).setFill()
+            ground.fill()
+            UIColor(Palette.divider).setStroke()
+            ground.lineWidth = 1
+            ground.stroke()
+            let size = glyph.size
+            glyph.withTintColor(UIColor(GenUITone.neutral.text).resolvedColor(with: .current), renderingMode: .alwaysOriginal)
+                .draw(in: CGRect(x: plate.midX - size.width / 2, y: plate.midY - size.height / 2, width: size.width, height: size.height))
+        }
+        node.accessibility = Accessibility(label: expand.expanded ? words.collapseChart : words.expandChart, role: .button)
+        let plot = expand.plot
+        node.onPress = { [weak interaction = self.interaction] in interaction?.onExpand?(plot) }
+        node.pressedOpacity = 0.6
         return node
     }
 

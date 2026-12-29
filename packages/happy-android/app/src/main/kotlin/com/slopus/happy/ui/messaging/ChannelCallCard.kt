@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +48,8 @@ import com.slopus.happy.ui.theme.happyTextStyle
 
 object ChannelCallCardTags {
     fun card(callId: String) = "channel.callCard.$callId"
+    /** A call not read yet, or gone: its compact line. */
+    fun line(callId: String) = "channel.callLine.$callId"
     const val PLAY = "channel.callCard.play"
     const val JOIN = "channel.callCard.join"
     const val PROGRESS = "channel.callCard.progress"
@@ -61,6 +64,8 @@ object ChannelCallCardSpec {
     val padding = 12.dp
     val glyph = 36.dp
     val glyphIcon = 18.dp
+    val linePaddingVertical = 8.dp
+    val lineIcon = 16.dp
     val face = 24.dp
     val play = 32.dp
     val track = 4.dp
@@ -80,6 +85,9 @@ class ChannelCallCards(
     val onPause: () -> Unit = {},
     /** Null where the phone can't join (calls aren't offered). */
     val onJoin: ((callId: String) -> Unit)? = null,
+    /** Asks for a call its card shows and the page doesn't hold yet ([com.slopus.happy.calls.CallHistory.want]). */
+    val onWant: (callId: String) -> Unit = {},
+    val clock: () -> Long = System::currentTimeMillis,
 )
 
 val LocalChannelCallCards = staticCompositionLocalOf { ChannelCallCards() }
@@ -102,15 +110,25 @@ internal fun callLengthText(ms: Long): String {
  * while it goes on, red for missed, declined or not connected), its title
  * ("Calling…", "Incoming call", "Call in progress", "Missed call", "Call
  * declined", "Call didn't connect", "Voice call") 15/20 over its time and
- * length 13/18, the faces of who was in it, and under them its band: Join
+ * length 13/18 (while it goes on, the time it started and its running
+ * clock), the faces of who was in it, and under them its band: Join
  * with the recorded notice while it goes on, else the recording: saving,
  * preparing, unavailable, or a 32 play button over a 4 high track.
+ *
+ * A call not read yet asks for it as its card shows, and is a compact line
+ * meanwhile, as one gone is for good: the same margins and width, 12 in
+ * and 8 above and below, a 16 phone glyph and "Voice call" or "Call
+ * unavailable" in 13/18 textSecondary.
  */
 @Composable
 internal fun ChannelCallCard(row: ConversationRow.Call, modifier: Modifier = Modifier) {
     val cards = LocalChannelCallCards.current
     val colors = HappyTheme.colors
     val call = row.call
+    if (call == null) {
+        if (!row.gone) LaunchedEffect(row.callId) { cards.onWant(row.callId) }
+        return CallLine(row, modifier)
+    }
     val outcome = call.outcome
     val (title, tone) = when {
         call.status == CallStatus.Ringing -> stringResource(if (row.own) R.string.calls_card_calling else R.string.calls_card_incoming) to ChannelCallCardSpec.live
@@ -122,6 +140,7 @@ internal fun ChannelCallCard(row: ConversationRow.Call, modifier: Modifier = Mod
     }
     val time = android.text.format.DateFormat.getTimeFormat(LocalContext.current).format(java.util.Date(call.startedAt))
     val meta = when {
+        call.status == CallStatus.Active -> "${stringResource(R.string.calls_started_at, time)} · ${callClock(rememberNow(true, cards.clock) - (call.answeredAt ?: call.startedAt))}"
         call.status != CallStatus.Ended -> stringResource(R.string.calls_started_at, time)
         outcome == CallOutcome.Connected && call.endedAt != null -> "$time · ${callLengthText(call.endedAt - call.startedAt)}"
         else -> time
@@ -178,6 +197,29 @@ internal fun ChannelCallCard(row: ConversationRow.Call, modifier: Modifier = Mod
 }
 
 @Composable
+private fun CallLine(row: ConversationRow.Call, modifier: Modifier) {
+    val colors = HappyTheme.colors
+    Box(modifier.fillMaxWidth().padding(horizontal = ChannelCallCardSpec.marginHorizontal, vertical = ChannelCallCardSpec.marginVertical)) {
+        Row(
+            Modifier
+                .widthIn(max = ChannelCallCardSpec.maxWidth)
+                .clip(RoundedCornerShape(ChannelCallCardSpec.radius))
+                .background(colors.surfaceHigh)
+                .testTag(ChannelCallCardTags.line(row.callId))
+                .padding(horizontal = ChannelCallCardSpec.padding, vertical = ChannelCallCardSpec.linePaddingVertical),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(Ionicon.Call, ChannelCallCardSpec.lineIcon, colors.textSecondary)
+            Text(
+                stringResource(if (row.gone) R.string.calls_unavailable_card else R.string.calls_voice_call),
+                style = ChannelCallCardSpec.meta, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
 private fun RecordingBand(row: ConversationRow.Call, cards: ChannelCallCards) {
     val colors = HappyTheme.colors
     val recording = (row.recording as? RecordingState.Loaded)?.recording
@@ -193,7 +235,7 @@ private fun RecordingBand(row: ConversationRow.Call, cards: ChannelCallCards) {
         if (note != null) Text(stringResource(note), style = ChannelCallCardSpec.meta, color = colors.textSecondary)
         return
     }
-    val playback = cards.playback?.takeIf { it.callId == row.call.id }
+    val playback = cards.playback?.takeIf { it.callId == row.callId }
     val playing = playback?.status == CallPlayback.Status.Playing || playback?.status == CallPlayback.Status.Loading
     val label = stringResource(if (playing) R.string.calls_recording_pause else R.string.calls_recording_play)
     val total = recording.playMs
@@ -204,7 +246,7 @@ private fun RecordingBand(row: ConversationRow.Call, cards: ChannelCallCards) {
                 .size(ChannelCallCardSpec.play)
                 .clip(CircleShape)
                 .background(colors.text)
-                .clickable(role = Role.Button) { if (playing) cards.onPause() else cards.onPlay(row.call.id) }
+                .clickable(role = Role.Button) { if (playing) cards.onPause() else cards.onPlay(row.callId) }
                 .semantics { contentDescription = label }
                 .testTag(ChannelCallCardTags.PLAY),
             contentAlignment = Alignment.Center,
@@ -224,5 +266,5 @@ private fun RecordingBand(row: ConversationRow.Call, cards: ChannelCallCards) {
         }
         Text(callClock(if (playback != null) position else total), style = ChannelCallCardSpec.meta, color = colors.textSecondary)
     }
-    if (cards.playbackFailed == row.call.id) Text(stringResource(R.string.calls_recording_failed), style = ChannelCallCardSpec.meta, color = ChannelCallCardSpec.failed)
+    if (cards.playbackFailed == row.callId) Text(stringResource(R.string.calls_recording_failed), style = ChannelCallCardSpec.meta, color = ChannelCallCardSpec.failed)
 }

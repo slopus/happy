@@ -80,6 +80,10 @@ data class AgentCatalog(
         chiefOfStaff?.name?.takeIf { it.isNotBlank() }
             ?: bots.values.firstOrNull { it.string("systemKey") == "chief_of_staff" && !it.isArchived() }?.string("name")?.takeIf { it.isNotBlank() }
 
+    /** The Chief of Staff's own picture or icon; null where it has none, or its bot isn't known. */
+    fun chiefOfStaffIcon(): EntityIcon? =
+        bots.values.firstOrNull { it.string("systemKey") == "chief_of_staff" && !it.isArchived() }?.let { EntityIcon.bot(it) }
+
     /** The Chief of Staff's bot, where [agentId] is its conversation. */
     fun chiefOfStaff(agentId: String): JsonObject? =
         bots.values.firstOrNull { it.string("systemKey") == "chief_of_staff" && !it.isArchived() && (it["agent"] as? JsonObject)?.string("id") == agentId }
@@ -384,16 +388,18 @@ data class AgentCatalog(
     }
 
     /**
-     * A task left or archived, a bot archived or a subtask ([kind] `agent`)
-     * archived here and taken by the computer: out of home until a
-     * snapshot says otherwise, so it doesn't come back between the answer
-     * and the event that says so.
+     * A task left or archived, a bot or a worktree's workspace archived or a
+     * conversation ([kind] `agent`: a project's chat or a subtask) archived
+     * here and taken by the computer: out of home until a snapshot says
+     * otherwise, so it doesn't come back between the answer and the event
+     * that says so.
      */
     fun withoutListed(kind: String, id: String): AgentCatalog = when (kind) {
         "task" -> if (id in memberships || id in tasks) copy(tasks = tasks - id, memberships = memberships - id) else this
         "bot" -> if (id in bots) copy(bots = bots - id) else this
         "agent" -> if (id in agents) copy(agents = agents - id) else this
         "surface" -> withoutSurface(id)
+        "workspace" -> if (id in workspaces) copy(workspaces = workspaces - id) else this
         else -> this
     }
 

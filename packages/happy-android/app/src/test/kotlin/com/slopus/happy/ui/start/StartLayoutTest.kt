@@ -80,7 +80,9 @@ class StartLayoutTest {
     /**
      * The toggle 16 over Start, the faint "or" (20 tall, 12 either side) under
      * it, Scan QR code (50) under that and 24 above [bottom]; the slides
-     * centred between ⋮'s row (52 under [top]) and the toggle.
+     * where every onboarding screen has them, centred between ⋮'s row (52
+     * under [top]) and login-first's four ways to sign in (354 with what is
+     * under them: the four 12 apart, the "or", Scan QR code and 24).
      */
     private fun assertMiddle(gallery: DpRect, connect: DpRect, bottom: Dp, top: Dp = 0.dp) {
         val scan = rule.node(StartTags.SCAN).bounds
@@ -92,7 +94,8 @@ class StartLayoutTest {
         assertDp("or's line and 12 either side", 44, or.height)
         assertDp("scan under or", or.bottom, scan.top)
         assertDp("toggle 16 over start", connect.top - 16.dp, toggle.bottom)
-        assertDp("slides centred above the toggle", gallery.top - (top + 52.dp), toggle.top - gallery.bottom)
+        assertDp("slides centred above the ways to sign in", gallery.top - (top + 52.dp), bottom - 354.dp - gallery.bottom)
+        assertTrue("slides over the toggle", gallery.bottom + 16.dp <= toggle.top)
     }
 
     private val gallery get() = rule.node(StartGalleryTags.GALLERY).bounds
@@ -100,7 +103,7 @@ class StartLayoutTest {
     @Test
     fun phoneLayout() {
         show()
-        rule.node(StartTags.SCAN_HINT).assertDoesNotExist()
+        rule.node(StartTags.CONTINUE).assertDoesNotExist()
         // No header: the gradient fills the window, and so does the content with no insets.
         rule.node(HeaderTags.BAR).assertDoesNotExist()
         assertBox("background", rule.node(StartTags.BACKGROUND).bounds, 0.dp, 0.dp, PHONE_WIDTH.dp, PHONE_HEIGHT.dp)
@@ -118,7 +121,7 @@ class StartLayoutTest {
         // No logotype (Steve): the top row holds the ⋮ alone.
         rule.onNodeWithContentDescription("Happy").assertDoesNotExist()
 
-        // Scan QR code 24 above the bottom, as wide as Start; the slides centred in the space above the toggle.
+        // Scan QR code 24 above the bottom, as wide as Start; the slides over them.
         assertEquals(connect.left, rule.node(StartTags.SCAN).bounds.left)
         assertEquals(connect.right, rule.node(StartTags.SCAN).bounds.right)
         assertMiddle(gallery, connect, PHONE_HEIGHT.dp)
@@ -217,8 +220,9 @@ class StartLayoutTest {
         assertDp("connect centred", (PHONE_WIDTH / 2f).dp, (connect.left + connect.right) / 2)
         assertDp("art keeps its size", 96, rule.node(StartGalleryTags.art(0)).bounds.width)
         assertDp("more keeps its size", 48, rule.node(StartTags.MORE).bounds.width)
-        // At least 16 kept between more's row and the slides, and between them and the toggle.
-        assertTrue("16 under more's row", gallery.top >= (52 + 16).dp - 0.34.dp)
+        // The slides rise beside more, no word under it, and 16 is kept between them and the toggle.
+        assertTrue("16 under the top", gallery.top >= 16.dp - 0.34.dp)
+        assertTrue("the title under more's row", rule.node(StartGalleryTags.title(0)).bounds.top >= rule.node(StartTags.MORE).bounds.bottom)
         assertTrue("16 over the toggle", rule.node(StartTags.TOGGLE).bounds.top - gallery.bottom >= 16.dp - 0.34.dp)
     }
 
@@ -227,7 +231,8 @@ class StartLayoutTest {
     fun largeTextOnAShortWindowScrolls() {
         show(density = LARGE_TEXT, height = 120)
         val content = rule.node(StartTags.CONTENT).bounds
-        assertDp("the slides start under more's row", content.top + 52.dp + 16.dp, rule.node(StartGalleryTags.art(0)).bounds.top)
+        assertDp("the art starts beside more", content.top + 4.dp, rule.node(StartGalleryTags.art(0)).bounds.top)
+        assertDp("the title starts under more's row", content.top + 52.dp, rule.node(StartGalleryTags.title(0)).bounds.top)
         rule.node(StartTags.SCAN).performScrollTo()
         assertTrue("scan scrolls into view", rule.node(StartTags.SCAN).bounds.bottom <= content.bottom + 0.34.dp)
     }

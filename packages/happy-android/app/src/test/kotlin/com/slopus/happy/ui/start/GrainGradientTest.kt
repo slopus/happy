@@ -78,6 +78,13 @@ class GrainGradientTest {
         assertEquals(listOf(4 * frame, 8 * frame, 12 * frame), shown)
     }
 
+    /** Half Paper's speed is in what is drawn alone: the clock, and so its cap, keeps real time. */
+    @Test
+    fun theSkyMovesAtHalfSpeed() {
+        assertEquals(0f, grainTime(0), 0f)
+        assertEquals(5f, grainTime(10_000_000_000), 0.001f)
+    }
+
     @Test
     fun withoutACapEveryFrameShows() {
         val clock = GrainClock(null)

@@ -319,7 +319,8 @@ class CloudOnboardingTest {
             read("""{"state":"none","required":false,"desktop":null}""", none) to true,
             read("""{"state":"none","required":false}""") to true,
         ).forEach { (onboarding, asks) ->
-            assertEquals(onboarding.desktopHandoff.toString(), asks, onboarding.withComputerStep(null).gate(OnboardingGate.CONTINUE_ON_COMPUTER) != null)
+            assertEquals(onboarding.desktopHandoff.toString(), asks, !onboarding.hasDesktop)
+            assertNull(onboarding.gate(OnboardingGate.CONTINUE_ON_COMPUTER))
         }
         assertEquals(Kind.Computer(own = true), read("""{"state":"none","required":false}""", own).gate("computer")?.kind)
         // Older servers, without the handoff, read the computer gate the same way.
@@ -328,7 +329,7 @@ class CloudOnboardingTest {
               {"id":"inference","scope":"member","requirement":"required","status":"done","canComplete":true},
               {"id":"computer","scope":"member","requirement":"optional","status":"done","canComplete":true,"data":{"own":true}}]}""",
         )
-        assertNull(older.withComputerStep(null).gate(OnboardingGate.CONTINUE_ON_COMPUTER))
+        assertNull(older.gate(OnboardingGate.CONTINUE_ON_COMPUTER))
         assertTrue("a desktop that isn't a boolean is a broken answer", runCatching { read("""{"state":"none","required":false,"desktop":"yes"}""") }.isFailure)
     }
 

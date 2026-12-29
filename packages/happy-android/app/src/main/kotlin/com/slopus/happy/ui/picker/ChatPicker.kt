@@ -90,7 +90,7 @@ data class ChatPickerContent(
 }
 
 /** The words a chat's rows need, in the person's language. */
-internal class ChatPickerWords(private val resources: Resources, private val me: String?, private val people: Map<String, TeamUser>, private val references: ChannelReferences? = null) {
+internal class ChatPickerWords(private val resources: Resources, private val me: String?, private val people: Map<String, TeamUser>, private val references: ChannelReferences? = null, private val agentName: String = HappyAgent.NAME) {
     val someone: String = resources.getString(R.string.messaging_someone)
     val you: String = resources.getString(R.string.messaging_you)
     val untitled: String = resources.getString(R.string.session_new_chat)
@@ -100,7 +100,7 @@ internal class ChatPickerWords(private val resources: Resources, private val me:
     /** A direct message's title, home's own: everyone in it but the reader. */
     fun dm(others: List<TeamUser>): String = others.joinToString(", ") { it.name.ifBlank { someone } }.ifEmpty { you }
 
-    /** "Ann: See you at five", "You: Photo", "Happy: Done"; a service line as it reads; null for one with nothing to say. */
+    /** "Ann: See you at five", "You: Photo", "Happy: Done", "Ann: Voice call"; a service line as it reads; null for one with nothing to say. */
     fun preview(message: ChannelMessage): String? {
         if (message.deleted) return resources.getString(R.string.messaging_reply_deleted)
         message.service?.let { service ->
@@ -111,9 +111,11 @@ internal class ChatPickerWords(private val resources: Resources, private val me:
                 else -> message.text.lineSequence().firstOrNull { it.isNotBlank() }?.trim()
             }
         }
-        val said = quoteWords(replyQuote(message.id, message, ::name, references), resources) ?: return null
+        // A call's message is the call, in the reader's words.
+        val said = if (message.isCall) resources.getString(R.string.calls_voice_call)
+        else quoteWords(replyQuote(message.id, message, ::name, references), resources) ?: return null
         val author = when {
-            message.isAgent -> HappyAgent.NAME
+            message.isAgent -> agentName
             message.authorUserId == me -> you
             // The first name alone; one with no spaces is whole.
             else -> name(message.authorUserId).trim().substringBefore(' ')

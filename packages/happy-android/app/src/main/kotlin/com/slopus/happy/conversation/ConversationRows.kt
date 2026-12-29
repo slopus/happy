@@ -97,6 +97,7 @@ val ConversationRow.messageId: String?
     get() = when (this) {
         is ConversationRow.User -> messageId
         is ConversationRow.Service -> messageId
+        is ConversationRow.Call -> messageId
         is ConversationRow.SelfNote -> messageId
         is ConversationRow.Failure -> messageId
         is ConversationRow.Undisplayable -> messageId
@@ -505,17 +506,22 @@ sealed interface ConversationRow {
     ) : ConversationRow
 
     /**
-     * A call in a channel or DM, at its start, as one card (desktop's
-     * HappyCallEntryCard): how it went, who was in it, joining it while it
-     * goes on and its [recording] once it ended. [own]: the reader started it.
+     * A call in a channel or DM, at its `call` message ([messageId]), as one
+     * card (desktop's HappyCallEntryCard): how it went, who was in it,
+     * joining it while it goes on and its [recording] once it ended. [own]:
+     * the reader started it. [call] is null until it is read, and for good
+     * once it is [gone] (deleted, or never found): then a compact line.
      */
     data class Call(
         override val key: String,
-        val call: com.slopus.happy.calls.Call,
+        val messageId: String,
+        val callId: String,
+        val call: com.slopus.happy.calls.Call?,
         val own: Boolean,
         val recording: com.slopus.happy.calls.RecordingState? = null,
         /** The phone is in it. */
         val joined: Boolean = false,
+        val gone: Boolean = false,
     ) : ConversationRow
 
     /** One line of housekeeping worth showing (a compaction). */

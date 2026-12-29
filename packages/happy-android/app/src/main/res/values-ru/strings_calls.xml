@@ -34,6 +34,9 @@
     <string name="calls_card_declined">Звонок отклонён</string>
     <string name="calls_card_not_connected">Звонок не состоялся</string>
     <string name="calls_voice_call">Голосовой звонок</string>
+    <string name="calls_unavailable_card">Звонок недоступен</string>
+    <string name="calls_delete_title">Удалить этот звонок?</string>
+    <string name="calls_delete_body">Звонок и его запись удаляются для всех в беседе. Если звонок ещё идёт, он завершится.</string>
     <string name="calls_started_at">Начат в %1$s</string>
     <string name="calls_recording_saving">Сохранение записи…</string>
     <string name="calls_recording_preparing">Подготовка записи…</string>

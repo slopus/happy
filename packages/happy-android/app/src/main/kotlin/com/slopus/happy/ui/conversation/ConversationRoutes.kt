@@ -804,7 +804,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
         if (reply != null) messaging?.drafts?.answer(attachedKey, null)
     }
     // A command's artwork is read and kept as the agent's other pictures are.
-    ProvideLinks(links) { androidx.compose.runtime.CompositionLocalProvider(LocalPreviews provides previews, com.slopus.happy.ui.connection.LocalAgentPictures provides session.pictures, LocalConversationFeatures provides features, com.slopus.happy.ui.autocomplete.LocalMentionPlaces provides session.mentionPlaces, com.slopus.happy.ui.stickers.LocalStickers provides stickers, com.slopus.happy.ui.stickers.LocalStickerArt provides session.stickerArt, com.slopus.happy.ui.widgets.LocalWidgetHost provides widgetHost) { com.slopus.happy.ui.references.ProvideBusyLinks(references, session.references) {
+    ProvideLinks(links) { androidx.compose.runtime.CompositionLocalProvider(LocalPreviews provides previews, com.slopus.happy.ui.connection.LocalAgentPictures provides session.pictures, com.slopus.happy.ui.messaging.LocalChannelAgent provides com.slopus.happy.ui.messaging.rememberChannelAgent(session), LocalConversationFeatures provides features, com.slopus.happy.ui.autocomplete.LocalMentionPlaces provides session.mentionPlaces, com.slopus.happy.ui.stickers.LocalStickers provides stickers, com.slopus.happy.ui.stickers.LocalStickerArt provides session.stickerArt, com.slopus.happy.ui.widgets.LocalWidgetHost provides widgetHost) { com.slopus.happy.ui.references.ProvideBusyLinks(references, session.references) {
         ConversationScreen(
             state = shownState,
             about = content?.let { com.slopus.happy.ui.content.contentAbout(it) },
@@ -1001,8 +1001,9 @@ private fun rememberReplying(
     val answer = answers[key] ?: return null
     val references by session.references.references.collectAsStateWithLifecycle()
     val names = remember(people) { people.associate { it.id to it.name } }
-    val quote = remember(answer, names, references, someone) {
-        answer.quote(conversation.agentId, references).named(answer.from) { id -> names[id]?.takeIf(String::isNotBlank) ?: someone }
+    val agentName = com.slopus.happy.ui.messaging.rememberChannelAgent(session).name
+    val quote = remember(answer, names, references, someone, agentName) {
+        answer.quote(conversation.agentId, references).named(answer.from, agentName) { id -> names[id]?.takeIf(String::isNotBlank) ?: someone }
     }
     return AttachedShown(
         com.slopus.happy.ui.messaging.ComposerAttached(com.slopus.happy.ui.messaging.ComposerAttached.Kind.Reply, quote),
@@ -1019,7 +1020,8 @@ private fun rememberForwarding(session: AgentSession, messaging: com.slopus.happ
     val forward = forwards[key] ?: return null
     val names = remember(people) { people.associate { it.id to it.name } }
     val nameOf = { id: String -> names[id]?.takeIf(String::isNotBlank) ?: someone }
-    val author = forwardedName(com.slopus.happy.ui.messaging.forwardedLine(forward.from, nameOf) { null })
+    val agentName = com.slopus.happy.ui.messaging.rememberChannelAgent(session).name
+    val author = forwardedName(com.slopus.happy.ui.messaging.forwardedLine(forward.from, nameOf, agentName = agentName) { null })
     val picture = com.slopus.happy.ui.messaging.barFile(forward.message)
     val media = remember(session, forward.source) {
         messaging.files?.let { files ->
@@ -1029,7 +1031,7 @@ private fun rememberForwarding(session: AgentSession, messaging: com.slopus.happ
     return AttachedShown(
         com.slopus.happy.ui.messaging.ComposerAttached(
             com.slopus.happy.ui.messaging.ComposerAttached.Kind.Forward,
-            com.slopus.happy.ui.messaging.replyQuote(forward.message.id, forward.message, nameOf, null, { com.slopus.happy.ui.messaging.barPicture(it) }).copy(author = author),
+            com.slopus.happy.ui.messaging.replyQuote(forward.message.id, forward.message, nameOf, null, agentName, { com.slopus.happy.ui.messaging.barPicture(it) }).copy(author = author),
         ),
         loadPicture = if (media == null || picture == null) null else { _ -> media.thumbnail(picture) ?: throw IllegalStateException("No preview") },
         asks = asks,

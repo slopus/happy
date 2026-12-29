@@ -22,6 +22,8 @@ final class MemoryEntityViewController: UIViewController {
     private var opens: [String: String] = [:]
     private var card: GenUIPlanner?
     private var block: GenUIBlockView?
+    /// The card's charts opened past their `maxHeight`, as its slot was sized.
+    private var expandedCharts: Set<String> = []
 
     struct Applied: Sendable {
         var items: [String: CardItem] = [:]
@@ -33,6 +35,7 @@ final class MemoryEntityViewController: UIViewController {
         var items: [CardItem]
         var opens: [String: String]
         var card: GenUIPlanner?
+        var expanded: Set<String>
         var width: CGFloat
         var replan: @Sendable (CGFloat) -> [CardItem]
     }
@@ -156,16 +159,17 @@ final class MemoryEntityViewController: UIViewController {
             input.width = width
             return MemoryEntityItems.items(input).items
         }
-        return (Output(items: items, opens: next.opens, card: next.card, width: input.width, replan: replan), state)
+        return (Output(items: items, opens: next.opens, card: next.card, expanded: input.expanded, width: input.width, replan: replan), state)
     }
 
     private func show(_ output: Output) -> Bool {
         guard output.width == list.contentWidth else { return false }
         opens = output.opens
         card = output.card
+        expandedCharts = output.expanded
         // A card read again over the same slot is drawn in its view.
         if let block, let card, block.bounds.width > 0 {
-            block.show(card, width: block.bounds.width, identity: "memory/\(entityId)", files: nil, runs: MemoryEntityItems.runs)
+            block.show(card, width: block.bounds.width, identity: "memory/\(entityId)", files: nil, runs: MemoryEntityItems.runs, expanded: output.expanded)
         }
         list.apply(output.items, animated: true, replan: output.replan)
         return true
@@ -180,7 +184,8 @@ final class MemoryEntityViewController: UIViewController {
             guard let self, MemoryEntityItems.runs(action) else { return }
             _ = GenUIActionRunner.run(action, session: session, from: self)
         }
-        block.show(card, width: overlay.frame.width, identity: "memory/\(entityId)", files: nil, runs: MemoryEntityItems.runs)
+        block.onExpand = { [weak self] expanded in self?.pipeline?.update { $0.expanded = expanded } }
+        block.show(card, width: overlay.frame.width, identity: "memory/\(entityId)", files: nil, runs: MemoryEntityItems.runs, expanded: expandedCharts)
         self.block = block
         return block
     }
@@ -211,6 +216,8 @@ struct MemoryEntityInput: Sendable {
     var dark = false
     var theme: CustomTheme? = nil
     var text: TextEnvironment?
+    /// Its card's charts opened past their `maxHeight`.
+    var expanded: Set<String> = []
 }
 
 /// Memory's words, read on the main thread for its derivations.
@@ -265,7 +272,7 @@ enum MemoryEntityItems {
         if let document = page.card {
             let traits = GenUITraits(text: input.text, displayScale: input.displayScale)
             let card = GenUIPlanner(document: document, traits: traits, framed: true)
-            let height = card.height(width: column.width)
+            let height = card.height(width: column.width, expanded: input.expanded)
             var item = CardItem(id: "entity:card", kind: .note, size: CGSize(width: input.width, height: height), drawing: CardDrawing(dark: input.dark, displayScale: input.displayScale))
             item.overlays = [CardOverlay(kind: cardKind, key: "card:\(page.entity.id):\(column.width)", frame: CGRect(x: column.x, y: 0, width: column.width, height: height))]
             out.append(item)

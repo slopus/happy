@@ -84,6 +84,8 @@ data class AgentConnection(
     val awaitsSetup: Boolean = false,
     /** Local cache namespace. Re-signing in replaces it, renewing the token keeps it. */
     val signIn: Long = 0,
+    /** Null for legacy, QR-only and non-Cloud connections. */
+    val membership: CloudMembership? = null,
 ) {
     val onboardingKey: String get() = "$id.$signIn"
 
@@ -323,12 +325,13 @@ class AgentConnections(
         return lock.withLock {
             withContext(Dispatchers.IO) {
                 val userId = credential.userId
-                fun sameMember(account: AgentConnection) = userId != null && account.server == origin.value && account.userId == userId
-                val replaced = state.value.firstOrNull { it.id == replacing }
-                // Kept while waitlisted, before the server knew who: this sign-in's to take over.
-                fun waiting(account: AgentConnection) = account.server == origin.value && account.userId == null
-                val existing = replaced?.takeIf(::sameMember) ?: state.value.firstOrNull(::sameMember) ?: state.value.firstOrNull(::waiting)
-                // Another member's: nothing of theirs stays for this one to see.
+                // A directory grant can only take over that account's own server. In particular, a waitlisted
+                // member has no userId and QR/legacy sessions have no directory association at all.
+                fun matches(account: AgentConnection) = account.server == origin.value && account.membership == credential.membership
+                fun sameMember(account: AgentConnection) = matches(account) && (credential.membership != null || userId != null && account.userId == userId)
+                val replaced = state.value.firstOrNull { it.id == replacing && matches(it) }
+                val existing = replaced?.takeIf(::sameMember) ?: state.value.firstOrNull(::sameMember)
+                    ?: state.value.firstOrNull { matches(it) && it.userId == null }
                 val dropped = replaced?.takeIf { it.id != existing?.id }
                 val id = existing?.id ?: "agent-connection-${UUID.randomUUID()}"
                 // This member's credential first: if it can't be kept, nothing else changes.
@@ -345,6 +348,7 @@ class AgentConnections(
                             avatarETag = existing?.avatarETag,
                             addedAt = existing?.addedAt ?: now(),
                             server = origin.value,
+                            membership = credential.membership,
                             instanceId = agent?.instanceId ?: existing?.instanceId,
                             userId = userId,
                             daemonVersion = agent?.daemonVersion ?: existing?.daemonVersion,

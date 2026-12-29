@@ -1637,6 +1637,14 @@ class ConversationTest {
         assertNull(ConversationApi { _, _, _, _ -> FakeAgent.ok("""{"bots":[]}""") }.chiefOfStaffAgentId())
     }
 
+    @Test fun `cloud history catches up after a prolonged outage without a reconnect`() = runTest {
+        val agent = FakeAgent()
+        agent.beforeBootstrap = { if (testScheduler.currentTime < 15_000) throw java.io.IOException() }
+        val chat = conversation(agent, cloudFiles = true)
+        testScheduler.advanceTimeBy(16_000)
+        assertTrue(chat.state.value.synced)
+    }
+
     @Test fun `a chat that could not be read reads again on retry`() = runTest {
         val agent = FakeAgent()
         val good = agent.bootstrap

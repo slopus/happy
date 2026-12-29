@@ -4,6 +4,8 @@
   Android-only. Translated in values-*/ (AndroidStringsTranslatedTest).
 -->
 <resources>
+    <string name="genui_chart_expand">Expand chart</string>
+    <string name="genui_chart_collapse">Collapse chart</string>
     <string name="genui_secret_new">New secret</string>
     <string name="genui_secret_change">Change secret</string>
     <string name="genui_secret_checking">Looking for a secret with this name…</string>

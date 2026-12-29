@@ -264,8 +264,18 @@ public enum MessagingWire {
         public enum Status: String, Codable, Sendable { case active, deleted }
         /// A person's message, or one the server posted (someone joined):
         /// a normal message drawn as a faded line, which clients never post;
-        /// or one a member's @happy agent posted (`agent`), drawn as Happy's.
-        public enum Kind: String, Codable, Sendable { case user, service, agent }
+        /// or one a member's @happy agent posted (`agent`), drawn as Happy's;
+        /// or the server's reference to a voice call started there (`call`),
+        /// drawn as the call's card.
+        public enum Kind: String, Codable, Sendable { case user, service, agent, call }
+
+        /// The voice call a `call` message stands for, by ID alone: the
+        /// call's state is the call's, read and followed apart from the message.
+        public struct CallReference: Codable, Equatable, Sendable {
+            public var callId: String
+
+            public init(callId: String) { self.callId = callId }
+        }
 
         /// The @happy agent that posted an `agent` message, and the member
         /// it acts for (also its `authorUserId`).
@@ -517,6 +527,9 @@ public enum MessagingWire {
         public var reactionsRevision: Int?
         /// An `agent` message's agent; nil on any other.
         public var agent: Agent?
+        /// A `call` message's call; nil on any other, and on one whose call
+        /// this client can't read.
+        public var call: CallReference?
         /// The message this one answers; nil for none.
         public var replyToId: String?
         /// What an agent's message carries, and a forward of one: artifacts, Spaces, Gen UI cards.
@@ -544,7 +557,8 @@ public enum MessagingWire {
         public init(id: String, channelId: String, seq: Int, authorUserId: String, kind: Kind = .user, service: Service? = nil, text: String, mentions: [String] = [],
                     attachments: [File] = [], status: Status = .active, createdAt: Double, editedAt: Double? = nil, deletedAt: Double? = nil, version: String = "",
                     agent: Agent? = nil, replyToId: String? = nil, embeds: [Embed] = [], summonsHappy: Bool = false, mentionsChannel: Bool = false,
-                    forwardedFrom: ForwardedFrom? = nil, viaAgent: ViaAgent? = nil) {
+                    forwardedFrom: ForwardedFrom? = nil, viaAgent: ViaAgent? = nil, call: CallReference? = nil) {
+            self.call = call
             self.viaAgent = viaAgent
             self.forwardedFrom = forwardedFrom
             self.mentionsChannel = mentionsChannel
@@ -570,7 +584,7 @@ public enum MessagingWire {
 
         enum CodingKeys: String, CodingKey {
             case id, channelId, seq, authorUserId, kind, service, text, mentions, attachments, status, createdAt, editedAt, deletedAt, version, reactions, myReactions, reactionsRevision,
-                 agent, replyToId, embeds, summonsHappy, mentionsChannel, forwardedFrom, viaAgent
+                 agent, replyToId, embeds, summonsHappy, mentionsChannel, forwardedFrom, viaAgent, call
         }
 
         public init(from decoder: Decoder) throws {
@@ -596,6 +610,7 @@ public enum MessagingWire {
             // An agent's message without its agent is drawn as its owner's.
             agent = kind == .agent ? (try? c.decodeIfPresent(Agent.self, forKey: .agent)) ?? nil : nil
             if kind == .agent, agent == nil { kind = .user }
+            call = kind == .call ? (try? c.decodeIfPresent(CallReference.self, forKey: .call)) ?? nil : nil
             replyToId = (try? c.decodeIfPresent(String.self, forKey: .replyToId)) ?? nil
             embeds = ((try? c.decodeIfPresent([Lossy<Embed>].self, forKey: .embeds)) ?? []).compactMap(\.value)
             summonsHappy = (try? c.decodeIfPresent(Bool.self, forKey: .summonsHappy)) ?? false
@@ -607,12 +622,15 @@ public enum MessagingWire {
         public var isService: Bool { kind == .service }
         /// Posted by a member's @happy agent, for `agent.ownerUserId`.
         public var isAgent: Bool { kind == .agent }
+        /// A voice call's place in the history: drawn as its card, in no run.
+        public var isCall: Bool { kind == .call }
         /// May be answered and forwarded: a person's or an agent's, still there.
-        public var isAnswerable: Bool { status == .active && !isService }
+        public var isAnswerable: Bool { status == .active && (kind == .user || kind == .agent) }
 
-        /// Written by `me` themselves: not a service line, and not their
-        /// agent's message, which is someone else's to them.
-        public func isOwn(_ me: String?) -> Bool { kind == .user && me != nil && authorUserId == me }
+        /// Written by `me` themselves, or a call they started: not a
+        /// service line, and not their agent's message, which is someone
+        /// else's to them.
+        public func isOwn(_ me: String?) -> Bool { (kind == .user || kind == .call) && me != nil && authorUserId == me }
 
         /// Mentions `me`: by name, or by its writer's `@channel`.
         public func mentions(_ me: String) -> Bool { mentions.contains(me) || (mentionsChannel && authorUserId != me) }

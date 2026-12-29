@@ -506,11 +506,17 @@ internal suspend fun scannedComputerServers(graph: AppGraph): ComputerServers {
     }
     val kept = kept()
     val open = graph.openAgentId.value
-    val chosen = computerServerId(kept, open, chats?.map { it.origin ?: it.url })
+    // Before the first directory-linked sign-in, keep the legacy QR chooser's ambiguity rules. Once
+    // a server has an owner here, its onboarding chat is offered only on the matching membership.
+    val linked = saved().filter { it.membership != null }.map { it.server }.toSet()
+    fun belongs(connection: AgentConnection, chat: com.slopus.happy.connection.CloudServer) =
+        connection.server == chat.origin && (chat.origin !in linked || connection.membership == account?.membership(chat.id))
+    val chosen = if (chats?.size == 1) HappyCloud.connection(kept.filter { belongs(it, chats.single()) }, chats.single().origin ?: chats.single().url, open)?.id
+        else computerServerId(kept, open, chats?.map { it.origin ?: it.url })
     val saved = (kept + saved()).distinctBy { it.id }
     val names = saved.map { it.id }.zip(signInNames(saved.map { connection ->
         // A chat's server may have no name of its own yet: listed as Your servers lists it, with its handle where two are.
-        val chat = chats?.firstOrNull { it.origin == connection.server }
+        val chat = chats?.firstOrNull { belongs(connection, it) }
         val title = chat?.let { graph.string(R.string.cloud_server_onboarding_title) + if (chats.size > 1) " · ${HappyCloud.handle(connection.server)}" else "" }
         val server = connection.server.orEmpty()
         SignInName(title ?: host(server), server, people[server]?.get(connection.userId))
@@ -522,10 +528,10 @@ internal suspend fun scannedComputerServers(graph: AppGraph): ComputerServers {
     val all = offered.mapNotNull { connection ->
         val name = names.getValue(connection.id)
         val asOpen = connection.id == offers.openOne
-        computerTarget(graph, connection.id, chat = chats?.any { it.origin == connection.server } == true,
+        computerTarget(graph, connection.id, chat = chats?.any { belongs(connection, it) } == true,
             title = if (asOpen) graph.string(R.string.computer_sign_in_open_account).format(name) else name, asOpen = asOpen)
     }
-    val unlisted = chats.orEmpty().any { chat -> kept.none { it.server == (chat.origin ?: chat.url) } }
+    val unlisted = chats.orEmpty().any { chat -> kept.none { belongs(it, chat) } }
     return ComputerServers(all, all.firstOrNull { it.id == chosen }, unlisted, unclear.map { names.getValue(it.id) }.distinct(), openFirst = unclear.any { it.id == chosen })
 }
 

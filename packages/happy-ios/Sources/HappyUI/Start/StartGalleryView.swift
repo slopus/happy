@@ -68,7 +68,8 @@ final class StartGalleryView: UIView, UIScrollViewDelegate {
     /// A slide's scene is due to come on (`stage`).
     private var staging = false
     private var timer: Timer?
-    private var layout: StartLayout?
+    /// The frames last applied; a test reads them.
+    private(set) var layout: StartLayout?
     /// How long a slide shows before the next: `advanceInterval` unless
     /// the slides' lines are longer.
     private let interval: TimeInterval

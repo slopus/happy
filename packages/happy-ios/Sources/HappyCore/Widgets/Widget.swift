@@ -13,6 +13,8 @@ public struct Widget: Equatable, Sendable, Identifiable {
     public var description: String
     /// The card as drawn: its fallback alone where the render can't be read.
     public var document: GenUIRenderDocument
+    /// The card where a place draws it differently: without the nodes its author hides there.
+    public var renders: [Place: GenUIRenderDocument]
     /// What the card shows, by the document's `media/<n>`.
     public var pictures: [String: GenUIPicture]
     /// Each picture's digest, by its file: asked for with the picture, so a
@@ -25,13 +27,19 @@ public struct Widget: Equatable, Sendable, Identifiable {
     public var createdAt: Double
     public var updatedAt: Double
 
-    public init(id: String, name: String, description: String = "", document: GenUIRenderDocument, pictures: [String: GenUIPicture] = [:],
+    public init(id: String, name: String, description: String = "", document: GenUIRenderDocument, renders: [Place: GenUIRenderDocument] = [:], pictures: [String: GenUIPicture] = [:],
                 digests: [String: String] = [:], version: String, ownerAgentId: String = "", createdByUserId: String? = nil,
                 createdAt: Double = 0, updatedAt: Double = 0) {
-        self.id = id; self.name = name; self.description = description; self.document = document; self.pictures = pictures
+        self.id = id; self.name = name; self.description = description; self.document = document; self.renders = renders; self.pictures = pictures
         self.digests = digests; self.version = version; self.ownerAgentId = ownerAgentId; self.createdByUserId = createdByUserId
         self.createdAt = createdAt; self.updatedAt = updatedAt
     }
+
+    /// A place that may draw a widget its own way, by its name in the server's `renders`.
+    public enum Place: String, CaseIterable, Hashable, Sendable { case sidebar }
+
+    /// The card as `place` draws it: the whole one, unless the place has its own.
+    public func document(in place: Place?) -> GenUIRenderDocument { place.flatMap { renders[$0] } ?? document }
 
     /// The health flag of a server that keeps widgets.
     public static let capability = "widgets"
@@ -68,7 +76,14 @@ public struct Widget: Equatable, Sendable, Identifiable {
         // Forms, and actions that act for someone, are never a widget's.
         var document = GenUIMessage.document(value["render"], pictures: Set(pictures.keys))
         if document.isForm { document = GenUIRenderDocument(fallback: document.fallback, root: nil, elements: [:]) }
-        return Widget(id: id, name: name, description: value["description"]?.stringValue ?? "", document: document, pictures: pictures, digests: digests,
+        // A place's card that can't be read leaves it the whole one.
+        var renders: [Place: GenUIRenderDocument] = [:]
+        for place in Place.allCases {
+            guard let sent = value["renders"]?[place.rawValue] else { continue }
+            let own = GenUIMessage.document(sent, pictures: Set(pictures.keys))
+            if own.tree() != nil, !own.isForm { renders[place] = own }
+        }
+        return Widget(id: id, name: name, description: value["description"]?.stringValue ?? "", document: document, renders: renders, pictures: pictures, digests: digests,
                       version: version, ownerAgentId: value["ownerAgentId"]?.stringValue ?? "", createdByUserId: value["createdByUserId"]?.stringValue,
                       createdAt: value["createdAt"]?.numberValue ?? 0, updatedAt: value["updatedAt"]?.numberValue ?? 0)
     }

@@ -51,6 +51,7 @@ import com.slopus.happy.ui.connection.RowTile
 import com.slopus.happy.ui.genui.GenUiHost
 import com.slopus.happy.ui.genui.GenUiState
 import com.slopus.happy.ui.genui.GenUiView
+import com.slopus.happy.ui.genui.rememberExpandedPlots
 import com.slopus.happy.ui.stickers.LocalStickerArt
 import com.slopus.happy.ui.stickers.StickerPicture
 import com.slopus.happy.ui.stickers.StickerView
@@ -226,7 +227,7 @@ internal fun ForwardedOriginal(forwarded: ConversationRow.Forwarded, onOpen: ((C
 /** Whose words [forwarded] holds, as its line and the composer's bar say it: a bot's name, "Happy (for Ann)" or a person's. */
 @Composable
 internal fun forwardedName(forwarded: ConversationRow.Forwarded): String =
-    markedWithAi(forwarded.agentFor?.let { stringResource(R.string.messaging_agent_name, it) } ?: forwarded.author, forwarded.withAi)
+    markedWithAi(forwarded.agentFor?.let { stringResource(R.string.messaging_agent_name, it, forwarded.author) } ?: forwarded.author, forwarded.withAi)
 
 /** [name], and "with AI" after it where their agent sent the message as them. */
 @Composable
@@ -306,7 +307,8 @@ internal fun EmbeddedGenUiCard(card: ConversationRow.EmbeddedCard, ground: Color
             },
         )
     }
-    val state = remember(card.key) { GenUiState() }
+    val expanded = rememberExpandedPlots(card.key)
+    val state = remember(card.key, expanded) { GenUiState(expanded) }
     val shape = RoundedCornerShape(MessageEmbedSpec.genUiRadius)
     Box(
         modifier

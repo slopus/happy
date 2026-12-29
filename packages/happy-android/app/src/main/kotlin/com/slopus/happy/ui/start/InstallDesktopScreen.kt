@@ -84,8 +84,7 @@ object InstallDesktopTags {
     const val SCAN = "installDesktop.scan"
     const val SITE = "installDesktop.site"
     const val MORE = "installDesktop.more"
-    /** "No computer handy?" over Continue on this phone: Happy Cloud's sign-in, on the phone alone. */
-    const val NO_COMPUTER = "installDesktop.noComputer"
+    /** Can't access a computer?: Happy set up on this phone alone. */
     const val ON_PHONE = "installDesktop.onPhone"
     /** The still robot in the room over the TV, and the still sparkles in the room under the steps ([InstallFillers]). */
     const val ROBOT = "installDesktop.robot"
@@ -97,10 +96,8 @@ object InstallDesktopTags {
  * setup to the QR code; then scan the code. Kirill's words, laid out as iOS's
  * InstallDesktopViewController (InstallDesktopLayout), on the first
  * screen's Grain Gradient and in its frame, so the two read as one: the
- * art in the slides' square at the slides' place, Scan QR code where Start
- * was, and the words where the slides' words and dots were (their room is
- * kept, unseen: [SlideWordsRoom]; words that need more move it all up, as
- * the first screen centres its slides):
+ * art and the title at the slides' place ([HeroStep]), Scan QR code where
+ * Start was, and the words growing down from the title:
  *
  *   TV scene           the slides' square, still: it doesn't play on
  *                      arrival or on a tap (res/raw/state_tv.json, the
@@ -127,10 +124,10 @@ object InstallDesktopTags {
  *   Scan QR code       as wide as its label (at least 280), where Start is,
  *                      the toggle's room over it kept, unseen; the app's
  *                      Add flow, the scanner as ever
- *   No computer handy? where the first screen's "or" is, quiet, over
- *   Continue on this   the secondary pill where its Scan QR code is
- *   phone              ([SecondaryWay]): Happy Cloud's sign-in
- *                      ([onPhone]); without Happy Cloud, the room alone
+ *   Can't access a     where the first screen's Scan QR code is, words
+ *   computer?          alone ([QuietWay]): Happy set up on this phone
+ *                      ([onPhone]); without Happy Cloud, nothing, its room
+ *                      kept
  *
  * The standard bar, clear over the gradient, with back and the
  * self-hosted flow's ⋮ ([StartMenu]): the other ways in, and Get help. If
@@ -147,7 +144,7 @@ fun InstallDesktopScreen(
     onRestore: () -> Unit,
     onServer: () -> Unit,
     modifier: Modifier = Modifier,
-    /** Continue on this phone: Happy Cloud's sign-in; null in a build without Happy Cloud. */
+    /** Can't access a computer?: setting Happy up on this phone; null in a build without Happy Cloud. */
     onPhone: (() -> Unit)? = null,
 ) {
     val dark = HappyTheme.colors.dark
@@ -168,16 +165,10 @@ fun InstallDesktopScreen(
                     loading = scanning,
                     modifier = Modifier.onPlaced { places.scan = it }.testTag(InstallDesktopTags.SCAN),
                 )
-                if (onPhone != null) {
-                    SecondaryWay(
-                        text, onPhone, enabled = !scanning,
-                        label = R.string.pairing_setup_here, tag = InstallDesktopTags.ON_PHONE,
-                        lead = R.string.start_no_computer, leadTag = InstallDesktopTags.NO_COMPUTER,
-                    )
-                }
+                if (onPhone != null) QuietWay(stringResource(R.string.start_no_computer), text, onPhone, Modifier.testTag(InstallDesktopTags.ON_PHONE), enabled = !scanning)
             },
             // Takes no room: everything above is where it was.
-            after = { compact -> InstallFillers(places, size = if (compact) InstallFillerSpec.sizeCompact else InstallFillerSpec.size) },
+            after = { frame -> InstallFillers(places, size = InstallFillerSpec.sizeFor(frame.art)) },
         )
         // Clear: the gradient shows through the bar, over the first screen's top row, its ⋮ where that screen's is.
         Box(Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
@@ -200,31 +191,25 @@ fun InstallDesktopScreen(
 
 /** The step's words: its title, in a slide's title type, over the two steps. */
 @Composable
-private fun InstallWords(onOpenSite: () -> Unit, titleModifier: Modifier = Modifier, stepsModifier: Modifier = Modifier, unseenRoom: Boolean = false) {
-    // As room, each text clears its own semantics: nothing of it is read out or found.
-    val unseen = if (unseenRoom) Modifier.clearAndSetSemantics {} else Modifier
+private fun InstallWords(onOpenSite: () -> Unit, titleModifier: Modifier, stepsModifier: Modifier) {
     Text(
         text = stringResource(R.string.onboarding_offline_open_step),
         style = cappedScale(StartGallerySpec.title.copy(lineBreak = LineBreak.Heading), OnboardingContentSpec.TITLE_MAX_SCALE),
         color = heroText(),
         textAlign = TextAlign.Center,
-        modifier = unseen
+        modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = StartGallerySpec.titleGap)
             .semantics { heading() }
             .then(titleModifier),
     )
-    InstallSteps(heroText(), heroText(secondary = true), onOpenSite, Modifier.padding(top = InstallStepsSpec.titleGap).then(stepsModifier), unseenRoom)
+    InstallSteps(heroText(), heroText(secondary = true), onOpenSite, Modifier.padding(top = InstallStepsSpec.titleGap).then(stepsModifier))
 }
 
 /**
- * This step's words and actions, unseen and untouchable, for [HeroStep] to keep
- * their room on every hero step: the TV and the first action stand where
- * they stood here, whatever a step says.
+ * This step's actions, unseen and untouchable, for [HeroStep] to keep their
+ * room on every hero step: the first action stands where it stood here.
  */
-@Composable
-internal fun InstallWordsRoom() = HeroRoom { InstallWords(onOpenSite = {}, unseenRoom = true) }
-
 @Composable
 internal fun InstallActionsRoom() = HeroRoom {
     HeroActionsTop()
@@ -241,11 +226,18 @@ private class InstallPlaces {
 
 /** The two still scenes in the screen's free room ([InstallFillers]). */
 internal object InstallFillerSpec {
-    /** A filler's square: under the TV's 96, and under a short window's 56, so the TV stays the picture. */
+    /** A filler's square: under the TV's 96, a short window's 56 and the tightest's 40, so the TV stays the picture. */
     val size = 62.dp
     val sizeCompact = 48.dp
+    val sizeTight = 34.dp
     /** A room too short for its filler shows it smaller, down to this; shorter still, not at all. */
     val sizeLeast = 44.dp
+
+    fun sizeFor(art: Dp): Dp = when {
+        art <= StartGallerySpec.artTight -> sizeTight
+        art <= StartGallerySpec.artCompact -> sizeCompact
+        else -> size
+    }
     /** Clockwise, in degrees. */
     const val ROBOT_TILT = -12f
     const val SPARKLES_TILT = 11f
@@ -323,7 +315,7 @@ private fun InstallFillers(places: InstallPlaces, size: Dp) {
             val origin = here.localPositionOf(column, Offset.Zero)
             val across = minOf(column.size.width.toFloat(), InstallFillerSpec.columnMaxWidth.toPx())
             val start = origin.x + (column.size.width - across) / 2
-            val least = InstallFillerSpec.sizeLeast.toPx()
+            val least = minOf(InstallFillerSpec.sizeLeast, size).toPx()
             val clearance = InstallFillerSpec.clearance.toPx()
             val side = InstallFillerSpec.side.toPx()
             /** [filler] as [fit] has it, its centre [along] the column and its tilted box ending by [until]; not at all without a fit or the width. */
@@ -342,7 +334,7 @@ private fun InstallFillers(places: InstallPlaces, size: Dp) {
                     rotationZ = tilt
                 }
             }
-            // Under the bar (the column's first spacer) and over the TV; or, with no room there, beside the TV and a little higher.
+            // Under the bar and over the TV; or, with no room there, beside the TV and a little higher.
             val bar = origin.y + (StartSpec.controlsPadding + StartSpec.control).toPx()
             val tv = here.localPositionOf(art, Offset.Zero)
             val robotSize = robot.height.toFloat()
@@ -402,7 +394,6 @@ internal fun InstallSteps(
     secondary: Color,
     onOpenSite: () -> Unit,
     modifier: Modifier = Modifier,
-    unseenRoom: Boolean = false,
     @StringRes download: Int = R.string.start_install_step_download,
     second: AnnotatedString? = null,
     third: AnnotatedString? = null,
@@ -411,7 +402,6 @@ internal fun InstallSteps(
     /** The steps' type: the screens' body, or the words of the chat bubble they are part of. */
     type: TextStyle = StartGallerySpec.body,
 ) {
-    val unseen = if (unseenRoom) Modifier.clearAndSetSemantics {} else Modifier
     val domain = stringResource(R.string.onboarding_install_body_link)
     val first = stringResource(download, domain)
     val steps = listOf(
@@ -426,7 +416,7 @@ internal fun InstallSteps(
     val style = type.copy(lineBreak = LineBreak.Heading)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    BoxWithConstraints(modifier.fillMaxWidth().then(if (unseenRoom) Modifier else Modifier.testTag(InstallDesktopTags.DESCRIPTION)), contentAlignment = alignment) {
+    BoxWithConstraints(modifier.fillMaxWidth().testTag(InstallDesktopTags.DESCRIPTION), contentAlignment = alignment) {
         val numberWidth = numbers.maxOf { measurer.measure(it, style).size.width }
         val gap = with(density) { InstallStepsSpec.numberGap.roundToPx() }
         val room = minOf(constraints.maxWidth - numberWidth - gap, with(density) { InstallStepsSpec.textMaxWidth.roundToPx() }).coerceAtLeast(1)
@@ -437,16 +427,16 @@ internal fun InstallSteps(
         Column(verticalArrangement = Arrangement.spacedBy(InstallStepsSpec.stepGap)) {
             steps.forEachIndexed { index, step ->
                 Row(
-                    if (index == 0 && !unseenRoom) {
+                    if (index == 0) {
                         Modifier
                             .testTag(InstallDesktopTags.SITE)
                             .clip(RoundedCornerShape(8.dp))
                             .clickable(role = Role.Button, onClick = onOpenSite)
                     } else Modifier,
                 ) {
-                    Text(numbers[index], style = style, color = secondary, modifier = unseen.width(with(density) { numberWidth.toDp() }))
+                    Text(numbers[index], style = style, color = secondary, modifier = Modifier.width(with(density) { numberWidth.toDp() }))
                     Spacer(Modifier.width(InstallStepsSpec.numberGap))
-                    Text(step, style = style, color = secondary, modifier = unseen.width(with(density) { textWidth.toDp() }))
+                    Text(step, style = style, color = secondary, modifier = Modifier.width(with(density) { textWidth.toDp() }))
                 }
             }
         }

@@ -57,7 +57,8 @@ fun rememberChatPickerContent(session: AgentSession, kinds: ChatPickerKinds, sub
     }
     val resources = LocalResources.current
     val me = catalog.userId
-    val words = remember(resources, me, people, references) { ChatPickerWords(resources, me, people, references) }
+    val agentName = com.slopus.happy.ui.messaging.rememberChannelAgent(session).name
+    val words = remember(resources, me, people, references, agentName) { ChatPickerWords(resources, me, people, references, agentName) }
     return remember(kinds, feed, messaging, laysOut, layout, words, shares.listed, subtasks) {
         chatPickerContent(kinds, feed, messaging, layout.space.takeIf { laysOut }, people, me, words, laidOut = !laysOut || layout.loaded, automata = shares.listed.orEmpty(), subtasks = subtasks, folders = layout.folders)
     }

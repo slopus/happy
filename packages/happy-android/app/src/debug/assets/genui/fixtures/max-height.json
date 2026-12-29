@@ -1,0 +1,839 @@
+{
+  "compiler": "1.1.0",
+  "elements": {
+    "card": {
+      "children": [
+        "card.header",
+        "chart",
+        "chart-2",
+        "chart-3",
+        "image",
+        "gallery",
+        "gallery-2"
+      ],
+      "props": {
+        "gap": "blocks",
+        "role": "card"
+      },
+      "type": "box"
+    },
+    "card.header": {
+      "children": [
+        "card.title"
+      ],
+      "props": {
+        "align": "start",
+        "direction": "row",
+        "gap": "inline",
+        "justify": "between",
+        "role": "header"
+      },
+      "type": "box"
+    },
+    "card.title": {
+      "props": {
+        "role": "title",
+        "spans": [
+          {
+            "text": "Capped heights"
+          }
+        ]
+      },
+      "type": "text"
+    },
+    "chart": {
+      "children": [
+        "chart.plot",
+        "chart.caption"
+      ],
+      "props": {
+        "gap": "labeled"
+      },
+      "type": "box"
+    },
+    "chart-2": {
+      "children": [
+        "chart-2.plot",
+        "chart-2.caption"
+      ],
+      "props": {
+        "gap": "labeled"
+      },
+      "type": "box"
+    },
+    "chart-2.caption": {
+      "props": {
+        "role": "note",
+        "spans": [
+          {
+            "text": "Line, medium"
+          }
+        ]
+      },
+      "type": "text"
+    },
+    "chart-2.plot": {
+      "props": {
+        "kind": "line",
+        "legend": [
+          {
+            "color": 1,
+            "label": "Web"
+          },
+          {
+            "color": 2,
+            "label": "Phone"
+          }
+        ],
+        "maxHeight": "medium",
+        "series": [
+          {
+            "color": 1,
+            "labels": [
+              "3",
+              "5",
+              "4",
+              "8",
+              "9"
+            ],
+            "name": "Web",
+            "values": [
+              3,
+              5,
+              4,
+              8,
+              9
+            ]
+          },
+          {
+            "color": 2,
+            "labels": [
+              "2",
+              "2",
+              "5",
+              "4",
+              "6"
+            ],
+            "name": "Phone",
+            "values": [
+              2,
+              2,
+              5,
+              4,
+              6
+            ]
+          }
+        ],
+        "summary": "Line chart, Mon to Fri. Web: Mon 3, Tue 5, Wed 4, Thu 8, Fri 9. Phone: Mon 2, Tue 2, Wed 5, Thu 4, Fri 6.",
+        "x": [
+          "Mon",
+          "Tue",
+          "Wed",
+          "Thu",
+          "Fri"
+        ],
+        "y": {
+          "max": 10,
+          "min": 0,
+          "ticks": [
+            {
+              "label": "0",
+              "value": 0
+            },
+            {
+              "label": "2.5",
+              "value": 2.5
+            },
+            {
+              "label": "5",
+              "value": 5
+            },
+            {
+              "label": "7.5",
+              "value": 7.5
+            },
+            {
+              "label": "10",
+              "value": 10
+            }
+          ]
+        }
+      },
+      "type": "plot"
+    },
+    "chart-3": {
+      "children": [
+        "chart-3.plot",
+        "chart-3.caption"
+      ],
+      "props": {
+        "gap": "labeled"
+      },
+      "type": "box"
+    },
+    "chart-3.caption": {
+      "props": {
+        "role": "note",
+        "spans": [
+          {
+            "text": "Donut, short"
+          }
+        ]
+      },
+      "type": "text"
+    },
+    "chart-3.plot": {
+      "props": {
+        "center": {
+          "label": "Total",
+          "value": "2.2k"
+        },
+        "kind": "donut",
+        "legend": [
+          {
+            "color": 1,
+            "label": "Desktop",
+            "share": "55%",
+            "value": "1.2k"
+          },
+          {
+            "color": 2,
+            "label": "iOS",
+            "share": "27%",
+            "value": "610"
+          },
+          {
+            "color": 3,
+            "label": "Android",
+            "share": "17%",
+            "value": "390"
+          }
+        ],
+        "maxHeight": "short",
+        "series": [
+          {
+            "color": 1,
+            "labels": [
+              "1.2k",
+              "610",
+              "390"
+            ],
+            "name": "Users",
+            "values": [
+              1240,
+              610,
+              390
+            ]
+          }
+        ],
+        "slices": [
+          {
+            "color": 1,
+            "label": "Desktop",
+            "value": 1240
+          },
+          {
+            "color": 2,
+            "label": "iOS",
+            "value": 610
+          },
+          {
+            "color": 3,
+            "label": "Android",
+            "value": 390
+          }
+        ],
+        "summary": "Donut chart of Users, total 2.2k: Desktop 1.2k (55%), iOS 610 (27%), Android 390 (17%).",
+        "x": [
+          "Desktop",
+          "iOS",
+          "Android"
+        ]
+      },
+      "type": "plot"
+    },
+    "chart.caption": {
+      "props": {
+        "role": "note",
+        "spans": [
+          {
+            "text": "Bar, short"
+          }
+        ]
+      },
+      "type": "text"
+    },
+    "chart.plot": {
+      "props": {
+        "kind": "bar",
+        "maxHeight": "short",
+        "series": [
+          {
+            "color": 1,
+            "labels": [
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "6",
+              "3",
+              "2",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0"
+            ],
+            "name": "New contributions",
+            "values": [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              6,
+              3,
+              2,
+              0,
+              1,
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "summary": "Bar chart, 14 to 27. New contributions: 14 0, 15 0, 16 0, 17 0, 18 1, 19 0, 20 6, 21 3, 22 2, 23 0, 24 1, 25 0, 26 0, 27 0.",
+        "x": [
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27"
+        ],
+        "y": {
+          "max": 6,
+          "min": 0,
+          "ticks": [
+            {
+              "label": "0",
+              "value": 0
+            },
+            {
+              "label": "2",
+              "value": 2
+            },
+            {
+              "label": "4",
+              "value": 4
+            },
+            {
+              "label": "6",
+              "value": 6
+            }
+          ]
+        }
+      },
+      "type": "plot"
+    },
+    "gallery": {
+      "children": [
+        "gallery.0",
+        "gallery.1",
+        "gallery.2",
+        "gallery.3",
+        "gallery.4"
+      ],
+      "props": {
+        "maxHeight": "medium",
+        "role": "mosaic"
+      },
+      "type": "box"
+    },
+    "gallery-2": {
+      "children": [
+        "gallery-2.0",
+        "gallery-2.1",
+        "gallery-2.2",
+        "gallery-2.3",
+        "gallery-2.4",
+        "gallery-2.5"
+      ],
+      "props": {
+        "maxHeight": "short",
+        "shape": "landscape"
+      },
+      "type": "scroll"
+    },
+    "gallery-2.0": {
+      "children": [
+        "gallery-2.0.image",
+        "gallery-2.0.title"
+      ],
+      "props": {
+        "gap": "related",
+        "role": "tile"
+      },
+      "type": "box"
+    },
+    "gallery-2.0.image": {
+      "props": {
+        "alt": "coast",
+        "file": "assets/coast.jpg",
+        "height": 1067,
+        "role": "cover",
+        "shape": "landscape",
+        "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+        "viewer": {
+          "group": "gallery-2",
+          "index": 0
+        },
+        "width": 1600
+      },
+      "type": "image"
+    },
+    "gallery-2.0.title": {
+      "props": {
+        "overflow": "clamp",
+        "role": "item",
+        "spans": [
+          {
+            "text": "Coast"
+          }
+        ]
+      },
+      "type": "text"
+    },
+    "gallery-2.1": {
+      "children": [
+        "gallery-2.1.image",
+        "gallery-2.1.title"
+      ],
+      "props": {
+        "gap": "related",
+        "role": "tile"
+      },
+      "type": "box"
+    },
+    "gallery-2.1.image": {
+      "props": {
+        "alt": "forest",
+        "file": "assets/forest.jpg",
+        "height": 1067,
+        "role": "cover",
+        "shape": "landscape",
+        "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+        "viewer": {
+          "group": "gallery-2",
+          "index": 1
+        },
+        "width": 1600
+      },
+      "type": "image"
+    },
+    "gallery-2.1.title": {
+      "props": {
+        "overflow": "clamp",
+        "role": "item",
+        "spans": [
+          {
+            "text": "Forest"
+          }
+        ]
+      },
+      "type": "text"
+    },
+    "gallery-2.2": {
+      "children": [
+        "gallery-2.2.image",
+        "gallery-2.2.title"
+      ],
+      "props": {
+        "gap": "related",
+        "role": "tile"
+      },
+      "type": "box"
+    },
+    "gallery-2.2.image": {
+      "props": {
+        "alt": "dunes",
+        "file": "assets/dunes.jpg",
+        "height": 1067,
+        "role": "cover",
+        "shape": "landscape",
+        "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+        "viewer": {
+          "group": "gallery-2",
+          "index": 2
+        },
+        "width": 1600
+      },
+      "type": "image"
+    },
+    "gallery-2.2.title": {
+      "props": {
+        "overflow": "clamp",
+        "role": "item",
+        "spans": [
+          {
+            "text": "Dunes"
+          }
+        ]
+      },
+      "type": "text"
+    },
+    "gallery-2.3": {
+      "children": [
+        "gallery-2.3.image",
+        "gallery-2.3.title"
+      ],
+      "props": {
+        "gap": "related",
+        "role": "tile"
+      },
+      "type": "box"
+    },
+    "gallery-2.3.image": {
+      "props": {
+        "alt": "lake",
+        "file": "assets/lake.jpg",
+        "height": 1067,
+        "role": "cover",
+        "shape": "landscape",
+        "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+        "viewer": {
+          "group": "gallery-2",
+          "index": 3
+        },
+        "width": 1600
+      },
+      "type": "image"
+    },
+    "gallery-2.3.title": {
+      "props": {
+        "overflow": "clamp",
+        "role": "item",
+        "spans": [
+          {
+            "text": "Lake"
+          }
+        ]
+      },
+      "type": "text"
+    },
+    "gallery-2.4": {
+      "children": [
+        "gallery-2.4.image",
+        "gallery-2.4.title"
+      ],
+      "props": {
+        "gap": "related",
+        "role": "tile"
+      },
+      "type": "box"
+    },
+    "gallery-2.4.image": {
+      "props": {
+        "alt": "city",
+        "file": "assets/city.jpg",
+        "height": 1067,
+        "role": "cover",
+        "shape": "landscape",
+        "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+        "viewer": {
+          "group": "gallery-2",
+          "index": 4
+        },
+        "width": 1600
+      },
+      "type": "image"
+    },
+    "gallery-2.4.title": {
+      "props": {
+        "overflow": "clamp",
+        "role": "item",
+        "spans": [
+          {
+            "text": "City"
+          }
+        ]
+      },
+      "type": "text"
+    },
+    "gallery-2.5": {
+      "children": [
+        "gallery-2.5.image",
+        "gallery-2.5.title"
+      ],
+      "props": {
+        "gap": "related",
+        "role": "tile"
+      },
+      "type": "box"
+    },
+    "gallery-2.5.image": {
+      "props": {
+        "alt": "canyon",
+        "file": "assets/canyon.jpg",
+        "height": 1067,
+        "role": "cover",
+        "shape": "landscape",
+        "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+        "viewer": {
+          "group": "gallery-2",
+          "index": 5
+        },
+        "width": 1600
+      },
+      "type": "image"
+    },
+    "gallery-2.5.title": {
+      "props": {
+        "overflow": "clamp",
+        "role": "item",
+        "spans": [
+          {
+            "text": "Canyon"
+          }
+        ]
+      },
+      "type": "text"
+    },
+    "gallery.0": {
+      "props": {
+        "alt": "coast",
+        "file": "assets/coast.jpg",
+        "height": 1067,
+        "role": "tile",
+        "shape": "landscape",
+        "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+        "viewer": {
+          "group": "gallery",
+          "index": 0
+        },
+        "width": 1600
+      },
+      "type": "image"
+    },
+    "gallery.1": {
+      "props": {
+        "alt": "forest",
+        "file": "assets/forest.jpg",
+        "height": 1067,
+        "role": "tile",
+        "shape": "landscape",
+        "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+        "viewer": {
+          "group": "gallery",
+          "index": 1
+        },
+        "width": 1600
+      },
+      "type": "image"
+    },
+    "gallery.2": {
+      "props": {
+        "alt": "dunes",
+        "file": "assets/dunes.jpg",
+        "height": 1067,
+        "role": "tile",
+        "shape": "landscape",
+        "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+        "viewer": {
+          "group": "gallery",
+          "index": 2
+        },
+        "width": 1600
+      },
+      "type": "image"
+    },
+    "gallery.3": {
+      "props": {
+        "alt": "lake",
+        "file": "assets/lake.jpg",
+        "height": 1067,
+        "role": "tile",
+        "shape": "landscape",
+        "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+        "viewer": {
+          "group": "gallery",
+          "index": 3
+        },
+        "width": 1600
+      },
+      "type": "image"
+    },
+    "gallery.4": {
+      "props": {
+        "alt": "city",
+        "file": "assets/city.jpg",
+        "height": 1067,
+        "role": "tile",
+        "shape": "landscape",
+        "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+        "viewer": {
+          "group": "gallery",
+          "index": 4
+        },
+        "width": 1600
+      },
+      "type": "image"
+    },
+    "image": {
+      "children": [
+        "image.image",
+        "image.caption"
+      ],
+      "props": {
+        "gap": "related"
+      },
+      "type": "box"
+    },
+    "image.caption": {
+      "props": {
+        "role": "note",
+        "spans": [
+          {
+            "text": "Image, short"
+          }
+        ]
+      },
+      "type": "text"
+    },
+    "image.image": {
+      "props": {
+        "alt": "A lake",
+        "file": "assets/lake.jpg",
+        "height": 1067,
+        "maxHeight": "short",
+        "role": "figure",
+        "shape": "landscape",
+        "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+        "viewer": {
+          "group": "image",
+          "index": 0
+        },
+        "width": 1600
+      },
+      "type": "image"
+    }
+  },
+  "fallback": "max-height",
+  "genuiRender": 1,
+  "root": "card",
+  "viewers": {
+    "gallery": [
+      {
+        "alt": "coast",
+        "caption": "Coast",
+        "file": "assets/coast.jpg",
+        "height": 1067,
+        "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+        "width": 1600
+      },
+      {
+        "alt": "forest",
+        "caption": "Forest",
+        "file": "assets/forest.jpg",
+        "height": 1067,
+        "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+        "width": 1600
+      },
+      {
+        "alt": "dunes",
+        "caption": "Dunes",
+        "file": "assets/dunes.jpg",
+        "height": 1067,
+        "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+        "width": 1600
+      },
+      {
+        "alt": "lake",
+        "caption": "Lake",
+        "file": "assets/lake.jpg",
+        "height": 1067,
+        "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+        "width": 1600
+      },
+      {
+        "alt": "city",
+        "caption": "City",
+        "file": "assets/city.jpg",
+        "height": 1067,
+        "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+        "width": 1600
+      }
+    ],
+    "gallery-2": [
+      {
+        "alt": "coast",
+        "caption": "Coast",
+        "file": "assets/coast.jpg",
+        "height": 1067,
+        "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+        "width": 1600
+      },
+      {
+        "alt": "forest",
+        "caption": "Forest",
+        "file": "assets/forest.jpg",
+        "height": 1067,
+        "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+        "width": 1600
+      },
+      {
+        "alt": "dunes",
+        "caption": "Dunes",
+        "file": "assets/dunes.jpg",
+        "height": 1067,
+        "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+        "width": 1600
+      },
+      {
+        "alt": "lake",
+        "caption": "Lake",
+        "file": "assets/lake.jpg",
+        "height": 1067,
+        "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+        "width": 1600
+      },
+      {
+        "alt": "city",
+        "caption": "City",
+        "file": "assets/city.jpg",
+        "height": 1067,
+        "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+        "width": 1600
+      },
+      {
+        "alt": "canyon",
+        "caption": "Canyon",
+        "file": "assets/canyon.jpg",
+        "height": 1067,
+        "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+        "width": 1600
+      }
+    ],
+    "image": [
+      {
+        "alt": "A lake",
+        "caption": "Image, short",
+        "file": "assets/lake.jpg",
+        "height": 1067,
+        "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+        "width": 1600
+      }
+    ]
+  }
+}

@@ -73,6 +73,22 @@ class WidgetsTest {
         assertNull("no name, no version: nothing", Widget.parse(buildJsonObject { put("id", "x") }))
     }
 
+    @Test fun theSidebarDrawsItsOwnCardWhereTheServerSendsOne() {
+        val whole = Widget.parse(served())!!
+        assertEquals("one card everywhere", whole.document, whole.document(Widget.Place.Sidebar))
+        fun with(sidebar: String) = Widget.parse(JsonObject(served() + ("renders" to Json.parseToJsonElement("""{"sidebar":$sidebar,"watch":{}}"""))))!!
+        val hidden = with(
+            """{"genuiRender":1,"root":"card","elements":{
+              "card":{"type":"box","props":{"gap":"blocks","role":"card"},"children":["text"]},
+              "text":{"type":"text","props":{"spans":[{"text":"3 deploys"}]}}}}""",
+        )
+        assertEquals(setOf("card", "text"), hidden.document(Widget.Place.Sidebar).elements.keys)
+        assertEquals("everywhere else it is whole", whole.document, hidden.document(null))
+        for (strange in listOf("null", "7", "{}", """{"genuiRender":1,"root":"gone","elements":{}}""")) {
+            assertEquals(strange, whole.document, with(strange).document(Widget.Place.Sidebar))
+        }
+    }
+
     @Test fun aListIsNewestUpdatedFirst() {
         val body = buildJsonObject {
             put("widgets", kotlinx.serialization.json.JsonArray(listOf(served(id = "old", updatedAt = 1), served(id = "new", updatedAt = 2), kotlinx.serialization.json.JsonPrimitive("junk"))))

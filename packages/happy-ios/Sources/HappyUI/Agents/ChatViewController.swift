@@ -160,7 +160,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private let toolScreens = NSHashTable<AgentToolViewController>.weakObjects()
     private var following: Task<Void, Never>?
     private var planning: Task<Void, Never>?
-    private var planned: (items: [ChatItem], key: ChatPlanner.Key, copied: String?, opened: Set<String>, proposals: [String: ProposalShown], widgets: [String: WidgetShown], queued: Set<String>)?
+    private var planned: (items: [ChatItem], key: ChatPlanner.Key, copied: String?, opened: Set<String>, proposals: [String: ProposalShown], widgets: [String: WidgetShown], queued: Set<String>, charts: [String: [String: Set<String>]])?
     /// The steering waiting under the working line, as of the plans on
     /// screen: read with them, never with a snapshot they don't show yet.
     private var plansQueued = Set<String>()
@@ -170,6 +170,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// Finished turns opened on their work ("View traces"), by run, for
     /// this screen's life: every other finished turn is folded.
     private var expandedTurns = Set<String>()
+    /// Gen UI charts opened past their `maxHeight`, by row, then card.
+    private var expandedCharts: [String: [String: Set<String>]] = [:]
     /// Settings › Appearance › Group tool calls, as this screen last read it.
     private lazy var groupsToolCalls = session.localSettings.groupsToolCalls
     /// Settings › Appearance › Always use bubbles, as this screen last read it.
@@ -2166,7 +2168,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             marks[id] = ChannelChat.mark(id, photo: user?.photo?.thumbhash, has: user?.photo != nil)
         }
         for id in quoted { if let name = people.user(id)?.name { names[id] = name } }
-        return ChatPeople(me: me, names: names, marks: marks, showsAuthors: !others.isEmpty, channels: channelNames)
+        return ChatPeople(me: me, names: names, marks: marks, showsAuthors: !others.isEmpty, channels: channelNames, agent: session.channelAgent)
     }
 
     /// The names of the public channels messages were forwarded here from,
@@ -2564,7 +2566,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let shownWidgets = Dictionary(items.flatMap(\.widgetIds).map { ($0, WidgetShown.of($0, in: widgetsHeld)) }, uniquingKeysWith: { first, _ in first })
         let opened = opened
         let queued = Set(items.suffix(chat.queued).map(\.id))
-        if let planned, planned.items == items, planned.key == key, planned.copied == copiedId, planned.opened == opened, planned.proposals == shown, planned.widgets == shownWidgets {
+        if let planned, planned.items == items, planned.key == key, planned.copied == copiedId, planned.opened == opened, planned.proposals == shown, planned.widgets == shownWidgets, planned.charts == expandedCharts {
             // Only where the steering stands moved: the rows are the same.
             if planned.queued != queued, planning == nil {
                 self.planned?.queued = queued
@@ -2575,11 +2577,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             }
             return
         }
-        planned = (items, key, copiedId, opened, shown, shownWidgets, queued)
+        planned = (items, key, copiedId, opened, shown, shownWidgets, queued, expandedCharts)
         planning?.cancel()
         // Rows as they stand untouched are shared with the warm chat: taken
         // from it as it laid them out ahead, and left with it for the next open.
-        let untouched = !previewing && copiedId == nil && opened.isEmpty && shown.isEmpty && shownWidgets.isEmpty && expandedTurns.isEmpty && picks.isEmpty
+        let untouched = !previewing && copiedId == nil && opened.isEmpty && shown.isEmpty && shownWidgets.isEmpty && expandedTurns.isEmpty && expandedCharts.isEmpty && picks.isEmpty
         if untouched, let ahead = warm?.chat.plans(for: items, key: key) {
             planning = nil
             shownProposals = shown
@@ -2588,8 +2590,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         }
         let planner = planner
         let warmChat = untouched ? warm?.chat : nil
+        let expanded = expandedCharts
         planning = Task { [weak self] in
-            let plans = await planner.plans(items, key: key, copied: copiedId, opened: opened, proposals: shown, widgets: shownWidgets)
+            let plans = await planner.plans(items, key: key, copied: copiedId, opened: opened, proposals: shown, widgets: shownWidgets, expanded: expanded)
             guard !Task.isCancelled, let self else { return }
             self.planning = nil
             warmChat?.keep(plans, items: items, key: key)
@@ -3232,7 +3235,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let automation = home.automata[speaker] ?? home.automataListed?.first { $0.agentId == speaker }
         let name = automation?.audience == nil ? automation?.name : nil
         guard let message = MessageForward(item, in: chat.items, agentId: agent, ownerUserId: row?.forwardOwnerUserId ?? home.userId,
-                                           agentName: name, name: { session.viewerPeople.user($0)?.name }) else { return nil }
+                                           agentName: name, channelAgent: session.channelAgent.name, name: { session.viewerPeople.user($0)?.name }) else { return nil }
         return MenuItem(title: Strings.Messaging.forward, icon: "arrow-redo-outline") { [weak self] in
             guard let self else { return }
             let link = CopyLinkItem.link(.message(.init(conversation: .agent(agent), messageId: messageId)), in: session)
@@ -3604,10 +3607,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func nameQuote() {
         let people = session.viewerPeople
         if let forward {
-            quoteBar.show(forwarding: forward, references: references) { people.user($0)?.name }
+            quoteBar.show(forwarding: forward, references: references, agent: session.channelAgent.name) { people.user($0)?.name }
         } else if let quote = reply?.quote {
             let person = quote.author.flatMap { people.user($0)?.name } ?? Strings.Messaging.someone
-            let name = quote.byAgent ? quote.agentName ?? "Happy" : person
+            let name = quote.byAgent ? quote.agentName ?? session.channelAgent.name : person
             quoteBar.show(.init(title: Strings.Messaging.replyingTo(name), words: quote.text,
                                   media: quote.media.map(ChatMedia.thumbnail), close: Strings.Messaging.cancelReply))
         } else { return }
@@ -3881,6 +3884,16 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func toggle(_ messageId: String) {
         if opened.remove(messageId) == nil { opened.insert(messageId) }
         // It opens where the finger is, not pulled up after the newest line.
+        followsNewest = false
+        ultra.holdPlace()
+        replan()
+    }
+
+    /// A Gen UI card's charts, expanded or folded where they are, as a
+    /// message opens (`toggle`).
+    fileprivate func expandCharts(_ expanded: Set<String>, card: String, row: String) {
+        expandedCharts[row, default: [:]][card] = expanded.isEmpty ? nil : expanded
+        if expandedCharts[row]?.isEmpty == true { expandedCharts[row] = nil }
         followsNewest = false
         ultra.holdPlace()
         replan()
@@ -4337,6 +4350,10 @@ extension ChatViewController: GenUIFieldRevealing {
         revealsFormField = keyboardTop >= view.bounds.maxY
         genUIReveal(field, above: above)
     }
+}
+
+extension ChatViewController: GenUIRowsExpanding {
+    func genUIExpanded(_ expanded: Set<String>, card: String, row: String) { expandCharts(expanded, card: card, row: row) }
 }
 
 extension ChatViewController: GenUIMessageActing {

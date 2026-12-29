@@ -26,6 +26,7 @@ import com.slopus.happy.ui.connection.CloudEmailCodeRoute
 import com.slopus.happy.ui.connection.CloudEmailRoute
 import com.slopus.happy.ui.connection.CloudInviteRoute
 import com.slopus.happy.ui.connection.CloudRoute
+import com.slopus.happy.ui.connection.CloudSetupRoute
 import com.slopus.happy.ui.connection.CloudWaitlistRoute
 import com.slopus.happy.ui.connection.ComputerSignInRoute
 import com.slopus.happy.ui.connection.PairingRoute
@@ -71,28 +72,23 @@ internal fun DeepLink.destination(): ScanDestination? = when (this) {
     else -> null
 }
 
-/** The first screen and Add offer a universal scanner before either setup has started. */
+/**
+ * The first screen, Add and the computer screen after them
+ * ([com.slopus.happy.ui.start.InstallDesktopNeutralRoute]) offer a
+ * universal scanner before either setup has been chosen: nothing to switch.
+ */
 internal class ScanSwitch(private val graph: AppGraph, private val nav: NavHostController) {
     private class Question(val destination: ScanDestination) {
         val answer = CompletableDeferred<Boolean>()
     }
     private var question by mutableStateOf<Question?>(null)
 
-    /** Only the active computer step may request an onboarding grant, including via the system camera. */
-    fun computerStep(): String? {
-        val entry = nav.currentBackStackEntry ?: return null
-        if (!entry.destination.hasRoute<CloudOnboardingRoute>()) return null
-        val id = entry.toRoute<CloudOnboardingRoute>().connectionId
-        val flow = graph.agentSessions.running(id)?.onboarding?.flow?.value ?: return null
-        return id.takeIf { flow.screen == Screen.Walking && flow.plan?.current?.kind is OnboardingGate.Kind.ContinueOnComputer }
-    }
-
     private fun context(): ScanContext? = nav.currentDestination?.run {
         when {
             hasRoute<InstallDesktopRoute>() || hasRoute<PairingRoute>() -> ScanContext.Local
-            hasRoute<ComputerSignInRoute>() || computerStep() != null -> ScanContext.Computer
+            hasRoute<ComputerSignInRoute>() -> ScanContext.Computer
             hasRoute<PhoneSignInRoute>() -> ScanContext.Phone
-            hasRoute<CloudOnboardingRoute>() || hasRoute<CloudRoute>() || hasRoute<CloudCreateRoute>() ||
+            hasRoute<CloudOnboardingRoute>() || hasRoute<CloudRoute>() || hasRoute<CloudSetupRoute>() || hasRoute<CloudCreateRoute>() ||
                 hasRoute<CloudEmailRoute>() || hasRoute<CloudEmailCodeRoute>() || hasRoute<CloudInviteRoute>() ||
                 hasRoute<CloudWaitlistRoute>() -> ScanContext.Cloud
             hasRoute<ServerSignInRoute>() -> if (HappyCloud.isServer(graph.serverSignIn.value?.state?.value?.server)) ScanContext.Cloud else ScanContext.Local

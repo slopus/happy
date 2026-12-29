@@ -204,6 +204,8 @@ final class SidebarTileView: UIView {
     private let name = UILabel()
     private var row: Row?
     private var shownMark: Row.Mark?
+    /// A document's or todo list's animated emoji (`Row.contentScene`).
+    private var scene: ContentSceneMark?
     private var look = Look.icon
     private var large: Bool { look == .avatar }
     private var isHalf: Bool { if case .half = look { true } else { false } }
@@ -250,9 +252,10 @@ final class SidebarTileView: UIView {
         name.isHidden = !large
         name.text = row.label
         name.textColor = UIColor(Palette.rowText)
-        if resized || shownMark != row.mark || glyphTile.isHidden == (RowView.tint(row) != nil) { applyMark(row, images: images) }
         let tint = RowView.tint(row)
-        glyphTile.backgroundColor = tint.map { UIColor($0.fill) }
+        if resized || shownMark != row.mark || glyphTile.isHidden == (tint != nil) { applyMark(row, images: images) }
+        // Labeled shortcuts use the card itself as the backdrop. Keep the glyph's size and ink.
+        glyphTile.backgroundColor = large ? nil : tint.map { UIColor($0.fill) }
         if picture.contentMode == .center { picture.tintColor = tint.map { UIColor($0.ink) } ?? UIColor(Palette.rowText) }
         signal.apply(working: row.status == .working)
         switch row.status {
@@ -300,6 +303,12 @@ final class SidebarTileView: UIView {
         picture.layer.cornerRadius = radius
         glyphTile.layer.cornerRadius = radius
         glyphTile.isHidden = true
+        scene = ContentSceneMark.apply(row.contentScene, current: scene, in: self, above: picture)
+        // Its emoji stands as drawn, on no tile.
+        if scene != nil {
+            picture.isHidden = true
+            return
+        }
         switch row.mark {
         case .none, .seedling:
             placeholder.show(seed: row.targetId ?? row.id, side: side) { [weak self] in self?.picture.image = $0 }
@@ -317,9 +326,7 @@ final class SidebarTileView: UIView {
         case .placeholder(let seed):
             placeholder.show(seed: seed, side: side) { [weak self] in self?.picture.image = $0 }
         case .icon(let path, let face):
-            // On its tinted tile (`layoutSubviews`).
             glyphTile.isHidden = false
-            glyphTile.backgroundColor = UIColor(MarkTint.tile(face))
             picture.contentMode = .scaleAspectFit
             picture.layer.cornerRadius = 0
             markPicture.loadIcon(path, face: face, points: side, scale: traitCollection.displayScale, images: images, into: picture)
@@ -337,6 +344,7 @@ final class SidebarTileView: UIView {
         case .half(let leading): SidebarSplitLayout.mark(in: bounds, leading: leading)
         }
         picture.frame = shownMark?.isIcon == true ? EntityIconMark.icon(in: mark) : mark
+        scene?.frame = mark
         glyphTile.frame = mark
         name.frame = large ? SidebarTilesLayout.name(in: bounds) : .zero
         // What the row says stands in the tile's top right, or at a half's end.

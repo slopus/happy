@@ -4,9 +4,9 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// The assigned welcome on first launch and Add. QR first has a hint and
-/// one filled Scan QR code button. Its ⋯ pushes the same setup as Classic.
-final class StartViewController: UIViewController {
+/// The assigned welcome on first launch and Add. The intro has the slides
+/// over a filled Continue, an "or" and Scan QR code, each where the toggle's are. Its ⋯ pushes the same setup as the toggle's.
+final class StartViewController: UIViewController, AssignedWelcome {
     enum Colors {
         static let grain = GrainPalette(
             back: dynamic(0x06050F, 0xF4F2FF),
@@ -29,7 +29,7 @@ final class StartViewController: UIViewController {
     }
 
     enum Role: Equatable {
-        case connect
+        case intro
         case setup(Way)
     }
 
@@ -49,10 +49,13 @@ final class StartViewController: UIViewController {
                                             identifiers: ["start-toggle-self-hosted", "start-toggle-cloud"],
                                             tags: [nil, context.account.agentConnections.waitlisted.isEmpty ? Strings.Start.cloudTag : Strings.Start.cloudTagWaitlist])
     private lazy var start = RoundButton(title: Strings.Start.computerAction)
-    /// Between Start and Scan QR code, faint.
+    /// Over Scan QR code, faint.
     private lazy var or = StyledLabel(style: TextStyles.startSeparator, color: Palette.startTextFaint, lines: 1, alignment: .center)
-    private lazy var hint = StyledLabel(style: TextStyles.startSeparator, color: Palette.startTextSecondary, alignment: .center)
-    /// The filled primary on Connect, secondary glass under Start in setup.
+    /// Measured and never shown: where every onboarding screen's slides are.
+    private let reference = Reference()
+    /// The intro's primary.
+    let onward = RoundButton(title: Strings.Common.continueAction)
+    /// Secondary glass under Start or Continue.
     let scan = RoundButton(title: Strings.Onboarding.scanButton)
     private lazy var more = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: [
         UIDeferredMenuElement.uncached { [weak self] done in
@@ -60,7 +63,7 @@ final class StartViewController: UIViewController {
             done(StartMenu.items(context: context, from: self, busy: busy) { [weak self] in self?.busy = $0 })
         }
     ]))
-    /// Connect's Close: shown at the top left when set.
+    /// Add's Close: shown at the top left when set.
     var onClose: (() -> Void)? {
         didSet { if isViewLoaded { updateClose() } }
     }
@@ -68,6 +71,7 @@ final class StartViewController: UIViewController {
         didSet {
             scan.isLoading = busy
             if case .setup = role { start.isEnabled = !busy }
+            onward.isEnabled = !busy
             more.isEnabled = !busy
         }
     }
@@ -75,7 +79,7 @@ final class StartViewController: UIViewController {
     init(context: AppContext, role: Role? = nil) {
         self.context = context
         assigned = role == nil ? context.welcomeVariant : nil
-        self.role = role ?? (assigned == .qrFirst ? .connect : .setup(.computer))
+        self.role = role ?? (assigned == nil || assigned == .toggle ? .setup(.computer) : .intro)
         super.init(nibName: nil, bundle: nil)
         followsTextSize()
     }
@@ -100,25 +104,21 @@ final class StartViewController: UIViewController {
             toggle.onChange = { [weak self] number in self?.choose(Way(rawValue: number) ?? .computer) }
             scroll.addSubview(toggle)
             scroll.addSubview(start)
-            or.string = Strings.Start.or
-            or.accessibilityIdentifier = "start-or"
-            scroll.addSubview(or)
-            scan.glass = .regular
-            scan.label.color = Palette.startText
-            scan.spinner.color = Colors.text
             toggle.choose(way.rawValue, animated: false)
             start.title = title(for: way)
         } else {
-            hint.string = L.onboarding_scanHint
-            hint.decoration = { text in
-                let domain = (text.string as NSString).range(of: L.onboarding_installBodyLink)
-                guard domain.location != NSNotFound, let font = text.attribute(.font, at: domain.location, effectiveRange: nil) as? UIFont else { return }
-                text.addAttribute(.font, value: LegacyFonts.font(.semiBold, size: font.pointSize), range: domain)
-            }
-            hint.accessibilityIdentifier = "connect-hint"
-            scroll.addSubview(hint)
+            onward.accessibilityIdentifier = "intro-continue"
+            onward.onTap = { [weak self] in self?.goOn() }
+            scroll.addSubview(onward)
         }
-        scan.accessibilityIdentifier = role == .connect ? "connect-scan" : "start-scan"
+        reference.install(in: view)
+        or.string = Strings.Start.or
+        or.accessibilityIdentifier = "start-or"
+        scroll.addSubview(or)
+        scan.glass = .regular
+        scan.label.color = Palette.startText
+        scan.spinner.color = Colors.text
+        scan.accessibilityIdentifier = role == .intro ? "intro-scan" : "start-scan"
         scan.onTap = { [weak self] in self?.startScan() }
         scroll.addSubview(scan)
         let bar = UINavigationBarAppearance()
@@ -128,7 +128,7 @@ final class StartViewController: UIViewController {
         navigationItem.compactAppearance = bar
         minimalBackButton()
         more.accessibilityLabel = Strings.Start.more
-        more.accessibilityIdentifier = role == .connect ? "connect-more" : "start-more"
+        more.accessibilityIdentifier = role == .intro ? "intro-more" : "start-more"
         navigationItem.rightBarButtonItem = more
         updateClose()
     }
@@ -180,22 +180,26 @@ final class StartViewController: UIViewController {
         let bounds = view.bounds
         var insets = view.safeAreaInsets
         if let bar = navigationController?.navigationBar, !bar.isHidden { insets.top = max(0, insets.top - bar.frame.height) }
+        let place = reference.place(size: bounds.size, safeArea: LayoutInsets(insets))
         let layout: StartLayout
         switch role {
-        case .connect:
+        case .intro:
             layout = StartLayout(size: bounds.size, safeArea: LayoutInsets(insets),
-                                 button: scan.layout(width: StartLayout.Metrics.buttonMinWidth).size,
-                                 slides: gallery.slides, dots: gallery.dotsSize, hint: hint.measurable)
-            hint.setLayoutFrame(layout.hint)
-            scan.setLayoutFrame(layout.button)
+                                 button: onward.layout(width: StartLayout.Metrics.buttonMinWidth).size,
+                                 cloud: scan.layout(width: StartLayout.Metrics.buttonMinWidth).size,
+                                 separator: or.measurable.size(fitting: .greatestFiniteMagnitude),
+                                 slides: gallery.slides, dots: gallery.dotsSize,
+                                 place: place)
+            onward.setLayoutFrame(layout.button)
+            scan.setLayoutFrame(layout.cloud)
         case .setup:
             layout = Self.layout(size: bounds.size, safeArea: LayoutInsets(insets), start: start, scan: scan, or: or, toggle: toggle,
-                                 slides: gallery.slides, dots: gallery.dotsSize)
+                                 slides: gallery.slides, dots: gallery.dotsSize, place: place)
             toggle.setLayoutFrame(layout.toggle)
             start.frame = layout.button
-            or.setLayoutFrame(layout.separator)
             scan.setLayoutFrame(layout.cloud)
         }
+        or.setLayoutFrame(layout.separator)
         scroll.frame = bounds
         scroll.contentSize = CGSize(width: bounds.width, height: insets.top + layout.contentHeight + insets.bottom)
         gallery.setLayoutFrame(layout.gallery)
@@ -203,16 +207,16 @@ final class StartViewController: UIViewController {
     }
 
     private static func layout(size: CGSize, safeArea: LayoutInsets, start: RoundButton, scan: RoundButton, or: StyledLabel, toggle: ConnectToggle,
-                               slides: [StartLayout.Slide], dots: CGSize) -> StartLayout {
+                               slides: [StartLayout.Slide], dots: CGSize, place: StartLayout.Place?) -> StartLayout {
         StartLayout(size: size, safeArea: safeArea, button: start.layout(width: StartLayout.Metrics.buttonMinWidth).size,
                     cloud: scan.layout(width: StartLayout.Metrics.buttonMinWidth).size,
                     separator: or.measurable.size(fitting: .greatestFiniteMagnitude),
-                    slides: slides, dots: dots, toggle: toggle.sizeThatFits(.zero).height)
+                    slides: slides, dots: dots, toggle: toggle.sizeThatFits(.zero).height, place: place)
     }
 
-    /// Server setup's pieces, measured and never shown, for the next
-    /// screen to line up with it (Happy Cloud's welcome). Installed hidden,
-    /// so they measure at the person's text size.
+    /// The first screens' pieces, measured and never shown, for every
+    /// onboarding screen to line up with. Installed hidden, so they
+    /// measure at the person's text size.
     @MainActor
     final class Reference {
         private let slides = StartGalleryView.Measure()
@@ -221,11 +225,16 @@ final class StartViewController: UIViewController {
         private let start = RoundButton(title: Strings.Start.computerAction)
         private let scan = RoundButton(title: Strings.Onboarding.scanButton)
         private let or = StyledLabel(style: TextStyles.startSeparator, color: Palette.startTextFaint, lines: 1, alignment: .center)
+        /// The ways to sign in, Apple's, Google's, GitHub's and email's.
+        let providers = [CloudProviderButton(.apple, title: Strings.CloudConnect.apple, identifier: ""),
+                         CloudProviderButton(.google, title: Strings.CloudConnect.google, identifier: ""),
+                         CloudProviderButton(.github, title: Strings.CloudConnect.github, identifier: ""),
+                         CloudProviderButton(.email, title: Strings.CloudEmail.action, identifier: "")]
 
         init() { or.string = Strings.Start.or }
 
         func install(in view: UIView) {
-            for piece in slides.labels.flatMap({ [$0.title, $0.body] }) + [toggle, start, scan, or] as [UIView] {
+            for piece in slides.labels.flatMap({ [$0.title, $0.body] }) + [toggle, start, scan, or] + providers as [UIView] {
                 piece.isHidden = true
                 piece.isAccessibilityElement = false
                 piece.accessibilityElementsHidden = true
@@ -233,10 +242,22 @@ final class StartViewController: UIViewController {
             }
         }
 
+        /// Where every onboarding screen's art and title are in a window
+        /// this big: where the toggle's would be centred, or as near as
+        /// `login-first` has room for, whose buttons are the tallest. One
+        /// place for all, so nothing jumps from one screen to the next.
+        func place(size: CGSize, safeArea: LayoutInsets) -> StartLayout.Place {
+            let centred = StartViewController.layout(size: size, safeArea: safeArea, start: start, scan: scan, or: or, toggle: toggle,
+                                                     slides: slides.slides, dots: slides.dotsSize, place: nil)
+            return CloudWelcomeViewController.layout(size: size, safeArea: safeArea, buttons: providers, slides: slides.slides, dots: slides.dotsSize,
+                                                     place: centred.place, skip: scan.layout(width: StartLayout.Metrics.buttonMinWidth).size,
+                                                     separator: or.measurable.size(fitting: .greatestFiniteMagnitude)).start.place
+        }
+
         /// Server setup's layout in a window this big.
         func layout(size: CGSize, safeArea: LayoutInsets) -> StartLayout {
             StartViewController.layout(size: size, safeArea: safeArea, start: start, scan: scan, or: or, toggle: toggle,
-                                       slides: slides.slides, dots: slides.dotsSize)
+                                       slides: slides.slides, dots: slides.dotsSize, place: place(size: size, safeArea: safeArea))
         }
 
         /// Server setup's art square and title top in `view`, under
@@ -263,7 +284,7 @@ final class StartViewController: UIViewController {
     }
 
     /// The chosen way's next step: Happy Cloud's sign-in, or Open Happy on
-    /// your computer (its code, or Continue on this phone). Never a
+    /// your computer (its code, or Can’t access a computer?). Never a
     /// waitlisted server's page, even with one on this phone: the sign-in
     /// leads to every server the account may join, and the waitlist opens
     /// only from its own server.
@@ -271,17 +292,20 @@ final class StartViewController: UIViewController {
         guard case .setup(let way) = role else { return }
         Analytics.shared.controlUsed(way == .cloud ? .welcomeHappyCloud : .welcomeMyComputer, on: .welcome)
         Analytics.shared.onboardingWayChosen(way == .cloud ? .happyCloud : .myComputer)
-        let next: UIViewController = way == .cloud ? CloudScreens.first(context: context) : InstallDesktopViewController(context: context)
+        let next: UIViewController = way == .cloud ? CloudScreens.first(context: context) : InstallDesktopViewController(context: context, picked: true)
         navigationController?.pushViewController(next, animated: true)
     }
 
-    func setUpServer() {
-        guard role == .connect else { return }
-        Analytics.shared.controlUsed(.open, on: .welcome)
-        navigationController?.pushViewController(StartViewController(context: context, role: .setup(.computer)), animated: true)
+    /// The intro's Continue.
+    func goOn() {
+        guard role == .intro, !busy else { return }
+        Analytics.shared.controlUsed(.continue, on: .welcome)
+        navigationController?.pushViewController(WelcomeEntry.afterIntro(context: context), animated: true)
     }
 
-    /// The scanner, on either side of the toggle; whatever it reads,
+    var isIntro: Bool { role == .intro }
+
+    /// The scanner, from the intro or either side of the toggle; whatever it reads,
     /// `HappyScan` routes.
     private func startScan() {
         guard !busy else { return }
@@ -299,11 +323,16 @@ enum StartMenu {
         let enabled: UIMenuElement.Attributes = busy ? .disabled : []
         let step = step(controller)
         if let step { Analytics.shared.controlUsed(.more, on: step) }
-        if let start = controller as? StartViewController, start.role == .connect {
-            let setup = UIAction(title: L.onboarding_setUpServer, image: UIImage(systemName: "server.rack"), attributes: enabled) { [weak start] _ in
-                start?.setUpServer()
+        if let welcome = controller as? any AssignedWelcome, welcome.isIntro {
+            let setup = UIAction(title: L.onboarding_setUpServer, image: UIImage(systemName: "server.rack"), attributes: enabled) { [weak welcome] _ in
+                welcome?.setUpServer()
             }
-            return [setup, help(from: controller)]
+            let restore = UIAction(title: Strings.AccountKind.restoreCLIAccount, image: UIImage(systemName: "key"), attributes: enabled) { [weak welcome] _ in
+                guard let welcome else { return }
+                Analytics.shared.controlUsed(.welcomeRestoreAccount, on: .welcome)
+                AccountAdding.restore(context: context, from: welcome)
+            }
+            return [setup, restore, help(from: controller)]
         }
         let ways = AccountAdding.otherWays(context: context, from: controller, busy: setBusy).map { way in
             let action = UIAction(title: way.title, image: UIImage(systemName: way.symbol), attributes: enabled) { [weak controller] _ in
@@ -356,9 +385,9 @@ enum StartMenu {
         ])
     }
 
-    /// A bar's ⋯ with Get help alone, for a screen with no other ways in.
-    static func helpButton(from controller: UIViewController, identifier: String) -> UIBarButtonItem {
-        let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: [help(from: controller)]))
+    /// A bar's ⋯ with Get help after any actions specific to this screen.
+    static func helpButton(from controller: UIViewController, identifier: String, actions: [UIMenuElement] = []) -> UIBarButtonItem {
+        let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: actions + [help(from: controller)]))
         more.accessibilityLabel = Strings.Start.more
         more.accessibilityIdentifier = identifier
         return more

@@ -402,12 +402,20 @@ final class GenUISparkElement: GenUIElement {
     }
 }
 
-/// `plot`: a chart whose height follows only its width and its legend.
+/// `plot`: a chart whose height follows only its width, its legend, its
+/// author's `maxHeight` and whether the person expanded it past that.
 final class GenUIPlotElement: GenUIElement {
     private let shape: GenUIPlotShape
+    /// The chart without its cap, where it has one.
+    private let full: GenUIPlotShape?
+    private let folded: GenUIPlotShape
+    private let expanded: Bool
 
     init(key: String, _ plot: GenUIPlot, context: GenUIPlanContext) {
-        shape = GenUIPlotShape(plot, environment: context.environment, hairline: context.hairline)
+        expanded = context.expanded.contains(key)
+        folded = GenUIPlotShape(plot, environment: context.environment, hairline: context.hairline)
+        full = plot.maxHeight == nil ? nil : GenUIPlotShape(plot, environment: context.environment, hairline: context.hairline, expanded: true)
+        shape = expanded ? full ?? folded : folded
         super.init(key: key)
     }
 
@@ -415,7 +423,15 @@ final class GenUIPlotElement: GenUIElement {
     override var minWidth: CGFloat { 200 }
 
     override func place(_ frame: CGRect, below: CGFloat) -> GenUIPlaced {
-        GenUIPlaced(key: key, frame: frame, mark: .plot(shape))
+        let width = frame.width
+        guard let full, full.height(width) - folded.height(width) >= GenUIMetrics.expandMin else { return GenUIPlaced(key: key, frame: frame, mark: .plot(shape)) }
+        var shape = shape
+        shape.clear = GenUIMetrics.expandClear
+        let control = GenUIMetrics.expandControl(width: width, top: shape.top(width))
+        return GenUIPlaced(key: key, frame: frame, mark: .group, children: [
+            GenUIPlaced(key: "\(key).plot", frame: CGRect(origin: .zero, size: frame.size), mark: .plot(shape)),
+            GenUIPlaced(key: "\(key).expand", frame: control.touch, mark: .expand(GenUIExpandMark(plot: key, expanded: expanded, plate: control.plate))),
+        ])
     }
 }
 
@@ -450,7 +466,10 @@ final class GenUIImageElement: GenUIElement {
     }
 
     private func figure(_ width: CGFloat) -> CGSize {
-        GenUIMetrics.figure(width: width, pixels: CGSize(width: image.width, height: image.height), shape: shape.rawValue)
+        GenUIMetrics.figure(
+            width: width, pixels: CGSize(width: image.width, height: image.height), shape: shape.rawValue,
+            most: GenUIMetrics.maxHeight(image.maxHeight?.rawValue)
+        )
     }
 
     override var minWidth: CGFloat { image.role == .thumb ? GenUIMetrics.thumb : 80 }

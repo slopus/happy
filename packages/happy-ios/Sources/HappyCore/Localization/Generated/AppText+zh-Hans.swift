@@ -183,10 +183,6 @@ extension SimplifiedChineseText {
     public var components_emptyMainScreen_runIt: String { "运行它" }
     public var components_emptyMainScreen_scanQrCode: String { "扫描二维码" }
     public var components_emptyMainScreen_terminalAlternative: String { "更喜欢终端？设置 Happy CLI" }
-    public var computerStep_desktopButton: String { "继续手机端引导" }
-    public func computerStep_switch(cloud: String, desktopButton: String) -> String {
-        "在顶部切换到 \(cloud)，然后点击彩虹色的“\(desktopButton)”按钮。"
-    }
     public var connect_enterSecretKey: String { "请输入密钥" }
     public var connect_enterUrlManually: String { "手动输入 URL" }
     public var connect_invalidSecretKey: String { "无效的密钥，请检查后重试。" }
@@ -1387,6 +1383,8 @@ extension SimplifiedChineseText {
     public var native_genui_unavailable: String { "此处不可用" }
     public var native_genui_saved: String { "已保存" }
     public var native_genui_setUp: String { "已设置" }
+    public var native_genui_expandChart: String { "展开图表" }
+    public var native_genui_collapseChart: String { "收起图表" }
     public var native_genui_failed: String { "失败" }
     public var native_genui_applied: String { "已应用" }
     public func native_genui_result_setUp(title: String) -> String {
@@ -2618,6 +2616,12 @@ extension SimplifiedChineseText {
     public var native_chat_label_processes: String { "进程" }
     public var native_chat_label_tasks: String { "任务" }
     public var native_tools_commandNoOutput: String { "[命令已完成，无输出]" }
+    public var native_cloudConnect_noServers: String { "暂无服务器" }
+    public var native_cloudConnect_scanDesktop: String { "打开 Happy Desktop，扫描显示的二维码。" }
+    public var native_cloudConnect_accounts: String { "Happy 账号" }
+    public var native_cloudConnect_addAccount: String { "添加账号" }
+    public var native_cloudConnect_signOut: String { "退出登录" }
+    public var native_cloudConnect_signOutWarning: String { "此账号的服务器将从此设备移除。其他账号不受影响。" }
     public var native_cloudConnect_appleFailed: String { "无法使用 Apple 登录。请重试或选择其他登录方式。" }
     public var native_cloudConnect_text: String { "由 Happy 托管、安全加固的高性能智能体控制平面。" }
     public var native_cloudConnect_text_2: String { "为团队而生" }
@@ -3416,6 +3420,9 @@ extension SimplifiedChineseText {
     public var native_happyCalls_saving: String { "正在保存录音…" }
     public var native_happyCalls_preparing: String { "正在准备录音…" }
     public var native_happyCalls_recordingUnavailable: String { "录音不可用" }
+    public var native_happyCalls_callUnavailable: String { "通话不可用" }
+    public var native_happyCalls_deleteCall: String { "删除通话？" }
+    public var native_happyCalls_deleteCallBody: String { "将为所有人删除此通话及其录音。如果通话仍在进行，将会结束。" }
     public var native_happyCalls_play: String { "播放录音" }
     public var native_happyCalls_pause: String { "暂停录音" }
     public var native_happyCalls_position: String { "录音位置" }
@@ -5263,8 +5270,9 @@ extension SimplifiedChineseText {
     public var native_start_cloudAction: String { "继续" }
     public var native_start_computerAction: String { "配对我的电脑" }
     public var native_start_or: String { "或" }
-    public var native_start_noComputer: String { "手边没有电脑？" }
-    public var native_start_onThisPhone: String { "在这部手机上继续" }
+    public var native_start_noComputer: String { "无法使用电脑？" }
+    public var native_start_signUpTitle: String { "创建账号" }
+    public var native_start_signUpBody: String { "登录或注册。接下来将连接你的电脑。" }
     public var native_start_stepDownloadPrefix: String { "在电脑上从以下网址下载 Happy " }
     public var native_start_stepFollow: String { "按照设置步骤操作，直到看到二维码。" }
     public var native_start_text: String { "任意模型。你的团队。一个应用。" }
@@ -6496,16 +6504,22 @@ extension SimplifiedChineseText {
     public var native_sidebarArrangementStore_notABot: String { "只有机器人可以固定为大头像。" }
     public var native_messaging_yourAgent: String { "你的智能体" }
     public var native_messaging_notifyChannel: String { "通知此频道中的所有人" }
-    public var native_messaging_openMyHappy: String { "打开我的 Happy 对话" }
-    public var native_messaging_noHappyYet: String { "还没有 Happy 对话" }
-    public var native_messaging_noHappyYetBody: String { "在这里提及 @happy 即可询问你的 Happy。对话开始后，可从这里打开。" }
+    public func native_messaging_openMyHappy(agent: String) -> String {
+        "打开我的 \(agent) 对话"
+    }
+    public func native_messaging_noHappyYet(agent: String) -> String {
+        "还没有 \(agent) 对话"
+    }
+    public func native_messaging_noHappyYetBody(agent: String) -> String {
+        "在这里提及 @happy 即可询问你的 \(agent)。对话开始后，可从这里打开。"
+    }
     public var native_messaging_forYou: String { "你" }
     public var native_messaging_space: String { "Space" }
     public func native_messaging_happyFor(name: String) -> String {
         "为 \(name) 工作"
     }
-    public func native_messaging_thinking(names: String) -> String {
-        "Happy（为 \(names) 工作）正在思考…"
+    public func native_messaging_thinking(agent: String, names: String) -> String {
+        "\(agent)（为 \(names) 工作）正在思考…"
     }
     public var native_sidebarArrangement_pinAsAvatar: String { "固定为大头像" }
     public var native_sidebarArrangement_separate: String { "分开标签页" }
@@ -6637,18 +6651,10 @@ extension SimplifiedChineseText {
     public var native_newTab_handbookDetail: String { "了解这里的工作方式" }
     public var native_newTab_memoryDetail: String { "查看团队记住的内容" }
     public var native_newTab_filesDetail: String { "浏览团队的保管库" }
-    public var native_computerHandoff_cardTitle: String { "在电脑上使用 Happy" }
-    public var native_computerHandoff_cardBody: String { "你的项目都在电脑上。连接电脑后，智能体就能打开项目、运行代码，真正动手干活。" }
-    public var native_computerHandoff_continue: String { "在电脑上继续" }
-    public var native_computerHandoff_mobile: String { "在此继续" }
-    public var native_computerHandoff_mobileResult: String { "正在此处继续" }
-    public var native_computerHandoff_done: String { "已在电脑上继续" }
-    public func native_computerHandoff_doneNamed(computer: String) -> String {
-        "已在 \(computer) 上继续"
-    }
-    public var native_computerHandoff_screenTitle: String { "在你的电脑上继续" }
-    public var native_computerHandoff_waitingTitle: String { "正在电脑上继续" }
-    public var native_computerHandoff_waitingBody: String { "在电脑上完成设置。完成后此页面会自动继续。" }
+    public var native_setupSteps_phoneTitle: String { "设置 Happy" }
+    public var native_setupSteps_phoneBody: String { "在此手机上完成设置。" }
+    public var native_setupSteps_stayHere: String { "在此继续" }
+    public var native_setupSteps_stayingHere: String { "正在此处继续" }
     public var native_messaging_reply: String { "回复" }
     public var native_messaging_forward: String { "转发" }
     public func native_messaging_replyingTo(name: String) -> String {

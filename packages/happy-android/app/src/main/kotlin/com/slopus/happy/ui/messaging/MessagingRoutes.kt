@@ -259,7 +259,7 @@ fun NavGraphBuilder.messagingRoutes(graph: AppGraph, nav: NavHostController) {
 internal fun MessagingPage(graph: AppGraph, connectionId: String, content: @Composable (AgentSession, MessagingSource) -> Unit) {
     val session = remember(connectionId) { graph.agentSessions.session(connectionId) } ?: return
     val source = session.messaging ?: return
-    CompositionLocalProvider(LocalAgentPictures provides session.pictures) { content(session, source) }
+    CompositionLocalProvider(LocalAgentPictures provides session.pictures, LocalChannelAgent provides rememberChannelAgent(session)) { content(session, source) }
 }
 
 /** One write at a time from a page, and what the last refusal said. */
@@ -455,7 +455,8 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
     }
     val (call, callActions) = rememberChannelCall(session, route.channelId)
     val callStore = session.calls
-    val historyHolder = if (callStore != null && call != null) {
+    // Its call messages' calls are read wherever the session has calls, offered now or not.
+    val historyHolder = if (callStore != null) {
         viewModel(key = "channelCalls:${route.channelId}") { CallHistoryHolder(callStore, route.channelId, context.cacheDir) }
     } else null
     val callHistory = historyHolder?.history?.snapshot?.collectAsStateWithLifecycle()?.value
@@ -470,6 +471,7 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
             onPlay = { historyHolder?.history?.play(it) },
             onPause = { historyHolder?.history?.pause() },
             onJoin = callActions.onJoin,
+            onWant = { historyHolder?.history?.want(it) },
         )
     }
     val stickers = com.slopus.happy.ui.stickers.rememberStickersUi(session, nav) { sticker ->
@@ -526,7 +528,7 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
     } } }
 }
 
-/** A channel's calls for its transcript's cards, read while its page is open; null without calls here. */
+/** The calls a channel's call messages stand for, for its transcript's cards, read while its page is open; null without calls here. */
 private class CallHistoryHolder(store: com.slopus.happy.calls.CallsStore, channelId: String, cacheDir: java.io.File) : ViewModel() {
     val player = com.slopus.happy.calls.MediaCallRecordingPlayer(store::recordingTrack, java.io.File(cacheDir, "call-recordings"))
     val history = store.history(channelId, viewModelScope, player)
@@ -543,7 +545,11 @@ private class CallHistoryHolder(store: com.slopus.happy.calls.CallsStore, channe
 private fun rememberChannelCall(session: AgentSession, channelId: String): Pair<ChannelCall?, ChannelCallActions> {
     val store = session.calls ?: return null to ChannelCallActions()
     val snapshot by store.snapshot.collectAsStateWithLifecycle()
-    LaunchedEffect(store, channelId, snapshot.offered) { store.channelRead(channelId) }
+    // A call already going on shows its banner as the page opens, and after a reconnect.
+    androidx.compose.runtime.DisposableEffect(store, channelId, snapshot.offered) {
+        val close = store.channelOpen(channelId)
+        onDispose { close() }
+    }
     val context = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var pending by remember { mutableStateOf<(suspend () -> Unit)?>(null) }

@@ -86,7 +86,10 @@ import com.slopus.happy.ui.settings.AppearanceRoute
 import com.slopus.happy.ui.settings.BackupRoute
 import com.slopus.happy.ui.settings.ChangelogRoute
 import com.slopus.happy.ui.settings.LanguageRoute
+import com.slopus.happy.ui.connection.CloudSetupRoute
+import com.slopus.happy.ui.start.InstallDesktopNeutralRoute
 import com.slopus.happy.ui.start.InstallDesktopRoute
+import com.slopus.happy.ui.start.WelcomeSignInRoute
 import com.slopus.happy.ui.start.ServerSetupRoute
 import com.slopus.happy.ui.start.UnlockAccountRoute
 import com.slopus.happy.ui.vaults.VaultFolderRoute
@@ -182,7 +185,8 @@ internal object ScreenViews {
 
     /** The pages that are onboarding steps or a server's walk, not screens. */
     private val steps = listOf(
-        StartRoute::class, ServerSetupRoute::class, InstallDesktopRoute::class, CloudRoute::class, CloudEmailRoute::class, CloudEmailCodeRoute::class,
+        StartRoute::class, ServerSetupRoute::class, InstallDesktopRoute::class, InstallDesktopNeutralRoute::class, WelcomeSignInRoute::class,
+        CloudRoute::class, CloudSetupRoute::class, CloudEmailRoute::class, CloudEmailCodeRoute::class,
         CloudCreateRoute::class, CloudWaitlistRoute::class, ServerSignInRoute::class, CloudInviteRoute::class,
         CloudOnboardingRoute::class, RestoreRoute::class, RestoreManualRoute::class, ServerRoute::class,
     )

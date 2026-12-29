@@ -136,4 +136,9 @@
     <string name="cloud_server_onboarding_title">Servidor nou</string>
     <string name="cloud_server_onboarding_subtitle">Cal configurar-lo</string>
     <string name="cloud_server_continue_label">Continua configurant %1$s</string>
+    <string name="cloud_accounts">Comptes de Happy</string>
+    <string name="cloud_account_sign_out">Tanca la sessió</string>
+    <string name="cloud_account_sign_out_warning">Això traurà els servidors d’aquest compte del dispositiu. Els altres comptes no canviaran.</string>
+    <string name="cloud_no_servers_yet">Encara no hi ha servidors</string>
+    <string name="cloud_scan_desktop">Obre Happy Desktop i escaneja el codi QR que apareix.</string>
 </resources>

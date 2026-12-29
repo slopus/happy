@@ -94,22 +94,54 @@ The contract shared with Android, desktop and the backend is the accounts
 split contract (v1, frozen 2026-11-15).
 
 - **Where.** First launch, the account switcher's Add and Settings' Connect
-  share a local choice of welcome (`WelcomeEntry`).
-  Classic opens the original `.setup` directly. QR first (`.connect`)
-  shows a hint above one filled Scan QR code button, which opens the Add
-  scanner. Its ⋯ keeps Enter link manually available without a camera.
-  The screen's own ⋯ offers Set up a server and Get help. Set up a server
-  pushes `.setup` with Back to Connect, the same welcome slides,
-  Self Hosted / Happy Cloud choices, Scan QR code, and the full menu for
-  link entry, Happy CLI recovery and relay configuration. Choosing Happy Cloud
-  and continuing opens sign-in. Pair my computer opens desktop setup, whose
-  Continue on this phone opens the same sign-in.
-- **Happy welcome.** Three variants open the same provider controls under the original four welcome slides and dots, with Continue without an account below the providers, in ⋯ only, or absent. Skip opens the QR welcome with Back. Successful authentication keeps the in-memory session and replaces the provider stack with QR. A live session opens QR immediately. This welcome neither lists nor selects servers. Explicit Cloud setup and invite redemption still have their own navigation and consent. A direct pairing URL on required sign-in stays in memory on that screen and only resumes through the usual checks after authentication. Closing Add discards the pending request. Cloud phone sign-in and invitation preview keep their own approval paths.
-- **Routing.** Connect is outside `CloudFlowScreen` and has no selected
-  setup. A scan or link here needs no setup-switch prompt. Existing steps
-  still ask before switching. CLI and device handoffs from Connect or an
-  opened link require explicit confirmation. A scan adds a new CLI account
-  while an opened terminal link follows the existing account rules.
+  share the welcome PostHog's `mobile-welcome` flag chose (`WelcomeEntry`,
+  `WelcomeAssignment`), `toggle` without an answer.
+  - `toggle` is `StartViewController`'s `.setup`: the slides over Self
+    Hosted / Happy Cloud, Start and Scan QR code. Happy Cloud opens sign-in,
+    Self Hosted opens Open Happy on your computer.
+  - `computer-first` is its `.intro`: the slides over Continue and Scan QR
+    code. Continue opens Open Happy on your computer.
+  - `account-first-then-computer` is the same `.intro`, but Continue opens
+    sign-in first (`CloudWelcomeViewController`, `beforeComputer`), unless
+    an account is already signed in.
+  - `login-first` is that sign-in as the first screen (`isFirst`): the
+    slides over the providers, "or" and Scan QR code. Signing in leaves the
+    intro under what it opens, and an account signed in already starts on
+    the intro.
+
+  Pair my computer, Continue and the computer screen's Scan QR code share
+  one place, as do the "or" and Scan QR code of the first screens. Can’t
+  access a computer? is in that second row.
+
+  The art and the title are at one place on all of them too, and on the
+  steps after (`StartViewController.Reference.place`): as near the middle
+  of the toggle's room as `login-first`, whose buttons are the tallest,
+  has room for. On a short phone all take its smaller art.
+
+  Every welcome offers ⋯ → Restore Happy CLI account → Use a secret key instead.
+  On all but the toggle, ⋯ also offers Set up a server and Get help. Set up a
+  server pushes `.setup` with Back to the intro. Its ⋯ has link entry,
+  Happy CLI recovery, relay configuration and Get help.
+- **The way out.** Open Happy on your computer always has the text button
+  Can’t access a computer?, which sets up on this phone
+  (`CloudScreens.setUpHere`): Happy Cloud's sign-in, or its server steps for
+  an account already signed in. It never repeats the intro's slides.
+- **Sign-in before the computer.** One still picture, not the slides again,
+  over the regular providers and Continue without an account, which opens the
+  computer screen. So does a sign-in whose account has no servers, with Back
+  to the intro. An account with servers, or whose list can't be read, gets
+  the grouped server list. While a signed-in person waits on the computer
+  screen, iOS checks the same account every five seconds and on return to
+  the foreground. The first valid server list replaces that screen and keeps
+  Back to the intro. Only a tap joins a server. An explicit Pair my computer,
+  a scan in progress, and an outstanding invitation take precedence.
+- **Routing.** On the intro, its sign-in and the computer screen after them
+  nobody has chosen where their agents run (`WelcomeEntry.isNeutral`), so a
+  scan or link needs no setup-switch prompt. Steps of a chosen setup still
+  ask before switching, the computer screen opened from the picker among them
+  (`picked`). CLI and device handoffs from the intro or an opened link
+  require explicit confirmation. A scan adds a new CLI account while an
+  opened terminal link follows the existing account rules.
   A Cloud invite opens its preview before sign-in or joining. Desktop's
   phone code requires confirmation on the computer. A team-server code
   works only through the camera, never a pasted or opened link.
@@ -166,7 +198,7 @@ split contract (v1, frozen 2026-11-15).
     to GitHub (`provider=apple` would do the same for Apple; an unknown
     name shows the chooser). It opens in `ASWebAuthenticationSession`, the
     app's own sheet, with `prefersEphemeralWebBrowserSession = true`: no
-    Safari cookie comes in, so after Back signs the account out Continue can
+    Safari cookie comes in, so after Back returns to sign-in Continue can
     pick another GitHub account, and iOS asks no "wants to use … to sign
     in" first; passwords and passkeys still fill. The code goes to the
     accounts service's `/token`, which answers the identity token.
@@ -232,18 +264,21 @@ split contract (v1, frozen 2026-11-15).
     welcome shows, the switch off too, so a test account's server signs in
     again with it. Operators make these accounts;
     see the cloud's TESTAUTH.md.
-  - The session (`CloudAccount`) is an access token for the API, an hour,
-    and a refresh token, 30 days, held in memory only and never stored. Its
-    access token goes only to the API. One with a minute or less left is
-    refreshed before use, and a 401 refreshes it once at the API's `/token`
-    (`refresh_token` grant, `client_id` `happy`, `resource` the API) and
-    repeats the request; concurrent requests share one refresh, and a
-    rotated refresh token replaces the old one. The API refusing the
-    refresh, or a second 401, goes back to the welcome, which says the
-    sign-in ended. A refresh that fails on the network, a 5xx or a 429
-    keeps the session: the screen says "Happy Cloud couldn't be reached.
-    Check your connection and try again." and stays. Earlier builds'
-    Keychain item (`happy-ios:cloud-account`) is deleted.
+  - `CloudDirectory` registers the session with `/v1/me` before opening
+    the picker. The API deployment and directory ID identify one Keychain
+    item. It holds the rotating refresh token and display profile with
+    AfterFirstUnlockThisDeviceOnly protection.
+    API access tokens stay in memory. No credential URL is restored.
+  - `CloudAccount` refreshes at the API's `/token` on restore, foreground,
+    a minute before expiry, or once on a 401. Concurrent calls share the
+    exchange and Keychain write. The resource is the API origin plus `/`.
+    Network errors, rate limits and server outages retry without discarding
+    the grant. An invalid grant requires a new sign-in under that account
+    only. A session revision fences writes after replacement or removal.
+  - Cloud server credentials carry the directory membership (account and
+    server IDs). Each gets its own local connection ID and therefore its
+    own Keychain item, store and navigation. QR and earlier server-only
+    connections remain independent.
 - **The connect flow** (`CloudFlow`, `CloudFlowDriver`): from the
   sign-in finishing to a server opened, or held on the waitlist, the
   screens are one state machine's, the model every Happy client shares
@@ -294,46 +329,37 @@ split contract (v1, frozen 2026-11-15).
   `CloudFlowDriver.join`), the scanner, the name check while typing
   (`CloudScreens.check`, which sends `sessionEnded` when it finds the
   session ended), and Set up Happy on my machine over the waitlist.
-- **Your servers** (`CloudServersViewController`, Steve, 2026-12-03):
-  "Your servers" and "Open any server your account is on.", then one list
-  with no section names, the servers already on this phone first. Each of
-  the account's servers (`GET /v1/servers`) is a row with its picture, its
-  `displayName` (its node name) over `@name`, and a chevron; the whole row
-  is the button. A single tap puts Connecting over the list: the server is
-  asked whether the account may use it (The waitlist, below), signed in to
-  with the token of that answer, and opened, a profile asked first where
-  the server wants one. Back works while it connects, and what the server
-  then answers opens nothing. Scan QR code (the app's
-  scanner, any code to its own flow, an invite over the list; its ⋯ takes
-  a pasted link) is pinned at the bottom, full width, in the first
-  screen's regular glass, and the list scrolls between the header and it.
-  The bar's + (VoiceOver: Create server) opens where a server is made, at
-  once, by the list's own answer; its ⋯
-  is titled with who is signed in (the email the list came with) and holds
-  Use another account and Get
-  help. There is no empty list (Steve, 2026-12-03): signing in reads the
-  servers while the sign-in still spins, and an account with none goes
-  straight to where its first server is made, in the sign-in's place, so
-  Back returns to where Happy Cloud was opened (the first screen, the
-  account menu's Add) and signs out. A list that loads empty later (opened
-  again, back from the browser) gives way to that screen too. Which screen
-  that is comes with the list: `server_waitlist` true, the waitlist's
-  Reserve server handle (`CloudWaitlistViewController`), the reserved
-  server kept waitlisted; false or missing, Create your server, which
-  makes it and goes straight in. A server made there that answers
-  waitlisted anyway goes to its reservation, joined, kept with the token
-  it answered to, and asked until it is let in. Back from a reservation is
-  Your servers, which lists it. An account with servers opens on the list
-  sign-in read, without reading it twice. There is no join with a code: an
-  invite is a private link, which opens on a screen of its own (Invite
-  links, below); one may also be accepted elsewhere, so the list is read
-  again whenever it comes back in front or the app comes back to the
-  foreground. Back from Your servers, or from a first server's form, signs
-  the account out (revokes the session), so the next sign-in can use
-  another. The picture is the ThumbHash at once, then
-  the bytes from the listed image `url` under the session's token (only
-  ever on the API's origin), or the generated placeholder seeded by the
-  server's name, as desktop's rail and the connection's own avatar are.
+- **Your servers** (`CloudGroupsViewController`). Splash, Add and the Cloud
+  entry show the same ordered sections for saved accounts. Each section
+  independently reads `GET /v1/servers` through its account session, checks
+  the returned directory ID and ignores results after sign-out or replacement.
+  Server rows and pictures belong to that section. Two memberships of the
+  same server remain distinct. A temporary failure offers a retry, and an
+  expired grant offers sign-in. The other sections remain usable.
+
+  Each account is one card (`CloudAccountSectionLayout`): its handle and
+  email with its own create and sign-out controls, then its servers. A
+  failed read says why over Try Again. An empty section offers no
+  creation. With every account confirmed empty, the screen says No servers
+  once under its title, a computer stands over where the QR code is, each
+  card is its heading alone, and the only setup action scans that code. Reading the list never
+  creates a chat or server. A tap passes the chosen session and its home
+  snapshot to `CloudFlowDriver` in the shared list state. The usual tap
+  event then asks for admission, opens the onboarding chat, or starts
+  creation according to that account's settings. Back returns to the
+  grouped list. The picker refreshes when it returns to the foreground.
+  An empty picker also checks every five seconds while visible, so someone
+  who restarted Happy during Desktop setup sees their first server appear.
+  The scanner stays at the bottom. The navigation bar offers Add Account,
+  setup and the other connection methods. Only explicit sign-out ends a
+  saved session. The single-account flow still handles a targeted invite.
+
+  An onboarding chat can save a server connection for its setup cards
+  before the person opens the server. With no active or preferred selection,
+  automatic fallback leaves directory memberships for the picker. A chosen
+  server still reopens. During required Cloud setup, ⋯ → Your servers opens
+  the picker even with a single local connection. Closing it keeps the same
+  step and makes no change to the server's requirements.
 - **Create your server** (`CloudCreateViewController`): a name under
   `.<base>`, checked as it's typed with `GET /v1/servers/availability`
   ("@acme is available", "is taken.", "is reserved.", in a line kept
@@ -501,7 +527,7 @@ split contract (v1, frozen 2026-11-15).
     the invite's place with the flow's Close (`CloudScreens.replace`),
     or Close while the account is signed out. One for another email
     reads "Use your invited email" with the hinted address, and Sign in
-    with another email signs the account out and opens the welcome over
+    with another email clears the picker selection and opens the welcome over
     the invite, as Sign in to join does.
   - **What can be tried again is a toast** (`warn`, the email steps'
     toast above): the API out of reach or a 5xx, over Try Again, and
@@ -598,12 +624,11 @@ split contract (v1, frozen 2026-11-15).
     these from the presentation layers, the keyboard's top included.
 - **Sign-in methods.** Apple and Google natively, GitHub in the app's own
   sheet, straight to GitHub, and a code by email typed in the app.
-- **Signing out of Happy Cloud**: Your servers' ⋯ › Use another account,
-  backing out of the flow, or another sign-in ends the session
-  (`CloudScreens.account`): nothing more goes under it, and its refresh
-  token is revoked at the API, `POST /revoke` (RFC 7009), best effort.
-  The servers stay connected. The account switcher's menu has nothing of
-  Happy Cloud's own: the accounts and one Add.
+- **Happy accounts** is available in the account switcher, on the welcome
+  and in the server picker. Leaving a picker or choosing another account
+  ends only that connect attempt. Explicit Sign out removes this account's
+  connections and revokes the session at the API (`POST /revoke`, best
+  effort).
 - **Removing a cloud server** drops it on the phone and revokes its
   session at the API: `POST https://api.<base>/revoke` (RFC 7009) with its
   refresh token and `client_id`, best effort

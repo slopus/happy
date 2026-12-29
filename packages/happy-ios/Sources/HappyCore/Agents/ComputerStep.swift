@@ -27,6 +27,7 @@ extension Onboarding {
         }
 
         public var waiting: Bool { state == .pending || state == .waiting }
+        public var canExitWait: Bool { waiting && !required }
         public var expiry: Date? {
             state == .pending ? expiresAt.map { Date(timeIntervalSince1970: $0 / 1000) } : nil
         }
@@ -43,20 +44,10 @@ extension Onboarding {
 
     var recoverPair: Bool { desktopHandoff?.pairRedeemed == true && canFinishOnPhone }
 
-    /// The person already has a computer: Happy Desktop signed in to this
-    /// server, as the server says, else (a server that doesn't say) one of
-    /// their own computers running work. Nothing to ask them to set up.
-    public var hasDesktop: Bool {
-        if let desktop = desktopHandoff?.desktop { return desktop }
-        if case .computer(let computer)? = gate("computer")?.kind { return computer.own }
-        return false
-    }
-
-    /// A handoff replaces the walk, even when the last blocking gate
-    /// turned done. The desktop still has to finish onboarding. An idle
-    /// walk keeps its final pairing step when the last server gate closes.
-    public func computerStep(signedIn: Bool = false, walking: Bool = false) -> Onboarding {
-        guard let handoff = desktopHandoff else { return oldComputerStep(signedIn: signedIn) }
+    /// Only the server can require desktop setup. In particular, a phone
+    /// cannot infer that requirement from a missing provider on older servers.
+    public func computerStep() -> Onboarding {
+        guard let handoff = desktopHandoff else { return self }
         var shaped = self
         if handoff.waiting {
             shaped.finished = false
@@ -66,37 +57,18 @@ extension Onboarding {
             // whose only outstanding work is a silent phone completion.
             shaped.finished = true
             shaped.gates = []
-        } else if !hasDesktop, handoff.required || !finished || walking {
-            // No desktop yet: the phone's last step signs one in. One
-            // already signed in is set up there, as the server's gates say.
+        } else if handoff.required {
+            // Keep the server's own steps first. If the requirement is
+            // still open afterwards, wait for the server to release it.
             shaped.finished = false
-            shaped.gates.append(OnboardingGate(id: Self.computerGate, requirement: handoff.required ? .required : .optional,
-                                                kind: .computerSignIn(linked: !handoff.required)))
+            shaped.gates.append(OnboardingGate(id: Self.computerGate, requirement: .required, kind: .computerSignIn))
+        } else if !blocking.isEmpty && !gates.contains(where: \.blocking) {
+            // A response can name a blocker before its gate is available.
+            // Wait for a fresh answer instead of passing it on the phone.
+            shaped.finished = false
+            shaped.gates.append(OnboardingGate(id: Self.setupGate, requirement: .required, kind: .setup))
         }
         return shaped
-    }
-
-    /// Servers without desktop handoffs still put the step after AI and
-    /// Tools and rely on the old local mark when the computer signs in.
-    private func oldComputerStep(signedIn: Bool) -> Onboarding {
-        guard !legacy, gate(Self.computerGate) == nil, !hasDesktop, let ai = gates.firstIndex(where: { if case .inference = $0.kind { true } else { false } }) else { return self }
-        var shaped = self
-        let linked = Self.linked(gates[ai])
-        let at = (gates.lastIndex { if case .plugins = $0.kind { true } else { false } }).map { max($0, ai) } ?? ai
-        let step = signedIn
-            ? OnboardingGate(id: Self.computerGate, scope: .member, requirement: .optional, status: .done, kind: .computerSignIn(linked: linked))
-            : OnboardingGate(id: Self.computerGate, scope: .member, requirement: linked ? .optional : .required, status: .open, kind: .computerSignIn(linked: linked))
-        shaped.gates.insert(step, at: at + 1)
-        // Signed in with nothing linked: the computer sets AI up.
-        if signedIn, !linked { shaped.gates.remove(at: ai) }
-        return shaped
-    }
-
-    /// Whether the server has an AI provider linked: the gate is done, or
-    /// lists a connection.
-    static func linked(_ gate: OnboardingGate) -> Bool {
-        guard case .inference(let inference) = gate.kind else { return false }
-        return gate.status == .done || !inference.connected.isEmpty
     }
 }
 

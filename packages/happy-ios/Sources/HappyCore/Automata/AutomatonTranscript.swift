@@ -83,7 +83,7 @@ public enum AutomatonTranscript {
                     reply.pieces = Conversation.pieces(text, shown: [:], streaming: tool.running)
                     reply.turn = nil
                 }
-            case .agent, .collaborator, .own, .failure, .thinking, .turnEnd, .question, .trace, .section, .unreadable, .configuration, .service, .call:
+            case .agent, .collaborator, .own, .failure, .thinking, .turnEnd, .question, .trace, .section, .unreadable, .configuration, .service, .call, .callUnavailable:
                 return nil
             }
         }

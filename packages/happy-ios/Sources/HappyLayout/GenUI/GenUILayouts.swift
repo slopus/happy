@@ -53,6 +53,24 @@ public enum GenUIMetrics {
     public static let thumb: CGFloat = 40
     public static let thumbRadius: CGFloat = 6
     public static let figureMaxHeight: CGFloat = 420
+    /// The steps an author caps a chart, a picture or a mosaic at
+    /// (RENDER.md, `maxHeight`), by the document's raw name.
+    public static func maxHeight(_ step: String?) -> CGFloat? {
+        switch step {
+        case "short": 120
+        case "medium": 200
+        case "tall": 360
+        default: nil
+        }
+    }
+    /// A capped chart's control, in its top trailing corner, and the least
+    /// the chart must gain for it to be drawn.
+    public static let expandSide: CGFloat = 28
+    /// What a chart with the control leaves at its trailing edge, so that it covers none of it.
+    public static let expandClear: CGFloat = expandSide + 8
+    public static let expandGlyph: CGFloat = 14
+    public static let expandTouch: CGFloat = 44
+    public static let expandMin: CGFloat = 24
     /// A code block's lines; past `codeMaxLines` it scrolls (RENDER.md M8).
     public static let codeLine: CGFloat = 20
     public static let codeMaxLines = 20
@@ -84,14 +102,23 @@ public enum GenUIMetrics {
     /// Height over width for a picture of `shape`.
     /// A figure's box in `width` (RENDER.md M3): the ratio of its stored
     /// pixels, or its shape's when they make none, at most
-    /// `figureMaxHeight` tall. A capped figure narrows to keep its ratio and
+    /// `figureMaxHeight` tall, or its author's `most`. A capped figure narrows to keep its ratio and
     /// stays on the leading edge; its box never follows the loaded bitmap.
-    public static func figure(width: CGFloat, pixels: CGSize, shape: String) -> CGSize {
+    public static func figure(width: CGFloat, pixels: CGSize, shape: String, most: CGFloat? = nil) -> CGSize {
+        let cap = min(figureMaxHeight, most ?? figureMaxHeight)
         let ratio = pixels.width > 0 && pixels.height > 0 && pixels.width.isFinite && pixels.height.isFinite
             ? pixels.height / pixels.width : self.ratio(shape)
         let full = (width * ratio).rounded()
-        guard full > figureMaxHeight else { return CGSize(width: width, height: full) }
-        return CGSize(width: min(width, (figureMaxHeight / ratio).rounded()), height: figureMaxHeight)
+        guard full > cap else { return CGSize(width: width, height: full) }
+        return CGSize(width: min(width, (cap / ratio).rounded()), height: cap)
+    }
+
+    /// Where a capped chart's control is, in a chart `width` wide whose plot
+    /// starts at `top`: what a finger hits, flush with the plot's top
+    /// trailing corner, and its plate in it.
+    public static func expandControl(width: CGFloat, top: CGFloat) -> (touch: CGRect, plate: CGRect) {
+        let touch = CGRect(x: max(0, width - expandTouch), y: top, width: min(width, expandTouch), height: expandTouch)
+        return (touch, CGRect(x: touch.width - expandSide, y: 0, width: expandSide, height: expandSide))
     }
 
     /// A code block's body for `lines` lines: every one up to
@@ -546,8 +573,33 @@ public struct GenUIMosaicLayout: Equatable, Sendable {
     public var tiles: [CGRect]
     public var size: CGSize
 
-    /// `ratio` is a tile's height over its width at the images' shape.
-    public init(width: CGFloat, count: Int, ratio: CGFloat, gap: CGFloat = GenUIMetrics.mosaicGap) {
+    /// The widest a mosaic of `count` tiles is when it is `height` tall:
+    /// capped, it narrows and its tiles keep their shape.
+    private static func width(height: CGFloat, count: Int, ratio: CGFloat, gap: CGFloat) -> CGFloat {
+        switch min(count, 5) {
+        case ..<2: height / ratio
+        case 2: height * 2 / max(ratio, 1) + gap
+        case 3: height / ratio * 3 / 2 + gap
+        case 4: (height - gap) / ratio + gap
+        default: (height + gap * ratio / 2 - gap / 3) / (ratio / 2 + 1.0 / 3)
+        }
+    }
+
+    /// `ratio` is a tile's height over its width at the images' shape;
+    /// `most` the tallest its author lets it be.
+    public init(width: CGFloat, count: Int, ratio: CGFloat, most: CGFloat? = nil, gap: CGFloat = GenUIMetrics.mosaicGap) {
+        self.init(uncapped: width, count: count, ratio: ratio, gap: gap)
+        guard let most, size.height > most else { return }
+        var narrower = min(width, Self.width(height: most, count: count, ratio: ratio, gap: gap).rounded(.down))
+        self.init(uncapped: narrower, count: count, ratio: ratio, gap: gap)
+        // Each row's height rounds to a point, which may put it over.
+        while size.height > most, narrower > 1 {
+            narrower -= 1
+            self.init(uncapped: narrower, count: count, ratio: ratio, gap: gap)
+        }
+    }
+
+    private init(uncapped width: CGFloat, count: Int, ratio: CGFloat, gap: CGFloat) {
         func even(_ n: Int, y: CGFloat, height: CGFloat) -> [CGRect] {
             let tile = (width - gap * CGFloat(n - 1)) / CGFloat(n)
             return (0..<n).map { CGRect(x: CGFloat($0) * (tile + gap), y: y, width: tile, height: height) }
@@ -598,7 +650,15 @@ public struct GenUICarouselLayout: Equatable, Sendable {
     public var contentWidth: CGFloat
     public var stops: [CGFloat]
 
-    public static func cardWidth(viewport: CGFloat, inset: CGFloat, shape: String, count: Int) -> CGFloat {
+    /// `most` is the tallest its cards' pictures may be: the cards narrow
+    /// until a picture of `shape` is no taller.
+    public static func cardWidth(viewport: CGFloat, inset: CGFloat, shape: String, count: Int, most: CGFloat? = nil) -> CGFloat {
+        let natural = uncappedWidth(viewport: viewport, inset: inset, shape: shape, count: count)
+        guard let most else { return natural }
+        return min(natural, (most / GenUIMetrics.ratio(shape)).rounded(.down))
+    }
+
+    private static func uncappedWidth(viewport: CGFloat, inset: CGFloat, shape: String, count: Int) -> CGFloat {
         let column = viewport - 2 * inset
         guard count > 1 else { return shape == "landscape" ? column : min(column, (column * 0.62).rounded()) }
         switch shape {
@@ -609,8 +669,8 @@ public struct GenUICarouselLayout: Equatable, Sendable {
     }
 
     /// `height` is a card's height at a width; every card is the tallest's.
-    public init(viewport: CGFloat, inset: CGFloat, shape: String, count: Int, height: (CGFloat) -> CGFloat) {
-        let cardWidth = Self.cardWidth(viewport: viewport, inset: inset, shape: shape, count: count)
+    public init(viewport: CGFloat, inset: CGFloat, shape: String, count: Int, most: CGFloat? = nil, height: (CGFloat) -> CGFloat) {
+        let cardWidth = Self.cardWidth(viewport: viewport, inset: inset, shape: shape, count: count, most: most)
         self.cardWidth = cardWidth
         let cardHeight = height(cardWidth)
         cards = (0..<count).map { CGRect(x: inset + CGFloat($0) * (cardWidth + GenUIMetrics.carouselGap), y: 0, width: cardWidth, height: cardHeight) }

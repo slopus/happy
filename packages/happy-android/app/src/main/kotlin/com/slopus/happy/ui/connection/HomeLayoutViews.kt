@@ -426,7 +426,7 @@ internal fun LayoutWidgetCard(item: AgentHomeItem.Card, layout: HomeLayout?, mod
                 )
                 .semantics { contentDescription = widget.name }
                 .testTag(com.slopus.happy.ui.widgets.WidgetTags.entry(widget.id)),
-        ) { com.slopus.happy.ui.widgets.WidgetCard(widget, Modifier.fillMaxWidth()) }
+        ) { com.slopus.happy.ui.widgets.WidgetCard(widget, Modifier.fillMaxWidth(), place = com.slopus.happy.widgets.Widget.Place.Sidebar) }
         if (layout != null) ActionMenu(menu, remember(menu) { if (menu) layout.holdActions(item.key) else emptyList() }) { menu = false }
     }
 }
@@ -499,7 +499,7 @@ private fun BoxScope.AvatarTileFace(row: AgentFeedRow, name: String) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(HomeLayoutSpec.avatar)) {
-            if (row is AgentFeedRow.Conversation) ConversationMark(row, HomeLayoutSpec.avatar, HomeLayoutSpec.avatarRadius)
+            if (row is AgentFeedRow.Conversation) ConversationMark(row, HomeLayoutSpec.avatar, HomeLayoutSpec.avatarRadius, iconBackground = false)
             else PlaceMark(row)
         }
         ShimmerText(

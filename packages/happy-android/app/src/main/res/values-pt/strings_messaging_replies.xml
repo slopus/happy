@@ -11,7 +11,7 @@
     <string name="messaging_reply_gone">A mensagem que você está respondendo foi apagada.</string>
     <string name="messaging_reply_refused">Não é possível responder a essa mensagem.</string>
     <string name="messaging_reply_cancel">Cancelar resposta</string>
-    <string name="messaging_agent_name">Happy (para %1$s)</string>
+    <string name="messaging_agent_name">%2$s (para %1$s)</string>
     <string name="messaging_forwarded_from">Encaminhada de %1$s</string>
     <string name="messaging_forwarded_from_in">Encaminhada de %1$s em #%2$s</string>
     <string name="messaging_forwarded_from_task">Encaminhada de uma tarefa</string>

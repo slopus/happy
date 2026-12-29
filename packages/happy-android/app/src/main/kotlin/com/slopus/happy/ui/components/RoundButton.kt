@@ -89,7 +89,7 @@ enum class RoundButtonSize(val height: Dp, val fontSize: Int, val paddingHorizon
  * action under it; `Ghost` is a second action that is still a pill (iOS's
  * regular glass): the theme's surface, a little see-through, under the words
  * in the text colour, as easy to hit as the filled one. `Rainbow` is
- * desktop's Continue mobile onboarding pill ([RainbowSpec]), for the one
+ * the rainbow pill ([RainbowSpec]), for the one
  * action a step has the person find on the computer too.
  */
 enum class RoundButtonDisplay { Default, Inverted, Ghost, Rainbow }

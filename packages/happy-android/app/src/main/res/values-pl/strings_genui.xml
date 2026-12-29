@@ -4,6 +4,8 @@
   AndroidStringsTranslatedTest fails while one is missing here.
 -->
 <resources>
+    <string name="genui_chart_expand">Powiększ wykres</string>
+    <string name="genui_chart_collapse">Zmniejsz wykres</string>
     <string name="genui_secret_new">Nowy sekret</string>
     <string name="genui_secret_change">Zmień sekret</string>
     <string name="genui_secret_checking">Szukanie sekretu o tej nazwie…</string>

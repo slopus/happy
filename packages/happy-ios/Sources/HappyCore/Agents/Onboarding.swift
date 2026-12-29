@@ -192,10 +192,8 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
         case payment(Payment)
         /// Wait for desktop setup, on a pairing or a Cloud handoff.
         case setup
-        /// Continue on your computer (`Onboarding.computerStep`): made on
-        /// the phone, never read from a server. `linked`: no inference
-        /// requirement is outstanding, so the step may be skipped.
-        case computerSignIn(linked: Bool)
+        /// Server-required desktop setup, before any handoff is in flight.
+        case computerSignIn
         case unknown
     }
 

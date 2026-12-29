@@ -31,7 +31,7 @@ extension MessageForward {
     /// Only the reference is sent. Build the local copy from the same
     /// visible pieces as the transcript, never a tool's input or response.
     public init?(_ item: ChatItem, in items: [ChatItem], agentId: String, ownerUserId: String? = nil, agentName: String? = nil,
-                 name: (String) -> String? = { _ in nil }) {
+                 channelAgent: String = ChannelAgent.unnamed, name: (String) -> String? = { _ in nil }) {
         guard !agentId.isEmpty, let id = item.forwardMessageId else { return nil }
         let rows = items.filter { $0.forwardMessageId == id }
         let ordinary = rows.filter { $0.forwarded == nil }
@@ -55,7 +55,7 @@ extension MessageForward {
                 preview.append(quoted)
             } else {
                 let person = name(from.author) ?? L.native_messagingRules_someone
-                let label = from.agentName ?? (from.byAgent ? "Happy (for \(person))" : person)
+                let label = from.agentName ?? (from.byAgent ? "\(channelAgent) (for \(person))" : person)
                 preview.quote(quoted, label: label)
             }
         }
