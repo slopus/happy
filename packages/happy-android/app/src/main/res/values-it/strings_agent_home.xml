@@ -42,4 +42,8 @@
     <string name="agent_settings_revoked">Rimosso da Happy Agent</string>
     <string name="agent_settings_update">Aggiornamento necessario</string>
     <string name="agent_settings_remove_message">Happy dimentica questo agente su questo telefono. Happy Agent continua a mostrare il telefono finché non lo rimuovi anche lì.</string>
+    <string name="agent_home_sync_all">Sincronizza tutte le chat</string>
+    <string name="agent_home_syncing">Sincronizzazione chat: %1$d di %2$d</string>
+    <string name="agent_home_synced">Tutte le chat sono aggiornate</string>
+    <string name="agent_home_sync_failed">Alcune chat non sono state sincronizzate. Riprova più tardi.</string>
 </resources>

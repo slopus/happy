@@ -42,4 +42,8 @@
     <string name="agent_settings_revoked">Happy Agent から削除されました</string>
     <string name="agent_settings_update">アップデートが必要です</string>
     <string name="agent_settings_remove_message">Happy はこのスマートフォン上でこのエージェントを忘れます。Happy Agent 側でも削除するまで、スマートフォンは一覧に残ります。</string>
+    <string name="agent_home_sync_all">すべてのチャットを同期</string>
+    <string name="agent_home_syncing">チャットを同期中: %1$d / %2$d</string>
+    <string name="agent_home_synced">すべてのチャットは最新です</string>
+    <string name="agent_home_sync_failed">一部のチャットを同期できませんでした。後でもう一度お試しください。</string>
 </resources>

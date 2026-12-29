@@ -1175,6 +1175,22 @@ resumes from the kept cursor only while the in-memory stream last-heard time
 is less than 30 seconds old (heartbeats count). A cold process or an older
 stream opens without a cursor and reads a new home bootstrap.
 
+**Every chat kept current** (`agent/ChatSync`, `agent/ChatSyncJob`). Beyond
+the open chat, an agent connection keeps each bot's and task's chat (and the
+subtasks the person sees) current on the phone, so any chat opens current. A
+pass reads home's catalog (`refreshAway`: the bootstrap, only where the live
+link isn't running), then each chat whose agent's `lastActivityAt` is past
+its kept copy's `syncedAt` (less five minutes of clock slack), newest first,
+at most 80, two at a time. Each is read as its screen reads it
+(`syncChat`: a conversation of its own, never held, from the kept runs then
+`messages?after=`) and kept; one held on a screen or in a call is skipped.
+It only reads: no outbox, draft, read receipt, events or model catalog.
+Passes run 3 s after the link is verified and every 15 minutes while in
+front, at most one per two minutes; in the background a periodic
+`JobScheduler` job (30 minutes, any network, battery not low, persisted)
+runs one for the open connection. Home's bar has Sync all, a ring of the
+pass's progress, and the notice says how far it is, then how it ended.
+
 **Connecting at process start** (`agent/StartupLink`). A process started for
 the window (its importance foreground in `Application.onCreate`; not a push, a
 broadcast or the file provider) reads which agent connection opens, its

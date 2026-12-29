@@ -165,6 +165,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import com.slopus.happy.agent.isArchived
+import com.slopus.happy.agent.ChatSyncProgress
 import com.slopus.happy.agent.string
 
 /** Everything an agent connection's home asks of the app. */
@@ -268,6 +269,25 @@ internal fun BarIconButton(icon: Ionicon, label: String, onClick: () -> Unit, mo
     }
 }
 
+/** Sync all ([com.slopus.happy.agent.ChatSync]): while a pass runs, its glyph shrinks inside a ring of how far it is. */
+@Composable
+private fun SyncAllButton(progress: ChatSyncProgress, onClick: () -> Unit) {
+    val color = LocalContentColor.current
+    IconButton(onClick = onClick, modifier = Modifier.testTag(AgentHomeTags.SYNC_ALL)) {
+        Box(contentAlignment = Alignment.Center) {
+            if (progress.running) {
+                if (progress.total > 0) {
+                    val fraction = progress.done.toFloat() / progress.total
+                    androidx.compose.material3.CircularProgressIndicator(progress = { fraction }, modifier = Modifier.size(28.dp), color = color, strokeWidth = 2.dp)
+                } else {
+                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(28.dp), color = color, strokeWidth = 2.dp)
+                }
+            }
+            Icon(Ionicon.SyncOutline, if (progress.running) 16.dp else 24.dp, color, contentDescription = stringResource(R.string.agent_home_sync_all))
+        }
+    }
+}
+
 /**
  * A [TopBar] whose [container] colour runs the whole width (under the
  * status bar too) while the bar itself is held to the content width and
@@ -343,6 +363,12 @@ fun AgentHomeScreen(
     layout: HomeLayout? = null,
     taskDirectory: JsonObject? = null,
     searchGeneration: Long = 0,
+    /** Where reading every chat stands ([com.slopus.happy.agent.ChatSync]), shown on [onSyncAll]'s button. */
+    chatSync: ChatSyncProgress = ChatSyncProgress(),
+    /** Sync all: every chat that changed is read now; null offers no button. */
+    onSyncAll: (() -> Unit)? = null,
+    /** Word of something going well (Sync all's progress), in the notice row's place when nothing is wrong. */
+    info: String? = null,
 ) {
     val colors = HappyTheme.colors
     val reduceMotion = rememberReduceMotion()
@@ -379,7 +405,10 @@ fun AgentHomeScreen(
     val travel = rememberHomeSearchTravel(searching, reduceMotion)
     val searchAway by remember(travel) { derivedStateOf { searching || travel.started } }
 
-    val bannerText = noticeMessage(status, profileRequired, notice)
+    val problem = noticeMessage(status, profileRequired, notice)
+    // Something wrong goes first; otherwise the row may carry good news, in calmer colors.
+    val bannerText = problem ?: info
+    val bannerCalm = problem == null && info != null
     val atStart = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
     LaunchedEffect(bannerText) {
         // Inserting the notice above a full list otherwise preserves its first
@@ -598,6 +627,7 @@ fun AgentHomeScreen(
                         navigationIcon = { AgentHomeLeading(drawer, accounts, actions.onSwitchAccount, actions.onConnect) },
                         title = { BarTitle(name, link, AgentHomeTags.TITLE, AgentHomeTags.STATUS) },
                         actions = {
+                            if (phone) onSyncAll?.let { SyncAllButton(chatSync, it) }
                             if (phone && !drawer) BarIconButton(Ionicon.SettingsOutline, stringResource(R.string.settings_title), actions.onSettings, Modifier.testTag(AgentHomeTags.SETTINGS))
                         },
                         inset = HomeCardSpec.inset,
@@ -707,7 +737,7 @@ fun AgentHomeScreen(
                                         HomeSearchRest(travel, searchAway, { searching = true }, Modifier.padding(bottom = HomeSearchSpec.below))
                                     }
                                     if (banner != null) item(key = "banner", contentType = "banner") {
-                                        Banner(banner, action, if (reduceMotion) Modifier else Modifier.animateItem(BANNER_FADE_IN, BANNER_PLACEMENT, BANNER_FADE_OUT))
+                                        Banner(banner, action, if (reduceMotion) Modifier else Modifier.animateItem(BANNER_FADE_IN, BANNER_PLACEMENT, BANNER_FADE_OUT), calm = bannerCalm)
                                     }
                                     // The spaces' strip over the shown space's cards, which slide under it between spaces.
                                     if (layout != null && HOME_SPACES_SHOWN) item(key = "layout-strip", contentType = "layout-strip") {
@@ -1039,6 +1069,33 @@ private fun statusMessage(status: AgentLinkStatus, profileRequired: Boolean = fa
 }
 
 /**
+ * What home's notice says of a Sync all the person asked for: how far it is, then for a few
+ * seconds how it ended. The app's own passes say nothing there; their button's ring shows them.
+ */
+@Composable
+private fun rememberSyncNotice(progress: ChatSyncProgress): SyncNotice? {
+    var ended by remember { mutableStateOf<ChatSyncProgress?>(null) }
+    LaunchedEffect(progress.running, progress.finishedAt) {
+        if (progress.running || !progress.asked || progress.finishedAt == null) return@LaunchedEffect
+        ended = progress
+        delay(SYNC_NOTICE_MS)
+        ended = null
+    }
+    return when {
+        progress.running && progress.asked && progress.total > 0 -> SyncNotice(stringResource(R.string.agent_home_syncing, progress.done, progress.total), failed = false)
+        progress.running -> null
+        ended == null -> null
+        ended!!.failed > 0 -> SyncNotice(stringResource(R.string.agent_home_sync_failed), failed = true)
+        else -> SyncNotice(stringResource(R.string.agent_home_synced), failed = false)
+    }
+}
+
+/** [rememberSyncNotice]'s words; a pass with chats it couldn't read reads as a problem, the rest as news. */
+private data class SyncNotice(val text: String, val failed: Boolean)
+
+private const val SYNC_NOTICE_MS = 4_000L
+
+/**
  * The notice heading home's list: why the agent can't be reached until
  * something is done, or the computer's refusal of something done here (iOS
  * SyncEngine's `notice`). A link that is only on its way says so in the
@@ -1062,26 +1119,31 @@ private val BANNER_FADE_OUT = tween<Float>(140)
 private fun signInAction(status: AgentLinkStatus, actions: AgentHomeActions, profileRequired: Boolean): Pair<String, () -> Unit>? =
     if (status == AgentLinkStatus.SignInRequired) stringResource(if (profileRequired) R.string.team_server_add_name else R.string.team_server_sign_in_again) to actions.onSignIn else null
 
-/** The list's first row: why the agent can't be reached (removed, too new, not answering). */
+/**
+ * The list's first row: why the agent can't be reached (removed, too new, not answering), or, [calm],
+ * how a Sync all goes, in the secondary container's colors with the sync glyph.
+ */
 @Composable
-private fun Banner(text: String, action: Pair<String, () -> Unit>? = null, modifier: Modifier = Modifier) {
+private fun Banner(text: String, action: Pair<String, () -> Unit>? = null, modifier: Modifier = Modifier, calm: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
+    val container = if (calm) scheme.secondaryContainer else scheme.errorContainer
+    val content = if (calm) scheme.onSecondaryContainer else scheme.onErrorContainer
     Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .background(scheme.errorContainer, MaterialTheme.shapes.medium)
+            .background(container, MaterialTheme.shapes.medium)
             .padding(16.dp)
             .testTag(AgentHomeTags.BANNER),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Ionicon.AlertCircleOutline, 24.dp, scheme.onErrorContainer)
+        Icon(if (calm) Ionicon.SyncOutline else Ionicon.AlertCircleOutline, 24.dp, content)
         Spacer(Modifier.size(16.dp))
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = scheme.onErrorContainer, modifier = Modifier.weight(1f, fill = false))
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = content, modifier = Modifier.weight(1f, fill = false))
         action?.let { (label, onClick) ->
             Spacer(Modifier.size(8.dp))
             androidx.compose.material3.TextButton(onClick = onClick, modifier = Modifier.testTag(AgentHomeTags.BANNER_ACTION)) {
-                Text(label, color = scheme.onErrorContainer)
+                Text(label, color = content)
             }
         }
     }
@@ -1354,6 +1416,8 @@ private fun SignedInAgentHome(
     val billing = billingAvailable && permissions.allows(com.slopus.happy.agent.Permission.PAYMENTS_MANAGE)
     val connect = com.slopus.happy.ui.home.rememberConnectAction()
     val push = servesPush(graph, id)
+    val chatSync by session.chatSync.progress.collectAsStateWithLifecycle()
+    val syncNotice = rememberSyncNotice(chatSync)
     val (messagingRows, messagingNotice) = com.slopus.happy.ui.messaging.rememberMessagingRowActions(session, permissions, messagingNavigation)
     val listState = rememberAgentHomeListState(graph, id)
     LaunchedEffect(session, listState) {
@@ -1600,7 +1664,7 @@ private fun SignedInAgentHome(
             actions = actions,
             profileRequired = agents.firstOrNull { it.id == id }?.profileRequired == true,
             link = link,
-            notice = notice ?: messagingNotice,
+            notice = notice ?: messagingNotice ?: syncNotice?.takeIf { it.failed }?.text,
             preview = { row -> ConversationPreview(session, row, settings.userMessageBubbleColor, graph.alwaysBubbles.enabled.collectAsStateWithLifecycle().value) },
             listState = listState,
             searchSources = remember(session) {
@@ -1629,6 +1693,9 @@ private fun SignedInAgentHome(
             search = remember(session) { { query, scope -> session.search(query, scope) } },
             people = people,
             layout = layout,
+            chatSync = chatSync,
+            onSyncAll = { session.chatSync.start(asked = true) },
+            info = syncNotice?.takeIf { !it.failed }?.text,
         )
     }
 }

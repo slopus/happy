@@ -34,6 +34,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- Keeps the background chat sync scheduled through a restart (agent/ChatSyncJob.kt). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Happy Calls as the system's own calls (calls/CallTelecom.kt), and their ringing over the lock screen. -->
     <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
@@ -191,6 +193,11 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+        <!-- Every chat kept current in the background (agent/ChatSyncJob.kt). -->
+        <service
+            android:name=".agent.ChatSyncJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
         <!-- Holds the app up while ChatGPT's page in the browser calls its loopback back (agent/LoopbackService.kt). -->
         <service
             android:name=".agent.LoopbackService"

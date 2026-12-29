@@ -2723,6 +2723,22 @@ class ConversationTest {
         assertEquals(listOf("r1", "r2", "r3"), KeptConversation.parse(keeper.value)!!.runs.map { it.id })
     }
 
+    @Test fun `a chat read in the background only reads, and keeps what it read`() = runTest {
+        // As ChatSync reads one: never shown, no outbox, with a draft and a question waiting on the agent.
+        val agent = FakeAgent()
+        agent.bootstrap = """{"agent":{"id":"a1","workspaceId":"w1","status":"idle","title":"Fix it"},"mode":${FakeAgent.MODE},"draft":{"value":"half a thought","updatedAt":5},"pending":[]}"""
+        agent.afterPage = """{"runs":[${run("r3", "completed", message("m5", "user", "More"), message("m6", "agent", "Done"))}],"hasMore":false}"""
+        val keeper = MemoryKeeper(keptTwoRuns)
+        val chat = conversation(agent, keeper = keeper)
+        advanceUntilIdle()
+        assertTrue(chat.state.value.synced)
+        chat.close()
+        advanceUntilIdle()
+        assertEquals(agent.requests.toString(), setOf("GET"), agent.requests.map { it.first }.toSet())
+        assertEquals(listOf("r1", "r2", "r3"), KeptConversation.parse(keeper.value)!!.runs.map { it.id })
+        assertNotNull(KeptConversation.parse(keeper.value)!!.syncedAt)
+    }
+
     @Test fun `a chat whose last entry came without an ID reopens catching up from the last real one`() = runTest {
         val agent = FakeAgent()
         // The run's last entry has no ID: its placeholder is "r1:2" on this phone alone.

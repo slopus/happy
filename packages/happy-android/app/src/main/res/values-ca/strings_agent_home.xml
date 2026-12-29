@@ -42,4 +42,8 @@
     <string name="agent_settings_revoked">Eliminat de Happy Agent</string>
     <string name="agent_settings_update">Cal actualitzar</string>
     <string name="agent_settings_remove_message">Happy oblida aquest agent en aquest telèfon. Happy Agent continuarà mostrant el telèfon fins que també l\'eliminis allà.</string>
+    <string name="agent_home_sync_all">Sincronitza tots els xats</string>
+    <string name="agent_home_syncing">Sincronitzant xats: %1$d de %2$d</string>
+    <string name="agent_home_synced">Tots els xats estan al dia</string>
+    <string name="agent_home_sync_failed">Alguns xats no s’han pogut sincronitzar. Torna-ho a provar més tard.</string>
 </resources>

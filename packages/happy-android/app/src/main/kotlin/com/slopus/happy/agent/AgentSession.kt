@@ -24,6 +24,7 @@ import com.slopus.happy.analytics.AnalyticsAccounts
 import com.slopus.happy.analytics.CloudMetrics
 import com.slopus.happy.conversation.CloudOutbox
 import com.slopus.happy.ui.conversation.makeConversation
+import com.slopus.happy.ui.conversation.syncChat
 import com.slopus.happy.conversation.Mode
 import com.slopus.happy.conversation.ModelPreferences
 import com.slopus.happy.conversation.NewSessionStart
@@ -2528,6 +2529,29 @@ class AgentSession internal constructor(
         }
     }
 
+
+    /** Every bot's and task's chat kept current on the phone, not only the open one ([ChatSync]). */
+    val chatSync: ChatSync by lazy {
+        ChatSync(
+            scope = scope,
+            refresh = ::refreshAway,
+            catalog = { catalogState.value },
+            keptAt = { agentId -> com.slopus.happy.conversation.KeptConversation.parse(cachedResource("conversation$agentId"))?.syncedAt },
+            syncOne = { agentId -> syncChat(agentId) },
+        )
+    }
+
+    /**
+     * Home's catalog read again while the live link doesn't run (the app in
+     * the background, [ChatSync]): tunnels kept through a background are
+     * checked first, as the link would; the link still checks them itself
+     * when it next runs. A running link keeps it current, so nothing is read.
+     */
+    internal suspend fun refreshAway() {
+        if (linking) return
+        if (suspended.get()) linkLock.withLock { route?.second }?.resumed()
+        readSnapshot()
+    }
     internal val cloudMetrics = if (client.cloud) CloudMetrics(clock) {
         val account = AnalyticsAccounts.of(this)
         val span = Analytics.span()
@@ -2690,6 +2714,18 @@ class AgentSession internal constructor(
         }.invokeOnCompletion { chatStarting.value = false }
         scope.launch {
             settingsQueued.receiveAsFlow().collect { deliverSettings() }
+        }
+        // Every chat caught up once the link is verified (the app back in front), after the open chat's
+        // own reads have had a head start, and again now and then while the app stays in front.
+        scope.launch {
+            phase.map { it == SyncPhase.Verified }.distinctUntilChanged().collectLatest { verified ->
+                if (!verified) return@collectLatest
+                delay(CHAT_SYNC_DELAY_MS)
+                while (true) {
+                    chatSync.start()
+                    delay(CHAT_SYNC_EVERY_MS)
+                }
+            }
         }
         if (cacheFile != null) {
             // Loading can beat this collector. Its first value may already be a home to keep.
@@ -3573,6 +3609,9 @@ class AgentSession internal constructor(
     }
 
     private companion object {
+        /** [chatSync]'s first pass waits this long after the link is verified; then it runs every [CHAT_SYNC_EVERY_MS] while in front. */
+        const val CHAT_SYNC_DELAY_MS = 3_000L
+        const val CHAT_SYNC_EVERY_MS = 15 * 60_000L
         /** Where the connection keeps whether it has pipelines. */
         const val SHARED_WORDS = "shared-words"
         /** A conversation's newest history, before its agent's ID. */

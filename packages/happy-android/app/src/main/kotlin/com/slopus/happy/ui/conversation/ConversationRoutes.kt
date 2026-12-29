@@ -99,6 +99,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
@@ -413,6 +414,54 @@ internal fun AgentSession.settingsPages(): (String) -> Boolean {
 internal fun AgentSession.conversationKeeper(agentId: String): ConversationKeeper = object : ConversationKeeper {
     override fun read(): JsonObject? = keptChat(agentId)
     override fun write(value: JsonObject) = keepChat(agentId, value)
+}
+
+/**
+ * [agentId]'s chat read and kept with nobody looking ([com.slopus.happy.agent.ChatSync]): a
+ * conversation of its own, never held, that reads only. It has no outbox, no drafts, no read
+ * receipts and no live events: it opens from what the phone kept, asks the agent for what came
+ * after, and keeps the result where its screen opens from. A screen that holds the chat by then
+ * keeps its own copy, which is as new. True when it read the chat current within [timeoutMillis].
+ */
+internal suspend fun AgentSession.syncChat(agentId: String, timeoutMillis: Long = 45_000): Boolean {
+    // Open on a screen or in a call: it follows the link itself.
+    if (conversations.peek(agentId) != null) return true
+    val job = kotlinx.coroutines.SupervisorJob()
+    val kept = conversationKeeper(agentId)
+    val conversation = Conversation(
+        api = ConversationApi(
+            bytesRequest = conversationBytesRequest(), request = conversationRequest(agentId), cloud = client.cloud, fileRequest = conversationFileRequest(),
+            sendingDevice = { client.environment.sendingDeviceId },
+            mentions = { client.conversationFeatures.value.mentions },
+        ),
+        signals = kotlinx.coroutines.flow.emptyFlow(),
+        scope = CoroutineScope(job + Dispatchers.Default),
+        agentId = agentId,
+        keeper = object : ConversationKeeper {
+            override fun read(): JsonObject? = kept.read()
+            override fun write(value: JsonObject) { if (conversations.peek(agentId) == null) kept.write(value) }
+        },
+        read = { _, _ -> },
+        cloudFiles = client.cloud,
+        partials = { client.messagePartials },
+        self = { catalog.value.userId },
+        record = {},
+        errorShown = { _, _ -> },
+        pickers = false,
+    )
+    return try {
+        conversation.start()
+        val settled = kotlinx.coroutines.withTimeoutOrNull(timeoutMillis) {
+            conversation.state.first { it.synced || (it.error != null && !it.syncing) }
+        }
+        settled?.synced == true
+    } finally {
+        // Closing keeps what was read; it is waited for, briefly, before the rest is let go.
+        conversation.close()
+        job.complete()
+        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { kotlinx.coroutines.withTimeoutOrNull(5_000) { job.join() } }
+        job.cancel()
+    }
 }
 
 /** The connection's journal as one conversation hears it: its own events, configuration and skill changes, and a resync on every (re)connect. */

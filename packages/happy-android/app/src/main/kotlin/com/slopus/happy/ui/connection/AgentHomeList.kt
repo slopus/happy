@@ -143,6 +143,7 @@ object AgentHomeTags {
     const val BANNER_ACTION = "agentHome.bannerAction"
     const val SEARCH = "agentHome.search"
     const val SETTINGS = "agentHome.settings"
+    const val SYNC_ALL = "agentHome.syncAll"
     const val COMPOSE = "agentHome.compose"
     const val VOICE = "agentHome.voice"
     fun row(key: String) = "agentHome.row.$key"
