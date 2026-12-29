@@ -4814,11 +4814,16 @@ above. With it, home and the phone's drawer draw the server's layout.
   one at a time, each with one `mutationId` across its tries. A network
   failure is tried again until it is taken. A 4xx drops the op, reads
   again and says so (`failed`). New spaces and widgets carry `local-` ids
-  until the server names them. Every widget made here goes first in its
-  space (`afterWidgetId: null`), on the phone at once and on the server.
-  An avatars widget holds bots alone, three at most (`SidebarWidget.admits`,
-  the server's `not_a_bot` and `too_many_avatars`): a move it would refuse
-  changes nothing, and a carried entry isn't shown going in.
+  until the server names them, and are still drawn under that first ID after
+  (`State.madeAs`), so their rows stay the same rows. A pin joins the end of
+  its widget, and a widget made here goes last (`afterWidgetId` its last one;
+  left out the server says last too, null means first). One thing the person
+  did is one change of one or more ops (`Change`): refused in part, the rest
+  is let go too, with the widget it made. The last item out of a widget takes
+  the widget along. An avatars widget holds anything but a split or a folder,
+  three at most (`SidebarWidget.admits`, the server's `not_a_list` and
+  `too_many_avatars`), and the first large avatar goes into an empty one
+  rather than a second. Limits: 16 widgets, 96 pinned, 3 avatars.
 - **Blocks** (`ui/connection/HomeLayoutModel.kt`): the feed's rows become
   item keys (`nav:activity` is Inbox, else Feed; bots, tasks, channels and
   DMs are listed, and a subtask folds under its task's block; a shared Space
@@ -4833,17 +4838,19 @@ above. With it, home and the phone's drawer draw the server's layout.
   bot, channel actions). A horizontal swipe changes space when there is
   one beside it, so the drawer's own swipe still works. List widgets are
   cards of rows, icons widgets a grid of 4 tiles, avatars widgets desktop's
-  large grid of 3 (each the bot's 44 avatar over its name, 12 medium, its
-  name shimmering while it works); every tile is its own small card, tiles
-  6 apart and a grid 6 from what is before and after it
-  (`HomeLayoutSpec`). An empty widget is a hint card whose ✕ removes it,
-  except an empty avatars widget, which is nothing at all (no card, no
-  gap) as on desktop until a bot is pinned into it, and a card to drop on
-  only while an entry is carried.
+  large grid of 3 (each a bot's 44 avatar, or any other entry's mark as
+  large, over its name, 12 medium, its name shimmering while it works); every
+  tile is its own small card, tiles 6 apart and a grid 6 from what is before
+  and after it (`HomeLayoutSpec`, `HomeTiles`). Every line fills the whole
+  width, a short one's tiles sharing it, icons and large avatars alike (Steve,
+  2026-12-29). A tile glides to its place and width when the grid changes. A
+  large avatar's name is cut for that width at once, never anew on the way; only
+  its middle glides, with the picture's. An empty widget is a hint card whose ✕
+  removes it, except an empty avatars widget, which is nothing at all (no card, no
+  gap) as on desktop until something is pinned into it.
 - **Pins and removal:** a row's or tile's held menu (and the chat preview's)
-  starts with Pin / Pin as icon, or Unpin, then Pin as large avatar for a
-  bot where the space's avatars have room (or it has none), then Remove
-  from sidebar.
+  starts with Pin / Pin as icon, or Unpin, then Pin as large avatar where the
+  space's avatars have room (or it has none), then Remove from sidebar.
   A swipe left on an entry is the same Remove (`SwipeToArchive`). Without
   this layout a task's swipe leaves it on Happy Cloud, and archives it on a
   person's own Happy Agent where they may (`canArchive`), else leaves it:
@@ -4851,10 +4858,44 @@ above. With it, home and the phone's drawer draw the server's layout.
   Removing only hides the item (`entries/remove`), never leaves the task,
   and shows "Removed from sidebar · Undo" for 5 s. Opening a hidden or
   unplaced item sends `entries/open`.
-- **Drag:** hold, then move, carries a row or tile, which takes the shape
-  of the section under it. A drop sends `entries/move`, with `afterItem`
-  the nearest item above that the server placed. The dropped order holds
-  until the server's matches it (at most 1.5 s), so nothing jumps.
+- **Drag** (Steve; iOS's SidebarLandingLayout, SidebarCarryPose and
+  SidebarArranger): hold, then move, carries a row or tile. The list is
+  measured once as it lifts (`HomeListContent`, every row's height reckoned,
+  on screen or not) and the finger is read against that alone
+  (`HomeLanding.Aim`). Near the pins nothing moves until the drop: a grey line
+  says where it lands, and once the finger rests (within 10 dp for 0.14 s,
+  `HomeLanding.Rests`; never while the list scrolls under it) the other forms
+  it can take come out at the line's end, and stay while it moves among the
+  rows (small icon, large avatar, a small icon with "+" that starts an icons widget
+  at the line, only where some icons widget has items, it isn't alone in one,
+  and the space has room; none for a split or folder), picked by moving right
+  along the line and never by drifting in. A new widget never splits a list.
+  A grid takes it between its tiles. Its own grid, and the recents for one of
+  them, part for it. Down among the recents it is unpinned. The middle 40% of
+  a folder's row takes it in, which stays closed; the outer 30% are before and
+  after it. A widget goes whole by the small bar over it (`HomeLanding.handle`,
+  held 180 ms, only where there are others). `homeLayoutLanded` says what a
+  drop makes of the cards and which `HomeLayoutChange` it is.
+- **Its picture** (`HomeCarryPose`, `HomeCarry.kt`) keeps one shape on its
+  way: it shrinks once, off its own place, and takes the form of what is under
+  it only when the finger rests, or at once on a form offered (Steve found one
+  that changed at every place jarring). It goes from one to the next without a
+  cut or paling: a critically damped spring, rate 28, that keeps its speed. It
+  is made while the finger still holds (`HomeLayout.hold`), so lifting costs
+  little. What it left is an empty place with no ground of its own: the card
+  is drawn whole behind its rows (`HomeLayout.grounds`), or the place would
+  cover the rows that glide past it. The row there takes no press's light
+  meanwhile (`Unlit`), which would flash as it comes back. Let go, it follows its
+  place in the list every frame, is down in about 0.35 s, and hands over in one
+  frame to a row that is drawn exactly as it is. The dropped order holds until the store's agrees (`homeLayoutAgrees`,
+  4 s at most), so a late answer moves nothing. Never tell the list to scroll
+  where it would hold still by itself: `requestScrollToItem` to another place
+  drops every row's glide (`HomeLayout.put`). A gesture the system takes away
+  comes as a consumed lift, and puts it back.
+  `HomeCarryTest` plays a finger over the real home and reads every frame,
+  where each row stands and whether it is seen;
+  run it after any change to home's list. The rest is pure:
+  `HomeLandingTest`, `HomeCarryPoseTest`.
 - **Split tabs:** an entry `split:<id>` with its two items in the read's
   `splits` (`SidebarSplit`), made on desktop, which shows them side by side.
   The phone never does: `AgentFeedRow.Split` is one 48 row in two equal
@@ -4888,11 +4929,10 @@ above. With it, home and the phone's drawer draw the server's layout.
   link), Pin or Unpin, Ungroup (`DELETE`), Remove from sidebar. Any other
   entry's hold adds Add to folder (the space's folders, then New folder, a
   prompt) and, in a folder, Remove from folder; Recent's + offers New task
-  and New folder. Carrying: a folder travels closed and lands only where a
-  split may; an entry held over the middle of a folder's row lights it and
-  goes in last (`items/move`), dropped among an open folder's items it goes
-  there (`homeLayoutFolderDrop`, `afterItem`), and dropped anywhere else an
-  item leaves its folder (`entries/move`). `happy://folders/<id>` and
+  and New folder. Carrying: a folder takes its open items along and lands only
+  where a split may; an entry let go on the middle of a folder's row goes in
+  last (`items/move`), among an open folder's items there (`afterItem`), and
+  anywhere else an item leaves its folder (`entries/move`). `happy://folders/<id>` and
   `link.happy.page/#1/<instance>/folders/<id>` (`HappyLink.Folder`) open home
   with the folder open, joining it (`entries/open`) where the space shown
   hasn't it. Every change is laid over the server's last answer
@@ -4923,7 +4963,7 @@ above. With it, home and the phone's drawer draw the server's layout.
   `sidebar.raise` (an item the server adds), `sidebar.offline` and
   `sidebar.latency`. It logs the server's layout after each write under the
   tag `sidebar-fixture`. Words are `strings_sidebar_layout.xml`, and the
-  tests are `SidebarLayoutTest` and `SplitTabsLayoutTest`. `sidebar.split`
+  tests are `SidebarLayoutTest`, `HomeCarryTest` and `SplitTabsLayoutTest`. `sidebar.split`
   shows split tabs in the pinned list and the recents, `sidebar.folders` a
   tab folder pinned (open) and one in the recents, shared by Ada and new; its
   Share… posts to the fixture server's `/v0/shares` (`members`, `sharedOut`,

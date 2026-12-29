@@ -14,8 +14,7 @@ import HappyWire
 public struct SidebarArrangement: Equatable, Sendable, Codable {
     /// A widget is one block of pinned items: `list` draws them as rows,
     /// `icons` as a grid of tiles, the way Arc pins its favourites, and
-    /// `avatars` as the same grid drawn large: bots only, `Limits.avatars`
-    /// at most.
+    /// `avatars` as the same grid drawn large: `Limits.avatars` at most.
     public enum WidgetKind: String, Equatable, Sendable, Codable {
         case list, icons, avatars
     }
@@ -32,12 +31,13 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
             self.items = items
         }
 
-        /// Whether `item` may stand here: anything in a list; in icons
-        /// anything but a split or a folder; in avatars a bot, while there is
-        /// room or it is there already. The server refuses the rest.
+        /// Whether `item` may stand here: anything in a list; in icons and
+        /// avatars anything but a split or a folder; in avatars only while
+        /// there is room or it is there already. The server refuses the rest.
         public func admits(_ item: String) -> Bool {
-            guard kind == .avatars else { return kind == .list || !SidebarArrangement.isSplit(item) && !SidebarArrangement.isFolder(item) }
-            return item.hasPrefix("bot:") && (items.contains(item) || items.count < Limits.avatars)
+            if kind == .list { return true }
+            if SidebarArrangement.isSplit(item) || SidebarArrangement.isFolder(item) { return false }
+            return kind == .icons || items.contains(item) || items.count < Limits.avatars
         }
     }
 
@@ -281,7 +281,7 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
         public static let spaces = 24
         public static let widgets = 16
         public static let pinned = 96
-        /// Bots in an avatars widget.
+        /// Items in an avatars widget.
         public static let avatars = 3
     }
 
@@ -290,6 +290,9 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
     public static let navItems = ["activity", "artifacts", "automations", "pipelines", "widgets", "handbook", "memory", "files", "plugins", "inbox", "spaces", "projects"]
     /// What a new space's one widget holds.
     public static let startingPins = ["nav:activity", "nav:artifacts", "nav:automations"]
+
+    /// The ID a space made here shows its one widget under until the server names both.
+    static func startingWidgetId(_ spaceId: String) -> String { "\(spaceId):pinned" }
 
     /// What is drawn before the server has answered: the Home every member
     /// starts with.
@@ -395,8 +398,8 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
         case spaceMove(spaceId: String, afterSpaceId: String?)
         case spaceRemove(spaceId: String)
         /// `widgetId`: the ID the new widget is shown under until the server
-        /// names it. A new widget goes first in its space.
-        case widgetCreate(spaceId: String, widgetId: String, kind: WidgetKind)
+        /// names it. It goes after the widget `afterWidgetId`, first for nil.
+        case widgetCreate(spaceId: String, widgetId: String, kind: WidgetKind, afterWidgetId: String?)
         case widgetMove(spaceId: String, widgetId: String, afterWidgetId: String?)
         case widgetRemove(spaceId: String, widgetId: String)
         /// Into `widgetId`, or the recents for nil. `after`: `.first`, after
@@ -448,7 +451,7 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
         public var spaceId: String {
             switch self {
             case .spaceCreate(let id, _), .spaceRename(let id, _), .spaceMove(let id, _), .spaceRemove(let id),
-                 .widgetCreate(let id, _, _), .widgetMove(let id, _, _), .widgetRemove(let id, _),
+                 .widgetCreate(let id, _, _, _), .widgetMove(let id, _, _), .widgetRemove(let id, _),
                  .itemMove(let id, _, _, _), .itemRemove(let id, _), .itemOpen(let id, _), .splitRemove(let id, _),
                  .folderCreate(let id, _, _, _), .folderRename(let id, _, _), .folderFace(let id, _, _),
                  .folderItemMove(let id, _, _, _), .folderItemRemove(let id, _, _),
@@ -474,7 +477,7 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
             case .spaceRename(let space, let name): .spaceRename(spaceId: idOf(space), name: name)
             case .spaceMove(let space, let after): .spaceMove(spaceId: idOf(space), afterSpaceId: after.map(idOf))
             case .spaceRemove(let space): .spaceRemove(spaceId: idOf(space))
-            case .widgetCreate(let space, let widget, let kind): .widgetCreate(spaceId: idOf(space), widgetId: widget, kind: kind)
+            case .widgetCreate(let space, let widget, let kind, let after): .widgetCreate(spaceId: idOf(space), widgetId: widget, kind: kind, afterWidgetId: after.map(idOf))
             case .widgetMove(let space, let widget, let after): .widgetMove(spaceId: idOf(space), widgetId: idOf(widget), afterWidgetId: after.map(idOf))
             case .widgetRemove(let space, let widget): .widgetRemove(spaceId: idOf(space), widgetId: idOf(widget))
             case .itemMove(let space, let item, let widget, let after):
@@ -498,8 +501,8 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
             case .spaceCreate: []
             case .spaceRename(let space, _), .spaceRemove(let space), .splitRemove(let space, _): [space]
             case .itemRemove(let space, let item), .itemOpen(let space, let item): [space] + Self.names(item: item)
-            case .spaceMove(let space, let after): [space] + (after.map { [$0] } ?? [])
-            case .widgetCreate(let space, _, _), .folderCreate(let space, _, _, _): [space]
+            case .spaceMove(let space, let after), .widgetCreate(let space, _, _, let after): [space] + (after.map { [$0] } ?? [])
+            case .folderCreate(let space, _, _, _): [space]
             case .widgetMove(let space, let widget, let after): [space, widget] + (after.map { [$0] } ?? [])
             case .widgetRemove(let space, let widget): [space, widget]
             case .itemMove(let space, let item, let widget, _): [space] + (widget.map { [$0] } ?? []) + Self.names(item: item)
@@ -525,8 +528,8 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
                 return Request(method: "PATCH", path: space(id), body: body(["afterSpaceId": optional(after)]))
             case .spaceRemove(let id):
                 return Request(method: "DELETE", path: space(id), body: body([:]))
-            case .widgetCreate(let id, _, let kind):
-                return Request(method: "POST", path: space(id) + "/widgets", body: body(["kind": .string(kind.rawValue), "afterWidgetId": .null]))
+            case .widgetCreate(let id, _, let kind, let after):
+                return Request(method: "POST", path: space(id) + "/widgets", body: body(["kind": .string(kind.rawValue), "afterWidgetId": optional(after)]))
             case .widgetMove(_, let id, let after):
                 return Request(method: "PATCH", path: widget(id), body: body(["afterWidgetId": optional(after)]))
             case .widgetRemove(_, let id):
@@ -599,7 +602,7 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
             guard spaces.count < Limits.spaces, !spaces.contains(where: { $0.id == id }) else { return self }
             var copy = self
             // Its implicit items arrive with the server's answer.
-            copy.spaces.append(Space(id: id, name: name, widgets: [Widget(id: "\(id):pinned", kind: .list, items: Self.startingPins)]))
+            copy.spaces.append(Space(id: id, name: name, widgets: [Widget(id: Self.startingWidgetId(id), kind: .list, items: Self.startingPins)]))
             return copy
         case .spaceRename(let id, let name):
             return changing(id) { space in
@@ -618,11 +621,12 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
             var copy = self
             copy.spaces.removeAll { $0.id == id }
             return copy
-        case .widgetCreate(let spaceId, let widgetId, let kind):
+        case .widgetCreate(let spaceId, let widgetId, let kind, let after):
             return changing(spaceId) { space in
-                guard space.widgets.count < Limits.widgets, !space.widgets.contains(where: { $0.id == widgetId }) else { return nil }
+                guard space.widgets.count < Limits.widgets, !space.widgets.contains(where: { $0.id == widgetId }),
+                      let widgets = Self.placing(space.widgets, Widget(id: widgetId, kind: kind), after: after, same: { $0.id == $1.id }, key: \.id) else { return nil }
                 var space = space
-                space.widgets.insert(Widget(id: widgetId, kind: kind), at: 0)
+                space.widgets = widgets
                 return space
             }
         case .widgetMove(let spaceId, let widgetId, let after):

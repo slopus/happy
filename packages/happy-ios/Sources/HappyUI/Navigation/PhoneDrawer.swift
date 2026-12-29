@@ -423,6 +423,8 @@ extension PhoneDrawer: UIGestureRecognizerDelegate {
         if gesture === edge { return container.isHidden && canOpen }
         if gesture === inside {
             guard container.isHidden, canOpen, let view = navigation?.view else { return false }
+            // A finger that holds a row carries it sideways too.
+            if let held = view.hitTest(inside.location(in: view), with: nil), SidebarList.holding(held)?.isHeld == true { return false }
             // Only a swipe toward the open side; up and down is the screen's.
             let velocity = inside.velocity(in: view)
             let opening = rightToLeft ? -velocity.x : velocity.x
