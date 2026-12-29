@@ -461,7 +461,11 @@ final class SidebarTileView: UIView {
         picture.frame = shownMark?.isIcon == true ? EntityIconMark.icon(in: mark) : mark
         scene?.frame = mark
         glyphTile.frame = mark
-        name.frame = large ? SidebarTilesLayout.name(in: bounds) : .zero
+        // A label draws its words at once for the width it is given: it takes
+        // that at once too, and only its middle glides, with the picture's.
+        let line = large ? SidebarTilesLayout.name(in: bounds) : .zero
+        UIView.performWithoutAnimation { name.bounds.size = line.size }
+        name.center = CGPoint(x: line.midX, y: line.midY)
         // What the row says stands in the tile's top right, or at a half's end.
         let badge = switch look {
         case .icon, .avatar, .mark: SidebarTilesLayout.badge(in: bounds)
