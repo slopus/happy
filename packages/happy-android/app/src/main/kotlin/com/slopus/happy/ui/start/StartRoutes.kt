@@ -76,7 +76,8 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
     )
     if (account != null && rememberSaveable { graph.welcome.firstScreen } == WelcomeVariant.LoginFirst) {
         val state by account.state.collectAsStateWithLifecycle()
-        val remembered by graph.cloudLastSignIn.label.collectAsStateWithLifecycle()
+        // As it was when this came up: the sign-in just made is kept while this waits, and changes no button.
+        val remembered = remember { graph.cloudLastSignIn.label.value }
         val way = { Analytics.record(AnalyticsEvent.OnboardingWayChosen(OnboardingWay.HappyCloud, graph.startSurface())) }
         val ways = rememberProviderActions(graph, account, nav)
         val signedIn = state == CloudAccountState.SignedIn

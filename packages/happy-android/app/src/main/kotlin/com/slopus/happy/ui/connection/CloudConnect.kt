@@ -1163,7 +1163,8 @@ private fun CloudSignIn(graph: AppGraph, account: CloudAccount, nav: NavHostCont
             onBack = { nav.popBackStack() },
         )
     }
-    val remembered by graph.cloudLastSignIn.label.collectAsStateWithLifecycle()
+    // As it was when this came up: the sign-in just made is kept while this waits, and changes no button.
+    val remembered = remember { graph.cloudLastSignIn.label.value }
     val ways = rememberProviderActions(graph, account, nav)
     CloudStepShown(graph, account, OnboardingStep.SignIn.takeUnless { signedIn })
     CloudWelcome(
