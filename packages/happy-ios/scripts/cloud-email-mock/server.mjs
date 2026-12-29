@@ -15,7 +15,8 @@
 //    token); anything else 401 invalid_token.
 //  - POST /token (refresh_token grant, form) rotates the session; POST
 //    /revoke ends it.
-//  - GET /v1/servers under the session's access token: two servers.
+//  - GET /v1/me and GET /v1/servers under the session's access token: who
+//    signed in, and two servers.
 //  - POST /v1/invites/preview {token}, with no session: the invite to
 //    @acme, as Member, from Steve Korshakov, ending in a week. A token that
 //    starts with `expired`, `revoked`, `exhausted`, `accepted` or `invalid`
@@ -123,10 +124,12 @@ const server = http.createServer(async (req, res) => {
         state.refresh.delete(body.token);
         return answer(res, 200, {});
     }
-    if (req.method === "GET" && path === "/v1/servers") {
-        const bearer = (req.headers.authorization ?? "").replace(/^Bearer /, "");
-        if (!state.tokens.has(bearer)) return answer(res, 401, { code: "unauthorized", error: "Sign in again." });
-        return answer(res, 200, { servers: [
+    if (req.method === "GET" && (path === "/v1/me" || path === "/v1/servers")) {
+        const who = state.tokens.get((req.headers.authorization ?? "").replace(/^Bearer /, ""));
+        if (!who) return answer(res, 401, { code: "unauthorized", error: "Sign in again." });
+        const account = { id: who, username: who.split("@")[0], email: who };
+        if (path === "/v1/me") return answer(res, 200, { account });
+        return answer(res, 200, { account, servers: [
             { id: "srv-acme", name: "acme", url: "https://acme.happy-clusters.com/", role: "owner", displayName: "Acme" },
             { id: "srv-globex", name: "globex-labs", url: "https://globex-labs.happy-clusters.com/", role: "member", displayName: "Globex Labs" },
         ] });
