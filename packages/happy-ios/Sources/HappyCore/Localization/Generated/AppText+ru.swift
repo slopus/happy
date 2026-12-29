@@ -1569,12 +1569,6 @@ extension RussianText {
     public var native_genuiClusterSecret_unavailable: String { "Этот артефакт больше не может сохранять секреты." }
     public var native_lowPowerShimmer_title: String { "Блики в режиме энергосбережения" }
     public var native_lowPowerShimmer_description: String { "Блики на идущей работе остаются в режиме энергосбережения. Расходует больше заряда." }
-    public var native_preview_open: String { "Открыть предпросмотр" }
-    public var native_preview_failed: String { "Не удалось открыть предпросмотр" }
-    public var native_preview_offline: String { "Компьютер не в сети. Повторите попытку, когда он подключится." }
-    public var native_preview_upgrade: String { "Обновите ПО на компьютере, чтобы открывать предпросмотр." }
-    public var native_preview_noCompute: String { "К этому чату не подключён компьютер." }
-    public var native_preview_unavailable: String { "Предпросмотр недоступен. Повторите попытку или попросите агента создать новый." }
     public var native_privateTasks_toggle: String { "Приватно" }
     public var native_privateTasks_title: String { "Создать приватную ветку" }
     public var native_privateTasks_lede: String { "Читать её можете только вы. Она не попадает в память, и её можно настроить на самоудаление." }

@@ -418,13 +418,9 @@ private fun RowContent(row: ConversationRow, bubble: BubblePalette, actions: Con
         )
         is ConversationRow.Text -> TextRow(row, actions, content)
         is ConversationRow.Tool -> {
-            val preview = row.tool.preview
-            val opener = if (preview != null) LocalPreviews.current else null
             val space = row.tool.space
             if (space != null && actions.onOpenSpace != null) {
                 CardHold(actions.cardMenu(row.key.substringBefore(':'))) { com.slopus.happy.ui.spaces.SpaceCard(space, actions.onOpenSpace, content) }
-            } else if (preview != null && opener != null) {
-                ToolResult(row.tool, actions, content) { PreviewAction(row.key, preview, opener, it) }
             } else ToolLine(row.tool, content, onOpen = actions.opener(row.tool))
         }
         is ConversationRow.Section -> ToolSectionRow(row, actions, content)

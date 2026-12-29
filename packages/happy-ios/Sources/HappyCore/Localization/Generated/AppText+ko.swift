@@ -1569,12 +1569,6 @@ extension KoreanText {
     public var native_genuiClusterSecret_unavailable: String { "이 아티팩트는 더 이상 시크릿을 저장할 수 없습니다." }
     public var native_lowPowerShimmer_title: String { "저전력 모드에서 반짝임 효과" }
     public var native_lowPowerShimmer_description: String { "저전력 모드가 켜져 있어도 진행 중인 작업에 반짝임 효과를 유지합니다. 배터리를 더 많이 사용합니다." }
-    public var native_preview_open: String { "미리 보기 열기" }
-    public var native_preview_failed: String { "미리 보기를 열지 못했습니다" }
-    public var native_preview_offline: String { "컴퓨터가 오프라인입니다. 다시 연결되면 시도하십시오." }
-    public var native_preview_upgrade: String { "미리 보기를 열려면 컴퓨터의 소프트웨어를 업데이트하십시오." }
-    public var native_preview_noCompute: String { "이 대화에는 연결된 컴퓨터가 없습니다." }
-    public var native_preview_unavailable: String { "미리 보기를 사용할 수 없습니다. 다시 시도하거나 에이전트에게 새 미리 보기를 요청하십시오." }
     public var native_privateTasks_toggle: String { "비공개" }
     public var native_privateTasks_title: String { "비공개 스레드 만들기" }
     public var native_privateTasks_lede: String { "나만 읽을 수 있습니다. 메모리에 남지 않으며, 자동으로 삭제되도록 설정할 수 있습니다." }

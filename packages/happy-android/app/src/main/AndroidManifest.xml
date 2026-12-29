@@ -42,10 +42,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" tools:node="remove" />
 
     <queries>
-        <!-- Pin a preview's one-time link to a Custom Tabs provider. -->
-        <intent>
-            <action android:name="android.support.customtabs.action.CustomTabsService" />
-        </intent>
         <!-- Only offer an in-app review on devices with Google Play enabled. -->
         <package android:name="com.android.vending" />
         <!-- Whether anything on the phone can open a conversation's video or file. -->

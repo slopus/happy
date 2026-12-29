@@ -647,15 +647,6 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
         }, opens = references::opens) { url -> nav.openBrowser(route.connectionId, url, conversation.agentId) }
     }
     val kept = rememberKeptMedia(graph, session, conversation.agentId)
-    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    val previews = remember(session, conversation, lifecycle, context, dark) {
-        if (session.client.cloud) PreviewOpener(
-            scope, session.conversationRequest(conversation.agentId),
-            current = { lifecycle.currentState == androidx.lifecycle.Lifecycle.State.RESUMED && graph.openAgentId.value == route.connectionId },
-            browse = { openPreviewTab(context, it, dark) },
-        ) else null
-    }
-    androidx.lifecycle.compose.LifecycleResumeEffect(previews) { onPauseOrDispose { previews?.pause() } }
     // An older computer's pictures for artifact cards without a still, read whole as the artifact lists do.
     val thumbnails = remember(session) { ArtifactThumbnails(ArtifactClient(session.client), scope) }
     // A team's role writes content; the Chief of Staff too, each member's own conversation with it.
@@ -809,7 +800,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
         if (reply != null) messaging?.drafts?.answer(attachedKey, null)
     }
     // A command's artwork is read and kept as the agent's other pictures are.
-    ProvideLinks(links) { androidx.compose.runtime.CompositionLocalProvider(LocalPreviews provides previews, com.slopus.happy.ui.connection.LocalAgentPictures provides session.pictures, com.slopus.happy.ui.messaging.LocalChannelAgent provides com.slopus.happy.ui.messaging.rememberChannelAgent(session), LocalConversationFeatures provides features, com.slopus.happy.ui.autocomplete.LocalMentionPlaces provides session.mentionPlaces, com.slopus.happy.ui.stickers.LocalStickers provides stickers, com.slopus.happy.ui.stickers.LocalStickerArt provides session.stickerArt, com.slopus.happy.ui.widgets.LocalWidgetHost provides widgetHost) { com.slopus.happy.ui.references.ProvideBusyLinks(references, session.references) {
+    ProvideLinks(links) { androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.connection.LocalAgentPictures provides session.pictures, com.slopus.happy.ui.messaging.LocalChannelAgent provides com.slopus.happy.ui.messaging.rememberChannelAgent(session), LocalConversationFeatures provides features, com.slopus.happy.ui.autocomplete.LocalMentionPlaces provides session.mentionPlaces, com.slopus.happy.ui.stickers.LocalStickers provides stickers, com.slopus.happy.ui.stickers.LocalStickerArt provides session.stickerArt, com.slopus.happy.ui.widgets.LocalWidgetHost provides widgetHost) { com.slopus.happy.ui.references.ProvideBusyLinks(references, session.references) {
         ConversationScreen(
             state = shownState,
             about = content?.let { com.slopus.happy.ui.content.contentAbout(it) },

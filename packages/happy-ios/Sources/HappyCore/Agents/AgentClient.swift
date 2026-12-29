@@ -657,9 +657,8 @@ public final class AgentClient: Sendable {
     func toolData(_ agentId: String, messageId: String, id: String) async throws -> ToolData {
         struct Response: Decodable { let tool: ToolData }
         let path = "/v0/agents/\(Self.escape(agentId))/messages/\(Self.escape(messageId))/tools/\(Self.escape(id))"
-        var tool = try await decode(Response.self, "GET", path).tool
+        let tool = try await decode(Response.self, "GET", path).tool
         guard tool.type == "tool_call", tool.id == id else { throw AgentClientError.invalidResponse }
-        if tool.name == ServerPreview.toolName { tool.result = ServerPreview.keptResult(tool.result) }
         return tool
     }
 
@@ -674,10 +673,6 @@ public final class AgentClient: Sendable {
         for run in page["runs"]?.arrayValue ?? [] {
             for message in run["messages"]?.arrayValue ?? [] {
                 for block in message["content"]?.arrayValue ?? [] where block["type"]?.stringValue == "tool_call" && block["id"]?.stringValue == id {
-                    if block["name"]?.stringValue == ServerPreview.toolName, var fields = block.objectValue {
-                        fields["result"] = ServerPreview.keptResult(block["result"])
-                        return .object(fields)
-                    }
                     return block
                 }
             }

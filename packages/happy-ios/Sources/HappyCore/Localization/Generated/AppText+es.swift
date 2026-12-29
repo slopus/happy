@@ -1569,12 +1569,6 @@ extension SpanishText {
     public var native_genuiClusterSecret_unavailable: String { "Este artefacto ya no puede guardar secretos." }
     public var native_lowPowerShimmer_title: String { "Brillo en modo de bajo consumo" }
     public var native_lowPowerShimmer_description: String { "El trabajo en curso conserva su brillo con el modo de bajo consumo activado. Usa más batería." }
-    public var native_preview_open: String { "Abrir vista previa" }
-    public var native_preview_failed: String { "No se pudo abrir la vista previa" }
-    public var native_preview_offline: String { "El equipo está desconectado. Inténtalo de nuevo cuando se conecte." }
-    public var native_preview_upgrade: String { "Actualiza el software del equipo para abrir vistas previas." }
-    public var native_preview_noCompute: String { "Esta conversación no tiene ningún equipo conectado." }
-    public var native_preview_unavailable: String { "La vista previa no está disponible. Inténtalo de nuevo o pide al agente una nueva vista previa." }
     public var native_privateTasks_toggle: String { "Privado" }
     public var native_privateTasks_title: String { "Crear un hilo privado" }
     public var native_privateTasks_lede: String { "Solo tú puedes leerlo. No entra en la memoria y puedes hacer que se elimine solo." }

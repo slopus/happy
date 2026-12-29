@@ -1569,12 +1569,6 @@ extension CatalanText {
     public var native_genuiClusterSecret_unavailable: String { "Aquest artefacte ja no pot desar secrets." }
     public var native_lowPowerShimmer_title: String { "Brillantor en mode de consum baix" }
     public var native_lowPowerShimmer_description: String { "La feina en curs conserva la brillantor amb el mode de consum baix activat. Fa servir més bateria." }
-    public var native_preview_open: String { "Obre la previsualització" }
-    public var native_preview_failed: String { "No s’ha pogut obrir la previsualització" }
-    public var native_preview_offline: String { "L’ordinador està desconnectat. Torna-ho a provar quan es connecti." }
-    public var native_preview_upgrade: String { "Actualitza el programari de l’ordinador per obrir previsualitzacions." }
-    public var native_preview_noCompute: String { "Aquesta conversa no té cap ordinador connectat." }
-    public var native_preview_unavailable: String { "La previsualització no està disponible. Torna-ho a provar o demana’n una de nova a l’agent." }
     public var native_privateTasks_toggle: String { "Privat" }
     public var native_privateTasks_title: String { "Crea un fil privat" }
     public var native_privateTasks_lede: String { "Només tu el pots llegir. Queda fora de la memòria i pots fer que s’esborri sol." }

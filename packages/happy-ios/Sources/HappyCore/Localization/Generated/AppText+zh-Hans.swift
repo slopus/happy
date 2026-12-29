@@ -1569,12 +1569,6 @@ extension SimplifiedChineseText {
     public var native_genuiClusterSecret_unavailable: String { "此工件已无法保存密钥。" }
     public var native_lowPowerShimmer_title: String { "低电量模式下的闪光" }
     public var native_lowPowerShimmer_description: String { "开启低电量模式时，进行中的工作仍显示闪光效果。耗电更多。" }
-    public var native_preview_open: String { "打开预览" }
-    public var native_preview_failed: String { "无法打开预览" }
-    public var native_preview_offline: String { "电脑已离线。请在重新连接后重试。" }
-    public var native_preview_upgrade: String { "请更新电脑上的软件以打开预览。" }
-    public var native_preview_noCompute: String { "此对话未连接电脑。" }
-    public var native_preview_unavailable: String { "预览不可用。请重试或让智能体创建新的预览。" }
     public var native_privateTasks_toggle: String { "私密" }
     public var native_privateTasks_title: String { "创建私密对话" }
     public var native_privateTasks_lede: String { "只有你能读取。它不会进入记忆，你还可以设置让它自动删除。" }

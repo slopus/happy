@@ -1569,12 +1569,6 @@ extension ItalianText {
     public var native_genuiClusterSecret_unavailable: String { "Questo artefatto non può più salvare segreti." }
     public var native_lowPowerShimmer_title: String { "Riflesso in modalità risparmio energetico" }
     public var native_lowPowerShimmer_description: String { "Il lavoro in corso mantiene il riflesso con la modalità risparmio energetico attiva. Consuma più batteria." }
-    public var native_preview_open: String { "Apri anteprima" }
-    public var native_preview_failed: String { "Impossibile aprire l’anteprima" }
-    public var native_preview_offline: String { "Il computer è offline. Riprova quando si riconnette." }
-    public var native_preview_upgrade: String { "Aggiorna il software del computer per aprire le anteprime." }
-    public var native_preview_noCompute: String { "Nessun computer è collegato a questa conversazione." }
-    public var native_preview_unavailable: String { "L’anteprima non è disponibile. Riprova o chiedi all’agente una nuova anteprima." }
     public var native_privateTasks_toggle: String { "Privato" }
     public var native_privateTasks_title: String { "Crea un thread privato" }
     public var native_privateTasks_lede: String { "Solo tu puoi leggerlo. Resta fuori dalla memoria e puoi impostarne l’autodistruzione." }

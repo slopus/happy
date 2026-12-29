@@ -1569,12 +1569,6 @@ extension TraditionalChineseText {
     public var native_genuiClusterSecret_unavailable: String { "此成品已無法儲存密鑰。" }
     public var native_lowPowerShimmer_title: String { "低耗電模式下的閃光" }
     public var native_lowPowerShimmer_description: String { "開啟低耗電模式時，進行中的工作仍顯示閃光效果。耗電較多。" }
-    public var native_preview_open: String { "開啟預覽" }
-    public var native_preview_failed: String { "無法開啟預覽" }
-    public var native_preview_offline: String { "電腦已離線。請在重新連線後再試一次。" }
-    public var native_preview_upgrade: String { "請更新電腦上的軟體以開啟預覽。" }
-    public var native_preview_noCompute: String { "此對話未連接電腦。" }
-    public var native_preview_unavailable: String { "預覽無法使用。請再試一次或請代理程式建立新的預覽。" }
     public var native_privateTasks_toggle: String { "私密" }
     public var native_privateTasks_title: String { "建立私密對話" }
     public var native_privateTasks_lede: String { "只有你能讀取。它不會進入記憶，你還可以設定讓它自動刪除。" }

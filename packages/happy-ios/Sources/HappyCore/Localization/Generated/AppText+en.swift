@@ -1569,12 +1569,6 @@ extension EnglishText {
     public var native_genuiClusterSecret_unavailable: String { "This artifact can’t save secrets anymore." }
     public var native_lowPowerShimmer_title: String { "Shimmer in Low Power Mode" }
     public var native_lowPowerShimmer_description: String { "Running work keeps its shimmer while Low Power Mode is on. Uses more battery." }
-    public var native_preview_open: String { "Open preview" }
-    public var native_preview_failed: String { "Couldn’t open preview" }
-    public var native_preview_offline: String { "The computer is offline. Try again when it reconnects." }
-    public var native_preview_upgrade: String { "Update the computer’s software to open previews." }
-    public var native_preview_noCompute: String { "This conversation has no computer attached." }
-    public var native_preview_unavailable: String { "The preview is unavailable. Try again or ask the agent for a new preview." }
     public var native_privateTasks_toggle: String { "Private" }
     public var native_privateTasks_title: String { "Create a private thread" }
     public var native_privateTasks_lede: String { "Only you can read it. It stays out of memory, and you can set it to delete itself." }

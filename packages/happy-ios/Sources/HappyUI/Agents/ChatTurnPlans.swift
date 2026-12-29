@@ -336,17 +336,6 @@ extension ChatPlanner {
                 return ChatRowPlan(id: id, size: layout.size, items: drawn.items, hits: [drawn.hit], accessibilityLabel: title + ", " + detail)
             }
         }
-        if let preview = tool.serverPreview {
-            let title = "\(Strings.ServerPreview.open) · \(preview.port)"
-            let text = ChatTextStyles.questionButton.string(title, color: Palette.textLink, lineBreakMode: .byTruncatingTail, in: key.environment)
-            let layout = ServerPreviewLayout(width: key.width, maxContentWidth: key.maxContentWidth, text: ChatTextLayout(unwrapped: text).size)
-            let button = ChatBox(frame: layout.button, fill: Palette.questionButton, border: Palette.questionButtonBorder, borderWidth: 1, radius: layout.button.height / 2)
-            let items: [ChatDrawItem] = [
-                .box(button), .icon(.ionicons("globe-outline"), size: 16, frame: layout.glyph, tint: Palette.textLink),
-                .text(ChatTextLayout(text, width: layout.label.width, maxLines: 1), layout.label),
-            ]
-            return ChatRowPlan(id: id, size: layout.size, items: items, hits: [ChatHit(frame: layout.button, action: .openMessage(id))], accessibilityLabel: title)
-        }
         let line = ToolLine(tool, environment: key.environment, base: key.workInk)
         let layout = line.layout(key)
         return ChatRowPlan(id: id, size: layout.size, items: line.draw(layout), hits: line.hits(layout, id: id), accessibilityLabel: line.spoken)

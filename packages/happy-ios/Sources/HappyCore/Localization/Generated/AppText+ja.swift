@@ -1569,12 +1569,6 @@ extension JapaneseText {
     public var native_genuiClusterSecret_unavailable: String { "このアーティファクトではもうシークレットを保存できません。" }
     public var native_lowPowerShimmer_title: String { "低電力モードでのシマー" }
     public var native_lowPowerShimmer_description: String { "低電力モードがオンでも、進行中の作業にシマーを表示します。バッテリーの消費が増えます。" }
-    public var native_preview_open: String { "プレビューを開く" }
-    public var native_preview_failed: String { "プレビューを開けませんでした" }
-    public var native_preview_offline: String { "コンピュータがオフラインです。再接続後にもう一度お試しください。" }
-    public var native_preview_upgrade: String { "プレビューを開くには、コンピュータのソフトウェアを更新してください。" }
-    public var native_preview_noCompute: String { "この会話にはコンピュータが接続されていません。" }
-    public var native_preview_unavailable: String { "プレビューを利用できません。もう一度試すか、エージェントに新しいプレビューを依頼してください。" }
     public var native_privateTasks_toggle: String { "プライベート" }
     public var native_privateTasks_title: String { "プライベートスレッドを作成" }
     public var native_privateTasks_lede: String { "読めるのはあなただけです。メモリーには残らず、自動で削除されるよう設定できます。" }

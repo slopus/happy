@@ -1569,12 +1569,6 @@ extension GermanText {
     public var native_genuiClusterSecret_unavailable: String { "Dieses Artefakt kann keine Geheimnisse mehr speichern." }
     public var native_lowPowerShimmer_title: String { "Schimmer im Stromsparmodus" }
     public var native_lowPowerShimmer_description: String { "Laufende Arbeit behält ihren Schimmer, während der Stromsparmodus aktiv ist. Verbraucht mehr Akku." }
-    public var native_preview_open: String { "Vorschau öffnen" }
-    public var native_preview_failed: String { "Vorschau konnte nicht geöffnet werden" }
-    public var native_preview_offline: String { "Der Computer ist offline. Versuche es erneut, wenn er wieder verbunden ist." }
-    public var native_preview_upgrade: String { "Aktualisiere die Software des Computers, um Vorschauen zu öffnen." }
-    public var native_preview_noCompute: String { "An diese Unterhaltung ist kein Computer angehängt." }
-    public var native_preview_unavailable: String { "Die Vorschau ist nicht verfügbar. Versuche es erneut oder bitte den Agent um eine neue Vorschau." }
     public var native_privateTasks_toggle: String { "Privat" }
     public var native_privateTasks_title: String { "Privaten Thread erstellen" }
     public var native_privateTasks_lede: String { "Nur du kannst ihn lesen. Er landet nicht im Gedächtnis, und du kannst ihn automatisch löschen lassen." }

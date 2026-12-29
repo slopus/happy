@@ -1569,12 +1569,6 @@ extension PolishText {
     public var native_genuiClusterSecret_unavailable: String { "Ten artefakt nie może już zapisywać sekretów." }
     public var native_lowPowerShimmer_title: String { "Połysk w trybie niskiego zużycia energii" }
     public var native_lowPowerShimmer_description: String { "Trwająca praca zachowuje połysk w trybie niskiego zużycia energii. Zużywa więcej baterii." }
-    public var native_preview_open: String { "Otwórz podgląd" }
-    public var native_preview_failed: String { "Nie udało się otworzyć podglądu" }
-    public var native_preview_offline: String { "Komputer jest offline. Spróbuj ponownie, gdy się połączy." }
-    public var native_preview_upgrade: String { "Zaktualizuj oprogramowanie komputera, aby otwierać podglądy." }
-    public var native_preview_noCompute: String { "Do tej rozmowy nie przypisano komputera." }
-    public var native_preview_unavailable: String { "Podgląd jest niedostępny. Spróbuj ponownie lub poproś agenta o nowy podgląd." }
     public var native_privateTasks_toggle: String { "Prywatny" }
     public var native_privateTasks_title: String { "Utwórz prywatny wątek" }
     public var native_privateTasks_lede: String { "Tylko Ty możesz go czytać. Nie trafia do pamięci i możesz ustawić jego samousunięcie." }

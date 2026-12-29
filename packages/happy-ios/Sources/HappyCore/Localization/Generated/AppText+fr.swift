@@ -1569,12 +1569,6 @@ extension FrenchText {
     public var native_genuiClusterSecret_unavailable: String { "Cet artefact ne peut plus enregistrer de secrets." }
     public var native_lowPowerShimmer_title: String { "Scintillement en mode économie d’énergie" }
     public var native_lowPowerShimmer_description: String { "Les tâches en cours gardent leur scintillement lorsque le mode économie d’énergie est activé. Consomme plus de batterie." }
-    public var native_preview_open: String { "Ouvrir l’aperçu" }
-    public var native_preview_failed: String { "Impossible d’ouvrir l’aperçu" }
-    public var native_preview_offline: String { "L’ordinateur est hors ligne. Réessayez dès qu’il se reconnecte." }
-    public var native_preview_upgrade: String { "Mettez à jour le logiciel de l’ordinateur pour ouvrir les aperçus." }
-    public var native_preview_noCompute: String { "Aucun ordinateur n’est associé à cette conversation." }
-    public var native_preview_unavailable: String { "L’aperçu est indisponible. Réessayez ou demandez un nouvel aperçu à l’agent." }
     public var native_privateTasks_toggle: String { "Privé" }
     public var native_privateTasks_title: String { "Créer un fil privé" }
     public var native_privateTasks_lede: String { "Personne d’autre que vous ne peut le lire. Il reste en dehors de la mémoire, et vous pouvez le programmer pour qu’il se supprime tout seul." }

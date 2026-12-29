@@ -463,7 +463,7 @@ sealed interface Block {
                 else -> ToolData.bound(value)
             }
             val arguments = data(o["arguments"]?.takeIf { whole || it is JsonObject })
-            val result = data(DevPreview.safeResult(name, o["result"]))
+            val result = data(o["result"])
             return ToolCall(
                 id = o["id"].str,
                 name = name,

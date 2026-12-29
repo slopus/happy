@@ -1569,12 +1569,6 @@ extension PortugueseText {
     public var native_genuiClusterSecret_unavailable: String { "Este artefato não pode mais salvar segredos." }
     public var native_lowPowerShimmer_title: String { "Brilho no Modo Pouca Energia" }
     public var native_lowPowerShimmer_description: String { "O trabalho em andamento mantém o brilho com o Modo Pouca Energia ativado. Usa mais bateria." }
-    public var native_preview_open: String { "Abrir pré-visualização" }
-    public var native_preview_failed: String { "Não foi possível abrir a pré-visualização" }
-    public var native_preview_offline: String { "O computador está offline. Tenta novamente quando voltar a ligar-se." }
-    public var native_preview_upgrade: String { "Atualiza o software do computador para abrir pré-visualizações." }
-    public var native_preview_noCompute: String { "Esta conversa não tem um computador associado." }
-    public var native_preview_unavailable: String { "A pré-visualização não está disponível. Tenta novamente ou pede uma nova ao agente." }
     public var native_privateTasks_toggle: String { "Privado" }
     public var native_privateTasks_title: String { "Criar um tópico privado" }
     public var native_privateTasks_lede: String { "Só você pode lê-lo. Ele fica fora da memória, e você pode fazê-lo se apagar sozinho." }
