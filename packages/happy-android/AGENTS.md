@@ -1581,7 +1581,7 @@ ANDROID_SERIAL=<device> ./gradlew :benchmark:connectedBenchmarkBenchAndroidTest 
 - There is no Android CI: run `assembleDebug assembleRelease
   testDebugUnitTest :crypto:test` locally, in one invocation (`:app:bundleRelease`
   too for a store build: it shares R8 with `assembleRelease`). Without signing secrets or a voice
-  agent, set `HAPPY_RELEASE_WITHOUT_CALL_AGENT=1`. Without the widget core, `HAPPY_RELEASE_WITHOUT_WIDGET_CORE=1`.
+  agent, set `HAPPY_RELEASE_WITHOUT_CALL_AGENT=1`.
 
 The JDK toolchain (21) is provisioned by the foojay resolver if the machine
 only has a JRE. In the agent sandbox Gradle needs network and local sockets:
@@ -1591,15 +1591,15 @@ run it with full access and keep caches in the workspace, e.g.
 Builds and unit tests also run on x86_64 Linux (core; not happy-arm, which
 Robolectric doesn't run on). It needs JDK 21, an SDK with platform 37 and
 build-tools 36, the NDK from `libs.versions.toml`, and rustup's three Android
-targets with `cargo-ndk` for the calls core. Device checks stay on a phone or
+targets with `cargo-ndk` for the calls core and the widget core. Device checks stay on a phone or
 the Macs. `tools/warm/build.sh` resets a clone of `main` under
 `~/.cache/happy-android` to `origin/main` and runs the release flow's builds
 and tests in one Gradle invocation on a warm `GRADLE_USER_HOME` there
 (`gradle-home`, with the machine's own `gradle.properties`); its header says
 how to schedule it. Build any other checkout with
 `GRADLE_USER_HOME=$HOME/.cache/happy-android/gradle-home` to share its
-dependencies and build cache. `buildCallsCore` goes through the build cache,
-so a checkout of a commit already built skips the Rust. Unit tests run in
+dependencies and build cache. `buildCallsCore` and `buildWidgetCore` go through the build
+cache, so a checkout of a commit already built skips the Rust. Unit tests run in
 `happy.testForks` JVMs (default a quarter of the cores, at most four; a build
 box sets more). `HAPPY_GRADLE_CACHE_URL` adds a shared HTTP build cache
 (`settings.gradle.kts`), written to only with `HAPPY_GRADLE_CACHE_PUSH=1`.
@@ -4836,8 +4836,12 @@ A widget may carry a `script` (`{code, ui?, images?}`, `WidgetScript`) that
 runs on the phone and draws the card: the server's `render` at once, then
 the script's; a script without `ui` may come without a `render`, an empty
 card until it draws, or "This can't be shown here yet" where it never does.
-The shared Rust core runs it, on a thread of its own (`widget-core/README.md`:
-its source isn't public, its libraries are optional outside store builds).
+The shared Rust core runs it, on a thread of its own: `packages/happy-widget-core`,
+a copy of happy-cluster's `clients/widget-core`, never edited here. `buildWidgetCore`
+builds its libraries whenever the copy changes, and store builds refuse to go
+without them (`-Phappy.widgetCore=skip` is for development builds). A copy whose
+interface changed needs `widget-core/bindings.sh`, which regenerates the committed
+bindings in `widget-core/kotlin`; the build says so.
 `WidgetScripts`, one per `AgentSession`, keeps one run per widget version for
 every place showing it: started when first on screen, paused while none is or
 the app is behind, closed on a new version, a delete or the session's end.
@@ -4853,8 +4857,8 @@ the connection's cache, the last four. Until it is there the server's card or
 the empty one stands. A deploy changes the hash under the same `version` and
 announces nothing; a running script is never restarted for it. An older server
 names none, and none of its scripts start. Tests use
-`FakeInterpreter`; `WidgetScriptsFixturesActivity` runs the real core and logs
-its times.
+`FakeInterpreter`; `WidgetScriptsFixturesActivity` runs the real core over the copy's
+`preamble.py`, an asset of debug builds alone, and logs its times.
 
 ### Sidebar layout (spaces, pinned widgets, drag and drop)
 

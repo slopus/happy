@@ -5,10 +5,10 @@ import uniffi.happy_widget_core.WidgetListener
 import uniffi.happy_widget_core.WidgetThread
 
 /**
- * [WidgetInterpreter] over the shared Rust core, the one happy-ios and the
- * web run. Its source isn't public: its library is in the app only where the
- * build was given one (`widget-core/README.md`). Without it no script starts,
- * and a widget shows the card its server compiled.
+ * [WidgetInterpreter] over the shared Rust core (`packages/happy-widget-core`),
+ * the one happy-ios and the web run. Every store build carries its library. In
+ * one built without it (`-Phappy.widgetCore=skip`) no script starts, and a
+ * widget shows the card its server compiled.
  */
 object CoreWidgetInterpreter : WidgetInterpreter {
     private const val TAG = "Widgets"

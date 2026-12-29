@@ -77,7 +77,7 @@ class WidgetScriptsFixturesActivity : ComponentActivity() {
 
     private lateinit var server: PreambleServer
 
-    /** What a server's preamble routes answer, over the asset the widget core's build brings (`widget-core/README.md`). */
+    /** What a server's preamble routes answer, over the widget core's own `preamble.py` (debugWidgetPreamble). */
     private inner class PreambleServer(private var trouble: String?) {
         private var text = runCatching { assets.open("widgets/preamble.py").use { it.readBytes() } }.getOrDefault(ByteArray(0)) +
             (if (trouble == "other") "\n# Another one.\n" else "").toByteArray()

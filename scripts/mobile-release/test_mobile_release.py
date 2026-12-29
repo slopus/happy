@@ -361,9 +361,13 @@ class AndroidVerificationTests(unittest.TestCase):
         out = scratch(self)
         aab = out / 'happy.aab'
 
-        def bundle(**attributes):
+        cores = [f'base/lib/{abi}/libhappy_widget_core.so' for abi in ('arm64-v8a', 'armeabi-v7a', 'x86_64')]
+
+        def bundle(files=cores, **attributes):
             with zipfile.ZipFile(aab, 'w') as package:
                 package.writestr('base/manifest/AndroidManifest.xml', manifest(**attributes))
+                for name in files:
+                    package.writestr(name, '')
 
         signed = subprocess.CompletedProcess([], 0, JARSIGNER, '')
         env = dict(JAVA_HOME='/jdk')
@@ -377,6 +381,14 @@ class AndroidVerificationTests(unittest.TestCase):
         with patch.object(release.subprocess, 'run', return_value=signed), \
                 self.assertRaisesRegex(SystemExit, "versionCode is '204'.*versionName is '2026.12.5'"):
             release.verify_android(aab, env, '2026.12.6', 205, 'abc')
+        # A bundle carries the widget core for every ABI, and never the preamble servers give the app.
+        for files, problem in ((cores[:2], 'the widget core is missing for x86_64'),
+                               ([], 'missing for arm64-v8a, armeabi-v7a, x86_64'),
+                               (cores + ['base/assets/widgets/preamble.py'], 'holds base/assets/widgets/preamble.py')):
+            bundle(files, package='com.ex3ndr.happy', versionCode='205', versionName='2026.12.6')
+            with self.subTest(files=files), patch.object(release.subprocess, 'run', return_value=signed), \
+                    self.assertRaisesRegex(SystemExit, problem):
+                release.verify_android(aab, env, '2026.12.6', 205, 'abc')
 
 
 class ManifestTests(unittest.TestCase):
