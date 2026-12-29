@@ -231,6 +231,8 @@ class AgentHomeActions(
     val serverAvailable: Boolean = false,
     /** Settings has the row for what agents may always do in this app. */
     val clientToolsAvailable: Boolean = false,
+    /** Settings has Location: the server keeps where people are. */
+    val locationAvailable: Boolean = false,
     val notificationsAvailable: Boolean = false,
     /** The agent signs provider accounts in (health's `capabilities.providerSignIn`), so search finds Inference. */
     val providerAccountsAvailable: Boolean = false,
@@ -961,7 +963,7 @@ private fun rememberSearchEntries(actions: AgentHomeActions, endSearch: () -> Un
     val connect = stringResource(R.string.agent_search_connect_agent)
     val scan = stringResource(R.string.onboarding_scan_button)
     val openSettings = stringResource(R.string.agent_search_open_settings)
-    val index = agentSettingsIndex(projectsAvailable = actions.projectsAvailable, notificationsAvailable = actions.notificationsAvailable, providerAccountsAvailable = actions.providerAccountsAvailable, cloud = actions.cloudSettingsAvailable, billingAvailable = actions.billingAvailable, hideSubtasksAvailable = actions.hideSubtasksAvailable, receiptsAvailable = actions.receiptsAvailable, serverAvailable = actions.serverAvailable, clientToolsAvailable = actions.clientToolsAvailable)
+    val index = agentSettingsIndex(projectsAvailable = actions.projectsAvailable, notificationsAvailable = actions.notificationsAvailable, providerAccountsAvailable = actions.providerAccountsAvailable, cloud = actions.cloudSettingsAvailable, billingAvailable = actions.billingAvailable, hideSubtasksAvailable = actions.hideSubtasksAvailable, receiptsAvailable = actions.receiptsAvailable, serverAvailable = actions.serverAvailable, clientToolsAvailable = actions.clientToolsAvailable, locationAvailable = actions.locationAvailable)
     return remember(actions, newTask, newTaskPicture, connect, scan, openSettings, index) {
         // happy-ios HomeViewController.quickActions (7a605f6ce). Connect and Scan both open the
         // scanner here: Android's one Add scanner takes a computer's, a terminal's or an agent's code.
@@ -1327,7 +1329,9 @@ private fun SignedInAgentHome(
     val canAskChief = permissions.allows(com.slopus.happy.agent.Permission.BOTS_MANAGE)
     // From the bots themselves, not home's rows: a hidden bot may be the Chief of Staff.
     val hideSubtasksAvailable = session.hideSubtasksAvailable.collectAsStateWithLifecycle().value
-    val receiptsAvailable = session.client.conversationFeatures.collectAsStateWithLifecycle().value.readReceipts
+    val features = session.client.conversationFeatures.collectAsStateWithLifecycle().value
+    val receiptsAvailable = features.readReceipts
+    val locationAvailable = features.userLocation
     val serverAvailable = receiptsAvailable && permissions.owner
     val clientToolsAvailable = com.slopus.happy.ui.clienttools.clientToolsAvailable(graph, session.connectionId, session)
     val hasChief = session.catalog.collectAsStateWithLifecycle().value.bots.values.any { it.string("systemKey") == "chief_of_staff" && !it.isArchived() }
@@ -1480,7 +1484,7 @@ private fun SignedInAgentHome(
             }
         }
     }
-    val actions = remember(messaging, graph, session, push, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSpaces, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, add, connect, switchAccount, onSignIn, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn, billing, onAskChief, newBotAsk, botActions, taskIcons, hasChief, hideSubtasksAvailable, receiptsAvailable, serverAvailable, clientToolsAvailable, onOpenInbox, onOpenMessage, onOpenAutomations, onOpenWidgets, onOpenTeamPage, shareHold) {
+    val actions = remember(messaging, graph, session, push, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSpaces, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, add, connect, switchAccount, onSignIn, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn, billing, onAskChief, newBotAsk, botActions, taskIcons, hasChief, hideSubtasksAvailable, receiptsAvailable, serverAvailable, clientToolsAvailable, locationAvailable, onOpenInbox, onOpenMessage, onOpenAutomations, onOpenWidgets, onOpenTeamPage, shareHold) {
         AgentHomeActions(
             onOpenConversation = onOpenConversation,
             onCompose = onCompose,
@@ -1527,6 +1531,7 @@ private fun SignedInAgentHome(
             receiptsAvailable = receiptsAvailable,
             serverAvailable = serverAvailable,
             clientToolsAvailable = clientToolsAvailable,
+            locationAvailable = locationAvailable,
             notificationsAvailable = push,
             providerAccountsAvailable = providerSignIn && !session.client.cloud,
             cloudSettingsAvailable = session.client.cloud,

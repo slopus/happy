@@ -1047,6 +1047,13 @@ class AppGraph(
         appContext, openAgentId, isForeground, { agentSessions.session(it)?.client }, installationId, scope,
     ).also { it.start() }
 
+    /** "Share device location": this phone's approximate location, to each server it is turned on for. */
+    val locationSharing = com.slopus.happy.location.LocationSharing(
+        context.getSharedPreferences(com.slopus.happy.location.LocationSharing.PREFS_NAME, Context.MODE_PRIVATE),
+        com.slopus.happy.location.AndroidDeviceLocation(appContext),
+        openAgentId, isForeground, { agentSessions.session(it)?.client }, installationId::getOrCreate, userEnvironment::reportAgain, scope,
+    ).also { it.start() }
+
     /** The theme: the open connection's (`ui.theme`, its overrides and library), else this phone's. */
     val theme = com.slopus.happy.config.ThemeSync(localSettings, openAgentId, { agentSessions.session(it) }, installationId::getOrCreate, scope)
 

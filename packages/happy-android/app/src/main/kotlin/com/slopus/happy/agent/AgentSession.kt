@@ -1680,7 +1680,11 @@ class AgentSession internal constructor(
     ) { agentId, text -> refusedContent(com.slopus.happy.content.ContentKind.Document, agentId, text) }
 
     /** Who else is on the conversations and Surfaces this phone shows. */
-    val viewers = Viewers(scope, AgentViewersBackend(client, deviceKind = { if (deviceIsTablet()) "tablet" else "phone" }))
+    val viewers = Viewers(scope, AgentViewersBackend(
+        client,
+        deviceKind = { if (deviceIsTablet()) "tablet" else "phone" },
+        deviceId = { client.environment.sendingDeviceId.takeIf { client.conversationFeatures.value.userLocation } },
+    ))
 
     /** What this device is, as the server's other reports of it say; a phone where it can't be read. */
     private suspend fun deviceIsTablet(): Boolean = try {
@@ -2598,11 +2602,12 @@ class AgentSession internal constructor(
         handbookAvailability.noteHealth(capabilities?.get("handbook") == JsonPrimitive(true))
         vaultsAvailability.noteHealth(capabilities?.get(if (client.cloud) "vaultsApi" else "vaults") == JsonPrimitive(true))
         clientTools?.served(capabilities?.get("clientTools") == JsonPrimitive(true))
-        viewers.hearsPresence(capabilities?.get("viewersPresence") == JsonPrimitive(true))
         if (clientToolsProcess != null && capabilities?.get("userEnvironment") == JsonPrimitive(true)) {
             // Unreadable, sends name no device, as before; the next report tries again.
             try { client.environment.takes(clientToolsProcess.device().deviceId) } catch (_: java.io.IOException) {}
         }
+        // After the device is known, so the first heartbeat names it.
+        viewers.hearsPresence(capabilities?.get("viewersPresence") == JsonPrimitive(true))
         genuiFormsAvailability.noteHealth(com.slopus.happy.forms.HttpFormSource.served(bootstrap.health))
         callsAvailability.noteHealth(info.calls)
         avatarHash = info.thumbhash?.takeIf { it != known?.thumbhash || known.avatarFile == null }

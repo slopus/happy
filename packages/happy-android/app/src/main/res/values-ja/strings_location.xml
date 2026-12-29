@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_location.xml in ja: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="location_title">位置情報</string>
+    <string name="location_share">デバイスの位置情報を共有</string>
+    <string name="location_share_footer">アプリを開いている間だけ、このスマートフォンのおおよその位置情報をこのサーバーに送信します。エージェントには伝えられません。開いたアーティファクトとスペースは読み取ることができます。</string>
+    <string name="location_denied">Happyにはこのスマートフォンの位置情報の使用が許可されていません。</string>
+    <string name="location_profile">プロフィールに位置情報を表示</string>
+    <string name="location_profile_footer">このサーバーのメンバーには市区町村、地域、または国が表示され、座標は表示されません。位置情報はデバイスから取得されるか、ネットワークから推定されます。</string>
+    <string name="location_section">時刻と位置情報</string>
+    <string name="location_row_time">現地時刻</string>
+    <string name="location_row_device">最後に使用したデバイス</string>
+    <string name="location_row_coordinates">座標</string>
+    <string name="location_from_network">%1$s（ネットワークから推定）</string>
+    <string name="location_from_device">%1$s（デバイスから取得）</string>
+    <string name="location_within">%1$s以内</string>
+</resources>

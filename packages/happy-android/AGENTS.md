@@ -2977,6 +2977,36 @@ languages, clock, first weekday and calendar.
 - Sends name the device only once the computer takes reports, because an
   older one refuses the whole send (`UserEnvironmentReports.sendingDeviceId`).
 
+## Last active device and location
+
+Everything here is behind health's `capabilities.userLocation`
+(`ConversationFeatures.userLocation`): without it nothing is sent or shown.
+
+- Viewer heartbeats that say `active` name `deviceId`, the environment
+  report's own (`sendingDeviceId`), which makes this the person's last
+  active device.
+- **Settings › Location** (`ui/connection/LocationSettings.kt`), after
+  Privacy. "Share device location" is this phone's, per server, off until
+  turned on, and the only place the system's prompt comes from. "Show my
+  location on my profile" is the server's `profileLocation`.
+- **Only the lightest reading** (Steve: "do not request bg location tracking
+  only the most light one"): `ACCESS_COARSE_LOCATION` alone, never the fine
+  or background permission, a location service, geofence, subscription or
+  timer. `DeviceLocationTest` reads the merged manifest for it.
+  `AndroidDeviceLocation` takes one reading from the system's
+  LocationManager (network, then on Android 12+ fused and GPS), never Google
+  Play services, and sends nothing without an accuracy.
+- `LocationSharing` reads as the switch is turned on and as the app comes to
+  the front if the last report is over 15 minutes old, for the open server.
+  Turned off, or the permission gone (a one-time grant's end included), the
+  server gets `DELETE /v0/environment/location`, kept on disk and asked again
+  until answered; a permission given back turns nothing on. A 404 to a report
+  is a server that doesn't know the phone: its environment is told again
+  first.
+- A profile's **Time and location** (`PersonEnvironmentRows.kt`) shows only
+  what is known, says how a place is known, and coordinates only on one's
+  own. Never log or count a location.
+
 ## Purchases
 
 No RevenueCat SDK: Play Billing plus RevenueCat's REST API with the public

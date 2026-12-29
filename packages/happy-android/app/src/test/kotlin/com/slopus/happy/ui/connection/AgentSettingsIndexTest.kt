@@ -162,6 +162,30 @@ class AgentSettingsIndexTest {
         rule.onNode(hasTestTag(row) and hasAnyDescendant(hasText(found.title)), useUnmergedTree = true).assertExists()
     }
 
+    /** Location is found, and on the page after Privacy, only where the server keeps it. */
+    @Test
+    fun locationIsFoundAndShownOnlyWhereServed() {
+        var served by androidx.compose.runtime.mutableStateOf(false)
+        var index = emptyList<AgentSettingsRow>()
+        rule.setHappyContent {
+            index = agentSettingsIndex(locationAvailable = served)
+            AgentConnectionSettingsScreen(
+                profile = SettingsProfile("agent-connection-1", "Studio", "Connected"),
+                accounts = SettingsFixtures.accounts,
+                actions = AgentSettingsActions(onLocation = if (served) ({}) else null),
+                about = AboutInfo("1.8.0 (412)"),
+            )
+        }
+        rule.waitForIdle()
+        assertTrue(index.none { it.id == LocationSettingsTags.ROW })
+        rule.onAllNodes(hasTestTag(LocationSettingsTags.ROW), useUnmergedTree = true).assertCountEquals(0)
+        served = true
+        rule.waitForIdle()
+        val found = index.single { it.id == LocationSettingsTags.ROW }
+        assertEquals(PrivacyTags.ROW, index[index.indexOf(found) - 1].id)
+        rule.onNode(hasTestTag(LocationSettingsTags.ROW) and hasAnyDescendant(hasText(found.title)), useUnmergedTree = true).assertExists()
+    }
+
     /** Sharing is notifications: its page's switches are found by their own titles, the Cloud push switch only on Cloud. */
     @Test
     fun notificationsRowsAreOnItsPageByTheSameTitle() {

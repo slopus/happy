@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_location.xml in ru: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="location_title">Местоположение</string>
+    <string name="location_share">Передавать местоположение устройства</string>
+    <string name="location_share_footer">Отправляет приблизительное местоположение этого телефона на этот сервер, только пока приложение открыто. Агентам оно не сообщается. Артефакты и Пространства, которые вы открываете, могут его прочитать.</string>
+    <string name="location_denied">У Happy нет доступа к местоположению этого телефона.</string>
+    <string name="location_profile">Показывать моё местоположение в профиле</string>
+    <string name="location_profile_footer">Люди на этом сервере видят ваш город, регион или страну, но никогда не видят координаты. Данные поступают с устройства или оцениваются по сети.</string>
+    <string name="location_section">Время и местоположение</string>
+    <string name="location_row_time">Местное время</string>
+    <string name="location_row_device">Последнее активное устройство</string>
+    <string name="location_row_coordinates">Координаты</string>
+    <string name="location_from_network">%1$s (оценка по сети)</string>
+    <string name="location_from_device">%1$s (с устройства)</string>
+    <string name="location_within">В радиусе %1$s</string>
+</resources>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_location.xml in it: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="location_title">Posizione</string>
+    <string name="location_share">Condividi la posizione del dispositivo</string>
+    <string name="location_share_footer">Invia la posizione approssimativa di questo telefono a questo server, solo mentre l\'app è aperta. Gli agenti non la ricevono. Gli artefatti e gli Spazi che apri possono leggerla.</string>
+    <string name="location_denied">Happy non è autorizzato a usare la posizione di questo telefono.</string>
+    <string name="location_profile">Mostra la mia posizione nel profilo</string>
+    <string name="location_profile_footer">Le persone su questo server vedono la tua città, regione o paese, mai le tue coordinate. Proviene dal tuo dispositivo o è stimata dalla tua rete.</string>
+    <string name="location_section">Ora e posizione</string>
+    <string name="location_row_time">Ora locale</string>
+    <string name="location_row_device">Ultimo dispositivo attivo</string>
+    <string name="location_row_coordinates">Coordinate</string>
+    <string name="location_from_network">%1$s (stimata dalla rete)</string>
+    <string name="location_from_device">%1$s (dal dispositivo)</string>
+    <string name="location_within">Entro %1$s</string>
+</resources>
