@@ -1,6 +1,7 @@
 #if canImport(UIKit)
 import Foundation
 @testable import HappyCore
+import HappyLayout
 @testable import HappyUI
 import HappyWire
 import UIKit
