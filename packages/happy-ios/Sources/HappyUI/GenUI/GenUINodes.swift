@@ -25,6 +25,8 @@ struct GenUIBuilt: @unchecked Sendable {
     /// Each picture's node and file, and how long its longer side is drawn
     /// in points once it covers its box.
     let images: [(node: UltraNode, file: String, side: CGFloat)]
+    /// Those that play, in place of a still: each one's place in the document, too.
+    let films: [GenUIFilmNode]
     /// A form's parts drawn from its state (`GenUIForm`).
     let form: GenUIFormNodes
 
@@ -58,8 +60,20 @@ struct GenUIBuilt: @unchecked Sendable {
         }
         func place(_ node: UltraNode) -> UltraNode { places[ObjectIdentifier(node)] ?? node }
         return GenUIBuilt(plan: plan, root: shown.root, dark: dark, drawn: drawn.map { (place($0.node), $0.make) }, choices: [:], secrets: [:], snaps: [],
-                          images: images.map { (place($0.node), $0.file, $0.side) }, form: form)
+                          images: images.map { (place($0.node), $0.file, $0.side) }, films: films.map { $0.on(place($0.node)) }, form: form)
     }
+}
+
+/// A picture that plays (`GenUIMotionView`), over its node.
+struct GenUIFilmNode: @unchecked Sendable {
+    let node: UltraNode
+    /// The element's own, the same from one card of a script to the next.
+    let key: String
+    let file: String
+    let side: CGFloat
+    let animate: GenUIImage.Animate
+
+    func on(_ node: UltraNode) -> GenUIFilmNode { GenUIFilmNode(node: node, key: key, file: file, side: side, animate: animate) }
 }
 
 /// A choice's nodes: what its group's answer changes.
@@ -212,6 +226,7 @@ final class GenUINodeBuilder {
     private var secrets: [String: GenUIChoiceNodes] = [:]
     private var snaps: [(node: UltraScrollNode, stops: [CGFloat])] = []
     private var images: [(node: UltraNode, file: String, side: CGFloat)] = []
+    private var films: [GenUIFilmNode] = []
     private var form = GenUIFormNodes()
 
     private init(interaction: GenUIInteraction, dark: Bool, runs: GenUIRuns, words: GenUIWords) {
@@ -228,7 +243,7 @@ final class GenUINodeBuilder {
         let builder = GenUINodeBuilder(interaction: interaction, dark: dark, runs: runs, words: words)
         let root = builder.node(plan.root, absolute: false)
         return GenUIBuilt(plan: plan, root: root, dark: dark, drawn: builder.drawn, choices: builder.choices, secrets: builder.secrets, snaps: builder.snaps,
-                          images: builder.images, form: builder.form)
+                          images: builder.images, films: builder.films, form: builder.form)
     }
 
     /// The longer side, in points, of `image` scaled to cover `box`; the
@@ -541,7 +556,12 @@ final class GenUINodeBuilder {
         // An overlay's shade and words are planned over the picture.
         let node = holding(UltraNode(style: style), placed.children)
         if let placeholder = ThumbHashImages.image(image.thumbhash) { node.drawing = GenUIPictureDrawing(image: placeholder) }
-        images.append((node, image.file, GenUINodeBuilder.coveringSide(image, in: placed.frame.size)))
+        let side = GenUINodeBuilder.coveringSide(image, in: placed.frame.size)
+        if let animate = image.animate {
+            films.append(GenUIFilmNode(node: node, key: placed.key, file: image.file, side: side, animate: animate))
+        } else {
+            images.append((node, image.file, side))
+        }
         node.accessibility = Accessibility(label: image.alt, role: .image)
         if let viewer = image.viewer {
             let key = placed.key

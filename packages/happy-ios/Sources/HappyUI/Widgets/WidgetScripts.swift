@@ -302,19 +302,6 @@ final class WidgetSeat {
         scripts?.look()
     }
 
-    /// Whether any of it is on screen: in a window, in view of everything it scrolls in.
-    var isSeen: Bool {
-        guard let block, let window = block.window else { return false }
-        var view: UIView = block
-        var rect = block.bounds
-        while view !== window {
-            guard !view.isHidden, let above = view.superview else { return false }
-            rect = view.convert(rect, to: above)
-            if above.clipsToBounds || above === window { rect = rect.intersection(above.bounds) }
-            guard !rect.isNull, rect.width > 0, rect.height > 0 else { return false }
-            view = above
-        }
-        return true
-    }
+    var isSeen: Bool { block?.isOnScreen == true }
 }
 #endif

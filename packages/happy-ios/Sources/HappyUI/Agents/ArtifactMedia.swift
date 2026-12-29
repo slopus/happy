@@ -119,6 +119,8 @@ final class ArtifactMedia: NSObject, ChatMediaSource, ChatMediaPlaying, ChatMedi
 
     // MARK: Bytes
 
+    func fileBytes(_ key: String) async -> Data? { await data(key) }
+
     /// The item's bytes, read once however many ask; nil when they can't be had.
     func data(_ key: String) async -> Data? {
         if let kept = bytes.object(forKey: key as NSString) { return kept as Data }

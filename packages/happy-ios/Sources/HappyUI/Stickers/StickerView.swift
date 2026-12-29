@@ -201,7 +201,7 @@ final class StickerView: UIView {
 
     private func reader(_ sticker: ChatSticker) -> () async -> Data? {
         if let read { return read }
-        return { [weak self] in await self?.source()?.stickerData(sticker.media) }
+        return { [weak self] in await self?.source()?.fileBytes(sticker.media) }
     }
 
     private func source() -> ChatMediaSource? {

@@ -440,6 +440,8 @@ public struct GenUIIcon: Equatable, Sendable {
 
 public struct GenUIImage: Equatable, Sendable {
     public enum Role: String, Equatable, Sendable, GenUIEnum { case figure, tile, thumb, cover }
+    /// When a picture of more than one frame plays (RENDER.md, Animated pictures).
+    public enum Animate: String, Equatable, Sendable, GenUIEnum { case always, once, hover, onceHover = "once-hover" }
 
     public var file: String
     public var width: Double
@@ -452,9 +454,11 @@ public struct GenUIImage: Equatable, Sendable {
     public var viewer: (group: String, index: Int)?
     /// A figure's.
     public var maxHeight: GenUIMaxHeight?
+    /// Nil draws it still.
+    public var animate: Animate?
 
     public init(file: String, width: Double, height: Double, thumbhash: String, alt: String, shape: GenUIShape, role: Role = .figure, overlay: String? = nil, viewer: (group: String, index: Int)? = nil,
-                maxHeight: GenUIMaxHeight? = nil) {
+                maxHeight: GenUIMaxHeight? = nil, animate: Animate? = nil) {
         self.file = file
         self.width = width
         self.height = height
@@ -465,6 +469,7 @@ public struct GenUIImage: Equatable, Sendable {
         self.overlay = overlay
         self.viewer = viewer
         self.maxHeight = maxHeight
+        self.animate = animate
     }
 
     init?(_ props: JSONValue) {
@@ -475,13 +480,13 @@ public struct GenUIImage: Equatable, Sendable {
         self.init(
             file: file, width: width, height: height, thumbhash: thumbhash, alt: alt, shape: GenUIShape(props["shape"]),
             role: Role(props["role"]) ?? .figure, overlay: props["overlay"]?.stringValue, viewer: viewer,
-            maxHeight: GenUIMaxHeight(props["maxHeight"])
+            maxHeight: GenUIMaxHeight(props["maxHeight"]), animate: Animate(props["animate"])
         )
     }
 
     public static func == (a: GenUIImage, b: GenUIImage) -> Bool {
         a.file == b.file && a.width == b.width && a.height == b.height && a.thumbhash == b.thumbhash && a.alt == b.alt
-            && a.shape == b.shape && a.role == b.role && a.overlay == b.overlay && a.viewer?.group == b.viewer?.group && a.viewer?.index == b.viewer?.index && a.maxHeight == b.maxHeight
+            && a.shape == b.shape && a.role == b.role && a.overlay == b.overlay && a.viewer?.group == b.viewer?.group && a.viewer?.index == b.viewer?.index && a.maxHeight == b.maxHeight && a.animate == b.animate
     }
 }
 

@@ -11,9 +11,10 @@ protocol GenUIViewerFiles: GenUIFiles {
 }
 
 extension GenUIViewerFiles {
+    /// `animated`: the files the document plays, which play there too.
     /// Missing neighbours are skipped. A missing selection must never open
     /// a different picture, even when it would be the only one left.
-    func viewer(_ items: [GenUIViewerItem], at index: Int) -> PictureViewController? {
+    func viewer(_ items: [GenUIViewerItem], at index: Int, animated: Set<String> = []) -> PictureViewController? {
         guard items.indices.contains(index), let source = viewerSource else { return nil }
         var pictures: [Picture] = []
         var start: Int?
@@ -21,8 +22,10 @@ extension GenUIViewerFiles {
             guard let picture = viewerPicture(item.file) else { continue }
             if position == index { start = pictures.count }
             let size = item.width > 0 && item.height > 0 ? CGSize(width: item.width, height: item.height) : picture.size
-            pictures.append(Picture(key: picture.key, thumbhash: item.thumbhash.isEmpty ? picture.thumbhash : item.thumbhash,
-                                    label: item.alt.isEmpty ? picture.label : item.alt, size: size))
+            var page = Picture(key: picture.key, thumbhash: item.thumbhash.isEmpty ? picture.thumbhash : item.thumbhash,
+                               label: item.alt.isEmpty ? picture.label : item.alt, size: size)
+            page.animated = picture.animated || animated.contains(item.file)
+            pictures.append(page)
         }
         guard let start else { return nil }
         return PictureViewController(source: source, pictures: pictures, index: start)
