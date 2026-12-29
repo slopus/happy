@@ -76,7 +76,7 @@ class BrowserStateModelTest {
         assertEquals(BrowserProblem.TimedOut, nav(WebViewClient.ERROR_TIMEOUT, "net::ERR_TIMED_OUT"))
         assertEquals(BrowserProblem.ServerNotResponding, nav(WebViewClient.ERROR_CONNECT, "net::ERR_CONNECTION_REFUSED"))
         assertEquals(BrowserProblem.ServerNotResponding, nav(WebViewClient.ERROR_UNKNOWN, "net::ERR_EMPTY_RESPONSE"))
-        assertEquals(BrowserProblem.Unavailable, nav(WebViewClient.ERROR_CONNECT, "net::ERR_PROXY_CONNECTION_FAILED"))
+        assertEquals(BrowserProblem.ProxyStopped, nav(WebViewClient.ERROR_CONNECT, "net::ERR_PROXY_CONNECTION_FAILED"))
         assertEquals(BrowserProblem.Unsupported("intent"), nav(WebViewClient.ERROR_UNSUPPORTED_SCHEME, "net::ERR_UNKNOWN_URL_SCHEME", url = "intent://x"))
         assertEquals(BrowserProblem.Other("net::ERR_FAILED"), nav(WebViewClient.ERROR_UNKNOWN, "net::ERR_FAILED"))
     }
@@ -101,6 +101,25 @@ class BrowserStateModelTest {
         assertNull(BrowserProblem.response(503, null, hasBody = true, link = BrowserLink.NoNetwork))
         assertEquals(BrowserProblem.ComputerUnreachable, BrowserProblem.response(502, "browser_proxy_upstream_transport", hasBody = true, link = null))
         assertEquals(BrowserProblem.Http(403), BrowserProblem.response(403, "browser_proxy_forbidden", hasBody = true, link = null))
+    }
+
+    /** Which failures an artifact's page waits out, and which are answers. */
+    @Test fun theConnectionsFailuresPassAndAnswersStand() {
+        val waits = listOf(
+            BrowserProblem.NoNetwork, BrowserProblem.ComputerUnreachable, BrowserProblem.ProxyStopped, BrowserProblem.ServerNotResponding,
+            BrowserProblem.TimedOut, BrowserProblem.HostNotFound, BrowserProblem.ComputeDisconnected, BrowserProblem.Http(429), BrowserProblem.Http(500),
+            BrowserProblem.Http(502), BrowserProblem.Http(503), BrowserProblem.Http(504), BrowserProblem.Http(407),
+            BrowserProblem.Other("net::ERR_NETWORK_CHANGED"), BrowserProblem.Other("net::ERR_CONTENT_LENGTH_MISMATCH"),
+        )
+        waits.forEach { assertTrue("$it", it.waitsOut) }
+        val answers = listOf(
+            BrowserProblem.Unavailable, BrowserProblem.LiveUnavailable, BrowserProblem.Insecure, BrowserProblem.Cleartext, BrowserProblem.Crashed,
+            BrowserProblem.Unsupported("intent"), BrowserProblem.Http(401), BrowserProblem.Http(403), BrowserProblem.Http(404), BrowserProblem.Http(410), BrowserProblem.Http(501),
+            BrowserProblem.Other("net::ERR_TOO_MANY_REDIRECTS"), BrowserProblem.Other("This WebView can't open pages."),
+        )
+        answers.forEach { assertFalse("$it", it.waitsOut) }
+        assertEquals(BrowserProblem.Http(429), BrowserProxyRefusal(429, "browser_proxy_upstream_refused").problem)
+        assertEquals(BrowserProblem.Unavailable, BrowserProblem.response(403, BrowserProxyRefusal.ACCESS_REFUSED, hasBody = true, link = BrowserLink.Online))
     }
 
     @Test fun openingFailuresSayWhetherThereIsARoute() {

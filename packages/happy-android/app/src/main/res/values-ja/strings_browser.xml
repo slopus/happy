@@ -6,6 +6,7 @@
 <resources>
     <string name="browser_stop">停止</string>
     <string name="browser_try_again">再試行</string>
+    <string name="browser_waiting_for_network">ネットワーク待機中…</string>
     <string name="browser_problem_offline_title">オフラインです</string>
     <string name="browser_problem_offline_message">このスマートフォンはインターネットに接続されていません。接続されるとページが開きます。</string>
     <string name="browser_problem_unreachable_title">%1$s に接続できません</string>

@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.exifinterface.media.ExifInterface
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.browser.BrowserFetcher
+import com.slopus.happy.connection.untilAnswered
 import com.slopus.happy.media.DownloadPhase
 import com.slopus.happy.media.MediaDownloads
 import com.slopus.happy.media.MediaError
@@ -20,9 +21,11 @@ import com.slopus.happy.media.MediaStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
 /** One picture or recording as the screens draw it, by [key]. */
@@ -59,7 +62,7 @@ class ArtifactMedia(
     }
 
     private val sources = ConcurrentHashMap<String, Source>()
-    private val reading = ConcurrentHashMap<String, CompletableDeferred<ByteArray?>>()
+    private val reading = ConcurrentHashMap<String, CompletableDeferred<Result<ByteArray?>>>()
     private val bytes = object : LruCache<String, ByteArray>(48 * 1024 * 1024) {
         override fun sizeOf(key: String, value: ByteArray) = value.size
     }
@@ -95,21 +98,40 @@ class ArtifactMedia(
     fun cached(key: String): ByteArray? = bytes.get(key)
 
     /** The item's bytes, read once however many ask; null when they can't be had. */
-    suspend fun data(key: String): ByteArray? {
-        bytes.get(key)?.let { return it }
-        val mine = CompletableDeferred<ByteArray?>()
-        val running = reading.putIfAbsent(key, mine)
-        if (running != null) return running.await()
-        val result = try {
-            withContext(Dispatchers.IO) { read(sources[key]) }
+    suspend fun data(key: String): ByteArray? = load(key).getOrNull()
+
+    /** [data], with why it can't be had thrown. */
+    suspend fun require(key: String): ByteArray = load(key).getOrThrow() ?: throw ArtifactUnreadableException()
+
+    /** One of the version's own files as a screen shows it: waited for as long as its connection takes ([untilAnswered]); null when it can't be had at all. */
+    suspend fun await(key: String, returns: StateFlow<Int>, onWaiting: () -> Unit = {}): ByteArray? {
+        // A picture from elsewhere on the web is asked for once: its site being gone is no connection to wait for.
+        if (sources[key] !is Source.FileItem) return data(key)
+        return try {
+            untilAnswered(returns, onWaiting) { require(key) }
         } catch (e: CancellationException) {
-            mine.complete(null)
-            reading.remove(key)
             throw e
         } catch (_: Exception) {
             null
         }
-        if (result != null) bytes.put(key, result)
+    }
+
+    private suspend fun load(key: String): Result<ByteArray?> {
+        bytes.get(key)?.let { return Result.success(it) }
+        val mine = CompletableDeferred<Result<ByteArray?>>()
+        val running = reading.putIfAbsent(key, mine)
+        if (running != null) return running.await()
+        val result = try {
+            Result.success(withContext(Dispatchers.IO) { read(sources[key]) })
+        } catch (e: CancellationException) {
+            // Whoever waits on this read still wants it.
+            mine.complete(Result.failure(IOException("read cancelled")))
+            reading.remove(key)
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+        result.getOrNull()?.let { bytes.put(key, it) }
         mine.complete(result)
         reading.remove(key)
         return result

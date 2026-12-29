@@ -34,6 +34,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,7 +51,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
 import com.slopus.happy.genui.Action
-import com.slopus.happy.ui.components.LoadingIndicator
+import com.slopus.happy.agent.AgentLinkStatus
+import com.slopus.happy.browser.BrowserLink
+import com.slopus.happy.connection.untilAnswered
+import com.slopus.happy.connection.whileStarted
+import com.slopus.happy.ui.browser.rememberNetworkAvailable
+import com.slopus.happy.ui.components.ConnectionWait
+import com.slopus.happy.ui.components.LocalLinkReturns
+import com.slopus.happy.ui.components.rememberLinkReturns
 import com.slopus.happy.artifacts.ArtifactFile
 import com.slopus.happy.artifacts.ArtifactMedia
 import com.slopus.happy.artifacts.ArtifactMediaItem
@@ -61,6 +69,7 @@ import com.slopus.happy.chat.markdown.parseMarkdownDocument
 import com.slopus.happy.references.HappyReferences
 import com.slopus.happy.references.References
 import androidx.compose.runtime.produceState
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
@@ -188,7 +197,10 @@ fun ArtifactScreen(
     history: ArtifactHistory? = null,
     /** The files of the version on screen: Files in the More menu, each one savable (desktop's file list). */
     files: List<com.slopus.happy.artifacts.ArtifactFile> = emptyList(),
+    /** The agent connection's link: what waits for it is tried at once when it is back. */
+    agentStatus: AgentLinkStatus? = null,
 ) {
+    val link = BrowserLink.of(agentStatus, rememberNetworkAvailable())
     var viewing by remember { mutableStateOf<Pair<List<ArtifactMediaItem>, Int>?>(null) }
     var missing by remember { mutableStateOf(false) }
     var versions by remember { mutableStateOf(false) }
@@ -239,7 +251,7 @@ fun ArtifactScreen(
                 )
             }
             // Desktop's More: Copy link and History, the picture's items, then Delete past a divider.
-            val ready = ui !is ArtifactUi.Message && ui != ArtifactUi.Loading
+            val ready = ui !is ArtifactUi.Message && ui != ArtifactUi.Loading && ui != ArtifactUi.Waiting
             val showsHistory = history?.hasVersions == true
             val deletes = actions.onDelete != null && ready
             val listsFiles = ready && files.isNotEmpty()
@@ -264,8 +276,9 @@ fun ArtifactScreen(
         Column(Modifier.fillMaxSize()) {
             if (history?.older == true) ArtifactOlderBanner(history)
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                when (ui) {
-                    ArtifactUi.Loading -> LoadingIndicator(Modifier.testTag(PlaceTags.LOADER))
+                CompositionLocalProvider(LocalLinkReturns provides rememberLinkReturns(link)) { when (ui) {
+                    ArtifactUi.Loading, ArtifactUi.Waiting ->
+                        ConnectionWait(waiting = ui == ArtifactUi.Waiting, offline = link == BrowserLink.NoNetwork, modifier = Modifier.testTag(PlaceTags.LOADER))
                     is ArtifactUi.Message -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                         PlaceMessage(stringResource(if (ui.deleted) R.string.artifact_deleted else R.string.artifact_unavailable))
                     }
@@ -290,9 +303,9 @@ fun ArtifactScreen(
                     is ArtifactUi.Gallery -> if (media != null) ArtifactGallery(ui.items, media) { index -> viewing = ui.items to index }
                     // An app goes full screen over everything; closing it leaves the artifact.
                     is ArtifactUi.Page -> if (ui.app != null) {
-                        ArtifactAppPage(browser, ui.prepare, computer, ui.app, onClose = actions.onBack, onOpenElsewhere = actions.onOpenWeb, artifactLink = actions.artifactLink)
+                        ArtifactAppPage(browser, ui.prepare, computer, ui.app, onClose = actions.onBack, onOpenElsewhere = actions.onOpenWeb, artifactLink = actions.artifactLink, agentStatus = agentStatus)
                     } else {
-                        BrowserView(browser, prepare = ui.prepare, computer = computer, onOpenElsewhere = actions.onOpenWeb, artifactLink = actions.artifactLink)
+                        BrowserView(browser, prepare = ui.prepare, computer = computer, agentStatus = agentStatus, onOpenElsewhere = actions.onOpenWeb, artifactLink = actions.artifactLink, persistent = true)
                     }
                     is ArtifactUi.Openable -> ArtifactOpenable(ui.file, actions)
                     is ArtifactUi.Model -> ArtifactModel(ui.file, ui.format, actions)
@@ -308,7 +321,7 @@ fun ArtifactScreen(
                         GenUiArtifactView(ui, host, state, document = genUiArtifactDocument(ui, results))
                         secrets?.Sheet()
                     }
-                }
+                } }
             }
         }
     }
@@ -533,7 +546,8 @@ private fun ArtifactOpenable(file: ArtifactFile, actions: ArtifactActions) {
 
 /**
  * A 3D model of the version, read whole (its ring and how much of how much
- * is here while it comes, Retry if it fails), then turned in the hand in
+ * is here while it comes, read again while its connection fails, Retry if it
+ * can't be had), then turned in the hand in
  * the model viewer ([com.slopus.happy.ui.files.ModelViewer]).
  */
 @Composable
@@ -541,10 +555,12 @@ private fun ArtifactModel(file: ArtifactFile, format: String, actions: ArtifactA
     val colors = HappyTheme.colors
     var attempt by remember(file) { mutableStateOf(0) }
     var read by remember(file) { mutableStateOf<Pair<Long, Long>?>(null) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val returns = LocalLinkReturns.current
     val bytes by androidx.compose.runtime.produceState<Result<ByteArray>?>(null, file, attempt) {
         value = null
         value = try {
-            Result.success(actions.fileReader(file) { done, total -> read = done to total })
+            Result.success(lifecycle.whileStarted { untilAnswered(returns) { actions.fileReader(file) { done, total -> read = done to total } } })
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {

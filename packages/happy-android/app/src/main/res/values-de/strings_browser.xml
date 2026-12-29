@@ -6,6 +6,7 @@
 <resources>
     <string name="browser_stop">Stoppen</string>
     <string name="browser_try_again">Erneut versuchen</string>
+    <string name="browser_waiting_for_network">Warten auf Netzwerk…</string>
     <string name="browser_problem_offline_title">Du bist offline</string>
     <string name="browser_problem_offline_message">Dieses Smartphone ist nicht mit dem Internet verbunden. Seiten öffnen sich, sobald es verbunden ist.</string>
     <string name="browser_problem_unreachable_title">%1$s nicht erreichbar</string>

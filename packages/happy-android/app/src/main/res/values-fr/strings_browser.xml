@@ -6,6 +6,7 @@
 <resources>
     <string name="browser_stop">Arrêter</string>
     <string name="browser_try_again">Réessayer</string>
+    <string name="browser_waiting_for_network">En attente du réseau…</string>
     <string name="browser_problem_offline_title">Vous êtes hors ligne</string>
     <string name="browser_problem_offline_message">Ce téléphone n’est pas connecté à Internet. Les pages s’ouvriront dès qu’il le sera.</string>
     <string name="browser_problem_unreachable_title">Impossible de joindre %1$s</string>

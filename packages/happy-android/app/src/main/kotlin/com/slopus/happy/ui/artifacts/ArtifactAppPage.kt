@@ -59,6 +59,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.slopus.happy.R
+import com.slopus.happy.agent.AgentLinkStatus
 import com.slopus.happy.artifacts.AppClose
 import com.slopus.happy.ui.browser.BrowserAppMode
 import com.slopus.happy.ui.browser.BrowserAppMode.Sides
@@ -153,6 +154,7 @@ fun ArtifactAppPage(
     onClose: () -> Unit,
     onOpenElsewhere: (String) -> Unit = {},
     artifactLink: (artifactId: String) -> String? = { null },
+    agentStatus: AgentLinkStatus? = null,
 ) {
     var open by remember { mutableStateOf(true) }
     if (!open) return
@@ -228,6 +230,8 @@ fun ArtifactAppPage(
                 onOpenElsewhere = onOpenElsewhere,
                 artifactLink = artifactLink,
                 app = app,
+                agentStatus = agentStatus,
+                persistent = true,
             )
         }
     }

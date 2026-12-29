@@ -8,7 +8,9 @@ import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.setValue
 import com.slopus.happy.artifacts.CollaborativeType
 import com.slopus.happy.chat.str
 import kotlinx.coroutines.CancellationException
@@ -18,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -34,8 +37,11 @@ import com.slopus.happy.ui.connection.shareLink
 import com.slopus.happy.artifacts.ArtifactCatalogFeed
 import com.slopus.happy.artifacts.ArtifactClient
 import com.slopus.happy.artifacts.ArtifactRef
+import com.slopus.happy.browser.BrowserLink
 import com.slopus.happy.browser.BrowserPolicy
 import com.slopus.happy.connection.LinkState
+import com.slopus.happy.connection.untilAnswered
+import com.slopus.happy.connection.whileStarted
 import com.slopus.happy.conversation.Problem
 import com.slopus.happy.ui.chat.rememberShownLinkState
 import com.slopus.happy.ui.connection.rememberNetworkPath
@@ -49,6 +55,9 @@ import com.slopus.happy.ui.browser.BrowserComputeWatch
 import com.slopus.happy.ui.browser.BrowserPage
 import com.slopus.happy.ui.browser.BrowserScreen
 import com.slopus.happy.ui.browser.openOutside
+import com.slopus.happy.ui.browser.rememberNetworkAvailable
+import com.slopus.happy.ui.components.StartedEffect
+import com.slopus.happy.ui.components.rememberLinkReturns
 import com.slopus.happy.ui.genui.GenUiActionApi
 import com.slopus.happy.ui.genui.GenUiSecretApi
 import com.slopus.happy.ui.plugins.openPlugin
@@ -185,7 +194,7 @@ private class ArtifactHolder(session: AgentSession?, route: ArtifactRoute, resou
                 it.references.read(HappyReferences.linkTags(text, it::isHere))
                 HappyReferences.markdown(text, it.references.references.value, here = it::isHere, labels = true)
             },
-        ).also(ArtifactLoader::load)
+        )
     }
 
     override fun onCleared() {
@@ -208,9 +217,17 @@ internal fun ArtifactEntry(graph: AppGraph, nav: NavHostController, route: Artif
     val listed = route.type.ifEmpty { catalog?.items?.firstOrNull { it.id == route.artifactId }?.type.orEmpty() }
     // A file a link opened is always the viewer's.
     val asked = session != null && route.path == null && listed.isEmpty()
+    val status = session?.status?.collectAsStateWithLifecycle()?.value
+    val link = BrowserLink.of(status, rememberNetworkAvailable())
+    val returns = rememberLinkReturns(link)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var waiting by remember(route.artifactId) { mutableStateOf(false) }
     val type by produceState(if (asked) null else listed, listed, asked) {
+        // Asked for as long as the connection takes: guessing would open a todo list in the viewer.
         value = if (!asked) listed else try {
-            ArtifactClient(session.client).artifact(route.artifactId)["type"].str.orEmpty()
+            lifecycle.whileStarted {
+                untilAnswered(returns, onWaiting = { waiting = true }) { ArtifactClient(session.client).artifact(route.artifactId)["type"].str.orEmpty() }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -218,7 +235,14 @@ internal fun ArtifactEntry(graph: AppGraph, nav: NavHostController, route: Artif
         }
     }
     when {
-        type == null -> ArtifactScreen(route.title, ArtifactUi.Loading, null, computerName(graph, route.connectionId), ArtifactActions(onBack = { nav.popBackStack() }))
+        type == null -> ArtifactScreen(
+            route.title,
+            if (waiting) ArtifactUi.Waiting else ArtifactUi.Loading,
+            null,
+            computerName(graph, route.connectionId),
+            ArtifactActions(onBack = { nav.popBackStack() }),
+            agentStatus = status,
+        )
         session != null && route.path == null && CollaborativeType.of(type) -> CollaborativeArtifactScreen(
             session,
             route.artifactId,
@@ -245,6 +269,10 @@ private fun ArtifactViewerEntry(graph: AppGraph, nav: NavHostController, route: 
         ArtifactScreen(route.title, ArtifactUi.Message(deleted = false), null, computer, ArtifactActions(onBack = { nav.popBackStack() }))
         return
     }
+    val status = session?.status?.collectAsStateWithLifecycle()?.value
+    val returns = rememberLinkReturns(BrowserLink.of(status, rememberNetworkAvailable()))
+    // Read while the page shows, however often that takes.
+    StartedEffect(loader) { loader.open(returns) }
     val ui by loader.state.collectAsStateWithLifecycle()
     val read by loader.title.collectAsStateWithLifecycle()
     // The artifact as it is called now, whichever way it was renamed: a version read keeps the name it was made with.
@@ -297,6 +325,7 @@ private fun ArtifactViewerEntry(graph: AppGraph, nav: NavHostController, route: 
         },
         history = rememberArtifactHistory(loader, session, nav, route, title),
         files = loader.shown.collectAsStateWithLifecycle().value?.files.orEmpty(),
+        agentStatus = status,
     ) }
 }
 

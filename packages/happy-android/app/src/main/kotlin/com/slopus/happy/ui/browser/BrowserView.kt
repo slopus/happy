@@ -46,9 +46,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -59,6 +61,7 @@ import androidx.webkit.ProxyController
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.slopus.happy.R
+import com.slopus.happy.ui.components.ConnectionWait
 import com.slopus.happy.ui.components.StartedEffect
 import com.slopus.happy.ui.tablet.HoldsSidewaysDrags
 import com.slopus.happy.spaces.visibleRetryDelay
@@ -83,8 +86,10 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.Executor
 
@@ -93,6 +98,7 @@ object BrowserTags {
     const val WEB = "browser.web"
     const val PROGRESS = "browser.progress"
     const val ERROR = "browser.error"
+    const val WAITING = "browser.waiting"
     const val ERROR_TITLE = "browser.error.title"
     const val ERROR_MESSAGE = "browser.error.message"
     const val RETRY = "browser.retry"
@@ -192,17 +198,26 @@ internal object WebViewProxyOverride {
         try {
             val current = applied
             if (current != null && this.port == port) return current.await()
-            val done = CompletableDeferred<Boolean>()
-            applied = done
-            this.port = port
-            val builder = ProxyConfig.Builder().addProxyRule("${BrowserProxy.LOOPBACK.hostAddress}:$port")
-            runCatching { builder.removeImplicitRules() }
-            ProxyController.getInstance().setProxyOverride(builder.build(), direct) { done.complete(true) }
-            return done.await()
+            return apply(port)
         } catch (e: CancellationException) {
             release()
             throw e
         }
+    }
+
+    private suspend fun apply(port: Int): Boolean {
+        val done = CompletableDeferred<Boolean>()
+        applied = done
+        this.port = port
+        val builder = ProxyConfig.Builder().addProxyRule("${BrowserProxy.LOOPBACK.hostAddress}:$port")
+        runCatching { builder.removeImplicitRules() }
+        ProxyController.getInstance().setProxyOverride(builder.build(), direct) { done.complete(true) }
+        return done.await()
+    }
+
+    /** The listener is on [port] now: the override of the pages already open follows it, said again if [stopped] is what WebView found it. */
+    suspend fun follow(port: Int, stopped: Boolean) {
+        if (users > 0 && (stopped || this.port != port)) apply(port)
     }
 
     fun release() {
@@ -261,12 +276,24 @@ fun BrowserView(
     compute: BrowserComputeWatch? = null,
     /** A Space fills its own window with only its host's Back button. */
     spaceInsets: SpaceInsets? = null,
+    /**
+     * An artifact's page: it never ends on the error page for its
+     * connection. It waits, saying so, and tries again for as long as it
+     * shows ([KeepsTrying]).
+     */
+    persistent: Boolean = false,
 ) {
     val embedded = app == null && spaceInsets == null
     // A page's sideways drags are its own: the shell's swipe back never takes them.
     HoldsSidewaysDrags()
     val recoveringSpace = spaceInsets != null && SpaceLoadRecovery(state, spaceInsets)
     state.artifactLink = artifactLink
+    state.persistent = persistent
+    if (persistent) KeepsTrying(state) { stopped ->
+        // No page's listener yet: opening one is what the try does.
+        val port = runCatching { Browser.proxy.port }.getOrNull()
+        if (port != null) WebViewProxyOverride.follow(port, stopped)
+    }
     val colors = HappyTheme.colors
     var pageSession by remember { mutableStateOf<BrowserProxy.Page?>(null) }
     var unsupported by remember { mutableStateOf(false) }
@@ -327,12 +354,14 @@ fun BrowserView(
     // A server whose edge refuses tunnels (edge SSO): no page can load through it; say why instead.
     val noTunnels = stringResource(R.string.browser_tunnels_blocked)
     LaunchedEffect(shown) {
+        // A bundled artifact's page needs no tunnel: only what it takes from the web goes without.
+        if (shown?.scope is BrowserProxy.Scope.Artifact) return@LaunchedEffect
         shown?.scope?.client?.tunnelsBlocked?.collect { blocked ->
             state.blocked = blocked
             if (blocked) state.fail(BrowserProblem.Other(noTunnels), null)
         }
     }
-    LaunchedEffect(shown) {
+    LaunchedEffect(shown, state.reopens) {
         shown ?: return@LaunchedEffect
         // A profile of its own where WebView has them: its own cookies, storage and proxy credential.
         // Keep viewer credentials and storage separate between live and preview. Insets can also
@@ -342,7 +371,12 @@ fun BrowserView(
             state.fail(BrowserProblem.Other(unsupportedText), null)
             return@LaunchedEffect
         }
-        val opened = Browser.proxy.open(shown.scope, isolated = WebViewProfiles.supported)
+        val opened = try {
+            Browser.proxy.open(shown.scope, isolated = WebViewProfiles.supported)
+        } catch (_: IOException) {
+            state.fail(BrowserProblem.ProxyStopped, null)
+            return@LaunchedEffect
+        }
         var acquired = false
         try {
             // Applied before the page loads: nothing may go direct, even once.
@@ -438,9 +472,9 @@ fun BrowserView(
         }
         val problem = state.problem
         val failure = remember { arrayOf<BrowserProblem?>(null) }
-        if (problem != null) failure[0] = problem
+        if (problem != null && state.awaiting == null) failure[0] = problem
         AnimatedVisibility(
-            visible = problem != null,
+            visible = problem != null && state.awaiting == null,
             enter = fadeIn(tween(BrowserSpec.FAILURE_FADE_MILLIS)),
             exit = ExitTransition.None,
         ) {
@@ -458,10 +492,39 @@ fun BrowserView(
                 )
             }
         }
-        if (spaceInsets == null) BrowserProgressBar(state.progress, onFaded = state::faded, modifier = Modifier.align(Alignment.TopStart))
+        if (state.awaiting != null) {
+            // Over WebView's own error document, and its touches.
+            ConnectionWait(
+                waiting = true,
+                offline = link == BrowserLink.NoNetwork,
+                modifier = Modifier.background(colors.surface).pointerInput(Unit) {}.testTag(BrowserTags.WAITING),
+            )
+        } else if (spaceInsets == null) BrowserProgressBar(state.progress, onFaded = state::faded, modifier = Modifier.align(Alignment.TopStart))
         state.cantOpen?.let { refused ->
             val (title, message) = browserProblemWords(refused, computer, null)
             HappyAlert(Alert(title, message, listOf(AlertButton(stringResource(R.string.common_ok)))), onDismiss = { state.cantOpen = null })
+        }
+    }
+}
+
+/**
+ * An awaiting page's tries, one at a time as they fall due, only while the
+ * page is started: on screen, the app in front, the screen on. [reconnect]
+ * comes before each, told whether the app's proxy was what failed.
+ */
+@Composable
+internal fun KeepsTrying(state: BrowserState, reconnect: suspend (proxyStopped: Boolean) -> Unit) {
+    StartedEffect(state) {
+        state.shown()
+        try {
+            snapshotFlow { state.nextTry }.collectLatest { next ->
+                next ?: return@collectLatest
+                delay(next.millis)
+                reconnect(state.awaiting == BrowserProblem.ProxyStopped)
+                state.tryAgain()
+            }
+        } finally {
+            state.hidden()
         }
     }
 }
@@ -596,9 +659,15 @@ private class BrowserClient(
     private val spaceInsets: SpaceInsets? = null,
 ) : WebViewClient() {
     private var answered = 0
+    private var answeredLoad = 0
 
     override fun onReceivedHttpAuthRequest(view: WebView, handler: HttpAuthHandler, host: String?, realm: String?) {
         val loopback = host == "127.0.0.1" || host == "localhost" || host?.startsWith("127.0.0.1:") == true
+        // The bound is on one load's: a page that waits a day out may load, and be asked, any number of times.
+        if (answeredLoad != state.loads) {
+            answeredLoad = state.loads
+            answered = 0
+        }
         if (loopback && realm == "Happy" && answered < 8) {
             answered++
             handler.proceed(credentials.first, credentials.second)
@@ -653,6 +722,7 @@ private class BrowserClient(
 
     /** Once the page's first frame is up: what shows under it ([ground]). */
     override fun onPageCommitVisible(view: WebView, url: String?) {
+        if (state.web === view) state.drawn()
         app?.loaded(view)
         spaceInsets?.loaded(view)
         if (WebViewFeature.isFeatureSupported(WebViewFeature.VISUAL_STATE_CALLBACK)) {

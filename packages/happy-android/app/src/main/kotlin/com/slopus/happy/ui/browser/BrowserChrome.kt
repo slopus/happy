@@ -170,7 +170,7 @@ fun browserProblemWords(problem: BrowserProblem, computer: String, host: String?
     BrowserProblem.NoNetwork -> stringResource(R.string.browser_problem_offline_title) to stringResource(R.string.browser_problem_offline_message)
     BrowserProblem.ComputerUnreachable ->
         stringResource(R.string.browser_problem_unreachable_title, computer) to stringResource(R.string.browser_problem_unreachable_message, computer)
-    BrowserProblem.Unavailable -> stringResource(R.string.browser_problem_unavailable_title) to stringResource(R.string.browser_problem_unavailable_message)
+    BrowserProblem.Unavailable, BrowserProblem.ProxyStopped -> stringResource(R.string.browser_problem_unavailable_title) to stringResource(R.string.browser_problem_unavailable_message)
     BrowserProblem.LiveUnavailable -> stringResource(R.string.browser_problem_live_unavailable_title) to stringResource(R.string.browser_problem_live_unavailable_message)
     BrowserProblem.ComputeDisconnected -> stringResource(R.string.browser_problem_compute_disconnected_title) to stringResource(R.string.browser_problem_compute_disconnected_message)
     BrowserProblem.HostNotFound -> stringResource(R.string.browser_problem_host_not_found_title) to
@@ -194,7 +194,7 @@ fun browserProblemWords(problem: BrowserProblem, computer: String, host: String?
 /** The error page's glyph for [problem] (iOS's `BrowserFailureView.glyph`). */
 fun browserProblemGlyph(problem: BrowserProblem): Ionicon = when (problem) {
     BrowserProblem.NoNetwork, BrowserProblem.ComputerUnreachable, BrowserProblem.ComputeDisconnected -> Ionicon.CloudOfflineOutline
-    BrowserProblem.Unavailable, BrowserProblem.LiveUnavailable -> Ionicon.LaptopOutline
+    BrowserProblem.Unavailable, BrowserProblem.ProxyStopped, BrowserProblem.LiveUnavailable -> Ionicon.LaptopOutline
     BrowserProblem.HostNotFound -> Ionicon.GlobeOutline
     BrowserProblem.ServerNotResponding -> Ionicon.ServerOutline
     BrowserProblem.TimedOut -> Ionicon.TimeOutline
@@ -292,7 +292,8 @@ fun BrowserFailurePage(problem: BrowserProblem, computer: String, host: String?,
 fun RowScope.BrowserControls(state: BrowserState) {
     HistoryButton(state, forward = false)
     HistoryButton(state, forward = true)
-    val stops = state.problem == null && state.loading
+    // While the page waits for its connection the button tries now, whether or not a try is under way.
+    val stops = state.problem == null && state.awaiting == null && state.loading
     IconButton(onClick = state::reloadOrStop, enabled = state.hasPage || state.problem != null, modifier = Modifier.testTag(BrowserTags.RELOAD)) {
         Icon(if (stops) MaterialSymbols.Close else MaterialSymbols.Refresh, stringResource(if (stops) R.string.browser_stop else R.string.files_reload))
     }

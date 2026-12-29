@@ -16,7 +16,13 @@ import com.slopus.happy.browser.BrowserLink
 import com.slopus.happy.browser.BrowserProblem
 import com.slopus.happy.browser.BrowserProgress
 import com.slopus.happy.browser.BrowserRefusals
+import com.slopus.happy.connection.RetryPace
+import com.slopus.happy.connection.linkReturned
+import com.slopus.happy.connection.transientStatus
 import com.slopus.happy.ui.connect.DeepLinks
+
+/** An awaiting page's next try, [millis] from when it was set; [number] tells two alike apart. */
+internal data class NextTry(val number: Int, val millis: Long)
 
 /** One entry of a page's history, as the back and forward menus list it. */
 data class BrowserHistoryItem(val steps: Int, val title: String, val host: String?)
@@ -58,6 +64,37 @@ class BrowserState internal constructor() {
     /** A link to an app nothing opens, asked about over the page. */
     var cantOpen by mutableStateOf<BrowserProblem.Unsupported?>(null)
         internal set
+
+    /**
+     * An artifact's page ([persistent]) that didn't open for its connection:
+     * what it last failed for, from that failure until the page draws or an
+     * answer says it can't, through every try between. While set the page is
+     * covered by the wait ([com.slopus.happy.ui.components.ConnectionWait]),
+     * never the error page.
+     */
+    var awaiting by mutableStateOf<BrowserProblem?>(null)
+        private set
+    /** When an awaiting page is tried next; [KeepsTrying] keeps it, only while the page shows. */
+    internal var nextTry by mutableStateOf<NextTry?>(null)
+        private set
+    /** An artifact's page: what [BrowserProblem.waitsOut] is waited out however long it takes. Set before anything loads. */
+    internal var persistent = false
+    private val pace = RetryPace()
+    private var tries = 0
+    /** The load under way has its first answer, so what WebView says of an ending is about it. */
+    private var committed = false
+    /** The page has drawn something: a lost connection never covers it. */
+    private var content = false
+    /** A load was dropped for another: WebView may still say the dropped one finished. */
+    private var replaced = false
+    /** The page went off screen before it had anything to show; its load goes on when it is back. */
+    private var held = false
+    /** Loads asked for, by which the page's client counts the proxy's challenges. */
+    internal var loads = 0
+        private set
+    /** Bumped to open the page's proxy again when that is what failed. */
+    internal var reopens by mutableIntStateOf(0)
+        private set
 
     /** Closed while the agent's compute is gone ([computeChanged]); opened again when it is back. */
     var computeClosed by mutableStateOf(false)
@@ -108,7 +145,7 @@ class BrowserState internal constructor() {
     val currentUrl: String? get() = (if (problem != null) failedUrl else null) ?: url ?: start
 
     /** System back goes back a page while the page has somewhere to go and no error shows; otherwise it closes the screen. */
-    val takesBack: Boolean get() = problem == null && canGoBack
+    val takesBack: Boolean get() = problem == null && awaiting == null && canGoBack
 
     // Actions.
 
@@ -135,7 +172,7 @@ class BrowserState internal constructor() {
     fun reloadOrStop() {
         if (blocked) return
         val view = web
-        if (view == null || problem != null) return retry()
+        if (view == null || problem != null || awaiting != null) return retry()
         if (loading) {
             view.stopLoading()
             loading = false
@@ -148,6 +185,7 @@ class BrowserState internal constructor() {
     /** Try Again: the address that failed, not the last one that worked. */
     fun retry() {
         if (blocked) return
+        if (awaiting != null) return tryNow()
         // A Space can only recover to the verified entry document. Never replay a failed navigation
         // or app API request, including when the connection itself comes back online.
         val failed = page?.takeIf { it.scope is com.slopus.happy.browser.BrowserProxy.Scope.Space }?.url ?: failedUrl
@@ -155,12 +193,51 @@ class BrowserState internal constructor() {
         clearFailure()
         reloadedAfterCrash = false
         val view = web
-        if (view == null) {
-            progress = progress.begin()
-            attempt++
-            return
-        }
+        if (view == null) return openAgain()
         load(failed ?: view.url ?: start ?: return, view)
+    }
+
+    /** There is no WebView to load in: preparing the page or its proxy is what failed. */
+    private fun openAgain() {
+        progress = progress.begin()
+        attempt++
+        if (page != null) reopens++
+    }
+
+    /** An awaiting page's next try is now, and the ones after it quick again. */
+    private fun tryNow() {
+        pace.reset()
+        nextTry = NextTry(++tries, SETTLE_MILLIS)
+    }
+
+    /** [nextTry]'s time came: the address that failed, once more, in place of any load still under way. */
+    internal fun tryAgain() {
+        nextTry = null
+        held = false
+        if (blocked) return
+        problem = null
+        refusals?.clear()
+        reloadedAfterCrash = false
+        val view = web ?: return openAgain()
+        load(failedUrl ?: pending ?: start ?: return, view)
+    }
+
+    /** The page is on screen, the app in front: what waits is tried at once. */
+    internal fun shown() {
+        if (awaiting != null || held) tryNow()
+    }
+
+    /** The page left the screen, the app the front or the screen went off: no try is due, and a load with nothing to show yet stops. */
+    internal fun hidden() {
+        nextTry = null
+        if (!persistent || !loading || content) return
+        held = true
+        replaced = true
+        committed = false
+        failedUrl = pending ?: failedUrl
+        loading = false
+        progress = progress.hide()
+        web?.stopLoading()
     }
 
     /** The history that way, nearest first. */
@@ -193,6 +270,10 @@ class BrowserState internal constructor() {
     internal fun load(url: String, view: WebView) {
         // A Happy Cloud invite is its invite screen's, never a page: nothing is loaded, shown as loading or kept.
         if (DeepLinks.offerCloudInvite(url)) return
+        if (loading) replaced = true
+        committed = false
+        content = false
+        loads++
         // WebView says a load started only once its first answer is in, after the tunnel: it is under way from now.
         loading = true
         progress = progress.begin()
@@ -202,6 +283,7 @@ class BrowserState internal constructor() {
 
     private fun reload(view: WebView) {
         if (view.url == null) return load(failedUrl ?: start ?: return, view)
+        loads++
         loading = true
         progress = progress.begin()
         view.reload()
@@ -214,6 +296,8 @@ class BrowserState internal constructor() {
     internal fun started(url: String?) {
         // WebView commits its own error document for the address that failed: that is no new load.
         if (problem != null && url == failedUrl) return
+        committed = true
+        replaced = false
         // Another page than the quiet reload's: a stop there gets its own quiet reload. (WebView may finish one load twice, so not on finishing.)
         if (crashReloading) crashReloading = false else reloadedAfterCrash = false
         if (url != null) pending = url
@@ -222,7 +306,19 @@ class BrowserState internal constructor() {
         navigation()
     }
 
+    /** The page's first frame is up. */
+    internal fun drawn() {
+        if (problem != null || !committed) return
+        content = true
+        awaiting = null
+    }
+
     internal fun finished() {
+        // The end of a load dropped for the one under way, or for the page going off screen.
+        if (persistent && replaced && !committed) {
+            replaced = false
+            return
+        }
         loading = false
         navigation()
         // A failure says so before WebView finishes: only a load that ended without one fills the bar.
@@ -230,6 +326,9 @@ class BrowserState internal constructor() {
             progress = progress.finish()
             failedUrl = null
             reopenTries = null
+            awaiting = null
+            nextTry = null
+            pace.reset()
         } else {
             progress = progress.hide()
         }
@@ -264,8 +363,19 @@ class BrowserState internal constructor() {
 
     /** The main frame answered [status]; whether that is a page or the error page is [BrowserProblem.response]'s call. */
     internal fun answered(status: Int, proxyError: String?, hasBody: Boolean, reason: String?, address: String?) {
-        val problem = BrowserProblem.response(status, proxyError, hasBody, link, reason) ?: return
+        val problem = BrowserProblem.response(status, proxyError, hasBody, link, reason) ?: passing(status) ?: return
         fail(problem, address ?: pending)
+    }
+
+    /**
+     * An artifact's page answered with a status that passes, whatever came
+     * with it: not the page. A bundled one's is always the computer's; a
+     * live one's own 500 may be a dev server saying what broke, and shows.
+     */
+    private fun passing(status: Int): BrowserProblem? {
+        val bundled = page?.scope is com.slopus.happy.browser.BrowserProxy.Scope.Artifact
+        val passes = status == 429 || status in 502..504 || (bundled && transientStatus(status))
+        return if (persistent && passes) BrowserProblem.Http(status) else null
     }
 
     /** The renderer stopped: one quiet new WebView, then the error page if it stops again before a page finishes. */
@@ -287,9 +397,15 @@ class BrowserState internal constructor() {
     /**
      * The phone lost its network while a load waited on it: the computer's
      * connection would only time out, so stop and say so now. The network's
-     * return opens it again ([linkChanged]).
+     * return opens it again ([linkChanged]). An artifact's page only says
+     * what it waits for, and never over a page that shows: the phone's check
+     * of its network can be wrong, and the load may yet get through.
      */
     internal fun offline() {
+        if (persistent) {
+            if (loading && !content && awaiting == null) awaiting = BrowserProblem.NoNetwork
+            return
+        }
         if (problem != null || progress.phase != BrowserProgress.Phase.Loading) return
         web?.stopLoading()
         fail(BrowserProblem.NoNetwork, pending ?: start)
@@ -301,6 +417,9 @@ class BrowserState internal constructor() {
     internal fun fail(problem: BrowserProblem, address: String?) {
         // Gone for its compute: the page closes until the compute is back.
         if (problem == BrowserProblem.ComputeDisconnected && followsCompute && !compute.closed) return computeGone(address)
+        if (persistent && problem.waitsOut) return await(problem, address)
+        awaiting = null
+        nextTry = null
         this.problem = problem
         failedUrl = address ?: failedUrl ?: start
         progress = progress.hide()
@@ -317,6 +436,20 @@ class BrowserState internal constructor() {
         }
     }
 
+    /** An artifact's page failed for its connection: it waits and is tried again, with no last try. */
+    private fun await(problem: BrowserProblem, address: String?) {
+        // WebView can tell one load's failure twice.
+        val told = this.problem != null && nextTry != null
+        this.problem = problem
+        awaiting = problem
+        failedUrl = address ?: failedUrl ?: start
+        progress = progress.hide()
+        loading = false
+        content = false
+        navigation()
+        if (!told) nextTry = NextTry(++tries, pace.next())
+    }
+
     /** [reopenRetryMillis] passed: the page that failed, once more. */
     internal fun retryAfterReopen() {
         if (reopenRetryMillis == null) return
@@ -328,6 +461,11 @@ class BrowserState internal constructor() {
     internal fun linkChanged(next: BrowserLink?) {
         val before = link
         link = next
+        if (persistent) {
+            // One whose answer is already coming is left to come.
+            if (awaiting != null && linkReturned(before, next) && !(problem == null && committed)) tryNow()
+            return
+        }
         // The computer is back: what failed for want of it opens by itself.
         // Space recovery has its own foreground-only retry budget, including after a network change.
         if (page?.scope !is com.slopus.happy.browser.BrowserProxy.Scope.Space &&
@@ -345,6 +483,8 @@ class BrowserState internal constructor() {
             computeClosed = false
         }
         problem = null
+        awaiting = null
+        nextTry = null
         refusals?.clear()
         reopenTries = null
         reopenRetryMillis = null
@@ -387,6 +527,8 @@ class BrowserState internal constructor() {
         private const val TAG = "Browser"
         /** How long a load waits with no network before it gives up: a blip passes, a lost network doesn't. */
         internal const val OFFLINE_GRACE_MILLIS = 1_000L
+        /** "At once" after a failure: WebView has first to be done with its own error document. */
+        internal const val SETTLE_MILLIS = 250L
 
         internal fun hostOf(url: String?): String? = url?.let { runCatching { Uri.parse(it).host }.getOrNull() }?.takeIf { it.isNotEmpty() }
 
