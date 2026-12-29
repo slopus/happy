@@ -55,7 +55,7 @@ private let server = OAuthAudience("https://happy.acme.example/")!
 /// An access token as an authorization server issues one: a JWT whose
 /// `aud` names `audience` (a string or an array), unsigned.
 func jwt(_ name: String, aud: Any = "https://happy.acme.example/") -> String {
-    func encode(_ object: Any) -> String { CanonicalBase64URL.encode(try! JSONSerialization.data(withJSONObject: object)) }
+    func encode(_ object: Any) -> String { CanonicalBase64URL.encode(try! JSONSerialization.data(withJSONObject: object, options: .sortedKeys)) }
     return encode(["alg": "RS256", "typ": "JWT"]) + "." + encode(["aud": aud, "sub": "steve", "jti": name]) + ".c2lnbmF0dXJl"
 }
 private let a1 = jwt("a1"), a2 = jwt("a2")
