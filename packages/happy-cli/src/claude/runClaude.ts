@@ -2070,6 +2070,34 @@ export async function runClaude(principal: RunnerPrincipal, options: StartOption
         });
     });
 
+    /*
+     * A start prompt is the conversation's first message, and every message in an AX workspace carries the
+     * stage guide in its instructions. Run without it, the next message changed the system prompt: Claude
+     * restarted and the whole conversation left the prompt cache (Saycode specs/chat-response-wait). So it
+     * starts as that message will. Not a run no later message reaches: a managed run, or one that ends
+     * with this turn.
+     */
+    const prepareStartPromptInstructions = async (): Promise<void> => {
+        if (!preparedInitialPrompt.prompt || managedStartup || exitAfterFirstTurn) return;
+        try {
+            const ax = await applyAxOrchestration({
+                workspaceRoot: workingDirectory,
+                userText: preparedInitialPrompt.prompt,
+                currentAppendSystemPrompt,
+                saycodeSystemPromptEnabled: currentSaycodeSystemPromptEnabled,
+                saycodePromptBlocks: currentSaycodePromptBlocks,
+            });
+            if (!ax) return;
+            currentAppendSystemPrompt = ax.appendSystemPrompt;
+            logger.debug('[ax] orchestration applied to the start prompt');
+            if (ax.step !== 'free' && currentPermissionMode === 'plan') {
+                currentPermissionMode = 'acceptEdits';
+                permissionModePublisher.publish(currentPermissionMode);
+            }
+        } catch (err) {
+            logger.debug(`[ax] orchestration failed for the start prompt, falling through: ${(err as Error).message}`);
+        }
+    };
     // Daemon-spawned initial prompt (HAPPY_INITIAL_PROMPT, e.g. scheduled
     // automations). Consume-then-deliver exactly once: queue the first turn
     // and write the user record to server history ourselves — the daemon has
@@ -2078,7 +2106,7 @@ export async function runClaude(principal: RunnerPrincipal, options: StartOption
     // prompt. See initialPrompt.ts for the full rationale. Always consumed
     // (so children never inherit the env), delivered only for fresh sessions —
     // a reconnect resumes an existing conversation.
-    const deliverSessionStart = () => deliverPreparedClaudeSessionStart({
+    const deliverSessionStart = () => prepareStartPromptInstructions().then(() => deliverPreparedClaudeSessionStart({
         prepared: preparedInitialPrompt,
         // Only when the daemon asked for it. On every other launch this is
         // undefined and delivery behaves exactly as it always has.
@@ -2136,7 +2164,7 @@ export async function runClaude(principal: RunnerPrincipal, options: StartOption
                 logger.debug('[START] Failed to report to daemon (may not be running):', error);
             }
         },
-    });
+    }));
     // The initial prompt is input a drain must not freeze past while it is being delivered.
     await (runtimeGate ? runtimeGate.admit(deliverSessionStart) : deliverSessionStart());
     // Setup signal handlers for graceful shutdown

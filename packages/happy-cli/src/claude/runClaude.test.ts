@@ -1086,6 +1086,59 @@ describe('runClaude remote JSONL scanner', () => {
         await harness.finish();
     });
 
+    /*
+     * Saycode specs/chat-response-wait. Every message in an AX workspace carries the stage guide in its
+     * instructions, but a conversation started with a prompt (an agent's child conversation) ran that
+     * prompt without it. The next message then changed the system prompt: Claude restarted, and the whole
+     * conversation left the prompt cache (26 of 27 such conversations, about 190K tokens written again).
+     */
+    describe('a start prompt in an AX workspace', () => {
+        const stageGuide = (step: 'free' | 'work') => vi.spyOn(axIntegration, 'applyAxOrchestration')
+            .mockImplementation(async (input) => ({ step, userText: input.userText, appendSystemPrompt: '단계 안내' }));
+
+        it('starts on the instructions the next message carries, so that message keeps the provider', async () => {
+            process.env.HAPPY_INITIAL_PROMPT = '위임받은 작업';
+            const stage = stageGuide('free');
+            try {
+                const harness = await startRemoteRunClaudeHarness();
+                await harness.sessionClient.onUserMessage.mock.calls[0][0]({ content: { text: '이어서 해줘' }, meta: {} });
+                const [first, next] = harness.loopOptions.messageQueue.queue;
+                expect(first.message).toContain('위임받은 작업');
+                expect(first.mode.appendSystemPrompt).toBe('단계 안내');
+                expect(next.mode.appendSystemPrompt).toBe(first.mode.appendSystemPrompt);
+                expect(next.modeHash).toBe(first.modeHash);
+                await harness.finish();
+            } finally { stage.mockRestore(); }
+        });
+
+        // Outside the free stage a message in plan mode runs with edits accepted: the stage guide does the planning.
+        it('takes the permission mode the next message would take', async () => {
+            process.env.HAPPY_INITIAL_PROMPT = '위임받은 작업';
+            const stage = stageGuide('work');
+            try {
+                const harness = await startRemoteRunClaudeHarness({ runOptions: { permissionMode: 'plan' } });
+                await harness.sessionClient.onUserMessage.mock.calls[0][0]({ content: { text: '이어서 해줘' }, meta: {} });
+                const [first, next] = harness.loopOptions.messageQueue.queue;
+                expect(first.mode.permissionMode).toBe('acceptEdits');
+                expect(next.modeHash).toBe(first.modeHash);
+                await harness.finish();
+            } finally { stage.mockRestore(); }
+        });
+
+        // No later message reaches a run that ends with this turn, so nothing has to match it.
+        it('leaves a run-once automation prompt as it was', async () => {
+            process.env.HAPPY_AUTOMATION_RUN_ONCE = '1';
+            process.env.HAPPY_INITIAL_PROMPT = '업무 브리핑';
+            const stage = stageGuide('free');
+            try {
+                const harness = await startRemoteRunClaudeHarness();
+                expect(harness.loopOptions.messageQueue.queue[0].mode.appendSystemPrompt).toBeUndefined();
+                expect(stage).not.toHaveBeenCalled();
+                await harness.finish();
+            } finally { stage.mockRestore(); }
+        });
+    });
+
     it('applies the recovered Saycode prompt policy to the atomically delivered first turn', async () => {
         process.env.HAPPY_INITIAL_PROMPT = '복구 후 이어서 작업해줘';
         process.env.HAPPY_INITIAL_APPEND_SYSTEM_PROMPT = [
