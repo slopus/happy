@@ -68,7 +68,7 @@ class DeviceLocationTest {
 
     @Test fun readsOnceFromTheNetwork() = readsOnceFrom(LocationManager.NETWORK_PROVIDER)
 
-    @Test @Config(sdk = [28]) fun readsOnceBeforeAndroid11() = readsOnceFrom(LocationManager.NETWORK_PROVIDER)
+    @Test @Config(sdk = [26]) fun readsOnceOnAndroid8() = readsOnceFrom(LocationManager.NETWORK_PROVIDER)
 
     /** No network provider, as on a phone without Google's services. */
     @Test fun readsOnceFromGpsWhereThereIsNoOther() = readsOnceFrom(LocationManager.GPS_PROVIDER)
