@@ -912,7 +912,9 @@ internal fun ConversationTranscript(
     val nearOldest by remember {
         derivedStateOf {
             val info = listState.layoutInfo
-            val last = info.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf true
+            // Wait for the first viewport. At the newest end, only fill a list too short to scroll.
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf false
+            if (!listState.canScrollBackward && listState.canScrollForward) return@derivedStateOf false
             last >= info.totalItemsCount - 1 - info.visibleItemsInfo.size
         }
     }
