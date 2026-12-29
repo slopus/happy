@@ -14,6 +14,7 @@ class ImageValue(TypedDict):
     src: str
     alt: str
     preview: NotRequired[bool]
+    animate: NotRequired[Literal["always", "once", "hover", "once-hover"]]
 
 class OptionImage(TypedDict):
     src: str
@@ -237,8 +238,16 @@ class Image:
     aspect: Literal["landscape", "square", "portrait"] | None
     maxHeight: Literal["short", "medium", "tall"] | None
     preview: bool | None
+    animate: Literal["always", "once", "hover", "once-hover"] | None
     id: str | None
-    def __init__(self, *, src: str, alt: str, caption: str | None = None, aspect: Literal["landscape", "square", "portrait"] | None = None, maxHeight: Literal["short", "medium", "tall"] | None = None, preview: bool | None = None, id: str | None = None) -> None: ...
+    def __init__(self, *, src: str, alt: str, caption: str | None = None, aspect: Literal["landscape", "square", "portrait"] | None = None, maxHeight: Literal["short", "medium", "tall"] | None = None, preview: bool | None = None, animate: Literal["always", "once", "hover", "once-hover"] | None = None, id: str | None = None) -> None: ...
+
+class Html:
+    src: str
+    title: str
+    height: Literal["short", "medium", "tall"] | None
+    id: str | None
+    def __init__(self, *, src: str, title: str, height: Literal["short", "medium", "tall"] | None = None, id: str | None = None) -> None: ...
 
 class Button:
     label: str
@@ -257,8 +266,8 @@ class Choices:
     id: str | None
     def __init__(self, *, options: list[ChoicesOptionsItem], prompt: str | None = None, layout: Literal["list", "chips"] | None = None, id: str | None = None) -> None: ...
 
-Component = Card | Stack | Row | Section | Text | Badge | Stat | KeyValue | Callout | Code | Diff | Chart | Table | List | Steps | Progress | Gallery | Image | Button | Choices
-_C = TypeVar("_C", Card, Stack, Row, Section, Text, Badge, Stat, KeyValue, Callout, Code, Diff, Chart, Table, List, Steps, Progress, Gallery, Image, Button, Choices)
+Component = Card | Stack | Row | Section | Text | Badge | Stat | KeyValue | Callout | Code | Diff | Chart | Table | List | Steps | Progress | Gallery | Image | Html | Button | Choices
+_C = TypeVar("_C", Card, Stack, Row, Section, Text, Badge, Stat, KeyValue, Callout, Code, Diff, Chart, Table, List, Steps, Progress, Gallery, Image, Html, Button, Choices)
 
 class Ui:
     root: Component

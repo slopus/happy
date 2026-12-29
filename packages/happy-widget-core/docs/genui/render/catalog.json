@@ -1012,6 +1012,10 @@
             ]
           },
           "description": "The tallest it is drawn, as a step the platform sizes: about 120, 200 or 360pt. Only for a `mosaic`, which narrows to keep its tiles' shape."
+        },
+        "flush": {
+          "type": "boolean",
+          "description": "Only on a `card` whose one child is an `html`: the card has no padding, and its child fills it and is clipped to its corners."
         }
       }
     },
@@ -1353,6 +1357,45 @@
             ]
           },
           "description": "The tallest it is drawn, as a step the platform sizes: about 120, 200 or 360pt. Only for a `figure`, which narrows to keep its shape."
+        },
+        "animate": {
+          "type": {
+            "enum": [
+              "always",
+              "once",
+              "hover",
+              "once-hover"
+            ]
+          },
+          "description": "Only on an animated picture: when it plays (RENDER.md, Animated pictures)."
+        }
+      }
+    },
+    "html": {
+      "summary": "A self-contained web page in a sandbox, in a box as wide as its container and of a fixed height. A client that does not know it skips it.",
+      "children": false,
+      "slots": {},
+      "props": {
+        "file": {
+          "type": "string",
+          "description": "The page among the widget's `pages`.",
+          "required": true
+        },
+        "title": {
+          "type": "string",
+          "description": "Its label, and what is shown when it cannot be drawn.",
+          "required": true
+        },
+        "height": {
+          "type": {
+            "enum": [
+              "short",
+              "medium",
+              "tall"
+            ]
+          },
+          "description": "Exactly 120, 200 or 360pt.",
+          "default": "medium"
         }
       }
     },

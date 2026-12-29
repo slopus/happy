@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
-use crate::{Frame, Widget, images};
+use crate::{Frame, Widget, files};
 
 /// Room for deeply nested scripts: a phone's default thread stack is 512 KiB, and running out
 /// of stack ends the whole app.
@@ -36,14 +36,14 @@ pub struct WidgetThread {
 #[uniffi::export]
 impl WidgetThread {
     /// Starts `code` on a new thread, after `preamble`, whose hash the caller has checked. `ui` is the server's authoring root node as JSON, or
-    /// `None` for a script whose `main()` makes the tree; `images` maps `src` to
-    /// `{file, width, height, thumbhash}`.
+    /// `None` for a script whose `main()` makes the tree; `files` maps `src` to
+    /// the file it names, `{file, mimeType, width, height, thumbhash, animated}`.
     #[uniffi::constructor]
     pub fn start(
         preamble: String,
         code: String,
         ui: Option<String>,
-        images: Option<String>,
+        files: Option<String>,
         listener: Arc<dyn WidgetListener>,
     ) -> Arc<Self> {
         let (to, from) = channel();
@@ -53,7 +53,7 @@ impl WidgetThread {
             .stack_size(STACK)
             .spawn(move || {
                 let ran = catch_unwind(AssertUnwindSafe(|| {
-                    run(&preamble, &code, ui, images, &from, &*told)
+                    run(&preamble, &code, ui, files, &from, &*told)
                 }));
                 if ran.is_err() {
                     told.on_error("the interpreter failed".to_owned());
@@ -91,7 +91,7 @@ fn run(
     preamble: &str,
     code: &str,
     ui: Option<String>,
-    pictures: Option<String>,
+    held: Option<String>,
     from: &std::sync::mpsc::Receiver<Message>,
     listener: &dyn WidgetListener,
 ) {
@@ -111,8 +111,8 @@ fn run(
             listener.on_error(message);
         }
     };
-    let begun = images(pictures.as_deref())
-        .and_then(|images| Widget::start(preamble, code, ui.as_deref(), images, now()));
+    let begun = files(held.as_deref())
+        .and_then(|files| Widget::start(preamble, code, ui.as_deref(), files, now()));
     let mut widget = match begun {
         Ok((widget, frame)) => {
             show(Ok(frame), &mut due);

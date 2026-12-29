@@ -8,8 +8,8 @@
 #   ABIS="arm64-v8a" ./build-android.sh
 #   BINDINGS=0 ./build-android.sh  # the libraries alone
 #
-# happy-android takes this dist/android as HAPPY_WIDGET_CORE_DIR; it compiles its own copy of the
-# bindings, so copy kotlin/ there when src/native.rs changes. JNA must be on its classpath.
+# happy-android's build runs this and packages the libraries. It keeps its own copy of the bindings,
+# so regenerate them there when src/native.rs changes. JNA must be on its classpath.
 #
 # Needs cargo-ndk, rustup's aarch64-linux-android, armv7-linux-androideabi and
 # x86_64-linux-android targets, and the NDK the app strips with, 28.2.13676358: ANDROID_NDK_HOME,

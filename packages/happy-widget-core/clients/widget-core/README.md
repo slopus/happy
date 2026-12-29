@@ -16,7 +16,7 @@ A widget has one of three shapes. The app decides by what is there:
 | Code only | no: a placeholder until the first render | yes | no: `main()` returns the tree |
 
 On the wire (proposed; clients read it as optional): `script?: { code: string; ui?: object;
-images?: Record<src, { file, width, height, thumbhash }> }`, and `render` may be absent only
+files?: Record<src, { file, mimeType, width?, height?, thumbhash?, animated? }> }`, and `render` may be absent only
 when `script` is there without `ui`.
 
 ## A script
@@ -50,6 +50,11 @@ secrets. The memory limit (16 MiB) bounds single large allocations only, since n
 allocator is installed. Every call keeps a few bytes for tracebacks, so memory grows slowly with
 taps and ticks.
 
+**Files.** `src` names a file of the widget: a picture, or the page of an `Html`. The app passes
+`files` as JSON, an entry of the widget's `images` or `pages` by each `name` the widget attached it
+under. A `src` that is not there is an error, so a script shows only files the widget holds. The
+compiler writes `animate` for a picture with `animated: true` and nothing for a still one.
+
 **Preamble.** The component classes, `ui` and the timers are not in this core. They are Python the
 server serves (`crates/hc-genui/widget/preamble.py`), run before every script, so they change
 without an app release. Every widget names it by SHA-256 in `preamble`:
@@ -63,6 +68,8 @@ without an app release. Every widget names it by SHA-256 in `preamble`:
 - A running script keeps the preamble it started with. A new hash counts from its next start: it
   does not restart it, which would lose its state.
 - Keep the last few and drop older ones.
+
+The base styles of web pages come the same way, by `pageStyle` (`docs/widgets.md`, Web pages).
 
 What still needs an app release: a new Gen UI primitive, a change to the compiler or its catalog,
 and a newer Monty.
@@ -80,9 +87,9 @@ and a newer Monty.
 4. Off screen, pause it. Close it when its view goes for good or the widget's `version` changes.
 5. On an error keep the last render; with none, show the app's usual "can't be shown" state.
 
-- **iOS, Android** (`src/native.rs`, UniFFI): `WidgetThread.start(preamble, code, ui, images, listener)`,
+- **iOS, Android** (`src/native.rs`, UniFFI): `WidgetThread.start(preamble, code, ui, files, listener)`,
   `tap`, `setPaused`, `close`. It owns its thread, stack and timers; the listener is called there.
-- **Web** (`src/web.rs`): `new WebWidget(preamble, code, ui, images, now)`, `tap(handler, now)`,
+- **Web** (`src/web.rs`): `new WebWidget(preamble, code, ui, files, now)`, `tap(handler, now)`,
   `tick(now)`, then `render()` (undefined when unchanged), `sidebar()` and `due()`. The Worker sets a timer for
   `due()`. Terminate a Worker that does not answer.
 
@@ -105,4 +112,4 @@ cargo test --release
 ```
 
 `build-android.sh` leaves the libraries and the Kotlin bindings in `dist/android`, which
-happy-android's build takes as `HAPPY_WIDGET_CORE_DIR`.
+happy-android's build runs and packages itself.

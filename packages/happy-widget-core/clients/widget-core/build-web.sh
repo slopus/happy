@@ -5,6 +5,10 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 target_dir="${CARGO_TARGET_DIR:-$PWD/target}"
-RUSTFLAGS='--cfg getrandom_backend="wasm_js"' cargo build --locked --release --lib --target wasm32-unknown-unknown
+# The .wasm is published: leave this computer's folders out of its panic messages.
+root="$(cd ../.. && pwd -P)"
+flags=(--cfg 'getrandom_backend="wasm_js"' "--remap-path-prefix=$root=/src"
+    "--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo" "--remap-path-prefix=$(rustc --print sysroot)=/rust")
+CARGO_ENCODED_RUSTFLAGS="$(IFS=$'\x1f'; echo "${flags[*]}")" cargo build --locked --release --lib --target wasm32-unknown-unknown
 wasm-bindgen --target web --out-dir dist/web "$target_dir/wasm32-unknown-unknown/release/happy_widget_core.wasm"
 ls -l dist/web
