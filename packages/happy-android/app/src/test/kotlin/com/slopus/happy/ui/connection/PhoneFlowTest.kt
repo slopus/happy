@@ -148,6 +148,9 @@ class PhoneFlowTest {
     )
     private val instance = "c" + "a1".repeat(11) + "b"
 
+    /** The account's list has the server. */
+    @Volatile private var listed = false
+
     /** [tenant], its installation named as a real server's health does, once [named]. */
     @Volatile private var named = true
     private val installed = object : Transport by tenant {
@@ -162,6 +165,7 @@ class PhoneFlowTest {
         val path = chain.request().url.encodedPath
         val body = when {
             path == "/v0/health" -> health
+            path == "/v1/servers" && listed -> """{"account":{"id":"sam"},"servers":[{"id":"1","name":"acme","displayName":"Acme","url":"${tenantOrigin.value}"}],"onboarding_chat":true}"""
             path.startsWith("/v1/servers/") && path.endsWith("/token") -> """{"access_token":"$token","token_type":"Bearer","expires_in":3600,"refresh_token":"code-refresh"}"""
             else -> return chain.proceed(chain.request())
         }
@@ -347,9 +351,11 @@ class PhoneFlowTest {
      * nothing about it changes, so its stack isn't replaced, and still the
      * person ends on it with every page of Add gone.
      */
-    private fun rescanned(membership: com.slopus.happy.connection.CloudMembership?, code: String, confirmed: Boolean) {
+    private fun rescanned(joined: Boolean, code: String, confirmed: Boolean) {
+        val account = checkNotNull(graph.cloudAccount)
+        runBlocking { account.verifyEmail("sam@example.org", "123456") }
+        val membership = if (joined) checkNotNull(account.membership("1")) else null
         val existing = runBlocking {
-            checkNotNull(graph.cloudAccount).verifyEmail("sam@example.org", "123456")
             connections.addServer(
                 tenantOrigin,
                 OAuthCredential("happy-accounts", CloudAccount.CLIENT_ID, "${HappyCloud.api!!.value}/token", "kept-refresh", "${tenantOrigin.value}/", "sam", membership = membership),
@@ -357,7 +363,6 @@ class PhoneFlowTest {
                 "Acme",
             ).also { graph.open(it.id).join() }
         }
-        named = true
         show()
         rule.waitUntil(15_000) { rule.waitForIdle(); graph.openAgentId.value == existing.id && stack() == listOf("HomeRoute") }
         rule.runOnUiThread {
@@ -380,17 +385,17 @@ class PhoneFlowTest {
     }
 
     private fun stack() = nav.pages.map { it.destination.route.orEmpty().substringAfterLast('.').substringBefore('/').substringBefore('?') }
-    private val joined = com.slopus.happy.connection.CloudMembership("cloud", "sam", "1")
     private val serverLink get() = "happy://$instance/server?url=${Uri.encode(tenantOrigin.value + "/")}"
 
-    @Test fun theOpenServerOfAnAccountRescannedFromAddIsWhereItEnds() = rescanned(joined, phoneLink, confirmed = true)
-    @Test fun theOpenServerScannedBeforeRescannedFromAddIsWhereItEnds() = rescanned(null, phoneLink, confirmed = true)
-    @Test fun theOpenServersOwnCodeFromAddIsWhereItEnds() = rescanned(joined, serverLink, confirmed = false)
+    @Test fun theOpenServerOfAnAccountRescannedFromAddIsWhereItEnds() = rescanned(joined = true, code = phoneLink, confirmed = true)
+    @Test fun theOpenServerScannedBeforeRescannedFromAddIsWhereItEnds() = rescanned(joined = false, code = phoneLink, confirmed = true)
+    @Test fun theOpenServersOwnCodeFromAddIsWhereItEnds() = rescanned(joined = true, code = serverLink, confirmed = false)
 
     /** Kept by a build that didn't know its installation: its own code signs in to it again, and it is the same one. */
     @Test fun theOpenServersOwnCodeThatSignsInAgainIsWhereItEnds() {
         named = false
-        rescanned(null, serverLink, confirmed = false)
+        listed = true
+        rescanned(joined = true, code = serverLink, confirmed = false)
         assertTrue(asked.any { it.endsWith("/token") && it.startsWith("/v1/servers/") })
     }
 
