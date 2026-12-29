@@ -6,10 +6,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -67,6 +69,22 @@ class WidgetScriptCardTest {
         rule.waitForIdle()
         rule.onNodeWithText("Tap").performClick()
         assertEquals(listOf("tap 7", "tap 7"), started.asked)
+    }
+
+    @Test fun theSidebarsCardIsItsOwnAndTapsTheSameScript() {
+        val widget = widget()
+        val host = host(widget)
+        rule.setHappyContent { Column { WidgetCard(widget, host = host); WidgetCard(widget, place = Widget.Place.Sidebar, host = host) } }
+        val started = interpreter.started.single()
+        started.listener.rendered(render("Whole"), render("Side", handler = 7))
+        rule.waitForIdle()
+        rule.onNodeWithText("Whole").assertIsDisplayed()
+        rule.onNodeWithText("Side").assertIsDisplayed()
+        rule.onNodeWithText("Tap").performClick()
+        assertEquals(listOf("tap 7"), started.asked)
+        started.listener.rendered(render("Both"))
+        rule.waitForIdle()
+        rule.onAllNodesWithText("Both").assertCountEquals(2)
     }
 
     @Test fun otherToolsAndATapWithoutAScriptStayRefused() {

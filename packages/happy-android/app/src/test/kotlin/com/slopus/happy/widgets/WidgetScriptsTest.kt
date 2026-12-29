@@ -163,6 +163,24 @@ class WidgetScriptsTest {
         assertFalse(run.state.value.failed)
     }
 
+    @Test fun theSidebarDrawsItsOwnRenderOnlyWhereTheLastHadOne() = runTest {
+        val widget = FakeInterpreter.widget()
+        val run = scripts(held(widget)).of(widget)!!
+        run.show()
+        runCurrent()
+        val listener = interpreter.started.single().listener
+        fun shown() = listOf(null, Widget.Place.Sidebar).map { place -> texts(run.state.value.document(place)!!).single() }
+        listener.rendered(FakeInterpreter.render("Whole"), FakeInterpreter.render("Side"))
+        assertEquals(listOf("Whole", "Side"), shown())
+        listener.failed("KeyError")
+        assertEquals("an error keeps both", listOf("Whole", "Side"), shown())
+        listener.rendered(FakeInterpreter.render("Next"))
+        assertEquals("not the one before", listOf("Next", "Next"), shown())
+        listener.rendered(FakeInterpreter.render("Last"), "nonsense")
+        assertEquals(listOf("Last", "Last"), shown())
+        assertFalse(run.state.value.failed)
+    }
+
     @Test fun oneThatNeverStartsIsLetGo() = runTest {
         val widget = FakeInterpreter.widget(render = null, script = """{"code":"x"}""")
         val run = scripts(held(widget)).of(widget)!!
@@ -171,7 +189,7 @@ class WidgetScriptsTest {
         interpreter.started.single().listener.failed("SyntaxError")
         run.hide(); run.show()
         runCurrent()
-        assertEquals(WidgetRun.State(null, failed = true), run.state.value)
+        assertEquals(WidgetRun.State(failed = true), run.state.value)
         assertEquals("closed, and never started again", listOf("close"), interpreter.started.single().asked)
 
         val without = scripts(held(widget), { _, _ -> error("no core in this build") }).of(widget)!!
@@ -180,5 +198,7 @@ class WidgetScriptsTest {
         assertTrue(without.state.value.failed)
     }
 
-    private fun texts(run: WidgetRun) = run.state.value.document!!.elements.values.filterIsInstance<com.slopus.happy.genui.Element.Text>().flatMap { t -> t.spans.map { it.text } }
+    private fun texts(run: WidgetRun) = texts(run.state.value.document!!)
+
+    private fun texts(document: com.slopus.happy.genui.RenderDocument) = document.elements.values.filterIsInstance<com.slopus.happy.genui.Element.Text>().flatMap { t -> t.spans.map { it.text } }
 }

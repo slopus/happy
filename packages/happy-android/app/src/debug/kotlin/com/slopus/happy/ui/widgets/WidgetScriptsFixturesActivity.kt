@@ -8,9 +8,17 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import com.slopus.happy.ui.components.Screen
+import com.slopus.happy.ui.components.StackHeader
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.widgets.CoreWidgetInterpreter
 import com.slopus.happy.widgets.Widget
@@ -24,11 +32,12 @@ import kotlinx.serialization.json.jsonObject
 
 /**
  * The Widgets page over `assets/widgets/scripts.json`: a snapshot, a snapshot its script
- * changes, a script alone, and one that fails. Logs (tag `WidgetScripts`) each script's time from
+ * changes, one whose chart hides in the sidebar, a script alone, and one that fails. Logs (tag `WidgetScripts`) each script's time from
  * start to its first render, and from a tap to its render and to the frame that draws it.
  *
  * `adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.widgets.WidgetScriptsFixturesActivity`,
- * with `--ei widgets.copies 20` for that many of the script alone instead; then
+ * with `--es widgets.places places` for that widget whole and as the sidebar draws it, or
+ * `--ei widgets.copies 20` for that many of the script alone instead; then
  * `--es widgets.do update` (a new version of each) or `delete` (of all).
  */
 class WidgetScriptsFixturesActivity : ComponentActivity() {
@@ -46,9 +55,19 @@ class WidgetScriptsFixturesActivity : ComponentActivity() {
         setContent {
             HappyTheme {
                 CompositionLocalProvider(LocalWidgetHost provides host) {
-                    WidgetsScreen(widgets.collectAsState().value?.widgets.orEmpty(), null, { false }, onBack = ::finish)
+                    val shown = widgets.collectAsState().value?.widgets.orEmpty()
+                    if (intent.hasExtra(PLACES)) Places(shown.filter { it.id == intent.getStringExtra(PLACES) })
+                    else WidgetsScreen(shown, null, { false }, onBack = ::finish)
                 }
             }
+        }
+    }
+
+    /** Each of [widgets] whole, then as the sidebar draws it. */
+    @Composable
+    private fun Places(widgets: List<Widget>) = Screen(header = { StackHeader("Whole, then sidebar", onBack = ::finish) }) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
+            for (widget in widgets) for (place in listOf(null, Widget.Place.Sidebar)) WidgetCard(widget, place = place)
         }
     }
 
@@ -67,14 +86,14 @@ class WidgetScriptsFixturesActivity : ComponentActivity() {
         var drawn = false
         fun since(from: Long) = "%.1f ms".format((SystemClock.elapsedRealtimeNanos() - from) / 1e6)
         val running = CoreWidgetInterpreter.start(script, object : WidgetInterpreter.Listener {
-            override fun rendered(json: String) {
+            override fun rendered(json: String, sidebar: String?) {
                 val tap = tapped
                 tapped = 0
                 val what = if (!drawn) "start" else if (tap != 0L) "tap" else null
                 val from = if (!drawn) started else tap
                 drawn = true
                 if (what != null) Log.i(TAG, "$what to render ${since(from)}")
-                listener.rendered(json)
+                listener.rendered(json, sidebar)
                 if (what != null && Build.VERSION.SDK_INT >= 29) window.decorView.post {
                     window.decorView.viewTreeObserver.registerFrameCommitCallback { Log.i(TAG, "$what to frame ${since(from)}") }
                     window.decorView.invalidate()
@@ -98,5 +117,6 @@ class WidgetScriptsFixturesActivity : ComponentActivity() {
         const val TAG = "WidgetScripts"
         const val COPIES = "widgets.copies"
         const val DO = "widgets.do"
+        const val PLACES = "widgets.places"
     }
 }

@@ -100,7 +100,7 @@ object WidgetTags {
  * their digest. [place] is where it stands, for a card drawn differently there.
  *
  * A widget with a script runs it while the card is on screen, and shows what
- * the script last drew, alike in every place, in the server's card's stead.
+ * the script last drew for [place], in the server's card's stead.
  * One that is a script alone is an empty card until then, and says it can't
  * be shown where the script never drew.
  */
@@ -149,7 +149,7 @@ fun WidgetCard(widget: Widget, modifier: Modifier = Modifier, inset: Dp = 0.dp, 
             key = { file -> if (host == null) null else widget.pictures[file]?.let { "widget/${widget.id}/${it.index}/${widget.digests[file].orEmpty()}" } },
         )
     }
-    val document = drawn?.document ?: when {
+    val document = drawn?.document(place) ?: when {
         !widget.codeOnly -> widget.document(place)
         run == null || drawn?.failed == true -> wordsAlone(stringResource(R.string.automaton_widget_unavailable))
         else -> wordsAlone(null)
