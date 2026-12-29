@@ -59,6 +59,20 @@ final class UserLocationTests: XCTestCase {
         XCTAssertEqual(mine, .init(profileLocation: true, locatedDevices: ["d1"]))
     }
 
+    /// Answers of happy-cluster's own (Fixtures/UserLocation).
+    func testTheServersOwnAnswersRead() throws {
+        func answer<T: Decodable>(_ type: T.Type, _ name: String) throws -> T {
+            try JSONDecoder().decode(type, from: Data(contentsOf: XCTUnwrap(Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures/UserLocation"), name)))
+        }
+        XCTAssertEqual(try answer(UserLocation.Mine.self, "mine"), .init(profileLocation: false, locatedDevices: ["phone"]))
+        let own = try XCTUnwrap(answer(AgentWire.UserProfile.self, "profile-own").environment)
+        XCTAssertEqual(own, .init(deviceKind: .phone, lastActiveAt: 1_798_518_021_153, timeZone: "Europe/Berlin", locale: "de-DE", languages: ["de-DE"],
+                                  location: .init(source: .device, accuracyMeters: 12.5, latitude: 48.13743, longitude: 11.57549, observedAt: 1_798_518_021_158)))
+        let teammate = try XCTUnwrap(answer(AgentWire.UserProfile.self, "profile-teammate").environment)
+        XCTAssertEqual(teammate, .init(deviceKind: .phone, lastActiveAt: 1_798_518_021_153, timeZone: "Europe/Berlin", languages: ["de-DE"],
+                                       location: .init(source: .network, city: "Potsdam", region: "Brandenburg", country: "DE", observedAt: 1_798_518_021_153)))
+    }
+
     func testARadiusIsRoundedUpInTheReadersUnit() {
         func said(_ meters: Double, metric: Bool = true) -> String {
             let radius = UserLocation.radius(meters: meters, metric: metric)

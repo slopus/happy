@@ -1,0 +1,66 @@
+{
+  "environment": {
+    "deviceId": "phone",
+    "deviceKind": "phone",
+    "lastActiveAt": 1798518021153,
+    "timeZone": "Europe/Berlin",
+    "locale": "de-DE",
+    "languages": [
+      "de-DE"
+    ],
+    "hourCycle": "h23",
+    "firstDayOfWeek": null,
+    "calendar": null,
+    "location": {
+      "source": "device",
+      "precision": "exact",
+      "accuracyMeters": 12.5,
+      "latitude": 48.13743,
+      "longitude": 11.57549,
+      "city": null,
+      "region": null,
+      "country": null,
+      "observedAt": 1798518021158
+    }
+  },
+  "devices": [
+    {
+      "deviceId": "phone",
+      "deviceKind": "phone",
+      "lastActiveAt": 1798518021153,
+      "reportedAt": 1798518021134,
+      "updatedAt": 1798518021134,
+      "timeZone": "Europe/Berlin",
+      "locale": "de-DE",
+      "languages": [
+        "de-DE"
+      ],
+      "hourCycle": "h23",
+      "firstDayOfWeek": null,
+      "calendar": null,
+      "deviceLocation": {
+        "source": "device",
+        "precision": "exact",
+        "accuracyMeters": 12.5,
+        "latitude": 48.13743,
+        "longitude": 11.57549,
+        "city": null,
+        "region": null,
+        "country": null,
+        "observedAt": 1798518021158
+      },
+      "networkLocation": {
+        "source": "network",
+        "precision": "city",
+        "accuracyMeters": null,
+        "latitude": 52.39886,
+        "longitude": 13.06566,
+        "city": "Potsdam",
+        "region": "Brandenburg",
+        "country": "DE",
+        "observedAt": 1798518021153
+      }
+    }
+  ],
+  "profileLocation": false
+}
