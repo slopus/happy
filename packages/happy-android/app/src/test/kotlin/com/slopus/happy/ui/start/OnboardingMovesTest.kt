@@ -3,6 +3,8 @@ package com.slopus.happy.ui.start
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -16,6 +18,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.NavController
 import androidx.navigation.NavDestination
 import androidx.navigation.NavGraph
@@ -106,6 +111,8 @@ class OnboardingMovesTest {
 
     /** No list is answered until this is down. */
     @Volatile private var listing = CountDownLatch(0)
+    @Volatile private var holding = setOf("user", "second")
+    private val listed = CopyOnWriteArrayList<String>()
 
     /** Nor the setup chat's items until this is. */
     @Volatile private var chatReads = CountDownLatch(0)
@@ -135,7 +142,8 @@ class OnboardingMovesTest {
                     if ("\"onboarding_chat\":true" in sent) chatCreate() else 422 to "{}"
                 }
                 else -> {
-                    listing.await()
+                    if (owner in holding) listing.await()
+                    listed += owner
                     when (owner) {
                         in ended -> 401 to "{}"
                         in failing -> 503 to "{}"
@@ -158,7 +166,7 @@ class OnboardingMovesTest {
     private fun token(tag: String) = jwt("${HappyCloud.api!!.value}/", tag = tag)
 
     /** The app as it launches, with [accounts] signed in: MainActivity's splash stays while [AppGraph.land] reads. */
-    private fun launch(variant: WelcomeVariant, vararg accounts: String, cli: Boolean = false, slowly: Boolean = false, restoration: StateRestorationTester? = null, landed: () -> Unit = {}) {
+    private fun launch(variant: WelcomeVariant, vararg accounts: String, cli: Boolean = false, slowly: Boolean = false, restoration: StateRestorationTester? = null, reading: () -> Unit = {}, landed: () -> Unit = {}) {
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             asked += request.url.encodedPath
@@ -171,13 +179,22 @@ class OnboardingMovesTest {
         if (accounts.isNotEmpty()) account.leavePicker()
         if (cli) runBlocking { graph.auth.createAccount() } else {
             if (slowly) hold().let { latch -> thread { Thread.sleep(400); latch.countDown() } }
+            reading()
             runBlocking { graph.landAtLaunch() }
             landed()
         }
-        val app: @androidx.compose.runtime.Composable () -> Unit = { CompositionLocalProvider(LocalQrScanner provides scanner) { HappyApp(graph, onNavigationReady = { if (watched.add(it)) { nav = it; it.addOnDestinationChangedListener(watch) } }) } }
+        val app: @androidx.compose.runtime.Composable () -> Unit = {
+            val models = remember { models } ?: checkNotNull(LocalViewModelStoreOwner.current)
+            CompositionLocalProvider(LocalQrScanner provides scanner, LocalViewModelStoreOwner provides models) {
+                HappyApp(graph, onNavigationReady = { if (watched.add(it)) { nav = it; it.addOnDestinationChangedListener(watch) } })
+            }
+        }
         restoration?.setContent(app) ?: rule.setContent(app)
         rule.waitForIdle()
     }
+
+    /** Another process's view models ([comesBack]); the activity's own until then. */
+    private var models: ViewModelStoreOwner? = null
 
     /** The camera, open until it is closed with nothing read. */
     private val camera = CompletableDeferred<Unit>()
@@ -331,7 +348,7 @@ class OnboardingMovesTest {
     // The end of a sign-in: read, then one move to where it leads, with nothing under it.
 
     /** While the lists are read the sign-in stays as it is, its way spinning; then one move. */
-    private fun slowly(signIn: () -> Unit, to: String, spins: () -> Unit) {
+    private fun slowly(signIn: () -> Unit, to: String, spins: () -> Unit, under: String? = null) {
         val latch = hold()
         rule.waitForIdle()
         moves.clear()
@@ -340,11 +357,20 @@ class OnboardingMovesTest {
         settled()
         val before = moves.toList()
         spins()
-        // Back leaves nothing half done.
+        // Back leaves nothing half done, whichever of them it is.
+        leaves()
+        assertEquals(before, moves.toList())
+        once(*listOfNotNull(under, to).toTypedArray()) { latch.countDown() }
+    }
+
+    /** System Back, and the page's arrow and Close where it has them. */
+    private fun leaves() {
         back()
         settled()
-        assertEquals(before, moves.toList())
-        once(to) { latch.countDown() }
+        for (tag in listOf(HeaderTags.LEFT, StartTags.CLOSE)) if (has(tag)) {
+            click(tag)
+            settled()
+        }
     }
 
     private val ways = { assertTrue(has(CloudTags.BUSY, unmerged = true)); assertFalse(has(CloudTags.LAST_USED, unmerged = true)); rule.node(CloudTags.EMAIL_SIGN_IN).assertIsDisplayed(); Unit }
@@ -580,6 +606,24 @@ class OnboardingMovesTest {
         assertEquals(1, creates.size)
     }
 
+    /** Your servers is then the computer's own page still, and that screen opens over it like any other. */
+    @Test fun createFromComputerAfterAnUnfinishedSetup() {
+        servers = mapOf("user" to emptyList())
+        launch(WelcomeVariant.ComputerFirst, "user")
+        chat(COMPUTER) { click(InstallDesktopTags.SECOND) }
+        once(COMPUTER) { back() }
+        waitFor("cloud.row.user.chat")
+        // Twice before anything is drawn.
+        val tap = checkNotNull(rule.node(CloudTags.PRIMARY).fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        once(COMPUTER, COMPUTER) { rule.runOnUiThread { tap(); tap() } }
+        rule.node(InstallDesktopTags.SCAN).assertIsDisplayed()
+        rule.onNodeWithText("Continue on mobile").assertIsDisplayed()
+        once(COMPUTER) { click(HeaderTags.LEFT) }
+        rule.onNodeWithText("Your servers").assertIsDisplayed()
+        rule.node("cloud.row.user.chat").assertIsDisplayed()
+        assertEquals(1, creates.size)
+    }
+
     /** The page the agent is about to speak on is the chat itself: the server made, its dots go on where they are, and only Back comes. */
     @Test fun theChatIsOnePageWhileItsServerIsMade() {
         servers = mapOf("user" to emptyList())
@@ -806,6 +850,50 @@ class OnboardingMovesTest {
         closes()
     }
 
+    @Test fun aSlowSignInFromAddIsNotClosed() {
+        add(WelcomeVariant.LoginFirst)
+        once(HOME, ADD) { click(AccountMenuTags.ADD) }
+        assertTrue(has(StartTags.CLOSE))
+        slowly({ signInElsewhere() }, SERVERS, ways, under = HOME)
+        filled()
+    }
+
+    /** What [button] asked for is still read: nothing on the page leaves it, and then it opens. */
+    private fun spinsOn(button: String, leaves: String, vararg under: String) {
+        val latch = hold()
+        chat(*under) {
+            click(button)
+            settled()
+            assertTrue(has(leaves))
+            leaves()
+            assertTrue(moves.isEmpty())
+            assertEquals(under.toList(), stack)
+            latch.countDown()
+        }
+    }
+
+    @Test fun theComputersArrowWaitsWithItsButton() {
+        launch(WelcomeVariant.ComputerFirst, "user")
+        once(SERVERS, COMPUTER) { click(CloudTags.PRIMARY) }
+        spinsOn(InstallDesktopTags.SECOND, HeaderTags.LEFT, SERVERS, COMPUTER)
+    }
+
+    @Test fun theComputersCloseWaitsWithItsButton() {
+        servers = mapOf("user" to emptyList())
+        add(WelcomeVariant.ComputerFirst, "user")
+        once(HOME, COMPUTER) { click(AccountMenuTags.ADD) }
+        spinsOn(InstallDesktopTags.SECOND, StartTags.CLOSE, HOME, COMPUTER)
+    }
+
+    @Test fun yourServersCloseWaitsWithItsButton() {
+        failing = setOf("user")
+        add(WelcomeVariant.ComputerFirst, "user")
+        once(HOME, SERVERS) { click(AccountMenuTags.ADD) }
+        waitFor("cloud.retry.user")
+        failing = emptySet()
+        spinsOn(CloudTags.SECONDARY, StartTags.CLOSE, HOME, SERVERS)
+    }
+
     @Test fun addAccountIsTheSignInOverYourServersThenTheRule() {
         servers = mapOf("user" to TWO, "second" to emptyList())
         launch(WelcomeVariant.ComputerFirst, "user")
@@ -868,6 +956,48 @@ class OnboardingMovesTest {
 
     @Test fun theServersLinkAtLaunchIsWhatTheLaunchDecided() = atLaunch("happy://cloud/servers")
     @Test fun aLinkToAServerNotHereAtLaunchIsToo() = atLaunch("happy://cloud/servers/studio")
+
+    /** Ada's list has said there is none, and Sam's is still read, as Ada gets a server and [link] asks for it. */
+    private fun linkWhileReading(link: String) {
+        listed.clear()
+        holding = setOf("second")
+        val latch = hold()
+        thread {
+            while ("user" !in listed) Thread.sleep(5)
+            servers = mapOf("user" to TWO, "second" to emptyList())
+            open(link)
+            latch.countDown()
+        }
+    }
+
+    private fun readAgain(vararg every: String) {
+        settled()
+        assertEquals(listOf(SERVERS), stack)
+        assertEquals("every change", every.toList(), moves.toList())
+        filled()
+        assertNull(DeepLinks.pending.value)
+        assertEquals("read again once", 2, listed.count { it == "user" })
+    }
+
+    private fun duringLaunch(link: String) {
+        servers = mapOf("user" to emptyList(), "second" to emptyList())
+        launch(WelcomeVariant.ComputerFirst, "user", "second", reading = { linkWhileReading(link) })
+        readAgain(SERVERS)
+    }
+
+    @Test fun aServersLinkWhileTheLaunchReadsIsReadFor() = duringLaunch("happy://cloud/servers")
+    @Test fun aLinkToANewServerWhileTheLaunchReadsIsToo() = duringLaunch("happy://cloud/servers/studio")
+
+    @Test fun aServersLinkWhileTheOpenAccountsPlaceIsReadIsReadFor() {
+        servers = mapOf("user" to emptyList(), "second" to emptyList())
+        launch(WelcomeVariant.ComputerFirst, "user", "second", cli = true)
+        waitFor(AccountMenuTags.BUTTON)
+        moves.clear()
+        linkWhileReading("happy://cloud/servers")
+        runBlocking { graph.auth.logout() }
+        rule.waitUntil(10_000) { rule.waitForIdle(); moves.isNotEmpty() }
+        readAgain(SERVERS)
+    }
 
     @Test fun theServersLinkAtLaunchSignedOutIsStillTheSignIn() {
         DeepLinks.offer(DeepLink.CloudServers)
@@ -1120,6 +1250,7 @@ class OnboardingMovesTest {
         moves.clear()
         // Another each time it is asked: what saved the stack is not what restores it.
         stackProcess = { java.util.UUID.randomUUID().toString() }
+        models = object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() }
         restoration.emulateSavedInstanceStateRestore()
         settled()
         assertEquals("the whole stack", to.toList(), stack)
@@ -1134,6 +1265,24 @@ class OnboardingMovesTest {
         comesBack(restoration, SERVERS, COMPUTER)
         once(SERVERS) { back() }
         filled()
+    }
+
+    /** Its code is spent: the page it comes back to goes on to where the sign-in leads, and asks for no other. */
+    @Test fun aNewProcessAtTheEndOfAnEmailSignInGoesOn() {
+        val restoration = StateRestorationTester(rule)
+        launch(WelcomeVariant.LoginFirst, cli = true, restoration = restoration)
+        waitFor(AccountMenuTags.BUTTON)
+        click(AccountMenuTags.BUTTON)
+        waitFor(AccountMenuTags.ADD)
+        once(HOME, ADD) { click(AccountMenuTags.ADD) }
+        email(typed = "12345")
+        val latch = hold()
+        rule.node(CloudTags.EMAIL_CODE).performTextInput("6")
+        rule.waitUntil(10_000) { rule.waitForIdle(); "/v1/servers" in asked }
+        comesBack(restoration, HOME, ADD, EMAIL, CODE)
+        once(HOME, SERVERS) { latch.countDown() }
+        filled()
+        assertEquals(1, asked.count { it == "/v2/auth/email/verify" })
     }
 
     /** The setup was in memory: Your servers has the server it made, and nothing makes another. */
@@ -1181,6 +1330,7 @@ class OnboardingMovesTest {
         const val SETUP = "CloudSetupRoute"
         const val INVITE = "CloudInviteRoute"
         const val EMAIL = "CloudEmailRoute"
+        const val CODE = "CloudEmailCodeRoute"
         const val ADD = "ConnectRoute"
         const val HOME = "HomeRoute"
         val TWO = listOf(

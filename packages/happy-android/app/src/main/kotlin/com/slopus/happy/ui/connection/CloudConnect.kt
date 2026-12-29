@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
@@ -28,6 +29,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
@@ -425,10 +427,15 @@ private fun CloudEmailStart(account: CloudAccount, nav: NavHostController, remem
     )
 }
 
-/** Send code starts the first attempt. Leaving the code step ends it, even on system Back. */
-private class EmailAttempt(private val account: CloudAccount) : ViewModel() {
-    private var waiting = true
-    var signedIn by mutableStateOf(false)
+/**
+ * Send code starts the first attempt. Leaving the code step ends it, even on
+ * system Back. That it [signedIn] is kept past the process: its code is
+ * spent, and the page goes on to where the sign-in leads.
+ */
+private class EmailAttempt(private val account: CloudAccount, private val saved: SavedStateHandle) : ViewModel() {
+    var signedIn by mutableStateOf(saved.get<Boolean>(SIGNED_IN) == true)
+        private set
+    private var waiting = !signedIn
 
     suspend fun verify(email: String, code: String): EmailSignIn {
         val retry = !waiting
@@ -441,8 +448,17 @@ private class EmailAttempt(private val account: CloudAccount) : ViewModel() {
         }
     }
 
+    fun done() {
+        saved[SIGNED_IN] = true
+        signedIn = true
+    }
+
     override fun onCleared() {
         if (waiting) account.cancelEmail()
+    }
+
+    private companion object {
+        const val SIGNED_IN = "email.signedIn"
     }
 }
 
@@ -458,7 +474,7 @@ private class EmailAttempt(private val account: CloudAccount) : ViewModel() {
  */
 @Composable
 private fun CloudEmailCode(graph: AppGraph, account: CloudAccount, nav: NavHostController, email: String, fromWelcome: Boolean) {
-    val attempt = viewModel { EmailAttempt(account) }
+    val attempt = viewModel { EmailAttempt(account, createSavedStateHandle()) }
     OnceSignedIn(graph, nav, attempt.signedIn)
     // The keyboard stays until the move and goes away with it. Left to this page's end, it went after it, as another keyboard.
     val keyboard = LocalSoftwareKeyboardController.current
@@ -479,7 +495,7 @@ private fun CloudEmailCode(graph: AppGraph, account: CloudAccount, nav: NavHostC
             try {
                 when (val answer = call()) {
                     // Verify spins, and the keyboard stays, until the next screen comes.
-                    EmailSignIn.SignedIn -> attempt.signedIn = true
+                    EmailSignIn.SignedIn -> attempt.done()
                     else -> {
                         when (answer) {
                             is EmailSignIn.RateLimited -> waitUntil = SystemClock.elapsedRealtime() + answer.seconds * 1000
@@ -518,7 +534,7 @@ private fun CloudEmailCode(graph: AppGraph, account: CloudAccount, nav: NavHostC
         onVerify = verify,
         onResend = { ask { account.startEmail(email, resend = true) } },
         onChangeEmail = { nav.popBackStack() },
-        onBack = { nav.popBackStack() },
+        onBack = { if (!attempt.signedIn) nav.popBackStack() },
         onDismiss = { outcome = null },
     )
 }
@@ -1131,7 +1147,8 @@ internal fun NavHostController.signsInFor(graph: AppGraph): Boolean {
  * Signed in on this page, the one on top: what pressed for it spins on
  * while every account's list is read, then where they lead takes the place
  * of every sign-in's page in one move ([land]). An invite's or a server's
- * sign-in goes back to it instead. Until then Back does nothing.
+ * sign-in goes back to it instead. Until then Back does nothing, nor do
+ * the page's own arrow and Close.
  */
 @Composable
 internal fun OnceSignedIn(graph: AppGraph, nav: NavHostController, signedIn: Boolean) {
@@ -1158,6 +1175,7 @@ private fun CloudSignIn(graph: AppGraph, account: CloudAccount, nav: NavHostCont
     val state by account.state.collectAsStateWithLifecycle()
     val signedIn = state == CloudAccountState.SignedIn
     OnceSignedIn(graph, nav, signedIn)
+    val back = { if (!signedIn) nav.popBackStack(); Unit }
     var asks by rememberSaveable { mutableStateOf(nav.signsInFor(graph) && account.profiles.value.isNotEmpty()) }
     if (asks) {
         val profiles by account.profiles.collectAsStateWithLifecycle()
@@ -1169,7 +1187,7 @@ private fun CloudSignIn(graph: AppGraph, account: CloudAccount, nav: NavHostCont
             onChoose = { if (!it.signedIn || account.choose(it) == null) signIn() },
             onAdd = signIn,
             onSignOut = { signOut.ask(it, accountLabel(it, profiles)) },
-            onBack = { nav.popBackStack() },
+            onBack = back,
         )
     }
     // As it was when this came up: the sign-in just made is kept while this waits, and changes no button.
@@ -1177,7 +1195,7 @@ private fun CloudSignIn(graph: AppGraph, account: CloudAccount, nav: NavHostCont
     val ways = rememberProviderActions(graph, account, nav)
     CloudStepShown(graph, account, OnboardingStep.SignIn.takeUnless { signedIn })
     CloudWelcome(
-        state, ways.browser, ways.google, ways.email, account::signInWithPassword, onBack = { nav.popBackStack() }, remembered = remembered,
+        state, ways.browser, ways.google, ways.email, account::signInWithPassword, onBack = back, remembered = remembered,
         entering = if (signedIn) account.signInMethod ?: CloudLastSignIn.Method.Email else null,
     )
 }

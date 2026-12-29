@@ -91,7 +91,7 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
             menu = menu,
             remembered = remembered,
             entering = if (signedIn) account.signInMethod ?: CloudLastSignIn.Method.Email else null,
-            onClose = onClose,
+            onClose = onClose?.let { { if (!signedIn) it() } },
         )
         return
     }
@@ -202,6 +202,7 @@ internal fun Computer(graph: AppGraph, nav: NavHostController, add: ConnectFlow,
         })
     }
     BackHandler(enabled = waiting.on) {}
+    val back = { if (!waiting.on) nav.popBackStack(); Unit }
     InstallDesktopScreen(
         scanning = add.isLoading,
         onScan = { graph.welcomeScan(Control.InstallDesktopScan) { add.scanAny(nav) } },
@@ -214,8 +215,8 @@ internal fun Computer(graph: AppGraph, nav: NavHostController, add: ConnectFlow,
             // Where it is the first there is no card to sign out on.
             accounts = if (route.signedIn && first) profiles.map { accountLabel(it, profiles) to { signOut.ask(it, accountLabel(it, profiles)) } } else emptyList(),
         ),
-        onBack = if (first) null else ({ nav.popBackStack() }),
-        onClose = if (closes) ({ nav.popBackStack() }) else null,
+        onBack = if (first) null else back,
+        onClose = if (closes) back else null,
         notice = (failed?.let { cloudFailureMessage(it) } ?: if (signOut.failed) stringResource(R.string.errors_try_again) else null)
             ?.let { CloudNotice(it, { failed = null; signOut.failed = false }) },
     )
