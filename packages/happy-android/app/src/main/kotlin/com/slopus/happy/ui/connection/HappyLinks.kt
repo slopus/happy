@@ -203,13 +203,12 @@ fun rememberHappyLinks(graph: AppGraph, nav: NavHostController, openConnection: 
         HappyLinks(graph, nav, openConnection, scope) { url -> com.slopus.happy.ui.browser.openCustomTab(context, url, dark) }
     }
     links.unknownCloudServer?.let { server ->
-        val account = graph.cloudAccount
         HappyAlert(
             Alert(
                 title = stringResource(R.string.happy_link_unknown_title),
                 message = stringResource(R.string.happy_link_unknown_cloud_server, server),
                 buttons = listOfNotNull(
-                    account?.let { AlertButton(stringResource(R.string.cloud_title)) { nav.openCloudServers(it) } },
+                    graph.cloudAccount?.let { AlertButton(stringResource(R.string.cloud_title)) { DeepLinks.offer(DeepLink.CloudServers) } },
                     AlertButton(stringResource(R.string.common_ok)),
                 ),
             ),

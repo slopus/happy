@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
@@ -20,14 +21,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import com.slopus.happy.R
+import com.slopus.happy.ui.components.RoundButtonSize
 import com.slopus.happy.ui.components.SceneAnimation
 import com.slopus.happy.ui.onboarding.OnboardingContentSpec
 import com.slopus.happy.ui.onboarding.cappedScale
@@ -43,9 +43,9 @@ object HeroStepTags {
  * "Open Happy on your computer"'s frame, for the steps that follow it to
  * stand in the same place: on the first screen's Grain Gradient, the still
  * TV and the title where the first screen has its art and title
- * ([HeroColumn]), whatever the [words], and the [actions] where Start is,
- * in its group ([StartGroup]), that screen's own actions' room kept, unseen
- * ([InstallActionsRoom]). The window's bars are left clear; the step draws
+ * ([HeroColumn]), whatever the [words], and the [actions] where that
+ * screen's two buttons are, in its group ([StartGroup]), their room kept.
+ * The actions stay while words too long for the window scroll over them. The window's bars are left clear; the step draws
  * its own bar over the top row ([StartSpec.control]). [after] comes last in
  * the column, for what takes no room of its own. The TV is still: it never
  * plays, on arrival or on a tap.
@@ -72,6 +72,7 @@ internal fun HeroStep(
                 frame,
                 constraints.maxHeight,
                 modifier = contentModifier,
+                pinned = true,
                 hero = {
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(artModifier) {
@@ -91,12 +92,9 @@ internal fun HeroStep(
                     }
                 },
                 actions = {
-                    // Its actions' room as well: a step's first action falls where Scan QR code is.
+                    // Two buttons' room, whatever the step has: its first action falls where Scan QR code is.
                     StartGroup(Modifier.padding(bottom = StartSpec.cloudBottomPadding)) {
-                        Box(contentAlignment = Alignment.TopCenter) {
-                            InstallActionsRoom()
-                            Column(Modifier.fillMaxWidth(), content = actions)
-                        }
+                        Column(Modifier.fillMaxWidth().heightIn(min = RoundButtonSize.Large.height * 2 + StartSpec.buttonGap), content = actions)
                     }
                 },
                 after = { after(frame) },
@@ -126,14 +124,4 @@ internal fun HeroTitle(title: String, modifier: Modifier = Modifier) {
 internal fun heroText(secondary: Boolean = false): Color {
     val text = if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText
     return if (secondary) text.copy(alpha = StartSpec.SECONDARY_ALPHA) else text
-}
-
-/** The room of the first screen's toggle, kept over the first button of the intro ([IntroScreen]) and of a hero step, so it falls where Start is. */
-@Composable
-internal fun HeroActionsTop() = Spacer(Modifier.height(ConnectToggleSpec.height + ConnectToggleSpec.gap))
-
-/** [content]'s room, unseen and untouchable. */
-@Composable
-internal fun HeroRoom(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.alpha(0f).clearAndSetSemantics {}, content = content)
 }

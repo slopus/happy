@@ -155,7 +155,7 @@ class SettingsJourneyTest {
         rule.node(com.slopus.happy.ui.settings.SettingsPageTags.REMOVE).performScrollTo().performClick()
         dialogButton("Выйти").performClick()
         // The language is this device's (Android's per-app language), so it outlives the account.
-        rule.waitFor(StartTags.CONNECT)
+        rule.waitFor(StartTags.CONTINUE)
         assertEquals("ru", graph.language.selected.value)
         rule.waitUntil(10_000) { server.requestsTo("/v1/push-tokens/ExponentPushToken%5Bphone%5D").any { it.method == "DELETE" } }
         assertNull(tokens.load())

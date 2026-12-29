@@ -30,6 +30,7 @@ import com.slopus.happy.ui.components.StatePage
 import com.slopus.happy.ui.home.AccountMenu
 import com.slopus.happy.ui.tablet.LocalMainPanel
 import com.slopus.happy.ui.onboarding.GetHelpAlert
+import com.slopus.happy.ui.start.StartMenuItems
 import com.slopus.happy.ui.start.StartMore
 import com.slopus.happy.ui.theme.HappyTheme
 import kotlinx.coroutines.delay
@@ -99,7 +100,7 @@ fun AgentRestrictedHome(
                 container = ground,
                 navigationIcon = { AgentHomeLeading(LocalMainPanel.current?.drawer == true, accounts, onSwitchAccount, onAdd) },
                 title = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(AgentHomeTags.TITLE)) },
-                actions = { StartMore(HappyTheme.colors.text, Modifier.testTag(ServerAccessTags.MORE)) },
+                actions = { StartMore(HappyTheme.colors.text, StartMenuItems(), Modifier.testTag(ServerAccessTags.MORE)) },
                 inset = HomeCardSpec.inset,
             )
         },

@@ -306,18 +306,18 @@ class AgentConnections(
         replacing: String? = null,
         admission: ServerAccess = ServerAccess.Active,
     ): KeptServer {
-        val credentials = AgentConnectionCredentials(
+        fun credentials(oauth: OAuthCredential) = AgentConnectionCredentials(
             address = origin.host,
             port = origin.port,
             deviceId = "",
             deviceToken = "",
             publicUrl = origin.value,
             tailcatAvailable = false,
-            oauth = credential,
+            oauth = oauth,
         )
         // Who the server is, asked before anything here changes: cancelled or failed, everything stays as it was.
         val agent = withContext(Dispatchers.IO) {
-            val transport = makeTransport(credentials)
+            val transport = makeTransport(credentials(credential))
             try {
                 AgentIdentity.refresh(transport, access.value, fallbackName, oauth = true)
             } catch (e: CancellationException) {
@@ -333,15 +333,19 @@ class AgentConnections(
                 val userId = credential.userId
                 // A directory grant can only take over that account's own server. In particular, a waitlisted
                 // member has no userId and QR/legacy sessions have no directory association at all.
-                fun matches(account: AgentConnection) = account.server == origin.value && account.membership == credential.membership
-                fun sameMember(account: AgentConnection) = matches(account) && (credential.membership != null || userId != null && account.userId == userId)
+                fun sameUser(account: AgentConnection) = account.server == origin.value && userId != null && account.userId == userId
+                // A computer's code names the member, never an account: it signs in again the one connection an account
+                // here joined as that member, rather than listing the server twice.
+                val membership = credential.membership ?: state.value.filter(::sameUser).let { mine -> mine.singleOrNull()?.membership }
+                fun matches(account: AgentConnection) = account.server == origin.value && account.membership == membership
+                fun sameMember(account: AgentConnection) = matches(account) && (membership != null || sameUser(account))
                 val replaced = state.value.firstOrNull { it.id == replacing && matches(it) }
                 val existing = replaced?.takeIf(::sameMember) ?: state.value.firstOrNull(::sameMember)
                     ?: state.value.firstOrNull { matches(it) && it.userId == null }
                 val dropped = replaced?.takeIf { it.id != existing?.id }
                 val id = existing?.id ?: "agent-connection-${UUID.randomUUID()}"
                 // This member's credential first: if it can't be kept, nothing else changes.
-                secrets.setItem(id, json.encodeToString(AgentConnectionCredentials.serializer(), credentials))
+                secrets.setItem(id, json.encodeToString(AgentConnectionCredentials.serializer(), credentials(credential.copy(membership = membership))))
                 withContext(NonCancellable) {
                     val account = keep(
                         AgentConnection(
@@ -354,7 +358,7 @@ class AgentConnections(
                             avatarETag = existing?.avatarETag,
                             addedAt = existing?.addedAt ?: now(),
                             server = origin.value,
-                            membership = credential.membership,
+                            membership = membership,
                             instanceId = agent?.instanceId ?: existing?.instanceId,
                             userId = userId,
                             daemonVersion = agent?.daemonVersion ?: existing?.daemonVersion,

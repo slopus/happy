@@ -217,31 +217,34 @@ class PhoneFlowTest {
     /** Warm: the app was on its first screen when the link came. */
     @Test fun aWarmLinkOpensTheConfirmationThenTheServer() {
         show()
-        rule.waitUntilAtLeastOneExists(hasTestTag(StartTags.SCAN), 5_000)
+        rule.waitUntilAtLeastOneExists(hasTestTag(StartTags.CONTENT), 5_000)
         offer()
         assertConfirm()
         assertOpens()
     }
 
-    /** A fresh install's first screen has Scan QR code, which reads the same code. */
+    /** A fresh install's first screen has Scan QR code in its ⋮, which reads the same code. */
     @Test fun theFirstScreensScannerReadsTheCode() {
         show()
         camera.codes += phoneLink
+        rule.onNodeWithTag(StartTags.MORE).performClick()
         rule.onNodeWithTag(StartTags.SCAN).performClick()
         assertConfirm()
         assertOpens()
     }
 
-    @Test fun desktopCanSignInAnEmptyPhoneThroughItsOnlyScanAction() {
+    /** Signed in with no server, the computer's screen scans too: what opens is that server alone, of no account here. */
+    @Test fun desktopSignsInAPhoneWhoseAccountHasNoServer() {
         val account = checkNotNull(graph.cloudAccount)
-        kotlinx.coroutines.runBlocking { account.verifyEmail("sam@example.org", "123456") }
+        kotlinx.coroutines.runBlocking { account.verifyEmail("sam@example.org", "123456"); graph.land() }
         show()
-        await("No servers yet")
+        await("Continue on mobile")
         assertTrue(connections.accounts.value.isEmpty())
         camera.codes += phoneLink
         rule.onNodeWithText("Scan QR code").performClick()
         assertConfirm()
         assertOpens()
+        assertNull(connections.accounts.value.single().membership)
     }
 
     @Test fun afterRedemptionAnUnavailableServerNeedsANewCode() {
@@ -253,7 +256,7 @@ class PhoneFlowTest {
         await("Get a new QR code on your computer")
         rule.onNodeWithText("Try again").assertDoesNotExist()
         rule.onNodeWithText("OK").performClick()
-        rule.waitUntilAtLeastOneExists(hasTestTag(StartTags.SCAN), 15_000)
+        rule.waitUntilAtLeastOneExists(hasTestTag(StartTags.CONTENT), 15_000)
         assertTrue(connections.accounts.value.isEmpty())
         assertEquals(1, count("claim"))
         assertEquals(0, count("cancel"))
@@ -278,7 +281,7 @@ class PhoneFlowTest {
         assertConfirm()
         rule.onNodeWithText("Cancel").performClick()
         rule.waitUntil(15_000) { count("cancel") == 1 }
-        rule.waitUntilAtLeastOneExists(hasTestTag(StartTags.SCAN), 15_000)
+        rule.waitUntilAtLeastOneExists(hasTestTag(StartTags.CONTENT), 15_000)
         assertTrue(connections.accounts.value.isEmpty())
     }
 
@@ -293,12 +296,12 @@ class PhoneFlowTest {
         assertTrue(connections.accounts.value.isEmpty())
     }
 
-    /** The same member's server already here: it opens as it is, and the new session is let go, nothing else replaced. */
+    /** The same member's server already here, held through an account: it opens as it is, and the new session is let go, nothing else replaced. */
     @Test fun theSameServerAlreadyHereOpensAsItIs() {
         val existing = runBlocking {
             connections.addServer(
                 tenantOrigin,
-                OAuthCredential("happy-accounts", CloudAccount.CLIENT_ID, "${HappyCloud.api!!.value}/token", "kept-refresh", "${tenantOrigin.value}/", "sam"),
+                OAuthCredential("happy-accounts", CloudAccount.CLIENT_ID, "${HappyCloud.api!!.value}/token", "kept-refresh", "${tenantOrigin.value}/", "sam", membership = com.slopus.happy.connection.CloudMembership("cloud", "sam", "1")),
                 AccessToken(jwt(tenantOrigin.value, tag = "kept"), System.currentTimeMillis() + 3_600_000),
                 "Acme",
             )
@@ -310,6 +313,7 @@ class PhoneFlowTest {
         rule.waitUntil(15_000) { rule.onAllNodes(isRoot()).fetchSemanticsNodes().isNotEmpty() && graph.openAgentId.value == existing.id }
         rule.waitUntil(15_000) { asked.count { it == "/revoke" } == 1 }
         assertEquals(listOf(existing.id), connections.accounts.value.map { it.id })
+        assertEquals(existing.membership, connections.accounts.value.single().membership)
         assertEquals("kept-refresh", runBlocking { connections.credentials(existing.id)?.oauth?.refreshToken })
     }
 
@@ -324,6 +328,7 @@ class PhoneFlowTest {
         assertFalse(DeepLinks.offer(Intent(Intent.ACTION_VIEW, Uri.parse(retiredLink))))
         show()
         camera.codes += retiredLink
+        rule.onNodeWithTag(StartTags.MORE).performClick()
         rule.onNodeWithTag(StartTags.SCAN).performClick()
         await("This code is from an older version of Happy.")
         assertTrue(asked.none { it.contains("phone-pairing") || it.contains("desktop-signin") })

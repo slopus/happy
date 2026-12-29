@@ -1,5 +1,8 @@
 package com.slopus.happy.ui.settings
 
+import com.slopus.happy.ui.start.FirstScreenTest
+import com.slopus.happy.ui.start.showFirst
+import com.slopus.happy.ui.start.testsFirstScreen
 import com.slopus.happy.ui.page
 import android.content.ActivityNotFoundException
 import android.os.Build
@@ -251,8 +254,9 @@ internal fun rememberAboutActions(graph: AppGraph, nav: NavHostController): Abou
     val developerModeEnabled = stringResource(R.string.modals_developer_mode_enabled)
     val developerModeDisabled = stringResource(R.string.modals_developer_mode_disabled)
     val ok = stringResource(R.string.common_ok)
+    val cancel = stringResource(R.string.common_cancel)
     alerts.Host()
-    return remember(graph, nav, uriHandler, linkOpener, support, developerMode, developerModeEnabled, developerModeDisabled, ok) {
+    return remember(graph, nav, uriHandler, linkOpener, support, developerMode, developerModeEnabled, developerModeDisabled, ok, cancel) {
         AboutActions(
             onOpenUrl = { url -> openExternalUrl(uriHandler, url) },
             onWhatsNew = { nav.navigate(ChangelogRoute) },
@@ -264,6 +268,12 @@ internal fun rememberAboutActions(graph: AppGraph, nav: NavHostController): Abou
                 }
             },
             onSupport = support,
+            onFirstScreen = if (!testsFirstScreen) null else {
+                {
+                    val screens = FirstScreenTest.names.map { (variant, name) -> AlertButton(name) { nav.showFirst(graph, variant) } }
+                    alerts.show(Alert(FirstScreenTest.TITLE, buttons = screens + AlertButton(cancel)))
+                }
+            },
             onManageSubscriptions = {
                 if (linkOpener != null) linkOpener.openExternal(SettingsSpec.SUBSCRIPTIONS_URL)
                 else openExternalUrl(uriHandler, SettingsSpec.SUBSCRIPTIONS_URL)

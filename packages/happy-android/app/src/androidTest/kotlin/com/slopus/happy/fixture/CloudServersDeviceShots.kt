@@ -6,12 +6,14 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
-import com.slopus.happy.connection.CloudAccountState
+import com.slopus.happy.connection.CloudMe
+import com.slopus.happy.connection.CloudProfile
 import com.slopus.happy.connection.CloudServer
 import com.slopus.happy.ui.connection.CloudCreateScreen
-import com.slopus.happy.ui.connection.CloudJoin
-import com.slopus.happy.ui.connection.CloudServersSpec
-import com.slopus.happy.ui.connection.CloudScreen
+import com.slopus.happy.ui.connection.CloudHome
+import com.slopus.happy.ui.connection.ServersScreen
+import com.slopus.happy.ui.start.StartMenuItems
+import com.slopus.happy.ui.start.StartWay
 import com.slopus.happy.ui.theme.HappyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -19,11 +21,9 @@ import org.junit.runner.RunWith
 import java.io.File
 
 /**
- * Happy Cloud's Your servers, idle and with a row opening past its
- * spinner's delay (a chevron or a spinner at its end, never a Join), and
- * the first Create your server on a device, with no way to join with an
- * invite code: an invite is a link, accepted on the web. Captured to the
- * app's files under `device-evidence/cloud-servers/`.
+ * Your servers and the first Create your server on a device, with no way
+ * to join with an invite code: an invite is a link, accepted on the web.
+ * Captured to the app's files under `device-evidence/cloud-servers/`.
  */
 @RunWith(AndroidJUnit4::class)
 class CloudServersDeviceShots {
@@ -40,18 +40,17 @@ class CloudServersDeviceShots {
     }
 
     private fun yourServers(
-        joins: Map<String, CloudJoin>,
         servers: List<CloudServer> = listOf(
             CloudServer(id = "s1", name = "acme", url = "https://acme.happy-clusters.com", displayName = "Acme"),
             CloudServer(id = "s2", name = "beta", url = "https://beta.happy-clusters.com"),
         ),
     ) {
+        val ada = CloudProfile(CloudMe("ada", "Ada", "ada@example.org", "ada"), "cloud", 1L)
         rule.setContent {
             HappyTheme {
-                CloudScreen(
-                    state = CloudAccountState.SignedIn, servers = servers, failure = null, here = emptySet(), joins = joins, image = { null },
-                    onOpenBrowser = {}, onSignInWithGoogle = {}, onEmail = {}, signInWithPassword = { _, _ -> error("unused") },
-                    onReload = {}, onJoinServer = {}, onSignOut = {}, onCreate = {}, onBack = {},
+                ServersScreen(
+                    listOf(ada), home = { CloudHome(waitlist = false, servers = servers, account = Unit) }, failed = { null }, here = emptySet(), image = { _, _ -> null }, busy = false,
+                    onDesktop = {}, createHere = StartWay("Create server here", {}), onOpen = { _, _, _ -> }, onRetry = {}, onSignIn = {}, onSignOut = {}, menu = StartMenuItems(),
                 )
             }
         }
@@ -60,7 +59,7 @@ class CloudServersDeviceShots {
 
     @Test
     fun yourServersIdle() {
-        yourServers(emptyMap())
+        yourServers()
         shot("your-servers-idle")
     }
 
@@ -68,7 +67,6 @@ class CloudServersDeviceShots {
     @Test
     fun yourServersKinds() {
         yourServers(
-            emptyMap(),
             listOf(
                 CloudServer(id = "s1", name = "acme", url = "https://acme.happy-clusters.com", displayName = "Acme"),
                 CloudServer(id = "s2", name = "me-k3m7q2xz", url = "https://me-k3m7q2xz.happy-clusters.com", isPrivate = true),
@@ -76,14 +74,6 @@ class CloudServersDeviceShots {
             ),
         )
         shot("your-servers-kinds")
-    }
-
-    /** Acme opening longer than the spinner's delay, on the test's clock. */
-    @Test
-    fun yourServersSlowOpen() {
-        yourServers(mapOf("s1" to CloudJoin.Joining))
-        rule.mainClock.advanceTimeBy(CloudServersSpec.SPINNER_DELAY + 100)
-        shot("your-servers-slow-open")
     }
 
     @Test

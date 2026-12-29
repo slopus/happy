@@ -537,8 +537,9 @@ class ComputerFlowTest {
     /** Nothing signed in to sign the computer in to: said at once, and the code isn't claimed. */
     @Test fun noServerSaysSo() {
         show()
-        rule.waitUntilAtLeastOneExists(hasTestTag(StartTags.SCAN), 15_000)
+        rule.waitUntilAtLeastOneExists(hasTestTag(StartTags.MORE), 15_000)
         camera.codes += computer.link
+        rule.onNodeWithTag(StartTags.MORE).performClick()
         rule.onNodeWithTag(StartTags.SCAN).performClick()
         await("Sign in to a Happy Cloud server on this phone first")
         assertTrue(servers.asked.isEmpty())

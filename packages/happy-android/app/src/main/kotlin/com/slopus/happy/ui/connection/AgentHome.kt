@@ -12,6 +12,7 @@ import com.slopus.happy.call.CallControl
 import androidx.compose.material3.FloatingActionButtonDefaults
 import com.slopus.happy.BuildConfig
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.DisposableEffect
 import com.slopus.happy.ui.call.rememberMicrophonePermission
 import com.slopus.happy.ui.call.CallFixtures
 import com.slopus.happy.ui.call.activity
@@ -115,8 +116,6 @@ import com.slopus.happy.ui.chat.MessageCallbacks
 import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.agent.decode
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.runtime.DisposableEffect
 import com.slopus.happy.ui.chat.MessageLiftSpec
 import androidx.compose.ui.platform.LocalDensity
 import com.slopus.happy.agent.AgentFeed
@@ -153,6 +152,8 @@ import com.slopus.happy.ui.home.rememberAccountMenu
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
 import com.slopus.happy.ui.theme.DarkColors
+import com.slopus.happy.ui.start.ComputerRoute
+import com.slopus.happy.ui.start.ServersRoute
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.LightColors
 import com.slopus.happy.ui.theme.RoleToken
@@ -1274,7 +1275,7 @@ internal fun SessionEndedEffect(graph: AppGraph, nav: NavHostController, connect
 
 /** Roots of sign-in flows. A server's own onboarding still requires that server's session. */
 private val NavDestination.connectingAccount: Boolean
-    get() = hasRoute<ConnectRoute>() || hasRoute<CloudRoute>() || hasRoute<CloudInviteRoute>() ||
+    get() = hasRoute<ConnectRoute>() || hasRoute<ServersRoute>() || hasRoute<ComputerRoute>() || hasRoute<CloudRoute>() || hasRoute<CloudInviteRoute>() ||
         hasRoute<ServerSignInRoute>() || hasRoute<PhoneSignInRoute>() || hasRoute<PairingRoute>() ||
         hasRoute<CloudWaitlistRoute>()
 

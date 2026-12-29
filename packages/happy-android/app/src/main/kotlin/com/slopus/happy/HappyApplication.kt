@@ -2,6 +2,7 @@ package com.slopus.happy
 
 import android.app.Application
 import com.slopus.happy.agent.StartupLink
+import com.slopus.happy.analytics.Analytics
 import com.slopus.happy.data.DiskThread
 import com.slopus.happy.diagnostics.traced
 import com.slopus.happy.push.PushServices
@@ -22,7 +23,8 @@ class HappyApplication : Application() {
                 context = this,
                 clientId = "android/${BuildConfig.VERSION_NAME}",
                 defaultServerUrl = BuildConfig.DEFAULT_SERVER_URL,
-                welcome = WelcomeAssignment.kept(noBackupFilesDir),
+                // Before the graph starts analytics, which would leave its own mark.
+                welcome = WelcomeAssignment.kept(noBackupFilesDir, isNewInstall = !Analytics.hasStored(this)),
                 startup = startupLink,
             ).also { PushServices.unregisterOnLogout(this, it) }
         }

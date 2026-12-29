@@ -1,5 +1,7 @@
 package com.slopus.happy.ui.connection
 
+import com.slopus.happy.ui.connect.DeepLink
+import com.slopus.happy.ui.connect.DeepLinks
 import androidx.navigation.NavHostController
 import com.slopus.happy.AppGraph
 import com.slopus.happy.agent.AutoJoinKind
@@ -183,11 +185,7 @@ fun NavHostController.openSettingsLink(graph: AppGraph, connectionId: String, li
             else unavailable()
         SettingsPlace.Billing -> openBilling(graph, connectionId, scope)
         is SettingsPlace.Providers -> openCloudProviders(connectionId, place.add, place.destination)
-        SettingsPlace.Servers -> {
-            // As the account menu's Connect: a pass whose hour is up opens on the sign-in.
-            graph.cloudAccount?.signedIn()
-            navigate(CloudRoute) { launchSingleTop = true }
-        }
+        SettingsPlace.Servers -> DeepLinks.offer(DeepLink.CloudServers)
         is SettingsPlace.Web -> openWeb(place.url)
         null -> Unit
     }

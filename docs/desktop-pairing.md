@@ -2,26 +2,16 @@
 
 On your computer, get Happy Desktop at [happy.engineering](https://happy.engineering/) and choose **Link Mobile App** during setup. If you received an invitation by email, open its link on the phone to review it directly.
 
-iOS has two first screens, compared by the [mobile onboarding experiment](product-analytics.md#mobile-onboarding-experiment), and one place to go after either. See [Server sign-in](../packages/happy-ios/docs/SERVER-SIGN-IN.md). The versions below are Android's, until it has the same.
+On a phone with nothing open, one rule says where to go. Nobody signed in: the first screen. Signed in, with no servers: Open Happy on your computer. Otherwise: Your servers.
 
-The [mobile welcome experiment](product-analytics.md#mobile-welcome-experiment) uses a PostHog flag to choose the version for first launch and Add. Without an answer it shows `toggle`. The slides are the original four, shown once.
+The first screen is one of two, chosen by the [mobile onboarding experiment](product-analytics.md#mobile-onboarding-experiment). Both have the same four slides, and **⋯** with **Scan QR code**, **Enter link manually**, **Restore Happy CLI account** and **Get help**.
 
-| Version | First screen | After **Continue** |
+| Version | Under the slides | Next |
 | --- | --- | --- |
-| `toggle` | Slides with the original Self Hosted / Cloud toggle | The way chosen |
-| `computer-first` | Slides, **Continue** and **Scan QR code** | Open Happy on your computer |
-| `account-first-then-computer` | The same | Sign-in, then Open Happy on your computer |
-| `login-first` | Slides, the ways to sign in, then **Scan QR code** | No **Continue**: signing in opens Open Happy on your computer |
+| `computer-first` | **Continue** | Open Happy on your computer |
+| `login-first` | The ways to sign in | Where the rule says |
 
-In `computer-first` and `account-first-then-computer`, **Continue** is the primary button, an "or" between it and **Scan QR code**. The buttons keep the same place on each first screen and the computer screen. **Scan QR code** is secondary, for people who already have a code, and goes wherever the code leads.
-
-**Open Happy on your computer** says where to download Happy and to follow setup until a QR code appears. **Scan QR code** is its primary button. **Can’t access a computer?** is a quiet text button under it that sets Happy up on the phone: sign-in if needed, then the onboarding that creates a server. This is the only route by which an account with no servers sets one up on the phone.
-
-The sign-in in `account-first-then-computer` is optional. **Continue without an account** is a quiet text button that opens the computer screen and creates no session. After sign-in, an account with servers opens **Your servers**. An account with none opens the computer screen. If its servers can't be read, **Your servers** opens with a retry. A valid saved session skips the sign-in. Signing in by itself never creates, selects or joins a server.
-
-In `login-first`, signing in leads where the account step does, and leaves the slides over **Continue** and **Scan QR code** under it. There is no **Continue without an account**: **Scan QR code** and the menu are the ways past it.
-
-Under the slides' **⋯**, **Set up a server** opens the toggle, including Happy CLI recovery and server settings. The camera opens only after a tap.
+**Open Happy on your computer** says where to download Happy and to follow setup until the pairing QR code appears. **Scan QR code** is its primary button. The one under it is **Sign in**, or, signed in, **Continue on mobile**, which sets a server up in a chat on the phone. **Your servers** offers the same two ways to one more: **Create server on Desktop** and **Create server here**. Signing in by itself never creates, selects or joins a server. The camera opens only after a tap.
 
 ## Scanner compatibility on iOS and Android
 
@@ -40,8 +30,8 @@ The URL fragment stays out of requests to the link page. Never send full links t
 
 Use a scratch Cloud server and a test account. Run these checks on both platforms with the candidate native desktop build.
 
-1. Try each version with no accounts and then from Add. Swipe through all four slides and check that the actions stay in place. Check that no later screen repeats them after **Continue**, that the same version appears after relaunch and that the camera waits for a tap. From `computer-first`, check that **Set up a server** opens the full setup flow. Dismissing Add should leave the current account unchanged.
-2. In `account-first-then-computer` and `login-first`, check provider and email success, cancellation, retry and an existing session. A new account should reach the computer screen without creating a server, and an account with servers should reach its list. In the first, continue without an account and go back. In every version, check that **Can’t access a computer?** sets up a server on the phone, signed in or not.
+1. Try each version with no accounts and then from Add (**⋯** › **First screen (test)** in a development or preview build switches). Swipe through all four slides and check that the buttons stay in place and that no later screen repeats the slides. Dismissing Add should leave the current account unchanged.
+2. In each version, check provider and email success, cancellation and retry. An account with no servers should reach Open Happy on your computer without one being made, and an account with servers should reach its list, each in one move with nothing flashing between. Relaunch signed in to each and check the same screen comes straight up. Check **Continue on mobile** and **Create server here**.
 3. Try each row above through the in-app scanner. Check that a malformed or expired code and a look-alike domain cannot authorize access. Verify existing account recovery, team server and share links retain their routes.
 4. Open an email invitation with Happy running and after quitting. Check the invitation appears directly. Try an expired invitation and reject a valid one. Neither should add a server.
 5. Check both directions of Cloud pairing. Confirm the right server when several are available. Cancel on the phone, then leave the QR screen on desktop during a separate attempt. Neither action should silently install a session. Check that reusing an approved code fails.

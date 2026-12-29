@@ -307,7 +307,7 @@ class CloudCreateRouteRestoreTest {
             NavHost(nav, startDestination = HomeRoute) {
                 composable<HomeRoute> { Text("home") }
                 composable<CloudRoute> { Text("cloud") }
-                if (old) composable<CloudCreateRoute> { Text("old create") } else cloudCreateRedirect(nav)
+                if (old) composable<CloudCreateRoute> { Text("old create") } else retired<CloudCreateRoute>(nav)
             }
         }
         rule.runOnIdle { nav.navigate(CloudRoute) }

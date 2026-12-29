@@ -821,9 +821,7 @@
     <string name="onboarding_open_step">開啟 Happy 並選擇 Link Mobile App</string>
     <string name="onboarding_open_body">這是電腦上設定的最後一步，QR 碼會顯示在那裡。</string>
     <string name="onboarding_scan_step">掃描 QR 碼</string>
-    <string name="onboarding_set_up_server">設定伺服器</string>
     <string name="onboarding_welcome_email_body">我們會傳送驗證碼到你的電子信箱，輸入後即可繼續。</string>
-    <string name="onboarding_continue_without_account">不使用帳號繼續</string>
     <string name="onboarding_scan_hint">從 happy.engineering 下載 Happy Desktop，選擇「連結手機 App」。</string>
     <string name="onboarding_scan_button">掃描 QR 碼</string>
     <string name="onboarding_paste_link">無法掃描 QR 碼？改為貼上連結</string>

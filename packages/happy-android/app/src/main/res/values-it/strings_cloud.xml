@@ -40,16 +40,6 @@
     <string name="cloud_role_admin">Admin</string>
     <string name="cloud_role_viewer">Lettore</string>
     <string name="cloud_slide_cloud_body">Un piano di controllo robusto e ad alte prestazioni per i tuoi agenti, ospitato da Happy.</string>
-    <string name="cloud_slide_teams_title">Pensato per i team</string>
-    <string name="cloud_slide_teams_body">Collabora con il tuo team su attività e documenti, e condividi un feed.</string>
-    <string name="cloud_slide_scale_title">Pensato per tanti agenti</string>
-    <string name="cloud_slide_scale_body">Esegui un numero qualsiasi di agenti, senza supervisione. Continuano a lavorare anche a portatile chiuso.</string>
-    <string name="cloud_slide_permissions_title">Permessi programmabili</string>
-    <string name="cloud_slide_permissions_body">Decidi cosa può vedere e fare ogni agente, e tieni ognuno isolato.</string>
-    <string name="cloud_slide_yours_title">Nessun vincolo</string>
-    <string name="cloud_slide_yours_body">Mai dipendente dal calcolo di qualcun altro. Usa il nostro o il tuo, e prendi token e RAM ovunque.</string>
-    <string name="cloud_slide_source_title">Open source privato</string>
-    <string name="cloud_slide_source_body">Condividiamo ogni riga di Happy Cloud con clienti selezionati e aziende di sicurezza perché la esaminino.</string>
     <string name="cloud_servers_detail">Apri qualsiasi server su cui si trova il tuo account.</string>
     <string name="cloud_create_first_detail">Dai un nome al primo server del tuo team. Puoi sempre cambiarlo più tardi.</string>
     <string name="cloud_sign_in_apple">Accedi con Apple</string>
@@ -98,16 +88,12 @@
     <string name="cloud_invite_loading">Richiesta a Happy Cloud…</string>
     <string name="cloud_invite_failed_title">Impossibile connettersi</string>
     <string name="cloud_servers_title">I tuoi server</string>
-    <string name="cloud_signed_in">Accesso a Happy Cloud effettuato</string>
-    <string name="cloud_signed_in_as">Accesso effettuato come %1$s</string>
-    <string name="cloud_use_another_account">Usa un altro account</string>
     <string name="cloud_server_open_label">Apri %1$s</string>
     <string name="cloud_last_used">Ultimo usato</string>
     <string name="cloud_waitlist_title">Sei in lista d\'attesa</string>
     <string name="cloud_waitlist_body">Ti faremo entrare appena c\'è posto. Ricontrolla presto.</string>
     <string name="cloud_banned_title">Questo server non è disponibile</string>
     <string name="cloud_banned_body">Questo server Happy Cloud è stato sospeso. Contatta l\'assistenza se pensi che sia un errore.</string>
-    <string name="cloud_create_server">Crea server</string>
     <string name="cloud_account_waitlist_signature">Kirill, co-fondatore di Happy</string>
     <string name="cloud_account_waitlist_title">Prenota il nome del server</string>
     <string name="cloud_account_waitlist_body">Happy Cloud è in beta e sto accogliendo i team uno alla volta.</string>
@@ -139,6 +125,11 @@
     <string name="cloud_accounts">Account Happy</string>
     <string name="cloud_account_sign_out">Esci</string>
     <string name="cloud_account_sign_out_warning">I server di questo account verranno rimossi dal dispositivo. Gli altri account non cambieranno.</string>
-    <string name="cloud_no_servers_yet">Nessun server al momento</string>
-    <string name="cloud_scan_desktop">Apri Happy Desktop e scansiona il codice QR visualizzato.</string>
+    <string name="cloud_no_servers_yet">Ancora nessun server</string>
+    <string name="cloud_add_account">Aggiungi account</string>
+    <string name="cloud_try_again">Riprova</string>
+    <string name="cloud_create_on_desktop">Crea server sul computer</string>
+    <string name="cloud_create_here">Crea server qui</string>
+    <string name="cloud_continue_on_mobile">Continua sul cellulare</string>
+    <string name="cloud_sign_in">Accedi</string>
 </resources>

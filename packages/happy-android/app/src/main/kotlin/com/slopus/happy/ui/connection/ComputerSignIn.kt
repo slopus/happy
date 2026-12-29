@@ -76,7 +76,6 @@ import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.PageProgressIndicator
 import com.slopus.happy.ui.components.RoundButton
-import com.slopus.happy.ui.start.HeroActionsTop
 import com.slopus.happy.ui.start.HeroStep
 import com.slopus.happy.ui.start.HeroTitle
 import com.slopus.happy.ui.start.StartGallerySpec
@@ -727,7 +726,6 @@ internal fun ComputerSignInScreen(
         is ComputerStep.Compare -> {
             words = { Request(step.request) }
             actions = {
-                HeroActionsTop()
                 // Neither is the default: the emoji decide, not the button.
                 NeutralAction(stringResource(R.string.pairing_match), onConfirm, ink, Modifier.testTag(ComputerSignInTags.MATCH), enabled = server != null || servers.isEmpty())
                 Spacer(Modifier.height(PairingSpec.actionGap))
@@ -737,14 +735,14 @@ internal fun ComputerSignInScreen(
         is ComputerStep.Granting -> {
             // The words and emoji stay, so nothing moves from Compare.
             words = { Request(step.request) }
-            actions = { HeroActionsTop(); Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Spinner() } }
+            actions = { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Spinner() } }
         }
         ComputerStep.Finished -> {
             words = {
                 HeroTitle(stringResource(R.string.computer_sign_in_finish_title))
                 Line(stringResource(R.string.computer_sign_in_finish_body))
             }
-            actions = { HeroActionsTop(); RoundButton(stringResource(R.string.pairing_done), onClose, Modifier.testTag(ComputerSignInTags.DONE)) }
+            actions = { RoundButton(stringResource(R.string.pairing_done), onClose, Modifier.testTag(ComputerSignInTags.DONE)) }
         }
         is ComputerStep.Failed -> {
             words = {
@@ -753,13 +751,12 @@ internal fun ComputerSignInScreen(
             }
             actions = if (step.retry) {
                 {
-                    HeroActionsTop()
                     RoundButton(stringResource(R.string.team_server_try_again), onRetry, Modifier.testTag(ComputerSignInTags.RETRY))
                     Spacer(Modifier.height(PairingSpec.actionGap))
                     NeutralAction(stringResource(R.string.common_cancel), { Analytics.control(Control.Cancel); onClose() }, ink)
                 }
             } else {
-                { HeroActionsTop(); RoundButton(stringResource(R.string.common_ok), { Analytics.control(Control.Close); onClose() }, Modifier.testTag(ComputerSignInTags.DONE)) }
+                { RoundButton(stringResource(R.string.common_ok), { Analytics.control(Control.Close); onClose() }, Modifier.testTag(ComputerSignInTags.DONE)) }
             }
         }
     }
