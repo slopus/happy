@@ -36,7 +36,7 @@ async function fixture(pageViewMode: 'personal' | 'shared-tabs' = 'personal') {
         machineId: credential.machineId, profileId, viewerSessionId: 'viewer', operations: ['pageViewInfo', 'openPageView', 'getPageFrame',
             'dispatchPageInput', 'closePageView', 'getTask', 'listTasks', 'takeOver', 'releaseControl', 'resume'], issuedAtMs: 0, expiresAtMs: 90000 }
     const info = await runtime.pageViewInfo({ credential: { ...c, operations: ['pageViewInfo'] }, verifiedAtMs: clock.now() }, { schemaVersion: 1, profileId })
-    const user = { credential: { ...c, pageViewScope: { schemaVersion: 1 as const, agentSessionId: 'session', runtimeBindingId: info.runtimeBindingId } }, verifiedAtMs: clock.now() }
+    const user = { credential: { ...c, ...(pageViewMode === 'shared-tabs' ? { sharedSessionVerified: 1 as const } : {}), pageViewScope: { schemaVersion: 1 as const, agentSessionId: 'session', runtimeBindingId: info.runtimeBindingId } }, verifiedAtMs: clock.now() }
     const view = await runtime.openPageView(user, { schemaVersion: 1, agentSessionId: 'session', taskId: task.taskId, tabId: opened.tabId, runtimeBindingId: info.runtimeBindingId })
     const req = { schemaVersion: 1 as const, viewId: view.viewId }
     const frame = (await runtime.getPageFrame(user, req)).frame!
@@ -53,6 +53,8 @@ it('does not expose sibling spaces or accept profile-wide interactive control in
     expect((await runtime.listSpaces(sibling, { profileId })).spaces).toEqual([])
     await expect(runtime.joinSpace(sibling, { taskSpaceId, requestId: 'join' as RequestId })).rejects.toMatchObject({ code: 'SCOPE_DENIED' })
     const unscoped = { ...user, credential: { ...user.credential, pageViewScope: undefined } }
+    const legacy = { ...user, credential: { ...user.credential, sharedSessionVerified: undefined } }
+    await expect(runtime.listTasks(legacy, { profileId })).rejects.toMatchObject({ code: 'SCOPE_DENIED' })
     await expect(runtime.listTasks(unscoped, { profileId })).rejects.toMatchObject({ code: 'SCOPE_DENIED' })
     await expect(runtime.takeOver(unscoped, { taskId: task.taskId, tabId: opened.tabId, expectedEpoch: 0, requestId: 'legacy' as RequestId }))
         .rejects.toMatchObject({ code: 'SCOPE_DENIED' })

@@ -154,6 +154,9 @@ export function mergeInstallOptions(saved, flags) {
   merged.tenancyMode ??= "dedicated";
   if (!["dedicated", "shared"].includes(merged.tenancyMode)) fail("tenancyMode", "must be dedicated or shared");
   if (saved && (saved.tenancyMode ?? "dedicated") !== merged.tenancyMode) fail("tenancyMode", "is fixed at install; uninstall (volumes are kept) and install again to change it");
+  if (merged.sharedPageView !== undefined && (merged.tenancyMode !== "shared" || typeof merged.sharedPageView !== "boolean")) {
+    fail("sharedPageView", "must be a boolean and requires shared tenancy");
+  }
   if (merged.tenancyMode === "shared") return mergeSharedProfiles(merged, flags);
   if (!merged.agentProfileId || (flags.profiles && !flags.agentProfileId && !flags.profiles.some((p) => p.profileId === merged.agentProfileId))) {
     merged.agentProfileId = merged.profiles?.[0]?.profileId;
@@ -279,6 +282,7 @@ export function runtimeConfig(install, { sessionGid, daemonTokenSha256 }) {
     schemaVersion: 2,
     // Dedicated machines leave it out, so their runtime.json still fits a contract 2 image (rollback).
     ...install.tenancyMode === "shared" ? { tenancyMode: "shared" } : {},
+    ...install.tenancyMode === "shared" && install.sharedPageView !== undefined ? { sharedPageView: install.sharedPageView } : {},
     admissionHold: install.admissionHold === true,
     authMode: "production",
     machineId: install.machineId,

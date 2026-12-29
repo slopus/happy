@@ -3372,7 +3372,7 @@ export class BrowserRuntime implements BrowserRuntimeApi {
         const space = taskSpaceId && (this.sharedTabs || this.options.profileAssignments && !HISTORY_READ_OPERATIONS.has(op))
             ? this.options.store.getSpace(taskSpaceId) : undefined
         if (this.sharedTabs) {
-            if (credential.kind === 'interactive' && !credential.pageViewScope && op !== 'pageViewInfo')
+            if (credential.kind === 'interactive' && op !== 'pageViewInfo' && (!credential.pageViewScope || credential.sharedSessionVerified !== 1))
                 throw new BrowserRuntimeError('SCOPE_DENIED', 'Shared page views require a signed session scope')
             if (taskSpaceId && !this.matchesConversation(auth, space))
                 throw new BrowserRuntimeError('SCOPE_DENIED', 'Task space is not exclusive to this session')

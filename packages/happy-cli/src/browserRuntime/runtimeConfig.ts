@@ -37,7 +37,7 @@ const schema = z.object({
     schemaVersion: z.union([z.literal(1), z.literal(2)]).default(1),
     /** dedicated: one assigned user (default). shared: a profile per user, 0 to 8 (schema 2). */
     tenancyMode: z.enum(TENANCY_MODES).default('dedicated'),
-    sharedPageView: z.boolean().default(false),
+    sharedPageView: z.boolean().optional(),
     /** A reassignment awaits verification: task API and broker closed until opened on the admin socket. */
     admissionHold: z.boolean().default(false),
     authMode: z.enum(['harness', 'production']),
@@ -150,6 +150,7 @@ const schema = z.object({
 
 export interface RuntimeConfig extends Omit<z.infer<typeof schema>, 'authMode' | 'machineId' | 'workspaceId' | 'trustedIssuers' | 'maxSpacesPerProfile' | 'profileTombstones'> {
     maxSpacesPerProfile: number
+    sharedPageView: boolean
     authMode: AuthMode
     machineId: MachineId
     workspaceId: WorkspaceId
@@ -160,7 +161,7 @@ export interface RuntimeConfig extends Omit<z.infer<typeof schema>, 'authMode' |
     profileAssignments?: ReadonlyMap<ProfileId, string>
 }
 
-export function parseRuntimeConfig(value: unknown): RuntimeConfig {
+export function parseRuntimeConfig(value: unknown, platform: NodeJS.Platform = process.platform): RuntimeConfig {
     const parsed = schema.safeParse(value)
     if (!parsed.success) {
         // Issue messages are ours or zod's generic text; received values are never included.
@@ -170,6 +171,7 @@ export function parseRuntimeConfig(value: unknown): RuntimeConfig {
     const config = parsed.data
     return {
         ...config,
+        sharedPageView: config.sharedPageView ?? (platform === 'linux' && config.tenancyMode === 'shared' && config.authMode === 'production'),
         maxSpacesPerProfile: config.maxSpacesPerProfile ?? Math.min(4, config.maxAgentWindows),
         machineId: config.machineId as MachineId,
         workspaceId: config.workspaceId as WorkspaceId,

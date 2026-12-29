@@ -205,12 +205,13 @@ Saydo `specs/agent-browser-deploy/` D3 (verify), D4, D8, D9, D10 (Runtime side).
 
   lease and fencing token stay. The container runs as uid 10870 (no host login user).
 
-## Shared Linux page view (opt-in)
+## Shared Linux page view
 
-`sharedPageView: true` in `runtime.json` requires Linux, schema 2, production auth and shared tenancy.
+`sharedPageView` in `runtime.json` defaults on only for Linux, schema 2, production auth and shared tenancy.
 It selects the existing CDP Page View API instead of the profile-wide viewer. The Runtime does not load
-the VNC password or create a viewer proxy, even when endpoints are configured. Omission keeps legacy behavior.
-This is a runtime switch, not a Desktop connection or a server capability issuer.
+the VNC password or create a viewer proxy, even when endpoints are configured. The daemon checks local
+health before advertising support and before forwarding a customer-bound console request. Upgrade the
+issuer and Desktop/daemon first: old tokens lack the signed `sharedSessionVerified: 1` owner check.
 
 - Bootstrap with `pageViewInfo`; all other interactive calls require a signed `pageViewScope` for the
   logical session and current browser binding. A restart needs a new binding. Session-exclusive spaces
@@ -221,8 +222,9 @@ This is a runtime switch, not a Desktop connection or a server capability issuer
   Unknown input on restart fences the task's tabs, or the profile if the tabs are unknown. Explicit
   profile fences are always global. Giving control back does not resume the agent.
 - Finish active work, release control and reconcile uncertain input before switching modes in either
-  direction: ownership and request deduplication have different scopes. Remove the option and restart
-  for rollback. Do not expose CDP or x11vnc outside the private profile networks.
+  direction: ownership and request deduplication have different scopes. For managed machines use
+  `abp-install --shared-page-view false` so rollback survives runtime config regeneration. For unmanaged
+  machines set `sharedPageView: false` and restart. Do not expose CDP or x11vnc outside the private profile networks.
 
 ## Runtime viewer (S4, 2026-09-25)
 

@@ -1,6 +1,5 @@
 import { pageViewerScript } from './pageViewer'
 import { remotePageClientScript } from './remotePageClient'
-/** Remote Mac only. Shares the transport and task authority, never embeds Chrome or a whole desktop. */
 export function renderRemoteConsolePage(): string {
     return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI Browser</title><style>
 :root{color-scheme:light;--bg:#fff;--fg:#18181b;--muted:#52525b;--border:#dcdce0;--surface:#f2f2f2;--hover:#e4e4e7;--primary:#1b64da;--on-primary:white;--danger:#b91c1c;font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}

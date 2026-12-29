@@ -18,9 +18,12 @@ const valid = () => ({
 })
 
 describe('parseRuntimeConfig', () => {
-    it('only opts a shared production runtime into page views', () => {
+    it('defaults only shared Linux production to page views and preserves explicit opt-out', () => {
         const shared = { ...valid(), tenancyMode: 'shared', profiles: [] }
-        expect(parseRuntimeConfig(shared).sharedPageView).toBe(false)
+        expect(parseRuntimeConfig(shared, 'linux').sharedPageView).toBe(true)
+        expect(parseRuntimeConfig(shared, 'darwin').sharedPageView).toBe(false)
+        expect(parseRuntimeConfig(valid(), 'linux').sharedPageView).toBe(false)
+        expect(parseRuntimeConfig({ ...shared, sharedPageView: false }, 'linux').sharedPageView).toBe(false)
         expect(parseRuntimeConfig({ ...shared, sharedPageView: true }).sharedPageView).toBe(true)
         expect(() => parseRuntimeConfig({ ...valid(), sharedPageView: true })).toThrow(/sharedPageView/)
         expect(() => parseRuntimeConfig({ ...shared, authMode: 'harness', sharedPageView: true })).toThrow(/sharedPageView/)

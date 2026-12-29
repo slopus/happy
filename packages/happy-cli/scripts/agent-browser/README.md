@@ -305,6 +305,14 @@ is fixed at install; to change it, uninstall (volumes are kept) and install agai
 with no profile: each user gets `u-<16 hex of sha256(userId)>`, with its own browser, network slot (0-7)
 and login volume.
 
+Shared Linux page view defaults on in supporting production runtimes. Upgrade the Studio issuer,
+Desktop and daemon **before** the runtime. If they are not ready, hold the switch during the runtime
+upgrade with `abp-install --shared-page-view false` (or `"sharedPageView": false` in `--config`).
+Use the same option to roll back to the profile viewer, and `--shared-page-view true` to enable page
+view again. Finish tasks, release control and settle uncertain input before switching either way.
+The installer saves the choice in `install.json`; `abp-stack` regenerates `runtime.json` from it.
+Do not edit just `runtime.json`. Only pass the override to images that recognize `sharedPageView`.
+
 ```
 abp-stack add-profile <studio userId>              # or automatically on the user's first use
 abp-stack remove-profile <studio userId> [--block] # --block: only add-profile brings them back

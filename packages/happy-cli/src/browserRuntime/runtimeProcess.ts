@@ -691,7 +691,7 @@ export async function runRuntime(deps: RuntimeProcessDeps = {}): Promise<void> {
         port,
         health: () => ({
             pid: process.pid,
-            features: { spaceManagement: 1 },
+            features: { spaceManagement: 1, ...(pageViewMode === 'shared-tabs' ? { sharedPageView: 1 } : {}) },
             startedAtMs,
             profiles: profiles.map((profile) => ({ profileId: profile.profileId, connected: drivers.get(profile.profileId)!.isConnected() })),
         }),
@@ -701,6 +701,7 @@ export async function runRuntime(deps: RuntimeProcessDeps = {}): Promise<void> {
         ...(existsSync(viewerAssetsDir) ? { viewerAssetsDir } : {}),
         consoleHostOrigins: config?.consoleHostOrigins ?? (process.env.ABP_CONSOLE_HOST_ORIGINS ?? '').split(',').filter(Boolean),
         ...(config?.personalDesktop ? { consoleScreenMode: 'native-window' as const, consolePageView: pageViewMode === 'personal' } : {}),
+        consoleSharedPageView: pageViewMode === 'shared-tabs',
     })
     const admin: AdminServer = await startAdminServer({
         runtime, drivers,

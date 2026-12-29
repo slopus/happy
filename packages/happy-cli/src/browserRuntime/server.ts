@@ -95,6 +95,7 @@ export interface RuntimeServerOptions {
     consoleScreenMode?: 'native-window'
     /** The Runtime serves page views (Mac personal PC): its own conversation console offers the page in the screen area. */
     consolePageView?: boolean
+    consoleSharedPageView?: boolean
 }
 
 export interface RuntimeServer { url: string; port: number; close(): Promise<void> }
@@ -200,11 +201,13 @@ export async function startRuntimeServer(opts: RuntimeServerOptions): Promise<Ru
                 return send(res, ready ? 200 : 503, { ok: ready, ready, checks })
             }
             if (req.method === 'GET' && url.pathname === '/console') {
+                const remotePage = url.searchParams.get('remotePage') === '1'
+                if (opts.consoleSharedPageView && !remotePage) return send(res, 404, { ok: false })
                 res.writeHead(200, {
                     'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
                     'content-security-policy': "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:",
                 })
-                return res.end(url.searchParams.get('remotePage') === '1' && opts.consoleScreenMode === 'native-window'
+                return res.end(remotePage && (opts.consoleSharedPageView || opts.consoleScreenMode === 'native-window')
                     ? renderRemoteConsolePage() : renderConsolePage({ hostOrigins: opts.consoleHostOrigins ?? [], screenMode: opts.consoleScreenMode, pageView: opts.consolePageView === true }))
             }
             if (req.method === 'GET' && url.pathname.startsWith(VIEWER_ASSET_PREFIX) && opts.viewerAssetsDir
