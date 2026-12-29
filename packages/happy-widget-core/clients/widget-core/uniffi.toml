@@ -1,0 +1,4 @@
+# Kotlin's generated objects are AutoCloseable, whose close() releases the handle; the core's own
+# close (end the script and its thread) would clash with it, so Kotlin calls it shutdown.
+[bindings.kotlin.rename]
+"WidgetThread.close" = "shutdown"
