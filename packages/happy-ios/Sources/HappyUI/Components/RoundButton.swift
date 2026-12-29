@@ -25,6 +25,34 @@ public final class RoundButton: UIControl {
     public var onTap: (() -> Void)?
     public var action: (() async -> Void)?
 
+    /// A native menu, made as it opens, in place of a tap.
+    var menu: (() -> UIMenu)? {
+        didSet {
+            isContextMenuInteractionEnabled = menu != nil
+            showsMenuAsPrimaryAction = menu != nil
+        }
+    }
+
+    public override func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
+        guard isEnabled, !isLoading, let menu else { return nil }
+        return UIContextMenuConfiguration(actionProvider: { _ in menu() })
+    }
+
+    public override func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configuration: UIContextMenuConfiguration,
+                                                highlightPreviewForItemWithIdentifier identifier: any NSCopying) -> UITargetedPreview? { pillPreview() }
+
+    public override func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configuration: UIContextMenuConfiguration,
+                                                dismissalPreviewForItemWithIdentifier identifier: any NSCopying) -> UITargetedPreview? { pillPreview() }
+
+    /// The menu grows out of the pill's own shape, not a square around it.
+    private func pillPreview() -> UITargetedPreview? {
+        guard window != nil else { return nil }
+        let parameters = UIPreviewParameters()
+        parameters.backgroundColor = .clear
+        parameters.visiblePath = UIBezierPath(roundedRect: background.frame, cornerRadius: background.layer.cornerRadius)
+        return UITargetedPreview(view: self, parameters: parameters)
+    }
+
     /// Set from outside (a screen-level busy state) or by `action`.
     public var isLoading = false {
         didSet { updateLabel(); updateSpinner(); onStateChange?() }
@@ -202,13 +230,26 @@ public final class RoundButton: UIControl {
             glassView.frame = background.frame
             glassView.cornerConfiguration = .corners(radius: .fixed(Double(layout.cornerRadius)))
         }
-        label.setLayoutFrame(layout.label)
+        placeLabel(layout.label)
         iconView.isHidden = layout.icon == nil
         if let frame = layout.icon {
             iconView.tintColor = UIColor(label.color)
             iconView.setLayoutFrame(frame)
         }
         if let frame = layout.spinner { spinner.setLayoutFrame(frame) }
+    }
+
+    /// At a larger text size a pill's one line shrinks to the room it has
+    /// rather than losing words.
+    private func placeLabel(_ frame: CGRect) {
+        label.transform = .identity
+        label.setLayoutFrame(frame)
+        guard label.numberOfLines == 1, label.renderedStyle.size > label.style.size, frame.width > 0 else { return }
+        let whole = label.intrinsicContentSize.width
+        guard whole > frame.width else { return }
+        label.bounds.size.width = whole
+        label.center = CGPoint(x: frame.midX, y: frame.midY)
+        label.transform = CGAffineTransform(scaleX: frame.width / whole, y: frame.width / whole)
     }
 
     public override var isHighlighted: Bool {
