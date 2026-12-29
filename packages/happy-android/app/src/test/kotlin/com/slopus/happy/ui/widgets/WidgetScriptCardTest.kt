@@ -49,7 +49,7 @@ class WidgetScriptCardTest {
 
     private fun host(vararg widgets: Widget, runs: Boolean = true): WidgetHost {
         val state = MutableStateFlow<WidgetsState?>(WidgetsState(true, widgets.toList()))
-        return WidgetHost(state, load = { null }, onOpenWeb = {}, scripts = if (runs) WidgetScripts(interpreter, state, { "" }, Dispatchers.Unconfined) { _, _ -> } else null)
+        return WidgetHost(state, load = { _, _ -> null }, onOpenWeb = {}, scripts = if (runs) WidgetScripts(interpreter, state, { "" }, Dispatchers.Unconfined) { _, _ -> } else null)
     }
 
     @Test fun theServersCardThenTheScriptsWhoseTapsReachIt() {

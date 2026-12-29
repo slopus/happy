@@ -174,40 +174,63 @@ internal object WebViewProfiles {
 /**
  * Points every WebView of the app at [BrowserProxy] while any page is open
  * (`ProxyController` is app-wide), with no exclusions, not even localhost:
- * the computer's localhost is the one a page means. Cleared when the last
- * page goes. Main thread only.
+ * the computer's localhost is the one a page means. While only widgets'
+ * pages are open, which may stand beside anything for as long as the app is
+ * used, it takes their made-up origins alone, and leaves the app's other
+ * WebViews the phone's network. Cleared when the last page goes. Main thread only.
  */
 internal object WebViewProxyOverride {
     private var users = 0
+    /** Of them, widgets' pages. */
+    private var widgets = 0
+    private var onlyWidgets = false
     private var port = -1
     private var applied: CompletableDeferred<Boolean>? = null
     private val direct = Executor { it.run() }
 
+    /** Every widget page's origin is a name of its own under this one, which exists only inside the app. */
+    const val WIDGET_ORIGINS = "happy-widget.invalid"
+
     val supported: Boolean get() = runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE) }.getOrDefault(false)
 
-    /** Applies the override for [port]; false when this WebView can't, and then nothing is to be released. */
-    suspend fun acquire(port: Int): Boolean {
-        if (!supported) return false
+    /** Whether it can take widgets' origins alone. */
+    val takesWidgets: Boolean get() = supported && runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE_REVERSE_BYPASS) }.getOrDefault(false)
+
+    /** Applies the override for [port], a [widget]'s page or any other; false when this WebView can't, and then nothing is to be released. */
+    suspend fun acquire(port: Int, widget: Boolean = false): Boolean {
+        if (if (widget) !takesWidgets else !supported) return false
         users++
+        if (widget) widgets++
         try {
-            val current = applied
-            if (current != null && this.port == port) return current.await()
-            val done = CompletableDeferred<Boolean>()
-            applied = done
-            this.port = port
-            val builder = ProxyConfig.Builder().addProxyRule("${BrowserProxy.LOOPBACK.hostAddress}:$port")
-            runCatching { builder.removeImplicitRules() }
-            ProxyController.getInstance().setProxyOverride(builder.build(), direct) { done.complete(true) }
-            return done.await()
+            return apply(port).await()
         } catch (e: CancellationException) {
-            release()
+            release(widget)
             throw e
         }
     }
 
-    fun release() {
+    private fun apply(port: Int): CompletableDeferred<Boolean> {
+        val narrow = users == widgets
+        applied?.let { if (this.port == port && onlyWidgets == narrow) return it }
+        val done = CompletableDeferred<Boolean>()
+        applied = done
+        this.port = port
+        onlyWidgets = narrow
+        val builder = ProxyConfig.Builder().addProxyRule("${BrowserProxy.LOOPBACK.hostAddress}:$port")
+        // Reversed, the bypass rules name what goes through the proxy.
+        if (narrow) builder.setReverseBypassEnabled(true).addBypassRule("*.$WIDGET_ORIGINS")
+        else runCatching { builder.removeImplicitRules() }
+        ProxyController.getInstance().setProxyOverride(builder.build(), direct) { done.complete(true) }
+        return done
+    }
+
+    fun release(widget: Boolean = false) {
         users = (users - 1).coerceAtLeast(0)
-        if (users > 0) return
+        if (widget) widgets = (widgets - 1).coerceAtLeast(0)
+        if (users > 0) {
+            if (users == widgets && !onlyWidgets) apply(port)
+            return
+        }
         port = -1
         applied = null
         runCatching { ProxyController.getInstance().clearProxyOverride(direct) {} }

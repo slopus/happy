@@ -21,8 +21,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-/** Preambles kept by their hash: asked for once, from disk after, refused where the bytes differ, asked again after a failure. */
-class WidgetPreamblesTest {
+/** Texts, here preambles, kept by their hash: asked for once, from disk after, refused where the bytes differ, asked again after a failure. */
+class WidgetTextsTest {
     @get:Rule val folder = TemporaryFolder()
     private val directory by lazy { folder.root.resolve("a.preambles") }
 
@@ -35,7 +35,7 @@ class WidgetPreamblesTest {
         var spoils = 0
         var held: CompletableDeferred<Unit>? = null
 
-        fun serve(text: String): String = WidgetPreambles.hashOf(text.toByteArray()).also { served["/v0/widgets/preambles/$it"] = text }
+        fun serve(text: String): String = WidgetTexts.hashOf(text.toByteArray()).also { served["/v0/widgets/preambles/$it"] = text }
 
         override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
             asked += "$method $path as $credential"
@@ -55,9 +55,9 @@ class WidgetPreamblesTest {
     private val seal = WriteSeal()
 
     /** As a process that has just started has them. */
-    private fun preambles(onReread: () -> Unit = {}): WidgetPreambles {
+    private fun preambles(onReread: () -> Unit = {}): WidgetTexts {
         val client = AgentClient(server, "bearer")
-        return WidgetPreambles(directory, seal, { path -> client.send("GET", path).body }, { rereads++; onReread() }) { _, _ -> }
+        return WidgetTexts(WidgetTexts.PREAMBLES, directory, seal, { path -> client.send("GET", path).body }, { rereads++; onReread() }) { _, _ -> }
     }
 
     @Test fun itIsAskedForOnceAndReadFromDiskAfter() = runTest {
@@ -113,7 +113,7 @@ class WidgetPreamblesTest {
     }
 
     @Test fun aHashTheServerNoLongerHasReadsTheWidgetsAgain() = runTest {
-        val gone = WidgetPreambles.hashOf("old".toByteArray())
+        val gone = WidgetTexts.hashOf("old".toByteArray())
         // While a deploy rolls out, another node may have it.
         assertEquals("old", preambles(onReread = { server.serve("old") }).text(gone))
         assertEquals(1, rereads)
@@ -136,9 +136,32 @@ class WidgetPreamblesTest {
         assertFalse(directory.exists())
     }
 
+    @Test fun whileTheServerCantGiveOneTheNewestHeldStandsIn() = runTest {
+        val texts = preambles()
+        val old = server.serve("old")
+        val newer = server.serve("newer")
+        texts.text(old)
+        directory.resolve(old).setLastModified(1_000)
+        texts.text(newer)
+        val next = server.serve("next")
+        // Failing until the disk has been read: its waits pass at once here, the disk's don't.
+        server.fails = Int.MAX_VALUE
+        val launched = preambles()
+        assertEquals("newer", launched.textOrNewest(next))
+        server.fails = 0
+        assertEquals("the right one once it is here", "next", launched.text(next))
+        assertEquals("next", launched.textOrNewest(next))
+        // With none held there is nothing to stand in.
+        directory.deleteRecursively()
+        server.fails = 2
+        val asked = server.asked.size
+        assertEquals("old", preambles().textOrNewest(old))
+        assertEquals(asked + 3, server.asked.size)
+    }
+
     @Test fun onlyAHashNamesAFile() {
         val hash = "0123456789abcdef".repeat(4)
-        assertEquals(hash, WidgetPreambles.hash(hash))
-        for (strange in listOf(null, "", "../../x", hash.uppercase(), hash.drop(1), "${hash}0", "$hash\n")) assertNull(strange, WidgetPreambles.hash(strange))
+        assertEquals(hash, WidgetTexts.hash(hash))
+        for (strange in listOf(null, "", "../../x", hash.uppercase(), hash.drop(1), "${hash}0", "$hash\n")) assertNull(strange, WidgetTexts.hash(strange))
     }
 }

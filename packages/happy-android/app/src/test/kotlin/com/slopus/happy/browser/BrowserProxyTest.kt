@@ -435,6 +435,53 @@ class BrowserProxyTest {
         assertEquals(12, daemon.heads.size) // One request each. No forwarded OPTIONS or replayed writes.
     }
 
+    @Test fun aWidgetsPageHasItselfItsPageApiAndNothingElse() {
+        val id = "evlfbiljyljurct27m8x6uhg"
+        val url = "http://apage.happy-widget.invalid"
+        val html = WidgetBridge.html("body{}", "<p>é</p>".toByteArray())
+        val route = BrowserProxy.Scope.Widget(client, BrowserPolicy.Authority.of(url)!!, id, html)
+        assertTrue("never the app's own profile", runCatching { proxy.open(route) }.isFailure)
+        val profile = proxy.open(route, isolated = true)
+        val browser = through(profile)
+        fun call(request: Request.Builder) = browser.newCall(request.build()).execute()
+        call(Request.Builder().url("$url/")).use {
+            assertEquals("<!doctype html><style>body{}</style><p>é</p>", it.body.string())
+            assertEquals("text/html; charset=utf-8", it.header("Content-Type"))
+            assertEquals("no-store", it.header("Cache-Control"))
+            val policy = it.headers("Content-Security-Policy").single()
+            for (part in listOf("default-src 'none'", "connect-src 'self' data: blob:", "frame-src 'none'", "form-action 'none'", "sandbox allow-scripts allow-popups")) assertTrue(part, part in policy)
+            for (never in listOf("http", "allow-same-origin", "allow-modals", "allow-downloads", "allow-forms", "allow-top-navigation", "escape")) assertFalse(never, never in policy)
+        }
+        assertTrue("without asking the server", daemon.heads.isEmpty())
+        val kv = "/api/v1/kv/entry?key=team%2Flunch"
+        call(Request.Builder().url(url + kv).put("{}".toRequestBody()).header("Origin", "null").header("Sec-Fetch-Site", "cross-site").header("Cookie", "private").header("Authorization", "Bearer bogus")).use {
+            assertEquals(404, it.code)
+            assertEquals(listOf("null"), it.headers("Access-Control-Allow-Origin"))
+        }
+        val sent = daemon.heads.single()
+        assertTrue(sent, sent.startsWith("PUT /v0/widgets/$id$kv HTTP/1.1"))
+        assertTrue(sent.contains("Authorization: Bearer device-token"))
+        assertFalse(sent.contains("bogus") || sent.contains("private"))
+        for (bad in listOf("/v0/widgets", "/media/0", "/api/v1/", "/api/v2/x", "/x.js", "/api/v1/%2e%2e/x")) call(Request.Builder().url(url + bad)).use { assertEquals(bad, 403, it.code) }
+        fun ask(path: String, headers: String) = call(Request.Builder().url(url + path).method("OPTIONS", null).header("Origin", "null").header("Access-Control-Request-Method", "PUT").header("Access-Control-Request-Headers", headers))
+        ask(kv, "content-type,if-match").use {
+            assertEquals(204, it.code)
+            assertEquals("null", it.header("Access-Control-Allow-Origin"))
+            assertEquals("content-type,if-match", it.header("Access-Control-Allow-Headers"))
+        }
+        ask("/v0/widgets", "accept").use { assertEquals(403, it.code) }
+        ask(kv, "x;y").use { assertEquals(403, it.code) }
+        for (other in listOf(url, "https://example.org")) call(Request.Builder().url(url + kv).header("Origin", other)).use { assertEquals(other, 403, it.code) }
+        // No other origin, the server's own or another page's: nothing is dialed.
+        for (outside in listOf("http://public.test/", "http://localhost:4191/", "$origin/index.html", "http://other.happy-widget.invalid/")) {
+            call(Request.Builder().url(outside)).use { assertTrue(outside, it.code >= 400) }
+        }
+        assertTrue(runCatching { call(Request.Builder().url("https://secure.example/")).close() }.isFailure)
+        assertEquals(1, daemon.heads.size)
+        assertTrue(directs.isEmpty())
+        profile.close()
+    }
+
     @Test fun anIsolatedPageCannotReachAnotherPagesOrigin() {
         // A WebView in a profile of its own, as with MULTI_PROFILE: its credential, its workspace.
         val other = proxy.open(BrowserProxy.Scope.Web(client) { BrowserNetwork.workspace("wsother") }, webView = true, isolated = true)

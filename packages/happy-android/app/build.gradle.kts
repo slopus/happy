@@ -652,21 +652,21 @@ tasks.configureEach {
     }
 }
 
-/** The core's preamble for the widget fixtures, which have no server to ask: a debug asset, never a store build's. */
-abstract class WidgetPreambleAsset : DefaultTask() {
-    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val preamble: RegularFileProperty
+/** What a server gives widgets by hash, their preamble and their pages' base styles, for the fixtures, which have none to ask: debug assets, never a store build's. */
+abstract class WidgetTextAssets : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY) abstract val texts: ConfigurableFileCollection
     @get:OutputDirectory abstract val assets: DirectoryProperty
 
     @TaskAction
     fun copy() {
-        preamble.get().asFile.copyTo(assets.get().file("widgets/preamble.py").asFile, overwrite = true)
+        for (text in texts) text.copyTo(assets.get().file("widgets/${text.name}").asFile, overwrite = true)
     }
 }
-val debugWidgetPreamble = tasks.register<WidgetPreambleAsset>("debugWidgetPreamble") {
-    preamble.set(widgetCoreCopy.resolve("crates/hc-genui/widget/preamble.py"))
+val debugWidgetTexts = tasks.register<WidgetTextAssets>("debugWidgetTexts") {
+    texts.from(listOf("preamble.py", "page.css").map { widgetCoreCopy.resolve("crates/hc-genui/widget/$it") })
 }
 androidComponents.onVariants(androidComponents.selector().withBuildType("debug")) { variant ->
-    variant.sources.assets?.addGeneratedSourceDirectory(debugWidgetPreamble, WidgetPreambleAsset::assets)
+    variant.sources.assets?.addGeneratedSourceDirectory(debugWidgetTexts, WidgetTextAssets::assets)
 }
 
 /**

@@ -33,11 +33,13 @@ import kotlinx.serialization.json.JsonObject
 /**
  * A widget's `script`: code that runs on this phone and draws the card.
  * With [ui], the authoring tree the server compiled its `render` from, it
- * changes that tree; without, its `main()` makes one. [ui] and [images]
- * are JSON for the interpreter, never read here.
+ * changes that tree; without, its `main()` makes one. [files] are the
+ * pictures and pages it may show, by the `src` it shows each with: its name
+ * where it was attached under one, else its `media/<n>`, as [ui] has it.
+ * [ui] and [files] are JSON for the interpreter, never read here.
  */
 @Immutable
-data class WidgetScript(val code: String, val ui: String?, val images: String?) {
+data class WidgetScript(val code: String, val ui: String?, val files: String?) {
     companion object {
         /** The `tool` action a script's button compiles to; its input is `{handler}`. */
         const val TAP = "widget.tap"
@@ -47,9 +49,8 @@ data class WidgetScript(val code: String, val ui: String?, val images: String?) 
             val o = value.obj ?: return null
             val code = o["code"].str?.takeIf { it.isNotBlank() } ?: return null
             val ui = o["ui"].takeIf { it !is JsonNull }
-            val images = o["images"].takeIf { it !is JsonNull }
-            if (ui != null && ui !is JsonObject || images != null && images !is JsonObject) return null
-            return WidgetScript(code, ui?.toString(), images?.toString())
+            if (ui != null && ui !is JsonObject) return null
+            return WidgetScript(code, ui?.toString(), (o["files"] as? JsonObject)?.toString())
         }
 
         /** The handler a [TAP] names; null for every other action. */
@@ -208,7 +209,7 @@ class WidgetRun internal constructor(
 class WidgetScripts(
     private val interpreter: WidgetInterpreter,
     private val widgets: StateFlow<WidgetsState?>,
-    /** The preamble a hash names ([WidgetPreambles.text]). */
+    /** The preamble a hash names ([WidgetTexts.text]). */
     private val preamble: suspend (hash: String) -> String,
     dispatcher: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
     private val log: (String, Throwable?) -> Unit = { message, e -> android.util.Log.w("Widgets", message, e) },

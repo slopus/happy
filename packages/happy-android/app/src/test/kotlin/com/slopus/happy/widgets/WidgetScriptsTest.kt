@@ -11,7 +11,6 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
@@ -42,12 +41,12 @@ class FakeInterpreter : WidgetInterpreter {
               "t":{"type":"text","props":{"spans":[{"text":"$text"}]}}
               ${if (handler != null) ""","b":{"type":"button","props":{"label":"Tap","action":{"type":"tool","name":"widget.tap","input":{"handler":$handler}},"variant":"primary"}}""" else ""}}}"""
 
-        /** A hash of one character, as [WidgetPreambles] takes them. */
+        /** A hash of one character, as [WidgetTexts] takes them. */
         fun hash(of: Char) = of.toString().repeat(64)
 
-        fun widget(id: String = "w1", preamble: String? = hash('a'), version: String = "1", render: String? = render("Served"), script: String? = """{"code":"x = 1","ui":{"type":"card"}}""") = Widget.parse(
+        fun widget(id: String = "w1", preamble: String? = hash('a'), version: String = "1", render: String? = render("Served"), script: String? = """{"code":"x = 1","ui":{"type":"card"}}""", more: String = "") = Widget.parse(
             Json.parseToJsonElement(
-                """{"id":"$id","name":"W","version":"$version"${render?.let { ",\"render\":$it" } ?: ""}${script?.let { ",\"script\":$it" } ?: ""}${preamble?.let { ",\"preamble\":\"$it\"" } ?: ""}}""",
+                """{"id":"$id","name":"W","version":"$version"${render?.let { ",\"render\":$it" } ?: ""}${script?.let { ",\"script\":$it" } ?: ""}${preamble?.let { ",\"preamble\":\"$it\"" } ?: ""}$more}""",
             ),
         )!!
     }
@@ -66,11 +65,19 @@ class WidgetScriptsTest {
 
     private fun held(vararg widgets: Widget) = MutableStateFlow<WidgetsState?>(WidgetsState(true, widgets.toList()))
 
-    @Test fun aScriptIsReadWithItsTreeAndPictures() {
-        val both = FakeInterpreter.widget(script = """{"code":"x = 1","ui":{"type":"card"},"images":{"a.png":{"file":"media/0","width":4,"height":2,"thumbhash":"h"}}}""")
+    @Test fun aScriptIsReadWithItsTreeAndTheFilesItMayShow() {
+        val shown = """{"file":"media/0","digest":"d0","mimeType":"image/png","size":9,"width":4,"height":2,"thumbhash":"h"}"""
+        val named = """{"file":"media/1","name":"p.html","digest":"d1","mimeType":"text/html","size":9}"""
+        val ui = """{"type":"card","children":[{"type":"image","src":"media/0","alt":"A"}]}"""
+        val both = FakeInterpreter.widget(
+            render = """{"genuiRender":1,"root":"c","elements":{"c":{"type":"box","props":{"role":"card"},"children":["i"]},"i":{"type":"image","props":{"file":"media/0","alt":"A"}}}}""",
+            script = """{"code":"x = 1","ui":$ui,"files":{"media/0":$shown,"p.html":$named}}""", more = ""","images":[$shown],"pages":[$named]""",
+        )
+        assertTrue(both.document.drawable)
         assertEquals("x = 1", both.script!!.code)
-        assertEquals("""{"type":"card"}""", both.script!!.ui)
-        assertEquals("media/0", Json.parseToJsonElement(both.script!!.images!!).jsonObject.getValue("a.png").jsonObject["file"].toString().trim('"'))
+        assertEquals(ui, both.script!!.ui)
+        assertEquals("as the server keyed them", """{"media/0":$shown,"p.html":$named}""", both.script!!.files)
+        assertNull("none sent", FakeInterpreter.widget().script!!.files)
         assertFalse(both.codeOnly)
         val alone = FakeInterpreter.widget(render = null, script = """{"code":"x = 1","ui":null}""")
         assertTrue(alone.codeOnly)
@@ -81,7 +88,7 @@ class WidgetScriptsTest {
     @Test fun aWidgetWithoutAWholeScriptIsReadAsBefore() {
         val before = FakeInterpreter.widget(script = null)
         assertNull(before.script)
-        for (strange in listOf("null", "7", "\"x = 1\"", "{}", """{"code":""}""", """{"code":7}""", """{"code":"x = 1","ui":"card"}""", """{"code":"x = 1","images":[]}""")) {
+        for (strange in listOf("null", "7", "\"x = 1\"", "{}", """{"code":""}""", """{"code":7}""", """{"code":"x = 1","ui":"card"}""")) {
             assertEquals(strange, before, FakeInterpreter.widget(script = strange))
         }
     }

@@ -73,6 +73,26 @@ class WidgetsTest {
         assertNull("no name, no version: nothing", Widget.parse(buildJsonObject { put("id", "x") }))
     }
 
+    @Test fun itsPagesAndTheirBaseStylesAreReadWhereTheServerSendsThem() {
+        val before = Widget.parse(served())!!
+        assertEquals(emptyMap<String, String>() to null, before.pages to before.pageStyle)
+        val hash = "ab".repeat(32)
+        val widget = Widget.parse(
+            JsonObject(
+                served() + Json.parseToJsonElement(
+                    """{"pageStyle":"$hash","pages":[{"file":"media/3","digest":"d3","mimeType":"text/html","size":9,"name":"p.html"},{"file":"../x","digest":"d4"},{"file":"media/4"}],
+                    "images":[{"file":"media/0","digest":"d0","mimeType":"image/webp","width":4,"height":2,"animated":true,"name":"a.webp"},{"file":"media/1","digest":"d1","mimeType":"image/webp","width":1,"height":1}]}""",
+                ).jsonObject,
+            ),
+        )!!
+        assertEquals(mapOf("media/3" to "d3"), widget.pages)
+        assertEquals(hash, widget.pageStyle)
+        assertEquals("/v0/widgets/evlfbiljyljurct27m8x6uhg/media/3?digest=d3", widget.mediaPath("media/3"))
+        assertEquals(listOf(true, false), widget.pictures.values.map { it.animated })
+        assertEquals("the page is no picture", setOf("media/0", "media/1"), widget.pictures.keys)
+        assertNull(Widget.parse(JsonObject(served() + ("pageStyle" to kotlinx.serialization.json.JsonPrimitive("../x"))))!!.pageStyle)
+    }
+
     @Test fun theSidebarDrawsItsOwnCardWhereTheServerSendsOne() {
         val whole = Widget.parse(served())!!
         assertEquals("one card everywhere", whole.document, whole.document(Widget.Place.Sidebar))
