@@ -18,8 +18,7 @@
 # The release flow (release skill) still applies: this only builds main
 # exactly as origin/main has it, and checks that it does. Without signing
 # secrets the release bundle is unsigned; without a voice agent it is built
-# with HAPPY_RELEASE_WITHOUT_CALL_AGENT=1 and must not ship. Without the widget
-# core (HAPPY_WIDGET_CORE_DIR), HAPPY_RELEASE_WITHOUT_WIDGET_CORE=1.
+# with HAPPY_RELEASE_WITHOUT_CALL_AGENT=1 and must not ship.
 #
 # Run it on a schedule to keep everything warm, e.g. every 30 minutes from
 # cron (the remote must be reachable without an agent, e.g. a deploy key):
@@ -77,7 +76,6 @@ scratch=$(mktemp -d "$warm/tmp/run.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 export TMPDIR="$scratch" TEMP="$scratch" TMP="$scratch"
 if [ -z "${HAPPY_CALL_AGENT_V3_ID:-}" ]; then export HAPPY_RELEASE_WITHOUT_CALL_AGENT=1; fi
-if [ -z "${HAPPY_WIDGET_CORE_DIR:-}" ]; then export HAPPY_RELEASE_WITHOUT_WIDGET_CORE=1; fi
 
 cd "$android"
 echo "Building $(git rev-parse --short HEAD) ($(git log -1 --format=%s)): ${tasks[*]}"

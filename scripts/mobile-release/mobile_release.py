@@ -58,6 +58,7 @@ IOS_VARIANTS = {
 IOS_AUTHORITY = 'iPhone Distribution: Bulka, LLC (466DQWDR8C)'
 ANDROID_SIGNER = 'CN=Happy Android Upload, O=Happy, C=US'
 AAB = ANDROID / 'app/build/outputs/bundle/release/app-release.aab'
+ANDROID_ABIS = ('arm64-v8a', 'armeabi-v7a', 'x86_64')
 
 # Production's checked-in build number, in the four places that must agree.
 BUILD_NUMBER_FILES = (
@@ -473,12 +474,20 @@ def verify_android(aab, env, version, version_code, commit):
     problems = check_jarsigner(checked.stdout + checked.stderr)
     with zipfile.ZipFile(aab) as bundle:
         attributes = manifest_attributes(bundle.read('base/manifest/AndroidManifest.xml'))
+        files = set(bundle.namelist())
     if attributes.get('package') != 'com.ex3ndr.happy':
         problems.append(f'package is {attributes.get("package")!r}, expected com.ex3ndr.happy')
     if attributes.get('versionCode') != str(version_code):
         problems.append(f'versionCode is {attributes.get("versionCode")!r}, expected {version_code}')
     if attributes.get('versionName') != version:
         problems.append(f'versionName is {attributes.get("versionName")!r}, expected {version}')
+    # Widget scripts run in the widget core; the Python before them comes from each server, never in the app.
+    missing = [abi for abi in ANDROID_ABIS if f'base/lib/{abi}/libhappy_widget_core.so' not in files]
+    if missing:
+        problems.append(f'the widget core is missing for {", ".join(missing)}')
+    python = sorted(name for name in files if name.endswith('.py'))
+    if python:
+        problems.append(f'the bundle holds {", ".join(python)}, which only debug builds may')
     if problems:
         fail('verify', '; '.join(problems))
     return dict(platform='android', variant='release', file=str(aab), sha256=sha256(aab),
@@ -510,7 +519,7 @@ def clean(args):
                + sorted((ROOT / CONTEXT).glob('mobile-release-*'))]
     removed += ignored([str(ANDROID)], {'build', '.gradle', '.kotlin', '.cxx'})
     if not args.keep_calls_core:
-        removed += ignored(['packages/happy-calls-core'], {'target'})
+        removed += ignored(['packages/happy-calls-core', 'packages/happy-widget-core'], {'target'})
     for path in removed:
         target = ROOT / path
         if target.is_dir() and not target.is_symlink():
@@ -548,7 +557,7 @@ def arguments(argv=None):
                                 help="Play's highest versionCode, plus one")
     clean_parser = commands.add_parser('clean', help="remove this checkout's build outputs")
     clean_parser.add_argument('--keep-calls-core', action='store_true',
-                              help="keep the calls core's Rust target/ for a later build in this checkout")
+                              help="keep the calls and widget cores' Rust target/ for a later build in this checkout")
     args = parser.parse_args(argv)
     if args.command == 'ios':
         if args.variant == 'preview' and not args.profile:
