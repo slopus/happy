@@ -16,7 +16,8 @@
 //  - POST /token (refresh_token grant, form) rotates the session; POST
 //    /revoke ends it.
 //  - GET /v1/me and GET /v1/servers under the session's access token: who
-//    signed in, and two servers.
+//    signed in, and two servers; none for an address with `empty` in it, and
+//    1.5 s late for one with `slow`.
 //  - POST /v1/invites/preview {token}, with no session: the invite to
 //    @acme, as Member, from Steve Korshakov, ending in a week. A token that
 //    starts with `expired`, `revoked`, `exhausted`, `accepted` or `invalid`
@@ -27,6 +28,8 @@
 //  - /v1/auth/*: 410 update_required, as the accounts service answers an
 //    earlier build after the split.
 //  - POST /control/reset forgets the counts.
+// API=self: the sessions are for this server's own address, for an app told
+// `-HappyCloudAPI` with it.
 // Logs every request as a JSON line. Codes are never emailed.
 import http from "node:http";
 import crypto from "node:crypto";
@@ -48,8 +51,9 @@ function identity(email) {
     return token;
 }
 
-function session(email) {
-    const access = jwt({ iss: API, aud: `${API}/`, sub: email, iat: now(), exp: now() + 3600, jti: crypto.randomUUID() });
+function session(email, host) {
+    const api = API === "self" ? `http://${host}` : API;
+    const access = jwt({ iss: api, aud: `${api}/`, sub: email, iat: now(), exp: now() + 3600, jti: crypto.randomUUID() });
     const refresh = `mock-refresh-${crypto.randomUUID()}`;
     state.tokens.set(access, email);
     state.refresh.set(refresh, email);
@@ -112,13 +116,13 @@ const server = http.createServer(async (req, res) => {
         const who = state.identities.get(body.id_token);
         if (!who) return answer(res, 401, { code: "invalid_token", error: "That sign-in has expired. Sign in again." });
         state.identities.delete(body.id_token);
-        return answer(res, 200, session(who));
+        return answer(res, 200, session(who, req.headers.host));
     }
     if (req.method === "POST" && path === "/token") {
         const who = body.grant_type === "refresh_token" && state.refresh.get(body.refresh_token);
         if (!who) return answer(res, 400, { error: "invalid_grant" });
         state.refresh.delete(body.refresh_token);
-        return answer(res, 200, session(who));
+        return answer(res, 200, session(who, req.headers.host));
     }
     if (req.method === "POST" && path === "/revoke") {
         state.refresh.delete(body.token);
@@ -129,7 +133,8 @@ const server = http.createServer(async (req, res) => {
         if (!who) return answer(res, 401, { code: "unauthorized", error: "Sign in again." });
         const account = { id: who, username: who.split("@")[0], email: who };
         if (path === "/v1/me") return answer(res, 200, { account });
-        return answer(res, 200, { account, servers: [
+        if (who.includes("slow")) await new Promise((resolve) => setTimeout(resolve, 1500));
+        return answer(res, 200, { account, onboarding_chat: false, servers: who.includes("empty") ? [] : [
             { id: "srv-acme", name: "acme", url: "https://acme.happy-clusters.com/", role: "owner", displayName: "Acme" },
             { id: "srv-globex", name: "globex-labs", url: "https://globex-labs.happy-clusters.com/", role: "member", displayName: "Globex Labs" },
         ] });
