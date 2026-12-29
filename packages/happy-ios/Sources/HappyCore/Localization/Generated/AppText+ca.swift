@@ -2461,6 +2461,19 @@ extension CatalanText {
         "La teva sessió a \(computer) ha acabat. Torna a iniciar la sessió des de Configuració per obrir pàgines a través seu."
     }
     public var native_browser_failure_29: String { "No es pot obrir aquesta pàgina" }
+    public func native_links_on(computer: String) -> String {
+        "A \(computer)"
+    }
+    public var native_links_unavailable: String { "No es pot obrir aquí" }
+    public var native_links_gone: String { "Ordinador no disponible" }
+    public var native_links_goneDetail: String { "Aquest ordinador ja no hi és o no hi tens accés." }
+    public var native_links_forbidden: String { "No pots fer servir aquest ordinador" }
+    public var native_links_forbiddenDetail: String { "El servidor no et permet obrir-hi pàgines." }
+    public var native_links_offline: String { "Ordinador sense connexió" }
+    public var native_links_offlineDetail: String { "Aquest ordinador està sense connexió. Torna-ho a provar quan torni." }
+    public var native_links_noAgent: String { "Cap agent en aquest ordinador" }
+    public var native_links_noAgentDetail: String { "Les seves pàgines s’obren a través d’un agent que hi treballa. Demana a un agent que s’uneixi a l’ordinador i torna-ho a provar." }
+    public var native_links_changedDetail: String { "Alguna cosa ha canviat a l’ordinador mentre s’obria la pàgina. Torna-ho a provar." }
     public var native_call_start: String { "Inicia una trucada de veu" }
     public var native_call_connecting: String { "Connectant…" }
     public var native_call_muted: String { "Silenciat" }

@@ -2461,6 +2461,19 @@ extension FrenchText {
         "Votre connexion à \(computer) a pris fin. Reconnectez-vous depuis les Réglages pour ouvrir des pages via cet ordinateur."
     }
     public var native_browser_failure_29: String { "Impossible d’ouvrir cette page" }
+    public func native_links_on(computer: String) -> String {
+        "Sur \(computer)"
+    }
+    public var native_links_unavailable: String { "Impossible à ouvrir ici" }
+    public var native_links_gone: String { "Ordinateur indisponible" }
+    public var native_links_goneDetail: String { "Cet ordinateur n’existe plus, ou vous n’y avez pas accès." }
+    public var native_links_forbidden: String { "Vous ne pouvez pas utiliser cet ordinateur" }
+    public var native_links_forbiddenDetail: String { "Le serveur ne vous permet pas d’y ouvrir des pages." }
+    public var native_links_offline: String { "Ordinateur hors ligne" }
+    public var native_links_offlineDetail: String { "Cet ordinateur est hors ligne. Réessayez quand il sera de retour." }
+    public var native_links_noAgent: String { "Aucun agent sur cet ordinateur" }
+    public var native_links_noAgentDetail: String { "Ses pages s’ouvrent par un agent qui y travaille. Demandez à un agent de rejoindre l’ordinateur, puis réessayez." }
+    public var native_links_changedDetail: String { "Quelque chose a changé sur l’ordinateur pendant l’ouverture de la page. Réessayez." }
     public var native_call_start: String { "Démarrer un appel vocal" }
     public var native_call_connecting: String { "Connexion…" }
     public var native_call_muted: String { "Micro coupé" }

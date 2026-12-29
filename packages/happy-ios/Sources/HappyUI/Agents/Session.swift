@@ -126,6 +126,7 @@ final class Session {
     /// The server's projects home lists, by ID, as named (`ServerProject`);
     /// nil while its `projects` flag is off.
     private var serverProjects: [String: String]?
+    private var links = false
     /// Automata named by what was opened from (the inbox, a search), by
     /// agent, for a chat opened before home has read them.
     var namedAutomata: [String: Automaton] = [:]
@@ -304,6 +305,7 @@ final class Session {
                 // Its links name the person's channels and DMs too, as home lists them.
                 snapshot.references.chats = self.channels
                 snapshot.references.serverProjects = self.serverProjects
+                snapshot.references.genUIServed.links = self.links
                 self.snapshot = snapshot
                 for watcher in self.watchers.values { watcher(snapshot) }
             }
@@ -659,11 +661,13 @@ final class Session {
         if automata { warm.automataChanged() }
         let channels = References.Channel.all(in: snapshot.allRows)
         let serverProjects = snapshot.serverProjects.map { Dictionary($0.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }) }
-        if channels != self.channels || serverProjects != self.serverProjects {
+        if channels != self.channels || serverProjects != self.serverProjects || snapshot.links != links {
             self.channels = channels
             self.serverProjects = serverProjects
+            links = snapshot.links
             self.snapshot.references.chats = channels
             self.snapshot.references.serverProjects = serverProjects
+            self.snapshot.references.genUIServed.links = links
             for watcher in watchers.values { watcher(self.snapshot) }
         }
         ChiefOfStaffName.keep(snapshot.chiefOfStaffName, for: accountID)

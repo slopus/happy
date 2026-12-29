@@ -668,9 +668,13 @@ extension AgentWire {
         /// which, and its name when presented. Where the server keeps
         /// widgets, it is drawn live; `document` is its snapshot.
         public var widget: PresentedWidget?
+        /// A `link`'s, kept as sent: `PlaceLink` reads it. `computerName`
+        /// is its computer's name when it was shown.
+        public var link: JSONValue?
+        public var computerName: String?
         private enum CodingKeys: String, CodingKey {
             case type, read, items, layout, document, images, artifactId, artifactType, title, version, shows, command, input, query, operations, files, model, output
-            case target, sources, omittedFiles, agentId, tokensBefore, tokensAfter, form, formRef, widget
+            case target, sources, omittedFiles, agentId, tokensBefore, tokensAfter, form, formRef, widget, link, computerName
         }
 
         /// A presentation's `widget`; one that can't be read is none, never

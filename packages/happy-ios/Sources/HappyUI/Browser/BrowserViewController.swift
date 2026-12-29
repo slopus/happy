@@ -7,6 +7,14 @@ import SafariServices
 import UIKit
 import WebKit
 
+/// The computer a link opens on, by the server's ID and name for it.
+/// `agentID`: the conversation the link is in, whose agent it prefers to go through.
+struct BrowserComputer {
+    var id: String
+    var name: String?
+    var agentID: String?
+}
+
 /// A page from the person's computer, opened through the agent connection
 /// (docs/browser-proxy.md). The page runs the full height of the screen
 /// under the standard header, which holds back, forward, reload or stop and
@@ -32,6 +40,8 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     private let session: Session?
     private let agentID: String?
     private let artifactID: String?
+    /// The computer a link names: its page opens through it, and the header says which it is.
+    private let computer: BrowserComputer?
     private(set) var page: BrowserPage?
     private(set) var web: WKWebView?
     private var spaceInsets: LayoutInsets?
@@ -93,8 +103,8 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     var linkActions: (@MainActor () -> [UIMenuElement])?
     lazy var shareItem = UIBarButtonItem(image: .icon(.ionicons("share-outline"), size: 22), menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.shareActions() ?? []) }]))
 
-    init(url: URL, session: Session? = nil, agentID: String? = nil, artifactID: String? = nil, page: BrowserPage? = nil, app: Bool = false) {
-        originalURL = url; self.session = session; self.agentID = agentID; self.artifactID = artifactID; self.page = page
+    init(url: URL, session: Session? = nil, agentID: String? = nil, artifactID: String? = nil, computer: BrowserComputer? = nil, page: BrowserPage? = nil, app: Bool = false) {
+        originalURL = url; self.session = session; self.agentID = agentID; self.artifactID = artifactID; self.computer = computer; self.page = page
         isApp = app
         retrier = PageRetrier()
         super.init(nibName: nil, bundle: nil)
@@ -204,6 +214,12 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
                 if let artifactID {
                     // A live artifact opens where it was made, never in a workspace guessed for it.
                     page = try await BrowserPage.live(client: session.client, url: originalURL, artifactID: artifactID)
+                } else if let computer {
+                    // Asked for on every open: it goes through an agent on the computer now.
+                    let network = BrowserAgentNetwork(client: session.client, computerID: computer.id, agentID: computer.agentID)
+                    _ = try await network.current()
+                    try Task.checkCancellation()
+                    page = try await BrowserPage.agent(client: session.client, url: originalURL, network: network)
                 } else if let agentID, !agentID.isEmpty {
                     // The agent's own network, which is where it ran the server.
                     let network = BrowserAgentNetwork(client: session.client, agentID: agentID)
@@ -371,6 +387,8 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     /// `passes`: it may pass on its own, so an artifact's page waits
     /// instead of showing the error page.
     private func fail(_ problem: BrowserProblem, url: URL?, beforeCommit: Bool, passes: Bool = false) {
+        // A computer's page follows no agent: only trying again finds another way to it.
+        let problem = computer != nil && problem == .computeDisconnected ? .computer(.changed) : problem
         if waits {
             if passes { return wait(for: problem, url: url) }
             retrier.end()
@@ -560,6 +578,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         let pageTitle = problem == nil ? web?.title.flatMap { $0.isEmpty ? nil : $0 } : nil
         navigationItem.title = pageTitle ?? host ?? title
         navigationItem.subtitle = pageTitle != nil && host != pageTitle ? host : nil
+        if let computer { navigationItem.subtitle = [computer.name, url.flatMap(Self.address)].compactMap { $0 }.joined(separator: " · ") }
     }
 
     func goBack() {
@@ -632,10 +651,12 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         }
         // A page only this phone serves has no address to give anyone.
         guard !Self.isSynthetic(shareURL) else { return files }
-        var actions: [UIMenuElement] = [UIAction(title: Strings.Browser.shareLink, image: .icon(.ionicons("share-outline"), size: 20)) { [weak self] _ in self?.presentShare() }]
+        // A computer's own address opens nothing outside: there it is that device's.
+        let outside = computer == nil || BrowserPolicy.opensLocally(shareURL)
+        var actions: [UIMenuElement] = !outside ? [] : [UIAction(title: Strings.Browser.shareLink, image: .icon(.ionicons("share-outline"), size: 20)) { [weak self] _ in self?.presentShare() }]
         let url = shareURL
         actions.append(UIAction(title: Strings.Browser.copyLink, image: .icon(.ionicons("copy-outline"), size: 20)) { _ in UIPasteboard.general.url = url })
-        actions.append(UIAction(title: Strings.Browser.openInSafari, image: .icon(.ionicons("globe-outline"), size: 20)) { _ in UIApplication.shared.open(url) })
+        if outside { actions.append(UIAction(title: Strings.Browser.openInSafari, image: .icon(.ionicons("globe-outline"), size: 20)) { _ in UIApplication.shared.open(url) }) }
         if !files.isEmpty { actions.append(UIMenu(options: .displayInline, children: files)) }
         return actions
     }
@@ -840,7 +861,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     }
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if action.targetFrame == nil, let url = action.request.url { openBrowser(url, session: session, agentID: agentID, proxied: true) }
+        if action.targetFrame == nil, let url = action.request.url { openBrowser(url, session: session, agentID: agentID, computer: computer, proxied: true) }
         return nil
     }
 }
@@ -848,7 +869,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
 extension UIViewController {
     /// `proxied`: a window a page in the in-app browser opened, which stays
     /// on that page's network wherever it goes.
-    func openBrowser(_ url: URL, session: Session? = nil, agentID: String? = nil, proxied: Bool = false) {
+    func openBrowser(_ url: URL, session: Session? = nil, agentID: String? = nil, computer: BrowserComputer? = nil, proxied: Bool = false) {
         // A Happy Cloud invite opens on its invite, in the app, before any
         // browser is made for it: its token is in no web view, no history
         // and no other app.
@@ -864,13 +885,26 @@ extension UIViewController {
         if !proxied, BrowserPolicy.opensLocally(url) { return present(SFSafariViewController(url: url), animated: true) }
         let session = session ?? browserConnection()
         guard BrowserPolicy.route(url, connected: session != nil) != .system else { UIApplication.shared.open(url); return }
-        let browser = BrowserViewController(url: url, session: session, agentID: agentID)
+        let browser = BrowserViewController(url: url, session: session, agentID: agentID, computer: computer)
         if let navigationController { navigationController.pushViewController(browser, animated: true) }
         else {
             let navigation = UINavigationController(rootViewController: browser)
             HeaderBar.apply(to: navigation.navigationBar)
             browser.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak navigation] _ in navigation?.dismiss(animated: true) })
             present(navigation, animated: true)
+        }
+    }
+
+    /// Opens a link the server keeps, on the person's tap: a web page as any
+    /// is, a computer's through that computer, never on the phone. `agentID`:
+    /// the conversation it is in.
+    func open(_ link: PlaceLink, computerName: String? = nil, session: Session, agentID: String? = nil) {
+        switch link {
+        case .web(let url): openBrowser(url, session: session)
+        case .computer(let page):
+            let name = computerName ?? session.home.computers?[page.computerId]
+            openBrowser(page.url, session: session, computer: BrowserComputer(id: page.computerId, name: name, agentID: agentID))
+        case .unknown: break
         }
     }
 

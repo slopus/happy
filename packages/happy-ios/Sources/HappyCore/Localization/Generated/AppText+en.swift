@@ -2461,6 +2461,19 @@ extension EnglishText {
         "Your sign-in to \(computer) has ended. Sign in again from Settings to open pages through it."
     }
     public var native_browser_failure_29: String { "Can’t Open This Page" }
+    public func native_links_on(computer: String) -> String {
+        "On \(computer)"
+    }
+    public var native_links_unavailable: String { "Can’t be opened here" }
+    public var native_links_gone: String { "Computer Not Available" }
+    public var native_links_goneDetail: String { "This computer is gone, or it isn’t yours to use." }
+    public var native_links_forbidden: String { "You Can’t Use This Computer" }
+    public var native_links_forbiddenDetail: String { "The server doesn’t let you open pages on it." }
+    public var native_links_offline: String { "Computer Offline" }
+    public var native_links_offlineDetail: String { "This computer is offline. Try again when it’s back." }
+    public var native_links_noAgent: String { "No Agent on This Computer" }
+    public var native_links_noAgentDetail: String { "Its pages open through an agent working on it. Ask an agent to join the computer, then try again." }
+    public var native_links_changedDetail: String { "Something changed on the computer while the page was opening. Try again." }
     public var native_call_start: String { "Start voice call" }
     public var native_call_connecting: String { "Connecting…" }
     public var native_call_muted: String { "Muted" }

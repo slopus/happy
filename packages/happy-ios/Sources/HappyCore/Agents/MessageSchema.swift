@@ -139,7 +139,7 @@ public enum MessageSchema {
     /// The presentation types the schema has; any other is no presentation.
     static let knownPresentations: Set<String> = [
         "exploration", "exec_command", "background_terminal_interaction", "file_diff", "search", "agent_spawn",
-        "media", "gen_ui", "artifact", "page", "user_input", "ui", "quick_replies",
+        "media", "gen_ui", "artifact", "page", "user_input", "ui", "quick_replies", "link",
     ]
 
     static let roles: Set<String> = ["user", "agent", "system", "service"]

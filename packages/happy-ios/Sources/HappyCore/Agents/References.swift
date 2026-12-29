@@ -123,6 +123,8 @@ public struct References: Equatable, Sendable {
     public var apps: [String: Int] = [:]
     /// What the server runs of their actions.
     public var genUIServed = GenUIServed()
+    /// The server's `links` flag: a link it keeps is drawn and opens (`PlaceLink`).
+    public var servesLinks: Bool { genUIServed.links }
     /// The conversation's own subagents, by ID, as titled ("" untitled):
     /// a hidden one reads as its title, and opens nothing.
     public var subagents: [String: String] = [:]

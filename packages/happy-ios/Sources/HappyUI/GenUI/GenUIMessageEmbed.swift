@@ -70,10 +70,10 @@ struct GenUIMessageEmbed: Equatable, Sendable {
         }
         if card != nil {
             let host = GenUIHost(server: .cluster, origin: true, secretActions: served.inlineSecretActions, plugins: served.plugins,
-                                 actionResults: served.actionResults)
+                                 actionResults: served.actionResults, links: served.links)
             return GenUIRuns(host: host, sends: true, forms: true)
         }
-        let host = GenUIHost(server: .happyAgent, origin: agentId != nil, secretActions: false, plugins: served.plugins)
+        let host = GenUIHost(server: .happyAgent, origin: agentId != nil, secretActions: false, plugins: served.plugins, links: served.links)
         var runs = GenUIRuns(host: host, sends: agentId != nil, forms: false)
         runs.messageOnly = true
         runs.submits = sendsForm

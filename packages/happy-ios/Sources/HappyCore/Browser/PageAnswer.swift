@@ -42,7 +42,7 @@ public enum PageAnswer {
     /// agent proxy's, if it refused the page's tunnel.
     public static func passes(_ problem: BrowserProblem, error: (any Error)? = nil, refusal: BrowserProxyRefusal? = nil) -> Bool {
         switch problem {
-        case .liveUnavailable, .tunnelsBlocked, .signInRequired, .insecure, .crashed, .unsupported: return false
+        case .liveUnavailable, .tunnelsBlocked, .signInRequired, .computer, .insecure, .crashed, .unsupported: return false
         case .http(let status): return passes(status: status)
         case .unavailable:
             guard let refusal else { return true }

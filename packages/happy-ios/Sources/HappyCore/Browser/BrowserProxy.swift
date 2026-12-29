@@ -204,9 +204,9 @@ public actor BrowserProxy {
                 if let agent, try await !agent.tunnels(authority) { remote = try await BrowserDirect.open(authority) }
                 else {
                     do { remote = try await client.browserTunnel(network, target: loopback ?? authority) }
-                    catch BrowserError.upstream(404) where agent != nil {
+                    catch let error as BrowserError where agent?.isStale(error) == true {
                         // The computer no longer serves that network: the agent's is read again, once.
-                        guard let agent else { throw BrowserError.upstream(404) }
+                        guard let agent else { throw error }
                         await agent.forget(network)
                         network = try await agent.current()
                         remote = try await client.browserTunnel(network, target: loopback ?? authority)

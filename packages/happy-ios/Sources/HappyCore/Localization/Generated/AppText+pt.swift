@@ -2461,6 +2461,19 @@ extension PortugueseText {
         "Sua sessão em \(computer) terminou. Entre de novo em Ajustes para abrir páginas por ele."
     }
     public var native_browser_failure_29: String { "Não foi possível abrir esta página" }
+    public func native_links_on(computer: String) -> String {
+        "Em \(computer)"
+    }
+    public var native_links_unavailable: String { "Não pode ser aberto aqui" }
+    public var native_links_gone: String { "Computador não disponível" }
+    public var native_links_goneDetail: String { "Este computador não existe mais ou você não tem acesso a ele." }
+    public var native_links_forbidden: String { "Você não pode usar este computador" }
+    public var native_links_forbiddenDetail: String { "O servidor não permite que você abra páginas nele." }
+    public var native_links_offline: String { "Computador offline" }
+    public var native_links_offlineDetail: String { "Este computador está offline. Tente novamente quando ele voltar." }
+    public var native_links_noAgent: String { "Nenhum agente neste computador" }
+    public var native_links_noAgentDetail: String { "As páginas dele abrem por meio de um agente que trabalha nele. Peça a um agente para entrar no computador e tente novamente." }
+    public var native_links_changedDetail: String { "Algo mudou no computador enquanto a página abria. Tente novamente." }
     public var native_call_start: String { "Iniciar chamada de voz" }
     public var native_call_connecting: String { "Conectando…" }
     public var native_call_muted: String { "Sem som" }

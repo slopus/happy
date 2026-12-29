@@ -59,12 +59,12 @@ final class BrowserFailureView: UIView {
 
     static func glyph(_ problem: BrowserProblem) -> Icon {
         switch problem {
-        case .noNetwork, .computerUnreachable, .computeDisconnected: .ionicons("cloud-offline-outline")
-        case .unavailable, .liveUnavailable: .ionicons("laptop-outline")
+        case .noNetwork, .computerUnreachable, .computeDisconnected, .computer(.offline): .ionicons("cloud-offline-outline")
+        case .unavailable, .liveUnavailable, .computer(.gone), .computer(.noAgent), .computer(.changed): .ionicons("laptop-outline")
         case .hostNotFound: .ionicons("globe-outline")
         case .serverNotResponding: .ionicons("server-outline")
         case .timedOut: .ionicons("time-outline")
-        case .insecure, .signInRequired: .ionicons("lock-closed-outline")
+        case .insecure, .signInRequired, .computer(.forbidden): .ionicons("lock-closed-outline")
         case .tunnelsBlocked: .ionicons("shield-outline")
         case .crashed: .ionicons("bug-outline")
         case .unsupported: .ionicons("link-outline")

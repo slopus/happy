@@ -168,6 +168,7 @@ public enum SidebarArrangementRows {
         case "surface": return row.targetId.map { "surface:\($0)" }
         case SidebarPlacedItems.artifactKind: return row.targetId.map { "artifact:\($0)" }
         case SidebarPlacedItems.agentKind: return row.agentId.map { "agent:\($0)" }
+        case SidebarPlacedItems.linkKind: return row.targetId.map { "link:\($0)" }
         // The Spaces catalog: its own page.
         case PlaceRows.spacesKind: return "nav:spaces"
         // A widget, drawn as its live card (`widgetRows`).

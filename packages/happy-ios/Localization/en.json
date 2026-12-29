@@ -2076,6 +2076,20 @@
     "t": "Can’t Open This Page",
     "note": "The error page's title and the sentence under it. `computer` is the agent connection's name; `host` the page's host."
   },
+  "native.links.on": {
+    "t": "On ${computer}",
+    "note": "A link’s second line and its sidebar row’s: the computer it opens on, before \" · \" and its address. computer is a name people chose; don’t inflect it."
+  },
+  "native.links.unavailable": "Can’t be opened here",
+  "native.links.gone": "Computer Not Available",
+  "native.links.goneDetail": "This computer is gone, or it isn’t yours to use.",
+  "native.links.forbidden": "You Can’t Use This Computer",
+  "native.links.forbiddenDetail": "The server doesn’t let you open pages on it.",
+  "native.links.offline": "Computer Offline",
+  "native.links.offlineDetail": "This computer is offline. Try again when it’s back.",
+  "native.links.noAgent": "No Agent on This Computer",
+  "native.links.noAgentDetail": "Its pages open through an agent working on it. Ask an agent to join the computer, then try again.",
+  "native.links.changedDetail": "Something changed on the computer while the page was opening. Try again.",
   "native.call.start": {
     "t": "Start voice call",
     "note": "The agent connection's voice call (`CallBarView`). New with the native apps: happy-app has no such bar, so nothing here is in en.ts."

@@ -119,7 +119,7 @@ final class WidgetsViewController: UIViewController, WidgetActing {
 
     private func embed(_ widget: Widget, width: CGFloat) -> WidgetEmbed {
         let traits = GenUITraits(text: traitCollection.textEnvironment, displayScale: traitCollection.displayScale > 0 ? traitCollection.displayScale : 3)
-        return WidgetEmbed(widget: widget, width: width, traits: traits, plugins: session.snapshot.references.genUIServed.plugins, expanded: expandedCharts[widget.id] ?? [])
+        return WidgetEmbed(widget: widget, width: width, traits: traits, served: session.snapshot.references.genUIServed, expanded: expandedCharts[widget.id] ?? [])
     }
 
     private func show(_ embed: WidgetEmbed, in block: GenUIBlockView) {

@@ -294,10 +294,9 @@ public final class AgentClient: Sendable {
         return (made.taskId, .init(kind, made.agentId))
     }
 
-    /// Whether the server has documents and todo lists on for this account,
-    /// and which kinds it makes.
-    public func serverDocumentsOffer() async throws -> ServerDocument.Offer {
-        ServerDocument.Offer(config: try await decode(JSONValue.self, "GET", "/v0/config"))
+    /// The server's config, whose flags say what is on for this account.
+    public func serverConfig() async throws -> JSONValue {
+        try await decode(JSONValue.self, "GET", "/v0/config")
     }
 
     /// Makes a bot (`POST /v0/bots`) under the names this phone gives it,

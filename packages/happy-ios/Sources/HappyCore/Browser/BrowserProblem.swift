@@ -31,6 +31,8 @@ public enum BrowserProblem: Equatable, Sendable {
     /// The agent's compute went away (detached or offline): the page
     /// opens again by itself when it is back.
     case computeDisconnected
+    /// A computer link its server refused to open.
+    case computer(ComputerRefusal)
     /// The team server's network allows neither CONNECT nor WebSocket
     /// tunnels, so pages can't open through it.
     case tunnelsBlocked
@@ -105,6 +107,7 @@ public enum BrowserProblem: Equatable, Sendable {
         case BrowserError.tunnelsBlocked: return .tunnelsBlocked
         case BrowserError.liveUnavailable: return .liveUnavailable
         case BrowserError.computeGone: return .computeDisconnected
+        case let refusal as ComputerRefusal: return .computer(refusal)
         case AgentClientError.revoked, is TunnelRefusal: return .signInRequired
         case is BrowserError, is AgentClientError: return .unavailable
         default: return .computerUnreachable
@@ -152,7 +155,7 @@ public struct BrowserProxyRefusal: Equatable, Sendable {
         case "browser_proxy_live_unavailable": return .liveUnavailable
         case BrowserProxyRefusal.computeGone: return .computeDisconnected
         case "browser_proxy_sign_in_required": return .signInRequired
-        default: return .unavailable
+        default: return code.hasPrefix("browser_proxy_") ? ComputerRefusal(code: String(code.dropFirst(14))).map(BrowserProblem.computer) ?? .unavailable : .unavailable
         }
     }
 }

@@ -2461,6 +2461,19 @@ extension ItalianText {
         "L’accesso a \(computer) è terminato. Accedi di nuovo dalle Impostazioni per aprire le pagine tramite questo computer."
     }
     public var native_browser_failure_29: String { "Impossibile aprire questa pagina" }
+    public func native_links_on(computer: String) -> String {
+        "Su \(computer)"
+    }
+    public var native_links_unavailable: String { "Non si può aprire qui" }
+    public var native_links_gone: String { "Computer non disponibile" }
+    public var native_links_goneDetail: String { "Questo computer non c’è più o non hai accesso." }
+    public var native_links_forbidden: String { "Non puoi usare questo computer" }
+    public var native_links_forbiddenDetail: String { "Il server non ti permette di aprirvi pagine." }
+    public var native_links_offline: String { "Computer offline" }
+    public var native_links_offlineDetail: String { "Questo computer è offline. Riprova quando torna online." }
+    public var native_links_noAgent: String { "Nessun agente su questo computer" }
+    public var native_links_noAgentDetail: String { "Le sue pagine si aprono tramite un agente che ci lavora. Chiedi a un agente di unirsi al computer, poi riprova." }
+    public var native_links_changedDetail: String { "Qualcosa è cambiato sul computer mentre la pagina si apriva. Riprova." }
     public var native_call_start: String { "Avvia chiamata vocale" }
     public var native_call_connecting: String { "Connessione…" }
     public var native_call_muted: String { "Microfono disattivato" }

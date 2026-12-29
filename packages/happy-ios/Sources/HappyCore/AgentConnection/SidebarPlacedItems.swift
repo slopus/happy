@@ -12,6 +12,8 @@ public enum SidebarPlacedItems {
     public static let artifactKind = "sidebarArtifact"
     /// A placed conversation's row's `targetKind`; it opens as any conversation's row.
     public static let agentKind = "sidebarAgent"
+    /// A placed link's row's `targetKind`; `Row.link` is what it opens.
+    public static let linkKind = "sidebarLink"
 
     /// What a placed item is drawn from, read where home didn't have it.
     public enum Thing: Equatable, Sendable {
@@ -22,6 +24,21 @@ public enum SidebarPlacedItems {
         /// kept for; `artifactId`: the artifact one kept for opens.
         case surface(AgentWire.Surface, agentId: String? = nil, artifactId: String? = nil)
         case agent(title: String)
+        /// `detail`: the line under its title, which an agent wrote.
+        case link(title: String, detail: String, PlaceLink)
+    }
+
+    /// `link` as it is drawn: where it opens under its title, or that it
+    /// doesn't here, a computer the person can't see included. `computers`:
+    /// the names of those they can, by ID; nil until read.
+    static func link(_ link: SidebarArrangement.Link, computers: [String: String]?) -> Thing {
+        let opens = PlaceLink(link.link)
+        switch opens {
+        case .web(let url): return .link(title: link.title, detail: url.host ?? "", opens)
+        case .computer(let page) where computers == nil || computers?[page.computerId] != nil:
+            return .link(title: link.title, detail: page.place(computer: computers?[page.computerId]), opens)
+        case .computer, .unknown: return .link(title: link.title, detail: L.native_links_unavailable, .unknown)
+        }
     }
 
     /// Whether `item` is drawn from a `Thing` this file knows how to look up.
@@ -68,6 +85,14 @@ public enum SidebarPlacedItems {
             var row = Row(id: key, nodeId: key, kind: .space, label: title, mark: .placeholder(seed: id), agentId: id, targetKind: agentKind)
             row.targetId = id
             row.titled = !title.isEmpty
+            return row
+        case .link(let title, let detail, let link):
+            var row = Row(id: key, nodeId: key, kind: .space, label: title, mark: .glyph("link-outline"), targetKind: linkKind)
+            row.targetId = id
+            row.titled = true
+            row.detail = detail
+            row.link = link
+            row.muted = link == .unknown
             return row
         }
     }

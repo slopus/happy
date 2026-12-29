@@ -2461,6 +2461,19 @@ extension PolishText {
         "Logowanie do \(computer) wygasło. Zaloguj się ponownie w Ustawieniach, aby otwierać strony przez ten komputer."
     }
     public var native_browser_failure_29: String { "Nie można otworzyć tej strony" }
+    public func native_links_on(computer: String) -> String {
+        "Na komputerze \(computer)"
+    }
+    public var native_links_unavailable: String { "Nie można tu otworzyć" }
+    public var native_links_gone: String { "Komputer niedostępny" }
+    public var native_links_goneDetail: String { "Tego komputera już nie ma albo nie masz do niego dostępu." }
+    public var native_links_forbidden: String { "Nie możesz używać tego komputera" }
+    public var native_links_forbiddenDetail: String { "Serwer nie pozwala ci otwierać na nim stron." }
+    public var native_links_offline: String { "Komputer offline" }
+    public var native_links_offlineDetail: String { "Ten komputer jest offline. Spróbuj ponownie, gdy wróci." }
+    public var native_links_noAgent: String { "Brak agenta na tym komputerze" }
+    public var native_links_noAgentDetail: String { "Jego strony otwierają się przez agenta, który na nim pracuje. Poproś agenta o dołączenie do komputera i spróbuj ponownie." }
+    public var native_links_changedDetail: String { "Coś się zmieniło na komputerze podczas otwierania strony. Spróbuj ponownie." }
     public var native_call_start: String { "Rozpocznij rozmowę głosową" }
     public var native_call_connecting: String { "Łączenie…" }
     public var native_call_muted: String { "Wyciszono" }

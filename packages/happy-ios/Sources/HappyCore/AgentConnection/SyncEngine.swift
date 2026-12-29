@@ -85,6 +85,10 @@ public struct HomeSnapshot: Equatable, Sendable {
     /// What the server says of documents and todo lists (`ServerDocument`):
     /// tasks with content; nil while unread, where one is a plain task.
     public var documents: ServerDocument.Offer?
+    /// The server's `links` flag: links it keeps are drawn and open (`PlaceLink`).
+    public var links = false
+    /// While it is on, the names of the computers the person can see, by ID; nil until read.
+    public var computers: [String: String]?
     /// Those found out of the person's reach here, by their agents: the
     /// server has no such conversation for them any more.
     public var lostContent: Set<String> = []
@@ -246,6 +250,10 @@ public actor SyncEngine {
     private var documentsOffer: ServerDocument.Offer?
     private var documentsRead = (reading: false, again: false, done: false)
     private static let documentsOfferKey = "documentsOffer"
+    /// The `links` flag, read and kept with it.
+    private var links = false
+    private static let linksKey = "links"
+    private var computers: [String: String]?
     /// The content opened here, by `ServerDocument.Ref.key`, with what each
     /// was called: what the phone may hold, and lets go of as soon as the
     /// person may no longer read it.
@@ -893,6 +901,7 @@ public actor SyncEngine {
             if cloud, documentsOffer == nil, let kept = try await database.checkpoint(Self.documentsOfferKey) {
                 documentsOffer = ServerDocument.Offer(config: kept.value)
             }
+            if cloud, !documentsRead.done, let kept = try await database.checkpoint(Self.linksKey) { links = kept.value == .bool(true) }
             if cloud, let kept = try await database.checkpoint(Self.keptContentKey) {
                 keptContent.merge((kept.value.objectValue ?? [:]).compactMapValues(\.stringValue)) { held, _ in held }
             }
@@ -1142,6 +1151,7 @@ public actor SyncEngine {
                             catalogNews(type, event["payload"] ?? .null)
                         }
                         if type == AccountFeatures.updated { readDocumentsOffer() }
+                        if type == "compute.nodes.updated" { readComputers() }
                         contentNews(type, event["payload"] ?? .null, generation: generation, cursor: frame.id)
                     }
                     if cloud, event["type"] == .string(AccountFeatures.updated), let list = AccountFeatures.read(event["payload"]) {
@@ -1465,7 +1475,7 @@ public actor SyncEngine {
             readServerProjects(offered: config.map { ServerProject.flagOn(config: $0) })
         }
         if !documentsRead.done, !documentsRead.reading {
-            if let config { landDocumentsOffer(.init(config: config)) }
+            if let config { landDocumentsOffer(config) }
             else { readDocumentsOffer() }
         }
         await messaging.initialList(channels.map { .init(channels: $0, cursor: cursor) })
@@ -1802,20 +1812,49 @@ public actor SyncEngine {
         documentsRead.reading = true
         documentsRead.again = false
         let client = client
-        Task { await self.landDocumentsOffer(try? await client.serverDocumentsOffer()) }
+        Task { await self.landDocumentsOffer(try? await client.serverConfig()) }
     }
 
-    private func landDocumentsOffer(_ read: ServerDocument.Offer?) {
+    private func landDocumentsOffer(_ config: JSONValue?) {
         let again = documentsRead.again
         documentsRead.reading = false
         // News came while it was on its way: what it read may be older.
         if again { readDocumentsOffer(); return }
-        guard let read, !stopped else { return }
+        guard let config, !stopped else { return }
         documentsRead.done = true
+        landLinks(PlaceLink.flagOn(config: config))
+        let read = ServerDocument.Offer(config: config)
         guard read != documentsOffer else { return }
         documentsOffer = read
         derive()
         Task { try? await keepResource(Self.documentsOfferKey, value: read.kept) }
+    }
+
+    private func landLinks(_ on: Bool) {
+        if on != links {
+            links = on
+            computers = nil
+            derive()
+            Task { try? await keepResource(Self.linksKey, value: .bool(on)) }
+        }
+        readComputers()
+    }
+
+    /// Reads the computers the person can see, whose names their links say;
+    /// a read that fails keeps what was read.
+    private func readComputers() {
+        guard links, !stopped else { return }
+        let client = client
+        Task {
+            guard let read = try? await client.computers() else { return }
+            self.landComputers(Dictionary(read.map { ($0.id, $0.displayName) }, uniquingKeysWith: { first, _ in first }))
+        }
+    }
+
+    private func landComputers(_ read: [String: String]) {
+        guard links, !stopped, read != computers else { return }
+        computers = read
+        derive()
     }
 
     /// The content of `ref` is shown here: from now on the phone may hold
@@ -2382,6 +2421,8 @@ public actor SyncEngine {
                 if let ref = row.about, !row.isPlaceholder, keptContent[ref.key] != nil { keptContent[ref.key] = row.label }
             }
             snapshot.documents = documentsOffer
+            snapshot.links = links
+            snapshot.computers = computers
             snapshot.lostContent = lostContent
             snapshot.unsavedEdits = unsavedEdits
             snapshot.hidesSubtasksServed = desktop.hidesSubtasksServed
@@ -2659,6 +2700,7 @@ public actor SyncEngine {
                                         agentId: row.agentId, artifactId: row.artifactId)
             }
         }
+        if links { for link in arrangementState?.links ?? [] { things["link:\(link.id)"] = SidebarPlacedItems.link(link, computers: computers) } }
         return things
     }
 

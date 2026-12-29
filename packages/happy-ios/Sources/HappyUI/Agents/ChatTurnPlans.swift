@@ -327,18 +327,23 @@ extension ChatPlanner {
     /// it runs, the verb, and its subject; a failed call says so in its ink.
     static func tool(_ tool: ChatItem.Tool, id: String, key: Key) -> ChatRowPlan {
         if key.references.servesSpaces, let space = tool.spaceResult {
-            let layout = MessageLayout.agent(width: key.width, maxContentWidth: key.maxContentWidth, parts: [.card])
-            if case .card(let frame)? = layout.parts.first {
-                let title = space.title ?? Strings.Spaces.memberResult(space.joined == true)
-                let detail = Strings.Spaces.card(space)
-                let card = ChatMediaPlan.Card(glyph: .ionicons("layers-outline"), title: title, detail: detail, action: .openMessage(id))
-                let drawn = ChatMediaPlan.draw(card, in: frame, environment: key.environment)
-                return ChatRowPlan(id: id, size: layout.size, items: drawn.items, hits: [drawn.hit], accessibilityLabel: title + ", " + detail)
-            }
+            return card("layers-outline", title: space.title ?? Strings.Spaces.memberResult(space.joined == true), detail: Strings.Spaces.card(space), id: id, key: key)
+        }
+        if key.references.servesLinks, let shown = tool.shownLink {
+            return card("link-outline", title: shown.title, detail: shown.detail, opens: shown.link != .unknown, id: id, key: key)
         }
         let line = ToolLine(tool, environment: key.environment, base: key.workInk)
         let layout = line.layout(key)
         return ChatRowPlan(id: id, size: layout.size, items: line.draw(layout), hits: line.hits(layout, id: id), accessibilityLabel: line.spoken)
+    }
+
+    /// A call drawn as a card of its own; a tap opens what it names, if it `opens`.
+    private static func card(_ glyph: String, title: String, detail: String, opens: Bool = true, id: String, key: Key) -> ChatRowPlan {
+        let layout = MessageLayout.agent(width: key.width, maxContentWidth: key.maxContentWidth, parts: [.card])
+        guard case .card(let frame)? = layout.parts.first else { return ChatRowPlan(id: id, size: layout.size, items: []) }
+        let card = ChatMediaPlan.Card(glyph: .ionicons(glyph), title: title, detail: detail, action: .openMessage(id))
+        let drawn = ChatMediaPlan.draw(card, in: frame, environment: key.environment)
+        return ChatRowPlan(id: id, size: layout.size, items: drawn.items, hits: opens ? [drawn.hit] : [], accessibilityLabel: title + ", " + detail)
     }
 
     /// A run of tool calls as one grey line (Group tool calls,

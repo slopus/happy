@@ -240,7 +240,7 @@ final class ServerDocumentLiveTests: XCTestCase {
 
     func testBothKindsAreOfferedAndADraftIsItsMakersAloneUntilItIsNamed() async throws {
         let owner = await phone(0), ada = await phone(1)
-        let offer = try await owner.client.serverDocumentsOffer()
+        let offer = ServerDocument.Offer(config: try await owner.client.serverConfig())
         XCTAssertEqual(offer, .init(on: true, kinds: [.document, .todoList]))
         for kind in ServerDocument.Kind.allCases {
             let made = try await make(kind, by: owner)

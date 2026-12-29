@@ -86,13 +86,16 @@ extension AgentClient {
     }
 }
 
-/// An agent's network for one page: read when the page opens, and read
+/// An agent's network, or the one a computer link opens through, for one page: read when the page opens, and read
 /// again when the computer stops serving it (404), as when the agent's
 /// container environment changed (happy-agent API.md,
 /// `CONNECT /v0/networks/:networkId/proxy`).
 public actor BrowserAgentNetwork {
-    public nonisolated let agentID: String
     private let client: AgentClient
+    private let route: @Sendable () async throws -> (network: BrowserNetwork, destinations: BrowserDestinations)
+    /// A computer link's: whichever agent it opens through may leave the
+    /// computer, and the server then names another.
+    private nonisolated let isComputer: Bool
     private var known: BrowserNetwork?
     private var destinations = BrowserDestinations.all
     /// The network refused a destination outside its loopback
@@ -100,12 +103,26 @@ public actor BrowserAgentNetwork {
     private var refusedOutside = false
 
     public init(client: AgentClient, agentID: String) {
-        self.client = client; self.agentID = agentID
+        self.client = client
+        isComputer = false
+        route = { try await client.agentRoute(agentID) }
+    }
+
+    public init(client: AgentClient, computerID: String, agentID: String?) {
+        self.client = client
+        isComputer = true
+        route = { try await client.computerRoute(computerID, agentID: agentID) }
+    }
+
+    /// Whether a tunnel refused with `error` means its network is to be read again.
+    nonisolated func isStale(_ error: BrowserError) -> Bool {
+        if error == .upstream(404) { return true }
+        return isComputer && [.computeGone, .upstream(403), .upstream(409)].contains(error)
     }
 
     public func current() async throws -> BrowserNetwork {
         if let known { return known }
-        let route = try await client.agentRoute(agentID)
+        let route = try await route()
         known = route.network
         destinations = route.destinations
         return route.network

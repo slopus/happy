@@ -1119,6 +1119,9 @@ final class HomeViewController: UIViewController {
             guard let id = row.targetId else { return }
             sidebar.selectedRowId = row.id
             openArtifact(id: id, type: row.surfaceType ?? "", title: row.label, row: row.id)
+        case .space where row.targetKind == SidebarPlacedItems.linkKind:
+            guard let link = row.link else { return }
+            open(link, session: session)
         case .space where row.targetKind == "space":
             // A Space shared with the person: its published version.
             guard let id = row.targetId, session.snapshot.references.servesSpaces else { return }

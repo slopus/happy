@@ -2461,6 +2461,19 @@ extension SpanishText {
         "Tu sesión en \(computer) ha terminado. Inicia sesión de nuevo desde Configuración para abrir páginas a través de él."
     }
     public var native_browser_failure_29: String { "No se puede abrir esta página" }
+    public func native_links_on(computer: String) -> String {
+        "En \(computer)"
+    }
+    public var native_links_unavailable: String { "No se puede abrir aquí" }
+    public var native_links_gone: String { "Ordenador no disponible" }
+    public var native_links_goneDetail: String { "Este ordenador ya no existe o no tienes acceso a él." }
+    public var native_links_forbidden: String { "No puedes usar este ordenador" }
+    public var native_links_forbiddenDetail: String { "El servidor no te permite abrir páginas en él." }
+    public var native_links_offline: String { "Ordenador sin conexión" }
+    public var native_links_offlineDetail: String { "Este ordenador está sin conexión. Inténtalo de nuevo cuando vuelva." }
+    public var native_links_noAgent: String { "No hay ningún agente en este ordenador" }
+    public var native_links_noAgentDetail: String { "Sus páginas se abren a través de un agente que trabaja en él. Pide a un agente que se una al ordenador e inténtalo de nuevo." }
+    public var native_links_changedDetail: String { "Algo cambió en el ordenador mientras se abría la página. Inténtalo de nuevo." }
     public var native_call_start: String { "Iniciar llamada de voz" }
     public var native_call_connecting: String { "Conectando…" }
     public var native_call_muted: String { "Silenciado" }

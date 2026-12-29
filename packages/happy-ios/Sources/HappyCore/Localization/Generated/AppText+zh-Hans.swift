@@ -2461,6 +2461,19 @@ extension SimplifiedChineseText {
         "你在 \(computer) 上的登录已结束。请在“设置”中重新登录，以便通过它打开页面。"
     }
     public var native_browser_failure_29: String { "无法打开此页面" }
+    public func native_links_on(computer: String) -> String {
+        "在 \(computer) 上"
+    }
+    public var native_links_unavailable: String { "无法在此打开" }
+    public var native_links_gone: String { "电脑不可用" }
+    public var native_links_goneDetail: String { "这台电脑已不存在，或者你无权使用它。" }
+    public var native_links_forbidden: String { "你不能使用这台电脑" }
+    public var native_links_forbiddenDetail: String { "服务器不允许你打开它上面的页面。" }
+    public var native_links_offline: String { "电脑已离线" }
+    public var native_links_offlineDetail: String { "这台电脑已离线。等它恢复后再试。" }
+    public var native_links_noAgent: String { "这台电脑上没有智能体" }
+    public var native_links_noAgentDetail: String { "它的页面要通过在上面工作的智能体打开。请让一个智能体加入这台电脑，然后重试。" }
+    public var native_links_changedDetail: String { "打开页面时电脑的状态发生了变化。请重试。" }
     public var native_call_start: String { "开始语音通话" }
     public var native_call_connecting: String { "正在连接…" }
     public var native_call_muted: String { "已静音" }

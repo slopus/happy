@@ -106,7 +106,7 @@ public enum GenUIMessage {
     /// host's to enable (`GenUIHost`), never this rule's.
     public static func enables(_ action: GenUIAction) -> Bool {
         switch action {
-        case .message, .copy, .plugin, .billing: true
+        case .message, .copy, .plugin, .billing, .openLink: true
         case .open(let address): opens(address)
         case .tool, .secret, .clusterSecret, .handbookApply, .submit, .unsupported: false
         }

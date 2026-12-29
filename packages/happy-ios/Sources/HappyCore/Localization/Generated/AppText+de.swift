@@ -2461,6 +2461,19 @@ extension GermanText {
         "Deine Anmeldung bei \(computer) ist beendet. Melde dich in den Einstellungen erneut an, um Seiten darüber zu öffnen."
     }
     public var native_browser_failure_29: String { "Seite kann nicht geöffnet werden" }
+    public func native_links_on(computer: String) -> String {
+        "Auf \(computer)"
+    }
+    public var native_links_unavailable: String { "Kann hier nicht geöffnet werden" }
+    public var native_links_gone: String { "Computer nicht verfügbar" }
+    public var native_links_goneDetail: String { "Diesen Computer gibt es nicht mehr, oder du darfst ihn nicht verwenden." }
+    public var native_links_forbidden: String { "Du darfst diesen Computer nicht verwenden" }
+    public var native_links_forbiddenDetail: String { "Der Server erlaubt dir nicht, dort Seiten zu öffnen." }
+    public var native_links_offline: String { "Computer offline" }
+    public var native_links_offlineDetail: String { "Dieser Computer ist offline. Versuche es erneut, wenn er wieder da ist." }
+    public var native_links_noAgent: String { "Kein Agent auf diesem Computer" }
+    public var native_links_noAgentDetail: String { "Seiten dort öffnen sich über einen Agenten, der darauf arbeitet. Bitte einen Agenten, dem Computer beizutreten, und versuche es erneut." }
+    public var native_links_changedDetail: String { "Auf dem Computer hat sich etwas geändert, während die Seite geöffnet wurde. Versuche es erneut." }
     public var native_call_start: String { "Sprachanruf starten" }
     public var native_call_connecting: String { "Verbindet…" }
     public var native_call_muted: String { "Stummgeschaltet" }

@@ -12,20 +12,20 @@ struct WidgetEmbed: Equatable, Sendable {
     var widget: Widget
     var width: CGFloat
     var planner: GenUIPlanner
-    /// The server serves plugins: a `plugin` element opens its page.
-    var plugins: Bool
+    /// What the server runs: a `plugin` element opens its page, an `open_link` its link.
+    var served: GenUIServed
     /// The charts its screen has expanded past their `maxHeight`, by key.
     var expanded: Set<String>
     /// The conversation's row it is in, where that keeps them.
     var row: String?
 
     /// `place`: where it stands, for a card drawn differently there.
-    init(widget: Widget, in place: Widget.Place? = nil, width: CGFloat, traits: GenUITraits, plugins: Bool, expanded: Set<String> = [], row: String? = nil) {
+    init(widget: Widget, in place: Widget.Place? = nil, width: CGFloat, traits: GenUITraits, served: GenUIServed, expanded: Set<String> = [], row: String? = nil) {
         self.expanded = expanded
         self.row = row
         self.widget = widget
         self.width = width
-        self.plugins = plugins
+        self.served = served
         planner = WidgetPlanners.planner(widget, in: place, traits: traits)
     }
 
@@ -36,7 +36,7 @@ struct WidgetEmbed: Equatable, Sendable {
     static func card(_ widgetId: String) -> String { "widget/\(widgetId)" }
 
     var runs: GenUIRuns {
-        var runs = GenUIRuns(host: GenUIHost(server: .cluster, origin: false, secretActions: false, plugins: plugins), sends: false, forms: false)
+        var runs = GenUIRuns(host: GenUIHost(server: .cluster, origin: false, secretActions: false, plugins: served.plugins, links: served.links), sends: false, forms: false)
         runs.messageOnly = true
         runs.scriptTaps = widget.live?.running == true && widget.live?.document != nil
         return runs
@@ -48,7 +48,7 @@ struct WidgetEmbed: Equatable, Sendable {
     }
 
     static func == (a: Self, b: Self) -> Bool {
-        a.widget == b.widget && a.width == b.width && a.plugins == b.plugins && a.planner === b.planner && a.expanded == b.expanded && a.row == b.row
+        a.widget == b.widget && a.width == b.width && a.served == b.served && a.planner === b.planner && a.expanded == b.expanded && a.row == b.row
     }
 }
 
@@ -94,6 +94,7 @@ extension WidgetActing where Self: UIViewController {
     func runWidget(_ action: GenUIAction) {
         guard let session = widgetSession, GenUIMessage.enables(action) else { return }
         if case .plugin = action, !session.snapshot.references.genUIServed.plugins { return }
+        if case .openLink = action, !session.snapshot.references.servesLinks { return }
         if GenUIActionRunner.run(action, session: session, from: self) { return }
         if case .open(let link) = action { openWidgetLink(link, session: session) }
     }

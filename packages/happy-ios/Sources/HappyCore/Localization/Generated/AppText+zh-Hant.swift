@@ -2461,6 +2461,19 @@ extension TraditionalChineseText {
         "你在 \(computer) 的登入已失效。請從「設定」重新登入，才能透過它開啟頁面。"
     }
     public var native_browser_failure_29: String { "無法開啟此頁面" }
+    public func native_links_on(computer: String) -> String {
+        "在 \(computer) 上"
+    }
+    public var native_links_unavailable: String { "無法在此開啟" }
+    public var native_links_gone: String { "電腦無法使用" }
+    public var native_links_goneDetail: String { "這台電腦已不存在，或者你無權使用它。" }
+    public var native_links_forbidden: String { "你不能使用這台電腦" }
+    public var native_links_forbiddenDetail: String { "伺服器不允許你開啟它上面的頁面。" }
+    public var native_links_offline: String { "電腦已離線" }
+    public var native_links_offlineDetail: String { "這台電腦已離線。等它恢復後再試。" }
+    public var native_links_noAgent: String { "這台電腦上沒有代理" }
+    public var native_links_noAgentDetail: String { "它的頁面要透過在上面工作的代理開啟。請讓一個代理加入這台電腦，然後再試一次。" }
+    public var native_links_changedDetail: String { "開啟頁面時電腦的狀態發生了變化。請再試一次。" }
     public var native_call_start: String { "開始語音通話" }
     public var native_call_connecting: String { "正在連線…" }
     public var native_call_muted: String { "已靜音" }

@@ -2225,7 +2225,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             }
         }
         if !previewing, session.forms.isOn { items = Self.recording(items, forms: session.forms, agentId: media.agentId) }
-        var shown = TurnFold.shown(items, working: chat.working, queued: chat.queued, grouped: groupsToolCalls, expanded: expandedTurns, memory: &sections, spaces: references.servesSpaces)
+        var shown = TurnFold.shown(items, working: chat.working, queued: chat.queued, grouped: groupsToolCalls, expanded: expandedTurns, memory: &sections, spaces: references.servesSpaces, links: references.servesLinks)
         if let receipts {
             let me = session.home.userId
             for index in shown.indices {
@@ -4045,6 +4045,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             present(SpaceViewController(session: session, id: space.id, preview: space.preview, title: space.title), animated: true)
             return
         }
+        if references.servesLinks, let shown = tool.shownLink {
+            card.blur()
+            open(shown.link, computerName: shown.computerName, session: session, agentID: media.agentId)
+            return
+        }
         card.blur()
         let screen = AgentToolViewController(session: session, conversation: conversation, agentId: media.agentId, tool: tool)
         toolScreens.add(screen)
@@ -4351,6 +4356,7 @@ extension ChatViewController: GenUIMessageActing {
         guard agentId == media.agentId, !previewing, GenUIMessage.enables(action) else { return }
         // Direct Gen UI opens a plugin's page where the server serves plugins; it reports nothing.
         if case .plugin = action, !session.snapshot.references.genUIServed.plugins { return }
+        if case .openLink = action, !references.servesLinks { return }
         if GenUIActionRunner.run(action, session: session, from: self, agentId: agentId) { return }
         // A Happy link opens what it names, as one in a message does.
         if case .open(let link) = action { return open(link: link) }

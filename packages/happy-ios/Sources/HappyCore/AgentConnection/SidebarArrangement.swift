@@ -133,6 +133,20 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
         }
     }
 
+    /// A link the person has in their layout (`links`): `link:<id>` stands
+    /// like any item, but in no split.
+    public struct Link: Equatable, Sendable, Codable {
+        public var id: String
+        public var title: String
+        /// As sent, so a type a newer server adds is kept too.
+        public var link: JSONValue
+
+        static func read(_ value: JSONValue) -> Link? {
+            guard let id = value["id"]?.stringValue, let title = value["title"]?.stringValue else { return nil }
+            return Link(id: id, title: title, link: value["link"] ?? .null)
+        }
+    }
+
     /// What a folder is given to wear (`PUT`/`DELETE …/folders/:id/avatar`).
     public enum FolderFace: Equatable, Sendable, Codable {
         /// One of the server's icons, art or an emoji; an icon's dark tone
@@ -244,21 +258,25 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
     public var shared: [String: Shared]?
     /// Every folder standing in one of the person's spaces, by ID.
     public var folders: [Folder]
+    /// Every link the person has in one of their spaces.
+    public var links: [Link]
 
-    public init(spaces: [Space], revision: Int, shared: [String: Shared]? = nil, folders: [Folder] = []) {
+    public init(spaces: [Space], revision: Int, shared: [String: Shared]? = nil, folders: [Folder] = [], links: [Link] = []) {
         self.spaces = spaces
         self.revision = revision
         self.shared = shared
         self.folders = folders
+        self.links = links
     }
 
-    /// A copy kept before there were folders has none.
+    /// A copy kept before there were folders or links has none.
     public init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         spaces = try values.decode([Space].self, forKey: .spaces)
         revision = try values.decode(Int.self, forKey: .revision)
         shared = try values.decodeIfPresent([String: Shared].self, forKey: .shared)
         folders = try values.decodeIfPresent([Folder].self, forKey: .folders) ?? []
+        links = try values.decodeIfPresent([Link].self, forKey: .links) ?? []
     }
 
     /// The folder called `id`, if it is known.
@@ -312,7 +330,7 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
         // `vault`, `surface` (a Happy Agent's) and `agent` (a subtask's or helper's conversation):
         // what the person visited that home lists nowhere else
         // (`SidebarPlacedItems`).
-        case "bot", "task", "channel", "automaton", "space", "widget", "split", "project", "artifact", "vault", "surface", "agent", "folder": return true
+        case "bot", "task", "channel", "automaton", "space", "widget", "split", "project", "artifact", "vault", "surface", "agent", "folder", "link": return true
         default: return false
         }
     }
@@ -347,6 +365,7 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
             guard let folder = Folder.read(value), !folders.contains(where: { $0.id == folder.id }) else { continue }
             folders.append(folder)
         }
+        let links = (value["links"]?.arrayValue ?? []).compactMap(Link.read)
         // Each place's items with their keys, by space and widget ("" the recents).
         var placed: [String: [Keyed<String>]] = [:]
         var shared: [String: Shared] = [:]
@@ -383,7 +402,7 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
                 widget.items = items(space.id, widget.id)
                 return widget
             }, recents: items(space.id, nil), hidden: hidden[space.id] ?? [], splits: splits[space.id] ?? [])
-        }, revision: Int(revision), shared: shared.isEmpty ? nil : shared, folders: folders)
+        }, revision: Int(revision), shared: shared.isEmpty ? nil : shared, folders: folders, links: links)
     }
 
     // MARK: Changes

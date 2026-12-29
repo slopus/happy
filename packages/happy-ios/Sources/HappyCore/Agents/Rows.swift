@@ -201,6 +201,8 @@ public struct Row: Equatable, Sendable, Identifiable {
     /// A subtask's row, under its task or bot: its unread stands out only
     /// where the person asked for it (`HomeSnapshot.quietingSubtasks`).
     public var isSubtask = false
+    /// What a link's row opens (`SidebarPlacedItems.linkKind`).
+    public var link: PlaceLink?
     /// A line under the title: what a search found in the content.
     public var detail: String?
     /// GenUI Forms waiting in the row's conversation: its label goes on

@@ -2461,6 +2461,19 @@ extension RussianText {
         "Ваш вход в \(computer) завершён. Войдите снова в настройках, чтобы открывать страницы через него."
     }
     public var native_browser_failure_29: String { "Не удаётся открыть страницу" }
+    public func native_links_on(computer: String) -> String {
+        "На компьютере \(computer)"
+    }
+    public var native_links_unavailable: String { "Здесь открыть нельзя" }
+    public var native_links_gone: String { "Компьютер недоступен" }
+    public var native_links_goneDetail: String { "Этого компьютера больше нет, или у вас нет к нему доступа." }
+    public var native_links_forbidden: String { "Этот компьютер вам недоступен" }
+    public var native_links_forbiddenDetail: String { "Сервер не разрешает вам открывать на нём страницы." }
+    public var native_links_offline: String { "Компьютер не в сети" }
+    public var native_links_offlineDetail: String { "Этот компьютер не в сети. Попробуйте снова, когда он вернётся." }
+    public var native_links_noAgent: String { "На этом компьютере нет агента" }
+    public var native_links_noAgentDetail: String { "Его страницы открываются через агента, который на нём работает. Попросите агента подключиться к компьютеру и попробуйте снова." }
+    public var native_links_changedDetail: String { "Пока страница открывалась, на компьютере что-то изменилось. Попробуйте снова." }
     public var native_call_start: String { "Начать голосовой звонок" }
     public var native_call_connecting: String { "Подключение…" }
     public var native_call_muted: String { "Заглушено" }

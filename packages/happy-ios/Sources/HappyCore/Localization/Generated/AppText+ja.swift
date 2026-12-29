@@ -2461,6 +2461,19 @@ extension JapaneseText {
         "\(computer) へのサインインが終了しました。経由してページを開くには、設定からもう一度サインインしてください。"
     }
     public var native_browser_failure_29: String { "このページを開けません" }
+    public func native_links_on(computer: String) -> String {
+        "\(computer)で開く"
+    }
+    public var native_links_unavailable: String { "ここでは開けません" }
+    public var native_links_gone: String { "コンピュータを利用できません" }
+    public var native_links_goneDetail: String { "このコンピュータは削除されたか、使う権限がありません。" }
+    public var native_links_forbidden: String { "このコンピュータは使えません" }
+    public var native_links_forbiddenDetail: String { "サーバーの設定により、このコンピュータのページは開けません。" }
+    public var native_links_offline: String { "コンピュータはオフラインです" }
+    public var native_links_offlineDetail: String { "このコンピュータはオフラインです。復帰してからもう一度お試しください。" }
+    public var native_links_noAgent: String { "このコンピュータにエージェントがいません" }
+    public var native_links_noAgentDetail: String { "ページは、このコンピュータで作業中のエージェントを通じて開きます。エージェントに参加を頼んでから、もう一度お試しください。" }
+    public var native_links_changedDetail: String { "ページを開く間にコンピュータの状態が変わりました。もう一度お試しください。" }
     public var native_call_start: String { "音声通話を開始" }
     public var native_call_connecting: String { "接続中…" }
     public var native_call_muted: String { "ミュート中" }

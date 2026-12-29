@@ -121,7 +121,7 @@ private final class WidgetsScreen: UIViewController, WidgetActing, UIScrollViewD
 
     private func draw() {
         for (block, widget) in zip(blocks, widgets) {
-            let embed = WidgetEmbed(widget: scripts.showing(widget), width: 300, traits: GenUITraits(text: nil, displayScale: 3), plugins: false)
+            let embed = WidgetEmbed(widget: scripts.showing(widget), width: 300, traits: GenUITraits(text: nil, displayScale: 3), served: GenUIServed())
             block.frame.size = CGSize(width: 300, height: embed.height)
             block.apply(embed)
         }
@@ -407,7 +407,7 @@ final class HostedWidgetScriptsTests: XCTestCase {
         let tap = GenUIAction.tool(name: "widget.tap", input: .object(["handler": .number(1)]))
         let other = GenUIAction.tool(name: "deploy", input: .object(["handler": .number(1)]))
         var widget = try widget(whole: false)
-        func runs() -> GenUIRuns { WidgetEmbed(widget: widget, width: 300, traits: GenUITraits(text: nil, displayScale: 3), plugins: false).runs }
+        func runs() -> GenUIRuns { WidgetEmbed(widget: widget, width: 300, traits: GenUITraits(text: nil, displayScale: 3), served: GenUIServed()).runs }
         XCTAssertFalse(runs()(tap), "the server's card, no script yet")
         widget.live = .init(serial: 1, document: widget.document, running: true)
         XCTAssertTrue(runs()(tap))

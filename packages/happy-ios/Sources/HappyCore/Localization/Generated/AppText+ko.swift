@@ -2461,6 +2461,19 @@ extension KoreanText {
         "\(computer)에 대한 로그인이 종료되었습니다. 설정에서 다시 로그인하면 페이지를 열 수 있습니다."
     }
     public var native_browser_failure_29: String { "이 페이지를 열 수 없음" }
+    public func native_links_on(computer: String) -> String {
+        "\(computer)에서 열림"
+    }
+    public var native_links_unavailable: String { "여기에서 열 수 없음" }
+    public var native_links_gone: String { "컴퓨터를 사용할 수 없음" }
+    public var native_links_goneDetail: String { "이 컴퓨터가 없어졌거나 사용할 권한이 없습니다." }
+    public var native_links_forbidden: String { "이 컴퓨터를 사용할 수 없습니다" }
+    public var native_links_forbiddenDetail: String { "서버에서 이 컴퓨터의 페이지를 여는 것을 허용하지 않습니다." }
+    public var native_links_offline: String { "컴퓨터가 오프라인 상태입니다" }
+    public var native_links_offlineDetail: String { "이 컴퓨터는 오프라인 상태입니다. 다시 연결되면 시도하세요." }
+    public var native_links_noAgent: String { "이 컴퓨터에 에이전트가 없습니다" }
+    public var native_links_noAgentDetail: String { "이 컴퓨터의 페이지는 여기서 작업 중인 에이전트를 통해 열립니다. 에이전트에게 컴퓨터에 참여하도록 요청한 뒤 다시 시도하세요." }
+    public var native_links_changedDetail: String { "페이지를 여는 동안 컴퓨터 상태가 바뀌었습니다. 다시 시도하세요." }
     public var native_call_start: String { "음성 통화 시작" }
     public var native_call_connecting: String { "연결 중…" }
     public var native_call_muted: String { "음소거됨" }

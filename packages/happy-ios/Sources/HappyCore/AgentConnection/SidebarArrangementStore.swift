@@ -54,6 +54,8 @@ public actor SidebarArrangementStore {
         public var shared: [String: SidebarArrangement.Shared] = [:]
         /// Every folder standing in one of the person's spaces.
         public var folders: [SidebarArrangement.Folder] = []
+        /// Every link the person has in one of their spaces.
+        public var links: [SidebarArrangement.Link] = []
         /// The folders the person folded on this phone, by ID: theirs alone,
         /// never sent. A folder shows its items until it is folded.
         public var collapsed: Set<String> = []
@@ -452,6 +454,7 @@ public actor SidebarArrangementStore {
         next.failure = failure
         next.shared = shown.shared ?? [:]
         next.folders = shown.folders
+        next.links = shown.links
         next.collapsed = collapsed
         let widgets = Set(next.spaces.flatMap { $0.widgets.map(\.id) })
         next.madeAs = Dictionary(named.filter { widgets.contains($0.value) }.map { ($0.value, $0.key) }, uniquingKeysWith: min)

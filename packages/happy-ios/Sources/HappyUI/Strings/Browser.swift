@@ -34,6 +34,16 @@ extension Strings {
                 return (L.native_browser_failure_7, L.native_browser_failure_8)
             case .computeDisconnected:
                 return (L.native_browser_failure_9, L.native_browser_failure_10)
+            case .computer(.gone):
+                return (L.native_links_gone, L.native_links_goneDetail)
+            case .computer(.forbidden(let message)):
+                return (L.native_links_forbidden, message ?? L.native_links_forbiddenDetail)
+            case .computer(.offline):
+                return (L.native_links_offline, L.native_links_offlineDetail)
+            case .computer(.noAgent):
+                return (L.native_links_noAgent, L.native_links_noAgentDetail)
+            case .computer(.changed):
+                return (L.native_browser_failure_29, L.native_links_changedDetail)
             case .hostNotFound:
                 return (L.native_browser_failure_11, L.native_browser_failure_12(computer: computer, site: "\(site)"))
             case .serverNotResponding:
