@@ -177,7 +177,7 @@ open class ConversationApi(
         Bootstrap.parse(call("GET", "/v0/agents/${escape(agentId)}/bootstrap")) ?: throw invalid()
 
     /** Only advertised by the sidebar snapshot. A server ignoring the option still supplied the agent. */
-    internal suspend fun bootstrapWithHistory(agentId: String): Pair<Bootstrap, MessagesPage>? {
+    internal suspend fun bootstrapWithHistory(agentId: String, requireBundled: Boolean = false): Pair<Bootstrap, MessagesPage>? {
         if (!cloud) return null
         val response = try {
             call("GET", "/v0/agents/${escape(agentId)}/bootstrap?history=true&toolView=labels")
@@ -187,7 +187,7 @@ open class ConversationApi(
         }
         val bootstrap = Bootstrap.parse(response) ?: throw invalid()
         if (bootstrap.agent.id != agentId) throw invalid()
-        val page = MessagesPage.parse(response["history"]) ?: messages(agentId)
+        val page = MessagesPage.parse(response["history"]) ?: if (requireBundled) return null else messages(agentId)
         return bootstrap to page
     }
 

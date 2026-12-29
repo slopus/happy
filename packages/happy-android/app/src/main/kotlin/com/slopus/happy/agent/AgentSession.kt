@@ -132,6 +132,7 @@ class AgentSession internal constructor(
     initiallyActive: Boolean = false,
     /** The connection is the open one, in front: [active] without a chat's own link ([AgentSessions.chatShown]). */
     opened: Flow<Boolean> = active,
+    historyAllowed: Flow<Boolean> = flowOf(false),
     /** This process as every server's agents reach it ([clientTools]). */
     private val clientToolsProcess: ClientToolsProcess? = null,
     /** Appearance's Group tool calls, which this connection's chats follow ([com.slopus.happy.conversation.ToolSections]). */
@@ -273,7 +274,8 @@ class AgentSession internal constructor(
 
     /** A navigation hint received after stream startup starts immediately, without holding home. */
     fun hintOpenChat(agentId: String) = synchronized(chatLock) {
-        chatScope?.let { prepareChat(agentId, it) }
+        if (warmup?.opening(agentId) == true) chatRead = null
+        else chatScope?.let { prepareChat(agentId, it) }
         Unit
     }
 
@@ -294,6 +296,7 @@ class AgentSession internal constructor(
                     try {
                         client.send(method, path, body, category = category, onAsked = { signal.complete(Unit) })
                     } catch (e: AgentApiException) {
+                        refusedChat(agentId, account, e)
                         throw com.slopus.happy.conversation.ConversationApiException(e.status, e.code, e.message, e.body as? JsonObject)
                     } finally {
                         signal.complete(Unit)
@@ -365,6 +368,7 @@ class AgentSession internal constructor(
 
     // Record the boundary before Verified wakes delivery, even when the chat isn't collecting yet.
     private fun noteChatHello(event: AgentEvent) = synchronized(chatLock) {
+        warmup?.clear()
         chatHello = event
         chatGeneration++
         val read = chatRead ?: return@synchronized
@@ -382,6 +386,7 @@ class AgentSession internal constructor(
     /** One conversation's claim. Only its own read can stand in for this exact opening hello. */
     internal inner class ChatReader(private val agentId: String) {
         private var startedAfter: AgentEvent? = null
+        private var preparedGeneration: Long? = null
         private var waiting = false
         private var through: String? = null
 
@@ -395,6 +400,7 @@ class AgentSession internal constructor(
 
         /** A preload may have been adopted before the greeting that proves it current. */
         fun coversGeneration(generation: Long): Boolean = synchronized(chatLock) {
+            if (preparedGeneration == generation && generation == chatGeneration) return@synchronized true
             val read = chatRead ?: return@synchronized false
             generation == chatGeneration && read.takenBy === this && !waiting && covers(read)
         }
@@ -410,10 +416,22 @@ class AgentSession internal constructor(
             checkChatAllowed()
             val read = synchronized(chatLock) {
                 startedAfter = chatHello
+                preparedGeneration = null
                 through = null
                 chatRead?.takeIf { it.agentId == agentId && it.takenBy == null && chatScope != null && openChat() == agentId }
                     ?.also { it.takenBy = this; waiting = true }
-            } ?: return null
+            } ?: run {
+                val generation = chatGeneration
+                val signIn = signIn()
+                val result = warmup?.take(agentId) ?: return null
+                checkChatAllowed()
+                checkSignIn(signIn)
+                return synchronized(chatLock) {
+                    if (generation != chatGeneration || phase.value != SyncPhase.Verified || agentId != openChat()) return@synchronized null
+                    preparedGeneration = generation
+                    result
+                }
+            }
             try {
                 val result = read.result.await()
                 checkChatAllowed()
@@ -493,9 +511,17 @@ class AgentSession internal constructor(
 
     /** Only bookkeeping: chat reads are never held behind secondary work. */
     suspend fun <T> readChat(agentId: String, read: suspend () -> T): T {
-        if (agentId != openChat()) return read()
-        chatReads.update { it + 1 }
-        try { return read() } finally { chatReads.update { it - 1 } }
+        val foreground = agentId == openChat()
+        val account = signIn()
+        if (foreground) chatReads.update { it + 1 }
+        try {
+            return read()
+        } catch (e: AgentApiException) {
+            refusedChat(agentId, account, e)
+            throw e
+        } finally {
+            if (foreground) chatReads.update { it - 1 }
+        }
     }
 
     private suspend fun awaitChatReads() { chatReads.first { it == 0 } }
@@ -1338,7 +1364,21 @@ class AgentSession internal constructor(
 
     /** [agentId]'s newest history kept on this phone, unless it is no longer theirs. */
     internal fun keepChat(agentId: String, value: JsonObject) { synchronized(goneChats) { if (agentId !in goneChats) keepResource(CHAT + agentId, value) } }
-    internal fun keptChat(agentId: String): JsonObject? = synchronized(goneChats) { if (agentId in goneChats) null else cachedResource(CHAT + agentId) }
+    internal fun keptChat(agentId: String): JsonObject? = synchronized(goneChats) {
+        if (agentId in goneChats) return null
+        val kept = cachedResource(CHAT + agentId) ?: return null
+        val owner = kept.string("preparedFor") ?: return kept
+        // A prepared page is only an offline preview. While connected ChatReader can
+        // adopt the original response with its live journal and grant checks intact.
+        if (phase.value == SyncPhase.Verified) return null
+        val catalog = catalogState.value
+        val access = TaskAccess.of(catalog, agentId) ?: return null
+        kept.takeIf {
+            owner == historyOwner() && catalog.userId == owner && access.state == TaskAccess.State.Member &&
+                catalog.cursor != null && catalog.cursor == kept.string("preparedAtCursor") &&
+                access.taskId == kept.string("preparedTask")
+        }
+    }
 
     /** [agentId]'s task is no longer the person's: it leaves this phone with everything under it, what was read of it, what waited to be sent and its alerts. Answers the agents that went. */
     private suspend fun forgetTask(agentId: String): Set<String> {
@@ -2369,6 +2409,106 @@ class AgentSession internal constructor(
 
     /** Each agent's one conversation, for whoever shows or follows it ([HeldConversations]). */
     val conversations = HeldConversations(scope)
+
+    private val warmup = if (!client.cloud) null else HistoryWarmup(
+        feed = feed,
+        selected = openChat,
+        cursor = { catalogState.value.cursor },
+        eligible = ::canPrepare,
+        awaitIdle = {
+            awaitChatReads()
+            if (sidebarLayoutAvailable.value) sidebarLayout.state.first { it.loaded }
+            openChat()?.let { id ->
+                conversations.loadedConversations.value[id]?.state?.first { it.synced && !it.syncing }
+            }
+        },
+        idle = ::chatIdle,
+        known = ::alreadyHave,
+        request = ::prefetchHistory,
+        save = ::keepPrepared,
+        clock = clock,
+    )
+
+    internal fun visibleChats(ids: List<String>) {
+        warmup?.visible = ids
+    }
+
+    private fun chatIdle(): Boolean {
+        if (phase.value != SyncPhase.Verified || chatReads.value != 0) return false
+        if (sidebarLayoutAvailable.value && !sidebarLayout.state.value.loaded) return false
+        val open = openChat() ?: return true
+        val state = conversations.loadedConversations.value[open]?.state?.value
+        if (state != null) return state.synced && !state.syncing
+        return synchronized(chatLock) { chatRead?.let { it.agentId == open && it.takenBy != null && it.result.isCompleted } == true }
+    }
+
+    private fun historyOwner() = connection?.takeIf { it.server != null && !it.signInRequired && !it.revoked }?.userId
+
+    private fun canPrepare(target: HistoryWarmup.Target): Boolean {
+        val catalog = catalogState.value
+        if (!catalog.chatBootstrap || catalog.userId != target.owner || target.generation != chatGeneration ||
+            phase.value != SyncPhase.Verified || historyOwner() != target.owner || connections.grant(connectionId) != target.grant) return false
+        val access = TaskAccess.of(catalog, target.agent) ?: return false
+        return access.taskId == target.task && access.state == TaskAccess.State.Member
+    }
+
+    private fun alreadyHave(target: HistoryWarmup.Target): Boolean {
+        if (target.agent in conversations.loadedConversations.value) return true
+        // A hint for skipping optional work only. Don't decode entire transcripts here.
+        val keptAt = resourceFile(CHAT + target.agent)?.lastModified() ?: return false
+        return keptAt >= target.activity && System.currentTimeMillis() - keptAt in 0 until HistoryWarmup.FRESH
+    }
+
+    private suspend fun prefetchHistory(target: HistoryWarmup.Target): Pair<Bootstrap, MessagesPage>? {
+        val api = com.slopus.happy.conversation.ConversationApi(null, { method, path, body, category ->
+            client.send(method, path, body, headers = mapOf("Priority" to "u=7, i"), category = category, onAsked = {
+                if (!canPrepare(target) || target.agent == openChat() || target.agent in conversations.loadedConversations.value) {
+                    throw CancellationException("Chat no longer needs a background read")
+                }
+            })
+        }, cloud = true)
+        return try {
+            api.bootstrapWithHistory(target.agent, requireBundled = true)
+        } catch (e: AgentApiException) {
+            refusedChat(target.agent, SignIn(target.grant, target.owner), e)
+            throw e
+        }
+    }
+
+    // A refusal supersedes even an unchanged catalog. Delete only this sign-in's
+    // speculative preview, never a conversation's own history or pending sends.
+    private suspend fun refusedChat(agentId: String, account: SignIn?, error: AgentApiException) {
+        val owner = account?.userId ?: return
+        if (error.status != 403 && error.status != 404 && error.status != 410) return
+        withContext(Dispatchers.IO) {
+            synchronized(goneChats) {
+                val key = CHAT + agentId
+                if (account == signIn() && cachedResource(key)?.string("preparedFor") == owner) {
+                    seal.write { resourceFile(key)?.delete() }
+                }
+            }
+        }
+    }
+
+    // Never replace an opened chat's longer history or pending sends with a speculative page.
+    private fun keepPrepared(target: HistoryWarmup.Target, bootstrap: Bootstrap, page: MessagesPage) {
+        if (page.runs.isEmpty() || target.agent in conversations.loadedConversations.value) return
+        val kept = com.slopus.happy.conversation.KeptConversation(
+            runs = page.runs, pending = bootstrap.pending, hasMore = page.hasMore, agent = bootstrap.agent,
+            mode = bootstrap.mode, slashCommands = bootstrap.slashCommands, syncedAt = System.currentTimeMillis(),
+        ).json()
+        val value = JsonObject(kept + mapOf(
+            "preparedFor" to JsonPrimitive(target.owner), "preparedTask" to JsonPrimitive(target.task),
+            "preparedAtCursor" to JsonPrimitive(target.cursor),
+        ))
+        synchronized(goneChats) {
+            if (target.agent in goneChats || !canPrepare(target) || warmup?.owns(target) != true) return
+            val existing = cachedResource(CHAT + target.agent)
+            if (existing != null && existing.string("preparedFor") != target.owner) return
+            keepResource(CHAT + target.agent, value)
+        }
+    }
+
     internal val cloudMetrics = if (client.cloud) CloudMetrics(clock) {
         val account = AnalyticsAccounts.of(this)
         val span = Analytics.span()
@@ -2419,6 +2559,26 @@ class AgentSession internal constructor(
         cloudOutbox?.let { box -> conversationScope.launch { recoverCloudSends(box) } }
         intents.handle(setOf(Intent.READ, Intent.ARCHIVE, Intent.LEAVE, Intent.RENAME, SURFACE_JOIN, TASK_JOIN, Intent.UNARCHIVE), ::deliver)
         feedLibrary.start()
+        if (warmup != null) scope.launch {
+            // One batch per foreground grant, even on a flaky link. A reconnect
+            // invalidates old answers but must not start the downloads all over.
+            val account = combine(connections.grants(connectionId), connections.accounts.map { historyOwner() }, ::SignIn)
+            var startedFor: SignIn? = null
+            combine(opened, phase, account, ::Triple).distinctUntilChanged().collectLatest { (front, state, signIn) ->
+                if (!front) startedFor = null
+                val user = signIn.userId ?: return@collectLatest
+                if (!front || state != SyncPhase.Verified || !catalogState.value.chatBootstrap || startedFor == signIn) return@collectLatest
+                historyAllowed.distinctUntilChanged().collectLatest { allowed ->
+                    if (allowed && startedFor != signIn) {
+                        try {
+                            warmup.fill(user, chatGeneration, signIn.generation) { startedFor = signIn }
+                        } finally {
+                            warmup.clear()
+                        }
+                    }
+                }
+            }
+        }
         // Disk and journal here; startSecondary owns the once-per-connect catalog read.
         artifacts.start(events, verified = flowOf(false))
         if (client.cloud) {
@@ -3187,6 +3347,7 @@ class AgentSession internal constructor(
     }
 
     private suspend fun apply(event: AgentEvent) {
+        warmup?.changed(event)
         if (catalogState.value.sidebarOnly) taskDirectory.apply(event)
         val stale = catalogLock.withLock {
             snapshotWindows.forEach { it += event }
