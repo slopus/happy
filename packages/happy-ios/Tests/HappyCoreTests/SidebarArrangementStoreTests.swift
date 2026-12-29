@@ -99,6 +99,92 @@ final class SidebarArrangementStoreTests: XCTestCase {
         XCTAssertEqual(sent.map { $0.body["mutationId"] }, ["m1", "m2"])
     }
 
+    /// Pinned with no widget of the kind: one is made after the others, both
+    /// in one change; the server's name for it draws nothing anew. Its last
+    /// item out, the widget goes too.
+    func testPinningMakesAWidgetLastAndTheLastItemOutTakesItsWidgetAlong() async {
+        let server = Server(layout: sidebar) { request in
+            guard request.path == "/v0/sidebar/spaces/home/widgets" else { return .object([:]) }
+            return .object(["widgetId": "w9"])
+        }
+        let store = store(server)
+        await store.start()
+        await eventually { await store.current.loaded }
+        await store.itemPin("task:crash", kind: .avatars)
+        var space = await store.current.space
+        XCTAssertEqual(space.widgets.map(\.kind), [.list, .icons, .avatars])
+        XCTAssertEqual(space.widgets.last?.items, ["task:crash"])
+        let local = space.widgets.last?.id ?? ""
+
+        // Its only tile out of the icons, to where it is told: they go.
+        await store.itemMove("bot:happy", widgetId: "pins", after: .first)
+        space = await store.current.space
+        XCTAssertEqual(space.widgets.map(\.kind), [.list, .avatars])
+        XCTAssertEqual(space.widgets.first?.items, ["bot:happy", "nav:activity", "nav:artifacts"])
+        let queued = await store.queued.map(\.op)
+        XCTAssertEqual(queued, [
+            .widgetCreate(spaceId: "home", widgetId: local, kind: .avatars, afterWidgetId: "tiles"),
+            .itemMove(spaceId: "home", item: "task:crash", widgetId: local, after: .first),
+            .itemMove(spaceId: "home", item: "bot:happy", widgetId: "pins", after: .first),
+            .widgetRemove(spaceId: "home", widgetId: "tiles"),
+        ])
+
+        // An icons widget of its own, where it was asked for, under the ID given.
+        await store.itemPinApart("nav:activity", kind: .icons, after: "pins", widgetId: "local-mine")
+        space = await store.current.space
+        XCTAssertEqual(space.widgets.map(\.id), ["pins", "local-mine", local])
+        XCTAssertEqual(space.widgets[1].items, ["nav:activity"])
+
+        // Refused whole: a folder stands in no icons, and no empty widget is left.
+        let before = await store.queued.count
+        await store.itemPinApart("folder:f", kind: .icons, after: nil)
+        let after = await store.queued.count
+        XCTAssertEqual(before, after)
+    }
+
+    /// A space's empty avatars widget is drawn nowhere: a first large avatar
+    /// goes in it, where it was let go, rather than in a second one.
+    func testALargeAvatarTakesTheEmptyAvatarsWidget() async {
+        let server = Server(layout: sidebar)
+        let store = store(server)
+        await store.start()
+        await eventually { await store.current.loaded }
+        await store.widgetCreate(.avatars)
+        let made = await store.current.space.widgets.last?.id ?? ""
+        await store.itemPinApart("task:crash", kind: .avatars, after: nil, widgetId: "local-mine")
+        let state = await store.current
+        XCTAssertEqual(state.space.widgets.filter { $0.kind == .avatars }.count, 1)
+        XCTAssertEqual(state.space.widgets.first?.id, made)
+        XCTAssertEqual(state.space.widgets.first?.items, ["task:crash"])
+        XCTAssertEqual(state.madeAs[made], "local-mine", "its rows keep the ID they were drawn under")
+    }
+
+    /// The rows of a widget made here keep the ID they were drawn under.
+    func testAWidgetNamedByTheServerKeepsTheIDItWasDrawnUnder() async {
+        let server = Server(layout: sidebar) { request in
+            guard case .object(var made) = SidebarArrangementTests.sidebar(revision: 9), case .array(var spaces) = made["spaces"],
+                  let at = spaces.firstIndex(where: { $0["id"] == "home" }), case .object(var home) = spaces[at], case .array(var widgets) = home["widgets"] else { return .object([:]) }
+            widgets.append(["id": "w9", "kind": "icons", "orderKey": "z"])
+            home["widgets"] = .array(widgets)
+            spaces[at] = .object(home)
+            made["spaces"] = .array(spaces)
+            if request.path.hasSuffix("/widgets") { made["widgetId"] = "w9" }
+            return .object(made)
+        }
+        let store = store(server)
+        await store.start()
+        await eventually { await store.current.loaded }
+        await store.itemPinApart("task:crash", kind: .icons, after: "tiles", widgetId: "local-mine")
+        await store.setOnline(true)
+        await eventually { await store.queued.isEmpty }
+        let state = await store.current
+        XCTAssertEqual(state.space.widgets.last?.id, "w9")
+        XCTAssertEqual(state.madeAs, ["w9": "local-mine"])
+        let rows = SidebarArrangementRows.make([], space: state.space, madeAs: state.madeAs)
+        XCTAssertEqual(rows.last?.id, SidebarArrangementRows.emptyId("local-mine"))
+        XCTAssertEqual(rows.last?.arranged?.widgetId, "w9")
+    }
+
     func testARetrySendsTheSameMutationID() async {
         let server = Server(layout: sidebar)
         await server.fail([URLError(.timedOut), AgentClientError.status(503, code: nil, message: nil)])
@@ -215,7 +301,7 @@ final class SidebarArrangementStoreTests: XCTestCase {
         await store.widgetCreate(.icons)
         state = await store.current
         XCTAssertEqual(state.space.name, "Ideas")
-        XCTAssertEqual(state.space.widgets.map(\.kind), [.icons, .list], "a new widget goes first")
+        XCTAssertEqual(state.space.widgets.map(\.kind), [.list, .icons], "a new widget goes last")
         await store.setOnline(true)
         await eventually { await server.sent.count == 3 }
         let sent = await server.sent

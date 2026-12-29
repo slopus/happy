@@ -327,7 +327,12 @@ enum StartMenu {
             let setup = UIAction(title: L.onboarding_setUpServer, image: UIImage(systemName: "server.rack"), attributes: enabled) { [weak welcome] _ in
                 welcome?.setUpServer()
             }
-            return [setup, help(from: controller)]
+            let restore = UIAction(title: Strings.AccountKind.restoreCLIAccount, image: UIImage(systemName: "key"), attributes: enabled) { [weak welcome] _ in
+                guard let welcome else { return }
+                Analytics.shared.controlUsed(.welcomeRestoreAccount, on: .welcome)
+                AccountAdding.restore(context: context, from: welcome)
+            }
+            return [setup, restore, help(from: controller)]
         }
         let ways = AccountAdding.otherWays(context: context, from: controller, busy: setBusy).map { way in
             let action = UIAction(title: way.title, image: UIImage(systemName: way.symbol), attributes: enabled) { [weak controller] _ in
@@ -380,9 +385,9 @@ enum StartMenu {
         ])
     }
 
-    /// A bar's ⋯ with Get help alone, for a screen with no other ways in.
-    static func helpButton(from controller: UIViewController, identifier: String) -> UIBarButtonItem {
-        let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: [help(from: controller)]))
+    /// A bar's ⋯ with Get help after any actions specific to this screen.
+    static func helpButton(from controller: UIViewController, identifier: String, actions: [UIMenuElement] = []) -> UIBarButtonItem {
+        let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: actions + [help(from: controller)]))
         more.accessibilityLabel = Strings.Start.more
         more.accessibilityIdentifier = identifier
         return more

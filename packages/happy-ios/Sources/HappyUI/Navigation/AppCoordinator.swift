@@ -703,7 +703,10 @@ public final class AppCoordinator {
                 shell.setStack(stack, animated: false)
                 shell.view.layoutIfNeeded()
             }
-            addingFlow.dismiss(animated: animated)
+            // Your servers can be presented over a required setup step.
+            // Dismissing from that step would remove just the picker and
+            // leave the previous server's setup covering the new home.
+            (addingFlow.presentingViewController ?? addingFlow).dismiss(animated: animated)
         } else if animated, kept == nil, current.count == 1 || shell.isExpanded || pushedFlow, shell.view.window != nil {
             // Beside the sidebar, the whole split dissolves into the new
             // account's: its home in the sidebar, nothing open beside it.

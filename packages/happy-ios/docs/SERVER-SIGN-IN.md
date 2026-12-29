@@ -118,9 +118,10 @@ split contract (v1, frozen 2026-11-15).
   of the toggle's room as `login-first`, whose buttons are the tallest,
   has room for. On a short phone all take its smaller art.
 
-  ⋯ on all but the toggle offers Set up a server and Get help. Set up a server pushes
-  `.setup` with Back to the intro, whose own ⋯ has link entry, Happy CLI
-  recovery and relay configuration.
+  Every welcome offers ⋯ → Restore Happy CLI account → Use a secret key instead.
+  On all but the toggle, ⋯ also offers Set up a server and Get help. Set up a
+  server pushes `.setup` with Back to the intro. Its ⋯ has link entry,
+  Happy CLI recovery, relay configuration and Get help.
 - **The way out.** Open Happy on your computer always has the text button
   Can’t access a computer?, which sets up on this phone
   (`CloudScreens.setUpHere`): Happy Cloud's sign-in, or its server steps for
@@ -129,8 +130,11 @@ split contract (v1, frozen 2026-11-15).
   over the regular providers and Continue without an account, which opens the
   computer screen. So does a sign-in whose account has no servers, with Back
   to the intro. An account with servers, or whose list can't be read, gets
-  the grouped server list. An outstanding invitation or pairing request takes
-  precedence.
+  the grouped server list. While a signed-in person waits on the computer
+  screen, iOS checks the same account every five seconds and on return to
+  the foreground. The first valid server list replaces that screen and keeps
+  Back to the intro. Only a tap joins a server. An explicit Pair my computer,
+  a scan in progress, and an outstanding invitation take precedence.
 - **Routing.** On the intro, its sign-in and the computer screen after them
   nobody has chosen where their agents run (`WelcomeEntry.isNeutral`), so a
   scan or link needs no setup-switch prompt. Steps of a chosen setup still
@@ -344,9 +348,18 @@ split contract (v1, frozen 2026-11-15).
   event then asks for admission, opens the onboarding chat, or starts
   creation according to that account's settings. Back returns to the
   grouped list. The picker refreshes when it returns to the foreground.
+  An empty picker also checks every five seconds while visible, so someone
+  who restarted Happy during Desktop setup sees their first server appear.
   The scanner stays at the bottom. The navigation bar offers Add Account,
   setup and the other connection methods. Only explicit sign-out ends a
   saved session. The single-account flow still handles a targeted invite.
+
+  An onboarding chat can save a server connection for its setup cards
+  before the person opens the server. With no active or preferred selection,
+  automatic fallback leaves directory memberships for the picker. A chosen
+  server still reopens. During required Cloud setup, ⋯ → Your servers opens
+  the picker even with a single local connection. Closing it keeps the same
+  step and makes no change to the server's requirements.
 - **Create your server** (`CloudCreateViewController`): a name under
   `.<base>`, checked as it's typed with `GET /v1/servers/availability`
   ("@acme is available", "is taken.", "is reserved.", in a line kept

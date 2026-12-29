@@ -107,6 +107,24 @@ final class StartUITests: XCTestCase {
 
     private func back() { app.navigationBars.buttons.element(boundBy: 0).tap() }
 
+    func testEveryWelcomeRestoresHappyCLIFromItsFirstMenu() {
+        for variant in ["computer-first", "account-first-then-computer", "login-first", "toggle"] {
+            app.launchArguments = ["-HappyWelcomeVariant", variant]
+            app.launch()
+            let more = app.buttons[variant == "toggle" ? "start-more" : "intro-more"]
+            XCTAssertTrue(more.waitForExistence(timeout: 20), variant)
+            more.tap()
+            let restore = app.buttons["Restore Happy CLI account"]
+            XCTAssertTrue(restore.waitForExistence(timeout: 5), variant)
+            restore.tap()
+            let useKey = app.buttons["Use a secret key instead"]
+            XCTAssertTrue(useKey.waitForExistence(timeout: 5), variant)
+            useKey.tap()
+            XCTAssertTrue(app.buttons["Restore"].waitForExistence(timeout: 5), variant)
+            app.terminate()
+        }
+    }
+
     func testIntroLeadsToTheComputerAndPastIt() {
         app.launchArguments = ["-HappyWelcomeVariant", "computer-first"]
         app.launch()
