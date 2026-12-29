@@ -1048,15 +1048,14 @@ private fun ServerActionPage(graph: AppGraph, account: CloudAccount, nav: NavHos
     if (chatting == null) CloudStepShown(graph, account, OnboardingStep.Waitlist.takeIf { screen is Screen.Reserved })
     when {
         profile != null && screen is Screen.Entering -> CloudProfile(graph, driver.entry.value, profile, back)
-        // The temporary server on its way: the chat's page already, the agent about to speak.
-        screen is Screen.CreatingChat -> OnboardingChatScreen(OnboardingChatState(), onSend = {}, onPick = {}, onComplete = {}, onRetry = {}, onBack = back, canGoBack = false)
-        chatting != null -> {
-            val steps = rememberCloudSetupSteps(graph, nav, chatting) { network.joinForChat(chatting) }
+        // The temporary server on its way is the chat's page already, the agent about to speak: one page through both.
+        screen is Screen.CreatingChat || chatting != null -> {
+            val steps = if (chatting == null) null else rememberCloudSetupSteps(graph, nav, chatting) { network.joinForChat(chatting) }
             // Once per opening: the chat's own sign-in to its server would make it another account's.
             val surface = rememberSaveable { graph.signInSurface() }
             OnboardingChatPage(
                 api = network.chat,
-                membership = network.owner.membership(chatting.id),
+                membership = chatting?.let { network.owner.membership(it.id) },
                 server = chatting,
                 onCompleted = { named ->
                     network.chatOver(named)

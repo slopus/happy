@@ -183,7 +183,8 @@ internal fun SteadyChatPage(
                 val column = minOf(maxWidth, OnboardingChatSpec.columnMaxWidth) - OnboardingChatSpec.inset * 2
                 val bubbleMax = column * OnboardingChatSpec.WIDTH
                 val agentMax = minOf(bubbleMax, column - gutter)
-                val bar = if (canGoBack) CloudSpec.barHeight else 0.dp
+                // Its room is there without Back too, while the server is made or opens: the rows never move for the button.
+                val bar = CloudSpec.barHeight
                 // What the transcript scrolls under: the status bar (less what a call's bar took of it) and the chat's own bar.
                 val over = whole - maxHeight + bar
                 val viewport = with(density) { whole.roundToPx() - over.roundToPx() }
