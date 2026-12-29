@@ -13,7 +13,7 @@ import kotlinx.serialization.json.intOrNull
 
 // Gen UI render documents (task_375 genui/RENDER.md, render/catalog.json):
 // what the daemon compiles a model's Gen UI document into, a flat map of
-// keyed elements of 15 primitives. The document carries no dimensions; the
+// keyed elements of 16 primitives. The document carries no dimensions; the
 // client owns every number. Parsing never fails: an unknown primitive is
 // dropped with its subtree, an unknown prop or enum value takes its default,
 // an element missing a required prop is dropped, and a document with nothing
@@ -56,6 +56,9 @@ enum class StepStatus { Done, Active, Pending, Failed }
 
 /** The most height an author gives a chart, a picture, a mosaic or a carousel's pictures; the client owns the numbers. */
 enum class MaxHeight { Short, Medium, Tall }
+
+/** When an animated picture plays (RENDER.md, Animated pictures); a still one has none. */
+enum class Animate { Always, Once, Hover, OnceHover }
 
 enum class PlotKind { Line, Area, Bar, Donut }
 
@@ -165,6 +168,8 @@ sealed interface Element {
         override val children: List<String> = emptyList(),
         /** A mosaic's. */
         val maxHeight: MaxHeight? = null,
+        /** A card that is all its one [Html]: no padding, clipped to its corners. */
+        val flush: Boolean = false,
     ) : Element
 
     data class Grid(
@@ -184,7 +189,11 @@ sealed interface Element {
     data class Image(
         val file: String, val width: Int, val height: Int, val thumbhash: String, val alt: String, val shape: Shape,
         val role: ImageRole, val overlay: String?, val viewer: ViewerRef?, val maxHeight: MaxHeight? = null,
+        val animate: Animate? = null,
     ) : Element
+
+    /** A web page of the widget's, exactly as tall as [height] says; [title] stands where it can't be drawn. */
+    data class Html(val file: String, val title: String, val height: MaxHeight) : Element
 
     data class Pill(val text: String, val tone: Tone, val icon: IconName?) : Element
 
@@ -304,6 +313,7 @@ object GenUi {
             p.enum("direction", Direction.Column), p.enum("role", BoxRole.Plain), p.enum("gap", Gap.None), p.tone(),
             p.enum("align", Align.Stretch), p.enum("justify", Justify.Start), p.bool("equal"), p.bool("wrap"),
             p.enum("divide", Divide.None), p.enum("leading", Leading.None), p.bool("grow"), children, p.enumOrNull<MaxHeight>("maxHeight"),
+            p.bool("flush"),
         )
         "grid" -> {
             val columns = p.objects("columns").map { GridColumn(it.string("width") == "fill", it.string("align") == "end") }
@@ -335,9 +345,10 @@ object GenUi {
                     val index = v.number("index")?.takeIf { it >= 0 && it == it.toInt().toDouble() } ?: return@let null
                     ViewerRef(group, index.toInt())
                 },
-                p.enumOrNull<MaxHeight>("maxHeight"),
+                p.enumOrNull<MaxHeight>("maxHeight"), p.enumOrNull<Animate>("animate"),
             )
         }
+        "html" -> p.string("file")?.let { file -> p.string("title")?.let { Element.Html(file, it, p.enum("height", MaxHeight.Medium)) } }
         "pill" -> p.string("text")?.let { Element.Pill(it, p.enum("tone", Tone.Neutral), IconName.of(p.string("icon"))) }
         "button" -> p.string("label")?.let { label ->
             Element.Button(

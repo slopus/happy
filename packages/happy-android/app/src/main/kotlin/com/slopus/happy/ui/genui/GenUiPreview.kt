@@ -46,7 +46,7 @@ internal class GenUiPreview private constructor(
                 files[key] = picture.file
                 ViewerItem(
                     key, picture.caption ?: picture.alt, width = picture.width.toFloat(), height = picture.height.toFloat(),
-                    thumbhash = picture.thumbhash,
+                    thumbhash = picture.thumbhash, animated = scope.host.animated(picture.file),
                 )
             } ?: return null
             return GenUiPreview(pages, index, files, scope.host, bytes.takeIf { files[pages[index].key] == image })

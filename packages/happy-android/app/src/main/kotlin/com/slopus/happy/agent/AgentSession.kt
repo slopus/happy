@@ -794,10 +794,17 @@ class AgentSession internal constructor(
     /** The scripts of the widgets on screen, closed as the session ends. */
     val widgetScripts = com.slopus.happy.widgets.WidgetScripts(
         com.slopus.happy.widgets.CoreWidgetInterpreter, widgets.state,
-        com.slopus.happy.widgets.WidgetPreambles(
-            cacheFile?.let { File(it.parentFile, it.nameWithoutExtension + ".preambles") }, seal,
+        com.slopus.happy.widgets.WidgetTexts(
+            com.slopus.happy.widgets.WidgetTexts.PREAMBLES, cacheFile?.let { File(it.parentFile, it.nameWithoutExtension + ".preambles") }, seal,
             ask = { path -> client.send("GET", path).body }, reread = widgets::reread,
         )::text,
+    )
+
+    /** The base styles the server draws widgets' web pages with. */
+    val widgetPageStyles = com.slopus.happy.widgets.WidgetTexts(
+        com.slopus.happy.widgets.WidgetTexts.PAGE_STYLES,
+        cacheFile?.let { File(it.parentFile, it.nameWithoutExtension + ".pagestyles") }, seal,
+        ask = { path -> client.send("GET", path).body }, reread = widgets::reread,
     )
 
     /** Whether the server has home suggestion cards (happy-cluster's home cards): bootstrap health's `capabilities.homeCards`. */
@@ -829,6 +836,12 @@ class AgentSession internal constructor(
 
     /** The one order this connection's pictures are read in: avatars, icons, stickers, documents' and chats'. */
     val pictureQueue = com.slopus.happy.media.PictureQueue.reading(cloud = client.cloud)
+
+    /** The widgets' pictures and web pages, kept by digest. */
+    val widgetFiles = com.slopus.happy.widgets.WidgetFiles(
+        cacheFile?.let { File(it.parentFile, it.nameWithoutExtension + ".widgetfiles") }, seal, pictureQueue,
+        ask = { path -> client.send("GET", path, category = RequestCategory.Picture).body }, reread = widgets::reread,
+    )
 
     /** Stickers' pictures by digest, read once and drawn by every chat of the connection. */
     val stickerArt = com.slopus.happy.stickers.StickerArt(

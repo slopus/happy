@@ -3747,7 +3747,7 @@ cases into `app/src/test/resources/genui/conformance`. `genui/GenUi.kt`
 parses (never fails: unknown primitives drop, unknown values default, a
 `genuiRender` other than 1 keeps only its fallback, an action this build
 can't run is `Action.Unsupported` and its button stays, disabled).
-`ui/genui/GenUiView` draws the 15 primitives; `GenUiHost` says which
+`ui/genui/GenUiView` draws the 16 primitives; `GenUiHost` says which
 actions run (`supports`) and reads pictures (`cached`/`load`).
 
 Height is a pure function of document, width and text size (RENDER.md
@@ -4832,7 +4832,7 @@ replaces this order; the old pins stay gone.
 
 ### Widget scripts
 
-A widget may carry a `script` (`{code, ui?, images?}`, `WidgetScript`) that
+A widget may carry a `script` (`{code, ui?}`, `WidgetScript`) that
 runs on the phone and draws the card: the server's `render` at once, then
 the script's; a script without `ui` may come without a `render`, an empty
 card until it draws, or "This can't be shown here yet" where it never does.
@@ -4850,15 +4850,63 @@ where the card hides nodes there. A `tool` action runs only as `widget.tap`, and
 once the script has drawn. An error keeps the last render.
 
 The app holds no Python: every widget names the preamble its server runs before
-a script by SHA-256 (`Widget.preamble`), which `WidgetPreambles` asks that
+a script by SHA-256 (`Widget.preamble`), which `WidgetTexts` asks that
 server for once (`GET /v0/widgets/preambles/<hash>`, one at a time, backing
 off, the widgets read again on a 404), checks against the hash and keeps beside
 the connection's cache, the last four. Until it is there the server's card or
 the empty one stands. A deploy changes the hash under the same `version` and
 announces nothing; a running script is never restarted for it. An older server
 names none, and none of its scripts start. Tests use
-`FakeInterpreter`; `WidgetScriptsFixturesActivity` runs the real core over the copy's
+`FakeInterpreter`; `WidgetsFixturesActivity` runs the real core over the copy's
 `preamble.py`, an asset of debug builds alone, and logs its times.
+
+### Widget files, animated pictures and web pages
+
+happy-cluster's docs/widgets.md (Files and caching, Web pages) and
+docs/genui/RENDER.md (Animated pictures, Web pages) are the contract.
+
+- **Files** (`WidgetFiles`): `images` and `pages` alike are kept on disk by
+  their SHA-256, for the whole connection, whichever widget, position or
+  version names them. One held is never asked for; 128 MiB, the least recently
+  shown let go first. A script gets the server's `script.files` as sent, keyed
+  by the `src` its code or `ui` shows each with.
+- **Animated pictures** (`GenUiAnimated.kt`): an image's `animate` plays its
+  frames over the still (`AnimatedImageDrawable`, Android 9 up; an APNG or an
+  older phone keeps the still). "First shown" is per digest for the process
+  (`AnimatedPictures`). A touch down plays it once and is not taken, so a tap
+  still opens the viewer, which always plays. The frame it rests on after is
+  `LastFrame`'s, taken from the file, since the system's decoder only goes
+  forward. Animations removed: nothing plays.
+- **Web pages** (`Element.Html`, `WidgetPage`): untrusted. Each runs in a
+  WebView and a profile of its own on an origin under
+  `WebViewProxyOverride.WIDGET_ORIGINS`, which only `BrowserProxy` answers
+  (`Scope.Widget`): itself at `/`, under this app's own policy
+  (`WidgetBridge`), and `/api/v1/…` as the widget's page API, the token added
+  there. The policy's sandbox leaves the document an origin that is nobody's
+  (`null`), so storage fails and no frame it makes is within its reach.
+  Everything else is refused, and no `BrowserNetwork` is ever opened for it.
+  **One known way out:** `<link rel=dns-prefetch>` and `preconnect` still make
+  the phone look their host up, so a page can put a little data in a name. No
+  policy, header, request interception or WebView setting stops it: seen with
+  a packet capture on WebView 133, where only the override for every host
+  stopped `preconnect`, and nothing `dns-prefetch`.
+  The proxy override takes those origins alone, so pages on home leave other
+  WebViews the phone's network. No storage, cookies, cache, windows,
+  dialogs, downloads or WebRTC, and no JavaScript interface: never add one. A
+  tapped link goes where an `open` action would. It is paused off screen
+  (`onPause`: no frames, slow timers, but its Web Workers run on); another
+  theme draws it anew, as a WebView's is fixed. Where the phone's
+  WebView lacks a feature this needs (`WidgetPageView.supported`), while it
+  loads and where it can't, its title stands in the same box.
+- **Base styles** (`Widget.pageStyle`): a `WidgetTexts` of
+  `/v0/widgets/page-styles/<hash>`, put before the file. The app ships none.
+  A drawn page is not loaded again for a new hash; one that can't be read yet
+  has the newest held stand in.
+
+`WidgetsFixturesActivity` (debug) draws the four example widgets every client
+shares, on the Widgets page or on home, over a server on the phone's loopback
+that logs each request; screenshots show these alone. Its `checks` are for
+tests: each way to play, a page that tries every way out, a script that fails.
 
 ### Sidebar layout (spaces, pinned widgets, drag and drop)
 

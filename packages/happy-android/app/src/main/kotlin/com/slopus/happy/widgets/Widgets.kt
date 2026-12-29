@@ -57,12 +57,15 @@ data class Widget(
     val renders: Map<Place, RenderDocument> = emptyMap(),
     /** Code that draws the card on this phone ([WidgetScripts]); [document] is what shows until it has. */
     val script: WidgetScript? = null,
-    /** The hash of what the server runs before a script ([WidgetPreambles]): its own, so it changes under the same [version]. */
+    /** The hash of what the server runs before a script ([WidgetTexts]): its own, so it changes under the same [version]. */
     val preamble: String? = null,
+    /** Its web pages' digests, by their file. */
+    val pages: Map<String, String> = emptyMap(),
+    /** The hash of the server's base styles for its pages ([WidgetTexts]), which changes as [preamble] does. */
+    val pageStyle: String? = null,
 ) {
     /** Whether its script alone draws it: the server compiled no card to show meanwhile. */
     val codeOnly: Boolean get() = script != null && script.ui == null && !document.drawable
-
 
     /** A place that may draw a widget its own way, by its name in the server's `renders`. */
     enum class Place(val key: String) { Sidebar("sidebar") }
@@ -73,12 +76,12 @@ data class Widget(
     /** Whether [userId] may delete it: its creator, or a server [owner]. */
     fun deletableBy(userId: String?, owner: Boolean): Boolean = owner || (userId != null && createdByUserId == userId)
 
-    /** The path of its picture [file] at the digest it was read with; null for a file it doesn't hold. */
-    fun mediaPath(file: String): String? {
-        val picture = pictures[file] ?: return null
-        val digest = digests[file]
-        return "${PATH}/${AgentClient.escape(id)}/media/${picture.index}" + (digest?.let { "?digest=${AgentClient.escape(it)}" } ?: "")
-    }
+    /** The digest of the picture or page [file] names; null for a file it doesn't hold. */
+    fun digest(file: String): String? = digests[file] ?: pages[file]
+
+    /** The path of its picture or page [file] at its [digest]; null for a file it doesn't hold. */
+    fun mediaPath(file: String): String? =
+        digest(file)?.let { "${PATH}/${AgentClient.escape(id)}/$file?digest=${AgentClient.escape(it)}" }
 
     companion object {
         const val PATH = "/v0/widgets"
@@ -107,6 +110,10 @@ data class Widget(
                 val digest = image.obj?.get("digest").str ?: return@mapNotNull null
                 if (file in pictures) file to digest else null
             }.toMap()
+            val pages = o["pages"].arr.orEmpty().mapNotNull { page ->
+                val file = page.obj?.get("file").str?.takeIf(GenUiPicture::isFile) ?: return@mapNotNull null
+                file to (page.obj?.get("digest").str ?: return@mapNotNull null)
+            }.toMap()
             var document = GenUiMessage.document(o["render"], pictures.keys)
             if (GenUiForms.isForm(document)) document = GenUiMessage.document(null)
             // A place's card that can't be read leaves it the whole one.
@@ -117,7 +124,8 @@ data class Widget(
             return Widget(
                 id, name, o["description"].str.orEmpty(), document, pictures, digests, version,
                 o["ownerAgentId"].str.orEmpty(), o["createdByUserId"].str, o["createdAt"].num?.toLong() ?: 0, o["updatedAt"].num?.toLong() ?: 0, renders,
-                WidgetScript.parse(o["script"]), WidgetPreambles.hash(o["preamble"].str),
+                WidgetScript.parse(o["script"]), WidgetTexts.hash(o["preamble"].str),
+                pages, WidgetTexts.hash(o["pageStyle"].str),
             )
         }
 

@@ -46,8 +46,8 @@ import kotlinx.coroutines.flow.StateFlow
 class WidgetHost(
     /** Null while the server keeps no widgets. */
     val state: StateFlow<WidgetsState?>,
-    /** The bytes at a widget's picture path ([Widget.mediaPath]); null where they can't be read. */
-    val load: suspend (path: String) -> ByteArray?,
+    /** The bytes with a digest, a widget's picture or page, which the server has at a path ([Widget.mediaPath]); null where they can't be read. */
+    val load: suspend (path: String, digest: String) -> ByteArray?,
     val onOpenWeb: (String) -> Unit,
     val onOpenLink: (String) -> Boolean = { false },
     val opensLink: (String) -> Boolean = { false },
@@ -56,9 +56,11 @@ class WidgetHost(
     val onOpenBilling: (() -> Unit)? = null,
     /** Runs widgets' scripts; null draws every widget as its server compiled it. */
     val scripts: WidgetScripts? = null,
+    /** Draws widgets' web pages; null shows their titles. */
+    val pages: WidgetPages? = null,
 )
 
-/** [session]'s [WidgetHost]: its widgets, and their pictures read as files. */
+/** [session]'s [WidgetHost]: its widgets, and their files as they are kept. */
 fun widgetHost(
     session: com.slopus.happy.agent.AgentSession,
     onOpenWeb: (String) -> Unit,
@@ -68,7 +70,7 @@ fun widgetHost(
     onOpenBilling: (() -> Unit)? = null,
 ): WidgetHost = WidgetHost(
     state = session.widgets.state,
-    load = { path -> runCatching { session.pictureQueue.read("widget/$path") { session.client.send("GET", path, category = com.slopus.happy.connection.RequestCategory.Picture).body } }.getOrNull() },
+    load = session.widgetFiles::read,
     onOpenWeb = onOpenWeb,
     onOpenLink = onOpenLink,
     opensLink = opensLink,
@@ -76,6 +78,7 @@ fun widgetHost(
     onOpenPlugin = onOpenPlugin,
     onOpenBilling = onOpenBilling,
     scripts = session.widgetScripts,
+    pages = WidgetPages(session.client, session.widgetPageStyles),
 )
 
 /** The screen's [WidgetHost]: an agent connection's home and conversations provide one. */
@@ -91,6 +94,8 @@ object WidgetTags {
     fun delete(id: String) = "widgets.delete.$id"
     fun section(id: String) = "widgets.section.$id"
     const val REMOVED = "widgets.removed"
+    /** A web page of a widget's, running. */
+    const val PAGE_VIEW = "widgets.page.view"
 }
 
 /**
@@ -120,10 +125,14 @@ fun WidgetCard(widget: Widget, modifier: Modifier = Modifier, inset: Dp = 0.dp, 
     }
     val scripted = drawn?.document != null
     val genUi = remember(widget, host, plugins, context, run, scripted) {
+        fun opens(url: String) = host != null && (GenUiMessage.safeHttps(url) || GenUiMessage.happyLink(url) && host.opensLink(url))
+        fun open(url: String) {
+            if (GenUiMessage.safeHttps(url)) host?.onOpenWeb?.invoke(url) else host?.onOpenLink?.invoke(url)
+        }
         GenUiHost(
             supports = { action ->
                 when (action) {
-                    is Action.Open -> host != null && (GenUiMessage.safeHttps(action.url) || GenUiMessage.happyLink(action.url) && host.opensLink(action.url))
+                    is Action.Open -> opens(action.url)
                     is Action.Copy -> true
                     is Action.Plugin -> host != null && plugins
                     is Action.Billing -> host?.onOpenBilling != null
@@ -133,10 +142,7 @@ fun WidgetCard(widget: Widget, modifier: Modifier = Modifier, inset: Dp = 0.dp, 
             },
             onAction = { _, action ->
                 when (action) {
-                    is Action.Open -> when {
-                        GenUiMessage.safeHttps(action.url) -> host?.onOpenWeb?.invoke(action.url)
-                        GenUiMessage.happyLink(action.url) -> host?.onOpenLink?.invoke(action.url)
-                    }
+                    is Action.Open -> if (opens(action.url)) open(action.url)
                     is Action.Copy -> copyToClipboard(context, action.text)
                     is Action.Plugin -> if (plugins) host?.onOpenPlugin?.invoke(action)
                     is Action.Billing -> host?.onOpenBilling?.invoke()
@@ -145,8 +151,11 @@ fun WidgetCard(widget: Widget, modifier: Modifier = Modifier, inset: Dp = 0.dp, 
                 }
             },
             cached = { null },
-            load = { file -> widget.mediaPath(file)?.let { path -> host?.load?.invoke(path) } },
-            key = { file -> if (host == null) null else widget.pictures[file]?.let { "widget/${widget.id}/${it.index}/${widget.digests[file].orEmpty()}" } },
+            load = { file -> widget.mediaPath(file)?.let { path -> host?.load?.invoke(path, widget.digest(file).orEmpty()) } },
+            // The same picture wherever it stands: a digest is its bytes'.
+            key = { file -> if (host == null) null else widget.digests[file]?.let { "widget/$it" } },
+            animated = { file -> widget.pictures[file]?.animated == true },
+            page = if (host == null) null else { file, title -> WidgetPage(widget, file, title, host) { url -> if (opens(url)) open(url) } },
         )
     }
     val document = drawn?.document(place) ?: when {

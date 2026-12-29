@@ -481,13 +481,14 @@ def verify_android(aab, env, version, version_code, commit):
         problems.append(f'versionCode is {attributes.get("versionCode")!r}, expected {version_code}')
     if attributes.get('versionName') != version:
         problems.append(f'versionName is {attributes.get("versionName")!r}, expected {version}')
-    # Widget scripts run in the widget core; the Python before them comes from each server, never in the app.
+    # Widget scripts run in the widget core; the Python before them, and the styles of their web
+    # pages, come from each server, never in the app.
     missing = [abi for abi in ANDROID_ABIS if f'base/lib/{abi}/libhappy_widget_core.so' not in files]
     if missing:
         problems.append(f'the widget core is missing for {", ".join(missing)}')
-    python = sorted(name for name in files if name.endswith('.py'))
-    if python:
-        problems.append(f'the bundle holds {", ".join(python)}, which only debug builds may')
+    served = sorted(name for name in files if name.endswith('.py') or name.startswith('base/assets/widgets/'))
+    if served:
+        problems.append(f'the bundle holds {", ".join(served)}, which only debug builds may')
     if problems:
         fail('verify', '; '.join(problems))
     return dict(platform='android', variant='release', file=str(aab), sha256=sha256(aab),

@@ -8,18 +8,30 @@ import java.security.MessageDigest
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * One server's preambles: the Python it runs before every widget script, so
- * that it changes without a new app. A widget names its by SHA-256
- * ([Widget.preamble]). Each is asked of that server once, kept in
- * [directory] under its hash, and never used unless its bytes have it.
+ * A text of one server's that every widget names by SHA-256, so that it
+ * changes without a new app: the preambles it runs before a script
+ * ([PREAMBLES], [Widget.preamble]) or the base styles it puts before a web
+ * page ([PAGE_STYLES], [Widget.pageStyle]). Each is asked of that server
+ * once, kept in [directory] under its hash, and never used unless its bytes
+ * have it.
  */
-class WidgetPreambles(
+class WidgetTexts(
+    /** Where the server has them, by hash: [PREAMBLES] or [PAGE_STYLES]. */
+    private val path: String,
     /** Null keeps none on disk. */
     private val directory: File?,
     private val seal: WriteSeal,
@@ -39,7 +51,34 @@ class WidgetPreambles(
     /** The last one used, by its hash: what a full disk couldn't keep is still asked for once. */
     @Volatile private var last: Pair<String, String>? = null
 
-    /** The preamble [hash] names, from disk or else its server, asked again until it has it: cancelled once nobody waits. */
+    /** The hashes whose last try failed. */
+    private val failing = MutableStateFlow(emptySet<String>())
+
+    /**
+     * The text [hash] names, or, where the server can't give it now, the
+     * newest one held: the caller has something to draw with at once, and
+     * keeps [text] asking for the next time. With none held it waits.
+     */
+    suspend fun textOrNewest(hash: String): String = coroutineScope {
+        val right = async { text(hash) }
+        val other = async {
+            failing.first { hash in it }
+            newest() ?: awaitCancellation()
+        }
+        select {
+            right.onAwait { it }
+            other.onAwait { it }
+        }.also { coroutineContext.cancelChildren() }
+    }
+
+    /** The one used last. */
+    private suspend fun newest(): String? = last?.second ?: withContext(Dispatchers.IO) {
+        directory?.listFiles().orEmpty().sortedByDescending { it.lastModified() }.firstNotNullOfOrNull { file ->
+            runCatching { file.readBytes() }.getOrNull()?.takeIf { hashOf(it) == file.name }?.decodeToString()
+        }
+    }
+
+    /** The text [hash] names, from disk or else its server, asked again until it has it: cancelled once nobody waits. */
     suspend fun text(hash: String): String {
         kept(hash)?.let { return it }
         val asking = synchronized(asking) { asking.getOrPut(hash) { Asking() } }
@@ -49,17 +88,19 @@ class WidgetPreambles(
                 // Also for one that takes over from another that stopped waiting.
                 if (asking.failures > 0) delay(pause(asking.failures))
                 try {
-                    val bytes = ask("$PATH/$hash")
+                    val bytes = ask("$path/$hash")
                     if (hashOf(bytes) != hash) throw IOException("its bytes have another hash")
                     keep(hash, bytes)
                     asking.failures = 0
+                    failing.update { it - hash }
                     return bytes.decodeToString().also { last = hash to it }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    log("Couldn't read a widget preamble", e)
+                    log("Couldn't read $path/$hash", e)
                     if (e is AgentApiException && e.status == 404) reread()
                     asking.failures++
+                    failing.update { it + hash }
                 }
             }
         }
@@ -90,12 +131,13 @@ class WidgetPreambles(
                 directory.listFiles().orEmpty().sortedByDescending { it.lastModified() }.filter { it.name != hash }.drop(KEPT - 1).forEach { it.delete() }
             }
         } catch (e: IOException) {
-            log("Couldn't keep a widget preamble", e)
+            log("Couldn't keep $path/$hash", e)
         }
     }
 
     companion object {
-        const val PATH = "${Widget.PATH}/preambles"
+        const val PREAMBLES = "${Widget.PATH}/preambles"
+        const val PAGE_STYLES = "${Widget.PATH}/page-styles"
         /** How many are kept, the last used. */
         const val KEPT = 4
         private val HASH = Regex("[0-9a-f]{64}")

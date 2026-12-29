@@ -22,12 +22,16 @@ internal object SpaceBridge {
         return "$base/versions/${page.number}/files$target"
     }
 
-    fun request(head: HttpHead, page: SpacePage, token: String, host: String, pooled: Boolean): HttpHead {
+    fun request(head: HttpHead, page: SpacePage, token: String, host: String, pooled: Boolean): HttpHead =
+        request(head, token, host, pooled) { path(it, page) }
+
+    /** A page's request as the server's own, its target by [path]: only the fields the API reads, and the person's token. */
+    fun request(head: HttpHead, token: String, host: String, pooled: Boolean, path: (target: String) -> String): HttpHead {
         val (method, target) = head.line.split(' ')
         if (head.value("upgrade") != null || method !in methods || (method !in setOf("GET", "HEAD") && !target.startsWith("/api/v1/"))) deny()
         if (token.any { it == '\r' || it == '\n' }) deny()
         val fields = head.fields.filter { (name, _) -> name.lowercase() in allowed }
-        return HttpHead("$method ${path(target, page)} HTTP/1.1", fields + listOf(
+        return HttpHead("$method ${path(target)} HTTP/1.1", fields + listOf(
             "Host" to host, "Authorization" to "Bearer $token", "Connection" to if (pooled) "keep-alive" else "close",
         ))
     }

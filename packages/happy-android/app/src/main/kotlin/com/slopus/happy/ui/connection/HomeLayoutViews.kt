@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -447,6 +448,13 @@ internal fun LayoutWidgetCard(item: AgentHomeItem.Card, layout: HomeLayout?, mod
     var menu by remember { mutableStateOf(false) }
     WhenCarried(layout) { menu = false }
     val widget = item.row.widget
+    val hold: (() -> Unit)? = layout?.takeIf { it.keyOf(item.key) != null }?.let {
+        {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            layout.cardHeld = layout.keyOf(item.key)
+            menu = true
+        }
+    }
     Box(
         modifier
             .contentMaxWidth(LocalWindowLayout.current)
@@ -458,21 +466,20 @@ internal fun LayoutWidgetCard(item: AgentHomeItem.Card, layout: HomeLayout?, mod
         Box(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(HomeCardSpec.radius))
+                .clip(RoundedCornerShape(com.slopus.happy.ui.genui.GenUiSpec.cardRadius))
                 .combinedClickable(
                     role = Role.Button,
-                    onLongClick = layout?.takeIf { it.keyOf(item.key) != null }?.let {
-                        {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            layout.cardHeld = layout.keyOf(item.key)
-                            menu = true
-                        }
-                    },
+                    onLongClick = hold,
                     onClick = onOpen,
                 )
                 .semantics { contentDescription = widget.name }
                 .testTag(com.slopus.happy.ui.widgets.WidgetTags.entry(widget.id)),
-        ) { com.slopus.happy.ui.widgets.WidgetCard(widget, Modifier.fillMaxWidth(), place = com.slopus.happy.widgets.Widget.Place.Sidebar) }
+        ) {
+            // A web page in the card takes its touches: it hands a hold on.
+            CompositionLocalProvider(com.slopus.happy.ui.widgets.LocalWidgetHold provides hold) {
+                com.slopus.happy.ui.widgets.WidgetCard(widget, Modifier.fillMaxWidth(), place = com.slopus.happy.widgets.Widget.Place.Sidebar)
+            }
+        }
         if (layout != null) ActionMenu(menu, menuActions(menu) { layout.holdActions(item.key) }) { menu = false }
     }
 }

@@ -86,6 +86,12 @@ class BrowserProxy(parent: CoroutineScope) {
         ) : Bundle
 
         /**
+         * A web page of widget [id], [html] as it is drawn ([WidgetBridge]): its origin answers that page, the
+         * widget's page API and nothing else, and nothing past its origin is reached at all.
+         */
+        class Widget(override val client: AgentClient, override val authority: BrowserPolicy.Authority, val id: String, val html: ByteArray) : Bundle
+
+        /**
          * A live artifact at its URL ([authority] is the page's own origin, http or https): everything it asks for,
          * there or anywhere, goes through the artifact's own proxy ([BrowserNetwork.artifact]), whose daemon decides
          * what it may reach. Its `/api/…` is the site's own; nothing bridges it to the daemon.
@@ -129,6 +135,7 @@ class BrowserProxy(parent: CoroutineScope) {
                         is Scope.Space -> scope.client.browserNetwork()
                         is Scope.Artifact -> scope.network?.invoke() ?: throw BrowserException(BrowserException.Kind.Unavailable)
                         is Scope.Live -> scope.network
+                        is Scope.Widget -> throw BrowserException(BrowserException.Kind.Forbidden)
                         is Scope.Web -> scope.network()
                     }
                 }.also { resolved = it }
@@ -189,7 +196,7 @@ class BrowserProxy(parent: CoroutineScope) {
      */
     @Synchronized
     fun open(scope: Scope, webView: Boolean = true, isolated: Boolean = !webView): Page {
-        require(scope !is Scope.Space || isolated)
+        require(scope !is Scope.Space && scope !is Scope.Widget || isolated)
         val page = Page(scope, webView, isolated)
         if (server == null) start()
         pages += page
@@ -419,7 +426,17 @@ class BrowserProxy(parent: CoroutineScope) {
         initial: ByteArray,
         onStarted: () -> Unit,
     ) {
-        BrowserPolicy.checkArtifactOrigin(head, scope.authority)
+        if (scope is Scope.Widget) {
+            WidgetBridge.checkOrigin(head)
+            val own = if (head.line.split(' ').getOrNull(1) == WidgetBridge.PAGE) WidgetBridge.page(head, scope.html) else WidgetBridge.preflight(head, scope.id)
+            if (own != null) {
+                onStarted()
+                local.write(own)
+                return
+            }
+        } else {
+            BrowserPolicy.checkArtifactOrigin(head, scope.authority)
+        }
         val (request, body) = BrowserRelay.requestBody(head, initial, local)
         val parts = request.line.split(' ')
         val method = parts.firstOrNull().orEmpty()
@@ -428,8 +445,13 @@ class BrowserProxy(parent: CoroutineScope) {
         fun translate(token: String, host: String): HttpHead = when (scope) {
             is Scope.Artifact -> request.artifactRequest(scope.id, scope.version, token, keepAlive = api, authority = host, vault = scope.vault)
             is Scope.Space -> SpaceBridge.request(request, scope.page, token, host, api)
+            is Scope.Widget -> SpaceBridge.request(request, token, host, api) { WidgetBridge.path(it, scope.id) }
         }
-        fun HttpHead.answer() = if (scope is Scope.Space) SpaceBridge.response(this) else artifactResponse()
+        fun HttpHead.answer() = when (scope) {
+            is Scope.Artifact -> artifactResponse()
+            is Scope.Space -> SpaceBridge.response(this)
+            is Scope.Widget -> WidgetBridge.shared(SpaceBridge.response(this))
+        }
         translate("-", "-")
         val lease = upstream { pool.take(reusing = api) }
         var reusable = false
@@ -452,7 +474,7 @@ class BrowserProxy(parent: CoroutineScope) {
             while ((response.status ?: 0) in 100..199 && response.status != 101) {
                 if (++interim > 8) throw BrowserUpstreamException(BrowserException(BrowserException.Kind.Malformed))
                 onStarted()
-                local.write(if (scope is Scope.Space) SpaceBridge.response(response).bytes else response.bytes)
+                local.write(if (scope !is Scope.Artifact) SpaceBridge.response(response).bytes else response.bytes)
                 val next = upstream { BrowserRelay.head(remote, bytes) }
                 response = next.first
                 bytes = next.second

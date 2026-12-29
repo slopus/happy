@@ -12,10 +12,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <!-- Widgets with and without scripts, run by the widget core (ui/widgets/WidgetScriptsFixturesActivity). -->
+        <!-- Widgets with scripts, pictures and web pages, over a server on the phone (ui/widgets/WidgetsFixturesActivity). -->
         <activity
-            android:name=".ui.widgets.WidgetScriptsFixturesActivity"
+            android:name=".ui.widgets.WidgetsFixturesActivity"
             android:exported="true"
+            android:configChanges="uiMode"
             android:launchMode="singleTop" />
         <!-- GenUI Forms: the tray over the composer, transcript records and home's labels, over fixtures (ui/forms/FormsFixturesActivity). -->
         <activity
