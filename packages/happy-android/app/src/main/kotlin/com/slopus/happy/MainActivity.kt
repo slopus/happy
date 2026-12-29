@@ -24,6 +24,7 @@ import com.slopus.happy.ui.HappyApp
 import com.slopus.happy.ui.LocalAfterStart
 import com.slopus.happy.ui.connect.DeepLinks
 import com.slopus.happy.ui.start.StartWarmup
+import com.slopus.happy.ui.start.landAtLaunch
 import com.slopus.happy.ui.theme.AppNightMode
 import com.slopus.happy.ui.theme.paintWindow
 import androidx.compose.ui.graphics.toArgb
@@ -89,7 +90,8 @@ class MainActivity : ComponentActivity() {
             // Nothing open: the splash stays, briefly, until it is known where this phone stands, so the first screen
             // drawn is the one that stays ([AppGraph.land]). A stack kept across a rotation needs no answer again.
             if (built.lands) {
-                if (built.landed.value == null || savedInstanceState == null) built.land()
+                // Only a stack that begins here begins where it says: a restored one keeps its own place, and any link its way.
+                if (savedInstanceState == null) built.landAtLaunch() else if (built.landed.value == null) built.land()
             } else {
                 built.welcome.settle()
             }

@@ -259,9 +259,11 @@ private class PairingHolder(private val graph: AppGraph) : ViewModel() {
 fun NavHostController.signInToServer(graph: AppGraph, invite: ServerInvite): Boolean {
     val known = graph.agentConnections.accounts.value.firstOrNull { it.instanceId == invite.instanceId }
     if (known != null) {
-        // Already the open one: nothing opens over the scanner's screen, which is back on top.
-        if (graph.openAgentId.value == known.id) com.slopus.happy.analytics.OnboardingSteps.pairClosed()
-        graph.open(known.id)
+        // Already the open one, so its stack isn't replaced: its home, not the screen the code was scanned from.
+        if (graph.openAgentId.value == known.id) {
+            com.slopus.happy.analytics.OnboardingSteps.pairClosed()
+            popBackStack<com.slopus.happy.ui.HomeRoute>(inclusive = false)
+        } else graph.open(known.id)
         return true
     }
     val origin = invite.origin ?: return false
@@ -302,6 +304,8 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
         // does another member's connection, which took the place of the one signed in again on.
         if (flow?.replacing == done.account.id) nav.popBackStack()
         if (graph.openAgentId.value != done.account.id) graph.open(done.account.id)
+        // The open one, signed in to as if it were new: its home, as any other server's.
+        else if (flow?.replacing != done.account.id) nav.popBackStack<com.slopus.happy.ui.HomeRoute>(inclusive = false)
     }
     // A Happy Cloud server's token is the account's: signed out of it, the account's sign-in opens over this screen, and
     // the server's sign-in goes on once it is back signed in. Back from there without signing in, this screen goes too.

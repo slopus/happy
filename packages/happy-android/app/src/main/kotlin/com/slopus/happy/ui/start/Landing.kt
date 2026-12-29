@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.withResumed
 import androidx.navigation.NavBackStackEntry
@@ -21,12 +22,15 @@ import com.slopus.happy.connection.OnboardingPlace
 import com.slopus.happy.ui.NavMotion
 import com.slopus.happy.ui.StartRoute
 import com.slopus.happy.ui.backStackEntries
+import com.slopus.happy.ui.connect.DeepLink
+import com.slopus.happy.ui.connect.DeepLinks
 import com.slopus.happy.ui.connection.CloudEmailCodeRoute
 import com.slopus.happy.ui.connection.CloudEmailRoute
 import com.slopus.happy.ui.connection.CloudInviteRoute
 import com.slopus.happy.ui.connection.CloudRoute
 import com.slopus.happy.ui.connection.CloudSetupRoute
 import com.slopus.happy.ui.connection.ConnectRoute
+import com.slopus.happy.ui.connection.keptServer
 import com.slopus.happy.ui.passOnBack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -133,7 +137,7 @@ internal suspend fun NavHostController.land(graph: AppGraph, limit: Long) {
 }
 
 /** A press that reads before it moves: its button spins, and the screen's others are off, until the next screen has fully replaced this one. */
-internal class Wait(private val nav: NavHostController, private val entry: NavBackStackEntry) {
+internal class Wait(private val nav: NavHostController, private val entry: NavBackStackEntry, private val leaves: () -> Unit) {
     var on by mutableStateOf(false)
         private set
 
@@ -141,6 +145,7 @@ internal class Wait(private val nav: NavHostController, private val entry: NavBa
     fun launch(scope: CoroutineScope, move: suspend () -> Boolean) {
         if (on) return
         on = true
+        leaves()
         scope.launch {
             try {
                 if (move()) combine(nav.currentBackStackEntryFlow, nav.visibleEntries) { top, visible ->
@@ -155,7 +160,10 @@ internal class Wait(private val nav: NavHostController, private val entry: NavBa
 }
 
 @Composable
-internal fun rememberWait(nav: NavHostController, entry: NavBackStackEntry): Wait = remember(nav, entry.id) { Wait(nav, entry) }
+internal fun rememberWait(nav: NavHostController, entry: NavBackStackEntry): Wait {
+    val leaves = LocalLeavesLanding.current
+    return remember(nav, entry.id) { Wait(nav, entry, leaves) }
+}
 
 /** The sign-in, over what is on screen: one more account, or one whose session ended. */
 internal fun NavHostController.signIn(graph: AppGraph) {
@@ -182,9 +190,19 @@ private fun NavHostController.signInFromLink(graph: AppGraph) {
     }
 }
 
-/** Add (the account menu's, Settings') and `happy://cloud/servers`: they read first, with the screen they were asked for from staying, then move once. */
+/**
+ * Add (the account menu's, Settings') and `happy://cloud/servers`: they read
+ * first, with the screen they were asked for from staying, then move once.
+ * What the person does meanwhile is newer: the answer then does nothing
+ * ([leave]).
+ */
 internal class Landing(private val graph: AppGraph, private val nav: NavHostController, private val scope: CoroutineScope) {
     private var reading: Job? = null
+
+    init {
+        // Another page opened over the one it is read from, or that one left: not what Back returns to either.
+        nav.addOnDestinationChangedListener { _, _, _ -> leave() }
+    }
 
     /** Pressed again while it reads, nothing more. */
     fun add() {
@@ -194,7 +212,7 @@ internal class Landing(private val graph: AppGraph, private val nav: NavHostCont
     /** A newer link takes an older one's place. */
     fun servers() {
         val account = graph.cloudAccount ?: return
-        reading?.cancel()
+        leave()
         reading = scope.launch {
             // An account whose session is over is signed out here.
             account.signedIn()
@@ -202,6 +220,28 @@ internal class Landing(private val graph: AppGraph, private val nav: NavHostCont
             else nav.land(graph, LAND_MILLIS)
         }
     }
+
+    /** A page, the scanner, a newer link or another press came after what is being read: its answer moves nothing. */
+    fun leave() {
+        reading?.cancel()
+        reading = null
+    }
+}
+
+/** [Landing.leave] of the stack this is in, for what opens with no page of its own: the scanner, its link prompt, a press that reads. */
+internal val LocalLeavesLanding = staticCompositionLocalOf<() -> Unit> { {} }
+
+/**
+ * [AppGraph.land] for a launch, whose stack begins where it says. A link to
+ * the servers it was launched with asks for just that, so it is done: it
+ * never reads again, nor moves what the launch decided. Signed out, it goes
+ * on to the sign-in.
+ */
+internal suspend fun AppGraph.landAtLaunch() {
+    land()
+    if (landed.value?.place == OnboardingPlace.First) return
+    val link = DeepLinks.pending.value
+    if (link is DeepLink.CloudServers || link is DeepLink.CloudServer && keptServer(link.name) == null) DeepLinks.consume(link)
 }
 
 private const val CUT_FROM = "start.cutFrom"

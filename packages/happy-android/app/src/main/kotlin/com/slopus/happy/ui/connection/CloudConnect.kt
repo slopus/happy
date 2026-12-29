@@ -143,10 +143,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** An earlier build's name form page, kept so its saved back stacks restore ([retired]). Never change it. */
 @Serializable data class CloudCreateRoute(val first: Boolean = false, val waitlist: Boolean = false)
 
+/** This phone's connection to the Happy Cloud server a link names. */
+internal fun AppGraph.keptServer(name: String): AgentConnection? = HappyCloud.base?.let { HappyCloud.serverOf(it, name)?.value }
+    ?.let { HappyCloud.connection(agentConnections.accounts.value, it, openAgentId.value) }
+
 /** Links open only a kept connection; a new one is chosen where [servers] goes. */
 internal fun NavHostController.openNamedCloudServer(graph: AppGraph, name: String, servers: () -> Unit) {
-    val origin = HappyCloud.base?.let { HappyCloud.serverOf(it, name)?.value }
-    val existing = origin?.let { HappyCloud.connection(graph.agentConnections.accounts.value, it, graph.openAgentId.value) }
+    val existing = graph.keptServer(name)
     when {
         existing == null -> servers()
         // The joined page immediately asks. If let in, it goes into onboarding without a tap.
