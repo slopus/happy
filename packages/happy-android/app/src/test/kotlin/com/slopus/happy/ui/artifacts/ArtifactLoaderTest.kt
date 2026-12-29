@@ -284,7 +284,7 @@ class ArtifactLoaderTest {
                 loader.open()
                 watching.cancel()
             }
-            return Triple(loader.state.value, seen - loader.state.value, asks.values.max())
+            return Triple(loader.state.value, seen - loader.state.value, asks.entries.first { "/files/" in it.key }.value)
         }
         val (document, before, asked) = opens("README.md", "text/markdown", "# Hello")
         assertEquals("# Hello", (document as ArtifactUi.Document).text)

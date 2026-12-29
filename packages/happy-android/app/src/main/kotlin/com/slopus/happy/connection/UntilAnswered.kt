@@ -27,16 +27,27 @@ import java.io.IOException
  */
 class RetryPace {
     private var failures = 0
+    private var overdue = 0
 
     fun next(): Long = QUICK_MILLIS.getOrElse(failures) { CAP_MILLIS }.also { if (failures < QUICK_MILLIS.size) failures++ }
 
+    /** How long the next try may go without an answer before another takes its place, longer each time: a link so slow that none would come is given the time. */
+    fun patience(): Long = PATIENCE_MILLIS.getOrElse(overdue) { PATIENCE_MILLIS.last() }
+
+    /** A try went unanswered for its [patience]. */
+    fun ranOut() {
+        overdue++
+    }
+
     fun reset() {
         failures = 0
+        overdue = 0
     }
 
     companion object {
         private val QUICK_MILLIS = listOf(1_000L, 2_000L, 4_000L, 8_000L)
         const val CAP_MILLIS = 12_000L
+        private val PATIENCE_MILLIS = listOf(30_000L, 60_000L, 120_000L)
     }
 }
 

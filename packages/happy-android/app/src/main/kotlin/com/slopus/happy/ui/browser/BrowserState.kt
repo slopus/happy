@@ -82,15 +82,19 @@ class BrowserState internal constructor() {
     private val pace = RetryPace()
     private var tries = 0
     /** The load under way has its first answer, so what WebView says of an ending is about it. */
-    private var committed = false
+    private var committed by mutableStateOf(false)
     /** The page has drawn something: a lost connection never covers it. */
     private var content = false
+    /** The page has drawn since it was opened: what it kept (its history, its storage) isn't thrown away for a new try. */
+    private var everDrawn = false
+    /** Failures in a row, by which tries turn to a new proxy page and WebView ([REBUILD_EVERY]). */
+    private var streak = 0
     /** A load was dropped for another: WebView may still say the dropped one finished. */
     private var replaced = false
     /** The page went off screen before it had anything to show; its load goes on when it is back. */
     private var held = false
     /** Loads asked for, by which the page's client counts the proxy's challenges. */
-    internal var loads = 0
+    internal var loads by mutableIntStateOf(0)
         private set
     /** Bumped to open the page's proxy again when that is what failed. */
     internal var reopens by mutableIntStateOf(0)
@@ -210,7 +214,32 @@ class BrowserState internal constructor() {
         nextTry = NextTry(++tries, SETTLE_MILLIS)
     }
 
-    /** [nextTry]'s time came: the address that failed, once more, in place of any load still under way. */
+    /** The number of the load under way while it has no answer; null otherwise. What [KeepsTrying] times. */
+    internal val unanswered: Int? get() = if (persistent && loading && !committed) loads else null
+
+    /** How long [unanswered] may stay so. */
+    internal val patience: Long get() = pace.patience()
+
+    /** The load under way still has no answer after [SLOW_MILLIS]: the page says it is connecting, and the load goes on. */
+    internal fun slow() {
+        if (unanswered != null && awaiting == null) awaiting = BrowserProblem.TimedOut
+    }
+
+    /** It had none in its time either: nobody may ever say it failed, so another takes its place. */
+    internal fun overdue() {
+        if (unanswered == null) return
+        pace.ranOut()
+        replaced = true
+        web?.stopLoading()
+        fail(BrowserProblem.TimedOut, pending)
+    }
+
+    /**
+     * [nextTry]'s time came: the address that failed, once more, in place of
+     * any load still under way. Every [REBUILD_EVERY]th failure in a row the
+     * try starts from nothing: the page's proxy, its credentials, connections
+     * and network lookup, and its WebView with its own network stack.
+     */
     internal fun tryAgain() {
         nextTry = null
         held = false
@@ -219,6 +248,15 @@ class BrowserState internal constructor() {
         refusals?.clear()
         reloadedAfterCrash = false
         val view = web ?: return openAgain()
+        if (streak >= REBUILD_EVERY && !everDrawn) {
+            streak = 0
+            // Under way from now, and timed as any try; the old WebView's last words aren't its.
+            loading = true
+            committed = false
+            replaced = true
+            reopens++
+            return
+        }
         load(failedUrl ?: pending ?: start ?: return, view)
     }
 
@@ -310,6 +348,8 @@ class BrowserState internal constructor() {
     internal fun drawn() {
         if (problem != null || !committed) return
         content = true
+        everDrawn = true
+        streak = 0
         awaiting = null
     }
 
@@ -328,6 +368,7 @@ class BrowserState internal constructor() {
             reopenTries = null
             awaiting = null
             nextTry = null
+            streak = 0
             pace.reset()
         } else {
             progress = progress.hide()
@@ -447,7 +488,9 @@ class BrowserState internal constructor() {
         loading = false
         content = false
         navigation()
-        if (!told) nextTry = NextTry(++tries, pace.next())
+        if (told) return
+        streak++
+        nextTry = NextTry(++tries, pace.next())
     }
 
     /** [reopenRetryMillis] passed: the page that failed, once more. */
@@ -529,6 +572,10 @@ class BrowserState internal constructor() {
         internal const val OFFLINE_GRACE_MILLIS = 1_000L
         /** "At once" after a failure: WebView has first to be done with its own error document. */
         internal const val SETTLE_MILLIS = 250L
+        /** How long an artifact's load goes unanswered before the page says it is connecting. */
+        internal const val SLOW_MILLIS = 4_000L
+        /** Failures in a row that turn an artifact's next try to a new proxy page and WebView. */
+        internal const val REBUILD_EVERY = 3
 
         internal fun hostOf(url: String?): String? = url?.let { runCatching { Uri.parse(it).host }.getOrNull() }?.takeIf { it.isNotEmpty() }
 

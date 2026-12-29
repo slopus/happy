@@ -340,9 +340,19 @@ class TailcatTransport internal constructor(
             failed(lease, e)
             throw AgentConnectionException(AgentConnectionException.Reason.Unavailable).initCause(e)
         }
+        // As a request's: silent after this, its client is checked.
+        val watch = lease.watch()
         return object : TransportSocket {
+            @Volatile private var answered = false
+            @Volatile private var closed = false
+
             // A cancelled read or write closes the stream, which wakes the blocked call.
-            override suspend fun read(maximumBytes: Int): ByteArray = io { stream.read(maximumBytes) }.also { if (it.isEmpty()) close() else lease.heard() }
+            override suspend fun read(maximumBytes: Int): ByteArray = io { stream.read(maximumBytes) }.also {
+                if (it.isEmpty()) return@also close()
+                answered = true
+                watch.cancel()
+                lease.heard()
+            }
 
             override suspend fun write(bytes: ByteArray) {
                 io { stream.write(bytes) }
@@ -354,11 +364,16 @@ class TailcatTransport internal constructor(
                 close()
                 throw e
             } catch (e: Exception) {
+                val ours = closed
                 close()
+                // Nothing ever came back on the tunnel: the agent may have forgotten it, as after a request.
+                if (!ours && !answered) failed(lease, e)
                 throw AgentConnectionException(AgentConnectionException.Reason.Unavailable).initCause(e)
             }
 
             override fun close() {
+                closed = true
+                watch.cancel()
                 lease.release()
                 try {
                     stream.close()

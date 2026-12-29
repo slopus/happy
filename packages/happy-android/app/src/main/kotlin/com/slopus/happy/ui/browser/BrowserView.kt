@@ -84,6 +84,7 @@ import com.slopus.happy.ui.theme.HappyTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
@@ -428,7 +429,8 @@ fun BrowserView(
     Box(modifier.fillMaxSize().background(if (state.bare) Color.White else colors.surface).testTag(BrowserTags.BROWSER)) {
         val session = pageSession
         if (shown != null && session != null) {
-            key(state.generation) {
+            // A page opened again has credentials of its own, which its WebView takes only once.
+            key(state.generation, session) {
                 AndroidView(
                     factory = { ctx ->
                         // Before anything else touches it: the profile is fixed at first use.
@@ -517,11 +519,22 @@ internal fun KeepsTrying(state: BrowserState, reconnect: suspend (proxyStopped: 
     StartedEffect(state) {
         state.shown()
         try {
-            snapshotFlow { state.nextTry }.collectLatest { next ->
-                next ?: return@collectLatest
-                delay(next.millis)
-                reconnect(state.awaiting == BrowserProblem.ProxyStopped)
-                state.tryAgain()
+            coroutineScope {
+                launch {
+                    snapshotFlow { state.unanswered }.collectLatest { load ->
+                        load ?: return@collectLatest
+                        delay(BrowserState.SLOW_MILLIS)
+                        state.slow()
+                        delay(state.patience - BrowserState.SLOW_MILLIS)
+                        state.overdue()
+                    }
+                }
+                snapshotFlow { state.nextTry }.collectLatest { next ->
+                    next ?: return@collectLatest
+                    delay(next.millis)
+                    reconnect(state.awaiting == BrowserProblem.ProxyStopped)
+                    state.tryAgain()
+                }
             }
         } finally {
             state.hidden()
