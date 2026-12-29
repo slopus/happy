@@ -1,0 +1,100 @@
+{
+ "genuiRender": 1,
+ "compiler": "1.1.0",
+ "root": "card",
+ "elements": {
+  "card": {
+   "type": "box",
+   "props": {
+    "role": "card",
+    "gap": "blocks"
+   },
+   "children": [
+    "chart"
+   ]
+  },
+  "chart": {
+   "type": "plot",
+   "props": {
+    "kind": "bar",
+    "x": [
+     "Web",
+     "Accounts",
+     "Cluster",
+     "Desktop",
+     "Android",
+     "iOS",
+     "Push",
+     "Pages",
+     "Proxy",
+     "Docs",
+     "Mail",
+     "Join"
+    ],
+    "y": {
+     "min": 0,
+     "max": 8,
+     "ticks": [
+      {
+       "value": 0,
+       "label": "0"
+      },
+      {
+       "value": 2,
+       "label": "2"
+      },
+      {
+       "value": 4,
+       "label": "4"
+      },
+      {
+       "value": 6,
+       "label": "6"
+      },
+      {
+       "value": 8,
+       "label": "8"
+      }
+     ]
+    },
+    "series": [
+     {
+      "name": "Deploys",
+      "values": [
+       2,
+       5,
+       3,
+       7,
+       4,
+       6,
+       1,
+       2,
+       3,
+       1,
+       2,
+       4
+      ],
+      "labels": [
+       "2",
+       "5",
+       "3",
+       "7",
+       "4",
+       "6",
+       "1",
+       "2",
+       "3",
+       "1",
+       "2",
+       "4"
+      ],
+      "color": 1
+     }
+    ],
+    "summary": "Bar chart, Web to Join. Deploys: Web 2, Accounts 5, Cluster 3, Desktop 7, Android 4, iOS 6, Push 1, Pages 2, Proxy 3, Docs 1, Mail 2, Join 4.",
+    "maxHeight": "short"
+   }
+  }
+ },
+ "fallback": "Deploys, Web to Join: Web 2, Accounts 5, Cluster 3, Desktop 7, Android 4, iOS 6, Push 1, Pages 2, Proxy 3, Docs 1, Mail 2, Join 4."
+}

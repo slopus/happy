@@ -187,10 +187,9 @@ private fun Plot(e: Element.Plot, modifier: Modifier) {
                 val slot = plot.width / n
                 val inset = if (bar) 0f else 6.dp.toPx()
                 fun x(i: Int) = if (bar) plot.left + slot * (i + 0.5f) else plot.left + inset + if (n == 1) 0f else (plot.width - inset * 2) * i / (n - 1)
-                xLabels.forEachIndexed { i, label ->
-                    if (i >= n) return@forEachIndexed
-                    val lx = (x(i) - label.size.width / 2f).coerceIn(plot.left, size.width - label.size.width)
-                    drawText(label, topLeft = Offset(lx, plot.bottom + 6.dp.toPx()))
+                val named = xLabels.indices.filter { it < n && e.x[it].isNotBlank() }
+                for ((i, lx) in shownLabels(named.map { xLabels[it].size.width.toFloat() }, named.map(::x), size.width, 6.dp.toPx())) {
+                    drawText(xLabels[named[i]], topLeft = Offset(lx, plot.bottom + 6.dp.toPx()))
                 }
 
                 val zero = y(0.0.coerceIn(axis.min, axis.max))
@@ -200,6 +199,24 @@ private fun Plot(e: Element.Plot, modifier: Modifier) {
             onDrawBehind { drawLayer(layer) }
         },
     )
+}
+
+/**
+ * The category labels there is room for, by index, each with where it starts:
+ * all of them, or every nth from the first where the widest would come within
+ * [gap] of its neighbour (iOS's `GenUIPlotShape`). Each is centred on its
+ * category, or against the chart's edge where it would run over it.
+ */
+internal fun shownLabels(widths: List<Float>, centers: List<Float>, width: Float, gap: Float): List<Pair<Int, Float>> {
+    val starts = widths.mapIndexed { i, label -> (centers[i] - label / 2).coerceIn(0f, maxOf(0f, width - label)) }
+    val apart = centers.zipWithNext { a, b -> b - a }.minOrNull() ?: return starts.withIndex().map { it.index to it.value }
+    val widest = widths.max() + gap
+    return (1..widths.size).firstNotNullOf { every ->
+        val shown = starts.indices.step(every)
+        // One held at an edge is nearer its neighbour than its category is.
+        val clear = shown.zipWithNext().all { (a, b) -> starts[a] + widths[a] + gap <= starts[b] }
+        if (every == widths.size || widest <= apart * every && clear) shown.map { it to starts[it] } else null
+    }
 }
 
 private fun DrawScope.drawBars(e: Element.Plot, seriesColors: List<Color>, n: Int, slot: Float, x: (Int) -> Float, y: (Double) -> Float) {
