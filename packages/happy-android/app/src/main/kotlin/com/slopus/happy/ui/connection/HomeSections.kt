@@ -151,6 +151,14 @@ private fun SectionAdd(section: AgentFeedSection, adds: HomeSectionAdds?) {
 @Immutable
 data class HoldAction(val title: String, val icon: Ionicon, val destructive: Boolean = false, val enabled: Boolean = true, val run: () -> Unit)
 
+/** What [actions] gives while [open], and what it gave last while the menu they are in fades out: emptied at once, it would shrink on its way. */
+@Composable
+internal fun menuActions(open: Boolean, actions: () -> List<HoldAction>): List<HoldAction> {
+    val last = remember { arrayOf(emptyList<HoldAction>()) }
+    if (open) last[0] = actions()
+    return last[0]
+}
+
 /** [actions] as a Material drop-down. */
 @Composable
 internal fun ActionMenu(expanded: Boolean, actions: List<HoldAction>, onDismiss: () -> Unit) {

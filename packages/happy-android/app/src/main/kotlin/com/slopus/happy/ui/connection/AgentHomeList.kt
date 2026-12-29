@@ -869,8 +869,8 @@ internal fun AgentHomeCardRow(
                     val editWords = stringResource(R.string.entity_icon_edit)
                     ActionMenu(
                         moving,
-                        remember(moving) {
-                            if (!moving) emptyList() else listOfNotNull(
+                        menuActions(moving) {
+                            listOfNotNull(
                                 HoldAction(up, Ionicon.ArrowUp, enabled = !item.first) { projects.move(row.id, -1) },
                                 HoldAction(down, Ionicon.ArrowDown, enabled = !item.last) { projects.move(row.id, 1) },
                                 HoldAction(editWords, Ionicon.CreateOutline) { projects.edit(row.id) }.takeIf { projects.editable(row.id) },

@@ -464,7 +464,7 @@ internal fun LayoutWidgetCard(item: AgentHomeItem.Card, layout: HomeLayout?, mod
                 .semantics { contentDescription = widget.name }
                 .testTag(com.slopus.happy.ui.widgets.WidgetTags.entry(widget.id)),
         ) { com.slopus.happy.ui.widgets.WidgetCard(widget, Modifier.fillMaxWidth(), place = com.slopus.happy.widgets.Widget.Place.Sidebar) }
-        if (layout != null) ActionMenu(menu, remember(menu) { if (menu) layout.holdActions(item.key) else emptyList() }) { menu = false }
+        if (layout != null) ActionMenu(menu, menuActions(menu) { layout.holdActions(item.key) }) { menu = false }
     }
 }
 
@@ -510,7 +510,7 @@ private fun LayoutTile(row: AgentFeedRow, layout: HomeLayout, openers: HomeRowOp
         contentAlignment = Alignment.Center,
     ) {
         if (large) AvatarTileFace(row, label) else TileFace(row.asTile())
-        val own = remember(menu, row) { if (menu) layout.tileActions(row) else emptyList() }
+        val own = menuActions(menu) { layout.tileActions(row) }
         ActionMenu(menu, layout.menuOf(row.key, menu) + own) { menu = false }
     }
 }

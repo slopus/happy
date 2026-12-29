@@ -205,7 +205,7 @@ class HomeLayout internal constructor(
     @Composable
     fun menuOf(rowKey: String, held: Boolean): List<HoldAction> {
         LaunchedEffect(rowKey, held) { if (held) keyOf(rowKey)?.let(onHeld) }
-        return if (held) holdActions(rowKey) else emptyList()
+        return menuActions(held) { holdActions(rowKey) }
     }
 
     /** The server separates a split's two tabs (`capabilities.sidebarSplits`). */

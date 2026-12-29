@@ -266,7 +266,7 @@ private fun MessagingRow(
             }
         }
         if (actions != null) {
-            val layoutActions = remember(menu, layout) { if (menu) layout?.holdActions(if (dm) "dm-$channelId" else "channel-$channelId").orEmpty() else emptyList() }
+            val layoutActions = com.slopus.happy.ui.connection.menuActions(menu) { layout?.holdActions(if (dm) "dm-$channelId" else "channel-$channelId").orEmpty() }
             ChannelMenu(menu, { menu = false }, channelId, isUnread, notify, defaultNotify, inherited, dm, actions, layoutActions, icon)
         }
     }

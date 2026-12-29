@@ -26,6 +26,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
@@ -683,6 +684,23 @@ class HomeCarryTest {
     @Test fun nothingIsCoveredAsItIsUnpinned() {
         home()
         assertNothingCovered("unpin", spot("a"), spot("h", dy = 0.05f) to 30, spot("h", dy = 0.05f) to 12)
+    }
+
+    /** A hold's menu gives way to carrying whole: it fades with what it offered, and never empties on its way. */
+    @Test fun aMenuClosesWithWhatItOffered() {
+        home()
+        var open = 0
+        var empty = 0
+        val to = spot("d")
+        fun look() {
+            if (rule.onAllNodes(isPopup()).fetchSemanticsNodes().isEmpty()) return
+            open++
+            if (rule.onAllNodes(hasText("Unpin")).fetchSemanticsNodes().isEmpty()) empty++
+        }
+        carry(spot("c"), to to 30, cancel = true) { look() }
+        println("CARRY a menu was up for $open frames, empty for $empty")
+        assertTrue("it was up as it lifted", open in 1..29)
+        assertEquals(0, empty)
     }
 
     /** Held still its picture is made, unseen and unsaid; let go without a move it is gone. */
