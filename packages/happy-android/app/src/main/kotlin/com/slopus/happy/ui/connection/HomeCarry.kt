@@ -120,8 +120,8 @@ internal fun BoxScope.LandingMarks(layout: HomeLayout) {
             Box(Modifier.fillMaxSize().clip(round).background(ink.copy(alpha = 0.08f)).border(1.5.dp, ink.copy(alpha = 0.4f), round))
         }
         val bar = @Composable { Box(Modifier.fillMaxSize().clip(RoundedCornerShape(percent = 50)).background(ink.copy(alpha = 0.5f))) }
-        LandingMark(line?.takeIf { it.width >= it.height }, ride, HomeLayoutTags.LANDING_LINE, bar)
-        LandingMark(line?.takeIf { it.width < it.height }, ride, HomeLayoutTags.LANDING_LINE_TILES, bar)
+        LandingMark(line?.takeIf { it.width >= it.height }, ride, HomeLayoutTags.LANDING_LINE) { bar() }
+        LandingMark(line?.takeIf { it.width < it.height }, ride, HomeLayoutTags.LANDING_LINE_TILES) { bar() }
         val offered = aimed?.offered
         // Kept while they go.
         val kept = remember(carry) { arrayOfNulls<HomeLanding.Offered>(1) }
