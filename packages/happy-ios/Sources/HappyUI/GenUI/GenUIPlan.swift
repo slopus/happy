@@ -139,6 +139,9 @@ struct GenUIButtonMark {
     var group: String?
     var label: String
     var surface: GenUISurface
+    /// The main button's label in the card's own ink, for when it was chosen
+    /// or sent and lies on the accent's soft fill; nil for any other button.
+    var chosen: GenUITextMark?
 }
 
 /// Lays one document out, at any width, from any thread. Each width's plan

@@ -281,6 +281,7 @@ final class GenUIButtonElement: GenUIElement {
     private let button: GenUIButton
     private let variant: GenUIButton.Variant
     private let label: NSAttributedString
+    private let chosenLabel: NSAttributedString?
     private let labelWidth: CGFloat
     private let ink: ColorToken
     private let surface: GenUISurface
@@ -298,8 +299,8 @@ final class GenUIButtonElement: GenUIElement {
         let ink: ColorToken
         switch variant {
         case .primary:
-            surface.fill = Palette.primaryButton
-            ink = Palette.primaryButtonInk
+            surface.fill = Palette.genuiPrimary
+            ink = Palette.genuiPrimaryInk
         case .secondary, .chip:
             surface.fill = button.tone == .danger ? nil : Palette.button
             surface.border = button.tone == .danger ? GenUITone.danger.ink.alpha(0.5) : Palette.divider
@@ -312,6 +313,7 @@ final class GenUIButtonElement: GenUIElement {
         self.surface = surface
         icon = button.icon.flatMap { GenUIIcons.exists($0) ? $0 : nil } ?? (button.action.opensSecretForm ? "lock" : button.action.opensPlugin ? "link" : nil)
         label = genuiLine(button.label, ChatTextStyles.genuiButton, ink, alignment: .center, in: context.environment)
+        chosenLabel = variant == .primary ? genuiLine(button.label, ChatTextStyles.genuiButton, Palette.cardTitle, alignment: .center, in: context.environment) : nil
         labelWidth = genuiWidth(label)
         let line = genuiLineHeight(ChatTextStyles.genuiButton, context.environment)
         height = max(variant == .chip ? GenUIMetrics.chipHeight : GenUIMetrics.buttonHeight, line + 16)
@@ -328,9 +330,10 @@ final class GenUIButtonElement: GenUIElement {
     override var neighbour: GenUIMetrics.Neighbour { .other }
 
     override func place(_ frame: CGRect, below: CGFloat) -> GenUIPlaced {
-        let mark = GenUIButtonMark(action: button.action, group: button.group, label: button.label, surface: surface)
-        var placed = GenUIPlaced(key: key, frame: frame, mark: .button(mark))
         let textWidth = max(0, min(labelWidth, frame.width - 2 * padding - iconWidth))
+        let chosen = chosenLabel.map { GenUITextMark(layout: ChatTextLayout($0, width: textWidth, maxLines: 1), links: [], plain: button.label) }
+        let mark = GenUIButtonMark(action: button.action, group: button.group, label: button.label, surface: surface, chosen: chosen)
+        var placed = GenUIPlaced(key: key, frame: frame, mark: .button(mark))
         let x = (frame.width - textWidth - iconWidth) / 2
         if let name = icon {
             let side = GenUIMetrics.buttonIcon
