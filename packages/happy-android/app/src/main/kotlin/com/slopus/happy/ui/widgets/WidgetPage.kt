@@ -56,6 +56,7 @@ import com.slopus.happy.ui.theme.withNightMode
 import com.slopus.happy.widgets.Widget
 import com.slopus.happy.widgets.WidgetTexts
 import java.io.ByteArrayInputStream
+import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -128,7 +129,17 @@ private fun Page(id: String, html: ByteArray, title: String, client: AgentClient
     var session by remember { mutableStateOf<Pair<BrowserProxy.Page, String>?>(null) }
     if (wanted) LaunchedEffect(Unit) {
         val origin = "http://w${UUID.randomUUID().toString().replace("-", "")}.${WebViewProxyOverride.WIDGET_ORIGINS}"
-        val opened = Browser.proxy.open(BrowserProxy.Scope.Widget(client, checkNotNull(BrowserPolicy.Authority.of(origin)), id, html), isolated = true)
+        val scope = BrowserProxy.Scope.Widget(client, checkNotNull(BrowserPolicy.Authority.of(origin)), id, html)
+        // No listener can be had (out of descriptors, say): its title stands until one can.
+        var opened: BrowserProxy.Page? = null
+        while (opened == null) {
+            opened = try {
+                Browser.proxy.open(scope, isolated = true)
+            } catch (_: IOException) {
+                delay(OPEN_RETRY_MILLIS)
+                null
+            }
+        }
         var acquired = false
         try {
             // Applied before the page loads: its origin is nowhere else.
@@ -148,6 +159,8 @@ private fun Page(id: String, html: ByteArray, title: String, client: AgentClient
     LaunchedEffect(failed) {
         if (!failed || attempt == ATTEMPTS) return@LaunchedEffect
         delay(1_000L shl attempt)
+        // The proxy may have had to listen again, on another port.
+        runCatching { Browser.proxy.port }.getOrNull()?.let { WebViewProxyOverride.follow(it, stopped = false) }
         attempt++
         failed = false
     }
@@ -173,6 +186,7 @@ private fun Page(id: String, html: ByteArray, title: String, client: AgentClient
 }
 
 private const val ATTEMPTS = 3
+private const val OPEN_RETRY_MILLIS = 5_000L
 
 /**
  * One widget page's WebView, which holds it to its origin by this app's own
