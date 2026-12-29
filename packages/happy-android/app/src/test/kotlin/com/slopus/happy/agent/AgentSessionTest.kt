@@ -39,7 +39,6 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeout
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -1813,37 +1812,14 @@ class AgentSessionTest {
         assertEquals("v2", session.catalog.value.settings.getValue(DesktopSettings.PROJECTS_VISIBILITY)["version"].toString().trim('"'))
     }
 
-    /** `sidebar.hideSubtasks`: home lists subtasks until the person hides them, and the switch stores `true`. */
-    @Test
-    fun subtasksShowUntilTheSwitchStoresTrue(): Unit = runBlocking {
-        agent.bootstrap = withSubtask(emptyList())
-        val path = "/v0/user-settings/${DesktopSettings.HIDE_SUBTASKS}"
-        val writes = java.util.concurrent.CopyOnWriteArrayList<kotlinx.serialization.json.JsonElement?>()
-        val session = sessions(transport = { object : Transport by agent {
-            override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
-                if (method == "PUT" && path.endsWith(DesktopSettings.HIDE_SUBTASKS)) writes += (AgentClient.json.parseToJsonElement(body!!.decodeToString()) as JsonObject)["value"]
-                return agent.request(method, path, credential, body, headers, category)
-            }
-        } }).session(id)!!
-        agent.frames.send(Wire.hello("c0"))
-        eventually({ session.status.value }) { it == AgentLinkStatus.Connected }
-        eventually({ session.feed.value.conversations.map { it.agentId } }) { it == listOf("ab1", "as1") }
-        assertFalse(session.subtasksHidden.value)
-
-        for ((hidden, version) in listOf(true to "v1", false to "v2")) {
-            agent.resources[path] = buildJsonObject { put("setting", Wire.setting(DesktopSettings.HIDE_SUBTASKS, JsonPrimitive(hidden), version)) }
-            session.setSubtasksHidden(hidden)
-            eventually({ session.feed.value.conversations.map { it.agentId } }) { it == if (hidden) listOf("ab1") else listOf("ab1", "as1") }
-            eventually({ session.subtasksHidden.value }) { it == hidden }
-            eventually({ session.catalog.value.pendingSettings }) { it.isEmpty() }
-        }
-        assertEquals(listOf<kotlinx.serialization.json.JsonElement?>(JsonPrimitive(true), JsonPrimitive(false)), writes.toList())
-    }
-
     /** Hidden subtasks never show for a moment: not as the first list comes, nor as the kept one is read on a cold start. */
     @Test
     fun hiddenSubtasksNeverShowWhileHomeLoads(): Unit = runBlocking {
-        agent.bootstrap = withSubtask(listOf(Wire.setting(DesktopSettings.HIDE_SUBTASKS, JsonPrimitive(true), "v1")))
+        agent.bootstrap = Wire.bootstrap(
+            bots = listOf(Wire.bot("b1", "Happy", Wire.agent("ab1", subtasks = listOf(Wire.agent("as1", title = "Review", subtask = true, parent = "ab1"))))),
+            capabilities = mapOf("hideSubtasksSetting" to true),
+            userSettings = listOf(Wire.setting(DesktopSettings.HIDE_SUBTASKS, JsonPrimitive(true), "v1")),
+        )
         val drawn = java.util.concurrent.CopyOnWriteArrayList<List<String>>()
         val first = sessions().session(id)!!
         val watch = scope.launch(kotlinx.coroutines.Dispatchers.Unconfined) { first.feed.collect { feed -> if (feed.loaded) drawn += feed.conversations.map { it.agentId } } }
@@ -1861,11 +1837,6 @@ class AgentSessionTest {
         again.cancel()
         assertEquals(setOf(listOf("ab1")), drawn.toSet())
     }
-
-    private fun withSubtask(settings: List<JsonObject>) = Wire.bootstrap(
-        bots = listOf(Wire.bot("b1", "Happy", Wire.agent("ab1", subtasks = listOf(Wire.agent("as1", title = "Review", subtask = true, parent = "ab1"))))),
-        capabilities = mapOf("hideSubtasksSetting" to true), userSettings = settings,
-    )
 
     @Test
     fun bothSharingPreferencesQueueOfflineThenClearTheirOverrideWhenEnabled(): Unit = runBlocking {

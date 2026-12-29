@@ -1535,12 +1535,11 @@ public actor SyncEngine {
         // last taken is older in every part (Proofs/: `Refresh`).
         guard read > adopted else { return }
         try await database.commitData(data, cursor: desktop.cursor, named: "desktop", settings: desktop.userSettings ?? [], expectedSettingsRevision: settingRevision)
-        let settings = try await database.settings()
+        // Before the list they came with, which may be drawn before this
+        // read is through: what the person hid must not show meanwhile.
+        snapshot.settings = try await database.settings()
         guard current(generation), read > adopted else { return }
         adopted = read
-        // With the list they came with: home may be drawn before this read
-        // is through, and what the person hid must not show meanwhile.
-        snapshot.settings = settings
         if let chat = bootstrap.chat, chat.bootstrap.agent.id == agent, !desktop.cursor.isEmpty,
            chat.bootstrap.cursor == desktop.cursor, chat.history.cursor == desktop.cursor {
             opening?.yield(chat)
@@ -1572,7 +1571,6 @@ public actor SyncEngine {
             await allowDelivery(generation)
         }
         coverStream(generation)
-        snapshot.settings = try await database.settings()
         // This read began after these were taken, so it has them.
         if settling.contains(where: { $0.read < read }) {
             settling.removeAll { $0.read < read }

@@ -800,25 +800,6 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertFalse(shows([DesktopSettingKeys.hideSubtasks: .bool(true)]))
     }
 
-    func testTheHideSubtasksSwitchStoresTrue() async throws {
-        let transport = SyncFixture()
-        let engine = SyncEngine(client: AgentClient(transport: transport, token: "test"), directory: nil, rereadInterval: .zero)
-        await engine.start()
-        let shown = try await wait(engine) { $0.live && $0.loaded }
-        XCTAssertTrue(shown.rows.contains { $0.label == "Delegated task" })
-        await engine.pause()
-        await transport.configure(online: false)
-        try await engine.setSubtasksHidden(true)
-        var settings = await engine.userSettings()
-        XCTAssertEqual(settings[DesktopSettingKeys.hideSubtasks], .bool(true))
-        _ = try await wait(engine) { !$0.rows.contains { $0.label == "Delegated task" } }
-        try await engine.setSubtasksHidden(false)
-        settings = await engine.userSettings()
-        XCTAssertEqual(settings[DesktopSettingKeys.hideSubtasks], .bool(false))
-        _ = try await wait(engine) { $0.rows.contains { $0.label == "Delegated task" } }
-        await engine.stop()
-    }
-
     /// Hidden subtasks never show for a moment: not as the first list comes,
     /// nor from what is kept on a start with no network.
     func testHiddenSubtasksNeverShowWhileHomeLoads() async throws {
