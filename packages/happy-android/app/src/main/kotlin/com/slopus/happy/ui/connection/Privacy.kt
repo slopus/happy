@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
+import androidx.navigation.toRoute
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
 import com.slopus.happy.ui.clienttools.ClientToolSettingsTags
@@ -18,6 +19,7 @@ import com.slopus.happy.ui.components.Alert
 import com.slopus.happy.ui.components.AlertButton
 import com.slopus.happy.ui.components.HappyAlert
 import com.slopus.happy.ui.components.Ionicon
+import com.slopus.happy.ui.components.ProvideRowReveal
 import com.slopus.happy.ui.browser.rememberLinkMenu
 import com.slopus.happy.ui.page
 import com.slopus.happy.ui.settings.SettingsCard
@@ -29,8 +31,8 @@ import com.slopus.happy.ui.settings.SettingsTiles
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
-/** Privacy, under both kinds of account's Settings (iOS's Privacy page). */
-@Serializable data object PrivacyRoute
+/** Privacy, under both kinds of account's Settings (iOS's Privacy page); [reveal] as on settings. */
+@Serializable data class PrivacyRoute(val reveal: String? = null)
 
 object PrivacyTags {
     const val ROW = "settings.privacy"
@@ -40,7 +42,7 @@ object PrivacyTags {
 }
 
 internal fun NavGraphBuilder.privacyRoutes(graph: AppGraph, nav: NavHostController) {
-    page<PrivacyRoute> { PrivacyPage(graph, nav) }
+    page<PrivacyRoute> { entry -> ProvideRowReveal(entry.toRoute<PrivacyRoute>().reveal) { PrivacyPage(graph, nav) } }
 }
 
 /** Settings' Privacy row, a card of its own; with it, on an agent connection, its Location and what its agents may do in this app. */

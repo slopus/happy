@@ -203,7 +203,8 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
         }
     }
     page<AgentAgentsRoute> { entry ->
-        val id = entry.toRoute<AgentAgentsRoute>().connectionId
+        val route = entry.toRoute<AgentAgentsRoute>()
+        val id = route.connectionId
         val session = remember(id) { graph.agentSessions.session(id) } ?: return@page
         val preferences by session.modelPreferences.collectAsStateWithLifecycle()
         // The computer's models, read each time the page opens, as a new chat reads them.
@@ -216,15 +217,17 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
                 AgentModelsCatalog.Failed
             }
         }
-        AgentAgentsScreen(
-            preferences = preferences,
-            catalog = catalog,
-            onStart = session::setNewSessionStart,
-            onModel = session::setDefaultModel,
-            onEffort = session::setDefaultEffort,
-            onAccess = session::setDefaultAccess,
-            onBack = { nav.popBackStack() },
-        )
+        ProvideRowReveal(route.reveal) {
+            AgentAgentsScreen(
+                preferences = preferences,
+                catalog = catalog,
+                onStart = session::setNewSessionStart,
+                onModel = session::setDefaultModel,
+                onEffort = session::setDefaultEffort,
+                onAccess = session::setDefaultAccess,
+                onBack = { nav.popBackStack() },
+            )
+        }
     }
     page<AgentProfileRoute> { entry ->
         com.slopus.happy.ui.shares.SettingsPageShare("account") {

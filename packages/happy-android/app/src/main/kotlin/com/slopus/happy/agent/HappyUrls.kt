@@ -125,19 +125,19 @@ object HappyUrls {
     /**
      * The settings pages a settings link may name, a closed list (API.md,
      * "Settings links"): the desktop's, by its IDs, whether or not the phone
-     * has them. `computes`, `roles` and `policy` are older names of `compute`,
-     * `teams` and `policies`, still written and read.
+     * has them. `computes`, `roles`, `policy` and `mcp` are older names of `compute`,
+     * `teams`, `policies` and `plugins`, still written and read.
      */
     val SETTINGS_PAGES = listOf(
         "general", "account", "sharing", "servers", "instructions", "secrets", "providers", "providers/import",
         "providers/add", "providers/add/openai", "providers/add/anthropic", "providers/add/api-key",
         "usage", "voice", "mobile-access", "members", "roles", "policy", "mcp", "computes", "permissions",
         "devices", "browser", "teams", "policies", "compute", "tunnels", "repositories", "plugins", "skills",
-        "administration", "payments", "danger",
+        "administration", "payments", "danger", "system-monitor", "file-tiers", "experimental", "debug",
     )
 
     /** What a settings link's query may carry, and each key's values: navigation only, never a secret. */
-    val SETTINGS_QUERY = mapOf("vendor" to setOf("openai", "anthropic", "grok"), "to" to setOf("private", "team"))
+    val SETTINGS_QUERY = mapOf("vendor" to setOf("openai", "anthropic"), "to" to setOf("private", "team"))
 
     /** The longest URL, in characters. */
     const val MAX_LENGTH = 4096

@@ -27,6 +27,8 @@ public enum SettingsLinkPlace: Equatable, Sendable {
     case usage
     /// The plugins store, where the server serves plugins.
     case plugins
+    /// The machine the agent runs on, where the server serves it.
+    case systemMonitor
     /// The server's own settings, for its owner (desktop's Administration).
     case administration
     /// Billing (desktop's `payments`), for who may manage payments; its
@@ -41,8 +43,8 @@ public enum SettingsLinkPlace: Equatable, Sendable {
     case providers(HappyLink.SettingsPage)
 
     /// `page` on a connection to `server`; nil where it's inert. `setting`,
-    /// the one the link names, goes along to the web app: the app's own
-    /// pages find their row for it (`SettingsLinkRow`).
+    /// the one the link names, goes along to the web app; Settings
+    /// finds its row for it (`settingRows`).
     public static func place(_ page: HappyLink.SettingsPage, server: String?, setting: String? = nil) -> SettingsLinkPlace? {
         let cloud = HappyCloud.isCloud(server)
         let web = HappyCloud.webSettings(server: server, page: page, setting: setting).map(SettingsLinkPlace.web)
@@ -63,13 +65,32 @@ public enum SettingsLinkPlace: Equatable, Sendable {
         case .teams, .roles: return cloud ? .teams : web
         case .devices: return cloud ? .devices : nil
         case .usage: return .usage
-        case .plugins: return .plugins
+        case .plugins, .mcp: return .plugins
+        case .systemMonitor: return .systemMonitor
         case .administration: return .administration
         case .payments: return .billing
         // No page of the app's: the web app's, on Happy Cloud.
-        case .sharing, .instructions, .mobileAccess, .mcp, .permissions, .browser, .tunnels, .repositories, .skills, .danger: return web
+        case .sharing, .instructions, .mobileAccess, .permissions, .browser, .tunnels, .repositories, .skills, .danger, .fileTiers, .experimental, .debug: return web
         }
     }
+
+    /// The desktop's General settings the phone has, by their rows in
+    /// Settings or on the page under it that holds each; the rest just
+    /// open Settings.
+    public static let settingRows = [
+        "theme": "theme-adaptive",
+        "theme-this-device-only": "theme-only-this-device",
+        "group-tool-calls": "group-tool-calls",
+        "hide-projects": "hide-projects",
+        "hide-subtasks": "hide-subtasks",
+        "message-sound": "notifications",
+        "new-sessions-start-on": "agents-start",
+        "default-model": "agents-model",
+        "default-access": "agents-access",
+        "native-app-version": "version",
+        "share-analytics": "device-analytics",
+        "always-allowed-tools": "agent-actions",
+    ]
 
     /// The page `url` is a settings link to, when it names no other
     /// installation.

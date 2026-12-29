@@ -1317,7 +1317,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         let resolution = settings.resolve(device: device)
         let choices: [ThemeChoice] = [.system, .light, .dark] + settings.library.map { .custom($0.id) }
         var picker = choices.map { choice in
-            Row(id: "theme-\(choice.rawValue)", title: Self.choiceName(choice, in: settings), value: choice == resolution.choice ? "✓" : nil, accessory: .none, action: { [weak self] in
+            Row(id: choice == .system ? "theme-adaptive" : "theme-\(choice.rawValue)", title: Self.choiceName(choice, in: settings), value: choice == resolution.choice ? "✓" : nil, accessory: .none, action: { [weak self] in
                 guard let self, shown?.id == id else { return }
                 ThemeController.choose(choice, onlyThisDevice: nil, engine: engine, in: context)
             })

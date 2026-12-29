@@ -1014,8 +1014,8 @@ ported from happy-agent-client's `happyLinks.ts`.
   settings page opens that page as below.
 - **Settings links** (`happy://settings/<page>`, API.md "Settings
   links"): a closed list of pages (`HappyLink.SettingsPage`), the
-  desktop's by its IDs (`computes`, `roles` and `policy` are older names of
-  `compute`, `teams` and `policies`). In an
+  desktop's by its IDs (`computes`, `roles`, `policy` and `mcp` are older names of
+  `compute`, `teams`, `policies` and `plugins`). In an
   agent's message one is drawn as a link and opens where
   `SettingsLinkPlace` says: `general` Settings, `account` Profile, `voice`
   the Voice page, `usage` Usage, `servers` Happy Cloud's servers (Settings off
@@ -1027,13 +1027,14 @@ ported from happy-agent-client's `happyLinks.ts`.
   secure key form. Every add link accepts `to=private|team`, subject to
   the member's permissions. Bedrock setup remains on desktop.
   On Cloud `members`, `teams`, `policies`, `compute`, `secrets` and
-  `devices` open their pages. `plugins` and `administration` (the Server
+  `devices` open their pages. `plugins`, `system-monitor` and `administration` (the Server
   page) open where this server and person have them, else as a page the app
   hasn't, or Settings off Cloud; `payments` opens Billing, or Settings for
   who may not see it (`BillingViewController.open`).
   `?setting=<id>` on any page but the providers' flows names one setting
-  there: the page scrolls to its row and flashes it; an ID the page doesn't
-  know just opens the page.
+  there. Settings scrolls to a `general` one's row, or opens the page under it
+  that has it, and flashes it (`SettingsLinkPlace.settingRows`); any other ID
+  just opens the page.
   Every other page opens
   `https://<name>.happybases.com/settings/<page>` (a plain path, never
   after a `#`) in Safari over the app (`SFSafariViewController`: the app

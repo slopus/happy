@@ -750,7 +750,7 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
             onBilling = if (billing) ({ nav.navigate(AgentBillingRoute(connectionId)) }) else null,
             onNotifications = if (push) ({ nav.navigate(CloudPushSettingsRoute(connectionId)) }) else null,
             onNotificationsRow = { reveal -> nav.navigate(AgentSharingRoute(connectionId, reveal = reveal)) },
-            onPrivacy = { nav.navigate(PrivacyRoute) },
+            onPrivacy = { nav.navigate(PrivacyRoute()) },
             onClientTools = if (clientTools) ({ nav.navigate(ClientToolSettingsRoute(connectionId)) }) else null,
             onLocation = if (location) ({ nav.navigate(LocationSettingsRoute(connectionId)) }) else null,
             onAskChief = if (askChief) ({ prefix -> nav.openChiefOfStaff(connectionId, prefix) }) else null,

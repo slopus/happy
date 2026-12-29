@@ -344,7 +344,7 @@ private fun SettingsIndex(graph: AppGraph, nav: NavHostController, scroll: Scrol
                 onVoice = { nav.navigate(AgentVoiceRoute(id)) },
                 onAgents = { nav.navigate(AgentsRoute) },
                 onDataStorage = { nav.navigate(LegacyDataStorageRoute) },
-                onPrivacy = { nav.navigate(PrivacyRoute) },
+                onPrivacy = { nav.navigate(PrivacyRoute()) },
                 onScanTerminal = connect::scan,
                 onEnterTerminal = { enteringUrl = true },
                 onSignOut = { if (switcher != null) switcher.removingFromSettings { graph.logout().join() } else graph.logout() },

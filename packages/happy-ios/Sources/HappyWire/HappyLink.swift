@@ -72,8 +72,8 @@ public struct HappyLink: Equatable, Sendable {
     /// A page of the client's settings (API.md, "Settings links"): a
     /// closed list, naming no entity. They are the desktop's pages, by its
     /// IDs, so a phone reads every one and says where it has none
-    /// (`SettingsLinkPlace`). `computes`, `roles` and `policy` are older
-    /// names of `compute`, `teams` and `policies`, still written and read.
+    /// (`SettingsLinkPlace`). `computes`, `roles`, `policy` and `mcp`
+    /// are older names of `compute`, `teams`, `policies` and `plugins`.
     public enum SettingsPage: String, CaseIterable, Sendable {
         case general, account, sharing, servers, instructions, secrets, providers
         case providersImport = "providers/import"
@@ -89,6 +89,9 @@ public struct HappyLink: Equatable, Sendable {
         case members, roles, policy, mcp, computes, permissions
         case devices, browser, teams, policies, compute, tunnels, repositories, plugins, skills
         case administration, payments, danger
+        case systemMonitor = "system-monitor"
+        case fileTiers = "file-tiers"
+        case experimental, debug
 
         /// Whether a link to it may name one setting there: any page but the
         /// providers' own flows, whose queries are their own.
@@ -206,7 +209,7 @@ public struct HappyLink: Equatable, Sendable {
 
     /// Whether `id` is spelled as a setting's ID: lowercase words joined by
     /// `-`, such as `hide-subtasks`.
-    public static func isSettingID(_ id: String) -> Bool {
+    private static func isSettingID(_ id: String) -> Bool {
         (1...64).contains(id.utf8.count) && id.split(separator: "-", omittingEmptySubsequences: false).allSatisfy { word in
             !word.isEmpty && word.utf8.allSatisfy { (97...122).contains($0) || (48...57).contains($0) }
         }

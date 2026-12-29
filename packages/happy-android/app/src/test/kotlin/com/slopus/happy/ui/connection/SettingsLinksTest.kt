@@ -32,7 +32,7 @@ class SettingsLinksTest {
     }
 
     /** The desktop's IDs whose pages the app has. */
-    private val NAMED = setOf("teams", "roles", "policies", "compute", "devices", "usage", "plugins", "administration", "payments")
+    private val NAMED = setOf("teams", "roles", "policies", "compute", "devices", "usage", "plugins", "mcp", "system-monitor", "administration", "payments")
 
     @Test
     fun theDesktopsPagesOpenByItsIds() {
@@ -46,7 +46,8 @@ class SettingsLinksTest {
         }
         // Pages any server may have: opening one asks this one.
         val anywhere = mapOf(
-            "usage" to SettingsPlace.Usage, "plugins" to SettingsPlace.Plugins,
+            "usage" to SettingsPlace.Usage, "plugins" to SettingsPlace.Plugins, "mcp" to SettingsPlace.Plugins,
+            "system-monitor" to SettingsPlace.SystemMonitor,
             "administration" to SettingsPlace.Administration, "payments" to SettingsPlace.Billing,
         )
         for ((page, place) in anywhere) {
@@ -77,7 +78,7 @@ class SettingsLinksTest {
     fun cloudInstructionsOpenDocumentsAndRemovedPagesNeverOpenTheWeb() {
         assertEquals(SettingsPlace.Instructions, SettingsLinks.place("instructions", cloud, cloud = true))
         assertNull(SettingsLinks.place("instructions", desktop, cloud = false))
-        for (page in listOf("mobile-access", "experimental", "dev", "server")) {
+        for (page in listOf("mobile-access")) {
             assertNull(page, SettingsLinks.place(page, cloud, cloud = true))
             assertNull(page, SettingsLinks.place(page, desktop, cloud = false))
         }

@@ -7,18 +7,13 @@ import UIKit
 /// Opens a settings link (`happy://settings/<page>`) on `session`'s
 /// connection, where `SettingsLinkPlace` says: the app's own page, or a
 /// Happy Cloud server's web settings in Safari over the app. One that names
-/// a setting (`?setting=<id>`) scrolls the page to its row and flashes it,
-/// as home's search does; one the page doesn't have just opens the page. It
+/// a setting (`?setting=<id>`) of General's scrolls Settings to its row and
+/// flashes it, as home's search does; any other just opens the page. It
 /// only navigates: nothing is changed, and no sign-in starts on its own.
 @MainActor
 enum SettingsLinks {
     static func open(_ page: HappyLink.SettingsPage, options: HappyLink.ProviderOptions = .init(), setting: String? = nil, session: Session, from controller: UIViewController) {
         guard let place = SettingsLinkPlace.place(page, server: session.server, setting: setting), let context = session.context else { return }
-        let row = setting.flatMap { SettingsLinkRow.row($0, on: page) }
-        func push(_ shown: UIViewController) {
-            (shown as? SettingsPageViewController)?.reveal = row
-            controller.navigationController?.pushViewController(shown, animated: true)
-        }
         /// A page the app has, but not for this person or on this server:
         /// the web app's on Happy Cloud, which says so itself, else Settings.
         func unavailable() {
@@ -30,34 +25,37 @@ enum SettingsLinks {
         }
         switch place {
         case .general:
-            SettingsViewController.open(context: context, computer: session.accountID, reveal: row, from: controller)
+            SettingsViewController.open(context: context, computer: session.accountID, reveal: setting.flatMap { SettingsLinkPlace.settingRows[$0] }, from: controller)
         case .profile:
-            push(ProfileViewController(source: session.profile))
+            controller.navigationController?.pushViewController(ProfileViewController(source: session.profile), animated: true)
         case .voice:
-            push(AgentVoiceViewController())
+            controller.navigationController?.pushViewController(AgentVoiceViewController(), animated: true)
         case .servers:
             AccountAdding.connectToCloud(context: context, from: controller)
         case .computes:
             guard ComputeViewController.offered(session) else { return }
-            push(ComputeViewController(session: session))
+            controller.navigationController?.pushViewController(ComputeViewController(session: session), animated: true)
         case .secrets:
             CloudMetadataViewController.open(.secrets, session: session, from: controller)
         case .members:
-            push(MembersViewController(session: session))
+            controller.navigationController?.pushViewController(MembersViewController(session: session), animated: true)
         case .teams:
-            push(TeamsViewController(session: session))
+            controller.navigationController?.pushViewController(TeamsViewController(session: session), animated: true)
         case .policies:
-            push(PoliciesViewController(session: session))
+            controller.navigationController?.pushViewController(PoliciesViewController(session: session), animated: true)
         case .devices:
-            push(AccountDevicesViewController(session: session))
+            controller.navigationController?.pushViewController(AccountDevicesViewController(session: session), animated: true)
         case .usage:
             TeamActivityViewController.openUsage(session: session, from: controller)
         case .plugins:
             guard session.home.allRows.contains(where: { $0.targetKind == "plugins" }) else { return unavailable() }
-            push(PluginsViewController(session: session))
+            controller.navigationController?.pushViewController(PluginsViewController(session: session), animated: true)
+        case .systemMonitor:
+            guard MonitorScreens.offered(session.home) else { return unavailable() }
+            MonitorScreens.open(session: session, from: controller)
         case .administration:
             guard ServerSettingsViewController.offered(session, receiptsServed: session.home.serves("readReceipts")) else { return unavailable() }
-            push(ServerSettingsViewController(session: session))
+            controller.navigationController?.pushViewController(ServerSettingsViewController(session: session), animated: true)
         case .billing:
             BillingViewController.open(session: session, from: controller)
         case .web(let url):

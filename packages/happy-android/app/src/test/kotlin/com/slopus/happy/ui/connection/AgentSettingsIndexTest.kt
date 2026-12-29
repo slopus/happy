@@ -263,6 +263,8 @@ class AgentSettingsIndexTest {
                 composable<SettingsRoute> { Text("settings") }
                 composable<AgentAppearanceRoute> { Text("appearance") }
                 composable<AgentSharingRoute> { Text("notifications") }
+                composable<AgentAgentsRoute> { Text("agents") }
+                composable<PrivacyRoute> { Text("privacy") }
                 composable<ChiefOfStaffRoute> { Text("chief") }
             }
         }
@@ -274,6 +276,8 @@ class AgentSettingsIndexTest {
             entry.destination.hasRoute<SettingsRoute>() -> entry.toRoute<SettingsRoute>().let { "settings:${it.reveal}" }
             entry.destination.hasRoute<AgentAppearanceRoute>() -> entry.toRoute<AgentAppearanceRoute>().let { "appearance:${it.connectionId}:${it.reveal}" }
             entry.destination.hasRoute<AgentSharingRoute>() -> entry.toRoute<AgentSharingRoute>().let { "notifications:${it.connectionId}:${it.reveal}" }
+            entry.destination.hasRoute<AgentAgentsRoute>() -> entry.toRoute<AgentAgentsRoute>().let { "agents:${it.connectionId}:${it.reveal}" }
+            entry.destination.hasRoute<PrivacyRoute>() -> "privacy:${entry.toRoute<PrivacyRoute>().reveal}"
             entry.destination.hasRoute<ChiefOfStaffRoute>() -> entry.toRoute<ChiefOfStaffRoute>().let { "chief:${it.connectionId}:${it.prefix}" }
             else -> null
         }
@@ -301,6 +305,26 @@ class AgentSettingsIndexTest {
         val id = AgentSharingTags.row(AutoJoinKind.Surfaces)
         rule.runOnIdle { nav.openAgentSettingsRow("c1", AgentSettingsRow(id, "Join", com.slopus.happy.ui.components.Ionicon.Add, AgentSettingsPlace.Notifications)) }
         rule.runOnIdle { assertEquals(listOf("home", "settings:null", "notifications:c1:$id"), stack()) }
+    }
+
+    /** A link's `?setting=` opens the page that holds it here, over settings, to reveal its row; one the phone lacks just opens settings. */
+    @Test
+    fun aLinksSettingOpensThePageThatHoldsIt() {
+        host()
+        val expected = mapOf(
+            "hide-subtasks" to listOf("settings:null", "appearance:c1:${AgentPagesTags.HIDE_SUBTASKS_ROW}"),
+            "default-model" to listOf("settings:null", "agents:c1:${AgentAgentsTags.MODEL}"),
+            "share-analytics" to listOf("settings:null", "privacy:${PrivacyTags.ANALYTICS}"),
+            "language" to listOf("settings:${AgentSettingsTags.LANGUAGE}"),
+            "keep-awake" to listOf("settings:null"),
+        )
+        for ((setting, pages) in expected) {
+            rule.runOnIdle { nav.openGeneralSettings("c1", setting) }
+            rule.runOnIdle {
+                assertEquals(setting, listOf("home") + pages, stack())
+                nav.popBackStack(StartRoute, inclusive = false)
+            }
+        }
     }
 
     @Test

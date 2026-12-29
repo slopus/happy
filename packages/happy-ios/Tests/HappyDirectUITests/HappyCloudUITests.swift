@@ -438,24 +438,17 @@ final class HappyCloudUITests: XCTestCase {
         close.tap()
         require(general.waitForExistence(timeout: 10), "not back in the task after Happy Cloud")
 
-        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         button("Usage on the web").tap()
-        require(safari.wait(for: .runningForeground, timeout: 15), "Usage on the web didn't open Safari")
-        Thread.sleep(forTimeInterval: 4)
-        capture("23-usage-web")
-        tree("23-usage-web", safari)
-        app.activate()
-        require(general.waitForExistence(timeout: 15), "not back in the task after Safari")
+        require(element("team-activity").waitForExistence(timeout: 15), "Usage didn't open its page")
+        capture("23-usage")
+        chat.tap()
+        require(general.waitForExistence(timeout: 10), "not back in the task after Usage")
 
         // The inline link, the line under the last button: its word.
         let usage = button("Usage on the web")
         usage.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 1)).withOffset(CGVector(dx: 30, dy: 22)).tap()
-        require(safari.wait(for: .runningForeground, timeout: 15), "the Providers link didn't open Safari")
-        Thread.sleep(forTimeInterval: 4)
-        capture("24-providers-web")
-        tree("24-providers-web", safari)
-        app.activate()
-        require(general.waitForExistence(timeout: 15), "not back in the task after Safari")
+        require(element("providers").waitForExistence(timeout: 15), "the Providers link didn't open its page")
+        capture("24-providers")
         goBack(switcher)
 
         let gear = app.buttons["settings"].firstMatch

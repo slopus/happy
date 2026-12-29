@@ -2,11 +2,16 @@ package com.slopus.happy.ui.connection
 
 import androidx.navigation.NavHostController
 import com.slopus.happy.AppGraph
+import com.slopus.happy.agent.AutoJoinKind
 import com.slopus.happy.agent.HappyLink
 import com.slopus.happy.connection.HappyCloud
 import com.slopus.happy.ui.SettingsRoute
+import com.slopus.happy.ui.clienttools.ClientToolSettingsTags
+import com.slopus.happy.ui.monitor.SystemMonitorRoute
 import com.slopus.happy.ui.plugins.PluginsRoute
 import com.slopus.happy.ui.policies.PoliciesRoute
+import com.slopus.happy.ui.settings.SettingsTags
+import com.slopus.happy.ui.theme.ThemePreference
 import kotlinx.coroutines.CoroutineScope
 
 /**
@@ -34,6 +39,8 @@ sealed interface SettingsPlace {
     data object Usage : SettingsPlace
     /** The plugins store, where the server serves plugins. */
     data object Plugins : SettingsPlace
+    /** The machine the agent runs on, where the agent serves it. */
+    data object SystemMonitor : SettingsPlace
     /** The server's own settings, for its owner (desktop's Administration). */
     data object Administration : SettingsPlace
     /** Billing (desktop's `payments`), for who may manage payments; [openBilling] says where it goes for anyone else. */
@@ -66,13 +73,14 @@ object SettingsLinks {
         "members" -> if (cloud) SettingsPlace.Members else null
         "teams", "roles" -> if (cloud) SettingsPlace.Teams else null
         "instructions" -> if (cloud) SettingsPlace.Instructions else null
-        "mobile-access", "experimental", "dev", "server" -> null
+        "mobile-access" -> null
         "compute", "computes" -> if (cloud) SettingsPlace.Compute else null
         "secrets" -> if (cloud) SettingsPlace.Secrets else null
         "policies", "policy" -> if (cloud) SettingsPlace.Policies else null
         "devices" -> if (cloud) SettingsPlace.Devices else null
         "usage" -> SettingsPlace.Usage
-        "plugins" -> SettingsPlace.Plugins
+        "plugins", "mcp" -> SettingsPlace.Plugins
+        "system-monitor" -> SettingsPlace.SystemMonitor
         "administration" -> SettingsPlace.Administration
         "payments" -> SettingsPlace.Billing
         // The shared targets (w8548): the list, the chooser, each flow. Import is the desktop's; here it is the chooser.
@@ -97,6 +105,39 @@ object SettingsLinks {
     }
 }
 
+/** The desktop's General settings the phone has, by the page that holds each and its row there; the rest just open Settings. */
+private val SETTINGS_ROWS = mapOf(
+    "language" to AgentSettingsTags.LANGUAGE,
+    "native-app-version" to SettingsTags.VERSION,
+    "happy-agent-version" to AgentSettingsTags.DAEMON_VERSION,
+    "always-allowed-tools" to ClientToolSettingsTags.ROW,
+)
+private val APPEARANCE_ROWS = mapOf(
+    "theme" to AgentPagesTags.theme(ThemePreference.Adaptive),
+    "theme-this-device-only" to AgentPagesTags.THEME_ONLY_DEVICE_ROW,
+    "group-tool-calls" to AgentPagesTags.GROUP_TOOL_CALLS_ROW,
+    "hide-projects" to AgentPagesTags.HIDE_PROJECTS_ROW,
+    "hide-subtasks" to AgentPagesTags.HIDE_SUBTASKS_ROW,
+    "message-sound" to AgentPagesTags.MESSAGE_SOUND_ROW,
+)
+private val AGENTS_ROWS = mapOf(
+    "new-sessions-start-on" to AgentAgentsTags.START,
+    "default-model" to AgentAgentsTags.MODEL,
+    "default-access" to AgentAgentsTags.ACCESS,
+)
+private val SHARING_ROWS = mapOf(
+    "auto-join-tasks" to AgentSharingTags.row(AutoJoinKind.Tasks),
+    "auto-join-surfaces" to AgentSharingTags.row(AutoJoinKind.Surfaces),
+)
+
+/** Settings, on the row of [setting] or, over it, on the page that holds that row. */
+internal fun NavHostController.openGeneralSettings(connectionId: String, setting: String?) {
+    navigate(SettingsRoute(reveal = SETTINGS_ROWS[setting]))
+    APPEARANCE_ROWS[setting]?.let { navigate(AgentAppearanceRoute(connectionId, reveal = it)) }
+    AGENTS_ROWS[setting]?.let { navigate(AgentAgentsRoute(connectionId, reveal = it)) }
+    if (setting == "share-analytics") navigate(PrivacyRoute(reveal = PrivacyTags.ANALYTICS))
+}
+
 /** Opens [link] in [connectionId]'s settings, a web page through [openWeb], or nothing where the phone has no such page. */
 fun NavHostController.openSettingsLink(graph: AppGraph, connectionId: String, link: HappyLink.Settings, scope: CoroutineScope, openWeb: (String) -> Unit) {
     val session = graph.agentSessions.session(connectionId)
@@ -106,9 +147,9 @@ fun NavHostController.openSettingsLink(graph: AppGraph, connectionId: String, li
         HappyCloud.webSettings(server, link.page, setting = link.setting)?.let(openWeb) ?: navigate(SettingsRoute())
     }
     when (val place = SettingsLinks.place(graph, connectionId, link.page, link.query, link.setting)) {
-        SettingsPlace.General -> navigate(SettingsRoute())
+        SettingsPlace.General -> openGeneralSettings(connectionId, link.setting)
         SettingsPlace.Profile -> navigate(AgentProfileRoute(connectionId))
-        SettingsPlace.Sharing -> navigate(AgentSharingRoute(connectionId))
+        SettingsPlace.Sharing -> navigate(AgentSharingRoute(connectionId, reveal = SHARING_ROWS[link.setting]))
         SettingsPlace.Voice -> navigate(AgentVoiceRoute(connectionId))
         SettingsPlace.Members -> navigate(CloudMembersRoute(connectionId))
         SettingsPlace.Teams -> navigate(CloudTeamsRoute(connectionId))
@@ -119,6 +160,7 @@ fun NavHostController.openSettingsLink(graph: AppGraph, connectionId: String, li
         SettingsPlace.Devices -> navigate(AccountDevicesRoute(connectionId))
         SettingsPlace.Usage -> navigate(AgentUsageRoute(connectionId))
         SettingsPlace.Plugins -> if (session?.pluginsAvailable?.value == true) navigate(PluginsRoute(connectionId)) else unavailable()
+        SettingsPlace.SystemMonitor -> if (session?.systemMonitorAvailable?.value == true) navigate(SystemMonitorRoute(connectionId)) else unavailable()
         SettingsPlace.Administration ->
             if (session?.client?.conversationFeatures?.value?.readReceipts == true && session.permissions.value.owner) navigate(AgentServerRoute(connectionId))
             else unavailable()

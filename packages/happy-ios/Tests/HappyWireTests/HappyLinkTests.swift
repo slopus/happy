@@ -119,7 +119,7 @@ final class HappyLinkTests: XCTestCase {
             "providers/add", "providers/add/openai", "providers/add/anthropic", "providers/add/api-key",
             "usage", "voice", "mobile-access", "members", "roles", "policy", "mcp", "computes", "permissions",
             "devices", "browser", "teams", "policies", "compute", "tunnels", "repositories", "plugins", "skills",
-            "administration", "payments", "danger",
+            "administration", "payments", "danger", "system-monitor", "file-tiers", "experimental", "debug",
         ])
         for page in HappyLink.SettingsPage.allCases {
             let url = "happy://settings/\(page.rawValue)"
