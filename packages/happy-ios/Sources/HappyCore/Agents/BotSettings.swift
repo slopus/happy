@@ -55,7 +55,7 @@ public struct BotEdit: Equatable, Sendable {
     /// What stops a save, the name's first.
     public var problem: Problem? {
         if trimmedName.isEmpty { return .nameMissing }
-        if trimmedName.count > Self.nameLimit || trimmedName.contains(where: { $0.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) } }) { return .nameTooLong }
+        if trimmedName.count > Self.nameLimit || trimmedName.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) { return .nameTooLong }
         if instructionsEditable, instructions.utf8.count > Self.instructionsLimit { return .instructionsTooLong }
         return nil
     }
