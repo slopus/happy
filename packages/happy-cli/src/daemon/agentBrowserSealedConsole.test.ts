@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { forwardSealedConsoleRequest, sealedConsoleRuntimeUrl, sharedPageViewRuntimeUrl } from './agentBrowserSealedConsole'
+import { forwardSealedConsoleRequest, sealedConsoleRuntimeUrl, pageViewRuntimeUrl, probePageView } from './agentBrowserSealedConsole'
 
 describe('forwardSealedConsoleRequest', () => {
     let runtime: Server
@@ -44,12 +44,24 @@ describe('forwardSealedConsoleRequest', () => {
         const env = { HAPPY_BROWSER_TASK_TENANCY: 'shared', HAPPY_BROWSER_TASK_RUNTIME_URL: runtimeUrl, HAPPY_BROWSER_TASK_SEALED_CONSOLE: '1' }
         expect(sealedConsoleRuntimeUrl(env)).toBeUndefined()
         health = { ok: true, features: { sharedPageView: 1 } }
-        expect(await sharedPageViewRuntimeUrl(env)).toBe(runtimeUrl)
-        expect(await sharedPageViewRuntimeUrl({ ...env, HAPPY_BROWSER_TASK_RUNTIME_URL: 'https://example.org' })).toBeUndefined()
-        expect(await sharedPageViewRuntimeUrl({ ...env, HAPPY_BROWSER_TASK_TENANCY: 'dedicated' })).toBeUndefined()
-        expect(seen).toHaveLength(1)
+        expect(await pageViewRuntimeUrl(env)).toBe(runtimeUrl)
+        expect(await pageViewRuntimeUrl({ ...env, HAPPY_BROWSER_TASK_RUNTIME_URL: 'https://example.org' })).toBeUndefined()
+        expect(await pageViewRuntimeUrl({ ...env, HAPPY_BROWSER_TASK_TENANCY: 'dedicated' })).toBeUndefined()
+        expect(seen).toHaveLength(2)
         health = { ok: true, features: {} }
-        expect(await sharedPageViewRuntimeUrl(env)).toBeUndefined()
+        expect(await pageViewRuntimeUrl(env)).toBeUndefined()
+    })
+
+    it('recognizes only matching dedicated runtime health', async () => {
+        const env = { HAPPY_BROWSER_TASK_TENANCY: 'dedicated', HAPPY_BROWSER_TASK_RUNTIME_URL: runtimeUrl }
+        health = { ok: true, features: { dedicatedPageView: 1 } }
+        expect(await pageViewRuntimeUrl(env)).toBe(runtimeUrl)
+        expect(await pageViewRuntimeUrl({ ...env, HAPPY_BROWSER_TASK_TENANCY: 'shared' })).toBeUndefined()
+        health = { ok: false }
+        expect(await probePageView(env)).toBeNull()
+        expect(await pageViewRuntimeUrl(env)).toBeUndefined()
+        health = { ok: true, features: {} }
+        expect(await probePageView(env)).toBeUndefined()
     })
 
     it('serves the remote page console and returns only the page headers', async () => {

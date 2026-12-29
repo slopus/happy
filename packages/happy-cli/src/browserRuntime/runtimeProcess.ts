@@ -360,7 +360,7 @@ export async function runRuntime(deps: RuntimeProcessDeps = {}): Promise<void> {
         : config?.personalDesktop ? await bootstrapPersonalDesktopRuntime(config, stateDir) : undefined
     const nativeSockets = native?.sockets
     // Secrets the runtime UID may not be able to read are read before dropping root.
-    const vncPassword = config?.sharedPageView ? undefined : loadVncPassword()
+    const vncPassword = config?.sharedPageView || config?.dedicatedPageView ? undefined : loadVncPassword()
     const harnessKeys = process.env.ABP_KEYS_FILE ? loadKeys(process.env.ABP_KEYS_FILE, config ? ['agentKey'] : undefined) : undefined
     if (!config && !harnessKeys) throw new Error('ABP_KEYS_FILE is required without ABP_CONFIG_FILE')
     const adminOnSocket = production || !harnessKeys?.adminToken
@@ -454,6 +454,7 @@ export async function runRuntime(deps: RuntimeProcessDeps = {}): Promise<void> {
     const ensureBrowser = native?.startBrowser ? createPersonalBrowserAdmission(profiles[0].profileId, drivers,
         native.startBrowser, () => runtime.onDriverReconnected(profiles[0].profileId)) : undefined
     const pageViewMode = config?.sharedPageView ? 'shared-tabs'
+        : config?.dedicatedPageView ? 'dedicated'
         : process.platform === 'darwin' && config?.personalDesktop ? 'personal' : undefined
     const runtime: BrowserRuntime = new BrowserRuntime({ store, drivers, sites, ...(ensureBrowser ? { ensureBrowser } : {}),
         pageViewMode,
@@ -691,7 +692,8 @@ export async function runRuntime(deps: RuntimeProcessDeps = {}): Promise<void> {
         port,
         health: () => ({
             pid: process.pid,
-            features: { spaceManagement: 1, ...(pageViewMode === 'shared-tabs' ? { sharedPageView: 1 } : {}) },
+            features: { spaceManagement: 1, ...(pageViewMode === 'shared-tabs' ? { sharedPageView: 1 } : {}),
+                ...(pageViewMode === 'dedicated' ? { dedicatedPageView: 1 } : {}) },
             startedAtMs,
             profiles: profiles.map((profile) => ({ profileId: profile.profileId, connected: drivers.get(profile.profileId)!.isConnected() })),
         }),
@@ -701,7 +703,7 @@ export async function runRuntime(deps: RuntimeProcessDeps = {}): Promise<void> {
         ...(existsSync(viewerAssetsDir) ? { viewerAssetsDir } : {}),
         consoleHostOrigins: config?.consoleHostOrigins ?? (process.env.ABP_CONSOLE_HOST_ORIGINS ?? '').split(',').filter(Boolean),
         ...(config?.personalDesktop ? { consoleScreenMode: 'native-window' as const, consolePageView: pageViewMode === 'personal' } : {}),
-        consoleSharedPageView: pageViewMode === 'shared-tabs',
+        consoleSharedPageView: pageViewMode === 'shared-tabs' || (pageViewMode === 'dedicated' && !config?.personalDesktop),
     })
     const admin: AdminServer = await startAdminServer({
         runtime, drivers,

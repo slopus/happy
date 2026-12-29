@@ -665,6 +665,8 @@ describe('abp-stack rotate-keys', () => {
 
     it('rotates the VNC password for the Runtime and every browser without restarting Chromium, and checks x11vnc is back', async () => {
         const host = fakeHost()
+        const saved = host.files.get(PATHS.installConfig)!
+        saved.data = JSON.stringify({ ...JSON.parse(saved.data), dedicatedPageView: false })
         await createStack(host.deps).rotateKeys({ daemonToken: false, vncPassword: true })
         const runtimeCopy = host.files.get(`${PATHS.runtimeSecrets}/vnc-password`)!
         const browserCopy = host.files.get(`${PATHS.browserSecrets}/vnc-password`)!
@@ -1134,6 +1136,16 @@ describe('post-review operational recovery', () => {
 
 
 describe('installed daemon compatibility', () => {
+    it('refuses a pre-page image before replacing a dedicated page stack', async () => {
+        const host = fakeHost({ handlers: [[/ai.saycode.abp.contract/, () => ({ stdout: '4' })]] })
+        const saved = host.files.get(PATHS.installConfig)!
+        saved.data = JSON.stringify({ ...JSON.parse(saved.data), dedicatedPageView: true })
+        host.files.set('/opt/abp/happy/lib/node_modules/@buzzni/happy-cli/scripts/agent-browser/contract.json', { data: '{"contractVersion":5}', mode: 0o644, owner: 'root', group: 'root' })
+        await expect(createStack(host.deps).upgrade({ ids: { runtime: RUNTIME_NEW, browser: BROWSER_NEW } })).rejects.toThrow(/image requires assignment contract 5/)
+        await expect(createStack(host.deps).up({ restart: true })).rejects.toThrow(/image requires assignment contract 5/)
+        expect(host.calls.some(command => /^(docker|systemctl) stop/.test(command))).toBe(false)
+    })
+
     it('refuses current-package reuse and image upgrade when the daemon lacks lineage contract 2', async () => {
         const h = fakeHost()
         h.files.delete('/opt/abp/happy/lib/node_modules/@buzzni/happy-cli/scripts/agent-browser/contract.json')

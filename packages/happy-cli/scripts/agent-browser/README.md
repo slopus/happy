@@ -297,6 +297,19 @@ root restoration of old state is outside the supported downgrade contract. Brows
 are not an authority backup. Resumed/forked conversations with unverifiable lineage are refused;
 use a new conversation.
 
+## Dedicated Linux conversation viewer
+
+The profile viewer remains the default on dedicated Linux. Upgrade the Studio issuer and Desktop
+first, then the Happy package and both images (contract 5). After finishing tasks and releasing
+control, opt in with `abp-install --dedicated-page-view true`. This disables x11vnc and the legacy
+web viewer; only a supporting Desktop can display pages. Before downgrading, settle pending input
+and run `abp-install --dedicated-page-view false` with the current installer and images to restore
+the profile viewer and remove the new runtime key. No profile reset is needed.
+
+On an existing installation upgrade the images with `abp-stack upgrade` before enabling the option;
+an installer manifest alone does not replace the selected images. On personal Windows, upgrade the
+Studio issuer before shipping Desktop with the new Happy runtime. The local window remains native.
+
 ## Shared machines (a browser profile per user)
 
 `abp-install --tenancy shared` installs a machine several users of one company share (Saydo

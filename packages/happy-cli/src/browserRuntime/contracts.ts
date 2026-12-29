@@ -149,6 +149,7 @@ export interface InteractiveCapability {
     /** Signed restriction, never evidence of task ownership. */
     pageViewScope?: { schemaVersion: 1; agentSessionId: string; runtimeBindingId: string }
     sharedSessionVerified?: 1
+    pageSessionVerified?: 1
     /** abp2 only: the Happy machineId the capability is for (must equal the Runtime's configured machineId). */
     aud?: string
     /** abp2 only: always INTERACTIVE_CAPABILITY_ISSUER. */
@@ -375,6 +376,7 @@ export interface TaskEvent {
 // ---------------------------------------------------------------------------
 
 export interface ObservedElement {
+    context?: string
     ref: ElementRef
     role: string
     name: string

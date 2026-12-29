@@ -23,7 +23,7 @@ const HISTORY_READ_OPERATIONS: ReadonlySet<Operation> = new Set<Operation>(['get
 export interface BrowserRuntimeOptions {
     /** Personal PC only: a new, authorized task starts the owned browser on demand. */
     ensureBrowser?: (profileId: ProfileId) => Promise<void>
-    pageViewMode?: 'personal' | 'shared-tabs'
+    pageViewMode?: 'personal' | 'shared-tabs' | 'dedicated'
     store: TaskStore
     drivers: Map<ProfileId, BrowserDriver> | Record<string, BrowserDriver>
     clock?: RuntimeClock
@@ -3369,6 +3369,9 @@ export class BrowserRuntime implements BrowserRuntimeApi {
             machineId: credential.machineId, profileId, ...(taskSpaceId ? { taskSpaceId } : {}) })
         if (!this.isCredentialLive(auth))
             throw new BrowserRuntimeError('UNAUTHORIZED', 'Credential has expired or been revoked')
+        const dedicatedScope = this.options.pageViewMode === 'dedicated' && credential.kind === 'interactive' && credential.pageViewScope
+        if (dedicatedScope && credential.pageSessionVerified !== 1)
+            throw new BrowserRuntimeError('SCOPE_DENIED', 'Dedicated page views require a verified session')
         const space = taskSpaceId && (this.sharedTabs || this.options.profileAssignments && !HISTORY_READ_OPERATIONS.has(op))
             ? this.options.store.getSpace(taskSpaceId) : undefined
         if (this.sharedTabs) {

@@ -19,6 +19,14 @@ afterEach(() => {
 })
 
 describe('COLLECT_FRAME secret fields', () => {
+    it('protects indirectly labelled secrets and card selects', () => {
+        document.body.innerHTML = '<span id="otp-label">인증번호</span><input aria-labelledby="otp-label" value="123"><input title="비밀번호" value="pw"><select aria-label="Month" autocomplete="cc-exp-month"><option value="08">August</option></select>'
+        expect(values()).toEqual({ 인증번호: undefined, 비밀번호: undefined, Month: undefined })
+    })
+    it('also hides Korean identifiers, card autocomplete and camel case secrets', () => {
+        document.body.innerHTML = '<input aria-label="인증번호" value="123"><input aria-label="Expiry" autocomplete="cc-exp" value="05/27"><input aria-label="customerPin" value="456">'
+        expect(values()).toEqual({ 인증번호: undefined, Expiry: undefined, customerPin: undefined })
+    })
     it('does not read fields the Say Browser login vault filled', () => {
         document.body.innerHTML = '<input aria-label="User" value="vault-user"><input aria-label="Other" value="typed">'
         ;(globalThis as Record<string, unknown>).sayBrowserVaultFilledFields = new WeakSet([document.querySelector('input')])

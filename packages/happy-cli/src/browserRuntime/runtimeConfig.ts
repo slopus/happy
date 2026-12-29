@@ -38,6 +38,7 @@ const schema = z.object({
     /** dedicated: one assigned user (default). shared: a profile per user, 0 to 8 (schema 2). */
     tenancyMode: z.enum(TENANCY_MODES).default('dedicated'),
     sharedPageView: z.boolean().optional(),
+    dedicatedPageView: z.boolean().optional(),
     /** A reassignment awaits verification: task API and broker closed until opened on the admin socket. */
     admissionHold: z.boolean().default(false),
     authMode: z.enum(['harness', 'production']),
@@ -151,6 +152,7 @@ const schema = z.object({
 export interface RuntimeConfig extends Omit<z.infer<typeof schema>, 'authMode' | 'machineId' | 'workspaceId' | 'trustedIssuers' | 'maxSpacesPerProfile' | 'profileTombstones'> {
     maxSpacesPerProfile: number
     sharedPageView: boolean
+    dedicatedPageView: boolean
     authMode: AuthMode
     machineId: MachineId
     workspaceId: WorkspaceId
@@ -169,8 +171,12 @@ export function parseRuntimeConfig(value: unknown, platform: NodeJS.Platform = p
         throw new Error(`ABP runtime config is invalid: ${detail}`)
     }
     const config = parsed.data
+    const dedicated = config.tenancyMode === 'dedicated' && config.authMode === 'production' && !config.nativeService &&
+        (platform === 'linux' && !config.personalDesktop || platform === 'win32' && config.personalDesktop?.platform === 'win32')
+    if (config.dedicatedPageView && !dedicated) throw new Error('dedicatedPageView requires dedicated Linux or personal Windows production')
     return {
         ...config,
+        dedicatedPageView: config.dedicatedPageView ?? (dedicated && platform === 'win32'),
         sharedPageView: config.sharedPageView ?? (platform === 'linux' && config.tenancyMode === 'shared' && config.authMode === 'production'),
         maxSpacesPerProfile: config.maxSpacesPerProfile ?? Math.min(4, config.maxAgentWindows),
         machineId: config.machineId as MachineId,

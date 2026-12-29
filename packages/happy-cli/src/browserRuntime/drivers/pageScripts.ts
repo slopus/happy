@@ -10,12 +10,16 @@
  * element nodes themselves so the driver can bind refs to backendNodeIds.
  */
 
+import { pageCoreV1 } from './sayBrowserPageCore'
+
 export interface CollectorLimits {
     maxElements: number
     maxTextChars: number
 }
 
 export interface CollectedElement {
+    recordStamp?: string
+    context?: string
     tag: string
     role: string
     name: string
@@ -38,6 +42,39 @@ export interface CollectedFrame {
  * agent saw in its snapshot. Spliced into each function body (a source snippet).
  */
 const ELEMENT_NAMING = String.raw`    // Containers get refs so a later observe can be scoped to their subtree.
+${pageCoreV1}
+    const rowOf = element => element.closest('tr,li,[role=row],[role=listitem],[role=option]')
+    const rowTexts = new WeakMap()
+    function rowText(row) {
+        if (rowTexts.has(row)) return rowTexts.get(row)
+        const walker = row.ownerDocument.createTreeWalker(row, 4)
+        let text = ''
+        while (walker.nextNode() && text.length < 200) {
+            const node = walker.currentNode
+            const dynamic = node.parentElement?.closest('time,script,style,textarea,[aria-live],[role=status],[role=timer]')
+            if (!dynamic || dynamic === row || !row.contains(dynamic)) {
+                text += node.textContent.trim().slice(0, 200 - text.length) + ' '
+            }
+        }
+        rowTexts.set(row, text)
+        return text
+    }
+    function recordStamp(element) {
+        const keys = recordKeys(element)
+        if (element.getAttribute('role') === 'option') keys.pop()
+        const row = rowOf(element)
+        if (!keys.length && !row) return undefined
+        const optionValue = row?.getAttribute('role') === 'option' ? row.getAttribute('data-value') : null
+        const keyed = row && (row.getAttribute('data-id') || row.getAttribute('data-key') || optionValue)
+        const signature = JSON.stringify([keys, row?.id, row?.getAttribute('aria-rowindex'), optionValue, row && !keyed ? rowText(row) : null])
+        const previous = Object.getOwnPropertyDescriptor(globalThis, 'sayBrowserRecordStamps')?.value
+        const stamps = previous instanceof WeakMap ? previous : (globalThis.sayBrowserRecordStamps = new WeakMap())
+        const saved = stamps.get(element)
+        if (saved?.signature === signature && saved.row === row) return saved.stamp
+        const stamp = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
+        stamps.set(element, { signature, stamp, row })
+        return stamp
+    }
     const CONTAINER = [
         'form', 'dialog', 'fieldset', 'nav', 'main', 'section[aria-label]', 'section[aria-labelledby]',
         '[role="region"]', '[role="group"]', '[role="dialog"]', '[role="list"]', '[role="listbox"]',
@@ -173,7 +210,8 @@ ${ELEMENT_NAMING}
         if (seenPasswords.has(field) || (vaultFilled && vaultFilled.has(field))) return true
         if (keysOf(field).some((key) => seenKeys.has(key))) return true
         const autocomplete = (field.getAttribute('autocomplete') || '').toLowerCase().split(/\s+/)
-        if (autocomplete.some((token) => SECRET_AUTOCOMPLETE.includes(token))) return true
+        if (autocomplete.some((token) => SECRET_AUTOCOMPLETE.includes(token) || token.startsWith('cc-'))) return true
+        if (privateFieldWords([field.name, field.id, field.placeholder, field.title, nameOf(field), field.getAttribute('aria-label'), field.labels?.[0]?.textContent].filter(Boolean).join(' '))) return true
         const style = styleOf(field)
         const security = style.webkitTextSecurity || style.getPropertyValue('-webkit-text-security')
         return !!security && security !== 'none'
@@ -187,11 +225,16 @@ ${ELEMENT_NAMING}
             return
         }
         const tag = element.tagName.toLowerCase()
-        const secret = (tag === 'input' || tag === 'textarea') && holdsSecret(element)
+        const secret = (tag === 'input' || tag === 'textarea' || tag === 'select') && holdsSecret(element)
         let name = nameOf(element)
         // An unlabelled textarea is named by its text, which is its value.
-        if (secret && tag === 'textarea' && name && name === clean(element.textContent)) name = clean(element.getAttribute('name') || element.getAttribute('title') || '')
-        const entry = { tag, role: roleOf(element), name, visible: isVisible(element) }
+        if (secret && (tag === 'textarea' || tag === 'select') && name && name === clean(element.textContent)) name = clean(element.getAttribute('name') || element.getAttribute('title') || '')
+        const entry = { tag, role: roleOf(element), name, visible: isVisible(element), recordStamp: recordStamp(element) }
+        const row = rowOf(element)
+        if (entry.visible && !secret && row && (!scope || scope.contains(row)) && !row.querySelector('input,textarea,select,[contenteditable]')) {
+            const context = clean(row.innerText)
+            if (context && context !== name && visibleText.includes(context)) entry.context = context
+        }
         const value = (element).value
         // Password values are never read out, not even redacted-length hints.
         if (!secret && !isContainer(element) && typeof value === 'string' && value !== '') entry.value = value.slice(0, 200)
@@ -199,11 +242,12 @@ ${ELEMENT_NAMING}
         elements.push(entry)
         nodes.push(element)
     }
+    const candidates = []
     const walk = (root) => {
         for (const element of Array.from(root.querySelectorAll('*'))) {
             // Remembered even past the element limit; the document scan above does not reach shadow roots.
             if (element.tagName === 'INPUT' && (element.type || '').toLowerCase() === 'password') rememberPassword(element)
-            if (element.matches(INTERACTIVE) || element.matches(CONTAINER)) record(element)
+            if (element.matches(INTERACTIVE) || element.matches(CONTAINER)) candidates.push(element)
             if (element.shadowRoot) walk(element.shadowRoot)
         }
     }
@@ -221,6 +265,22 @@ ${ELEMENT_NAMING}
         text = text.slice(0, limits.maxTextChars)
         truncated = true
     }
+    const visibleText = text.replace(/\s+/g, ' ')
+    if (candidates.length > limits.maxElements) {
+        truncated = true
+        const hit = element => {
+            if (!isVisible(element)) return false
+            const rect = element.getBoundingClientRect()
+            const left = Math.max(0, rect.left), right = Math.min(innerWidth, rect.right)
+            const top = Math.max(0, rect.top), bottom = Math.min(innerHeight, rect.bottom)
+            if (left >= right || top >= bottom) return false
+            const face = element.getRootNode().elementFromPoint?.((left + right) / 2, (top + bottom) / 2)
+            return !!face && element.contains(face)
+        }
+        const ranked = rankControls(candidates, limits.maxElements, () => true, hit,
+            element => element.closest('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]'), nameOf)
+        ranked.targets.forEach(record)
+    } else candidates.forEach(record)
     const meta = { url: location.href, title: document.title, text, truncated, elements }
     return { json: JSON.stringify(meta), nodes }
 }`
@@ -266,7 +326,7 @@ export const HIT_TEST = String.raw`function hitTest() {
 /** `this` = the target element. Its role and accessible name now, computed like the snapshot's. */
 export const LABEL_OF = String.raw`function labelOf() {
 ${ELEMENT_NAMING}
-    return { role: roleOf(this), name: nameOf(this) }
+    return { role: roleOf(this), name: nameOf(this), recordStamp: recordStamp(this) }
 }`
 
 /**
@@ -449,7 +509,7 @@ ${ELEMENT_NAMING}
 ${FORM_SUBMISSION}
     const element = this
     const tag = element.tagName.toLowerCase()
-    const result = { pageUrl: String(location.href), role: roleOf(element), name: nameOf(element), tag, formValues: {} }
+    const result = { pageUrl: String(location.href), role: roleOf(element), name: nameOf(element), recordStamp: recordStamp(element), tag, formValues: {} }
     // A browsing-context name set on the link or form wins; else the document's <base target>.
     const link = element.closest && element.closest('a[href]')
     if (link) {

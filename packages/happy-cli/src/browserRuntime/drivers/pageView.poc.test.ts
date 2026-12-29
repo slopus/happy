@@ -17,6 +17,10 @@ describe.skipIf(!findChrome())('human page port in isolated real Chrome (local P
     afterAll(async () => { harness?.close(); await driver?.close(); await site?.close(); await chrome?.stop() })
     it('captures the owned viewport without changing egress and sends pointer/IME text only after the live guard', async () => {
         const tab = await driver.openTab(site.url('/input'), [site.origin], { timeoutMs: 15000 })
+        const opts = { timeoutMs: 15000 }
+        const snapshot = await driver.observe(tab.tabId, [site.origin], opts)
+        const ref = snapshot.elements[0].ref
+        const description = await driver.describeRef(tab.tabId, ref, snapshot.snapshotId, opts)
         const before = origins.length
         const frame = await driver.pageView.capture(tab.tabId, () => {}, 55, 1280)
         expect(frame).toMatchObject({ mimeType: 'image/jpeg', viewport: { width: expect.any(Number), height: expect.any(Number) } })
@@ -27,6 +31,8 @@ describe.skipIf(!findChrome())('human page port in isolated real Chrome (local P
         await driver.pageView.input(tab.tabId, frame, { ...pointer, type: 'mousePressed' }, () => {})
         await driver.pageView.input(tab.tabId, frame, { ...pointer, buttons: 0, type: 'mouseReleased' }, () => {})
         await driver.pageView.input(tab.tabId, frame, { kind: 'text', text: '한글 입력 확인' }, () => {})
+        await expect(driver.restoreRef(tab.tabId, snapshot.snapshotId, ref, description.identity, opts)).resolves.toBe('gone')
+        await expect(driver.describeRef(tab.tabId, ref, snapshot.snapshotId, opts)).rejects.toMatchObject({ code: 'STALE_REF' })
         expect(await harness.evaluate(tab.targetId, "document.querySelector('#field').value")).toBe('한글 입력 확인')
         await driver.pageView.input(tab.tabId, frame, { kind: 'key', type: 'keyDown', key: 'Backspace', code: 'Backspace', modifiers: 0 }, () => {})
         await driver.pageView.input(tab.tabId, frame, { kind: 'key', type: 'keyUp', key: 'Backspace', code: 'Backspace', modifiers: 0 }, () => {})

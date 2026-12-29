@@ -262,7 +262,7 @@ import {
 } from './sessionIdleReaper';
 import { machineIdentityMetadataUpdate } from './machineIdentityMetadata';
 import { listMachineIdTwins } from './machineIdTwins';
-import { sharedPageViewRuntimeUrl } from './agentBrowserSealedConsole';
+import { probePageView } from './agentBrowserSealedConsole';
 import { agentBrowserMachineCapability, agentBrowserMetadataUpdate, browserTaskLineage, browserTaskSpawnSeed, createBrowserTaskSessionBroker, spawnResumedWithBrowserTaskRegistration, startBrowserTaskReconciliation, type BrowserTaskRegistration, type BrowserTaskSessionBroker } from './browserTaskBroker';
 import { forgetInheritedPersonalBrowserEnv, readPersonalBrowserRuntime, watchPersonalBrowserRuntime } from './personalBrowserRuntime';
 import { checkDesktopBrowserLoginSocket, createDesktopBrowserLoginClient, desktopBrowserLoginDescriptor, type DesktopBrowserLoginDescriptor } from '@/browserRuntime/desktopBrowserLogin';
@@ -5289,9 +5289,10 @@ export async function startDaemon(): Promise<void> {
     // An existing machine keeps the metadata it first registered with: publish the agent browser capability
     // (Studio sends session-user attestations only to machines that report it).
     publishAgentBrowserCapability = async () => {
-      const capability = agentBrowserMachineCapability(process.env, !!await sharedPageViewRuntimeUrl(process.env))
-      if (!agentBrowserMetadataUpdate(machine.metadata, capability)) return
-      await apiMachine.updateMachineMetadata((metadata) => agentBrowserMetadataUpdate(metadata, capability) ?? metadata!)
+      const probe = await probePageView(process.env)
+      const capability = agentBrowserMachineCapability(process.env, !!probe)
+      if (!agentBrowserMetadataUpdate(machine.metadata, capability, probe === null)) return
+      await apiMachine.updateMachineMetadata((metadata) => agentBrowserMetadataUpdate(metadata, capability, probe === null) ?? metadata!)
         .catch((error) => logger.debug('[DAEMON RUN] agent browser capability not published', error));
     };
     void publishAgentBrowserCapability();
@@ -6956,7 +6957,7 @@ export async function startDaemon(): Promise<void> {
       }
       heartbeatRunning = true;
       void checkpointRetentionSchedule.tick();
-      if (process.env.HAPPY_BROWSER_TASK_TENANCY === 'shared') void publishAgentBrowserCapability?.();
+      if (process.env.HAPPY_BROWSER_TASK_RUNTIME_URL) void publishAgentBrowserCapability?.();
 
       if (process.env.DEBUG) {
         logger.debug(`[DAEMON RUN] Health check started at ${new Date().toLocaleString()}`);

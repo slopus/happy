@@ -145,6 +145,7 @@ async function withDeadline<T>(ms: number, message: string, body: () => Promise<
 
 /** What DESCRIBE_ELEMENT returns (page-provided; typed here, not trusted beyond this driver). */
 interface DescribedElement {
+    recordStamp?: string
     pageUrl: string
     role: string
     name: string
@@ -159,6 +160,7 @@ interface DescribedElement {
 }
 
 interface RefBinding {
+    recordStamp?: string
     frameId: string
     sessionId: string
     stamp: number
@@ -190,6 +192,7 @@ interface TabState {
     nextFrameKey: number
     mainUrl: string
     snapshot?: { snapshotId: SnapshotId; refs: Map<string, RefBinding> }
+    manualInput?: boolean
     worlds: Map<string, { stamp: number; contextId: number }>
     pendingSetups: Set<Promise<unknown>>
     goneListeners: Set<() => void>
@@ -321,6 +324,11 @@ function newId(prefix: string): string {
 
 export class CdpDriver implements BrowserDriver {
     readonly pageView = new CdpPageViewDriver({ connection: () => this.requireConn(), tab: id => this.requireTab(id),
+        invalidate: id => {
+            const tab = this.requireTab(id)
+            tab.manualInput = true
+            tab.snapshot = undefined
+        },
         checkFrames: async (id, conn) => {
             const tab = this.requireTab(id)
             const frames = await this.collectFrames(conn, tab)
@@ -905,6 +913,7 @@ export class CdpDriver implements BrowserDriver {
                         stamp,
                         loaderId: frame.loaderId,
                         backendNodeId: backendNodeIds[index],
+                        recordStamp: element.recordStamp,
                         role: element.role,
                         name: element.name,
                         frameOrigin: frame.origin,
@@ -917,6 +926,7 @@ export class CdpDriver implements BrowserDriver {
                         frameOrigin: frame.origin,
                     }
                     if (element.value !== undefined) observedElement.value = element.value
+                    if (element.context) observedElement.context = element.context
                     if (element.disabled) observedElement.disabled = true
                     elements.push(observedElement)
                 })
@@ -1029,6 +1039,7 @@ export class CdpDriver implements BrowserDriver {
             const { result } = await conn.send('Runtime.callFunctionOn', { functionDeclaration: DESCRIBE_ELEMENT, objectId, returnByValue: true }, binding.sessionId)
             this.assertFresh(tab, binding, snapshotId)
             const context = result.value as DescribedElement
+            if (binding.recordStamp !== context.recordStamp) throw staleRef('record changed since the snapshot')
             return {
                 ref,
                 role: binding.role,
@@ -1054,7 +1065,7 @@ export class CdpDriver implements BrowserDriver {
             const tab = this.requireTab(tabId)
             if (tab.snapshot?.snapshotId === snapshotId && tab.snapshot.refs.has(ref)) return 'present'
             // Never replace a snapshot the agent took after the restart.
-            if (tab.snapshot) return 'gone'
+            if (tab.snapshot || tab.manualInput) return 'gone'
             const stored = decodeIdentity(identity)
             if (!stored) return 'gone'
             for (const sessionId of tab.sessions) {
@@ -1769,9 +1780,10 @@ export class CdpDriver implements BrowserDriver {
      * its approval binds the label instead.
      */
     private async assertSameLabel(conn: CdpConnection, binding: RefBinding, objectId: string): Promise<void> {
-        if (!binding.role && !binding.name) return
         const { result } = await conn.send('Runtime.callFunctionOn', { functionDeclaration: LABEL_OF, objectId, returnByValue: true }, binding.sessionId)
-        const label = result.value as { role: string; name: string } | undefined
+        const label = result.value as { role: string; name: string; recordStamp?: string } | undefined
+        if (!label || binding.recordStamp !== label.recordStamp) throw staleRef('record changed since the snapshot')
+        if (!binding.role && !binding.name) return
         if (label?.role !== binding.role || label.name !== binding.name) throw staleRef('element label changed since the snapshot')
     }
 
@@ -1779,7 +1791,7 @@ export class CdpDriver implements BrowserDriver {
     private async assertExpectation(conn: CdpConnection, binding: RefBinding, objectId: string, expected: DispatchExpectation): Promise<DescribedElement> {
         const { result } = await conn.send('Runtime.callFunctionOn', { functionDeclaration: DESCRIBE_ELEMENT, objectId, returnByValue: true }, binding.sessionId)
         const live = result.value as DescribedElement
-        const same = live.role === expected.role && live.name === expected.name
+        const same = live.recordStamp === binding.recordStamp && live.role === expected.role && live.name === expected.name
             && (!expected.uiAction || live.uiAction === expected.uiAction)
             && (live.linkUrl ?? undefined) === expected.linkUrl
             && (live.linkUrl ? (live.linkTarget ?? '') : undefined) === (expected.linkUrl ? (expected.linkTarget ?? '') : undefined)
@@ -1931,10 +1943,10 @@ function documentIdentity(frameId: string, loaderId: string): number {
 }
 
 /** Only structural ids: the identity is persisted, so it must not carry page text (names, labels). */
-type StoredIdentity = Pick<RefBinding, 'frameId' | 'loaderId' | 'backendNodeId' | 'frameOrigin'>
+type StoredIdentity = Pick<RefBinding, 'frameId' | 'loaderId' | 'backendNodeId' | 'frameOrigin' | 'recordStamp'>
 
 function encodeIdentity(binding: RefBinding): string {
-    const stored: StoredIdentity = { frameId: binding.frameId, loaderId: binding.loaderId, backendNodeId: binding.backendNodeId, frameOrigin: binding.frameOrigin }
+    const stored: StoredIdentity = { frameId: binding.frameId, loaderId: binding.loaderId, backendNodeId: binding.backendNodeId, frameOrigin: binding.frameOrigin, recordStamp: binding.recordStamp }
     return Buffer.from(JSON.stringify(stored)).toString('base64url')
 }
 

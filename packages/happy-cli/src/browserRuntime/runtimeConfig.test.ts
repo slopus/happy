@@ -18,6 +18,13 @@ const valid = () => ({
 })
 
 describe('parseRuntimeConfig', () => {
+    it('preserves the dedicated Linux viewer until the installation switches to pages', () => {
+        expect(parseRuntimeConfig(valid(), 'linux').dedicatedPageView).toBe(false)
+        expect(parseRuntimeConfig({ ...valid(), dedicatedPageView: true }, 'linux').dedicatedPageView).toBe(true)
+        expect(parseRuntimeConfig(valid(), 'darwin').dedicatedPageView).toBe(false)
+        expect(parseRuntimeConfig({ ...valid(), dedicatedPageView: false }, 'linux').dedicatedPageView).toBe(false)
+        expect(() => parseRuntimeConfig({ ...valid(), tenancyMode: 'shared', profiles: [], dedicatedPageView: true }, 'linux')).toThrow(/dedicatedPageView/)
+    })
     it('defaults only shared Linux production to page views and preserves explicit opt-out', () => {
         const shared = { ...valid(), tenancyMode: 'shared', profiles: [] }
         expect(parseRuntimeConfig(shared, 'linux').sharedPageView).toBe(true)
@@ -47,6 +54,9 @@ describe('parseRuntimeConfig', () => {
     it('admits a personal desktop runtime as a separate same-user mode that never reads as a native service', () => {
         const personalDesktop = { platform: 'darwin', browserExecutable: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' }
         const input = { ...valid(), daemonTokenSha256: undefined, runtimeHost: '127.0.0.1', personalDesktop }
+        const windows = { ...input, personalDesktop: { platform: 'win32', browserExecutable: 'C:\\사용자\\개발 팀\\chrome.exe' } }
+        expect(parseRuntimeConfig(windows, 'win32').dedicatedPageView).toBe(true)
+        expect(parseRuntimeConfig({ ...windows, dedicatedPageView: false }, 'win32').dedicatedPageView).toBe(false)
         const config = parseRuntimeConfig(input)
         expect(config.personalDesktop).toEqual(personalDesktop)
         expect(config.nativeService).toBeUndefined()

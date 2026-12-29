@@ -94,6 +94,21 @@ describe.skipIf(!chromePath)('CdpDriver (real Chrome)', () => {
         a.route('/later', `<body><p>Waiting</p><script>setTimeout(() => { document.body.insertAdjacentHTML('beforeend', '<p>Arrived later</p>'); history.pushState({}, '', '/later/done') }, 400)</script></body>`)
         a.route('/reveal', `${HIT_SCRIPT}<body><button id="r" style="visibility:hidden" onclick="hit('reveal')">Reveal</button><script>setTimeout(() => { document.getElementById('r').style.visibility = 'visible' }, 300)</script></body>`)
         a.route('/form', `${HIT_SCRIPT}<body><input id="name" aria-label="Name" value="old"><button onclick="hit('v-' + encodeURIComponent(document.getElementById('name').value))">Send</button></body>`)
+        a.route('/ticking-orders', `${HIT_SCRIPT}<body><table>
+          <tr><th scope="row">주문 42</th><td id="counter" role="timer">0</td><td><button onclick="hit('order-42')">처리</button></td></tr>
+          <tr><th scope="row">홍길동</th><td>42</td><td><button onmouseover="this.closest('tr').cells[1].textContent='99'" onclick="hit('wrong-record')">다른 주문</button></td></tr>
+          <tr><td>복사</td><td><button onmouseover="const row=this.closest('tr');const clone=row.cloneNode(false);row.replaceWith(clone);clone.append(...row.childNodes)" onclick="hit('wrong-record')">행 이동</button></td></tr>
+          <tr><th scope="row">주문 43</th><td><button onmouseover="this.closest('tr').cells[0].textContent='주문 99'" onclick="hit('wrong-record')">재사용</button></td></tr>
+          </table><script>setInterval(() => counter.textContent = String(Number(counter.textContent) + 1), 20)</script></body>`)
+        a.route('/virtual-orders', `${HIT_SCRIPT}<body><button style="display:none">Hidden</button><table><tr data-id="1"><td>주문 42</td><td><button onmouseover="this.closest('tr').dataset.id='2'" onclick="hit('wrong-record')">확인</button></td></tr></table></body>`)
+        a.route('/live-orders', `${HIT_SCRIPT}<style>.extra{display:none} :hover > .extra{display:inline}</style><body>
+          <ul><li><button>메뉴</button><span class="extra">펼침</span></li></ul>
+          <table><tr><td><button>주문</button><span class="extra">삭제</span></td></tr></table>
+          <div role="option" aria-selected="false" onmouseover="this.setAttribute('aria-selected','true')">선택</div>
+          <li data-key="42"><button onmouseover="this.nextSibling.textContent='4초 전'">시간</button><span>3초 전</span></li>
+          <li><button onmouseover="this.nextSibling.textContent='완료'">진행</button><span role="status">대기</span></li>
+          <li id="row-0" aria-rowindex="1"><button onmouseover="this.nextSibling.textContent='다른 주문'">행교체</button><span>기존 주문</span></li>
+          <ul aria-live="polite"><li><button onmouseover="this.nextSibling.textContent='다른 주문'">목록교체</button><span>기존 주문</span></li></ul></body>`)
         a.route('/digest-form', `${HIT_SCRIPT}<body><form id="f" action="/order" method="post" onsubmit="event.preventDefault(); hit('digest-submit')">
             <input name="item" value="a"><input name="item" value="b">
             <input type="checkbox" name="gift" value="yes" checked><input type="checkbox" name="wrap" value="yes">
@@ -640,6 +655,38 @@ describe.skipIf(!chromePath)('CdpDriver (real Chrome)', () => {
             await delay(200)
             expect(a.hits('a-hidden')).toBe(0)
             expect(a.hits('a-disabled')).toBe(0)
+        })
+
+        it('prioritizes visible rows, gives context and refuses a recycled record before input', async () => {
+            const tab = await open('/virtual-orders', [a.origin])
+            const obs = await driver.observe(tab.tabId, [a.origin], { ...OPTS, maxElements: 1 })
+            expect(obs.elements[0]).toMatchObject({ name: '확인', context: expect.stringContaining('주문 42') })
+            expect(obs.elements[0]).not.toHaveProperty('recordStamp')
+            await expectCode(driver.click(tab.tabId, refOf(obs, '확인'), obs.snapshotId, OPTS), 'STALE_REF')
+            expect(a.hits('wrong-record')).toBe(0)
+        })
+
+        it('ignores a marked timer but refuses a new record even with the same header or button', async () => {
+            const tab = await open('/ticking-orders', [a.origin])
+            const obs = await driver.observe(tab.tabId, [a.origin], OPTS)
+            await delay(150)
+            await driver.click(tab.tabId, refOf(obs, '처리'), obs.snapshotId, OPTS)
+            expect(await eventually(() => a.hits('order-42'), count => count === 1)).toBe(1)
+            for (const name of ['재사용', '다른 주문', '행 이동']) {
+                const next = await driver.observe(tab.tabId, [a.origin], OPTS)
+                await expectCode(driver.click(tab.tabId, refOf(next, name), next.snapshotId, OPTS), 'STALE_REF')
+            }
+            expect(a.hits('wrong-record')).toBe(0)
+        })
+
+        it('allows hover presentation changes but detects unkeyed row replacement', async () => {
+            const tab = await open('/live-orders', [a.origin])
+            for (const name of ['메뉴', '주문', '선택', '시간', '진행', '행교체', '목록교체']) {
+                const obs = await driver.observe(tab.tabId, [a.origin], OPTS)
+                const action = driver.click(tab.tabId, refOf(obs, name), obs.snapshotId, OPTS)
+                if (name.endsWith('교체')) await expectCode(action, 'STALE_REF')
+                else await action
+            }
         })
 
         it('fills a text field with trusted input, replacing its value', async () => {

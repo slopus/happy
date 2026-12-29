@@ -106,6 +106,18 @@ describe('install options', () => {
         expect(() => mergeInstallOptions(undefined, { tenancyMode: 'other', machineId: 'm', workspaceId: 'w', issuers: [{ kid: 'k1', publicKeyPem: pem() }] })).toThrow(/tenancyMode/)
     })
 
+    it('keeps dedicated page opt-out across upgrades and excludes x11vnc in page mode', () => {
+        const IMAGE_B = 'sha256:' + '2'.repeat(64)
+        const install = mergeInstallOptions(base(), parseOptionFlags(['--dedicated-page-view', 'true']))
+        const plan = stackLayout(install)
+        expect(browserCreateArgs(plan, plan.browsers[0], IMAGE_B)).toContain('--env=ABP_DISABLE_VNC=1')
+        const held = mergeInstallOptions(install, parseOptionFlags(['--dedicated-page-view', 'false']))
+        const restored = mergeInstallOptions(JSON.parse(JSON.stringify(held)), {})
+        const legacy = stackLayout(restored)
+        expect(browserCreateArgs(legacy, legacy.browsers[0], IMAGE_B)).not.toContain('--env=ABP_DISABLE_VNC=1')
+        expect(runtimeConfig(restored, { sessionGid: 1, daemonTokenSha256: 'b'.repeat(64) })).not.toHaveProperty('dedicatedPageView')
+    })
+
     it('keeps the shared page rollout switch across installation and runtime config regeneration', () => {
         const install = mergeInstallOptions(undefined, { tenancyMode: 'shared', machineId: 'machine-1', workspaceId: 'ws-1', issuers: [{ kid: 'k1', publicKeyPem: pem() }] })
         const secrets = { sessionGid: 1, daemonTokenSha256: 'b'.repeat(64) }

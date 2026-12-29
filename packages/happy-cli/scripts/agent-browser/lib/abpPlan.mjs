@@ -157,6 +157,9 @@ export function mergeInstallOptions(saved, flags) {
   if (merged.sharedPageView !== undefined && (merged.tenancyMode !== "shared" || typeof merged.sharedPageView !== "boolean")) {
     fail("sharedPageView", "must be a boolean and requires shared tenancy");
   }
+  if (merged.dedicatedPageView !== undefined && (merged.tenancyMode !== "dedicated" || typeof merged.dedicatedPageView !== "boolean")) {
+    fail("dedicatedPageView", "must be a boolean and requires dedicated tenancy");
+  }
   if (merged.tenancyMode === "shared") return mergeSharedProfiles(merged, flags);
   if (!merged.agentProfileId || (flags.profiles && !flags.agentProfileId && !flags.profiles.some((p) => p.profileId === merged.agentProfileId))) {
     merged.agentProfileId = merged.profiles?.[0]?.profileId;
@@ -283,6 +286,7 @@ export function runtimeConfig(install, { sessionGid, daemonTokenSha256 }) {
     // Dedicated machines leave it out, so their runtime.json still fits a contract 2 image (rollback).
     ...install.tenancyMode === "shared" ? { tenancyMode: "shared" } : {},
     ...install.tenancyMode === "shared" && install.sharedPageView !== undefined ? { sharedPageView: install.sharedPageView } : {},
+    ...install.dedicatedPageView === true ? { dedicatedPageView: true } : {},
     admissionHold: install.admissionHold === true,
     authMode: "production",
     machineId: install.machineId,
@@ -727,6 +731,7 @@ export function stackLayout(install) {
   });
   return {
     runtimePort: install.runtimePort,
+    disableVnc: install.dedicatedPageView === true,
     networks: browsers.map((browser) => browser.network),
     volumes: ["abp-state", ...browsers.map((browser) => browser.volume)],
     browsers,
@@ -837,6 +842,7 @@ export function browserCreateArgs(layout, browser, image) {
     `--mount=type=volume,source=${browser.volume},target=${IN_CONTAINER.profile}`,
     `--mount=type=bind,source=${PATHS.browserSecrets},target=${IN_CONTAINER.secrets},readonly`,
     `--env=ABP_CDP_HOST=${browser.alias}:9223`,
+    ...layout.disableVnc ? ["--env=ABP_DISABLE_VNC=1"] : [],
     image,
   ];
 }

@@ -11,7 +11,7 @@ import { TaskStore } from './taskStore'
 import { BrowserRuntime } from './runtime'
 const cleanup: Array<() => Promise<void>> = []
 afterEach(async () => { for (const close of cleanup.splice(0)) await close() })
-async function fixture(pageViewMode: 'personal' | 'shared-tabs' = 'personal') {
+async function fixture(pageViewMode: 'personal' | 'shared-tabs' | 'dedicated' = 'personal') {
     const dir = await mkdtemp(join(tmpdir(), 'page-views-'))
     const store = await TaskStore.open(dir)
     cleanup.push(async () => { await store.close(); await rm(dir, { recursive: true, force: true }) })
@@ -36,7 +36,7 @@ async function fixture(pageViewMode: 'personal' | 'shared-tabs' = 'personal') {
         machineId: credential.machineId, profileId, viewerSessionId: 'viewer', operations: ['pageViewInfo', 'openPageView', 'getPageFrame',
             'dispatchPageInput', 'closePageView', 'getTask', 'listTasks', 'takeOver', 'releaseControl', 'resume'], issuedAtMs: 0, expiresAtMs: 90000 }
     const info = await runtime.pageViewInfo({ credential: { ...c, operations: ['pageViewInfo'] }, verifiedAtMs: clock.now() }, { schemaVersion: 1, profileId })
-    const user = { credential: { ...c, ...(pageViewMode === 'shared-tabs' ? { sharedSessionVerified: 1 as const } : {}), pageViewScope: { schemaVersion: 1 as const, agentSessionId: 'session', runtimeBindingId: info.runtimeBindingId } }, verifiedAtMs: clock.now() }
+    const user = { credential: { ...c, ...(pageViewMode === 'shared-tabs' ? { sharedSessionVerified: 1 as const } : {}), ...(pageViewMode === 'dedicated' ? { pageSessionVerified: 1 as const } : {}), pageViewScope: { schemaVersion: 1 as const, agentSessionId: 'session', runtimeBindingId: info.runtimeBindingId } }, verifiedAtMs: clock.now() }
     const view = await runtime.openPageView(user, { schemaVersion: 1, agentSessionId: 'session', taskId: task.taskId, tabId: opened.tabId, runtimeBindingId: info.runtimeBindingId })
     const req = { schemaVersion: 1 as const, viewId: view.viewId }
     const frame = (await runtime.getPageFrame(user, req)).frame!
@@ -45,6 +45,21 @@ async function fixture(pageViewMode: 'personal' | 'shared-tabs' = 'personal') {
     const input = (epoch: number): PageInputRequest => ({ ...req, frameId: frame.frameId, leaseEpoch: epoch, sequence: 1, event: { kind: 'text', text: '안녕하세요' } })
     return { runtime, store, options, clock, driver, pageView, user, agent, task, opened, req, frame, takeover, input }
 }
+it('requires signed ownership for dedicated page input and rejects a stale issuer', async () => {
+    const { runtime, user, req, task, takeover, input } = await fixture('dedicated')
+    const legacy = { ...user, credential: { ...user.credential, pageSessionVerified: undefined } }
+    await expect(runtime.getPageFrame(legacy, req)).rejects.toMatchObject({ code: 'SCOPE_DENIED' })
+    await expect(runtime.listTasks(legacy, { profileId: task.profileId })).rejects.toMatchObject({ code: 'SCOPE_DENIED' })
+    const lease = await takeover()
+    await expect(runtime.dispatchPageInput(legacy, input(lease.leaseEpoch))).rejects.toMatchObject({ code: 'SCOPE_DENIED' })
+})
+it('keeps an owned dedicated task visible when the space has other members, without exposing it to them', async () => {
+    const { runtime, user, store, task } = await fixture('dedicated')
+    await store.updateSpace(task.taskSpaceId, { memberSessionIds: ['session', 'other'] })
+    const sibling = { ...user, credential: { ...user.credential, pageViewScope: { ...user.credential.pageViewScope, agentSessionId: 'other' } } }
+    await expect(runtime.getTask(user, { taskId: task.taskId })).resolves.toMatchObject({ taskId: task.taskId })
+    await expect(runtime.getTask(sibling, { taskId: task.taskId })).rejects.toMatchObject({ code: 'SCOPE_DENIED' })
+})
 it('does not expose sibling spaces or accept profile-wide interactive control in shared tab mode', async () => {
     const { runtime, agent, task, opened, user, store } = await fixture('shared-tabs')
     const sibling = { ...agent, credential: { ...agent.credential, agentSessionId: 'other' as never, grantId: 'other' as never } }
