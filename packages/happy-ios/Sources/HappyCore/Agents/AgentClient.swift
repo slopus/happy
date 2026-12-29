@@ -542,7 +542,7 @@ public final class AgentClient: Sendable {
                     }
                 }
                 do {
-                    let page = try await decode(Combined.self, "GET", "/v0/agents/\(Self.escape(agentId))/bootstrap?history=true" + toolView)
+                    let (page, _) = try await bootstrap(Combined.self, at: "/v0/agents/\(Self.escape(agentId))/bootstrap?history=true" + toolView)
                     guard page.bootstrap.agent.id == agentId else { throw AgentClientError.invalidResponse }
                     if let history = page.history {
                         guard let cursor = page.bootstrap.cursor, !cursor.isEmpty, history.cursor == cursor else {
@@ -568,13 +568,29 @@ public final class AgentClient: Sendable {
         return chat
     }
 
+    /// Only running terminals are used on the phone. Older servers may
+    /// ignore the projection or reject it. Keep the original path intact
+    /// for a retry, including any bundled history or selected chat.
+    func bootstrap<T: Decodable>(_ type: T.Type, at path: String, includesAgent: Bool = true) async throws -> (T, Data) {
+        let data: Data
+        if cluster, includesAgent {
+            let query = path.contains("?") ? "&processView=running" : "?processView=running"
+            do { data = try await send("GET", path + query).body }
+            catch AgentClientError.status(400, _, _), AgentClientError.status(422, _, _) {
+                data = try await send("GET", path).body
+            }
+        } else { data = try await send("GET", path).body }
+        guard let value = try? JSONDecoder().decode(type, from: data) else { throw AgentClientError.invalidResponse }
+        return (value, data)
+    }
+
     public func bootstrap(_ agentId: String) async throws -> AgentWire.Bootstrap {
-        try await decode(AgentWire.Bootstrap.self, "GET", "/v0/agents/\(Self.escape(agentId))/bootstrap")
+        try await bootstrap(AgentWire.Bootstrap.self, at: "/v0/agents/\(Self.escape(agentId))/bootstrap").0
     }
 
     /// The same snapshot, read for a conversation's detail.
     public func sessionDetail(_ agentId: String) async throws -> AgentWire.Detail {
-        try await decode(AgentWire.Detail.self, "GET", "/v0/agents/\(Self.escape(agentId))/bootstrap")
+        try await bootstrap(AgentWire.Detail.self, at: "/v0/agents/\(Self.escape(agentId))/bootstrap").0
     }
 
     /// Without this marker a single history can include megabytes of tool
