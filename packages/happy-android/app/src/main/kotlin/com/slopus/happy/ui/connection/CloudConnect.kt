@@ -66,6 +66,7 @@ import com.slopus.happy.connection.OnboardingPlace
 import com.slopus.happy.ui.HomeRoute
 import com.slopus.happy.ui.StartRoute
 import com.slopus.happy.ui.backStackEntries
+import com.slopus.happy.ui.components.LocalPageActive
 import com.slopus.happy.ui.goBack
 import com.slopus.happy.ui.start.ComputerRoute
 import com.slopus.happy.ui.start.SPIN_MILLIS
@@ -84,6 +85,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.runtime.key
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import com.slopus.happy.cloudflow.Event
 import com.slopus.happy.cloudflow.Form
@@ -454,6 +456,9 @@ private class EmailAttempt(private val account: CloudAccount) : ViewModel() {
 private fun CloudEmailCode(graph: AppGraph, account: CloudAccount, nav: NavHostController, email: String, fromWelcome: Boolean) {
     val attempt = viewModel { EmailAttempt(account) }
     OnceSignedIn(graph, nav, attempt.signedIn)
+    // The keyboard stays until the move and goes away with it. Left to this page's end, it went after it, as another keyboard.
+    val keyboard = LocalSoftwareKeyboardController.current
+    if (attempt.signedIn && !LocalPageActive.current) LaunchedEffect(Unit) { keyboard?.hide() }
     var code by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var outcome by remember { mutableStateOf<EmailSignIn?>(null) }

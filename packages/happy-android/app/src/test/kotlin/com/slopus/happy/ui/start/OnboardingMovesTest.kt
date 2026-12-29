@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.start
 
+import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -59,6 +60,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowToast
@@ -407,6 +409,28 @@ class OnboardingMovesTest {
     @Test fun anEmailSignInOnLoginFirstWithNoServersSlowly() {
         servers = mapOf("user" to emptyList())
         byEmail(WelcomeVariant.LoginFirst, COMPUTER, slowly = true)
+    }
+
+    /** The keyboard stays while the code is checked and the lists are read, and is put away as the page starts to leave, not after it. */
+    @Test fun theKeyboardGoesWithTheCodesPage() {
+        launch(WelcomeVariant.LoginFirst)
+        email(typed = "12345")
+        val keyboard = shadowOf(rule.activity.getSystemService(InputMethodManager::class.java))
+        val latch = hold()
+        rule.node(CloudTags.EMAIL_CODE).performTextInput("6")
+        rule.waitUntil(10_000) { rule.waitForIdle(); "/v1/servers" in asked }
+        settled()
+        assertTrue(keyboard.isSoftInputVisible)
+        rule.mainClock.autoAdvance = false
+        moves.clear()
+        latch.countDown()
+        rule.waitUntil(15_000) { rule.mainClock.advanceTimeByFrame(); moves.isNotEmpty() }
+        repeat(5) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() }
+        assertTrue("still leaving", has(CloudTags.EMAIL_CODE, unmerged = true))
+        assertFalse(keyboard.isSoftInputVisible)
+        rule.mainClock.autoAdvance = true
+        settled()
+        filled()
     }
 
     @Test fun leavingTheEmailReturnsToTheLogin() {
