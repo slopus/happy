@@ -8,6 +8,13 @@ import XCTest
 
 /// All credentials, server names and account identities here are fixtures.
 /// Nothing in these tests connects to a live service.
+private struct Unreachable: AgentTransport {
+    func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response { throw URLError(.cannotConnectToHost) }
+    func stream(path: String, credential: String, headers: [String: String]) async throws -> HTTP1Stream { throw URLError(.cannotConnectToHost) }
+    func reset() async {}
+    func close() async {}
+}
+
 actor DirectoryAPI: HTTPTransport {
     enum Reply { case normal, offline, differentMember, empty, emptyNoChat, waitlisted, paused, expired, long, unfinished }
     private var replies: [String: Reply] = [:]
@@ -113,7 +120,8 @@ class DirectoryTestCase: XCTestCase {
         let directory = CloudDirectory(backend: keychain, http: api)
         let account = AccountController(serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
                                         credentialStore: InMemoryCredentialStore(), storeDirectory: nil, cloudDirectory: directory,
-                                        rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }, transport: api)
+                                        agentTransport: { _ in Unreachable() }, rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }, transport: api)
+        account.agentConnections.tokens = OAuthTokenClient(http: api)
         await account.agentConnections.setForeground(false)
         await account.restore()
         let context = AppContext(account: account, variant: build, version: "test", isNewInstall: isNewInstall)
@@ -141,6 +149,23 @@ class DirectoryTestCase: XCTestCase {
             for entry in directory.entries { try? await account.signOutCloud(entry) }
         }
         return (context, navigation, window)
+    }
+
+    /// A server of its own, joined through no account here, open: its home.
+    func openServer(_ context: AppContext, _ navigation: UINavigationController) async throws -> (id: String, home: AgentHomeViewController) {
+        let origin = try AgentOrigin(HappyCloud.server(named: "opened"))
+        let method = HappyCloud.method(server: origin.value)
+        let grant = OAuthGrant(refreshToken: "opened", refreshUrl: method.refreshUrl, clientId: method.clientId, resource: method.resource, audience: origin.value + "/")
+        let id = try await context.account.addServer(.init(origin: origin, record: ServerSignInRecord(method: method, grant: grant, userId: "u1"),
+                                                           access: OAuthAccess(token: "opened", expiresAt: .distantFuture))).id
+        addTeardownBlock { @MainActor in
+            Session.forget(id)
+            try? await context.account.agentConnections.remove(id)
+        }
+        try await wait { navigation.viewControllers.first is AgentHomeViewController && navigation.viewControllers.count == 1 && navigation.transitionCoordinator == nil }
+        // The dissolve is over too.
+        try await Task.sleep(for: .milliseconds(500))
+        return (id, try XCTUnwrap(navigation.topViewController as? AgentHomeViewController))
     }
 
     func wait(timeout: Duration = .seconds(6), file: StaticString = #filePath, line: UInt = #line, _ condition: () async -> Bool) async throws {

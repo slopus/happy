@@ -124,6 +124,9 @@ split contract (v1, frozen 2026-11-15).
   screen. A servers link that launched the app is answered by that launch's
   lists; one opened later moves nothing if, by the time they are read, a
   screen or sheet is over the one it was opened on, or a newer link has come.
+  Add is held to the same. While a new root is being decided (the open server
+  signed out of), a link waits for it and Add does nothing
+  (`AppContext.isRootPending`).
   `HostedLandingTests` reads every frame of each way.
 
   The first button has one place on the slides, Open Happy on your computer

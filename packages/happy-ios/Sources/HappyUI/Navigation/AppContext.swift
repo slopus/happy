@@ -14,6 +14,9 @@ public final class AppContext {
     public let build: String?
     /// The first screen's experiment (`mobile-onboarding`).
     let welcome: WelcomeAssignment
+    /// A new root is being decided: the screens in the window are the old
+    /// one's, and whatever opens over them now would go with them.
+    var isRootPending = false
 
     public init(account: AccountController, variant: AppVariant, version: String, build: String? = nil, isNewInstall: Bool = false) {
         self.account = account

@@ -3,6 +3,7 @@ import Foundation
 @testable import HappyCore
 import HappyDrawing
 @testable import HappyUI
+import HappyWire
 import UIKit
 import XCTest
 
@@ -443,6 +444,99 @@ final class HostedLandingTests: DirectoryTestCase {
                 XCTAssertEqual(navigation.viewControllers, stack, "\(opened)")
                 XCTAssertTrue(presented() === over, "\(opened)")
             }
+            window.isHidden = true
+        }
+    }
+
+    /// Add, or a servers link, over an open home whose list comes slowly:
+    /// what happens meanwhile stays, and with nothing presented nobody is
+    /// adding an account. Two links are one Add, the newer one's.
+    func testASlowAddOverAnOpenHomePresentsOverNothingElse() async throws {
+        enum Meanwhile: CaseIterable { case nothing, alert, pushed, newerLink, otherLink }
+        let api = DirectoryAPI()
+        let (context, navigation, window) = try await launch(api, saved: ["maya"])
+        let home = try await openServer(context, navigation).home
+        func presented() -> UIViewController? { window.rootViewController?.presentedViewController }
+        for link in [false, true] {
+            for meanwhile in Meanwhile.allCases {
+                let what = "\(link ? "link" : "Add"), \(meanwhile)"
+                await api.answer("maya", .paused)
+                let reads = await api.reads.count
+                if link { try open("happy://cloud/servers") } else { AccountAdding.connect(context: context, from: home) }
+                try await wait { await api.reads.count == reads + 1 }
+                switch meanwhile {
+                case .nothing: break
+                case .alert: home.present(UIAlertController(title: "Other", message: nil, preferredStyle: .alert), animated: false)
+                case .pushed: navigation.pushViewController(UIViewController(), animated: false)
+                case .newerLink:
+                    try open("happy://cloud/servers")
+                    try await wait { await api.reads.count == reads + 2 }
+                case .otherLink: try open("https://elsewhere.\(HappyCloud.web)/artifacts/a1")
+                }
+                try await Task.sleep(for: .milliseconds(300))
+                let over = presented()
+                await api.answer("maya", .normal)
+                await api.resume()
+                // Longer than it waits for a menu to go.
+                try await Task.sleep(for: .milliseconds(2600))
+                let adds = meanwhile == .nothing || meanwhile == .newerLink
+                XCTAssertEqual(presented() is CloudNavigationController, adds, "\(what): \(String(describing: presented()))")
+                if !adds { XCTAssertTrue(presented() === over, what) }
+                XCTAssertEqual(context.account.isAddingAccount, adds, what)
+                context.account.cancelAddingAccount()
+                window.rootViewController?.dismiss(animated: false)
+                navigation.popToRootViewController(animated: false)
+                try await wait { presented() == nil && home.viewIfLoaded?.window != nil && navigation.transitionCoordinator == nil }
+            }
+        }
+    }
+
+    /// Signed out of the open server, the old home stays while the lists
+    /// are read. A link that comes then opens over the new root and stays;
+    /// Add on the old home presents nothing.
+    func testALinkWhileTheRootIsDecidedAgainWaitsForIt() async throws {
+        let inviteHTTP = CloudScreens.inviteHTTP
+        defer { CloudScreens.inviteHTTP = inviteHTTP }
+        enum Comes: CaseIterable { case invite, servers, instance, code, add }
+        for comes in Comes.allCases {
+            let api = DirectoryAPI()
+            CloudScreens.inviteHTTP = api
+            await api.answer("maya", .empty)
+            let (context, navigation, window) = try await launch(api, saved: ["maya"])
+            let (id, home) = try await openServer(context, navigation)
+            func presented() -> UIViewController? { window.rootViewController?.presentedViewController }
+            await api.answer("maya", .paused)
+            let reads = await api.reads.count
+            try await context.account.signOut(accountID: id)
+            try await wait { await api.reads.count == reads + 1 }
+            XCTAssertTrue(navigation.topViewController === home, "\(comes): the old home, while the new root is decided")
+            await api.answer("maya", .empty)
+            switch comes {
+            case .invite: try open("https://acme.\(HappyCloud.web)/join#" + String(repeating: "A", count: 43))
+            case .servers: try open("happy://cloud/servers")
+            case .instance: try open("https://elsewhere.\(HappyCloud.web)/artifacts/a1")
+            case .code: try open(PhonePairingLink.prefix + CanonicalBase64URL.encode(Data(repeating: 4, count: 32)))
+            case .add: AccountAdding.connect(context: context, from: home)
+            }
+            for _ in 0..<40 {
+                XCTAssertTrue(presented() == nil && navigation.viewControllers == [home], "\(comes): opened over the home that is going")
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            // A paused list has the account's servers.
+            await api.resume()
+            try await wait { navigation.viewControllers.first is ServersViewController }
+            try await Task.sleep(for: .seconds(1))
+            switch comes {
+            case .invite:
+                XCTAssertTrue(navigation.topViewController is CloudInviteViewController, "\(navigation.viewControllers)")
+                XCTAssertEqual(navigation.viewControllers.count, 2)
+            case .servers, .add:
+                XCTAssertEqual(navigation.viewControllers.count, 1, "\(comes)")
+                XCTAssertNil(presented(), "\(comes)")
+            case .instance: XCTAssertTrue(presented() is UIAlertController, "\(String(describing: presented()))")
+            case .code: XCTAssertTrue((presented() as? UINavigationController)?.topViewController is PhonePairingViewController, "\(String(describing: presented()))")
+            }
+            XCTAssertFalse(context.account.isAddingAccount, "\(comes)")
             window.isHidden = true
         }
     }

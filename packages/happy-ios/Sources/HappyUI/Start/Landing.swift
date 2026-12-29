@@ -128,9 +128,9 @@ enum Landing {
         go(from: controller, context: context, lists: lists, onlyIf: { isLatest() && navigation.presentedViewController == nil })
     }
 
-    /// Something newer than a read under way in `open`: another, or a link.
+    /// Something newer than a read under way in `open` or Add: another, or a link.
     static func superseded() { latest += 1 }
-    private static var latest = 0
+    private(set) static var latest = 0
 
     /// The sign-in in `controller`'s stack, over the first screen that leads
     /// to it: a link that needs an account, with nobody signed in.

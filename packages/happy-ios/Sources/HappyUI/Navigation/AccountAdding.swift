@@ -23,21 +23,31 @@ enum AccountAdding {
 
     /// The switcher's Add and Settings' Connect: where the accounts here
     /// belong (`Landing`), full screen with Close. Their lists are read
-    /// before anything is presented, so it comes in as it stays.
+    /// before anything is presented, so it comes in as it stays. Nothing is
+    /// where `controller` has gone meanwhile (its root about to, too),
+    /// something else is over it, or a newer link has come.
     static func connect(context: AppContext, from controller: UIViewController) {
-        guard !opening else { return }
-        opening = true
+        let mine = Landing.latest
+        guard opening != mine, !context.isRootPending else { return }
+        opening = mine
+        // The menu it was tapped in, still going.
+        let over = controller.presentedViewController
         Task {
-            defer { opening = false }
+            defer { if opening == mine { opening = nil } }
             let lists = await Landing.read(context, within: Landing.still)
-            // The menu it was tapped in goes first, and the screen it is on is back.
-            for _ in 0..<40 where controller.presentedViewController != nil || controller.viewIfLoaded?.window == nil { try? await Task.sleep(for: .milliseconds(50)) }
-            guard controller.viewIfLoaded?.window != nil else { return }
+            // The menu goes first, and a screen only just back on top is in the window.
+            let settling = {
+                if let shown = controller.presentedViewController { return shown === over || shown.isBeingDismissed }
+                return controller.viewIfLoaded?.window == nil && controller.navigationController?.topViewController === controller
+            }
+            for _ in 0..<40 where settling() { try? await Task.sleep(for: .milliseconds(50)) }
+            guard Landing.latest == mine, !context.isRootPending, controller.presentedViewController == nil, controller.viewIfLoaded?.window != nil else { return }
             present(Landing.screen(Landing.place(context, lists), context: context, lists: lists, adding: true), context: context, from: controller)
         }
     }
-    /// The lists are being read for one: a second tap opens nothing.
-    private static var opening = false
+    /// The lists are being read for one, by the link it came after
+    /// (`Landing.latest`): a second tap opens nothing, a newer link does.
+    private static var opening: Int?
 
     /// Development and preview builds' look at the first screen again, over
     /// whatever is open; its ⋯ switches between the two (`StartMenu.welcomes`).
@@ -138,7 +148,6 @@ enum AccountAdding {
 
     /// `first` full screen in Happy Cloud's navigation, adding until Close.
     private static func present(_ first: UIViewController, context: AppContext, from controller: UIViewController) {
-        context.account.beginAddingAccount()
         let navigation = CloudNavigationController(rootViewController: first)
         let close = { [weak navigation] in
             context.account.cancelAddingAccount()
@@ -164,6 +173,8 @@ enum AccountAdding {
         AppCoordinator.applyAppearance(to: navigation.navigationBar)
         navigation.modalPresentationStyle = .fullScreen
         controller.present(navigation, animated: true)
+        // UIKit drops one it can't present, without a word.
+        if navigation.presentingViewController != nil { context.account.beginAddingAccount() }
     }
 
     /// Restore: the code another phone scans, with a secret key under it.

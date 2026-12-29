@@ -347,7 +347,7 @@ public final class AppCoordinator {
             scanner.closeForLink { [weak self] in self?.routeExternal(destination, perform: perform) }
             return
         }
-        guard accountRestored, let destination, let screen = onboardingHost,
+        guard accountRestored, !context.isRootPending, let destination, let screen = onboardingHost,
               let source = OnboardingScan.source(screen, context: context), source.requiresSwitch(to: destination) else { return perform() }
         // Clear a menu over this step without dismissing the step itself.
         if let overlay = screen.presentedViewController, !overlay.isBeingDismissed {
@@ -403,7 +403,7 @@ public final class AppCoordinator {
     /// lists read then (the server just joined in a browser among them),
     /// or the sign-in.
     private func openPendingCloudLink() {
-        guard accountRestored, pendingCloudLink != nil, shell.topViewController != nil else { return }
+        guard accountRestored, !context.isRootPending, pendingCloudLink != nil, shell.topViewController != nil else { return }
         guard clearedForLink(then: { [weak self] in self?.openPendingCloudLink() }),
               let link = pendingCloudLink, let top = linkHost else { return }
         pendingCloudLink = nil
@@ -454,7 +454,7 @@ public final class AppCoordinator {
     /// installation it names (`InstanceLinkRoute`), switched to first, and
     /// on no other.
     private func openPendingInstanceLink() {
-        guard accountRestored, pendingInstanceLink != nil, shell.topViewController != nil else { return }
+        guard accountRestored, !context.isRootPending, pendingInstanceLink != nil, shell.topViewController != nil else { return }
         guard clearedForLink(then: { [weak self] in self?.openPendingInstanceLink() }),
               let text = pendingInstanceLink, let top = linkHost else { return }
         pendingInstanceLink = nil
@@ -559,7 +559,7 @@ public final class AppCoordinator {
     }
 
     private func openPendingLink() {
-        guard accountRestored, pendingLink != nil, shell.topViewController != nil else { return }
+        guard accountRestored, !context.isRootPending, pendingLink != nil, shell.topViewController != nil else { return }
         guard let top = hostForCode(then: { [weak self] in self?.openPendingLink() }), let text = pendingLink else { return }
         pendingLink = nil
         Task { @MainActor in
@@ -650,6 +650,8 @@ public final class AppCoordinator {
         let deviceLanguages = Locale.preferredLanguages
         let deviceChoice = AppLanguage.deviceChoice()
         let opensNothing = session == nil && pending == nil && context.account.agentConnections.active == nil
+        // A link waits for the root (`install`), as at launch.
+        context.isRootPending = true
         // Somebody is here already: the first screen's experiment is only for who starts on it.
         if !opensNothing || context.account.isSignedInToCloud { context.welcome.settle(asked: false) }
         language.request(
@@ -721,6 +723,8 @@ public final class AppCoordinator {
             transition.animate(alongsideTransition: nil) { [weak self] _ in self?.install(session: session, pending: pending, animated: animated) }
             return
         }
+        // Another may have been asked for while this one waited.
+        context.isRootPending = language.isDeciding
         let root: UIViewController
         if let direct = context.account.agentConnections.active {
             root = AgentHomeViewController(context: context, id: direct.id)
