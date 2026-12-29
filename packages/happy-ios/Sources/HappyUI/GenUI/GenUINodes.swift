@@ -101,6 +101,8 @@ struct GenUIChoiceNodes: @unchecked Sendable {
     let group: String
     let node: UltraNode
     let look: Look
+    /// A main button's: whether it was chosen, which its fill and label follow.
+    var primary: GenUIPrimaryCell?
     /// A `plugin` element: "Set up" rather than "Saved" when done.
     var plugin = false
     /// A `handbook_apply` element: "Applied", and no longer pressable, when done.
@@ -640,7 +642,9 @@ final class GenUINodeBuilder {
 
     private func button(_ placed: GenUIPlaced, _ button: GenUIButtonMark, _ style: Style) -> UltraNode {
         var style = style
-        if let fill = button.surface.fill { style.backgroundColor = Color(fill) }
+        let primary = button.chosen.map { _ in GenUIPrimaryCell() }
+        // The main button's is drawn, so it follows the person's theme as its label does.
+        if primary == nil, let fill = button.surface.fill { style.backgroundColor = Color(fill) }
         if let border = button.surface.border {
             style.borderColor = Color(border)
             style.borderWidth = button.surface.borderWidth
@@ -649,6 +653,21 @@ final class GenUINodeBuilder {
         let enabled = runs(button.action)
         if !enabled { style.opacity = 0.4 }
         let node = UltraNode(style: style)
+        let submits = if case .submit = button.action { true } else { false }
+        let draws = submits ? formDraws : self.draws
+        if let primary, let fill = button.surface.fill {
+            let radius = button.surface.radius
+            var under = self.style(CGRect(origin: .zero, size: placed.frame.size))
+            under.pointerEvents = .none
+            let ground = UltraNode(style: under)
+            draws(ground) { bounds in
+                guard !primary.chosen else { return }
+                UIColor(fill).setFill()
+                UIBezierPath(cgPath: CGPath(roundedRect: bounds, cornerWidth: min(radius, bounds.height / 2), cornerHeight: min(radius, bounds.height / 2), transform: nil)).fill()
+            }
+            ground.accessibility.hidden = true
+            node.addChild(ground)
+        }
         // The label and icon are planned from the button's outer edge;
         // its border's room is taken back.
         let inset = button.surface.border == nil ? 0 : button.surface.borderWidth
@@ -666,8 +685,17 @@ final class GenUINodeBuilder {
                     switch glyph.state {
                     case .done: GenUIIcons.draw("check", in: rect, ink: UIColor(ink))
                     case .failed: GenUIIcons.draw("x", in: rect, ink: UIColor(GenUITone.danger.ink))
-                    case .none: GenUIIcons.draw(name, in: rect, ink: UIColor(ink))
+                    case .none: GenUIIcons.draw(name, in: rect, ink: UIColor(primary?.ink(ink) ?? ink))
                     }
+                }
+            } else if let primary, case .glyph(let name, let ink, let rect) = shifted.mark {
+                content = UltraNode(style: self.style(shifted.frame))
+                draws(content) { _ in GenUIIcons.draw(name, in: rect, ink: UIColor(primary.ink(ink))) }
+            } else if let primary, let chosen = button.chosen, case .text(let label) = shifted.mark {
+                content = UltraNode(style: self.style(shifted.frame))
+                draws(content) { bounds in
+                    let layout = primary.isOnAccent ? chosen.layout : label.layout
+                    layout.draw(at: CGPoint(x: 0, y: max(0, (bounds.height - layout.size.height) / 2)))
                 }
             } else {
                 content = self.node(shifted)
@@ -685,10 +713,10 @@ final class GenUINodeBuilder {
         let group = button.group
         node.onPress = { [weak interaction = self.interaction] in interaction?.activate(key, action, group: group) }
         node.pressedOpacity = 0.6
-        if case .submit = action { form.submits[key] = GenUIChoiceNodes(group: "", node: node, look: .button(saved: nil)) }
-        else if let group { choices[key] = GenUIChoiceNodes(group: group, node: node, look: .button(saved: nil)) }
+        if case .submit = action { form.submits[key] = GenUIChoiceNodes(group: "", node: node, look: .button(saved: nil), primary: primary) }
+        else if let group { choices[key] = GenUIChoiceNodes(group: group, node: node, look: .button(saved: nil), primary: primary) }
         if action.marksDone {
-            secrets[key] = GenUIChoiceNodes(group: group ?? "", node: node, look: .button(saved: saved), plugin: action.opensPlugin, applies: action.appliesHandbook)
+            secrets[key] = GenUIChoiceNodes(group: group ?? "", node: node, look: .button(saved: saved), primary: primary, plugin: action.opensPlugin, applies: action.appliesHandbook)
         }
         return node
     }
@@ -719,6 +747,22 @@ final class GenUINodeBuilder {
 
 /// What an element's action came to, as it is drawn.
 enum GenUIElementState: Equatable, Sendable { case none, done, failed }
+
+/// Whether a main button was chosen or sent: its own fill goes, for the
+/// accent's soft one behind it, and in dark its label takes the card's ink.
+final class GenUIPrimaryCell: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+
+    var chosen: Bool {
+        get { lock.withLock { value } }
+        set { lock.withLock { value = newValue } }
+    }
+
+    /// Read while drawing, under the traits drawn for. Light keeps its own label.
+    var isOnAccent: Bool { chosen && UITraitCollection.current.userInterfaceStyle == .dark }
+    func ink(_ own: ColorToken) -> ColorToken { isOnAccent ? Palette.cardTitle : own }
+}
 
 /// A secret or plugin button's state: its glyph draws a check when done,
 /// an `x` when failed.

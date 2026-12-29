@@ -275,6 +275,7 @@ final class GenUIInteraction {
                     style.backgroundColor = Color(GenUITone.accent.fill)
                     style.borderColor = Color(GenUITone.accent.ink)
                 }
+                choose(mark)
             }
         }
         mark.node.accessibility.hint = switch state {
@@ -282,6 +283,13 @@ final class GenUIInteraction {
         case .failed: Strings.GenUI.failed
         case .none: nil
         }
+    }
+
+    /// A main button's own fill gives way to the accent's.
+    private func choose(_ button: GenUIChoiceNodes) {
+        guard let primary = button.primary, !primary.chosen else { return }
+        primary.chosen = true
+        redraw?()
     }
 
     /// An element was activated: report it, and if it's in a group, mark it
@@ -311,6 +319,7 @@ final class GenUIInteraction {
                 ground.updateStyle { $0.backgroundColor = isChosen ? Color(GenUITone.accent.fill) : nil }
                 for child in node.children.dropFirst() { child.updateStyle { $0.opacity = isChosen ? 1 : 0.4 } }
             case .button:
+                if isChosen { choose(choice) }
                 node.updateStyle { style in
                     if isChosen {
                         style.backgroundColor = Color(GenUITone.accent.fill)

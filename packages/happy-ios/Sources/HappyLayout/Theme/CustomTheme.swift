@@ -181,6 +181,7 @@ extension CustomTheme {
             color.alpha *= token.opacity
             return color
         }
+        if let pair = token.pair, let other = colors[pair] { return other.readableInk }
         guard let over = token.over, let ground = color(over.role) else { return nil }
         return (base == .dark ? token.dark : token.light).legible(on: ground, towards: color(over.ink) ?? ink, least: over.least)
     }

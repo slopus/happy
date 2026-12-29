@@ -806,8 +806,8 @@ private final class FormActionButton: UIControl {
         let resolve: (ColorToken) -> UIColor = { UIColor($0).resolvedColor(with: traits) }
         switch action.style {
         case .primary:
-            backgroundColor = resolve(Palette.primaryButton)
-            title.textColor = resolve(Palette.primaryButtonInk)
+            backgroundColor = resolve(Palette.genuiPrimary)
+            title.textColor = resolve(Palette.genuiPrimaryInk)
             layer.borderWidth = 0
         // Saying no is as calm as any other answer: no red frame.
         case .destructive, .secondary:

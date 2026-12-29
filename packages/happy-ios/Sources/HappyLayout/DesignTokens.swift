@@ -62,6 +62,10 @@ public struct ColorToken: Equatable, Hashable, Sendable {
     /// name): it keeps its own colour, moved towards the bubble's words only
     /// as far as it needs to read there (`legible`).
     public var over: ThemeGround?
+    /// The role of what this is read with (a button's fill, its label). Where
+    /// a theme sets that one and leaves this out, this is black or white,
+    /// whichever reads on it, never the token's own value.
+    public private(set) var pair: ThemeRole?
 
     public init(light: RGBA, dark: RGBA, role: ThemeRole? = nil, opacity: Double = 1, over: ThemeGround? = nil) {
         self.light = light
@@ -84,6 +88,13 @@ public struct ColorToken: Equatable, Hashable, Sendable {
     /// The same colours, painted from `role`.
     public func painted(from role: ThemeRole) -> ColorToken {
         ColorToken(light: light, dark: dark, role: role)
+    }
+
+    /// The same token, kept readable with what a theme paints `role`.
+    public func paired(with role: ThemeRole) -> ColorToken {
+        var copy = self
+        copy.pair = role
+        return copy
     }
 
     public static let clear = ColorToken(light: .clear, dark: .clear)
