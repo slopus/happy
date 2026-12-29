@@ -448,7 +448,7 @@ internal fun rememberCloudSignOut(graph: AppGraph, after: suspend () -> Unit = {
                 try {
                     val open = graph.openAccount.value
                     graph.signOutCloud(profile.me.id).await()
-                    if (graph.openAccount.value == open && !graph.closes) then()
+                    if (graph.openAccount.value == open && !graph.closes.value) then()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {

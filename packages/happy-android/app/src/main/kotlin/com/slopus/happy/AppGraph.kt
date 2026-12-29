@@ -118,6 +118,7 @@ import com.slopus.happy.chat.SyncChatMessagesSource
 import com.slopus.happy.chat.SyncChatPresenceSource
 import com.slopus.happy.ui.home.NewSessionDraftStore
 import com.slopus.happy.ui.home.PrefsReviewStamps
+import com.slopus.happy.ui.start.answersLink
 import com.slopus.happy.chat.AgentState
 import com.slopus.happy.sync.SendOptions
 import com.slopus.happy.sync.SendResult
@@ -629,11 +630,20 @@ class AppGraph(
         val closes = next == OpenAccount.None && openState.value != OpenAccount.None
         // The last account closes: what comes in its place is read first, its screens staying meanwhile ([land]).
         if (closes && cloudAccount?.profiles?.value?.isNotEmpty() == true) {
-            if (closing?.isActive != true) closing = scope.launch {
-                land()
-                synchronized(openLock) {
-                    closing = null
-                    if (switching == 0) openState.value = computeOpenAccount()
+            if (closing?.isActive != true) {
+                closingState.value = true
+                closing = scope.launch {
+                    land()
+                    synchronized(openLock) {
+                        closing = null
+                        if (switching == 0) {
+                            val opens = computeOpenAccount()
+                            if (opens == OpenAccount.None) answersLink()
+                            openState.value = opens
+                        }
+                        // Last: whoever waits for it finds the account that is open now.
+                        closingState.value = false
+                    }
                 }
             }
             return
@@ -642,9 +652,11 @@ class AppGraph(
         closing = null
         if (closes) landFirst()
         openState.value = next
+        closingState.value = false
     }
 
     private var closing: Job? = null
+    private val closingState = MutableStateFlow(false)
 
     private val landedState = MutableStateFlow<Landed?>(null)
 
@@ -652,7 +664,7 @@ class AppGraph(
     val landed: StateFlow<Landed?> = landedState.asStateFlow()
 
     /** The last open account is closed, its screens staying until it is known what comes in their place ([land]). */
-    internal val closes: Boolean get() = synchronized(openLock) { closing?.isActive == true }
+    internal val closes: StateFlow<Boolean> = closingState.asStateFlow()
 
     /**
      * Where the phone stands ([OnboardingPlace]), read before anything

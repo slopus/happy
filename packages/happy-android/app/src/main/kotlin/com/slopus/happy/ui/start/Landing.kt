@@ -22,6 +22,7 @@ import com.slopus.happy.connection.OnboardingPlace
 import com.slopus.happy.ui.NavMotion
 import com.slopus.happy.ui.StartRoute
 import com.slopus.happy.ui.backStackEntries
+import com.slopus.happy.ui.components.Overlays
 import com.slopus.happy.ui.connect.DeepLink
 import com.slopus.happy.ui.connect.DeepLinks
 import com.slopus.happy.ui.connection.CloudEmailCodeRoute
@@ -194,9 +195,9 @@ private fun NavHostController.signInFromLink(graph: AppGraph) {
  * Add (the account menu's, Settings') and `happy://cloud/servers`: they read
  * first, with the screen they were asked for from staying, then move once.
  * What the person does meanwhile is newer: the answer then does nothing
- * ([leave]).
+ * ([leave], or a menu, sheet or dialog up over the screen since).
  */
-internal class Landing(private val graph: AppGraph, private val nav: NavHostController, private val scope: CoroutineScope) {
+internal class Landing(private val graph: AppGraph, private val nav: NavHostController, private val scope: CoroutineScope, private val overlays: Overlays) {
     private var reading: Job? = null
 
     init {
@@ -204,9 +205,19 @@ internal class Landing(private val graph: AppGraph, private val nav: NavHostCont
         nav.addOnDestinationChangedListener { _, _, _ -> leave() }
     }
 
-    /** Pressed again while it reads, nothing more. */
+    /** Pressed again while it reads, nothing more; nor on a home that is closing, whose place is being read. */
     fun add() {
-        if (reading?.isActive != true) reading = scope.launch { nav.land(graph, LAND_MILLIS) }
+        if (reading?.isActive != true && !graph.closes.value) reading = scope.launch { land() }
+    }
+
+    private suspend fun land() {
+        val from = nav.currentBackStackEntry ?: return
+        // The menu Add was pressed in may still be on its way out.
+        val before = overlays.up
+        val landed = graph.stand(LAND_MILLIS)
+        from.lifecycle.withResumed {
+            if (nav.currentBackStackEntry?.id == from.id && !graph.closes.value && (overlays.up - before).isEmpty()) nav.land(graph, landed)
+        }
     }
 
     /** A newer link takes an older one's place. */
@@ -217,7 +228,7 @@ internal class Landing(private val graph: AppGraph, private val nav: NavHostCont
             // An account whose session is over is signed out here.
             account.signedIn()
             if (!account.locked.value && account.profiles.value.isEmpty()) nav.currentBackStackEntry?.lifecycle?.withResumed { nav.signInFromLink(graph) }
-            else nav.land(graph, LAND_MILLIS)
+            else land()
         }
     }
 
@@ -239,6 +250,11 @@ internal val LocalLeavesLanding = staticCompositionLocalOf<() -> Unit> { {} }
  */
 internal suspend fun AppGraph.landAtLaunch() {
     land()
+    answersLink()
+}
+
+/** What [AppGraph.land] just read answers a link to the servers that waits for the stack it begins. */
+internal fun AppGraph.answersLink() {
     if (landed.value?.place == OnboardingPlace.First) return
     val link = DeepLinks.pending.value
     if (link is DeepLink.CloudServers || link is DeepLink.CloudServer && keptServer(link.name) == null) DeepLinks.consume(link)

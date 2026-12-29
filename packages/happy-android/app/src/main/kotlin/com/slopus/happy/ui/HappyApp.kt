@@ -18,6 +18,7 @@ import com.slopus.happy.connection.HappyCloud
 import com.slopus.happy.connection.ServerAccess
 import com.slopus.happy.ui.home.LocalHomeAnnouncements
 import com.slopus.happy.ui.home.waitlistAnnouncement
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -29,6 +30,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
@@ -206,8 +209,10 @@ fun HappyApp(
             val openSpaces = com.slopus.happy.ui.spaces.rememberOpenedSpaces(graph, nav, connections.firstOrNull { it.id == agent })
             // Connect (the account menu's, Settings' Add) and a link to the Happy account's servers: where the phone stands, read first.
             val moves = rememberCoroutineScope()
-            val landing = remember(graph, nav) { Landing(graph, nav, moves) }
+            val landing = remember(graph, nav) { Landing(graph, nav, moves, overlays) }
             val leavesLanding = remember(landing) { landing::leave }
+            // This stack's account: one taken away with its account never sees the next.
+            val stackOpen by rememberUpdatedState(open)
             CompositionLocalProvider(LocalLeavesLanding provides leavesLanding, LocalAgentPairing provides connectAgent, LocalServerSignIn provides signInToServer, LocalHappyLinks provides happyLinks, com.slopus.happy.ui.shares.LocalShareSheet provides shareSheet,
                 com.slopus.happy.ui.spaces.LocalOpenedSpaces provides openSpaces) {
               // Add (the first screen's Connect, the account menu's Add): scan, then route the code.
@@ -423,6 +428,7 @@ fun HappyApp(
                     nav, signedIn = signedIn, onOpenSession = { id -> nav.navigate(SessionRoute(id)) }, openConnection = agent, onHappyLink = happyLinks::take,
                     cloudInvites = graph.cloudAccount != null,
                     onLink = leavesLanding,
+                    ready = { combine(graph.openAccount, graph.closes, snapshotFlow { stackOpen }) { now, closes, here -> !closes && now == here }.first { it } },
                     onCloudServers = landing::servers,
                     onCloudServer = { name -> nav.openNamedCloudServer(graph, name, servers = landing::servers) },
                     // A terminal link while no Happy account is open: the one it goes to opens, as from home's account menu.
