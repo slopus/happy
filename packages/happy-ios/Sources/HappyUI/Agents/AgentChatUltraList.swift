@@ -246,9 +246,14 @@ final class AgentChatUltraList: UIView {
     /// area's sides (`ChatScreenLayout.list`), so a phone held sideways
     /// keeps them off the camera while the view runs edge to edge. A touch
     /// in those margins drags the list.
-    func setViewport(frame: CGRect, insets: UIEdgeInsets, keyboard: ChatUltraKeyboard.Change? = nil) {
+    func setViewport(frame: CGRect, insets: UIEdgeInsets, keyboard: ChatUltraKeyboard.Change? = nil, visibleTop: Bool = false) {
         let size = frame.size
         guard size.width > 0, size.height > 0 else { return }
+        // UltraView measures its loaded edge from the frame. On Cloud a
+        // first row hidden behind the bar can otherwise page in a whole
+        // older run on open. Keep using the edge for every way of scrolling.
+        let margin = visibleTop ? insets.top : 0
+        if list.loadedEdgeMargin != margin { list.loadedEdgeMargin = margin }
         sides = LayoutInsets(left: max(0, frame.minX), right: max(0, bounds.width - frame.maxX))
         let sizeChanged = viewportSize != size
         let changed = self.insets != insets || sizeChanged
