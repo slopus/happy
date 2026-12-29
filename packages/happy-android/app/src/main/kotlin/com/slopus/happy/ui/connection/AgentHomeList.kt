@@ -726,8 +726,6 @@ fun LazyListScope.agentHomeRows(
                     glides = !reduceMotion,
                     // The carried entry's own row keeps its room, empty, where it will land: the card's ground is drawn behind every row ([HomeLayout.grounds]), so it never covers one that glides past.
                     shows = if (away) ({ layout?.shown(item.key) ?: 1f }) else OPAQUE,
-                    // Read as it is drawn: the frame it is set down, before this is composed again, it has its ground already.
-                    ground = if (away) ({ if (layout?.hides(item.key) == true && layout.carry?.widget == null) 0f else layout?.shown(item.key) ?: 1f }) else OPAQUE,
                 )
                 is AgentHomeItem.Card -> LayoutWidgetCard(item, layout, motion) { onOpenWidgets(item.row.widget.id) }
                 is AgentHomeItem.LayoutGap -> LayoutGapRoom(item, layout, motion)
@@ -777,7 +775,6 @@ internal fun AgentHomeCardRow(
     glides: Boolean = false,
     bare: Boolean = false,
     shows: () -> Float = OPAQUE,
-    ground: () -> Float = OPAQUE,
 ) {
     HomeCardRow(
         place = HomeCardPlace(item.first, item.last),
@@ -789,7 +786,6 @@ internal fun AgentHomeCardRow(
         glides = glides,
         bare = bare,
         shows = shows,
-        ground = ground,
     ) {
         // In the new sidebar a place's hold offers where it stands ([HomeLayout.holdActions]).
         val layout = LocalHomeLayout.current

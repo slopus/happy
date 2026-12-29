@@ -94,9 +94,8 @@ fun HomeCardRow(
     glides: Boolean = false,
     /** It fills the room it is given, a card with neither the column nor its inset around it. */
     bare: Boolean = false,
-    /** How much of what stands on its ground shows, and of the ground (0 to 1), read as it is drawn. */
+    /** How much of it shows, its ground and all (0 to 1), read as it is drawn. */
     shows: () -> Float = OPAQUE,
-    ground: () -> Float = OPAQUE,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val colors = HappyTheme.colors
@@ -119,15 +118,15 @@ fun HomeCardRow(
                 .graphicsLayer {
                     shape = RoundedCornerShape(topStart = radius * top.value, topEnd = radius * top.value, bottomEnd = radius * foot.value, bottomStart = radius * foot.value)
                     clip = true
-                    alpha = ground()
+                    alpha = shows()
                 }
                 .background(if (selected) colors.surfaceSelected else colors.surfaceHigh),
         ) {
-            Box(Modifier.fillMaxSize().shows(shows), content = content)
+            Box(Modifier.fillMaxSize(), content = content)
             if (place.separated || line.value > 0f) {
                 Box(
                     modifier = Modifier
-                        .graphicsLayer { alpha = line.value * shows() }
+                        .graphicsLayer { alpha = line.value }
                         .align(Alignment.BottomStart)
                         .padding(start = dividerStart)
                         .fillMaxWidth()
