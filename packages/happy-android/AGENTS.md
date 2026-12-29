@@ -290,12 +290,15 @@ win:
   the lists already in it (`AppGraph.landed`; never in the route). An
   answer after that changes what is in the screen, never which one it is.
   `Wait` keeps the button spinning, and the rest off, until the next
-  screen has fully replaced this one. A new way in goes through `land`,
+  screen has fully replaced this one; until then system Back, the page's
+  arrow and its Close do nothing. A new way in goes through `land`,
   never `navigate` to one of these routes. `OnboardingMovesTest` runs the
   whole app and counts the stack's changes: exactly one each time.
 - **A servers link or Add moves once or not at all** (`Landing`). A link the
   app was launched with is done once the launch has landed
-  (`landAtLaunch`); signed out, it goes on to the sign-in. Anything newer
+  (`landAtLaunch`); signed out, it goes on to the sign-in. One that comes
+  while the launch or a closing account reads has the lists read once more
+  before the one move (`landForLink`). Anything newer
   ends a read under way, for good (`Landing.leave`): a page opened or left,
   another link, the scanner or its link prompt, a press that reads.
   A menu, sheet or dialog up over the screen holds the answer off too.
@@ -331,7 +334,8 @@ win:
   with several. The name form there is for an account the service gives no
   chat, or when the chat fails. Back from it, once it made a server, is
   Your servers with that server first (`serversUnder`), and never a
-  sign-out.
+  sign-out. That page may still be a `ComputerRoute` (`becameServers`), so
+  Create from computer never opens `launchSingleTop`.
 - **No button moves between those screens.** Continue, Scan QR code and
   Create from computer have one frame, and each second action
   (`SecondaryWay`) another. `StartGroup` measures all their words, unseen,
