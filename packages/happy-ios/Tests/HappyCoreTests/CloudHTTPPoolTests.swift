@@ -286,6 +286,28 @@ final class CloudHTTPPoolTests: XCTestCase {
         await transport.close()
     }
 
+    func testARequestNeverAnsweredLeavesTheNextANewConnection() async throws {
+        let config = CloudHTTPPool.configuration()
+        config.protocolClasses = [CloudProtocol.self]
+        let pool = CloudHTTPPool(origin: try AgentOrigin("https://fixture.test"), configuration: config)
+        defer { pool.reset(close: true) }
+        let stream = try await pool.stream(path: "/v0/events/stream", credential: "fake", headers: ["Last-Event-ID": "open"], metrics: nil)
+        // Sessions made from here on carry the replacement's protocol.
+        config.protocolClasses = [ReplacementCloudProtocol.self]
+        func session() async throws -> String? {
+            try await pool.request(method: "GET", path: "/v0/config", credential: "fake", body: nil, headers: [:], metrics: nil).headers["x-session"]
+        }
+        var answered = try await session()
+        XCTAssertEqual(answered, "original")
+        await XCTAssertThrowsAsync(try await pool.request(method: "GET", path: "/v0/silent", credential: "fake", body: nil, headers: [:], metrics: nil, timeout: .milliseconds(50)))
+        answered = try await session()
+        XCTAssertEqual(answered, "replacement")
+        // The events still open on the old one go on.
+        var events = stream.body.makeAsyncIterator()
+        let first = try await events.next()
+        XCTAssertNotNil(first)
+    }
+
     func testInitialDeadlineAndCallerCancellation() async throws {
         let transport = try makeTransport()
         let pool = try XCTUnwrap(transport.cloudPool)

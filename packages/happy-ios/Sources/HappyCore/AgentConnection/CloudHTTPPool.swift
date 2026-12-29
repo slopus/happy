@@ -116,9 +116,14 @@ final class CloudHTTPPool: NSObject, URLSessionDataDelegate, @unchecked Sendable
     }
 
     private func run(_ request: URLRequest, route: HTTPTransportTiming.Route, category: RequestCategory, metrics: ConnectionMetrics?, timeout: Duration) async throws -> Answer {
-        try await withThrowingTaskGroup(of: Answer.self) { group in
+        let before = lock.withLock { session }
+        return try await withThrowingTaskGroup(of: Answer.self) { group in
             group.addTask { try await self.start(request, route: route, category: category, metrics: metrics) }
-            group.addTask { try await Task.sleep(for: timeout); throw PairingError.unavailable }
+            group.addTask {
+                try await Task.sleep(for: timeout)
+                self.retire(before)
+                throw PairingError.unavailable
+            }
             defer { group.cancelAll() }
             guard let answer = try await group.next() else { throw CancellationError() }
             try Task.checkCancellation()
@@ -156,6 +161,20 @@ final class CloudHTTPPool: NSObject, URLSessionDataDelegate, @unchecked Sendable
             let task = self.lock.withLock { self.active.values.first { $0.id == id }?.task }
             task?.cancel()
         }
+    }
+
+    /// A request that was never answered may have gone out on a connection
+    /// that died with the app's suspension, where the next would wait as
+    /// long: that one gets a new connection. What else is under way on the
+    /// old one goes on. `old` is the session the request found, nil when it
+    /// made its own.
+    private func retire(_ old: URLSession?) {
+        let retired: URLSession? = lock.withLock {
+            guard !closed, let session, old == nil || session === old else { return nil }
+            self.session = nil
+            return session
+        }
+        retired?.finishTasksAndInvalidate()
     }
 
     /// Retire the pool so a new attempt cannot reuse a stalled connection.

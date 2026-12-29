@@ -214,11 +214,15 @@ final class BrowserTests: XCTestCase {
 
     func testLiveArtifactProxyRefusalsMeanItsComputerIsUnavailable() async throws {
         let target = try XCTUnwrap(BrowserPolicy.Authority(url: XCTUnwrap(URL(string: "http://localhost:4191"))))
-        for status in [404, 501, 503] {
+        for status in [404, 501] {
             let client = AgentClient(transport: Transport(Bytes([Data("HTTP/1.1 \(status) Refused\r\n\r\n".utf8)])), token: "token")
             do { _ = try await client.browserTunnel(.artifact("gone1"), target: target); XCTFail() }
             catch { XCTAssertEqual(error as? BrowserError, .liveUnavailable, "\(status)") }
         }
+        // Its network's machine is away: it may be back any moment.
+        let away = AgentClient(transport: Transport(Bytes([Data("HTTP/1.1 503 Refused\r\n\r\n".utf8)])), token: "token")
+        do { _ = try await away.browserTunnel(.artifact("art1"), target: target); XCTFail() }
+        catch { XCTAssertEqual(error as? BrowserError, .upstream(503)) }
         // The same refusal from a workspace's proxy says only its status.
         let workspace = AgentClient(transport: Transport(Bytes([Data("HTTP/1.1 404 Not Found\r\n\r\n".utf8)])), token: "token")
         do { _ = try await workspace.browserTunnel(.workspace("work1"), target: target); XCTFail() }

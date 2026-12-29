@@ -46,6 +46,10 @@ public actor BrowserProxy {
     private let queue = DispatchQueue(label: "app.happy.browser", qos: .userInitiated)
     private var listener: NWListener?
     private var ready: CheckedContinuation<UInt16, Error>?
+    /// The listener's port, once it had one.
+    private var port: UInt16?
+    private var stopped = false
+    private var reviving: Task<UInt16, Error>?
     private var jobs: [UUID: (Task<Void, Never>, NetworkBrowserStream)] = [:]
 
     public init(client: AgentClient, scope: Scope) {
@@ -55,6 +59,43 @@ public actor BrowserProxy {
 
     public func start() async throws -> UInt16 {
         guard listener == nil else { throw BrowserError.unavailable }
+        return try await withTaskCancellationHandler { try await listen() } onCancel: { Task { await self.stop() } }
+    }
+
+    /// The port it listens on, listening again first where it no longer
+    /// does: iOS takes a suspended app's listener away, and a page behind
+    /// one fails for good. Always a new port then, as another app may have
+    /// taken the old one meanwhile: the page must be told (`BrowserPage.revive`).
+    /// Connections already open are left alone.
+    public func revive() async throws -> UInt16 {
+        if let reviving { return try await reviving.value }
+        let task = Task { () throws -> UInt16 in
+            if let port, listener?.state == .ready, await Self.answers(port) { return port }
+            guard !stopped else { throw CancellationError() }
+            listener?.cancel(); listener = nil
+            return try await listen()
+        }
+        reviving = task
+        defer { reviving = nil }
+        return try await task.value
+    }
+
+    /// Whether a connection to the phone's own `port` opens. The system
+    /// may have taken the socket with the listener none the wiser.
+    private nonisolated static func answers(_ port: UInt16) async -> Bool {
+        guard let port = NWEndpoint.Port(rawValue: port) else { return false }
+        do {
+            let connection = try await BrowserDirect.connect(.ipv4(.loopback), port, timeout: .seconds(1))
+            connection.cancel()
+            return true
+        } catch { return false }
+    }
+
+    /// What the system does to a suspended app's listener. For tests.
+    func dropped() { listener?.cancel() }
+
+    private func listen() async throws -> UInt16 {
+        guard !stopped else { throw CancellationError() }
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
         let listener = try NWListener(using: parameters)
@@ -62,26 +103,29 @@ public actor BrowserProxy {
         listener.newConnectionHandler = { [weak self] connection in
             Task { await self?.accept(connection) }
         }
-        listener.stateUpdateHandler = { [weak self] state in Task { await self?.state(state) } }
-        return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
-                ready = continuation
-                listener.start(queue: queue)
-            }
-        } onCancel: { Task { await self.stop() } }
+        listener.stateUpdateHandler = { [weak self, weak listener] state in
+            Task { if let listener { await self?.state(state, of: listener) } }
+        }
+        return try await withCheckedThrowingContinuation { continuation in
+            ready = continuation
+            listener.start(queue: queue)
+        }
     }
 
-    private func state(_ state: NWListener.State) {
+    private func state(_ state: NWListener.State, of changed: NWListener) {
+        // One replaced since has nothing to say.
+        guard changed === listener else { return }
         switch state {
         case .ready:
-            if let port = listener?.port?.rawValue { ready?.resume(returning: port); ready = nil }
-        case .failed(let error): ready?.resume(throwing: error); ready = nil
+            if let port = changed.port?.rawValue { self.port = port; ready?.resume(returning: port); ready = nil }
+        case .failed(let error), .waiting(let error): ready?.resume(throwing: error); ready = nil
         case .cancelled: ready?.resume(throwing: CancellationError()); ready = nil
         default: break
         }
     }
 
     public func stop() async {
+        stopped = true
         listener?.cancel(); listener = nil
         ready?.resume(throwing: CancellationError()); ready = nil
         for (task, stream) in jobs.values { task.cancel(); stream.connection.cancel() }
@@ -291,6 +335,22 @@ enum BrowserDirect {
         guard let port = NWEndpoint.Port(rawValue: authority.port) else { throw BrowserError.forbidden }
         let host = NWEndpoint.Host(authority.host)
         if isPhone(host) { throw BrowserError.forbidden }
+        let connection: NWConnection
+        do { connection = try await connect(host, port, timeout: timeout) } catch {
+            // The phone's own network couldn't reach it: as a server that isn't answering.
+            if error is CancellationError || error as? BrowserError == .timeout { throw error }
+            throw BrowserError.upstream(502)
+        }
+        // A name that resolved to the phone itself.
+        if case .hostPort(let remote, _)? = connection.currentPath?.remoteEndpoint, isPhone(remote) {
+            connection.cancel()
+            throw BrowserError.forbidden
+        }
+        return NetworkBrowserStream(connection)
+    }
+
+    /// A TCP connection, open.
+    static func connect(_ host: NWEndpoint.Host, _ port: NWEndpoint.Port, timeout: Duration) async throws -> NWConnection {
         let connection = NWConnection(host: host, port: port, using: .tcp)
         let opened = Opening()
         connection.stateUpdateHandler = { state in
@@ -311,17 +371,10 @@ enum BrowserDirect {
             }
         } catch {
             connection.cancel()
-            // The phone's own network couldn't reach it: as a server that isn't answering.
-            if error is CancellationError || error as? BrowserError == .timeout { throw error }
-            throw BrowserError.upstream(502)
+            throw error
         }
         connection.stateUpdateHandler = nil
-        // A name that resolved to the phone itself.
-        if case .hostPort(let remote, _)? = connection.currentPath?.remoteEndpoint, isPhone(remote) {
-            connection.cancel()
-            throw BrowserError.forbidden
-        }
-        return NetworkBrowserStream(connection)
+        return connection
     }
 
     /// The phone's own machine (its loopback, `0.0.0.0`): never a page's, whose loopback is the computer's.

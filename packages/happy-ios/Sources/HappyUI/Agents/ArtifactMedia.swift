@@ -41,7 +41,11 @@ final class ArtifactMedia: NSObject, ChatMediaSource, ChatMediaPlaying, ChatMedi
     private let library: MediaLibrary?
     private let fetcher: BrowserFetcher
     private var items: [String: Item] = [:]
-    private var reading: [String: Task<Data?, Never>] = [:]
+    private var reading: [String: Task<Data, any Error>] = [:]
+    /// Of the page that shows them: a file of the version the connection
+    /// kept from being read for its picture is read again until it is
+    /// answered. Without one (a thumbnail) it is given up on.
+    var retrier: PageRetrier?
     private var streams: [String: MediaStream] = [:]
     private var sizes: [String: CGSize] = [:]
     private var durations: [String: Double] = [:]
@@ -119,44 +123,84 @@ final class ArtifactMedia: NSObject, ChatMediaSource, ChatMediaPlaying, ChatMedi
 
     // MARK: Bytes
 
-    /// The item's bytes, read once however many ask; nil when they can't be had.
-    func data(_ key: String) async -> Data? {
+    /// The item's bytes; nil when they can't be had now.
+    func data(_ key: String) async -> Data? { try? await read(key) }
+
+    /// The same for a picture on the page, waiting out a bad connection
+    /// (`retrier`). A linked picture isn't waited for: its own host may be
+    /// what doesn't answer.
+    private func shownData(_ key: String) async -> Data? {
+        guard let retrier, case .file? = items[key] else { return await data(key) }
+        while true {
+            do {
+                let data = try await read(key)
+                retrier.answered()
+                return data
+            } catch {
+                guard PageAnswer.passes(error) else { retrier.answered(); return nil }
+                guard (try? await retrier.pause()) != nil else { return nil }
+            }
+        }
+    }
+
+    /// `load`, which says only that a recording couldn't be read and not
+    /// why, again for as long as the connection is why, and once more when
+    /// it isn't.
+    private func shownVideo<T>(_ file: AgentWire.ArtifactVersion.File, _ load: () async -> T?) async -> T? {
+        var spare = 1
+        while true {
+            if let loaded = await load() { return loaded }
+            guard let retrier else { return nil }
+            var waited = false
+            while true {
+                do { _ = try await files.read(file.path, "bytes=0-0"); retrier.answered(); break } catch {
+                    guard PageAnswer.passes(error) else { retrier.answered(); return nil }
+                    guard (try? await retrier.pause()) != nil else { return nil }
+                    waited = true
+                }
+            }
+            if !waited {
+                guard spare > 0 else { return nil }
+                spare -= 1
+            }
+        }
+    }
+
+    /// The item's bytes, read once however many ask.
+    func read(_ key: String) async throws -> Data {
         if let kept = bytes.object(forKey: key as NSString) { return kept as Data }
-        if let task = reading[key] { return await task.value }
-        guard let item = items[key] else { return nil }
+        if let task = reading[key] { return try await task.value }
+        guard let item = items[key] else { throw MediaError.invalidResponse }
         let fetcher = fetcher
         let files = files
         if case .file(let file) = item, let library {
             let (id, source) = (resourceID(file), source(file))
-            let task = Task { try? await library.downloads.data(id, source: source, priority: .user) }
-            reading[key] = task
-            let data = await task.value
-            reading[key] = nil
-            if let data { bytes.setObject(data as NSData, forKey: key as NSString, cost: data.count) }
-            return data
+            return try await keep(key, Task { try await library.downloads.data(id, source: source, priority: .user) })
         }
-        let task = Task.detached(priority: .userInitiated) { () -> Data? in
+        return try await keep(key, Task.detached(priority: .userInitiated) { () throws -> Data in
             switch item {
             case .file(let file):
                 var data = Data()
-                do {
-                    try await AgentClient.read({ range in
-                        try await files.read(file.path, range.map { "bytes=\($0.lowerBound)-\($0.upperBound)" })
-                    }, each: { piece, _, _ in data.append(piece) })
-                } catch { return nil }
+                try await AgentClient.read({ range in
+                    try await files.read(file.path, range.map { "bytes=\($0.lowerBound)-\($0.upperBound)" })
+                }, each: { piece, _, _ in data.append(piece) })
                 return data
             case .web(let url):
-                return try? await fetcher.data(url)
+                return try await fetcher.data(url)
             case .data(let url):
                 let string = url.absoluteString
-                guard let comma = string.firstIndex(of: ","), string[..<comma].hasSuffix(";base64") else { return nil }
-                return Data(base64Encoded: String(string[string.index(after: comma)...]), options: .ignoreUnknownCharacters)
+                guard let comma = string.firstIndex(of: ","), string[..<comma].hasSuffix(";base64"),
+                      let data = Data(base64Encoded: String(string[string.index(after: comma)...]), options: .ignoreUnknownCharacters) else { throw MediaError.invalidResponse }
+                return data
             }
-        }
+        })
+    }
+
+    private func keep(_ key: String, _ task: Task<Data, any Error>) async throws -> Data {
         reading[key] = task
-        let data = await task.value
-        reading[key] = nil
-        if let data { bytes.setObject(data as NSData, forKey: key as NSString, cost: data.count) }
+        defer { reading[key] = nil }
+        let data = try await task.value
+        bytes.setObject(data as NSData, forKey: key as NSString, cost: data.count)
         return data
     }
 
@@ -166,8 +210,8 @@ final class ArtifactMedia: NSObject, ChatMediaSource, ChatMediaPlaying, ChatMedi
         if let size = sizes[key] { return size }
         let size: CGSize?
         if case .file(let file) = items[key], Self.isVideo(file) {
-            size = await videoInfo(key).size
-        } else if let data = await data(key) {
+            size = await shownVideo(file) { await videoInfo(key).size }
+        } else if let data = await shownData(key) {
             size = await Task.detached(priority: .userInitiated) { Self.pictureSize(data) }.value
         } else {
             size = nil
@@ -217,8 +261,8 @@ final class ArtifactMedia: NSObject, ChatMediaSource, ChatMediaPlaying, ChatMedi
         if let cached = cachedImage(key, pixels: pixels) { return cached }
         let image: UIImage?
         if case .file(let file) = items[key], Self.isVideo(file) {
-            if let still = await preview(file, pixels: pixels) { image = still } else { image = await poster(key, pixels: pixels) }
-        } else if let data = await data(key) {
+            if let still = await preview(file, pixels: pixels) { image = still } else { image = await shownVideo(file) { await poster(key, pixels: pixels) } }
+        } else if let data = await shownData(key) {
             image = await Task.detached(priority: .userInitiated) { Images.decode(data, maxPixels: pixels) }.value
         } else {
             image = nil
@@ -310,7 +354,16 @@ final class ArtifactMedia: NSObject, ChatMediaSource, ChatMediaPlaying, ChatMedi
     /// sheet (which offers Save Image and Save Video): written off the main
     /// thread a range at a time, in a folder of this screen's own that goes
     /// with it.
-    func shareable(_ key: String) async -> URL? {
+    func shareable(_ key: String) async -> URL? { await written(key) }
+
+    /// The same for a page that shows the file itself (a 3D model), read
+    /// for as long as the connection keeps it away.
+    func shown(_ key: String) async -> URL? {
+        guard await shownData(key) != nil else { return nil }
+        return await written(key)
+    }
+
+    private func written(_ key: String) async -> URL? {
         guard let item = items[key] else { return nil }
         let folder = shared ?? FileManager.default.temporaryDirectory.appendingPathComponent("ArtifactShare/\(UUID().uuidString)", isDirectory: true)
         shared = folder

@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(Network)
+import Network
+#endif
 import XCTest
 import HappyCrypto
 import HappyWire
@@ -912,6 +915,34 @@ final class SignedInTransportTests: XCTestCase {
                             access: access, tokens: OAuthTokenClient(http: http)) { await saved.add($0) }
     }
 
+    /// A page's request takes its token from here (`BrowserProxy`): what a
+    /// refresh couldn't reach may pass, what it was refused is final, for
+    /// the request that asked too.
+    func testABearerSaysWhetherItsRefreshWasUnansweredOrRefused() async throws {
+        let http = ScriptedHTTP()
+        http.on(acme.refreshUrl!) { _ in throw URLError(.networkConnectionLost) }
+        let transport = signed(Daemon(), authorization(http, access: nil), cloud: true)
+        for _ in 0..<3 {
+            await XCTAssertThrowsAsync(try await transport.bearer("")) {
+                XCTAssertEqual(BrowserFailure($0).code, "browser_proxy_upstream_transport")
+                XCTAssertTrue(PageAnswer.passes($0))
+            }
+        }
+        http.json(acme.refreshUrl!, #"{"access_token":"\#(a2)","token_type":"Bearer"}"#)
+        let token = try await transport.bearer("")
+        XCTAssertEqual(token, a2, "Nothing of the failures is left")
+
+        let refused = ScriptedHTTP()
+        refused.json(acme.refreshUrl!, status: 400, #"{"error":"invalid_grant"}"#)
+        let ended = signed(Daemon(), authorization(refused, access: nil), cloud: true)
+        for _ in 0..<2 {
+            await XCTAssertThrowsAsync(try await ended.bearer("")) {
+                XCTAssertEqual(BrowserFailure($0).code, "browser_proxy_sign_in_required")
+                XCTAssertFalse(PageAnswer.passes($0))
+            }
+        }
+    }
+
     func testCredentialIsTheAccessTokenAndA401RefreshesOnceAndRepeats() async throws {
         let http = ScriptedHTTP()
         http.json(acme.refreshUrl!, #"{"access_token":"\#(a2)","token_type":"Bearer","refresh_token":"r2"}"#)
@@ -1281,6 +1312,21 @@ final class WebSocketTunnelTests: XCTestCase {
         XCTAssertNil(TunnelSupport.shared.mode(origin))
         let signIn = AgentHTTPTransport.classify(TunnelRefusal(status: 401, contentType: nil, body: Data()), origin: origin)
         XCTAssertNotNil(signIn as? TunnelRefusal)
+        // A gateway that is only busy says nothing about tunnels.
+        for status in [429, 502, 503, 504] {
+            let busy = AgentHTTPTransport.classify(TunnelRefusal(status: status, contentType: "text/html", body: Data()), origin: origin)
+            XCTAssertEqual(busy as? BrowserError, .upstream(status))
+        }
+        // Nor does the phone's own network failing, or no answer in time.
+        XCTAssertFalse(AgentHTTPTransport.isDropped(URLError(.networkConnectionLost)))
+        XCTAssertFalse(AgentHTTPTransport.isDropped(BrowserError.timeout))
+        XCTAssertTrue(AgentHTTPTransport.isDropped(BrowserError.unavailable))
+        #if canImport(Network)
+        XCTAssertFalse(AgentHTTPTransport.isDropped(NWError.posix(.ENETDOWN)))
+        XCTAssertFalse(AgentHTTPTransport.isDropped(NWError.posix(.ECONNABORTED)))
+        XCTAssertTrue(AgentHTTPTransport.isDropped(NWError.posix(.ECONNRESET)))
+        #endif
+        XCTAssertNil(TunnelSupport.shared.mode(origin))
         let edge = AgentHTTPTransport.classify(TunnelRefusal(status: 405, contentType: "text/html", body: Data()), origin: origin)
         XCTAssertEqual(edge as? BrowserError, .tunnelsBlocked)
         XCTAssertEqual(TunnelSupport.shared.mode(origin), .blocked)

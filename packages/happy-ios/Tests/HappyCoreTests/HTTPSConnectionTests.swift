@@ -1,5 +1,6 @@
 #if canImport(Network)
 import HappyTestSupport
+import dnssd
 import Foundation
 import Network
 import Security
@@ -61,6 +62,31 @@ final class HTTPSConnectionTests: XCTestCase {
         catch { }
         XCTAssertLessThan(started.duration(to: .now), .seconds(5))
         await stream.close()
+    }
+
+    func testOnlyAMissingWayThereIsGivenTimeToRecover() {
+        for code in [POSIXErrorCode.ENETDOWN, .ENETUNREACH, .EHOSTUNREACH, .ECONNABORTED, .ETIMEDOUT] {
+            XCTAssertTrue(HTTPSBrowserStream.mayRecover(.posix(code)), "\(code)")
+        }
+        XCTAssertTrue(HTTPSBrowserStream.mayRecover(.dns(DNSServiceErrorType(kDNSServiceErr_NoSuchRecord))))
+        // Answers, said at once.
+        XCTAssertFalse(HTTPSBrowserStream.mayRecover(.posix(.ECONNREFUSED)))
+        XCTAssertFalse(HTTPSBrowserStream.mayRecover(.tls(errSSLXCertChainInvalid)))
+    }
+
+    /// A name that doesn't resolve leaves the connection waiting: it fails
+    /// once the grace is over, long before the handshake's own deadline.
+    func testAConnectionThatNeverFindsItsWayFailsAfterItsGrace() async throws {
+        let connection = NWConnection(host: "nowhere.invalid", port: 443, using: .tls)
+        let closed = expectation(description: "closed")
+        let stream = HTTPSBrowserStream(connection: connection, authority: "nowhere.invalid", waitingGrace: 1, onClose: { closed.fulfill() })
+        let started = ContinuousClock.now
+        connection.start(queue: DispatchQueue(label: "happy.test.waiting"))
+        do { try await stream.write(Data("GET / HTTP/1.1\r\n\r\n".utf8)); XCTFail("nowhere answered") }
+        catch { XCTAssertTrue(error is NWError, "\(error)") }
+        XCTAssertGreaterThanOrEqual(started.duration(to: .now), .seconds(1))
+        XCTAssertLessThan(started.duration(to: .now), .seconds(10))
+        await fulfillment(of: [closed], timeout: 1)
     }
 
     func testCancellationResolvesConcurrentReadAndWriteDuringHandshake() async throws {

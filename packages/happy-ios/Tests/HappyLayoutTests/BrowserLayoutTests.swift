@@ -88,4 +88,15 @@ final class BrowserLayoutTests: XCTestCase {
         XCTAssertEqual(result.message, CGRect(x: 32, y: 302.5, width: 256, height: 0))
         XCTAssertEqual(result.button, CGRect(x: 32, y: 326.5, width: 256, height: 48))
     }
+
+    func testWaitingWordsSitUnderTheLoadingSpinner() {
+        let words = Measurable.fixed(width: 150, height: 20)
+        let phone = ConnectionWaitLayout(size: CGSize(width: 402, height: 874), insets: LayoutInsets(top: 116, bottom: 34), text: words)
+        XCTAssertEqual(phone.spinner, CGRect(x: 191, y: 468, width: 20, height: 20))
+        XCTAssertEqual(phone.spinner, ArtifactMediaLayout.spinner(size: CGSize(width: 402, height: 874), safeArea: LayoutInsets(top: 116, bottom: 34)))
+        XCTAssertEqual(phone.text, CGRect(x: 41, y: 500, width: 320, height: 20))
+        let side = ConnectionWaitLayout(size: CGSize(width: 320, height: 568), insets: LayoutInsets(top: 64, left: 40), text: words)
+        XCTAssertEqual(side.spinner.midX, 180)
+        XCTAssertEqual(side.text, CGRect(x: 72, y: 338, width: 216, height: 20))
+    }
 }

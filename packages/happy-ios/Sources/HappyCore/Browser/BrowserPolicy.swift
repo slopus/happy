@@ -213,7 +213,7 @@ public enum BrowserError: Error, Equatable, Sendable {
     /// The server's network carries neither CONNECT nor WebSocket tunnels.
     case tunnelsBlocked
     /// A live artifact's own proxy refused to open: the artifact is gone or
-    /// no longer live, or the network it was made on isn't served now.
+    /// no longer live, or the network it was made on isn't served.
     case liveUnavailable
     /// The agent's compute is gone (detached, offline or draining): a
     /// tunnel refused with one of `BrowserCompute.gone`'s codes.

@@ -82,14 +82,16 @@ public enum BrowserProblem: Equatable, Sendable {
 
     /// The main frame's response (`decidePolicyFor navigationResponse`).
     /// An error status with a body is the page's own error page and shows;
-    /// one without has nothing to show. The agent proxy's own 502, 503 and
-    /// 504 (`X-Happy-Proxy-Error`) mean the server behind it isn't
-    /// answering, whatever its body says.
+    /// one without has nothing to show. The agent proxy's own answer
+    /// (`X-Happy-Proxy-Error`) says which side failed, whatever its body
+    /// says: the way to the computer, or the server on it.
     public static func response(status: Int, proxyError: String?, hasBody: Bool, link: LinkState?) -> BrowserProblem? {
         guard status >= 400 else { return nil }
         if let proxyError {
             let problem = BrowserProxyRefusal(status: status, code: proxyError).problem
             if problem == .liveUnavailable || problem == .computeDisconnected { return problem }
+            if link == .waitingForNetwork { return .noNetwork }
+            if problem != .unavailable { return problem }
             if (502...504).contains(status) { return .serverNotResponding }
         }
         return hasBody && proxyError == nil ? nil : .http(status: status)

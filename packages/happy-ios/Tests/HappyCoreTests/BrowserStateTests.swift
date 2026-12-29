@@ -113,9 +113,13 @@ final class BrowserProblemTests: XCTestCase {
         XCTAssertNil(BrowserProblem.response(status: 404, proxyError: nil, hasBody: true, link: nil), "The page's own error page shows")
         XCTAssertNil(BrowserProblem.response(status: 502, proxyError: nil, hasBody: true, link: nil), "So does a dev server's own gateway error")
         XCTAssertEqual(BrowserProblem.response(status: 404, proxyError: nil, hasBody: false, link: nil), .http(status: 404))
-        XCTAssertEqual(BrowserProblem.response(status: 502, proxyError: "browser_proxy_upstream_transport", hasBody: true, link: .online), .serverNotResponding)
-        XCTAssertEqual(BrowserProblem.response(status: 504, proxyError: "browser_proxy_upstream_timeout", hasBody: true, link: nil), .serverNotResponding)
-        XCTAssertEqual(BrowserProblem.response(status: 502, proxyError: "browser_proxy_upstream_transport", hasBody: true, link: .connecting), .serverNotResponding)
+        XCTAssertEqual(BrowserProblem.response(status: 502, proxyError: "browser_proxy_upstream_transport", hasBody: true, link: .online), .computerUnreachable, "The way to the computer failed, not a server on it")
+        XCTAssertEqual(BrowserProblem.response(status: 504, proxyError: "browser_proxy_upstream_timeout", hasBody: true, link: nil), .timedOut)
+        XCTAssertEqual(BrowserProblem.response(status: 502, proxyError: "browser_proxy_upstream_transport", hasBody: true, link: .connecting), .computerUnreachable)
+        XCTAssertEqual(BrowserProblem.response(status: 502, proxyError: "browser_proxy_upstream_transport", hasBody: true, link: .waitingForNetwork), .noNetwork)
+        XCTAssertEqual(BrowserProblem.response(status: 502, proxyError: "browser_proxy_upstream_response_invalid", hasBody: true, link: .online), .serverNotResponding)
+        XCTAssertEqual(BrowserProblem.response(status: 503, proxyError: "browser_proxy_upstream_refused", hasBody: true, link: .online), .serverNotResponding)
+        XCTAssertEqual(BrowserProblem.response(status: 401, proxyError: "browser_proxy_sign_in_required", hasBody: true, link: .online), .signInRequired)
         XCTAssertEqual(BrowserProblem.response(status: 403, proxyError: "browser_proxy_forbidden", hasBody: true, link: nil), .http(status: 403))
     }
 
