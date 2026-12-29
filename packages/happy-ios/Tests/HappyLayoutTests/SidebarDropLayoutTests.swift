@@ -66,7 +66,7 @@ final class SidebarDropLayoutTests: XCTestCase {
         ]
         func drop(_ x: CGFloat) -> SidebarDropLayout.Drop? { SidebarDropLayout.drop(center: CGPoint(x: x, y: 40), item: "bot:z", shown: avatars) }
         XCTAssertEqual(drop(30), .init(place: "large", index: 0))
-        XCTAssertEqual(drop(150), .init(place: "large", index: 1), "past the first third's middle")
+        XCTAssertEqual(drop(150), .init(place: "large", index: 1), "past the first half's middle")
         XCTAssertEqual(drop(300), .init(place: "large", index: 2))
     }
 
