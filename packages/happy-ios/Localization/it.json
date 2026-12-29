@@ -3343,6 +3343,7 @@
   "native.sidebarArrangement.save": "Salva",
   "native.sidebarArrangement.deleteConfirm": "Eliminare “${name}”?",
   "native.sidebarArrangement.deleteBody": "I suoi elementi fissati vengono tolti. Non viene eliminato nulla al suo interno e le attività restano come sono.",
+  "native.sidebarArrangement.deleteBodyLinks": "I suoi elementi fissati vengono tolti e i link presenti solo qui vengono eliminati. Non viene eliminato altro e le attività restano come sono.",
   "native.sectionAdd.label.bot": "Nuovo bot",
   "native.sectionAdd.label.task": "Nuova attività",
   "native.sectionAdd.label.channel": "Aggiungi canali",

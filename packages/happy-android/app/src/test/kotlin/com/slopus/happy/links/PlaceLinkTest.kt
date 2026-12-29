@@ -133,7 +133,7 @@ class PlaceLinkTest {
     }
 
     private fun action(link: String): Action? = (GenUi.parse(
-        """{"version":1,"root":"b","elements":{"b":{"type":"button","props":{"label":"Open","action":{"type":"open_link","link":$link}}}}}""",
+        """{"genuiRender":1,"root":"b","elements":{"b":{"type":"button","props":{"label":"Open","action":{"type":"open_link","link":$link}}}}}""",
     ).elements["b"] as? Element.Button)?.action
 
     @Test fun aCardOpensAComputerLinkOnlyWhereTheFlagIsOn() {

@@ -5170,6 +5170,7 @@ extension EnglishText {
         "Delete “\(name)”?"
     }
     public var native_sidebarArrangement_deleteBody: String { "Its pins go. Nothing in it is deleted, and tasks stay as they are." }
+    public var native_sidebarArrangement_deleteBodyLinks: String { "Its pins go, and links kept only here are deleted. Nothing else in it is deleted, and tasks stay as they are." }
     public var native_sectionAdd_label_bot: String { "New Bot" }
     public var native_sectionAdd_label_task: String { "New Task" }
     public var native_sectionAdd_label_channel: String { "Add Channels" }

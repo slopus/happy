@@ -5170,6 +5170,7 @@ extension RussianText {
         "Удалить «\(name)»?"
     }
     public var native_sidebarArrangement_deleteBody: String { "Его закрепления исчезнут. Ничего из содержимого не удаляется, задачи остаются как есть." }
+    public var native_sidebarArrangement_deleteBodyLinks: String { "Его закрепления исчезнут, а ссылки, которые есть только здесь, будут удалены. Больше ничего не удаляется, задачи остаются как есть." }
     public var native_sectionAdd_label_bot: String { "Новый бот" }
     public var native_sectionAdd_label_task: String { "Новая задача" }
     public var native_sectionAdd_label_channel: String { "Добавить каналы" }

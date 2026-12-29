@@ -5170,6 +5170,7 @@ extension SimplifiedChineseText {
         "删除“\(name)”？"
     }
     public var native_sidebarArrangement_deleteBody: String { "其中的固定项会被移除。其中的内容不会被删除，任务保持不变。" }
+    public var native_sidebarArrangement_deleteBodyLinks: String { "其中的固定项会被移除，仅存在于此处的链接会被删除。其他内容不会被删除，任务保持不变。" }
     public var native_sectionAdd_label_bot: String { "新建机器人" }
     public var native_sectionAdd_label_task: String { "新建任务" }
     public var native_sectionAdd_label_channel: String { "添加频道" }

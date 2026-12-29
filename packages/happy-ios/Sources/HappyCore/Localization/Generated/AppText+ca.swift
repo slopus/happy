@@ -5170,6 +5170,7 @@ extension CatalanText {
         "Vols esborrar «\(name)»?"
     }
     public var native_sidebarArrangement_deleteBody: String { "Se’n treuen els elements fixats. No s’esborra res del que conté i les tasques es queden com estan." }
+    public var native_sidebarArrangement_deleteBodyLinks: String { "Se’n treuen els elements fixats i s’esborren els enllaços que només són aquí. No s’esborra res més i les tasques es queden com estan." }
     public var native_sectionAdd_label_bot: String { "Bot nou" }
     public var native_sectionAdd_label_task: String { "Tasca nova" }
     public var native_sectionAdd_label_channel: String { "Afegeix canals" }

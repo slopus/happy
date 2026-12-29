@@ -3342,6 +3342,7 @@
   "native.sidebarArrangement.save": "Salvar",
   "native.sidebarArrangement.deleteConfirm": "Excluir “${name}”?",
   "native.sidebarArrangement.deleteBody": "Os itens fixados dele somem. Nada dentro dele é excluído, e as tarefas continuam como estão.",
+  "native.sidebarArrangement.deleteBodyLinks": "Os itens fixados dele somem, e os links que só estão aqui são excluídos. Nada mais é excluído, e as tarefas continuam como estão.",
   "native.sectionAdd.label.bot": "Novo bot",
   "native.sectionAdd.label.task": "Nova tarefa",
   "native.sectionAdd.label.channel": "Adicionar canais",

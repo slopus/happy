@@ -5170,6 +5170,7 @@ extension TraditionalChineseText {
         "要刪除「\(name)」嗎？"
     }
     public var native_sidebarArrangement_deleteBody: String { "它的釘選項目會消失。其中的內容不會被刪除，任務也維持不變。" }
+    public var native_sidebarArrangement_deleteBodyLinks: String { "它的釘選項目會消失，只存在於此處的連結會被刪除。其他內容不會被刪除，任務也維持不變。" }
     public var native_sectionAdd_label_bot: String { "新增機器人" }
     public var native_sectionAdd_label_task: String { "新增任務" }
     public var native_sectionAdd_label_channel: String { "新增頻道" }

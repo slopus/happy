@@ -5170,6 +5170,7 @@ extension PortugueseText {
         "Excluir “\(name)”?"
     }
     public var native_sidebarArrangement_deleteBody: String { "Os itens fixados dele somem. Nada dentro dele é excluído, e as tarefas continuam como estão." }
+    public var native_sidebarArrangement_deleteBodyLinks: String { "Os itens fixados dele somem, e os links que só estão aqui são excluídos. Nada mais é excluído, e as tarefas continuam como estão." }
     public var native_sectionAdd_label_bot: String { "Novo bot" }
     public var native_sectionAdd_label_task: String { "Nova tarefa" }
     public var native_sectionAdd_label_channel: String { "Adicionar canais" }

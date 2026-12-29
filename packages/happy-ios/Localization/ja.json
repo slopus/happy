@@ -3247,6 +3247,7 @@
   "native.sidebarArrangement.save": "保存",
   "native.sidebarArrangement.deleteConfirm": "「${name}」を削除しますか？",
   "native.sidebarArrangement.deleteBody": "ピン留めは削除されます。スペース内のものは削除されず、タスクもそのまま残ります。",
+  "native.sidebarArrangement.deleteBodyLinks": "ピン留めは削除され、ここにしかないリンクも削除されます。それ以外は削除されず、タスクもそのまま残ります。",
   "native.sectionAdd.label.bot": "新規ボット",
   "native.sectionAdd.label.task": "新規タスク",
   "native.sectionAdd.label.channel": "チャンネルを追加",

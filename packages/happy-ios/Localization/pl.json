@@ -3396,6 +3396,7 @@
   "native.sidebarArrangement.save": "Zapisz",
   "native.sidebarArrangement.deleteConfirm": "Usunąć „${name}”?",
   "native.sidebarArrangement.deleteBody": "Jej przypięcia znikną. Nic z jej zawartości nie zostanie usunięte, a zadania pozostaną bez zmian.",
+  "native.sidebarArrangement.deleteBodyLinks": "Jej przypięcia znikną, a linki, które są tylko tutaj, zostaną usunięte. Nic więcej nie zostanie usunięte, a zadania pozostaną bez zmian.",
   "native.sectionAdd.label.bot": "Nowy bot",
   "native.sectionAdd.label.task": "Nowe zadanie",
   "native.sectionAdd.label.channel": "Dodaj kanały",

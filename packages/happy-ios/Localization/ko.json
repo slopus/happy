@@ -3246,6 +3246,7 @@
   "native.sidebarArrangement.save": "저장",
   "native.sidebarArrangement.deleteConfirm": "“${name}”을(를) 삭제하시겠습니까?",
   "native.sidebarArrangement.deleteBody": "고정 항목이 사라집니다. 스페이스 안의 항목은 삭제되지 않으며 작업은 그대로 유지됩니다.",
+  "native.sidebarArrangement.deleteBodyLinks": "고정 항목이 사라지고 여기에만 있는 링크는 삭제됩니다. 그 밖의 항목은 삭제되지 않으며 작업은 그대로 유지됩니다.",
   "native.sectionAdd.label.bot": "새 봇",
   "native.sectionAdd.label.task": "새 작업",
   "native.sectionAdd.label.channel": "채널 추가",

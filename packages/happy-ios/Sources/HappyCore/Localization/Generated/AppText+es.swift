@@ -5170,6 +5170,7 @@ extension SpanishText {
         "¿Eliminar «\(name)»?"
     }
     public var native_sidebarArrangement_deleteBody: String { "Se quitan sus elementos fijados. No se elimina nada de lo que contiene y las tareas se quedan como están." }
+    public var native_sidebarArrangement_deleteBodyLinks: String { "Se quitan sus elementos fijados y se eliminan los enlaces que solo están aquí. No se elimina nada más y las tareas se quedan como están." }
     public var native_sectionAdd_label_bot: String { "Nuevo bot" }
     public var native_sectionAdd_label_task: String { "Nueva tarea" }
     public var native_sectionAdd_label_channel: String { "Añadir canales" }

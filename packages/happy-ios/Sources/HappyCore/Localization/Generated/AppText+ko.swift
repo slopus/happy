@@ -5170,6 +5170,7 @@ extension KoreanText {
         "“\(name)”을(를) 삭제하시겠습니까?"
     }
     public var native_sidebarArrangement_deleteBody: String { "고정 항목이 사라집니다. 스페이스 안의 항목은 삭제되지 않으며 작업은 그대로 유지됩니다." }
+    public var native_sidebarArrangement_deleteBodyLinks: String { "고정 항목이 사라지고 여기에만 있는 링크는 삭제됩니다. 그 밖의 항목은 삭제되지 않으며 작업은 그대로 유지됩니다." }
     public var native_sectionAdd_label_bot: String { "새 봇" }
     public var native_sectionAdd_label_task: String { "새 작업" }
     public var native_sectionAdd_label_channel: String { "채널 추가" }

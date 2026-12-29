@@ -3247,6 +3247,7 @@
   "native.sidebarArrangement.save": "保存",
   "native.sidebarArrangement.deleteConfirm": "删除“${name}”？",
   "native.sidebarArrangement.deleteBody": "其中的固定项会被移除。其中的内容不会被删除，任务保持不变。",
+  "native.sidebarArrangement.deleteBodyLinks": "其中的固定项会被移除，仅存在于此处的链接会被删除。其他内容不会被删除，任务保持不变。",
   "native.sectionAdd.label.bot": "新建机器人",
   "native.sectionAdd.label.task": "新建任务",
   "native.sectionAdd.label.channel": "添加频道",

@@ -5170,6 +5170,7 @@ extension FrenchText {
         "Supprimer « \(name) » ?"
     }
     public var native_sidebarArrangement_deleteBody: String { "Ses épingles disparaissent. Rien de ce qu’il contient n’est supprimé, et les tâches restent telles quelles." }
+    public var native_sidebarArrangement_deleteBodyLinks: String { "Ses épingles disparaissent et les liens présents uniquement ici sont supprimés. Rien d’autre n’est supprimé, et les tâches restent telles quelles." }
     public var native_sectionAdd_label_bot: String { "Nouveau bot" }
     public var native_sectionAdd_label_task: String { "Nouvelle tâche" }
     public var native_sectionAdd_label_channel: String { "Ajouter des canaux" }

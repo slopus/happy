@@ -1470,9 +1470,13 @@ final class HomeViewController: UIViewController {
     }
 
     private func deleteSpace(_ space: SidebarArrangement.Space) {
-        guard let store = session?.engine.arrangement, let host = parent ?? navigationController?.topViewController else { return }
+        guard let session, let host = parent ?? navigationController?.topViewController else { return }
+        let store = session.engine.arrangement
+        // The server deletes the links that stand only in it.
+        let links = session.snapshot.references.servesLinks && (space.widgets.flatMap(\.items) + space.recents).contains { $0.hasPrefix("link:") }
         Task { @MainActor in
-            guard await Alerts.confirm(Strings.SidebarArrangement.deleteConfirm(space.name), Strings.SidebarArrangement.deleteBody,
+            guard await Alerts.confirm(Strings.SidebarArrangement.deleteConfirm(space.name),
+                                       links ? Strings.SidebarArrangement.deleteBodyLinks : Strings.SidebarArrangement.deleteBody,
                                        confirmTitle: Strings.SidebarArrangement.delete, destructive: true, on: host) else { return }
             await store.spaceRemove(space.id)
         }

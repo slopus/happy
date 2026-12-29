@@ -5170,6 +5170,7 @@ extension PolishText {
         "Usunąć „\(name)”?"
     }
     public var native_sidebarArrangement_deleteBody: String { "Jej przypięcia znikną. Nic z jej zawartości nie zostanie usunięte, a zadania pozostaną bez zmian." }
+    public var native_sidebarArrangement_deleteBodyLinks: String { "Jej przypięcia znikną, a linki, które są tylko tutaj, zostaną usunięte. Nic więcej nie zostanie usunięte, a zadania pozostaną bez zmian." }
     public var native_sectionAdd_label_bot: String { "Nowy bot" }
     public var native_sectionAdd_label_task: String { "Nowe zadanie" }
     public var native_sectionAdd_label_channel: String { "Dodaj kanały" }

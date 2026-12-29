@@ -3291,6 +3291,7 @@
   "native.sidebarArrangement.save": "Speichern",
   "native.sidebarArrangement.deleteConfirm": "„${name}“ löschen?",
   "native.sidebarArrangement.deleteBody": "Seine angehefteten Elemente werden entfernt. Nichts darin wird gelöscht, und Aufgaben bleiben, wie sie sind.",
+  "native.sidebarArrangement.deleteBodyLinks": "Seine angehefteten Elemente werden entfernt, und Links, die nur hier stehen, werden gelöscht. Sonst wird nichts gelöscht, und Aufgaben bleiben, wie sie sind.",
   "native.sectionAdd.label.bot": "Neuer Bot",
   "native.sectionAdd.label.task": "Neue Aufgabe",
   "native.sectionAdd.label.channel": "Kanäle hinzufügen",

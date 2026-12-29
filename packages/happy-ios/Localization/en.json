@@ -7522,6 +7522,7 @@
   "native.sidebarArrangement.save": "Save",
   "native.sidebarArrangement.deleteConfirm": "Delete “${name}”?",
   "native.sidebarArrangement.deleteBody": "Its pins go. Nothing in it is deleted, and tasks stay as they are.",
+  "native.sidebarArrangement.deleteBodyLinks": "Its pins go, and links kept only here are deleted. Nothing else in it is deleted, and tasks stay as they are.",
   "native.sectionAdd.label.bot": {
     "t": "New Bot",
     "note": "What a sidebar heading's \"+\" says to VoiceOver (`Row.add`)."

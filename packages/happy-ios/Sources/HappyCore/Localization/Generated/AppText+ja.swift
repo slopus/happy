@@ -5170,6 +5170,7 @@ extension JapaneseText {
         "「\(name)」を削除しますか？"
     }
     public var native_sidebarArrangement_deleteBody: String { "ピン留めは削除されます。スペース内のものは削除されず、タスクもそのまま残ります。" }
+    public var native_sidebarArrangement_deleteBodyLinks: String { "ピン留めは削除され、ここにしかないリンクも削除されます。それ以外は削除されず、タスクもそのまま残ります。" }
     public var native_sectionAdd_label_bot: String { "新規ボット" }
     public var native_sectionAdd_label_task: String { "新規タスク" }
     public var native_sectionAdd_label_channel: String { "チャンネルを追加" }

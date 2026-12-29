@@ -3347,6 +3347,7 @@
   "native.sidebarArrangement.save": "Desa",
   "native.sidebarArrangement.deleteConfirm": "Vols esborrar «${name}»?",
   "native.sidebarArrangement.deleteBody": "Se’n treuen els elements fixats. No s’esborra res del que conté i les tasques es queden com estan.",
+  "native.sidebarArrangement.deleteBodyLinks": "Se’n treuen els elements fixats i s’esborren els enllaços que només són aquí. No s’esborra res més i les tasques es queden com estan.",
   "native.sectionAdd.label.bot": "Bot nou",
   "native.sectionAdd.label.task": "Tasca nova",
   "native.sectionAdd.label.channel": "Afegeix canals",

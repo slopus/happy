@@ -9490,6 +9490,8 @@ public protocol AppText: Sendable {
     func native_sidebarArrangement_deleteConfirm(name: String) -> String
     /// native.sidebarArrangement.deleteBody: Its pins go. Nothing in it is deleted, and tasks stay as they are.
     var native_sidebarArrangement_deleteBody: String { get }
+    /// native.sidebarArrangement.deleteBodyLinks: Its pins go, and links kept only here are deleted. Nothing else in it is deleted, and tasks stay as they are.
+    var native_sidebarArrangement_deleteBodyLinks: String { get }
     /// native.sectionAdd.label.bot: New Bot
     /// - Note: What a sidebar heading's "+" says to VoiceOver (`Row.add`).
     var native_sectionAdd_label_bot: String { get }
@@ -12538,7 +12540,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5446)
+        index.reserveCapacity(5447)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -17227,6 +17229,7 @@ extension TranslationCatalog {
         index["native.sidebarArrangement.save"] = { text, _ in text.native_sidebarArrangement_save }
         index["native.sidebarArrangement.deleteConfirm"] = { text, values in text.native_sidebarArrangement_deleteConfirm(name: values.text("name")) }
         index["native.sidebarArrangement.deleteBody"] = { text, _ in text.native_sidebarArrangement_deleteBody }
+        index["native.sidebarArrangement.deleteBodyLinks"] = { text, _ in text.native_sidebarArrangement_deleteBodyLinks }
         index["native.sectionAdd.label.bot"] = { text, _ in text.native_sectionAdd_label_bot }
         index["native.sectionAdd.label.task"] = { text, _ in text.native_sectionAdd_label_task }
         index["native.sectionAdd.label.channel"] = { text, _ in text.native_sectionAdd_label_channel }
@@ -17322,10 +17325,10 @@ extension TranslationCatalog {
         index["native.start.cloudTagWaitlist"] = { text, _ in text.native_start_cloudTagWaitlist }
         index["native.start.cloudAction"] = { text, _ in text.native_start_cloudAction }
         index["native.start.computerAction"] = { text, _ in text.native_start_computerAction }
-        index["native.start.or"] = { text, _ in text.native_start_or }
     }
 
     private static func fill21(_ index: inout [String: Lookup]) {
+        index["native.start.or"] = { text, _ in text.native_start_or }
         index["native.start.noComputer"] = { text, _ in text.native_start_noComputer }
         index["native.start.signUpTitle"] = { text, _ in text.native_start_signUpTitle }
         index["native.start.signUpBody"] = { text, _ in text.native_start_signUpBody }
@@ -17543,10 +17546,10 @@ extension TranslationCatalog {
         index["native.vaults.settings"] = { text, _ in text.native_vaults_settings }
         index["native.vaults.downloadFolder"] = { text, _ in text.native_vaults_downloadFolder }
         index["native.vaults.downloadVault"] = { text, _ in text.native_vaults_downloadVault }
-        index["native.vaults.app"] = { text, _ in text.native_vaults_app }
     }
 
     private static func fill22(_ index: inout [String: Lookup]) {
+        index["native.vaults.app"] = { text, _ in text.native_vaults_app }
         index["native.vaults.folder"] = { text, _ in text.native_vaults_folder }
         index["native.vaults.open"] = { text, _ in text.native_vaults_open }
         index["native.vaults.rename"] = { text, _ in text.native_vaults_rename }
@@ -17803,10 +17806,10 @@ extension TranslationCatalog {
         index["native.turns.steeredAfter"] = { text, values in text.native_turns_steeredAfter(duration: values.text("duration")) }
         index["native.turns.stoppedAfter"] = { text, values in text.native_turns_stoppedAfter(duration: values.text("duration")) }
         index["native.turns.failedAfter"] = { text, values in text.native_turns_failedAfter(duration: values.text("duration")) }
-        index["native.turns.workedFor"] = { text, values in text.native_turns_workedFor(duration: values.text("duration")) }
     }
 
     private static func fill23(_ index: inout [String: Lookup]) {
+        index["native.turns.workedFor"] = { text, values in text.native_turns_workedFor(duration: values.text("duration")) }
         index["native.turns.tools"] = { text, values in
             guard let count = values.number("count") else { return nil }
             return text.native_turns_tools(count: count)
@@ -18045,10 +18048,10 @@ extension TranslationCatalog {
         index["native.agentDefaults.auto"] = { text, _ in text.native_agentDefaults_auto }
         index["native.agentDefaults.asksWhenUnsure"] = { text, _ in text.native_agentDefaults_asksWhenUnsure }
         index["native.agentDefaults.edits"] = { text, _ in text.native_agentDefaults_edits }
-        index["native.agentDefaults.plan"] = { text, _ in text.native_agentDefaults_plan }
     }
 
     private static func fill24(_ index: inout [String: Lookup]) {
+        index["native.agentDefaults.plan"] = { text, _ in text.native_agentDefaults_plan }
         index["native.agentDefaults.planFirst"] = { text, _ in text.native_agentDefaults_planFirst }
         index["native.agentDefaults.default"] = { text, _ in text.native_agentDefaults_default }
         index["native.agentDefaults.harnessSetting"] = { text, _ in text.native_agentDefaults_harnessSetting }
@@ -18248,10 +18251,10 @@ extension TranslationCatalog {
         index["native.toolTitle.removeTask"] = { text, _ in text.native_toolTitle_removeTask }
         index["native.toolTitle.createGoal"] = { text, _ in text.native_toolTitle_createGoal }
         index["native.toolTitle.readGoal"] = { text, _ in text.native_toolTitle_readGoal }
-        index["native.toolTitle.updateGoal"] = { text, _ in text.native_toolTitle_updateGoal }
     }
 
     private static func fill25(_ index: inout [String: Lookup]) {
+        index["native.toolTitle.updateGoal"] = { text, _ in text.native_toolTitle_updateGoal }
         index["native.toolTitle.clearGoal"] = { text, _ in text.native_toolTitle_clearGoal }
         index["native.toolTitle.createWorkspace"] = { text, _ in text.native_toolTitle_createWorkspace }
         index["native.toolTitle.listWorkspaces"] = { text, _ in text.native_toolTitle_listWorkspaces }
@@ -18496,10 +18499,10 @@ extension TranslationCatalog {
         index["native.widgets.delete"] = { text, _ in text.native_widgets_delete }
         index["native.widgets.deleteWidget"] = { text, _ in text.native_widgets_deleteWidget }
         index["native.widgets.deleteConfirm"] = { text, values in text.native_widgets_deleteConfirm(name: values.text("name")) }
-        index["native.widgets.deleteBody"] = { text, _ in text.native_widgets_deleteBody }
     }
 
     private static func fill26(_ index: inout [String: Lookup]) {
+        index["native.widgets.deleteBody"] = { text, _ in text.native_widgets_deleteBody }
         index["native.widgets.deleteFailed"] = { text, _ in text.native_widgets_deleteFailed }
         index["native.widgets.loading"] = { text, _ in text.native_widgets_loading }
         index["native.widgets.removed"] = { text, _ in text.native_widgets_removed }
@@ -18717,10 +18720,10 @@ extension TranslationCatalog {
         index["native.serverDocuments.chat"] = { text, _ in text.native_serverDocuments_chat }
         index["native.serverDocuments.documentDetail"] = { text, _ in text.native_serverDocuments_documentDetail }
         index["native.serverDocuments.todoListDetail"] = { text, _ in text.native_serverDocuments_todoListDetail }
-        index["native.serverDocuments.openSidebar"] = { text, _ in text.native_serverDocuments_openSidebar }
     }
 
     private static func fill27(_ index: inout [String: Lookup]) {
+        index["native.serverDocuments.openSidebar"] = { text, _ in text.native_serverDocuments_openSidebar }
         index["native.serverDocuments.closeSidebar"] = { text, _ in text.native_serverDocuments_closeSidebar }
         index["native.serverDocuments.chatDocument"] = { text, _ in text.native_serverDocuments_chatDocument }
         index["native.serverDocuments.chatList"] = { text, _ in text.native_serverDocuments_chatList }

@@ -3363,6 +3363,7 @@
   "native.sidebarArrangement.save": "Enregistrer",
   "native.sidebarArrangement.deleteConfirm": "Supprimer « ${name} » ?",
   "native.sidebarArrangement.deleteBody": "Ses épingles disparaissent. Rien de ce qu’il contient n’est supprimé, et les tâches restent telles quelles.",
+  "native.sidebarArrangement.deleteBodyLinks": "Ses épingles disparaissent et les liens présents uniquement ici sont supprimés. Rien d’autre n’est supprimé, et les tâches restent telles quelles.",
   "native.sectionAdd.label.bot": "Nouveau bot",
   "native.sectionAdd.label.task": "Nouvelle tâche",
   "native.sectionAdd.label.channel": "Ajouter des canaux",

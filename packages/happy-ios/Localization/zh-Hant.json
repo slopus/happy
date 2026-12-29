@@ -3247,6 +3247,7 @@
   "native.sidebarArrangement.save": "儲存",
   "native.sidebarArrangement.deleteConfirm": "要刪除「${name}」嗎？",
   "native.sidebarArrangement.deleteBody": "它的釘選項目會消失。其中的內容不會被刪除，任務也維持不變。",
+  "native.sidebarArrangement.deleteBodyLinks": "它的釘選項目會消失，只存在於此處的連結會被刪除。其他內容不會被刪除，任務也維持不變。",
   "native.sectionAdd.label.bot": "新增機器人",
   "native.sectionAdd.label.task": "新增任務",
   "native.sectionAdd.label.channel": "新增頻道",

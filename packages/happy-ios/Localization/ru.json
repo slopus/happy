@@ -3403,6 +3403,7 @@
   "native.sidebarArrangement.save": "Сохранить",
   "native.sidebarArrangement.deleteConfirm": "Удалить «${name}»?",
   "native.sidebarArrangement.deleteBody": "Его закрепления исчезнут. Ничего из содержимого не удаляется, задачи остаются как есть.",
+  "native.sidebarArrangement.deleteBodyLinks": "Его закрепления исчезнут, а ссылки, которые есть только здесь, будут удалены. Больше ничего не удаляется, задачи остаются как есть.",
   "native.sectionAdd.label.bot": "Новый бот",
   "native.sectionAdd.label.task": "Новая задача",
   "native.sectionAdd.label.channel": "Добавить каналы",

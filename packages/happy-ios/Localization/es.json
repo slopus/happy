@@ -3362,6 +3362,7 @@
   "native.sidebarArrangement.save": "Guardar",
   "native.sidebarArrangement.deleteConfirm": "¿Eliminar «${name}»?",
   "native.sidebarArrangement.deleteBody": "Se quitan sus elementos fijados. No se elimina nada de lo que contiene y las tareas se quedan como están.",
+  "native.sidebarArrangement.deleteBodyLinks": "Se quitan sus elementos fijados y se eliminan los enlaces que solo están aquí. No se elimina nada más y las tareas se quedan como están.",
   "native.sectionAdd.label.bot": "Nuevo bot",
   "native.sectionAdd.label.task": "Nueva tarea",
   "native.sectionAdd.label.channel": "Añadir canales",

@@ -5170,6 +5170,7 @@ extension GermanText {
         "„\(name)“ löschen?"
     }
     public var native_sidebarArrangement_deleteBody: String { "Seine angehefteten Elemente werden entfernt. Nichts darin wird gelöscht, und Aufgaben bleiben, wie sie sind." }
+    public var native_sidebarArrangement_deleteBodyLinks: String { "Seine angehefteten Elemente werden entfernt, und Links, die nur hier stehen, werden gelöscht. Sonst wird nichts gelöscht, und Aufgaben bleiben, wie sie sind." }
     public var native_sectionAdd_label_bot: String { "Neuer Bot" }
     public var native_sectionAdd_label_task: String { "Neue Aufgabe" }
     public var native_sectionAdd_label_channel: String { "Kanäle hinzufügen" }

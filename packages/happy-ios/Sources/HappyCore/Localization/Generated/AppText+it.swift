@@ -5170,6 +5170,7 @@ extension ItalianText {
         "Eliminare “\(name)”?"
     }
     public var native_sidebarArrangement_deleteBody: String { "I suoi elementi fissati vengono tolti. Non viene eliminato nulla al suo interno e le attività restano come sono." }
+    public var native_sidebarArrangement_deleteBodyLinks: String { "I suoi elementi fissati vengono tolti e i link presenti solo qui vengono eliminati. Non viene eliminato altro e le attività restano come sono." }
     public var native_sectionAdd_label_bot: String { "Nuovo bot" }
     public var native_sectionAdd_label_task: String { "Nuova attività" }
     public var native_sectionAdd_label_channel: String { "Aggiungi canali" }
