@@ -344,7 +344,13 @@ public final class RoundButton: UIControl {
     }
 
     private func updateSpinner() {
-        if isLoading { spinner.startAnimating() } else { spinner.stopAnimating() }
+        if isLoading {
+            // Placed as it starts: laid out first in a push that begins at once, it would slide in from the pill's corner.
+            if let frame = layout(width: bounds.width).spinner { UIView.performWithoutAnimation { spinner.setLayoutFrame(frame) } }
+            spinner.startAnimating()
+        } else {
+            spinner.stopAnimating()
+        }
         setNeedsLayout()
     }
 

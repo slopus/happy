@@ -91,6 +91,18 @@ final class UIKitMeasurementTests: XCTestCase {
         XCTAssertTrue((group.rows[1] as? ItemRowView)?.showsDivider == false)
     }
 
+    /// Its spinner is in the middle as it starts, before any layout pass: one inside a push's animation would slide it there.
+    func testRoundButtonsSpinnerStartsInItsPlace() {
+        let button = RoundButton(title: "Verify")
+        button.frame = CGRect(x: 0, y: 0, width: 300, height: 50)
+        button.layoutIfNeeded()
+        button.isLoading = true
+        XCTAssertEqual(button.spinner.center, CGPoint(x: 150, y: 25))
+        let placed = button.spinner.frame
+        button.layoutIfNeeded()
+        XCTAssertEqual(button.spinner.frame, placed)
+    }
+
     func testRoundButtonHeights() {
         XCTAssertEqual(height(RoundButton(title: "Create account"), width: 345), 50)
         XCTAssertEqual(height(RoundButton(title: "Save", size: .normal), width: 345), 44)
