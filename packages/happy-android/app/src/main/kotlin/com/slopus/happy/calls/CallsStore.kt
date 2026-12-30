@@ -18,6 +18,9 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /**
  * Where this phone's own call stands (the desktop's `HappyCallActivePhase`).
@@ -94,6 +97,7 @@ class CallsStore(
     private val newId: () -> String = AgentClient::newId,
     /** Whether calls are offered from the start ([availableUpdate]). */
     offered: Boolean = true,
+    private val refreshVoiceOffer: suspend () -> VoicePlugin? = { null },
 ) {
     private val state = MutableStateFlow(CallsSnapshot(offered = offered))
     private val events = events
@@ -105,6 +109,7 @@ class CallsStore(
     private val reading = HashMap<String, Boolean>()
     @Volatile private var attempt: Attempt? = null
     private var ringTimer: Job? = null
+    private var lastAgentDial: TimeMark? = null
     @Volatile private var available = offered
     @Volatile private var closed = false
 
@@ -541,6 +546,14 @@ class CallsStore(
 
     /** Do not cancel an in-flight start when the user moves to another screen. */
     fun placeAgentCall(agent: CallAgent, sidebarSpaceId: String?, quote: VoicePlugin) {
+        // The first refusal can arrive before the second tap or even before the button recomposes.
+        synchronized(lock) {
+            if (closed || attempt != null) return
+            if (state.value.voice.offer == quote) {
+                if (lastAgentDial?.elapsedNow()?.let { it < 350.milliseconds } == true) return
+                lastAgentDial = TimeSource.Monotonic.markNow()
+            }
+        }
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 startAgent(agent, sidebarSpaceId, quote)
@@ -553,11 +566,23 @@ class CallsStore(
     /** One start. This phone never joins, rings, or retries an agent call by starting another. */
     suspend fun startAgent(agent: CallAgent, sidebarSpaceId: String?, quote: VoicePlugin) {
         val offered = state.value.voice.offer ?: throw CallException(CallRefusal.VoiceDisabled)
-        if (quote != offered) throw CallException(CallRefusal.VoiceChanged)
-        join(agent, null, AgentCallFocus(agent.id, sidebarSpaceId)) { backend.startAgent(agent.id, sidebarSpaceId, newId(), quote) }
+        if (quote != offered) throw CallException(CallRefusal.VoiceRate(offered))
+        join(agent, null, AgentCallFocus(agent.id, sidebarSpaceId)) {
+            try {
+                backend.startAgent(agent.id, sidebarSpaceId, newId(), quote)
+            } catch (error: CallException) {
+                if (error.refusal != CallRefusal.VoiceChanged) throw error
+                // Keep the attempt reserved while refreshing. Only another tap may issue another POST.
+                val fresh = refreshVoiceOffer()
+                state.update { snapshot ->
+                    if (snapshot.voice.offer != quote) snapshot
+                    else snapshot.copy(voice = snapshot.voice.copy(offer = fresh))
+                }
+                val current = state.value.voice.offer ?: throw CallException(CallRefusal.VoiceDisabled)
+                throw CallException(CallRefusal.VoiceRate(current))
+            }
+        }
     }
-
-    fun voiceFailure(refusal: CallRefusal) = state.update { it.copy(agentFailure = refusal) }
 
     /** Joins a call by its ID, such as one ringing, leaving any other first. */
     suspend fun join(callId: String, channelId: String? = null) {

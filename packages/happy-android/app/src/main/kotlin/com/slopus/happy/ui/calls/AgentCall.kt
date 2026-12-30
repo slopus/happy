@@ -14,14 +14,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.res.stringResource
 import com.slopus.happy.calls.VoicePlugin
-import com.slopus.happy.calls.CallRefusal
 import com.slopus.happy.calls.voiceMember
-import com.slopus.happy.ui.components.Alert
-import com.slopus.happy.ui.components.AlertButton
-import com.slopus.happy.ui.components.HappyAlert
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -94,7 +88,7 @@ internal fun rememberAgentCall(graph: AppGraph, session: AgentSession, agent: Ca
     val overrides by graph.voicePreferences.legacy.collectAsStateWithLifecycle()
     return rememberCloudAgentCall(session.calls, agent, member in overrides, legacy,
         busy = { graph.callSystem.ongoing.value != null || graph.calls.state.value.isLive },
-        refresh = session::freshVoiceOffer, current = { useLegacy ->
+        current = { useLegacy ->
             graph.openAgentId.value == session.connectionId && session.connection?.voiceMember() == member &&
                 (member in graph.voicePreferences.legacy.value) == useLegacy && graph.isForeground.value
         }) { session.callSpace() }
@@ -108,7 +102,6 @@ internal fun rememberCloudAgentCall(
     legacyEnabled: Boolean,
     legacy: (() -> Unit)?,
     busy: () -> Boolean,
-    refresh: suspend () -> VoicePlugin?,
     current: (Boolean) -> Boolean,
     space: () -> String?,
 ): (() -> Unit)? {
@@ -118,61 +111,40 @@ internal fun rememberCloudAgentCall(
         store.snapshot.map { snapshot -> snapshot.voice.offer.takeIf { snapshot.active == null } }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = null)
     val offer = quote ?: return null
-    return rememberAgentCallAction(store, agent, offer, busy, refresh, current = { current(false) }, space = space)
+    return rememberAgentCallAction(store, agent, offer, busy, current = { current(false) }, space = space)
 }
 
-@Composable
-internal fun VoiceConfirmation(offer: VoicePlugin, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    HappyAlert(Alert(
-        title = stringResource(R.string.calls_voice_confirm),
-        message = offer.name + "\n\n" + stringResource(R.string.calls_voice_rate, offer.price(LocalConfiguration.current.locales[0])),
-        buttons = listOf(AlertButton(stringResource(R.string.common_cancel)), AlertButton(stringResource(R.string.calls_start), onClick = onConfirm)),
-    ), onDismiss)
-}
-
-/** Keep permission and the fresh quote check bound to this screen. Only the confirmed POST belongs to the account. */
+/** A tap uses the visible member offer. Only permission is screen-bound, the request belongs to the account. */
 @Composable
 internal fun rememberAgentCallAction(
     store: CallsStore,
     agent: CallAgent,
     offer: VoicePlugin,
     busy: () -> Boolean,
-    refresh: suspend () -> VoicePlugin?,
     current: () -> Boolean = { true },
     space: () -> String?,
 ): () -> Unit {
     val context = LocalContext.current
     val permission = rememberMicrophonePermission()
     val scope = rememberCoroutineScope()
-    var confirming by remember(store, agent.id, offer) { mutableStateOf(false) }
-    var checking by remember(store, agent.id) { mutableStateOf(false) }
-    if (confirming) VoiceConfirmation(offer, onConfirm = {
-        confirming = false
-        if (!checking) {
-            checking = true
+    var requesting by remember(store, agent.id) { mutableStateOf(false) }
+    return {
+        if (!requesting && current() && store.snapshot.value.active == null) {
+            requesting = true
             scope.launch {
                 try {
                     when {
                         busy() -> Toast.makeText(context, R.string.call_busy, Toast.LENGTH_SHORT).show()
                         !current() -> Unit
                         !permission.request().granted -> Toast.makeText(context, R.string.call_microphone, Toast.LENGTH_LONG).show()
-                        else -> {
-                            val fresh = refresh()
-                            when {
-                                !current() || busy() -> Unit
-                                fresh == null -> store.voiceFailure(CallRefusal.VoiceDisabled)
-                                fresh != offer -> store.voiceFailure(CallRefusal.VoiceChanged)
-                                else -> store.placeAgentCall(agent, space(), offer)
-                            }
-                        }
+                        current() && !busy() -> store.placeAgentCall(agent, space(), offer)
                     }
                 } finally {
-                    checking = false
+                    requesting = false
                 }
             }
         }
-    }, onDismiss = { confirming = false })
-    return remember(store, agent.id, offer) { { if (!checking) confirming = true } }
+    }
 }
 
 /** A direct call stays above the current page as the person moves around. It has no channel page. */

@@ -66,7 +66,6 @@
     <plurals name="calls_in_progress_people">
         <item quantity="other">通話中 · %1$d人</item>
     </plurals>
-    <string name="calls_voice_confirm">音声通話を開始しますか？</string>
     <string name="calls_voice_rate">サーバーのクレジットから毎分%1$s。秒単位で課金され、合計は1セント単位で切り上げられます。</string>
     <string name="calls_voice_route">通話に使用するサービス</string>
     <string name="calls_voice_legacy_route">従来の ElevenLabs</string>
@@ -76,6 +75,6 @@
     <string name="calls_voice_legacy">従来のElevenLabsを使用</string>
     <string name="calls_voice_legacy_note">この端末でこのアカウントの従来の音声プランを使用します。サーバーのクレジットは使用しません。</string>
     <string name="calls_voice_off">このアカウントでは音声通話を利用できません。</string>
-    <string name="calls_voice_changed">料金またはプロバイダーが変更されました。内容を確認してやり直してください。</string>
+    <string name="calls_voice_changed">新しい通話料金は毎分%1$sです。もう一度タップすると発信します。</string>
     <string name="calls_voice_payment">このサーバーのクレジット残高と毎月の利用上限を確認してください。</string>
 </resources>

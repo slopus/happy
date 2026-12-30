@@ -29,6 +29,8 @@ class CallsStoreTest {
 
     private class Backend(var call: Call, var expiresAt: Long) : CallsBackend {
         val asked = mutableListOf<String>()
+        var agentRefusal: CallRefusal? = null
+        val agentRates = mutableListOf<Long>()
         var heartbeatRefusal: CallRefusal? = null
         var tokenRefusal: CallRefusal? = null
         var focusDelay = 0L
@@ -37,7 +39,12 @@ class CallsStoreTest {
         var recording: CallRecording? = null
         fun session() = CallSession(CallRelay("https://relay/secret", null, listOf("moq-transport-18"), expiresAt), "calls/k1", "calls/k1/pme", "pme", "mp4a.40.2", "opus", ByteArray(32))
         override suspend fun start(channelId: String, mutationId: String): CallJoined { asked += "start $channelId"; return CallJoined(call, session()) }
-        override suspend fun startAgent(agentId: String?, sidebarSpaceId: String?, mutationId: String, quote: VoicePlugin): CallJoined { asked += "agent $agentId $sidebarSpaceId"; return CallJoined(call, session()) }
+        override suspend fun startAgent(agentId: String?, sidebarSpaceId: String?, mutationId: String, quote: VoicePlugin): CallJoined {
+            asked += "agent $agentId $sidebarSpaceId"
+            agentRates += quote.pricePerMinuteMicros
+            agentRefusal?.let { throw CallException(it) }
+            return CallJoined(call, session())
+        }
         override suspend fun join(callId: String, mutationId: String): CallJoined { asked += "join $callId"; return CallJoined(call, session()) }
         override suspend fun token(callId: String): CallSession { asked += "token"; tokenRefusal?.let { throw CallException(it) }; return session() }
         override suspend fun heartbeat(callId: String) { asked += "heartbeat"; heartbeatRefusal?.let { throw CallException(it) } }
@@ -79,13 +86,45 @@ class CallsStoreTest {
         CallParticipant("q", CallAgent("a", "Trip planning"), "calls/k1/q", 0, null, false), participant("pme", "me"),
     )).copy(destination = CallAgent("a", "Trip planning"), recording = false)
 
+    @Test fun fastDoubleTapStartsOnlyOnceEvenWhenTheServerAnswersImmediately() = runTest {
+        val backend = Backend(direct(), Long.MAX_VALUE / 2).apply { agentRefusal = CallRefusal.VoicePayment }
+        val store = store(backend, Media())
+        store.availableUpdate(true, AgentVoiceConfig(offer = quote))
+        repeat(2) { store.placeAgentCall(CallAgent(null, null), null, quote) }
+        assertEquals(listOf(120000L), backend.agentRates)
+        assertEquals(CallRefusal.VoicePayment, store.snapshot.value.agentFailure)
+        store.close()
+    }
+
+    @Test fun priceConflictRefreshesOnceAndStopsUntilAnotherDialUsesTheNewRate() = runTest {
+        val backend = Backend(direct(), Long.MAX_VALUE / 2).apply { agentRefusal = CallRefusal.VoiceChanged }
+        val updated = quote.copy(pricePerMinuteMicros = 145000)
+        var reads = 0
+        val store = CallsStore(backend, events, backgroundScope, me = { "me" }, mediaOpen = { _, _, _ -> Media() },
+            refreshVoiceOffer = { reads++; updated })
+        val agent = CallAgent("a", "Trip planning")
+        store.availableUpdate(true, AgentVoiceConfig(offer = quote))
+        store.placeAgentCall(agent, "work", quote)
+        runCurrent()
+        assertNull(store.snapshot.value.active)
+        assertEquals(1, reads)
+        assertEquals(CallRefusal.VoiceRate(updated), store.snapshot.value.agentFailure)
+        assertEquals(updated, store.snapshot.value.voice.offer)
+        assertEquals(listOf(120000L), backend.agentRates)
+        backend.agentRefusal = null
+        store.startAgent(agent, "work", checkNotNull(store.snapshot.value.voice.offer))
+        assertEquals(listOf(120000L, 145000L), backend.agentRates)
+        assertEquals(1, reads)
+        store.close()
+    }
+
     @Test fun staleOrRevokedTermsCannotStartAndDoNotDisableHumanCalls() = runTest {
         val backend = Backend(direct(), Long.MAX_VALUE / 2)
         val store = store(backend, Media())
         val agent = CallAgent(null, null)
         store.availableUpdate(true, AgentVoiceConfig(offer = quote))
         store.placeAgentCall(agent, null, quote.copy(pricePerMinuteMicros = 300_000))
-        assertEquals(CallRefusal.VoiceChanged, store.snapshot.value.agentFailure)
+        assertEquals(CallRefusal.VoiceRate(quote), store.snapshot.value.agentFailure)
         store.availableUpdate(true, AgentVoiceConfig())
         store.placeAgentCall(agent, null, quote)
         assertEquals(CallRefusal.VoiceDisabled, store.snapshot.value.agentFailure)

@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -376,7 +377,11 @@ private fun CallControl(glyph: Ionicon, label: String, on: Boolean, tag: String,
 /** Why a call could not start, go on or be answered, as the person reads it; what the server said, as it said it. */
 @Composable
 internal fun callRefusalWords(refusal: CallRefusal): String =
-    if (refusal is CallRefusal.Said) refusal.text else stringResource(callRefusalText(refusal))
+    when (refusal) {
+        is CallRefusal.Said -> refusal.text
+        is CallRefusal.VoiceRate -> stringResource(R.string.calls_voice_changed, refusal.offer.price(LocalConfiguration.current.locales[0]))
+        else -> stringResource(callRefusalText(refusal))
+    }
 
 private fun callRefusalText(refusal: CallRefusal): Int = when (refusal) {
     CallRefusal.Ended -> R.string.calls_refusal_ended
@@ -390,7 +395,6 @@ private fun callRefusalText(refusal: CallRefusal): Int = when (refusal) {
     CallRefusal.Microphone -> R.string.calls_microphone_unavailable
     CallRefusal.NoCodec -> R.string.calls_refusal_no_codec
     CallRefusal.VoiceDisabled -> R.string.calls_voice_off
-    CallRefusal.VoiceChanged -> R.string.calls_voice_changed
     CallRefusal.VoicePayment -> R.string.calls_voice_payment
     else -> R.string.calls_refusal_failed
 }

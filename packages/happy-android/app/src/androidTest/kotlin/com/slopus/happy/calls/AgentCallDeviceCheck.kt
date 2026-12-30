@@ -37,7 +37,6 @@ import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.Transport
 import com.slopus.happy.connection.TransportResponse
 import com.slopus.happy.ui.calls.AgentCallFrame
-import com.slopus.happy.ui.calls.rememberAgentCallAction
 import com.slopus.happy.ui.calls.rememberCloudAgentCall
 import com.slopus.happy.ui.connection.AgentHomeActions
 import com.slopus.happy.ui.connection.AgentHomeScreen
@@ -107,6 +106,8 @@ class AgentCallDeviceCheck {
             }
             if (path == "/v0/calls/agent") check(body!!.decodeToString().contains("\"sidebarSpaceId\":\"design\""))
             if (path == "/v0/calls/agent") {
+                // Resume on the store dispatcher, as a real network reply would.
+                kotlinx.coroutines.delay(1)
                 val terms = checkNotNull(body).decodeToString()
                 check("\"pluginId\":\"elevenlabs_voice\"" in terms && "\"pricePerMinuteMicros\":120000" in terms)
             }
@@ -183,7 +184,7 @@ class AgentCallDeviceCheck {
             rule.setContent {
                 HappyTheme {
                     val voice = rememberCloudAgentCall(store, CallAgent(null, null), optedIn.value, { legacyTaps++ },
-                        busy = { false }, refresh = { error("No confirmation") }, current = { true }, space = { null })
+                        busy = { false }, current = { true }, space = { null })
                     AgentHomeScreen("Studio", feed, AgentLinkStatus.Connected, accounts,
                         AgentHomeActions({}, {}, {}, {}, {}, {}, projectsAvailable = false, onVoice = voice))
                 }
@@ -205,59 +206,67 @@ class AgentCallDeviceCheck {
         }
     }
 
-    @Test fun cancelStaleDisabledAndInsufficientCreditsCannotOpenMedia() {
+    @Test fun stalePriceRefreshesOnceThenOnlyANewTapCanPostTheNewRate() {
         instrumentation.uiAutomation.grantRuntimePermission(app.packageName, Manifest.permission.RECORD_AUDIO)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val quote = VoicePlugin("elevenlabs_voice", "ElevenLabs Voice", "ElevenLabs", true, 120000)
+        val updated = quote.copy(pricePerMinuteMicros = 130000)
+        val terms = CopyOnWriteArrayList<String>()
         val transport = object : Transport {
             override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
                 api += "$method $path"
-                return TransportResponse(402, body = """{"code":"voice_payment_required","error":"Unavailable"}""".toByteArray())
+                check(method == "POST" && path == "/v0/calls/agent")
+                terms += checkNotNull(body).decodeToString()
+                val (status, code) = when (terms.size) {
+                    1 -> 409 to "voice_price_changed"
+                    2 -> 402 to "voice_payment_required"
+                    else -> 403 to "voice_disabled"
+                }
+                return TransportResponse(status, body = """{"code":"$code","error":"Unavailable"}""".toByteArray())
             }
             override suspend fun close() = Unit
         }
         val client = AgentClient.lazy(cloud = true) { AgentClient.Link(transport, "fixture", clientId = "phone") }
-        val store = CallsStore(ClusterCalls(client), MutableSharedFlow<AgentEvent>(), scope, me = { "me" }, mediaOpen = { _, _, _ -> error("Cannot start charged media") })
+        val store = CallsStore(ClusterCalls(client), MutableSharedFlow<AgentEvent>(), scope, me = { "me" },
+            mediaOpen = { _, _, _ -> error("Cannot start charged media") }, refreshVoiceOffer = {
+                api += "GET /v0/config (fixture)"
+                updated
+            })
         try {
-            val quote = VoicePlugin("elevenlabs_voice", "ElevenLabs Voice", "ElevenLabs", true, 120000)
             store.availableUpdate(true, AgentVoiceConfig(listOf(quote), quote))
-            var fresh: VoicePlugin? = quote
             val accounts = AccountMenu(listOf(AccountMenuEntry("team", "Studio", agent = true, active = true)))
             rule.runOnUiThread { rule.activity.enableEdgeToEdge() }
             rule.setContent {
                 HappyTheme {
                     AgentCallFrame(store) {
-                        val voice = rememberAgentCallAction(store, CallAgent(null, null), quote, { false }, { fresh }) { null }
+                        val voice = rememberCloudAgentCall(store, CallAgent(null, null), false, null,
+                            busy = { false }, current = { true }, space = { null })
                         AgentHomeScreen("Studio", AgentFeed(loaded = true, rows = emptyList()), AgentLinkStatus.Connected, accounts,
                             AgentHomeActions({}, {}, {}, {}, {}, {}, projectsAvailable = false, onVoice = voice))
                     }
                 }
             }
             val call = rule.onNodeWithTag(AgentHomeTags.VOICE, useUnmergedTree = true)
-            call.performClick()
-            rule.onNodeWithText(app.getString(R.string.common_cancel)).performClick()
-            assertTrue(api.isEmpty())
-            for ((updated, refusal, name) in listOf(
-                Triple(quote.copy(pricePerMinuteMicros = 130000), CallRefusal.VoiceChanged, "changed"),
-                Triple(null, CallRefusal.VoiceDisabled, "revoked"),
-                Triple(quote, CallRefusal.VoicePayment, "credits"),
-            )) {
-                rule.runOnIdle { fresh = updated }
+            val price = updated.price(app.resources.configuration.locales[0])
+            for ((index, entry) in listOf(
+                Triple(CallRefusal.VoiceRate(updated), app.getString(R.string.calls_voice_changed, price), "rate-changed"),
+                Triple(CallRefusal.VoicePayment, app.getString(R.string.calls_voice_payment), "refused-credits"),
+                Triple(CallRefusal.VoiceDisabled, app.getString(R.string.calls_voice_off), "refused-revoked"),
+            ).withIndex()) {
+                val (refusal, words, name) = entry
                 call.performClick()
-                rule.onNodeWithText(app.getString(R.string.calls_start)).performClick()
                 until("show $name") { store.snapshot.value.agentFailure == refusal }
-                val words = when (refusal) {
-                    CallRefusal.VoiceChanged -> R.string.calls_voice_changed
-                    CallRefusal.VoiceDisabled -> R.string.calls_voice_off
-                    else -> R.string.calls_voice_payment
-                }
-                rule.onNodeWithText(app.getString(words), useUnmergedTree = true).assertExists()
-                rule.onNodeWithText(app.getString(R.string.calls_voice_confirm)).assertDoesNotExist()
-                capture("refused-$name")
+                rule.onNodeWithText(words, useUnmergedTree = true).assertExists()
+                capture(name)
                 assertTrue(store.snapshot.value.active == null)
-                if (refusal != CallRefusal.VoicePayment) assertTrue(api.isEmpty())
+                assertEquals(index + 1, terms.size)
+                val expected = if (index == 0) quote else updated
+                assertTrue(terms.last().contains("\"pricePerMinuteMicros\":${expected.pricePerMinuteMicros}"))
+                assertTrue(terms.last().contains("\"pluginId\":\"${expected.pluginId}\""))
+                assertEquals(1, api.count { it.startsWith("GET") })
                 store.agentFailureDismiss()
             }
-            assertEquals(listOf("POST /v0/calls/agent"), api.toList())
+            File(dir, "rate-change.txt").writeText("Requests from three manual taps, one simulated config refresh and no retry.\n" + api.joinToString("\n") + "\nPOST rates in micros: 120000, 130000, 130000\n")
         } finally {
             store.close()
             scope.cancel()
@@ -276,9 +285,12 @@ class AgentCallDeviceCheck {
         instrumentation.uiAutomation.grantRuntimePermission(app.packageName, Manifest.permission.POST_NOTIFICATIONS)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val client = AgentClient.lazy(cloud = true) { AgentClient.Link(http, "fixture", clientId = "phone") }
+        // A test-only barrier makes the transient connecting state visible for a screenshot.
+        val allowAudio = java.util.concurrent.CountDownLatch(if (channel) 0 else 1)
         lateinit var relay: CallDevicePeer
         val store = CallsStore(ClusterCalls(client), MutableSharedFlow<AgentEvent>(), scope, me = { "me" }, mediaOpen = { session, handlers, parent ->
             timing.mark("sessionDecoded")
+            check(allowAudio.await(15, java.util.concurrent.TimeUnit.SECONDS))
             CallMedia(session, { data, listener -> CallDevicePeer(data, listener, timing).also { relay = it } }, timing.audio(AndroidCallAudio(app)), handlers, parent)
         })
         val offer = VoicePlugin("elevenlabs_voice", "ElevenLabs Voice", "ElevenLabs", true, 120000)
@@ -325,10 +337,10 @@ class AgentCallDeviceCheck {
                             Modifier.statusBarsPadding(),
                         )
                     } else AgentCallFrame(store) {
-                        val snapshot by store.snapshot.collectAsStateWithLifecycle()
-                        val voice = rememberAgentCallAction(store, CallAgent(null, null), offer, { store.snapshot.value.active != null }, { offer }) { "design" }
+                        val voice = rememberCloudAgentCall(store, CallAgent(null, null), false, null,
+                            busy = { store.snapshot.value.active != null }, current = { true }, space = { "design" })
                         AgentHomeScreen("Studio", feed, AgentLinkStatus.Connected, accounts,
-                            AgentHomeActions({}, {}, {}, {}, {}, {}, projectsAvailable = false, onVoice = if (snapshot.active != null) null else { { timing.mark("homeButton"); voice() } }))
+                            AgentHomeActions({}, {}, {}, {}, {}, {}, projectsAvailable = false, onVoice = voice?.let { dial -> { timing.mark("homeButton"); dial() } }))
                     }
                 }
             }
@@ -338,10 +350,11 @@ class AgentCallDeviceCheck {
             } else {
                 capture("home")
                 rule.onNodeWithTag(AgentHomeTags.VOICE, useUnmergedTree = true).performClick()
-                rule.onNodeWithText(app.getString(R.string.calls_voice_confirm)).assertExists()
-                assertTrue(api.isEmpty())
-                capture("confirm-price")
-                rule.onNodeWithText(app.getString(R.string.calls_start)).performClick()
+                until("one tap reaches connecting") { store.snapshot.value.active?.phase == CallPhase.Connecting }
+                rule.onNodeWithText(app.getString(R.string.calls_connecting), useUnmergedTree = true).assertExists()
+                assertEquals(1, api.count { it == "POST /v0/calls/agent" })
+                capture("connecting")
+                allowAudio.countDown()
             }
             until("call system following the open connection") { graph.callSystem.ongoing.value?.connectionId == id }
             until("foreground call notification") { notification() != null }
@@ -412,6 +425,7 @@ class AgentCallDeviceCheck {
             assertTrue(graph.callSystem.ongoing.value == null)
             File(dir, "result.txt").writeText("Screen off for $seconds seconds.\nBefore $before\nAfter $after\nLongest heartbeat gap ${gap}ms.\n${api.joinToString("\n")}\nEnd released call and removed notification.\n")
         } finally {
+            allowAudio.countDown()
             timing.save(File(dir, if (channel) "human-timing.json" else "agent-timing.json"))
             if (!device.isScreenOn) device.wakeUp()
             device.pressBack()

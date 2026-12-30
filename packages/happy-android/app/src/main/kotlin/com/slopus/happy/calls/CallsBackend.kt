@@ -35,6 +35,7 @@ sealed interface CallRefusal {
     data object NoCodec : CallRefusal
     data class Said(val text: String) : CallRefusal
     data object VoiceChanged : CallRefusal
+    data class VoiceRate(val offer: VoicePlugin) : CallRefusal
     data object VoiceDisabled : CallRefusal
     data object VoicePayment : CallRefusal
     data object Failed : CallRefusal

@@ -72,7 +72,6 @@
         <item quantity="one">Call in progress · %1$d person</item>
         <item quantity="other">Call in progress · %1$d people</item>
     </plurals>
-    <string name="calls_voice_confirm">Start a voice call?</string>
     <string name="calls_voice_rate">%1$s/min from server credits. Billed by the second, rounded up to the next cent.</string>
     <string name="calls_voice_route">Calls use</string>
     <string name="calls_voice_legacy_route">Legacy ElevenLabs</string>
@@ -82,6 +81,6 @@
     <string name="calls_voice_legacy">Use legacy ElevenLabs</string>
     <string name="calls_voice_legacy_note">Use the original voice plan on this device for this account. Server credits won’t be used.</string>
     <string name="calls_voice_off">Voice is unavailable for this account.</string>
-    <string name="calls_voice_changed">The voice rate or provider changed. Check the new offer and try again.</string>
+    <string name="calls_voice_changed">New voice rate is %1$s/min. Tap again to call.</string>
     <string name="calls_voice_payment">Check this server’s credits and monthly spending cap.</string>
 </resources>

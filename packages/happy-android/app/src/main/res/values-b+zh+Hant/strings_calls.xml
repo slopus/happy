@@ -66,7 +66,6 @@
     <plurals name="calls_in_progress_people">
         <item quantity="other">通話進行中 · %1$d 人</item>
     </plurals>
-    <string name="calls_voice_confirm">開始語音通話？</string>
     <string name="calls_voice_rate">每分鐘 %1$s，從伺服器餘額扣除。按秒計費，總額無條件進位至美分。</string>
     <string name="calls_voice_route">通話使用</string>
     <string name="calls_voice_legacy_route">舊版 ElevenLabs</string>
@@ -76,6 +75,6 @@
     <string name="calls_voice_legacy">使用舊版 ElevenLabs</string>
     <string name="calls_voice_legacy_note">在此裝置上為此帳號使用原語音方案，不消耗伺服器餘額。</string>
     <string name="calls_voice_off">此帳號無法使用語音通話。</string>
-    <string name="calls_voice_changed">語音費率或服務商已變更。請確認新方案後再試一次。</string>
+    <string name="calls_voice_changed">通話費率已變更為每分鐘 %1$s。再點一下即可撥打。</string>
     <string name="calls_voice_payment">請檢查此伺服器的點數餘額和每月支出上限。</string>
 </resources>

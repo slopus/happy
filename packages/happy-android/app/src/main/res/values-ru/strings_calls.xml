@@ -69,7 +69,6 @@
         <item quantity="many">Идёт звонок · %1$d участников</item>
         <item quantity="other">Идёт звонок · %1$d участника</item>
     </plurals>
-    <string name="calls_voice_confirm">Начать голосовой звонок?</string>
     <string name="calls_voice_rate">%1$s/мин из средств сервера. Оплата посекундная, итог округляется вверх до целого цента.</string>
     <string name="calls_voice_route">Сервис для звонков</string>
     <string name="calls_voice_legacy_route">Прежний ElevenLabs</string>
@@ -79,6 +78,6 @@
     <string name="calls_voice_legacy">Использовать прежний ElevenLabs</string>
     <string name="calls_voice_legacy_note">Использовать прежний голосовой тариф для этого аккаунта на устройстве без списания средств сервера.</string>
     <string name="calls_voice_off">Для этого аккаунта голосовые звонки недоступны.</string>
-    <string name="calls_voice_changed">Изменился тариф или сервис. Проверьте условия и повторите попытку.</string>
+    <string name="calls_voice_changed">Новый тариф — %1$s/мин. Нажмите ещё раз, чтобы позвонить.</string>
     <string name="calls_voice_payment">Проверьте баланс сервера и месячный лимит расходов.</string>
 </resources>

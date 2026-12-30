@@ -66,7 +66,6 @@
     <plurals name="calls_in_progress_people">
         <item quantity="other">통화 중 · %1$d명</item>
     </plurals>
-    <string name="calls_voice_confirm">음성 통화를 시작할까요?</string>
     <string name="calls_voice_rate">서버 크레딧에서 분당 %1$s가 차감됩니다. 초 단위로 계산하고 총액은 센트 단위로 올림합니다.</string>
     <string name="calls_voice_route">통화에 사용하는 서비스</string>
     <string name="calls_voice_legacy_route">기존 ElevenLabs</string>
@@ -76,6 +75,6 @@
     <string name="calls_voice_legacy">기존 ElevenLabs 사용</string>
     <string name="calls_voice_legacy_note">이 기기에서 이 계정의 기존 음성 요금제를 사용합니다. 서버 크레딧은 차감되지 않습니다.</string>
     <string name="calls_voice_off">이 계정에서는 음성 통화를 사용할 수 없습니다.</string>
-    <string name="calls_voice_changed">요금 또는 제공업체가 변경되었습니다. 새 조건을 확인하고 다시 시도하세요.</string>
+    <string name="calls_voice_changed">새 통화 요금은 분당 %1$s입니다. 다시 탭하면 통화가 시작됩니다.</string>
     <string name="calls_voice_payment">이 서버의 크레딧과 월 지출 한도를 확인하세요.</string>
 </resources>

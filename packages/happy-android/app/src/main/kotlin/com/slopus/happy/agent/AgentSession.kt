@@ -1201,7 +1201,7 @@ class AgentSession internal constructor(
                     com.slopus.happy.calls.CallMedia(session, com.slopus.happy.calls.CoreCallTransport.factory, callAudio(), handlers, scope)
                 },
                 isDm = { id -> messaging?.list?.value?.channels?.firstOrNull { it.channel.id == id }?.channel?.isDm },
-                offered = false,
+                offered = false, refreshVoiceOffer = ::freshVoiceOffer,
             )
         } else {
             null
@@ -1245,7 +1245,7 @@ class AgentSession internal constructor(
         config
     }
 
-    suspend fun freshVoiceOffer(): com.slopus.happy.calls.VoicePlugin? {
+    private suspend fun freshVoiceOffer(): com.slopus.happy.calls.VoicePlugin? {
         if (!client.cloud || connection?.voiceMember() == null) return null
         val current = readCloudConfig(fresh = true) ?: return null
         return AgentVoiceConfig.read(current, callsAvailability.available.value, agentCallsAvailability.available.value).offer
