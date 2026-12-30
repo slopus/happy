@@ -5283,6 +5283,9 @@ extension ItalianText {
     public var native_tablet_replayIllustration: String { "Riproduci di nuovo l’illustrazione" }
     public var native_tablet_hideSidebar: String { "Nascondi barra laterale" }
     public var native_tablet_showSidebar: String { "Mostra barra laterale" }
+    public var native_tablet_sidebarWidth: String { "Larghezza della barra laterale" }
+    public var native_tablet_conversationWidth: String { "Larghezza della conversazione" }
+    public var native_tablet_resetWidth: String { "Ripristina larghezza" }
     public var native_taskDrafts_marker: String { "Bozza" }
     public var native_tasks_heading: String { "Attività" }
     public var native_tasks_composerKind: String { "Attività" }

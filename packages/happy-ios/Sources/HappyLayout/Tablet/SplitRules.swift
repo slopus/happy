@@ -25,12 +25,30 @@ public enum SplitRule {
         showsHome && isRegularWidth && width >= minWidth
     }
 
-    /// The sidebar's width: 30% of the window, as happy-app's sidebar, held
-    /// between 340 and 360. 340 is the least that keeps the account's pill
-    /// whole beside its two buttons while it says "Connecting…"; the
-    /// system's own 320 cut it.
-    public static func sidebarWidth(windowWidth: CGFloat) -> CGFloat {
-        min(360, max(340, (windowWidth * 0.3).rounded()))
+    /// The least the sidebar takes: what keeps the account's pill whole
+    /// beside its two buttons while it says "Connecting…"; the system's own
+    /// 320 cut it.
+    public static let sidebarMin: CGFloat = 340
+    /// The most: past it rows are only wider.
+    public static let sidebarMax: CGFloat = 480
+    /// What the main panel keeps as the sidebar is drawn wider: an iPhone
+    /// Pro Max's width, or room for a document and its conversation in a
+    /// window that has it beside the narrowest sidebar.
+    static let mainMin: CGFloat = 440
+    static let mainMinBesideContent: CGFloat = 740
+
+    /// How narrow and how wide the sidebar may be drawn.
+    public static func sidebarWidths(windowWidth: CGFloat) -> ClosedRange<CGFloat> {
+        let main = windowWidth >= sidebarMin + mainMinBesideContent ? mainMinBesideContent : mainMin
+        return sidebarMin ... max(sidebarMin, min(sidebarMax, windowWidth - main))
+    }
+
+    /// The sidebar's width where `wanted` was asked for; by nobody yet, 30%
+    /// of the window, as happy-app's sidebar, held between 340 and 360.
+    public static func sidebarWidth(windowWidth: CGFloat, wanted: CGFloat? = nil) -> CGFloat {
+        guard let wanted else { return min(360, max(sidebarMin, (windowWidth * 0.3).rounded())) }
+        let allowed = sidebarWidths(windowWidth: windowWidth)
+        return min(allowed.upperBound, max(allowed.lowerBound, wanted.rounded()))
     }
 }
 

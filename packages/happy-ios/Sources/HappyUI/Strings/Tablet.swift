@@ -15,5 +15,9 @@ extension Strings {
         /// The sidebar's button, as iPadOS names it.
         public static var hideSidebar: String { L.native_tablet_hideSidebar }
         public static var showSidebar: String { L.native_tablet_showSidebar }
+        /// The lines between panels, as VoiceOver says and adjusts them.
+        public static var sidebarWidth: String { L.native_tablet_sidebarWidth }
+        public static var conversationWidth: String { L.native_tablet_conversationWidth }
+        public static var resetWidth: String { L.native_tablet_resetWidth }
     }
 }

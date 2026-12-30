@@ -4,20 +4,31 @@ import UIKit
 
 /// The right sidebar beside a screen's content (`SidePanelLayout`): a
 /// navigation stack of its own, under the screen's bar. The screen gives
-/// its content what is left (`ServerDocumentPage.contentFrame`).
+/// its content what is left (`ServerDocumentPage.contentFrame`), and the
+/// person drags the line between them (`PanelDivider`).
 @MainActor
-final class ServerDocumentSidebar {
+final class ServerDocumentSidebar: NSObject, UINavigationControllerDelegate {
     let content: UINavigationController
     private weak var host: UIViewController?
     private let panel = UIView()
     private let hairline = UIView()
-    private var isOpen = false
+    private let divider: PanelDivider
+    private let edges = TopEdges()
+    private let fold = FoldWatch()
+    private(set) var isOpen = false
+    /// The width both sides are laid out for while the line is dragged, and where the line is.
+    private var held: CGFloat?
+    private var dragged: CGFloat?
+    private var draggedFrom: CGFloat = 0
 
     init(_ content: UINavigationController, in host: UIViewController) {
         self.content = content
         self.host = host
+        divider = PanelDivider(on: host.view, label: Strings.Tablet.conversationWidth, identifier: "conversation-divider")
+        super.init()
         // A phone's width, whatever the window's.
         content.traitOverrides.horizontalSizeClass = .compact
+        content.delegate = self
         panel.backgroundColor = UIColor(Palette.groupedBackground)
         panel.clipsToBounds = true
         panel.accessibilityIdentifier = "server-document-sidebar-panel"
@@ -27,22 +38,103 @@ final class ServerDocumentSidebar {
         panel.addSubview(hairline)
         host.view.addSubview(panel)
         content.didMove(toParent: host)
+        follow()
+        fold.changed = { [weak self] in self?.relayout() }
+        fold.watch(panel)
         place()
         panel.layoutIfNeeded()
+        edges.hide(in: [content.topViewController?.viewIfLoaded])
     }
 
-    func layout(size: CGSize) -> SidePanelLayout {
-        SidePanelLayout(size: size, open: isOpen, displayScale: host?.traitCollection.displayScale ?? 2)
+    /// What `screen`, a stack or what is on it, has for the content and its sidebar.
+    static func room(of screen: UIViewController) -> SidePanelLayout.Room {
+        let view: UIView = screen.view, safe = view.safeAreaInsets
+        var room = SidePanelLayout.Room(size: view.bounds.size, left: safe.left, right: safe.right,
+                                        rightToLeft: view.effectiveUserInterfaceLayoutDirection == .rightToLeft)
+        #if compiler(>=6.4.1)
+        if #available(iOS 27.1, *), let hinge = view.reservedRegions(kind: .division, options: .includeInactive).first(where: { $0.frame.height > $0.frame.width }), hinge.frame.minX < hinge.frame.maxX {
+            room.hinge = hinge.frame.minX ... hinge.frame.maxX
+            room.bent = hinge.isActive
+        }
+        #endif
+        return room
+    }
+
+    static func fits(_ screen: UIViewController) -> Bool {
+        SidePanelLayout.fits(room(of: screen), isRegularWidth: screen.traitCollection.horizontalSizeClass == .regular)
+    }
+
+    private func layout(_ room: SidePanelLayout.Room, wanted: CGFloat?) -> SidePanelLayout {
+        SidePanelLayout(room, open: isOpen, wanted: wanted, displayScale: host?.traitCollection.displayScale ?? 2)
+    }
+
+    /// The content's, as last let go.
+    var contentFrame: CGRect {
+        guard let host else { return .zero }
+        return layout(Self.room(of: host), wanted: held ?? PanelWidth.conversation.wanted).content
     }
 
     func place() {
         guard let host else { return }
-        let layout = layout(size: host.view.bounds.size)
+        let room = Self.room(of: host)
+        let rests = layout(room, wanted: held ?? PanelWidth.conversation.wanted)
+        let layout = dragged.map { self.layout(room, wanted: $0) } ?? rests
         panel.frame = layout.panel
-        content.view.frame = panel.bounds
+        // While the line moves the conversation stays where it is, uncovered or covered by it.
+        content.view.frame = CGRect(x: room.rightToLeft ? 0 : layout.panel.width - rests.panel.width, y: 0, width: rests.panel.width, height: layout.panel.height)
         hairline.frame = layout.hairline
-        host.view.bringSubviewToFront(panel)
+        if !divider.isDragging { host.view.bringSubviewToFront(panel) }
+        let line = room.rightToLeft ? layout.panel.maxX : layout.panel.minX
+        let widths = SidePanelLayout.widths(room)
+        let moves = isOpen && widths.lowerBound < widths.upperBound
+        divider.place(moves ? PanelDividerLayout(line: line, height: host.view.bounds.height, hinge: room.hinge) : nil,
+                      line: line, share: layout.width / max(1, layout.width + layout.content.width))
     }
+
+    private func relayout() {
+        host?.view.setNeedsLayout()
+        host?.view.layoutIfNeeded()
+    }
+
+    // MARK: The line between
+
+    private func follow() {
+        divider.began = { [weak self] in
+            guard let self, let host else { return }
+            draggedFrom = SidePanelLayout.width(PanelWidth.conversation.wanted, in: Self.room(of: host))
+            held = draggedFrom
+        }
+        divider.moved = { [weak self] by in
+            guard let self, let host else { return }
+            let room = Self.room(of: host)
+            dragged = SidePanelLayout.width(draggedFrom + (room.rightToLeft ? by : -by), in: room)
+            place()
+        }
+        divider.settled = { [weak self] in
+            guard let self, let dragged, dragged != held else { return }
+            held = dragged
+            relayout()
+        }
+        divider.ended = { [weak self] in
+            guard let self else { return }
+            if let dragged { PanelWidth.conversation.wanted = dragged }
+            (held, dragged) = (nil, nil)
+            relayout()
+        }
+        divider.reset = { [weak self] in self?.set(nil) }
+        divider.stepped = { [weak self] by in
+            guard let self, let host else { return }
+            set(SidePanelLayout.width(PanelWidth.conversation.wanted, in: Self.room(of: host)) + by)
+        }
+    }
+
+    private func set(_ width: CGFloat?) {
+        guard let host else { return }
+        PanelWidth.conversation.wanted = width.map { SidePanelLayout.width($0, in: Self.room(of: host)) }
+        move(animated: true) {}
+    }
+
+    // MARK: Opening
 
     func open(animated: Bool) {
         isOpen = true
@@ -58,6 +150,9 @@ final class ServerDocumentSidebar {
 
     func remove() {
         guard content.parent != nil else { return }
+        divider.remove()
+        edges.hide(in: [])
+        content.delegate = nil
         // Its screens hear they are gone, and let go of what they follow.
         content.setViewControllers([], animated: false)
         content.view.layoutIfNeeded()
@@ -69,14 +164,17 @@ final class ServerDocumentSidebar {
     private func move(animated: Bool, _ done: @escaping () -> Void) {
         let changes = {
             self.place()
-            self.host?.view.setNeedsLayout()
-            self.host?.view.layoutIfNeeded()
+            self.relayout()
         }
         guard animated, host?.view.window != nil, !UIAccessibility.isReduceMotionEnabled else {
             changes()
             return done()
         }
         UIView.animate(withDuration: 0.3, delay: 0, options: [.curveEaseInOut, .beginFromCurrentState], animations: changes) { _ in done() }
+    }
+
+    func navigationController(_ navigationController: UINavigationController, willShow viewController: UIViewController, animated: Bool) {
+        edges.hide(in: navigationController.viewControllers.map(\.viewIfLoaded))
     }
 }
 #endif

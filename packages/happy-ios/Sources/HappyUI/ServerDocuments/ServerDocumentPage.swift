@@ -362,12 +362,21 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
     /// What the content has of the host's `bounds`: all of it, but for the sidebar beside it.
     func contentFrame(_ bounds: CGRect) -> CGRect {
         guard let sidebar else { return bounds }
-        return sidebar.layout(size: bounds.size).content
+        return sidebar.contentFrame
+    }
+
+    /// The host's safe area where the content is: the side the sidebar
+    /// stands at is the sidebar's to keep clear of.
+    func contentSafeArea(_ insets: UIEdgeInsets) -> UIEdgeInsets {
+        var insets = insets
+        (insets.left, insets.right) = SidePanelLayout.contentSides(left: insets.left, right: insets.right, open: sidebar?.isOpen == true,
+                                                                   rightToLeft: host?.view.effectiveUserInterfaceLayoutDirection == .rightToLeft)
+        return insets
     }
 
     /// Whether `screen`, a stack or what is on it, has room for the content and its sidebar.
     static func fitsSidebar(_ screen: UIViewController) -> Bool {
-        SidePanelLayout.fits(width: screen.view.bounds.width, isRegularWidth: screen.traitCollection.horizontalSizeClass == .regular)
+        ServerDocumentSidebar.fits(screen)
     }
 
     /// The host was laid out. Grown too narrow for both, the sidebar

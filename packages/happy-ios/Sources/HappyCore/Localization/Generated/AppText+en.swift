@@ -5283,6 +5283,9 @@ extension EnglishText {
     public var native_tablet_replayIllustration: String { "Play the illustration again" }
     public var native_tablet_hideSidebar: String { "Hide Sidebar" }
     public var native_tablet_showSidebar: String { "Show Sidebar" }
+    public var native_tablet_sidebarWidth: String { "Sidebar width" }
+    public var native_tablet_conversationWidth: String { "Conversation width" }
+    public var native_tablet_resetWidth: String { "Reset width" }
     public var native_taskDrafts_marker: String { "Draft" }
     public var native_tasks_heading: String { "Tasks" }
     public var native_tasks_composerKind: String { "Task" }

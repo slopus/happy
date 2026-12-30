@@ -5283,6 +5283,9 @@ extension JapaneseText {
     public var native_tablet_replayIllustration: String { "イラストをもう一度再生" }
     public var native_tablet_hideSidebar: String { "サイドバーを隠す" }
     public var native_tablet_showSidebar: String { "サイドバーを表示" }
+    public var native_tablet_sidebarWidth: String { "サイドバーの幅" }
+    public var native_tablet_conversationWidth: String { "会話の幅" }
+    public var native_tablet_resetWidth: String { "幅をリセット" }
     public var native_taskDrafts_marker: String { "下書き" }
     public var native_tasks_heading: String { "タスク" }
     public var native_tasks_composerKind: String { "タスク" }
