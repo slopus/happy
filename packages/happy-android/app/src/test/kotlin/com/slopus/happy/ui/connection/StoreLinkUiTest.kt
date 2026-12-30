@@ -32,6 +32,7 @@ import com.slopus.happy.payments.StoreLink
 import com.slopus.happy.ui.HomeRoute
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.PHONE_WIDTH
+import com.slopus.happy.ui.SettingsRoute
 import com.slopus.happy.ui.assertDp
 import com.slopus.happy.ui.bounds
 import com.slopus.happy.ui.components.LocalOverlays
