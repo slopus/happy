@@ -73,6 +73,7 @@ class AgentCallDeviceCheck {
     private val app = instrumentation.targetContext.applicationContext as HappyApplication
     private val device = UiDevice.getInstance(instrumentation)
     private val dir = File(app.getExternalFilesDir(null), "agent-call").apply { mkdirs() }
+    private val timing = CallDeviceTimings()
     private val api = CopyOnWriteArrayList<String>()
     private val heartbeats = CopyOnWriteArrayList<Long>()
     private val notifications get() = app.getSystemService(NotificationManager::class.java).activeNotifications
@@ -90,8 +91,10 @@ class AgentCallDeviceCheck {
     private val http = object : Transport {
         override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
             check(headers["X-Happy-Client-Id"] == "phone")
+            timing.mark("firstHttpRequest")
             api += "$method $path"
             if (path.endsWith("/heartbeat")) {
+                timing.mark("firstHeartbeat")
                 heartbeats += SystemClock.elapsedRealtime()
                 return TransportResponse(204)
             }
@@ -117,33 +120,6 @@ class AgentCallDeviceCheck {
         override suspend fun close() = Unit
     }
 
-    /** The fixture far end receives the app's encrypted AAC and publishes it as its own reply. */
-    private class Echo(session: CallSession, private val listener: CallTransportListener) : CallTransport {
-        private val outgoing = CallFrameCrypto.TrackKey(CallFrameCrypto.senderKey(session.key, "p", Hang.AUDIO_TRACK))
-        private val returning = CallFrameCrypto.TrackKey(CallFrameCrypto.senderKey(session.key, "q", Hang.AUDIO_TRACK))
-        @Volatile var closed = false
-        @Volatile private var listed = false
-        @Volatile private var track: CallRendition? = null
-        override fun update(relay: CallRelay) = Unit
-        override fun catalog(json: String) {
-            track = CallCatalog.rendition(json)
-            if (listed) listener.peerTrack("q", track)
-        }
-        override fun audio(timestampUs: Long, payload: ByteArray, keyframe: Boolean) {
-            val sample = checkNotNull(outgoing.open(timestampUs, payload))
-            if (listed) listener.peerFrame("q", Hang.AUDIO_TRACK, timestampUs, returning.seal(sample.counter, timestampUs, sample.payload))
-        }
-        override fun audioCut() = Unit
-        override fun peers(broadcasts: Map<String, String>) {
-            listed = broadcasts == mapOf("q" to "calls/c/q")
-            if (listed) {
-                listener.statusUpdated(CallLinkStatus.Connected)
-                track?.let { listener.peerTrack("q", it) }
-            }
-        }
-        override fun close() { closed = true }
-    }
-
     @Test fun homeCallsAndTheOngoingNotificationEndsIt() = callFromHomeOrChannel(channel = false)
 
     @Test fun aRegularCallHasTheSameControlsAndKeepsItsRecordingBadge() = callFromHomeOrChannel(channel = true)
@@ -156,9 +132,10 @@ class AgentCallDeviceCheck {
         instrumentation.uiAutomation.grantRuntimePermission(app.packageName, Manifest.permission.POST_NOTIFICATIONS)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val client = AgentClient.lazy(cloud = true) { AgentClient.Link(http, "fixture", clientId = "phone") }
-        lateinit var relay: Echo
+        lateinit var relay: CallDevicePeer
         val store = CallsStore(ClusterCalls(client), MutableSharedFlow<AgentEvent>(), scope, me = { "me" }, mediaOpen = { session, handlers, parent ->
-            CallMedia(session, { data, listener -> Echo(data, listener).also { relay = it } }, AndroidCallAudio(app), handlers, parent)
+            timing.mark("sessionDecoded")
+            CallMedia(session, { data, listener -> CallDevicePeer(data, listener, timing).also { relay = it } }, timing.audio(AndroidCallAudio(app)), handlers, parent)
         })
         store.availableUpdate(true, true)
         val welcome = ServerSocket(0, 2, InetAddress.getByName("127.0.0.1"))
@@ -206,11 +183,12 @@ class AgentCallDeviceCheck {
                         val snapshot by store.snapshot.collectAsStateWithLifecycle()
                         val voice = rememberAgentCallAction(store, CallAgent(null, null), { store.snapshot.value.active != null }) { "design" }
                         AgentHomeScreen("Studio", feed, AgentLinkStatus.Connected, accounts,
-                            AgentHomeActions({}, {}, {}, {}, {}, {}, projectsAvailable = false, onVoice = voice.takeIf { snapshot.active == null }))
+                            AgentHomeActions({}, {}, {}, {}, {}, {}, projectsAvailable = false, onVoice = if (snapshot.active != null) null else { { timing.mark("homeButton"); voice() } }))
                     }
                 }
             }
             if (channel) {
+                timing.mark("humanStart")
                 runBlocking { store.start("team") }
             } else {
                 capture("home")
@@ -219,6 +197,7 @@ class AgentCallDeviceCheck {
             until("call system following the open connection") { graph.callSystem.ongoing.value?.connectionId == id }
             until("foreground call notification") { notification() != null }
             until("both sides of AAC voice") { (store.stats()?.framesReceived ?: 0) > 10 && heartbeats.isNotEmpty() }
+            timing.mark("notificationAndAudioObserved")
             val note = checkNotNull(notification())
             assertEquals(Notification.CATEGORY_CALL, note.category)
             val badge = rule.onNodeWithTag(ChannelCallTags.BADGE, useUnmergedTree = true)
@@ -275,12 +254,15 @@ class AgentCallDeviceCheck {
             device.openNotification()
             capture("agent-notification")
             val end = checkNotNull(notification()).actions.first { it.actionIntent != null }
+            timing.mark("endAction")
             end.actionIntent.send()
             until("released microphone and service") { store.snapshot.value.active == null && relay.closed && notification() == null && api.any { it.endsWith("/leave") } }
             assertEquals(1, api.count { it.endsWith("/leave") })
+            timing.mark("endObserved")
             assertTrue(graph.callSystem.ongoing.value == null)
             File(dir, "result.txt").writeText("Screen off for $seconds seconds.\nBefore $before\nAfter $after\nLongest heartbeat gap ${gap}ms.\n${api.joinToString("\n")}\nEnd released call and removed notification.\n")
         } finally {
+            timing.save(File(dir, if (channel) "human-timing.json" else "agent-timing.json"))
             if (!device.isScreenOn) device.wakeUp()
             device.pressBack()
             store.close()
