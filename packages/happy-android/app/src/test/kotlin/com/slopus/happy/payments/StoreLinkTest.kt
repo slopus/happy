@@ -17,7 +17,9 @@ import com.slopus.happy.connection.Transport
 import com.slopus.happy.connection.TransportResponse
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -97,8 +99,14 @@ class StoreLinkTest {
         preferences.edit().clear().commit()
     }
 
-    private fun TestScope.link(store: SubscriptionStore? = this@StoreLinkTest.store) =
-        StoreLink(backgroundScope, store, account, foreground, { cluster.client(it) }, preferences).also { runCurrent() }
+    /** The app's current run; the next [link] is the one after it. */
+    private var run: Job? = null
+
+    private fun TestScope.link(store: SubscriptionStore? = this@StoreLinkTest.store): StoreLink {
+        run?.cancel()
+        val job = Job(backgroundScope.coroutineContext[Job]).also { run = it }
+        return StoreLink(backgroundScope + job, store, account, foreground, { cluster.client(it) }, preferences).also { runCurrent() }
+    }
 
     private fun held(token: String = TOKEN, purchased: Boolean = true) = StorePurchase(token, listOf("plus_plus_monthly"), purchased, acknowledged = true)
 
@@ -305,10 +313,8 @@ class StoreLinkTest {
         returns()
         assertEquals(1, cluster.links.size)
         // Still said once the page asks in a later run.
-        foreground.value = false
-        runCurrent()
         val again = link()
-        foreground.value = true
+        assertEquals(StoreLink.State.None, again.state.value)
         again.look()
         runCurrent()
         assertEquals(StoreLink.State.Elsewhere, again.state.value)
@@ -329,7 +335,7 @@ class StoreLinkTest {
         returns()
         assertEquals("second-token", cluster.bodies.last().string("purchaseToken"))
         assertEquals(3, cluster.links.size)
-        assertTrue(link.state.value is StoreLink.State.Linked || again.state.value is StoreLink.State.Linked)
+        assertTrue(again.state.value is StoreLink.State.Linked)
     }
 
     @Test
