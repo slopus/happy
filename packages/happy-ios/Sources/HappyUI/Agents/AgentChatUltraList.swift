@@ -218,6 +218,20 @@ final class AgentChatUltraList: UIView {
         return nil
     }
 
+    /// Another width in an animation: a row draws itself for it at once, and
+    /// what stands at its trailing edge would leap there from where it was,
+    /// to come back as the panel does. The rows start from where that edge
+    /// was, and what is on other lines dissolves into them.
+    private func slides(from before: CGFloat, to width: CGFloat) {
+        guard before > 0, UIView.inheritedAnimationDuration > 0, window != nil else { return }
+        let most = ContentWidth.maxWidth
+        func margin(_ width: CGFloat) -> CGFloat { max(0, width - most) / 2 }
+        let shift = effectiveUserInterfaceLayoutDirection == .rightToLeft ? margin(before) - margin(width) : before - margin(before) - (width - margin(width))
+        UIView.performWithoutAnimation { list.center.x += shift }
+        list.center.x -= shift
+        if min(before, most) != min(width, most) { PanelMotion.fade(self) }
+    }
+
     /// The room the rows have between the bar and the composer.
     var viewportHeight: CGFloat { max(0, bounds.height - insets.top - insets.bottom) }
 
@@ -269,8 +283,10 @@ final class AgentChatUltraList: UIView {
                 list.applyChanges(newInsets: .init(top: insets.top, bottom: insets.bottom), anchorMode: .preserveVisibleContent,
                                   compensatesInsetChange: keyboard?.compensates ?? false, transition: keyboard?.transition ?? .none)
             }
+            let before = viewportSize.width
             list.resize(to: frame)
             viewportSize = size
+            slides(from: before, to: size.width)
             flight?.follow(in: list)
             return
         }
