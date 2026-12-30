@@ -31,6 +31,7 @@ class AgentCallWireTest {
             override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
                 assertEquals("POST", method)
                 asked += Triple(path, checkNotNull(body).decodeToString(), headers["X-Happy-Client-Id"])
+                if (path.endsWith("/focus")) return TransportResponse(204)
                 if (error) return TransportResponse(503, body = """{"code":"calls_unavailable","error":"Please try later"}""".toByteArray())
                 return TransportResponse(200, body = response.toByteArray())
             }
@@ -51,6 +52,15 @@ class AgentCallWireTest {
         assertEquals(mapOf("Q" to "calls/C/Q", "R" to "calls/C/R"), CallsStore.othersOf(joined.call, joined.session.participantId))
         assertFalse(joined.session.toString().contains("sensitive"))
         assertFalse(joined.session.toString().contains("opaque"))
+    }
+
+    @Test fun focusUsesTheSameClientAndSendsExplicitNullAtHome() = runTest {
+        val client = backend("phone")
+        client.startAgent(null, null, "once")
+        client.focus("C/1", AgentCallFocus("work", "team"))
+        assertEquals(Triple("/v0/calls/C%2F1/focus", """{"agentId":"work","sidebarSpaceId":"team"}""", "phone"), asked.last())
+        client.focus("C/1", AgentCallFocus(null, null))
+        assertEquals(Triple("/v0/calls/C%2F1/focus", """{"agentId":null}""", "phone"), asked.last())
     }
 
     @Test fun aServerRefusalIsShownOnce() = runTest {

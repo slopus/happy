@@ -29,6 +29,7 @@ class CallsStoreTest {
         val asked = mutableListOf<String>()
         var heartbeatRefusal: CallRefusal? = null
         var tokenRefusal: CallRefusal? = null
+        var focusDelay = 0L
         /** Calls the server has no more. */
         val missing = mutableSetOf<String>()
         var recording: CallRecording? = null
@@ -38,6 +39,11 @@ class CallsStoreTest {
         override suspend fun join(callId: String, mutationId: String): CallJoined { asked += "join $callId"; return CallJoined(call, session()) }
         override suspend fun token(callId: String): CallSession { asked += "token"; tokenRefusal?.let { throw CallException(it) }; return session() }
         override suspend fun heartbeat(callId: String) { asked += "heartbeat"; heartbeatRefusal?.let { throw CallException(it) } }
+        override suspend fun focus(callId: String, focus: AgentCallFocus) {
+            asked += "focus ${focus.agentId} ${focus.sidebarSpaceId}"
+            kotlinx.coroutines.delay(focusDelay)
+            if (focus.agentId == "b") throw CallException(CallRefusal.Forbidden)
+        }
         override suspend fun leave(callId: String, mutationId: String): Call { asked += "leave"; return call.copy(status = CallStatus.Ended) }
         override suspend fun decline(callId: String, mutationId: String): Call { asked += "decline"; return call }
         override suspend fun call(callId: String): Call? { asked += "get $callId"; return if (callId in missing) null else call.copy(id = callId) }
@@ -70,6 +76,38 @@ class CallsStoreTest {
     private fun direct() = call(participants = listOf(
         CallParticipant("q", CallAgent("a", "Trip planning"), "calls/k1/q", 0, null, false), participant("pme", "me"),
     )).copy(destination = CallAgent("a", "Trip planning"), recording = false)
+
+    @Test fun focusBelongsToTheCurrentCallerAndOnlyTheLatestForegroundViewIsSent() = runTest {
+        val backend = Backend(direct(), Long.MAX_VALUE / 2).apply { focusDelay = 100 }
+        val store = store(backend, Media())
+        store.availableUpdate(true, true)
+        store.startAgent(CallAgent("a", null), "s")
+        fun view(id: String?) { store.viewChanged("k1", AgentCallFocus(id, "s")); runCurrent() }
+        store.viewChanged("different", AgentCallFocus("wrong", "s"))
+        runCurrent()
+        view("a") // The start already carries this view.
+        view("b") // In flight. Its refusal must not end the call.
+        view("c")
+        view("d")
+        assertEquals(listOf("agent a s", "focus b s"), backend.asked)
+        advanceTimeBy(101)
+        assertEquals("focus d s", backend.asked.last())
+        view("e")
+        store.viewChanged("k1", null) // Locked. Discard the pending intermediate view.
+        advanceTimeBy(101)
+        view("d") // Same view on resuming.
+        assertEquals(3, backend.asked.size)
+        view(null) // Home explicitly clears focus.
+        assertEquals("focus null s", backend.asked.last())
+        store.leave()
+        view("after")
+        assertEquals("leave", backend.asked.last())
+        backend.call = call()
+        store.start("c1")
+        view("other")
+        assertEquals("start c1", backend.asked.last())
+        store.close()
+    }
 
     @Test
     fun anAgentCallDoesNotRingOrBecomeAChannelAndNeverRestartsOnReconnect() = runTest {

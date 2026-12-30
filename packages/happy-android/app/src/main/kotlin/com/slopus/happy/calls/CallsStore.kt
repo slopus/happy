@@ -27,6 +27,9 @@ import kotlin.math.min
  */
 enum class CallPhase { Starting, Connecting, Live, Reconnecting }
 
+/** Only an agent conversation and the current sidebar space are shared. Home has no agent. */
+data class AgentCallFocus(val agentId: String?, val sidebarSpaceId: String?)
+
 @Immutable
 data class ActiveCall(
     val destination: CallDestination,
@@ -114,6 +117,7 @@ class CallsStore(
         var media: CallMediaControl? = null
         var heartbeat: Job? = null
         var renew: Job? = null
+        val view = MutableStateFlow<AgentCallFocus?>(null)
         /** Credentials asked for in a row without the relay taking one; reset once connected. */
         var retries = 0
     }
@@ -444,7 +448,13 @@ class CallsStore(
     }
 
     /** Joins through [send], which answers the call and this phone's session, then opens the media. */
-    private suspend fun join(destination: CallDestination, callId: String?, send: suspend () -> CallJoined) {
+    /** No view while paused. An explicit view with a null agent clears conversation focus. */
+    fun viewChanged(callId: String, view: AgentCallFocus?) {
+        val current = attempt ?: return
+        if (current.destination is CallAgent && current.callId == callId) current.view.value = view
+    }
+
+    private suspend fun join(destination: CallDestination, callId: String?, initialView: AgentCallFocus? = null, send: suspend () -> CallJoined) {
         if (closed) throw CallException(CallRefusal.Failed)
         if (!available) throw CallException(CallRefusal.Unavailable)
         if (destination is CallChannel) leave()
@@ -485,6 +495,19 @@ class CallsStore(
         }
         current.callId = joined.call.id
         current.session = joined.session
+        if (initialView != null) current.work.launch {
+            // Serial collection of a StateFlow keeps only the newest view while one POST is in flight.
+            var last = initialView
+            current.view.collect { view ->
+                if (view == null || view == last) return@collect
+                last = view
+                try {
+                    backend.focus(joined.call.id, view)
+                } catch (_: CallException) {
+                    // Best effort. A missed view is independent of call state and media.
+                }
+            }
+        }
         activeUpdate { it.copy(callId = joined.call.id, call = joined.call, selfParticipantId = joined.session.participantId, phase = CallPhase.Connecting) }
         callTake(joined.call)
         if (attempt !== current) return
@@ -530,7 +553,7 @@ class CallsStore(
     /** One start. This phone never joins, rings, or retries an agent call by starting another. */
     suspend fun startAgent(agent: CallAgent, sidebarSpaceId: String?) {
         if (!state.value.agentsOffered) throw CallException(CallRefusal.Unavailable)
-        join(agent, null) { backend.startAgent(agent.id, sidebarSpaceId, newId()) }
+        join(agent, null, AgentCallFocus(agent.id, sidebarSpaceId)) { backend.startAgent(agent.id, sidebarSpaceId, newId()) }
     }
 
     /** Joins a call by its ID, such as one ringing, leaving any other first. */
