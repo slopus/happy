@@ -65,6 +65,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -261,7 +262,7 @@ class TaskArtifactDeviceTest {
         val prefs = { name: String -> app.getSharedPreferences("task-artifact-$name", Context.MODE_PRIVATE).also { it.edit().clear().commit() } }
         val connections = AgentConnections(ExpoSecureStore(prefs("secrets"), AndroidKeyStoreKeys(strongBox = false), keychainService = "task-artifacts"), prefs("registry"), makeTransport = { Server() })
         val origin = AgentOrigin.parse("https://acme.${HappyCloud.base ?: "happy-clusters.com"}")
-        val id = connections.addServer(origin, OAuthCredential("jwt", "happy", "${origin.value}/refresh", "refresh", origin.value, userId = "u1"), AccessToken("access", null), fallbackName = "Acme").id
+        val id = runBlocking { connections.addServer(origin, OAuthCredential("jwt", "happy", "${origin.value}/refresh", "refresh", origin.value, userId = "u1"), AccessToken("access", null), fallbackName = "Acme").id }
         session = AgentSession(id, connections, null, MutableStateFlow(true), scope, { Server() })
         frames.trySend("event: hello\ndata: {\"cursor\":\"c0\",\"gap\":false,\"resumed\":true,\"daemonId\":\"d1\"}\n\n")
         val end = System.currentTimeMillis() + 20_000
