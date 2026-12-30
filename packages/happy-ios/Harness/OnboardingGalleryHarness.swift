@@ -260,6 +260,7 @@ private actor GalleryChat: OnboardingChatAPI {
         if scene.offline { throw URLError(.notConnectedToInternet) }
         var item = OnboardingChatItem(id: "sent\(items.count)", role: .user, text: reply.text, replyTo: replyTo)
         if case .option(let option) = reply { item.optionId = option.id }
+        if case .installed(let step) = reply { item.step = .init(id: step, outcome: .done) }
         items.append(item)
         (status, input) = (.working, .none)
         Task { await goOn(after: 2) }

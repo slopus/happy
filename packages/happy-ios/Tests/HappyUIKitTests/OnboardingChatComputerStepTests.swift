@@ -28,7 +28,7 @@ final class OnboardingChatComputerStepTests: XCTestCase {
 
     func testOnlyTheControlsDesktopNamesAreSemibold() {
         let text = rendered()
-        let size = TextStyles.startSlideBody.size
+        let size = TextStyles.onboardingChat.size
         let semibold = LegacyFonts.font(.semiBold, size: size)
         var bold: [String] = []
         text.enumerateAttribute(.font, in: NSRange(location: 0, length: text.length)) { value, range, _ in
@@ -176,7 +176,7 @@ final class OnboardingChatComputerStepTests: XCTestCase {
     func testItsPictureUsesAStillScene() throws {
         let tv = try XCTUnwrap(views(in: shown(computer())).compactMap { $0 as? StateSceneView }.first)
         XCTAssertEqual(tv.scene, .tv)
-        XCTAssertEqual(tv.frame, CGRect(x: 14, y: 14, width: 40, height: 40))
+        XCTAssertEqual(tv.frame, CGRect(x: 16, y: 16, width: 40, height: 40))
         XCTAssertEqual(tv.progress, 1, accuracy: 0.001)
         XCTAssertFalse(tv.isAccessibilityElement)
     }

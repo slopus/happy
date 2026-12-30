@@ -176,6 +176,7 @@ final class SetupStepCardView: UIView {
         secondary.isEnabled = card.acts || words.secondaryAction == .skip
         result.isHidden = open
         primary.wraps = stacked
+        primary.keepsWords = !stacked
         primary.title = words.primary
         // One short word beside the spinner, in the same pill.
         primary.loadingTitle = words.busy
@@ -322,9 +323,8 @@ final class SetupStepCardView: UIView {
         status.setLayoutFrame(layout.status)
         body.setLayoutFrame(layout.body)
         markdown.setLayoutFrame(layout.body)
-        // A step with nothing to do here has its one action across the foot.
         primary.setLayoutFrame(layout.primary)
-        if let frame = layout.secondary { secondary.setLayoutFrame(primary.isHidden ? layout.foot : frame) }
+        if let frame = layout.secondary { secondary.setLayoutFrame(frame) }
         if let frame = layout.tertiary { tertiary.setLayoutFrame(frame) }
         result.setLayoutFrame(layout.foot)
         if let card, Self.stacks(card) {

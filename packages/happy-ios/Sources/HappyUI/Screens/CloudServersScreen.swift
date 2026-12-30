@@ -1556,7 +1556,7 @@ struct CloudLogoTaps {
 final class CloudTestSignIn: UIView {
     let login = CloudField(prefix: nil, placeholder: Strings.HappyCloud.testLogin)
     let password = CloudField(prefix: nil, placeholder: Strings.HappyCloud.testPassword)
-    let button = RoundButton(title: Strings.HappyCloud.testSignIn, size: .normal, display: .inverted)
+    let button = RoundButton(title: Strings.HappyCloud.testSignIn)
 
     init() {
         super.init(frame: .zero)
@@ -1564,7 +1564,6 @@ final class CloudTestSignIn: UIView {
         login.text.accessibilityIdentifier = "cloud-test-login"
         password.text.accessibilityIdentifier = "cloud-test-password"
         button.accessibilityIdentifier = "cloud-test-submit"
-        CloudStageViewController.quiet(button)
         login.text.returnKeyType = .next
         password.text.returnKeyType = .go
         password.text.isSecureTextEntry = true
@@ -1574,7 +1573,7 @@ final class CloudTestSignIn: UIView {
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
     private func items(width: CGFloat) -> [CloudColumnLayout.Item] {
-        [.init(height: CloudField.height), .init(height: CloudField.height, gap: 12), .init(height: button.layout(width: width).size.height, gap: 12)]
+        [.init(height: CloudField.height), .init(height: CloudField.height, gap: 12), .init(height: button.layout(width: width).size.height, gap: CloudStageLayout.Metrics.actionsGap)]
     }
 
     func height(width: CGFloat) -> CGFloat { CloudColumnLayout.stack(items(width: width), width: width).height }
@@ -1584,7 +1583,7 @@ final class CloudTestSignIn: UIView {
         let frames = CloudColumnLayout.stack(items(width: bounds.width), width: bounds.width).frames
         login.setLayoutFrame(frames[0])
         password.setLayoutFrame(frames[1])
-        button.setLayoutFrame(frames[2])
+        button.setLayoutFrame(CloudStageViewController.pill(frames[2], button))
     }
 }
 

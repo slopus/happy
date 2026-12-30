@@ -263,7 +263,7 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
 
     /// The rows and the spinner while the list is first read.
     private func items(width: CGFloat, steady: Bool = false) -> [CloudColumnLayout.Item] {
-        let rowItems = steady ? [] : order.map { CloudColumnLayout.Item(height: rows[$0]?.height ?? CloudServerRowLayout.height(), gap: 8) }
+        let rowItems = steady ? [] : order.map { CloudColumnLayout.Item(height: rows[$0]?.height ?? CloudServerRowLayout.height(), gap: OnboardingToolsLayout.Metrics.rowGap) }
         return rowItems + [
             .init(size: CGSize(width: 44, height: spinner.isAnimating ? 44 : 0), gap: 12, centred: true),
         ]
