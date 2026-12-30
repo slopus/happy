@@ -2,6 +2,9 @@ package com.slopus.happy.ui.start
 
 import android.content.Context
 import android.content.res.Configuration
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -25,6 +28,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import androidx.compose.ui.unit.height
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -184,6 +188,47 @@ class IntroScreenTest {
         }
         words = null
         assertEquals(first, slide)
+    }
+
+    @Test @Config(qualifiers = "w360dp-h700dp-xhdpi") fun aShortWindowHasOneSmallerArt() = shortArt()
+    @Test @Config(qualifiers = "w360dp-h560dp-xhdpi") fun aShorterWindowHasTheSameArt() = shortArt()
+
+    private fun shortArt() {
+        rule.setHappyContent { IntroScreen(false, {}, StartMenuItems()) }
+        assertDp("art", 40, rule.node(StartGalleryTags.art(0)).bounds.width)
+    }
+
+    /**
+     * Words of any length: on the line while they stay 16 over the first button there, then exactly 16 over it as they
+     * rise, and at the bar, scrolling, when they would have to go past it.
+     */
+    @Test fun wordsTooTallForTheLineRiseOnlyAsFarAsTheyNeed() {
+        var height by mutableStateOf(40.dp)
+        rule.setHappyContent {
+            HeroStep(
+                words = { androidx.compose.foundation.layout.Box(Modifier.testTag("words").fillMaxWidth().height(height)) },
+                actions = { RoundButton("Go", {}, Modifier.testTag("go")) },
+            )
+        }
+        val line = rule.node(HeroStepTags.ART).bounds
+        val go = rule.node("go").bounds
+        val room = go.top - 16.dp - (line.bottom + 24.dp)
+        var risen = 0
+        for (more in listOf(-40, 0, 1, 30, 100)) {
+            height = room + more.dp
+            rule.waitForIdle()
+            val art = rule.node(HeroStepTags.ART).bounds
+            if (more > 0) { risen++; assertDp("risen by what it needs", line.top - more.dp, art.top) } else assertEquals("on the line", line, art)
+            if (more >= 0) assertDp("16 over the button", go.top - 16.dp, rule.node("words").bounds.bottom)
+            assertEquals("the button stays", go, rule.node("go").bounds)
+        }
+        assertEquals(3, risen)
+        height = 900.dp
+        rule.waitForIdle()
+        assertDp("never past the bar", 64, rule.node(HeroStepTags.ART).bounds.top)
+        rule.node("words").performTouchInput { swipeUp(startY = 400f, endY = 0f, durationMillis = 400) }
+        assertTrue("it scrolls", rule.node(HeroStepTags.ART).bounds.top < 64.dp)
+        assertEquals("the button stays", go, rule.node("go").bounds)
     }
 
     private val providers = listOf(CloudTags.GOOGLE, CloudTags.PRIMARY, CloudTags.SECONDARY, CloudTags.EMAIL_SIGN_IN)

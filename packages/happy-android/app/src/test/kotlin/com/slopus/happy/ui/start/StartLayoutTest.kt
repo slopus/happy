@@ -199,8 +199,8 @@ class StartLayoutTest {
     fun largeTextOnAShortWindowScrolls() {
         show(density = LARGE_TEXT, height = 120)
         val content = rule.node(StartTags.CONTENT).bounds
-        assertDp("the art starts beside more", content.top + 4.dp, rule.node(StartGalleryTags.art(0)).bounds.top)
-        assertDp("the title starts under more's row", content.top + 52.dp, rule.node(StartGalleryTags.title(0)).bounds.top)
+        assertDp("the art starts beside more", content.top + 16.dp, rule.node(StartGalleryTags.art(0)).bounds.top)
+        assertDp("the title starts under more's row", content.top + (16 + 40 + 8).dp, rule.node(StartGalleryTags.title(0)).bounds.top)
         rule.node(StartTags.CONTINUE).performScrollTo()
         assertTrue("continue scrolls into view", rule.node(StartTags.CONTINUE).bounds.bottom <= content.bottom + 0.34.dp)
     }
