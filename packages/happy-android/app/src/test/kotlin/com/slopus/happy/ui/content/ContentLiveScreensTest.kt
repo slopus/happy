@@ -388,18 +388,18 @@ class ContentLiveScreensTest {
         until("it turned") { shows(ContentTags.SIDEBAR_COLUMN) && bob.shown(id)?.kind == ContentKind.Artifact }
         rule.node(ConversationScreenTags.BACK).performClick()
         until("its first version") { shows(ContentTags.SCREEN) && !shows("chat $id") && says("Aardvark one") && titled("Quokka launch") }
-        ask(id, """call write_artifact_file {"taskArtifactId":"$id","path":"index.md","content":"Aardvark two"}""", phone = ann)
-        until("the second, live") { says("Aardvark two") && !says("Aardvark one") }
+        ask(id, """call write_artifact_file {"taskArtifactId":"$id","path":"index.md","content":"Aardvark one\n\nNumbat two"}""", phone = ann)
+        until("the second, live") { says("Numbat two") }
 
         runBlocking {
             val body = """{"targets":{"kind":"agent","ids":["${ids.taskId}"]},"mode":"deny","description":"Read only.","rules":{"rules":[{"users":["${bob.me}"],"actions":["write"]}]}}"""
             ann.client.send("POST", "/v0/policies", AgentClient.json.parseToJsonElement(body).jsonObject)
         }
-        until("he only reads", millis = PROMPT) { says("View only") && says("Aardvark two") }
+        until("he only reads", millis = PROMPT) { says("View only") && says("Numbat two") }
 
         runBlocking { ann.session.setTaskPrivate(ids.taskId, true) }
         until("it closed, and says so") { says("at home") && says("“Quokka launch” is no longer available") }
-        until("nothing left of it") { !says("Aardvark") && id !in bob.session.catalog.value.agents && listOf("Aardvark", "Quokka").none(bob::keeps) }
+        until("nothing left of it") { !says("Aardvark") && !says("Numbat") && id !in bob.session.catalog.value.agents && listOf("Aardvark", "Quokka", "Numbat").none(bob::keeps) }
     }
 
     @Test fun aPolicyTakesOnlyTheWritingOfADocument() = writingComesAndGoes(ContentKind.Document)
