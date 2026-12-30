@@ -173,6 +173,8 @@ object OnboardingChatTags {
     const val OPTIONS = "onboarding-chat-options"
     const val COMPLETE = "onboarding-chat-complete"
     const val PROBLEM = "onboarding-chat-problem"
+    /** A row's bubble, by its row's key: `agent-0`, `user-0`. */
+    fun bubble(row: String) = "onboarding-chat-bubble-$row"
 }
 
 /**
@@ -454,7 +456,7 @@ internal fun ChatRowContent(
     when (row) {
         is ChatRow.Agent -> AgentSide(state.avatar.takeIf { row.face }, gutter, comes = entering, moving = moving) {
             AgentBubble(
-                row.text, agentMax, ink, onLink = { chatControl(Control.ChatOpenLink); com.slopus.happy.ui.gates.openUrl(context, it) }, fromDots = remember { row.key in dotted },
+                row.key, row.text, agentMax, ink, onLink = { chatControl(Control.ChatOpenLink); com.slopus.happy.ui.gates.openUrl(context, it) }, fromDots = remember { row.key in dotted },
                 // The computer's step: how it is done, in the message itself.
                 under = null,
             )
@@ -490,7 +492,7 @@ internal fun ChatRowContent(
             }
         }
         // Where something was offered it waits for that to fade: never drawn over the options or the field.
-        is ChatRow.User -> UserBubble(row.text, bubbleMax, ink, sending = row.sending, entering = entering, after = after)
+        is ChatRow.User -> UserBubble(row.key, row.text, bubbleMax, ink, sending = row.sending, entering = entering, after = after)
         ChatRow.Complete -> Box(Modifier.fillMaxWidth().padding(top = 6.dp).rising(entering, delayMillis = 180), contentAlignment = Alignment.Center) {
             RoundButton(
                 title = stringResource(R.string.cloud_chat_complete),
@@ -692,7 +694,7 @@ private fun AgentSide(face: ChatAvatar?, gutter: Dp, comes: Boolean = false, mov
  * in place and the words fade in.
  */
 @Composable
-private fun AgentBubble(said: String?, max: Dp, ink: Color, onLink: ((String) -> Unit)? = null, fromDots: Boolean = false, under: (@Composable () -> Unit)? = null) {
+private fun AgentBubble(row: String, said: String?, max: Dp, ink: Color, onLink: ((String) -> Unit)? = null, fromDots: Boolean = false, under: (@Composable () -> Unit)? = null) {
     // [fromDots]: it takes the place of the dots another list showed, so it is those dots first and grows from them.
     var dots by remember { mutableStateOf(fromDots) }
     LaunchedEffect(Unit) { dots = false }
@@ -710,7 +712,7 @@ private fun AgentBubble(said: String?, max: Dp, ink: Color, onLink: ((String) ->
                 // The dots' bubble grows to the message's in place: its size springs from one to the other, the
                 // words clipped to it while it grows.
                 .animateContentSize(spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow))
-                .then(if (text == null) Modifier.testTag(OnboardingChatTags.TYPING).semantics { contentDescription = typing } else Modifier),
+                .then(if (text == null) Modifier.testTag(OnboardingChatTags.TYPING).semantics { contentDescription = typing } else Modifier.testTag(OnboardingChatTags.bubble(row))),
         ) {
             if (text == null) {
                 Dots(ink)
@@ -745,7 +747,7 @@ internal fun Modifier.agentBubble(shape: androidx.compose.ui.graphics.Shape, ink
 
 /** The person's bubble, filled with the ink at the end; [entering], it springs up from the input, [after] ms on (unseen until then). */
 @Composable
-private fun UserBubble(text: String, max: Dp, ink: Color, sending: Boolean, entering: Boolean, after: Int = 0) {
+private fun UserBubble(row: String, text: String, max: Dp, ink: Color, sending: Boolean, entering: Boolean, after: Int = 0) {
     val shape = RoundedCornerShape(OnboardingChatSpec.radius)
     val appear = remember { Animatable(if (entering) 0f else 1f) }
     LaunchedEffect(Unit) {
@@ -757,6 +759,7 @@ private fun UserBubble(text: String, max: Dp, ink: Color, sending: Boolean, ente
         Box(
             Modifier
                 .widthIn(max = max)
+                .testTag(OnboardingChatTags.bubble(row))
                 .graphicsLayer {
                     val p = appear.value
                     translationY = (1f - p) * 48.dp.toPx()
