@@ -347,6 +347,30 @@ Definitions:
 - `message_sent` fires on send, even when the message is only queued
   locally. `conversation_created` waits until the conversation exists.
 
+## Desktop plugin and secret configuration
+
+An inline card qualifies when it offers a plugin or secret action. Count
+all enabled options on that card, including links and other alternatives.
+Exclude ordinary chat taps. The setup properties never include IDs, labels,
+URLs, field names, values or other content.
+
+- `setup_card_shown` counts a card when its first enabled option becomes
+  visible in a foreground window. A bounded cache in each window suppresses
+  repeat impressions of the same card. Use this count for clicks per card,
+  even when a card offers several options.
+- `setup_option_shown` counts each enabled option when it becomes visible
+  in a foreground window. A bounded cache in each window suppresses repeat
+  impressions of the same option.
+- `setup_option_clicked` counts every use of an eligible option. For option
+  click-through rate, divide clicks by impressions for the same `setup_kind`
+  (the card offers `plugin`, `secret` or both as `mixed`), `option_kind`
+  (the action) and `position` (one-based in document order, with `later`
+  for the fifth option onward). Repeat clicks can take this above 100%.
+- `setup_step` follows the `plugin` or `secret` flow, even when it starts
+  on a mixed card. For a `plugin_configure` request that initiates OAuth,
+  `config_ended` with `result=ok` confirms only the handoff. Use `setup_step`
+  with `step=active` for activation observed by Desktop.
+
 ## iOS (`packages/happy-ios`)
 
 - The SwiftPM target `HappyAnalytics` holds the whole client. HappyCore

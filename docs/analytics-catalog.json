@@ -1,5 +1,5 @@
 {
-  "version": 17,
+  "version": 18,
   "about": "Happy product analytics catalog shared by Happy Desktop, happy-ios and happy-android. Every event and property a client may send. Values are closed enums, counts, booleans, versions, the model rule, app_crashed's code identifiers (class_name, frame_list, signal), or the identity values the identity section defines (happy_identity, connection_hash); nothing else may leave a client. Clients send only the events listed for them. Optional properties may be omitted; nullable properties may be null.",
   "types": {
     "count": "integer 0..1000000",
@@ -2832,6 +2832,128 @@
         },
         "duration": {
           "enum": "duration"
+        }
+      }
+    },
+    "setup_card_shown": {
+      "tier": "usage",
+      "clients": [
+        "desktop"
+      ],
+      "fires": "The first enabled option on an inline configuration card became visible in a foreground window. Count the card once regardless of how many options appear. Deduplicate cards in a bounded cache per window. setup_kind describes the actions the card offers (plugin, secret or mixed for both). Exclude cards with neither action. Never send card IDs or content as setup properties.",
+      "properties": {
+        "setup_kind": {
+          "enum": [
+            "plugin",
+            "secret",
+            "mixed"
+          ]
+        }
+      }
+    },
+    "setup_option_shown": {
+      "tier": "usage",
+      "clients": [
+        "desktop"
+      ],
+      "fires": "An enabled option on an inline configuration card became visible in a foreground window. The card must offer a plugin or secret action. Count each enabled option, including links and other alternatives. Deduplicate impressions per option in a bounded cache per window. setup_kind describes the card (mixed for both), option_kind the action, and position the option's one-based ordinal in document order (later from the fifth onward). Exclude ordinary chat interactions. Never send IDs, labels, URLs or content as setup properties.",
+      "properties": {
+        "setup_kind": {
+          "enum": [
+            "plugin",
+            "secret",
+            "mixed"
+          ]
+        },
+        "option_kind": {
+          "enum": [
+            "plugin",
+            "plugin_configure",
+            "secret",
+            "cluster_secret",
+            "link",
+            "other"
+          ]
+        },
+        "position": {
+          "enum": [
+            "first",
+            "second",
+            "third",
+            "fourth",
+            "later"
+          ]
+        }
+      }
+    },
+    "setup_option_clicked": {
+      "tier": "usage",
+      "clients": [
+        "desktop"
+      ],
+      "fires": "The person used an enabled option on an inline configuration card. Use the same eligibility and properties as setup_option_shown. Count every use, including repeat clicks.",
+      "properties": {
+        "setup_kind": {
+          "enum": [
+            "plugin",
+            "secret",
+            "mixed"
+          ]
+        },
+        "option_kind": {
+          "enum": [
+            "plugin",
+            "plugin_configure",
+            "secret",
+            "cluster_secret",
+            "link",
+            "other"
+          ]
+        },
+        "position": {
+          "enum": [
+            "first",
+            "second",
+            "third",
+            "fourth",
+            "later"
+          ]
+        }
+      }
+    },
+    "setup_step": {
+      "tier": "usage",
+      "clients": [
+        "desktop"
+      ],
+      "fires": "Plugin or secret configuration reached a step. setup_kind describes the flow being configured, even when it began on a mixed card. For a plugin_configure request that starts OAuth, config_ended with result ok means only that the handoff succeeded. Use setup_step with step active when Desktop observes activation. Never send IDs, field names, values, URLs or other content as setup properties.",
+      "properties": {
+        "setup_kind": {
+          "enum": [
+            "plugin",
+            "secret"
+          ]
+        },
+        "step": {
+          "enum": [
+            "install_opened",
+            "configure_opened",
+            "fields_selected",
+            "oauth_selected",
+            "guide_opened",
+            "oauth_link",
+            "oauth_browser",
+            "next_step",
+            "sign_in_required",
+            "active",
+            "blocked",
+            "closed",
+            "form_opened",
+            "open_failed",
+            "save_started",
+            "save_failed",
+            "saved"
+          ]
         }
       }
     },
