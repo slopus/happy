@@ -2073,13 +2073,12 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
         return false
     }
 
-    /// The neutral hint's line is kept (Checking…, available), so
-    /// typing never moves the page. Validation warnings are toasts.
+    /// The neutral hint's line is kept (Checking…, available), and one
+    /// that wraps takes the gap over Create for its second, so typing
+    /// never moves the page. Validation warnings are toasts.
     private func items(width: CGFloat, steady: Bool = false) -> [CloudColumnLayout.Item] {
-        [
-            .init(height: CloudField.height),
-            .init(height: steady ? Self.statusRoom : Self.statusHeight(status, width: width), gap: Self.statusGap),
-        ]
+        let over = steady ? 0 : Self.statusHeight(status, width: width) - CloudStageLayout.Metrics.actionsGap
+        return [.init(height: CloudField.height), .init(height: max(Self.statusRoom, over), gap: Self.statusGap)]
     }
 
     override func contentHeight(width: CGFloat) -> CGFloat { CloudColumnLayout.stack(items(width: width), width: width).height }
@@ -2088,7 +2087,9 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
     override func layoutContent() {
         let frames = CloudColumnLayout.stack(items(width: content.bounds.width), width: content.bounds.width).frames
         field.setLayoutFrame(frames[0])
-        status.setLayoutFrame(frames[1])
+        var line = frames[1]
+        line.size.height = Self.statusHeight(status, width: content.bounds.width)
+        status.setLayoutFrame(line)
     }
 
     /// Create: the name, told to the flow.

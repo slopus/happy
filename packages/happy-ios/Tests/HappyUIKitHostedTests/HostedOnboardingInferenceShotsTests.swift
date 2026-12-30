@@ -104,8 +104,8 @@ final class HostedOnboardingInferenceShotsTests: XCTestCase {
             for id in ["provider-sheet-ways", "provider-sheet-sign-with"] {
                 guard let control = Self.find(in: sheet.view, id) as? UISegmentedControl, !(control.superview?.isHidden ?? true) else { continue }
                 let frame = control.convert(control.bounds, to: sheet.view)
-                XCTAssertLessThan(frame.width, sheet.view.bounds.width - 40, "\(name) \(id)")
-                XCTAssertEqual(frame.minX, 20, "\(name) \(id)")
+                XCTAssertLessThan(frame.width, sheet.view.bounds.width - 48, "\(name) \(id)")
+                XCTAssertEqual(frame.minX, 24, "\(name) \(id)")
                 let widths = (0..<control.numberOfSegments).map { control.widthForSegment(at: $0) }
                 XCTAssertTrue(widths.allSatisfy { $0 == 0 }, "\(name) \(id): equal widths, \(widths)")
                 XCTAssertFalse(control.apportionsSegmentWidthsByContent, "\(name) \(id)")

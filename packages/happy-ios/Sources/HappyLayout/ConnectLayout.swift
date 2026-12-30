@@ -6,8 +6,9 @@ import CoreGraphics
 /// Connect your computer (`ConnectViewController`), the screen after the
 /// slides. Its two buttons are pinned in the window where the slides'
 /// `StartLayout` has its own, so they are in one place on both; what is
-/// over them scrolls when it doesn't fit, fading out under the bar and
-/// over the buttons (`fade`).
+/// over them rises from the hero line only as far as it must to fit
+/// (`StartLayout.rise`), then scrolls, fading out under the bar and over
+/// the buttons (`fade`).
 ///
 /// The computer's steps, laid out as a slide is so the two read as one:
 ///
@@ -119,7 +120,16 @@ public struct ConnectLayout: Equatable, Sendable {
         let targetHeight = max(M.linkMinHeight, site.height)
         link = CGRect(x: site.minX - M.linkPadding, y: site.midY - targetHeight / 2, width: site.width + M.linkPadding * 2, height: targetHeight)
         linkLabel = CGRect(x: M.linkPadding, y: (targetHeight - site.height) / 2, width: site.width, height: site.height)
-        let bottom = max(steps.map { max($0.number.maxY, $0.text.maxY) }.max() ?? self.title.maxY, link.maxY)
+        var bottom = max(steps.map { max($0.number.maxY, $0.text.maxY) }.max() ?? self.title.maxY, link.maxY)
+        let rise = StartLayout.rise(art: art, wordsBottom: bottom, buttonsTop: primary.minY, barBottom: barBottom)
+        art.origin.y -= rise
+        self.title.origin.y -= rise
+        for index in steps.indices {
+            steps[index].number.origin.y -= rise
+            steps[index].text.origin.y -= rise
+        }
+        link.origin.y -= rise
+        bottom -= rise
         contentHeight = max(size.height, bottom + M.margin + size.height - primary.minY)
         fade = ScrollFade.stops(height: size.height, contentHeight: contentHeight, barBottom: barBottom, buttonsTop: primary.minY)
         placeFillers(barBottom: barBottom, wordsBottom: bottom, safeArea: safeArea, width: width)

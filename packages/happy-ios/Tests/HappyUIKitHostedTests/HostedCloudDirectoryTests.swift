@@ -605,7 +605,7 @@ final class HostedCloudDirectoryTests: DirectoryTestCase {
                     XCTAssertLessThanOrEqual(row.title.frame.maxX, row.chevron.frame.minX)
                 }
             }
-            XCTAssertEqual(groups.sections[1].frame.minY - groups.sections[0].frame.maxY, 20, accuracy: 0.5)
+            XCTAssertEqual(groups.sections[1].frame.minY - groups.sections[0].frame.maxY, 16, accuracy: 0.5)
             let scroll = try XCTUnwrap(groups.view.subviews.compactMap { $0 as? UIScrollView }.first)
             let end = scroll.contentSize.height - scroll.bounds.height
             XCTAssertGreaterThan(end, 0, "taller than the phone's room")

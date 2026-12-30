@@ -169,6 +169,14 @@ public struct StartLayout: Equatable, Sendable {
         return (art, art.maxY + artGap)
     }
 
+    /// How far a Hero rises from the hero line so its words, which end at
+    /// `wordsBottom` there, keep `galleryMargin` over its buttons: nothing
+    /// where they fit, never so far that its art goes past the bar. What
+    /// doesn't fit even then scrolls.
+    public static func rise(art: CGRect, wordsBottom: CGFloat, buttonsTop: CGFloat, barBottom: CGFloat) -> CGFloat {
+        min(max(0, wordsBottom + Metrics.galleryMargin - buttonsTop), max(0, art.minY - barBottom))
+    }
+
     /// Both buttons pinned in the window for the screens after the slides,
     /// whose content alone scrolls: where they are here, or as the end of
     /// slides too tall for the window has them.

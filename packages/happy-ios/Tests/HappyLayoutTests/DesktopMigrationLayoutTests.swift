@@ -36,6 +36,7 @@ final class DesktopMigrationLayoutTests: XCTestCase {
         MigrationScreenLayout(
             size: size,
             safeArea: safe,
+            hero: (rect(153, 124, 96, 96), 244),
             title: .fixed(width: 300, height: 34),
             body: .fixed(width: 340, height: body),
             steps: [
@@ -48,7 +49,7 @@ final class DesktopMigrationLayoutTests: XCTestCase {
         )
     }
 
-    /// The picture 8 under the bar, as every list step's, then the words and the three steps, 22 apart,
+    /// The picture on the hero line, then the words and the three steps, 22 apart,
     /// the last one's detail where a link's words would be; Scan QR code
     /// (at least 200 wide) and Learn more at the foot.
     func testItFitsAnIPhone() {
@@ -89,12 +90,26 @@ final class DesktopMigrationLayoutTests: XCTestCase {
         assertFrame(layout.steps[1].text, rect(58, 486, 320, 24))
     }
 
-    /// Words taller than the window push the button 24 under the last
+    /// Words that don't fit over the button rise just far enough to end 16 over it.
+    func testItRisesOnlyAsFarAsItMust() throws {
+        let at = screen()
+        let free = at.button.minY - 16 - (try XCTUnwrap(at.steps[2].detail)).maxY
+        XCTAssertEqual(screen(body: 72 + free).art.minY, 124)
+        let risen = screen(body: 72 + free + 5)
+        XCTAssertEqual(risen.art.minY, 119)
+        XCTAssertEqual(risen.title.minY, 239)
+        XCTAssertEqual(risen.button, at.button)
+        XCTAssertEqual(risen.steps[2].detail?.maxY, at.button.minY - 16)
+        XCTAssertEqual(risen.contentHeight, 874)
+    }
+
+    /// Words taller than the window push the button 16 under the last
     /// step's detail, and the screen scrolls to 16 under Learn more.
     func testTooTallItScrolls() throws {
         let layout = screen(body: 400)
+        XCTAssertEqual(layout.art.minY, safe.top, "it rises to the bar, no further")
         let last = try XCTUnwrap(layout.steps[2].detail)
-        XCTAssertEqual(layout.button.minY, last.maxY + 24)
+        XCTAssertEqual(layout.button.minY, last.maxY + 16)
         XCTAssertEqual(layout.contentHeight, layout.learnMore.target.maxY + 34 + 16)
         XCTAssertGreaterThan(layout.contentHeight, 874)
     }

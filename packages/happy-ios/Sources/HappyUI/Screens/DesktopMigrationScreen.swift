@@ -58,6 +58,8 @@ final class DesktopMigrationViewController: UIViewController {
     private let path: MigrationPath
     private let gradient = GrainGradientView(palette: StartViewController.Colors.grain)
     private let scroll = UIScrollView()
+    /// The first screen, measured and never shown: its art and title are the hero line.
+    private let startReference = StartViewController.Reference()
     /// The TV for Happy Desktop, as on the first-run screen; the zap for a
     /// direct connection, which no state picture means.
     private let art: UIView
@@ -79,7 +81,7 @@ final class DesktopMigrationViewController: UIViewController {
         self.path = path
         switch path {
         case .desktop:
-            art = StateSceneView(scene: .tv, size: MigrationScreenLayout.Metrics.art, replayLabel: Strings.Start.replay(path.title))
+            art = StateSceneView(scene: .tv, size: StartLayout.Metrics.art, replayLabel: Strings.Start.replay(path.title))
         case .agentConnection:
             let zap = LineIconView(.zap, tint: Palette.startText)
             zap.weight = 1
@@ -109,6 +111,7 @@ final class DesktopMigrationViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        startReference.install(in: view)
         view.accessibilityIdentifier = "desktop-migration"
         gradient.frame = view.bounds
         gradient.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -145,6 +148,7 @@ final class DesktopMigrationViewController: UIViewController {
         let layout = MigrationScreenLayout(
             size: view.bounds.size,
             safeArea: LayoutInsets(view.safeAreaInsets),
+            hero: startReference.hero(in: view, bar: navigationController?.navigationBar),
             title: titleLabel.measurable,
             body: bodyLabel.measurable,
             steps: numbers.indices.map { .init(number: numbers[$0].label.measurable, text: steps[$0].measurable, link: links[$0]?.label.measurable, detail: details[$0]?.measurable) },
