@@ -650,7 +650,10 @@ final class HostedListResizeTests: XCTestCase {
                 try await resize(window, to: .size(CGSize(width: width, height: window.bounds.height)), "chat \(old) to \(width)") {
                     var problems: [String] = []
                     for case let view as AgentChatRowView in transcript.list.loadedItemViews {
-                        guard let was = before[view.row.identity], view.layer.presentation() != nil else { continue }
+                        guard let was = before[view.row.identity], let box = view.layer.presentation() else { continue }
+                        // The list drops a row that ends well above the screen and may
+                        // make it again, with no slide: the last of it is under the header.
+                        if let host = transcript.layer.presentation(), !box.convert(box.bounds, to: host).intersects(transcript.rowsBand) { continue }
                         let now = edges(view, shown: true), end = edges(view, shown: false)
                         guard abs(end.row - was.row) > 1 else { continue }
                         let share = (now.row - was.row) / (end.row - was.row)
