@@ -70,7 +70,7 @@ final class QuestSidebarUITests: XCTestCase {
         XCTAssertTrue(item(app, "Hiring").waitForExistence(timeout: 10), "Back is the page")
     }
 
-    /// Out of the sidebar, the New Tab page still has it, and only there are quests.
+    /// The New Tab page has it too, whether or not the sidebar does.
     func testNewTabOpensThePage() {
         let app = launch(shell: false)
         XCTAssertTrue(app.buttons["compose"].waitForExistence(timeout: 30))
@@ -132,6 +132,7 @@ final class QuestSidebarUITests: XCTestCase {
         let tops = ["Website relaunch", "Q1 launch", "Hiring"].map { item(app, $0).frame.minY }
         XCTAssertEqual(tops, tops.sorted(), "newest first")
         XCTAssertEqual(item(app, "Q1 launch").value as? String, "Owned by Olga")
+        XCTAssertEqual(item(app, "Hiring").value as? String ?? "", "", "nobody's names no owner")
         sleep(1)
     }
 }
