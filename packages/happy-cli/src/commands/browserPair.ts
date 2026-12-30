@@ -451,6 +451,8 @@ async function waitForDebuggerTier(
  * exact sequence instead of reimplementing it. See specs/browser-setup-gui/.
  */
 export async function runPairing(options: PairOptions): Promise<PairOutcomeInput> {
+    // Both the CLI and browser-setup:pair RPC arrive here. Refuse before any shared file or Chrome access.
+    if (process.env.HAPPY_DISABLE_BROWSER_BRIDGE === '1') throw new Error('BRIDGE_DISABLED')
     const bridgeToken = await readOrCreateBrowserBridgeToken(configuration.browserBridgeTokenFile, {
         migrateFrom: configuration.legacyBrowserBridgeTokenFile,
     })

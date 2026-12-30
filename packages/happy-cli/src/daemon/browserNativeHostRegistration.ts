@@ -1,4 +1,5 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, win32 } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -15,7 +16,7 @@ const windowsNativeMessagingHostRegistry: NativeMessagingHostRegistry = {
     async setManifestPath(name, manifestPath) {
         const key = `HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\${name}`
         await execFileAsync('reg.exe', ['ADD', key, '/ve', '/t', 'REG_SZ', '/d', manifestPath, '/f'], {
-            windowsHide: true,
+            windowsHide: true, timeout: 5_000,
         })
     },
 }
@@ -31,18 +32,25 @@ function manifestPathJoin(platform: NodeJS.Platform, homeDir: string, ...parts: 
 
 export async function prepareBrowserNativeMessaging({ readToken, registerHost, onRegistrationError }: {
     readToken: () => Promise<string>
-    registerHost: () => Promise<string | null>
+    registerHost: (checkOnly: boolean) => Promise<string | null>
     onRegistrationError: (error: unknown) => void
-}): Promise<{ token: string; manifestPath: string | null }> {
-    // Finish legacy-token migration before Chrome can discover and launch the
-    // helper. Otherwise the helper can create a new machine-wide token first.
+}) {
+    // Migration must finish before publishing anything Chrome can launch. The
+    // listener winner alone calls register, both on startup and on takeover.
     const token = await readToken()
-    try {
-        return { token, manifestPath: await registerHost() }
-    } catch (error) {
-        onRegistrationError(error)
-        return { token, manifestPath: null }
+    let registered = false
+    async function register() {
+        try {
+            const path = await registerHost(registered)
+            registered = !!path
+            return path
+        } catch (error) {
+            registered = false
+            onRegistrationError(error)
+            return null
+        }
     }
+    return { token, register }
 }
 
 export function resolveBrowserNativeHostManifestPath({ platform, homeDir }: {
@@ -111,7 +119,20 @@ export function buildWindowsNativeHostBatch({ nodePath, scriptPath }: { nodePath
     return `@echo off\r\nchcp 65001 >nul\r\n${quote(nodePath)} ${quote(scriptPath)} %*\r\n`
 }
 
-export async function registerBrowserNativeHost({ platform, homeDir, extensionId, helperPath, nodePath = process.execPath, registry }: {
+// Do not truncate a live Chrome manifest or follow a stale symlink when repairing it.
+async function replaceIfChanged(file: string, contents: string): Promise<boolean> {
+    const current = await readFile(file, 'utf8').catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== 'ENOENT') throw error
+    })
+    if (current === contents) return false
+    const temporary = file + '.' + randomUUID() + '.tmp'
+    await writeFile(temporary, contents, { flag: 'wx', mode: 0o600 })
+    try { await rename(temporary, file) }
+    catch (error) { await unlink(temporary).catch(() => {}); throw error }
+    return true
+}
+
+export async function registerBrowserNativeHost({ platform, homeDir, extensionId, helperPath, nodePath = process.execPath, registry, checkOnly = false }: {
     platform: NodeJS.Platform
     homeDir: string
     extensionId: string
@@ -119,19 +140,21 @@ export async function registerBrowserNativeHost({ platform, homeDir, extensionId
     /** Windows only: the Node that runs `helperPath` through the batch wrapper. */
     nodePath?: string
     registry?: NativeMessagingHostRegistry
+    checkOnly?: boolean
 }): Promise<string | null> {
     const manifestPath = resolveBrowserNativeHostManifestPath({ platform, homeDir })
     if (!manifestPath) return null
 
     await mkdir(dirname(manifestPath), { recursive: true })
+    let wrapperChanged = false
     let manifestHelperPath = helperPath
     if (platform === 'win32') {
         manifestHelperPath = manifestPath.replace(/\.json$/, '.cmd')
-        await writeFile(manifestHelperPath, buildWindowsNativeHostBatch({ nodePath, scriptPath: helperPath }), 'utf8')
+        wrapperChanged = await replaceIfChanged(manifestHelperPath, buildWindowsNativeHostBatch({ nodePath, scriptPath: helperPath }))
     }
     const manifest = buildBrowserNativeHostManifest({ extensionId, helperPath: manifestHelperPath })
-    await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
-    if (platform === 'win32') {
+    const changed = await replaceIfChanged(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
+    if (platform === 'win32' && (!checkOnly || changed || wrapperChanged)) {
         await (registry ?? windowsNativeMessagingHostRegistry).setManifestPath(BROWSER_NATIVE_HOST_NAME, manifestPath)
     }
     return manifestPath

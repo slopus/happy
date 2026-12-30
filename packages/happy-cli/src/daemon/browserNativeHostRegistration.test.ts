@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -33,11 +33,10 @@ describe('browser native host registration', () => {
             onRegistrationError: () => {},
         })
 
+        expect(events).toEqual(['token'])
+        expect(result.token).toBe('migrated-token')
+        expect(await result.register()).toBe('/tmp/native-host.json')
         expect(events).toEqual(['token', 'manifest'])
-        expect(result).toEqual({
-            token: 'migrated-token',
-            manifestPath: '/tmp/native-host.json',
-        })
     })
 
     it('keeps the prepared token available when native host registration fails', async () => {
@@ -49,7 +48,8 @@ describe('browser native host registration', () => {
             onRegistrationError: (error) => { errors.push(error) },
         })
 
-        expect(result).toEqual({ token: 'existing-token', manifestPath: null })
+        expect(await result.register()).toBeNull()
+        expect(result.token).toBe('existing-token')
         expect(errors).toHaveLength(1)
     })
 
@@ -156,4 +156,23 @@ describe('browser native host registration', () => {
         expect(wrapper).toContain('"C:\\100%%\\host.mjs"')
         await expect(registerBrowserNativeHost({ ...base, helperPath: 'C:\\a"b\\host.mjs', nodePath: 'C:\\node.exe' })).rejects.toThrow('cannot be quoted')
     })
+})
+
+it('repairs a Windows helper with a stale path without rewriting a healthy manifest', async () => {
+    const homeDir = await mkdtemp(join(tmpdir(), '한글 경로 '))
+    tempDirs.push(homeDir)
+    const calls: string[] = []
+    const input = { platform: 'win32' as const, homeDir, extensionId: EXTENSION_ID, helperPath: 'C:\\한글 앱\\host.mjs',
+        nodePath: 'C:\\한글 앱\\node.exe', registry: { setManifestPath: async (_: string, path: string) => { calls.push(path) } } }
+    const file = (await registerBrowserNativeHost(input))!
+    const wrapper = file.replace(/\.json$/, '.cmd')
+    const original = await readFile(wrapper, 'utf8')
+    const inode = (await stat(file)).ino
+    await registerBrowserNativeHost({ ...input, checkOnly: true })
+    expect(calls).toEqual([file])
+    await writeFile(wrapper, 'removed test app')
+    await registerBrowserNativeHost({ ...input, checkOnly: true })
+    expect(await readFile(wrapper, 'utf8')).toBe(original)
+    expect((await stat(file)).ino).toBe(inode)
+    expect(calls).toEqual([file, file])
 })

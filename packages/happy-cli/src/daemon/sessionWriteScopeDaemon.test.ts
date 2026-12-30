@@ -21,7 +21,7 @@ vi.mock('@/persistence', async original => ({ ...await original<typeof import('@
 }));
 vi.mock('./stageUserCredentials', async original => ({ ...await original<typeof import('./stageUserCredentials')>(), sweepOrphanUserHomeDirs: vi.fn(async () => []) }));
 vi.mock('./standaloneWindowsRuntime', async original => ({ ...await original<typeof import('./standaloneWindowsRuntime')>(), createStandaloneWindowsRuntime: vi.fn(async () => undefined) }));
-vi.mock('./browserNativeHostRegistration', async original => ({ ...await original<typeof import('./browserNativeHostRegistration')>(), prepareBrowserNativeMessaging: vi.fn(async () => ({ token: 'fixture', manifestPath: null })) }));
+vi.mock('./browserNativeHostRegistration', async original => ({ ...await original<typeof import('./browserNativeHostRegistration')>(), prepareBrowserNativeMessaging: vi.fn(async () => ({ token: 'fixture', register: async () => null })) }));
 vi.mock('./browserBridgeServer', async original => ({ ...await original<typeof import('./browserBridgeServer')>(), startBrowserBridgeServer: vi.fn(async () => ({ stop: vi.fn() })) }));
 vi.mock('./sessionWriteScopeRuntime', async original => ({ ...await original<typeof import('./sessionWriteScopeRuntime')>(), createSessionWriteScopeRuntime: vi.fn(async () => null) }));
 vi.mock('./controlServer', async original => ({ ...await original<typeof import('./controlServer')>(), startDaemonControlServer: vi.fn(async () => { throw new Error('fixture startup stopped'); }) }));

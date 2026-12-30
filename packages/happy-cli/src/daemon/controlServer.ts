@@ -3,7 +3,7 @@ import type { createDeviceEnrollment } from './deviceEnrollment';
 import { attachLocalToolAgentRelayRoutes } from './localToolAgentRelay';
 import { attachStandaloneDrain, type StandaloneDrain } from './standaloneDrain';
 import { attachRestartDrainRoutes, RESTART_DRAIN_HANDING_OFF, type RestartDrainControlPort } from './restartDrainRoutes';
-import { attachBrowserLocalSetupRoutes } from './browserLocalSetupRoutes';
+import { attachBrowserLocalSetupRoutes, attachDisabledBrowserSetupRoutes } from './browserLocalSetupRoutes';
 import { attachBrowserCookieImportRoutes } from './browserCookieImportRoutes';
 import type { BrowserLocalSetup } from './browserLocalSetup';
 import { chromeBasicGrantSchema } from './chromeBasicAccess';
@@ -1197,12 +1197,14 @@ export function startDaemonControlServer({
                 viewerKey: z.string().optional(),
                 chromeBasicAccess: chromeBasicGrantSchema.partial({ policyRevision: true }).optional(),
               })),
+              bridgeError: z.literal('BRIDGE_PORT_IN_USE').optional(),
               hasRecentAuthFailure: z.boolean()
             })
           }
         }
       }, async (request) => {
         return {
+          ...(browserBridge.heldPort !== null ? { bridgeError: 'BRIDGE_PORT_IN_USE' as const } : {}),
           connections: browserBridge.connections(request.query.viewerKey, true).map(connection => ({
             ...connection,
             chromeBasicAccess: browserLocalSetup && request.query.viewerKey && connection.connectionId
@@ -1311,6 +1313,14 @@ export function startDaemonControlServer({
     }
     attachLocalToolAgentRelayRoutes(app);
     if (browserLocalSetup && browserBridge) attachBrowserLocalSetupRoutes(app, browserLocalSetup, browserBridge);
+    if (!browserBridge && process.env.HAPPY_DISABLE_BROWSER_BRIDGE === '1') {
+      typed.get('/browser/status', async () => ({
+        connections: [], hasRecentAuthFailure: false, bridgeError: 'BRIDGE_DISABLED',
+      }));
+      typed.post('/browser/request', async (_request, reply) =>
+        reply.code(503).send({ code: 'BRIDGE_DISABLED', error: 'Chrome extension disabled by this build' }));
+      attachDisabledBrowserSetupRoutes(app, configuration.happyHomeDir);
+    }
     attachStandaloneDrain(app, managedRuntime ? undefined : standaloneDrain, requestShutdown);
     attachRestartDrainRoutes(app, managedRuntime ? undefined : restartDrain, { standaloneDrainActive: Boolean(standaloneDrain) });
 

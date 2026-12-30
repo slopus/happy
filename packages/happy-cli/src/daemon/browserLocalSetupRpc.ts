@@ -11,6 +11,10 @@ export function registerBrowserLocalSetupRpc(manager: {
                 method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${control.controlSecret}` },
                 body: JSON.stringify(params), signal: AbortSignal.timeout(10000),
             })
+            if (response.status === 503) {
+                const code = (await response.json().catch(() => null) as { error?: unknown } | null)?.error
+                if (code === 'BRIDGE_PORT_IN_USE' || code === 'BRIDGE_DISABLED') throw new Error(code)
+            }
             if (!response.ok) throw new Error(response.status === 404 ? 'BROWSER_SETUP_UPGRADE_REQUIRED' : 'BROWSER_SETUP_UNAVAILABLE')
             return response.json()
         })

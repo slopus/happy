@@ -21,6 +21,8 @@ export function protectedBrowserRequest(options: {
         if (!daemon) throw new BrowserClientError('DAEMON_UNREACHABLE', 'The browser daemon is not running');
         const status = await fetchBrowserStatus(daemon.port, daemon.controlSecret, viewerKey);
         if (!status) throw new BrowserClientError('BRIDGE_UNAVAILABLE', 'Could not verify the browser connection');
+        if (status.bridgeError) throw new BrowserClientError(status.bridgeError, status.bridgeError === 'BRIDGE_PORT_IN_USE'
+            ? 'Another process holds the Chrome bridge port' : 'Chrome extension access is disabled in this build');
         const connections = opts?.profile ? status.connections.filter(c => c.profile === opts.profile) : status.connections;
         if (!connections.length) throw new BrowserClientError('NO_EXTENSION_CONNECTED', 'No Chrome extension is connected');
         if (connections.length !== 1) throw new BrowserClientError('AMBIGUOUS_PROFILE', `Choose a Chrome profile: ${connections.map(c => c.profile).join(', ')}`);

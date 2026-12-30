@@ -49,9 +49,9 @@ function describeError(error: BrowserClientError): string {
             // Pasting the token again would only recreate the same machine-wide pairing.
             return `${error.message}. Do not ask for the token. With Saycode running on this computer, ask the user to click the Saycode Browser Extension icon in Chrome and press 연결 on its settings page to connect it to their account.`
         case 'BRIDGE_PORT_IN_USE':
-            // The extension is paired — with another Saycode/happy daemon on this machine. Re-pairing
-            // cannot help; this daemon takes the port over by itself once that process exits.
-            return `${error.message}. Another Saycode or happy instance on this machine is running the browser bridge. Ask the user to quit it; this daemon takes over the port within seconds and the extension reconnects to it.`
+            return `${error.message}. The owner may be another Saycode or happy instance. Do not ask for pairing. Retry after the other process releases the port, which this daemon checks automatically.`
+        case 'BRIDGE_DISABLED':
+            return 'Chrome extension access is disabled in this test build. Do not ask for pairing. Use the regular Saycode app for the extension.'
         case 'BRIDGE_UNAVAILABLE':
         case 'DAEMON_UNREACHABLE':
             return `${error.message} (the daemon may need a restart on a build that includes browser support)`

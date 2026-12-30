@@ -1,3 +1,5 @@
+import { join } from 'node:path'
+import { readBrowserSetupPolicy, writeBrowserSetupPolicy } from './browserLocalSetupStore'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import type { ZodTypeProvider } from 'fastify-type-provider-zod'
@@ -5,10 +7,33 @@ import type { BrowserLocalSetup } from './browserLocalSetup'
 import type { BrowserBridge } from './browserBridge'
 import { chromeAccessGeneration, chromeBasicGrantSchema } from './chromeBasicAccess'
 
+const scope = z.string().regex(/^bv1_[A-Za-z0-9_-]{32}$/)
+
+/** Older test builds could pair. Only retire their scoped local permission, never contact the shared host. */
+export function attachDisabledBrowserSetupRoutes(app: FastifyInstance, happyHome: string) {
+    const typed = app.withTypeProvider<ZodTypeProvider>()
+    for (const action of ['status', 'begin'] as const) {
+        typed.post('/browser/local-setup/' + action, async (_request, reply) =>
+            reply.code(503).send({ ok: false, error: 'BRIDGE_DISABLED' }))
+    }
+    const file = join(happyHome, 'browser-local-setup.v1.json')
+    let pending = Promise.resolve()
+    typed.post('/browser/local-setup/revoke', { schema: { body: z.object({ viewerKey: scope }).strict() } },
+        async (request, reply) => {
+            const { viewerKey } = request.body
+            const revoke = pending.then(async () => {
+                const policy = await readBrowserSetupPolicy(file)
+                if (policy[viewerKey]) await writeBrowserSetupPolicy(file, { ...policy, [viewerKey]: null })
+            })
+            pending = revoke.catch(() => {})
+            try { await revoke; return { state: 'revoked' } }
+            catch { return reply.code(503).send({ ok: false, error: 'REVOCATION_UNCONFIRMED' }) }
+        })
+}
+
 /** All routes inherit the control server bearer and managed-runtime restrictions. */
 export function attachBrowserLocalSetupRoutes(app: FastifyInstance, setup: BrowserLocalSetup, bridge: BrowserBridge) {
     const typed = app.withTypeProvider<ZodTypeProvider>()
-    const scope = z.string().regex(/^bv1_[A-Za-z0-9_-]{32}$/)
     // While another process holds the bridge port, the extension connects to it, not to this daemon,
     // so a pairing set up here would never complete. Opens again once this daemon takes the port over.
     const preHandler = async (_request: FastifyRequest, reply: FastifyReply) => {
