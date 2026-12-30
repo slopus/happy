@@ -161,9 +161,28 @@ final class ConnectLayoutTests: XCTestCase {
         XCTAssertEqual(narrow.centred(in: column, y: 10).first?.number.origin, CGPoint(x: 31.5, y: 10))
     }
 
-    func testTallerWordsKeepTheHeroAndScrollUnderTheButtons() {
+    /// Words that don't fit over the buttons rise with the art just far
+    /// enough to end 16 over them, and nothing scrolls.
+    func testWordsThatDontFitRiseOnlyAsFarAsTheyMust() {
+        let (at, start) = layout()
+        let free = at.primary.minY - 16 - at.steps[1].text.maxY
+        XCTAssertGreaterThan(free, 0)
+        // As much as fits stays on the hero line.
+        let (full, _) = layout(second: 24 + free)
+        XCTAssertEqual(full.art, start.hero.art)
+        XCTAssertEqual(full.title.minY, start.hero.title)
+        let (risen, _) = layout(second: 24 + free + 40)
+        XCTAssertEqual(risen.art.minY, start.hero.art.minY - 40)
+        XCTAssertEqual(risen.title.minY, start.hero.title - 40)
+        XCTAssertEqual(risen.steps[1].text.maxY, risen.primary.minY - 16)
+        XCTAssertEqual(risen.link.midY, risen.steps[0].text.midY)
+        XCTAssertEqual(risen.contentHeight, 852)
+    }
+
+    /// Past the bar it rises no further, and the rest scrolls.
+    func testTallerWordsRiseToTheBarAndScrollUnderTheButtons() {
         let (layout, start) = layout(second: 450)
-        XCTAssertEqual(layout.art.minY, start.gallery.minY)
+        XCTAssertEqual(layout.art.minY, 103)
         XCTAssertEqual(layout.primary, start.button)
         XCTAssertEqual(layout.contentHeight, layout.steps[1].text.maxY + 16 + 852 - layout.primary.minY)
         XCTAssertEqual(layout.fade.count, 6)
@@ -300,12 +319,13 @@ final class ConnectLayoutTests: XCTestCase {
         XCTAssertNil(sliver.lower)
     }
 
-    /// A window too short for the slides: the art stays where theirs is,
-    /// and the buttons at the window's foot, what is over them scrolling.
+    /// A window too short for the slides: the art rises to the bar,
+    /// and the buttons stay at the window's foot, what is over them scrolling.
     func testAShortWindowKeepsTheButtonsAtItsFoot() {
         let (layout, start) = layout(size: CGSize(width: 393, height: 400))
-        XCTAssertEqual(layout.art.minY, 59 + 52 + 16)
-        XCTAssertEqual(layout.art.minY, start.gallery.minY)
+        XCTAssertEqual(start.gallery.minY, 59 + 52 + 16)
+        XCTAssertEqual(layout.art.minY, 103)
+        XCTAssertEqual(layout.art.width, 56, "a short window's one art size")
         XCTAssertGreaterThan(start.cloud.maxY, 400)
         XCTAssertEqual(layout.secondary, CGRect(x: 56.5, y: 400 - 34 - 16 - 56, width: 280, height: 56))
         XCTAssertEqual(layout.primary, CGRect(x: 56.5, y: 400 - 34 - 16 - 56 - 12 - 56, width: 280, height: 56))
