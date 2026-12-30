@@ -72,19 +72,19 @@ final class ConnectLayoutTests: XCTestCase {
         XCTAssertEqual([empty.primary, empty.secondary], [layout.primary, layout.secondary])
     }
 
-    /// A list taller than its room scrolls until its end is 24 over the
+    /// A list taller than its room scrolls until its end is 16 over the
     /// first button, fading out under the bar and over it.
     func testALongListScrollsClearOfTheButtonsAndFades() {
         let layout = servers([300, 300])
         XCTAssertEqual(layout.cards[1].maxY, 813)
         XCTAssertEqual(layout.primary.minY, 678)
-        // Scrolled to its end, 813 is 24 over 678.
-        XCTAssertEqual(layout.contentHeight, 813 + 24 + (852 - 678))
+        // Scrolled to its end, 813 is 16 over 678.
+        XCTAssertEqual(layout.contentHeight, 813 + 16 + (852 - 678))
         let expected: [(CGFloat, Double)] = [(0, 0), (103, 0), (111, 1), (646, 1), (674, 0), (852, 0)]
         XCTAssertEqual(layout.fade.map(\.alpha), expected.map(\.1))
         for (stop, (y, _)) in zip(layout.fade, expected) { XCTAssertEqual(stop.location, Double(y / 852), accuracy: 0.0001) }
         // One more point than fits is what it takes.
-        let room = 678 - 24 - layout.cards[0].minY
+        let room = 678 - 16 - layout.cards[0].minY
         XCTAssertEqual(servers([room]).contentHeight, 852)
         XCTAssertEqual(servers([room + 1]).contentHeight, 853)
     }

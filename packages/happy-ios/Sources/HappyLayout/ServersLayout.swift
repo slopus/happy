@@ -15,7 +15,7 @@ import CoreGraphics
 ///     card                           an account's (`CloudAccountSectionLayout`)
 ///     16
 ///     card
-///     24 over the buttons at its end
+///     16 over the buttons at its end
 public struct ServersLayout: Equatable, Sendable {
     public enum Metrics {
         public static let top: CGFloat = CloudStageLayout.Metrics.raisedTop
@@ -58,7 +58,7 @@ public struct ServersLayout: Equatable, Sendable {
             y = card.maxY
             return card
         }
-        contentHeight = max(size.height, y + CloudStageLayout.Metrics.actionsGap + size.height - primary.minY)
+        contentHeight = max(size.height, y + CloudStageLayout.Metrics.pinnedGap + size.height - primary.minY)
         fade = ScrollFade.stops(height: size.height, contentHeight: contentHeight, barBottom: barBottom, buttonsTop: primary.minY)
     }
 }
