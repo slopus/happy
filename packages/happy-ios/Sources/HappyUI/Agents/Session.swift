@@ -30,6 +30,9 @@ final class Session {
     /// pairing's. A server marked by an older build has its mark cleared
     /// (`OnboardingDriver`).
     private let setup: OnboardingDriver.Setup?
+    static let agentCallsChanged = Notification.Name("Session.agentCallsChanged")
+    private(set) var offersAgentCalls = false
+    private var callsFollowing: Task<Void, Never>?
     private var cloudFollowing: Task<Void, Never>?
     private var vaultsFollowing: Task<Void, Never>?
     /// The server's home cards, in memory only (`HomeCards`): read as home
@@ -230,6 +233,8 @@ final class Session {
             snapshot.references.servesSpaces = false
             for watcher in watchers.values { watcher(snapshot) }
         }
+        callsFollowing?.cancel()
+        callsFollowing = nil
         cloudFollowing?.cancel()
         cloudFollowing = nil
         vaultsFollowing?.cancel()
@@ -382,6 +387,14 @@ final class Session {
     /// onboarding again too (`reconnected`).
     private func followCloud() {
         let store = store, engine = engine
+        callsFollowing = Task { [weak self] in
+            for await state in await engine.calls.states() {
+                guard !Task.isCancelled, let self else { return }
+                guard state.agentCalls != self.offersAgentCalls else { continue }
+                self.offersAgentCalls = state.agentCalls
+                NotificationCenter.default.post(name: Self.agentCallsChanged, object: self)
+            }
+        }
         // The vaults and what the person may do in each, as the engine reads them.
         vaultsFollowing = Task { [weak self] in
             for await vaults in await engine.vaultLists() {

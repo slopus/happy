@@ -115,6 +115,9 @@ public actor HappyCallsStore {
         public var available = false
         public var agentCalls = false
         public var active: Active?
+        /// Media has stopped after a 409. Wait for the server's reason
+        /// before deciding whether the caller needs an error message.
+        public var resolvingAgentEnd: String?
         /// DM calls ringing for the person, the newest first.
         public var incoming: [HappyCallWire.Call] = []
         /// Why the last start, join, leave or decline failed, or why the call dropped.
@@ -172,6 +175,9 @@ public actor HappyCallsStore {
         var heartbeat: Task<Void, Never>?
         var renew: Task<Void, Never>?
         var mediaOpening: Task<Void, Never>?
+        var focus: Focus?
+        var pendingFocus: Focus?
+        var focusSender: Task<Void, Never>?
         /// Credentials asked for in a row without the relay taking one.
         var retries = 0
         var closed = false
@@ -267,7 +273,13 @@ public actor HappyCallsStore {
     public func receive(_ event: JSONValue) {
         guard let type = event["type"]?.stringValue, type.hasPrefix(HappyCallWire.eventPrefix),
               let target = HappyCallWire.eventTarget(event["payload"]) else { return }
-        if event["payload"]?["call"]?["kind"]?.stringValue == "agent", target.callId != attempt?.callId { return }
+        if event["payload"]?["call"]?["kind"]?.stringValue == "agent" {
+            guard target.callId == attempt?.callId, state.active?.destination.isAgent == true else { return }
+            if let call = HappyCallWire.call(event["payload"]?["call"]), call.status == .ended {
+                take(call)
+                return
+            }
+        }
         if type == HappyCallWire.recordingUpdated {
             recordingRead(target.callId)
             return
@@ -411,6 +423,29 @@ public actor HappyCallsStore {
 
     // MARK: Joining
 
+    private struct Focus: Equatable {
+        var agentId: String?
+        var spaceId: String?
+    }
+
+    /// The caller changed screens. No conversation content, channel or
+    /// participant changes travel here. One request at a time, latest wins.
+    public func focusUpdate(callId: String, agentId: String?, sidebarSpaceId: String?) {
+        guard let current = attempt, current.callId == callId, current.focus != nil,
+              state.active?.destination.isAgent == true else { return }
+        let focus = Focus(agentId: agentId, spaceId: sidebarSpaceId)
+        current.pendingFocus = focus == current.focus ? nil : focus
+        guard current.pendingFocus != nil, current.focusSender == nil else { return }
+        current.focusSender = Task {
+            defer { current.focusSender = nil }
+            while attempt === current, !Task.isCancelled, let next = current.pendingFocus {
+                current.pendingFocus = nil
+                current.focus = next
+                try? await routes.callFocus(callId, agentId: next.agentId, sidebarSpaceId: next.spaceId)
+            }
+        }
+    }
+
     /// Starts the channel's call, or joins the one going on there, leaving
     /// any other first. Returns once joined and the media is opening.
     public func start(channelId: String) async throws {
@@ -424,7 +459,8 @@ public actor HappyCallsStore {
         guard state.agentCalls else { throw HappyCallsError.off }
         guard attempt == nil else { throw HappyCallsError.refused(L.native_happyCalls_inProgress) }
         let routes = routes
-        try await join(destination: .agent(id: agentId, title: title), callId: nil, outgoing: true) {
+        try await join(destination: .agent(id: agentId, title: title), callId: nil, outgoing: true,
+                       focus: Focus(agentId: agentId, spaceId: sidebarSpaceId)) {
             try await routes.callAgent(agentId, sidebarSpaceId: sidebarSpaceId)
         }
     }
@@ -446,14 +482,16 @@ public actor HappyCallsStore {
         try await join(destination: .channel(channelId), callId: callId, outgoing: false) { try await routes.callJoin(callId) }
     }
 
-    private func join(destination: HappyCallWire.Destination, callId: String?, outgoing: Bool, send: @Sendable () async throws -> (HappyCallWire.Call, HappyCallWire.Session)) async throws {
+    private func join(destination: HappyCallWire.Destination, callId: String?, outgoing: Bool, focus: Focus? = nil, send: @Sendable () async throws -> (HappyCallWire.Call, HappyCallWire.Session)) async throws {
         guard state.available else { throw HappyCallsError.off }
         if attempt != nil { leave() }
         let current = Attempt()
+        current.focus = focus
         attempt = current
         if let callId { declined.remove(callId) }
         update {
             $0.failure = nil
+            $0.resolvingAgentEnd = nil
             $0.active = Active(destination: destination, callId: callId, phase: .starting, outgoing: outgoing)
         }
         let call: HappyCallWire.Call
@@ -531,7 +569,7 @@ public actor HappyCallsStore {
         if let callId { leaveSend(callId) }
     }
 
-    private func end(_ current: Attempt, failure: String? = nil) {
+    private func end(_ current: Attempt, failure: String? = nil, resolvingAgentEnd: String? = nil) {
         guard attempt === current else { return }
         attempt = nil
         current.closed = true
@@ -539,9 +577,11 @@ public actor HappyCallsStore {
         current.heartbeat?.cancel()
         current.renew?.cancel()
         current.mediaOpening?.cancel()
+        current.focusSender?.cancel()
         current.media?.close()
         update {
             $0.active = nil
+            $0.resolvingAgentEnd = resolvingAgentEnd
             if let failure { $0.failure = failure }
         }
         incomingUpdate()
@@ -626,9 +666,17 @@ public actor HappyCallsStore {
             return
         }
         // Stop audio immediately. A normal spoken goodbye is not a failure.
-        end(current)
-        guard let call = try? await routes.call(id), call.endReason == .failed, attempt == nil else { return }
-        update { $0.failure = L.native_happyCallsStore_theCallCouldntBe }
+        end(current, resolvingAgentEnd: id)
+        // `end` cancels the heartbeat/token task that reached here. Issue
+        // this read independently and never report it over a newer call.
+        Task {
+            let call = try? await routes.call(id)
+            guard state.resolvingAgentEnd == id else { return }
+            update {
+                $0.resolvingAgentEnd = nil
+                if call?.endReason == .failed { $0.failure = L.native_happyCallsStore_theCallCouldntBe }
+            }
+        }
     }
 
     private func renewSchedule(_ current: Attempt) {

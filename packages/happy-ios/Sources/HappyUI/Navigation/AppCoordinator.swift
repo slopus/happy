@@ -615,6 +615,7 @@ public final class AppCoordinator {
         let agentConnectionID = context.account.agentConnections.activeID
         // A call is bound to the connection on screen, else to the signed-in Happy account.
         CallController.shared.connectionDidChange(to: agentConnectionID ?? session.map(CallController.binding))
+        shell.agentCall.connectionChanged(session == nil ? agentConnectionID : nil)
         // A let-in server opened, its onboarding with it: its notice is done.
         if let agentConnectionID { HomeAnnouncements.opened(agentConnectionID) }
         showServerAccess()

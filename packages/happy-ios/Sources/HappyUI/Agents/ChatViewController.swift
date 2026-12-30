@@ -457,6 +457,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        if session.isCloud {
+            NotificationCenter.default.addObserver(self, selector: #selector(agentCallsChanged), name: Session.agentCallsChanged, object: session)
+        }
         // However it was opened, its bot or task is in the sidebar (`SidebarVisits`).
         sidebarVisited(previewing || newTask != nil ? nil : .conversation(agentId: shownAgentId), session: session)
         NotificationCenter.default.addObserver(self, selector: #selector(reportFailures), name: UIApplication.didBecomeActiveNotification, object: nil)
@@ -1110,6 +1113,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// The conversation shown: empty for new work until the daemon made it.
     var shownAgentId: String { media.agentId }
 
+    func voiceFocus(in source: Session) -> String? {
+        guard session === source, !previewing, !isReduced, mayWrite == true, !shownAgentId.isEmpty else { return nil }
+        return shownAgentId
+    }
+
     /// The conversation's detail, over it: its numbers, its family and its
     /// activity, and its rename. New work has none until the daemon made it.
     private func openDetail() {
@@ -1535,10 +1543,21 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// New work's header is Back alone until its first send
     /// (`ConversationHeader`); every other conversation's has its name.
     /// Compose is home's alone (Steve), never a conversation's.
+    @objc private func agentCallsChanged() { showHeader(animated: false) }
+
+    private lazy var agentCallItem = HeaderBar.callItem { [weak self] in
+        guard let self, self.session.offersAgentCalls, !self.media.agentId.isEmpty, self.mayWrite == true,
+              let shell = self.view.window?.rootViewController as? ShellViewController else { return }
+        shell.agentCall.start(self.session, agentId: self.media.agentId, title: self.titleView.text ?? Strings.Call.title)
+    }
+
     private func showHeader(animated: Bool) {
         var items: [HeaderBar.Trailing: UIBarButtonItem] = [:]
         if !previewing, let share = automatonShare?.barItem(from: self) ?? (media.agentId.isEmpty || about != nil ? nil : conversationShare) { items[.share] = share }
         if let automaton, automaton.hasCanvas { items[.canvas] = automaton.toggleItem }
+        if session.offersAgentCalls, mayWrite == true, !previewing, !isReduced, about == nil, !media.agentId.isEmpty {
+            items[.call] = agentCallItem
+        }
         let pending: [UIBarButtonItem] = offersPrivate && !newWorkPanelGone ? [privateItem] : []
         ConversationHeader.show(headerShown, title: header, items: HeaderBar.trailing(items), pending: pending, on: navigationItem, animated: animated)
         updateViewers(animated: animated)
