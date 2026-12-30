@@ -15,6 +15,8 @@ final class OnboardingGalleryUITests: XCTestCase {
         var wait: Double = 2.5
         /// The control tapped once it shows, before the picture.
         var tap: String?
+        /// Scrolled all the way down before the picture.
+        var end = false
         var looks = ["light", "dark"]
     }
 
@@ -58,6 +60,11 @@ final class OnboardingGalleryUITests: XCTestCase {
             shots.append(Shot(name: "step-" + step, arguments: ["-screen", "onboardingChat", "-scene", step]))
         }
         for index in shots.indices where shots[index].name.hasPrefix("step-") { shots[index].looks = large }
+        // Lists at the end of their scroll, over their buttons.
+        for (name, gates) in [("credit", "profile:done,payment"), ("card", "profile:done,paymentMethod"), ("ai", "profile:done,inference")] {
+            shots.append(Shot(name: "end-" + name, arguments: ["-screen", "cluster", "-gates", gates], wait: 4, end: true, looks: large))
+        }
+        shots.append(Shot(name: "end-serversMany", arguments: ["-screen", "cloud", "-cloudScreen", "serversMany"], wait: 3, end: true, looks: large))
         // Heroes in a window under 600 tall, their art the smaller size.
         let short = ["-galleryHeight", "560"]
         for (name, screen) in [("start", "start"), ("connect", "connect"), ("welcome", "welcome")] {
@@ -95,6 +102,10 @@ final class OnboardingGalleryUITests: XCTestCase {
                     Thread.sleep(forTimeInterval: 1)
                 }
                 if let tap = shot.tap { app.descendants(matching: .any)[tap].firstMatch.tap(); Thread.sleep(forTimeInterval: 1.5) }
+                if shot.end {
+                    for _ in 0..<3 { app.swipeUp(velocity: .fast) }
+                    Thread.sleep(forTimeInterval: 1.5)
+                }
                 try XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: path + ".png"))
                 FileManager.default.createFile(atPath: path + ".tsv.go", contents: nil)
                 let end = Date().addingTimeInterval(10)
