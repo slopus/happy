@@ -117,8 +117,8 @@ fun SharePeopleSheet(
 /**
  * [SharePeopleSheet]'s content, apart from its sheet. Spec: "Share folder" or
  * "Share document" (17/22 semibold) over the [name] (13/18, secondary), 24 at
- * the sides; for a document, that whoever is added also reads the
- * conversation beside it; a search; then, in 56 rows with a 36 face, who has
+ * the sides; for a document, that whoever is added reads and edits it and
+ * its whole conversation, and directs its agent, which acts for the owner; a search; then, in 56 rows with a 36 face, who has
  * it, its owner first, and under "Add people" everyone else, a check on those
  * picked; Share across the foot, over the keyboard.
  *

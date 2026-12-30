@@ -15,7 +15,7 @@
     <string name="shares_shared_by">%1$s が共有</string>
     <string name="share_people_folder">フォルダを共有</string>
     <string name="share_people_document">ドキュメントを共有</string>
-    <string name="share_people_conversation">追加した人は、横にある会話も読めます。</string>
+    <string name="share_people_conversation">追加した人は、このドキュメントとその会話全体を閲覧・編集でき、エージェントにあなたの代わりに作業を依頼できます。</string>
     <string name="share_people_has">アクセスできる人</string>
     <string name="share_people_unread">アクセスできる人を読み込めませんでした。</string>
     <string name="share_people_everyone">ここにいる全員がすでにアクセスできます。</string>

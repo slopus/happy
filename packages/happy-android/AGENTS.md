@@ -5459,7 +5459,7 @@ else keeps the sheet above. `SharePeopleSheet` (`ui/shares/SharePeople.kt`), "Sh
 `capabilities.sharePeople`), Remove where the server allows it (`DELETE /v0/shares/people`, a
 document's owner), a check on those picked, and Share (`POST /v0/shares`, `folder:<id>` or
 `task:<id>`, `PeopleItem`). No draft, DM, message or link. The document's says that people added
-also read the conversation beside it. Neither a folder nor a private document has a Copy link
+read and edit it and its whole conversation, and direct its agent, which acts for the owner. Neither a folder nor a private document has a Copy link
 (the content page's menu has Share in its place, the agent page's bar no link button). A document
 others have (`sharedWith` of its task) wears people in place of its header's lock and at its home
 row's end. The private task card (self-destruct, Delete) is its owner's alone. Tests:

@@ -15,7 +15,7 @@
     <string name="shares_shared_by">%1$s 分享</string>
     <string name="share_people_folder">分享資料夾</string>
     <string name="share_people_document">分享文件</string>
-    <string name="share_people_conversation">你加入的人也能閱讀旁邊的對話。</string>
+    <string name="share_people_conversation">你加入的人可以閱讀和編輯此文件及其完整對話，並可要求其代理代表你執行操作。</string>
     <string name="share_people_has">已有存取權的人</string>
     <string name="share_people_unread">無法載入誰有存取權。</string>
     <string name="share_people_everyone">這裡的每個人都已有存取權。</string>

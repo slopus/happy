@@ -68,10 +68,10 @@ class SharePeopleSheetTest {
         File(dir, "$name.png").outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    @Test fun aDocumentSaysItsConversationIsReadTooAndItsOwnerTakesPeopleOut() {
+    @Test fun aDocumentSaysWhatThoseAddedMayDoAndItsOwnerTakesPeopleOut() {
         show(document, { SharePeople("me", listOf("u-ada"), canShare = true, canRemove = true) })
         rule.onNodeWithText("Share document").assertExists()
-        rule.onNodeWithText("People you add can also read the conversation beside it.").assertExists()
+        rule.onNodeWithText("People you add can read and edit this document and its whole conversation, and ask its agent to do things on your behalf.").assertExists()
         node(SharePeopleTags.remove("me")).assertDoesNotExist()
         node(SharePeopleTags.SHARE).assertIsNotEnabled()
         node(SharePeopleTags.pick("u-grace")).performClick()

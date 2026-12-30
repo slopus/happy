@@ -15,7 +15,7 @@
     <string name="shares_shared_by">Compartilhado por %1$s</string>
     <string name="share_people_folder">Compartilhar pasta</string>
     <string name="share_people_document">Compartilhar documento</string>
-    <string name="share_people_conversation">As pessoas que você adicionar também poderão ler a conversa ao lado.</string>
+    <string name="share_people_conversation">As pessoas que você adicionar poderão ler e editar este documento e toda a conversa dele, e pedir ao agente que faça coisas em seu nome.</string>
     <string name="share_people_has">Quem tem acesso</string>
     <string name="share_people_unread">Não foi possível carregar quem tem acesso.</string>
     <string name="share_people_everyone">Todos aqui já têm acesso.</string>

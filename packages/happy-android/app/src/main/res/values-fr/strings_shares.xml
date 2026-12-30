@@ -19,7 +19,7 @@
     <string name="shares_shared_by">Partagé par %1$s</string>
     <string name="share_people_folder">Partager le dossier</string>
     <string name="share_people_document">Partager le document</string>
-    <string name="share_people_conversation">Les personnes ajoutées pourront aussi lire la conversation à côté.</string>
+    <string name="share_people_conversation">Les personnes ajoutées pourront lire et modifier ce document et toute sa conversation, et demander à son agent d’agir en votre nom.</string>
     <string name="share_people_has">Qui y a accès</string>
     <string name="share_people_unread">Impossible de charger qui y a accès.</string>
     <string name="share_people_everyone">Tout le monde ici y a déjà accès.</string>

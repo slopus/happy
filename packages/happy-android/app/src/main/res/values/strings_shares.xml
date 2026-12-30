@@ -20,7 +20,7 @@
     <!-- Share folder and Share document: people are given it, nothing is sent. -->
     <string name="share_people_folder">Share folder</string>
     <string name="share_people_document">Share document</string>
-    <string name="share_people_conversation">People you add can also read the conversation beside it.</string>
+    <string name="share_people_conversation">People you add can read and edit this document and its whole conversation, and ask its agent to do things on your behalf.</string>
     <string name="share_people_has">Who has it</string>
     <string name="share_people_unread">Couldn’t load who has it.</string>
     <string name="share_people_everyone">Everyone here already has it.</string>

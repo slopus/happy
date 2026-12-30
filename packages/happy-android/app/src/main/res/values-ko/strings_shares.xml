@@ -15,7 +15,7 @@
     <string name="shares_shared_by">%1$s 님이 공유함</string>
     <string name="share_people_folder">폴더 공유</string>
     <string name="share_people_document">문서 공유</string>
-    <string name="share_people_conversation">추가한 사람은 옆에 있는 대화도 읽을 수 있습니다.</string>
+    <string name="share_people_conversation">추가한 사람은 이 문서와 전체 대화를 읽고 편집할 수 있으며, 에이전트에게 나를 대신해 작업하도록 요청할 수 있습니다.</string>
     <string name="share_people_has">액세스 권한이 있는 사람</string>
     <string name="share_people_unread">액세스 권한이 있는 사람을 불러오지 못했습니다.</string>
     <string name="share_people_everyone">여기 있는 모든 사람에게 이미 액세스 권한이 있습니다.</string>

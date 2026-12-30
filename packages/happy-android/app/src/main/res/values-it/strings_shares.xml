@@ -15,7 +15,7 @@
     <string name="shares_shared_by">Condiviso da %1$s</string>
     <string name="share_people_folder">Condividi cartella</string>
     <string name="share_people_document">Condividi documento</string>
-    <string name="share_people_conversation">Le persone che aggiungi potranno leggere anche la conversazione accanto.</string>
+    <string name="share_people_conversation">Le persone che aggiungi potranno leggere e modificare questo documento e tutta la sua conversazione, e chiedere al suo agente di fare cose per tuo conto.</string>
     <string name="share_people_has">Chi ha accesso</string>
     <string name="share_people_unread">Impossibile caricare chi ha accesso.</string>
     <string name="share_people_everyone">Qui tutti hanno già accesso.</string>

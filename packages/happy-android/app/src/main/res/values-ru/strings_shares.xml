@@ -15,7 +15,7 @@
     <string name="shares_shared_by">От %1$s</string>
     <string name="share_people_folder">Поделиться папкой</string>
     <string name="share_people_document">Поделиться документом</string>
-    <string name="share_people_conversation">Добавленные люди смогут читать и беседу рядом.</string>
+    <string name="share_people_conversation">Добавленные люди смогут читать и редактировать этот документ и всю его беседу, а также просить его агента действовать от вашего имени.</string>
     <string name="share_people_has">У кого есть доступ</string>
     <string name="share_people_unread">Не удалось загрузить, у кого есть доступ.</string>
     <string name="share_people_everyone">У всех здесь уже есть доступ.</string>

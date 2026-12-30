@@ -15,7 +15,7 @@
     <string name="shares_shared_by">Compartit per %1$s</string>
     <string name="share_people_folder">Comparteix la carpeta</string>
     <string name="share_people_document">Comparteix el document</string>
-    <string name="share_people_conversation">Les persones que hi afegeixis també podran llegir la conversa del costat.</string>
+    <string name="share_people_conversation">Les persones que hi afegeixis podran llegir i editar aquest document i tota la seva conversa, i demanar al seu agent que faci coses en nom teu.</string>
     <string name="share_people_has">Qui hi té accés</string>
     <string name="share_people_unread">No s’ha pogut carregar qui hi té accés.</string>
     <string name="share_people_everyone">Aquí tothom ja hi té accés.</string>
