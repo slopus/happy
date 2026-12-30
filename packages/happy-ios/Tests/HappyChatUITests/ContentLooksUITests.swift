@@ -23,7 +23,7 @@ final class ContentLooksUITests: XCTestCase {
             for (kind, open) in Self.kinds where only?.contains(kind) ?? true {
                 for chat in [false, true] {
                     let app = XCUIApplication()
-                    app.launchArguments = ["-screen", "cluster", "-messaging", "-online", "-replies", "-sidebar", "-serverdocuments", "-taskartifacts", "-quests", "-chatted", "-open", open]
+                    app.launchArguments = ["-screen", "cluster", "-messaging", "-online", "-replies", "-sidebar", "-serverdocuments", "-taskartifacts", "-quests", "-chatted", "-freshwidths", "-open", open]
                         + (pad ? ["-shell"] : []) + (chat ? ["-panel", "chat"] : []) + (Self.looks[look] ?? [])
                     app.launch()
                     XCTAssertTrue(app.descendants(matching: .any)[chat ? "composer" : "server-document-title"].firstMatch.waitForExistence(timeout: 60), "\(kind) \(chat)")
