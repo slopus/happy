@@ -49,6 +49,7 @@ data class AgentInfo(
     val pushRegistrations: Boolean? = null,
     /** Health's `capabilities.calls`: the server has Happy Calls (shown only with `voice_calls` among the config's `featureFlags` too). */
     val calls: Boolean = false,
+    val agentCalls: Boolean = false,
 )
 
 /** What `/v0/node/avatar` answered. The ETag, not the ThumbHash, says which bytes these are. */
@@ -78,7 +79,7 @@ object AgentIdentity {
     private const val MAX_AVATAR_BYTES = 8 * 1024 * 1024
 
     @Serializable private class Version(val protocol: Int, val daemon: String? = null)
-    @Serializable private class Capabilities(val webSocketTunnels: Boolean = false, val search: Boolean = false, val plugins: Boolean = false, val spaces: Boolean = false, val pipelines: Boolean = false, val features: Boolean = false, val providerSignIn: Boolean = false, val artifactImages: Boolean = false, val systemMonitorSurfaces: Boolean = false, val hostSystemMonitor: Boolean = false, val pushRegistrations: Boolean = false, val taskDrafts: Boolean = false, val privateTasks: Boolean = false, val calls: Boolean = false)
+    @Serializable private class Capabilities(val webSocketTunnels: Boolean = false, val search: Boolean = false, val plugins: Boolean = false, val spaces: Boolean = false, val pipelines: Boolean = false, val features: Boolean = false, val providerSignIn: Boolean = false, val artifactImages: Boolean = false, val systemMonitorSurfaces: Boolean = false, val hostSystemMonitor: Boolean = false, val pushRegistrations: Boolean = false, val taskDrafts: Boolean = false, val privateTasks: Boolean = false, val calls: Boolean = false, val agentCalls: Boolean = false)
     @Serializable private class Health(val ready: Boolean, val version: Version, val capabilities: Capabilities? = null, val instanceId: String? = null)
     @Serializable private class Node(val name: String, val avatar: JsonObject? = null, val canEdit: Boolean? = null) {
         val thumbhash: String? get() = (avatar?.get("thumbhash") as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
@@ -144,6 +145,7 @@ object AgentIdentity {
             privateTasks = health.capabilities?.privateTasks == true,
             pushRegistrations = health.capabilities?.pushRegistrations == true,
             calls = health.capabilities?.calls == true,
+            agentCalls = health.capabilities?.agentCalls == true,
         )
     }
 
@@ -206,6 +208,7 @@ object AgentIdentity {
             privateTasks = state?.capabilities?.privateTasks == true,
             pushRegistrations = state?.let { it.capabilities?.pushRegistrations == true },
             calls = state?.capabilities?.calls == true,
+            agentCalls = state?.capabilities?.agentCalls == true,
         )
     }
 

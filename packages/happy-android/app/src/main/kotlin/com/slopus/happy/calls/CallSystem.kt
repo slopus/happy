@@ -32,7 +32,7 @@ data class RingingCall(
 /** The call this phone is in, as the phone outside the app shows it. */
 data class OngoingCall(
     val connectionId: String,
-    val channelId: String,
+    val destination: CallDestination,
     val callId: String?,
     /** `# name`, or the DM's people. */
     val title: String,
@@ -42,7 +42,11 @@ data class OngoingCall(
     val speaker: Boolean,
     val microphoneUnavailable: Boolean,
 ) {
-    val key: String get() = callKey(connectionId, channelId)
+    val key: String get() = when (destination) {
+        is CallChannel -> callKey(connectionId, destination.id)
+        // Stable across the start response and token refreshes. No channel is involved.
+        is CallAgent -> "agent/$connectionId/${destination.id.orEmpty()}"
+    }
 }
 
 /** One call per channel on a connection: a ringing call and the one answered share it. */
@@ -116,17 +120,22 @@ class CallSystem(
     }
 
     private fun taken(connectionId: String, snapshot: CallsSnapshot, words: CallWords) {
-        val ringing = snapshot.incoming.map { call ->
+        val ringing = snapshot.incoming.mapNotNull { call ->
+            val channel = call.channelId ?: return@mapNotNull null
             RingingCall(
-                connectionId, call.id, call.channelId,
+                connectionId, call.id, channel,
                 caller = words.name(call.startedBy).orEmpty(),
-                place = words.othersBut(call.channelId, call.startedBy).takeIf { it.isNotEmpty() }?.let { words.title(call.channelId) },
+                place = words.othersBut(channel, call.startedBy).takeIf { it.isNotEmpty() }?.let { words.title(channel) },
                 startedAt = call.startedAt,
             )
         }
         val active = snapshot.active?.let { active ->
+            val title = when (val destination = active.destination) {
+                is CallChannel -> words.title(destination.id).orEmpty()
+                is CallAgent -> active.agent?.title ?: destination.title ?: context.getString(com.slopus.happy.R.string.call_title)
+            }
             OngoingCall(
-                connectionId, active.channelId, active.callId, words.title(active.channelId).orEmpty(), active.phase, active.since,
+                connectionId, active.destination, active.callId, title, active.phase, active.since,
                 active.muted, active.speaker, active.microphone is CallMicrophone.Unavailable,
             )
         }

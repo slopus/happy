@@ -12,6 +12,8 @@ import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.calls.ActiveCall
 import com.slopus.happy.calls.Call
+import com.slopus.happy.calls.CallChannel
+import com.slopus.happy.calls.CallUser
 import com.slopus.happy.calls.CallEndReason
 import com.slopus.happy.calls.CallMicrophone
 import com.slopus.happy.calls.CallParticipant
@@ -51,7 +53,7 @@ class ChannelCallLayoutTest {
     private val me = MessagingFixtures.ME
     private val now = MessagingFixtures.NOW
 
-    private fun participant(id: String, user: String, left: Long? = null) = CallParticipant(id, user, "calls/c1/$id", now - 60_000, left, left == null)
+    private fun participant(id: String, user: String, left: Long? = null) = CallParticipant(id, CallUser(user), "calls/c1/$id", now - 60_000, left, left == null)
 
     private fun call(
         status: CallStatus = CallStatus.Active,
@@ -62,7 +64,7 @@ class ChannelCallLayoutTest {
         participants: List<CallParticipant> = listOf(participant("p-grace", "u-grace"), participant("p-linus", "u-linus")),
         id: String = "call-1",
         startedAt: Long = now - 60_000,
-    ) = Call(id, "c-general", status, reason, startedBy, startedAt, answeredAt, endedAt, emptyList(), true, participants)
+    ) = Call(id, CallChannel("c-general"), status, reason, startedBy, startedAt, answeredAt, endedAt, emptyList(), true, participants)
 
     private fun row(key: String, call: Call, recording: RecordingState? = null) = ConversationRow.Call(key, key.substringAfter(':'), call.id, call, own = false, recording = recording)
 
@@ -91,7 +93,7 @@ class ChannelCallLayoutTest {
         val muted = mutableListOf<Boolean>()
         var left = 0
         val active = ActiveCall(
-            "c-general", "call-1", CallPhase.Live, call(participants = listOf(participant("p-me", me), participant("p-grace", "u-grace"))),
+            CallChannel("c-general"), "call-1", CallPhase.Live, call(participants = listOf(participant("p-me", me), participant("p-grace", "u-grace"))),
             selfParticipantId = "p-me", microphone = CallMicrophone.On, since = now - 65_000,
         )
         rule.setHappyContent {
@@ -121,7 +123,7 @@ class ChannelCallLayoutTest {
     fun withoutTheMicrophoneTheCallListensAndAsksAgain() {
         var retried = 0
         val active = ActiveCall(
-            "c-general", "call-1", CallPhase.Live, call(), selfParticipantId = "p-me",
+            CallChannel("c-general"), "call-1", CallPhase.Live, call(), selfParticipantId = "p-me",
             microphone = CallMicrophone.Unavailable(com.slopus.happy.calls.CallRefusal.Microphone), since = now,
         )
         rule.setHappyContent {

@@ -228,7 +228,7 @@ internal fun ChannelCallPanel(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         val present = live?.present.orEmpty()
-        val others = present.filter { it.participantId != active?.selfParticipantId }.map { it.userId }.distinct()
+        val others = present.filter { it.participantId != active?.selfParticipantId }.mapNotNull { it.userId }.distinct()
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 CallRecordedBadge()

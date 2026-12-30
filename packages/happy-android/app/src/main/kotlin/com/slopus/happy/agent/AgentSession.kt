@@ -1181,13 +1181,14 @@ class AgentSession internal constructor(
 
     /** Whether the server offers calls: bootstrap health's `capabilities.calls`, never probed. */
     private val callsAvailability = keptCapability(CALLS_AVAILABLE)
+    private val agentCallsAvailability = keptCapability("agent-calls-available")
 
     /**
      * Happy Calls in a Happy Cloud server's channels and DMs (happy-cluster
      * API.md, "Calls"), over the shared MoQ core; null on any other server.
      * Offered only while health says `calls` and `GET /v0/config`'s
      * `featureFlags` hold `voice_calls`, read again on every connect and
-     * `config.updated`: turned off, a call going on ends and every way in hides.
+     * `config.updated`: turned off, a call in progress continues and every way in hides.
      */
     val calls: com.slopus.happy.calls.CallsStore? =
         if (client.cloud && callAudio != null) {
@@ -1239,9 +1240,9 @@ class AgentSession internal constructor(
     init {
         calls?.let { store ->
             scope.launch {
-                combine(callsAvailability.available, cloudConfig) { served, flags -> com.slopus.happy.calls.callsOffered(served, flags) }
-                    .distinctUntilChanged()
-                    .collect { store.availableUpdate(it) }
+                combine(callsAvailability.available, agentCallsAvailability.available, cloudConfig) { served, agents, config ->
+                    com.slopus.happy.calls.callsOffered(served, config) to com.slopus.happy.calls.agentCallsOffered(agents, config)
+                }.distinctUntilChanged().collect { (enabled, agentCalls) -> store.availableUpdate(enabled, agentCalls) }
             }
         }
     }
@@ -2997,6 +2998,7 @@ class AgentSession internal constructor(
         viewers.hearsPresence(capabilities?.get("viewersPresence") == JsonPrimitive(true))
         genuiFormsAvailability.noteHealth(com.slopus.happy.forms.HttpFormSource.served(bootstrap.health))
         callsAvailability.noteHealth(info.calls)
+        agentCallsAvailability.noteHealth(info.agentCalls)
         avatarHash = info.thumbhash?.takeIf { it != known?.thumbhash || known.avatarFile == null }
         if (known != null) {
             val hasNode = bootstrap.config?.get("node") is JsonObject

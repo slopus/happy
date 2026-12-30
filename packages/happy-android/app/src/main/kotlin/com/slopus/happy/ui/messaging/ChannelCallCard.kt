@@ -166,7 +166,7 @@ internal fun ChannelCallCard(row: ConversationRow.Call, modifier: Modifier = Mod
                     Text(meta, style = ChannelCallCardSpec.meta, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
-                    for (id in call.participants.map { it.userId }.distinct().take(3)) PersonFace(cards.people[id], id, ChannelCallCardSpec.face)
+                    for (id in call.participants.mapNotNull { it.userId }.distinct().take(3)) PersonFace(cards.people[id], id, ChannelCallCardSpec.face)
                 }
             }
             when {

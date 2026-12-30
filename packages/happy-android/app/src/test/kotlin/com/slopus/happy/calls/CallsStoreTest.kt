@@ -20,10 +20,10 @@ import org.junit.Test
 class CallsStoreTest {
     private val events = MutableSharedFlow<AgentEvent>(extraBufferCapacity = 16)
 
-    private fun participant(id: String, user: String, left: Long? = null) = CallParticipant(id, user, "calls/k1/$id", 0, left, true)
+    private fun participant(id: String, user: String, left: Long? = null) = CallParticipant(id, CallUser(user), "calls/k1/$id", 0, left, true)
 
     private fun call(status: CallStatus = CallStatus.Active, participants: List<CallParticipant> = listOf(participant("pme", "me")), startedBy: String = "me", startedAt: Long = 0, answeredAt: Long? = 0) =
-        Call("k1", "c1", status, if (status == CallStatus.Ended) CallEndReason.Hangup else null, startedBy, startedAt, answeredAt, null, emptyList(), true, participants)
+        Call("k1", CallChannel("c1"), status, if (status == CallStatus.Ended) CallEndReason.Hangup else null, startedBy, startedAt, answeredAt, null, emptyList(), true, participants)
 
     private class Backend(var call: Call, var expiresAt: Long) : CallsBackend {
         val asked = mutableListOf<String>()
@@ -34,6 +34,7 @@ class CallsStoreTest {
         var recording: CallRecording? = null
         fun session() = CallSession(CallRelay("https://relay/secret", null, listOf("moq-transport-18"), expiresAt), "calls/k1", "calls/k1/pme", "pme", "mp4a.40.2", "opus", ByteArray(32))
         override suspend fun start(channelId: String, mutationId: String): CallJoined { asked += "start $channelId"; return CallJoined(call, session()) }
+        override suspend fun startAgent(agentId: String?, sidebarSpaceId: String?, mutationId: String): CallJoined { asked += "agent $agentId $sidebarSpaceId"; return CallJoined(call, session()) }
         override suspend fun join(callId: String, mutationId: String): CallJoined { asked += "join $callId"; return CallJoined(call, session()) }
         override suspend fun token(callId: String): CallSession { asked += "token"; tokenRefusal?.let { throw CallException(it) }; return session() }
         override suspend fun heartbeat(callId: String) { asked += "heartbeat"; heartbeatRefusal?.let { throw CallException(it) } }

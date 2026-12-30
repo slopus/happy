@@ -29,7 +29,7 @@ enum class CallPhase { Starting, Connecting, Live, Reconnecting }
 
 @Immutable
 data class ActiveCall(
-    val channelId: String,
+    val destination: CallDestination,
     /** null while starting a new call, whose ID the server hasn't said. */
     val callId: String? = null,
     val phase: CallPhase = CallPhase.Starting,
@@ -44,7 +44,10 @@ data class ActiveCall(
     val selfSpeaking: Boolean = false,
     /** Whether the voice comes out of the loudspeaker rather than the earpiece or headset. */
     val speaker: Boolean = false,
-)
+) {
+    val channelId: String? get() = (destination as? CallChannel)?.id
+    val agent: CallAgent? get() = (call?.destination ?: destination) as? CallAgent
+}
 
 @Immutable
 data class CallsSnapshot(
@@ -58,6 +61,9 @@ data class CallsSnapshot(
     val failure: CallRefusal? = null,
     /** Whether calls are offered here: off, every way into one hides (a call going on keeps its own). */
     val offered: Boolean = true,
+    val agentsOffered: Boolean = false,
+    /** Shown at account level. A channel screen must never claim an agent failure. */
+    val agentFailure: CallRefusal? = null,
 )
 
 /** Opens a call's media; the store closes what it returns. */
@@ -94,13 +100,13 @@ class CallsStore(
     private val calls = LinkedHashMap<String, Call>()
     private val declined = HashSet<String>()
     private val reading = HashMap<String, Boolean>()
-    private var attempt: Attempt? = null
+    @Volatile private var attempt: Attempt? = null
     private var ringTimer: Job? = null
     @Volatile private var available = offered
     @Volatile private var closed = false
 
     /** The call this phone is in, with everything it holds for it. */
-    private inner class Attempt {
+    private inner class Attempt(val destination: CallDestination) {
         val job = SupervisorJob(this@CallsStore.scope.coroutineContext[Job])
         val work = CoroutineScope(this@CallsStore.scope.coroutineContext + job)
         var callId: String? = null
@@ -117,7 +123,13 @@ class CallsStore(
             events.collect { event ->
                 when (event.type) {
                     AgentEvent.HELLO -> reconcile()
-                    CallEvents.CALL_UPDATED -> CallEvents.callId(event.type, event.data)?.let(::callRead)
+                    CallEvents.CALL_UPDATED -> {
+                        val call = Call.parse(event.data["call"])
+                        if (call?.destination is CallAgent) {
+                            // The caller alone follows its agent call. End takes effect without waiting for a GET.
+                            if (attempt?.callId == call.id) callTake(call)
+                        } else CallEvents.callId(event.type, event.data)?.let(::callRead)
+                    }
                     CallEvents.CALL_DELETED -> CallEvents.callId(event.type, event.data)?.let(::callDrop)
                 }
             }
@@ -143,13 +155,37 @@ class CallsStore(
         }
         scope.launch {
             try {
-                backend.call(callId)?.let(::callTake)
+                val call = backend.call(callId)
+                if (call == null) agentGone(callId, CallRefusal.NotFound) else if (call.id == callId) callTake(call)
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: CallException) {
+                agentGone(callId, e.refusal)
             } catch (_: Exception) {
             } finally {
                 val again = synchronized(lock) { reading.remove(callId) == true }
                 if (again && !closed) callRead(callId)
+            }
+        }
+    }
+
+    private fun agentGone(callId: String, refusal: CallRefusal) {
+        val current = attempt ?: return
+        if (current.destination is CallAgent && current.callId == callId && refusal.terminal) {
+            attemptEnd(current, refusal)
+        }
+    }
+
+    private val CallRefusal.terminal: Boolean get() = moot || this == CallRefusal.Forbidden || this == CallRefusal.NotFound
+
+    /** Server removed this participation. Stop audio first. A final GET can distinguish a spoken hangup from a failure. */
+    private fun agentEnded(current: Attempt, refusal: CallRefusal) {
+        val id = current.callId ?: return
+        attemptEnd(current, refusal.takeUnless { it.moot })
+        if (refusal.moot) scope.launch {
+            val final = try { backend.call(id) } catch (_: CallException) { null }
+            if (final?.id == id && final.endReason == CallEndReason.Failed) {
+                state.update { if (it.active == null) it.copy(agentFailure = CallRefusal.Failed) else it }
             }
         }
     }
@@ -199,6 +235,7 @@ class CallsStore(
     private fun reconcile() {
         val (ids, channels) = synchronized(lock) { calls.keys.toMutableSet().also { set -> attempt?.callId?.let(set::add) } to open.keys.toList() }
         ids.forEach(::callRead)
+        attempt?.takeIf { it.destination is CallAgent && it.session != null }?.let { renewAfter(it, 0) }
         channels.forEach(::channelRead)
     }
 
@@ -207,20 +244,25 @@ class CallsStore(
         if (closed) return
         val current: Attempt?
         synchronized(lock) {
-            if (call.status == CallStatus.Ended) calls.remove(call.id) else calls[call.id] = call
             current = attempt
+            if (call.destination is CallAgent) {
+                if (current?.destination !is CallAgent || current.callId != call.id) return
+            } else {
+                if (current?.callId == call.id && current.destination is CallAgent) return
+                if (call.status == CallStatus.Ended) calls.remove(call.id) else calls[call.id] = call
+            }
         }
         val active = state.value.active
         if (current != null && current.callId == call.id && active != null) {
             val self = call.participants.firstOrNull { it.participantId == active.selfParticipantId }
             // Ended, or left from somewhere else: over here too.
             if (call.status == CallStatus.Ended || (self != null && self.leftAt != null)) {
-                attemptEnd(current)
+                attemptEnd(current, if (call.endReason == CallEndReason.Failed) CallRefusal.Failed else null)
                 return
             }
             // An answered DM call is over for the reader once everyone else hung up; the server keeps it until they do.
             val viewer = me()
-            if (call.answeredAt != null && isDm(call.channelId) == true && call.present.none { it.userId != viewer }) {
+            if (call.answeredAt != null && call.destination is CallChannel && isDm(call.destination.id) == true && call.present.none { it.userId != viewer }) {
                 attemptEnd(current)
                 leaveSend(call.id)
                 return
@@ -248,7 +290,7 @@ class CallsStore(
             var next: Long? = null
             val ringing = calls.values.mapNotNull { call -> ringsUntil(call)?.let { until -> next = min(next ?: until, until); call } }
                 .sortedByDescending { it.startedAt }
-            val live = if (available || attempt != null) calls.values.filter { it.status != CallStatus.Ended }.associateBy { it.channelId } else emptyMap()
+            val live = if (available || attempt != null) calls.values.mapNotNull { call -> call.channelId?.let { it to call } }.toMap() else emptyMap()
             Triple(ringing, next, live)
         }
         state.update { it.copy(incoming = ringing, live = live) }
@@ -269,7 +311,10 @@ class CallsStore(
         current.renew?.cancel()
         current.media?.close()
         current.job.cancel()
-        state.update { it.copy(active = null, failure = failure ?: it.failure) }
+        state.update {
+            if (current.destination is CallAgent) it.copy(active = null, agentFailure = failure)
+            else it.copy(active = null, failure = failure ?: it.failure)
+        }
         incomingUpdate()
     }
 
@@ -297,6 +342,7 @@ class CallsStore(
                     throw e
                 } catch (e: CallException) {
                     // The server no longer has this phone in the call: it is over here.
+                    if (current.destination is CallAgent && e.refusal.terminal) { agentEnded(current, e.refusal); break }
                     if (e.refusal.moot) { attemptEnd(current, e.refusal); break }
                     // A server without heartbeats stops being told; any other miss waits for the next.
                     if (e.refusal == CallRefusal.NotFound) break
@@ -324,6 +370,12 @@ class CallsStore(
             try {
                 val renewed = backend.token(callId)
                 if (attempt !== current) return@launch
+                val previous = current.session ?: return@launch
+                if (renewed.participantId != previous.participantId || !renewed.key.contentEquals(previous.key)) {
+                    attemptEnd(current, CallRefusal.Failed)
+                    leaveSend(callId)
+                    return@launch
+                }
                 current.session = renewed
                 current.media?.relayUpdate(renewed.relay)
                 renewSchedule(current)
@@ -331,7 +383,8 @@ class CallsStore(
                 throw e
             } catch (e: CallException) {
                 if (attempt !== current) return@launch
-                if (e.refusal.moot) attemptEnd(current, e.refusal) else renewRetry(current)
+                if (current.destination is CallAgent && e.refusal.terminal) agentEnded(current, e.refusal)
+                else if (e.refusal.moot) attemptEnd(current, e.refusal) else renewRetry(current)
             }
         }
     }
@@ -357,7 +410,10 @@ class CallsStore(
                     activeUpdate { it.copy(phase = CallPhase.Live, since = it.since ?: now()) }
                 }
                 CallLinkStatus.Connecting -> activeUpdate { it.copy(phase = if (it.since == null) CallPhase.Connecting else CallPhase.Reconnecting) }
-                CallLinkStatus.Reconnecting -> activeUpdate { it.copy(phase = CallPhase.Reconnecting) }
+                CallLinkStatus.Reconnecting -> {
+                    if (current.destination is CallAgent && state.value.active?.phase != CallPhase.Reconnecting) renewAfter(current, 0)
+                    activeUpdate { it.copy(phase = CallPhase.Reconnecting) }
+                }
                 is CallLinkStatus.Refused -> {
                     // The call goes on: a fresh credential, or the server saying it's over, decides what's next.
                     activeUpdate { it.copy(phase = if (it.since == null) CallPhase.Connecting else CallPhase.Reconnecting) }
@@ -388,16 +444,20 @@ class CallsStore(
     }
 
     /** Joins through [send], which answers the call and this phone's session, then opens the media. */
-    private suspend fun join(channelId: String, callId: String?, send: suspend () -> CallJoined) {
+    private suspend fun join(destination: CallDestination, callId: String?, send: suspend () -> CallJoined) {
         if (closed) throw CallException(CallRefusal.Failed)
         if (!available) throw CallException(CallRefusal.Unavailable)
-        leave()
-        val current = Attempt()
+        if (destination is CallChannel) leave()
+        val current = Attempt(destination)
         synchronized(lock) {
+            if (attempt != null) {
+                current.job.cancel()
+                return
+            }
             attempt = current
             callId?.let(declined::remove)
         }
-        state.update { it.copy(failure = null, active = ActiveCall(channelId = channelId, callId = callId)) }
+        state.update { it.copy(failure = null, agentFailure = null, active = ActiveCall(destination, callId)) }
         incomingUpdate()
         val joined = try {
             send()
@@ -413,10 +473,21 @@ class CallsStore(
             leaveSend(joined.call.id)
             return
         }
+        val received = joined.call.destination
+        if (when (destination) {
+                is CallAgent -> received !is CallAgent || (destination.id != null && received.id != destination.id)
+                is CallChannel -> received != destination
+            }
+        ) {
+            attemptEnd(current, CallRefusal.Failed)
+            leaveSend(joined.call.id)
+            throw CallException(CallRefusal.Failed)
+        }
         current.callId = joined.call.id
         current.session = joined.session
         activeUpdate { it.copy(callId = joined.call.id, call = joined.call, selfParticipantId = joined.session.participantId, phase = CallPhase.Connecting) }
         callTake(joined.call)
+        if (attempt !== current) return
         renewSchedule(current)
         val media = try {
             mediaOpen.open(joined.session, handlersOf(current), current.work)
@@ -442,7 +513,13 @@ class CallsStore(
     /** Starts the channel's call, or joins the one going on there, leaving any other first. Returns once the media is open. */
     suspend fun start(channelId: String) {
         val id = newId()
-        join(channelId, null) { backend.start(channelId, id) }
+        join(CallChannel(channelId), null) { backend.start(channelId, id) }
+    }
+
+    /** One start. This phone never joins, rings, or retries an agent call by starting another. */
+    suspend fun startAgent(agent: CallAgent, sidebarSpaceId: String?) {
+        if (!state.value.agentsOffered) throw CallException(CallRefusal.Unavailable)
+        join(agent, null) { backend.startAgent(agent.id, sidebarSpaceId, newId()) }
     }
 
     /** Joins a call by its ID, such as one ringing, leaving any other first. */
@@ -450,7 +527,7 @@ class CallsStore(
         val known = synchronized(lock) { calls[callId] }
         val channel = channelId ?: known?.channelId ?: backend.call(callId)?.also(::callTake)?.channelId ?: throw CallException(CallRefusal.Ended)
         val id = newId()
-        join(channel, callId) { backend.join(callId, id) }
+        join(CallChannel(channel), callId) { backend.join(callId, id) }
     }
 
     /** Leaves at once; the server is told in the background. */
@@ -502,16 +579,18 @@ class CallsStore(
     fun stats(): CallMediaStats? = attempt?.media?.stats()
 
     fun failureDismiss() = state.update { it.copy(failure = null) }
+    fun agentFailureDismiss() = state.update { it.copy(agentFailure = null) }
 
     /**
      * Whether calls are offered here. Off, nothing rings and nothing new is
      * started or joined; a call going on runs to its end. Back on, the calls
      * it knows are read again.
      */
-    fun availableUpdate(next: Boolean) {
-        if (closed || available == next) return
+    fun availableUpdate(next: Boolean, agents: Boolean = false) {
+        if (closed) return
+        state.update { it.copy(offered = next, agentsOffered = next && agents) }
+        if (available == next) return
         available = next
-        state.update { it.copy(offered = next) }
         incomingUpdate()
         if (next) reconcile()
     }

@@ -12,6 +12,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.calls.Call
+import com.slopus.happy.calls.CallChannel
+import com.slopus.happy.calls.CallUser
 import com.slopus.happy.calls.CallEndReason
 import com.slopus.happy.calls.CallHistorySnapshot
 import com.slopus.happy.calls.CallParticipant
@@ -49,15 +51,15 @@ class CallMessageShots {
     private val now = MessagingFixtures.NOW
     private val me = MessagingFixtures.ME
 
-    private fun participant(id: String, user: String, left: Long? = null) = CallParticipant(id, user, "calls/$id", now, left, left == null)
+    private fun participant(id: String, user: String, left: Long? = null) = CallParticipant(id, CallUser(user), "calls/$id", now, left, left == null)
 
     private val ended = Call(
-        "call-ended", "c-general", CallStatus.Ended, CallEndReason.Hangup, me, now - 38 * 60_000, now - 38 * 60_000, now - 26 * 60_000, emptyList(), true,
+        "call-ended", CallChannel("c-general"), CallStatus.Ended, CallEndReason.Hangup, me, now - 38 * 60_000, now - 38 * 60_000, now - 26 * 60_000, emptyList(), true,
         listOf(participant("p1", me, now), participant("p2", "u-grace", now), participant("p3", "u-linus", now)),
     )
-    private val missed = Call("call-missed", "c-general", CallStatus.Ended, CallEndReason.Missed, "u-linus", now - 20 * 60_000, null, now - 19 * 60_000, emptyList(), true, listOf(participant("p4", "u-linus", now)))
+    private val missed = Call("call-missed", CallChannel("c-general"), CallStatus.Ended, CallEndReason.Missed, "u-linus", now - 20 * 60_000, null, now - 19 * 60_000, emptyList(), true, listOf(participant("p4", "u-linus", now)))
     private val live = Call(
-        "call-live", "c-general", CallStatus.Active, null, "u-grace", now - 3 * 60_000, now - 3 * 60_000, null, emptyList(), true,
+        "call-live", CallChannel("c-general"), CallStatus.Active, null, "u-grace", now - 3 * 60_000, now - 3 * 60_000, null, emptyList(), true,
         listOf(participant("p5", "u-grace"), participant("p6", "u-margaret")),
     )
     private val recording = CallRecording(

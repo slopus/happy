@@ -50,6 +50,7 @@ class CallJoined(val call: Call, val session: CallSession)
 interface CallsBackend {
     /** Starts the channel's call, or joins the one going on there. */
     suspend fun start(channelId: String, mutationId: String): CallJoined
+    suspend fun startAgent(agentId: String?, sidebarSpaceId: String?, mutationId: String): CallJoined
     suspend fun join(callId: String, mutationId: String): CallJoined
     /** A fresh session for the same participation, with fresh relay credentials. */
     suspend fun token(callId: String): CallSession
@@ -67,6 +68,20 @@ interface CallsBackend {
 class ClusterCalls(private val client: AgentClient) : CallsBackend {
     override suspend fun start(channelId: String, mutationId: String): CallJoined = refusals {
         joined(client.decode("POST", "/v0/messaging/channels/${AgentClient.escape(channelId)}/call", buildJsonObject { put("mutationId", mutationId) }))
+    }
+
+    override suspend fun startAgent(agentId: String?, sidebarSpaceId: String?, mutationId: String): CallJoined = refusals {
+        val url = if (agentId == null) "/v0/calls/agent" else "/v0/agents/${AgentClient.escape(agentId)}/call"
+        val answer = try {
+            client.decode<JsonObject>("POST", url, buildJsonObject {
+                put("mutationId", mutationId)
+                sidebarSpaceId?.let { put("sidebarSpaceId", it) }
+            })
+        } catch (e: AgentApiException) {
+            if (e.status in setOf(403, 404, 503) && !e.message.isNullOrBlank()) throw CallException(CallRefusal.Said(e.message))
+            throw e
+        }
+        joined(answer)
     }
 
     override suspend fun join(callId: String, mutationId: String): CallJoined = refusals {

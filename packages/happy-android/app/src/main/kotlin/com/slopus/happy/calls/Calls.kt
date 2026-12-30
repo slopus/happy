@@ -12,7 +12,7 @@ import kotlinx.serialization.json.JsonObject
 
 /*
  * Happy Calls (happy-cluster API.md, "Happy Calls"): audio-only voice calls
- * in Happy Messaging's channels and DMs, always recorded. These are the
+ * with people in Messaging, or directly with an agent. These are the
  * phone's own shapes for the server's `/v0/calls` routes, read once here at
  * the boundary, as the desktop's `callsRead.ts` does.
  */
@@ -29,17 +29,38 @@ enum class CallStatus(val wire: String) {
 }
 
 enum class CallEndReason(val wire: String) {
-    Hangup("hangup"), Missed("missed"), Declined("declined"), Timeout("timeout");
+    Hangup("hangup"), Missed("missed"), Declined("declined"), Timeout("timeout"), Failed("failed");
 
     companion object {
         fun of(wire: String?) = entries.firstOrNull { it.wire == wire }
     }
 }
 
+/** A channel is a place to call. A person is a participant. An agent can be both. */
+@Immutable
+sealed interface CallDestination
+
+@Immutable
+sealed interface CallParty
+
+@Immutable
+data class CallChannel(val id: String) : CallDestination
+
+@Immutable
+data class CallUser(val id: String) : CallParty
+
+/** From Home, the server chooses the member's Happy. Only a focused start supplies an ID. */
+@Immutable
+data class CallAgent(val id: String?, val title: String?) : CallDestination, CallParty {
+    companion object {
+        fun parse(json: JsonObject) = CallAgent(json["agentId"].str, json["agentTitle"].str?.takeIf { it.isNotBlank() })
+    }
+}
+
 @Immutable
 data class CallParticipant(
     val participantId: String,
-    val userId: String,
+    val party: CallParty,
     /** Where they publish on the relay: `calls/<callId>/<participantId>`. */
     val broadcast: String,
     val joinedAt: Long,
@@ -48,13 +69,19 @@ data class CallParticipant(
     /** The server heard from their client within the last 45 s. */
     val connected: Boolean,
 ) {
+    val userId: String? get() = (party as? CallUser)?.id
+
     companion object {
         fun parse(value: JsonElement?): CallParticipant? {
             val json = value.obj ?: return null
             val id = json["participantId"].str ?: return null
             return CallParticipant(
                 participantId = id,
-                userId = json["userId"].str ?: return null,
+                party = when (json["role"].str) {
+                    null, "user" -> CallUser(json["userId"].str ?: return null)
+                    "agent" -> CallAgent.parse(json)
+                    else -> return null
+                },
                 broadcast = json["broadcast"].str ?: return null,
                 joinedAt = json["joinedAt"].long ?: 0,
                 leftAt = json["leftAt"].long,
@@ -67,7 +94,7 @@ data class CallParticipant(
 @Immutable
 data class Call(
     val id: String,
-    val channelId: String,
+    val destination: CallDestination,
     val status: CallStatus,
     val endReason: CallEndReason?,
     val startedBy: String,
@@ -76,20 +103,27 @@ data class Call(
     val answeredAt: Long?,
     val endedAt: Long?,
     val declinedBy: List<String>,
-    /** Every call is. */
+    /** Only messaging calls are recorded. */
     val recording: Boolean,
     /** Everyone who joined, in the order they did, including those who left. */
     val participants: List<CallParticipant>,
 ) {
+    val channelId: String? get() = (destination as? CallChannel)?.id
+
     /** Who is in it now. */
     val present: List<CallParticipant> get() = participants.filter { it.leftAt == null }
 
     companion object {
         fun parse(value: JsonElement?): Call? {
             val json = value.obj ?: return null
+            val destination = when (json["kind"].str) {
+                null, "messaging" -> CallChannel(json["channelId"].str ?: return null)
+                "agent" -> CallAgent.parse(json)
+                else -> return null
+            }
             return Call(
                 id = json["id"].str ?: return null,
-                channelId = json["channelId"].str ?: return null,
+                destination = destination,
                 status = CallStatus.of(json["status"].str) ?: return null,
                 endReason = CallEndReason.of(json["endReason"].str),
                 startedBy = json["startedBy"].str ?: return null,
@@ -97,7 +131,7 @@ data class Call(
                 answeredAt = json["answeredAt"].long,
                 endedAt = json["endedAt"].long,
                 declinedBy = json["declinedBy"].strings.orEmpty(),
-                recording = json["recording"].bool ?: true,
+                recording = destination is CallChannel && json["recording"].bool != false,
                 participants = json["participants"].arr.orEmpty().mapNotNull(CallParticipant::parse),
             )
         }
@@ -280,3 +314,7 @@ const val CALLS_FEATURE_FLAG = "voice_calls"
 /** Whether calls are offered: health's `capabilities.calls` and the config's `voice_calls` flag, both. */
 fun callsOffered(healthCalls: Boolean, config: JsonObject?): Boolean =
     healthCalls && config?.get("featureFlags").strings?.contains(CALLS_FEATURE_FLAG) == true
+
+/** The additional server capability and flag, both required on top of ordinary Happy Calls. */
+fun agentCallsOffered(healthAgentCalls: Boolean, config: JsonObject?): Boolean =
+    healthAgentCalls && config?.get("featureFlags").strings?.contains("agent_calls") == true

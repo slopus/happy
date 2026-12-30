@@ -127,13 +127,13 @@ internal object CallNotifications {
         }
         val text = listOfNotNull(
             state,
-            context.getString(R.string.calls_recorded),
+            if (call?.destination is CallChannel) context.getString(R.string.calls_recorded) else null,
             if (call?.microphoneUnavailable == true) context.getString(R.string.calls_microphone_unavailable) else null,
         ).joinToString(" · ")
         return NotificationCompat.Builder(context, ONGOING)
             .setSmallIcon(R.drawable.notification_icon)
             .setContentTitle(title)
-            .setContentText(text)
+            .setContentText(text.ifBlank { null })
             .setStyle(NotificationCompat.CallStyle.forOngoingCall(Person.Builder().setName(title).build(), hangUp))
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setOngoing(true)
