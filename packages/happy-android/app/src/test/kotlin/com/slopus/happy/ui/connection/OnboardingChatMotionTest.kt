@@ -155,6 +155,25 @@ class OnboardingChatMotionTest {
         assertDp("the dots, a turn's gap under it", bubble("user-0").bottom + 16.dp, at(OnboardingChatTags.TYPING).top)
     }
 
+    /** The batch answered fills the screen: the chat goes forward once, with the answer, as far as shows it and the dots, and the dots move nothing. */
+    @Test fun anAnswerWithNoRoomTakesTheChatOnOnce() {
+        rule.mainClock.autoAdvance = false
+        val tall = asked.copy(text = List(9) { "What brought you to Happy, and what would you like your team to have done by the end of the week?" }.joinToString("\n\n"))
+        var state by mutableStateOf(waiting(listOf(tall)))
+        show({ state })
+        rule.mainClock.advanceTimeBy(500)
+        val before = bubble("agent-0")
+        assertTrue("no room under it", before.bottom > column.bottom - 60.dp - 100.dp)
+        state = state.copy(pending = PendingChatMessage("a0", ChatMessage.Option("o1"), "ChatGPT"))
+        val sent = film("tall-answer", 40) { bubble("agent-0").top }
+        sent.zipWithNext { x, y -> assertTrue("$x then $y", y <= x + 0.4.dp) }
+        state = OnboardingChatState(listOf(tall, answered.copy(text = "ChatGPT")), ChatStatus.Working, steady = true, avatar = ChatAvatar.Founder)
+        film("tall-answer-dots", 40) { bubble("agent-0").top }.forEach { assertDp("once", sent.last(), it) }
+        val dots = at(OnboardingChatTags.TYPING)
+        assertDp("the dots a turn's gap under the answer", bubble("user-0").bottom + 16.dp, dots.top)
+        assertDp("16 under the dots, no field up", column.bottom, dots.bottom + 16.dp)
+    }
+
     private class Steps : SetupStepHost {
         override val live = MutableStateFlow(emptyMap<String, SetupStepLive>())
         override val acts = MutableStateFlow(true)

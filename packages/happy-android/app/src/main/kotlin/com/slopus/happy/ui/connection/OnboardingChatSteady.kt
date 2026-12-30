@@ -89,7 +89,8 @@ import kotlinx.coroutines.delay
  * - Nothing jumps: the column is laid out from the top, so what comes in under a row never moves it, and the person's
  *   answer and the dots after it land in room already there. The scroll only ever goes down the transcript, in one
  *   movement with what it is for; the room under it never shrinks. A reader who scrolled is left where they are until
- *   the next batch. The keyboard, a card's state, the look and Complete move nothing but to keep the foot in sight.
+ *   the next batch. An answer to a batch too tall for the room under it takes the scroll on with it, once, only as far
+ *   as shows it and the dots to come ([AnchorSpec.foot] under them), the batch's top out of sight or not. The keyboard, a card's state, the look and Complete move nothing but to keep the foot in sight.
  * - A drag never brings the keyboard up: no [androidx.compose.foundation.layout.imeNestedScroll], which on a column laid
  *   out from the top opened it on any drag up at the transcript's foot, field or none, and the column jumped with it
  *   (Steve's recording, 2026-12-20). A drag down puts it away.
@@ -126,6 +127,8 @@ internal fun SteadyChatPage(
     val turns = rows.indices.filter { (rows[it] as? ChatRow.Agent)?.face == true }
     val latest = turns.lastOrNull { (rows[it] as ChatRow.Agent).text != null } ?: 0
     val batch = rows.getOrNull(latest)?.key
+    // The person's answer to it, sent or on its way.
+    val answer = rows.drop(latest).lastOrNull { it is ChatRow.User }?.key
     // The first read after the dots brought more than a first message: a chat come back to, at rest as it shows.
     val returning = !room.read && state.items.isNotEmpty() && seen.isNotEmpty() && latest > 0
     if (state.items.isNotEmpty()) room.read = true
@@ -254,6 +257,8 @@ internal fun SteadyChatPage(
                             keys = keys,
                             ghostOf = ghost?.key,
                             batch = batch,
+                            answer = answer,
+                            working = oneLine(),
                             gaps = rows.map { it.gap } + listOfNotNull(ghost?.gap),
                             room = room,
                             scroll = scroll,
@@ -407,6 +412,9 @@ private fun AnchoredTranscript(
     keys: List<String>,
     ghostOf: String?,
     batch: String?,
+    /** The answer to [batch], and how tall the dots after it are. */
+    answer: String?,
+    working: Dp,
     gaps: List<Dp>,
     room: SteadyRoom,
     scroll: ScrollState,
@@ -438,14 +446,21 @@ private fun AnchoredTranscript(
         }
         room.end = y
         val end = y + settled + AnchorSpec.foot.roundToPx()
-        val target = batch?.let(tops::get)?.let { start ->
+        val rests = batch?.let(tops::get)?.let { start ->
             maxOf(0, minOf(maxOf(start - line, end + under - viewport), start - AnchorSpec.margin.roundToPx()))
         } ?: -1
+        // Where the answer and the dots after it are in sight, the dots there yet or not.
+        val answered = answer?.let(tops::get)?.let { top ->
+            val foot = top + (placeables.getOrNull(keys.indexOf(answer))?.height ?: 0) + OnboardingChatSpec.gapTurn.roundToPx() + working.roundToPx()
+            maxOf(foot, y) + AnchorSpec.foot.roundToPx() + under - viewport
+        } ?: -1
+        val target = if (rests >= 0) maxOf(rests, answered) else rests
         room.height = maxOf(room.height, viewport, end + under, if (target >= 0) target + rest else 0)
         // What was there, kept for what leaves: its fade stands where it last was.
         val previous = room.tops
         room.tops = previous + tops
-        room.batch = batch
+        // An answer that needs the room is a movement of its own: a hold on its batch, whose foot the person came to, isn't one on it.
+        room.batch = if (target > rests) answer else batch
         room.viewport = viewport
         if (!room.placed && viewport > 0 && target >= 0) {
             // The first read, or another width: at rest from the first frame.

@@ -769,7 +769,7 @@ private fun chatBlocks(block: MarkdownBlock): List<MarkdownBlock> = when (block)
     is MarkdownBlock.Table, is MarkdownBlock.Mermaid, MarkdownBlock.HorizontalRule -> emptyList()
 }
 
-/** The agent at work: three dots hopping in turn (still, faded, with reduced motion), in a bubble one line tall. */
+/** The agent at work: three dots in the secondary text's colour, hopping in turn (still with reduced motion), in a bubble one line tall. */
 @Composable
 private fun Dots(ink: Color) {
     val spec = OnboardingChatSpec
@@ -801,7 +801,7 @@ private fun Dots(ink: Color) {
                     .size(spec.dot)
                     .graphicsLayer { translationY = if (still) 0f else -hop * spec.dotHop.toPx() }
                     .clip(CircleShape)
-                    .background(ink.copy(alpha = if (still) 0.5f else 0.35f + 0.5f * hop)),
+                    .background(ink.copy(alpha = StartSpec.SECONDARY_ALPHA)),
             )
         }
     }
