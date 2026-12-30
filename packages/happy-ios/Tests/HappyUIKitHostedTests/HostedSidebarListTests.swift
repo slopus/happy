@@ -171,6 +171,27 @@ final class HostedSidebarListTests: XCTestCase {
         }
     }
 
+    func testWorkingTilesFollowTheirOwnLineInTheGrid() async throws {
+        let (_, root) = try await host(.light)
+        var grid = Row(id: "pins", nodeId: "pins", kind: .tiles, label: "Pins")
+        grid.tiles = (0..<16).map {
+            Row(id: "pin:\($0)", nodeId: "\($0)", kind: .space, label: "Pin \($0)", status: .working, agentId: "a-\($0)")
+        }
+        let list = await list(in: root, rows: [grid], frame: CGRect(x: 0, y: 0, width: 320, height: 100))
+        let widget = try XCTUnwrap(list.tilesViews.first)
+        let first = try XCTUnwrap(widget.tileViews.first)
+        let last = try XCTUnwrap(widget.tileViews.last)
+        let top = try XCTUnwrap(first.subviews.compactMap { $0 as? WorkingSignalView }.first)
+        let bottom = try XCTUnwrap(last.subviews.compactMap { $0 as? WorkingSignalView }.first)
+        XCTAssertTrue(top.animating)
+        XCTAssertFalse(bottom.animating)
+        widget.visibleRectUpdated(try XCTUnwrap(widget.frames.last))
+        XCTAssertFalse(top.animating)
+        XCTAssertTrue(bottom.animating)
+        widget.visibleRectUpdated(nil)
+        XCTAssertFalse(bottom.animating)
+    }
+
     /// The same rows, grouped, side by side: the list on UltraList draws what
     /// `SidebarView` drew, to the pixel but for the working signal's frame.
     func testTheListDrawsWhatTheSidebarDrew() async throws {
