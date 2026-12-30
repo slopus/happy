@@ -284,7 +284,7 @@ final class GenUISecretFormViewController: SettingsPageViewController, UITextFie
         let (secret, ifMatch) = draft.form()
         let changing = draft.changing
         let name = draft.name
-        Task { @MainActor [weak self, client, artifactId, version, element] in
+        Task { @MainActor [weak self, client, source, version, element] in
             do {
                 let done = try await client.saveSecretAction(source, version: version, element: element, id: id, secret: secret, ifMatch: ifMatch)
                 guard let self else { return }
