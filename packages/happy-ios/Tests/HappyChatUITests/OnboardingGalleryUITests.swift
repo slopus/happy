@@ -54,6 +54,9 @@ final class OnboardingGalleryUITests: XCTestCase {
         for stage in ["connecting", "asking", "pairing", "failed", "expired"] {
             shots.append(Shot(name: "step-pairing-" + stage, arguments: ["-screen", "pairing", "-pairingStage", stage]))
         }
+        for step in ["migration", "migration-direct", "scanner"] {
+            shots.append(Shot(name: "step-" + step, arguments: ["-screen", "onboardingChat", "-scene", step]))
+        }
         for index in shots.indices where shots[index].name.hasPrefix("step-") { shots[index].looks = large }
         return shots
     }()

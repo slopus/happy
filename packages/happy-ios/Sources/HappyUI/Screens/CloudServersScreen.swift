@@ -2466,10 +2466,11 @@ public enum CloudScreensPreview {
         let list = [server, CloudServer(id: "preview-2", name: "globex-labs", url: "", role: .member, displayName: "Globex Labs")]
         /// Your servers, signed in to an account whose list is `servers` (nil: the token's own), then `tap` once it is read.
         func signedIn(_ servers: [CloudServer]?, waitlist: Bool = false, chat: Bool = false, tap: @escaping @MainActor (CloudAccountSection) -> Void = { _ in }) {
-            navigation.setViewControllers([start, connect, yours], animated: false)
             let cloud: any HTTPTransport = servers.map { PreviewCloud(home: .init(servers: $0, waitlist: waitlist, chat: chat), rest: http) } ?? http
             Task { @MainActor in
                 _ = try? await context.account.cloudDirectory?.keep(CloudAccount.preview(token: token, refreshToken: "preview", http: cloud))
+                // Your servers leaves for the first screen while no account is signed in.
+                navigation.setViewControllers([start, connect, yours], animated: false)
                 for _ in 0..<200 where yours.sections.first?.home == nil { try? await Task.sleep(for: .milliseconds(50)) }
                 if let section = yours.sections.first { tap(section) }
             }

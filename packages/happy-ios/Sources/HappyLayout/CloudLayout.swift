@@ -758,7 +758,7 @@ public struct CloudInviteLayout: Equatable, Sendable {
         public static let picture: CGFloat = CloudProfileLayout.Metrics.avatar
         public static let inviter: CGFloat = 24
         public static let inviterGap: CGFloat = 8
-        public static let statusGap: CGFloat = 18
+        public static let statusGap: CGFloat = 8
     }
 
     public var inviterPicture: CGRect

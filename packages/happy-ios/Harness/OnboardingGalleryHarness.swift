@@ -23,6 +23,10 @@ final class OnboardingGalleryHarness {
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/onboarding-gallery",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil, rnServerImport: { .confirmed(ServerConfig.defaultServerURL) })
         let context = AppContext(account: account, variant: .development, version: "onboarding-gallery")
+        if let step = Self.step(name, context: context) {
+            window.rootViewController = step
+            return
+        }
         let screen = CloudOnboardingChatViewController(context: context, api: GalleryChat(scene), store: .memory())
         self.screen = screen
         host.live = scene.live
@@ -50,6 +54,24 @@ final class OnboardingGalleryHarness {
             _ = screen.text.delegate
             screen.text.insertText("")
             Self.press("cloud-chat-send", in: screen.view)
+        }
+    }
+
+    /// The full-screen steps no other harness opens: `migration`,
+    /// `migration-direct` and `scanner` (the simulator has no camera).
+    private static func step(_ name: String, context: AppContext) -> UIViewController? {
+        switch name {
+        case "scanner":
+            let scanner = QRScannerViewController()
+            scanner.explanation = Strings.Scanner.explanation
+            return scanner
+        case "migration", "migration-direct":
+            let step = DesktopMigrationViewController(context: context, path: name == "migration" ? .desktop : .agentConnection)
+            let navigation = UINavigationController(rootViewController: UIViewController())
+            navigation.pushViewController(step, animated: false)
+            AppCoordinator.applyAppearance(to: navigation.navigationBar)
+            return navigation
+        default: return nil
         }
     }
 

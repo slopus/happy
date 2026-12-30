@@ -582,8 +582,8 @@ final class CloudLayoutTests: XCTestCase {
         let layout = CloudInviteLayout(width: 345, inviterLabel: 120, status: 72)
         XCTAssertEqual(layout.inviterPicture, CGRect(x: 96.5, y: 0, width: 24, height: 24))
         XCTAssertEqual(layout.inviterLabel, CGRect(x: 128.5, y: 0, width: 120, height: 24))
-        XCTAssertEqual(layout.status, CGRect(x: 0, y: 42, width: 345, height: 72))
-        XCTAssertEqual(layout.height, 114)
+        XCTAssertEqual(layout.status, CGRect(x: 0, y: 32, width: 345, height: 72))
+        XCTAssertEqual(layout.height, 104)
     }
 
     /// The title is drawn at its full size when that is one line, at the
