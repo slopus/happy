@@ -95,7 +95,7 @@ class ContentLiveTest {
             assertEquals(ids.agentId, id)
             assertEquals("a retry makes no second one", id, ann.session.createContent(kind, ids))
             val made = ann.shown(id)!!
-            assertEquals(ContentTask(kind, id, ids.taskId, null, made.icon, writes = true, private = false, draft = true), made)
+            assertEquals(ContentTask(kind, id, ids.taskId, null, made.icon, writes = true, private = false, draft = true, ownerUserId = ann.me), made)
             assertNull("New task never reopens it", ann.session.catalog.value.emptyDraftAgent())
             assertEquals("its own kind does", id, ann.session.createContent(kind, ids()))
             makePrivate(id)
@@ -154,7 +154,7 @@ class ContentLiveTest {
         eventually("handed over") { bob.session.unsavedEdits.edits.value.any { it.id == id && it.text == "Typed on the plane" } }
         eventually("lost") { bob.lost(id) }
         open.cancel()
-        eventually("nothing left on his phone") { !bob.keeps("Aardvark") && !bob.keeps("on the plane") }
+        eventually("nothing left on his phone", { "kept ${bob.keeping("Aardvark", "on the plane")}" }) { bob.keeping("Aardvark", "on the plane").isEmpty() }
         ann.session.todoLists.add(id, "Zebra")
         eventually("she goes on") { "Zebra" in hers.value }
         delay(500)
@@ -233,7 +233,7 @@ class ContentLiveTest {
         eventually("handed over") { bob.session.unsavedEdits.edits.value.any { it.id == id && "Typed on the plane." in it.text } }
         eventually("lost") { bob.lost(id) }
         eventually("his editor too") { his.isClosed() }
-        eventually("nothing left on his phone") { !bob.keeps("Aardvark") && !bob.keeps("on the plane") }
+        eventually("nothing left on his phone", { "kept ${bob.keeping("Aardvark", "on the plane")}" }) { bob.keeping("Aardvark", "on the plane").isEmpty() }
         synchronized(annEditor) { type(annEditor, " Zebra.") }
         eventually("she goes on") { "Zebra." in stored(id) }
         delay(500)
@@ -269,7 +269,7 @@ class ContentLiveTest {
             makePrivate(id)
             eventually("lost") { bob.lost(id) }
             bobChat.release()
-            eventually("nothing left on his phone") { listOf("Numbat answer", "Aardvark question", "Wombat answer").none(bob::keeps) }
+            eventually("nothing left on his phone", { "kept ${bob.keeping("Numbat answer", "Aardvark question", "Wombat answer")}" }) { bob.keeping("Numbat answer", "Aardvark question", "Wombat answer").isEmpty() }
             for (route in listOf("/v0/agents/$id", "/v0/agents/$id/messages", "/v0/tasks/$taskId", path(kind, id))) {
                 assertTrue(route, status(bob, 1, "GET", route) in listOf(403, 404))
             }
@@ -365,7 +365,7 @@ class ContentLiveTest {
         assertEquals(LostContent(id, ContentKind.Artifact, "Quokka launch", setOf(id)), bob.contents.lost.value.single { it.agentId == id })
         assertNull("no page of it", bob.shown(id))
         bobChat.release()
-        eventually("nothing left on his phone") { listOf("Aardvark", "Quokka", "Third now").none(bob::keeps) }
+        eventually("nothing left on his phone", { "kept ${bob.keeping("Aardvark", "Quokka", "Third now")}" }) { bob.keeping("Aardvark", "Quokka", "Third now").isEmpty() }
         for (route in listOf("", "/versions", "/versions/latest", "/versions/3/files/index.md")) assertEquals(route, "404 not_found", answer("GET", source.route + route))
         assertTrue("said as gone", runCatching { files.version(source, null) }.exceptionOrNull() is ArtifactGoneException)
         assertEquals("404 not_found", answer("PUT", entry, value))
