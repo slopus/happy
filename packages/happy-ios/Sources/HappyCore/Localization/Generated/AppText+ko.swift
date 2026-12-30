@@ -1689,6 +1689,16 @@ extension KoreanText {
     public var native_subscriptions_queued: String { "다시 시도를 요청했습니다. 갱신은 아직 대기 중입니다." }
     public var native_subscriptions_working: String { "구독 업데이트 중…" }
     public var native_subscriptions_billing: String { "청구" }
+    public func native_subscriptionLink_monthly(amount: String, server: String) -> String {
+        "매월 \(amount) 상당의 크레딧이 \(server)에 추가됩니다."
+    }
+    public var native_subscriptionLink_which: String { "구독 크레딧을 받을 서버를 선택하십시오." }
+    public var native_subscriptionLink_choose: String { "서버 선택" }
+    public var native_subscriptionLink_change: String { "서버 변경" }
+    public var native_subscriptionLink_elsewhere: String { "이 구독은 다른 Happy 계정에 연결되어 있습니다." }
+    public var native_subscriptionLink_later: String { "나중에 설정에서 변경할 수 있습니다." }
+    public var native_subscriptionLink_future: String { "앞으로의 결제부터 적용됩니다. 이미 추가된 크레딧은 그대로 유지됩니다." }
+    public var native_subscriptionLink_failed: String { "선택을 저장하지 못했습니다" }
     public var native_toolSections_title: String { "도구 호출 묶기" }
     public var native_toolSections_description: String { "에이전트 채팅에서 연속된 도구 호출을 한 줄로 표시합니다. 작업 중에는 최신 호출을, 끝나면 요약을 보여줍니다. 끄면 모든 호출이 각각의 행으로 표시됩니다." }
     public var native_accountKind_addCLIAccount: String { "Happy CLI 계정 추가" }

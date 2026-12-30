@@ -1689,6 +1689,16 @@ extension SpanishText {
     public var native_subscriptions_queued: String { "Se solicitó otro intento. La renovación sigue pendiente." }
     public var native_subscriptions_working: String { "Actualizando suscripción…" }
     public var native_subscriptions_billing: String { "Facturación" }
+    public func native_subscriptionLink_monthly(amount: String, server: String) -> String {
+        "\(server) recibe \(amount) en créditos cada mes."
+    }
+    public var native_subscriptionLink_which: String { "Elige qué servidor recibe los créditos de tu suscripción." }
+    public var native_subscriptionLink_choose: String { "Elegir servidor" }
+    public var native_subscriptionLink_change: String { "Cambiar servidor" }
+    public var native_subscriptionLink_elsewhere: String { "Esta suscripción está vinculada a otra cuenta de Happy." }
+    public var native_subscriptionLink_later: String { "Puedes cambiarlo más adelante en Configuración." }
+    public var native_subscriptionLink_future: String { "Se aplica a los próximos pagos. Los créditos ya añadidos se quedan donde están." }
+    public var native_subscriptionLink_failed: String { "No se pudo guardar tu elección" }
     public var native_toolSections_title: String { "Agrupar llamadas a herramientas" }
     public var native_toolSections_description: String { "En el chat de un agente, cada serie de llamadas a herramientas es una línea: la última llamada mientras trabaja y luego un resumen. Desactivado, cada llamada tiene su propia fila." }
     public var native_accountKind_addCLIAccount: String { "Añadir cuenta de Happy CLI" }

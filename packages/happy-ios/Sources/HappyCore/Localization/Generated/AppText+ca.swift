@@ -1689,6 +1689,16 @@ extension CatalanText {
     public var native_subscriptions_queued: String { "S’ha demanat un altre intent. La renovació continua pendent." }
     public var native_subscriptions_working: String { "Actualitzant la subscripció…" }
     public var native_subscriptions_billing: String { "Facturació" }
+    public func native_subscriptionLink_monthly(amount: String, server: String) -> String {
+        "\(server) rep \(amount) en crèdits cada mes."
+    }
+    public var native_subscriptionLink_which: String { "Tria quin servidor rep els crèdits de la teva subscripció." }
+    public var native_subscriptionLink_choose: String { "Tria el servidor" }
+    public var native_subscriptionLink_change: String { "Canvia el servidor" }
+    public var native_subscriptionLink_elsewhere: String { "Aquesta subscripció està vinculada a un altre compte de Happy." }
+    public var native_subscriptionLink_later: String { "Ho pots canviar més endavant a Configuració." }
+    public var native_subscriptionLink_future: String { "S’aplica als pagaments futurs. Els crèdits que ja s’han afegit es queden on són." }
+    public var native_subscriptionLink_failed: String { "No s’ha pogut desar la teva elecció" }
     public var native_toolSections_title: String { "Agrupa les crides a eines" }
     public var native_toolSections_description: String { "Al xat d'un agent, cada sèrie de crides a eines és una línia: l'última crida mentre treballa i després un resum. Desactivat, cada crida té la seva pròpia fila." }
     public var native_accountKind_addCLIAccount: String { "Afegeix un compte de Happy CLI" }

@@ -1689,6 +1689,16 @@ extension PolishText {
     public var native_subscriptions_queued: String { "Zlecono kolejną próbę. Odnowienie nadal oczekuje." }
     public var native_subscriptions_working: String { "Aktualizacja subskrypcji…" }
     public var native_subscriptions_billing: String { "Rozliczenia" }
+    public func native_subscriptionLink_monthly(amount: String, server: String) -> String {
+        "\(server) co miesiąc otrzymuje \(amount) środków."
+    }
+    public var native_subscriptionLink_which: String { "Wybierz serwer, który ma otrzymywać środki z Twojej subskrypcji." }
+    public var native_subscriptionLink_choose: String { "Wybierz serwer" }
+    public var native_subscriptionLink_change: String { "Zmień serwer" }
+    public var native_subscriptionLink_elsewhere: String { "Ta subskrypcja jest połączona z innym kontem Happy." }
+    public var native_subscriptionLink_later: String { "Możesz to później zmienić w Ustawieniach." }
+    public var native_subscriptionLink_future: String { "Dotyczy przyszłych płatności. Dodane już środki pozostają na swoim miejscu." }
+    public var native_subscriptionLink_failed: String { "Nie udało się zapisać wyboru" }
     public var native_toolSections_title: String { "Grupuj wywołania narzędzi" }
     public var native_toolSections_description: String { "W czacie agenta każda seria wywołań narzędzi to jeden wiersz: ostatnie wywołanie w trakcie pracy, potem podsumowanie. Po wyłączeniu każde wywołanie ma własny wiersz." }
     public var native_accountKind_addCLIAccount: String { "Dodaj konto Happy CLI" }

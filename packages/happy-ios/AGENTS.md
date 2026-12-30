@@ -250,7 +250,8 @@ and up, on an iPhone 17 Pro and an iPhone SE, to the change.
   nothing is sold. RevenueCat's `pro`, from any product, gives 2 hours a
   paid month in place of the free time. The customer is the install's own
   anonymous id, kept on the phone: no Happy account, sign-in or analytics
-  id touches it. Its `appAccountToken` is that id's hex as a UUID, so an
+  id touches it, and no server is told it but inside the store's own record
+  (below). Its `appAccountToken` is that id's hex as a UUID, so an
   active subscription on the Apple ID is adopted by every phone at launch
   and foreground without a restore. The rules (customer ids, store ids,
   adoption, restore, the one migration restore, grace, months, retention)
@@ -265,7 +266,16 @@ and up, on an iPhone 17 Pro and an iPhone SE, to the change.
   account's Support us) is the same subscription on its own pushed page
   (`SupportViewController`), without a voice session: Subscribe always
   there (greyed out while nothing is on sale), then Restore Purchases and
-  Manage Subscriptions as quiet links. `navigate` to a conversation replaces one on top
+  Manage Subscriptions as quiet links. Its monthly credits go to a Happy
+  Cloud server through `SubscriptionLink`, a separate owner beside
+  `Subscription`: where a server's health says
+  `storeSubscriptions.apple`, it sends the active entitlement's signed
+  transaction to the signed-in Happy account, once per account and
+  transaction, and Support Happy says only what the server confirmed. Only
+  `HappyCloud.isCloud` servers; the preview app sends nothing; it never
+  finishes a transaction, and a failure in it never reaches a purchase or
+  voice. A signed transaction is a secret: never log it, keep it, or put it
+  in analytics or an error. `navigate` to a conversation replaces one on top
   and goes over anything else (`CallNavigation`). Contract, prompt, tool schemas and rationale:
   `docs/agent-voice-call.md` at the repository root. Harness hooks
   (`HAPPY_CALL_FIXTURE`, `HAPPY_CALL_TAP`, `-callLive`, `CallProbe`) are

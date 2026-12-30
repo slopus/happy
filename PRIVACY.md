@@ -1,6 +1,6 @@
 # Privacy Policy for Happy Coder
 
-**Last Updated: December 29, 2026**
+**Last Updated: December 30, 2026**
 
 ## Overview
 
@@ -49,17 +49,26 @@ This applies when you use a Happy Cloud server. It is not end-to-end encrypted.
 - **What agents see:** agents are told your time zone, languages and date and clock format. They are not told your location, with one exception: when you set up Happy Cloud, the onboarding agent is told the country, region and city estimated from your IP address, and that stays with your onboarding chat.
 
 ### Subscription Management (Revenue Cat)
-- **Random Purchase ID**: The iOS and Android apps manage the voice subscription with RevenueCat under a random ID created on your phone when the app is installed. It is not your Happy account ID or your email, and it is never sent to Happy's server.
+- **Random Purchase ID**: The iOS and Android apps manage the voice subscription with RevenueCat under a random ID created on your phone when the app is installed. It is not your Happy account ID or your email, and the app never sends it to Happy's server by itself. If you use Happy Cloud, the server receives it inside the store's record of your purchase and does not keep it: see "Subscription Credits (Happy Cloud)" below.
 - **Shared Through the Store**: When you subscribe, the app writes this ID onto the purchase in the App Store or Google Play, so your other phones signed in to the same Apple ID or Google account read it from the store and use the same subscription without restoring it.
 - **What RevenueCat Receives**: That ID, the store's purchase receipts, and what you bought. It learns nothing about your Happy account, sessions, or content.
-- **Data Separation**: The purchase ID is not linked to your Happy account or to the analytics IDs sent to PostHog, and it is never sent to PostHog - we cannot match Revenue Cat data with PostHog analytics
+- **Data Separation**: We don't store the purchase ID with your Happy account or link it to the analytics IDs sent to PostHog, and it is never sent to PostHog - we cannot match Revenue Cat data with PostHog analytics
+
+### Subscription Credits (Happy Cloud)
+A subscription bought in the iOS or Android app also includes monthly Happy credits for one Happy Cloud server. To add them, Happy Cloud has to know which Happy account has the subscription. This applies only when you are signed in to Happy Cloud on a phone whose Apple ID or Google account holds an active subscription. It is not end-to-end encrypted.
+
+- **What the app sends:** the store's proof of your purchase: on iOS the transaction signed by Apple, on Android Google Play's purchase token and the product's name. It is sent automatically, at launch, when you return to the app, and after you sign in, subscribe or restore. It goes only to Happy Cloud, never to a server you host yourself, to your own computer or to the Happy relay. We don't put it in analytics or logs.
+- **What Happy Cloud keeps with your Happy account:** the store's identifiers for the subscription and its payments, their dates and status, the product, and the server you chose for the credits. This links your purchase to your Happy account.
+- **What Happy Cloud doesn't keep:** the random purchase ID described above. The store's record contains it, so the server receives it when it checks your purchase, and then discards it. The store never gives us your card details.
+- **Checking with the store:** Happy Cloud asks Apple or Google about the subscription, and they tell it about renewals, cancellations and refunds, so that each payment adds its credits once.
+- **What it is used for:** adding the credits, taking them back after a refund, and keeping one subscription from being used by two accounts. We don't use it for advertising or tracking.
 
 ### Voice (Optional)
 When you turn on voice, your device connects to ElevenLabs to provide the voice agent. Native apps use the ElevenLabs SDK with a LiveKit/WebRTC media connection; the web client uses the ElevenLabs web SDK over WebSocket.
 
 - **Voice Audio**: ElevenLabs receives audio from your microphone during a voice session.
 - **Voice Context**: The Happy app sends text to the voice agent so it can assist you. This can include active-session IDs and summaries; the current session's ID, project path, summary, message history, and new messages; session focus or readiness events; and pending permission requests, including the tool name and arguments. It may also include agent tool-call details configured for the voice session.
-- **Encryption Boundary**: Voice audio and context sent to the voice agent are not covered by Happy's end-to-end encryption or zero-knowledge architecture. Happy's server does not proxy this audio or context. For Happy-managed voice, it authenticates your Happy account, checks usage limits, and obtains a voice-session token; it does not check or know about your subscription. It processes account, agent, conversation, and voice-usage metadata for that purpose.
+- **Encryption Boundary**: Voice audio and context sent to the voice agent are not covered by Happy's end-to-end encryption or zero-knowledge architecture. Happy's server does not proxy this audio or context. For Happy-managed voice, it authenticates your Happy account, checks usage limits, and obtains a voice-session token; it does not check your subscription to allow a call. It processes account, agent, conversation, and voice-usage metadata for that purpose.
 - **Pseudonymous Voice Identifier**: For Happy-managed voice, Happy gives ElevenLabs a stable pseudonymous identifier derived from your Happy account ID using HMAC-SHA-256. This lets ElevenLabs apply per-user voice limits without using your raw Happy account ID as the voice user ID. The identifier can still link your voice sessions to one another.
 - **Direct Connection**: If you configure your own ElevenLabs agent and choose to bypass Happy's token flow, Happy bypasses its managed token and usage-limit flow. The selected ElevenLabs agent still receives the voice audio and context described above.
 
@@ -112,6 +121,7 @@ The optional voice feature is an exception to the encrypted synchronization mode
 - Leaving a Happy Cloud server deletes your devices' locations there
 - A device you haven't used for 30 days, with its location, is no longer shown or used. Its record is deleted the next time another of your devices reports its settings.
 - Deleted data is permanently removed from our servers within 30 days
+- Subscription records linked to your Happy account are kept while they are needed to add credits, handle refunds and keep a payment from being counted twice
 - Voice audio, voice-session context, and voice-usage records processed or retained by ElevenLabs are subject to ElevenLabs' own practices and privacy policy; they are not stored as Happy encrypted synchronization data.
 
 ## Your Rights
@@ -130,6 +140,7 @@ We share data with service providers only as needed to provide the features desc
 - **Cloudflare**: carries traffic to Happy Cloud and estimates location from your IP address
 - **PostHog**: the usage analytics described above
 - **RevenueCat**: subscription management
+- **Apple and Google**: sell the subscription, and confirm it to Happy Cloud when it is linked to your Happy account
 - **ElevenLabs**: the optional voice-agent service and voice-usage measurement. On native apps, voice media uses ElevenLabs' LiveKit/WebRTC transport; the web client uses ElevenLabs' WebSocket-based SDK.
 
 We do not send encrypted synchronization content to these providers as part of ordinary synchronization. Voice audio and context are the exception described in "Voice (Optional)" above.

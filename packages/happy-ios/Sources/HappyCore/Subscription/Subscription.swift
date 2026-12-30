@@ -10,8 +10,10 @@ import HappyWire
 ///
 /// **Whose it is.** This install's own anonymous customer
 /// (`$RCAnonymousID:` and 32 hex digits, as RevenueCat's SDK makes them),
-/// kept on the phone and never told to anyone but RevenueCat: not the
-/// Happy account, not analytics. No account, signed in or out, changes it.
+/// kept on the phone and told only to RevenueCat: not the Happy account,
+/// not analytics. No account, signed in or out, changes it. `SubscriptionLink`
+/// sends Happy Cloud the store's signed transaction, whose token is this
+/// customer; the server discards it.
 ///
 /// **Every phone on the Apple ID.** A purchase carries its customer
 /// readably: its `appAccountToken` is the customer's 32 hex digits as a

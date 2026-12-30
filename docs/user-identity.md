@@ -22,7 +22,9 @@ Happy Account CUID (e.g. cm4x7k2...)
 ├─✗ RevenueCat ── Not linked. Native apps use a random per-install
 │                 $RCAnonymousID, kept on the phone and shared only through
 │                 the store purchase (appAccountToken / obfuscatedAccountId).
-│                 The server never asks RevenueCat about anyone.
+│                 The server never asks RevenueCat about anyone. Happy Cloud
+│                 meets the id inside the store's record when a purchase is
+│                 linked (below) and discards it.
 │
 ├─► GitHub ────── External GitHub integer ID → stored in Account.githubUserId
 │                 Linked via OAuth in githubConnect.ts
@@ -33,6 +35,39 @@ Happy Account CUID (e.g. cm4x7k2...)
     Anthropic,    connectRoutes.ts: POST /v1/connect/:vendor/register
     Gemini)
 ```
+
+## Store purchases and the Happy Cloud account
+
+A Happy Cloud account is not the relay CUID above: it is the account behind
+the person's memberships of Happy Cloud servers. An App Store or Google Play
+subscription can be linked to it, so its monthly credits reach one server:
+
+```
+App Store / Google Play purchase
+│
+├─► RevenueCat ── the random $RCAnonymousID and the receipt. Decides `pro` and
+│                 the voice hours. No Happy account of either kind.
+│
+└─► Happy Cloud ─ the signed transaction or purchase token, sent by the phone
+                  to POST /v0/store-subscriptions/link as the signed-in member
+                  │
+                  ├─ kept with the account: the store's identifiers, dates
+                  │  and status needed to verify, grant and refund, and the
+                  │  server chosen
+                  └─ discarded: appAccountToken / obfuscatedAccountId, which
+                     is the $RCAnonymousID; never stored, logged or returned
+```
+
+- Until this, no Happy server knew who had bought anything. Now Happy Cloud
+  knows it for a linked purchase. RevenueCat still knows no Happy account, and
+  no stored record joins its customer to one.
+- One subscription belongs to one Happy account. Another gets
+  `409 linked_elsewhere`, which never says whose it is.
+- The relay, self-hosted servers and paired computers are never sent a
+  purchase.
+- On the phone, what was sent is remembered only as hashes of the account and
+  the store transaction.
+- The phones' side: [agent-voice-call.md](agent-voice-call.md#linking-it-to-a-happy-account).
 
 ## Auth Flow
 
@@ -58,7 +93,8 @@ Server extracts CUID from JWT via app.authenticate decorator
 | System | ID Type | Why |
 |--------|---------|-----|
 | ElevenLabs | HMAC-derived | Privacy — raw Happy ID never sent to ElevenLabs |
-| RevenueCat | Not linked (random per-install id) | Subscriptions are tracked on the phone; no server-side correlation |
+| RevenueCat | Not linked (random per-install id) | `pro` is decided on the phone; the id is never stored beside a Happy account |
+| App Store, Google Play | The store's subscription and payment ids, kept by Happy Cloud with the linked account | Monthly credits need an account to go to, once per payment, and must be refundable |
 | GitHub | Stored foreign key | Enables profile linking and account recovery via OAuth |
 | AI vendors | Stored encrypted | User-owned keys, need to be retrievable |
 

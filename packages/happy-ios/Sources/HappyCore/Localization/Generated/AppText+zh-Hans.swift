@@ -1689,6 +1689,16 @@ extension SimplifiedChineseText {
     public var native_subscriptions_queued: String { "已请求重试。续订仍在等待处理。" }
     public var native_subscriptions_working: String { "正在更新订阅…" }
     public var native_subscriptions_billing: String { "账单" }
+    public func native_subscriptionLink_monthly(amount: String, server: String) -> String {
+        "每月会向 \(server) 添加 \(amount) 的额度。"
+    }
+    public var native_subscriptionLink_which: String { "选择由哪个服务器接收订阅的额度。" }
+    public var native_subscriptionLink_choose: String { "选择服务器" }
+    public var native_subscriptionLink_change: String { "更改服务器" }
+    public var native_subscriptionLink_elsewhere: String { "此订阅已关联到另一个 Happy 账号。" }
+    public var native_subscriptionLink_later: String { "之后可以在设置中更改。" }
+    public var native_subscriptionLink_future: String { "对以后的付款生效。已添加的额度保持不变。" }
+    public var native_subscriptionLink_failed: String { "无法保存你的选择" }
     public var native_toolSections_title: String { "合并工具调用" }
     public var native_toolSections_description: String { "在智能体的聊天中，每一串工具调用显示为一行：工作时显示最新的调用，结束后显示摘要。关闭后，每个调用单独一行。" }
     public var native_accountKind_addCLIAccount: String { "添加 Happy CLI 账户" }

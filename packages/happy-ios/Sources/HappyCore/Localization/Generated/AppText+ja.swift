@@ -1689,6 +1689,16 @@ extension JapaneseText {
     public var native_subscriptions_queued: String { "再試行を依頼しました。更新はまだ完了していません。" }
     public var native_subscriptions_working: String { "サブスクリプションを更新中…" }
     public var native_subscriptions_billing: String { "請求" }
+    public func native_subscriptionLink_monthly(amount: String, server: String) -> String {
+        "毎月 \(amount) 分のクレジットが \(server) に追加されます。"
+    }
+    public var native_subscriptionLink_which: String { "サブスクリプションのクレジットを受け取るサーバーを選択してください。" }
+    public var native_subscriptionLink_choose: String { "サーバーを選択" }
+    public var native_subscriptionLink_change: String { "サーバーを変更" }
+    public var native_subscriptionLink_elsewhere: String { "このサブスクリプションは別の Happy アカウントに紐づいています。" }
+    public var native_subscriptionLink_later: String { "あとから設定で変更できます。" }
+    public var native_subscriptionLink_future: String { "今後の支払い分から適用されます。追加済みのクレジットは移動しません。" }
+    public var native_subscriptionLink_failed: String { "選択を保存できませんでした" }
     public var native_toolSections_title: String { "ツール呼び出しをまとめる" }
     public var native_toolSections_description: String { "エージェントのチャットで、一連のツール呼び出しを1行にまとめます。作業中は最新の呼び出し、終わると要約を表示します。オフにすると、呼び出しごとに1行になります。" }
     public var native_accountKind_addCLIAccount: String { "Happy CLI アカウントを追加" }

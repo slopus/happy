@@ -55,6 +55,10 @@ public final class AppCoordinator {
     private var notificationChannel: NotificationRouting.MessagingTarget?
     private var switchingForChannel = false
     private var accountRestored = false
+    /// The subscription's link to a Happy account: the servers it goes
+    /// through, and its picker (`SubscriptionServerViewController`).
+    private var linkAccounts: AccountsObservation?
+    private var linkObservation: SubscriptionObservation?
     private var backgrounded = false
     private var switchingForNotification = false
     private var lookingUpNotification = false
@@ -115,6 +119,7 @@ public final class AppCoordinator {
             Task { await Analytics.shared.accountsRestored() }
             self?.show(account.state)
             self?.accountRestored = true
+            self?.startSubscriptionLink()
             // Kept waitlisted servers asked, quietly: one let in is announced on home.
             if let context = self?.context { HomeAnnouncements.recheck(context: context) }
             self?.openPendingLink()
@@ -298,9 +303,43 @@ public final class AppCoordinator {
         if active, accountRestored { HomeAnnouncements.recheck(context: context) }
         // Back from the background: what the store and RevenueCat say now (launch asks on its own).
         if active, backgrounded { Offers.shared.foreground() }
+        // What waited while something else was on screen.
+        if active, accountRestored { askSubscriptionServer() }
         backgrounded = !active
         guard let session = context.account.session else { return }
         Task { await session.sendAppState(active ? "active" : "background") }
+    }
+
+    /// The signed-in servers are read: the subscription's credits can be
+    /// linked to their account, now and after each sign-in.
+    private func startSubscriptionLink() {
+        let link = Offers.shared.link
+        link.servers = context.account.agentConnections
+        linkObservation = link.observe { [weak self] in self?.askSubscriptionServer() }
+        link.launch()
+        linkAccounts = context.account.observeAccounts { _ in link.serversChanged() }
+    }
+
+    /// Asks which server gets the subscription's credits, once, and only
+    /// over a home or Support Happy with nothing else up: never over a
+    /// chat, a call, a step or the keyboard. Until then Support Happy
+    /// offers it.
+    private func askSubscriptionServer() {
+        let link = Offers.shared.link
+        guard link.prompt != nil else { return }
+        // After whatever the same turn is putting up.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let choice = link.prompt, !context.isRootPending, window.windowScene?.activationState == .foregroundActive,
+                  window.rootViewController === shell, shell.presentedViewController == nil, shell.stackTransition == nil,
+                  CallController.shared.state == .idle, !Self.isTyping(in: window), let top = shell.topViewController,
+                  top is SupportViewController || top is MainPanelPlaceholderViewController || top === shell.agentHome || top === shell.legacyHome else { return }
+            link.prompted(choice)
+            SubscriptionServerViewController.present(choice, link: link, from: top)
+        }
+    }
+
+    private static func isTyping(in view: UIView) -> Bool {
+        view.isFirstResponder && view is UIKeyInput || view.subviews.contains(where: isTyping)
     }
 
     /// Opens a Happy link from outside the app, routed as a scanned code

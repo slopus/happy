@@ -159,7 +159,9 @@ apps'.
   price is the store's. No key, no product or no answer: nothing is sold.
 - **Whose purchase.** The customer is the install's own anonymous id
   (`$RCAnonymousID:` and 32 hex digits), kept on the phone. It is not the
-  Happy account, never sent to Happy's server, and never the PostHog
+  Happy account, never sent to Happy's server by itself (a linked purchase
+  carries it, and the server discards it: see
+  [Linking it](#linking-it-to-a-happy-account)), and never the PostHog
   distinct id; signing in or out, or switching accounts, changes nothing. A
   purchase carries its customer readably, for good: Play's
   `obfuscatedAccountId` is the id itself, StoreKit's `appAccountToken` is
@@ -184,6 +186,60 @@ apps'.
   the store's grace period the month that was running carries on with no end,
   adding no hours. Grace is read from the subscription
   (`grace_period_expires_date`), not the entitlement.
+
+### Linking it to a Happy account
+
+The same subscription also puts credits in one Happy Cloud server each month.
+For that the phone sends the store's proof of purchase to Happy Cloud, which
+checks it with Apple or Google and keeps it with the signed-in Happy account.
+This is a separate owner beside the subscription (iOS
+`HappyCore/Subscription/SubscriptionLink.swift`): it only reads the store,
+finishes and acknowledges nothing, and nothing that fails in it reaches a
+purchase, `pro` or voice. The rules are both apps'.
+
+- **Inert until the server is ready.** `GET /v0/health` says
+  `capabilities.storeSubscriptions.apple` and `.google`. Missing or false:
+  nothing is sent and nothing new is shown.
+- **When.** At launch, in the foreground, after a sign-in, a purchase and
+  Restore. One attempt each, never on a timer. The store is read first, so a
+  phone with nothing unsent asks no server anything; then a fresh health
+  answer, then `POST /v0/store-subscriptions/link`.
+- **What.** An active, verified subscription the store holds: iOS its signed
+  transaction, Android its purchase token and product.
+- **Where.** Happy Cloud servers only, never a self-hosted server, a paired
+  computer or the relay. Once per Happy account, through one of its servers.
+  With two accounts on a phone, the one in front goes first and the other is
+  told `linked_elsewhere`.
+- **Once.** What an account was sent is remembered, hashed, by store
+  transaction: a renewal is sent, a foreground resends nothing. A 409 or 422
+  is remembered the same way. A 503, any other error or no network keeps
+  nothing, shows nothing and waits for the next of the moments above.
+- **Changed meanwhile.** An answer for an account signed out, or signed in to
+  again, during the request is dropped.
+- **Which server.** With one server the account's credits go there. With
+  several the server answers `needsServer` and the phone asks, in a small
+  sheet of the servers it returned: select, then Save
+  (`PUT /v0/store-subscriptions/{id}`). It opens by itself at most once per
+  account and transaction, only with nothing else on screen.
+- **What it says,** on Support Happy only, and only once the server has
+  answered:
+  - linked, `active` or `grace`: "$20.00 in credits is added to <server> each
+    month." with the server's own amount and name, and "Change Server" when
+    the account has several. `non_renewing` and `ended` promise nothing;
+  - `needsServer`: "Choose which server gets your subscription's credits."
+    and "Choose Server";
+  - `linked_elsewhere`: "This subscription is linked to another Happy
+    account.", never an alert;
+  - anything else: nothing.
+- **Privacy.** The signed transaction and the purchase token are secrets:
+  never logged, kept, or put in analytics or an error. They carry the random
+  RevenueCat customer id; the server discards it. See
+  [user-identity.md](user-identity.md) and `PRIVACY.md`.
+- **Buying on the web** is never mentioned or linked to on a phone.
+- **An account the phone can't name.** A connection made from a computer's
+  scanned code knows its server's member, not the Happy account. It counts as
+  an account of its own, so one account may be sent the same transaction
+  through two servers. The server's answer to a repeat is the same.
 
 ### Voice's welcome and paywall
 

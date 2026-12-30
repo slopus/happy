@@ -102,13 +102,16 @@ final class AppConfigurationTests: XCTestCase {
         }
     }
 
-    func testThePrivacyManifestNamesApproximateLocation() throws {
+    func testThePrivacyManifestNamesApproximateLocationAndPurchases() throws {
         let data = try Data(contentsOf: appDirectory.appendingPathComponent("PrivacyInfo.xcprivacy"))
         let manifest = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
         let collected = try XCTUnwrap(manifest["NSPrivacyCollectedDataTypes"] as? [[String: Any]])
-        XCTAssertEqual(collected.map { $0["NSPrivacyCollectedDataType"] as? String }, ["NSPrivacyCollectedDataTypeCoarseLocation"])
-        XCTAssertEqual(collected.first?["NSPrivacyCollectedDataTypeLinked"] as? Bool, true)
-        XCTAssertEqual(collected.first?["NSPrivacyCollectedDataTypeTracking"] as? Bool, false)
+        XCTAssertEqual(collected.map { $0["NSPrivacyCollectedDataType"] as? String }, ["NSPrivacyCollectedDataTypeCoarseLocation", "NSPrivacyCollectedDataTypePurchaseHistory"])
+        for entry in collected {
+            XCTAssertEqual(entry["NSPrivacyCollectedDataTypeLinked"] as? Bool, true)
+            XCTAssertEqual(entry["NSPrivacyCollectedDataTypeTracking"] as? Bool, false)
+            XCTAssertEqual(entry["NSPrivacyCollectedDataTypePurposes"] as? [String], ["NSPrivacyCollectedDataTypePurposeAppFunctionality"])
+        }
     }
 
     /// One version for every variant: the plists' version (kept equal by

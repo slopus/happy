@@ -1689,6 +1689,16 @@ extension RussianText {
     public var native_subscriptions_queued: String { "Повторная попытка запрошена. Продление ещё не завершено." }
     public var native_subscriptions_working: String { "Обновляем подписку…" }
     public var native_subscriptions_billing: String { "Оплата" }
+    public func native_subscriptionLink_monthly(amount: String, server: String) -> String {
+        "Каждый месяц баланс \(server) пополняется на \(amount)."
+    }
+    public var native_subscriptionLink_which: String { "Выберите сервер, который будет получать средства по вашей подписке." }
+    public var native_subscriptionLink_choose: String { "Выбрать сервер" }
+    public var native_subscriptionLink_change: String { "Сменить сервер" }
+    public var native_subscriptionLink_elsewhere: String { "Эта подписка привязана к другому аккаунту Happy." }
+    public var native_subscriptionLink_later: String { "Позже это можно изменить в настройках." }
+    public var native_subscriptionLink_future: String { "Действует для будущих платежей. Уже зачисленные средства останутся на прежнем месте." }
+    public var native_subscriptionLink_failed: String { "Не удалось сохранить выбор" }
     public var native_toolSections_title: String { "Группировать вызовы инструментов" }
     public var native_toolSections_description: String { "В чате агента каждая серия вызовов инструментов — одна строка: последний вызов, пока идёт работа, затем сводка. Если выключено, каждый вызов — отдельная строка." }
     public var native_accountKind_addCLIAccount: String { "Добавить аккаунт Happy CLI" }

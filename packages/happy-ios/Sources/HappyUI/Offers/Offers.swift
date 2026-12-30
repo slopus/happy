@@ -31,36 +31,43 @@ enum OfferResult: Equatable {
 @MainActor
 public final class Offers {
     /// The app's; tests put their own in its place.
-    public internal(set) static var shared = Offers(subscription: Offers.build())
+    public internal(set) static var shared = Offers.build()
 
     let subscription: Subscription
+    /// Gives the subscription's monthly credits to a Happy account's server. Beside
+    /// `subscription`: nothing it does or fails at reaches the purchase.
+    let link: SubscriptionLink
     let intro: CallIntro
     /// Debug builds' test screens only: the subscription drawn as on sale at this price.
     let preview: String?
     private weak var shown: OfferSheetViewController?
     private var observation: SubscriptionObservation?
 
-    init(subscription: Subscription, intro: CallIntro = CallIntro(), preview: String? = Offers.previewPrice) {
+    init(subscription: Subscription, link: SubscriptionLink = SubscriptionLink(store: nil, defaults: InMemoryKeyValueStore()),
+         intro: CallIntro = CallIntro(), preview: String? = Offers.previewPrice) {
         self.subscription = subscription
+        self.link = link
         self.intro = intro
         self.preview = preview
     }
 
     /// The build's: StoreKit and RevenueCat with its key, nothing without
     /// one; the preview app's grants it, with no store. Debug runs can ask
-    /// for a fixture (`HAPPY_SUBSCRIPTION_FIXTURE`).
-    private static func build() -> Subscription {
+    /// for a fixture (`HAPPY_SUBSCRIPTION_FIXTURE`). Only the first links
+    /// anything to a Happy account.
+    private static func build() -> Offers {
         #if DEBUG
-        if let fixture = SubscriptionFixture(ProcessInfo.processInfo.environment["HAPPY_SUBSCRIPTION_FIXTURE"]) { return fixture.subscription }
+        if let fixture = SubscriptionFixture(ProcessInfo.processInfo.environment["HAPPY_SUBSCRIPTION_FIXTURE"]) { return Offers(subscription: fixture.subscription) }
         #endif
         if AppVariant.current().grantsPro {
-            return Subscription(store: nil, revenueCat: nil, defaults: UserDefaultsStore(suiteName: "happy.subscription"), grantsPro: true)
+            return Offers(subscription: Subscription(store: nil, revenueCat: nil, defaults: UserDefaultsStore(suiteName: "happy.subscription"), grantsPro: true))
         }
         let key = RevenueCatClient.key(Bundle.main.object(forInfoDictionaryKey: "HappyRevenueCatAppleKey"))
-        return Subscription(
-            store: key.map { _ in StoreKitSubscriptionStore() },
-            revenueCat: key.map { RevenueCatClient(transport: URLSessionTransport(), key: $0) },
-            defaults: UserDefaultsStore(suiteName: "happy.subscription")
+        let store = key.map { _ in StoreKitSubscriptionStore() }
+        return Offers(
+            subscription: Subscription(store: store, revenueCat: key.map { RevenueCatClient(transport: URLSessionTransport(), key: $0) },
+                                       defaults: UserDefaultsStore(suiteName: "happy.subscription")),
+            link: SubscriptionLink(store: store, defaults: UserDefaultsStore(suiteName: "happy.subscription-link"))
         )
     }
 
@@ -81,9 +88,11 @@ public final class Offers {
 
     /// The foreground: what the store left unfinished, whose subscription
     /// the App Store account holds, what's on sale, what RevenueCat says.
-    /// The subscription is this install's, whatever account is signed in.
+    /// The subscription is this install's, whatever account is signed in;
+    /// its credits go to an account's server (`link`).
     func foreground() {
         subscription.refresh()
+        link.run()
     }
 
     /// What the sheets offer. A debug preview charges and grants nothing.
@@ -143,6 +152,8 @@ public final class Offers {
         if case .preview = offer { return Alerts.show(Strings.Call.upgradePreviewTitle, Strings.Call.upgradePreviewMessage, on: controller) }
         let result = await subscription.buy()
         Analytics.shared.purchaseEnded(result)
+        // The store has it, whatever RevenueCat says.
+        if result == .purchased || result == .unconfirmed { link.run() }
         guard controller.viewIfLoaded?.window != nil else { return }
         switch result {
         case .pending: Alerts.show(Strings.Offer.pendingTitle, Strings.Offer.pendingMessage, on: controller)
@@ -158,6 +169,7 @@ public final class Offers {
         if case .preview = offer { return Alerts.show(Strings.Call.upgradePreviewTitle, Strings.Call.upgradePreviewMessage, on: controller) }
         let result = await subscription.restore()
         Analytics.shared.restoreEnded(result)
+        link.run()
         guard controller.viewIfLoaded?.window != nil else { return }
         switch result {
         case .restored: Alerts.show(Strings.Offer.restoredTitle, on: controller)

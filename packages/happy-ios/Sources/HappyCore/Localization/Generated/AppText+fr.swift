@@ -1689,6 +1689,16 @@ extension FrenchText {
     public var native_subscriptions_queued: String { "Nouvelle tentative demandée. Le renouvellement est toujours en attente." }
     public var native_subscriptions_working: String { "Mise à jour de l’abonnement…" }
     public var native_subscriptions_billing: String { "Facturation" }
+    public func native_subscriptionLink_monthly(amount: String, server: String) -> String {
+        "\(server) reçoit \(amount) de crédits chaque mois."
+    }
+    public var native_subscriptionLink_which: String { "Choisissez le serveur qui reçoit les crédits de votre abonnement." }
+    public var native_subscriptionLink_choose: String { "Choisir le serveur" }
+    public var native_subscriptionLink_change: String { "Changer de serveur" }
+    public var native_subscriptionLink_elsewhere: String { "Cet abonnement est associé à un autre compte Happy." }
+    public var native_subscriptionLink_later: String { "Vous pourrez modifier ce choix plus tard dans les réglages." }
+    public var native_subscriptionLink_future: String { "Ce choix s’applique aux prochains paiements. Les crédits déjà ajoutés restent où ils sont." }
+    public var native_subscriptionLink_failed: String { "Impossible d’enregistrer votre choix" }
     public var native_toolSections_title: String { "Regrouper les appels d’outils" }
     public var native_toolSections_description: String { "Dans la discussion d’un agent, chaque série d’appels d’outils tient sur une ligne : le dernier appel pendant le travail, puis un résumé. Si l’option est désactivée, chaque appel a sa propre ligne." }
     public var native_accountKind_addCLIAccount: String { "Ajouter un compte Happy CLI" }

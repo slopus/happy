@@ -1689,6 +1689,16 @@ extension EnglishText {
     public var native_subscriptions_queued: String { "Retry requested. Renewal is still pending." }
     public var native_subscriptions_working: String { "Updating subscription…" }
     public var native_subscriptions_billing: String { "Billing" }
+    public func native_subscriptionLink_monthly(amount: String, server: String) -> String {
+        "\(amount) in credits is added to \(server) each month."
+    }
+    public var native_subscriptionLink_which: String { "Choose which server gets your subscription’s credits." }
+    public var native_subscriptionLink_choose: String { "Choose Server" }
+    public var native_subscriptionLink_change: String { "Change Server" }
+    public var native_subscriptionLink_elsewhere: String { "This subscription is linked to another Happy account." }
+    public var native_subscriptionLink_later: String { "You can change this later in Settings." }
+    public var native_subscriptionLink_future: String { "This applies to future payments. Credits already added stay where they are." }
+    public var native_subscriptionLink_failed: String { "Couldn’t save your choice" }
     public var native_toolSections_title: String { "Group tool calls" }
     public var native_toolSections_description: String { "In an agent's chat, each run of tool calls is one line: the latest call while it works, then a summary. Off, every call is a row of its own." }
     public var native_accountKind_addCLIAccount: String { "Add Happy CLI account" }

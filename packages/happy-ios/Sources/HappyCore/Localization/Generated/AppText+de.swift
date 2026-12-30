@@ -1689,6 +1689,16 @@ extension GermanText {
     public var native_subscriptions_queued: String { "Neuer Versuch angefordert. Die Verlängerung steht noch aus." }
     public var native_subscriptions_working: String { "Abo wird aktualisiert…" }
     public var native_subscriptions_billing: String { "Abrechnung" }
+    public func native_subscriptionLink_monthly(amount: String, server: String) -> String {
+        "\(server) erhält jeden Monat \(amount) Guthaben."
+    }
+    public var native_subscriptionLink_which: String { "Wähle aus, welcher Server das Guthaben aus deinem Abo erhält." }
+    public var native_subscriptionLink_choose: String { "Server auswählen" }
+    public var native_subscriptionLink_change: String { "Server ändern" }
+    public var native_subscriptionLink_elsewhere: String { "Dieses Abo ist mit einem anderen Happy-Konto verknüpft." }
+    public var native_subscriptionLink_later: String { "Du kannst das später in den Einstellungen ändern." }
+    public var native_subscriptionLink_future: String { "Das gilt für künftige Zahlungen. Bereits gutgeschriebenes Guthaben bleibt, wo es ist." }
+    public var native_subscriptionLink_failed: String { "Deine Auswahl konnte nicht gespeichert werden" }
     public var native_toolSections_title: String { "Tool-Aufrufe gruppieren" }
     public var native_toolSections_description: String { "Im Chat eines Agents ist jede Folge von Tool-Aufrufen eine Zeile: der neueste Aufruf, solange der Agent arbeitet, danach eine Zusammenfassung. Ist die Option aus, steht jeder Aufruf in einer eigenen Zeile." }
     public var native_accountKind_addCLIAccount: String { "Happy CLI-Account hinzufügen" }
