@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.start
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -47,7 +48,8 @@ object HeroStepTags {
  * stand in the same place: on the first screen's Grain Gradient, the still
  * TV and the title where the first screen has its art and title
  * ([HeroColumn]), whatever the [words], and the [actions] where that
- * screen's two buttons are, in its group ([StartGroup]), their room kept.
+ * screen's two buttons are, in its group ([StartGroup]), their room kept; [oneRow],
+ * what is there is one row on the bottom line ([com.slopus.happy.ui.connection.NeutralPair], or the wait after it), with no room over it.
  * The actions stay while words too long for the window scroll over them. The window's bars are left clear; the step draws
  * its own bar over the top row ([CloudSpec.barHeight]). [after] comes last in
  * the column, for what takes no room of its own. The TV is still: it never
@@ -58,6 +60,7 @@ internal fun HeroStep(
     words: @Composable ColumnScope.() -> Unit,
     actions: @Composable ColumnScope.() -> Unit,
     modifier: Modifier = Modifier,
+    oneRow: Boolean = false,
     contentModifier: Modifier = Modifier,
     artModifier: Modifier = Modifier,
     /** The still TV, or another step's own art, at the window's size. */
@@ -72,7 +75,7 @@ internal fun HeroStep(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)),
         ) {
-            val frame = HeroFrame.of(maxHeight)
+            val frame = HeroFrame.of(maxWidth, maxHeight)
             HeroColumn(
                 frame,
                 constraints.maxHeight,
@@ -81,7 +84,7 @@ internal fun HeroStep(
                 hero = {
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(artModifier) {
-                            Box(Modifier.testTag(HeroStepTags.ART).size(frame.slot), contentAlignment = Alignment.Center) { art(frame.art) }
+                            Box(Modifier.testTag(HeroStepTags.ART).size(frame.art), contentAlignment = Alignment.Center) { art(frame.art) }
                         }
                         Spacer(Modifier.height(frame.artGap))
                         Column(
@@ -95,9 +98,10 @@ internal fun HeroStep(
                     }
                 },
                 actions = {
-                    // Two buttons' room, whatever the step has: its first action falls where Scan QR code is.
+                    // Two buttons' room, whatever the step has: its first action falls where Scan QR code is. One row is on the bottom line.
+                    val room = if (oneRow) RoundButtonSize.Large.height else RoundButtonSize.Large.height * 2 + StartSpec.buttonGap
                     StartGroup(Modifier.padding(bottom = CloudSpec.bottomLine)) {
-                        Column(Modifier.fillMaxWidth().heightIn(min = RoundButtonSize.Large.height * 2 + StartSpec.buttonGap), content = actions)
+                        Column(Modifier.fillMaxWidth().heightIn(min = room), verticalArrangement = if (oneRow) Arrangement.Center else Arrangement.Top, content = actions)
                     }
                 },
                 after = { after(frame) },

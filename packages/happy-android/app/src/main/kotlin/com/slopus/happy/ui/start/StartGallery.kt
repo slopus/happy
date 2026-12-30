@@ -110,9 +110,10 @@ val StartSlides = listOf(
 
 /** iOS's StartLayout.Metrics, in dp. */
 object StartGallerySpec {
-    /** The art, in its slot; and a short window's, its slot its own size. */
-    val art = CloudSpec.heroArt
-    val artSlot = CloudSpec.heroArtSlot
+    /** The art, the size every step's is ([CloudSpec.art]); a tablet's; and a short window's ([artShort]). */
+    val art = CloudSpec.art
+    val artTablet = 128.dp
+    val tabletWidth = 600.dp
     /** The Happy mark fills this much of its square; a scene fills all of it. */
     const val ART_FILL = 0.8f
     /** Happy Cloud's Liquid Metal mark is drawn this much larger than the art's square (iOS StartLayout.Metrics.cloudScale). */
@@ -125,13 +126,13 @@ object StartGallerySpec {
     /**
      * Under this, the login buttons on a first screen
      * ([com.slopus.happy.ui.connection.LoginScreen]) leave the art little: a
-     * short window has one smaller art, with which they fit in every language
-     * down to 568 tall, on every screen alike ([HeroFrame]). It and its gap clear the ⋮'s
+     * short window has one smaller art, with which they fit
+     * on every screen alike ([HeroFrame]). It and its gap clear the ⋮'s
      * row, so art that rises beside the ⋮ puts no word under it.
      */
     val shortHeight = 736.dp
-    val artShort = 40.dp
-    val artGapShort = 8.dp
+    val artShort = 56.dp
+    val artGapShort = 16.dp
     /** The dots' own row is clear of the words. */
     val dotsGapShort = 0.dp
     val waysGapShort = 8.dp
@@ -234,7 +235,6 @@ internal fun StartGallery(
                 SlideArt(
                     art = slides[page].art,
                     side = frame.art,
-                    slot = frame.slot,
                     tint = textColor,
                     plays = arrivals[page],
                     showing = page == pager.settledPage,
@@ -274,8 +274,8 @@ internal fun StartGallery(
 }
 
 @Composable
-private fun SlideArt(art: StartSlide.Art, side: Dp, slot: Dp, tint: Color, plays: Int, showing: Boolean, onReplay: (Int) -> Unit, modifier: Modifier) {
-    Box(modifier.size(slot), contentAlignment = Alignment.Center) {
+private fun SlideArt(art: StartSlide.Art, side: Dp, tint: Color, plays: Int, showing: Boolean, onReplay: (Int) -> Unit, modifier: Modifier) {
+    Box(modifier.size(side), contentAlignment = Alignment.Center) {
         when (art) {
             StartSlide.Art.Logo -> Image(
                 painter = painterResource(R.drawable.logo_black),

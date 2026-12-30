@@ -192,7 +192,7 @@ private class InstallPlaces {
 
 /** The two still scenes in the screen's free room ([InstallFillers]). */
 internal object InstallFillerSpec {
-    /** A filler's square: under the TV's 128, and a short window's 40, so the TV stays the picture. */
+    /** A filler's square: under the TV's 96, and a short window's 56, so the TV stays the picture. */
     val size = 62.dp
     val sizeShort = 34.dp
     /** A room too short for its filler shows it smaller, down to this; shorter still, not at all. */

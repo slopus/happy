@@ -21,6 +21,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.connection.CloudName
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.PHONE_WIDTH
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import com.slopus.happy.ui.assertBox
 import com.slopus.happy.ui.assertDp
 import com.slopus.happy.ui.bounds
@@ -36,7 +38,7 @@ import org.robolectric.annotation.Config
 
 /**
  * Happy Cloud's waitlist after signing in: reserve a handle and join. The
- * field starts focused; Join is held until the name check says it is free;
+ * field waits for a tap; Join is held until the name check says it is free;
  * joined, the page changes in place, Set up Happy on my machine where Join was
  * and the ways to message Kirill in room that was empty; the address written
  * to ends his note, in bold.
@@ -147,9 +149,9 @@ class CloudWaitlistScreenTest {
 
     /**
      * The stack from the top: the sign-off 8 under the note, the field 32
-     * under it, the button 24 under its status line; joined, the line 24 under
-     * the button, the row 10 under that, Email me and the two circles 44 tall,
-     * 8 apart, centred.
+     * under it; joined, the line 24 under the field's status line, the row 10 under
+     * that, Email me and the two circles 44 tall, 8 apart, centred; the button
+     * on the bottom line, at least 24 under them.
      */
     @Test
     fun itStacksFromTheTop() {
@@ -169,14 +171,37 @@ class CloudWaitlistScreenTest {
         assertDp("sign-off", 24, signed.height)
         assertDp("sign-off → field", 32, field.top - signed.bottom)
         assertDp("field height", 58, field.height)
-        assertDp("field → button", 8 + 20 + 24, primary.top - field.bottom)
-        assertDp("button → line", 24, message.top - primary.bottom)
+        assertDp("field → line", 8 + 20 + 24, message.top - field.bottom)
+        assertTrue("row → button ${primary.top - reach.bottom}", primary.top - reach.bottom >= 24.dp - 0.34.dp)
+        assertDp("button on the bottom line", (891 - 16).dp, primary.bottom)
         assertDp("line → row", 10, reach.top - message.bottom)
         assertDp("email height", 44, email.height)
         assertTrue("email width ${email.width}", email.width >= 168.dp)
         assertBox("x", x, email.right + 8.dp, reach.top, 44.dp, 44.dp)
         assertBox("discord", discord, x.right + 8.dp, reach.top, 44.dp, 44.dp)
         assertDp("row centred", PHONE_WIDTH.dp / 2, (reach.left + reach.right) / 2)
+    }
+
+    /** On a short window the words scroll over the button, which has its place in both states; nothing moves on joining. */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun onAShortWindowTheWordsScrollAndJoiningMovesNothing() {
+        handle = "acme"
+        availability = CloudName.Available
+        screen()
+        val button = rule.node(CloudTags.PRIMARY).assertIsDisplayed().bounds
+        assertDp("button on the bottom line", (640 - 16).dp, button.bottom)
+        rule.node(CloudWaitlistTags.HANDLE).performScrollTo().assertIsDisplayed()
+        val tags = listOf(CloudTags.TITLE, CloudWaitlistTags.SIGNED, CloudWaitlistTags.HANDLE, CloudTags.PRIMARY)
+        val pending = tags.map { rule.node(it).bounds }
+        waitlist = CloudWaitlist.Joined
+        rule.waitForIdle()
+        assertEquals(pending, tags.map { rule.node(it).bounds })
+        rule.node(CloudWaitlistTags.REACH).performScrollTo().assertIsDisplayed()
+        rule.onNode(androidx.compose.ui.test.hasScrollAction() and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasTestTag(CloudTags.TITLE))).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) { it(0f, 100_000f) }
+        rule.waitForIdle()
+        assertDp("at its end the row 24 over the button", button.top - 24.dp, rule.node(CloudWaitlistTags.REACH).bounds.bottom)
+        assertEquals(button, rule.node(CloudTags.PRIMARY).bounds)
     }
 
     /** With a connection on the phone, joined offers no setup: no button, and the row where it was. */

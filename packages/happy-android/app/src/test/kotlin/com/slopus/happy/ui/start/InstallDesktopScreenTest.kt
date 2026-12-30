@@ -61,8 +61,8 @@ import org.robolectric.annotation.GraphicsMode
 
 private const val PHONE_HEIGHT = 891
 
-/** Over the second button (50), 12 between them, 24 above the bottom. */
-private const val SCAN_BOTTOM = PHONE_HEIGHT - 24 - 50 - 12
+/** Over the second button (50), 12 between them, 16 above the bottom. */
+private const val SCAN_BOTTOM = PHONE_HEIGHT - 16 - 50 - 12
 
 /** The first step as it is laid out: "on your computer" and "from happy.engineering" each stay whole. */
 private const val STEP_ONE = "Download Happy on\u00A0your\u00A0computer from\u00A0happy.engineering"
@@ -101,7 +101,7 @@ class InstallDesktopScreenTest {
         assertDp("12 under scan", scan.bottom + 12.dp, second.top)
         assertEquals("as wide as scan", scan.left to scan.right, second.left to second.right)
         assertDp("as tall", scan.height, second.height)
-        assertDp("24 above the bottom", PHONE_HEIGHT.dp - 24.dp, second.bottom)
+        assertDp("16 above the bottom", PHONE_HEIGHT.dp - 16.dp, second.bottom)
         rule.onNodeWithText("Sign in").performClick()
         assertEquals(listOf("second"), taps)
     }
@@ -155,12 +155,12 @@ class InstallDesktopScreenTest {
         rule.onNodeWithText("Mobile\u00A0access", substring = true).assertDoesNotExist()
         rule.node(InstallDesktopTags.BACKGROUND).assertExists()
 
-        // The TV in its 136 slot, the title 24 under it, the steps 12 under that; Scan where Continue is, over the second button.
+        // The TV, 96, the title 24 under it, the steps 12 under that; Scan where Continue is, over the second button.
         val art = rule.node(InstallDesktopTags.ART).bounds
         val title = rule.node(InstallDesktopTags.TITLE).bounds
         val scan = rule.node(InstallDesktopTags.SCAN).bounds
-        assertDp("art", 136, art.width)
-        assertDp("art square", 136, art.height)
+        assertDp("art", 96, art.width)
+        assertDp("art square", 96, art.height)
         assertDp("title 24 under the art", art.bottom + 24.dp, title.top)
         assertDp("scan where continue is", SCAN_BOTTOM.dp, scan.bottom)
         assertTrue("scan at least 280 wide", scan.width >= 280.dp - 0.34.dp)
@@ -341,7 +341,7 @@ class InstallDesktopScreenTest {
         val scan = rule.node(InstallDesktopTags.SCAN).bounds
         val robot = filler(InstallDesktopTags.ROBOT)!!
         val sparkles = filler(InstallDesktopTags.SPARKLES)!!
-        assertDp("the TV is a short window's", 40, art.width)
+        assertDp("the TV is a short window's", 56, art.width)
         assertNear("the robot's tilted box", tilted(34, InstallFillerSpec.ROBOT_TILT), robot.width)
         assertNear("the sparkles' tilted box", tilted(34, InstallFillerSpec.SPARKLES_TILT), sparkles.width)
         assertTrue("no room over the TV", art.top - bar < robot.height + 24.dp)

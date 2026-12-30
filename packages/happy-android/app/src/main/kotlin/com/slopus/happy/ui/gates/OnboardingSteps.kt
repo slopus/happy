@@ -678,7 +678,8 @@ internal data class SentInvite(val email: String?, val invite: TeamInvite)
  * optional and nothing is sent. Send invite is
  * always on: without an address that looks like one it shakes the field and
  * puts the cursor in it (iOS's). The field asks the keyboard for no
- * suggestions, and with the keyboard up the actions ride just over it.
+ * suggestions, and with the keyboard up the action rides just over it, the field over that. A [StepTemplate.List]:
+ * who was invited is its rows.
  */
 @Composable
 internal fun TeammatesStep(server: String, actions: OnboardingActions, gateId: String = "teammates") {
@@ -746,7 +747,7 @@ internal fun TeammatesStep(server: String, actions: OnboardingActions, gateId: S
     }
     StepBarAction(skipAction(actions, runner, gateId.takeIf { sent.isEmpty() }))
     CloudFrame(
-        template = StepTemplate.Form,
+        template = StepTemplate.List,
         title = stringResource(R.string.cloud_onboarding_teammates_title),
         notice = runner.notice(),
         onBack = null,
@@ -1233,7 +1234,7 @@ class ChiefIntro(
 
 /**
  * Its own default avatar, animated once ([ChiefOfStaffAvatar]; never a server
- * picture or a placeholder, Steve), in the scene's place ([CloudSpec.art]), "Meet" and its name,
+ * picture or a placeholder, Steve), in the scene's place and at its size, "Meet" and its name,
  * one subtitle line, then three short points, each a glyph and a line, in
  * a compact block left-aligned under it (the same on every app), and one
  * action: Start, spinning while the first prompt goes. A failure, or no
@@ -1253,7 +1254,7 @@ internal fun ChiefIntroStep(intro: ChiefIntro) {
         notice = runner.notice(),
         onBack = null,
         body = stringResource(R.string.cloud_onboarding_chief_subtitle),
-        top = { ChiefOfStaffAvatar(CloudSpec.art, ChiefIntroSpec.radius) },
+        top = { size -> ChiefOfStaffAvatar(size, size * ChiefIntroSpec.RADIUS) },
         primary = CloudAction(
             stringResource(R.string.cloud_onboarding_chief_start),
             {
@@ -1289,8 +1290,8 @@ private val CHIEF_POINTS = listOf(
 )
 
 internal object ChiefIntroSpec {
-    /** The avatar's corners: home's rounded square (its row's ratio, 8 on 30) at the scene's size, still and video alike. */
-    val radius = CloudSpec.art * (com.slopus.happy.ui.connection.AgentHomeSpec.tileRadius / com.slopus.happy.ui.connection.AgentHomeSpec.mark)
+    /** The avatar's corners, as a share of its size: home's rounded square (its row's ratio, 8 on 30), still and video alike. */
+    val RADIUS = (com.slopus.happy.ui.connection.AgentHomeSpec.tileRadius / com.slopus.happy.ui.connection.AgentHomeSpec.mark)
     val pointIcon = 22.dp
     val pointIconGap = 12.dp
     val pointGap = 14.dp

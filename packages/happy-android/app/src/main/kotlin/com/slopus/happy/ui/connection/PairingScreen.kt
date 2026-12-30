@@ -21,6 +21,12 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import com.slopus.happy.ui.components.PageProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.slopus.happy.ui.components.RoundButtonSize
+import com.slopus.happy.ui.start.StartSpec
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -29,6 +35,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
 import com.slopus.happy.connection.PairingState
@@ -136,9 +143,10 @@ fun PairingScreen(
             }
             actions = {
                 // Neither is the default (Kirill): the same neutral pill, width and weight, so the emoji decide, not the button.
-                NeutralAction(stringResource(R.string.pairing_match), { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.PairEmojiMatch); onConfirm() }, Modifier.testTag(PairingTags.MATCH))
-                Spacer(Modifier.height(CloudSpec.pillGap))
-                NeutralAction(stringResource(R.string.pairing_mismatch), { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.PairEmojiMismatch); onReject() }, Modifier.testTag(PairingTags.MISMATCH))
+                NeutralPair(
+                    { NeutralAction(stringResource(R.string.pairing_mismatch), { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.PairEmojiMismatch); onReject() }, it.testTag(PairingTags.MISMATCH), paddingHorizontal = PAIR_PADDING) },
+                    { NeutralAction(stringResource(R.string.pairing_match), { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.PairEmojiMatch); onConfirm() }, it.testTag(PairingTags.MATCH), paddingHorizontal = PAIR_PADDING) },
+                )
             }
         }
         is PairingState.Confirming -> {
@@ -188,7 +196,7 @@ fun PairingScreen(
     val opening = (state as? PairingState.Paired)?.opening == true
     BackHandler(enabled = opening) {}
     Box(Modifier.fillMaxSize()) {
-        HeroStep(words = words, actions = actions)
+        HeroStep(words = words, actions = actions, oneRow = state is PairingState.Compare || state is PairingState.Confirming)
         // The onboarding steps' bar: back in a round glass control, over the gradient; the title is the step's own.
         val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
         Box(Modifier.windowInsetsPadding(bars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
@@ -197,7 +205,27 @@ fun PairingScreen(
     }
 }
 
+/**
+ * Two equal answers side by side, across the words' column on the bottom line ([HeroStep]'s `oneRow`): [first],
+ * the one that stops, then [last]. One as tall as the other, whichever's words wrap.
+ */
+@Composable
+internal fun NeutralPair(first: @Composable (Modifier) -> Unit, last: @Composable (Modifier) -> Unit) {
+    // The column, in the group's own narrower margins.
+    val margin = CloudSpec.sidePadding - StartSpec.groupMargin
+    Row(
+        Modifier.width(CloudSpec.columnMaxWidth + margin * 2).padding(horizontal = margin).height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(CloudSpec.pillGap),
+    ) {
+        first(Modifier.weight(1f).fillMaxHeight())
+        last(Modifier.weight(1f).fillMaxHeight())
+    }
+}
+
+/** At an answer's sides in a [NeutralPair]: "They don't match" is one line on a small phone. */
+internal val PAIR_PADDING = 6.dp
+
 /** One of two equal answers: the steps' second pill, as wide as the other. */
 @Composable
-internal fun NeutralAction(title: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) =
-    RoundButton(title, onClick, modifier.fillMaxWidth(), enabled = enabled, display = RoundButtonDisplay.Ghost, wraps = true)
+internal fun NeutralAction(title: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, paddingHorizontal: Dp = RoundButtonSize.Large.paddingHorizontal) =
+    RoundButton(title, onClick, modifier.fillMaxWidth(), enabled = enabled, display = RoundButtonDisplay.Ghost, wraps = true, paddingHorizontal = paddingHorizontal)

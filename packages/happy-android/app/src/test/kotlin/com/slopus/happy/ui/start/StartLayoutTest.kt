@@ -75,11 +75,11 @@ class StartLayoutTest {
 
     /**
      * Continue over the room the next screens' second button has (12, 50),
-     * 24 above [bottom]; the slides where every onboarding screen has them,
+     * 16 above [bottom]; the slides where every onboarding screen has them,
      * centred between the bar (64 under [top]) and the buttons.
      */
     private fun assertMiddle(gallery: DpRect, go: DpRect, bottom: Dp, top: Dp = 0.dp) {
-        assertDp("continue over a second button's room", bottom - (24 + 50 + 12).dp, go.bottom)
+        assertDp("continue over a second button's room", bottom - (16 + 50 + 12).dp, go.bottom)
         assertDp("slides centred over the buttons", gallery.top - (top + 64.dp), go.top - gallery.bottom)
     }
 
@@ -107,9 +107,9 @@ class StartLayoutTest {
         rule.onNodeWithContentDescription("Happy").assertDoesNotExist()
 
         assertMiddle(gallery, go, PHONE_HEIGHT.dp)
-        // The art's 136 slot, then the title 24 under it and its line 12 under that, in a 24-inset column.
+        // The art, 96, then the title 24 under it and its line 12 under that, in a 24-inset column.
         val art = rule.node(StartGalleryTags.art(0)).bounds
-        assertBox("art", art, ((PHONE_WIDTH - 136) / 2f).dp, gallery.top, 136.dp, 136.dp)
+        assertBox("art", art, ((PHONE_WIDTH - 96) / 2f).dp, gallery.top, 96.dp, 96.dp)
         val title = rule.node(StartGalleryTags.title(0)).bounds
         assertBox("title", title, 24.dp, art.bottom + 24.dp, (PHONE_WIDTH - 48).dp, title.height)
         val body = rule.node(StartGalleryTags.body(0)).bounds
@@ -186,7 +186,7 @@ class StartLayoutTest {
         val go = rule.node(StartTags.CONTINUE).bounds
         assertTrue("continue holds its 2x line", go.height >= with(LARGE_TEXT) { 22.sp.toDp() })
         assertDp("continue centred", (PHONE_WIDTH / 2f).dp, (go.left + go.right) / 2)
-        assertDp("art keeps its size", 136, rule.node(StartGalleryTags.art(0)).bounds.width)
+        assertDp("art keeps its size", 96, rule.node(StartGalleryTags.art(0)).bounds.width)
         assertDp("more keeps its size", 44, rule.node(StartTags.MORE).bounds.width)
         // The slides rise beside more, no word under it, and 16 is kept between them and the button.
         assertTrue("16 under the top", gallery.top >= 16.dp - 0.34.dp)
@@ -200,7 +200,7 @@ class StartLayoutTest {
         show(density = LARGE_TEXT, height = 120)
         val content = rule.node(StartTags.CONTENT).bounds
         assertDp("the art starts beside more", content.top + 16.dp, rule.node(StartGalleryTags.art(0)).bounds.top)
-        assertDp("the title starts under more's row", content.top + (16 + 40 + 8).dp, rule.node(StartGalleryTags.title(0)).bounds.top)
+        assertDp("the title starts under more's row", content.top + (16 + 56 + 16).dp, rule.node(StartGalleryTags.title(0)).bounds.top)
         rule.node(StartTags.CONTINUE).performScrollTo()
         assertTrue("continue scrolls into view", rule.node(StartTags.CONTINUE).bounds.bottom <= content.bottom + 0.34.dp)
     }
