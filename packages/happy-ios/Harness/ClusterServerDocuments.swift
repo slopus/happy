@@ -461,6 +461,13 @@ actor ClusterServerDocuments {
             let mode = JSONValue.object(["providerId": .string("claude-code"), "modelId": .string("anthropic/opus-5"), "effort": .string("high"), "serviceTier": .null, "permissionMode": .string("auto")])
             return (.object(["agent": agent(id), "mode": mode, "pending": .array([]), "slashCommands": .array([])]), [])
         }
+        // Taken, and counted for a test to read.
+        if ClusterTaskArtifacts.served, method == "POST", rest == "send" {
+            updates += 1
+            let count = updates
+            Task { @MainActor in UpdatesProbe.show(count) }
+            return (.object([:]), [])
+        }
         guard method == "GET", rest == "messages" else { return nil }
         guard ProcessInfo.processInfo.arguments.contains("-chatted") else { return (.object(["hasMore": .bool(false), "runs": .array([])]), []) }
         func text(_ words: String) -> JSONValue { .array([.object(["type": .string("text"), "text": .string(words)])]) }

@@ -482,6 +482,16 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
         showSidebar(.init())
     }
 
+    /// `text`, a button's in the content, sent to its conversation as the
+    /// same button there sends it, and the conversation brought into view.
+    func say(_ text: String) {
+        guard edits else { return }
+        openSidebar()
+        guard sidebarOpen, let chat else { return }
+        chat.loadViewIfNeeded()
+        chat.genUIMessage(run: .message(text), agentId: ref.id)
+    }
+
     /// Its conversation beside the content; where there is no room for
     /// both, a screen of its own over it, as on every phone.
     private func showSidebar(_ opening: Opening) {

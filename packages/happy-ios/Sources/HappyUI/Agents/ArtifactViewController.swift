@@ -101,6 +101,18 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
     var drawn: (() -> Void)?
     /// The server refused it, or has none: its task may be out of reach.
     var refused: (() -> Void)?
+    /// Sends a card's `message` to the task's own conversation; nil outside a task.
+    var says: ((String) -> Void)?
+    /// The person may write to the task: its cards send, and open their forms.
+    var writes = false {
+        didSet {
+            guard writes != oldValue, source.isTask, genUI != nil else { return }
+            genUI?.runs.sends = writes
+            genUI?.runs.forms = writes
+            genUIPlanned = nil
+            view.setNeedsLayout()
+        }
+    }
     /// An app opens over everything as it loads; a version made while the
     /// person had closed the last one offers it instead.
     var opensApp = true
@@ -708,6 +720,8 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         block.onHeight = { [weak self] _ in self?.view.setNeedsLayout() }
         let card = GenUICard.version(source, version: version.number)
         let fromVault = vault != nil
+        // A task's is its own agent's, whoever the version names.
+        let origin = source.isTask ? source.id : version.origin
         block.interaction.onAction = { [weak self, weak block] key, action in
             guard let self, let block else { return }
             if case .handbookApply(let pages) = action, !fromVault {
@@ -716,21 +730,22 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
             }
             if case .plugin(let pluginId, let installationId) = action, !fromVault {
                 return GenUIActionRunner.openPlugin(pluginId, installationId: installationId, key: key, card: card, in: block, session: self.session,
-                                                    origin: version.origin, from: self)
+                                                    origin: origin, from: self)
             }
-            if GenUIActionRunner.run(action, session: self.session, from: self, agentId: version.origin) { return }
+            if GenUIActionRunner.run(action, session: self.session, from: self, agentId: origin) { return }
             if case .open(let link) = action { return self.open(link: link) }
             guard !fromVault else { return }
-            let tracker = GenUIActionTracker.make(session: self.session, block: block, key: key, origin: version.origin)
+            if case .message(let text) = action { return self.says?(text) ?? () }
+            let tracker = GenUIActionTracker.make(session: self.session, block: block, key: key, origin: origin)
             GenUIActionRunner.openForm(action, key: key, card: card, in: block, client: self.session.client, tracker: tracker, from: self)
         }
         scrollView.addSubview(block)
-        // No conversation to send a `message` into here; a vault's version
-        // names no agent.
-        let host = GenUIHost(server: session.isCloud ? .cluster : .happyAgent, origin: version.origin != nil, served: session.snapshot.references.genUIServed)
+        // Only a task's has a conversation to send a `message` into here; a
+        // vault's version names no agent.
+        let host = GenUIHost(server: session.isCloud ? .cluster : .happyAgent, origin: origin != nil, served: session.snapshot.references.genUIServed)
         // Everyone sees what a review proposes; the button waits for the reader's rights.
         let approval = vault == nil ? document.handbookApproval : nil
-        genUI = (block, document, GenUIArtifactFiles(media: media, files: version.files), GenUIRuns(host: host, sends: false, forms: vault == nil))
+        genUI = (block, document, GenUIArtifactFiles(media: media, files: version.files), GenUIRuns(host: host, sends: source.isTask && writes, forms: source.isTask ? writes : vault == nil))
         view.setNeedsLayout()
         readServed()
         if let approval { readHandbookRights(approval, document: document) }
