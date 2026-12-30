@@ -58,7 +58,7 @@ final class QuestListTests: XCTestCase {
 
         await server.set(["new", "old"])
         await engine.retryQuests()
-        await home(engine, "in the server's order") { $0.quests?.map(\.id) == ["new", "old"] && !$0.questsMissed }
+        await home(engine, "in the server's order, the stream open") { $0.live && $0.quests?.map(\.id) == ["new", "old"] && !$0.questsMissed }
 
         await server.set(["newest", "new", "old"])
         try await server.cloud.emit(Quest.event, ["questId": .string("newest")])
