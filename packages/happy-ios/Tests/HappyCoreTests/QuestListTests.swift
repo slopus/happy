@@ -29,7 +29,8 @@ final class QuestListTests: XCTestCase {
             }
         }
         func stream(path: String, credential: String, headers: [String: String]) async throws -> HTTP1Stream {
-            try await cloud.stream(path: path, credential: credential, headers: headers)
+            // As the transport it is: called directly, the protocol's own async default would answer.
+            try await (cloud as any AgentTransport).stream(path: path, credential: credential, headers: headers)
         }
         func browserConnection() async throws -> any BrowserStream { throw PairingError.unavailable }
         func close() async {}
