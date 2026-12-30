@@ -95,21 +95,20 @@ final class TaskArtifactUITests: XCTestCase {
         }
     }
 
-    /// A page that asks to run as an app is over everything, its new version
-    /// too; closed, its task's screen is there and offers it again.
-    func testAnAppOpensOverItsTaskAndItsNewVersionTakesItsPlace() {
+    /// A page that asks to run as an app is under its task's bar as every
+    /// other type, nothing over it, its new version too.
+    func testAnAppRunsUnderItsTasksBar() {
         let app = launch(["-open", "task-artifact:artapp", "-newversion", "artapp", "40"])
-        XCTAssertTrue(any(app, "artifact-app").waitForExistence(timeout: 60))
+        theTasksBar(app, "Dot Chase")
         XCTAssertTrue(saying(app, "Version 1").waitForExistence(timeout: 30))
         shot("app-before")
         XCTAssertTrue(saying(app, "Version 2").waitForExistence(timeout: 60))
         shot("app-after")
-        any(app, "artifact-app-close").tap()
-        XCTAssertTrue(any(app, "artifact-app-open").waitForExistence(timeout: 10))
-        XCTAssertEqual(app.textFields["server-document-title"].value as? String, "Dot Chase")
-        shot("app-closed")
-        any(app, "artifact-app-open").tap()
-        XCTAssertTrue(saying(app, "Version 2").waitForExistence(timeout: 20))
+        for over in ["artifact-app", "artifact-app-close", "artifact-app-open"] { XCTAssertFalse(any(app, over).exists, over) }
+        XCTAssertGreaterThanOrEqual(app.webViews.firstMatch.frame.minY, app.textFields["server-document-title"].frame.maxY, "below the bar")
+        any(app, "server-document-sidebar").tap()
+        XCTAssertTrue(app.textViews["composer"].waitForExistence(timeout: 15), "its conversation in reach")
+        shot("app-chat")
     }
 
     /// The same screen stays, and Back is the artifact now; beside it where there is room.
@@ -162,6 +161,25 @@ final class TaskArtifactUITests: XCTestCase {
         sleep(3)
         XCTAssertEqual(any(reader, "harness-document-updates").value as? String, "0", "nothing is sent")
         XCTAssertTrue(off.exists, "the card stays where it was")
+    }
+
+    /// An iPad upright, with home beside the card and no conversation showing.
+    func testACardsButtonBringsTheConversationUprightToo() throws {
+        try XCTSkipUnless(pad, "an iPad upright")
+        XCUIDevice.shared.orientation = .portrait
+        let app = launch(["-open", "task-artifact:artgenui"])
+        let button = app.buttons["Break down by plan"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 60))
+        XCTAssertFalse(app.textViews["composer"].exists)
+        shot("message-upright-before")
+        button.tap()
+        let composer = app.textViews["composer"]
+        XCTAssertTrue(composer.waitForExistence(timeout: 15), "its conversation")
+        sleep(2)
+        XCTAssertTrue(composer.isHittable)
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(composer.frame))
+        XCTAssertEqual(any(app, "harness-document-updates").value as? String, "1", "sent once")
+        shot("message-upright-after")
     }
 
     func testLosingTheTaskLeavesNothingOfIt() {
