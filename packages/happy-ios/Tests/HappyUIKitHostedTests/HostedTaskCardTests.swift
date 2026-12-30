@@ -27,6 +27,9 @@ final class HostedTaskCardTests: XCTestCase {
             told[agent, default: []].append(#"{"id":"\#(id)","role":"user","createdAt":\#(at),"status":"accepted","delivery":"queue","mode":null,"runId":"r1","content":[{"type":"text","text":"Linear is set up"}],"metadata":{"userId":"me","genUiAction":{\#(card),"version":1,"element":"plug","kind":"plugin","title":"Linear","userId":"me","at":\#(at),"messageId":"\#(id)","outcome":\#(outcome)}}}"#)
         }
         func install() { installed = true }
+        /// Chats answer only once let: what is said in them comes after the card shows.
+        private var held = false
+        func hold(_ on: Bool) { held = on }
 
         private static let health = #"{"ready":true,"capabilities":{"plugins":true,"artifactSecretActions":true,"artifactActionResults":true}}"#
         private static let render = #"{"genuiRender":1,"compiler":"1.0.0","fallback":"Linear","root":"card","elements":{"card":{"type":"box","props":{"role":"card","gap":"blocks"},"children":["plug"]},"plug":{"type":"button","props":{"label":"Set up Linear","variant":"primary","action":{"type":"plugin","plugin":{"id":"linear"}}}}}}"#
@@ -73,6 +76,7 @@ final class HostedTaskCardTests: XCTestCase {
                     return ok(#"{"cursor":"c1","agent":{"id":"\#(agent)","status":"idle","version":"1"},"mode":{"providerId":"claude-code","modelId":"m","effort":"high","serviceTier":null,"permissionMode":"auto"},"pending":[],"slashCommands":[]}"#)
                 }
                 if route == "/v0/agents/\(agent)/messages" {
+                    while held { try await Task.sleep(for: .milliseconds(20)) }
                     let said = told[agent] ?? []
                     return ok(#"{"hasMore":false,"runs":[\#(said.isEmpty ? "" : #"{"id":"r1","status":"completed","startedAt":1,"endedAt":2,"reason":"completed","messages":[\#(said.joined(separator: ","))]}"#)]}"#)
                 }
@@ -183,6 +187,47 @@ final class HostedTaskCardTests: XCTestCase {
         let asked = await server.asked
         XCTAssertFalse(asked.contains { $0.contains("/v0/agents/writer") }, "the writer is never asked for: \(asked)")
         XCTAssertNotNil(rig.session.warm.loaded("holder"))
+    }
+
+    /// On an iPad the card and its chat are side by side: one reading of the
+    /// chat serves both, and a mark that comes late moves nothing.
+    func testBesideItsChatTheyReadItOnceAndTheMarkMovesNothing() async throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "side by side")
+        let server = Server()
+        await server.install()
+        await server.tell("holder", Self.task, at: 5)
+        await server.hold(true)
+        let rig = try await rig(server)
+        let card = try await openTask(rig)
+        let screen = try XCTUnwrap(rig.navigation.topViewController as? any ServerDocumentShowing), page = try XCTUnwrap(screen.server)
+        page.openSidebar()
+        XCTAssertTrue(page.isBeside)
+        try await Task.sleep(for: .milliseconds(800))
+        func frames(_ view: UIView) -> [CGRect] { [view.convert(view.bounds, to: nil)] + view.subviews.flatMap(frames) }
+        let before = frames(card), size = card.built?.plan.size, panel = page.contentFrame(rig.navigation.view.bounds)
+        XCTAssertEqual(card.interaction.answers.state("plug"), .none)
+
+        await server.hold(false)
+        try await wait("the mark") { card.interaction.answers.state("plug") == .done }
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(frames(card), before)
+        XCTAssertEqual(card.built?.plan.size, size)
+        XCTAssertEqual(page.contentFrame(rig.navigation.view.bounds), panel)
+
+        let asked = await server.asked
+        for read in ["GET /v0/agents/holder/bootstrap", "GET /v0/agents/holder/messages"] {
+            XCTAssertEqual(asked.filter { $0 == read }.count, 1, "\(read) of \(asked)")
+        }
+        let chat = rig.session.warm.hold("holder")
+        defer { rig.session.warm.release(chat.chat, token: chat.token, opened: false) }
+        XCTAssertEqual(chat.chat.snapshot.actionResults.count, 1)
+        let ids = chat.chat.snapshot.items.map(\.id)
+        XCTAssertEqual(ids.count, Set(ids).count, "nothing said twice")
+
+        // Closed, the card still hears its chat.
+        page.closeBeside()
+        try await Task.sleep(for: .milliseconds(800))
+        XCTAssertEqual(card.interaction.answers.state("plug"), .done)
     }
 
     /// The writer's chat marks nothing of the task's card, however new.
