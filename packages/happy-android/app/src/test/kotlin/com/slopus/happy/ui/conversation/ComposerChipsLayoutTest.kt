@@ -45,7 +45,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /** The composer's chips: every link Share writes, one piece to the caret, Backspace and undo, on a ground of its own; the same in a channel. */
-@OptIn(ExperimentalTestApi::class)
+@OptIn(ExperimentalTestApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = PHONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
