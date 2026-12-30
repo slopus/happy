@@ -2,6 +2,9 @@
 <resources>
     <string name="call_start">음성 통화 시작</string>
     <string name="call_voice_call">음성 통화</string>
+    <string name="call_busy">먼저 다른 통화를 종료하세요</string>
+    <string name="call_keep_open">통화 중에는 Happy를 열어 두세요. Android에서 백그라운드 통화를 시작하지 못했습니다.</string>
+    <string name="call_on_hold">통화 대기 중</string>
     <string name="call_muted">음소거됨</string>
     <string name="call_mute">마이크 음소거</string>
     <string name="call_unmute">마이크 음소거 해제</string>

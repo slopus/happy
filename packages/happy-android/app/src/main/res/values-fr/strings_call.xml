@@ -6,6 +6,9 @@
 <resources>
     <string name="call_start">Démarrer un appel vocal</string>
     <string name="call_voice_call">Appel vocal</string>
+    <string name="call_busy">Terminez d’abord l’autre appel</string>
+    <string name="call_keep_open">Gardez Happy ouvert pendant cet appel. Android n’a pas pu le démarrer en arrière-plan.</string>
+    <string name="call_on_hold">En attente</string>
     <string name="call_muted">Micro coupé</string>
     <string name="call_mute">Couper le micro</string>
     <string name="call_unmute">Réactiver le micro</string>
