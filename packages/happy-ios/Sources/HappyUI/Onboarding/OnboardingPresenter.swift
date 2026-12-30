@@ -270,7 +270,7 @@ final class OnboardingPresenter {
     private func uncover() {
         guard let cover else { return }
         self.cover = nil
-        UIView.animate(withDuration: 0.35, delay: 0, options: [.curveEaseOut]) { cover.alpha = 0 } completion: { _ in cover.removeFromSuperview() }
+        OnboardingChatMotion.fade(OnboardingChatLayout.Motion.reveal) { cover.alpha = 0 } then: { cover.removeFromSuperview() }
     }
 
     private func start(from screen: OnboardingChiefViewController) async {

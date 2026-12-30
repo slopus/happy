@@ -45,6 +45,7 @@ final class CloudProfileViewController: CloudStageViewController, UITextFieldDel
         picture = CloudPictureSlot(seed: seed, round: true, add: Strings.CloudConnect.addPhoto, change: Strings.CloudConnect.changePhoto, id: "cloud-profile")
         super.init(context: context, scene: nil, title: Strings.CloudConnect.profileTitle, body: Strings.CloudConnect.profileMessage(handle),
                    primary: Strings.CloudConnect.continueAction)
+        header = .form
         nameField.text.text = named
         bodyLabel.decoration = { text in
             StartGalleryView.noOrphan(text)

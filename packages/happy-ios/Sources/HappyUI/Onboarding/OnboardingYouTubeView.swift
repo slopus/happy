@@ -116,7 +116,7 @@ final class OnboardingYouTubeView: UIView, WKNavigationDelegate, WKUIDelegate {
         accessibilityValue = "ready"
         let change = { self.web.alpha = 1; self.placeholder.alpha = 0 }
         guard window != nil, !UIAccessibility.isReduceMotionEnabled else { return change() }
-        UIView.animate(withDuration: 0.25, animations: change)
+        OnboardingChatMotion.change(change)
     }
 
     private func fail() {

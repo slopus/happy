@@ -74,15 +74,14 @@ public struct CloudWelcomeLayout: Equatable, Sendable {
 /// bottom, all in the slides' column (24 in from the safe area, at most
 /// 440):
 ///
-///     art slot                   136: a scene's 128 square, or a picture
-///                                and the line under it, at its top
-///     24
+///     art                        a scene's or a picture's 96 square
+///     24                         (a picture's caption, 4 under it, fills it)
 ///     title
 ///     12
 ///     line                       room for two lines kept
 ///     32
 ///     content                    when there is any
-///     24 at least
+///     24 at least                (a form: 24, whatever the room)
 ///     actions                    16 above the bottom inset (or 16 above
 ///                                the screen's edge where there is none)
 ///
@@ -145,6 +144,13 @@ public struct CloudStageLayout: Equatable, Sendable {
 
     public enum Header: Equatable, Sendable {
         case centered, raised
+        /// A Form (email, code, create server, profile, the test sign-in):
+        /// the art and title on the hero line (`heroArt`, `heroTitle`),
+        /// keyboard or not, and the actions right under what the step holds.
+        /// The keyboard scrolls the block once, just far enough to show the
+        /// primary; the text actions under it are a scroll away
+        /// (docs/full-screen-steps.md, "Forms and the keyboard").
+        case form
         /// The Letter variant (the waitlist): the art and title where the
         /// screen before put its own (`letterArt`, `letterTitle`: the
         /// first screen's), else the art right under the bar, its title
@@ -190,16 +196,16 @@ public struct CloudStageLayout: Equatable, Sendable {
         public static let letterArtGap: CGFloat = 12
         /// A letter's note to what the step holds: its sign-off, right under it.
         public static let letterContentGap: CGFloat = 8
-        /// The art's room, whatever is in it: a scene, or a picture with its
-        /// caption, so every step's title is in the same place.
-        public static let artSlot: CGFloat = 136
-        /// A scene's square in it.
-        public static let scene: CGFloat = 128
-        /// The reference step's content: a field (58) and its status line (12 + 48).
-        public static let referenceContent: CGFloat = 118
+        /// The art's room, whatever is in it: a scene, or a picture, so
+        /// every step's title is in the same place.
+        public static let artSlot: CGFloat = StartLayout.Metrics.art
+        /// A scene's square in it: the slides' own.
+        public static let scene: CGFloat = StartLayout.Metrics.art
+        /// The reference step's content: a field (58) and its status line (8 + 24).
+        public static let referenceContent: CGFloat = 90
         /// Between the art and a caption under it (Create your profile's
-        /// Add photo).
-        public static let captionGap: CGFloat = 8
+        /// Add photo), which reaches down to the title.
+        public static let captionGap: CGFloat = 4
         public static let titleGap: CGFloat = 12
         public static let bodyGap: CGFloat = 32
         public static let actionsGap: CGFloat = 24
@@ -265,12 +271,16 @@ public struct CloudStageLayout: Equatable, Sendable {
         min(Metrics.columnMaxWidth, max(0, size.width - safeArea.horizontal - Metrics.sidePadding * 2))
     }
 
+    /// From the last action's bottom to the screen's edge, on every step and
+    /// on the slides, Connect, the sign-in and Your servers.
+    public static func bottomLine(safeBottom: CGFloat) -> CGFloat { max(safeBottom, Metrics.bottomPadding) + Metrics.bottomPadding }
+
     /// Where a step scrolls to so `frame` (in the scrolled content) rests
     /// over the bottom edge with the step's bottom room under it, the
     /// least scroll that shows it: zero when it already shows, never past
     /// the content's end.
     public static func reveal(_ frame: CGRect, viewport: CGFloat, safeBottom: CGFloat, contentHeight: CGFloat, offset: CGFloat) -> CGFloat {
-        let bottom = frame.maxY + Metrics.bottomPadding + max(safeBottom, Metrics.bottomPadding)
+        let bottom = frame.maxY + bottomLine(safeBottom: safeBottom)
         let end = max(0, contentHeight - viewport)
         return min(end, max(offset, bottom - viewport, 0))
     }
@@ -308,8 +318,10 @@ public struct CloudStageLayout: Equatable, Sendable {
         let captioned = side > 0 && captionSize.height > 0
         let letter = header == .letter
         let artSlot = side > 0 ? letter ? side : max(M.artSlot, side + (captioned ? M.captionGap + captionSize.height : 0)) : 0
-        let artGap = letter ? M.letterArtGap : M.artGap
-        let raised = header != .centered
+        // A caption's own room for a finger is the gap to the title.
+        let artGap = letter ? M.letterArtGap : captioned ? 0 : M.artGap
+        let raised = header == .raised || letter
+        let form = header == .form
         let titleGap = M.titleGap
         let bodyRoom = 2 * bodyLine
         // A step with no line at all keeps no room for one.
@@ -347,14 +359,14 @@ public struct CloudStageLayout: Equatable, Sendable {
         // its title where that one's was; a hero-anchored step's (`heroArt`,
         // `heroTitle`: the first screen's mark and title) the same while
         // its art shows, so the mark stays put from the first screen on.
-        let pinnedTitle = letter ? letterTitle : artShown ? heroTitle : nil
+        let pinnedTitle = letter ? letterTitle : artShown || form ? heroTitle : nil
         let pinnedArt = letter ? letterArt : artShown ? heroArt : nil
         if let pinnedTitle { y = pinnedTitle - (artShown ? artSlot + artGap : 0) }
         // A picture smaller than a scene, with nothing under it (Meet your
         // Chief of Staff's), centred where a scene's middle is, as every
         // other step's art looks: not at the slot's top over an empty gap.
         var artY = y + (letter || captioned ? 0 : max(0, (M.scene - side) / 2))
-        if let pinnedArt { artY = pinnedArt.midY - side / 2 }
+        if let pinnedArt, !captioned { artY = pinnedArt.midY - side / 2 }
         art = side > 0 ? CGRect(x: safeArea.left + (width - side) / 2, y: artY, width: side, height: side) : .zero
         let captionWidth = min(column, captionSize.width)
         caption = captioned ? CGRect(x: safeArea.left + (width - captionWidth) / 2, y: artY + side + M.captionGap, width: captionWidth, height: captionSize.height) : .zero
@@ -371,6 +383,7 @@ public struct CloudStageLayout: Equatable, Sendable {
         y += contentHeight
 
         var top = pinsActions ? bottom - actionsHeight : max(y + M.actionsGap, bottom - actionsHeight)
+        if form { top = y + M.actionsGap }
         if actions.isEmpty { top = y }
         var frames: [CGRect] = []
         for (index, action) in actions.enumerated() {
@@ -396,7 +409,8 @@ public struct CloudStageLayout: Equatable, Sendable {
         // content runs on far enough to scroll there.
         if let viewport, !pinsActions {
             let over = min(resting, min(viewport, keyboardTop ?? viewport) - M.bottomPadding)
-            keyboardOffset = max(0, (frames.last?.maxY ?? y) - over)
+            // A form shows its primary; what is under it can be scrolled to.
+            keyboardOffset = max(0, ((form ? frames.first : frames.last)?.maxY ?? y) - over)
         } else if viewport != nil, headerScrolls, let first = frames.first {
             // A list's steady part (Invite your team's field) clear of the
             // pinned actions' fade, its header tucking under the bar: once,
@@ -417,7 +431,8 @@ public struct CloudStageLayout: Equatable, Sendable {
             // `keyboardOffset`, the last action over the keyboard, and no
             // further: what fits over the keyboard doesn't slide about under
             // a finger, and nothing is ever scrolled under it.
-            self.contentHeight = size.height - keyboardInset + keyboardOffset
+            let end = max(keyboardOffset, form ? (frames.last?.maxY ?? y) + M.bottomPadding - (size.height - edge - keyboardInset) : 0)
+            self.contentHeight = size.height - keyboardInset + end
         } else {
             self.contentHeight = max(size.height, top + edge + M.bottomPadding)
         }

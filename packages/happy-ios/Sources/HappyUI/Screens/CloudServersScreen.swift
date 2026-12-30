@@ -1033,7 +1033,7 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// onboarding's steps. What scrolls up fades before it reaches the bar.
     var header: CloudStageLayout.Header = .centered
     var raisesHeader: Bool {
-        get { header != .centered }
+        get { header == .raised || header == .letter }
         set { header = newValue ? .raised : .centered }
     }
     /// The body the block is centred by when the body changes (Connecting's
@@ -1065,10 +1065,10 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     private let startReference = StartViewController.Reference()
     /// Whether the step's scene and title sit where the first screen's
     /// mark and title are, at its size, so the mark never moves through
-    /// onboarding (Kirill, 2026-12-13): every step with a scene but a list
-    /// (Your servers), a field (the keyboard moves those) or a letter.
+    /// onboarding (Kirill, 2026-12-13): every form, and every step with a scene but a list
+    /// (Your servers) or a letter.
     var anchorsToStart: Bool {
-        art != nil && !pinsActions && typingField == nil && (header == .centered || header == .raised)
+        header == .form || art != nil && !pinsActions && typingField == nil && (header == .centered || header == .raised)
     }
     /// The first screen's art square and title top in this view, when
     /// `anchorsToStart`.
@@ -1108,9 +1108,10 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         button.spinner.color = UIColor(Palette.startTextSecondary)
     }
 
-    /// The room a status line keeps whether or not it says anything: two
-    /// lines, the longest the steps say.
-    static var statusRoom: CGFloat { 2 * (TextStyles.startSlideBody.lineHeight ?? 24) }
+    /// The room a status line keeps whether or not it says anything: one line.
+    static var statusRoom: CGFloat { TextStyles.startSlideBody.lineHeight ?? 24 }
+    /// Between a field and its status line.
+    static let statusGap: CGFloat = CloudWaitlistLayout.Metrics.statusGap
 
     /// A status line's height in the column: its room, or more for a longer one.
     static func statusHeight(_ status: StyledLabel, width: CGFloat) -> CGFloat {
@@ -1598,6 +1599,7 @@ final class CloudTestSignInViewController: CloudStageViewController, CloudSignIn
 
     init(context: AppContext) {
         super.init(context: context, scene: .closedLock, title: Strings.CloudConnect.signInTitle, body: "", primary: Strings.CloudConnect.signInTitle)
+        header = .form
         // Its button is in the form.
         keepsActionRoom = false
     }
@@ -1971,6 +1973,7 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
     init(context: AppContext, first: Bool = false) {
         super.init(context: context, scene: nil, title: Strings.CloudConnect.createTitle,
                    body: first ? Strings.CloudConnect.createFirstMessage : Strings.CloudConnect.createMessage, primary: Strings.CloudConnect.createAction)
+        header = .form
     }
 
     override func viewDidLoad() {
@@ -2067,12 +2070,12 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
         return false
     }
 
-    /// The neutral hint's two lines are kept (Checking…, available), so
+    /// The neutral hint's line is kept (Checking…, available), so
     /// typing never moves the page. Validation warnings are toasts.
     private func items(width: CGFloat, steady: Bool = false) -> [CloudColumnLayout.Item] {
         [
             .init(height: CloudField.height),
-            .init(height: steady ? Self.statusRoom : Self.statusHeight(status, width: width), gap: 12),
+            .init(height: steady ? Self.statusRoom : Self.statusHeight(status, width: width), gap: Self.statusGap),
         ]
     }
 
@@ -2307,7 +2310,7 @@ final class CloudServerRow: UIView {
         guard isGrouped, onTap != nil else { return }
         let ground = pressed ? UIColor(Palette.startText).withAlphaComponent(0.1) : .clear
         if pressed { backgroundColor = ground } else {
-            UIView.animate(withDuration: 0.3, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) { self.backgroundColor = ground }
+            OnboardingChatMotion.change { self.backgroundColor = ground }
         }
     }
 
@@ -2507,7 +2510,7 @@ public enum CloudScreensPreview {
                         guard let chat = navigation.topViewController as? CloudOnboardingChatViewController, chat.text.superview?.alpha == 1 else { continue }
                         try? await Task.sleep(for: .milliseconds(600))
                         chat.text.text = scene == .invalid ? "Acme!!" : "Acme"  // localization: ignore (preview harness)
-                        _ = chat.textFieldShouldReturn(chat.text)
+                        _ = chat.textView(chat.text, shouldChangeTextIn: NSRange(), replacementText: "\n")
                         return
                     }
                 }

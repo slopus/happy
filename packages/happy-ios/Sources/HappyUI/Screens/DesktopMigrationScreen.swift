@@ -58,6 +58,8 @@ final class DesktopMigrationViewController: UIViewController {
     private let path: MigrationPath
     private let gradient = GrainGradientView(palette: StartViewController.Colors.grain)
     private let scroll = UIScrollView()
+    /// The first screen, measured and never shown: this one's picture is where its art is.
+    private let startReference = StartViewController.Reference()
     /// The TV for Happy Desktop, as on the first-run screen; the zap for a
     /// direct connection, which no state picture means.
     private let art: UIView
@@ -109,6 +111,7 @@ final class DesktopMigrationViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        startReference.install(in: view)
         view.accessibilityIdentifier = "desktop-migration"
         gradient.frame = view.bounds
         gradient.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -149,7 +152,8 @@ final class DesktopMigrationViewController: UIViewController {
             body: bodyLabel.measurable,
             steps: numbers.indices.map { .init(number: numbers[$0].label.measurable, text: steps[$0].measurable, link: links[$0]?.label.measurable, detail: details[$0]?.measurable) },
             button: button,
-            learnMore: learnMore.label.measurable
+            learnMore: learnMore.label.measurable,
+            heroArt: startReference.hero(in: view, bar: navigationController?.navigationBar).art
         )
         scroll.frame = view.bounds
         scroll.contentSize = CGSize(width: view.bounds.width, height: layout.contentHeight)
