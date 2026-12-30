@@ -7,6 +7,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -32,7 +33,10 @@ import com.slopus.happy.ui.assertDp
 import com.slopus.happy.ui.bounds
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
-import kotlinx.coroutines.awaitCancellation
+import com.slopus.happy.ui.start.StartMenuItems
+import com.slopus.happy.ui.start.StartSpec
+import com.slopus.happy.ui.start.StartTags
+import com.slopus.happy.ui.start.StartWay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -56,23 +60,28 @@ class CloudDirectoryTest {
     private val both = { profile: CloudProfile -> listOf(personal(profile.me.id), studio) }
 
     private val opened = mutableListOf<Pair<String, String?>>()
-    private var chosen: String? = null
-    private var scans = 0
+    private val taps = mutableListOf<String>()
 
+    /** [read]: an account's servers, null while they are read, a [CloudException] for why they weren't. */
     private fun show(
         profiles: List<CloudProfile> = listOf(ada, sam),
         dark: Boolean = false,
         fontScale: Float = 1f,
         busy: Boolean = false,
-        load: suspend (CloudProfile) -> List<CloudServer>,
+        onClose: (() -> Unit)? = null,
+        read: (CloudProfile) -> Any?,
     ) = rule.setHappyContent(dark) {
         CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
-            CloudAccounts(
-                profiles, busy = busy, failed = false, onChoose = { chosen = it.me.id }, onAdd = {}, onRemove = {}, onBack = null,
-                directory = ServerDirectory(
-                    load = { CloudHome(waitlist = false, servers = load(it), account = Unit) }, image = { _, _ -> null }, here = emptySet(),
-                    open = { owner, _, server -> opened += owner.me.id to server?.id }, scan = { scans++ }, setup = {},
-                ),
+            ServersScreen(
+                profiles,
+                home = { profile -> (read(profile) as? List<*>)?.let { CloudHome(waitlist = false, servers = it.filterIsInstance<CloudServer>(), account = Unit) } },
+                failed = { (read(it) as? CloudException)?.reason },
+                here = setOf(sam.membership("shared")), image = { _, _ -> null }, busy = busy,
+                onDesktop = { taps += "desktop" },
+                createHere = StartWay("Create from this phone", { taps += "here" }, accounts = if (profiles.size < 2) emptyList() else profiles.map { accountLabel(it, profiles) to { taps += "here ${it.me.id}"; Unit } }),
+                onOpen = { owner, _, server -> opened += owner.me.id to server.id },
+                onRetry = { taps += "retry ${it.me.id}" }, onSignIn = { taps += "sign in" }, onSignOut = { taps += "sign out ${it.me.id}" },
+                menu = StartMenuItems(onEnterLink = { taps += "link" }, onAddAccount = { taps += "add" }), onClose = onClose,
             )
         }
     }
@@ -87,13 +96,19 @@ class CloudDirectoryTest {
         File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    /** The title under the bar and both buttons, on every phone and in every state alike. */
     private fun assertFixed() {
-        assertDp("title top", CloudSpec.barHeight + CloudSpec.raisedLead, rule.node(CloudTags.TITLE).bounds.top)
-        assertDp("scan bottom", 891 - 48, rule.node(CloudTags.PRIMARY).bounds.bottom)
+        assertDp("title top", StartSpec.controlsPadding + StartSpec.control + CloudServersSpec.titleTop, rule.node(CloudTags.TITLE).bounds.top)
+        rule.onNodeWithText("Create from computer").assertIsDisplayed()
+        rule.onNodeWithText("Create from this phone").assertIsDisplayed()
+        assertDp("the second 24 over the bottom", 891 - 24, rule.node(CloudTags.SECONDARY).bounds.bottom)
+        assertDp("the first 12 over it", 891 - 24 - 50 - 12, rule.node(CloudTags.PRIMARY).bounds.bottom)
+        rule.onNodeWithText("Scan QR code").assertDoesNotExist()
+        assertTrue("no + anywhere", rule.onAllNodes(hasContentDescription("Create server", substring = true)).fetchSemanticsNodes().isEmpty())
     }
 
     @Test fun rowsStayTogetherUnderTheirAccountAndLineUpWithIt() {
-        show(load = both)
+        show(read = both)
         assertFixed()
         val heading = rule.node("cloud.account.ada").bounds
         val first = rule.node("cloud.row.ada.home-ada").bounds
@@ -119,32 +134,53 @@ class CloudDirectoryTest {
     }
 
     @Test fun theSameServerIsReadAndOpenedAsItsOwnAccount() {
-        show(load = both)
+        show(read = both)
         rule.onNode(hasContentDescription("@ada, Studio, @studio")).assertExists()
         rule.onNode(hasContentDescription("@sam, Studio, @studio")).performScrollTo().performClick()
-        rule.node("cloud.create.ada").performClick()
-        rule.runOnIdle { assertEquals(listOf("sam" to "shared", "ada" to null), opened) }
+        rule.runOnIdle { assertEquals(listOf<Pair<String, String?>>("sam" to "shared"), opened) }
     }
 
-    @Test fun emptyIsSaidOnceAndPointsAtDesktop() {
-        show { emptyList() }
+    /** An unfinished chat first, then the private one, those on this phone, and the rest in the service's order. */
+    @Test fun rowsAreInTheirOrder() {
+        val rest = CloudServer("rest", "rest", "https://rest.example.org")
+        val chat = CloudServer("chat", "tmp-1", "https://tmp-1.example.org", onboardingChatOpen = true)
+        show(listOf(sam)) { listOf(rest, studio, personal("sam"), chat) }
+        val tops = listOf("chat", "home-sam", "shared", "rest").map { rule.node("cloud.row.sam.$it").bounds.top }
+        assertEquals(tops.sorted(), tops)
+        shot("order")
+    }
+
+    @Test fun theButtonsAndTheMenu() {
+        show(listOf(ada), read = both)
+        rule.node(CloudTags.PRIMARY).performClick()
+        rule.node(CloudTags.SECONDARY).performClick()
+        rule.node(CloudTags.MENU).performClick()
+        rule.onNodeWithText("Restore Happy CLI account").assertDoesNotExist()
+        rule.onNodeWithText("Get help").assertIsDisplayed()
+        rule.onNodeWithText("Enter link manually").performClick()
+        rule.node(CloudTags.MENU).performClick()
+        rule.onNodeWithText("Add account").performClick()
+        rule.node("cloud.account.menu.ada").performClick()
+        rule.onNodeWithText("Sign out").performClick()
+        rule.runOnIdle { assertEquals(listOf("desktop", "here", "link", "add", "sign out ada"), taps) }
+    }
+
+    @Test fun createHereAsksWhichAccount() {
+        show(read = both)
+        rule.node(CloudTags.SECONDARY).performClick()
+        rule.node(StartTags.account(1)).performClick()
+        rule.runOnIdle { assertEquals(listOf("here sam"), taps) }
+    }
+
+    /** Every account empty: each card says so, and the line about opening one goes. */
+    @Test fun emptyIsSaidOnEachCard() {
+        show { emptyList<CloudServer>() }
         assertFixed()
-        rule.onAllNodesWithText("No servers yet").assertCountEquals(1)
-        rule.onAllNodesWithText("Open Happy Desktop and scan the QR code it shows.").assertCountEquals(1)
-        val art = rule.node(CloudTags.ART).assertIsDisplayed().bounds
-        val line = rule.onNodeWithText("Open Happy Desktop and scan the QR code it shows.").bounds
-        val account = rule.node("cloud.section.ada").bounds
-        assertTrue("the title, the scene, its line, then the accounts", rule.onNodeWithText("No servers yet").bounds.bottom < art.top && art.bottom < line.top && line.bottom < account.top)
-        assertDp("an account is its heading alone", ServerDirectorySpec.headingHeight, account.height)
-        assertDp("headings together", ServerDirectorySpec.headingsGap, rule.node("cloud.section.sam").bounds.top - account.bottom)
-        rule.node(CloudTags.LEAD).assertDoesNotExist()
-        rule.node(CloudTags.ADD_ACCOUNT).assertDoesNotExist()
-        rule.node("cloud.create.ada").assertDoesNotExist()
+        rule.onAllNodesWithText("No servers yet").assertCountEquals(2)
+        rule.onNodeWithText("Open any server your account is on.").assertDoesNotExist()
         rule.node("cloud.account.menu.ada").assertIsDisplayed()
         rule.node("cloud.account.menu.sam").assertIsDisplayed()
         shot("empty")
-        rule.node(CloudTags.PRIMARY).performClick()
-        rule.runOnIdle { assertEquals(1, scans) }
     }
 
     /** Loading, failed and signed out are never called empty, and each keeps its own way on. */
@@ -153,58 +189,53 @@ class CloudDirectoryTest {
         val kim = CloudProfile(CloudMe("kim", "Kim", "kim@example.org", "kim"), "cloud", 3L)
         show(listOf(ada, sam, lee, kim)) {
             when (it.me.id) {
-                "ada" -> awaitCancellation()
-                "sam" -> throw CloudException(CloudException.Reason.Failed)
-                else -> emptyList()
+                "ada", "lee" -> null
+                "sam" -> CloudException(CloudException.Reason.Failed)
+                else -> emptyList<CloudServer>()
             }
         }
-        rule.waitUntil { rule.onAllNodesWithText("No servers yet").fetchSemanticsNodes().size == 1 }
+        rule.onAllNodesWithText("No servers yet").assertCountEquals(1)
         assertFixed()
         rule.onNodeWithText("Open any server your account is on.").assertIsDisplayed()
-        // One account is still being read: nothing is said about setting up yet.
-        rule.node(CloudTags.LEAD).assertDoesNotExist()
-        rule.node("cloud.retry.sam").assertIsDisplayed()
         shot("states")
+        rule.onNodeWithText("Try Again").assertIsDisplayed()
+        rule.node("cloud.retry.sam").performClick()
         rule.node("cloud.signIn.lee").performScrollTo().performClick()
-        rule.runOnIdle { assertEquals("lee", chosen) }
+        rule.runOnIdle { assertEquals(listOf("retry sam", "sign in"), taps) }
         rule.node("cloud.empty.kim").assertExists()
     }
 
-    @Test fun aFailedAccountIsNotEmptyAndBusyMovesNothing() {
-        show(listOf(ada), busy = true) { throw CloudException(CloudException.Reason.Failed) }
+    /** At work, a screen's buttons and rows wait where they are. */
+    @Test fun busyMovesNothingAndTakesNoTap() {
+        show(listOf(ada), busy = true, read = both)
         assertFixed()
-        rule.onNodeWithText("No servers yet").assertDoesNotExist()
-        rule.node(CloudTags.LEAD).assertDoesNotExist()
-        rule.node("cloud.retry.ada").assertIsDisplayed()
+        for (tag in listOf(CloudTags.PRIMARY, CloudTags.SECONDARY)) rule.node(tag).assertIsNotEnabled().performClick()
+        rule.onNode(hasContentDescription("@ada, Studio, @studio")).performClick()
+        rule.runOnIdle { assertTrue(taps.isEmpty() && opened.isEmpty()) }
     }
 
-    /** One account empty and another failed: still nothing but scanning to set up, said over the button. */
-    @Test fun someEmptyAndNoServerPointsAtDesktopOverTheButton() {
-        show { if (it.me.id == "ada") emptyList() else throw CloudException(CloudException.Reason.Failed) }
-        assertFixed()
-        rule.node(CloudTags.LEAD).assertIsDisplayed()
-        rule.node(CloudTags.ART).assertDoesNotExist()
-        rule.node("cloud.empty.ada").assertIsDisplayed()
-        rule.node("cloud.retry.sam").assertIsDisplayed()
-        shot("mixed")
+    @Test fun overTheAppItHasAClose() {
+        show(onClose = { taps += "close" }, read = both)
+        rule.node(StartTags.CLOSE).performClick()
+        rule.runOnIdle { assertEquals(listOf("close"), taps) }
     }
 
     /** An invite's choice of account: the same cards, each its heading alone and one tap. */
     @Test fun choosingAnAccountIsTheSameCards() {
         val lee = CloudProfile(CloudMe("lee", "Lee", "lee@example.org", "lee"), "cloud", null)
         rule.setHappyContent {
-            CloudAccounts(listOf(ada, lee), busy = false, failed = false, onChoose = { chosen = it.me.id }, onAdd = {}, onRemove = {}, onBack = {})
+            CloudAccounts(listOf(ada, lee), busy = false, failed = false, onChoose = { taps += it.me.id }, onAdd = {}, onSignOut = {}, onBack = {})
         }
         assertDp("card height", ServerDirectorySpec.headingHeight, rule.node("cloud.section.ada").bounds.height)
         rule.onNodeWithText("Sign in again").assertIsDisplayed()
         shot("choose")
         rule.node("cloud.account.ada").performClick()
-        rule.runOnIdle { assertEquals("ada", chosen) }
+        rule.runOnIdle { assertEquals(listOf("ada"), taps) }
     }
 
-    @Test fun groupedDark() { show(dark = true, load = both); assertFixed(); shot("grouped-dark") }
+    @Test fun groupedDark() { show(dark = true, read = both); assertFixed(); shot("grouped-dark") }
 
-    @Test fun emptyDark() { show(dark = true) { emptyList() }; assertFixed(); shot("empty-dark") }
+    @Test fun emptyDark() { show(dark = true) { emptyList<CloudServer>() }; assertFixed(); shot("empty-dark") }
 
     private val long = CloudProfile(CloudMe("long", "Long", "a.very.long.address.for.an.account@engineering.example.org"), "cloud", 4L)
     private val longServers = { _: CloudProfile ->
@@ -213,7 +244,7 @@ class CloudDirectoryTest {
 
     private fun assertReachable() {
         val width = rule.onRoot().bounds.width
-        for (tag in listOf(CloudTags.PRIMARY, "cloud.account.menu.long", "cloud.account.long")) {
+        for (tag in listOf(CloudTags.PRIMARY, CloudTags.SECONDARY, "cloud.account.menu.long", "cloud.account.long")) {
             val box = rule.node(tag).bounds
             assertTrue("$tag is within the window: $box", box.left >= 0.dp && box.right <= width)
         }
@@ -221,27 +252,25 @@ class CloudDirectoryTest {
     }
 
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi")
-    fun groupedSmall() { show(listOf(long, sam), load = longServers); assertReachable(); shot("grouped-small") }
+    fun groupedSmall() { show(listOf(long, sam), read = longServers); assertReachable(); shot("grouped-small") }
 
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi")
     fun emptySmallAndLarge() {
-        show(listOf(long, sam), fontScale = 2f) { emptyList() }
+        show(listOf(long, sam), fontScale = 2f) { emptyList<CloudServer>() }
         assertReachable()
-        // Where the code is comes first, in view before anything scrolls.
-        rule.onNodeWithText("Open Happy Desktop and scan the QR code it shows.").assertIsDisplayed()
         shot("empty-small-large-text")
         rule.node("cloud.account.menu.sam").performScrollTo().assertIsDisplayed()
     }
 
     @Test fun groupedLargeText() {
-        show(listOf(long, sam), fontScale = 2f, load = longServers)
+        show(listOf(long, sam), fontScale = 2f, read = longServers)
         assertReachable()
         shot("grouped-large-text")
         rule.node("cloud.row.sam.shared").performScrollTo().assertIsDisplayed()
         shot("grouped-large-text-end")
     }
 
-    @Test fun emptyLargeText() { show(listOf(long, sam), dark = true, fontScale = 2f) { emptyList() }; assertReachable(); shot("empty-large-text") }
+    @Test fun emptyLargeText() { show(listOf(long, sam), dark = true, fontScale = 2f) { emptyList<CloudServer>() }; assertReachable(); shot("empty-large-text") }
 
     private val alike = listOf(
         CloudServer("a1", "northwind-product-design-berlin", "https://a1.example.org", displayName = "Northwind Product Design Berlin"),
@@ -281,15 +310,14 @@ class CloudDirectoryTest {
 
     @Test @Config(qualifiers = "ru-rRU-w360dp-h640dp-xhdpi")
     fun emptyRussian() {
-        show(listOf(long, sam), fontScale = 1.3f) { emptyList() }
-        rule.onNodeWithText("Откройте Happy Desktop и отсканируйте QR-код на экране.").assertIsDisplayed()
+        show(listOf(long, sam), fontScale = 1.3f) { emptyList<CloudServer>() }
         assertReachable()
         shot("empty-ru")
     }
 
     @Test @Config(qualifiers = "ar-rEG-ldrtl-w411dp-h891dp-xxhdpi")
     fun rightToLeftKeepsTheMenuOverTheChevrons() {
-        show(load = both)
+        show(read = both)
         val row = rule.node("cloud.row.ada.shared").bounds
         val menu = rule.node("cloud.account.menu.ada").bounds
         assertDp("menu over the chevrons", row.left + ServerDirectorySpec.inset + CloudServersSpec.rowTrailing / 2, menu.left + menu.width / 2)

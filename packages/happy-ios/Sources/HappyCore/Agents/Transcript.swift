@@ -53,12 +53,12 @@ struct Transcript {
     /// A run holds the message, or it waits for one to.
     func isPlaced(_ id: String) -> Bool { waiting.contains(id) || !(holders[id] ?? []).isEmpty }
 
-    /// Where the run holding the tool call stands, or nil.
-    func runIndex(holdingCall callId: String) -> Int? {
+    /// The message and run holding a visible tool call, or nil.
+    func location(holdingCall callId: String) -> (messageId: String, run: Int)? {
         guard let messageId = calls[callId], let message = messages[messageId],
               message.content.contains(where: { if case .toolCall(let id, _, _, _, _, _, _, _) = $0 { id == callId } else { false } }),
-              let runId = holders[messageId]?.first else { return nil }
-        return index(of: runId)
+              let runId = holders[messageId]?.first, let run = index(of: runId) else { return nil }
+        return (messageId, run)
     }
 
     /// Moves whenever the message does.

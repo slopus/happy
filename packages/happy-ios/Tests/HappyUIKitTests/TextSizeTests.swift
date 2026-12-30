@@ -143,6 +143,25 @@ final class TextSizeTests: XCTestCase {
         withExtendedLifetime(window) {}
     }
 
+    /// A pill whose title no longer fits draws all of it, smaller, in the
+    /// middle of its room; one that fits is drawn at the size asked for.
+    func testAPillShrinksItsWordsRatherThanCuttingThem() {
+        let (window, host) = host(.accessibilityExtraLarge, follows: true)
+        for (title, shrinks) in [("Go", false), ("Create a server", true)] {
+            let pill = RoundButton(title: title)
+            pill.frame = CGRect(x: 0, y: 0, width: 280, height: 0)
+            attach(pill, to: host)
+            pill.frame.size.height = pill.sizeThatFits(CGSize(width: 280, height: 0)).height
+            pill.layoutIfNeeded()
+            XCTAssertEqual(pill.label.transform.a < 1, shrinks, title)
+            XCTAssertGreaterThanOrEqual(pill.label.bounds.width, pill.label.intrinsicContentSize.width - 0.5, "\(title): all of it is drawn")
+            XCTAssertLessThan(pill.label.frame.width, 280, title)
+            XCTAssertEqual(pill.label.center.x, 140, accuracy: 0.5, title)
+            XCTAssertEqual(pill.label.center.y, pill.bounds.midY, accuracy: 0.5, title)
+        }
+        withExtendedLifetime(window) {}
+    }
+
     // MARK: Inputs
 
     func testTheServerFieldGrowsAndSoDoesItsLine() throws {

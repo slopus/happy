@@ -235,7 +235,7 @@ final class HostedOnboardingLaunchTests: XCTestCase {
         picker.performWithSender(nil, target: nil)
         try await until("available servers") {
             let flow = navigation.presentedViewController as? CloudNavigationController
-            return flow?.isBeingPresented == false && (flow?.topViewController as? CloudGroupsViewController)?.sections.first?.rows.count == 2
+            return flow?.isBeingPresented == false && (flow?.topViewController as? ServersViewController)?.sections.first?.rows.count == 2
         }
         let flow = try XCTUnwrap(navigation.presentedViewController as? CloudNavigationController)
         let close = try XCTUnwrap(flow.topViewController?.navigationItem.leftBarButtonItem?.primaryAction)
@@ -248,9 +248,9 @@ final class HostedOnboardingLaunchTests: XCTestCase {
         picker.performWithSender(nil, target: nil)
         try await until("directory reopened") {
             let next = navigation.presentedViewController as? CloudNavigationController
-            return next?.isBeingPresented == false && next?.topViewController is CloudGroupsViewController
+            return next?.isBeingPresented == false && next?.topViewController is ServersViewController
         }
-        let groups = try XCTUnwrap((navigation.presentedViewController as? CloudNavigationController)?.topViewController as? CloudGroupsViewController)
+        let groups = try XCTUnwrap((navigation.presentedViewController as? CloudNavigationController)?.topViewController as? ServersViewController)
         try await add("studio", to: app.account)
         let other = try XCTUnwrap(app.account.agentConnections.usable.first { $0.id != app.id })
         defer { Session.forget(other.id); OnboardingCache.keepWalking(false, for: other.id) }
@@ -329,25 +329,21 @@ final class HostedOnboardingLaunchTests: XCTestCase {
             XCTAssertEqual(app.account.accounts.count, 1 + others.count)
             let home = try XCTUnwrap(home(app))
             let context = AppContext(account: app.account, variant: .preview, version: "test")
-            context.welcomeVariant = .computerFirst
             AccountAdding.connect(context: context, from: home)
             try await until("Connect") { (home.presentedViewController as? CloudNavigationController)?.isBeingPresented == false }
             let flow = try XCTUnwrap(home.presentedViewController as? CloudNavigationController)
             flow.view.layoutIfNeeded()
-            let start = try XCTUnwrap(flow.viewControllers.first as? StartViewController)
+            let start = try XCTUnwrap(flow.viewControllers.first as? ConnectViewController)
             XCTAssertNil(start.navigationItem.titleView, "\(others)")
             XCTAssertNil(flow.navigationBar.viewWithAccessibilityIdentifier("account-switcher"), "\(others)")
-            XCTAssertEqual(start.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "start-close")
-            XCTAssertEqual(start.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "intro-more")
+            XCTAssertEqual(start.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "cloud-close")
+            XCTAssertEqual(start.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "connect-more")
             XCTAssertTrue(app.account.isAddingAccount)
             XCTAssertNil(OnboardingScan.source(start, context: context))
             let steps: [UIViewController] = [
-                StartViewController(context: context, role: .setup(.computer)),
-                InstallDesktopViewController(context: context),
-                CloudScreens.first(context: context),
+                CloudWelcomeViewController(context: context),
                 CloudEmailViewController(context: context, http: Tokens()),
                 CloudEmailCodeViewController(context: context, email: "test@example.com", http: Tokens(), sentAt: Date()),
-                CloudServersViewController(context: context),
                 CloudCreateViewController(context: context),
             ]
             for step in steps {
@@ -429,7 +425,7 @@ final class HostedOnboardingLaunchTests: XCTestCase {
                     try await Task.sleep(for: .seconds(1.5))
                     try await shot(app.window, "\(dir)/\(name)-3-connect.png")
                     let flow = try XCTUnwrap(home.presentedViewController as? CloudNavigationController)
-                    flow.pushViewController(CloudScreens.first(context: context), animated: false)
+                    flow.pushViewController(CloudWelcomeViewController(context: context), animated: false)
                     try await Task.sleep(for: .seconds(1.5))
                     try await shot(app.window, "\(dir)/\(name)-4-cloud-sign-in.png")
                 }

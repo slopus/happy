@@ -30,7 +30,7 @@ final class AccountKindNamingUITests: XCTestCase {
 
     private func launch(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-HappyWelcomeVariant", "toggle", "-screen", "home", "-sessionCount", "6", "-accountMix"] + extra
+        app.launchArguments = ["-screen", "home", "-sessionCount", "6", "-accountMix"] + extra
         app.launch()
         XCTAssertTrue(app.buttons["account-switcher"].waitForExistence(timeout: 20))
         return app
@@ -53,12 +53,9 @@ final class AccountKindNamingUITests: XCTestCase {
         sleep(1)
         keep("kinds-switcher")
 
-        // Add, then desktop setup: the scanner, whose ⋯ names what only Happy CLI has.
+        // Add, then Connect's scanner, whose ⋯ names what only Happy CLI has.
         app.buttons["account-add"].tap()
-        let start = app.buttons["start-button"]
-        XCTAssertTrue(start.waitForExistence(timeout: 5))
-        start.tap()
-        let scan = app.descendants(matching: .any)["install-desktop-scan"]
+        let scan = app.buttons["connect-scan"]
         XCTAssertTrue(scan.waitForExistence(timeout: 10))
         scan.tap()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -71,7 +68,6 @@ final class AccountKindNamingUITests: XCTestCase {
         keep("kinds-scanner")
         more.tap()
         XCTAssertTrue(app.buttons["Restore Happy CLI account"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Happy CLI server"].exists)
         XCTAssertTrue(app.buttons["Enter link manually"].exists)
         assertNoLegacy(app, "the scanner's ⋯")
         sleep(1)

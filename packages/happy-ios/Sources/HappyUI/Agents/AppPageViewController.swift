@@ -27,6 +27,9 @@ final class AppPageViewController: UIViewController, UIGestureRecognizerDelegate
     private let message = UILabel()
     private var browser: BrowserViewController?
     private var loading: Task<Void, Never>?
+    /// Until the page is made; its browser waits for itself from there.
+    private let retrier: PageRetrier
+    private let waiting = ConnectionWaitView(dark: true)
     private var fading: Task<Void, Never>?
 
     /// How long the close button stays fully shown, and how faded it is after.
@@ -45,6 +48,7 @@ final class AppPageViewController: UIViewController, UIGestureRecognizerDelegate
         self.version = version
         self.entry = entry
         corner = close
+        retrier = PageRetrier(session: session)
         super.init(nibName: nil, bundle: nil)
         self.title = title.isEmpty ? Strings.untitledArtifact : title
         modalPresentationStyle = .fullScreen
@@ -78,6 +82,7 @@ final class AppPageViewController: UIViewController, UIGestureRecognizerDelegate
         message.numberOfLines = 0
         message.isHidden = true
         view.addSubview(message)
+        view.addSubview(waiting)
         closeButton.accessibilityLabel = Strings.ArtifactApp.close
         closeButton.accessibilityIdentifier = "artifact-app-close"
         closeButton.addAction(UIAction { [weak self] _ in self?.close() }, for: .touchUpInside)
@@ -96,6 +101,14 @@ final class AppPageViewController: UIViewController, UIGestureRecognizerDelegate
         let hover = UIHoverGestureRecognizer(target: self, action: #selector(hovered(_:)))
         hover.cancelsTouchesInView = false
         view.addGestureRecognizer(hover)
+        retrier.retry = { [weak self] in self?.open() }
+        retrier.changed = { [weak self] in self.map { $0.waiting.show($0.retrier.text) } }
+        retrier.start()
+        open()
+    }
+
+    private func open() {
+        loading?.cancel()
         loading = Task { [weak self] in await self?.load() }
     }
 
@@ -103,11 +116,13 @@ final class AppPageViewController: UIViewController, UIGestureRecognizerDelegate
         super.viewDidAppear(animated)
         becomeFirstResponder()
         showClose()
+        retrier.appeared(in: view)
     }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        if isBeingDismissed { loading?.cancel(); fading?.cancel() }
+        retrier.disappeared()
+        if isBeingDismissed { loading?.cancel(); fading?.cancel(); retrier.close() }
     }
 
     private func load() async {
@@ -126,10 +141,13 @@ final class AppPageViewController: UIViewController, UIGestureRecognizerDelegate
             view.insertSubview(browser.view, at: 0)
             browser.didMove(toParent: self)
             self.browser = browser
+            retrier.end()
             spinner.stopAnimating()
             view.setNeedsLayout()
-        } catch is CancellationError {
         } catch {
+            guard !Task.isCancelled else { return }
+            if session.mayPass(error) { return retrier.failed() }
+            retrier.end()
             spinner.stopAnimating()
             message.text = Strings.artifactUnavailable
             message.isHidden = false
@@ -245,7 +263,8 @@ final class AppPageViewController: UIViewController, UIGestureRecognizerDelegate
         let safe = view.safeAreaInsets
         browser?.view.frame = bounds
         closeButton.frame = AppCloseButton.frame(corner, in: bounds, safe: safe, rightToLeft: view.effectiveUserInterfaceLayoutDirection == .rightToLeft)
-        spinner.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        waiting.frame = bounds
+        spinner.setLayoutFrame(ArtifactMediaLayout.spinner(size: bounds.size, safeArea: LayoutInsets(safe)))
         let width = max(0, bounds.width - safe.left - safe.right - 32)
         let height = message.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
         message.frame = CGRect(x: safe.left + 16, y: bounds.midY - height / 2, width: width, height: height)

@@ -59,6 +59,7 @@ import com.slopus.happy.agent.homePage
 import com.slopus.happy.agent.AgentFeed
 import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.agent.ConversationKind
+import com.slopus.happy.agent.TaskDirectory
 import com.slopus.happy.agent.TeamUser
 import com.slopus.happy.agent.isArchived
 import com.slopus.happy.agent.string
@@ -367,7 +368,10 @@ data class AgentSearchSources(
                 }
                 .sortedByDescending { it.updatedAt }
             val artifacts = kept(ArtifactCatalogFeed.RESOURCE)?.let(ArtifactCatalog::fromKept).orEmpty().map { Artifact(it.ref, it.updatedAt) }
-            val tasks = catalog.tasks.values
+            val directory = if (catalog.sidebarOnly) {
+                kept(TaskDirectory.RESOURCE).orEmpty().mapNotNull { (id, task) -> catalog.tasks[id] ?: task as? JsonObject }
+            } else catalog.tasks.values
+            val tasks = directory
                 .filter { it.string("id") !in catalog.memberships && !it.isArchived() }
                 .mapNotNull { task ->
                     val agent = task["agent"] as? JsonObject ?: return@mapNotNull null

@@ -213,7 +213,7 @@ final class MediaLoader: NSObject, ChatMediaSource, ChatMediaSharing {
         return image
     }
 
-    func stickerData(_ key: String) async -> Data? {
+    func fileBytes(_ key: String) async -> Data? {
         #if DEBUG
         if failsUntilRetry { return nil }
         #endif

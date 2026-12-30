@@ -12,6 +12,8 @@ public struct GenUIPicture: Equatable, Hashable, Sendable {
     public var width: Double?
     public var height: Double?
     public var thumbhash: String?
+    /// It holds more than one frame.
+    public var animated = false
     /// A card an agent posted to a channel: the channel's file it is, by
     /// digest, in place of a call's media item.
     public var digest: String?
@@ -20,16 +22,21 @@ public struct GenUIPicture: Equatable, Hashable, Sendable {
         self.file = file; self.index = index; self.mimeType = mimeType; self.size = size; self.width = width; self.height = height; self.thumbhash = thumbhash
     }
 
+    /// `n` of `media/<n>`; nil for any other name.
+    static func index(_ file: String) -> Int? {
+        file.wholeMatch(of: /media\/(0|[1-9][0-9]{0,3})/).flatMap { Int($0.1) }
+    }
+
     /// The presentation's `images`, each by its file; an entry that doesn't
     /// name `media/<n>` is left out.
     public static func list(_ json: JSONValue?) -> [String: GenUIPicture] {
         var pictures: [String: GenUIPicture] = [:]
         for item in json?.arrayValue ?? [] {
-            guard let file = item["file"]?.stringValue, let match = file.wholeMatch(of: /media\/(0|[1-9][0-9]{0,3})/),
-                  let index = Int(match.1) else { continue }
+            guard let file = item["file"]?.stringValue, let index = index(file) else { continue }
             pictures[file] = GenUIPicture(file: file, index: index, mimeType: item["mimeType"]?.stringValue ?? "",
                                           size: item["size"]?.numberValue, width: item["width"]?.numberValue,
                                           height: item["height"]?.numberValue, thumbhash: item["thumbhash"]?.stringValue)
+            pictures[file]?.animated = item["animated"]?.boolValue == true
         }
         return pictures
     }
@@ -55,7 +62,8 @@ public enum GenUIMessage {
     /// `json`'s render document. A picture must be one the call showed
     /// (`pictures`, `media/<n>`); a document naming any other file keeps
     /// only its fallback, so no unresolved path reaches the renderer.
-    public static func document(_ json: JSONValue?, pictures: Set<String> = []) -> GenUIRenderDocument {
+    /// `pages`: the web pages a widget holds; no other card may show one.
+    public static func document(_ json: JSONValue?, pictures: Set<String> = [], pages: Set<String> = []) -> GenUIRenderDocument {
         guard let json, json.objectValue != nil else {
             return GenUIRenderDocument(fallback: "Gen UI", root: nil, elements: [:])
         }
@@ -69,6 +77,7 @@ public enum GenUIMessage {
             return GenUIRenderDocument(fallback: fallback(json["fallback"]?.stringValue), root: nil, elements: [:])
         }
         parsed.fallback = fallback(parsed.fallback)
+        parsed.pages = pages
         return parsed
     }
 
@@ -97,7 +106,7 @@ public enum GenUIMessage {
     /// host's to enable (`GenUIHost`), never this rule's.
     public static func enables(_ action: GenUIAction) -> Bool {
         switch action {
-        case .message, .copy, .plugin, .billing: true
+        case .message, .copy, .plugin, .billing, .openLink: true
         case .open(let address): opens(address)
         case .tool, .secret, .clusterSecret, .handbookApply, .submit, .unsupported: false
         }

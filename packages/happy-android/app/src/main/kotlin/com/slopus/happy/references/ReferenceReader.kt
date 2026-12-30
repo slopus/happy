@@ -65,6 +65,8 @@ class ReferenceReader(
     chats: Flow<Map<String, String>> = flowOf(emptyMap()),
     /** A Happy Cloud server's projects, by ID, as named ([References.projects]); none where it shows none. */
     projects: Flow<Map<String, String>> = flowOf(emptyMap()),
+    /** Whether the server's links are on ([References.links]). */
+    links: Flow<Boolean> = flowOf(false),
     /** A Happy Cloud server's: its vaults are the catalog's own, and it has no Surfaces ([References.cloud]). */
     private val cloud: Boolean = false,
     private val io: CoroutineContext = Dispatchers.IO,
@@ -80,7 +82,7 @@ class ReferenceReader(
     private val userReads = HashSet<String>()
     private val agentReads = HashSet<String>()
 
-    private data class Places(val channels: Map<String, String>, val spaces: Map<String, String>, val chats: Map<String, String>, val projects: Map<String, String>)
+    private data class Places(val channels: Map<String, String>, val spaces: Map<String, String>, val chats: Map<String, String>, val projects: Map<String, String>, val links: Boolean)
 
     private class Entities(
         val agents: Map<String, References.Entity>,
@@ -101,15 +103,15 @@ class ReferenceReader(
     /** What references read as now; equal readings are the same instance, so a row built with one is built again only when it changes. */
     val references: StateFlow<References> = combine(
         catalog.map(::entities).distinctUntilChanged(),
-        combine(combine(artifacts, summaries, agentTitles, ::Triple), combine(channels.distinctUntilChanged(), spaces.distinctUntilChanged(), chats.distinctUntilChanged(), projects.distinctUntilChanged()) { a, b, c, d -> Places(a, b, c, d) }, ::Pair),
+        combine(combine(artifacts, summaries, agentTitles, ::Triple), combine(channels.distinctUntilChanged(), spaces.distinctUntilChanged(), chats.distinctUntilChanged(), projects.distinctUntilChanged(), links, ::Places), ::Pair),
         combine(directory.distinctUntilChanged(), users) { known, read -> known + read }, missingUsers, wordState,
     ) { entities, (read, places), users, missing, words ->
-        val (channels, spaces, chats, projects) = places
+        val (channels, spaces, chats, projects, links) = places
         val (artifacts, summaries, agentTitles) = read
         References(
             entities.agents, entities.workspaces, artifacts, summaries, users = users, me = entities.me, missingUsers = missing, words = words,
             surfaces = chats + entities.surfaces, agentTitles = agentTitles, channels = channels, spaces = spaces, projects = projects,
-            vaults = entities.vaultNames, cloud = cloud, vaultsUnread = cloud && !entities.vaults.loaded,
+            vaults = entities.vaultNames, cloud = cloud, vaultsUnread = cloud && !entities.vaults.loaded, links = links,
         )
     }
         .distinctUntilChanged()

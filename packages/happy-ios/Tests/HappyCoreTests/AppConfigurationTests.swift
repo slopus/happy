@@ -78,6 +78,39 @@ final class AppConfigurationTests: XCTestCase {
         XCTAssertEqual(schemes?.contains(OAuthRedirect.scheme), true)
     }
 
+    /// The lightest location there is (`DeviceLocationSharing`): while in
+    /// use, approximate, one reading at a time, and said in every language.
+    func testLocationIsApproximateWhileInUseAndExplainedInEveryLanguage() throws {
+        for variant in AppVariant.allCases {
+            let info = try plist(variant)
+            XCTAssertEqual(info["NSLocationDefaultAccuracyReduced"] as? Bool, true)
+            XCTAssertNil(info["NSLocationAlwaysAndWhenInUseUsageDescription"])
+            XCTAssertNil(info["NSLocationTemporaryUsageDescriptionDictionary"])
+            XCTAssertEqual((info["UIBackgroundModes"] as? [String])?.contains("location"), false)
+        }
+        let key = "NSLocationWhenInUseUsageDescription"
+        let english = try XCTUnwrap(plist(.production)[key] as? String)
+        XCTAssertTrue(english.contains("approximate") && english.contains("only while the app is open"))
+        for language in AppLanguage.supported {
+            let strings = try String(contentsOf: appDirectory.appendingPathComponent("Localization/\(language.code).lproj/InfoPlist.strings"), encoding: .utf8)
+            let line = try XCTUnwrap(strings.components(separatedBy: "\n").first { $0.hasPrefix("\"\(key)\" = \"") && $0.hasSuffix("\";") }, language.code)
+            XCTAssertEqual(line.contains(english), language.code == "en", language.code)
+        }
+        let source = try String(contentsOf: appDirectory.deletingLastPathComponent().appendingPathComponent("Sources/HappyApp/DeviceLocation.swift"), encoding: .utf8)
+        for heavier in ["startUpdatingLocation", "startMonitoring", "requestAlwaysAuthorization", "requestTemporaryFullAccuracy", "allowsBackgroundLocationUpdates", "liveUpdates"] {
+            XCTAssertFalse(source.contains(heavier), heavier)
+        }
+    }
+
+    func testThePrivacyManifestNamesApproximateLocation() throws {
+        let data = try Data(contentsOf: appDirectory.appendingPathComponent("PrivacyInfo.xcprivacy"))
+        let manifest = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        let collected = try XCTUnwrap(manifest["NSPrivacyCollectedDataTypes"] as? [[String: Any]])
+        XCTAssertEqual(collected.map { $0["NSPrivacyCollectedDataType"] as? String }, ["NSPrivacyCollectedDataTypeCoarseLocation"])
+        XCTAssertEqual(collected.first?["NSPrivacyCollectedDataTypeLinked"] as? Bool, true)
+        XCTAssertEqual(collected.first?["NSPrivacyCollectedDataTypeTracking"] as? Bool, false)
+    }
+
     /// One version for every variant: the plists' version (kept equal by
     /// `testSharedKeysMatch`) is the projects' only `MARKETING_VERSION`.
     func testEveryVariantSharesTheProjectVersion() throws {
@@ -89,7 +122,7 @@ final class AppConfigurationTests: XCTestCase {
             XCTAssertEqual(settings.map { $0.trimmingCharacters(in: .whitespaces) }, ["MARKETING_VERSION: \"\(version)\""], spec)
         }
         for variant in AppVariant.allCases {
-            XCTAssertEqual(try plist(variant)["CFBundleVersion"] as? String, variant == .production ? "225" : "1")
+            XCTAssertEqual(try plist(variant)["CFBundleVersion"] as? String, variant == .production ? "226" : "1")
         }
     }
 

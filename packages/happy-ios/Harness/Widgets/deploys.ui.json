@@ -1,0 +1,4 @@
+{"type":"card","id":"card","title":"Deploys","children":[
+{"type":"row","id":"counts","children":[{"type":"stat","id":"today","label":"Today","value":"6"},{"type":"stat","id":"failed","label":"Failed","value":"1"}]},
+{"type":"chart","id":"week","kind":"bar","labels":["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],"series":[{"name":"Deploys","values":[14,18,11,22,16,4,6]}],"maxHeight":"short","in":{"sidebar":{"hidden":true}}},
+{"type":"text","id":"updated","text":"Updated 14:05","variant":"caption"}]}

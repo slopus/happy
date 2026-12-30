@@ -113,6 +113,8 @@ fun DeepLinkEffect(
     cloudInvites: Boolean = false,
     onCloudServers: (() -> Unit)? = null,
     onCloudServer: ((String) -> Unit)? = null,
+    onLink: () -> Unit = {},
+    ready: suspend () -> Unit = {},
 ) {
     val pending by DeepLinks.pending.collectAsStateWithLifecycle()
     val connectAgent = LocalAgentPairing.current
@@ -122,7 +124,11 @@ fun DeepLinkEffect(
     if (cloudInvites) CloudInviteWatch(nav)
     LaunchedEffect(pending, signedIn, cloudInvites) {
         val link = pending ?: return@LaunchedEffect
+        // The open account is closing: the stack that comes in this one's place takes the link.
+        ready()
         if (link is DeepLink.OnConnection && link.connectionId != openConnection) return@LaunchedEffect
+        // Whatever this one comes to, an older link still reading is over.
+        onLink()
         if (scanSwitch?.allow(link.destination()) == false) {
             DeepLinks.consume(link)
             return@LaunchedEffect

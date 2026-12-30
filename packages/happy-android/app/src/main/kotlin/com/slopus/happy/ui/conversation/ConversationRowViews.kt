@@ -189,6 +189,7 @@ class ConversationRowActions(
     /** Opens an artifact; null where this build has no viewer, and its card says where it opens. */
     val onOpenArtifact: ((ConversationRow.Artifact) -> Unit)? = null,
     val onOpenSpace: ((com.slopus.happy.spaces.SpaceResult) -> Unit)? = null,
+    val onOpenLink: (com.slopus.happy.links.ShownLink) -> Unit = {},
     /** Opens the viewer on a picture or recording, by its key ([ConversationViewing]), paging through the conversation's. */
     val onOpenPicture: (key: String) -> Unit = {},
     /** A presented recording's first frame, size and length; null where none can be read. */
@@ -418,13 +419,11 @@ private fun RowContent(row: ConversationRow, bubble: BubblePalette, actions: Con
         )
         is ConversationRow.Text -> TextRow(row, actions, content)
         is ConversationRow.Tool -> {
-            val preview = row.tool.preview
-            val opener = if (preview != null) LocalPreviews.current else null
             val space = row.tool.space
             if (space != null && actions.onOpenSpace != null) {
                 CardHold(actions.cardMenu(row.key.substringBefore(':'))) { com.slopus.happy.ui.spaces.SpaceCard(space, actions.onOpenSpace, content) }
-            } else if (preview != null && opener != null) {
-                ToolResult(row.tool, actions, content) { PreviewAction(row.key, preview, opener, it) }
+            } else if (row.tool.link != null) {
+                CardHold(actions.cardMenu(row.key.substringBefore(':'))) { com.slopus.happy.ui.links.LinkCard(row.tool.link, actions.onOpenLink, content) }
             } else ToolLine(row.tool, content, onOpen = actions.opener(row.tool))
         }
         is ConversationRow.Section -> ToolSectionRow(row, actions, content)
@@ -449,7 +448,7 @@ private fun RowContent(row: ConversationRow, bubble: BubblePalette, actions: Con
             }
         }
         // Reply content, not a tool's result: no call line above it, and nothing opens it elsewhere.
-        is ConversationRow.GenUi -> CardHold(actions.cardMenu(row.key.substringBefore(':')), over = false) { com.slopus.happy.ui.widgets.PresentedOrSnapshot(row.widget, content.padding(vertical = ConversationRowSpec.marginVertical)) { modifier ->
+        is ConversationRow.GenUi -> CardHold(actions.cardMenu(row.key.substringBefore(':')), over = false) { com.slopus.happy.ui.widgets.PresentedOrSnapshot(row.widget, row.key, content.padding(vertical = ConversationRowSpec.marginVertical)) { modifier ->
             com.slopus.happy.ui.genui.GenUiMessageBlock(
                 row.key, row.document, actions.genUi, modifier,
                 callId = row.tool.id, pictures = row.pictures, recorded = row.recorded, ownerOnly = row.ownerOnly, loadMedia = actions.loadMedia, form = row.form,

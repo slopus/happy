@@ -1569,12 +1569,6 @@ extension CatalanText {
     public var native_genuiClusterSecret_unavailable: String { "Aquest artefacte ja no pot desar secrets." }
     public var native_lowPowerShimmer_title: String { "Brillantor en mode de consum baix" }
     public var native_lowPowerShimmer_description: String { "La feina en curs conserva la brillantor amb el mode de consum baix activat. Fa servir més bateria." }
-    public var native_preview_open: String { "Obre la previsualització" }
-    public var native_preview_failed: String { "No s’ha pogut obrir la previsualització" }
-    public var native_preview_offline: String { "L’ordinador està desconnectat. Torna-ho a provar quan es connecti." }
-    public var native_preview_upgrade: String { "Actualitza el programari de l’ordinador per obrir previsualitzacions." }
-    public var native_preview_noCompute: String { "Aquesta conversa no té cap ordinador connectat." }
-    public var native_preview_unavailable: String { "La previsualització no està disponible. Torna-ho a provar o demana’n una de nova a l’agent." }
     public var native_privateTasks_toggle: String { "Privat" }
     public var native_privateTasks_title: String { "Crea un fil privat" }
     public var native_privateTasks_lede: String { "Només tu el pots llegir. Queda fora de la memòria i pots fer que s’esborri sol." }
@@ -2467,6 +2461,19 @@ extension CatalanText {
         "La teva sessió a \(computer) ha acabat. Torna a iniciar la sessió des de Configuració per obrir pàgines a través seu."
     }
     public var native_browser_failure_29: String { "No es pot obrir aquesta pàgina" }
+    public func native_links_on(computer: String) -> String {
+        "A \(computer)"
+    }
+    public var native_links_unavailable: String { "No es pot obrir aquí" }
+    public var native_links_gone: String { "Ordinador no disponible" }
+    public var native_links_goneDetail: String { "Aquest ordinador ja no hi és o no hi tens accés." }
+    public var native_links_forbidden: String { "No pots fer servir aquest ordinador" }
+    public var native_links_forbiddenDetail: String { "El servidor no et permet obrir-hi pàgines." }
+    public var native_links_offline: String { "Ordinador sense connexió" }
+    public var native_links_offlineDetail: String { "Aquest ordinador està sense connexió. Torna-ho a provar quan torni." }
+    public var native_links_noAgent: String { "Cap agent en aquest ordinador" }
+    public var native_links_noAgentDetail: String { "Les seves pàgines s’obren a través d’un agent que hi treballa. Demana a un agent que s’uneixi a l’ordinador i torna-ho a provar." }
+    public var native_links_changedDetail: String { "Alguna cosa ha canviat a l’ordinador mentre s’obria la pàgina. Torna-ho a provar." }
     public var native_call_start: String { "Inicia una trucada de veu" }
     public var native_call_connecting: String { "Connectant…" }
     public var native_call_muted: String { "Silenciat" }
@@ -2616,24 +2623,13 @@ extension CatalanText {
     public var native_chat_label_processes: String { "processos" }
     public var native_chat_label_tasks: String { "tasques" }
     public var native_tools_commandNoOutput: String { "[L’ordre s’ha completat sense sortida]" }
-    public var native_cloudConnect_noServers: String { "Cap servidor" }
-    public var native_cloudConnect_scanDesktop: String { "Obre Happy Desktop i escaneja el codi QR que apareix." }
+    public var native_cloudConnect_noServers: String { "Encara no hi ha servidors" }
     public var native_cloudConnect_accounts: String { "Comptes de Happy" }
     public var native_cloudConnect_addAccount: String { "Afegeix un compte" }
     public var native_cloudConnect_signOut: String { "Tanca la sessió" }
     public var native_cloudConnect_signOutWarning: String { "S’eliminaran els servidors d’aquest compte d’aquest dispositiu. La resta de comptes no canviaran." }
     public var native_cloudConnect_appleFailed: String { "No s’ha pogut iniciar la sessió amb Apple. Torna-ho a provar o tria un altre mètode d’inici de sessió." }
     public var native_cloudConnect_text: String { "Un pla de control robust i d’alt rendiment per als teus agents, allotjat per Happy." }
-    public var native_cloudConnect_text_2: String { "Pensat per a equips" }
-    public var native_cloudConnect_text_3: String { "Col·labora amb el teu equip en tasques i documents, i comparteix un feed." }
-    public var native_cloudConnect_text_4: String { "Pensat per a molts agents" }
-    public var native_cloudConnect_text_5: String { "Executa tants agents com vulguis, sense supervisió. Continuen treballant amb el portàtil tancat." }
-    public var native_cloudConnect_text_6: String { "Permisos programables" }
-    public var native_cloudConnect_text_7: String { "Decideix què pot veure i fer cada agent, i mantén-los aïllats." }
-    public var native_cloudConnect_text_8: String { "Sense dependències" }
-    public var native_cloudConnect_text_9: String { "Mai no quedaràs lligat al còmput d’altri. Fes servir el nostre o el teu, i obtén tokens i RAM d’on vulguis." }
-    public var native_cloudConnect_text_10: String { "Codi obert privat" }
-    public var native_cloudConnect_text_11: String { "Compartim cada línia de Happy Cloud amb clients selectes i empreses de seguretat perquè la revisin." }
     public var native_cloudConnect_continueAction: String { "Continua" }
     public var native_cloudConnect_expired: String { "El teu inici de sessió a Happy Cloud ha acabat. Torna a iniciar la sessió." }
     public var native_cloudConnect_apple: String { "Inicia la sessió amb Apple" }
@@ -2643,20 +2639,17 @@ extension CatalanText {
     public var native_cloudConnect_lastUsed: String { "Darrer ús" }
     public var native_cloudConnect_serversTitle: String { "Els teus servidors" }
     public var native_cloudConnect_serversMessage: String { "Obre qualsevol servidor al qual pertanyi el teu compte." }
-    public var native_cloudConnect_pasteLinkMessage: String { "Enganxa un enllaç d’invitació o l’enllaç que mostra Happy Desktop." }
-    public func native_cloudConnect_signedInAs(email: String) -> String {
-        "Sessió iniciada com a \(email)"
-    }
-    public var native_cloudConnect_signedIn: String { "Sessió iniciada a Happy Cloud" }
     public var native_cloudConnect_privateServerTitle: String { "Personal" }
     public var native_cloudConnect_privateServerSubtitle: String { "Privat · només tu" }
     public func native_cloudConnect_continueSetup(name: String) -> String {
         "Continua configurant \(name)"
     }
-    public var native_cloudConnect_useAnotherAccount: String { "Fes servir un altre compte" }
     public var native_cloudConnect_join: String { "Uneix-t’hi" }
     public var native_cloudConnect_joined: String { "T’hi has unit" }
-    public var native_cloudConnect_createServer: String { "Crea un servidor" }
+    public var native_cloudConnect_createOnDesktop: String { "Crea des de l’ordinador" }
+    public var native_cloudConnect_createHere: String { "Crea des d’aquest telèfon" }
+    public var native_cloudConnect_createHereTablet: String { "Crea des d’aquest dispositiu" }
+    public var native_cloudConnect_continueOnMobile: String { "Continua al mòbil" }
     public var native_cloudConnect_createTitle: String { "Crea el teu servidor" }
     public func native_cloudConnect_createMessage(changeLater: String) -> String {
         "Posa nom al nou servidor del teu equip. \(changeLater)"
@@ -2727,7 +2720,6 @@ extension CatalanText {
     public var native_cloudConnect_photoFailed: String { "La teva foto no s’ha pujat. Pots afegir-la més tard a Configuració › Perfil." }
     public var native_cloudEmail_action: String { "Continua amb el correu" }
     public var native_cloudEmail_emailTitle: String { "Inicia la sessió amb el correu" }
-    public var native_cloudEmail_emailMessage: String { "T’enviarem un codi per correu perquè iniciïs la sessió o creïs el teu compte de Happy Cloud." }
     public var native_cloudEmail_send: String { "Envia el codi" }
     public var native_cloudEmail_emailMissing: String { "Escriu la teva adreça electrònica." }
     public var native_cloudEmail_codeTitle: String { "Revisa el correu" }
@@ -5163,6 +5155,7 @@ extension CatalanText {
         "Vols esborrar «\(name)»?"
     }
     public var native_sidebarArrangement_deleteBody: String { "Se’n treuen els elements fixats. No s’esborra res del que conté i les tasques es queden com estan." }
+    public var native_sidebarArrangement_deleteBodyLinks: String { "Se’n treuen els elements fixats i s’esborren els enllaços que només són aquí. No s’esborra res més i les tasques es queden com estan." }
     public var native_sectionAdd_label_bot: String { "Bot nou" }
     public var native_sectionAdd_label_task: String { "Tasca nova" }
     public var native_sectionAdd_label_channel: String { "Afegeix canals" }
@@ -5252,9 +5245,7 @@ extension CatalanText {
     public func native_spaces_source(version: String) -> String {
         "Bifurcació de v\(version)"
     }
-    public var native_start_button: String { "Comença" }
     public var native_start_more: String { "Més" }
-    public var native_start_close: String { "Tanca" }
     public var native_start_enterLink: String { "Escriu l’enllaç manualment" }
     public var native_start_enterLinkTitle: String { "Escriu l’enllaç" }
     public func native_start_replay(title: String) -> String {
@@ -5263,18 +5254,8 @@ extension CatalanText {
     public var native_start_installChoose: String { "Tria Link Mobile App durant la configuració inicial." }
     public var native_start_installSettings: String { "O ves a Settings › Mobile access." }
     public var native_start_installDownloadPrefix: String { "Descarrega’l de " }
-    public var native_start_toggleSelfHosted: String { "Autoallotjat" }
-    public var native_start_toggleCloud: String { "Cloud" }
-    public var native_start_cloudTag: String { "Beta" }
-    public var native_start_cloudTagWaitlist: String { "Beta · Llista d’espera" }
-    public var native_start_cloudAction: String { "Continua" }
-    public var native_start_computerAction: String { "Vincula el meu ordinador" }
-    public var native_start_or: String { "o" }
-    public var native_start_noComputer: String { "No tens accés a un ordinador?" }
-    public var native_start_signUpTitle: String { "Crea el teu compte" }
-    public var native_start_signUpBody: String { "Inicia la sessió o registra’t. Després vincularàs l’ordinador." }
     public var native_start_stepDownloadPrefix: String { "Descarrega Happy a l’ordinador des de " }
-    public var native_start_stepFollow: String { "Segueix la configuració fins que vegis un codi QR." }
+    public var native_start_stepFollow: String { "Segueix la configuració fins que vegis el codi QR de vinculació." }
     public var native_start_text: String { "Qualsevol model. El teu equip. Una aplicació." }
     public var native_start_text_2: String { "Happy integra models, equips i còmput en una sola aplicació de codi obert." }
     public var native_start_text_3: String { "Multijugador per naturalesa" }
@@ -6836,4 +6817,36 @@ extension CatalanText {
     public var native_sidebarArrangementRows_emptyFolder: String { "Carpeta buida" }
     public var native_sidebarArrangementStore_notAList: String { "Les carpetes i les pestanyes dividides només es poden fixar en una llista, no com a icones." }
     public var native_sidebarArrangement_shareFolder: String { "Comparteix…" }
+    public var native_userLocation_title: String { "Ubicació" }
+    public var native_userLocation_share: String { "Comparteix la ubicació del dispositiu" }
+    public var native_userLocation_shareFooter: String { "Happy envia a aquest servidor la teva ubicació aproximada, només mentre l’app és oberta. Els agents no la reben. Els artefactes i espais que obris la poden llegir. S’aplica a aquest dispositiu en aquest servidor; si ho desactives, la ubicació s’esborra del servidor." }
+    public var native_userLocation_onProfile: String { "Mostra la meva ubicació al meu perfil" }
+    public var native_userLocation_onProfileFooter: String { "Les persones d’aquest servidor veuen la teva ciutat, regió i país al teu perfil, mai les coordenades. Això inclou el lloc estimat a partir de la teva xarxa." }
+    public var native_userLocation_deniedTitle: String { "L’accés a la ubicació està desactivat" }
+    public var native_userLocation_denied: String { "Per compartir la teva ubicació aproximada, permet que Happy la faci servir a Configuració i torna a activar aquesta opció." }
+    public var native_userLocation_restricted: String { "L’accés a la ubicació està restringit en aquest dispositiu per Temps d’ús o per un perfil de dispositiu." }
+    public var native_userLocation_openSettings: String { "Obre la configuració" }
+    public var native_userLocation_loadFailed: String { "No s’ha pogut carregar la configuració d’ubicació." }
+    public var native_userLocation_saveFailed: String { "No s’ha pogut desar la configuració d’ubicació." }
+    public var native_userLocation_timeAndPlace: String { "Hora i ubicació" }
+    public var native_userLocation_localTime: String { "Hora local" }
+    public var native_userLocation_language: String { "Idioma" }
+    public var native_userLocation_lastDevice: String { "Darrer dispositiu actiu" }
+    public var native_userLocation_phone: String { "Telèfon" }
+    public var native_userLocation_tablet: String { "Tauleta" }
+    public var native_userLocation_computer: String { "Ordinador" }
+    public var native_userLocation_place: String { "Ubicació" }
+    public var native_userLocation_coordinates: String { "Coordenades" }
+    public func native_userLocation_fromNetwork(place: String) -> String {
+        "\(place) (estimada a partir de la xarxa)"
+    }
+    public func native_userLocation_fromDevice(distance: String) -> String {
+        "En un radi de \(distance) (del dispositiu)"
+    }
+    public func native_userLocation_placeFromDevice(place: String, distance: String) -> String {
+        "\(place), en un radi de \(distance) (del dispositiu)"
+    }
+    public func native_userLocation_placeOnlyFromDevice(place: String) -> String {
+        "\(place) (del dispositiu)"
+    }
 }

@@ -12,6 +12,7 @@ import com.slopus.happy.call.CallControl
 import androidx.compose.material3.FloatingActionButtonDefaults
 import com.slopus.happy.BuildConfig
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.DisposableEffect
 import com.slopus.happy.ui.call.rememberMicrophonePermission
 import com.slopus.happy.ui.call.CallFixtures
 import com.slopus.happy.ui.call.activity
@@ -115,8 +116,6 @@ import com.slopus.happy.ui.chat.MessageCallbacks
 import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.agent.decode
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.runtime.DisposableEffect
 import com.slopus.happy.ui.chat.MessageLiftSpec
 import androidx.compose.ui.platform.LocalDensity
 import com.slopus.happy.agent.AgentFeed
@@ -127,6 +126,7 @@ import com.slopus.happy.agent.homePage
 import com.slopus.happy.ui.tablet.DrawerButton
 import com.slopus.happy.ui.tablet.LocalMainPanel
 import com.slopus.happy.agent.AgentLinkStatus
+import com.slopus.happy.agent.TaskDirectory
 import com.slopus.happy.agent.TeamUser
 import com.slopus.happy.connection.LinkState
 import com.slopus.happy.ui.chat.rememberShownLinkState
@@ -152,6 +152,8 @@ import com.slopus.happy.ui.home.rememberAccountMenu
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
 import com.slopus.happy.ui.theme.DarkColors
+import com.slopus.happy.ui.start.ComputerRoute
+import com.slopus.happy.ui.start.ServersRoute
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.LightColors
 import com.slopus.happy.ui.theme.RoleToken
@@ -231,6 +233,8 @@ class AgentHomeActions(
     val serverAvailable: Boolean = false,
     /** Settings has the row for what agents may always do in this app. */
     val clientToolsAvailable: Boolean = false,
+    /** Settings has Location: the server keeps where people are. */
+    val locationAvailable: Boolean = false,
     val notificationsAvailable: Boolean = false,
     /** The agent signs provider accounts in (health's `capabilities.providerSignIn`), so search finds Inference. */
     val providerAccountsAvailable: Boolean = false,
@@ -337,6 +341,8 @@ fun AgentHomeScreen(
     people: Map<String, TeamUser> = emptyMap(),
     /** The new sidebar's layout (docs/sidebar-layout.md) where the server keeps one: home is drawn and arranged from it. */
     layout: HomeLayout? = null,
+    taskDirectory: JsonObject? = null,
+    searchGeneration: Long = 0,
 ) {
     val colors = HappyTheme.colors
     val reduceMotion = rememberReduceMotion()
@@ -384,7 +390,7 @@ fun AgentHomeScreen(
 
     val ownItems = remember(shownFeed) { agentHomeItems(shownFeed) }
     // With the layout, the shown space's cards: home's own places (but those the drawer holds), its widgets, its recents.
-    val items = if (layout != null) homeLayoutItems(layout.sections, layout.blocks, folded = layout.folded) else ownItems
+    val items = if (layout != null) layout.items else ownItems
     // New work takes the screen, so the search gives it back first (iOS); everything else leaves it for coming back.
     val compose = {
         closeSearch()
@@ -405,15 +411,18 @@ fun AgentHomeScreen(
     val spacesTitle = stringResource(R.string.spaces_title)
     val words = rememberAgentSearchWords()
     // What the phone hasn't kept, read once as search opens; then the sources, again as home changes under it.
-    val read by produceState(emptyMap<String, JsonObject>(), searching) {
+    val read by produceState(emptyMap<String, JsonObject>(), searching, searchGeneration) {
         value = if (searching) searchReads() else emptyMap()
     }
-    val sources by produceState(AgentSearchSources.None, searching, feed, read) {
-        if (searching) value = searchSources(read)
+    val sources by produceState(AgentSearchSources.None, searching, feed, read, taskDirectory) {
+        if (searching) {
+            val directory = taskDirectory?.let { mapOf(TaskDirectory.RESOURCE to it) }.orEmpty()
+            value = searchSources(read + directory)
+        } else value = AgentSearchSources.None
     }
     // The daemon's half, asked a moment after the typing stops; a new query or scope cancels the one in flight. It is
     // kept with the scope it was asked for: until the next one comes, this is still the last one's.
-    val remote by produceState<Pair<SearchScope, SearchAnswer>?>(null, searching, query, scope, search) {
+    val remote by produceState<Pair<SearchScope, SearchAnswer>?>(null, searching, query, scope, search, searchGeneration) {
         val asked = query.trim()
         if (!searching || asked.isEmpty() || search == null) {
             value = null
@@ -458,7 +467,7 @@ fun AgentHomeScreen(
                 // The new sidebar's alone: each half is found as its own row.
                 is AgentFeedRow.Split -> null
                 // The new sidebar's own entries; search finds them as artifacts, pages and conversations.
-                is AgentFeedRow.Artifact, AgentFeedRow.SpacesCatalog, is AgentFeedRow.AgentEntry -> null
+                is AgentFeedRow.Artifact, AgentFeedRow.SpacesCatalog, is AgentFeedRow.AgentEntry, is AgentFeedRow.Link -> null
                 // Its items are found as their own rows.
                 is AgentFeedRow.TabFolder -> null
                 is AgentFeedRow.Section -> null
@@ -782,14 +791,7 @@ fun AgentHomeScreen(
                 )
             }, content = preview)
         // Carrying a held row closes its preview: the row goes with the finger instead.
-        if (layout != null) {
-            val carried = layout.carried
-            val seen = remember { intArrayOf(carried) }
-            LaunchedEffect(carried) {
-                if (seen[0] != carried) chatPreview.close()
-                seen[0] = carried
-            }
-        }
+        WhenCarried(layout) { chatPreview.close() }
     }
     ArchiveWorkspaceDialog(
         confirming = confirmingArchive,
@@ -968,7 +970,7 @@ private fun rememberSearchEntries(actions: AgentHomeActions, endSearch: () -> Un
     val connect = stringResource(R.string.agent_search_connect_agent)
     val scan = stringResource(R.string.onboarding_scan_button)
     val openSettings = stringResource(R.string.agent_search_open_settings)
-    val index = agentSettingsIndex(projectsAvailable = actions.projectsAvailable, notificationsAvailable = actions.notificationsAvailable, providerAccountsAvailable = actions.providerAccountsAvailable, cloud = actions.cloudSettingsAvailable, billingAvailable = actions.billingAvailable, hideSubtasksAvailable = actions.hideSubtasksAvailable, receiptsAvailable = actions.receiptsAvailable, serverAvailable = actions.serverAvailable, clientToolsAvailable = actions.clientToolsAvailable)
+    val index = agentSettingsIndex(projectsAvailable = actions.projectsAvailable, notificationsAvailable = actions.notificationsAvailable, providerAccountsAvailable = actions.providerAccountsAvailable, cloud = actions.cloudSettingsAvailable, billingAvailable = actions.billingAvailable, hideSubtasksAvailable = actions.hideSubtasksAvailable, receiptsAvailable = actions.receiptsAvailable, serverAvailable = actions.serverAvailable, clientToolsAvailable = actions.clientToolsAvailable, locationAvailable = actions.locationAvailable)
     return remember(actions, newTask, newTaskPicture, connect, scan, openSettings, index) {
         // happy-ios HomeViewController.quickActions (7a605f6ce). Connect and Scan both open the
         // scanner here: Android's one Add scanner takes a computer's, a terminal's or an agent's code.
@@ -1177,6 +1179,7 @@ fun AgentHome(
                 },
                 onOpen = { scope.launch { session.openWithoutSetup() } },
                 cloud = session.onboarding != null,
+                companion = session.onboarding?.answered?.collectAsStateWithLifecycle()?.value?.continueOnDesktop == true,
             )
             return
         }
@@ -1273,7 +1276,7 @@ internal fun SessionEndedEffect(graph: AppGraph, nav: NavHostController, connect
 
 /** Roots of sign-in flows. A server's own onboarding still requires that server's session. */
 private val NavDestination.connectingAccount: Boolean
-    get() = hasRoute<ConnectRoute>() || hasRoute<CloudRoute>() || hasRoute<CloudInviteRoute>() ||
+    get() = hasRoute<ConnectRoute>() || hasRoute<ServersRoute>() || hasRoute<ComputerRoute>() || hasRoute<CloudRoute>() || hasRoute<CloudInviteRoute>() ||
         hasRoute<ServerSignInRoute>() || hasRoute<PhoneSignInRoute>() || hasRoute<PairingRoute>() ||
         hasRoute<CloudWaitlistRoute>()
 
@@ -1334,7 +1337,9 @@ private fun SignedInAgentHome(
     val canAskChief = permissions.allows(com.slopus.happy.agent.Permission.BOTS_MANAGE)
     // From the bots themselves, not home's rows: a hidden bot may be the Chief of Staff.
     val hideSubtasksAvailable = session.hideSubtasksAvailable.collectAsStateWithLifecycle().value
-    val receiptsAvailable = session.client.conversationFeatures.collectAsStateWithLifecycle().value.readReceipts
+    val features = session.client.conversationFeatures.collectAsStateWithLifecycle().value
+    val receiptsAvailable = features.readReceipts
+    val locationAvailable = features.userLocation
     val serverAvailable = receiptsAvailable && permissions.owner
     val clientToolsAvailable = com.slopus.happy.ui.clienttools.clientToolsAvailable(graph, session.connectionId, session)
     val hasChief = session.catalog.collectAsStateWithLifecycle().value.bots.values.any { it.string("systemKey") == "chief_of_staff" && !it.isArchived() }
@@ -1352,6 +1357,13 @@ private fun SignedInAgentHome(
     val push = servesPush(graph, id)
     val (messagingRows, messagingNotice) = com.slopus.happy.ui.messaging.rememberMessagingRowActions(session, permissions, messagingNavigation)
     val listState = rememberAgentHomeListState(graph, id)
+    LaunchedEffect(session, listState) {
+        snapshotFlow {
+            listState.layoutInfo.visibleItemsInfo.mapNotNull { item ->
+                (item.key as? String)?.takeIf { it.startsWith("agent-") }?.removePrefix("agent-")
+            }
+        }.collect { session.visibleChats(it) }
+    }
     // The new sidebar where the server keeps one: home's rows as its entries, and its layout over them.
     val layoutAvailable by session.sidebarLayoutAvailable.collectAsStateWithLifecycle()
     val widgets by session.widgets.state.collectAsStateWithLifecycle()
@@ -1370,10 +1382,12 @@ private fun SignedInAgentHome(
     val references by session.references.references.collectAsStateWithLifecycle()
     val artifactsById = remember(artifactCatalog.items, references.summaries) { references.summaries + artifactCatalog.items.associateBy { it.id } }
     LaunchedEffect(placed, artifactsById, references) { session.references.readEntries(idsOf("artifact"), idsOf("agent"), artifactsById.keys) }
-    val entryRows = remember(placed, artifactsById, vaultList, references, feed) {
+    val computers = session.links?.computers?.collectAsStateWithLifecycle()?.value
+    val linkRows = remember(references.links, sidebarState.links, computers) { if (references.links) sidebarLinkRows(sidebarState.links, computers) else emptyMap() }
+    val entryRows = remember(placed, artifactsById, vaultList, references, feed, linkRows) {
         sidebarEntryRows(placed, artifactsById, vaultList, { id ->
             references.agents[id]?.label ?: (references.agentTitles[id] as? com.slopus.happy.references.References.AgentTitle.Ready)?.title
-        }, feed)
+        }, feed, linkRows)
     }
     val blocks = remember(feed, widgets, serverProjects, entryRows) { HomeLayoutBlocks.of(feed, widgets?.widgets.orEmpty(), serverProjects.orEmpty(), entryRows) }
     val splitsAvailable by session.sidebarSplitsAvailable.collectAsStateWithLifecycle()
@@ -1487,7 +1501,7 @@ private fun SignedInAgentHome(
             }
         }
     }
-    val actions = remember(messaging, graph, session, push, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSpaces, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, add, connect, switchAccount, onSignIn, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn, billing, onAskChief, newBotAsk, botActions, taskIcons, hasChief, hideSubtasksAvailable, receiptsAvailable, serverAvailable, clientToolsAvailable, onOpenInbox, onOpenMessage, onOpenAutomations, onOpenWidgets, onOpenTeamPage, shareHold) {
+    val actions = remember(messaging, graph, session, push, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSpaces, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, add, connect, switchAccount, onSignIn, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn, billing, onAskChief, newBotAsk, botActions, taskIcons, hasChief, hideSubtasksAvailable, receiptsAvailable, serverAvailable, clientToolsAvailable, locationAvailable, onOpenInbox, onOpenMessage, onOpenAutomations, onOpenWidgets, onOpenTeamPage, shareHold) {
         AgentHomeActions(
             onOpenConversation = onOpenConversation,
             onCompose = onCompose,
@@ -1534,6 +1548,7 @@ private fun SignedInAgentHome(
             receiptsAvailable = receiptsAvailable,
             serverAvailable = serverAvailable,
             clientToolsAvailable = clientToolsAvailable,
+            locationAvailable = locationAvailable,
             notificationsAvailable = push,
             providerAccountsAvailable = providerSignIn && !session.client.cloud,
             cloudSettingsAvailable = session.client.cloud,
@@ -1592,12 +1607,25 @@ private fun SignedInAgentHome(
             searchSources = remember(session) {
                 { read ->
                     val extras = searchExtras
-                    withContext(Dispatchers.IO) { AgentSearchSources.read(session.catalog.value, { key -> session.cachedResource(key) ?: read[key] }) }
+                    withContext(Dispatchers.IO) {
+                        AgentSearchSources.read(session.catalog.value) { key ->
+                            read[key] ?: if (key == TaskDirectory.RESOURCE) null else session.cachedResource(key)
+                        }
+                    }
                         .copy(spaces = extras.first, automata = extras.second, channels = searchChannels(session.messaging?.list?.value, session.catalog.value.userId, session.people.value))
                 }
             },
+            taskDirectory = session.taskDirectory.rows.collectAsStateWithLifecycle().value,
+            searchGeneration = session.taskDirectory.generation.collectAsStateWithLifecycle().value,
             searchReads = remember(session) {
-                { withContext(Dispatchers.IO) { AgentSearchSources.reads(session::cachedResource) { path -> session.client.decode<JsonObject>("GET", path) } } }
+                {
+                    withContext(Dispatchers.IO) {
+                        launch {
+                            if (session.client.cloud && session.catalog.first { it.loaded }.sidebarOnly) session.taskDirectory.open()
+                        }
+                        AgentSearchSources.reads(session::cachedResource) { path -> session.client.decode<JsonObject>("GET", path) }
+                    }
+                }
             },
             search = remember(session) { { query, scope -> session.search(query, scope) } },
             people = people,

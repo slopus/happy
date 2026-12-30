@@ -40,6 +40,7 @@ import com.slopus.happy.ui.connect.ScanRequest
 import com.slopus.happy.ui.connect.ScanResult
 import com.slopus.happy.ui.gates.CloudOnboardingTags
 import com.slopus.happy.ui.start.StartTags
+import com.slopus.happy.ui.start.pages
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
@@ -142,8 +143,35 @@ class PhoneFlowTest {
     private val tenant = FakeAgent((AgentClient.json.parseToJsonElement(CloudWire.BOOTSTRAP.replace("\"${Wire.USER}\"", "\"sam\"")) as JsonObject), name = "Acme")
     private val graph = AppGraph(
         ApplicationProvider.getApplicationContext(), "android/test", "http://127.0.0.1:9", SoftwareKeys(), databaseName = null,
-        cloudHttp = http, agentTransport = { if (it.oauth != null) tenant else offlineTransport },
+        cloudHttp = http.newBuilder().apply { interceptors().add(0) { serverSignsIn(it) } }.build(),
+        agentTransport = { if (it.oauth != null) installed else offlineTransport },
     )
+    private val instance = "c" + "a1".repeat(11) + "b"
+
+    /** The account's list has the server. */
+    @Volatile private var listed = false
+
+    /** [tenant], its installation named as a real server's health does, once [named]. */
+    @Volatile private var named = true
+    private val installed = object : Transport by tenant {
+        override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse =
+            if (path == "/v0/health" && named) TransportResponse(200, mapOf("content-type" to "application/json"), health.toByteArray())
+            else tenant.request(method, path, credential, body, headers, category)
+    }
+    private val health get() = """{"ready":true,"version":{"protocol":30,"daemon":"1.0"},"instanceId":"$instance"}"""
+
+    /** A server's own code signs in with the account's token for it. */
+    private fun serverSignsIn(chain: okhttp3.Interceptor.Chain): Response {
+        val path = chain.request().url.encodedPath
+        val body = when {
+            path == "/v0/health" -> health
+            path == "/v1/servers" && listed -> """{"account":{"id":"sam"},"servers":[{"id":"1","name":"acme","displayName":"Acme","url":"${tenantOrigin.value}"}],"onboarding_chat":true}"""
+            path.startsWith("/v1/servers/") && path.endsWith("/token") -> """{"access_token":"$token","token_type":"Bearer","expires_in":3600,"refresh_token":"code-refresh"}"""
+            else -> return chain.proceed(chain.request())
+        }
+        asked += path
+        return Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("test").body(body.toResponseBody()).build()
+    }
     private val connections get() = graph.agentConnections
 
     private class Camera : QrScanner {
@@ -161,7 +189,8 @@ class PhoneFlowTest {
     @After fun clear() { DeepLinks.pending.value?.let(DeepLinks::consume) }
 
     private fun offer(link: String = phoneLink) = assertTrue(DeepLinks.offer(Intent(Intent.ACTION_VIEW, Uri.parse(link))))
-    private fun show() = rule.setContent { CompositionLocalProvider(LocalQrScanner provides camera) { HappyApp(graph) } }
+    private lateinit var nav: androidx.navigation.NavHostController
+    private fun show() = rule.setContent { CompositionLocalProvider(LocalQrScanner provides camera) { HappyApp(graph, onNavigationReady = { nav = it }) } }
     private fun await(text: String) = rule.waitUntilAtLeastOneExists(hasText(text, substring = true), 15_000)
     private fun count(path: String) = asked.count { it == "/v1/phone-pairing/$path" }
 
@@ -217,31 +246,34 @@ class PhoneFlowTest {
     /** Warm: the app was on its first screen when the link came. */
     @Test fun aWarmLinkOpensTheConfirmationThenTheServer() {
         show()
-        rule.waitUntilAtLeastOneExists(hasTestTag(StartTags.SCAN), 5_000)
+        rule.waitUntilAtLeastOneExists(hasTestTag(StartTags.CONTENT), 5_000)
         offer()
         assertConfirm()
         assertOpens()
     }
 
-    /** A fresh install's first screen has Scan QR code, which reads the same code. */
+    /** A fresh install's first screen has Scan QR code in its ⋮, which reads the same code. */
     @Test fun theFirstScreensScannerReadsTheCode() {
         show()
         camera.codes += phoneLink
+        rule.onNodeWithTag(StartTags.MORE).performClick()
         rule.onNodeWithTag(StartTags.SCAN).performClick()
         assertConfirm()
         assertOpens()
     }
 
-    @Test fun desktopCanSignInAnEmptyPhoneThroughItsOnlyScanAction() {
+    /** Signed in with no server, the computer's screen scans too: what opens is that server alone, of no account here. */
+    @Test fun desktopSignsInAPhoneWhoseAccountHasNoServer() {
         val account = checkNotNull(graph.cloudAccount)
-        kotlinx.coroutines.runBlocking { account.verifyEmail("sam@example.org", "123456") }
+        kotlinx.coroutines.runBlocking { account.verifyEmail("sam@example.org", "123456"); graph.land() }
         show()
-        await("No servers yet")
+        await("Continue on mobile")
         assertTrue(connections.accounts.value.isEmpty())
         camera.codes += phoneLink
         rule.onNodeWithText("Scan QR code").performClick()
         assertConfirm()
         assertOpens()
+        assertNull(connections.accounts.value.single().membership)
     }
 
     @Test fun afterRedemptionAnUnavailableServerNeedsANewCode() {
@@ -253,7 +285,7 @@ class PhoneFlowTest {
         await("Get a new QR code on your computer")
         rule.onNodeWithText("Try again").assertDoesNotExist()
         rule.onNodeWithText("OK").performClick()
-        rule.waitUntilAtLeastOneExists(hasTestTag(StartTags.SCAN), 15_000)
+        rule.waitUntilAtLeastOneExists(hasTestTag(StartTags.CONTENT), 15_000)
         assertTrue(connections.accounts.value.isEmpty())
         assertEquals(1, count("claim"))
         assertEquals(0, count("cancel"))
@@ -278,7 +310,7 @@ class PhoneFlowTest {
         assertConfirm()
         rule.onNodeWithText("Cancel").performClick()
         rule.waitUntil(15_000) { count("cancel") == 1 }
-        rule.waitUntilAtLeastOneExists(hasTestTag(StartTags.SCAN), 15_000)
+        rule.waitUntilAtLeastOneExists(hasTestTag(StartTags.CONTENT), 15_000)
         assertTrue(connections.accounts.value.isEmpty())
     }
 
@@ -293,12 +325,12 @@ class PhoneFlowTest {
         assertTrue(connections.accounts.value.isEmpty())
     }
 
-    /** The same member's server already here: it opens as it is, and the new session is let go, nothing else replaced. */
+    /** The same member's server already here, held through an account: it opens as it is, and the new session is let go, nothing else replaced. */
     @Test fun theSameServerAlreadyHereOpensAsItIs() {
         val existing = runBlocking {
             connections.addServer(
                 tenantOrigin,
-                OAuthCredential("happy-accounts", CloudAccount.CLIENT_ID, "${HappyCloud.api!!.value}/token", "kept-refresh", "${tenantOrigin.value}/", "sam"),
+                OAuthCredential("happy-accounts", CloudAccount.CLIENT_ID, "${HappyCloud.api!!.value}/token", "kept-refresh", "${tenantOrigin.value}/", "sam", membership = com.slopus.happy.connection.CloudMembership("cloud", "sam", "1")),
                 AccessToken(jwt(tenantOrigin.value, tag = "kept"), System.currentTimeMillis() + 3_600_000),
                 "Acme",
             )
@@ -310,7 +342,61 @@ class PhoneFlowTest {
         rule.waitUntil(15_000) { rule.onAllNodes(isRoot()).fetchSemanticsNodes().isNotEmpty() && graph.openAgentId.value == existing.id }
         rule.waitUntil(15_000) { asked.count { it == "/revoke" } == 1 }
         assertEquals(listOf(existing.id), connections.accounts.value.map { it.id })
+        assertEquals(existing.membership, connections.accounts.value.single().membership)
         assertEquals("kept-refresh", runBlocking { connections.credentials(existing.id)?.oauth?.refreshToken })
+    }
+
+    /**
+     * Add, Create from computer, Scan QR code, for the server that is open:
+     * nothing about it changes, so its stack isn't replaced, and still the
+     * person ends on it with every page of Add gone.
+     */
+    private fun rescanned(joined: Boolean, code: String, confirmed: Boolean) {
+        val account = checkNotNull(graph.cloudAccount)
+        runBlocking { account.verifyEmail("sam@example.org", "123456") }
+        val membership = if (joined) checkNotNull(account.membership("1")) else null
+        val existing = runBlocking {
+            connections.addServer(
+                tenantOrigin,
+                OAuthCredential("happy-accounts", CloudAccount.CLIENT_ID, "${HappyCloud.api!!.value}/token", "kept-refresh", "${tenantOrigin.value}/", "sam", membership = membership),
+                AccessToken(jwt(tenantOrigin.value, tag = "kept"), System.currentTimeMillis() + 3_600_000),
+                "Acme",
+            ).also { graph.open(it.id).join() }
+        }
+        show()
+        rule.waitUntil(15_000) { rule.waitForIdle(); graph.openAgentId.value == existing.id && stack() == listOf("HomeRoute") }
+        rule.runOnUiThread {
+            nav.navigate(com.slopus.happy.ui.start.ServersRoute)
+            nav.navigate(com.slopus.happy.ui.start.ComputerRoute(signedIn = true))
+        }
+        await("Continue on mobile")
+        assertEquals(listOf("HomeRoute", "ServersRoute", "ComputerRoute"), stack())
+        camera.codes += code
+        rule.onNodeWithText("Scan QR code").performClick()
+        if (confirmed) {
+            assertConfirm2()
+            approved = true
+        }
+        rule.waitUntil(15_000) { rule.waitForIdle(); stack() == listOf("HomeRoute") }
+        assertEquals(existing.id, graph.openAgentId.value)
+        val kept = connections.accounts.value.single()
+        assertEquals(existing.id, kept.id)
+        assertEquals(membership, kept.membership)
+    }
+
+    private fun stack() = nav.pages.map { it.destination.route.orEmpty().substringAfterLast('.').substringBefore('/').substringBefore('?') }
+    private val serverLink get() = "happy://$instance/server?url=${Uri.encode(tenantOrigin.value + "/")}"
+
+    @Test fun theOpenServerOfAnAccountRescannedFromAddIsWhereItEnds() = rescanned(joined = true, code = phoneLink, confirmed = true)
+    @Test fun theOpenServerScannedBeforeRescannedFromAddIsWhereItEnds() = rescanned(joined = false, code = phoneLink, confirmed = true)
+    @Test fun theOpenServersOwnCodeFromAddIsWhereItEnds() = rescanned(joined = true, code = serverLink, confirmed = false)
+
+    /** Kept by a build that didn't know its installation: its own code signs in to it again, and it is the same one. */
+    @Test fun theOpenServersOwnCodeThatSignsInAgainIsWhereItEnds() {
+        named = false
+        listed = true
+        rescanned(joined = true, code = serverLink, confirmed = false)
+        assertTrue(asked.any { it.endsWith("/token") && it.startsWith("/v1/servers/") })
     }
 
     private fun assertConfirm2() {
@@ -324,6 +410,7 @@ class PhoneFlowTest {
         assertFalse(DeepLinks.offer(Intent(Intent.ACTION_VIEW, Uri.parse(retiredLink))))
         show()
         camera.codes += retiredLink
+        rule.onNodeWithTag(StartTags.MORE).performClick()
         rule.onNodeWithTag(StartTags.SCAN).performClick()
         await("This code is from an older version of Happy.")
         assertTrue(asked.none { it.contains("phone-pairing") || it.contains("desktop-signin") })

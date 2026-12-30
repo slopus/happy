@@ -771,7 +771,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         switch page {
         case .appearance: SettingsPageViewController(title: SettingsIndex.appearance.title, screen: .settingsAppearance) { [weak self] in self?.appearanceRows() ?? [] }
         case .agents: SettingsPageViewController(title: SettingsIndex.agents.title, screen: .settingsAgents) { [weak self] in self?.agentRows() ?? [] }
-        case .privacy: SettingsPageViewController(title: SettingsIndex.privacySettings.title, screen: .settingsPrivacy) { [weak self] in self.map { [$0.agentActionsRow().map { [$0] } ?? [], [$0.analyticsRow()], [$0.privacyPolicyRow()]].filter { !$0.isEmpty } } ?? [] }
+        case .privacy: SettingsPageViewController(title: SettingsIndex.privacySettings.title, screen: .settingsPrivacy) { [weak self] in self.map { [[$0.agentActionsRow(), $0.locationRow()].compactMap { $0 }, [$0.analyticsRow()], [$0.privacyPolicyRow()]].filter { !$0.isEmpty } } ?? [] }
         case .supportUs: SupportUsViewController()
         case .account: activeSession.map { AccountSettingsViewController(context: context, session: $0) }
         case .backup: activeSession.map { BackupSettingsViewController(context: context, session: $0) }
@@ -988,6 +988,17 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         })
     }
 
+    /// Who is told where this device is, on the Privacy page of a server
+    /// that keeps it.
+    private func locationRow() -> SettingsRow? {
+        guard let profile = shown, profile.isAgentConnection, let session = Session.session(for: profile.id, context: context),
+              session.home.serves(UserLocation.capability) else { return nil }
+        let sharing = context.account.agentConnections.location
+        return SettingsRow(SettingsIndex.location, action: { [weak self] in
+            self?.navigationController?.pushViewController(LocationSettingsViewController(session: session, sharing: sharing), animated: true)
+        })
+    }
+
     /// This phone's own analytics switch, whatever is signed in, on the
     /// Privacy page: a phone with only agent connections has no account
     /// setting to turn off. Off deletes what was waiting to be sent.
@@ -1031,7 +1042,11 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
     /// Developer mode's own rows, after Version, in English only.
     private func developerRows() -> [SettingsRow] {
         guard context.account.localSettings.devModeEnabled else { return [] }
-        return [SettingsRow(id: "genui-fixtures", title: "Gen UI fixtures", action: { [weak self] in self?.show(GenUIFixturesViewController()) })]  // localization: ignore (developer-only)
+        let welcome = SettingsRow(id: "first-screen", title: "First screen (test A/B)", action: { [weak self] in  // localization: ignore (developer-only)
+            guard let self else { return }
+            AccountAdding.firstScreen(context: context, from: self)
+        })
+        return (context.variant == .production ? [] : [welcome]) + [SettingsRow(id: "genui-fixtures", title: "Gen UI fixtures", action: { [weak self] in self?.show(GenUIFixturesViewController()) })]  // localization: ignore (developer-only)
     }
 
     /// Cloud lists Inference and access policies. Desktop's machine-local
@@ -1306,7 +1321,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         let resolution = settings.resolve(device: device)
         let choices: [ThemeChoice] = [.system, .light, .dark] + settings.library.map { .custom($0.id) }
         var picker = choices.map { choice in
-            Row(id: "theme-\(choice.rawValue)", title: Self.choiceName(choice, in: settings), value: choice == resolution.choice ? "✓" : nil, accessory: .none, action: { [weak self] in
+            Row(id: choice == .system ? "theme-adaptive" : "theme-\(choice.rawValue)", title: Self.choiceName(choice, in: settings), value: choice == resolution.choice ? "✓" : nil, accessory: .none, action: { [weak self] in
                 guard let self, shown?.id == id else { return }
                 ThemeController.choose(choice, onlyThisDevice: nil, engine: engine, in: context)
             })

@@ -83,7 +83,13 @@ class ConnectFlow internal constructor(
 
     /** The open Add prompt keeps the scanner's terminal approval policy until paste or cancellation. */
     internal var linkPrompt by mutableStateOf<((String) -> Unit)?>(null)
-    fun enterLink(confirmNewTerminal: ((TerminalRoute) -> Unit)? = null) { linkPrompt = { connectWithUrl(it, confirmNewTerminal) } }
+    fun enterLink(confirmNewTerminal: ((TerminalRoute) -> Unit)? = null) {
+        opens()
+        linkPrompt = { connectWithUrl(it, confirmNewTerminal) }
+    }
+
+    /** The scanner or the prompt opens, over whatever its screen was still reading. */
+    internal var opens: () -> Unit = {}
 
     internal var process: suspend (String) -> Boolean = { false }
     internal var scanSwitch: ScanSwitch? = null
@@ -99,6 +105,7 @@ class ConnectFlow internal constructor(
     fun scan(request: ScanRequest = this.request, confirmNewTerminal: ((TerminalRoute) -> Unit)? = null) {
         if (scanning) return
         scanning = true
+        opens()
         scope.launch {
             try {
                 when (val result = scanner.scan(request)) {
@@ -357,6 +364,7 @@ private fun rememberConnectFlow(
         retired = stringResource(R.string.scan_retired_sign_in),
     )
     flow.scanner = rememberQrScanner()
+    flow.opens = com.slopus.happy.ui.start.LocalLeavesLanding.current
     flow.connectAgent = LocalAgentPairing.current
     flow.signInToServer = com.slopus.happy.ui.connection.LocalServerSignIn.current
     val prefix = kind.prefix

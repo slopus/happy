@@ -38,7 +38,7 @@ extension Onboarding {
     /// An interrupted optional approval can finish without another scan.
     /// Even a gate this phone cannot show can now block the person.
     public var canFinishOnPhone: Bool {
-        guard let handoff = desktopHandoff, handoff.state == .none, !handoff.required else { return false }
+        guard !continueOnDesktop, let handoff = desktopHandoff, handoff.state == .none, !handoff.required else { return false }
         return blocking.isEmpty && !gates.contains(where: \.blocking)
     }
 
@@ -47,12 +47,14 @@ extension Onboarding {
     /// Only the server can require desktop setup. In particular, a phone
     /// cannot infer that requirement from a missing provider on older servers.
     public func computerStep() -> Onboarding {
-        guard let handoff = desktopHandoff else { return self }
         var shaped = self
-        if handoff.waiting {
+        if continueOnDesktop || desktopHandoff?.waiting == true {
             shaped.finished = false
             shaped.gates = [OnboardingGate(id: Self.setupGate, requirement: .required, kind: .setup)]
-        } else if handoff.state != .none || recoverPair {
+            return shaped
+        }
+        guard let handoff = desktopHandoff else { return self }
+        if handoff.state != .none || recoverPair {
             // Already complete, a target, or a redeemed optional pairing
             // whose only outstanding work is a silent phone completion.
             shaped.finished = true

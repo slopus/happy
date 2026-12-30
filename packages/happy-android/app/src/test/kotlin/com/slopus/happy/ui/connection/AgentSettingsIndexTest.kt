@@ -162,6 +162,30 @@ class AgentSettingsIndexTest {
         rule.onNode(hasTestTag(row) and hasAnyDescendant(hasText(found.title)), useUnmergedTree = true).assertExists()
     }
 
+    /** Location is found, and on the page after Privacy, only where the server keeps it. */
+    @Test
+    fun locationIsFoundAndShownOnlyWhereServed() {
+        var served by androidx.compose.runtime.mutableStateOf(false)
+        var index = emptyList<AgentSettingsRow>()
+        rule.setHappyContent {
+            index = agentSettingsIndex(locationAvailable = served)
+            AgentConnectionSettingsScreen(
+                profile = SettingsProfile("agent-connection-1", "Studio", "Connected"),
+                accounts = SettingsFixtures.accounts,
+                actions = AgentSettingsActions(onLocation = if (served) ({}) else null),
+                about = AboutInfo("1.8.0 (412)"),
+            )
+        }
+        rule.waitForIdle()
+        assertTrue(index.none { it.id == LocationSettingsTags.ROW })
+        rule.onAllNodes(hasTestTag(LocationSettingsTags.ROW), useUnmergedTree = true).assertCountEquals(0)
+        served = true
+        rule.waitForIdle()
+        val found = index.single { it.id == LocationSettingsTags.ROW }
+        assertEquals(PrivacyTags.ROW, index[index.indexOf(found) - 1].id)
+        rule.onNode(hasTestTag(LocationSettingsTags.ROW) and hasAnyDescendant(hasText(found.title)), useUnmergedTree = true).assertExists()
+    }
+
     /** Sharing is notifications: its page's switches are found by their own titles, the Cloud push switch only on Cloud. */
     @Test
     fun notificationsRowsAreOnItsPageByTheSameTitle() {
@@ -210,7 +234,6 @@ class AgentSettingsIndexTest {
         rule.onNode(hasTestTag(AgentPagesTags.HIDE_PROJECTS_ROW), useUnmergedTree = true).assertDoesNotExist()
         rule.onNode(hasTestTag(AgentPagesTags.HIDE_PROJECTS), useUnmergedTree = true).assertDoesNotExist()
         rule.onNode(hasTestTag(AgentPagesTags.theme(ThemePreference.Adaptive)), useUnmergedTree = true).assertExists()
-        rule.onNode(hasTestTag(AgentPagesTags.sound(com.slopus.happy.agent.CompletionSound.Always)), useUnmergedTree = true).assertExists()
     }
 
     @Test
@@ -240,6 +263,8 @@ class AgentSettingsIndexTest {
                 composable<SettingsRoute> { Text("settings") }
                 composable<AgentAppearanceRoute> { Text("appearance") }
                 composable<AgentSharingRoute> { Text("notifications") }
+                composable<AgentAgentsRoute> { Text("agents") }
+                composable<PrivacyRoute> { Text("privacy") }
                 composable<ChiefOfStaffRoute> { Text("chief") }
             }
         }
@@ -251,6 +276,8 @@ class AgentSettingsIndexTest {
             entry.destination.hasRoute<SettingsRoute>() -> entry.toRoute<SettingsRoute>().let { "settings:${it.reveal}" }
             entry.destination.hasRoute<AgentAppearanceRoute>() -> entry.toRoute<AgentAppearanceRoute>().let { "appearance:${it.connectionId}:${it.reveal}" }
             entry.destination.hasRoute<AgentSharingRoute>() -> entry.toRoute<AgentSharingRoute>().let { "notifications:${it.connectionId}:${it.reveal}" }
+            entry.destination.hasRoute<AgentAgentsRoute>() -> entry.toRoute<AgentAgentsRoute>().let { "agents:${it.connectionId}:${entry.savedStateHandle.get<String>(REVEAL_ROW)}" }
+            entry.destination.hasRoute<PrivacyRoute>() -> "privacy:${entry.savedStateHandle.get<String>(REVEAL_ROW)}"
             entry.destination.hasRoute<ChiefOfStaffRoute>() -> entry.toRoute<ChiefOfStaffRoute>().let { "chief:${it.connectionId}:${it.prefix}" }
             else -> null
         }
@@ -278,6 +305,26 @@ class AgentSettingsIndexTest {
         val id = AgentSharingTags.row(AutoJoinKind.Surfaces)
         rule.runOnIdle { nav.openAgentSettingsRow("c1", AgentSettingsRow(id, "Join", com.slopus.happy.ui.components.Ionicon.Add, AgentSettingsPlace.Notifications)) }
         rule.runOnIdle { assertEquals(listOf("home", "settings:null", "notifications:c1:$id"), stack()) }
+    }
+
+    /** A link's `?setting=` opens the page that holds it here, over settings, to reveal its row; one the phone lacks just opens settings. */
+    @Test
+    fun aLinksSettingOpensThePageThatHoldsIt() {
+        host()
+        val expected = mapOf(
+            "hide-subtasks" to listOf("settings:null", "appearance:c1:${AgentPagesTags.HIDE_SUBTASKS_ROW}"),
+            "default-model" to listOf("settings:null", "agents:c1:${AgentAgentsTags.MODEL}"),
+            "share-analytics" to listOf("settings:null", "privacy:${PrivacyTags.ANALYTICS}"),
+            "language" to listOf("settings:${AgentSettingsTags.LANGUAGE}"),
+            "keep-awake" to listOf("settings:null"),
+        )
+        for ((setting, pages) in expected) {
+            rule.runOnIdle { nav.openGeneralSettings("c1", setting) }
+            rule.runOnIdle {
+                assertEquals(setting, listOf("home") + pages, stack())
+                nav.popBackStack(StartRoute, inclusive = false)
+            }
+        }
     }
 
     @Test

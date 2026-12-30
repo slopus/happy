@@ -1569,12 +1569,6 @@ extension EnglishText {
     public var native_genuiClusterSecret_unavailable: String { "This artifact can’t save secrets anymore." }
     public var native_lowPowerShimmer_title: String { "Shimmer in Low Power Mode" }
     public var native_lowPowerShimmer_description: String { "Running work keeps its shimmer while Low Power Mode is on. Uses more battery." }
-    public var native_preview_open: String { "Open preview" }
-    public var native_preview_failed: String { "Couldn’t open preview" }
-    public var native_preview_offline: String { "The computer is offline. Try again when it reconnects." }
-    public var native_preview_upgrade: String { "Update the computer’s software to open previews." }
-    public var native_preview_noCompute: String { "This conversation has no computer attached." }
-    public var native_preview_unavailable: String { "The preview is unavailable. Try again or ask the agent for a new preview." }
     public var native_privateTasks_toggle: String { "Private" }
     public var native_privateTasks_title: String { "Create a private thread" }
     public var native_privateTasks_lede: String { "Only you can read it. It stays out of memory, and you can set it to delete itself." }
@@ -2467,6 +2461,19 @@ extension EnglishText {
         "Your sign-in to \(computer) has ended. Sign in again from Settings to open pages through it."
     }
     public var native_browser_failure_29: String { "Can’t Open This Page" }
+    public func native_links_on(computer: String) -> String {
+        "On \(computer)"
+    }
+    public var native_links_unavailable: String { "Can’t be opened here" }
+    public var native_links_gone: String { "Computer Not Available" }
+    public var native_links_goneDetail: String { "This computer is gone, or it isn’t yours to use." }
+    public var native_links_forbidden: String { "You Can’t Use This Computer" }
+    public var native_links_forbiddenDetail: String { "The server doesn’t let you open pages on it." }
+    public var native_links_offline: String { "Computer Offline" }
+    public var native_links_offlineDetail: String { "This computer is offline. Try again when it’s back." }
+    public var native_links_noAgent: String { "No Agent on This Computer" }
+    public var native_links_noAgentDetail: String { "Its pages open through an agent working on it. Ask an agent to join the computer, then try again." }
+    public var native_links_changedDetail: String { "Something changed on the computer while the page was opening. Try again." }
     public var native_call_start: String { "Start voice call" }
     public var native_call_connecting: String { "Connecting…" }
     public var native_call_muted: String { "Muted" }
@@ -2616,24 +2623,13 @@ extension EnglishText {
     public var native_chat_label_processes: String { "processes" }
     public var native_chat_label_tasks: String { "tasks" }
     public var native_tools_commandNoOutput: String { "[Command completed with no output]" }
-    public var native_cloudConnect_noServers: String { "No servers" }
-    public var native_cloudConnect_scanDesktop: String { "Open Happy Desktop and scan the QR code it shows." }
+    public var native_cloudConnect_noServers: String { "No servers yet" }
     public var native_cloudConnect_accounts: String { "Happy accounts" }
     public var native_cloudConnect_addAccount: String { "Add account" }
     public var native_cloudConnect_signOut: String { "Sign out" }
     public var native_cloudConnect_signOutWarning: String { "This removes this account’s servers from this device. Other accounts won’t change." }
     public var native_cloudConnect_appleFailed: String { "Couldn’t sign in with Apple. Try again or choose another sign-in method." }
     public var native_cloudConnect_text: String { "A hardened, high-performance control plane for your agents, hosted by Happy." }
-    public var native_cloudConnect_text_2: String { "Built for teams" }
-    public var native_cloudConnect_text_3: String { "Collaborate with your team on tasks and documents, and share a feed." }
-    public var native_cloudConnect_text_4: String { "Built for lots of agents" }
-    public var native_cloudConnect_text_5: String { "Run any number of agents, unattended. They keep working even with your laptop closed." }
-    public var native_cloudConnect_text_6: String { "Programmable permissions" }
-    public var native_cloudConnect_text_7: String { "Decide what every agent can see and do, and keep each one isolated." }
-    public var native_cloudConnect_text_8: String { "No lock-in" }
-    public var native_cloudConnect_text_9: String { "Never locked into someone else's compute. Use ours or yours, and source tokens and RAM from anywhere." }
-    public var native_cloudConnect_text_10: String { "Private open source" }
-    public var native_cloudConnect_text_11: String { "We share every line of Happy Cloud with select customers and security companies to review." }
     public var native_cloudConnect_continueAction: String { "Continue" }
     public var native_cloudConnect_expired: String { "Your Happy Cloud sign-in has ended. Sign in again." }
     public var native_cloudConnect_apple: String { "Sign in with Apple" }
@@ -2643,20 +2639,17 @@ extension EnglishText {
     public var native_cloudConnect_lastUsed: String { "Last used" }
     public var native_cloudConnect_serversTitle: String { "Your servers" }
     public var native_cloudConnect_serversMessage: String { "Open any server your account is on." }
-    public var native_cloudConnect_pasteLinkMessage: String { "Paste an invite link, or the link Happy Desktop shows." }
-    public func native_cloudConnect_signedInAs(email: String) -> String {
-        "Signed in as \(email)"
-    }
-    public var native_cloudConnect_signedIn: String { "Signed in to Happy Cloud" }
     public var native_cloudConnect_privateServerTitle: String { "Personal" }
     public var native_cloudConnect_privateServerSubtitle: String { "Private · only you" }
     public func native_cloudConnect_continueSetup(name: String) -> String {
         "Continue setting up \(name)"
     }
-    public var native_cloudConnect_useAnotherAccount: String { "Use another account" }
     public var native_cloudConnect_join: String { "Join" }
     public var native_cloudConnect_joined: String { "Joined" }
-    public var native_cloudConnect_createServer: String { "Create server" }
+    public var native_cloudConnect_createOnDesktop: String { "Create from computer" }
+    public var native_cloudConnect_createHere: String { "Create from this phone" }
+    public var native_cloudConnect_createHereTablet: String { "Create from this device" }
+    public var native_cloudConnect_continueOnMobile: String { "Continue on mobile" }
     public var native_cloudConnect_createTitle: String { "Create your server" }
     public func native_cloudConnect_createMessage(changeLater: String) -> String {
         "Name your team’s new server. \(changeLater)"
@@ -2727,7 +2720,6 @@ extension EnglishText {
     public var native_cloudConnect_photoFailed: String { "Your photo didn’t upload. You can add it later in Settings › Profile." }
     public var native_cloudEmail_action: String { "Continue with email" }
     public var native_cloudEmail_emailTitle: String { "Sign in with email" }
-    public var native_cloudEmail_emailMessage: String { "We’ll email you a code to sign in or create your Happy Cloud account." }
     public var native_cloudEmail_send: String { "Send code" }
     public var native_cloudEmail_emailMissing: String { "Enter your email address." }
     public var native_cloudEmail_codeTitle: String { "Check your email" }
@@ -5163,6 +5155,7 @@ extension EnglishText {
         "Delete “\(name)”?"
     }
     public var native_sidebarArrangement_deleteBody: String { "Its pins go. Nothing in it is deleted, and tasks stay as they are." }
+    public var native_sidebarArrangement_deleteBodyLinks: String { "Its pins go, and links kept only here are deleted. Nothing else in it is deleted, and tasks stay as they are." }
     public var native_sectionAdd_label_bot: String { "New Bot" }
     public var native_sectionAdd_label_task: String { "New Task" }
     public var native_sectionAdd_label_channel: String { "Add Channels" }
@@ -5252,9 +5245,7 @@ extension EnglishText {
     public func native_spaces_source(version: String) -> String {
         "Fork of v\(version)"
     }
-    public var native_start_button: String { "Start" }
     public var native_start_more: String { "More" }
-    public var native_start_close: String { "Close" }
     public var native_start_enterLink: String { "Enter link manually" }
     public var native_start_enterLinkTitle: String { "Enter Link" }
     public func native_start_replay(title: String) -> String {
@@ -5263,18 +5254,8 @@ extension EnglishText {
     public var native_start_installChoose: String { "Choose Link Mobile App during onboarding." }
     public var native_start_installSettings: String { "Or go to Settings › Mobile access." }
     public var native_start_installDownloadPrefix: String { "Download from " }
-    public var native_start_toggleSelfHosted: String { "Self Hosted" }
-    public var native_start_toggleCloud: String { "Cloud" }
-    public var native_start_cloudTag: String { "Beta" }
-    public var native_start_cloudTagWaitlist: String { "Beta · Waitlist" }
-    public var native_start_cloudAction: String { "Continue" }
-    public var native_start_computerAction: String { "Pair my computer" }
-    public var native_start_or: String { "or" }
-    public var native_start_noComputer: String { "Can’t access a computer?" }
-    public var native_start_signUpTitle: String { "Create your account" }
-    public var native_start_signUpBody: String { "Sign in or sign up. Next, you’ll link your computer." }
     public var native_start_stepDownloadPrefix: String { "Download Happy on your computer from " }
-    public var native_start_stepFollow: String { "Follow setup until you see a QR code." }
+    public var native_start_stepFollow: String { "Follow setup until you see the pairing QR code." }
     public var native_start_text: String { "Any model. Your team. One app." }
     public var native_start_text_2: String { "Happy integrates models, teams, and compute into one open-source app." }
     public var native_start_text_3: String { "Natively multiplayer" }
@@ -6836,4 +6817,36 @@ extension EnglishText {
     public var native_sidebarArrangementRows_emptyFolder: String { "Empty folder" }
     public var native_sidebarArrangementStore_notAList: String { "Folders and split tabs can only be pinned in a list, not as icons." }
     public var native_sidebarArrangement_shareFolder: String { "Share…" }
+    public var native_userLocation_title: String { "Location" }
+    public var native_userLocation_share: String { "Share device location" }
+    public var native_userLocation_shareFooter: String { "Happy sends this server your approximate location, only while the app is open. Agents aren’t told it. Artifacts and Spaces you open can read it. Applies to this device on this server; turning it off deletes the location from the server." }
+    public var native_userLocation_onProfile: String { "Show my location on my profile" }
+    public var native_userLocation_onProfileFooter: String { "People on this server see your city, region and country on your profile, never coordinates. That includes the place estimated from your network." }
+    public var native_userLocation_deniedTitle: String { "Location Access Is Off" }
+    public var native_userLocation_denied: String { "To share your approximate location, allow Happy to use it in the Settings app, then turn this on again." }
+    public var native_userLocation_restricted: String { "Location access is restricted on this device, by Screen Time or a device profile." }
+    public var native_userLocation_openSettings: String { "Open Settings" }
+    public var native_userLocation_loadFailed: String { "Couldn’t load your location settings." }
+    public var native_userLocation_saveFailed: String { "Couldn’t save your location settings." }
+    public var native_userLocation_timeAndPlace: String { "Time and location" }
+    public var native_userLocation_localTime: String { "Local time" }
+    public var native_userLocation_language: String { "Language" }
+    public var native_userLocation_lastDevice: String { "Last active device" }
+    public var native_userLocation_phone: String { "Phone" }
+    public var native_userLocation_tablet: String { "Tablet" }
+    public var native_userLocation_computer: String { "Computer" }
+    public var native_userLocation_place: String { "Location" }
+    public var native_userLocation_coordinates: String { "Coordinates" }
+    public func native_userLocation_fromNetwork(place: String) -> String {
+        "\(place) (estimated from network)"
+    }
+    public func native_userLocation_fromDevice(distance: String) -> String {
+        "Within \(distance) (from device)"
+    }
+    public func native_userLocation_placeFromDevice(place: String, distance: String) -> String {
+        "\(place), within \(distance) (from device)"
+    }
+    public func native_userLocation_placeOnlyFromDevice(place: String) -> String {
+        "\(place) (from device)"
+    }
 }

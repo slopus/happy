@@ -127,11 +127,6 @@
     <string name="conversation_failure_error_code">오류 코드</string>
     <string name="conversation_failure_copy_details">세부 정보 복사</string>
     <string name="conversation_failure_copied">복사됨</string>
-    <string name="conversation_preview_open">미리보기 열기 · %1$s</string>
-    <string name="conversation_preview_offline">컴퓨터가 오프라인 상태입니다.</string>
-    <string name="conversation_preview_upgrade">이 미리보기를 열려면 컴퓨터의 Happy를 업데이트하세요.</string>
-    <string name="conversation_preview_no_computer">이 채팅에 연결된 컴퓨터가 없습니다.</string>
-    <string name="conversation_preview_unavailable">미리보기를 열지 못했습니다. 다시 시도하세요.</string>
     <!-- A message or resume refused: %1$s is the permission mode, %2$s the session's Happy CLI version. -->
     <string name="send_unsupported_permission_mode">이 세션의 Happy CLI(v%2$s)는 “%1$s” 권한 모드를 지원하지 않습니다. 이 세션에 다른 모드를 선택하거나 해당 머신의 Happy CLI를 업데이트하세요.</string>
 </resources>

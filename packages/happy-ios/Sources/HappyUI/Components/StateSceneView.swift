@@ -43,11 +43,11 @@ public enum StateScene: String, CaseIterable, Sendable {
     /// A task about to be made: over new work's Task (a 🪄 sticker;
     /// `PROVENANCE.md`). A bot stands under the `robot`.
     case magicWand = "magic-wand"
-    /// Happy Cloud's welcome (desktop's CLOUD_SLIDES): permissions, and its
-    /// source shared with those who review it.
+    /// Something kept safe: signing in, files, a server that is closed.
     case closedLock = "closed-lock"
+    /// People: teammates, and a direct message.
     case openHands = "open-hands"
-    /// Happy Cloud's own: over Your servers.
+    /// Artifacts, in a new tab.
     case cloudVariation = "cloud-variation"
     /// A card on file, and the credit it brings: onboarding's Add a card
     /// (a 🪩, desktop's; Steve, 2026-12-15).

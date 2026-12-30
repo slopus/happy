@@ -148,6 +148,12 @@ private actor SyncFixture: AgentTransport {
     var capabilities: JSONValue?
     func report(_ capabilities: JSONValue) { self.capabilities = capabilities }
     func requestedPaths() -> [String] { requested }
+    /// The bootstrap's `userSettings` with this one alone, said by no event.
+    func keepSetting(_ key: String, _ value: JSONValue) {
+        var object = self.value.objectValue!
+        object["userSettings"] = .array([.object(["key": .string(key), "value": value, "version": .string("00000001"), "updatedAt": .number(1)])])
+        self.value = .object(object)
+    }
     /// The retired Stem Cells experiment turned on from the computer.
     func turnOnStemCells() {
         version += 1
@@ -781,6 +787,45 @@ final class SyncEngineTests: XCTestCase {
         let settings: [String: JSONValue] = [DesktopSettingKeys.projectsVisibility: .object(["projectsHidden": .bool(true)]), "happy-desktop.bot.happy": .object(["hidden": .bool(true)])]
         let hidden = SidebarRows.make(desktop, settings: settings)
         XCTAssertEqual(hidden.map { $0.kind == .separator ? "—" : $0.label }, ["Artifacts", "Bots", "Tasks", "Last created", "First created"])
+    }
+
+    /// `sidebar.hideSubtasks`: home lists subtasks unless it is exactly `true`.
+    func testSubtasksShowUnlessExplicitlyHidden() throws {
+        let desktop = try JSONDecoder().decode(DesktopSnapshot.self, from: Data(SyncFixture.fixture.utf8))
+        func shows(_ settings: [String: JSONValue]) -> Bool { SidebarRows.make(desktop, settings: settings).contains { $0.label == "Delegated task" } }
+        XCTAssertTrue(shows([:]))
+        for value: JSONValue in [.null, .bool(false), .string("true"), .number(1), .object([:])] {
+            XCTAssertTrue(shows([DesktopSettingKeys.hideSubtasks: value]), "\(value)")
+        }
+        XCTAssertFalse(shows([DesktopSettingKeys.hideSubtasks: .bool(true)]))
+    }
+
+    /// Hidden subtasks never show for a moment: not as the first list comes,
+    /// nor from what is kept on a start with no network.
+    func testHiddenSubtasksNeverShowWhileHomeLoads() async throws {
+        let directory = folder()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let transport = SyncFixture()
+        await transport.keepSetting(DesktopSettingKeys.hideSubtasks, .bool(true))
+        await transport.report(.object(["feed": .bool(true), "hideSubtasksSetting": .bool(true)]))
+        for online in [true, false] {
+            await transport.configure(online: online)
+            let engine = SyncEngine(client: AgentClient(transport: transport, token: "test"), directory: directory, rereadInterval: .zero)
+            let snapshots = await engine.snapshots()
+            let drawn = Task {
+                var drawn: [[String]] = []
+                for await snapshot in snapshots where snapshot.loaded { drawn.append(snapshot.rows.map(\.label)) }
+                return drawn
+            }
+            await engine.start()
+            _ = try await wait(engine) { $0.loaded && $0.live == online }
+            try await Task.sleep(for: .milliseconds(100))
+            await engine.stop()
+            drawn.cancel()
+            let lists = await drawn.value
+            XCTAssertFalse(lists.isEmpty)
+            XCTAssertTrue(lists.allSatisfy { $0.contains("Happy") && !$0.contains("Delegated task") }, "online: \(online), \(lists)")
+        }
     }
 
     func testOfflineCacheAndSettingsSurviveAccountRelaunchThenReplay() async throws {

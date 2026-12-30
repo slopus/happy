@@ -79,6 +79,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
     override var saysOwnStep: Bool { true }
     /// Complete went through and the flow connects: the button spins.
     private var handedOff = false
+    private var companion: OnboardingNoticeViewController?
     /// Back shows: the account has other servers to go back to.
     private(set) var offersBack = false
     /// Back, where it shows: with other servers, or once Complete failed, so
@@ -399,6 +400,30 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         let old = self.state
         self.state = state
         if isViewLoaded, state.problem != old.problem { placeBack() }
+        if state.status == .completed, old.status != .completed, let named = state.server {
+            completed(named)
+            return
+        }
+        // Leave the chat in front for presence and long polls, with no step host or actions.
+        if state.continueOnDesktop, state.problem == nil, !state.signedOut {
+            if companion == nil {
+                view.endEditing(true)
+                let wait = OnboardingNoticeViewController.setupHeld(context: context)
+                addChild(wait)
+                wait.view.frame = view.bounds
+                wait.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                view.addSubview(wait.view)
+                wait.didMove(toParent: self)
+                companion = wait
+            }
+            return
+        }
+        if let companion {
+            companion.willMove(toParent: nil)
+            companion.view.removeFromSuperview()
+            companion.removeFromParent()
+            self.companion = nil
+        }
         // The chat's first page: who the person meets, once per arrival.
         if old.status == nil, state.status != nil {
             met = true

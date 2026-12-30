@@ -5,6 +5,9 @@ import HappyWire
 /// SyncEngine are never created for a direct device.
 @MainActor
 public final class AgentConnections {
+    /// The conversation a pending push or link opens on this connection.
+    public var openingAgent: ((String) -> String?)?
+
     public private(set) var accounts: [AgentConnection] = []
     public private(set) var activeID: String?
     /// The person left every connection (onboarding's Exit from a server
@@ -76,6 +79,11 @@ public final class AgentConnections {
         }
     }
     private var environmentObservers: [NSObjectProtocol] = []
+    /// This device's location, for the servers the person turned it on for.
+    /// Nil in an app that never shares one.
+    public var location: DeviceLocationSharing? {
+        didSet { location?.servers = self; if loaded { location?.serversLoaded() } }
+    }
     /// The open connection's tunnel, connecting since launch: its engine
     /// takes it, and it is let go for any other (`keepStartup`).
     public var startup: StartupLink?
@@ -397,7 +405,7 @@ public final class AgentConnections {
         if signedOut(id) { return nil }
         if let engine = engines[id] { return engine }
         guard let client = agentClient(for: id, startup: activeID == id ? startup : nil) else { return nil }
-        let engine = SyncEngine(client: client, directory: OfflineFile.directory(for: id), cloud: HappyCloud.isCloud(server(for: id)), connectionID: id, streamHold: streamHold,
+        let engine = SyncEngine(client: client, directory: OfflineFile.directory(for: id), cloud: HappyCloud.isCloud(server(for: id)), connectionID: id, openingAgent: openingAgent?(id), streamHold: streamHold,
                                 heard: { [weak self] news in await self?.heard(news, from: id) })
         engines[id] = engine
         sayDevice(to: engine)
@@ -487,6 +495,7 @@ public final class AgentConnections {
         }
         keepStartup()
         onChange?(); startConnections()
+        location?.serversLoaded()
     }
 
     /// Only the engine of the open connection, in the foreground, takes
@@ -538,19 +547,37 @@ public final class AgentConnections {
     /// false keeps the open connection open: Happy Cloud's list joins
     /// several servers before opening one. `waitlisted` keeps one whose
     /// account is on the waitlist, never opened; signed in again without
-    /// it, it is let in.
+    /// it, it is let in. A computer's code for a server an account here has
+    /// joined opens that connection, and replaces its grant only once its
+    /// sign-in has ended.
     public func addServer(_ origin: AgentOrigin, signIn: ServerSignInRecord, access: OAuthAccess, name: String, instanceId: String? = nil, select: Bool = true,
                           waitlisted: Bool = false) async throws -> AgentConnection {
         let select = select && !waitlisted
         if !loaded { try await restore() }
-        let value = AgentConnectionCredentials.server(origin, signIn: signIn)
-        let matching = credentials.first { id, credential in
+        let exact = credentials.first { id, credential in
             guard let prior = credential.signIn, prior.membership == signIn.membership else { return false }
             if signIn.membership != nil { return true }
             // Earlier server-only connections and QR credentials retain
             // their original matching rules, never claiming a membership.
             return credential.publicUrl == origin.value && (prior.userId == signIn.userId || (prior.userId == nil && isWaitlisted(id)))
         }
+        // A computer's code names the member, never an account. The member's
+        // one connection joined through an account stands for it, rather
+        // than the server being listed twice.
+        var signIn = signIn
+        let owned = exact != nil || signIn.membership != nil || signIn.userId == nil ? [] : credentials.filter {
+            $0.value.publicUrl == origin.value && $0.value.signIn?.membership != nil && $0.value.signIn?.userId == signIn.userId
+        }
+        let matching = exact ?? (owned.count == 1 ? owned.first : nil)
+        if exact == nil, let matching {
+            // A scanned session can't sign a computer in and the account's
+            // can, so one that works stays and the scanned one is ended.
+            if !signedOut(matching.key), matching.value.signIn?.grant.refreshToken != nil, let account = accounts.first(where: { $0.id == matching.key }) {
+                return try await keep(account, insteadOf: .server(origin, signIn: signIn), select: select, waitlisted: waitlisted)
+            }
+            signIn.membership = matching.value.signIn?.membership
+        }
+        let value = AgentConnectionCredentials.server(origin, signIn: signIn)
         let id = matching?.key ?? "server-\(UUID().uuidString.lowercased())"
         var account = accounts.first { $0.id == id } ?? AgentConnection(id: id, name: AgentName.friendly(name))
         account.server = origin.value
@@ -580,6 +607,23 @@ public final class AgentConnections {
             for (otherID, engine) in engines where otherID != id { linger(otherID, engine) }
         }
         onChange?(); startConnections()
+        return account
+    }
+
+    /// Goes on with `account` as it is signed in, and ends the session just
+    /// scanned for it. One kept on the waitlist can be opened again: if it
+    /// still waits, its next `403` says so.
+    private func keep(_ account: AgentConnection, insteadOf scanned: AgentConnectionCredentials, select: Bool, waitlisted: Bool) async throws -> AgentConnection {
+        var account = account
+        if account.waitlisted == true, !waitlisted {
+            account.waitlisted = nil
+            try await storage.update(account)
+            if let index = accounts.firstIndex(where: { $0.id == account.id }) { accounts[index].waitlisted = nil }
+            refusals[account.id] = nil
+            onChange?(); startConnections()
+        }
+        if select { try await self.select(account.id) }
+        revokeIfCloud(scanned)
         return account
     }
 
@@ -687,8 +731,9 @@ public final class AgentConnections {
         onChange?()
     }
 
-    /// A removed cloud server's session is revoked at Happy Cloud's API,
-    /// not just forgotten here, once its farewell is said.
+    /// A cloud server's session, its connection removed or never needed, is
+    /// revoked at Happy Cloud's API, not just forgotten here, once its
+    /// farewell is said.
     private func revokeIfCloud(_ removed: AgentConnectionCredentials?, after farewell: Task<Void, Never>? = nil) {
         guard let removed, HappyCloud.isCloud(removed.publicUrl), let grant = removed.signIn?.grant else { return }
         Task.detached { [http = tokens.http] in
@@ -697,11 +742,20 @@ public final class AgentConnections {
         }
     }
 
-    /// `cloudFarewell` to a server about to be removed, on a client of its
-    /// own while everything it needs is still in place.
+    /// `cloudFarewell` to a server about to be removed, and the location
+    /// it was given taken back, on a client of its own while everything it
+    /// needs is still in place.
     private func farewell(_ id: String) -> Task<Void, Never>? {
-        guard let say = cloudFarewell, !signedOut(id), let credential = credential(for: id), let client = agentClient(for: id) else { return nil }
-        return Task { await waitAtMost(Self.farewellLimit) { await say(id, credential, client) } }
+        let forgets = location?.leave(id)
+        guard cloudFarewell != nil || forgets != nil, !signedOut(id), let credential = credential(for: id), let client = agentClient(for: id) else { return nil }
+        let say = cloudFarewell
+        return Task {
+            await waitAtMost(Self.farewellLimit) {
+                async let location: Void? = forgets?(client)
+                await say?(id, credential, client)
+                _ = await location
+            }
+        }
     }
 
     /// What `forget` took away, for its owner to stop off screen.
@@ -827,8 +881,9 @@ public final class AgentConnections {
     /// Which kind of device the person is on, said with their being in the
     /// app (`ViewerActivity`); nothing where no environment is told.
     private func sayDevice(to engine: SyncEngine) {
-        guard let kind = environment?.current().deviceKind else { return }
-        Task { await engine.viewers.setDevice(kind) }
+        guard let source = environment, let kind = source.current().deviceKind else { return }
+        // The id is in the Keychain: read off the main thread.
+        Task.detached { await engine.viewers.setDevice(kind, id: source.deviceId()) }
     }
 
     /// Tells `client`'s computer this device's environment, if it changed
@@ -961,6 +1016,25 @@ public final class AgentConnections {
             || previous.instanceId != account.instanceId || previous.member != account.member || previous.memberKnown != account.memberKnown
             || previous.setup != account.setup {
             try? await storage.update(account)
+        }
+    }
+}
+
+extension AgentConnections: DeviceLocationServers {
+    public var locationServers: Set<String>? { loaded ? Set(accounts.map(\.id)) : nil }
+
+    /// The running engine's own client, else one of its own, closed after.
+    public func withLocationClient<T: Sendable>(for id: String, _ body: @Sendable (AgentClient) async throws -> T) async throws -> T {
+        guard !signedOut(id), !isWaitlisted(id) else { throw AgentClientError.revoked }
+        if let engine = engines[id], await engine.running, engines[id] === engine { return try await body(engine.client) }
+        guard let client = agentClient(for: id) else { throw AgentClientError.revoked }
+        do {
+            let result = try await body(client)
+            await client.close()
+            return result
+        } catch {
+            await client.close()
+            throw error
         }
     }
 }

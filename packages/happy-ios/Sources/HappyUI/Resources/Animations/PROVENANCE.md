@@ -34,7 +34,7 @@ happy-desktop, whose licence requires the notice to travel.
 ## The first screens' art
 
 Three more files draw the first screen's slides and the screen after it
-(`StartGalleryView`, `InstallDesktopViewController`):
+(`StartGalleryView`, `ConnectViewController`):
 
 | File                 | SHA-256                                                            | Where from |
 | -------------------- | ------------------------------------------------------------------ | ---------- |
@@ -45,9 +45,8 @@ Three more files draw the first screen's slides and the screen after it
 
 ## Happy Cloud's welcome
 
-Three more of happy-desktop's files draw Happy Cloud's screens: two of its
-welcome's slides (`CloudWelcomeViewController`, desktop's `CLOUD_SLIDES` in
-`CloudConnectScreen.tsx`), and the cloud over Your servers, taken from
+Three more of happy-desktop's files, first for Happy Cloud's screens
+(desktop's `CLOUD_SLIDES` in `CloudConnectScreen.tsx`), taken from
 `packages/happy-desktop-ui/src/assets/animations` at happy-desktop's
 `dca9b205`, byte for byte (desktop's own copies are already compact). Desktop's
 `PROVENANCE.md` records them as supplied by the project owner on 22 and 26

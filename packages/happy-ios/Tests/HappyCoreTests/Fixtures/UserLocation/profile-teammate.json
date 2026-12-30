@@ -1,0 +1,60 @@
+{
+  "user": {
+    "id": "tma27mpkudgpznn7zp4ejrao",
+    "name": "alice",
+    "photo": null,
+    "version": "01a2c007-1bc2-736c-bed2-01ec3014f4d6",
+    "updatedAt": 1798518021058,
+    "kind": "member",
+    "canLogIn": true,
+    "role": null,
+    "follows": null,
+    "status": null,
+    "presence": {
+      "online": true,
+      "lastSeenAt": 1798518021153
+    },
+    "teamRole": "owner"
+  },
+  "stats": {
+    "tasks": {
+      "total": 0,
+      "active": 0
+    },
+    "lastActivityAt": null,
+    "activeDays": 0,
+    "usage": {
+      "hour": {},
+      "day": {},
+      "week": {},
+      "month": {}
+    }
+  },
+  "recentTasks": [],
+  "connections": {
+    "ai": {
+      "claude": false,
+      "chatgpt": false,
+      "apiKey": false
+    }
+  },
+  "environment": {
+    "deviceKind": "phone",
+    "lastActiveAt": 1798518021153,
+    "timeZone": "Europe/Berlin",
+    "languages": [
+      "de-DE"
+    ],
+    "location": {
+      "source": "network",
+      "precision": "city",
+      "accuracyMeters": null,
+      "latitude": null,
+      "longitude": null,
+      "city": "Potsdam",
+      "region": "Brandenburg",
+      "country": "DE",
+      "observedAt": 1798518021153
+    }
+  }
+}

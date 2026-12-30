@@ -72,7 +72,12 @@ public final class SignedInTransport: SelfMeteringTransport {
 
     private func token() async throws -> Outcome {
         do { return .token(try await authorization.bearer()) }
-        catch ServerSignInError.rejected { return .signIn }
+        catch {
+            // The refresh just refused is as final for the request that made
+            // it as for those after; one that wasn't answered isn't.
+            if await authorization.state == .needsSignIn { return .signIn }
+            throw error
+        }
     }
 
     /// After `response` came back for `token`: the token to repeat with,

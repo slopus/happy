@@ -79,11 +79,6 @@
     <string name="turn_tool_workflow">Flusso di lavoro</string>
     <!-- A person's long message, cut at its first lines (iOS Strings.showFull); Show less is machine_launcher_show_less. -->
     <string name="conversation_show_full">Mostra tutto</string>
-    <string name="agent_settings_completion_sound">Suono di completamento</string>
-    <string name="agent_settings_completion_sound_always">Sempre</string>
-    <string name="agent_settings_completion_sound_focused">Quando in primo piano</string>
-    <string name="agent_settings_completion_sound_never">Mai</string>
-    <string name="agent_settings_completion_sound_footer">Un suono quando una conversazione finisce. Su questo telefono suona mentre questa connessione è aperta, quindi «Quando in primo piano» equivale a «Sempre». Ogni connessione ricorda la tua scelta, su ogni dispositivo da cui la usi.</string>
     <string name="turn_kind_read">Lettura</string>
     <string name="turn_kind_edit">Modifica</string>
     <string name="turn_kind_explore">Esplorazione</string>
@@ -108,6 +103,6 @@
     <string name="agent_settings_always_bubbles">Usa sempre i fumetti</string>
     <string name="agent_settings_always_bubbles_footer">Nella chat di un agente anche le risposte e le chiamate agli strumenti sono fumetti, sullo sfondo dei canali e dei messaggi diretti. Attivo per impostazione predefinita.</string>
     <string name="agent_settings_message_sound">Suono dei messaggi</string>
-    <string name="agent_settings_message_sound_footer">Un suono quando una persona scrive in un canale o messaggio diretto che ti notifica. Non è il segnale dell’agente, e resta muto per la conversazione aperta e con il telefono silenzioso.</string>
+    <string name="agent_settings_message_sound_footer">Un suono quando una persona scrive in un canale o messaggio diretto che ti notifica. Resta muto per la conversazione aperta e con il telefono silenzioso.</string>
     <string name="notification_channel_humans">Messaggi dalle persone</string>
 </resources>

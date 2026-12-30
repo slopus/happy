@@ -1,0 +1,4 @@
+{"type":"card","id":"card","title":"Release 2026.12.6","children":[
+{"type":"progress","id":"progress","value":0.25,"label":"Ready to ship","detail":"1 of 4","tone":"accent"},
+{"type":"steps","id":"steps","items":[{"title":"Changelog","status":"done"},{"title":"Store screenshots","status":"active"},{"title":"Sign builds","status":"pending"},{"title":"Submit","status":"pending"}]}],
+"actions":[{"type":"button","id":"next","label":"Mark done","variant":"primary","action":{"type":"copy","text":"Store screenshots"}}]}

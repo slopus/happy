@@ -605,8 +605,10 @@ final class HostedBrowserStatesTests: XCTestCase {
         let browser = BrowserViewController(url: page.url, artifactID: "art1", page: page)
         let window = try await show(browser)
         defer { window.isHidden = true }
-        try await failed(browser, .serverNotResponding)
-        XCTAssertFalse(browser.failureView.shownMessage.contains(".invalid"), "A bundled artifact's made-up host is never shown")
+        // Never the error page, nor the proxy's own body: it waits (`HostedArtifactRetryTests`).
+        try await until("the failure") { browser.retryState.failures > 0 }
+        XCTAssertNil(browser.problem)
+        XCTAssertTrue(browser.failureView.isHidden)
     }
 
     func testEmptyErrorStatusAndTryAgainLoadsTheAddressThatFailed() async throws {
@@ -642,12 +644,12 @@ final class HostedBrowserStatesTests: XCTestCase {
         defer { window.isHidden = true }
         try await loaded(browser)
         let web = try XCTUnwrap(browser.web)
-        kill(web, browser)
+        try HostedDeadProxyTests.kill(web)
         try await until("the automatic reload") { await daemon.gets("/") == 2 && web.isLoading == false }
         try await until("the page back") { await text(web) == "ready" }
         XCTAssertNil(browser.problem, "The first crash reloads quietly")
 
-        kill(web, browser)
+        try HostedDeadProxyTests.kill(web)
         try await failed(browser, .crashed)
         try await shots(window, "browser-error-crashed")
         browser.retry()
@@ -740,11 +742,6 @@ final class HostedBrowserStatesTests: XCTestCase {
         try await failed(browser, .serverNotResponding)
         XCTAssertEqual(swipe.delegate?.gestureRecognizerShouldBegin?(swipe), true, "Over the error page the swipe closes the screen")
         if UIDevice.current.userInterfaceIdiom == .pad { try await shots(window, "browser-ipad-error") }
-    }
-
-    private func kill(_ web: WKWebView, _ browser: BrowserViewController) {
-        let selector = NSSelectorFromString("_killWebContentProcess")
-        if web.responds(to: selector) { web.perform(selector) } else { browser.webViewWebContentProcessDidTerminate(web) }
     }
 
     private func waitForWeb(_ browser: BrowserViewController) async throws -> WKWebView {

@@ -153,7 +153,7 @@ final class ChannelMedia: ChatMediaPlaying, ChatMediaSharing, ChatFileSource {
         return image
     }
 
-    func stickerData(_ key: String) async -> Data? {
+    func fileBytes(_ key: String) async -> Data? {
         if let file = file(key) {
             let (id, source) = source(file)
             return try? await library.downloads.data(id, source: source)

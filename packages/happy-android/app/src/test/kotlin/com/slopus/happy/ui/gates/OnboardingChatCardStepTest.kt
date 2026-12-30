@@ -7,7 +7,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.navigation.NavHostController
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.AppGraph
@@ -26,7 +25,6 @@ import com.slopus.happy.testing.SoftwareKeys
 import com.slopus.happy.ui.HappyApp
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.browser.StripePage
-import com.slopus.happy.ui.connection.CloudRoute
 import com.slopus.happy.ui.connection.CloudTags
 import com.slopus.happy.ui.connection.SetupStepCardTags
 import com.slopus.happy.ui.connection.offlineTransport
@@ -114,7 +112,6 @@ class OnboardingChatCardStepTest {
         ApplicationProvider.getApplicationContext(), "android/test", "http://127.0.0.1:9", SoftwareKeys(), databaseName = null,
         cloudHttp = http, agentTransport = { if (it.oauth == null) offlineTransport else acme },
     )
-    private var nav: NavHostController? = null
 
     @After fun leaveStripe() = StripePage.back()
 
@@ -139,10 +136,9 @@ class OnboardingChatCardStepTest {
         val page = account.browserUrl(CloudProvider.GitHub).toHttpUrl()
         graph.oauthCallback("happy://oauth/callback?code=c1&state=${page.queryParameter("state")}")
         runBlocking { withTimeout(5_000) { account.state.first { it == CloudAccountState.SignedIn } } }
+        runBlocking { graph.land() }
         rule.mainClock.autoAdvance = false
-        rule.setContent { HappyApp(graph, onNavigationReady = { nav = it }) }
-        rule.waitForIdle()
-        rule.runOnUiThread { nav!!.navigate(CloudRoute) }
+        rule.setContent { HappyApp(graph) }
         // Your servers comes first, a server whose chat is open among them: only its row opens the chat.
         val row = CloudTags.server("tmp-1")
         frames("the server with an open chat") { rule.onAllNodes(hasTestTag(row), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }

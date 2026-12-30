@@ -6,6 +6,7 @@
 <resources>
     <string name="browser_stop">停止</string>
     <string name="browser_try_again">重试</string>
+    <string name="browser_waiting_for_network">等待网络…</string>
     <string name="browser_problem_offline_title">你已离线</string>
     <string name="browser_problem_offline_message">此手机未连接到互联网。连接后页面即可打开。</string>
     <string name="browser_problem_unreachable_title">无法连接 %1$s</string>

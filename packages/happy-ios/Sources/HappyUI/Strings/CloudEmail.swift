@@ -9,7 +9,6 @@ extension Strings {
         static var action: String { L.native_cloudEmail_action }
 
         static var emailTitle: String { L.native_cloudEmail_emailTitle }
-        static var emailMessage: String { L.native_cloudEmail_emailMessage }
         static let emailPlaceholder = "you@example.com"
         static var send: String { L.native_cloudEmail_send }
         static var emailMissing: String { L.native_cloudEmail_emailMissing }

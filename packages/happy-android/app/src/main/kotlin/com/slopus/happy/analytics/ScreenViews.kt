@@ -34,7 +34,6 @@ import com.slopus.happy.ui.connection.CloudApiKeyRoute
 import com.slopus.happy.ui.connection.CloudClaudeRoute
 import com.slopus.happy.ui.connection.CloudComputeRoute
 import com.slopus.happy.ui.connection.CloudComputerRoute
-import com.slopus.happy.ui.connection.CloudCreateRoute
 import com.slopus.happy.ui.connection.CloudCustomRoute
 import com.slopus.happy.ui.connection.CloudEmailCodeRoute
 import com.slopus.happy.ui.connection.CloudEmailRoute
@@ -87,10 +86,8 @@ import com.slopus.happy.ui.settings.BackupRoute
 import com.slopus.happy.ui.settings.ChangelogRoute
 import com.slopus.happy.ui.settings.LanguageRoute
 import com.slopus.happy.ui.connection.CloudSetupRoute
-import com.slopus.happy.ui.start.InstallDesktopNeutralRoute
-import com.slopus.happy.ui.start.InstallDesktopRoute
-import com.slopus.happy.ui.start.WelcomeSignInRoute
-import com.slopus.happy.ui.start.ServerSetupRoute
+import com.slopus.happy.ui.start.ComputerRoute
+import com.slopus.happy.ui.start.ServersRoute
 import com.slopus.happy.ui.start.UnlockAccountRoute
 import com.slopus.happy.ui.vaults.VaultFolderRoute
 import com.slopus.happy.ui.vaults.VaultSettingsRoute
@@ -161,7 +158,7 @@ internal object ScreenViews {
     }
 
     fun arrived(graph: AppGraph, entry: NavBackStackEntry) {
-        if (entry.destination.hasRoute<CloudRoute>() || entry.destination.hasRoute<HomeRoute>()) card = null
+        if (entry.destination.hasRoute<ServersRoute>() || entry.destination.hasRoute<HomeRoute>()) card = null
         // Arrivals are kept only while analytics is on.
         if (entry.id == last || Analytics.generation() == null) return
         last = entry.id
@@ -185,9 +182,9 @@ internal object ScreenViews {
 
     /** The pages that are onboarding steps or a server's walk, not screens. */
     private val steps = listOf(
-        StartRoute::class, ServerSetupRoute::class, InstallDesktopRoute::class, InstallDesktopNeutralRoute::class, WelcomeSignInRoute::class,
+        StartRoute::class, ComputerRoute::class, ServersRoute::class,
         CloudRoute::class, CloudSetupRoute::class, CloudEmailRoute::class, CloudEmailCodeRoute::class,
-        CloudCreateRoute::class, CloudWaitlistRoute::class, ServerSignInRoute::class, CloudInviteRoute::class,
+        CloudWaitlistRoute::class, ServerSignInRoute::class, CloudInviteRoute::class,
         CloudOnboardingRoute::class, RestoreRoute::class, RestoreManualRoute::class, ServerRoute::class,
     )
 

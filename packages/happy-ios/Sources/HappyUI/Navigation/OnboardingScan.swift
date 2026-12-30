@@ -7,13 +7,22 @@ import UIKit
 enum OnboardingScan: Equatable {
     case local, cloud, computer, phone, invite, team, newCLI, connectCLI, device, sharedLink
 
+    /// The slides, Connect, Your servers and a sign-in over them: nobody there has
+    /// chosen where their agents run, so a code goes to its own route
+    /// without asking to switch.
+    @MainActor static func isNeutral(_ controller: UIViewController) -> Bool {
+        func neutral(_ screen: UIViewController?) -> Bool { screen is StartViewController || screen is ConnectViewController || screen is ServersViewController }
+        if neutral(controller) { return true }
+        // A sign-in over an invite is that invite's.
+        guard let steps = controller.navigationController?.viewControllers, steps.last === controller else { return false }
+        let under = steps.last { !($0 is CloudWelcomeViewController) && !($0 is CloudSignInStep) }
+        return under == nil || neutral(under)
+    }
+
     @MainActor static func source(_ controller: UIViewController, context: AppContext) -> Self? {
-        if WelcomeEntry.isNeutral(controller) { return nil }
+        if isNeutral(controller) { return nil }
         switch controller {
-        case let start as StartViewController:
-            guard case .setup(let way) = start.role else { return nil }
-            return way == .cloud ? .cloud : .local
-        case is InstallDesktopViewController, is AgentPairingViewController: return .local
+        case is AgentPairingViewController: return .local
         case let wait as OnboardingNoticeViewController where wait.computerSession != nil: return .computer
         case is ComputerSignInViewController: return .computer
         case is PhonePairingViewController: return .phone

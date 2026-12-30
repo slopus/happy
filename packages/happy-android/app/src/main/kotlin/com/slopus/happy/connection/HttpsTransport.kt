@@ -43,8 +43,9 @@ class HttpsTransport internal constructor(
     cloudClient: OkHttpClient? = null,
     private val pictureTimeoutMillis: Long = RequestCategory.PICTURE_MILLIS,
     private val pictureSilenceMillis: Long = RequestCategory.PICTURE_SILENCE_MILLIS,
+    doubtAfterMillis: Long = 5_000,
 ) : Transport {
-    internal val cloud = cloudClient?.let { CloudHttp(origin, it, requestTimeoutMillis) }
+    internal val cloud = cloudClient?.let { CloudHttp(origin, it, requestTimeoutMillis, doubtAfterMillis) }
     private val lock = Any()
     private val sockets = mutableSetOf<TlsSocket>()
     private val tunnels = mutableSetOf<TransportSocket>()
@@ -129,9 +130,11 @@ class HttpsTransport internal constructor(
                 }
                 val head = TailcatHttp.requestHead(method, path, origin.port, credential, body, headers, origin.authority, gzip = true)
                 // Retain the long overall file deadline. On an attachment request, a single
-                // stalled operation must not keep the queue stuck for all fifteen minutes.
+                // stalled operation must not keep the queue stuck for all fifteen minutes,
+                // nor an artifact's file its page.
                 val attachment = category == RequestCategory.File && path.startsWith("/v0/agents/") && "/attachments" in path
-                val idle = if (attachment) attachmentIdleMillis else pictureSilenceMillis.takeIf { category == RequestCategory.Picture }
+                val artifact = category == RequestCategory.File && method == "GET" && path.startsWith("/v0/artifacts/")
+                val idle = if (attachment || artifact) attachmentIdleMillis else pictureSilenceMillis.takeIf { category == RequestCategory.Picture }
                 suspend fun <T> progressDeadline(block: suspend () -> T): T =
                     if (idle != null) withTimeout(idle) { block() } else block()
                 val stream = socket(category)
@@ -189,6 +192,15 @@ class HttpsTransport internal constructor(
         old.forEach { it.close() }
         // Tunnels are the browser's, as File sockets are.
         if (category == RequestCategory.File) synchronized(lock) { tunnels.toList().also { tunnels.clear() } }.forEach { it.close() }
+    }
+
+    /**
+     * The shared connections from before may be dead with nothing said: the
+     * server or the carrier forgot them while the phone slept, and OkHttp's
+     * idle clock stood still with it. The next request makes a new one.
+     */
+    override suspend fun resumed() {
+        cloud?.retire()
     }
 
     override suspend fun reset() {

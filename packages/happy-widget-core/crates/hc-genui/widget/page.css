@@ -1,0 +1,27 @@
+/* The base styles of widget pages (hc_genui::widget::PAGE_STYLE): served by hash and put before
+   every page by the apps. Pages already written rely on it, so only add. */
+@layer happy {
+  :root {
+    color-scheme: light dark;
+    --happy-host-page-inset: 0px;
+    --happy-host-font: var(--happy-system-font);
+    --happy-host-mono: var(--happy-system-mono);
+    --happy-system-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --happy-system-mono: ui-monospace, "SF Mono", Menlo, "Roboto Mono", Consolas, monospace;
+    --happy-font: var(--happy-system-font);
+    --happy-mono: var(--happy-system-mono);
+  }
+  *, ::before, ::after { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; background: transparent; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+  body { font: 14px/20px var(--happy-font); color: light-dark(#1c1c1e, #f2f2f7); -webkit-font-smoothing: antialiased; overflow-wrap: break-word; }
+  h1, h2, h3, h4, h5, h6, p, figure, blockquote, dl, dd, ul, ol, pre { margin: 0; }
+  h1, h2, h3, h4, h5, h6 { font-size: inherit; line-height: inherit; font-weight: 600; }
+  ul, ol { padding: 0; list-style: none; }
+  img, svg, video, canvas { display: block; max-width: 100%; }
+  img, video { height: auto; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  code, kbd, samp, pre { font-family: var(--happy-mono); font-size: 0.93em; }
+  a { color: inherit; text-decoration: none; }
+  table { border-collapse: collapse; }
+}

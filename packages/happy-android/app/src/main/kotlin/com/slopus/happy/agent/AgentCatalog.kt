@@ -2,6 +2,7 @@ package com.slopus.happy.agent
 
 import com.slopus.happy.content.ContentKind
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -58,6 +59,9 @@ data class AgentCatalog(
      * bootstrap. Null from a server that doesn't say ([chiefOfStaffName] falls back).
      */
     val chiefOfStaff: ChiefOfStaff? = null,
+    /** Omitted tasks may still be opened by ID, and omitted reads may still be unread. */
+    val sidebarOnly: Boolean = false,
+    val chatBootstrap: Boolean = false,
 ) {
     /** The server's Chief of Staff: its bot, its name, and the bot's `version` that name is current to (null where unknown). */
     @Serializable
@@ -194,14 +198,21 @@ data class AgentCatalog(
     fun withBootstrap(bootstrap: WireDesktopBootstrap): AgentCatalog {
         val index = HashMap<String, JsonObject>()
         fun owners(list: List<JsonObject>) = list.mapNotNull { owner -> owner.string("id")?.let { it to indexOwner(owner, index) } }.toMap()
-        // Agents read anew win over older cached copies, never over newer ones a live event left.
-        agents.forEach { (id, agent) -> index[id] = agent }
+        // When switching from a full snapshot, do not keep thousands of unrelated agents on disk.
+        if (!bootstrap.sidebarOnly) index.putAll(agents)
         val bots = owners(bootstrap.bots)
+        val tasks = owners(bootstrap.tasks)
+        if (bootstrap.sidebarOnly) {
+            for ((id, agent) in index) {
+                val held = agents[id] ?: continue
+                if (!newer(agent, held)) index[id] = held
+            }
+        }
         return AgentCatalog(
             projects = owners(bootstrap.projects),
             workspaces = owners(bootstrap.workspaces),
             bots = bots,
-            tasks = owners(bootstrap.tasks),
+            tasks = tasks,
             memberships = bootstrap.taskMemberships.mapNotNull { m -> m.string("taskId")?.let { it to m } }.toMap(),
             agents = index,
             surfaces = bootstrap.surfaces.orEmpty().mapNotNull { s -> s.string("id")?.let { it to s } }.toMap(),
@@ -220,8 +231,10 @@ data class AgentCatalog(
             cursor = bootstrap.cursor?.takeIf { it.isNotEmpty() } ?: cursor,
             loaded = true,
             userSettingsSupported = bootstrap.userSettings != null,
-            conversationReads = bootstrap.conversationReads?.mapNotNull { read -> read.string("agentId")?.let { it to read } }?.toMap().orEmpty(),
+            conversationReads = bootstrap.reads?.mapNotNull { read -> read.string("agentId")?.let { it to read } }?.toMap().orEmpty(),
             chiefOfStaff = ChiefOfStaff.of(bootstrap.chiefOfStaff, bots),
+            sidebarOnly = bootstrap.sidebarOnly,
+            chatBootstrap = bootstrap.sidebarOnly && bootstrap.chatBootstrap,
         )
     }
 
@@ -231,15 +244,23 @@ data class AgentCatalog(
      * newer ones left, so without them a newer change would be undone until its resource changed
      * again. Replaying is free for the rest, which versions decide. An empty cursor covers nothing.
      */
-    fun withBootstrap(bootstrap: WireDesktopBootstrap, since: List<AgentEvent>, cloud: Boolean = false): AgentCatalog {
+    fun withBootstrap(bootstrap: WireDesktopBootstrap, since: List<AgentEvent>, cloud: Boolean = false, retain: Set<String> = emptySet()): AgentCatalog {
         val covered = bootstrap.cursor?.takeIf { it.isNotEmpty() }
-        return since.fold(withBootstrap(bootstrap)) { catalog, event ->
+        var snapshot = withBootstrap(bootstrap)
+        // Absence from the layout neither revokes a private task nor settles a pending change.
+        if (snapshot.sidebarOnly) for (id in retain) {
+            if (id in snapshot.tasks) continue
+            val task = tasks[id] ?: continue
+            snapshot = snapshot.withResource("task", task)
+            memberships[id]?.let { snapshot = snapshot.copy(memberships = snapshot.memberships + (id to it)) }
+        }
+        return since.fold(snapshot) { catalog, event ->
             val at = event.cursor
             if (covered != null && at != null && at.isNotEmpty() && at <= covered) catalog else catalog.apply(event, cloud).catalog
         }
     }
 
-    /** A task as `POST /v0/tasks` or `GET /v0/tasks/:id` answered it, with the caller's membership. */
+    /** A task made or joined here. Its membership can arrive later in the journal. */
     fun withTask(task: JsonObject, membership: JsonObject? = null): AgentCatalog {
         val id = task.string("id") ?: return this
         val index = HashMap(agents)
@@ -248,6 +269,19 @@ data class AgentCatalog(
         val joined = membership ?: memberships[id]
             ?: JsonObject(mapOf("taskId" to JsonPrimitive(id), "orderKey" to JsonPrimitive(topOrderKey())))
         return copy(tasks = tasks + (id to kept), memberships = memberships + (id to joined), agents = index)
+    }
+
+    /** A lookup, unlike a creation or join, can return an explicitly absent membership. */
+    internal fun withTaskRead(id: String, answer: JsonObject): AgentCatalog {
+        val task = answer["task"] as? JsonObject ?: return this
+        if (task.string("id") != id || !newer(task, tasks[id])) return this
+        val membership = answer["membership"] as? JsonObject
+        val joined = when {
+            membership?.string("taskId") == id -> memberships + (id to membership)
+            answer["membership"] is JsonNull -> memberships - id
+            else -> memberships
+        }
+        return withResource("task", task).copy(memberships = joined)
     }
 
     /**
@@ -544,6 +578,8 @@ data class AgentCatalog(
         val version = data.string("version") ?: return Applied(this)
         val changes = data["changes"] as? JsonObject ?: JsonObject(emptyMap())
         val current = if (kind == "agent") agents[id] else map(kind)[id]
+        // An unrelated task's edit is not a reason to download it. A later join supplies its own invalidation.
+        if (current == null && sidebarOnly && kind == "task" && id !in memberships) return Applied(this)
         if (current == null) return Applied(this, if (kind == "agent") emptyList() else listOf(Stale(kind, id)))
         val have = current.string("version")
         if (have != null && have >= version) return Applied(this)
@@ -651,8 +687,12 @@ data class AgentCatalog(
             return WorkspaceFiles.At.Agent(root.string("id") ?: return null, compute.string("computerId") ?: return null)
         }
 
+        // The feed decodes every visible agent, including its children. WireAgent has no
+        // @JsonNames, so skip the per-field alias lookup here (vaults and search need it).
+        private val agentJson = Json(AgentClient.json) { useAlternativeNames = false }
+
         fun decodeAgent(agent: JsonObject): WireAgent? = try {
-            AgentClient.json.decodeFromJsonElement(WireAgent.serializer(), agent)
+            agentJson.decodeFromJsonElement(WireAgent.serializer(), agent)
         } catch (_: Exception) {
             null
         }

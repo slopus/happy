@@ -34,7 +34,7 @@ class FeatureFlags {
          */
         const val DESKTOP_LOCAL_ONE_QR = "desktop-local-one-qr"
 
-        /** Which welcome a first launch and Add show: its variants are `WelcomeVariant`'s names (`WelcomeAssignment`). */
-        const val MOBILE_WELCOME = "mobile-welcome"
+        /** The first screen a new install is given: `computer-first` or `login-first` (`WelcomeAssignment`). iOS's too. */
+        const val MOBILE_ONBOARDING = "mobile-onboarding"
     }
 }

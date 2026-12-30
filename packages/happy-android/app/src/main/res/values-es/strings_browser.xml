@@ -6,6 +6,7 @@
 <resources>
     <string name="browser_stop">Detener</string>
     <string name="browser_try_again">Reintentar</string>
+    <string name="browser_waiting_for_network">Esperando red…</string>
     <string name="browser_problem_offline_title">Sin conexión</string>
     <string name="browser_problem_offline_message">Este teléfono no está conectado a internet. Las páginas se abrirán cuando lo esté.</string>
     <string name="browser_problem_unreachable_title">No se puede contactar con %1$s</string>

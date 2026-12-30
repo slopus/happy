@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="links_on">在 %1$s 上</string>
+    <string name="links_unavailable">无法在此打开</string>
+    <string name="links_gone">电脑不可用</string>
+    <string name="links_gone_detail">这台电脑已不存在，或者你无权使用它。</string>
+    <string name="links_forbidden">你不能使用这台电脑</string>
+    <string name="links_forbidden_detail">服务器不允许你打开它上面的页面。</string>
+    <string name="links_offline">电脑已离线</string>
+    <string name="links_offline_detail">这台电脑已离线。等它恢复后再试。</string>
+    <string name="links_no_agent">这台电脑上没有智能体</string>
+    <string name="links_no_agent_detail">它的页面要通过在上面工作的智能体打开。请让一个智能体加入这台电脑，然后重试。</string>
+    <string name="links_changed_detail">打开页面时电脑的状态发生了变化。请重试。</string>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="links_on">Sur %1$s</string>
+    <string name="links_unavailable">Impossible à ouvrir ici</string>
+    <string name="links_gone">Ordinateur indisponible</string>
+    <string name="links_gone_detail">Cet ordinateur n’existe plus, ou vous n’y avez pas accès.</string>
+    <string name="links_forbidden">Vous ne pouvez pas utiliser cet ordinateur</string>
+    <string name="links_forbidden_detail">Le serveur ne vous permet pas d’y ouvrir des pages.</string>
+    <string name="links_offline">Ordinateur hors ligne</string>
+    <string name="links_offline_detail">Cet ordinateur est hors ligne. Réessayez quand il sera de retour.</string>
+    <string name="links_no_agent">Aucun agent sur cet ordinateur</string>
+    <string name="links_no_agent_detail">Ses pages s’ouvrent par un agent qui y travaille. Demandez à un agent de rejoindre l’ordinateur, puis réessayez.</string>
+    <string name="links_changed_detail">Quelque chose a changé sur l’ordinateur pendant l’ouverture de la page. Réessayez.</string>
+</resources>

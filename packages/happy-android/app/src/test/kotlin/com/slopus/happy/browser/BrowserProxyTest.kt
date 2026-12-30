@@ -8,12 +8,17 @@ import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.Transport
 import com.slopus.happy.connection.TransportResponse
 import com.slopus.happy.connection.TransportSocket
+import com.slopus.happy.links.ComputerRefusal
+import com.slopus.happy.links.ComputerRefusedException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import okhttp3.Credentials
 import okhttp3.OkHttpClient
@@ -435,6 +440,53 @@ class BrowserProxyTest {
         assertEquals(12, daemon.heads.size) // One request each. No forwarded OPTIONS or replayed writes.
     }
 
+    @Test fun aWidgetsPageHasItselfItsPageApiAndNothingElse() {
+        val id = "evlfbiljyljurct27m8x6uhg"
+        val url = "http://apage.happy-widget.invalid"
+        val html = WidgetBridge.html("body{}", "<p>é</p>".toByteArray())
+        val route = BrowserProxy.Scope.Widget(client, BrowserPolicy.Authority.of(url)!!, id, html)
+        assertTrue("never the app's own profile", runCatching { proxy.open(route) }.isFailure)
+        val profile = proxy.open(route, isolated = true)
+        val browser = through(profile)
+        fun call(request: Request.Builder) = browser.newCall(request.build()).execute()
+        call(Request.Builder().url("$url/")).use {
+            assertEquals("<!doctype html><style>body{}</style><p>é</p>", it.body.string())
+            assertEquals("text/html; charset=utf-8", it.header("Content-Type"))
+            assertEquals("no-store", it.header("Cache-Control"))
+            val policy = it.headers("Content-Security-Policy").single()
+            for (part in listOf("default-src 'none'", "connect-src 'self' data: blob:", "frame-src 'none'", "form-action 'none'", "sandbox allow-scripts allow-popups")) assertTrue(part, part in policy)
+            for (never in listOf("http", "allow-same-origin", "allow-modals", "allow-downloads", "allow-forms", "allow-top-navigation", "escape")) assertFalse(never, never in policy)
+        }
+        assertTrue("without asking the server", daemon.heads.isEmpty())
+        val kv = "/api/v1/kv/entry?key=team%2Flunch"
+        call(Request.Builder().url(url + kv).put("{}".toRequestBody()).header("Origin", "null").header("Sec-Fetch-Site", "cross-site").header("Cookie", "private").header("Authorization", "Bearer bogus")).use {
+            assertEquals(404, it.code)
+            assertEquals(listOf("null"), it.headers("Access-Control-Allow-Origin"))
+        }
+        val sent = daemon.heads.single()
+        assertTrue(sent, sent.startsWith("PUT /v0/widgets/$id$kv HTTP/1.1"))
+        assertTrue(sent.contains("Authorization: Bearer device-token"))
+        assertFalse(sent.contains("bogus") || sent.contains("private"))
+        for (bad in listOf("/v0/widgets", "/media/0", "/api/v1/", "/api/v2/x", "/x.js", "/api/v1/%2e%2e/x")) call(Request.Builder().url(url + bad)).use { assertEquals(bad, 403, it.code) }
+        fun ask(path: String, headers: String) = call(Request.Builder().url(url + path).method("OPTIONS", null).header("Origin", "null").header("Access-Control-Request-Method", "PUT").header("Access-Control-Request-Headers", headers))
+        ask(kv, "content-type,if-match").use {
+            assertEquals(204, it.code)
+            assertEquals("null", it.header("Access-Control-Allow-Origin"))
+            assertEquals("content-type,if-match", it.header("Access-Control-Allow-Headers"))
+        }
+        ask("/v0/widgets", "accept").use { assertEquals(403, it.code) }
+        ask(kv, "x;y").use { assertEquals(403, it.code) }
+        for (other in listOf(url, "https://example.org")) call(Request.Builder().url(url + kv).header("Origin", other)).use { assertEquals(other, 403, it.code) }
+        // No other origin, the server's own or another page's: nothing is dialed.
+        for (outside in listOf("http://public.test/", "http://localhost:4191/", "$origin/index.html", "http://other.happy-widget.invalid/")) {
+            call(Request.Builder().url(outside)).use { assertTrue(outside, it.code >= 400) }
+        }
+        assertTrue(runCatching { call(Request.Builder().url("https://secure.example/")).close() }.isFailure)
+        assertEquals(1, daemon.heads.size)
+        assertTrue(directs.isEmpty())
+        profile.close()
+    }
+
     @Test fun anIsolatedPageCannotReachAnotherPagesOrigin() {
         // A WebView in a profile of its own, as with MULTI_PROFILE: its credential, its workspace.
         val other = proxy.open(BrowserProxy.Scope.Web(client) { BrowserNetwork.workspace("wsother") }, webView = true, isolated = true)
@@ -548,6 +600,28 @@ class BrowserProxyTest {
         assertEquals(0, daemon.connections.get())
     }
 
+    /** The listener gone under an open page (iOS's suspension; here a failed accept): it listens again, on its port, by itself. */
+    @Test fun aDeadListenerListensAgainForTheSamePage() {
+        val port = proxy.port
+        response("/index.html") { assertEquals(200, it.code) }
+        repeat(3) {
+            proxy.dropListener()
+            val deadline = System.currentTimeMillis() + 5_000
+            // One that reached the old listener as it went is dropped, and asked again as the page would.
+            while (System.currentTimeMillis() < deadline && runCatching { response("/index.html") { it.code } }.isFailure) Thread.sleep(10)
+            assertEquals(port, proxy.port)
+            response("/index.html") { assertEquals(200, it.code) }
+        }
+    }
+
+    @Test fun aSignInThatEndedIsNotAConnectionThatFailed() {
+        fun of(reason: AgentConnectionException.Reason) = BrowserFailure.of(BrowserUpstreamException(AgentConnectionException(reason)))
+        assertEquals(BrowserFailure(502, "Bad Gateway", "browser_proxy_upstream_transport"), of(AgentConnectionException.Reason.Unavailable))
+        for (reason in listOf(AgentConnectionException.Reason.SignInRequired, AgentConnectionException.Reason.Revoked, AgentConnectionException.Reason.ServerBanned)) {
+            assertEquals(BrowserFailure(403, "Forbidden", BrowserProxyRefusal.ACCESS_REFUSED), of(reason))
+        }
+    }
+
     @Test fun closingThePageClosesPooledConnections() {
         response("/api/echo") { assertEquals(200, it.code) }
         assertEquals(1, daemon.connections.get())
@@ -646,6 +720,55 @@ class BrowserProxyTest {
             assertTrue(daemon.heads.none { it.contains("/v0/workspaces/") })
         } finally {
             live.close()
+        }
+    }
+
+    /** A computer link's page: its agent left, so another way to the computer is asked for, and a refusal of that is said. */
+    @Test fun aComputersPageFindsAnotherWayWhenItsAgentLeaves() {
+        val networks = ArrayDeque(listOf("left", "host"))
+        var asked = 0
+        val web = proxy.open(
+            BrowserProxy.Scope.Web(client, computer = true) {
+                asked++
+                networks.removeFirstOrNull()?.let { BrowserNetwork.network(it) } ?: throw ComputerRefusedException(ComputerRefusal.NoAgent)
+            },
+            webView = true, isolated = true,
+        )
+        try {
+            repeat(2) { through(web).newCall(Request.Builder().url("http://localhost:4191/a").build()).execute().use { assertEquals("site:/a", it.body.string()) } }
+            assertEquals("asked once, and again once its network was gone", 2, asked)
+        } finally {
+            web.close()
+        }
+        networks += "left"
+        val gone = proxy.open(
+            BrowserProxy.Scope.Web(client, computer = true) { networks.removeFirstOrNull()?.let { BrowserNetwork.network(it) } ?: throw ComputerRefusedException(ComputerRefusal.NoAgent) },
+            webView = true, isolated = true,
+        )
+        try {
+            through(gone).newCall(Request.Builder().url("http://localhost:4191/a").build()).execute().use {
+                assertEquals(BrowserProblem.Computer(ComputerRefusal.NoAgent), BrowserProblem.response(it.code, it.header("X-Happy-Proxy-Error"), hasBody = true, link = null))
+            }
+            assertEquals("never from the phone", emptyList<String>(), directs)
+        } finally {
+            gone.close()
+        }
+    }
+
+    /** A computer link's page whose agent moved asks for its network again before the next tunnel. */
+    @Test fun aComputersPageAsksAgainWhenItsAgentMoved() {
+        val moved = MutableSharedFlow<Unit>()
+        val asked = AtomicInteger(0)
+        val web = proxy.open(BrowserProxy.Scope.Web(client, computer = true, moved = moved) { asked.incrementAndGet(); BrowserNetwork.network("host") }, webView = true, isolated = true)
+        try {
+            fun load() = through(web).newCall(Request.Builder().url("http://localhost:4191/a").build()).execute().use { assertEquals("site:/a", it.body.string()) }
+            repeat(2) { load() }
+            assertEquals(1, asked.get())
+            runBlocking { moved.subscriptionCount.first { it > 0 }; moved.emit(Unit); moved.emit(Unit) }
+            load()
+            assertEquals(2, asked.get())
+        } finally {
+            web.close()
         }
     }
 

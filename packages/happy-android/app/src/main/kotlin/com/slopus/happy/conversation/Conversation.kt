@@ -253,6 +253,7 @@ class Conversation(
     private val record: (AnalyticsEvent) -> Unit = Analytics::record,
     private val errorShown: (ErrorArea, ErrorCode) -> Unit = Analytics::errorShown,
     private val initialRead: suspend () -> Pair<Bootstrap, MessagesPage>? = { null },
+    private val combinedHistory: () -> Boolean = { false },
     /** Group tool calls ([ToolSections]), as the phone's Appearance says; null keeps every call a row of its own. */
     private val grouped: StateFlow<Boolean>? = null,
     /** Show thinking, as the phone's Appearance says: off, the agent's thinking makes no rows; null shows it. */
@@ -853,6 +854,10 @@ class Conversation(
                     prepared.first to HistoryRead(prepared.second.runs, prepared.second.hasMore, null)
                 } else coroutineScope {
                     generation = deliveryGeneration().takeIf { deliveryPhase?.value == SyncPhase.Verified }
+                    // An incremental refresh needs its saved anchor. Only a newest-page read can be bundled.
+                    if (combinedHistory() && anchor() == null) api.bootstrapWithHistory(agentId)?.let { (bootstrap, page) ->
+                        return@coroutineScope bootstrap to HistoryRead(page.runs, page.hasMore, null)
+                    }
                     val bootstrap = async { api.bootstrap(agentId) }
                     val messages = async { readHistory() }
                     bootstrap.await() to messages.await()
@@ -2784,11 +2789,15 @@ class Conversation(
 
     /** The tool call [callId] as this conversation holds it now, and where it is in history; null where it holds none. */
     suspend fun toolCall(callId: String): LocatedCall? = withContext(lane) {
-        fun inMessage(id: String) = (messages[id]?.content?.firstOrNull { it is Block.ToolCall && it.id == callId } as? Block.ToolCall)
-        runs.forEachIndexed { index, (runId, ids) ->
-            for (id in ids) inMessage(id)?.let { return@withContext LocatedCall(it, runId, runs.getOrNull(index + 1)?.first, startedAt(it, id), callTimes[callId]) }
+        fun locate(id: String, run: String? = null, next: String? = null): LocatedCall? {
+            val message = messages[id] ?: return null
+            val call = message.content.firstOrNull { it is Block.ToolCall && it.id == callId } as? Block.ToolCall ?: return null
+            return LocatedCall(call, run, next, startedAt(call, id), callTimes[callId], message.serverId?.takeIf { call.detailsOmitted })
         }
-        pending.firstNotNullOfOrNull(::inMessage)?.let { LocatedCall(it, null, null) }
+        runs.forEachIndexed { index, (runId, ids) ->
+            for (id in ids) locate(id, runId, runs.getOrNull(index + 1)?.first)?.let { return@withContext it }
+        }
+        pending.firstNotNullOfOrNull { locate(it) }
     }
 
     /** When [call], in message [messageId], began: null once it is over. */

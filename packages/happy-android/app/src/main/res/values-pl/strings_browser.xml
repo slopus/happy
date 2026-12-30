@@ -6,6 +6,7 @@
 <resources>
     <string name="browser_stop">Zatrzymaj</string>
     <string name="browser_try_again">Spróbuj ponownie</string>
+    <string name="browser_waiting_for_network">Oczekiwanie na sieć…</string>
     <string name="browser_problem_offline_title">Jesteś offline</string>
     <string name="browser_problem_offline_message">Ten telefon nie ma połączenia z internetem. Strony otworzą się, gdy je odzyska.</string>
     <string name="browser_problem_unreachable_title">Nie można połączyć się z %1$s</string>

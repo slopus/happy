@@ -31,6 +31,7 @@ import coil3.decode.DataSource
 import coil3.decode.Decoder
 import coil3.disk.DiskCache
 import coil3.disk.directory
+import coil3.gif.repeatCount
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.ImageRequest
@@ -149,6 +150,8 @@ fun RemoteImage(
     placeholder: ImageBitmap? = null,
     /** Decodes this one picture: an animated cover's frames. Others take the loader's still decoders. */
     decoder: Decoder.Factory? = null,
+    /** An animated one plays over and over, whatever its file says. */
+    loops: Boolean = false,
     onState: (RemoteImageState) -> Unit = {},
     /** What was decoded, once it shows: an animated cover's drawable, to pause. */
     onImage: (Image) -> Unit = {},
@@ -158,12 +161,13 @@ fun RemoteImage(
     val context = LocalContext.current
     val loader = rememberImageLoader()
     val still = rememberReduceMotion() || !fades
-    val request = remember(model, cacheKey, context, still, decoder) {
+    val request = remember(model, cacheKey, context, still, decoder, loops) {
         ImageRequest.Builder(context)
             .data(model)
             .apply { if (cacheKey != null) memoryCacheKey(cacheKey) }
             .apply { if (still) crossfade(false) }
             .apply { if (decoder != null) decoderFactory(decoder) }
+            .apply { if (loops) repeatCount(coil3.gif.MovieDrawable.REPEAT_INFINITE) }
             .build()
     }
     var state by remember(request) { mutableStateOf(RemoteImageState.Loading) }

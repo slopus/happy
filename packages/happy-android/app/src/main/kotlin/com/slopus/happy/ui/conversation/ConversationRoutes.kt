@@ -86,6 +86,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import com.slopus.happy.ui.artifacts.openBrowser
+import com.slopus.happy.ui.artifacts.openComputerLink
 import com.slopus.happy.ui.genui.GenUiInline
 import com.slopus.happy.artifacts.ArtifactClient
 import com.slopus.happy.ui.artifacts.ArtifactThumbnails
@@ -133,7 +134,11 @@ import com.slopus.happy.viewers.ViewerTarget
 @Serializable data class ConversationDetailsRoute(val connectionId: String, val agentId: String)
 
 /** One tool call of [agentId]'s conversation on its own screen ([ToolCallEntry]); with [file], that one file of its edit. */
-@Serializable data class ToolCallRoute(val connectionId: String, val agentId: String, val callId: String, val file: String? = null)
+@Serializable data class ToolCallRoute(
+    val connectionId: String, val agentId: String, val callId: String, val file: String? = null,
+    /** Saved with the route so restoring an open summary never has to scan history. */
+    val detailMessageId: String? = null,
+)
 
 /** A workspace's changes against its comparison base ([WorkspaceChangesEntry]). */
 @Serializable data class WorkspaceChangesRoute(val connectionId: String, val workspaceId: String)
@@ -223,6 +228,7 @@ internal fun rememberWidgetHost(
             opensLink = references::opens,
             onOpenPlugin = { plugin -> shownGo.open(null) { nav.openPlugin(connectionId, plugin.id, installationId = plugin.installationId) } },
             onOpenBilling = { shownGo.open(null) { nav.openBilling(graph, connectionId, scope) } },
+            onOpenComputer = { link -> shownGo.open(null) { nav.openComputerLink(connectionId, link, agentId) } },
         )
     }
 }
@@ -270,10 +276,10 @@ internal fun NavBackStackEntry.shownConversation(): Conversation? {
  * still kept there: a page over it reads what it already shows instead of
  * waiting for the computer. Never makes one.
  */
-internal fun NavHostController.heldConversation(agentId: String): Conversation? {
+internal fun NavHostController.heldConversation(connectionId: String, agentId: String): Conversation? {
     val none = object : ViewModelProvider.Factory {}
     return backStackEntries.value.asReversed().asSequence()
-        .filter { it.destination.hasRoute<ConversationRoute>() }
+        .filter { it.destination.hasRoute<ConversationRoute>() && it.toRoute<ConversationRoute>().connectionId == connectionId }
         .mapNotNull { entry ->
             try {
                 ViewModelProvider.create(entry.viewModelStore, none)["conversation", ConversationHolder::class].conversation
@@ -288,7 +294,7 @@ internal fun NavHostController.heldConversation(agentId: String): Conversation? 
 internal fun AgentSession.conversationRequest(agentId: String? = null): AgentRequest = { method, path, body, category ->
     try {
         if (method == "GET" && path == "/v0/config") configuration()
-        else if (method == "GET" && agentId != null && (path.endsWith("/bootstrap") || "/messages?" in path)) {
+        else if (method == "GET" && agentId != null && (path.substringBefore('?').endsWith("/bootstrap") || "/messages?" in path)) {
             readChat(agentId) { client.send(method, path, body, category = category) }
         }
         else if (agentId != null && cloudOutbox != null && method == "POST" && (path.endsWith("/send") || path == "/v0/tasks" || path == "/v0/bots")) {
@@ -344,6 +350,7 @@ internal fun AgentSession.makeConversation(
         ),
         signals = events.signalsFor(agentId, history::needsResync),
         initialRead = history::take,
+        combinedHistory = { client.cloud && catalog.value.chatBootstrap },
         // No screen's or call's: a send or draft save in flight finishes after they go.
         scope = if (cloudOutbox != null) conversationScope else CoroutineScope(SupervisorJob() + Dispatchers.Default),
         outbox = cloudOutbox,
@@ -642,15 +649,6 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
         }, opens = references::opens) { url -> nav.openBrowser(route.connectionId, url, conversation.agentId) }
     }
     val kept = rememberKeptMedia(graph, session, conversation.agentId)
-    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    val previews = remember(session, conversation, lifecycle, context, dark) {
-        if (session.client.cloud) PreviewOpener(
-            scope, session.conversationRequest(conversation.agentId),
-            current = { lifecycle.currentState == androidx.lifecycle.Lifecycle.State.RESUMED && graph.openAgentId.value == route.connectionId },
-            browse = { openPreviewTab(context, it, dark) },
-        ) else null
-    }
-    androidx.lifecycle.compose.LifecycleResumeEffect(previews) { onPauseOrDispose { previews?.pause() } }
     // An older computer's pictures for artifact cards without a still, read whole as the artifact lists do.
     val thumbnails = remember(session) { ArtifactThumbnails(ArtifactClient(session.client), scope) }
     // A team's role writes content; the Chief of Staff too, each member's own conversation with it.
@@ -804,7 +802,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
         if (reply != null) messaging?.drafts?.answer(attachedKey, null)
     }
     // A command's artwork is read and kept as the agent's other pictures are.
-    ProvideLinks(links) { androidx.compose.runtime.CompositionLocalProvider(LocalPreviews provides previews, com.slopus.happy.ui.connection.LocalAgentPictures provides session.pictures, com.slopus.happy.ui.messaging.LocalChannelAgent provides com.slopus.happy.ui.messaging.rememberChannelAgent(session), LocalConversationFeatures provides features, com.slopus.happy.ui.autocomplete.LocalMentionPlaces provides session.mentionPlaces, com.slopus.happy.ui.stickers.LocalStickers provides stickers, com.slopus.happy.ui.stickers.LocalStickerArt provides session.stickerArt, com.slopus.happy.ui.widgets.LocalWidgetHost provides widgetHost) { com.slopus.happy.ui.references.ProvideBusyLinks(references, session.references) {
+    ProvideLinks(links) { androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.connection.LocalAgentPictures provides session.pictures, com.slopus.happy.ui.messaging.LocalChannelAgent provides com.slopus.happy.ui.messaging.rememberChannelAgent(session), LocalConversationFeatures provides features, com.slopus.happy.ui.autocomplete.LocalMentionPlaces provides session.mentionPlaces, com.slopus.happy.ui.stickers.LocalStickers provides stickers, com.slopus.happy.ui.stickers.LocalStickerArt provides session.stickerArt, com.slopus.happy.ui.widgets.LocalWidgetHost provides widgetHost) { com.slopus.happy.ui.references.ProvideBusyLinks(references, session.references) {
         ConversationScreen(
             state = shownState,
             about = content?.let { com.slopus.happy.ui.content.contentAbout(it) },
@@ -916,6 +914,13 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                     onOpenSpace = if (!spacesAvailable) null else { result ->
                         nav.openSpace(com.slopus.happy.ui.spaces.SpaceRoute(route.connectionId, result.id, result.preview))
                     },
+                    onOpenLink = { shown ->
+                        when (val link = shown.link) {
+                            is com.slopus.happy.links.PlaceLink.Computer -> nav.openComputerLink(route.connectionId, link, conversation.agentId, shown.computerName)
+                            is com.slopus.happy.links.PlaceLink.Web -> uriHandler.openUri(link.url)
+                            com.slopus.happy.links.PlaceLink.Unknown -> Unit
+                        }
+                    },
                     genUi = GenUiInline(
                         session.client, conversation.agentId,
                         onMessage = { words -> conversation.send(words) },
@@ -926,6 +931,8 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                         conversations = session.conversations,
                         onOpenLink = references::open,
                         opensLink = references::opens,
+                        links = session.links?.on ?: kotlinx.coroutines.flow.MutableStateFlow(false),
+                        onOpenComputer = { link -> nav.openComputerLink(route.connectionId, link, conversation.agentId) },
                     ),
                     artifactCovers = session.feedCovers,
                     artifactThumbnails = thumbnails,
@@ -946,7 +953,14 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                     onCommand = conversation::runCommand,
                     onToggleTurn = conversation::toggleTurn,
                     onToggleMessage = conversation::toggleMessage,
-                    onOpenTool = { callId -> nav.navigate(ToolCallRoute(route.connectionId, conversation.agentId, callId)) },
+                    onOpenTool = { callId ->
+                        scope.launch {
+                            val messageId = conversation.toolCall(callId)?.detailMessageId
+                            if (nav.currentBackStackEntry == entry) {
+                                nav.navigate(ToolCallRoute(route.connectionId, conversation.agentId, callId, detailMessageId = messageId))
+                            }
+                        }
+                    },
                     onOpenPipelineRun = if (pipelinesOff) null else ({ notice -> nav.navigate(PipelineRunRoute(route.connectionId, notice.runId, notice.pipelineName)) }),
                     workspace = if (session.client.cloud) null else session::workspaceSource,
                     // Settings' Report an Issue, prefilled with where the message was and why it failed.

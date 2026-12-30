@@ -20,7 +20,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.slopus.happy.AppGraph
-import com.slopus.happy.analytics.WelcomeVariant
 import com.slopus.happy.R
 import com.slopus.happy.accounts.LockedAccount
 import com.slopus.happy.ui.RestoreManualRoute
@@ -33,8 +32,9 @@ import com.slopus.happy.ui.components.StackHeader
 import com.slopus.happy.ui.components.StatePage
 import com.slopus.happy.ui.components.TopBar
 import com.slopus.happy.ui.connect.ConnectFlow
-import com.slopus.happy.ui.connection.ConnectRoute
-import com.slopus.happy.ui.connection.LocalCloudConnect
+import com.slopus.happy.ui.connect.DeepLink
+import com.slopus.happy.ui.connect.DeepLinks
+import com.slopus.happy.ui.connection.LocalConnect
 import com.slopus.happy.ui.home.AccountMenuButton
 import com.slopus.happy.ui.home.rememberAccountMenu
 import com.slopus.happy.ui.rememberHomeAccountSwitch
@@ -54,15 +54,15 @@ object UnlockFailedTags {
  * and no other account can open in its place ([AppGraph.locked]): in the
  * first screen's place, which would look like being signed out. The
  * account menu stays at the top (switching, Add, Happy Cloud), and under
- * the account's actions ([UnlockActions]) Add account opens the same scanner
- * entrance as the account menu, with Use Happy Cloud while Happy Cloud is
+ * the account's actions ([UnlockActions]) Add account goes where the account
+ * menu's does, with Use Happy Cloud, its sign-in, while Happy Cloud is
  * offered. [unlocking] holds the Retry spinning; a connection [add] makes,
  * everything.
  */
 @Composable
 fun UnlockFailed(graph: AppGraph, nav: NavHostController, add: ConnectFlow, locked: LockedAccount, unlocking: Boolean) {
     ReportDrawn()
-    val cloud = LocalCloudConnect.current
+    val connect = LocalConnect.current
     Column(Modifier.fillMaxSize().background(HappyTheme.colors.surface).windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
         TopBar(
             navigationIcon = { AccountMenuButton(rememberAccountMenu(graph), rememberHomeAccountSwitch(graph)) },
@@ -76,9 +76,12 @@ fun UnlockFailed(graph: AppGraph, nav: NavHostController, add: ConnectFlow, lock
             more = listOfNotNull(
                 stringResource(R.string.account_unlock_failed_add) to {
                     com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.AccountAdd)
-                    if ((graph.welcomeVariant ?: WelcomeVariant.Toggle) == WelcomeVariant.Toggle) nav.navigate(InstallDesktopNeutralRoute) else nav.navigate(ConnectRoute)
+                    connect?.invoke()
+                    Unit
                 },
-                cloud?.let { stringResource(R.string.start_cloud) to { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.WelcomeHappyCloud); it() } },
+                graph.cloudAccount?.let {
+                    stringResource(R.string.start_cloud) to { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.WelcomeHappyCloud); DeepLinks.offer(DeepLink.CloudServers) }
+                },
             ),
         )
     }

@@ -32,5 +32,10 @@ final class GenUIArtifactFiles: GenUIViewerFiles {
         guard let picture = picture(path) else { return nil }
         return await media.image(picture.key, pixels: pixels)
     }
+
+    func film(_ path: String) async -> (data: Data, name: String)? {
+        guard let picture = picture(path), let data = await media.data(picture.key) else { return nil }
+        return (data, "\(ObjectIdentifier(media))/\(picture.key)")
+    }
 }
 #endif

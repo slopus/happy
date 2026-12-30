@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -41,7 +43,11 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -113,23 +119,48 @@ internal fun ImageView(key: String, e: Element.Image, modifier: Modifier) {
             }
         }
     }
+    // An animated picture's own frames stand over the still once they are there.
+    var moving by remember(e.file, mediaKey) { mutableStateOf(false) }
     Box(m, contentAlignment = Alignment.Center) {
         RemoteImage(
             model = model?.takeIf { it != NoPicture },
             cacheKey = mediaKey,
             contentDescription = e.alt,
-            modifier = Modifier.matchParentSize(),
+            modifier = Modifier.matchParentSize().graphicsLayer { alpha = if (moving) 0f else 1f },
             background = colors.surfaceHighest,
             placeholder = rememberThumbHash(e.thumbhash),
             // Until the host has read it there is nothing to fail.
             onState = { if (model != null) failed = it == RemoteImageState.Error },
         )
+        val animate = e.animate
+        val bytes = model as? ByteArray
+        if (animate != null && bytes != null && mediaKey != null) {
+            androidx.compose.runtime.key(mediaKey) { AnimatedPicture(mediaKey, bytes, animate, Modifier.matchParentSize()) { moving = it } }
+        }
         if (failed) GenUiIcon(IconName.Image, 24.dp, LocalGenUiColors.current.ink(Tone.Muted))
         e.overlay?.let { overlay ->
             Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
                 Text(overlay, style = GenUiSpec.overlay, color = Color.White)
             }
         }
+    }
+}
+
+/** A web page in its exact box ([Element.Html.height]), its corners its card's where it is all the card holds. */
+@Composable
+internal fun HtmlView(e: Element.Html, modifier: Modifier) {
+    val scope = LocalGenUi.current ?: return
+    val shape = if (LocalFlush.current) Modifier else Modifier.clip(RoundedCornerShape(12.dp))
+    Box(modifier.fillMaxWidth().height(GenUiSpec.maxHeight(e.height)).then(shape).semantics { contentDescription = e.title }) {
+        scope.host.page?.invoke(e.file, e.title) ?: HtmlPlaceholder(e.title)
+    }
+}
+
+/** What a page's box shows until the page draws, and where it can't. */
+@Composable
+internal fun HtmlPlaceholder(title: String) {
+    Box(Modifier.fillMaxSize().background(HappyTheme.colors.surfaceHighest).padding(GenUiSpec.cardPadding), contentAlignment = Alignment.Center) {
+        Text(title, style = GenUiSpec.legend, color = HappyTheme.colors.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 

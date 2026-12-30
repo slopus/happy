@@ -149,9 +149,9 @@ enum HappyScan {
         if start != .openedLink {
             guard await OnboardingScan.allows(OnboardingScan.destination(route, start: start), from: controller, context: context) else { return .ended }
         }
-        // An external link or a code from the neutral welcome can hand
+        // An external link or a code from the slides or Connect can hand
         // an account to a device. Neither has a setup choice to confirm.
-        if start == .openedLink || WelcomeEntry.isNeutral(controller) {
+        if start == .openedLink || OnboardingScan.isNeutral(controller) {
             switch route {
             case .connectComputer, .confirmConnectComputer, .connectComputerSwitching, .newAccountForComputer, .linkDevice:
                 let terminal = if case .linkDevice = route { false } else { true }

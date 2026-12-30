@@ -33,19 +33,92 @@ public enum SignInRequired {
 /// as the response. Discovery and the token endpoint use it, so neither a
 /// form with a refresh token nor a request is ever replayed to another URL.
 public final class NoRedirectURLSessionTransport: NSObject, HTTPTransport, URLSessionTaskDelegate, @unchecked Sendable {
-    private var session: URLSession!
+    private let configuration: URLSessionConfiguration
+    private let quiet: Duration
+    private let lock = NSLock()
+    private var session: URLSession?
+    /// When `session` last brought an answer, or was made.
+    private var heard = ContinuousClock.now
 
-    public override init() {
-        super.init()
-        let configuration = URLSessionConfiguration.ephemeral
+    public override convenience init() { self.init(quiet: CloudHTTPPool.quiet) }
+
+    /// `quiet`: a connection that brought nothing for this long isn't used
+    /// again (`CloudHTTPPool.quiet`). `protocols` are a test's.
+    init(quiet: Duration, protocols: [AnyClass]? = nil) {
+        self.quiet = quiet
+        configuration = .ephemeral
         configuration.urlCache = nil
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
         configuration.timeoutIntervalForRequest = 35
-        session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
+        if let protocols { configuration.protocolClasses = protocols }
+        super.init()
     }
 
-    deinit { session.finishTasksAndInvalidate() }
+    /// A task on the session kept, unless that may have died with the app's
+    /// suspension. Made under the lock: a session let go of takes no more.
+    private func task(_ request: URLRequest, _ done: @escaping @Sendable (Result<(Data, URLResponse), any Error>) -> Void) -> (URLSession, URLSessionTask) {
+        let (session, old, task): (URLSession, URLSession?, URLSessionTask) = lock.withLock {
+            var old: URLSession?
+            if heard.duration(to: .now) > quiet { old = session; session = nil }
+            if session == nil { heard = .now }
+            // No delegate of its own, which it would hold on to: each task has one.
+            let current = session ?? URLSession(configuration: configuration)
+            session = current
+            let task = current.dataTask(with: request) { data, response, error in
+                if let response, error == nil { done(.success((data ?? Data(), response))) }
+                else { done(.failure(error ?? URLError(.badServerResponse))) }
+            }
+            task.delegate = self
+            return (current, old, task)
+        }
+        old?.finishTasksAndInvalidate()
+        return (session, task)
+    }
+
+    private final class Running: @unchecked Sendable {
+        private let lock = NSLock()
+        private var task: URLSessionTask?
+        private var cancelled = false
+        func start(_ task: URLSessionTask) {
+            let cancelled = lock.withLock { self.task = task; return self.cancelled }
+            task.resume()
+            if cancelled { task.cancel() }
+        }
+        func cancel() { lock.withLock { cancelled = true; return task }?.cancel() }
+    }
+
+    /// The next request gets a connection of its own after a failure:
+    /// HTTP/2 would send it down the one that never answered.
+    private func answer(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        let running = Running()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                let used = Used()
+                let (session, task) = task(request) { [self] result in
+                    let failed = if case .failure(let error) = result { (error as? URLError)?.code != .cancelled } else { false }
+                    let old: URLSession? = lock.withLock {
+                        guard let session, ObjectIdentifier(session) == used.session else { return nil }
+                        if failed { self.session = nil; return session }
+                        if case .success = result { heard = .now }
+                        return nil
+                    }
+                    old?.finishTasksAndInvalidate()
+                    continuation.resume(with: result)
+                }
+                used.session = ObjectIdentifier(session)
+                running.start(task)
+            }
+        } onCancel: { running.cancel() }
+    }
+
+    /// Which session a task went out on: set before it starts.
+    private final class Used: @unchecked Sendable { var session: ObjectIdentifier? }
+
+    /// The session kept, for tests.
+    var kept: ObjectIdentifier? { lock.withLock { session.map(ObjectIdentifier.init) } }
+
+    deinit { session?.finishTasksAndInvalidate() }
 
     public func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                            newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
@@ -57,7 +130,7 @@ public final class NoRedirectURLSessionTransport: NSObject, HTTPTransport, URLSe
         urlRequest.httpMethod = request.method
         urlRequest.httpBody = request.body
         for (name, value) in request.headers { urlRequest.setValue(value, forHTTPHeaderField: name) }
-        let (data, response) = try await session.data(for: urlRequest)
+        let (data, response) = try await answer(urlRequest)
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         var headers: [String: String] = [:]
         for (name, value) in http.allHeaderFields {

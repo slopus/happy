@@ -72,6 +72,10 @@ class GenUiInline(
     val onOpenLink: (String) -> Boolean = { false },
     /** Whether [onOpenLink] opens [url] at all; a block draws a Happy link it doesn't open disabled. */
     val opensLink: (String) -> Boolean = { false },
+    /** Whether the server's links are on, so an `open_link` button runs. */
+    val links: StateFlow<Boolean> = MutableStateFlow(false),
+    /** Opens a computer link a block opened, through its computer. */
+    val onOpenComputer: (com.slopus.happy.links.PlaceLink.Computer) -> Unit = {},
 ) {
     /** Choice state scoped to this connection, conversation and tool result; no artifact is read. */
     fun messageState(identity: String): GenUiState = GenUiState.message(client, agentId, identity)

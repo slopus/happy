@@ -167,6 +167,12 @@ class MessagingSource(
         asks.trySend(Unit)
     }
 
+    /** The sidebar response omits message previews. Keep matching last lines until hello refreshes them. */
+    internal fun bootstrap(rows: List<JsonObject>, cursor: String?) {
+        val channels = rows.mapNotNull(JoinedChannel::parse).filter { it.channel.archivedAt == null }
+        accept(generation, JoinedChannelsSnapshot(channels, cursor))
+    }
+
     private suspend fun read() {
         val started = generation
         val answer = try {

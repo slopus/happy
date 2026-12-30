@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_location.xml in ca: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="location_title">Ubicació</string>
+    <string name="location_share">Comparteix la ubicació del dispositiu</string>
+    <string name="location_share_footer">Envia la ubicació aproximada d\'aquest telèfon a aquest servidor, només mentre l\'app és oberta. Els agents no la reben. Els artefactes i els Espais que obris la poden llegir.</string>
+    <string name="location_denied">Happy no té permís per utilitzar la ubicació d\'aquest telèfon.</string>
+    <string name="location_profile">Mostra la meva ubicació al perfil</string>
+    <string name="location_profile_footer">Les persones d\'aquest servidor veuen la teva ciutat, regió o país, mai les teves coordenades. Prové del teu dispositiu o s\'estima a partir de la teva xarxa.</string>
+    <string name="location_section">Hora i ubicació</string>
+    <string name="location_row_time">Hora local</string>
+    <string name="location_row_device">Darrer dispositiu actiu</string>
+    <string name="location_row_coordinates">Coordenades</string>
+    <string name="location_from_network">%1$s (estimada a partir de la xarxa)</string>
+    <string name="location_from_device">%1$s (del dispositiu)</string>
+    <string name="location_within">En un radi de %1$s</string>
+</resources>

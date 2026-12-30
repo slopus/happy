@@ -10,8 +10,8 @@ import UIKit
 /// Each kept conversation follows the store's stream like an open one, so
 /// it is current when opened. Rows are laid out off the main thread for
 /// the few likeliest. Reads stop in the background and under memory
-/// pressure; Low Data Mode, Low Power Mode and a hot phone read only the
-/// top few, and nothing on a finger's intent.
+/// pressure. On Cloud, only a settled screen starts automatic reads, and
+/// a constrained phone or an expensive connection stops them entirely.
 @MainActor
 final class WarmChats {
     /// One conversation read and kept, and the screens showing it.
@@ -24,10 +24,12 @@ final class WarmChats {
         /// Rows laid out ahead, for these items at this key.
         fileprivate(set) var plans: (items: [ChatItem], key: ChatPlanner.Key, plans: [ChatRowPlan])?
         fileprivate var watchers: [UUID: (ChatSnapshot) -> Void] = [:]
+        fileprivate var starting: Task<Void, Never>?
         fileprivate var following: Task<Void, Never>?
         fileprivate var planning: Task<Void, Never>?
         fileprivate var left: Int?
         fileprivate var intent: Int?
+        fileprivate var automatic = false
         /// The agents its items link, and what that was read from.
         fileprivate var linked: (items: [ChatItem], agents: [String: References.Entity], linked: Set<String>)?
         /// Show thinking as its conversation was last told it.
@@ -94,6 +96,12 @@ final class WarmChats {
     /// A memory warning came: only the top few from then on.
     private var pressed = false
     private var constrainedNetwork = false
+    private var inexpensivePath = false
+    private var active = UIApplication.shared.applicationState == .active
+    private var displayed = false
+    private var hasSidebar = false
+    private var recent: [String] = []
+    private var failed = Set<String>()
     private let path = NWPathMonitor()
     private var observers: [NSObjectProtocol] = []
     private let budget = Warmth.laidOut(physicalMemory: ProcessInfo.processInfo.physicalMemory)
@@ -107,6 +115,16 @@ final class WarmChats {
         self.persistence = persistence
         self.syntax = syntax
         let center = NotificationCenter.default
+        if client.cluster {
+            for (name, active) in [(UIApplication.didBecomeActiveNotification, true), (UIApplication.willResignActiveNotification, false)] {
+                observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        self?.active = active
+                        self?.rerank()
+                    }
+                })
+            }
+        }
         observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.enterBackground() }
         })
@@ -123,9 +141,11 @@ final class WarmChats {
         }
         path.pathUpdateHandler = { [weak self] path in
             let constrained = path.isConstrained
+            let inexpensive = path.status == .satisfied && !path.isExpensive
             Task { @MainActor in
-                guard let self, self.constrainedNetwork != constrained else { return }
+                guard let self, self.constrainedNetwork != constrained || (self.client.cluster && self.inexpensivePath != inexpensive) else { return }
                 self.constrainedNetwork = constrained
+                self.inexpensivePath = inexpensive
                 self.rerank()
             }
         }
@@ -176,15 +196,44 @@ final class WarmChats {
         return constrainedNetwork || pressed || ProcessInfo.processInfo.isLowPowerModeEnabled || thermal == .serious || thermal == .critical
     }
 
-    private var limit: Int { constrained ? Warmth.Limits.constrained : Warmth.Limits.preloaded }
+    /// Cloud keeps fewer histories and leaves layout for intent or open.
+    private var limit: Int {
+        if client.cluster { return constrained ? 0 : Warmth.Limits.constrained }
+        return constrained ? Warmth.Limits.constrained : Warmth.Limits.preloaded
+    }
 
     // MARK: What the sidebar says
+
+    /// A restored chat may be the first screen, before a sidebar exists.
+    func didDisplay() {
+        guard client.cluster, !displayed else { return }
+        displayed = true
+        rerank()
+    }
+
+    func home(_ home: HomeSnapshot) {
+        guard client.cluster, !stopped else { return }
+        let shown = home.arranged ?? home.rows
+        if home.live, !home.syncing, !recent.isEmpty {
+            // A permission or membership change can remove a task without
+            // a deletion event. Drop its speculative copy on this snapshot.
+            var missing = Set(recent)
+            for row in shown {
+                if let id = row.agentId { missing.remove(id) }
+                if missing.isEmpty { break }
+            }
+            for id in missing { forget(id) }
+        }
+        guard !hasSidebar || shown.isEmpty else { return }
+        update(rows: shown, visible: nil, references: references, verified: home.live && !home.syncing)
+    }
 
     /// The rows the sidebar shows, folds applied, and the places among
     /// them on screen (nil before it is measured), and whether home is
     /// verified: read-ahead starts each time it is, never before.
     func update(rows: [Row], visible shown: ClosedRange<Int>?, references: References, verified: Bool) {
-        let next = Warmth.candidates(rows)
+        if shown != nil { hasSidebar = true }
+        let next = client.cluster ? Warmth.nearby(rows, visible: shown) : Warmth.candidates(rows)
         var references = references
         references.busy.formUnion(References.busy(in: rows))
         let referencesChanged = references != self.references
@@ -195,8 +244,9 @@ final class WarmChats {
         let arrived = verified && !self.verified
         self.verified = verified
         if arrived {
+            failed.removeAll()
             started = true
-            schedule(after: .zero)
+            if !client.cluster { schedule(after: .zero) }
         }
         rerank()
     }
@@ -212,7 +262,7 @@ final class WarmChats {
     func intent(_ agentId: String) {
         guard Self.enabled, !background, !constrained || ranked.contains(agentId) else { return }
         clock += 1
-        let chat = chats[agentId] ?? begin(agentId)
+        let chat = reach(agentId)
         chat.intent = clock
         prune()
         replanAll()
@@ -231,12 +281,27 @@ final class WarmChats {
 
     // MARK: Screens
 
+    private func reach(_ agentId: String) -> Chat {
+        let chat = chats[agentId] ?? begin(agentId)
+        if chat.automatic {
+            chat.automatic = false
+            recent.removeAll { $0 == agentId }
+            let conversation = chat.conversation
+            Task(priority: .userInitiated) { await conversation.prioritize() }
+        }
+        if client.cluster {
+            pump?.cancel(); pump = nil
+            if chat.snapshot.synced { scheduleCloud() }
+        }
+        return chat
+    }
+
     /// The conversation for a screen about to show it, read ahead or
     /// started now, kept while the screen holds it. Hand it back with
     /// `release`. Rows being laid out ahead go on: the screen takes them
     /// from the same planner.
     func hold(_ agentId: String) -> (chat: Chat, token: UUID) {
-        let chat = chats[agentId] ?? begin(agentId)
+        let chat = reach(agentId)
         let token = UUID()
         chat.watchers[token] = { _ in }
         return (chat, token)
@@ -257,6 +322,7 @@ final class WarmChats {
         if !Self.enabled || putAway, chat.watchers.isEmpty {
             stop(chat)
             Self.letGo(chats.removeValue(forKey: chat.agentId))
+            if client.cluster { rerank() }
             return
         }
         if opened {
@@ -269,29 +335,70 @@ final class WarmChats {
     /// Lets go of `agentId`'s conversation, on screen or not: the person may
     /// no longer read it.
     func forget(_ agentId: String) {
-        guard let chat = chats.removeValue(forKey: agentId) else { return }
         candidates.removeAll { $0.agentId == agentId }
+        ranked.removeAll { $0 == agentId }
+        recent.removeAll { $0 == agentId }
+        guard let chat = chats.removeValue(forKey: agentId) else { return }
         stop(chat)
         Self.letGo(chat)
+        if client.cluster { scheduleCloud() }
     }
 
     // MARK: Ranking and reading
 
     private func rerank() {
-        ranked = Self.enabled && !background ? Warmth.ranked(candidates, visible: visible, limit: limit) : []
+        guard !stopped else { return }
+        let allowed = Self.enabled && !background && (!client.cluster || (active && displayed && inexpensivePath && !constrained))
+        let next: [String]
+        if !allowed { next = [] }
+        else if client.cluster { next = candidates.prefix(limit).map(\.agentId) }
+        else { next = Warmth.ranked(candidates, visible: visible, limit: limit) }
+        if client.cluster {
+            if !allowed || !verified || next != ranked { pump?.cancel(); pump = nil }
+            if !allowed { recent.removeAll() }
+            failed.formIntersection(next)
+        }
+        ranked = next
         prune()
         replanAll()
-        if started, verified, pump == nil, !background { schedule(after: .zero) }
+        if client.cluster { scheduleCloud() }
+        else if started, verified, pump == nil, !background { schedule(after: .zero) }
     }
 
     /// Drops what desktop's limits don't keep.
     private func prune() {
         let kept = chats.values.map { Warmth.Kept(agentId: $0.agentId, held: !$0.watchers.isEmpty, left: $0.left, intent: $0.intent) }
-        let stays = Warmth.retained(kept, wanted: ranked, prefetched: constrained ? 0 : Warmth.Limits.prefetched)
+        let stays = Warmth.retained(kept, wanted: ranked + recent, prefetched: constrained ? 0 : Warmth.Limits.prefetched)
         for (id, chat) in chats where !stays.contains(id) {
             stop(chat)
             Self.letGo(chats.removeValue(forKey: id))
         }
+    }
+
+    /// The next read is armed by a settled viewport, a completed history
+    /// or a release. Neither an idle phone nor a stalled request needs a poll.
+    private func scheduleCloud() {
+        guard pump == nil, nextCloudChat != nil else { return }
+        pump = Task(priority: .background) { [weak self] in
+            try? await Task.sleep(for: .milliseconds(600))
+            guard let self, !Task.isCancelled else { return }
+            self.pump = nil
+            guard let next = self.nextCloudChat else { return }
+            _ = self.begin(next, automatic: true)
+            self.recent.insert(next, at: 0)
+            self.recent = Array(self.recent.prefix(Warmth.Limits.prefetched))
+            self.prune()
+        }
+    }
+
+    private var nextCloudChat: String? {
+        guard !stopped, !background, verified, active, inexpensivePath, !constrained, client.supportsCompactHistory,
+              let next = ranked.first(where: { chats[$0] == nil && !failed.contains($0) }) else { return nil }
+        // A saved snapshot can be loaded while the network is catching up.
+        for chat in chats.values where chat.automatic || !chat.watchers.isEmpty || chat.intent != nil {
+            if !chat.snapshot.synced, chat.snapshot.error == nil { return nil }
+        }
+        return next
     }
 
     /// Reads the ranking's conversations one at a time, each once nothing
@@ -322,31 +429,46 @@ final class WarmChats {
         }
     }
 
-    private func begin(_ agentId: String) -> Chat {
-        let conversation = Conversation(client: client, store: store, agentId: agentId, persistence: persistence)
+    private func begin(_ agentId: String, automatic: Bool = false) -> Chat {
+        let conversation = Conversation(client: client, store: store, agentId: agentId, persistence: persistence, readingAhead: automatic)
         let chat = Chat(agentId: agentId, conversation: conversation, planner: ChatPlanner(syntax: syntax))
+        chat.automatic = automatic
         chats[agentId] = chat
         let updates = conversation.updates
-        chat.following = Task { [weak self, weak chat] in
+        chat.following = Task(priority: automatic ? .background : nil) { [weak self, weak chat] in
             for await snapshot in updates {
-                guard let self, let chat else { return }
+                guard let self, let chat, !Task.isCancelled, self.chats[agentId] === chat else { return }
+                if chat.automatic, snapshot.error != nil {
+                    self.failed.insert(agentId)
+                    self.forget(agentId)
+                    return
+                }
                 // Its cards' elements, wherever they show, joined from its messages.
                 if snapshot.actionResults != chat.snapshot.actionResults {
                     GenUIAnswers.join(self.client, agentId: chat.agentId, snapshot.actionResults)
                 }
+                let finished = !chat.snapshot.synced && (snapshot.synced || snapshot.error != nil)
                 chat.snapshot = snapshot
                 for watcher in chat.watchers.values { watcher(snapshot) }
+                if self.client.cluster, finished { self.scheduleCloud() }
                 if chat.watchers.isEmpty { self.replan(chat) }
             }
         }
         chat.thinking = showsThinking()
         let display: TranscriptDisplay = automaton(agentId) == nil ? .full : .automatonReplies
-        Task { [thinking = chat.thinking] in
+        chat.starting = Self.start(conversation, thinking: chat.thinking, display: display, automatic: automatic)
+        return chat
+    }
+
+    /// Let the conversation open beside the first layout. A task created
+    /// on the main actor waits for UIKit between each of these calls.
+    private nonisolated static func start(_ conversation: Conversation, thinking: Bool, display: TranscriptDisplay, automatic: Bool) -> Task<Void, Never> {
+        Task(priority: automatic ? .background : nil) {
             await conversation.showThinking(thinking)
             await conversation.setDisplay(display)
+            guard !Task.isCancelled else { return }
             await conversation.start()
         }
-        return chat
     }
 
     /// Home's automata changed: a conversation read ahead before it was
@@ -363,8 +485,13 @@ final class WarmChats {
         if !chat.snapshot.actionResults.isEmpty { GenUIAnswers.join(client, agentId: chat.agentId, []) }
         chat.following?.cancel()
         chat.planning?.cancel()
+        let starting = chat.starting
+        starting?.cancel()
         let conversation = chat.conversation
-        Task { await conversation.stop() }
+        Task {
+            await starting?.value
+            await conversation.stop()
+        }
     }
 
     // MARK: Laying out ahead
@@ -381,7 +508,7 @@ final class WarmChats {
     /// Lays out a kept conversation's rows off the main thread, as its
     /// screen would on opening; one outside the budget lets its rows go.
     private func replan(_ chat: Chat) {
-        guard planned.contains(chat.agentId) else {
+        guard !chat.automatic, planned.contains(chat.agentId) else {
             if chat.plans != nil {
                 chat.planning?.cancel()
                 Self.letGo((chat.planner, chat.plans))
@@ -406,7 +533,7 @@ final class WarmChats {
         references.server = HappyCloud.serverName(server)
         // As its screen opens it: runs of calls grouped, every finished turn folded.
         var memory = ToolSections.Memory()
-        let items = TurnFold.shown(chat.snapshot.items, working: chat.snapshot.working, queued: chat.snapshot.queued, grouped: groupsToolCalls(), expanded: [], memory: &memory, spaces: references.servesSpaces)
+        let items = TurnFold.shown(chat.snapshot.items, working: chat.snapshot.working, queued: chat.snapshot.queued, grouped: groupsToolCalls(), expanded: [], memory: &memory, spaces: references.servesSpaces, links: references.servesLinks)
         // Only the work of what its messages link, as its screen narrows it.
         if chat.linked?.items != items || chat.linked?.agents != references.agents {
             chat.linked = (items, references.agents, items.reduce(into: Set<String>()) { $0.formUnion(references.agents(in: $1.text)) })
@@ -466,6 +593,7 @@ final class WarmChats {
     private var easing: Task<Void, Never>?
 
     private func dropUnheld() {
+        recent.removeAll()
         for (id, chat) in chats where chat.watchers.isEmpty {
             stop(chat)
             Self.letGo(chats.removeValue(forKey: id))

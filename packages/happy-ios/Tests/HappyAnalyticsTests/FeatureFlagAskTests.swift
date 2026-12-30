@@ -89,7 +89,7 @@ final class FeatureFlagAskTests: XCTestCase {
         XCTAssertEqual(http.requests(route).count, 1)
         let body = try XCTUnwrap(http.requests(route).first).jsonBody([String: JSONValue].self)
         XCTAssertEqual(body["flag_keys_to_evaluate"], .array([.string("direct-connection-migration-note"), .string("other-flag")]))
-        XCTAssertEqual(FeatureFlag.all.map(\.key), ["direct-connection-migration-note", "desktop-local-one-qr", "desktop-cloud-qr-signin", "mobile-welcome"])
+        XCTAssertEqual(FeatureFlag.all.map(\.key), ["direct-connection-migration-note", "desktop-local-one-qr", "desktop-cloud-qr-signin", "mobile-onboarding"])
     }
 
     /// Coming back to the app asks again; an ask on its way is the one
@@ -227,19 +227,19 @@ final class FeatureFlagAskTests: XCTestCase {
     /// A flag with several variants says which this install has, and an off
     /// one none.
     func testAVariantIsRead() async {
-        let flag = FeatureFlag(key: FeatureFlag.mobileWelcomeKey)
-        await ask(answering(#"{"flags":{"mobile-welcome":{"key":"mobile-welcome","enabled":true,"variant":"account-first-then-computer"}}}"#), flag: flag)
-        XCTAssertEqual(flag.answer, FlagAnswer(isOn: true, variant: "account-first-then-computer"))
-        await ask(answering(#"{"flags":{"mobile-welcome":{"key":"mobile-welcome","enabled":false,"variant":"account-first-then-computer"}}}"#), flag: flag)
+        let flag = FeatureFlag(key: "several")
+        await ask(answering(#"{"flags":{"several":{"key":"several","enabled":true,"variant":"second"}}}"#), flag: flag)
+        XCTAssertEqual(flag.answer, FlagAnswer(isOn: true, variant: "second"))
+        await ask(answering(#"{"flags":{"several":{"key":"several","enabled":false,"variant":"second"}}}"#), flag: flag)
         XCTAssertEqual(flag.answer, false)
     }
 
-    /// A first launch waits for the answer, not past its limit, and not at
-    /// all where nothing is asked or the ask failed.
+    /// A new install's first launch waits for the answer, not past its
+    /// limit, and not at all where nothing is asked or the ask failed.
     func testWaitingForTheFirstAnswer() async {
         let clock = ContinuousClock()
-        let flag = FeatureFlag(key: FeatureFlag.mobileWelcomeKey)
-        let gated = GatedHTTP(status: 200, body: #"{"flags":{"mobile-welcome":{"enabled":true,"variant":"computer-first"}}}"#)
+        let flag = FeatureFlag(key: FeatureFlag.mobileOnboardingKey)
+        let gated = GatedHTTP(status: 200, body: #"{"flags":{"mobile-onboarding":{"enabled":true,"variant":"login-first"}}}"#)
         let analytics = started(gated, flag: flag)
         await gated.started(1)
         let capped = await clock.measure { await analytics.flagsAnswered(within: .milliseconds(100)) }
@@ -247,7 +247,7 @@ final class FeatureFlagAskTests: XCTestCase {
         XCTAssertNil(flag.answer)
         gated.release()
         await analytics.flagsAnswered(within: .seconds(30))
-        XCTAssertEqual(flag.answer?.variant, "computer-first")
+        XCTAssertEqual(flag.answer?.variant, "login-first")
 
         let failing = FakeHTTP()
         failing.on(route) { _ in throw URLError(.notConnectedToInternet) }
@@ -258,6 +258,14 @@ final class FeatureFlagAskTests: XCTestCase {
             let taken = await clock.measure { await quick.flagsAnswered(within: .seconds(30)) }
             XCTAssertLessThan(taken, .seconds(10))
         }
+    }
+
+    /// An install is new until analytics has kept anything on the phone:
+    /// its id, or an opt-out, which deletes that id.
+    func testANewInstallIsOneThatKeptNothing() {
+        XCTAssertTrue(Analytics.isNewInstall(InMemoryKeyValueStore()))
+        XCTAssertFalse(Analytics.isNewInstall(InMemoryKeyValueStore([AnalyticsEngine.installKey: "id"])))
+        XCTAssertFalse(Analytics.isNewInstall(InMemoryKeyValueStore([AnalyticsConsent.deviceKey: "1"])))
     }
 
     /// PostHog's v1 answer, a variant name counting as on; and a key xtool

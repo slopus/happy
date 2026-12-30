@@ -41,6 +41,7 @@ object SettingsTags {
     const val SUPPORT = "settings.support"
     const val MANAGE_SUBSCRIPTIONS = "settings.manageSubscriptions"
     const val WHATS_NEW = "settings.row.whatsNew"
+    const val FIRST_SCREEN = "settings.row.firstScreen"
     const val GITHUB = "settings.row.github"
     const val REPORT_ISSUE = "settings.row.reportIssue"
     const val PRIVACY = "settings.row.privacy"

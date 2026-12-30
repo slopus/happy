@@ -15,6 +15,9 @@ import UIKit
 /// Other entries use the shared browser with an artifact-scoped file/API
 /// origin over the agent connection, but for an app (`ArtifactPageMode`),
 /// which is presented full screen (`AppPageViewController`) in its place.
+/// A connection that fails, is slow or isn't there never ends it: it waits
+/// and tries again for as long as it is on screen (`PageRetry`), and only
+/// a definite answer (deleted, no access) is said.
 /// A vault entry's version shows the same way (`Vault`), its files read
 /// through the vault's routes and its page on an origin with no bridge.
 final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAccessSaying {
@@ -64,6 +67,16 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
     private var app: (version: Int, entry: String, close: ArtifactAppClose)?
     private var openButton: UIButton?
     private var loading: Task<Void, Never>?
+    /// The artifact's own opening, and then the reads of its pictures,
+    /// recordings and model.
+    private let retrier: PageRetrier
+    private let mediaRetrier: PageRetrier
+    private let waiting = ConnectionWaitView()
+    /// Something of the artifact is drawn: a picture still to come is
+    /// waited for in its place, and never covers it.
+    private var showsContent = false { didSet { updateWaiting() } }
+    /// The first failure of this opening was counted.
+    private var counted = false
     /// What the Happy links in the document read as now, and the rows a
     /// conversation one opens is found in (`openReference`).
     private var references = References()
@@ -85,6 +98,8 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         self.artifact = artifact
         vault = nil
         opened = nil
+        retrier = PageRetrier(session: session)
+        mediaRetrier = PageRetrier(session: session)
         super.init(nibName: nil, bundle: nil)
         title = artifact.title.isEmpty ? Strings.untitledArtifact : artifact.title
         navigationItem.largeTitleDisplayMode = .never
@@ -96,6 +111,8 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         self.artifact = artifact
         vault = nil
         opened = (version, path)
+        retrier = PageRetrier(session: session)
+        mediaRetrier = PageRetrier(session: session)
         super.init(nibName: nil, bundle: nil)
         title = (path as NSString).lastPathComponent
         navigationItem.largeTitleDisplayMode = .never
@@ -108,6 +125,8 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         self.vault = vault
         artifact = Artifact(id: vault.entryId, version: vault.version.number, type: vault.app ? "html" : "file", title: vault.version.title, followsLatest: false)
         opened = (vault.version, path ?? vault.version.entry?.path ?? "")
+        retrier = PageRetrier(session: session)
+        mediaRetrier = PageRetrier(session: session)
         super.init(nibName: nil, bundle: nil)
         title = path.map { ($0 as NSString).lastPathComponent } ?? vault.version.title
         navigationItem.largeTitleDisplayMode = .never
@@ -135,6 +154,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         spinner.hidesWhenStopped = true
         view.addSubview(spinner)
         spinner.startAnimating()
+        view.addSubview(waiting)
         let documentTap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
         scrollView.addGestureRecognizer(documentTap)
         self.documentTap = documentTap
@@ -151,11 +171,32 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
             navigationItem.rightBarButtonItems = [CopyLinkItem.make(target, in: session, identifier: "artifact-copy-link"), share].compactMap { $0 }
             offerIcon()
         }
+        retrier.retry = { [weak self] in self?.open() }
+        retrier.changed = { [weak self] in self?.updateWaiting() }
+        mediaRetrier.changed = { [weak self] in self?.updateWaiting() }
+        retrier.start()
+        open()
+    }
+
+    deinit {
+        // What still waits for a picture's next try lets go.
+        let retrier = mediaRetrier
+        Task { @MainActor in retrier.close() }
+    }
+
+    private func open() {
+        loading?.cancel()
         loading = Task { [weak self] in await self?.load() }
+    }
+
+    private func updateWaiting() {
+        waiting.show(retrier.text ?? (showsContent ? nil : mediaRetrier.text))
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        retrier.appeared(in: view)
+        mediaRetrier.appeared(in: view)
         Analytics.shared.artifactViewed(type: artifact.type)
         if app != nil, openButton == nil { presentApp() }
         // Back from another screen: what the server runs may have changed.
@@ -165,71 +206,87 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        retrier.disappeared()
+        mediaRetrier.disappeared()
         if isMovingFromParent || isBeingDismissed || navigationController?.isBeingDismissed == true {
             loading?.cancel()
             servedRead?.cancel()
+            retrier.close()
+            mediaRetrier.close()
         }
     }
 
+    /// One try at opening it.
     private func load() async {
+        do {
+            try await read()
+            guard !Task.isCancelled else { return }
+            retrier.end()
+        } catch {
+            guard !Task.isCancelled else { return }
+            let passes = session.mayPass(error)
+            if !passes || !counted { Analytics.shared.artifactLoadFailed(error.isNotFound ? nil : error, isFile: vault != nil) }
+            counted = true
+            if passes { return retrier.failed() }
+            retrier.end()
+            show(message: error.isNotFound ? Strings.artifactDeleted : Strings.artifactUnavailable)
+        }
+    }
+
+    private func read() async throws {
         let client = session.client
         let artifact = artifact
         // A link that didn't say its type: a todo list or a document opens
         // in its editor in this screen's place.
         if opened == nil, vault == nil, artifact.type.isEmpty {
-            let type = await type()
+            let type = try await type()
+            try Task.checkCancellation()
             if ArtifactSummary.collaborativeTypes.contains(type) { return becomeEditor(type) }
         }
-        do {
-            let version: AgentWire.ArtifactVersion
-            if let opened {
-                version = opened.version
-            } else {
-                version = try await client.artifactVersion(artifact.id, version: artifact.opensLatest ? nil : artifact.version)
-                if !version.title.isEmpty { title = version.title }
-            }
-            self.version = version
-            if let live = version.live, let url = URL(string: live.url) {
-                showBrowser(BrowserViewController(url: url, session: session, artifactID: artifact.id))
-                return
-            }
-            guard let entry = version.entry else { return show(message: Strings.artifactUnavailable) }
-            let path = opened?.path ?? entry.path
-            guard let file = version.files.first(where: { $0.path == path }) ?? (path == entry.path ? entry : nil) else {
-                return show(message: Strings.artifactUnavailable)
-            }
-            let media = vault.map { ArtifactMedia(client: client, files: $0.files, library: session.media, workspace: { throw BrowserError.unavailable }) }
-                ?? ArtifactMedia(client: client, artifactId: artifact.id, version: version.number, library: session.media)
-            self.media = media
-            // A `gen_ui` version draws its render document, listed in its
-            // files or not; never its entry as a page.
-            let listed = version.files.first { $0.path == GenUIRenderDocument.path }
-            var isGenUI = file == entry && listed != nil
-            if file == entry, listed == nil, vault == nil { isGenUI = await type() == "gen_ui" }
-            // Every file it holds can be saved, whatever shows it (desktop's file list).
-            offerFiles(file, version: version, media: media)
-            if isGenUI {
-                try await showGenUI(listed, version: version, media: media)
-            } else if Self.isMarkdown(file) {
-                try await showDocument(file, version: version, media: media)
-            } else if ArtifactMedia.isVisual(file) {
-                // An image series is all of its pictures, in path order.
-                let shown = file == entry ? version.files.filter(ArtifactMedia.isVisual) : [file]
-                await showGallery(shown.isEmpty ? [file] : shown, media: media)
-            } else if let format = ModelFormat(path: file.path) {
-                showModel(file, format: format, media: media)
-            } else if vault?.app == false {
-                show(message: Strings.artifactUnavailable)
-            } else {
-                try await showWeb(version: version.number, entry: file.path)
-            }
-        } catch is CancellationError {
-        } catch AgentClientError.status(404, _, _) {
-            Analytics.shared.artifactLoadFailed(nil, isFile: vault != nil)
-            show(message: Strings.artifactDeleted)
-        } catch {
-            Analytics.shared.artifactLoadFailed(error, isFile: vault != nil)
+        let version: AgentWire.ArtifactVersion
+        if let opened {
+            version = opened.version
+        } else {
+            version = try await client.artifactVersion(artifact.id, version: artifact.opensLatest ? nil : artifact.version)
+            try Task.checkCancellation()
+            if !version.title.isEmpty { title = version.title }
+        }
+        self.version = version
+        if let live = version.live, let url = URL(string: live.url) {
+            showBrowser(BrowserViewController(url: url, session: session, artifactID: artifact.id))
+            return
+        }
+        guard let entry = version.entry else { return show(message: Strings.artifactUnavailable) }
+        let path = opened?.path ?? entry.path
+        guard let file = version.files.first(where: { $0.path == path }) ?? (path == entry.path ? entry : nil) else {
+            return show(message: Strings.artifactUnavailable)
+        }
+        let media = vault.map { ArtifactMedia(client: client, files: $0.files, library: session.media, workspace: { throw BrowserError.unavailable }) }
+            ?? ArtifactMedia(client: client, artifactId: artifact.id, version: version.number, library: session.media)
+        media.retrier = mediaRetrier
+        self.media = media
+        // A `gen_ui` version draws its render document, listed in its
+        // files or not; never its entry as a page.
+        let listed = version.files.first { $0.path == GenUIRenderDocument.path }
+        var isGenUI = file == entry && listed != nil
+        if file == entry, listed == nil, vault == nil { isGenUI = try await type() == "gen_ui" }
+        try Task.checkCancellation()
+        // Every file it holds can be saved, whatever shows it (desktop's file list).
+        offerFiles(file, version: version, media: media)
+        if isGenUI {
+            try await showGenUI(listed, version: version, media: media)
+        } else if Self.isMarkdown(file) {
+            try await showDocument(file, version: version, media: media)
+        } else if ArtifactMedia.isVisual(file) {
+            // An image series is all of its pictures, in path order.
+            let shown = file == entry ? version.files.filter(ArtifactMedia.isVisual) : [file]
+            await showGallery(shown.isEmpty ? [file] : shown, media: media)
+        } else if let format = ModelFormat(path: file.path) {
+            showModel(file, format: format, media: media)
+        } else if vault?.app == false {
             show(message: Strings.artifactUnavailable)
+        } else {
+            try await showWeb(version: version.number, entry: file.path)
         }
     }
 
@@ -244,10 +301,11 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
     }
 
     /// The artifact's type, read from its object when what opened it didn't
-    /// know (a link); empty when that can't be read.
-    private func type() async -> String {
+    /// know (a link); empty when the answer doesn't say.
+    private func type() async throws -> String {
         if !artifact.type.isEmpty { return artifact.type }
-        return (try? await session.client.artifact(artifact.id))?["type"]?.stringValue ?? ""
+        do { return try await session.client.artifact(artifact.id)["type"]?.stringValue ?? "" }
+        catch where !PageAnswer.passes(error) && !(error is CancellationError) { return "" }
     }
 
     static func isMarkdown(_ file: AgentWire.ArtifactVersion.File) -> Bool {
@@ -311,7 +369,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
     private func showDocument(_ file: AgentWire.ArtifactVersion.File, version: AgentWire.ArtifactVersion, media: ArtifactMedia) async throws {
         let key = ArtifactMedia.key(file.path)
         _ = media.media(file)
-        guard let body = await media.data(key) else { throw AgentClientError.invalidResponse }
+        let body = try await media.read(key)
         try Task.checkCancellation()
         let prepared = await Task.detached(priority: .userInitiated) {
             let text = ArtifactMarkdown.prepare(String(decoding: body, as: UTF8.self))
@@ -410,9 +468,13 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         spinner.stopAnimating()
         scrollView.isHidden = true
         let key = media.media(file).key
-        let viewer = ModelViewController(name: (file.path as NSString).lastPathComponent, format: format) { await media.shareable(key) }
+        let viewer = ModelViewController(name: (file.path as NSString).lastPathComponent, format: format) { [weak self] in
+            let file = await media.shown(key)
+            self?.showsContent = true
+            return file
+        }
         addChild(viewer)
-        view.addSubview(viewer.view)
+        view.insertSubview(viewer.view, belowSubview: waiting)
         viewer.didMove(toParent: self)
         model = viewer
         view.setNeedsLayout()
@@ -472,6 +534,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         // Only the newest plan is drawn.
         guard generation == planning else { return }
         spinner.stopAnimating()
+        showsContent = true
         documentPlan = plan
         let planView = document ?? {
             let planView = ChatPlanView()
@@ -577,8 +640,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         let body: Data
         if let listed {
             _ = media.media(listed)
-            guard let read = await media.data(ArtifactMedia.key(listed.path)) else { throw AgentClientError.invalidResponse }
-            body = read
+            body = try await media.read(ArtifactMedia.key(listed.path))
         } else {
             do {
                 body = try await session.client.genUIRender(artifact.id, version: version.number)
@@ -591,6 +653,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         let document = await Task.detached(priority: .userInitiated) { GenUIRenderDocument.parse(body) }.value
         guard let document else { return show(message: Strings.artifactUnavailable) }
         spinner.stopAnimating()
+        showsContent = true
         // Its own presses take its taps.
         documentTap?.isEnabled = false
         let block = GenUIBlockView()
@@ -610,7 +673,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
                 return GenUIActionRunner.openPlugin(pluginId, installationId: installationId, key: key, card: .version(artifactId: artifactId, version: version.number), in: block, session: self.session,
                                                     origin: version.origin, from: self)
             }
-            if GenUIActionRunner.run(action, session: self.session, from: self) { return }
+            if GenUIActionRunner.run(action, session: self.session, from: self, agentId: version.origin) { return }
             if case .open(let link) = action { return self.open(link: link) }
             guard !fromVault else { return }
             let tracker = GenUIActionTracker.make(session: self.session, block: block, key: key, origin: version.origin)
@@ -661,7 +724,9 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
             guard let health = try? await session.client.health(), !Task.isCancelled else { return }
             await session.store.externalCapabilities(health.capabilities)
             guard let self, var genUI = self.genUI else { return }
-            let host = GenUIHost(server: genUI.runs.host.server, origin: genUI.runs.host.origin, served: GenUIServed(health.capabilities))
+            var served = GenUIServed(health.capabilities)
+            served.links = session.snapshot.references.servesLinks
+            let host = GenUIHost(server: genUI.runs.host.server, origin: genUI.runs.host.origin, served: served)
             guard host != genUI.runs.host else { return }
             genUI.runs.host = host
             self.genUI = genUI
@@ -723,6 +788,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
             if item.media.isVideo, item.duration == nil { item.duration = media.cachedDuration(item.media.key) }
             return item
         })
+        if !showsContent, gallery.items.contains(where: { $0.size != nil }) { showsContent = true }
     }
 
     private func openGallery(at index: Int) {
@@ -739,7 +805,9 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
             try Task.checkCancellation()
             return showBrowser(BrowserViewController(url: page.url, session: session, page: page))
         }
-        let declared = try? await session.client.artifactPage(artifact.id, version: version, path: entry, isEntry: opened == nil)
+        var declared: ArtifactPageDeclaration?
+        do { declared = try await session.client.artifactPage(artifact.id, version: version, path: entry, isEntry: opened == nil) }
+        catch where !PageAnswer.passes(error) && !(error is CancellationError) { declared = nil }
         try Task.checkCancellation()
         if let declared, declared.mode == .app { return showApp(version: version, entry: entry, close: declared.close) }
         let page = try await BrowserPage.artifact(client: session.client, id: artifact.id, version: version, entry: entry)
@@ -826,6 +894,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         scrollView.frame = view.bounds
         gallery?.frame = view.bounds
         browser?.view.frame = view.bounds
+        waiting.frame = view.bounds
         model?.view.frame = view.bounds
         if let openButton {
             let size = openButton.sizeThatFits(view.bounds.size)
@@ -846,5 +915,10 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         scrollView.contentSize = CGSize(width: width, height: layout.contentHeight)
         if !showsMessage { layoutGenUI(width: width) }
     }
+}
+
+private extension Error {
+    /// The daemon has no such artifact, or no longer.
+    var isNotFound: Bool { (self as? AgentClientError)?.status == 404 }
 }
 #endif

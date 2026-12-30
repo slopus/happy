@@ -177,10 +177,14 @@ struct ViewersAnswer: Decodable, Sendable {
 public struct ViewerActivity: Equatable, Sendable {
     public var active: Bool
     public var device: UserEnvironment.DeviceKind
+    /// This device's id, the environment report's own, for a server that
+    /// keeps the person's last active device (`userLocation`); else nil.
+    public var deviceId: String?
 
-    public init(active: Bool, device: UserEnvironment.DeviceKind) {
+    public init(active: Bool, device: UserEnvironment.DeviceKind, deviceId: String? = nil) {
         self.active = active
         self.device = device
+        self.deviceId = deviceId
     }
 }
 
@@ -192,6 +196,7 @@ extension AgentClient {
         if let activity {
             body["active"] = .bool(activity.active)
             body["deviceKind"] = .string(activity.device.rawValue)
+            if let deviceId = activity.deviceId { body["deviceId"] = .string(deviceId) }
         }
         return .object(body)
     }

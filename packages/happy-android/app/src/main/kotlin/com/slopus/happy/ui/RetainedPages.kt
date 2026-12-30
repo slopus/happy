@@ -66,6 +66,7 @@ import kotlin.math.roundToInt
 import androidx.savedstate.compose.LocalSavedStateRegistryOwner
 import com.slopus.happy.ui.components.LocalShimmerClock
 import com.slopus.happy.ui.components.LocalPageActive
+import com.slopus.happy.ui.components.LocalPageLeaving
 import com.slopus.happy.ui.components.ShimmerClock
 
 @PublishedApi
@@ -150,8 +151,9 @@ internal fun RetainedNavHost(
             )
         }
         RetainedBackHandler(nav, retention, direction, motion !== NavMotion.None)
-        for (entry in alive) {
-          val content = definition.second[entry.destination.id] ?: continue
+        for ((entry, content) in alive.mapNotNull { entry -> definition.second[entry.destination.id]?.let { entry to it } }) {
+          // The key is all the loop holds: anything beside it (a `continue`, a value) ties each page to its place
+          // in the list, and one whose whole stack is replaced is then made again as it leaves, its art starting over.
           key(entry.id) {
             val position = retention.position(entry.id)
             val active = entry.id == activeId
@@ -173,6 +175,7 @@ internal fun RetainedNavHost(
                     LocalSavedStateRegistryOwner provides entry,
                     LocalShimmerClock provides clock,
                     LocalPageActive provides active,
+                    LocalPageLeaving provides (!active && position.present),
                 ) {
                     saved.SaveableStateProvider(entry.id) {
                         RetainedPage(position, active) { content(entry) }

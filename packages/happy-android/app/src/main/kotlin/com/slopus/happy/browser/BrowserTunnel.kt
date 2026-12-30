@@ -3,6 +3,7 @@ package com.slopus.happy.browser
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.connection.SignInRule
+import com.slopus.happy.connection.transientStatus
 import kotlinx.coroutines.withTimeout
 import com.slopus.happy.agent.decode
 import com.slopus.happy.chat.arr
@@ -25,8 +26,8 @@ import java.net.Socket
  *
  * The outer tunnel is the route's WebSocket twin where the agent offers it
  * over HTTPS (edge SSO contract §4), else `CONNECT`. A server reached over
- * HTTPS whose edge refuses CONNECT (an answer that isn't the daemon's, or
- * none) has its tunnels turned off ([AgentClient.tunnelsBlocked]) instead
+ * HTTPS whose edge refuses CONNECT (an answer that isn't the daemon's, nor
+ * a passing 429 or 5xx) has its tunnels turned off ([AgentClient.tunnelsBlocked]) instead
  * of being asked again.
  */
 object BrowserTunnel {
@@ -55,8 +56,8 @@ object BrowserTunnel {
         val webSocket = try {
             client.webSocketTunnel(path)
         } catch (e: AgentApiException) {
-            // No daemon code: the edge turned the upgrade away.
-            if (e.code == null) client.blockTunnels()
+            // No daemon code: the edge turned the upgrade away. A passing status is its server's trouble, not its answer to tunnels.
+            if (e.code == null && !transientStatus(e.status)) client.blockTunnels()
             if (BrowserCompute.gone(e.status, e.code)) throw BrowserException(BrowserException.Kind.ComputeGone, e.status)
             throw BrowserException(BrowserException.Kind.Upstream, e.status)
         }
@@ -74,20 +75,15 @@ object BrowserTunnel {
     private suspend fun connectOuter(client: AgentClient, stream: TransportSocket, path: String, token: String) {
         val https = client.resolve().transport.overHttps()
         stream.write("CONNECT $path HTTP/1.1\r\nHost: ${stream.authority}\r\nAuthorization: Bearer $token\r\n\r\n".toByteArray(Charsets.UTF_8))
-        val (response, rest) = try {
-            BrowserRelay.head(stream)
-        } catch (e: BrowserException) {
-            // Dropped without an answer: an edge that doesn't speak CONNECT.
-            if (https && e.kind == BrowserException.Kind.Unavailable) client.blockTunnels()
-            throw e
-        }
+        // Dropped without an answer says nothing of the edge: a weak network drops connections too, and tunnels turned off stay off.
+        val (response, rest) = BrowserRelay.head(stream)
         val status = response.status ?: 502
         if (status == 200 && rest.isEmpty()) return
         if (status == 200) throw BrowserException(BrowserException.Kind.Upstream, 502)
         val body = refusalBody(stream, response, rest)
         val type = response.value("content-type")
         if (client.isOAuth() && SignInRule.requiresSignIn(status, type, body)) client.signInRequired()
-        if (https && !SignInRule.isHappyError(type, body)) client.blockTunnels()
+        if (https && !transientStatus(status) && !SignInRule.isHappyError(type, body)) client.blockTunnels()
         if (BrowserCompute.gone(status, body)) throw BrowserException(BrowserException.Kind.ComputeGone, status)
         throw BrowserException(BrowserException.Kind.Upstream, status)
     }
@@ -226,9 +222,10 @@ class BrowserNetwork private constructor(val path: String, val destinations: Bro
         /**
          * The artifact route's refusals that mean its page can't open: the
          * artifact is missing or not live, or its network isn't served (404);
-         * the network's machine opens no connections (501) or is away (503).
+         * the network's machine opens no connections (501). One that is away
+         * for now (503) is no answer about the page: it is tried again.
          */
-        val unavailable = setOf(404, 501, 503)
+        val unavailable = setOf(404, 501)
 
         private fun checked(id: String) = id.takeIf(BrowserPolicy::validId) ?: throw BrowserException(BrowserException.Kind.Forbidden)
     }

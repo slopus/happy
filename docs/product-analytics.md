@@ -383,20 +383,17 @@ Definitions:
   deletes the queue, the throttle, the dedupe set and the install id at
   once, without waiting for a request on its way. If the switch can't be
   written down, Settings says so.
-- PostHog's flags, today the migration card's
-  (`direct-connection-migration-note`) and the first launch's welcome
-  (`mobile-welcome`, [below](#mobile-welcome-experiment)); Happy Cloud's
-  `happy-cloud-onboarding` is no longer asked, as Happy Cloud is always
-  offered. They are asked for by HappyAnalytics alone, in one `/flags` request
+- PostHog's flags (`FeatureFlag.all`), such as the migration card's
+  (`direct-connection-migration-note`); the first screen's is `mobile-onboarding`
+  ([the experiment](#mobile-onboarding-experiment)); neither Happy Cloud's
+  `happy-cloud-onboarding` nor `mobile-welcome` is asked here any more. They are asked for by HappyAnalytics alone, in one `/flags` request
   naming them (`flag_keys_to_evaluate`), with the same install UUID as `distinct_id`
   and the same rules: a release build with a key, every account allowing
   analytics. It asks once that allows it (before any account, on the
   first screen, too) and each time the app comes back. Flag targeting is
   per install, not per account. The answers are kept in memory for the
   launch and dropped on an opt-out; HappyCore's `FeatureFlag` only holds
-  them, and without HappyAnalytics every flag reads as off. The welcome's
-  variant alone is also kept on the phone (`WelcomeAssignment`), until an
-  answer replaces it or an opt-out deletes it.
+  them, and without HappyAnalytics every flag reads as off.
 - Crashes and hangs come from MetricKit at the next launch. Of each, the
   exception type and signal (mapped to `reason`) and the build that
   crashed are read. Of a crash, also its signature (`CrashSignature`):
@@ -462,30 +459,27 @@ Definitions:
   time the switcher's menu opens (its deferred items are built). The iOS screens: home (agent and
   legacy), conversation (a Happy Agent chat as task, bot or Chief of
   Staff; a Happy CLI session as session), activity, artifacts, artifact (with
-  its type), settings, account_add (Start opened over an account), team
+  its type), settings, account_add (Connect opened over an account), team
   members, team invites, teams, computers, model providers, plugins and
   vault. There is no handbook screen on iOS.
-- Getting in: **Scan QR code** on the first screen or Add records
-  `onboarding_way_chosen` with `scan_code`. In every version but `toggle`,
-  **⋯ → Set up a server** opens the toggle without committing
-  to a way. There, Pair my
-  computer records `my_computer`, Happy Cloud records `happy_cloud`, and
-  Scan QR code or Enter link records `scan_code`. Can’t access a
-  computer? on Open Happy on your computer records `happy_cloud`. That screen's
-  Scan QR code and Enter link choose no way of
-  their own: they are the `pair` step of the way already chosen. `onboarding_step_viewed` from each step's `viewDidAppear`,
+- Getting in: on Open Happy on your computer, **Scan QR code** records
+  `onboarding_way_chosen` with `scan_code` and **Sign in** `happy_cloud`, as
+  do the first screen's Scan QR code (⋯) and, in `login-first`, its four ways
+  to sign in; Enter link on any of them records `scan_code`. **Continue on
+  mobile** (`install_desktop.continue_on_phone`), **Create from
+  computer** (`open` on `servers`, going to `install_desktop`) and **Create
+  from this phone** (`servers.create`) choose no way. `onboarding_step_viewed` from each step's `viewDidAppear`,
   once per arrival: the same screen showing the same step again before
   its `viewDidDisappear` (an edge swipe let go of halfway, a sheet over
   it) is none; covered by a full-screen one (the scanner) and back is a
-  new arrival. `welcome` is Start (Connect's too), `install_desktop`
+  new arrival. `welcome` is the first screen, either one, `install_desktop`
   Open Happy on your computer, `server_sign_in` `ServerSignInScreen`,
-  `sign_in` Happy Cloud's welcome, `email` and `email_code` its email
+  `sign_in` the sign-in, `email` and `email_code` its email
   steps, `servers` Your servers, `create_server` Create your server and
   `waitlist` the waitlist (the switcher's too). The other arrivals are
   `qr_sign_in`, `invite` and `profile` (only before entering a server). `pair` has no screen of
   its own: it is sent as the scanner opens to add (`AccountAdding.begin`:
-  Start, install desktop, home's Connect and Settings; Your servers' Scan
-  QR code) and as Enter link's prompt opens (`AccountAdding.enterLink`,
+  Connect, home's scan and Settings) and as Enter link's prompt opens (`AccountAdding.enterLink`,
   Your servers' paste). A prompt over a step that never left (an alert):
   cancelled, or the code it took going nowhere, the step under it is a new
   arrival. Start's, install desktop's and `pair`'s surface is a way
@@ -610,8 +604,9 @@ app's own types. Paths are under `packages/happy-ios`.
    - `analyticsGate` in `HappyUI/Screens/QRScannerViewController.swift` and
      `ComputerSignInViewController.swift`.
    - `HappyUI/Screens/CloudEmailSignInScreen.swift`: `Analytics.shared.cloudSignInFailed`.
-   - `HappyUI/Start/StartViewController.swift`: `Analytics.shared.onboardingWayChosen`
-     in `next()` and the `screenViewed(.accountAdd)` line in `viewDidAppear`.
+   - `HappyUI/Start/StartViewController.swift` (`StartMenu`) and
+     `ConnectViewController.swift`: `Analytics.shared.onboardingWayChosen`,
+     and the latter's `screenViewed(.accountAdd)` in `viewDidAppear`.
    - `HappyUI/Onboarding/OnboardingFlow.swift`: `Analytics.shared.onboardingRead`,
      two `Analytics.shared.gateShown`, `Analytics.shared.gateSkipped` and
      `Analytics.shared.onboardingCompleted` in `complete`.
@@ -741,11 +736,13 @@ can stay or go:
   opens, never dropped as a repeat) and the invites sheet (`team_invites`)
   are no pages, so they tell as they show. Arrivals are kept only while
   analytics is on, and forgotten as it goes off. Android has no Handbook.
-- Onboarding and accounts: **Scan QR code** on the first screen or Add
-  records `onboarding_way_chosen` with `scan_code`. In every version but `toggle`,
-  **⋮ → Set up a server** opens the toggle. Choosing Happy Cloud records `happy_cloud`,
-  Pair my computer records `my_computer`, and Scan QR code or Enter link
-  manually records `scan_code`. The app reads the surface as the person
+- Onboarding and accounts: **Scan QR code** or **Enter link manually** on the
+  first screen (its ⋮), Open Happy on your computer and Your servers
+  records `onboarding_way_chosen` with `scan_code`; **Sign in** and
+  `login-first`'s four ways record `happy_cloud`. **Continue on mobile**,
+  **Create from computer** and **Create from this phone** choose no way:
+  they are `install_desktop.continue_on_phone`, `open` on `servers` and
+  `servers.create`. `my_computer` is no longer sent. The app reads the surface as the person
   chooses, including `add_account` when adding another account.
   `onboarding_step_viewed` (`OnboardingSteps`): `ScreenViewsEffect`'s
   listener says which page is on top, and that page, while resumed, which
@@ -753,8 +750,8 @@ can stay or go:
   so a step is told once as it comes to the top: a re-render, a rotation
   or a return from the background tells nothing; another page over it and
   back, or the page changing step (or to none) and back, is a new arrival.
-  `welcome` is Start (the first screen and Add), `install_desktop` Pair my
-  computer, `sign_in` Happy Cloud's welcome (`CloudRoute` signed out),
+  `welcome` is the first screen, either one (Add's too), `install_desktop` Open
+  Happy on your computer, `sign_in` the sign-in (`CloudRoute` signed out),
   `email` and `email_code` its email steps, `servers` Your servers once
   its list (or why it has none) shows, `create_server` Create your
   server, `waitlist` the waitlist page (the first server's Create in its
@@ -857,8 +854,8 @@ can stay or go:
   (`ui/home/HomeAnnouncements.kt`), shown once it is seen on screen,
   opened or closed from it, as Happy Cloud with no ids.
 - Not on Android, so never sent: `onboarding_way_chosen`'s `team_server`
-  and `self_hosted` (Start offers neither: its ⋮'s Restore Happy CLI
-  account and Happy CLI server are neither way), `onboarding_step_viewed`'s
+  and `self_hosted` (no first screen offers either: its ⋮'s Restore Happy
+  CLI account is neither way), `onboarding_step_viewed`'s
   `setup`, `subscriptions`, `get_app`, `sandbox`, `connect_phone`,
   `notifications`, `done` and `profile` (`AnalyticsSchema.stepsNotSent`), `cloud_server_joined`'s
   `invite_code` (no typed codes), `task_created`'s `chat`,
@@ -909,13 +906,13 @@ can stay or go:
   install UUID as `distinct_id` and the same consent, each time the app
   comes to the front (the first screen included, before any account).
   The app reads two: the migration card's
-  (`direct-connection-migration-note`) and the first launch's welcome
-  (`mobile-welcome`, [below](#mobile-welcome-experiment)); Happy Cloud is
-  always offered and reads no flag. The answer is kept in memory for the
+  (`direct-connection-migration-note`) and a new install's first screen
+  (`mobile-onboarding`, [the experiment](#mobile-onboarding-experiment);
+  `mobile-welcome` is no longer read); Happy Cloud is always offered and
+  reads no flag. The answer is kept in memory for the
   launch; the app's `FeatureFlags` only holds it, and without the module
-  every flag reads as off: the card never shows. The welcome's variant alone
-  is also kept on the phone (`WelcomeAssignment`), until an answer replaces
-  it or an opt-out deletes it.
+  every flag reads as off: the card never shows. What a new install's first
+  launch was told is kept on the phone for good (`WelcomeAssignment`).
 - Crashes, native crashes, hangs and failed starts come from the system's
   `ApplicationExitInfo` at the next start. Only the reason, the importance,
   the status (a native crash's `signal`) and the version that crashed are
@@ -1026,17 +1023,15 @@ app code calls `Analytics` and its typed events, and maps its own types in
      comment).
    - `ui/home/AccountMenu.kt`: the `ScreenViewedOnce(…AccountSwitcher)`
      line.
-   - `ui/start/StartRoutes.kt`: `Analytics.record(…OnboardingWayChosen…)`
-     with its comment in `onStart`, `surface`, `scanCode` and `pair` with
-     their comments, and `surface()` back to `if (onClose != null)
-     StartSurface.AddAccount else StartSurface.FirstLaunch` (`onScan` back to `add::scan`, `onEnterLink` back to
-     `{ add.enteringLink = true }`), and both `OnboardingStepShown(…)`
-     lines.
+   - `ui/start/StartRoutes.kt`: every `Analytics.record(…OnboardingWayChosen…)`
+     and `Analytics.control(…)`, `startSurface`, `welcomeScan` (its callers
+     back to `add.scanAny(nav)` and `add.enterAny(nav)`), `underLink`, and
+     both `OnboardingStepShown(…)` calls. The same calls in
+     `ui/connection/CloudAccounts.kt`.
    - `ui/connection/AgentConnectionRoutes.kt`: the
      `OnboardingStepShown(…)` call, with its comment.
    - `ui/connection/CloudConnect.kt`: the `joinedVia = …` argument in
-     `joinCloudServer`; `CloudStepShown` and its two calls (the email
-     steps'); the invite's `OnboardingStepShown(…)`.
+     `joinCloudServer`; `CloudStepShown` and its calls; the invite's `OnboardingStepShown(…)`.
    - The signup chat. `ui/connection/OnboardingChatModel.kt`: the
      `metrics` parameter with its calls, `persistently`'s `what`, and
      `topic` (with `connection/CloudOnboardingChat.kt`'s).
@@ -1057,9 +1052,6 @@ app code calls `Analytics` and its typed events, and maps its own types in
      to and read it and the `joinedVia = …` argument; unwrap
      `AnalyticsReasons.creatingCloudServer { … }` (both forms then call
      `account.create` alike); the `surface = …` argument.
-   - `ui/connection/CloudFlowPages.kt`: `CloudStepShown(…)` in
-     `CloudServersPage` and `OnboardingStepShown(…)` in
-     `CloudServerScreen`, with their comments.
    - `ui/connection/CloudInvites.kt`: `ScreenViewedOnce(…TeamInvites)` and
      the two `AnalyticsReasons.inviteCreated(…)` lines (the link's
      `TeamInvites.invite(…)` back to one expression).
@@ -1156,14 +1148,108 @@ GROUP BY platform, version, event, outcome, duration, surface
 ORDER BY platform, version, event, outcome, duration, surface
 ```
 
+## Mobile onboarding experiment
+
+PostHog's multivariate flag `mobile-onboarding` compares two first screens in
+both phone apps. Its variants are `computer-first` and `login-first`. PostHog
+sets the split; the apps contain none, and fall back to `computer-first`.
+
+| `welcome_variant` | First screen | Then |
+| --- | --- | --- |
+| `computer-first` (A) | Slides, **Continue** | Open Happy on your computer: **Scan QR code**, **Sign in** |
+| `login-first` (B) | Slides, the four ways to sign in | Signing in moves on by itself. Scanning is in ⋯ |
+
+What follows is the same in both: Your servers for an account that has one,
+else Open Happy on your computer with **Continue on mobile**.
+
+Only a new install takes part: one with nothing of analytics on the phone as
+the first launch began, and nobody signed in. That launch waits up to 2
+seconds behind the launch screen. The answer is then kept for good, so a
+changed split never moves an install. No answer in time, an opt-out, a
+missing flag and an unknown variant are kept for good too: they see
+`computer-first`, and are outside the experiment.
+
+The `welcome` step's `onboarding_step_viewed` carries `welcome_variant` for an
+install that takes part. An arrival without it isn't part of either group.
+It is left out when a link opens over the first screen before it is seen.
+
+**The comparison starts when the split does.** The flag began at 100%
+`computer-first`. Those installs carry `welcome_variant: computer-first` and
+keep it, but nobody could have been given B beside them. Count only installs
+whose first arrival is after the split was changed, and set `split_at` in the
+query to that moment. Do the same after any later change of the split.
+Development and preview builds can switch between the two by hand
+(⋯ › First screen (test)); the query leaves them out.
+
+Two measures, each a share of the new installs in a group within 24 hours of
+their first arrival. The events that existed before are enough for the first:
+
+- **Got a server open.** By scan: `mobile_pairing_completed`, and
+  `cloud_server_joined` from Happy Desktop's QR. By sign-in:
+  `cloud_server_joined`, which a server set up in the phone's chat also sends
+  as it opens, and `cloud_server_created` with `ok` from the name form. The
+  older ways count too: a restored Happy CLI account and a team server.
+- **Connected a computer.** `mobile_pairing_completed`, a Happy Cloud
+  `sign_in_completed` with `qr_code`, or the computer step of a server's setup
+  done (`onboarding_gate_completed`, `gate: computer`). This is a lower bound.
+  Nothing on the phone says that a server opened by signing in already has a
+  computer, such as one Happy Desktop made while the person was on Open
+  Happy on your computer. That group is counted under the first measure
+  only, and it is likely larger in `login-first`, so don't read a gap in this
+  measure alone as fewer computers.
+
+```sql
+WITH toDateTime('2027-01-01 00:00:00') AS split_at, -- when the split was last changed
+exposed AS (
+    SELECT distinct_id, properties.os AS platform,
+           argMin(properties.welcome_variant, timestamp) AS variant,
+           min(timestamp) AS shown_at
+    FROM events
+    WHERE event = 'onboarding_step_viewed'
+      AND properties.step = 'welcome' AND properties.welcome_variant IN ('computer-first', 'login-first')
+      AND properties.surface = 'first_launch'
+      AND properties.os IN ('ios', 'android') AND properties.flavor = 'standard'
+    GROUP BY distinct_id, properties.os
+    HAVING min(timestamp) >= split_at AND min(timestamp) <= now() - INTERVAL 24 HOUR
+), outcomes AS (
+    SELECT distinct_id, properties.os AS platform, timestamp AS happened_at,
+           event IN ('mobile_pairing_completed', 'cloud_server_joined')
+             OR (event = 'cloud_server_created' AND properties.result = 'ok')
+             OR (event = 'sign_in_completed' AND properties.method IN ('computer_code', 'team_server', 'happy_relay_restore')) AS opened,
+           event = 'mobile_pairing_completed'
+             OR (event = 'sign_in_completed' AND properties.sign_in_provider = 'qr_code')
+             OR (event = 'onboarding_gate_completed' AND properties.gate = 'computer' AND properties.outcome = 'done') AS computer
+    FROM events
+    WHERE event IN ('mobile_pairing_completed', 'cloud_server_joined', 'cloud_server_created', 'sign_in_completed', 'onboarding_gate_completed')
+      AND properties.os IN ('ios', 'android') AND properties.flavor = 'standard'
+), per_install AS (
+    SELECT e.platform AS platform, e.variant AS variant, e.distinct_id AS install,
+           countIf(o.opened AND o.happened_at >= e.shown_at AND o.happened_at < e.shown_at + INTERVAL 24 HOUR) AS opens,
+           countIf(o.computer AND o.happened_at >= e.shown_at AND o.happened_at < e.shown_at + INTERVAL 24 HOUR) AS computers
+    FROM exposed AS e
+    LEFT JOIN outcomes AS o ON o.distinct_id = e.distinct_id AND o.platform = e.platform
+    GROUP BY e.platform, e.variant, e.distinct_id
+)
+SELECT platform, variant, count() AS installs,
+       round(100.0 * countIf(opens > 0) / nullIf(installs, 0), 2) AS server_open_pct,
+       round(100.0 * countIf(computers > 0) / nullIf(installs, 0), 2) AS computer_pct
+FROM per_install
+GROUP BY platform, variant
+ORDER BY platform, variant
+```
+
 ## Mobile welcome experiment
+
+The experiment before [`mobile-onboarding`](#mobile-onboarding-experiment). Only
+releases from before it read this flag; neither app does now. The screens
+described here are those releases'.
 
 PostHog's multivariate flag `mobile-welcome` gives each installation one of four
 versions. Its variant keys are the `welcome_variant` values below. PostHog sets
 who gets the flag and how the variants are split. The apps contain no split.
 
 A first launch waits up to 2 seconds for the answer behind the plain launch screen
-(`WelcomeAssignment.wait`, `WAIT_MS`). The app keeps the last answer on the phone,
+(`WAIT_MS`). The app keeps the last answer on the phone,
 so later launches and Add use it at once, even offline. Each launch asks again,
 and a changed answer applies from the next launch. To stop a version, move its
 share to another variant or turn the flag off.
@@ -1180,7 +1266,7 @@ Split the flag evenly, 25% each: `toggle`, `computer-first`,
 change.
 
 Catalog version 16 adds `welcome_variant` to `onboarding_step_viewed` when the
-assigned entry screen appears. The [versions](desktop-pairing.md) use the
+assigned entry screen appears. The versions use the
 following combinations.
 
 | `welcome_variant` | First screen | After **Continue** |

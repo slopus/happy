@@ -170,7 +170,7 @@ object GenUiSpec {
         IconRole.Inline -> 14.dp
     }
 
-    /** The steps an author caps a chart, a picture or a mosaic at (RENDER.md, `maxHeight`). */
+    /** The steps an author caps a chart, a picture or a mosaic at (RENDER.md, `maxHeight`), and a page's exact height. */
     fun maxHeight(step: MaxHeight): Dp = when (step) {
         MaxHeight.Short -> 120.dp
         MaxHeight.Medium -> 200.dp
@@ -250,6 +250,10 @@ class GenUiHost(
     val repeatChoice: (Action) -> Boolean = { false },
     /** The document's form, where this host keeps one (a `gen_ui` tool call's); null draws inputs read-only and `submit` disabled. */
     val form: GenUiFormHost? = null,
+    /** Whether [path]'s picture holds more than one frame: the viewer plays it. */
+    val animated: (path: String) -> Boolean = { false },
+    /** Fills its box with the web page [file], [title] standing until it draws; null where no page may run. */
+    val page: (@Composable (file: String, title: String) -> Unit)? = null,
 )
 
 /**
@@ -354,6 +358,9 @@ internal val LocalSurface = staticCompositionLocalOf { Surface.Root }
 /** Set by a press with an action on what it wraps. */
 internal val LocalTappable = staticCompositionLocalOf { false }
 
+/** Set by a card that is all its one page: the page has the card's corners, not its own. */
+internal val LocalFlush = staticCompositionLocalOf { false }
+
 /** Set by a grid on its cells: text aligns as its column does. */
 internal val LocalCellEnd = staticCompositionLocalOf<Boolean?> { null }
 
@@ -418,6 +425,7 @@ internal fun Draw(key: String, modifier: Modifier = Modifier, first: Boolean = t
         is Element.Text -> TextView(key, e, modifier)
         is Element.Icon -> IconView(e, modifier)
         is Element.Image -> ImageView(key, e, modifier)
+        is Element.Html -> HtmlView(e, modifier)
         is Element.Pill -> PillView(e, modifier)
         is Element.Button -> ButtonView(key, e, modifier)
         is Element.Press -> PressView(key, e, modifier)
@@ -449,7 +457,12 @@ private fun BoxView(key: String, box: Element.Box, modifier: Modifier, first: Bo
     when (box.role) {
         BoxRole.Card -> {
             val shape = RoundedCornerShape(GenUiSpec.cardRadius)
-            m = m.fillMaxWidth().clip(shape).border(hairline(), colors.divider, shape).padding(GenUiSpec.cardPadding)
+            m = m.fillMaxWidth().clip(shape).border(hairline(), colors.divider, shape)
+            if (box.flush) {
+                CompositionLocalProvider(LocalFlush provides true) { BoxBody(box, m, scope) }
+                return
+            }
+            m = m.padding(GenUiSpec.cardPadding)
             surface = Surface.Card
             bleed = GenUiSpec.cardPadding
         }

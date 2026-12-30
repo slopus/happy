@@ -19,6 +19,9 @@ import kotlinx.serialization.json.put
 /** The artifact was deleted: its tombstone stays, but its versions and files no longer read (API.md). */
 class ArtifactGoneException : Exception("artifact deleted")
 
+/** The artifact was answered and can't be shown: a version this app can't read, or a file past what it takes. Asking again won't change it. */
+class ArtifactUnreadableException : Exception("artifact unreadable")
+
 /**
  * The artifact routes a device token may use (API.md "Artifacts"), as iOS's
  * `AgentClient` reads them: a version's manifest, one file whole or a range
@@ -35,7 +38,7 @@ open class ArtifactClient(private val client: AgentClient) {
             if (e.status in 400..499 && runCatching { isDeleted(artifact(artifactId)) }.getOrDefault(false)) throw ArtifactGoneException()
             throw e
         }
-        return ArtifactVersion.parse(answer["version"].obj) ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
+        return ArtifactVersion.parse(answer["version"].obj) ?: throw ArtifactUnreadableException()
     }
 
     /** One page of the catalog, at most [limit] artifacts, from [pageCursor]. */
@@ -180,7 +183,7 @@ open class ArtifactClient(private val client: AgentClient) {
     ): ByteArray {
         val out = java.io.ByteArrayOutputStream()
         read({ range -> file(artifactId, version, path, range?.let { "bytes=${it.first}-${it.last}" }) }, chunk) { piece, total ->
-            if (total > limit) throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
+            if (total > limit) throw ArtifactUnreadableException()
             out.write(piece)
             progress?.invoke(out.size().toLong(), total)
         }

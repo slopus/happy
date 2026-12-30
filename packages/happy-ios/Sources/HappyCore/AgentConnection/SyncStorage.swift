@@ -70,10 +70,17 @@ public actor SyncStorage {
     }
 
     public func checkpoint(_ name: String) throws -> Checkpoint? {
+        guard let saved = try checkpointWithCursor(name) else { return nil }
+        return Checkpoint(value: try JSONDecoder().decode(JSONValue.self, from: saved.data), cursor: saved.cursor)
+    }
+
+    /// Keep the independent cursor from the same read, even for snapshots
+    /// written by a client that didn't include it in the body.
+    func checkpointWithCursor(_ name: String) throws -> (data: Data, cursor: String?)? {
         try checkOpen()
         return try database.read { db in
             guard let row = try GRDB.Row.fetchOne(db, sql: "SELECT value, cursor FROM checkpoint WHERE name = ?", arguments: [name]) else { return nil }
-            return Checkpoint(value: try JSONDecoder().decode(JSONValue.self, from: row["value"] as Data), cursor: row["cursor"])
+            return (row["value"], row["cursor"])
         }
     }
 
@@ -131,9 +138,14 @@ public actor SyncStorage {
     }
 
     public func commit(_ checkpoint: Checkpoint, named name: String, settings: [UserSetting]? = nil, expectedSettingsRevision: Int? = nil) throws {
+        try commitData(JSONEncoder().encode(checkpoint.value), cursor: checkpoint.cursor, named: name, settings: settings, expectedSettingsRevision: expectedSettingsRevision)
+    }
+
+    /// Already decoded and checked by the caller. Keep the JSON bytes as
+    /// received rather than building and serializing a second copy of home.
+    func commitData(_ data: Data, cursor: String?, named name: String, settings: [UserSetting]?, expectedSettingsRevision: Int?) throws {
         try checkOpen()
         if let expectedSettingsRevision, settingRevision != expectedSettingsRevision { throw ChangedDuringRead() }
-        let data = try JSONEncoder().encode(checkpoint.value)
         try database.write { db in
             if let settings {
                 try db.execute(sql: "DELETE FROM setting")
@@ -145,7 +157,7 @@ public actor SyncStorage {
                 INSERT INTO checkpoint(name, value, cursor) VALUES (?, ?, ?)
                 ON CONFLICT(name) DO UPDATE SET value = excluded.value, cursor = excluded.cursor
                 WHERE value != excluded.value OR cursor IS NOT excluded.cursor
-                """, arguments: [name, data, checkpoint.cursor])
+                """, arguments: [name, data, cursor])
         }
         if settings != nil { settingRevision += 1 }
     }

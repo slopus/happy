@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import com.slopus.happy.AppGraph
+import com.slopus.happy.LAND_MILLIS
 import com.slopus.happy.OpenAccount
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -190,7 +191,8 @@ class AccountSwitcher internal constructor(
         val before = graph.openAccount.value
         (settings ?: dissolve).around {
             remove()
-            withTimeoutOrNull(SETTLE_MILLIS) { graph.openAccount.first { it != before } }
+            // The last account closed: its screens stay until what comes next is read.
+            withTimeoutOrNull(SETTLE_MILLIS + LAND_MILLIS) { graph.openAccount.first { it != before } }
         }
     }
 

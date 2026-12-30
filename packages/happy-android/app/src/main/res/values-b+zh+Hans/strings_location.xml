@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_location.xml in b+zh+Hans: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="location_title">位置</string>
+    <string name="location_share">共享设备位置</string>
+    <string name="location_share_footer">仅在应用打开时，将此手机的大致位置发送到此服务器。智能体不会得知该位置。你打开的工件和空间可以读取它。</string>
+    <string name="location_denied">Happy 无权使用此手机的位置。</string>
+    <string name="location_profile">在个人资料中显示我的位置</string>
+    <string name="location_profile_footer">此服务器上的人会看到你所在的城市、地区或国家/地区，绝不会看到坐标。位置来自你的设备，或根据你的网络估算。</string>
+    <string name="location_section">时间和位置</string>
+    <string name="location_row_time">当地时间</string>
+    <string name="location_row_device">最近活跃的设备</string>
+    <string name="location_row_coordinates">坐标</string>
+    <string name="location_from_network">%1$s（根据网络估算）</string>
+    <string name="location_from_device">%1$s（来自设备）</string>
+    <string name="location_within">%1$s以内</string>
+</resources>

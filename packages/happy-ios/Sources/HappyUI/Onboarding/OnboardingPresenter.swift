@@ -168,7 +168,7 @@ final class OnboardingPresenter {
         if plan.gates.contains(where: \.isPayment) { OnboardingCardViewController.prefetch(session) }
         // An in-flight handoff keeps the same gate ID when the server
         // releases its requirement. Replace the notice to update its exit.
-        let mayExit = gate.id == Onboarding.setupGate && onboarding.desktopHandoff?.canExitWait == true
+        let mayExit = gate.id == Onboarding.setupGate && !onboarding.continueOnDesktop && onboarding.desktopHandoff?.canExitWait == true
         let next = Shown(gate: gate.id, stance: stance, optional: gate.requirement == .optional || mayExit, done: plan.currentDone)
         if let navigation, let top = navigation.viewControllers.first, next.gate == shown?.gate, next.stance == shown?.stance,
            next.optional == shown?.optional, next.done || shown?.done == false {
@@ -293,7 +293,7 @@ final class OnboardingPresenter {
             let servers = UIAction(title: Strings.CloudConnect.serversTitle, image: UIImage(systemName: "server.rack")) { [weak screen, context] _ in
                 guard let screen, screen.navigationController?.topViewController === screen,
                       screen.presentedViewController == nil else { return }
-                AccountAdding.connect(context: context, from: screen)
+                AccountAdding.servers(context: context, from: screen)
             }
             screen.navigationItem.rightBarButtonItem = StartMenu.helpButton(from: screen, identifier: "cloud-step-more", actions: [servers])
         }
@@ -359,7 +359,7 @@ final class OnboardingPresenter {
             step = OnboardingCardViewController(context: context, session: session, optional: optional, skippable: plan.skippable)
         case .payment(let payment):
             step = OnboardingCreditViewController(context: context, session: session, payment: payment, optional: optional, skippable: plan.skippable)
-        case .setup where !session.isCloud || onboarding.desktopHandoff?.canExitWait == true:
+        case .setup where !session.isCloud || (!onboarding.continueOnDesktop && onboarding.desktopHandoff?.canExitWait == true):
             // A local pairing or an optional Cloud wait may be left without
             // approving a device or marking the server setup complete.
             let screen = OnboardingNoticeViewController.setupWait(context: context)
@@ -559,10 +559,10 @@ final class OnboardingNoticeViewController: CloudStageViewController, Onboarding
     var onPrimary: (() async -> Void)?
     /// Where Open Happy on your computer has its TV and title, for a step
     /// that puts its own there (`setupWait`); nil: under the bar.
-    private var anchor: InstallDesktopViewController.Anchor?
+    private var anchor: StartViewController.Reference?
 
     override var letterAnchors: (art: CGRect, title: CGFloat)? {
-        anchor?.place(in: view, bar: navigationController?.navigationBar)
+        anchor?.hero(in: view, bar: navigationController?.navigationBar)
     }
     override var artSide: CGFloat { anchor == nil ? super.artSide : letterAnchors?.art.width ?? super.artSide }
     /// The block centred on the screen, not where the first screen has its mark.
@@ -577,7 +577,7 @@ final class OnboardingNoticeViewController: CloudStageViewController, Onboarding
     override func viewDidLoad() {
         super.viewDidLoad()
         view.accessibilityIdentifier = "onboarding-notice"
-        anchor?.attach(to: view)
+        anchor?.install(in: view)
         primary.accessibilityIdentifier = "onboarding-primary"
         secondary?.accessibilityIdentifier = "onboarding-secondary"
         primary.action = { [weak self] in await self?.onPrimary?() }
@@ -603,7 +603,7 @@ final class OnboardingNoticeViewController: CloudStageViewController, Onboarding
         screen.primary.isHidden = true
         // The TV and title where the pairing and Open Happy on your
         // computer have theirs, so the three read as one; the TV still.
-        let anchor = InstallDesktopViewController.Anchor()
+        let anchor = StartViewController.Reference()
         screen.anchor = anchor
         screen.header = .letter
         return screen

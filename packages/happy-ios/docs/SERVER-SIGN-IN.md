@@ -93,77 +93,79 @@ All three are compiled into the app (`HappyCloud.accounts`,
 The contract shared with Android, desktop and the backend is the accounts
 split contract (v1, frozen 2026-11-15).
 
-- **Where.** First launch, the account switcher's Add and Settings' Connect
-  share the welcome PostHog's `mobile-welcome` flag chose (`WelcomeEntry`,
-  `WelcomeAssignment`), `toggle` without an answer.
-  - `toggle` is `StartViewController`'s `.setup`: the slides over Self
-    Hosted / Happy Cloud, Start and Scan QR code. Happy Cloud opens sign-in,
-    Self Hosted opens Open Happy on your computer.
-  - `computer-first` is its `.intro`: the slides over Continue and Scan QR
-    code. Continue opens Open Happy on your computer.
-  - `account-first-then-computer` is the same `.intro`, but Continue opens
-    sign-in first (`CloudWelcomeViewController`, `beforeComputer`), unless
-    an account is already signed in.
-  - `login-first` is that sign-in as the first screen (`isFirst`): the
-    slides over the providers, "or" and Scan QR code. Signing in leaves the
-    intro under what it opens, and an account signed in already starts on
-    the intro.
+- **Where.** With no server and no Happy CLI account open, one function
+  (`OnboardingPlace`) says where someone belongs, from each signed-in
+  account's list of servers, and `Landing` takes them there: at launch, at
+  the end of a sign-in, from the switcher's Add and Settings, on a
+  sign-out and for a link.
+  - Nobody signed in: the **first screen**, one of two (the
+    [experiment](../../../docs/product-analytics.md#mobile-onboarding-experiment)).
+    `computer-first` is the slides over Continue (`StartViewController`),
+    which opens Open Happy on your computer. `login-first` is the slides over
+    the four ways to sign in (`CloudWelcomeViewController`, `isFirst`), with
+    no Continue: signing in moves on by itself. Add, signed out, skips the
+    slides of the first.
+  - Every list read, and all empty: **Open Happy on your computer**
+    (`ConnectViewController`, `ConnectLayout`). Where to get Happy and what
+    to do there, over Scan QR code and Continue on mobile, which makes a
+    server in the setup chat. Signed out its second button is Sign in. The
+    button is settled as the screen is made.
+  - Anything else, an unread list too: **Your servers**
+    (`ServersViewController`, `ServersLayout`). The cards, over Create from
+    computer, which pushes Open Happy on your computer, and Create from this
+    phone, the setup chat. Neither ever changes.
 
-  Pair my computer, Continue and the computer screen's Scan QR code share
-  one place, as do the "or" and Scan QR code of the first screens. Can’t
-  access a computer? is in that second row.
+  `Landing` reads every list first, decides once and then moves once, to a
+  screen that is its stack's root and already filled in. What was tapped
+  spins until the new screen has taken over. A list gets 10 s where a button
+  spins and 3 s where nothing does (a launch, which keeps its launch
+  screen, Add and links). One that isn't read by then is Your servers with
+  Try Again on its card. An answer after that changes the card, never the
+  screen. A servers link already waiting when a root's lists are read is
+  answered by them. One that comes while they are being read (a server just
+  joined in the browser, say) has them read once more before the root is in,
+  and never a third time: one that comes during that second read waits and
+  opens over the new root, as any later one does. That one moves nothing if,
+  by the time they are read, a screen or sheet is over the one it was opened
+  on, or a newer link has come.
+  Add is held to the same. While a new root is being decided (the open server
+  signed out of), a link waits for it and Add does nothing
+  (`AppContext.isRootPending`).
+  `HostedLandingTests` reads every frame of each way.
 
-  The art and the title are at one place on all of them too, and on the
-  steps after (`StartViewController.Reference.place`): as near the middle
-  of the toggle's room as `login-first`, whose buttons are the tallest,
-  has room for. On a short phone all take its smaller art.
-
-  Every welcome offers ⋯ → Restore Happy CLI account → Use a secret key instead.
-  On all but the toggle, ⋯ also offers Set up a server and Get help. Set up a
-  server pushes `.setup` with Back to the intro. Its ⋯ has link entry,
-  Happy CLI recovery, relay configuration and Get help.
-- **The way out.** Open Happy on your computer always has the text button
-  Can’t access a computer?, which sets up on this phone
-  (`CloudScreens.setUpHere`): Happy Cloud's sign-in, or its server steps for
-  an account already signed in. It never repeats the intro's slides.
-- **Sign-in before the computer.** One still picture, not the slides again,
-  over the regular providers and Continue without an account, which opens the
-  computer screen. So does a sign-in whose account has no servers, with Back
-  to the intro. An account with servers, or whose list can't be read, gets
-  the grouped server list. While a signed-in person waits on the computer
-  screen, iOS checks the same account every five seconds and on return to
-  the foreground. The first valid server list replaces that screen and keeps
-  Back to the intro. Only a tap joins a server. An explicit Pair my computer,
-  a scan in progress, and an outstanding invitation take precedence.
-- **Routing.** On the intro, its sign-in and the computer screen after them
-  nobody has chosen where their agents run (`WelcomeEntry.isNeutral`), so a
-  scan or link needs no setup-switch prompt. Steps of a chosen setup still
-  ask before switching, the computer screen opened from the picker among them
-  (`picked`). CLI and device handoffs from the intro or an opened link
-  require explicit confirmation. A scan adds a new CLI account while an
-  opened terminal link follows the existing account rules.
+  The first button has one place on the slides, Open Happy on your computer
+  and Your servers, as do the second and the art and title, the sign-in's
+  too (`StartViewController.Reference`), so nothing jumps between them. The
+  sign-in's four buttons start higher.
+- **⋯.** Either first screen has Scan QR code, Enter link, Restore Happy CLI
+  account and Get help. Open Happy on your computer has the last three and,
+  as the root, each account's name with its Sign out. Your servers has Enter
+  link, for someone invited, Add account and Get help; each card has its
+  account's Sign out. Development and preview builds add First screen
+  (test), which switches between the two first screens.
+- **Scanning.** Whatever the camera reads goes where the code leads
+  (`HappyScan`), signed in or not. Desktop's phone code signs the phone in
+  to that one server, once its emoji are approved on the computer, and opens
+  it with no screen between; it is attached to no account. Where that server
+  is the one open already, Add closes over it (`CloudScreens.open`).
+- **Routing.** On the first screen, Connect, Your servers and a sign-in over them
+  nobody has chosen where their agents run (`OnboardingScan.isNeutral`), so
+  a scan or link needs no setup-switch prompt. Steps of a chosen setup still
+  ask before switching. CLI and device handoffs require explicit
+  confirmation. A scan adds a new CLI account while an opened terminal link
+  follows the existing account rules.
   A Cloud invite opens its preview before sign-in or joining. Desktop's
   phone code requires confirmation on the computer. A team-server code
   works only through the camera, never a pasted or opened link.
-- **Screens.** Desktop's steps and words (happy-desktop
-  `CloudConnectScreen.tsx`), every one a full-screen page on the first
-  screen's grain gradient, under the standard bar with Back: Welcome, Sign
-  in, Join a server, Bootstrap a server, Connecting.
-  With no account yet it's pushed on the first screen; otherwise it's
-  presented full screen with a Close button. Android has the same steps
-  and copy.
-- **Welcome** (`CloudWelcomeViewController`, `CloudWelcomeLayout`).
-  Desktop's five Cloud slides (`CLOUD_SLIDES`: Happy Cloud, Built for lots
-  of agents, Programmable permissions, No lock-in, Private open source,
-  over the Happy mark, 🤖, 🔒, ✨ and 👐) in server setup's gallery at
-  its place, moving on every 12 s, and Continue where Start is. Continue
-  signs in, or, while the account's session lasts, goes straight to Join a
-  server. Opened again after the session ended, a top toast says so.
-  The sign-in buttons are server setup's button group, measured off
-  it (`StartViewController.Reference`): the same 280-wide column, 50 tall,
-  12 apart, the last (Continue with email) exactly where Scan QR code is,
-  and the slides where server setup's are, so turning from one to the
-  other only the words change. The last sign-in is a "Last used" badge on
+- **Screens.** Every one is a full-screen page on the first screen's grain
+  gradient, under the standard bar with Back. With no account yet it's
+  pushed on the first screen; otherwise it's presented full screen with a
+  Close button.
+- **The sign-in screen** (`CloudWelcomeViewController`,
+  `CloudWelcomeLayout`): one picture, the Happy Cloud mark, where the slides
+  are, over the ways to sign in, a column 280 wide, 50
+  tall, 12 apart. One form, from Connect, an invite or a session that
+  ended (a top toast says so). The last sign-in is a "Last used" badge on
   its way's button and the address filled in on the email step; there is
   no Forget, the next sign-in replaces it. On an iPad, both columns stay
   280 and centred, portrait and landscape.
@@ -224,8 +226,8 @@ split contract (v1, frozen 2026-11-15).
        out of something else are never checked. The sixth digit checks
        the code at once: `POST /v2/auth/email/verify` `{ email, code }`
        answers the same identity token as `/v2/auth/native`, traded for
-       the session the same way, then Join a server in the place of the
-       welcome and both steps, as after every sign-in.
+       the session the same way, then Your servers in the place of the
+       sign-in and both steps, as after every sign-in.
 
        Under the field, in the order they are likely to be wanted:
        **Verify**; **Resend code**, which waits 60 s after each code
@@ -302,8 +304,8 @@ split contract (v1, frozen 2026-11-15).
 
   | `flow.screen` | on the stack |
   | --- | --- |
-  | `signedOut` | the welcome |
-  | `loading` | the sign-in still spinning where it was made, else Your servers, loading |
+  | `signedOut` | the sign-in, or Connect once the last account signs out |
+  | `loading` | the sign-in still spinning where it was made, else Your servers |
   | `loadFailed`, `list` | Your servers |
   | `naming`, `creating` | Reserve server handle (`CloudWaitlistViewController`) or Create your server (`CloudCreateViewController`), as the list's `server_waitlist` says, over Your servers when the account has a server |
   | `connecting`, `entering`, `keeping`, `failed` | Connecting (`CloudConnectingViewController`), over Your servers; a handle just reserved keeps its form, spinning, until the server is kept |
@@ -329,37 +331,58 @@ split contract (v1, frozen 2026-11-15).
   `CloudFlowDriver.join`), the scanner, the name check while typing
   (`CloudScreens.check`, which sends `sessionEnded` when it finds the
   session ended), and Set up Happy on my machine over the waitlist.
-- **Your servers** (`CloudGroupsViewController`). Splash, Add and the Cloud
-  entry show the same ordered sections for saved accounts. Each section
-  independently reads `GET /v1/servers` through its account session, checks
+  The model is every client's, so what this app does differently is in how
+  the driver uses it, never in the model:
+  - A flow starts from a tap on Your servers, with the list that card read,
+    or on Continue on mobile (`begin(from:entry:home:server:lists:)`). The
+    model makes a chat by itself when a fresh sign-in's list is empty; here
+    nothing is made until that tap. Continue on mobile reads the lists again
+    first: a server that has appeared since is Your servers instead.
+  - Back from a flow's first screen is the screen it began on, still signed
+    in (`left(_:)`); from Continue on mobile, once a server was made, Your
+    servers. The model signs out where the list holds only unfinished
+    chats. The unfinished server is on its card at once, first, and a tap
+    goes on with its chat.
+- **Your servers** (`ServersViewController`). One card an account
+  (`CloudAccountSection`, `CloudAccountSectionLayout`). Each independently
+  reads `GET /v1/servers` through its account session, checks
   the returned directory ID and ignores results after sign-out or replacement.
-  Server rows and pictures belong to that section. Two memberships of the
+  Server rows and pictures belong to that card. Two memberships of the
   same server remain distinct. A temporary failure offers a retry, and an
-  expired grant offers sign-in. The other sections remain usable.
+  expired grant offers sign-in. The other cards remain usable. After a
+  sign-in, the list it read is there as the screen comes in.
 
-  Each account is one card (`CloudAccountSectionLayout`): its handle and
-  email with its own create and sign-out controls, then its servers. A
-  failed read says why over Try Again. An empty section offers no
-  creation. With every account confirmed empty, the screen says No servers
-  once under its title, a computer stands over where the QR code is, each
-  card is its heading alone, and the only setup action scans that code. Reading the list never
-  creates a chat or server. A tap passes the chosen session and its home
-  snapshot to `CloudFlowDriver` in the shared list state. The usual tap
-  event then asks for admission, opens the onboarding chat, or starts
-  creation according to that account's settings. Back returns to the
-  grouped list. The picker refreshes when it returns to the foreground.
-  An empty picker also checks every five seconds while visible, so someone
-  who restarted Happy during Desktop setup sees their first server appear.
-  The scanner stays at the bottom. The navigation bar offers Add Account,
-  setup and the other connection methods. Only explicit sign-out ends a
-  saved session. The single-account flow still handles a targeted invite.
+  A card is its account's handle and email with its ⋯ (Sign out),
+  then its servers, or why they aren't here: loading, a failure with Try
+  Again, Sign in again, or No servers yet once the list was read and is
+  empty. When every list was read and is empty the line about opening a
+  server is gone.
+
+  Create from this phone goes on as the account's settings say: with the
+  onboarding chat on (`onboarding_chat`), straight to the chat, whose agent
+  names the server at the end, also for an account that has servers; else,
+  or when the chat can't be made, Create your server; on the waitlist, the
+  handle's form. With several accounts, its menu asks which. Reading the list never creates a chat or server.
+
+  The list is read again on return to the foreground. While every card is
+  empty it is read every five seconds too, so someone who restarted Happy
+  during Desktop setup sees their first server appear. Only explicit
+  sign-out ends a saved session.
 
   An onboarding chat can save a server connection for its setup cards
   before the person opens the server. With no active or preferred selection,
   automatic fallback leaves directory memberships for the picker. A chosen
   server still reopens. During required Cloud setup, ⋯ → Your servers opens
-  the picker even with a single local connection. Closing it keeps the same
+  it even with a single local connection. Closing it keeps the same
   step and makes no change to the server's requirements.
+
+  A server is one connection an account. Desktop's phone code for a server
+  this phone already joined through an account, as the same member, goes on
+  with that connection (`AgentConnections.addServer`) rather than listing it
+  twice. While its sign-in works its grant stays, because a session paired by
+  code can't approve a computer's sign-in, and the scanned session is revoked.
+  Once its sign-in has ended, it takes the scanned one. The other way round, a server opened from an account's card after a
+  scan is a connection of its own.
 - **Create your server** (`CloudCreateViewController`): a name under
   `.<base>`, checked as it's typed with `GET /v1/servers/availability`
   ("@acme is available", "is taken.", "is reserved.", in a line kept
@@ -411,10 +434,9 @@ split contract (v1, frozen 2026-11-15).
 
   Beside them, **`happy://cloud/servers`** (`CloudLink.servers`): what
   the web's join page opens once someone has joined in a phone's
-  browser. It opens the Happy Cloud flow as the first screen's Happy
-  Cloud does (`AppCoordinator.open`, `AccountAdding.connectToCloud`): signed
-  in, the account's servers, asked for as it opens, so the one just
-  joined is among them; signed out, the welcome. Like an invite it opens
+  browser. It opens Your servers (`AppCoordinator.open`,
+  `AccountAdding.connectToCloud`), asked for as it opens, so the one just
+  joined is among them; signed out, the sign-in, and then Your servers. Like an invite it opens
   whatever the Happy Cloud switch says, and takes the place of a Cloud
   flow already up. It is read as an invite link is (scheme and host in
   any case, nothing else in the authority, the path exactly `/servers`);
@@ -1013,10 +1035,12 @@ ported from happy-agent-client's `happyLinks.ts`.
   and the server code) aren't instance links. An instance link to a
   settings page opens that page as below.
 - **Settings links** (`happy://settings/<page>`, API.md "Settings
-  links"): a closed list of pages (`HappyLink.SettingsPage`). In an
+  links"): a closed list of pages (`HappyLink.SettingsPage`), the
+  desktop's by its IDs (`computes`, `roles`, `policy` and `mcp` are older names of
+  `compute`, `teams`, `policies` and `plugins`). In an
   agent's message one is drawn as a link and opens where
   `SettingsLinkPlace` says: `general` Settings, `account` Profile, `voice`
-  the computer's Voice row, `servers` Happy Cloud's servers (Settings off
+  the Voice page, `usage` Usage, `servers` Happy Cloud's servers (Settings off
   Happy Cloud). `providers` opens the native Inference list (the AI providers) on Cloud.
   Its `add` chooser offers the server's ChatGPT sign-in, a Claude setup
   token when enabled (Claude's only way in: no browser sign-in, whatever
@@ -1024,6 +1048,15 @@ ported from happy-agent-client's `happyLinks.ts`.
   `providers/add/api-key?vendor=openai|anthropic|grok` opens the
   secure key form. Every add link accepts `to=private|team`, subject to
   the member's permissions. Bedrock setup remains on desktop.
+  On Cloud `members`, `teams`, `policies`, `compute`, `secrets` and
+  `devices` open their pages. `plugins`, `system-monitor` and `administration` (the Server
+  page) open where this server and person have them, else as a page the app
+  hasn't, or Settings off Cloud; `payments` opens Billing, or Settings for
+  who may not see it (`BillingViewController.open`).
+  `?setting=<id>` on any page but the providers' flows names one setting
+  there. Settings scrolls to a `general` one's row, or opens the page under it
+  that has it, and flashes it (`SettingsLinkPlace.settingRows`); any other ID
+  just opens the page.
   Every other page opens
   `https://<name>.happybases.com/settings/<page>` (a plain path, never
   after a `#`) in Safari over the app (`SFSafariViewController`: the app
@@ -1153,7 +1186,7 @@ to the invite and never loading. `HostedCloudEntryTests` opens both
 forms through the coordinator in the App Store variant, then one from
 inside the app, follows Show My Servers from a
 refused invite that is the sheet's first screen to a list that keeps the
-sheet's Close, and opens `happy://cloud/servers` signed out (the welcome)
+sheet's Close, and opens `happy://cloud/servers` signed out (the sign-in)
 and signed in (the servers, asked for each time). `CloudInviteTests` holds
 that link's grammar too (`testTheServersLink`).
 

@@ -164,7 +164,7 @@ final class CoverAnimation {
     }
 
     /// The file's decoder, used on one queue.
-    private final class Frames: @unchecked Sendable {
+    final class Frames: @unchecked Sendable {
         private let source: CGImageSource
         private let options: CFDictionary
         private let queue = DispatchQueue(label: "engineering.happy.cover-frames", qos: .userInitiated)

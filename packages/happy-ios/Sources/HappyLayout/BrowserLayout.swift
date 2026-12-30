@@ -100,3 +100,19 @@ public struct BrowserFailureLayout: Equatable, Sendable {
         self.button = CGRect(x: midX - buttonWidth / 2, y: self.message.maxY + BrowserMetrics.failureMessageToButton, width: buttonWidth, height: button.height)
     }
 }
+
+/// A page waiting for its connection: the spinner where a loading
+/// artifact's stands (`ArtifactMediaLayout.spinner`), so nothing moves as
+/// the words come under it.
+public struct ConnectionWaitLayout: Equatable, Sendable {
+    public static let gap: CGFloat = 12
+
+    public let spinner: CGRect
+    public let text: CGRect
+
+    public init(size: CGSize, insets: LayoutInsets, text: Measurable) {
+        let width = BrowserFailureLayout.textWidth(size: size, insets: insets)
+        spinner = ArtifactMediaLayout.spinner(size: size, safeArea: insets)
+        self.text = CGRect(x: (spinner.midX - width / 2).rounded(), y: spinner.maxY + Self.gap, width: width, height: text.size(fitting: width).height)
+    }
+}

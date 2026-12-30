@@ -79,11 +79,6 @@
     <string name="turn_tool_workflow">Flujo de trabajo</string>
     <!-- A person's long message, cut at its first lines (iOS Strings.showFull); Show less is machine_launcher_show_less. -->
     <string name="conversation_show_full">Mostrar todo</string>
-    <string name="agent_settings_completion_sound">Sonido al terminar</string>
-    <string name="agent_settings_completion_sound_always">Siempre</string>
-    <string name="agent_settings_completion_sound_focused">Con el foco</string>
-    <string name="agent_settings_completion_sound_never">Nunca</string>
-    <string name="agent_settings_completion_sound_footer">Un sonido cuando una conversación termina. En este teléfono suena mientras esta conexión está abierta, así que «Con el foco» equivale a «Siempre». Cada conexión guarda tu elección, en todos los dispositivos donde la uses.</string>
     <string name="turn_kind_read">Lectura</string>
     <string name="turn_kind_edit">Edición</string>
     <string name="turn_kind_explore">Exploración</string>
@@ -108,6 +103,6 @@
     <string name="agent_settings_always_bubbles">Usar siempre burbujas</string>
     <string name="agent_settings_always_bubbles_footer">En el chat de un agente, sus respuestas y llamadas a herramientas también son burbujas, sobre el fondo de los canales y mensajes directos. Activado por defecto.</string>
     <string name="agent_settings_message_sound">Sonido de mensaje</string>
-    <string name="agent_settings_message_sound_footer">Un sonido cuando una persona escribe en un canal o mensaje directo que te notifica. No es el aviso del agente, y no suena en la conversación abierta ni con el teléfono en silencio.</string>
+    <string name="agent_settings_message_sound_footer">Un sonido cuando una persona escribe en un canal o mensaje directo que te notifica. No suena en la conversación abierta ni con el teléfono en silencio.</string>
     <string name="notification_channel_humans">Mensajes de personas</string>
 </resources>

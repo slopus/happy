@@ -274,6 +274,22 @@ final class ViewersStoreTests: XCTestCase {
         watching.cancel()
     }
 
+    /// `userLocation`: the last active device is told by its id, on a
+    /// server that takes it alone.
+    func testTheDevicesIdIsSaidOnceTheServerTakesIt() async {
+        let server = FakeViewersServer()
+        let store = makeStore(server)
+        await store.setDevice(.phone, id: "device-1")
+        await store.setTakesActivity(true)
+        await store.opened(hello("s1"))
+        await eventually("without") { await server.activities.last == ViewerActivity(active: true, device: .phone) }
+        await store.setTakesActivity(true, deviceId: true)
+        await eventually("with") { await server.activities.last == ViewerActivity(active: true, device: .phone, deviceId: "device-1") }
+        XCTAssertEqual(AgentClient.viewersBody([], activity: ViewerActivity(active: true, device: .phone, deviceId: "device-1")),
+                       ["targets": [], "active": .bool(true), "deviceKind": "phone", "deviceId": "device-1"])
+        await store.stop()
+    }
+
     func testTheBodyNamesTheDeviceOnlyForAServerThatTakesIt() {
         XCTAssertEqual(AgentClient.viewersBody([chat], activity: nil),
                        ["targets": [["type": "agent", "id": "agent-1"]]])

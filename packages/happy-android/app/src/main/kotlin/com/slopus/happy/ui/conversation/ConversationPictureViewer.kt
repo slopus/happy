@@ -618,6 +618,9 @@ internal fun Modifier.viewerGestures(motion: ViewerMotion, zoom: PageZoom?, scop
         }
     }
 
+/** One decoder for every animated picture, so a request's key stays the same between frames. */
+private val Animated by lazy(LazyThreadSafetyMode.NONE) { coil3.gif.AnimatedImageDecoder.Factory() }
+
 /**
  * One picture's page: the bytes at hand, else its thumbhash in the
  * picture's stated shape, else a spinner, until they come; then the
@@ -704,7 +707,9 @@ private fun PicturePage(
             when {
                 shown != null -> RemoteImage(
                     model = shown,
-                    cacheKey = if (made == 0) item.key else "${item.key}#$made",
+                    cacheKey = (if (made == 0) item.key else "${item.key}#$made") + if (item.animated) "#moving" else "",
+                    decoder = if (item.animated && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) Animated else null,
+                    loops = item.animated,
                     contentDescription = item.label,
                     contentScale = ContentScale.Fit,
                     placeholder = placeholder,

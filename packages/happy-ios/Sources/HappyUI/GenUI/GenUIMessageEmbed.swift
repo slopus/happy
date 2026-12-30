@@ -70,10 +70,10 @@ struct GenUIMessageEmbed: Equatable, Sendable {
         }
         if card != nil {
             let host = GenUIHost(server: .cluster, origin: true, secretActions: served.inlineSecretActions, plugins: served.plugins,
-                                 actionResults: served.actionResults)
+                                 actionResults: served.actionResults, links: served.links)
             return GenUIRuns(host: host, sends: true, forms: true)
         }
-        let host = GenUIHost(server: .happyAgent, origin: agentId != nil, secretActions: false, plugins: served.plugins)
+        let host = GenUIHost(server: .happyAgent, origin: agentId != nil, secretActions: false, plugins: served.plugins, links: served.links)
         var runs = GenUIRuns(host: host, sends: agentId != nil, forms: false)
         runs.messageOnly = true
         runs.submits = sendsForm
@@ -158,7 +158,14 @@ final class GenUIMessageFiles: GenUIViewerFiles {
         guard let picture = pictures[path] else { return nil }
         // The local placeholders in a forwarded draft have no channel file.
         if let digest = picture.digest, digest.isEmpty || MessageForward.isPreviewDigest(digest) { return nil }
-        return Picture(Self.media(toolCallId: toolCallId, picture))
+        var shown = Picture(Self.media(toolCallId: toolCallId, picture))
+        shown.animated = picture.animated
+        return shown
+    }
+
+    func film(_ path: String) async -> (data: Data, name: String)? {
+        guard let key = viewerPicture(path)?.key, let data = await viewerSource?.fileBytes(key) else { return nil }
+        return (data, pictures[path]?.digest ?? key)
     }
 
     func image(_ path: String, pixels: Int) async -> UIImage? {
@@ -172,6 +179,7 @@ extension GenUIBlockView {
     func apply(_ embed: GenUIMessageEmbed) {
         accessibilityIdentifier = "chat-gen-ui-message"
         conversationMessage = embed.identity
+        seat(nil)
         expands(card: embed.identity, row: embed.row)
         let runs = embed.runs
         let card = embed.card

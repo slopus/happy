@@ -75,7 +75,7 @@ final class ProfileSections {
         return sections.map { section in
             SessionDetailLayout.Section(
                 heading: section.heading != nil,
-                rows: section.rows.map(SettingsCardView.spec),
+                rows: SettingsCardView.specs([section.rows], width: width)[0],
                 block: section.block.map { $0.sizeThatFits(CGSize(width: cardWidth, height: .greatestFiniteMagnitude)).height }
             )
         }

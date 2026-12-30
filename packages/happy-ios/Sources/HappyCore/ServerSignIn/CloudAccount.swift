@@ -281,9 +281,13 @@ public actor CloudAccount {
 
     #if DEBUG
     /// An account from an access token alone, for the harness's screenshots
-    /// and the screens' tests. It has nothing to refresh with.
-    public static func preview(token: String, expiresAt: Date? = nil, http: any HTTPTransport = NoRedirectURLSessionTransport()) -> CloudAccount {
-        CloudAccount(access: OAuthAccess(token: token, expiresAt: expiresAt ?? Date().addingTimeInterval(3600)), grant: session, http: http, now: Date.init)
+    /// and the screens' tests. Without `refreshToken` it can neither renew
+    /// nor be saved in a `CloudDirectory`.
+    public static func preview(token: String, refreshToken: String? = nil, expiresAt: Date? = nil,
+                               http: any HTTPTransport = NoRedirectURLSessionTransport()) -> CloudAccount {
+        var grant = session
+        grant.refreshToken = refreshToken
+        return CloudAccount(access: OAuthAccess(token: token, expiresAt: expiresAt ?? Date().addingTimeInterval(3600)), grant: grant, http: http, now: Date.init)
     }
     #endif
 
