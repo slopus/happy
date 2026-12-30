@@ -128,7 +128,15 @@ internal object SetupStepCardSpec {
     /** A found sign-in's end box: Import, Try again, Imported. */
     val rowEnd = 96.dp
     val rowEndGap = 8.dp
+    /** The row's longest state, in heights of its type. */
+    const val ROW_END_TEXT = 4.4f
+    /** The hairline between two rows, of the ink. */
+    const val LINE_ALPHA = 0.14f
 }
+
+/** The ground of every glyph's tile: the [ink], faint. */
+@Composable
+internal fun neutralTile(ink: Color): Color = ink.copy(alpha = if (HappyTheme.colors.dark) 0.14f else 0.07f)
 
 /** [least], or what [lines] tall words need with 4 over and under them, at the reader's text size. */
 @Composable
@@ -435,8 +443,14 @@ internal fun SetupStepCardView(
         // The AI step: what was found on the person's own computers, between how it is done and its own actions.
         if (card.found.isNotEmpty() && card.phase != SetupStepCard.Phase.Continued) {
             Column(Modifier.fillMaxWidth().testTag(SetupStepCardTags.FOUND)) {
-                for (found in card.found) {
-                    androidx.compose.runtime.key(found.id) { FoundSignInRow(found, ink, dark, enabled = card.open && card.acts, onImport = { onImport(found) }) }
+                card.found.forEachIndexed { index, found ->
+                    androidx.compose.runtime.key(found.id) {
+                        Box {
+                            FoundSignInRow(found, ink, dark, enabled = card.open && card.acts, onImport = { onImport(found) })
+                            // Between two rows, from the label on; it takes no room.
+                            if (index > 0) Box(Modifier.padding(start = spec.rowMark + spec.tileGap).fillMaxWidth().height(hairline()).background(ink.copy(alpha = spec.LINE_ALPHA)))
+                        }
+                    }
                 }
             }
         }
@@ -663,13 +677,15 @@ internal fun foundTitle(found: FoundSignIn): String {
 internal fun FoundSignInRow(found: FoundSignIn, ink: Color, dark: Boolean, enabled: Boolean, onImport: () -> Unit) {
     val spec = SetupStepCardSpec
     val shape = RoundedCornerShape(spec.rowMarkRadius)
+    // One width in every state, wider only where larger text needs it for "Imported".
+    val end = with(LocalDensity.current) { maxOf(spec.rowEnd, spec.rowGlyph + 4.dp + spec.secondary.fontSize.toDp() * spec.ROW_END_TEXT) }
     Row(
         Modifier.fillMaxWidth().height(tallEnough(spec.row, spec.rowTitle, spec.secondary)).testTag(SetupStepCardTags.found(found.id)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         when (found.state) {
             FoundSignIn.State.Looking, FoundSignIn.State.NoneFound -> Box(
-                Modifier.size(spec.rowMark).clip(shape).background(ink.copy(alpha = if (dark) 0.14f else 0.07f)),
+                Modifier.size(spec.rowMark).clip(shape).background(neutralTile(ink)),
                 contentAlignment = Alignment.Center,
             ) {
                 if (found.state == FoundSignIn.State.Looking) {
@@ -678,7 +694,7 @@ internal fun FoundSignInRow(found: FoundSignIn, ink: Color, dark: Boolean, enabl
                     Icon(Ionicon.RemoveCircleOutline, spec.rowGlyph, ink.copy(alpha = 0.5f))
                 }
             }
-            else -> com.slopus.happy.ui.gates.AiMark(foundMark(found.provider), size = spec.rowMark, radius = spec.rowMarkRadius, glyph = spec.rowGlyph)
+            else -> com.slopus.happy.ui.gates.AiMark(foundMark(found.provider), size = spec.rowMark, radius = spec.rowMarkRadius, glyph = spec.rowGlyph, ink = ink)
         }
         Spacer(Modifier.width(spec.tileGap))
         Column(Modifier.weight(1f)) {
@@ -711,7 +727,7 @@ internal fun FoundSignInRow(found: FoundSignIn, ink: Color, dark: Boolean, enabl
         when (found.state) {
             FoundSignIn.State.Ready, FoundSignIn.State.Importing, is FoundSignIn.State.Failed -> {
                 Spacer(Modifier.width(spec.rowEndGap))
-                Box(Modifier.width(spec.rowEnd), contentAlignment = Alignment.CenterEnd) {
+                Box(Modifier.width(end), contentAlignment = Alignment.CenterEnd) {
                     ChatAction(
                         title = stringResource(if (found.state is FoundSignIn.State.Failed) R.string.team_server_try_again else R.string.cloud_chat_found_import),
                         ink = ink,
@@ -726,7 +742,7 @@ internal fun FoundSignInRow(found: FoundSignIn, ink: Color, dark: Boolean, enabl
             }
             FoundSignIn.State.Imported -> {
                 Spacer(Modifier.width(spec.rowEndGap))
-                Row(Modifier.width(spec.rowEnd), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
+                Row(Modifier.width(end), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
                     Icon(Ionicon.CheckmarkCircle, spec.rowGlyph, HappyTheme.colors.success)
                     Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.cloud_chat_found_imported), style = spec.secondary, color = ink.copy(alpha = StartSpec.SECONDARY_ALPHA), maxLines = 1)
@@ -753,7 +769,7 @@ private fun StepTile(kind: SetupStepCard.Kind, ink: Color, dark: Boolean) {
         Image(painterResource(logo), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(spec.tile).clip(shape))
         return
     }
-    Box(Modifier.size(spec.tile).clip(shape).background(ink.copy(alpha = if (dark) 0.14f else 0.07f)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(spec.tile).clip(shape).background(neutralTile(ink)), contentAlignment = Alignment.Center) {
         Icon(
             when (kind) {
                 SetupStepCard.Kind.Inference -> Ionicon.SparklesOutline
@@ -785,19 +801,16 @@ internal fun ChatFace(avatar: ChatAvatar, modifier: Modifier = Modifier) {
 /**
  * The theme input, where the options go: a card ([agentBubble], [cardWidth]) of one row of equal cells, each a 52 disc
  * of the look (the system's split in two) with its name under it in 13/18, and the one on now ringed in the ink, 3
- * thick and 3 off; a tap tries a look at once. A band under, its action "Use Dark" keeps the look tried and answers
- * with it. It is the same size whatever is picked.
+ * thick and 3 off; a tap tries a look at once. Under the card, as far as what the agent offers is from its words, the
+ * action "Use Dark" on its leading edge, as wide as its label, keeps the look tried and answers with it.
  */
 @Composable
 internal fun ChatThemePicker(looks: List<ChatLook>, tried: String, ink: Color, onTry: (ChatLook) -> Unit, onPick: (ChatLook) -> Unit, modifier: Modifier = Modifier) {
     val spec = SetupStepCardSpec
     val current = looks.firstOrNull { it.id == tried } ?: looks.first()
-    // The cards' own ground, opaque: glass let the gradient's bands show through behind the looks (Kirill's artefact).
-    Column(
-        modifier.cardWidth().testTag(SetupStepCardTags.THEMES).agentBubble(chatShape(), ink).padding(spec.padding),
-        verticalArrangement = Arrangement.spacedBy(spec.band),
-    ) {
-        Row(Modifier.fillMaxWidth().selectableGroup()) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(OnboardingChatSpec.gapOffer)) {
+        // The cards' own ground, opaque: glass let the gradient's bands show through behind the looks (Kirill's artefact).
+        Row(Modifier.cardWidth().testTag(SetupStepCardTags.THEMES).agentBubble(chatShape(), ink).padding(spec.padding).selectableGroup()) {
             looks.forEach { look ->
                 val on = look.id == current.id
                 val ring by animateDpAsState(if (on) spec.ring else 0.dp, OnboardingMotion.swapping(), label = "ring")
@@ -824,7 +837,7 @@ internal fun ChatThemePicker(looks: List<ChatLook>, tried: String, ink: Color, o
             title = stringResource(R.string.cloud_chat_theme_use, current.label),
             ink = ink,
             onClick = { onPick(current) },
-            modifier = Modifier.fillMaxWidth().testTag(SetupStepCardTags.PICK),
+            modifier = Modifier.testTag(SetupStepCardTags.PICK),
         )
     }
 }

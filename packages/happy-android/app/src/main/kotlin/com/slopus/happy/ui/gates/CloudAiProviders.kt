@@ -33,6 +33,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import com.slopus.happy.ui.connection.neutralTile
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -156,6 +157,8 @@ object AiProviderSpec {
     val mark = 44.dp
     val markRadius = 12.dp
     val markGlyph = 24.dp
+    /** Claude's own orange, its mark's. */
+    val claude = Color(0xFFD97757)
     val sheetMark = 36.dp
     val sheetMarkRadius = 10.dp
     val sheetMarkGlyph = 20.dp
@@ -283,25 +286,24 @@ private fun wayNote(provider: AiProvider, way: AiWay): String = when (way) {
 }
 
 /**
- * A provider's mark on a tile, in the add chooser's colours (FamilyMark):
- * the vendor's own where there is one, desktop's AssistantMark paths as
- * vectors (OpenAI's for ChatGPT, Claude's, Grok's for xAI), all three at
- * one size so none looks smaller; Bedrock and a custom endpoint a glyph.
+ * A provider's mark on the neutral tile every onboarding glyph stands on ([ink], faint), never one of its brand's
+ * colour: the vendor's own where there is one, desktop's AssistantMark paths as vectors (OpenAI's for ChatGPT, Claude's
+ * in its own orange, Grok's for xAI), all three at one size so none looks smaller; Bedrock and a custom endpoint a glyph.
  */
 @Composable
-internal fun AiMark(provider: AiProvider, size: Dp = AiProviderSpec.mark, radius: Dp = AiProviderSpec.markRadius, glyph: Dp = AiProviderSpec.markGlyph) {
+internal fun AiMark(provider: AiProvider, size: Dp = AiProviderSpec.mark, radius: Dp = AiProviderSpec.markRadius, glyph: Dp = AiProviderSpec.markGlyph, ink: Color = HappyTheme.colors.text) {
     val (color, icon, drawable) = when (provider) {
-        AiProvider.ChatGpt -> Triple(SettingsTiles.green, null, R.drawable.ai_mark_openai)
-        AiProvider.Claude -> Triple(SettingsTiles.orange, null, R.drawable.ai_mark_claude)
-        AiProvider.Xai -> Triple(SettingsTiles.gray, null, R.drawable.ai_mark_grok)
-        AiProvider.Bedrock -> Triple(SettingsTiles.indigo, Ionicon.CloudOutline, null)
-        AiProvider.Custom -> Triple(SettingsTiles.blue, Ionicon.CodeSlashOutline, null)
+        AiProvider.ChatGpt -> Triple(ink, null, R.drawable.ai_mark_openai)
+        AiProvider.Claude -> Triple(AiProviderSpec.claude, null, R.drawable.ai_mark_claude)
+        AiProvider.Xai -> Triple(ink, null, R.drawable.ai_mark_grok)
+        AiProvider.Bedrock -> Triple(ink, Ionicon.CloudOutline, null)
+        AiProvider.Custom -> Triple(ink, Ionicon.CodeSlashOutline, null)
     }
-    Box(Modifier.size(size).clip(RoundedCornerShape(radius)).background(color), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(radius)).background(neutralTile(ink)), contentAlignment = Alignment.Center) {
         if (drawable != null) {
-            Image(painterResource(drawable), null, contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(Color.White), modifier = Modifier.size(glyph * 0.9f).testTag(AiProviderTags.mark(provider)))
+            Image(painterResource(drawable), null, contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(color), modifier = Modifier.size(glyph * 0.9f).testTag(AiProviderTags.mark(provider)))
         } else if (icon != null) {
-            Icon(icon, glyph, Color.White)
+            Icon(icon, glyph, color)
         }
     }
 }
