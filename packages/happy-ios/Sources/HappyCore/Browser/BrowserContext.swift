@@ -4,7 +4,7 @@ import HappyWire
 extension AgentClient {
     public func browserWorkspace(agentID: String? = nil, artifactID: String? = nil) async throws -> String {
         if let artifactID {
-            let object = try await artifact(artifactID)
+            let object = try await artifact(.catalog(artifactID))
             let source = object["updatedSource"] ?? object["source"]
             if let id = source?["workspaceId"]?.stringValue ?? source?["projectId"]?.stringValue, BrowserPolicy.validID(id) { return id }
             if let id = source?["agentId"]?.stringValue { return try await workspace(ofAgent: id) }
@@ -30,6 +30,16 @@ extension AgentClient {
         let listing = try await decode(Listing.self, "GET", "/v0/workspaces")
         guard let workspace = listing.workspaces.first(where: { $0.status == "active" && $0.compute.type == "host" && $0.compute.runnerId == nil }) else { throw BrowserError.unavailable }
         return workspace.id
+    }
+
+    /// The workspace whose network `source`'s pages reach: the catalog
+    /// artifact's own source's, a task's agent's, or the host's with none.
+    public func browserWorkspace(of source: ArtifactSource?) async throws -> String {
+        switch source {
+        case .catalog(let id): try await browserWorkspace(artifactID: id)
+        case .task(let id): try await browserWorkspace(agentID: id)
+        case nil: try await browserWorkspace()
+        }
     }
 
     /// The workspace `agentID` runs in; unavailable on a Happy Cloud

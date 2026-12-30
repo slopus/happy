@@ -6820,6 +6820,10 @@ extension RussianText {
     public var native_serverDocuments_askLeft: String { "Кратко расскажи, что осталось" }
     public var native_serverDocuments_askSplit: String { "Разбей самое большое дело на шаги" }
     public var native_serverDocuments_askGroup: String { "Сгруппируй дела под заголовками" }
+    public var native_taskArtifacts_chat: String { "Спросите об этом артефакте или попросите его изменить." }
+    public var native_taskArtifacts_chatRead: String { "Спросите что угодно об этом артефакте." }
+    public var native_taskArtifacts_askExplain: String { "Объясни этот артефакт" }
+    public var native_taskArtifacts_askImprove: String { "Предложи улучшения" }
     public var native_sidebarArrangement_addToFolder: String { "Добавить в папку" }
     public var native_sidebarArrangement_moveToFolder: String { "Переместить в папку" }
     public var native_sidebarArrangement_newFolder: String { "Новая папка" }

@@ -6820,6 +6820,10 @@ extension JapaneseText {
     public var native_serverDocuments_askLeft: String { "残っているものをまとめて" }
     public var native_serverDocuments_askSplit: String { "一番大きな ToDo を手順に分けて" }
     public var native_serverDocuments_askGroup: String { "ToDo を見出しごとにまとめて" }
+    public var native_taskArtifacts_chat: String { "このアーティファクトについて質問したり、変更を頼んだりできます。" }
+    public var native_taskArtifacts_chatRead: String { "このアーティファクトについて何でも質問できます。" }
+    public var native_taskArtifacts_askExplain: String { "このアーティファクトを説明して" }
+    public var native_taskArtifacts_askImprove: String { "改善案を出して" }
     public var native_sidebarArrangement_addToFolder: String { "フォルダに追加" }
     public var native_sidebarArrangement_moveToFolder: String { "フォルダへ移動" }
     public var native_sidebarArrangement_newFolder: String { "新規フォルダ" }

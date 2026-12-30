@@ -6820,6 +6820,10 @@ extension GermanText {
     public var native_serverDocuments_askLeft: String { "Fasse zusammen, was noch offen ist" }
     public var native_serverDocuments_askSplit: String { "Teile das größte To-do in Schritte auf" }
     public var native_serverDocuments_askGroup: String { "Gruppiere die To-dos unter Überschriften" }
+    public var native_taskArtifacts_chat: String { "Frag etwas zu diesem Artefakt oder lass es ändern." }
+    public var native_taskArtifacts_chatRead: String { "Frag alles zu diesem Artefakt." }
+    public var native_taskArtifacts_askExplain: String { "Erkläre mir dieses Artefakt" }
+    public var native_taskArtifacts_askImprove: String { "Schlag Verbesserungen vor" }
     public var native_sidebarArrangement_addToFolder: String { "Zu Ordner hinzufügen" }
     public var native_sidebarArrangement_moveToFolder: String { "In Ordner verschieben" }
     public var native_sidebarArrangement_newFolder: String { "Neuer Ordner" }

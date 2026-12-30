@@ -6820,6 +6820,10 @@ extension KoreanText {
     public var native_serverDocuments_askLeft: String { "남은 일을 요약해 줘" }
     public var native_serverDocuments_askSplit: String { "가장 큰 할 일을 단계로 나눠 줘" }
     public var native_serverDocuments_askGroup: String { "할 일을 제목별로 묶어 줘" }
+    public var native_taskArtifacts_chat: String { "이 아티팩트에 대해 묻거나 변경을 요청하세요." }
+    public var native_taskArtifacts_chatRead: String { "이 아티팩트에 대해 무엇이든 물어보세요." }
+    public var native_taskArtifacts_askExplain: String { "이 아티팩트를 설명해 줘" }
+    public var native_taskArtifacts_askImprove: String { "개선할 점을 제안해 줘" }
     public var native_sidebarArrangement_addToFolder: String { "폴더에 추가" }
     public var native_sidebarArrangement_moveToFolder: String { "폴더로 이동" }
     public var native_sidebarArrangement_newFolder: String { "새 폴더" }

@@ -198,11 +198,11 @@ extension AgentClient {
     /// computer stores it, gives the version's agent access and tells it,
     /// in one change. The action itself is never sent; the computer reads
     /// it from the stored document.
-    public func saveSecretAction(artifactId: String, version: Int, element: String, id: String, secret: JSONValue, ifMatch: String?) async throws -> GenUISecretSaved {
+    public func saveSecretAction(_ source: ArtifactSource, version: Int, element: String, id: String, secret: JSONValue, ifMatch: String?) async throws -> GenUISecretSaved {
         struct Answer: Decodable { let secret: StoredSecret; let outcome: String }
         var body: [String: JSONValue] = ["id": .string(id), "element": .string(element), "secret": secret, "mutationId": .string(ClientID.make())]
         if let ifMatch { body["ifMatch"] = .string(ifMatch) }
-        let answer = try await decode(Answer.self, "POST", "/v0/artifacts/\(Self.escape(artifactId))/versions/\(version)/actions", json: .object(body))
+        let answer = try await decode(Answer.self, "POST", "\(source.path)/versions/\(version)/actions", json: .object(body))
         return GenUISecretSaved(secret: answer.secret, created: answer.outcome == "created")
     }
 }

@@ -252,7 +252,7 @@ public struct References: Equatable, Sendable {
             return Preview(path: path, width: size.width, height: size.height, thumbhash: entry.thumbhash, background: ground)
         }
         if artifact.type == "image", !artifact.live, let entry = artifact.entry, entry.mimeType.hasPrefix("image/") {
-            let path = ArtifactSummary.served(id: artifact.id, version: artifact.latestVersion, route: "files", file: entry.path)
+            let path = ArtifactSummary.served(.catalog(artifact.id), version: artifact.latestVersion, route: "files", file: entry.path)
             return Preview(path: path, thumbhash: entry.thumbhash, background: ground)
         }
         if let path = artifact.imagePath {

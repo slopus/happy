@@ -34,13 +34,16 @@ public final class MediaStore: @unchecked Sendable {
         case vault(String)
         /// A task's conversation, by its agent.
         case conversation(String)
+        /// The artifact a task holds, by its agent (`ArtifactSource.task`).
+        case taskArtifact(String)
 
-        /// By the file's ID; nil for one that is no vault's or conversation's.
+        /// By the file's ID; nil for one that is none of theirs.
         public init?(_ id: String) {
             let parts = id.split(separator: "/", maxSplits: 2, omittingEmptySubsequences: false)
             guard parts.count == 3, !parts[1].isEmpty else { return nil }
             switch parts[0] {
             case "vault": self = .vault(String(parts[1]))
+            case "task-artifact": self = .taskArtifact(String(parts[1]))
             case "attachment", "image", "tool": self = .conversation(String(parts[1]))
             default: return nil
             }
@@ -51,6 +54,7 @@ public final class MediaStore: @unchecked Sendable {
             switch self {
             case .vault(let id): "vault-" + Self.escaped(id)
             case .conversation(let id): "conversation-" + Self.escaped(id)
+            case .taskArtifact(let id): "task-artifact-" + Self.escaped(id)
             }
         }
 

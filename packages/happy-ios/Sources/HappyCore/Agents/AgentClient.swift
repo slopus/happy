@@ -958,42 +958,43 @@ public final class AgentClient: Sendable {
 
     // MARK: Artifacts
 
-    /// An artifact object, a deleted one's too (`GET /v0/artifacts/:artifactId`).
-    public func artifact(_ artifactId: String) async throws -> JSONValue {
-        guard let artifact = try await decode(JSONValue.self, "GET", "/v0/artifacts/\(Self.escape(artifactId))")["artifact"] else { throw AgentClientError.invalidResponse }
+    /// An artifact object, a deleted one's too (`GET /v0/artifacts/:artifactId`),
+    /// or a task's (`GET /v0/task-artifacts/:agentId`), whose title is its task's name.
+    public func artifact(_ source: ArtifactSource) async throws -> JSONValue {
+        guard let artifact = try await decode(JSONValue.self, "GET", source.path)["artifact"] else { throw AgentClientError.invalidResponse }
         return artifact
     }
 
     /// What the daemon serves every page beside its files: `api/v1/style.css`,
     /// `client.js` and the rest (`GET /v0/artifacts/:id/api/v1/*`). `path` is
     /// what follows `api/v1/`, escaped as the page wrote it.
-    public func artifactAPI(_ artifactId: String, path: String) async throws -> HTTP1Response {
-        try await send("GET", "/v0/artifacts/\(Self.escape(artifactId))/api/v1/\(path)", category: .file)
+    public func artifactAPI(_ source: ArtifactSource, path: String) async throws -> HTTP1Response {
+        try await send("GET", "\(source.path)/api/v1/\(path)", category: .file)
     }
 
     /// One version of an artifact, `nil` for the latest: its entry, its files
     /// and how it wants to be shown.
-    public func artifactVersion(_ artifactId: String, version: Int?) async throws -> AgentWire.ArtifactVersion {
+    public func artifactVersion(_ source: ArtifactSource, version: Int?) async throws -> AgentWire.ArtifactVersion {
         struct Answer: Decodable { let version: AgentWire.ArtifactVersion }
-        return try await decode(Answer.self, "GET", "/v0/artifacts/\(Self.escape(artifactId))/versions/\(version.map(String.init) ?? "latest")").version
+        return try await decode(Answer.self, "GET", "\(source.path)/versions/\(version.map(String.init) ?? "latest")").version
     }
 
     /// One file of a numbered version, whole or one range of it. `path` is
     /// the manifest's, each segment escaped on its own. `range` is a `Range` header as a player sent it.
-    public func artifactFile(_ artifactId: String, version: Int, path: String, range: String? = nil) async throws -> HTTP1Response {
+    public func artifactFile(_ source: ArtifactSource, version: Int, path: String, range: String? = nil) async throws -> HTTP1Response {
         let headers = range.map { ["Range": $0] } ?? [:]
         let escaped = path.split(separator: "/", omittingEmptySubsequences: false).map { Self.escape(String($0)) }.joined(separator: "/")
-        return try await send("GET", "/v0/artifacts/\(Self.escape(artifactId))/versions/\(version)/files/\(escaped)", headers: headers, category: .file)
+        return try await send("GET", "\(source.path)/versions/\(version)/files/\(escaped)", headers: headers, category: .file)
     }
 
     /// A `gen_ui` version's render document (`GenUIRenderDocument.path`),
     /// whole, read by its path whether or not the version's files list it:
     /// a Happy Agent lists it, a Happy Cloud server leaves it out and serves
     /// it all the same (happy-cluster API.md, "Gen UI artifacts").
-    public func genUIRender(_ artifactId: String, version: Int) async throws -> Data {
+    public func genUIRender(_ source: ArtifactSource, version: Int) async throws -> Data {
         var data = Data()
         try await Self.read({ range in
-            try await artifactFile(artifactId, version: version, path: GenUIRenderDocument.path, range: range.map { "bytes=\($0.lowerBound)-\($0.upperBound)" })
+            try await artifactFile(source, version: version, path: GenUIRenderDocument.path, range: range.map { "bytes=\($0.lowerBound)-\($0.upperBound)" })
         }, each: { piece, _, _ in data.append(piece) })
         return data
     }

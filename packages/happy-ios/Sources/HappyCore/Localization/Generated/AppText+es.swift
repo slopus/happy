@@ -6820,6 +6820,10 @@ extension SpanishText {
     public var native_serverDocuments_askLeft: String { "Resume lo que queda" }
     public var native_serverDocuments_askSplit: String { "Divide la tarea más grande en pasos" }
     public var native_serverDocuments_askGroup: String { "Agrupa las tareas bajo encabezados" }
+    public var native_taskArtifacts_chat: String { "Pregunta sobre este artefacto o pide que lo cambie." }
+    public var native_taskArtifacts_chatRead: String { "Pregunta lo que quieras sobre este artefacto." }
+    public var native_taskArtifacts_askExplain: String { "Explícame este artefacto" }
+    public var native_taskArtifacts_askImprove: String { "Sugiere cómo mejorarlo" }
     public var native_sidebarArrangement_addToFolder: String { "Añadir a carpeta" }
     public var native_sidebarArrangement_moveToFolder: String { "Mover a carpeta" }
     public var native_sidebarArrangement_newFolder: String { "Nueva carpeta" }

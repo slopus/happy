@@ -7,7 +7,7 @@ import OSLog
 /// CONNECT support preserves the page's real origin, TLS and WebSocket protocol.
 public actor BrowserProxy {
     public enum Scope: Sendable {
-        case artifact(id: String, version: Int, authority: BrowserPolicy.Authority, workspaceID: String?)
+        case artifact(ArtifactSource, version: Int, authority: BrowserPolicy.Authority, workspaceID: String?)
         case space(id: String, version: Int, preview: Bool, authority: BrowserPolicy.Authority, workspaceID: String?)
         case workspace(id: String)
         /// A page opened from an agent's chat: the network its commands
@@ -29,8 +29,8 @@ public actor BrowserProxy {
         /// bridge. Other destinations use its separately resolved network.
         fileprivate func files(for authority: BrowserPolicy.Authority, vaults: BrowserFiles.VaultBase) -> BrowserFiles? {
             switch self {
-            case .artifact(let id, let version, let allowed, _) where allowed == authority:
-                .artifact(id: id, version: version)
+            case .artifact(let source, let version, let allowed, _) where allowed == authority:
+                .artifact(source, version: version)
             case .space(let id, let version, let preview, let allowed, _) where allowed == authority:
                 .space(id: id, version: version, preview: preview)
             case .vaultArtifact(let surfaceId, let entryId, let version, let allowed) where allowed == authority:

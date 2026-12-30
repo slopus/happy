@@ -12392,6 +12392,18 @@ public protocol AppText: Sendable {
     /// native.serverDocuments.askGroup: Group the todos under headings
     /// - Note: A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message.
     var native_serverDocuments_askGroup: String { get }
+    /// native.taskArtifacts.chat: Ask about this artifact, or have it changed.
+    /// - Note: The line in the empty agent chat of a task that is an artifact, over a few suggestions.
+    var native_taskArtifacts_chat: String { get }
+    /// native.taskArtifacts.chatRead: Ask anything about this artifact.
+    /// - Note: The same line for someone who may not change the artifact.
+    var native_taskArtifacts_chatRead: String { get }
+    /// native.taskArtifacts.askExplain: Explain this artifact
+    /// - Note: A suggestion in the agent chat of a task's artifact; a tap sends it to the agent as the person's own message.
+    var native_taskArtifacts_askExplain: String { get }
+    /// native.taskArtifacts.askImprove: Suggest improvements
+    /// - Note: A suggestion in the agent chat of a task's artifact; a tap sends it to the agent as the person's own message.
+    var native_taskArtifacts_askImprove: String { get }
     /// native.sidebarArrangement.addToFolder: Add to folder
     /// - Note: Menu item on a sidebar row: opens a list of the space's folders (and New folder) to put the item in.
     var native_sidebarArrangement_addToFolder: String { get }
@@ -12501,7 +12513,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5434)
+        index.reserveCapacity(5438)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -18685,6 +18697,10 @@ extension TranslationCatalog {
 
     private static func fill27(_ index: inout [String: Lookup]) {
         index["native.serverDocuments.askGroup"] = { text, _ in text.native_serverDocuments_askGroup }
+        index["native.taskArtifacts.chat"] = { text, _ in text.native_taskArtifacts_chat }
+        index["native.taskArtifacts.chatRead"] = { text, _ in text.native_taskArtifacts_chatRead }
+        index["native.taskArtifacts.askExplain"] = { text, _ in text.native_taskArtifacts_askExplain }
+        index["native.taskArtifacts.askImprove"] = { text, _ in text.native_taskArtifacts_askImprove }
         index["native.sidebarArrangement.addToFolder"] = { text, _ in text.native_sidebarArrangement_addToFolder }
         index["native.sidebarArrangement.moveToFolder"] = { text, _ in text.native_sidebarArrangement_moveToFolder }
         index["native.sidebarArrangement.newFolder"] = { text, _ in text.native_sidebarArrangement_newFolder }

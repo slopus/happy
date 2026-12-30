@@ -474,7 +474,7 @@ final class TailcatClientsTests: XCTestCase {
         let mode = AgentWire.Mode(providerId: "claude", modelId: "anthropic/sonnet-5", effort: "high", serviceTier: nil, permissionMode: "auto")
         _ = try await client.health()
         _ = try await client.media("a1", toolCallId: "t1", index: 0)
-        _ = try await client.artifactFile("r1", version: 2, path: "report.md")
+        _ = try await client.artifactFile(.catalog("r1"), version: 2, path: "report.md")
         _ = try await client.image("/v0/bots/b1/avatar")
         try await client.sendMessage("a1", id: "m1", text: "hi", images: [], mode: mode)
         try await client.sendMessage("a1", id: "m2", text: "", images: [(mimeType: "image/png", data: Data([1]))], mode: mode)
