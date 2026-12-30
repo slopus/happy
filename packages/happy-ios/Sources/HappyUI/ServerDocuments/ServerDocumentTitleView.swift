@@ -15,6 +15,18 @@ final class ServerDocumentTitleView: UIView {
     private let mark = DetailMarkView()
     private let note = UILabel()
     var onPicture: (() -> Void)?
+    /// How far it may reach across the window, where something else has the
+    /// rest of the bar's row; nil for all the bar gives it.
+    var reach: ClosedRange<CGFloat>? { didSet { if reach != oldValue { setNeedsLayout() } } }
+
+    private var room: CGRect {
+        guard let reach, let window else { return bounds }
+        let own = convert(CGRect(x: reach.lowerBound, y: 0, width: reach.upperBound - reach.lowerBound, height: 1), from: window)
+        let left = max(0, own.minX), right = min(bounds.width, own.maxX)
+        return CGRect(x: left, y: 0, width: max(0, right - left), height: bounds.height)
+    }
+
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { room.contains(point) }
 
     /// `placeholder`: what one without a name is shown as.
     init(images: Images, placeholder: String) {
@@ -81,11 +93,15 @@ final class ServerDocumentTitleView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         let words = note.text?.isEmpty == false
-        let layout = ServerDocumentTitleLayout(size: bounds.size, titleHeight: ceil(field.font?.lineHeight ?? 0) + 2, noteHeight: words ? ceil(note.font.lineHeight) : nil)
-        picture.frame = layout.mark
+        let layout = ServerDocumentTitleLayout(size: room.size, titleHeight: ceil(field.font?.lineHeight ?? 0) + 2, noteHeight: words ? ceil(note.font.lineHeight) : nil)
+        let room = room, mirrored = effectiveUserInterfaceLayoutDirection == .rightToLeft
+        func placed(_ frame: CGRect) -> CGRect {
+            frame.offsetBy(dx: mirrored ? room.maxX - frame.maxX - frame.minX : room.minX, dy: 0)
+        }
+        picture.frame = placed(layout.mark)
         mark.frame = picture.bounds
-        field.frame = layout.title
-        note.frame = layout.note ?? .zero
+        field.frame = placed(layout.title)
+        note.frame = layout.note.map(placed) ?? .zero
     }
 }
 #endif

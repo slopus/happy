@@ -39,6 +39,8 @@ final class PanelDivider: NSObject, UIGestureRecognizerDelegate, UIPointerIntera
     private let tap = UITapGestureRecognizer()
     private var resting: Timer?
     private var layout: PanelDividerLayout?
+    /// A finger comes down on the surface: a last look at where the line is.
+    var reached: () -> Void = {}
     /// Taken hold of, and how far from where: to the right.
     var began: () -> Void = {}
     var moved: (CGFloat) -> Void = { _ in }
@@ -130,6 +132,7 @@ final class PanelDivider: NSObject, UIGestureRecognizerDelegate, UIPointerIntera
     // MARK: What is the line's, and what is what stands there's
 
     func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        if gesture === pan, !isDragging { reached() }
         guard let layout, !handle.isHidden else { return false }
         let point = touch.location(in: surface)
         // The ends of a selection are dragged too, close to the line.
@@ -148,6 +151,9 @@ final class PanelDivider: NSObject, UIGestureRecognizerDelegate, UIPointerIntera
     func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
         gesture === pan && other is UIPanGestureRecognizer
     }
+
+    /// What is under the line may answer the first of two taps.
+    func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { gesture === tap }
 
     private static func selects(_ view: UIView?) -> Bool {
         var view = view

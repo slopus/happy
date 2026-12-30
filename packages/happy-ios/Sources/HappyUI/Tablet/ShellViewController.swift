@@ -417,6 +417,7 @@ public final class ShellViewController: UIViewController {
 
     private lazy var divider: PanelDivider = {
         let divider = PanelDivider(on: view, label: Strings.Tablet.sidebarWidth, identifier: "home-divider")
+        divider.reached = { [weak self] in self?.placeDivider() }
         divider.began = { [weak self] in
             guard let self else { return }
             draggedFrom = homeWidth(view.bounds.width)
@@ -453,9 +454,12 @@ public final class ShellViewController: UIViewController {
     private func homeWidth(_ window: CGFloat) -> CGFloat { SplitRule.sidebarWidth(windowWidth: window, wanted: held ?? PanelWidth.home.wanted) }
 
     private func applyHomeWidth() {
-        updateMode()
-        split?.view.setNeedsLayout()
-        split?.view.layoutIfNeeded()
+        let changes = {
+            self.updateMode()
+            self.split?.view.setNeedsLayout()
+            self.split?.view.layoutIfNeeded()
+        }
+        if let chat = main.topViewController as? ChatViewController { chat.keepingNewest(changes) } else { changes() }
         placeDivider()
     }
 
