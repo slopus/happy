@@ -279,8 +279,6 @@ class CallSystem(
             before?.let { telecom.ended(it.key, missed = false) }
             telecom.ongoing(after.key)
             CallService.start(context)
-        } else {
-            CallService.update(context)
         }
         if (after.phase == CallPhase.Live || after.phase == CallPhase.Reconnecting) telecom.active(after.key)
         if (routed != after.speaker) {
