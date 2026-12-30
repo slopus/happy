@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.gates
 
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -165,7 +166,7 @@ class CloudOnboardingFlowTest {
         rule.onAllNodesWithTag(CloudTags.SECONDARY).assertCountEquals(0)
         rule.onAllNodesWithText("Skip for now").assertCountEquals(0)
         rule.onNodeWithTag(CloudTags.PRIMARY).assertTextEquals("Continue").assertIsNotEnabled()
-        assertDp("Continue's foot", rule.onRoot().bounds.bottom - StartSpec.bottomPadding, rule.node(CloudTags.PRIMARY).bounds.bottom)
+        assertDp("Continue's foot", rule.onRoot().bounds.bottom - CloudSpec.bottomLine, rule.node(CloudTags.PRIMARY).bounds.bottom)
         rule.barSkip().assertIsDisplayed().performClick()
         rule.waitForIdle()
         assertEquals(listOf("skip inference"), asked)
@@ -248,14 +249,14 @@ class CloudOnboardingFlowTest {
         assertEquals(emptyList<String?>(), invited)
     }
 
-    /** Skip is the bar's while nothing is sent (Kirill, 2026-12-16): Send invite is the step's one action, where every step's last one is. */
+    /** Skip is the bar's while nothing is sent (Kirill, 2026-12-16): Send invite is the step's one action, right under the field as every form's. */
     @Test
     fun skipIsInTheBarAndSendInviteIsTheOneAction() {
         show(teammatesGate, build = teammates({ error("not sent") }, mutableListOf()))
         rule.onAllNodesWithTag(CloudTags.SECONDARY).assertCountEquals(0)
         rule.onAllNodesWithText("Skip for now").assertCountEquals(0)
         rule.onNodeWithTag(CloudTags.PRIMARY).assertTextEquals("Invite")
-        assertDp("Send invite's foot", rule.onRoot().bounds.bottom - StartSpec.bottomPadding, rule.node(CloudTags.PRIMARY).bounds.bottom)
+        assertDp("Send invite under the field's status line", (8 + 20 + 24).dp, rule.node(CloudTags.PRIMARY).bounds.top - rule.node(OnboardingStepTags.INVITE_EMAIL).bounds.bottom)
         rule.barSkip().assertIsDisplayed().performClick()
         rule.waitForIdle()
         assertEquals(listOf("skip teammates"), asked)

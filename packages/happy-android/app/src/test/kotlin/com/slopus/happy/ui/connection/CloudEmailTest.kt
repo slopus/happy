@@ -11,6 +11,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyDescendant
@@ -45,9 +46,9 @@ import org.robolectric.annotation.Config
 /**
  * Continue with email's two steps on Happy Cloud's gradient: the address
  * with Send code, then the 6-digit code with Verify, Resend (a minute after
- * each code) and Change email under them. What either step is told (why it
- * was refused, a wait, a new code sent) is a toast over the top, which
- * moves nothing; a 429's wait is on its buttons too. The code step has no
+ * each code) and Change email under them. What typing can fix is said in the
+ * field's status line; the rest (a wait, a new code sent, no network) is a
+ * toast over the top; neither moves anything; a 429's wait is on its buttons too. The code step has no
  * Paste and no "Open email app": a code arriving whole in the field, by
  * the keyboard's or the system's own means, is read for its six digits.
  */
@@ -103,7 +104,7 @@ class CloudEmailTest {
 
     private fun label(tag: String, text: String) = rule.node(tag).assert(hasAnyDescendant(hasText(text)))
 
-    /** The column's 363 (411 less 24 a side), the field 56 tall, Send code 48 above the bottom. */
+    /** The column's 363 (411 less 24 a side), the field 58 tall, Send code right under its status line. */
     @Test
     fun theEmailStepAsksForAnAddress() {
         emailStep()
@@ -111,9 +112,11 @@ class CloudEmailTest {
         rule.onNodeWithText("We’ll email you a 6-digit code. No password needed.").assertExists()
         val field = rule.node(CloudTags.EMAIL).bounds
         assertDp("field as wide as the column", (PHONE_WIDTH - 48).dp, field.width)
-        assertDp("field 56 tall", 56.dp, field.height)
+        assertDp("field 58 tall", 58.dp, field.height)
         val send = rule.node(CloudTags.PRIMARY).bounds
-        assertDp("send 48 above the bottom", (891 - 48).dp, send.bottom)
+        // The status line 8 under the field, its 20 kept, then 24.
+        assertDp("send under the kept status line", field.bottom + (8 + 20 + 24).dp, send.top)
+        rule.node(CloudTags.EMAIL).assertIsFocused()
         assertDp("send centred", (PHONE_WIDTH / 2f).dp, (send.left + send.right) / 2)
         rule.node(CloudTags.EMAIL).assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentType, ContentType.EmailAddress))
         // Nothing worth sending yet.
@@ -127,19 +130,23 @@ class CloudEmailTest {
         assertEquals(listOf("send ada@example.com", "back"), taps)
     }
 
-    /** Why the address step was refused is a toast over its top: the field and Send code are where they were, and its close tells the caller. */
+    /** An address that isn't one is said under the field; any other refusal is a toast over the step's top: the field and Send code are where they were, and its close tells the caller. */
     @Test
     fun theEmailStepSaysWhyItWasRefused() {
         emailStep()
         val before = listOf(CloudTags.TITLE, CloudTags.EMAIL, CloudTags.PRIMARY).map { rule.node(it).bounds }
         val said = listOf(
-            EmailSignIn.InvalidEmail to "That doesn’t look like an email address.",
             EmailSignIn.Unavailable to "Email sign-in isn’t working right now. Try again in a moment.",
             EmailSignIn.Unsupported("Email sign-in is not configured.") to "Email sign-in is not configured.",
             EmailSignIn.Unsupported(null) to "Email sign-in isn’t available yet.",
             EmailSignIn.RateLimited(42, null) to "Too many tries. Wait a moment, then try again.",
             EmailSignIn.Failed(CloudException.Reason.Failed) to "Something went wrong. Try again.",
         )
+        outcome = EmailSignIn.InvalidEmail
+        rule.waitForIdle()
+        rule.onNodeWithText("That doesn’t look like an email address.").assertExists()
+        rule.node(ToastTags.TOAST).assertDoesNotExist()
+        assertEquals("the status line moved something", before, listOf(CloudTags.TITLE, CloudTags.EMAIL, CloudTags.PRIMARY).map { rule.node(it).bounds })
         for ((answer, text) in said) {
             outcome = answer
             rule.waitForIdle()
@@ -168,9 +175,8 @@ class CloudEmailTest {
     }
 
     /**
-     * The field under the words, then at the bottom, top to bottom:
-     * Verify, Resend code 8 under it, Change email straight under that and
-     * 48 above the bottom; each as wide as the widest (at least 280) and
+     * The field under the words, focused, then right under its status line
+     * Verify, Resend code 4 under it, Change email straight under that; each as wide as the widest (at least 280) and
      * centred. Nothing else is on the step: no Paste in the field, no
      * "Open email app".
      */
@@ -184,14 +190,14 @@ class CloudEmailTest {
         rule.node(CloudTags.EMAIL_CODE).assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentType, ContentType.SmsOtpCode))
         val field = rule.node(CloudTags.EMAIL_CODE).bounds
         assertDp("field as wide as the column", (PHONE_WIDTH - 48).dp, field.width)
-        assertDp("field 56 tall", 56.dp, field.height)
+        assertDp("field 58 tall", 58.dp, field.height)
         val verify = rule.node(CloudTags.PRIMARY).bounds
         val resend = rule.node(CloudTags.SECONDARY).bounds
         val change = rule.node(CloudTags.TERTIARY).bounds
-        assertEquals("verify under the field", true, verify.top >= field.bottom + 16.dp)
-        assertDp("resend 8 under verify", verify.bottom + 8.dp, resend.top)
+        rule.node(CloudTags.EMAIL_CODE).assertIsFocused()
+        assertDp("verify under the kept status line", field.bottom + (8 + 20 + 24).dp, verify.top)
+        assertDp("resend 4 under verify", verify.bottom + 4.dp, resend.top)
         assertDp("change email straight under resend", resend.bottom, change.top)
-        assertDp("change email 48 above the bottom", (891 - 48).dp, change.bottom)
         for ((name, button) in listOf("verify" to verify, "resend" to resend, "change email" to change)) {
             assertDp("$name centred", (PHONE_WIDTH / 2f).dp, (button.left + button.right) / 2)
             assertDp("$name as wide as the others", verify.width, button.width)
@@ -257,7 +263,7 @@ class CloudEmailTest {
     }
 
     /**
-     * Why the code was refused, a wait, a failed resend: a toast over the
+     * A wrong code is said under the field; a wait, a failed resend: a toast over the
      * top, in its warning colour, and nothing on the step moves for it,
      * coming, changing or going. A resend's new code is said there too,
      * quietly. Its close tells the caller.
@@ -268,8 +274,12 @@ class CloudEmailTest {
         codeStep()
         val before = codeLayout()
         rule.node(ToastTags.TOAST).assertDoesNotExist()
+        outcome = EmailSignIn.InvalidCode
+        rule.waitForIdle()
+        rule.onNodeWithText("That code is wrong or has expired.").assertExists()
+        rule.node(ToastTags.TOAST).assertDoesNotExist()
+        assertEquals("the status line moved something", before, codeLayout())
         val said = listOf(
-            EmailSignIn.InvalidCode to "That code is wrong or has expired.",
             EmailSignIn.Sent to "We sent you a new code.",
             EmailSignIn.Unavailable to "Email sign-in isn’t working right now. Try again in a moment.",
             EmailSignIn.Unsupported("Email sign-in is not configured.") to "Email sign-in is not configured.",

@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,9 +33,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import com.slopus.happy.ui.components.isPhone
+import com.slopus.happy.ui.connection.BarControl
+import com.slopus.happy.ui.connection.CloudAction
+import com.slopus.happy.ui.connection.CloudBar
 import com.slopus.happy.ui.connection.CloudSpec
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
@@ -53,10 +55,7 @@ import com.slopus.happy.ui.components.HappyMenuItem
 import com.slopus.happy.ui.components.HappyMenuSection
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
-import com.slopus.happy.ui.components.LocalBarOnGlass
 import com.slopus.happy.ui.components.RoundButton
-import com.slopus.happy.ui.components.StackHeader
-import com.slopus.happy.ui.components.TopBar
 import com.slopus.happy.ui.components.RoundButtonDisplay
 import com.slopus.happy.ui.components.RoundButtonSize
 import com.slopus.happy.ui.onboarding.GetHelpAlert
@@ -109,26 +108,14 @@ object StartSpec {
 
     /** The onboarding pills' least width, iOS's. */
     val connectMinWidth = 280.dp
-    val bottomPadding = 48.dp
-    /** Kept under the last button, above the bottom inset (iOS StartLayout's). */
-    val cloudBottomPadding = 24.dp
     /** The least kept beside the group of buttons, where larger or longer words widen it. */
     val groupMargin = 16.dp
     /** Between two buttons of the group. */
-    val buttonGap = 12.dp
-    val controlsPadding = 4.dp
+    val buttonGap = CloudSpec.pillGap
     val control = 48.dp
     val controlIcon = 24.dp
     val menuMinWidth = 220.dp
     val menuIcon = 22.dp
-}
-
-@Composable
-private fun StartClose(tint: Color, onClose: () -> Unit) {
-    StartControl(Ionicon.Close, stringResource(R.string.start_close), tint, {
-        com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Close)
-        onClose()
-    }, Modifier.testTag(StartTags.CLOSE))
 }
 
 /**
@@ -137,7 +124,7 @@ private fun StartClose(tint: Color, onClose: () -> Unit) {
  * ([StartSlides]) over Continue, which goes to Open Happy on your computer
  * ([InstallDesktopScreen]).
  *
- *   ⋮ (top right)  [StartMore], a 48 target 4 in
+ *   ⋮ (top right)  in every step's bar ([StartBar])
  *   slides         [StartGallery], where every onboarding screen has its
  *                  art and title ([HeroLead])
  *   Continue       where that screen's first button is, the room of its
@@ -150,7 +137,7 @@ internal fun IntroScreen(scanning: Boolean, onContinue: () -> Unit, menu: StartM
     StartFrame(
         controls = { tint -> StartBar(tint, menu, enabled = !scanning, onClose = onClose) },
         actions = { _, _ ->
-            StartGroup(Modifier.padding(bottom = StartSpec.cloudBottomPadding)) {
+            StartGroup(Modifier.padding(bottom = CloudSpec.bottomLine)) {
                 RoundButton(
                     title = stringResource(R.string.common_continue),
                     onClick = onContinue,
@@ -163,14 +150,24 @@ internal fun IntroScreen(scanning: Boolean, onContinue: () -> Unit, menu: StartM
     )
 }
 
-/** The bar of the first screens, Open Happy on your computer and Your servers: Back or Close, where there is one, and the ⋮, in one place on them all. */
+/**
+ * The bar of the first screens, Open Happy on your computer and Your servers: every step's ([CloudBar]), under the
+ * window's own bars: Back or Close, where there is one, and the ⋮ with [menu].
+ */
 @Composable
 internal fun StartBar(tint: Color, menu: StartMenuItems, enabled: Boolean, onBack: (() -> Unit)? = null, onClose: (() -> Unit)? = null, moreTag: String = StartTags.MORE) {
-    val more: @Composable () -> Unit = { StartMore(tint, menu, Modifier.testTag(moreTag), enabled) }
-    if (onBack != null) {
-        CompositionLocalProvider(LocalBarOnGlass provides true) { StackHeader(title = "", onBack = onBack, fullWidth = true) { more() } }
-    } else {
-        TopBar(navigationIcon = { if (onClose != null) StartClose(tint, onClose) }, title = {}) { more() }
+    Box(Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+        CloudBar(
+            ink = tint,
+            onBack = onBack,
+            leadingClose = if (onBack == null && onClose != null) CloudAction(stringResource(R.string.start_close), onClose, tag = StartTags.CLOSE) else null,
+        ) {
+            Box {
+                var open by remember { mutableStateOf(false) }
+                BarControl(Ionicon.EllipsisVertical, stringResource(R.string.start_more), tint, { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.More); open = true }, Modifier.testTag(moreTag))
+                StartMenu(open, menu, enabled, onDismiss = { open = false })
+            }
+        }
     }
 }
 
@@ -201,7 +198,7 @@ internal fun StartFrame(
                 .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
                 .testTag(StartTags.CONTENT),
         ) {
-            val frame = HeroFrame.of(maxWidth, maxHeight)
+            val frame = HeroFrame.of(maxHeight)
             HeroColumn(
                 frame,
                 constraints.maxHeight,
@@ -265,7 +262,7 @@ internal fun SecondaryWay(way: StartWay, tint: Color, enabled: Boolean, modifier
     var asking by remember { mutableStateOf(false) }
     Spacer(Modifier.height(StartSpec.buttonGap))
     Box(Modifier.fillMaxWidth()) {
-        SecondaryPill(way.title, tint, { if (way.accounts.isEmpty()) way.onClick() else asking = true }, modifier, enabled = enabled && !way.loading, loading = way.loading)
+        SecondaryPill(way.title, { if (way.accounts.isEmpty()) way.onClick() else asking = true }, modifier, enabled = enabled && !way.loading, loading = way.loading)
         HappyDropdownMenu(expanded = asking, onDismissRequest = { asking = false }, modifier = Modifier.widthIn(min = StartSpec.menuMinWidth)) {
             way.accounts.forEachIndexed { index, (name, choose) ->
                 HappyMenuItem(label = name, onClick = { asking = false; choose() }, modifier = Modifier.testTag(StartTags.account(index)), labelMaxLines = 2)
@@ -277,21 +274,16 @@ internal fun SecondaryWay(way: StartWay, tint: Color, enabled: Boolean, modifier
 /** What a [SecondaryWay] says and does; [accounts], the names to choose from, with several. */
 internal class StartWay(val title: String, val onClick: () -> Unit, val loading: Boolean = false, val accounts: List<Pair<String, () -> Unit>> = emptyList())
 
-/** A second way on: Happy Cloud's steps' secondary, the see-through surface ([CloudSpec.SURFACE_ALPHA]) under the ink. */
+/** A second way on: every step's second pill. */
 @Composable
-internal fun SecondaryPill(title: String, tint: Color, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, loading: Boolean = false) {
+internal fun SecondaryPill(title: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, loading: Boolean = false) {
     RoundButton(
         title = title,
         onClick = onClick,
         enabled = enabled,
         loading = loading,
-        display = RoundButtonDisplay.Inverted,
-        contentColor = tint,
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(modifier)
-            .clip(RoundedCornerShape(percent = 50))
-            .background(HappyTheme.colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA)),
+        display = RoundButtonDisplay.Ghost,
+        modifier = modifier,
     )
 }
 

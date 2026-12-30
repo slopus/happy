@@ -1,10 +1,5 @@
 package com.slopus.happy.ui.gates
 
-import com.slopus.happy.connection.PairingStart
-import com.slopus.happy.ui.connect.ConnectKind
-import com.slopus.happy.ui.connect.LocalAddFlow
-import com.slopus.happy.ui.connect.ScanProblem
-import com.slopus.happy.ui.connect.ScanRoute
 
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
@@ -103,6 +98,8 @@ import com.slopus.happy.ui.connection.CloudFrame
 import com.slopus.happy.ui.connection.CloudNotice
 import com.slopus.happy.ui.connection.CloudSpec
 import com.slopus.happy.ui.connection.NotePill
+import com.slopus.happy.ui.connection.StatusLine
+import com.slopus.happy.ui.connection.StepTemplate
 import com.slopus.happy.ui.start.StartSpec
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
@@ -188,10 +185,8 @@ internal class Runner(private val scope: kotlinx.coroutines.CoroutineScope) {
     }
 }
 
-@Composable
-internal fun Problem(text: String?) {
-    text?.let { Box(Modifier.testTag(CloudOnboardingTags.PROBLEM)) { NotePill(it, HappyTheme.colors.textDestructive) } }
-}
+/** What went wrong with a step's action, over the top of the screen until it is closed or the person acts again. */
+internal fun Runner.notice(): CloudNotice? = problem?.let { CloudNotice(it, { problem = null }) }
 
 /** Skip, on an optional step still open, for the bar's end ([StepBarAction]); the step goes once skipped. */
 @Composable
@@ -228,7 +223,7 @@ private fun skipControl(gateId: String): com.slopus.happy.analytics.Control = wh
  * 2026-12-14): the one action sits alone where every step's last one
  * does. The gradient moves at
  * [CloudSpec.LIST_SKY_RATE] under the rows. The scene, title and body
- * scroll with the rows ([CloudFrame]'s scrollsHeader); only the actions stay.
+ * scroll with the rows (a [StepTemplate.List]); only the actions stay.
  */
 @Composable
 internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, server: String) {
@@ -246,19 +241,16 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
     // Skip only while nothing is connected.
     StepBarAction(skipAction(actions, runner, gate.id)?.takeUnless { connected })
     CloudFrame(
-        pinActions = true,
-        raised = true,
+        template = StepTemplate.List,
         title = stringResource(R.string.cloud_onboarding_inference_title),
+        notice = runner.notice(),
         onBack = null,
         body = stringResource(R.string.cloud_onboarding_inference_body),
         art = R.raw.state_llama,
         primary = CloudAction(stringResource(R.string.common_continue), actions.leave, enabled = (connected || actions.done) && runner.running == null, control = com.slopus.happy.analytics.Control.GateContinue),
-        // The whole step scrolls, the llama, title and words with the rows (Kirill, 2026-12-15).
-        scrollsHeader = true,
         skyRate = CloudSpec.LIST_SKY_RATE,
     ) {
         AiProviderRows(providers, accounts, onOpen = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.GateInferenceConnect, providerKind = inferenceKind(it)); open = it.name })
-        Problem(runner.problem)
     }
     val shown = open?.let { name -> AiProvider.entries.firstOrNull { it.name == name } }
     if (shown != null && host != null) AiProviderSheet(shown, host, server, onDismiss = { open = null })
@@ -415,12 +407,11 @@ internal fun PluginsStep(plugins: OnboardingGate.Kind.Plugins, actions: Onboardi
     val skip = skipAction(actions, runner, gateId)
     StepBarAction(skip)
     CloudFrame(
-        pinActions = true,
-        raised = true,
+        template = StepTemplate.List,
         title = stringResource(R.string.cloud_onboarding_plugins_title),
+        notice = runner.notice(),
         onBack = null,
         art = R.raw.state_wand,
-        scrollsHeader = true,
         skyRate = CloudSpec.LIST_SKY_RATE,
         primary = when {
             state == PluginsState.Failed -> CloudAction(stringResource(R.string.cloud_onboarding_try_again), { host?.refresh?.invoke() }, control = com.slopus.happy.analytics.Control.Retry)
@@ -435,7 +426,7 @@ internal fun PluginsStep(plugins: OnboardingGate.Kind.Plugins, actions: Onboardi
             val text = if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText
             CircularProgressIndicator(color = text, strokeWidth = 2.5.dp, modifier = Modifier.padding(8.dp))
         }
-        Column(verticalArrangement = Arrangement.spacedBy(CloudSpec.rowGap)) {
+        Column(verticalArrangement = Arrangement.spacedBy(CloudSpec.gap)) {
             for (row in rows) {
                 val control = if (row.active) com.slopus.happy.analytics.Control.GatePluginsConfigure else com.slopus.happy.analytics.Control.GatePluginsInstall
                 if (row.id == GITHUB) GitHubCard(row, onConnect = { com.slopus.happy.analytics.Analytics.control(control); host?.open?.invoke(row.key) })
@@ -443,8 +434,8 @@ internal fun PluginsStep(plugins: OnboardingGate.Kind.Plugins, actions: Onboardi
             }
         }
         if (sections.isNotEmpty()) MoreTools(sections, libraryCount(state), onOpen = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.GatePluginsInstall); host?.open?.invoke(it.key) })
-        if (state == PluginsState.Failed) Problem(stringResource(R.string.cloud_onboarding_plugins_failed))
-        Problem(runner.problem)
+        // Not an action's: the catalog can't be read, said where its rows would be, with Try again under it.
+        if (state == PluginsState.Failed) Box(Modifier.testTag(CloudOnboardingTags.PROBLEM)) { NotePill(stringResource(R.string.cloud_onboarding_plugins_failed), HappyTheme.colors.textDestructive) }
     }
 }
 
@@ -455,9 +446,6 @@ internal object ToolsSpec {
     /** A logo's faint edge, so a white one stands apart from a white row. */
     const val EDGE_ALPHA = 0.1f
 
-    /** A tools card: GitHub's corner. */
-    val cardRadius = 28.dp
-    val cardGap = 16.dp
     /**
      * The backdrops' safe corner, in shares of the card's width, so it is
      * the same on every phone: each backdrop is as wide as its card, and
@@ -501,18 +489,18 @@ private fun EdgedMark(id: String, image: PluginImage?, size: Dp, radius: Dp, edg
 /**
  * The other tools by group, a card each ([ToolCard]), the first one gap of
  * the column ([CloudSpec.gap]) under the GitHub card or the last row and
- * [ToolsSpec.cardGap] between them. [library] is [libraryCount].
+ * [CloudSpec.gap] between them. [library] is [libraryCount].
  */
 @Composable
 private fun MoreTools(sections: List<ToolSection>, library: Int?, onOpen: (Plugin) -> Unit) {
-    Column(Modifier.fillMaxWidth().testTag(OnboardingStepTags.MORE), verticalArrangement = Arrangement.spacedBy(ToolsSpec.cardGap)) {
+    Column(Modifier.fillMaxWidth().testTag(OnboardingStepTags.MORE), verticalArrangement = Arrangement.spacedBy(CloudSpec.gap)) {
         for (section in sections) ToolCard(section, library, onOpen)
     }
 }
 
 /**
  * One group of tools as a store's feature card, dark on either theme like
- * GitHub's ([ToolsSpec.cardRadius]) on its own colour ([ToolJob.ground]):
+ * GitHub's ([CloudSpec.rowRadius]) on its own colour ([ToolJob.ground]):
  * its backdrop across the top, as wide as the card, its one drawing in the
  * top end corner ([ToolsSpec.ART_SAFE_START]…). Under that corner
  * ([ToolsSpec.ART_ROOM] of the width down, [ToolsSpec.cardPadding] in):
@@ -532,7 +520,7 @@ private fun ToolCard(section: ToolSection, library: Int?, onOpen: (Plugin) -> Un
         Modifier
             .fillMaxWidth()
             .testTag(OnboardingStepTags.tools(job))
-            .clip(RoundedCornerShape(ToolsSpec.cardRadius))
+            .clip(RoundedCornerShape(CloudSpec.rowRadius))
             .background(job.ground),
     ) {
         Image(
@@ -758,9 +746,9 @@ internal fun TeammatesStep(server: String, actions: OnboardingActions, gateId: S
     }
     StepBarAction(skipAction(actions, runner, gateId.takeIf { sent.isEmpty() }))
     CloudFrame(
-        pinActions = true,
-        raised = true,
+        template = StepTemplate.Form,
         title = stringResource(R.string.cloud_onboarding_teammates_title),
+        notice = runner.notice(),
         onBack = null,
         body = stringResource(R.string.cloud_onboarding_teammates_body, server),
         art = R.raw.state_open_hands,
@@ -786,13 +774,12 @@ internal fun TeammatesStep(server: String, actions: OnboardingActions, gateId: S
                 )
             }
         }
+        StatusLine(note)
         if (sent.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(CloudSpec.rowGap)) {
+            Column(verticalArrangement = Arrangement.spacedBy(CloudSpec.gap)) {
                 sent.forEachIndexed { index, item -> SentInviteRow(index, item, onShare = { link -> host?.share?.invoke(link) }) }
             }
         }
-        note?.let { NotePill(it, null) }
-        Problem(runner.problem)
     }
 }
 
@@ -914,16 +901,15 @@ internal fun NotificationsStep(actions: OnboardingActions, gateId: String = "not
     }
     StepBarAction(skipAction(actions, runner, gateId))
     CloudFrame(
-        pinActions = true,
-        raised = true,
+        template = StepTemplate.Status,
         title = stringResource(R.string.cloud_onboarding_notifications_title),
+        notice = runner.notice(),
         onBack = null,
         body = stringResource(R.string.cloud_onboarding_notifications_body),
         art = R.raw.state_owl,
         primary = primary,
     ) {
         note?.let { NotePill(it, null) }
-        Problem(runner.problem)
     }
 }
 
@@ -1006,8 +992,7 @@ internal fun CardStep(actions: OnboardingActions, gateId: String = "paymentMetho
     val offer = host?.promotion?.takeIf { it.status == Promotion.Status.Available }
     val closeNotice = { runner.problem = null; status = null }
     CloudFrame(
-        pinActions = true,
-        raised = true,
+        template = StepTemplate.List,
         title = if (offer != null) stringResource(R.string.cloud_onboarding_card_bonus_title, offer.reward.credit.short())
                 else stringResource(R.string.cloud_onboarding_card_title),
         onBack = null,
@@ -1025,8 +1010,6 @@ internal fun CardStep(actions: OnboardingActions, gateId: String = "paymentMetho
             val message = if (it == R.string.cloud_onboarding_card_unavailable && !actions.skippable) R.string.cloud_onboarding_card_failed else it
             CloudNotice(stringResource(message), closeNotice, if (it == R.string.cloud_onboarding_card_waiting) ToastTone.Notice else ToastTone.Warning)
         },
-        // The whole step scrolls, the mirror ball, title and words with the perks (Kirill, 2026-12-15).
-        scrollsHeader = true,
     ) {
         if (host?.promotionRead != false) PerkList(creditPerks(host?.promotion))
     }
@@ -1058,7 +1041,7 @@ private fun PerkList(perks: List<Promotion.Perk>) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(CardBonusSpec.radius))
+            .clip(RoundedCornerShape(CloudSpec.rowRadius))
             .background(HappyTheme.colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA))
             .padding(vertical = CardBonusSpec.listPadding)
             .testTag(OnboardingStepTags.PERKS),
@@ -1086,7 +1069,6 @@ private fun PerkList(perks: List<Promotion.Perk>) {
 
 /** The card bonus's perk list: a card as wide as the column, rows of a 40 emoji and two lines. */
 private object CardBonusSpec {
-    val radius = 20.dp
     val listPadding = 6.dp
     val rowPadding = 10.dp
     val emoji = 40.dp
@@ -1173,8 +1155,7 @@ internal fun CreditStep(payment: OnboardingGate.Kind.Payment, actions: Onboardin
     }
     val closeNotice = { runner.problem = null; status = null }
     CloudFrame(
-        pinActions = true,
-        raised = true,
+        template = StepTemplate.List,
         title = stringResource(R.string.cloud_onboarding_credit_title),
         onBack = null,
         body = stringResource(if (payment.requiredForInference) R.string.cloud_onboarding_credit_body_required else R.string.cloud_onboarding_credit_body),
@@ -1185,7 +1166,6 @@ internal fun CreditStep(payment: OnboardingGate.Kind.Payment, actions: Onboardin
             val message = if (it == R.string.cloud_onboarding_credit_unavailable && !actions.skippable) R.string.cloud_onboarding_credit_unavailable_later else it
             CloudNotice(stringResource(message), closeNotice, if (it == R.string.cloud_onboarding_credit_waiting) ToastTone.Notice else ToastTone.Warning)
         },
-        scrollsHeader = true,
     ) {
         AmountChoice(
             amounts = payment.amounts.map { Money(it, payment.currency) },
@@ -1210,7 +1190,7 @@ private fun AmountChoice(amounts: List<Money>, chosen: Long, enabled: Boolean, o
     val ink = if (colors.dark) StartSpec.darkText else StartSpec.lightText
     Row(
         Modifier.fillMaxWidth().testTag(OnboardingStepTags.AMOUNTS),
-        horizontalArrangement = Arrangement.spacedBy(AmountSpec.gap),
+        horizontalArrangement = Arrangement.spacedBy(CloudSpec.gap),
     ) {
         amounts.forEach { money ->
             val selected = money.minor == chosen
@@ -1218,7 +1198,7 @@ private fun AmountChoice(amounts: List<Money>, chosen: Long, enabled: Boolean, o
                 Modifier
                     .weight(1f)
                     .height(AmountSpec.height)
-                    .clip(RoundedCornerShape(AmountSpec.radius))
+                    .clip(RoundedCornerShape(CloudSpec.rowRadius))
                     .background(if (selected) fill.background else colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA))
                     .selectable(selected = selected, enabled = enabled, role = Role.RadioButton) { onChoose(money.minor) }
                     .testTag(OnboardingStepTags.amount(money.minor)),
@@ -1238,8 +1218,6 @@ private fun AmountChoice(amounts: List<Money>, chosen: Long, enabled: Boolean, o
 /** The top-up's amount pills: iOS's OnboardingAmountsLayout.Metrics. */
 internal object AmountSpec {
     val height = 56.dp
-    val gap = 12.dp
-    val radius = 18.dp
 }
 
 /**
@@ -1255,7 +1233,7 @@ class ChiefIntro(
 
 /**
  * Its own default avatar, animated once ([ChiefOfStaffAvatar]; never a server
- * picture or a placeholder, Steve), in the scene's place ([CloudSpec.raisedArt]), "Meet" and its name,
+ * picture or a placeholder, Steve), in the scene's place ([CloudSpec.art]), "Meet" and its name,
  * one subtitle line, then three short points, each a glyph and a line, in
  * a compact block left-aligned under it (the same on every app), and one
  * action: Start, spinning while the first prompt goes. A failure, or no
@@ -1269,14 +1247,13 @@ internal fun ChiefIntroStep(intro: ChiefIntro) {
     val failed = stringResource(R.string.cloud_onboarding_chief_failed, chief)
     val ink = if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText
     CloudFrame(
-        pinActions = true,
-        raised = true,
+        template = StepTemplate.Status,
         // Steve, 2026-12-21: onboarding uses the Chief of Staff's name (the generic words until known).
         title = stringResource(R.string.cloud_onboarding_chief_title, chief),
+        notice = runner.notice(),
         onBack = null,
         body = stringResource(R.string.cloud_onboarding_chief_subtitle),
-        bodyMinLines = 1,
-        top = { ChiefOfStaffAvatar(CloudSpec.raisedArt, ChiefIntroSpec.radius) },
+        top = { ChiefOfStaffAvatar(CloudSpec.art, ChiefIntroSpec.radius) },
         primary = CloudAction(
             stringResource(R.string.cloud_onboarding_chief_start),
             {
@@ -1301,7 +1278,6 @@ internal fun ChiefIntroStep(intro: ChiefIntro) {
                 }
             }
         }
-        Problem(runner.problem)
     }
 }
 
@@ -1314,7 +1290,7 @@ private val CHIEF_POINTS = listOf(
 
 internal object ChiefIntroSpec {
     /** The avatar's corners: home's rounded square (its row's ratio, 8 on 30) at the scene's size, still and video alike. */
-    val radius = CloudSpec.raisedArt * (com.slopus.happy.ui.connection.AgentHomeSpec.tileRadius / com.slopus.happy.ui.connection.AgentHomeSpec.mark)
+    val radius = CloudSpec.art * (com.slopus.happy.ui.connection.AgentHomeSpec.tileRadius / com.slopus.happy.ui.connection.AgentHomeSpec.mark)
     val pointIcon = 22.dp
     val pointIconGap = 12.dp
     val pointGap = 14.dp

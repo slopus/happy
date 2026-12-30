@@ -155,12 +155,12 @@ class InstallDesktopScreenTest {
         rule.onNodeWithText("Mobile\u00A0access", substring = true).assertDoesNotExist()
         rule.node(InstallDesktopTags.BACKGROUND).assertExists()
 
-        // The TV 96, the title 24 under it, the steps 14 under that; Scan where Continue is, over the second button.
+        // The TV in its 136 slot, the title 24 under it, the steps 12 under that; Scan where Continue is, over the second button.
         val art = rule.node(InstallDesktopTags.ART).bounds
         val title = rule.node(InstallDesktopTags.TITLE).bounds
         val scan = rule.node(InstallDesktopTags.SCAN).bounds
-        assertDp("art", 96, art.width)
-        assertDp("art square", 96, art.height)
+        assertDp("art", 136, art.width)
+        assertDp("art square", 136, art.height)
         assertDp("title 24 under the art", art.bottom + 24.dp, title.top)
         assertDp("scan where continue is", SCAN_BOTTOM.dp, scan.bottom)
         assertTrue("scan at least 280 wide", scan.width >= 280.dp - 0.34.dp)
@@ -180,7 +180,7 @@ class InstallDesktopScreenTest {
         val numbers = listOf("1.", "2.").map { rule.onNodeWithText(it, useUnmergedTree = true).getUnclippedBoundsInRoot() }
         val words = listOf(STEP_ONE, STEP_TWO)
             .map { rule.onNodeWithText(it, useUnmergedTree = true).getUnclippedBoundsInRoot() }
-        assertDp("the steps 14 under the title", title.bottom + 14.dp, numbers[0].top)
+        assertDp("the steps 12 under the title", title.bottom + 12.dp, numbers[0].top)
         assertDp("the numbers in one column", numbers[0].left, numbers[1].left)
         assertDp("the numbers as wide as each other", numbers[0].width, numbers[1].width)
         assertDp("the words start on one line", words[0].left, words[1].left)
@@ -239,7 +239,7 @@ class InstallDesktopScreenTest {
         rule.waitForIdle()
         val menu = rule.node(InstallDesktopTags.MORE).bounds
         assertDp("⋮ at the window's end, as the first screen's", help.right, menu.right)
-        assertTrue("back at the window's start, not the column's", rule.node(HeaderTags.LEFT).bounds.left < 16.dp)
+        assertDp("back at the window's start, not the column's", 16.dp, rule.node(HeaderTags.LEFT).bounds.left)
     }
 
     @Test
@@ -290,8 +290,8 @@ class InstallDesktopScreenTest {
     private fun assertNear(message: String, expected: androidx.compose.ui.unit.Dp, actual: androidx.compose.ui.unit.Dp) =
         assertEquals(message, expected.value, actual.value, 1f)
 
-    /** The bar's room over the column: the first screen's top row. */
-    private val bar = 52.dp
+    /** The bar's room over the column. */
+    private val bar = 64.dp
 
     /**
      * On a phone the robot stands between the bar and the TV, towards the

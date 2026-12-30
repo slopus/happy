@@ -169,6 +169,7 @@ fun HappyTextField(
     trailing: (@Composable () -> Unit)? = null,
     /** What is typed and [prefix] in another ink than the input's (a reserved handle, faded). */
     textColor: Color = Color.Unspecified,
+    placeholderColor: Color = HappyTheme.colors.input.placeholder,
 ) {
     val colors = HappyTheme.colors
     val style = textStyle.copy(color = textColor.takeOrElse { colors.input.text })
@@ -193,10 +194,10 @@ fun HappyTextField(
                 modifier = Modifier.fillMaxWidth().padding(contentPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (prefix != null) Text(text = prefix, style = style.copy(color = if (value.isEmpty()) colors.input.placeholder else style.color), maxLines = 1)
+                if (prefix != null) Text(text = prefix, style = style.copy(color = if (value.isEmpty()) placeholderColor else style.color), maxLines = 1)
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     // A one-line field's placeholder stays on its line at any text size, cut short rather than wrapped.
-                    if (value.isEmpty()) Text(text = placeholder, style = style.copy(color = colors.input.placeholder), maxLines = if (singleLine) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
+                    if (value.isEmpty()) Text(text = placeholder, style = style.copy(color = placeholderColor), maxLines = if (singleLine) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
                     inner()
                 }
                 if (trailing != null) {
@@ -224,6 +225,7 @@ fun HappyTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
+    placeholderColor: Color = HappyTheme.colors.input.placeholder,
 ) {
     val colors = HappyTheme.colors
     val style = textStyle.copy(color = colors.input.text)
@@ -244,7 +246,7 @@ fun HappyTextField(
         visualTransformation = visualTransformation,
         decorationBox = { inner ->
             Box(modifier = Modifier.padding(contentPadding)) {
-                if (value.text.isEmpty()) Text(text = placeholder, style = style.copy(color = colors.input.placeholder), maxLines = if (singleLine) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
+                if (value.text.isEmpty()) Text(text = placeholder, style = style.copy(color = placeholderColor), maxLines = if (singleLine) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
                 inner()
             }
         },

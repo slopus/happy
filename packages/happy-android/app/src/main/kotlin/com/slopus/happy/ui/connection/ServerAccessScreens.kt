@@ -59,12 +59,12 @@ internal fun CloudAccessScreen(access: ServerAccess, onCheck: () -> Unit, onBack
     val waitlisted = access != ServerAccess.Banned
     Box(Modifier.fillMaxSize().testTag(if (waitlisted) ServerAccessTags.WAITLISTED else ServerAccessTags.BANNED)) {
         CloudFrame(
+            template = StepTemplate.Status,
             title = stringResource(if (waitlisted) R.string.cloud_waitlist_title else R.string.cloud_banned_title),
             body = stringResource(if (waitlisted) R.string.cloud_waitlist_body else R.string.cloud_banned_body),
-            art = if (waitlisted) R.raw.state_tickets else R.raw.state_closed_lock,
+            art = if (waitlisted) R.raw.state_snail else R.raw.state_closed_lock,
             secondary = CloudAction(stringResource(R.string.cloud_back_to_servers), onBack, control = com.slopus.happy.analytics.Control.Back),
             menu = listOf(CloudAction(stringResource(R.string.onboarding_get_help), { help = true }, icon = Ionicon.HelpCircleOutline, control = com.slopus.happy.analytics.Control.Help)),
-            steadyButtons = true,
             onBack = onBack,
         )
     }
