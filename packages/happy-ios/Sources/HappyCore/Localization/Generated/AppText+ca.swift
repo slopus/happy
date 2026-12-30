@@ -5283,6 +5283,9 @@ extension CatalanText {
     public var native_tablet_replayIllustration: String { "Torna a reproduir la il·lustració" }
     public var native_tablet_hideSidebar: String { "Amaga la barra lateral" }
     public var native_tablet_showSidebar: String { "Mostra la barra lateral" }
+    public var native_tablet_sidebarWidth: String { "Amplada de la barra lateral" }
+    public var native_tablet_conversationWidth: String { "Amplada de la conversa" }
+    public var native_tablet_resetWidth: String { "Restableix l’amplada" }
     public var native_taskDrafts_marker: String { "Esborrany" }
     public var native_tasks_heading: String { "Tasques" }
     public var native_tasks_composerKind: String { "Tasca" }

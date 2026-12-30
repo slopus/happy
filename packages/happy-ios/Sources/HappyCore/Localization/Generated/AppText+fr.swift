@@ -5283,6 +5283,9 @@ extension FrenchText {
     public var native_tablet_replayIllustration: String { "Relancer l’illustration" }
     public var native_tablet_hideSidebar: String { "Masquer la barre latérale" }
     public var native_tablet_showSidebar: String { "Afficher la barre latérale" }
+    public var native_tablet_sidebarWidth: String { "Largeur de la barre latérale" }
+    public var native_tablet_conversationWidth: String { "Largeur de la conversation" }
+    public var native_tablet_resetWidth: String { "Réinitialiser la largeur" }
     public var native_taskDrafts_marker: String { "Brouillon" }
     public var native_tasks_heading: String { "Tâches" }
     public var native_tasks_composerKind: String { "Tâche" }

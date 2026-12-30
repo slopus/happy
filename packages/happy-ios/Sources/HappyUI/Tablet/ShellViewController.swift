@@ -91,6 +91,7 @@ public final class ShellViewController: UIViewController {
         split = splits ? UISplitViewController(style: .doubleColumn) : nil
         super.init(nibName: nil, bundle: nil)
         sidebar.shell = self
+        column.placed = { [weak self] in self?.placeDivider() }
     }
 
     @available(*, unavailable)
@@ -387,6 +388,7 @@ public final class ShellViewController: UIViewController {
     private func followMainPanel() {
         placeToggle()
         updateTopEdges()
+        placeDivider()
         let root = isExpanded ? main.viewControllers.first.flatMap { $0 === placeholder ? nil : $0 } : nil
         let home = isExpanded ? sidebar.viewControllers.first : phone.viewControllers.first
         (home as? MainPanelFollowing)?.mainPanelDidShow(root)
@@ -394,36 +396,84 @@ public final class ShellViewController: UIViewController {
 
     // MARK: The main panel's top edge
 
-    /// The scroll views whose soft top edge this shell turned off.
-    private let unshadedEdges = NSHashTable<UIScrollView>.weakObjects()
+    private let topEdges = TopEdges()
 
-    /// iOS 26 shades a scroll view's top softly under its bar, but only
-    /// across the scroll view: in the main panel that is the panel, which
-    /// starts where the floating sidebar ends, so the shade stopped in a
-    /// hard line above the sidebar. While the sidebar floats beside them
-    /// the main panel's screens go without it, and their top is the
-    /// column's own ground right across; the chats keep their own header
-    /// fade (`HeaderScrimView`). With the sidebar hidden or the window a
-    /// phone's, the panel is the whole width and the shade comes back.
+    /// In the main panel iOS 26's shade ended in a hard line above the
+    /// floating sidebar. While the sidebar floats beside them the main
+    /// panel's screens go without it (`TopEdges`), and their top is the
+    /// column's own ground right across. With the sidebar hidden or the
+    /// window a phone's, the panel is the whole width and the shade comes back.
     private func updateTopEdges() {
-        guard #available(iOS 26.0, *) else { return }
-        let shown = showsSidebar ? main.viewControllers.flatMap { Self.topScrollViews(in: $0.viewIfLoaded) } : []
-        for scroll in unshadedEdges.allObjects where !shown.contains(where: { $0 === scroll }) {
-            scroll.topEdgeEffect.isHidden = false
-            unshadedEdges.remove(scroll)
-        }
-        for scroll in shown where !scroll.topEdgeEffect.isHidden {
-            scroll.topEdgeEffect.isHidden = true
-            unshadedEdges.add(scroll)
-        }
+        topEdges.hide(in: showsSidebar ? main.viewControllers.map(\.viewIfLoaded) : [])
     }
 
-    /// The outermost scroll views in `view`: a scroll view's own are its
-    /// content, under no bar.
-    private static func topScrollViews(in view: UIView?) -> [UIScrollView] {
-        guard let view else { return [] }
-        if let scroll = view as? UIScrollView { return [scroll] }
-        return view.subviews.flatMap { topScrollViews(in: $0) }
+    // MARK: The line between home and the main panel
+
+    /// Home's width while the line is dragged, and where the line is.
+    private var held: CGFloat?
+    private var dragged: CGFloat?
+    private var draggedFrom: CGFloat = 0
+    private var rightToLeft: Bool { view.effectiveUserInterfaceLayoutDirection == .rightToLeft }
+
+    private lazy var divider: PanelDivider = {
+        let divider = PanelDivider(on: view, label: Strings.Tablet.sidebarWidth, identifier: "home-divider")
+        divider.began = { [weak self] in
+            guard let self else { return }
+            draggedFrom = homeWidth(view.bounds.width)
+            held = draggedFrom
+        }
+        divider.moved = { [weak self] by in
+            guard let self else { return }
+            dragged = SplitRule.sidebarWidth(windowWidth: view.bounds.width, wanted: draggedFrom + (rightToLeft ? -by : by))
+            placeDivider()
+        }
+        divider.settled = { [weak self] in
+            guard let self, let dragged, dragged != held else { return }
+            held = dragged
+            applyHomeWidth()
+        }
+        divider.ended = { [weak self] in
+            guard let self else { return }
+            if let dragged { PanelWidth.home.wanted = dragged }
+            (held, dragged) = (nil, nil)
+            applyHomeWidth()
+        }
+        divider.reset = { [weak self] in
+            PanelWidth.home.wanted = nil
+            self?.applyHomeWidth()
+        }
+        divider.stepped = { [weak self] by in
+            guard let self else { return }
+            PanelWidth.home.wanted = SplitRule.sidebarWidth(windowWidth: view.bounds.width, wanted: homeWidth(view.bounds.width) + by)
+            applyHomeWidth()
+        }
+        return divider
+    }()
+
+    private func homeWidth(_ window: CGFloat) -> CGFloat { SplitRule.sidebarWidth(windowWidth: window, wanted: held ?? PanelWidth.home.wanted) }
+
+    private func applyHomeWidth() {
+        updateMode()
+        split?.view.setNeedsLayout()
+        split?.view.layoutIfNeeded()
+        placeDivider()
+    }
+
+    /// Over the main panel's leading edge, while home is beside it and the
+    /// window has any width to share out. It reaches less over the main
+    /// panel, where a swipe back starts, and not at all where there is
+    /// somewhere to go back to.
+    private func placeDivider() {
+        guard split != nil else { return }
+        let width = view.bounds.width, widths = SplitRule.sidebarWidths(windowWidth: width)
+        guard showsSidebar, widths.lowerBound < widths.upperBound, let panel = main.viewIfLoaded, panel.window != nil else { return divider.place(nil) }
+        let frame = panel.convert(panel.bounds, to: view)
+        let wide = homeWidth(width)
+        let by = dragged.map { $0 - wide } ?? 0
+        let line = rightToLeft ? frame.maxX - by : frame.minX + by
+        let over: CGFloat = main.viewControllers.count > 1 ? 0 : 16
+        let layout = PanelDividerLayout(line: line, height: view.bounds.height, after: rightToLeft ? PanelDividerLayout.Metrics.touch - over : over)
+        divider.place(layout, line: line, share: (dragged ?? wide) / max(1, width))
     }
 
     // MARK: Mode
@@ -450,6 +500,7 @@ public final class ShellViewController: UIViewController {
         super.viewDidLayoutSubviews()
         layoutCallBar()
         syncStacks()
+        placeDivider()
     }
 
     /// Collapses or expands the split for a window `width` wide (the
@@ -457,7 +508,7 @@ public final class ShellViewController: UIViewController {
     func updateMode(width: CGFloat? = nil) {
         guard let split, isViewLoaded else { return }
         let width = width ?? view.bounds.width
-        let sidebarWidth = SplitRule.sidebarWidth(windowWidth: width)
+        let sidebarWidth = homeWidth(width)
         if split.preferredPrimaryColumnWidth != sidebarWidth {
             split.minimumPrimaryColumnWidth = sidebarWidth
             split.maximumPrimaryColumnWidth = sidebarWidth
@@ -586,7 +637,10 @@ extension ShellViewController: UISplitViewControllerDelegate {
     public func splitViewController(_ svc: UISplitViewController, willChangeTo displayMode: UISplitViewController.DisplayMode) {
         // The sidebar coming or going, whoever moved it: the main panel's
         // top edge follows once the mode has changed.
-        DispatchQueue.main.async { [weak self] in self?.updateTopEdges() }
+        DispatchQueue.main.async { [weak self] in
+            self?.updateTopEdges()
+            self?.placeDivider()
+        }
         guard isExpanded, !rewriting, !resizing, !svc.isCollapsed else { return }
         // The sidebar's button, ⌃⌘S or the swipe: the person's choice.
         switch displayMode {
@@ -646,6 +700,8 @@ extension ShellViewController: UINavigationControllerDelegate {
 /// column's horizontal safe area, outside which the floating sidebar is.
 final class MainColumnViewController: UIViewController {
     let main: UINavigationController
+    /// The panel was placed: the sidebar came, went or changed its width.
+    var placed: () -> Void = {}
 
     init(main: UINavigationController) {
         self.main = main
@@ -678,6 +734,7 @@ final class MainColumnViewController: UIViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         main.view.setLayoutFrame(MainPanelLayout(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets)).panel)
+        placed()
     }
 }
 

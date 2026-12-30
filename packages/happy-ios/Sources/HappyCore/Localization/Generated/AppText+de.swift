@@ -5283,6 +5283,9 @@ extension GermanText {
     public var native_tablet_replayIllustration: String { "Illustration erneut abspielen" }
     public var native_tablet_hideSidebar: String { "Seitenleiste ausblenden" }
     public var native_tablet_showSidebar: String { "Seitenleiste einblenden" }
+    public var native_tablet_sidebarWidth: String { "Breite der Seitenleiste" }
+    public var native_tablet_conversationWidth: String { "Breite der Unterhaltung" }
+    public var native_tablet_resetWidth: String { "Breite zurücksetzen" }
     public var native_taskDrafts_marker: String { "Entwurf" }
     public var native_tasks_heading: String { "Aufgaben" }
     public var native_tasks_composerKind: String { "Aufgabe" }

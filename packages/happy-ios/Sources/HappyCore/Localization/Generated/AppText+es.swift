@@ -5283,6 +5283,9 @@ extension SpanishText {
     public var native_tablet_replayIllustration: String { "Reproducir de nuevo la ilustración" }
     public var native_tablet_hideSidebar: String { "Ocultar barra lateral" }
     public var native_tablet_showSidebar: String { "Mostrar barra lateral" }
+    public var native_tablet_sidebarWidth: String { "Ancho de la barra lateral" }
+    public var native_tablet_conversationWidth: String { "Ancho de la conversación" }
+    public var native_tablet_resetWidth: String { "Restablecer ancho" }
     public var native_taskDrafts_marker: String { "Borrador" }
     public var native_tasks_heading: String { "Tareas" }
     public var native_tasks_composerKind: String { "Tarea" }

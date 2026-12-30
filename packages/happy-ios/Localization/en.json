@@ -7675,6 +7675,18 @@
     "t": "Show Sidebar",
     "note": "named by its one action, as desktop's EmptyState names its scene (happy-desktop `EmptyState.tsx`). The sidebar's button, as iPadOS names it."
   },
+  "native.tablet.sidebarWidth": {
+    "t": "Sidebar width",
+    "note": "VoiceOver, on the line between home's list and the main panel on an iPad, dragged to resize them. Its value is a percentage of the window."
+  },
+  "native.tablet.conversationWidth": {
+    "t": "Conversation width",
+    "note": "VoiceOver, on the line between a document and the conversation beside it, dragged to resize them. Its value is a percentage."
+  },
+  "native.tablet.resetWidth": {
+    "t": "Reset width",
+    "note": "A VoiceOver action on such a line: back to the width it starts with."
+  },
   "native.taskDrafts.marker": {
     "t": "Draft",
     "note": "A draft task's row says it, where a count would stand."

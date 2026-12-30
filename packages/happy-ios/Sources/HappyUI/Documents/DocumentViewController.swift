@@ -392,14 +392,14 @@ final class DocumentViewController: UIViewController {
         super.viewDidLayoutSubviews()
         let isPad = traitCollection.userInterfaceIdiom == .pad
         let room = server?.contentFrame(view.bounds) ?? view.bounds
-        let layout = DocumentScreenLayout(size: room.size, safeArea: LayoutInsets(view.safeAreaInsets), keyboard: keyboard,
+        let layout = DocumentScreenLayout(size: room.size, safeArea: LayoutInsets(server?.contentSafeArea(view.safeAreaInsets) ?? view.safeAreaInsets), keyboard: keyboard,
                                           maxWidth: ContentWidthLimit.maxWidth(isPad: isPad), status: Measurable { [status] width in status.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)) })
-        textView.frame = layout.text
+        textView.frame = layout.text.offsetBy(dx: room.minX, dy: room.minY)
         let inset = UIEdgeInsets(top: layout.inset.top, left: layout.inset.left, bottom: layout.inset.bottom, right: layout.inset.right)
         if textView.textContainerInset != inset { textView.textContainerInset = inset }
         textView.verticalScrollIndicatorInsets.bottom = layout.scrollBottom
         if textView.contentInset.bottom != layout.scrollBottom { textView.contentInset.bottom = layout.scrollBottom }
-        status.frame = layout.status
+        status.frame = layout.status.offsetBy(dx: room.minX, dy: room.minY)
         cursors.frame = CGRect(origin: .zero, size: textView.contentSize)
         cursors.update()
         server?.laidOut()

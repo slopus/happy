@@ -5283,6 +5283,9 @@ extension KoreanText {
     public var native_tablet_replayIllustration: String { "일러스트 다시 재생" }
     public var native_tablet_hideSidebar: String { "사이드바 가리기" }
     public var native_tablet_showSidebar: String { "사이드바 보기" }
+    public var native_tablet_sidebarWidth: String { "사이드바 너비" }
+    public var native_tablet_conversationWidth: String { "대화 너비" }
+    public var native_tablet_resetWidth: String { "너비 재설정" }
     public var native_taskDrafts_marker: String { "초안" }
     public var native_tasks_heading: String { "작업" }
     public var native_tasks_composerKind: String { "작업" }

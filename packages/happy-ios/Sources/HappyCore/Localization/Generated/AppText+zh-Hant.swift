@@ -5283,6 +5283,9 @@ extension TraditionalChineseText {
     public var native_tablet_replayIllustration: String { "重新播放插圖動畫" }
     public var native_tablet_hideSidebar: String { "隱藏側邊欄" }
     public var native_tablet_showSidebar: String { "顯示側邊欄" }
+    public var native_tablet_sidebarWidth: String { "側邊欄寬度" }
+    public var native_tablet_conversationWidth: String { "對話寬度" }
+    public var native_tablet_resetWidth: String { "重設寬度" }
     public var native_taskDrafts_marker: String { "草稿" }
     public var native_tasks_heading: String { "任務" }
     public var native_tasks_composerKind: String { "任務" }
