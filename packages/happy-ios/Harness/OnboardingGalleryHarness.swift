@@ -201,6 +201,10 @@ struct GalleryScene: Sendable {
         case "tall":
             let long = Array(repeating: "Your server keeps everyone’s agents, files and conversations in one place, and they go on working with your laptop closed.", count: 7).joined(separator: "\n\n")
             (scene.items, scene.status, scene.next, scene.nextInput) = ([hello, named], .working, [agent("a2", long)], sizes)
+        case "answer-tall":
+            // A batch taller than the screen, there from the start, waiting on an option under it.
+            let long = Array(repeating: "Your server keeps everyone’s agents, files and conversations in one place, and they go on working with your laptop closed.", count: 7).joined(separator: "\n\n")
+            (scene.items, scene.input, scene.next, scene.nextInput) = ([hello, named, agent("a2", long)], sizes, [agent("a3", "Got it. What should we call you?")], .text(placeholder: "Your name"))
         case "arrive":
             (scene.items, scene.status, scene.next, scene.nextInput) = ([hello, named], .working, [question], sizes)
         case "arrive-card":
@@ -284,7 +288,8 @@ private actor GalleryChat: OnboardingChatAPI {
 }
 
 /// Any screen of the harness in a look and a text size, with what it drew
-/// written down: `-galleryDark`, `-galleryText AX2`; `-dumpFrames <path>`
+/// written down: `-galleryDark`, `-galleryText AX2`, `-galleryHeight 560`
+/// (a window that short);  `-dumpFrames <path>`
 /// writes the frames of what shows once asked (`<path>.go` appears);
 /// `-traceMotion <path>` a line for each display frame of what moves, from launch.
 @MainActor
@@ -298,6 +303,7 @@ enum OnboardingGallery {
     static func prepare(_ window: UIWindow, _ arguments: [String]) {
         if arguments.contains("-galleryDark") { window.overrideUserInterfaceStyle = .dark }
         if value("-galleryText", in: arguments) != nil { window.traitOverrides.preferredContentSizeCategory = .accessibilityLarge }
+        if let height = value("-galleryHeight", in: arguments).flatMap(Double.init) { window.frame.size.height = height }
         if let path = value("-dumpFrames", in: arguments) {
             Task { @MainActor in
                 let go = path + ".go"

@@ -58,6 +58,13 @@ final class OnboardingGalleryUITests: XCTestCase {
             shots.append(Shot(name: "step-" + step, arguments: ["-screen", "onboardingChat", "-scene", step]))
         }
         for index in shots.indices where shots[index].name.hasPrefix("step-") { shots[index].looks = large }
+        // Heroes in a window under 600 tall, their art the smaller size.
+        let short = ["-galleryHeight", "560"]
+        for (name, screen) in [("start", "start"), ("connect", "connect"), ("welcome", "welcome")] {
+            shots.append(Shot(name: "short-" + name, arguments: ["-screen", "cloud", "-cloudScreen", screen] + short, wait: 3))
+        }
+        shots.append(Shot(name: "short-migration", arguments: ["-screen", "onboardingChat", "-scene", "migration"] + short))
+        shots.append(chat("answer-tall"))
         return shots
     }()
 
@@ -98,14 +105,15 @@ final class OnboardingGalleryUITests: XCTestCase {
     }
 
     /// What moves, frame by frame: a batch arriving, a card with one, a
-    /// tall one, an answer typed and one tapped, a card turning, and a
-    /// returning chat opening.
+    /// tall one, an answer typed and one tapped, one to a batch taller than
+    /// the screen, a card turning, and a returning chat opening.
     func testMotion() throws {
         guard let dir = environment["HAPPY_SHOTS_DIR"] else { throw XCTSkip("traces only for review") }
         let device = environment["HAPPY_SHOTS_NAME"] ?? "ios"
-        for (scene, wait) in [("arrive", 6.0), ("arrive-card", 6), ("tall", 6), ("send-text", 9), ("options", 3), ("card-teammates-turns", 6), ("returning", 2)] {
+        for (scene, wait) in [("arrive", 6.0), ("arrive-card", 6), ("tall", 6), ("send-text", 9), ("options", 3), ("answer-tall", 3), ("card-teammates-turns", 6), ("returning", 2)] {
             let app = launch(["-screen", "onboardingChat", "-scene", scene, "-traceMotion", "\(dir)/motion-\(scene)-\(device).tsv"], look: "light")
-            if scene == "options" {
+            if scene == "options" || scene == "answer-tall" {
+                if scene == "answer-tall" { for _ in 0..<3 { app.swipeUp(velocity: .fast) } }
                 let option = app.descendants(matching: .any)["cloud-chat-option-1"].firstMatch
                 XCTAssertTrue(option.waitForExistence(timeout: 10))
                 option.tap()
