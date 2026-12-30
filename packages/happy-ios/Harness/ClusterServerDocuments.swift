@@ -210,7 +210,7 @@ actor ClusterServerDocuments {
             Self.text(.object([key: .string(value), "previousVersion": .string("\(previous)"), "version": .string("\(one.version)"), "changes": .object(changes)]))
         }
         var events = [(type: "task.updated", payload: event("taskId", "task-" + id, changes))]
-        if let about = changes["about"] { events.append((type: "agent.updated", payload: event("agentId", id, ["about": about]))) }
+        if let about = changes["about"] { events.append((type: "agent.updated", payload: event("agentId", id, ["about": about].merging(changes.filter { $0.key == "updatedAt" }) { $1 }))) }
         if one.about == .quest { events.append((type: Quest.event, payload: #"{"questId":"\#(id)"}"#)) }
         return events
     }
@@ -295,7 +295,7 @@ actor ClusterServerDocuments {
         if let known = ServerDocument.Kind(wire: kind, format: 1) {
             held["offsite"]?.about = known
             let ref = ServerDocument.Ref(known, "offsite")
-            if known == .quest || known == .artifact { return updated("offsite", ["about": about("offsite")!]) }
+            if known == .quest || known == .artifact { return updated("offsite", ["about": about("offsite")!, "updatedAt": .number(Self.now)]) }
             if known == .document { content[ref] = Self.write([("heading", "Offsite", ["level": .number(1)]), ("paragraph", "Lisbon, the first week of March.", [:])]) } else { todos[ref] = [Self.todo("o1", "offsite", "Book the house", key: "a0")] }
         } else { held["offsite"]?.odd = kind }
         guard let about = about("offsite") else { return [] }
@@ -307,7 +307,10 @@ actor ClusterServerDocuments {
         guard var one = held[id], one.about == .artifact else { return [] }
         one.artifactVersion += 1
         held[id] = one
-        return [(type: TaskArtifact.event, payload: #"{"taskArtifactId":"\#(id)","previousVersion":"\#(one.artifactVersion - 1)","version":"\#(one.artifactVersion)","changes":{"latestVersion":\#(one.artifactVersion)}}"#)]
+        return [(type: TaskArtifact.event, payload: Self.text(.object([
+            "taskArtifactId": .string(id), "agentId": .string(id), "previousVersion": .string(ClusterTaskArtifacts.stamp(id, one.artifactVersion - 1)), "version": .string(ClusterTaskArtifacts.stamp(id, one.artifactVersion)),
+            "changes": ClusterTaskArtifacts.changes(id, name: one.name, type: one.artifactType, version: one.artifactVersion),
+        ])))]
     }
 
     /// The server names an unnamed one.
@@ -409,9 +412,10 @@ actor ClusterServerDocuments {
         }
         guard let kind = ServerDocument.Kind.allCases.first(where: { $0.entry.path == parts[1] }) else { return nil }
         let ref = ServerDocument.Ref(kind, parts[2]), rest = parts.dropFirst(3).joined(separator: "/")
-        guard Self.documents, !Self.off, let one = held[ref.id], one.about == kind else { return missing }
+        let absent = kind == .artifact ? ok(.object(["code": .string("not_found"), "error": .string("No such agent.")]), 404) : missing
+        guard Self.documents, !Self.off, let one = held[ref.id], one.about == kind else { return absent }
         if kind == .artifact {
-            return ClusterTaskArtifacts.answer(method, parts, name: one.name, type: one.artifactType, version: one.artifactVersion, writes: writes).map { ($0, []) } ?? missing
+            return ClusterTaskArtifacts.answer(method, parts, name: one.name, type: one.artifactType, version: one.artifactVersion, writes: writes).map { ($0, []) } ?? absent
         }
         // Someone who may only read changes nothing.
         guard method == "GET" || writes || ["subscribe", "unsubscribe", "presence"].contains(rest) else {

@@ -55,19 +55,20 @@ final class HostedTaskCardTests: XCTestCase {
                 return ok(#"{"canManage":true,"installations":[\#(installed ? #"{"id":"i1","plugin":"linear","pluginName":"Linear","ordinal":1,"label":null,"status":"active","reason":null,"authMethod":null,"toolPrefix":"plugin_linear_","available":true}"# : "")]}"#)
             default: break
             }
-            for (base, card) in [("/v0/task-artifacts/holder", #""taskArtifactId":"holder""#), ("/v0/artifacts/shared", #""artifactId":"shared""#)] where route.hasPrefix(base) {
-                let by = #""createdBy":{"kind":"agent","agentId":"writer","botId":null}"#
+            for (base, card, id) in [("/v0/task-artifacts/holder", #""taskArtifactId":"holder""#, "holder"), ("/v0/artifacts/shared", #""artifactId":"shared""#, "shared")] where route.hasPrefix(base) {
+                // As a real server's (`Fixtures/TaskArtifacts` of the core tests): no source is named.
+                let by = #""source":null,"createdBy":{"kind":"agent","agentId":"writer","botId":null}"#
                 switch route.dropFirst(base.count) {
-                case "": return ok(#"{"artifact":{"id":"x","type":"gen_ui","title":"Linear","latestVersion":1,"canEdit":true,\#(by)}}"#)
+                case "": return ok(#"{"artifact":{"id":"\#(id)","type":"gen_ui","title":"Linear","status":"active","latestVersion":1,"latestMajor":1,"latestMinor":0,"live":null,"canEdit":true,\#(by)}}"#)
                 case "/versions/1", "/versions/latest":
-                    let entry = #"{"path":"index.json","mimeType":"application/json","size":2}"#
-                    return ok(#"{"version":{"artifactId":"x","number":1,"title":"Linear","entry":\#(entry),"files":[\#(entry)],\#(by)}}"#)
+                    let entry = #"{"path":"index.genui.json","mimeType":"application/json","size":2}"#
+                    return ok(#"{"version":{"artifactId":"\#(id)","number":1,"major":1,"minor":0,"live":null,"title":"Linear","entry":\#(entry),"files":[\#(entry)],\#(by)}}"#)
                 case "/versions/1/files/.genui/render.json": return ok(Self.render)
                 case "/versions/1/actions" where method == "POST":
                     let sent = try body.map { try JSONValue.decode($0) }
                     posted.append(route)
                     return ok(#"{"action":{\#(card),"version":1,"element":"plug","kind":"plugin","title":"Linear","userId":"me","at":9000000000000,"messageId":"\#(sent?["messageId"]?.stringValue ?? "")","outcome":{"type":"success","plugin":{"id":"linear","installationIds":["i1"]}}}}"#, 201)
-                default: return ok(#"{"code":"not_found"}"#, 404)
+                default: return ok(#"{"error":"No such agent.","code":"not_found"}"#, 404)
                 }
             }
             for agent in ["holder", "writer"] {
