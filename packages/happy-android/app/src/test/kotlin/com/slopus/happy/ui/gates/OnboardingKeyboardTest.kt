@@ -8,6 +8,12 @@ import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.OverscrollFactory
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.foundation.layout.ime
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -338,6 +344,48 @@ class OnboardingKeyboardTest {
         insets(0)
         rule.mainClock.advanceTimeBy(1_000)
         assertDp("back on the bottom line", rest[2].bottom, rule.node(CloudTags.PRIMARY).bounds.bottom)
+    }
+
+    /** The button and the words go up in the same layout, looked at as each one ends, before anything can catch up: the field is never behind the button. */
+    @Test
+    @Config(qualifiers = PHONE)
+    fun theWaitlistsFieldIsOverItsButtonInEveryLayout() {
+        val laid = mutableListOf<Pair<Int, Float>>()
+        rule.runOnUiThread { WindowCompat.setDecorFitsSystemWindows(rule.activity.window, false) }
+        rule.setContent {
+            HappyTheme(preference = ThemePreference.Light) {
+                val root = androidx.compose.ui.platform.LocalView.current as androidx.compose.ui.platform.ViewRootForTest
+                val ime = androidx.compose.foundation.layout.WindowInsets.ime
+                androidx.compose.foundation.layout.Box(
+                    Modifier
+                        .onGloballyPositioned {
+                            val nodes = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false)
+                            fun box(tag: String) = nodes.firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == tag }?.boundsInRoot
+                            val field = box(CloudWaitlistTags.HANDLE)
+                            val button = box(CloudTags.PRIMARY)
+                            val density = root.density.density
+                            if (field != null && button != null) laid += (ime.getBottom(root.density) / density).toInt() to (button.top - field.bottom) / density
+                        }
+                        // Laid out anew for every inset.
+                        .layout { measurable, constraints ->
+                            ime.getBottom(this)
+                            val placeable = measurable.measure(constraints)
+                            layout(placeable.width, placeable.height) { ime.getBottom(this@layout); placeable.place(0, 0) }
+                        },
+                ) {
+                    CloudWaitlistScreen(CloudWaitlist.Pending, "ada@example.com", "acme", CloudName.Available, false, {}, false, false, onJoin = {}, onCloseFailure = {}, onOpen = {}, onBack = {}, onPair = {})
+                }
+            }
+        }
+        insets(0)
+        rule.node(CloudWaitlistTags.HANDLE).performClick()
+        val heights = listOf(60, 150, 250, PHONE_KEYBOARD, 250, 150, 60)
+        for (height in heights) {
+            insets(height)
+        }
+        assertTrue("each was laid out: $laid", laid.map { it.first }.containsAll(heights))
+        val behind = laid.filter { it.second < 8 + 20 + 24 - 0.7f }
+        assertTrue("the field behind the button (keyboard to gap): $behind", behind.isEmpty())
     }
 
     @Test
