@@ -88,7 +88,7 @@ public struct HappyLink: Equatable, Sendable {
         case providersAddOpenAI = "providers/add/openai"
         case providersAddAnthropic = "providers/add/anthropic"
         case providersAddAPIKey = "providers/add/api-key"
-        case usage, voice
+        case usage, voice, notifications
         case mobileAccess = "mobile-access"
         case members, roles, policy, mcp, computes, permissions
         case devices, browser, teams, policies, compute, tunnels, repositories, plugins, skills
@@ -98,8 +98,8 @@ public struct HappyLink: Equatable, Sendable {
         case experimental, debug
 
         /// Whether a link to it may name one setting there: any page but the
-        /// providers' own flows, whose queries are their own.
-        public var namesSettings: Bool { !rawValue.contains("/") }
+        /// providers' own flows and the system notification settings.
+        public var namesSettings: Bool { self != .notifications && !rawValue.contains("/") }
     }
 
     /// One message in a conversation (sidebar-folders-mentions-presence
@@ -185,7 +185,7 @@ public struct HappyLink: Equatable, Sendable {
                     self.init(.settings(page), instanceId: String(rest[..<slash]), setting: setting)
                     return
                 }
-                guard let target = Self.parse(inner) else { return nil }
+                guard let target = Self.parse(inner), target != .settings(.notifications) else { return nil }
                 self.init(target, instanceId: String(rest[..<slash]))
                 return
             }
@@ -251,6 +251,7 @@ public struct HappyLink: Equatable, Sendable {
         case .file(let file): inner = Self.format(file)
         case .message(let message): inner = Self.format(message)
         case .settings(let page):
+            if page == .notifications, instanceId != nil || providerOptions != .init() { return nil }
             if let setting, !page.namesSettings || !Self.isSettingID(setting) { return nil }
             let query = [setting.map { "setting=\($0)" }, providerOptions.vendor.map { "vendor=\($0)" }, providerOptions.destination.map { "to=\($0)" }].compactMap { $0 }
             inner = "happy://settings/\(page.rawValue)" + (query.isEmpty ? "" : "?" + query.joined(separator: "&"))
@@ -292,6 +293,7 @@ public struct HappyLink: Equatable, Sendable {
 
     private static func parse(_ text: String) -> Target? {
         if let parts = groups(settings, text), let page = parts[1] {
+            if page == "notifications", text != "happy://settings/notifications" { return nil }
             return SettingsPage(rawValue: page).map(Target.settings)
         }
         if let parts = groups(message, text), let host = parts[1], let id = parts[2], let messageId = parts[3] {

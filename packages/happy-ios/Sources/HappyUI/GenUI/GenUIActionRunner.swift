@@ -14,6 +14,7 @@ enum GenUIActionRunner {
     static func run(_ action: GenUIAction, session: Session, from controller: UIViewController, agentId: String? = nil) -> Bool {
         switch action {
         case .open(let address):
+            if SettingsLinks.openNotificationsOnTap(address) { return true }
             // A Happy link is the screen's to open, as its own links are.
             if GenUIMessage.happyLink(address) != nil { return false }
             guard let url = URL(string: address), url.scheme?.lowercased() == "https" else { return true }

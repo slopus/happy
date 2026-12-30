@@ -213,6 +213,7 @@ final class ClientToolScreens: ClientToolHost {
     private func opens(_ link: HappyLink) -> Bool {
         let references = session.snapshot.references
         switch link.target {
+        case .settings(.notifications): return false
         case .settings, .message: return true
         case .file(let file): if case .workspace = file.target { return false } else { return true }
         case .reference(let named):

@@ -11,6 +11,7 @@ extension UIViewController {
     /// can't. False for a link that is no Happy link.
     func openHappyLink(_ text: String, references: References, rows: [Row], session: Session,
                        file: ((HappyLink.File) -> Void)? = nil, contextFile: ((ContextFile) -> Void)? = nil) -> Bool {
+        if SettingsLinks.openNotificationsOnTap(text) { return true }
         // A Happy Cloud invite, in either form, is neither this
         // installation's link nor a page for the browser: its invite.
         if let invite = CloudInviteLink(text) {
