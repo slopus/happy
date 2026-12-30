@@ -64,13 +64,6 @@ final class ServerDocumentSidebar: NSObject, UINavigationControllerDelegate {
         return room
     }
 
-    static func hasVerticalBar(_ screen: UIViewController) -> Bool {
-        #if compiler(>=6.4.1)
-        if #available(iOS 27.1, *) { return screen.traitCollection.verticalBarEdge != .unspecified }
-        #endif
-        return false
-    }
-
     static func fits(_ screen: UIViewController) -> Bool {
         var room = room(of: screen)
         // Beside home, with what home would leave them.
@@ -97,10 +90,6 @@ final class ServerDocumentSidebar: NSObject, UINavigationControllerDelegate {
         // While the line moves the conversation stays where it is, uncovered or covered by it.
         content.view.frame = CGRect(x: room.rightToLeft ? 0 : layout.panel.width - rests.panel.width, y: 0, width: rests.panel.width, height: layout.panel.height)
         hairline.frame = layout.hairline
-        // An iPhone Duo's bar buttons stand up its side: nothing of the
-        // screen's bar is over the conversation, whose own takes its row.
-        let raised = Self.hasVerticalBar(host) ? -(host.navigationController?.navigationBar.frame.height ?? 0) : 0
-        if content.additionalSafeAreaInsets.top != raised { content.additionalSafeAreaInsets.top = raised }
         if !divider.isDragging { host.view.bringSubviewToFront(panel) }
         let line = room.rightToLeft ? layout.panel.maxX : layout.panel.minX
         let widths = SidePanelLayout.widths(room)
