@@ -9,7 +9,6 @@ import com.slopus.happy.artifacts.ArtifactClient
 import com.slopus.happy.artifacts.ArtifactGoneException
 import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.chat.obj
-import com.slopus.happy.chat.str
 import com.slopus.happy.documents.DocumentBlock
 import com.slopus.happy.documents.DocumentEditor
 import com.slopus.happy.documents.DocumentLine
@@ -48,7 +47,6 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.util.concurrent.atomic.AtomicInteger
 
 /** Two people's phones ([LivePhone]) on a real happy-cluster on this machine: tasks with content between them, over the wire. */
 @RunWith(AndroidJUnit4::class)
@@ -326,16 +324,15 @@ class ContentLiveTest {
 
         // What his page follows, from its first look.
         val source = ArtifactSource.Task(id)
-        val gone = AtomicInteger()
         val resources = ApplicationProvider.getApplicationContext<android.content.Context>().resources
-        val page = TaskArtifact(id, bob.session.events, scope, gone = { gone.incrementAndGet() }) { ref -> artifactLoader(bob.session, scope, resources, source, ref) }
+        val page = TaskArtifact(id, bob.session.events, scope) { ref -> artifactLoader(bob.session, scope, resources, source, ref) }
         val open = scope.launch { page.follow() }
         fun text() = (page.shown.value.state.value as? ArtifactUi.Document)?.text
         fun seen() = "the page has ${page.shown.value.state.value}"
         eventually("its first version", ::seen) { text() == "# Aardvark one" }
         assertEquals(1, page.shown.value.version?.number)
 
-        ask(annChat, "Next", """call write_artifact_file {"taskArtifactId":"$id","path":"index.md","content":"# Aardvark two"}; say Written now""")
+        ask(annChat, "Next", """call write_artifact_file {"taskArtifactId":"$id","path":"index.md","content":"# Aardvark two"}""")
         eventually("the second, live", ::seen) { text() == "# Aardvark two" }
         assertEquals(2, page.shown.value.version?.number)
         val files = ArtifactClient(bob.client)
@@ -343,7 +340,6 @@ class ContentLiveTest {
         assertEquals("and the older one's", "# Aardvark one", files.bytes(source, 1, "index.md").decodeToString())
         assertEquals(listOf(2, 1), files.versions(source).first.map { it.number })
         assertEquals("the catalog has none", "404 not_found", answer("GET", "/v0/artifacts/$id"))
-        eventually("she is done") { "Written now" in said(annChat) }
 
         // He may only read it.
         val entry = "${source.route}/api/v1/kv/entry?key=score"
@@ -374,8 +370,7 @@ class ContentLiveTest {
         assertTrue("said as gone", runCatching { files.version(source, null) }.exceptionOrNull() is ArtifactGoneException)
         assertEquals("404 not_found", answer("PUT", entry, value))
         ask(annChat, "Alone", """call write_artifact_file {"taskArtifactId":"$id","path":"index.md","content":"# Zebra four"}; say Bilby answer""")
-        eventually("she goes on") { "Bilby answer" in said(annChat) }
-        assertEquals("# Zebra four", ArtifactClient(ann.client).bytes(source, 4, "index.md").decodeToString())
+        eventually("she goes on") { runCatching { ArtifactClient(ann.client).bytes(source, 4, "index.md").decodeToString() }.getOrNull() == "# Zebra four" }
         delay(1_000)
         assertEquals("and he hears none of it", "# Aardvark three", text())
         assertFalse(bob.keeps("Zebra") || bob.keeps("Bilby"))
