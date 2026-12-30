@@ -29,10 +29,11 @@ public enum StateScene: String, CaseIterable, Sendable {
     /// session, and every agent in one app.
     case alienMonster = "alien-monster"
     case llama
-    /// The screen after Start: Happy on the computer (a 📺 sticker).
+    /// The screen after Start: Happy on the computer (a 📺 sticker); and
+    /// Quests, in a new tab.
     case tv
     /// Supporting Happy every month, which comes with voice time: Settings'
-    /// Support Happy row (a 🧋 sticker; `PROVENANCE.md`); and Quests, in a new tab.
+    /// Support Happy row (a 🧋 sticker; `PROVENANCE.md`).
     case boba
     /// Voice: what voice does and what it costs, voice's welcome and paywall
     /// sheets (a 🎙️ sticker; `PROVENANCE.md`).

@@ -37,6 +37,7 @@ scenes=(
     "closed-lock-90 closed-lock 90 60"
     "memo-90 memo 90 60"
     "checkmark-90 checkmark 90 60"
+    "tv-90 tv 90 60"
     "magic-wand-384 magic-wand 384 60"
     "robot-384 robot 384 60"
     "monkey-hear-no-evil-384 monkey-hear-no-evil 384 60"

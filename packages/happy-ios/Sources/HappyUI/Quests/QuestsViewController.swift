@@ -17,7 +17,6 @@ final class QuestsViewController: UIViewController {
     let list = CardListView()
     private var pipeline: ApplyPipeline<QuestListInput, Applied, Output>?
     private var homeWatch: Watch?
-    private var snapshotWatch: Watch?
     private var headerWatch: Watch?
     /// What the list was last given.
     private var shown = QuestListInput.Content()
@@ -75,8 +74,8 @@ final class QuestsViewController: UIViewController {
             apply: { [weak self] output in self?.show(output) ?? false }
         )
         homeWatch = session.watchHome { [weak self] _ in self?.take() }
-        // Whose each is, named once the team is read.
-        snapshotWatch = session.watch { [weak self] _ in self?.take() }
+        // Whose each is, named once read.
+        session.viewerPeople.watch(self) { [weak self] in self?.take() }
         registerForTraitChanges(UIView.textSizeTraits + [UITraitUserInterfaceStyle.self, ThemeTrait.self, UITraitDisplayScale.self]) { (self: Self, _) in
             self.updateInput()
         }
@@ -98,10 +97,12 @@ final class QuestsViewController: UIViewController {
 
     private func content() -> QuestListInput.Content {
         let home = session.home
-        let users = session.snapshot.references.users
+        let people = session.viewerPeople
+        let ids = Set((home.quests ?? []).compactMap(\.ownerUserId))
+        people.want(Array(ids))
         var owners: [String: String] = [:]
-        for id in Set((home.quests ?? []).compactMap(\.ownerUserId)) {
-            if let name = users[id]?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty { owners[id] = Strings.Quests.owner(name) }
+        for id in ids {
+            if let name = people.user(id)?.name.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty { owners[id] = Strings.Quests.owner(name) }
         }
         return QuestListInput.Content(on: home.questsOn, quests: home.quests, missed: home.questsMissed, owners: owners)
     }

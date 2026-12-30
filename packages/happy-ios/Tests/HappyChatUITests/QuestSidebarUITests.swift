@@ -131,7 +131,8 @@ final class QuestSidebarUITests: XCTestCase {
         XCTAssertTrue(item(app, "Website relaunch").waitForExistence(timeout: 15), "the page lists no quest")
         let tops = ["Website relaunch", "Q1 launch", "Hiring"].map { item(app, $0).frame.minY }
         XCTAssertEqual(tops, tops.sorted(), "newest first")
-        XCTAssertEqual(item(app, "Q1 launch").value as? String, "Owned by Olga")
+        let owned = expectation(for: NSPredicate(format: "value == %@", "Owned by Olga"), evaluatedWith: item(app, "Q1 launch"))
+        wait(for: [owned], timeout: 10)
         XCTAssertEqual(item(app, "Hiring").value as? String ?? "", "", "nobody's names no owner")
         sleep(1)
     }
