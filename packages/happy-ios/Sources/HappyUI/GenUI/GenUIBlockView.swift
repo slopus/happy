@@ -101,7 +101,7 @@ final class GenUIAnswers {
             told.setObject(held, forKey: client)
             return held
         }()
-        let now = Dictionary(grouping: results) { $0.card.answersKey }
+        let now = Dictionary(grouping: results.filter { $0.card.isTold(by: agentId) }) { $0.card.answersKey }
         let before = held.by[agentId] ?? [:]
         held.by[agentId] = now.isEmpty ? nil : now
         for key in Set(before.keys).union(now.keys) {

@@ -157,6 +157,9 @@ final class TaskArtifactTests: XCTestCase {
         XCTAssertEqual(catalog.card, .version(.catalog("same"), version: 2))
         for result in [task, catalog] { XCTAssertEqual(try JSONDecoder().decode(GenUIActionResult.self, from: JSONEncoder().encode(result)), result) }
         XCTAssertEqual(try decode(#""artifactId":null,"taskArtifactId":"same","version":2,"#), task)
+        XCTAssertTrue(task.card.isTold(by: "same"))
+        XCTAssertFalse(task.card.isTold(by: "writer"), "only its own task's chat")
+        XCTAssertTrue(catalog.card.isTold(by: "writer"))
         for odd in ["", #""version":2,"#, #""taskArtifactId":"same","#, #""artifactId":"same","taskArtifactId":"same","version":2,"#,
                     #""taskArtifactId":"same","version":2,"toolCall":{"agentId":"a","callId":"c"},"#, #""artifactId":"same","version":2,"toolCall":{"agentId":"a","callId":"c"},"#] {
             XCTAssertThrowsError(try decode(odd), odd)

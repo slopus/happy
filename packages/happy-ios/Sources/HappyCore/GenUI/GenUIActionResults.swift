@@ -17,6 +17,13 @@ public enum GenUICard: Hashable, Sendable {
         }
     }
 
+    /// Whether `agentId`'s chat says what came of it. A task's artifact is
+    /// its own agent's alone, whoever wrote the version.
+    public func isTold(by agentId: String) -> Bool {
+        if case .version(.task(let id), _) = self { return id == agentId }
+        return true
+    }
+
     /// The name its answers are kept under on a client: a version's
     /// `<ArtifactSource.key>/<version>`, a tool call's the same identity its chat
     /// block draws under (`message/<agent>/<call>`).
