@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -29,6 +30,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -1155,6 +1157,22 @@ class ContentScreensTest {
     // Pictures.
 
     /** The whole screen as people see it, light and dark, a writer's and a reader's. */
+    /** The empty chat was a fixed page: its last suggestions lay under the composer of a phone on its side. */
+    @Test @Config(qualifiers = "w891dp-h411dp-land-xhdpi", fontScale = 1.3f) fun everySuggestionIsReachedInALowWindow() {
+        server.put(list, "x", "Offsite", owner = "u1", writes = true)
+        connect()
+        host(open("x"))
+        until("the page") { shows(ContentTags.SIDEBAR) }
+        rule.node(ContentTags.SIDEBAR).performClick()
+        until("its conversation") { shows("chat x") }
+        val composer = rule.onNodeWithText("Type a message ...", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        for (words in listOf("What should be done first?", "Tidy up this list", "Split big todos into smaller ones")) {
+            rule.onNodeWithText(words).performScrollTo().assertIsDisplayed()
+            val at = rule.onNodeWithText(words).fetchSemanticsNode().boundsInRoot
+            assertTrue("$words at $at, the composer at $composer", at.height > 0 && at.bottom <= composer.top)
+        }
+    }
+
     private fun picture(kind: ContentKind, name: String, reads: Boolean = false, dark: Boolean = false, empty: Boolean = false, custom: CustomTheme? = null, chat: Boolean = false, title: String? = null) {
         org.junit.Assume.assumeTrue(dir != null)
         server.put(kind, "x", if (empty) null else title ?: if (kind == doc) "Launch plan" else "Offsite", owner = if (reads) "u2" else "u1", writes = !reads, draft = empty)

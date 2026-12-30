@@ -99,7 +99,9 @@ internal fun TodoLine(
                     listOf(RowTile.Blue, RowTile.Green, RowTile.Orange, RowTile.Indigo, RowTile.Purple, RowTile.Teal)[hash % 6]
                 }
                 Box(Modifier.size(22.dp).clip(CircleShape).background(tile.fill(colors.dark)).testTag("todo.author.$id"), contentAlignment = Alignment.Center) {
-                    Text(initials, style = happyTextStyle(fontSize = 10, lineHeight = 12, weight = FontWeight.SemiBold), color = tile.ink(colors.dark), maxLines = 1, modifier = Modifier.clearAndSetSemantics {})
+                    // They fill a circle that keeps its size, so they keep theirs with larger text.
+                    val style = with(LocalDensity.current) { happyTextStyle(fontSize = 10, lineHeight = 12, weight = FontWeight.SemiBold).copy(fontSize = 10.dp.toSp(), lineHeight = 12.dp.toSp()) }
+                    Text(initials, style = style, color = tile.ink(colors.dark), maxLines = 1, modifier = Modifier.clearAndSetSemantics {})
                 }
             }
             Box(Modifier.testTag("todo.hit.$id").then(if (onCheck != null) {
