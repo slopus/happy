@@ -92,17 +92,18 @@ public struct PushPermission: Equatable, Sendable {
 
     /// expo-notifications on iOS: only a denial stops the prompt; provisional
     /// and ephemeral authorisations count as granted.
-    public enum SystemStatus: Sendable {
+    public enum SystemStatus: String, Sendable {
         case notDetermined
         case denied
         case authorized
         case provisional
         case ephemeral
+        case unknown
     }
 
     public init(system: SystemStatus) {
         switch system {
-        case .notDetermined: self.init(status: .undetermined, granted: false, canAskAgain: true)
+        case .notDetermined, .unknown: self.init(status: .undetermined, granted: false, canAskAgain: true)
         case .denied: self.init(status: .denied, granted: false, canAskAgain: false)
         case .authorized, .provisional, .ephemeral: self.init(status: .granted, granted: true, canAskAgain: true)
         }
