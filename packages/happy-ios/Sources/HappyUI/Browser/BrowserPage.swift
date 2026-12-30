@@ -44,9 +44,9 @@ final class BrowserPage {
         configureProxy()
     }
 
-    static func artifact(client: AgentClient, id: String, version: Int, entry: String) async throws -> BrowserPage {
-        let page = try await html(client: client, entry: entry, source: id) { authority, workspaceID in
-            .artifact(id: id, version: version, authority: authority, workspaceID: workspaceID)
+    static func artifact(client: AgentClient, _ source: ArtifactSource, version: Int, entry: String) async throws -> BrowserPage {
+        let page = try await html(client: client, entry: entry, source: source) { authority, workspaceID in
+            .artifact(source, version: version, authority: authority, workspaceID: workspaceID)
         }
         page.isArtifact = true
         return page
@@ -62,12 +62,12 @@ final class BrowserPage {
 
     /// A Space has no source agent. Like a source-free HTML artifact it can
     /// use only a confirmed host workspace, or its own files and API alone.
-    private static func html(client: AgentClient, entry: String, source: String?, scope: (BrowserPolicy.Authority, String?) -> BrowserProxy.Scope) async throws -> BrowserPage {
+    private static func html(client: AgentClient, entry: String, source: ArtifactSource?, scope: (BrowserPolicy.Authority, String?) -> BrowserProxy.Scope) async throws -> BrowserPage {
         let host = "a\(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()).happy-artifact.invalid"
         let path = entry.split(separator: "/").map { String($0).addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~"))) ?? String($0) }.joined(separator: "/")
         guard let url = URL(string: "http://\(host)/\(path)"), let authority = BrowserPolicy.Authority(url: url) else { throw BrowserError.malformed }
         let workspaceID: String?
-        do { workspaceID = try await client.browserWorkspace(artifactID: source) } catch {
+        do { workspaceID = try await client.browserWorkspace(of: source) } catch {
             // An artifact without a workspace shows on its files alone; one
             // whose workspace couldn't be asked for waits, or everything it
             // loads from outside would stay shut for good.

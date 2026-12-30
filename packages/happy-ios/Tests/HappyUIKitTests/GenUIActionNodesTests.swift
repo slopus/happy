@@ -138,7 +138,7 @@ final class GenUIActionNodesTests: XCTestCase {
             let interaction = GenUIInteraction()
             let built = GenUINodeBuilder.build(plan, interaction: interaction, dark: false, runs: .reporting)
             interaction.adopt(built.choices, secrets: built.secrets)
-            interaction.use(.of(client, artifactId: "g1", version: version))
+            interaction.use(.of(client, .catalog("g1"), version: version))
             guard case .button(let glyph?) = try XCTUnwrap(built.secrets["secret"]).look else { throw CocoaError(.featureUnsupported) }
             return (interaction, glyph)
         }
@@ -167,15 +167,15 @@ final class GenUIActionNodesTests: XCTestCase {
         let (elsewhere, elsewhereGlyph) = try shown(2, on: NSObject())
         XCTAssertTrue(elsewhere.saved.isEmpty)
         XCTAssertNotEqual(elsewhereGlyph.state, .done)
-        XCTAssertTrue(GenUIAnswers.of(client, artifactId: "g1", version: 2) === card.answers)
+        XCTAssertTrue(GenUIAnswers.of(client, .catalog("g1"), version: 2) === card.answers)
         // Kept for the client's latest versions only.
-        for version in 10..<(10 + GenUIAnswers.limit) { _ = GenUIAnswers.of(client, artifactId: "g1", version: version) }
-        XCTAssertTrue(GenUIAnswers.of(client, artifactId: "g1", version: 2).saved.isEmpty)
+        for version in 10..<(10 + GenUIAnswers.limit) { _ = GenUIAnswers.of(client, .catalog("g1"), version: version) }
+        XCTAssertTrue(GenUIAnswers.of(client, .catalog("g1"), version: 2).saved.isEmpty)
         // What a view did before it was given its version's answers is kept in them.
         let own = GenUIInteraction()
         own.save("secret", secret: "early")
-        own.use(.of(client, artifactId: "g9", version: 1))
-        XCTAssertEqual(GenUIAnswers.of(client, artifactId: "g9", version: 1).saved["secret"], "early")
+        own.use(.of(client, .catalog("g9"), version: 1))
+        XCTAssertEqual(GenUIAnswers.of(client, .catalog("g9"), version: 1).saved["secret"], "early")
     }
 }
 #endif

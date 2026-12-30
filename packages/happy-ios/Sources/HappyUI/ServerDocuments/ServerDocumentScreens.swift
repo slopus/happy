@@ -14,6 +14,7 @@ protocol ServerDocumentShowing: UIViewController {
 extension DocumentViewController: ServerDocumentShowing {}
 extension TodoListViewController: ServerDocumentShowing {}
 extension QuestViewController: ServerDocumentShowing {}
+extension TaskArtifactViewController: ServerDocumentShowing {}
 
 /// What the app shows of a kind beyond its words and icon
 /// (`ServerDocument.Kind`): its row on the New Tab page and the screen of
@@ -39,6 +40,7 @@ extension ServerDocument.Kind {
         case .document: .memo
         case .todoList: .checkmark
         case .quest: .tv
+        case .artifact: .cloudVariation
         }
     }
 
@@ -55,6 +57,10 @@ extension ServerDocument.Kind {
         case .quest:
             KindScreen(scene: scene, ground: UIColor(Palette.settingsGround)) { session, ref, _, page in
                 QuestViewController(session: session, id: ref.id, page: page)
+            }
+        case .artifact:
+            KindScreen(scene: scene, ground: UIColor(Palette.surface)) { session, ref, name, page in
+                TaskArtifactViewController(session: session, ref: ref, name: name, page: page)
             }
         }
     }

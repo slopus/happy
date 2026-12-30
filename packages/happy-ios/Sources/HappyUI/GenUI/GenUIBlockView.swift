@@ -151,11 +151,18 @@ final class GenUIAnswers {
         var order: [String] = []
     }
 
-    /// `artifactId`'s `version` on `client`: the same answers wherever it
+    /// `source`'s `version` on `client`: the same answers wherever it
     /// shows. A version never changes, so they are kept while it is among
     /// the client's latest `limit`.
-    static func of(_ client: AnyObject, artifactId: String, version: Int) -> GenUIAnswers {
-        of(client, key: GenUICard.version(artifactId: artifactId, version: version).answersKey)
+    static func of(_ client: AnyObject, _ source: ArtifactSource, version: Int) -> GenUIAnswers {
+        of(client, key: GenUICard.version(source, version: version).answersKey)
+    }
+
+    /// Drops the answers of every version of `source`, which the person may no longer read.
+    static func forget(_ client: AnyObject, _ source: ArtifactSource) {
+        guard let versions = clients.object(forKey: client) else { return }
+        versions.order.removeAll { $0.hasPrefix(source.key + "/") }
+        versions.answers = versions.answers.filter { !$0.key.hasPrefix(source.key + "/") }
     }
 
     static func message(_ client: AnyObject, identity: String) -> GenUIAnswers {

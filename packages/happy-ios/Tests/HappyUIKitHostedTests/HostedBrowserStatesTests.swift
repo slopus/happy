@@ -489,7 +489,7 @@ final class HostedBrowserStatesTests: XCTestCase {
         let daemon = BrowserStateDaemon()
         await daemon.refuse("/v0/artifacts/art1/proxy", 404)
         let page = try await BrowserPage.live(client: AgentClient(transport: daemon, token: "native-secret"), url: XCTUnwrap(URL(string: "http://127.0.0.1:4191/")), artifactID: "art1")
-        let browser = BrowserViewController(url: page.url, artifactID: "art1", page: page)
+        let browser = BrowserViewController(url: page.url, artifact: .catalog("art1"), page: page)
         let window = try await show(browser)
         defer { window.isHidden = true }
         try await failed(browser, .liveUnavailable)
@@ -517,7 +517,7 @@ final class HostedBrowserStatesTests: XCTestCase {
             defer { second?.cancel() }
             let daemon = BrowserStateDaemon()
             let page = try await BrowserPage.live(client: AgentClient(transport: daemon, token: "native-secret"), url: XCTUnwrap(URL(string: "http://\(host):\(port)/")), artifactID: "art1")
-            let browser = BrowserViewController(url: page.url, artifactID: "art1", page: page)
+            let browser = BrowserViewController(url: page.url, artifact: .catalog("art1"), page: page)
             let window = try await show(browser)
             defer { window.isHidden = true }
             try await until("the computer's page on \(host)") { await text(browser.web) == "ready" }
@@ -601,8 +601,8 @@ final class HostedBrowserStatesTests: XCTestCase {
         let daemon = BrowserStateDaemon()
         await daemon.fail("/index.html")
         let client = AgentClient(transport: daemon, token: "native-secret")
-        let page = try await BrowserPage.artifact(client: client, id: "art1", version: 1, entry: "index.html")
-        let browser = BrowserViewController(url: page.url, artifactID: "art1", page: page)
+        let page = try await BrowserPage.artifact(client: client, .catalog("art1"), version: 1, entry: "index.html")
+        let browser = BrowserViewController(url: page.url, artifact: .catalog("art1"), page: page)
         let window = try await show(browser)
         defer { window.isHidden = true }
         // Never the error page, nor the proxy's own body: it waits (`HostedArtifactRetryTests`).

@@ -123,8 +123,8 @@ final class HostedBrowserTests: XCTestCase {
         </script>
         """, keepAlive: true)
         let client = AgentClient(transport: daemon, token: "native-secret")
-        let page = try await BrowserPage.artifact(client: client, id: "art1", version: 1, entry: "index.html")
-        let browser = BrowserViewController(url: page.url, artifactID: "art1", page: page)
+        let page = try await BrowserPage.artifact(client: client, .catalog("art1"), version: 1, entry: "index.html")
+        let browser = BrowserViewController(url: page.url, artifact: .catalog("art1"), page: page)
         let window = hostedKeyWindow(in: try await hostedActiveScene(), root: UINavigationController(rootViewController: browser))
         defer { window.isHidden = true }
         let web = try await waitForWeb(browser)
@@ -138,8 +138,8 @@ final class HostedBrowserTests: XCTestCase {
     func testArtifactWriteAndLiveUpdate() async throws {
         let daemon = BrowserDaemon()
         let client = AgentClient(transport: daemon, token: "native-secret")
-        let page = try await BrowserPage.artifact(client: client, id: "art1", version: 2, entry: "index.html")
-        let browser = BrowserViewController(url: page.url, artifactID: "art1", page: page)
+        let page = try await BrowserPage.artifact(client: client, .catalog("art1"), version: 2, entry: "index.html")
+        let browser = BrowserViewController(url: page.url, artifact: .catalog("art1"), page: page)
         let window = hostedKeyWindow(in: try await hostedActiveScene(), root: UINavigationController(rootViewController: browser))
         defer { window.isHidden = true }
         let web = try await waitForWeb(browser)
@@ -257,7 +257,7 @@ final class HostedBrowserTests: XCTestCase {
         let host = UIViewController()
         let window = hostedKeyWindow(in: try await hostedActiveScene(), root: host)
         defer { window.isHidden = true }
-        let app = AppPageViewController(session: session, artifactID: "art1", version: 1, entry: "index.html", close: .none, title: "Game")
+        let app = AppPageViewController(session: session, artifact: .catalog("art1"), version: 1, entry: "index.html", close: .none, title: "Game")
         host.present(app, animated: false)
         for _ in 0..<150 where app.children.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
         let browser = try XCTUnwrap(app.children.first as? BrowserViewController)
@@ -309,7 +309,7 @@ final class HostedBrowserTests: XCTestCase {
     func testLiveArtifactOpensThroughItsOwnProxyWithNoAPIBridge() async throws {
         let daemon = BrowserDaemon()
         let page = try await BrowserPage.live(client: AgentClient(transport: daemon, token: "native-secret"), url: URL(string: "http://localhost:5173")!, artifactID: "art1")
-        let browser = BrowserViewController(url: page.url, artifactID: "art1", page: page)
+        let browser = BrowserViewController(url: page.url, artifact: .catalog("art1"), page: page)
         let window = hostedKeyWindow(in: try await hostedActiveScene(), root: UINavigationController(rootViewController: browser))
         defer { window.isHidden = true }
         let web = try await waitForWeb(browser)

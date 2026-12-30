@@ -23,8 +23,8 @@ final class HostedBrowserAPITests: XCTestCase {
         }
         let transport = FixtureTransport(port: fixture.port)
         let client = AgentClient(transport: transport, token: fixture.token)
-        let page = try await BrowserPage.artifact(client: client, id: fixture.artifactID, version: 1, entry: "index.html")
-        let browser = BrowserViewController(url: page.url, artifactID: fixture.artifactID, page: page)
+        let page = try await BrowserPage.artifact(client: client, .catalog(fixture.artifactID), version: 1, entry: "index.html")
+        let browser = BrowserViewController(url: page.url, artifact: .catalog(fixture.artifactID), page: page)
         let window = hostedKeyWindow(in: try await hostedActiveScene(), root: UINavigationController(rootViewController: browser))
         defer { window.isHidden = true }
         for _ in 0..<1800 {
