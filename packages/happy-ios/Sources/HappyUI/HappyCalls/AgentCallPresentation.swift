@@ -15,7 +15,6 @@ final class AgentCallPresentation {
     private var active: HappyCallsStore.Active?
     private var observing: Task<Void, Never>?
     private var clock: Timer?
-    private weak var confirmation: UIAlertController?
     #if DEBUG || HAPPY_FIXTURES
     static var microphoneFixture: Bool?
     #endif
@@ -26,21 +25,6 @@ final class AgentCallPresentation {
         strip.onButton = { [weak self] action in self?.tap(action) }
     }
 
-    func start(_ session: Session, agentId: String?, title: String) {
-        guard let shell, session.offersAgentCalls, session.gate.allows(.contentWrite), store == nil,
-              let quote = session.agentOffer, let member = session.home.userId, shell.presentedViewController == nil else { return }
-        let sheet = UIAlertController(title: Strings.AgentVoicePlugin.confirm,
-                                      message: quote.name + "\n" + Strings.AgentVoicePlugin.cost(quote), preferredStyle: .alert)
-        confirmation = sheet
-        server = session.accountID
-        sheet.addAction(UIAlertAction(title: Strings.HappyCalls.cancel, style: .cancel))
-        sheet.addAction(UIAlertAction(title: Strings.HappyCalls.startCall, style: .default) { [weak self, weak session] _ in
-            guard let self, let session, self.server == session.accountID, session.home.userId == member else { return }
-            self.confirmed(session, agentId: agentId, title: title, quote: quote, member: member)
-        })
-        shell.present(sheet, animated: true)
-    }
-
     private func microphoneAllowed() async -> Bool {
         #if DEBUG || HAPPY_FIXTURES
         if let result = Self.microphoneFixture { return result }
@@ -48,18 +32,20 @@ final class AgentCallPresentation {
         return await AVAudioApplication.requestRecordPermission()
     }
 
-    private func confirmed(_ session: Session, agentId: String?, title: String, quote: AgentVoiceOffer, member: String) {
-        guard let shell, store == nil else { return }
+    func start(_ session: Session, agentId: String?, title: String) {
+        guard let shell, session.offersAgentCalls, session.gate.allows(.contentWrite), store == nil,
+              let quote = session.agentOffer, let member = session.home.userId, shell.presentedViewController == nil else { return }
         let calls = session.engine.calls
         let layout = session.home.arrangement
         let space = layout?.loaded == true ? layout?.spaceId : nil
         server = session.accountID
         source = session
+        // Claim the tap before permission or CallKit can suspend this start.
         store = calls
         observing = Task { [weak self] in
             guard !Task.isCancelled, let self, self.store === calls else { return }
             guard session.offersAgentCalls, session.agentOffer == quote else {
-                self.finish(message: Strings.AgentVoicePlugin.changed)
+                self.finish(message: AgentVoiceOffer.changeNotice(session.agentOffer))
                 return
             }
             let allowed = await self.microphoneAllowed()
@@ -70,7 +56,7 @@ final class AgentCallPresentation {
                 return
             }
             guard session.offersAgentCalls, session.home.userId == member, session.gate.allows(.contentWrite), current.agentOffer == quote else {
-                self.finish(message: Strings.AgentVoicePlugin.changed)
+                self.finish(message: AgentVoiceOffer.changeNotice(current.agentOffer))
                 return
             }
             guard current.active == nil else {
@@ -101,7 +87,6 @@ final class AgentCallPresentation {
 
     func connectionChanged(_ id: String?) {
         guard server != id else { return }
-        confirmation?.dismiss(animated: false)
         guard let store else { server = nil; return }
         HappyCallKit.shared.hangUp(store: store)
         finish()
@@ -174,16 +159,7 @@ final class AgentCallPresentation {
         server = nil
         if let store, message != nil { Task { await store.failureDismiss() } }
         store = nil
-        guard let message, let shell else { return }
-        // A local refusal (already denied microphone permission, changed
-        // terms) can arrive before UIKit finishes dismissing the prompt.
-        if let confirmation, shell.presentedViewController === confirmation {
-            confirmation.dismiss(animated: true) { [weak self] in self?.showFailure(message, microphoneDenied: microphoneDenied) }
-        } else { showFailure(message, microphoneDenied: microphoneDenied) }
-    }
-
-    private func showFailure(_ message: String, microphoneDenied: Bool) {
-        guard let shell, shell.presentedViewController == nil else { return }
+        guard let message, let shell, shell.presentedViewController == nil else { return }
         let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
         if microphoneDenied {
             alert.addAction(UIAlertAction(title: Strings.HappyCalls.cancel, style: .cancel))

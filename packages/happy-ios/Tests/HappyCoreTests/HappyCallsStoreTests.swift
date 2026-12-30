@@ -24,6 +24,9 @@ final class HappyCallsStoreTests: XCTestCase {
         var holdToken = false
         var tokenError: (any Error)?
         var startError: (any Error)?
+        var replacement: AgentVoiceOffer?
+        var holdAgentStart = false
+        var submitted: [AgentVoiceOffer] = []
 
         func record(_ line: String) { lock.withLock { sent.append(line) } }
         var log: [String] { lock.withLock { sent } }
@@ -45,6 +48,15 @@ final class HappyCallsStoreTests: XCTestCase {
         }
         func callAgent(_ agentId: String?, sidebarSpaceId: String?, quote: AgentVoiceOffer) async throws -> (HappyCallWire.Call, HappyCallWire.Session) {
             record("agent \(agentId ?? "home") \(sidebarSpaceId ?? "none")")
+            let repriced = lock.withLock {
+                submitted.append(quote)
+                guard let replacement else { return false }
+                self.replacement = nil
+                offeredQuote = replacement
+                return true
+            }
+            if repriced { throw AgentClientError.status(409, code: "voice_price_changed", message: "Stale") }
+            while lock.withLock({ holdAgentStart && submitted.count == 1 }) { try await Task.sleep(for: .milliseconds(5)) }
             if let startError = lock.withLock({ startError }) { throw startError }
             let id = lock.withLock { agentAnswer }
             let call = HappyCallWire.Call(id: "c1", destination: .agent(id: id, title: "Launch"), status: .active, startedBy: "me", startedAt: 1_000,
@@ -156,7 +168,7 @@ final class HappyCallsStoreTests: XCTestCase {
                 server.offeredQuote = AgentVoiceOffer(.object(["pluginId": .string("elevenlabs_voice"), "name": .string("ElevenLabs Voice"),
                                                               "provider": .string("ElevenLabs"), "enabled": .bool(true), "pricePerMinuteMicros": .number(150000)]))!
             }
-            do { try await store.startAgent(nil, title: nil, sidebarSpaceId: nil, quote: Self.quote); XCTFail("Stale confirmation") } catch {}
+            do { try await store.startAgent(nil, title: nil, sidebarSpaceId: nil, quote: Self.quote); XCTFail("Stale offer") } catch {}
             XCTAssertTrue(server.log.isEmpty)
             let state = await store.current
             XCTAssertNil(state.active)
@@ -165,8 +177,41 @@ final class HappyCallsStoreTests: XCTestCase {
         }
     }
 
+    func testPriceChangeRefreshesTheOfferButOnlyTheNextTapPostsIt() async throws {
+        let (store, server, media) = await make(agent: true)
+        let next = try XCTUnwrap(AgentVoiceOffer(.object(["pluginId": .string("elevenlabs_voice"), "name": .string("ElevenLabs Voice"),
+                                                            "provider": .string("ElevenLabs"), "enabled": .bool(true), "pricePerMinuteMicros": .number(175000)])))
+        server.lock.withLock { server.replacement = next }
+        do { try await store.startAgent("a1", title: nil, sidebarSpaceId: nil, quote: Self.quote); XCTFail("Stale offer") } catch {}
+        let stopped = await store.current
+        XCTAssertNil(stopped.active)
+        XCTAssertNil(media.lock.withLock { media.events })
+        XCTAssertEqual(stopped.agentOffer, next)
+        XCTAssertTrue(stopped.failure?.contains(next.formattedUSD(locale: AppLocalization.locale)) == true)
+        XCTAssertEqual(server.lock.withLock { server.submitted }, [Self.quote])
+        try await store.startAgent("a1", title: nil, sidebarSpaceId: nil, quote: next)
+        XCTAssertEqual(server.lock.withLock { server.submitted }, [Self.quote, next])
+        await store.leave()
+    }
+
+    func testDoubleTapWhileStartingSendsOnlyOneAgentCall() async throws {
+        let (store, server, _) = await make(agent: true)
+        server.lock.withLock { server.holdAgentStart = true }
+        defer { server.lock.withLock { server.holdAgentStart = false } }
+        let first = Task { try await store.startAgent(nil, title: "Happy", sidebarSpaceId: nil, quote: Self.quote) }
+        try await eventually { server.lock.withLock { server.submitted.count == 1 } }
+        do { try await store.startAgent(nil, title: "Happy", sidebarSpaceId: nil, quote: Self.quote); XCTFail("Duplicate") }
+        catch HappyCallsError.refused { }
+        server.lock.withLock { server.holdAgentStart = false }
+        try await first.value
+        XCTAssertEqual(server.lock.withLock { server.submitted }, [Self.quote])
+        let active = await store.current.active
+        XCTAssertEqual(active?.callId, "c1")
+        await store.leave()
+    }
+
     func testBillingAndPluginRejectionsNeverRetryOrOpenMedia() async throws {
-        for (code, reason) in [(402, "voice_payment_required"), (403, "voice_disabled"), (409, "voice_price_changed"), (503, "calls_unavailable")] {
+        for (code, reason) in [(402, "voice_payment_required"), (403, "voice_disabled"), (503, "calls_unavailable")] {
             let (store, server, media) = await make(agent: true)
             server.lock.withLock { server.startError = AgentClientError.status(code, code: reason, message: "Server declined this call.") }
             do { try await store.startAgent(nil, title: nil, sidebarSpaceId: nil, quote: Self.quote); XCTFail("Unavailable") } catch {}

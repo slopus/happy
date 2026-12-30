@@ -2,7 +2,7 @@ import Foundation
 import HappyWire
 
 /// A member's current server quote. An entry in the catalog alone is never
-/// authorization. The selected plugin and amount are inseparable at consent.
+/// authorization. Each start carries the selected plugin and its rate.
 public struct AgentVoiceOffer: Sendable, Equatable {
     public let pluginId: String
     public let name: String
@@ -22,6 +22,11 @@ public struct AgentVoiceOffer: Sendable, Equatable {
         self.provider = provider
         self.enabled = enabled
         self.pricePerMinuteMicros = micros
+    }
+
+    public static func changeNotice(_ current: AgentVoiceOffer?) -> String {
+        guard let current else { return "The voice price changed. Check Voice settings before calling again." }
+        return "Voice calls now cost \(current.formattedUSD(locale: AppLocalization.locale))/min. Tap Call again to start."
     }
 
     /// Keep at least cents, while retaining every quoted fractional cent.

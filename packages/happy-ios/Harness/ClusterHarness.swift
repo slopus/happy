@@ -50,6 +50,7 @@ actor ClusterServer: AgentTransport {
     /// wrote them in the interop check.
     private let servesCalls = ProcessInfo.processInfo.arguments.contains("-calls") || ClusterAgentCalls.enabled
     private var callFocus: String?
+    private var voicePrice = 120_000
     /// `-homecards`: the server's home cards (`GET /v0/home-cards`), three of
     /// them, the second's icon an uploaded picture (transparent, with its
     /// ThumbHash; `-slowcardimage` holds it back three seconds to see the
@@ -1017,7 +1018,7 @@ actor ClusterServer: AgentTransport {
         }
         if let answer = await ClusterSearch.answer(method, path, sent: sent) { return answer }
         if ClusterShares.served, let answer = ClusterShares.answer(method, path) { return answer }
-        if ClusterAgentCalls.enabled, let answer = ClusterAgentCalls.answer(method, path, sent: sent, focus: &callFocus) { return answer }
+        if ClusterAgentCalls.enabled, let answer = ClusterAgentCalls.answer(method, path, sent: sent, focus: &callFocus, price: &voicePrice) { return answer }
         if servesCalls, let answer = callsPreview(method, path) { return answer }
         if let answer = ClusterPresence.answer(method, path, sent: sent) { return answer }
         if let answer = ClusterPins.answer(method, path) { return answer }

@@ -24,13 +24,7 @@ final class CloudCallUITests: XCTestCase {
         let start = app.buttons[button]
         XCTAssertTrue(start.waitForExistence(timeout: 12))
         start.tap()
-        if button == "voice-call" {
-            let alert = app.alerts["Start a voice call?"]
-            XCTAssertTrue(alert.waitForExistence(timeout: 7))
-            XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "$0.12/min", "rounded up to the next cent")).firstMatch.exists)
-            keep("voice-confirmation")
-            alert.buttons["Start call"].tap()
-        }
+        if button == "voice-call" { XCTAssertFalse(app.alerts["Start a voice call?"].exists) }
     }
 
     private func controls(_ app: XCUIApplication, name: String, agent: String? = nil, observer: CXCallObserver? = nil) {
@@ -151,22 +145,54 @@ final class CloudCallUITests: XCTestCase {
         keep("voice-microphone-denied")
     }
 
-    func testCancelStartsNothing() {
+    func testOneTapStartsConnectingImmediately() {
+        let app = launch(["-voice-connecting"])
+        XCTAssertTrue(app.buttons["voice-call"].waitForExistence(timeout: 12))
+        keep("before-dial")
+        start(app)
+        XCTAssertTrue(app.staticTexts["call-status"].wait(for: \.label, toEqual: "Connecting…", timeout: 6))
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        keep("one-tap-connecting")
+        app.buttons["call-leave"].tap()
+        XCTAssertTrue(app.buttons["call-leave"].waitForNonExistence(timeout: 5))
+    }
+
+    func testDoubleTapStartsOnlyOneCall() {
         let app = launch()
         let phone = app.buttons["voice-call"]
         XCTAssertTrue(phone.waitForExistence(timeout: 12))
-        phone.tap()
-        let cancel = app.alerts.buttons["Cancel"]
-        XCTAssertTrue(cancel.waitForExistence(timeout: 6))
-        cancel.tap()
+        phone.doubleTap()
+        let leave = app.buttons["call-leave"]
+        XCTAssertTrue(leave.waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons.matching(identifier: "call-leave").count, 1)
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        keep("double-tap-single-call")
+        leave.tap()
+        XCTAssertTrue(leave.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+    }
+
+    func testPriceChangeShowsNewRateAndWaitsForAnotherTap() {
+        let app = launch(["-voice-repriced"])
+        start(app)
+        let text = "Voice calls now cost $0.175/min. Tap Call again to start."
+        XCTAssertTrue(app.alerts.staticTexts[text].waitForExistence(timeout: 8))
         XCTAssertFalse(app.buttons["call-leave"].exists)
-        XCTAssertFalse(app.buttons["call-end"].exists)
+        keep("voice-price-changed")
+        app.alerts.buttons["OK"].tap()
+        XCTAssertFalse(app.buttons["call-leave"].exists)
+        start(app)
+        let leave = app.buttons["call-leave"]
+        XCTAssertTrue(leave.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        keep("new-rate-next-tap")
+        leave.tap()
+        XCTAssertTrue(leave.waitForNonExistence(timeout: 5))
     }
 
     func testCreditsAndRevocationStopBeforeMedia() {
         for (flag, message, name) in [("-voice-no-credit", "Check this server’s credits and monthly spending cap.", "voice-payment-required"),
-                                      ("-voice-revoked", "Your access to voice calls was revoked.", "voice-revoked"),
-                                      ("-voice-repriced", "The voice price changed. Check the new price before starting a call.", "voice-price-changed")] {
+                                      ("-voice-revoked", "Your access to voice calls was revoked.", "voice-revoked")] {
             let app = launch([flag])
             start(app)
             XCTAssertTrue(app.alerts.staticTexts[message].waitForExistence(timeout: 8))

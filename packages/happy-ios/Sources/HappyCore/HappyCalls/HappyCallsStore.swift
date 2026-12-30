@@ -483,31 +483,44 @@ public actor HappyCallsStore {
     /// Outgoing only. Home leaves the focus open for the server to select
     /// this member's Happy. A conversation always names its own agent.
     public func startAgent(_ agentId: String?, title: String?, sidebarSpaceId: String?, quote: AgentVoiceOffer) async throws {
-        guard state.agentOffer == quote else {
-            update { $0.failure = HappyCallsError.off.words }
-            throw HappyCallsError.off
-        }
         guard attempt == nil else { throw HappyCallsError.refused(L.native_happyCalls_inProgress) }
+        guard state.agentOffer == quote else {
+            let error = Self.offerChanged(state.agentOffer)
+            update { $0.failure = error.words }
+            throw error
+        }
         try await join(destination: .agent(id: agentId, title: title), callId: nil, outgoing: true,
                        focus: Focus(agentId: agentId, spaceId: sidebarSpaceId)) {
             try await self.submitAgentCall(agentId, sidebarSpaceId: sidebarSpaceId, quote: quote)
         }
     }
 
-    /// The permission dialog and CallKit may have taken time. Compare the
-    /// latest personal quote again, then send only the exact accepted terms.
+    private static func offerChanged(_ offer: AgentVoiceOffer?) -> HappyCallsError {
+        offer == nil ? .off : .refused(AgentVoiceOffer.changeNotice(offer))
+    }
+
+    /// Permission and CallKit can take time. Never substitute a different
+    /// rate for the one the person had when they tapped Call.
     private func submitAgentCall(_ agentId: String?, sidebarSpaceId: String?, quote: AgentVoiceOffer) async throws -> (HappyCallWire.Call, HappyCallWire.Session) {
         guard let current = attempt else { throw HappyCallsError.gone }
         let fresh = try await routes.callFeatures()
         guard attempt === current, !Task.isCancelled else { throw HappyCallsError.gone }
-        guard state.agentOffer == quote else { throw HappyCallsError.off }
+        guard state.agentOffer == quote else { throw Self.offerChanged(state.agentOffer) }
         featuresUpdate(fresh)
-        guard let selected = fresh.offer else { throw HappyCallsError.off }
-        guard selected == quote else { throw AgentClientError.status(409, code: "voice_price_changed", message: nil) }
+        guard fresh.offer == quote else { throw Self.offerChanged(fresh.offer) }
         do {
             return try await routes.callAgent(agentId, sidebarSpaceId: sidebarSpaceId, quote: quote)
+        } catch AgentClientError.status(409, "voice_price_changed"?, _) {
+            // Fetch the replacement offer once, without replaying the POST.
+            guard attempt === current else { throw HappyCallsError.gone }
+            offeredRead?.cancel()
+            update { $0.agentOffer = nil }
+            let replacement = try? await routes.callFeatures()
+            guard attempt === current, !Task.isCancelled else { throw HappyCallsError.gone }
+            if let replacement { featuresUpdate(replacement) }
+            throw HappyCallsError.refused(AgentVoiceOffer.changeNotice(state.agentOffer))
         } catch {
-            if case AgentClientError.status(_, let code?, _) = error, ["voice_disabled", "voice_price_changed"].contains(code) {
+            if case AgentClientError.status(_, "voice_disabled"?, _) = error {
                 update { $0.agentOffer = nil }
                 refreshOffers()
             }

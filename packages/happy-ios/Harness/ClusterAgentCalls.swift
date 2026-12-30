@@ -15,7 +15,7 @@ final class ClusterAgentCalls: HappyCallMedia, Sendable {
         HappyCallMediaFactory.install { session, events in
             guard session.participantId == "phone", ["calls/voice", "calls/call-live"].contains(session.namespace) else { throw HappyCallsError.gone }
             events.microphone(.on)
-            events.connection(.connected)
+            if !ProcessInfo.processInfo.arguments.contains("-voice-connecting") { events.connection(.connected) }
             return ClusterAgentCalls()
         }
     }
@@ -28,7 +28,7 @@ final class ClusterAgentCalls: HappyCallMedia, Sendable {
     func stats() -> HappyCallsStore.MediaStats { .init() }
     func close() {}
 
-    static func answer(_ method: String, _ path: String, sent: JSONValue?, focus: inout String?) -> HTTP1Response? {
+    static func answer(_ method: String, _ path: String, sent: JSONValue?, focus: inout String?, price: inout Int) -> HTTP1Response? {
         func json(_ text: String, code: Int = 200) -> HTTP1Response {
             HTTP1Response(status: code, headers: ["content-type": "application/json"], body: Data(text.utf8))
         }
@@ -36,7 +36,7 @@ final class ClusterAgentCalls: HappyCallMedia, Sendable {
         switch (method, path) {
         case ("GET", "/v0/config"):
             let enabled = !ProcessInfo.processInfo.arguments.contains("-voice-disabled")
-            let offer = #"{"pluginId":"elevenlabs_voice","name":"ElevenLabs Voice","provider":"ElevenLabs","enabled":\#(enabled),"pricePerMinuteMicros":120000}"#
+            let offer = #"{"pluginId":"elevenlabs_voice","name":"ElevenLabs Voice","provider":"ElevenLabs","enabled":\#(enabled),"pricePerMinuteMicros":\#(price)}"#
             return json(#"{"featureFlags":["voice_calls","agent_calls"],"voicePlugins":[\#(offer)],"agentVoice":\#(enabled ? offer : "null"),"# + ClusterAgentForwards.config.dropFirst())
         case ("POST", "/v0/calls/agent"): focus = "cos-agent"
         case ("POST", "/v0/agents/t1-agent/call"): focus = "t1-agent"
@@ -69,11 +69,13 @@ final class ClusterAgentCalls: HappyCallMedia, Sendable {
         if path == "/v0/calls/voice/token" { return json(#"{"session":\#(session)}"#) }
         guard sent?["mutationId"]?.stringValue != nil else { return json("{}", code: 400) }
         if !human {
-            guard sent?["pluginId"] == .string("elevenlabs_voice"), sent?["pricePerMinuteMicros"] == .number(120000) else {
+            guard sent?["pluginId"] == .string("elevenlabs_voice"), sent?["pricePerMinuteMicros"] == .number(Double(price)) else {
                 return json(#"{"code":"voice_price_changed","error":"The rate changed."}"#, code: 409)
             }
-            if ProcessInfo.processInfo.arguments.contains("-voice-repriced") {
-                return json(#"{"code":"voice_price_changed","error":"The voice price changed. Check the new price before starting a call."}"#, code: 409)
+            if ProcessInfo.processInfo.arguments.contains("-voice-repriced"), price == 120_000 {
+                price = 175_000
+                focus = nil
+                return json(#"{"code":"voice_price_changed","error":"The rate changed."}"#, code: 409)
             }
             if ProcessInfo.processInfo.arguments.contains("-voice-no-credit") {
                 return json(#"{"code":"voice_payment_required","error":"This server needs more credits for voice calls."}"#, code: 402)
