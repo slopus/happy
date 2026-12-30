@@ -414,6 +414,11 @@ final class HostedBrowserStatesTests: XCTestCase {
             let foot = try pixel(image, CGPoint(x: 40, y: window.bounds.maxY - 3)), above = try pixel(image, CGPoint(x: 40, y: window.bounds.maxY - browser.view.safeAreaInsets.bottom - 12))
             print("PAGE_FOOT \(path) dark=\(dark) foot=\(foot) above=\(above)")
             for (a, b) in zip(foot, expected ?? above) { XCTAssertEqual(a, b, accuracy: 3, "\(path), dark \(dark): foot \(foot), the page above it \(above)") }
+            // The header keeps the screen's own ground, which its words are drawn for.
+            if path != "/long" {
+                let head = try pixel(image, CGPoint(x: 100, y: browser.view.safeAreaInsets.top - 3)), surface = dark ? 22 : 255
+                for a in head { XCTAssertEqual(a, surface, accuracy: 6, "\(path), dark \(dark): under the header \(head)") }
+            }
             // What there is to read stays clear of the home indicator.
             let last = try await web.evaluateJavaScript("document.getElementById('last').getBoundingClientRect().bottom") as? Double
             XCTAssertLessThanOrEqual(try XCTUnwrap(last) + browser.view.safeAreaInsets.top, window.bounds.height - browser.view.safeAreaInsets.bottom + 0.5, path)

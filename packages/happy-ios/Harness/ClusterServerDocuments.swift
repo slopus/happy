@@ -74,7 +74,7 @@ actor ClusterServerDocuments {
     init() {
         held = [
             "docplan": Held(about: .document, name: "Launch plan", emoji: "🚀"), "docnotes": Held(about: .document, name: "Interview notes"),
-            "docbare": Held(about: .document, name: "Written by an agent"), "docempty": Held(about: .document, name: "New Task"), "listlaunch": Held(about: .todoList, name: "Launch checklist", emoji: "✅"),
+            "docbare": Held(about: .document, name: "Written by an agent"), "docmixed": Held(about: .document, name: "תוכנית ההשקה"), "docempty": Held(about: .document, name: "New Task"), "listlaunch": Held(about: .todoList, name: "Launch checklist", emoji: "✅"),
             "listtrip": Held(about: .todoList, name: "Offsite in Lisbon"), "listempty": Held(about: .todoList, name: "Someday"),
             "offsite": Held(name: "Offsite"),
         ]
@@ -97,6 +97,14 @@ actor ClusterServerDocuments {
             ("quote", "Small and finished beats large and almost.", [:]),
         ])
         content[ServerDocument.Ref(.document, "docnotes")] = Self.write([("paragraph", "Three people, three very different mornings.", [:])])
+        content[ServerDocument.Ref(.document, "docmixed")] = Self.write([
+            ("heading", "תוכנית ההשקה", ["level": .number(1)]),
+            ("paragraph", "אנחנו משחררים מסמכים ורשימות ביום שלישי, וכל מה שנשאר כתוב כאן.", [:]),
+            ("bulletListItem", "מסמכים שכותבים יחד, בזמן אמת", [:]), ("bulletListItem", "Written in English, between the others", [:]), ("bulletListItem", "רשימות שכל אחד יכול לסמן ב-Happy", [:]),
+            ("numberedListItem", "أولا نتفق على الإعلان", [:]), ("numberedListItem", "Then record the short demo", [:]), ("numberedListItem", "وأخيرا نخبر فريق الدعم", [:]),
+            ("checkListItem", "להסכים על ההודעה", ["checked": .bool(true)]), ("checkListItem", "Tell support what is new", ["checked": .bool(false)]), ("checkListItem", "להקליט את ההדגמה הקצרה לפני יום שלישי בבוקר", ["checked": .bool(false)]),
+            ("quote", "קטן וגמור עדיף על גדול וכמעט.", [:]), ("codeBlock", "let launch = \"שלישי\"", [:]),
+        ])
         content[ServerDocument.Ref(.document, "docempty")] = YDoc(clientID: 7)
         content[ServerDocument.Ref(.document, "docbare")] = Self.bare(["Its blocks have no IDs,", "as another editor may write them."])
         let launch = ["Agree on the announcement", "Record the short demo", "Tell support what is new", "Check the pricing page in every language", "Book the room for Tuesday"]
