@@ -36,10 +36,10 @@ enum GenUIActionRunner {
 
     /// Opens a `secret` element's form, on the secret it saved before if it
     /// did; saved, the element is marked wherever its version shows.
-    static func openSecret(_ prefill: GenUISecretPrefill, key: String, artifactId: String, version: Int, in block: GenUIBlockView,
+    static func openSecret(_ prefill: GenUISecretPrefill, key: String, artifact source: ArtifactSource, version: Int, in block: GenUIBlockView,
                            client: AgentClient, from controller: UIViewController) {
         let answers = block.interaction.answers
-        let form = GenUISecretFormViewController(client: client, artifactId: artifactId, version: version, element: key, prefill: prefill,
+        let form = GenUISecretFormViewController(client: client, artifact: source, version: version, element: key, prefill: prefill,
                                                  name: answers.secretId(key)) { saved in
             answers.save(key, secret: saved.secret.id)
         }
@@ -133,8 +133,8 @@ enum GenUIActionRunner {
                          client: AgentClient, tracker: GenUIActionTracker? = nil, from controller: UIViewController) {
         switch action {
         case .secret(let prefill):
-            guard case .version(let artifactId, let version) = card else { return }
-            openSecret(prefill, key: key, artifactId: artifactId, version: version, in: block, client: client, from: controller)
+            guard case .version(let source, let version) = card else { return }
+            openSecret(prefill, key: key, artifact: source, version: version, in: block, client: client, from: controller)
         case .clusterSecret(let prefill):
             openClusterSecret(prefill, key: key, card: card, ownerOnly: ownerOnly, in: block, client: client, tracker: tracker, from: controller)
         default: break

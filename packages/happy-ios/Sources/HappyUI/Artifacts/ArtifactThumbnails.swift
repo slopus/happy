@@ -28,7 +28,7 @@ final class ArtifactThumbnails {
         if let image = images.object(forKey: key as NSString) { return view.show(image, animated: false) }
         waiting[key, default: []].append(WeakThumbnail(view: view))
         guard loading[key] == nil, let entry = artifact.entry else { return }
-        let media = ArtifactMedia(client: session.client, artifactId: artifact.id, version: artifact.latestVersion, library: session.media)
+        let media = ArtifactMedia(client: session.client, artifact: .catalog(artifact.id), version: artifact.latestVersion, library: session.media)
         loading[key] = Task { [weak self] in
             let shown = media.media(entry.file)
             let image = await media.image(shown.key, pixels: pixels)

@@ -165,6 +165,9 @@ final class ClientToolScreens: ClientToolHost {
             if chat.unmadeChoice != nil || chat.shownAgentId.isEmpty { return ClientToolView(kind: "new_task", title: Strings.ClientTools.newTask) }
             return ClientToolView(url: reference(.agent, chat.shownAgentId), kind: "conversation", title: known(chat.shownAgentId) ?? title)
         case let channel as ChannelViewController: return ClientToolView(url: reference(.channel, channel.channelId), kind: "channel", title: title)
+        case let viewer as ArtifactViewController where viewer.source.isTask:
+            // A file of a task's artifact: its task's.
+            return ClientToolView(url: reference(.agent, viewer.source.id), kind: ServerDocument.Kind.artifact.wire, title: known(viewer.source.id) ?? title)
         case let viewer as ArtifactViewController: return ClientToolView(url: reference(.artifact, viewer.artifact.id), kind: "artifact", title: viewer.artifact.title.isEmpty ? title : viewer.artifact.title)
         case let content as any ServerDocumentShowing where content.server != nil:
             guard let page = content.server else { return ClientToolView(kind: "other", title: title) }

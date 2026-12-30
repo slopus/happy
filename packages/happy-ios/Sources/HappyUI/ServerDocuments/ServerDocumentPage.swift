@@ -102,7 +102,7 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
 
     /// The host is on screen: one made just now takes its title.
     func appeared() {
-        if let host, session.home.turnedOff(ref.kind) { return ServerDocumentScreens.showPlain(host, ref, title: name, session: session) }
+        if let host, session.home.isPlain(ref) { return ServerDocumentScreens.showPlain(host, ref, title: name, session: session) }
         if let opening {
             self.opening = nil
             open(opening)
@@ -127,8 +127,8 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
     // MARK: Following
 
     private func heard(_ home: HomeSnapshot) {
-        // Its server turned them off: it is the plain task it always was.
-        if home.turnedOff(ref.kind), let host, host.viewIfLoaded?.window != nil {
+        // Its server turned them off, or it holds nothing this app can show: it is the plain task it always was.
+        if home.isPlain(ref), let host, host.viewIfLoaded?.window != nil {
             return ServerDocumentScreens.showPlain(host, ref, title: name, session: session)
         }
         if following.heard(home), !asked {
