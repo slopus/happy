@@ -85,6 +85,7 @@ import org.robolectric.annotation.GraphicsMode
 
 private const val BRIDGE = """{"id":"q1","name":"Bridge","ownerUserId":"sam","createdAt":1,"updatedAt":1,"version":1}"""
 private const val TOWER = """{"id":"q2","name":"Tower","ownerUserId":"bo","createdAt":2,"updatedAt":2,"version":1}"""
+private const val NOBODYS = """{"id":"q3","name":"Harbour","ownerUserId":null,"version":1,"taskId":"t3","agentId":"q3","private":false,"taskVersion":"v1"}"""
 private const val TABLET = "w1280dp-h800dp-xhdpi"
 
 /** [team], which also makes the tasks, channels and DMs asked of it; [made] holds each ask, a channel's or DM's answered once [answers] is. */
@@ -456,8 +457,15 @@ class NewTabFlowTest {
         assertStack("home", "quests", "q2")
         back()
         assertStack("home", "quests")
+        // Named by no quest, a change is the whole list's: one gone leaves the page, and one with no owner is a row still.
+        team.quests = "[$NOBODYS,$BRIDGE]"
+        events.frames.trySend(Wire.frame("c2", "quests.changed", JsonObject(emptyMap())))
+        waitForNode(QuestsTags.quest("q3"))
+        rule.node(QuestsTags.quest("q2")).assertDoesNotExist()
+        rule.node(QuestsTags.quest("q1")).assertExists()
+        rule.node(QuestsTags.FAILED).assertDoesNotExist()
         team.quests = null
-        events.frames.trySend(Wire.frame("c2", "config.updated", JsonObject(emptyMap())))
+        events.frames.trySend(Wire.frame("c3", "config.updated", JsonObject(emptyMap())))
         assertStack("home")
     }
 

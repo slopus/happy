@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -18,6 +19,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.quests.Quest
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.bounds
+import com.slopus.happy.ui.cards.CardListTags
 import com.slopus.happy.ui.layout.ProvideWindowLayout
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
@@ -65,6 +67,16 @@ class QuestsLayoutTest {
         rule.onNode(hasSetTextAction()).assertDoesNotExist()
         rule.node(QuestsTags.quest("q1")).performClick()
         assertEquals(listOf("open q1"), asked)
+    }
+
+    @Test fun aQuestWithNoOwnerIsItsNameAloneAndOffersNoEdit() {
+        state = QuestsState.Listed(listOf(Quest("q3", "Harbour", ownerUserId = null)))
+        show()
+        rule.onNodeWithText("Harbour").assertIsDisplayed()
+        rule.onNodeWithTag(CardListTags.SUBTITLE, useUnmergedTree = true).assertDoesNotExist()
+        rule.node(QuestsTags.quest("q3")).performTouchInput { longClick() }
+        rule.waitForIdle()
+        rule.onNodeWithText("Edit").assertDoesNotExist()
     }
 
     @Test fun aHeldRowOffersItsOwnerEditAndNobodyElseAnything() {

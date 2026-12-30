@@ -5260,6 +5260,9 @@ is theirs alone (a Happy Cloud server's settings don't show it).
   `quests.changed` (a hint), keeps the list as the `quests` resource,
   and drops it when the flag goes off. The order is the server's (newest
   first); one an older build kept is ignored.
+  `quests.changed` may name no `questId`: the whole list is read again either
+  way, and a quest no longer in it goes. `ownerUserId` may be null: no owner is
+  shown and nobody edits it.
 - **No list of quests on home** (Steve, 2026-12-30): neither the old home nor
   the new sidebar has a section of them. They are listed on one page, and an
   opened one is a tab.

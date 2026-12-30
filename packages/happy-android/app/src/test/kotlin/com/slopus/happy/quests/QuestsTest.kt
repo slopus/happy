@@ -101,6 +101,34 @@ class QuestsTest {
         assertEquals(emptySet<String>(), kept?.keys)
     }
 
+    /** A coming server's list: no owner said, and fields this build doesn't know. Each is read, beside today's shape, and kept as such. */
+    @Test
+    fun aQuestWithNoOwnerAndUnknownFieldsIsReadBesideTheRest() = runBlocking {
+        val chat = """{"id":"q2","name":"Two","avatar":null,"ownerUserId":null,"creatorAgentId":null,"version":3,"taskId":"t2","agentId":"q2","private":true,"taskVersion":"v7"}"""
+        val quests = QuestsClient(AgentClient(QuestServer(mapOf("GET /v0/quests" to """{"quests":[$chat,$one]}""")), "t")).list()
+        assertEquals(listOf(Quest("q2", "Two", version = 3), Quest("q1", "One", ownerUserId = "u1", version = 1)), quests)
+        assertNull(quests[0].ownerUserId)
+        assertEquals(quests[0], Quest.of(quests[0].toJson()))
+        served = quests
+        withStore { store ->
+            config.value = on
+            assertFalse(store.editable("q2"))
+            assertTrue(store.editable("q1"))
+        }
+    }
+
+    /** `quests.changed` that names no quest reads the whole list again: what left it is gone, with no error. */
+    @Test
+    fun aChangeThatNamesNoQuestReadsTheListAgain() = withStore { store ->
+        served = listOf(Quest("q2", "Two"), Quest("q1", "One"))
+        config.value = on
+        served = listOf(Quest("q3", "Three"), Quest("q1", "One"))
+        events.tryEmit(AgentEvent("c1", "quests.changed", JsonObject(emptyMap())))
+        assertEquals(listOf("q3", "q1"), store.quests.value?.map { it.id })
+        assertFalse(store.failed.value)
+        assertEquals(store.quests.value, Quest.list(kept?.get("quests")))
+    }
+
     /** The order an older build let the person make is ignored, whatever it holds, and gone at the next read. */
     @Test
     fun anOrderKeptByAnOlderBuildIsIgnored() {
