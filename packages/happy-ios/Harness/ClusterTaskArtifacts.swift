@@ -1,4 +1,5 @@
 #if canImport(UIKit) && (DEBUG || HAPPY_FIXTURES)
+import CryptoKit
 import Foundation
 @testable import HappyCore
 import HappyWire
@@ -14,6 +15,9 @@ import UIKit
 /// `-newversion <id> <seconds>`: its agent makes the next version that long
 /// after the stream opened, and nobody asks for it.
 /// `/v0/artifacts/<id>` answers none of them, as the server doesn't.
+/// Its answers have the fields and headers a real happy-cluster gave
+/// (`Tests/HappyCoreTests/Fixtures/TaskArtifacts`). Not here, as the app asks
+/// for neither: the list of versions, and a `304`.
 enum ClusterTaskArtifacts {
     static let served = ProcessInfo.processInfo.arguments.contains("-taskartifacts")
     static let made: [(id: String, name: String, type: String, emoji: String?)] = [
@@ -27,7 +31,7 @@ enum ClusterTaskArtifacts {
     static func files(_ id: String, _ type: String, version: Int) -> [File] {
         switch type {
         case "html" where id == "artapp": [File(path: "index.html", mime: "text/html; charset=utf-8", data: Data(html(version).replacingOccurrences(of: "<head>", with: #"<head><meta name="happy-page-mode" content="app">"#).utf8)), File(path: "page.css", mime: "text/css", data: Data(css.utf8))]
-        case "markdown": [File(path: "index.md", mime: "text/markdown", data: Data(markdown(version).utf8))]
+        case "markdown": [File(path: "index.md", mime: "text/markdown; charset=utf-8", data: Data(markdown(version).utf8))]
         case "gen_ui": [File(path: "render.json", mime: "application/json", data: genUI(version))]
         case "image": [File(path: "poster.png", mime: "image/png", data: poster(version))]
         case "document": [File(path: "one-pager.pdf", mime: "application/pdf", data: pdf(version))]
@@ -38,29 +42,90 @@ enum ClusterTaskArtifacts {
     /// Another task's agent wrote it, one this task's readers may not see: only its ID is said.
     private static let author = JSONValue.object(["kind": .string("agent"), "agentId": .string("elsewhere"), "botId": .null])
 
+    private static let madeAt = 1_798_637_814_658.0
+    /// A version's own name, which no number is read from.
+    static func stamp(_ id: String, _ version: Int) -> String { "01a2c73f-dfbe-745d-afb8-" + String(sha(Data("\(id)/\(version)".utf8)).prefix(12)) }
+    private static func sha(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+
+    /// The files as a version lists them, its entry first. A `gen_ui` one's is
+    /// its source: the document drawn is served by its path, and not listed.
+    private static func listed(_ type: String, _ files: [File]) -> [JSONValue] {
+        if type == "gen_ui" {
+            let source = Data("{}".utf8)
+            return [.object(["path": .string("index.genui.json"), "mimeType": .string("application/json"), "size": .number(Double(source.count)), "sha256": .string(sha(source))])]
+        }
+        return files.map { file in
+            var one: [String: JSONValue] = ["path": .string(file.path), "mimeType": .string(file.mime.components(separatedBy: ";")[0]), "size": .number(Double(file.data.count)), "sha256": .string(sha(file.data))]
+            if file.mime.hasPrefix("image/"), let size = UIImage(data: file.data)?.size {
+                let still = preview(size)
+                one["width"] = .number(size.width)
+                one["height"] = .number(size.height)
+                one["thumbhash"] = ClusterEntityIcons.thumbhash(file.data).map(JSONValue.string)
+                one["preview"] = .object(["width": .number(still.width), "height": .number(still.height)])
+            }
+            return .object(one)
+        }
+    }
+
+    private static func preview(_ size: CGSize) -> CGSize {
+        let scale = min(1, 600 / max(size.width, size.height))
+        return CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
+    }
+
+    /// What is said of a new version to those who may read the task.
+    static func changes(_ id: String, name: String, type: String, version: Int) -> JSONValue {
+        let listed = listed(type, files(id, type, version: version))
+        return .object(["latestVersion": .number(Double(version)), "latestMajor": .number(1), "latestMinor": .number(Double(version - 1)), "title": .string(name), "entry": listed[0],
+                        "fileCount": .number(Double(listed.count)), "size": listed.reduce(.number(0)) { .number(($0.numberValue ?? 0) + ($1["size"]?.numberValue ?? 0)) },
+                        "background": .null, "display": .null, "live": .null, "updatedBy": author, "updatedSource": .null, "updatedAt": .number(madeAt + Double(version) * 1000),
+                        "image": .null, "avatar": .null, "cover": .null, "summary": .null])
+    }
+
     static func answer(_ method: String, _ parts: [String], name: String, type: String, version: Int, writes: Bool) -> HTTP1Response? {
         let id = parts[2], rest = Array(parts[3...])
-        func ok(_ value: JSONValue) -> HTTP1Response { HTTP1Response(status: 200, headers: ["content-type": "application/json"], body: (try? JSONEncoder().encode(value)) ?? Data()) }
-        guard method == "GET" else { return nil }
+        func ok(_ value: JSONValue, _ status: Int = 200) -> HTTP1Response {
+            HTTP1Response(status: status, headers: ["content-type": "application/json; charset=utf-8", "cache-control": "no-store"], body: (try? JSONEncoder().encode(value)) ?? Data())
+        }
+        func file(_ data: Data, _ mime: String, _ path: String) -> HTTP1Response {
+            HTTP1Response(status: 200, headers: ["content-type": mime, "cache-control": "private, no-store", "etag": "\"\(sha(data))\"", "x-content-type-options": "nosniff",
+                                                 "content-disposition": "inline; filename=\"\((path as NSString).lastPathComponent)\"",
+                                                 "content-security-policy": "sandbox allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads allow-pointer-lock"], body: data)
+        }
+        guard method == "GET" else {
+            guard !writes else { return nil }
+            return ok(.object(["code": .string("forbidden"), "error": .string("The server's policies let you read this agent but not change it. An owner can allow it in Settings.")]), 403)
+        }
         if rest.isEmpty {
-            return ok(.object(["artifact": .object(["id": .string(id), "type": .string(type), "title": .string(name), "status": .string("active"), "latestVersion": .number(Double(version)),
-                                                    "canEdit": .bool(writes), "live": .null, "source": .null, "updatedSource": .null, "createdBy": author, "updatedBy": author])]))
+            var artifact = changes(id, name: name, type: type, version: version).objectValue ?? [:]
+            artifact.merge(["id": .string(id), "type": .string(type), "status": .string("active"), "canEdit": .bool(writes), "source": .null, "createdBy": author, "createdAt": .number(madeAt),
+                            "deletedBy": .null, "deletedSource": .null, "deletedAt": .null, "version": .string(stamp(id, version))]) { $1 }
+            return ok(.object(["artifact": .object(artifact)]))
         }
         if rest.first == "api" {
-            return HTTP1Response(status: 200, headers: ["content-type": rest.last?.hasSuffix(".css") == true ? "text/css" : "text/javascript"], body: Data())
+            switch rest.dropFirst(2).joined(separator: "/") {
+            case "client.js": return HTTP1Response(status: 200, headers: ["content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache", "x-content-type-options": "nosniff"], body: Data())
+            case "style.css": return HTTP1Response(status: 200, headers: ["content-type": "text/css; charset=utf-8", "cache-control": "no-cache", "x-content-type-options": "nosniff"], body: Data())
+            case "kv": return ok(.object(["entries": .array([]), "nextPageCursor": .null, "cursor": .null]))
+            default: return nil
+            }
         }
         guard rest.first == "versions", rest.count >= 2, let number = rest[1] == "latest" ? version : Int(rest[1]), (1...version).contains(number) else { return nil }
         let files = files(id, type, version: number)
         if rest.count == 2 {
-            let listed = files.map { JSONValue.object(["path": .string($0.path), "mimeType": .string($0.mime), "size": .number(Double($0.data.count))]) }
-            // A Happy Cloud server leaves the render document out of the list and serves it by its path.
-            let shown = type == "gen_ui" ? [JSONValue.object(["path": .string("index.json"), "mimeType": .string("application/json"), "size": .number(2)])] : listed
-            return ok(.object(["version": .object(["artifactId": .string(id), "number": .number(Double(number)), "title": .string(name), "entry": shown[0], "files": .array(shown),
-                                                   "source": .null, "createdBy": author])]))
+            let listed = listed(type, files)
+            return ok(.object(["version": .object(["artifactId": .string(id), "number": .number(Double(number)), "major": .number(1), "minor": .number(Double(number - 1)), "title": .string(name),
+                                                   "entry": listed[0], "files": .array(listed), "background": .null, "display": .null, "live": .null, "source": .null, "createdBy": author,
+                                                   "createdAt": .number(madeAt + Double(number) * 1000), "cover": .null, "summary": .null])]))
         }
         let path = rest.dropFirst(3).joined(separator: "/")
-        guard rest[2] == "files", let file = files.first(where: { $0.path == path || type == "gen_ui" && path == GenUIRenderDocument.path }) else { return nil }
-        return HTTP1Response(status: 200, headers: ["content-type": file.mime, "cache-control": "private, no-store"], body: file.data)
+        if rest[2] == "previews", let picture = files.first(where: { $0.path == path && $0.mime.hasPrefix("image/") }).flatMap({ UIImage(data: $0.data) }) {
+            // The server's is WebP, which nothing here writes.
+            let size = preview(picture.size), format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            return file(UIGraphicsImageRenderer(size: size, format: format).pngData { _ in picture.draw(in: CGRect(origin: .zero, size: size)) }, "image/png", path)
+        }
+        guard rest[2] == "files", let found = files.first(where: { type == "gen_ui" ? path == GenUIRenderDocument.path : $0.path == path }) else { return nil }
+        return file(found.data, found.mime, path)
     }
 
     // MARK: What is in them
@@ -154,7 +219,8 @@ actor ClusterBrowserSocket: BrowserStream {
         let line = head.line.split(separator: " ").map(String.init)
         let answer = try? await server.request(method: line.first ?? "GET", path: line.count > 1 ? line[1] : "/", credential: "", body: nil, headers: [:])
         let status = answer?.status ?? 502, body = answer?.body ?? Data()
-        pending.append(Data("HTTP/1.1 \(status) \(status == 200 ? "OK" : "No")\r\nContent-Type: \(answer?.headers["content-type"] ?? "text/plain")\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n".utf8) + body)
+        let fields = (answer?.headers ?? ["content-type": "text/plain"]).map { "\($0): \($1)\r\n" }.sorted().joined()
+        pending.append(Data("HTTP/1.1 \(status) \(status == 200 ? "OK" : "No")\r\n\(fields)Content-Length: \(body.count)\r\nConnection: close\r\n\r\n".utf8) + body)
         ended = true
         if let reader { self.reader = nil; let bytes = pending; pending = Data(); reader.resume(returning: bytes) }
     }
