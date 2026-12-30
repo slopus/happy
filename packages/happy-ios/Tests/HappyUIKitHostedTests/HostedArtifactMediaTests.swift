@@ -274,7 +274,8 @@ final class HostedArtifactMediaTests: XCTestCase {
         ], remote: Self.png(CGSize(width: 160, height: 80), .systemPurple))
         let (window, navigation, screen) = try await open(daemon, type: "markdown", title: "Q3 report")
 
-        let column = screen.view.bounds.width - 32
+        // The readable column, on an iPad narrower than the screen.
+        let column = min(ContentWidth.maxWidth, screen.view.safeAreaLayoutGuide.layoutFrame.width) - 32
         let sizes = [CGSize(width: column, height: (column / 2).rounded()), CGSize(width: 300, height: 300), CGSize(width: 160, height: 80)]
         // Decoding the images precedes the document's debounced replan.
         // Wait for the layout being asserted, within the same time budget.

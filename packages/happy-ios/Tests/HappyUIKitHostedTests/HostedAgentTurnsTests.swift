@@ -274,9 +274,10 @@ final class HostedAgentTurnsTests: XCTestCase {
     /// at stay where they are, the keyboard up or down; "Hide traces"
     /// folds it again.
     func testOpeningAndFoldingATurnKeepsTheReadersPlace() async throws {
-        // Give the reader room to scroll on a tall phone. A transcript that fits
-        // moves as one, bottom-aligned, until the expanded rows fill the screen.
-        let runs = (-4..<4).map { TurnsComputer.work("r\($0)", took: Double(60_000 + $0 * 1_000), answer: "Turn \($0) is done.") }
+        // Give the reader room to scroll on a tall phone or an iPad. A transcript
+        // that fits moves as one, bottom-aligned, until the expanded rows fill
+        // the screen.
+        let runs = (-20..<4).map { TurnsComputer.work("r\($0)", took: Double(60_000 + $0 * 1_000), answer: "Turn \($0) is done.") }
         let computer = TurnsComputer(runs: runs)
         let session = try await session(computer)
         let (chat, window) = try await open(session)
@@ -319,15 +320,16 @@ final class HostedAgentTurnsTests: XCTestCase {
 
         // Read up in history: a turn opened above stays out of the way.
         let transcript = try XCTUnwrap(find(AgentChatUltraList.self, in: chat.view))
-        let index = try XCTUnwrap(transcript.list.items.firstIndex { $0.identity == "chat:row:m-r1/4" })
+        let index = try XCTUnwrap(transcript.list.items.firstIndex { $0.identity == "chat:row:m-r-7/4" })
         transcript.list.scrollTo(.init(index: index), transition: .none)
-        try await until("an older answer on screen") { onScreen("m-r1/4", in: chat) != nil }
+        try await until("an older answer on screen") { onScreen("m-r-7/4", in: chat) != nil }
         try await Task.sleep(for: .milliseconds(200))
-        let read = try XCTUnwrap(onScreen("m-r1/4", in: chat))
-        chat.act(.toggleTurn("r0"))
-        try await until("the older turn opens") { plan(chat, "r0-1") != nil }
+        let read = try XCTUnwrap(onScreen("m-r-7/4", in: chat))
+        XCTAssertFalse(rowsUnderTheBar(in: chat).contains { $0.0 == "r-8:trace" }, "the older turn is on screen, not above it")
+        chat.act(.toggleTurn("r-8"))
+        try await until("the older turn opens") { plan(chat, "r-8-1") != nil }
         try await Task.sleep(for: .milliseconds(400))
-        let after = try XCTUnwrap(onScreen("m-r1/4", in: chat))
+        let after = try XCTUnwrap(onScreen("m-r-7/4", in: chat))
         XCTAssertEqual(after.minY, read.minY, accuracy: 1, "opening a turn above moved what the reader was reading")
     }
 

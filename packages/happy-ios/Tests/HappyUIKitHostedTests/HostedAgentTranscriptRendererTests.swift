@@ -169,14 +169,18 @@ final class HostedAgentTranscriptRendererTests: XCTestCase {
         window.layoutIfNeeded()
         try await Task.sleep(for: .milliseconds(250))
         let transcript = try XCTUnwrap(find(AgentChatUltraList.self, in: chat.view))
+        // Two columns are wider than a phone; an iPad or an open Duo has
+        // room for them, so there the result is said in more of them.
+        let results = transcript.list.bounds.width > 500 ? 5 : 1
+        func row(_ part: String, _ result: String) -> String { "| \(part) |" + String(repeating: " \(result) |", count: results) }
         let table = """
         ## Checks
 
-        | Part | Result |
-        | --- | --- |
-        | **Server** | 7,100 of 7,103 tests passed in the full run. The other 3 aren't client tools tests, and each passed 5 out of 5 reruns. |
-        | **Desktop** | Types, formatting, build, and the state tests pass. |
-        | **Android** | The debug build and related tests pass. |
+        \(row("Part", "Result"))
+        \(row("---", "---"))
+        \(row("**Server**", "7,100 of 7,103 tests passed in the full run. The other 3 aren't client tools tests, and each passed 5 out of 5 reruns."))
+        \(row("**Desktop**", "Types, formatting, build, and the state tests pass."))
+        \(row("**Android**", "The debug build and related tests pass."))
 
         **Server failures:** the machine was very busy.
         """
@@ -225,13 +229,18 @@ final class HostedAgentTranscriptRendererTests: XCTestCase {
         XCTFail("transcript did not reach its requested position", file: file, line: line)
     }
 
-    /// A preview draws on the same list, untouchable and without the
-    /// header scrim.
-    func testAPreviewDrawsOnTheUntouchableList() async throws {
+    /// A preview draws on the same list, without the header scrim. A touch
+    /// anywhere on its rows scrolls them and reaches nothing in one.
+    func testAPreviewDrawsOnAListThatOnlyScrolls() async throws {
         let (_, session) = try await self.session()
         let preview = chat(session, previewing: true)
         let transcript = try XCTUnwrap(find(AgentChatUltraList.self, in: preview.view), "a preview has no list")
-        XCTAssertFalse(transcript.isUserInteractionEnabled)
+        preview.view.frame = CGRect(x: 0, y: 0, width: 360, height: 600)
+        preview.view.layoutIfNeeded()
+        let rows = transcript.bounds
+        for point in [CGPoint(x: rows.midX, y: rows.midY), CGPoint(x: rows.minX + 20, y: rows.maxY - 20), CGPoint(x: rows.maxX - 20, y: rows.minY + 20)] {
+            XCTAssertTrue(transcript.hitTest(point, with: nil) === transcript.list.scrollGestureHostView, "a touch at \(point) reached a row")
+        }
         XCTAssertTrue(transcript.showsNewestFromItsStart)
         XCTAssertNil(find(UIScrollView.self, in: preview.view)?.accessibilityIdentifier)
         XCTAssertFalse(preview.view.subviews.compactMap { $0 as? HeaderScrimView }.contains { $0.edge == .top })
