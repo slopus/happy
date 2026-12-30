@@ -168,6 +168,7 @@ final class ServerDocumentSidebar: NSObject, UINavigationControllerDelegate {
     func tuck() {
         guard !isTucked, content.parent != nil else { return }
         (isOpen, isTucked) = (false, true)
+        panel.isHidden = true
         divider.place(nil)
         content.willMove(toParent: nil)
         content.view.removeFromSuperview()
@@ -178,6 +179,7 @@ final class ServerDocumentSidebar: NSObject, UINavigationControllerDelegate {
     func untuck(animated: Bool) {
         guard isTucked, let host else { return }
         isTucked = false
+        panel.isHidden = false
         host.addChild(content)
         panel.insertSubview(content.view, at: 0)
         content.didMove(toParent: host)
