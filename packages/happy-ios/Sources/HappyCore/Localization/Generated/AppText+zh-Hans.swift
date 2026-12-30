@@ -6719,6 +6719,11 @@ extension SimplifiedChineseText {
     public func native_shares_shareNamed(name: String) -> String {
         "共享 \(name)"
     }
+    public var native_shares_shareFolder: String { "共享文件夹" }
+    public var native_shares_shareDocument: String { "共享文档" }
+    public var native_shares_peopleWithAccess: String { "有访问权限的人" }
+    public var native_shares_everyoneHasIt: String { "这里的所有人都已有访问权限。" }
+    public var native_shares_documentNote: String { "你添加的人可以打开和编辑此文档，也可以阅读旁边的对话。" }
     public var native_shares_shareFile: String { "共享文件" }
     public var native_happyCards_noAccess: String { "无访问权限" }
     public var native_happyCards_noAccessDetail: String { "你无权访问此内容。" }

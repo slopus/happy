@@ -12188,6 +12188,16 @@ public protocol AppText: Sendable {
     var native_shares_fileGone: String { get }
     /// native.shares.shareNamed: Share ${name}
     func native_shares_shareNamed(name: String) -> String
+    /// native.shares.shareFolder: Share folder
+    var native_shares_shareFolder: String { get }
+    /// native.shares.shareDocument: Share document
+    var native_shares_shareDocument: String { get }
+    /// native.shares.peopleWithAccess: People with access
+    var native_shares_peopleWithAccess: String { get }
+    /// native.shares.everyoneHasIt: Everyone here already has it.
+    var native_shares_everyoneHasIt: String { get }
+    /// native.shares.documentNote: People you add can open and edit this document, and read the conversation beside it.
+    var native_shares_documentNote: String { get }
     /// native.shares.shareFile: Share file
     var native_shares_shareFile: String { get }
     /// native.happyCards.noAccess: No access
@@ -12434,7 +12444,7 @@ public protocol AppText: Sendable {
     /// - Note: Error said for a moment when the server refuses to pin a folder or split tabs among the sidebar's pinned icons.
     var native_sidebarArrangementStore_notAList: String { get }
     /// native.sidebarArrangement.shareFolder: Share…
-    /// - Note: Menu item on a sidebar folder: opens a list of people on the server to share the folder with (with an optional message). It then stands in their sidebar too, ma
+    /// - Note: Menu item on a sidebar folder or a private document: opens a list of people on the server to share it with. It then stands in their sidebar too, marked new.
     var native_sidebarArrangement_shareFolder: String { get }
     /// native.userLocation.title: Location
     var native_userLocation_title: String { get }
@@ -12518,7 +12528,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5439)
+        index.reserveCapacity(5444)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -18610,6 +18620,11 @@ extension TranslationCatalog {
         index["native.shares.fileGoneTitle"] = { text, _ in text.native_shares_fileGoneTitle }
         index["native.shares.fileGone"] = { text, _ in text.native_shares_fileGone }
         index["native.shares.shareNamed"] = { text, values in text.native_shares_shareNamed(name: values.text("name")) }
+        index["native.shares.shareFolder"] = { text, _ in text.native_shares_shareFolder }
+        index["native.shares.shareDocument"] = { text, _ in text.native_shares_shareDocument }
+        index["native.shares.peopleWithAccess"] = { text, _ in text.native_shares_peopleWithAccess }
+        index["native.shares.everyoneHasIt"] = { text, _ in text.native_shares_everyoneHasIt }
+        index["native.shares.documentNote"] = { text, _ in text.native_shares_documentNote }
         index["native.shares.shareFile"] = { text, _ in text.native_shares_shareFile }
         index["native.happyCards.noAccess"] = { text, _ in text.native_happyCards_noAccess }
         index["native.happyCards.noAccessDetail"] = { text, _ in text.native_happyCards_noAccessDetail }
@@ -18693,14 +18708,14 @@ extension TranslationCatalog {
         index["native.serverDocuments.chatDocumentRead"] = { text, _ in text.native_serverDocuments_chatDocumentRead }
         index["native.serverDocuments.chatListRead"] = { text, _ in text.native_serverDocuments_chatListRead }
         index["native.serverDocuments.askSummarize"] = { text, _ in text.native_serverDocuments_askSummarize }
+    }
+
+    private static func fill27(_ index: inout [String: Lookup]) {
         index["native.serverDocuments.askKeyPoints"] = { text, _ in text.native_serverDocuments_askKeyPoints }
         index["native.serverDocuments.askProofread"] = { text, _ in text.native_serverDocuments_askProofread }
         index["native.serverDocuments.askContinue"] = { text, _ in text.native_serverDocuments_askContinue }
         index["native.serverDocuments.askFirst"] = { text, _ in text.native_serverDocuments_askFirst }
         index["native.serverDocuments.askLeft"] = { text, _ in text.native_serverDocuments_askLeft }
-    }
-
-    private static func fill27(_ index: inout [String: Lookup]) {
         index["native.serverDocuments.askSplit"] = { text, _ in text.native_serverDocuments_askSplit }
         index["native.serverDocuments.askGroup"] = { text, _ in text.native_serverDocuments_askGroup }
         index["native.taskArtifacts.chat"] = { text, _ in text.native_taskArtifacts_chat }

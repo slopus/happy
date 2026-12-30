@@ -4,12 +4,17 @@ import HappyLayout
 import HappyWire
 import UIKit
 
-/// Share…: the people on the server to share a Space, an automaton or a
-/// sidebar folder with, searchable, a switch each, and an optional message
+/// Share…: the people on the server to share a Space, an automaton, a
+/// sidebar folder or a private document with, searchable, a switch each
 /// (`POST /v0/shares`). Each recipient gets access where it was private
 /// and finds it in their Recent, marked new. The bar's Share sends; once
 /// the server took it the page says with how many and closes, and a
 /// refusal says why and stays.
+///
+/// A folder's and a document's ("Share folder", "Share document") turns it
+/// into a shared one: it names who has it already, whom a document's owner
+/// may take it back from, and carries no message. A Space's and an
+/// automaton's takes an optional one.
 final class ShareViewController: SettingsPageViewController, UISearchResultsUpdating {
     private typealias W = Strings.Shares
     private let session: Session
@@ -20,13 +25,23 @@ final class ShareViewController: SettingsPageViewController, UISearchResultsUpda
     private var query = ""
     private var working = false
     private var sharedCount: Int?
+    /// Who has the folder or document already (`capabilities.sharePeople`);
+    /// nil until read, and where the server doesn't say.
+    private var holding: Shares.People?
+    private var holdingFailed = false
+    /// Everyone's name, the person's own among them.
+    private var names: [String: String] = [:]
     /// Hears the share land, with the people it went to.
     var onShared: ((Int) -> Void)?
 
     init(session: Session, item: Shares.Item, title: String) {
         self.session = session
         self.item = item
-        super.init(title: W.title)
+        super.init(title: switch item {
+        case .folder: W.shareFolder
+        case .document: W.shareDocument
+        case .space, .automaton: W.title
+        })
         navigationItem.prompt = title.isEmpty ? nil : title
     }
 
@@ -45,6 +60,51 @@ final class ShareViewController: SettingsPageViewController, UISearchResultsUpda
         navigationItem.rightBarButtonItem?.accessibilityIdentifier = "share-send"
         updateSend()
         read()
+        readHolding()
+    }
+
+    /// A folder or a document: shared with people, never sent to a chat.
+    private var isPeopleOnly: Bool {
+        switch item {
+        case .folder, .document: true
+        case .space, .automaton: false
+        }
+    }
+
+    private var asksHolding: Bool { isPeopleOnly && session.home.serves(Shares.peopleCapability) }
+
+    /// Whom it can't be shared with again.
+    private var holders: [String] { holding?.holders(of: item) ?? [] }
+
+    /// The person may let people in: until the server says not.
+    private var mayShare: Bool { holding?.canShare ?? true }
+
+    /// How many more may be picked at once: a document holds 64 in all.
+    private var limit: Int {
+        guard case .document = item else { return Shares.maxPeople }
+        return max(0, Shares.maxPeople - (holding?.people.count ?? 0))
+    }
+
+    private func readHolding() {
+        guard asksHolding else { return }
+        let (client, item) = (session.client, item)
+        Task { @MainActor [weak self] in
+            let found = try? await client.sharePeople(item)
+            guard let self else { return }
+            holdingFailed = found == nil
+            if let found { holding = found }
+            let held = Set(holders)
+            chosen.removeAll { held.contains($0) }
+            // A reader has nothing to send: the sheet only names who has it.
+            if !mayShare {
+                navigationItem.rightBarButtonItem = nil
+                navigationItem.searchController = nil
+                navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak self] _ in self?.close() })
+                title = W.peopleWithAccess
+            }
+            updateSend()
+            reload()
+        }
     }
 
     /// The server's members, the person left out; the team the account
@@ -54,7 +114,9 @@ final class ShareViewController: SettingsPageViewController, UISearchResultsUpda
         Task { @MainActor [weak self] in
             var found: [(id: String, name: String)]
             let known = await engine.teammates()
+            var names = known.mapValues(\.name)
             if let members = try? await client.members() {
+                for member in members { if let id = member.userId, let name = member.name { names[id] = name } }
                 found = members.compactMap { member in
                     guard let id = member.userId, id != me else { return nil }
                     return (id, member.name ?? known[id]?.name ?? Strings.Messaging.someone)
@@ -62,6 +124,7 @@ final class ShareViewController: SettingsPageViewController, UISearchResultsUpda
             } else {
                 found = known.values.filter { $0.id != me }.map { ($0.id, $0.name) }
             }
+            self?.names = names
             self?.everyone = found.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
             self?.reload()
         }
@@ -77,7 +140,9 @@ final class ShareViewController: SettingsPageViewController, UISearchResultsUpda
     /// The people shown: those `query` names, best first, everyone picked
     /// staying in the list.
     private var shown: [(id: String, name: String)] {
-        guard let everyone else { return [] }
+        guard let all = everyone else { return [] }
+        let held = Set(holders)
+        let everyone = all.filter { !held.contains($0.id) }
         guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return everyone }
         let matched = HappyCore.Search.ranked(everyone, query: query, limit: .max) { $0.name }
         let ids = Set(matched.map(\.id))
@@ -88,6 +153,7 @@ final class ShareViewController: SettingsPageViewController, UISearchResultsUpda
         if let sharedCount {
             return [[SettingsRow(id: "shared", title: W.shared(sharedCount), icon: ("checkmark", .green), accessory: .none)]]
         }
+        guard !isPeopleOnly else { return peopleOnlyRows() }
         var messageRow = SettingsRow(id: "message", title: W.message, value: message.isEmpty ? W.messageNone : nil, accessory: .chevron,
                                      action: { [weak self] in self?.editMessage() })
         if !message.isEmpty {
@@ -99,18 +165,99 @@ final class ShareViewController: SettingsPageViewController, UISearchResultsUpda
         guard !everyone.isEmpty else { return [[messageRow], [SettingsRow(id: "empty", title: W.empty, accessory: .none, dimmed: true)]] }
         let list = shown
         guard !list.isEmpty else { return [[messageRow], [SettingsRow(id: "none", title: W.noMatches, accessory: .none, dimmed: true)]] }
+        return [[messageRow], pickRows(list)]
+    }
+
+    private func pickRows(_ list: [(id: String, name: String)]) -> [SettingsRow] {
         var rows = list.map { person in
             let selected = chosen.contains(person.id)
             return SettingsRow(id: "person-\(person.id)", title: person.name, icon: ("person-outline", .gray), accessory: .toggle, isOn: selected,
-                               toggled: { [weak self] on in self?.set(person.id, on) }, dimmed: !selected && chosen.count >= Shares.maxPeople)
+                               toggled: { [weak self] on in self?.set(person.id, on) }, dimmed: !selected && chosen.count >= limit)
         }
-        rows[0].header = W.people
-        return [[messageRow], rows]
+        if !rows.isEmpty { rows[0].header = W.people }
+        return rows
+    }
+
+    // MARK: A folder's or a document's
+
+    /// Whom to add, then who has it.
+    private func peopleOnlyRows() -> [[SettingsRow]] {
+        var groups: [[SettingsRow]] = []
+        if mayShare, asksHolding ? holding != nil || holdingFailed : true, let everyone {
+            let list = shown
+            var rows = pickRows(list)
+            if everyone.isEmpty {
+                rows = [SettingsRow(id: "empty", title: W.empty, accessory: .none, dimmed: true)]
+            } else if list.isEmpty, !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                rows = [SettingsRow(id: "none", title: W.noMatches, accessory: .none, dimmed: true)]
+            } else if list.isEmpty {
+                rows = [SettingsRow(id: "everyone", title: W.everyoneHasIt, accessory: .none, dimmed: true)]
+            }
+            if case .document = item { rows[rows.count - 1].footer = W.documentNote }
+            groups.append(rows)
+        } else if mayShare {
+            groups.append([SettingsRow(id: "loading", title: W.loading, accessory: .none, dimmed: true)])
+        }
+        // Looking for someone to add: those who have it stay out of the way.
+        if query.trimmingCharacters(in: .whitespaces).isEmpty {
+            let held = holdingRows()
+            if !held.isEmpty { groups.append(held) }
+        }
+        return groups
+    }
+
+    private func holdingRows() -> [SettingsRow] {
+        guard asksHolding else { return [] }
+        guard let holding else {
+            guard holdingFailed else { return [] }
+            var row = SettingsRow(id: "holding-failed", title: W.failed, accessory: .none, action: { [weak self] in self?.readHolding() }, dimmed: true)
+            row.header = W.peopleWithAccess
+            return [row]
+        }
+        let me = session.home.userId
+        var rows = holders.map { id in
+            let name = names[id] ?? Strings.Messaging.someone
+            var row = SettingsRow(id: "holder-\(id)", title: name, icon: ("person-outline", .gray), value: id == me ? Strings.Messaging.you : nil, accessory: .none)
+            guard case .document = item else { return row }
+            if id == holding.ownerUserId {
+                row.value = Strings.Members.owner
+            } else if holding.canRemove || id == me {
+                row.value = Strings.Members.remove
+                row.action = { [weak self] in self?.remove(id, name: name) }
+            }
+            return row
+        }
+        if !rows.isEmpty, mayShare { rows[0].header = W.peopleWithAccess }
+        return rows
+    }
+
+    /// Takes a document back from someone, asked first; or the person
+    /// leaves one shared with them.
+    private func remove(_ id: String, name: String) {
+        guard !working else { return }
+        let mine = id == session.home.userId
+        Task { @MainActor [weak self] in
+            guard let self, await Alerts.confirm(Strings.Spaces.memberPrompt(name, remove: true, replacesServer: false), nil, confirmTitle: Strings.Members.remove, destructive: true, on: self) else { return }
+            working = true
+            updateSend()
+            defer { working = false; updateSend() }
+            do {
+                try await session.client.unshare(item, from: id)
+                guard !mine else { return close() }
+                holding?.people.removeAll { $0.userId == id }
+                reload()
+            } catch {
+                Alerts.show(Strings.Messaging.failed, W.failure(error as? Shares.Failure ?? .other), on: self)
+            }
+        }
     }
 
     private func set(_ id: String, _ on: Bool) {
         if on, !chosen.contains(id) {
-            guard chosen.count < Shares.maxPeople else { return Alerts.show(W.failedTitle, W.tooMany(Shares.maxPeople), on: self) }
+            guard chosen.count < limit else {
+                reload()
+                return Alerts.show(W.failedTitle, W.tooMany(Shares.maxPeople), on: self)
+            }
             chosen.append(id)
         }
         if !on { chosen.removeAll { $0 == id } }
@@ -238,8 +385,9 @@ enum ShareActions {
         case .automaton:
             guard let agentId else { return nil }
             return CopyLinkItem.link(.reference(.init(kind: .agent, id: agentId)), as: .bot, in: session)
-        case .folder(let id):
-            return CopyLinkItem.link(.reference(.init(kind: .folder, id: id)), in: session)
+        case .folder, .document:
+            // Shared with people, not sent as a link.
+            return nil
         }
     }
 
@@ -300,6 +448,42 @@ enum ShareActions {
     /// A held row's or message's Share…; nil where there is no link.
     static func holdItem(_ subject: ShareSubject, session: Session, from host: UIViewController) -> MenuItem? {
         menuItems(subject, session: session, from: host).first
+    }
+
+    // MARK: A private document's
+
+    /// Whether `row` is a private document, which is shared with people
+    /// (`ShareViewController`) and has no link to send.
+    static func isPrivateDocument(_ row: Row?) -> Bool { row?.isPrivate == true && row?.about?.kind == .document }
+
+    /// What the person may do about who has the private document of `row`:
+    /// its owner's Share…, or who has it for whoever it is shared with;
+    /// none where the server shares no documents, or before it is published.
+    static func documentItem(_ row: Row, session: Session, from host: UIViewController) -> MenuItem? {
+        guard isPrivateDocument(row), !row.isDraft, let taskId = row.targetId, session.home.serves(Shares.documentsCapability) else { return nil }
+        let owns = row.forwardOwnerUserId == nil || row.forwardOwnerUserId == session.home.userId
+        guard owns || session.home.serves(Shares.peopleCapability) else { return nil }
+        return MenuItem(title: owns ? Strings.SidebarArrangement.shareFolder : Strings.Shares.access, icon: "person-add-outline") { [weak host, weak session] in
+            guard let host, let session else { return }
+            present(.document(taskId), title: row.label, session: session, from: host)
+        }
+    }
+
+    /// The same, as a screen's Share button.
+    static func documentBarItem(_ row: Row, session: Session, from host: UIViewController, identifier: String) -> UIBarButtonItem? {
+        guard let item = documentItem(row, session: session, from: host) else { return nil }
+        let button = UIBarButtonItem(image: .icon(.ionicons(item.icon), size: 22), primaryAction: UIAction { _ in item.run() })
+        button.accessibilityLabel = item.title
+        button.accessibilityIdentifier = identifier
+        return button
+    }
+
+    /// "Shared with 2 people" on what the person shares; "Shared by Ada"
+    /// on what someone shares with them. Nil for a row nobody else has.
+    static func words(_ row: Row, session: Session) -> String? {
+        guard row.isShared else { return nil }
+        if let owner = row.forwardOwnerUserId, owner != session.home.userId { return Strings.Shares.sharedBy(row.sharedByName) }
+        return Strings.Shares.shared(row.sharedWith.count)
     }
 
     // MARK: A Space's or an automaton's

@@ -78,6 +78,10 @@ actor ClusterServerDocuments {
             "listtrip": Held(about: .todoList, name: "Offsite in Lisbon"), "listempty": Held(about: .todoList, name: "Someday"),
             "offsite": Held(name: "Offsite"),
         ]
+        if ClusterPeopleShares.served {
+            held["docplan"]?.isPrivate = true
+            if ClusterPeopleShares.theirs { held["docplan"]?.owner = "ann" }
+        }
         if !Self.documents { held = held.filter { $0.key == "offsite" } }
         if ClusterQuests.served { for quest in ClusterQuests.made { held[quest.id] = Held(about: .quest, name: quest.name, emoji: quest.emoji, owner: quest.owner, joined: quest.joined, pictured: quest.pictured) } }
         if ClusterTaskArtifacts.served { for one in ClusterTaskArtifacts.made { held[one.id] = Held(about: .artifact, name: one.name, emoji: one.emoji, artifactType: one.type) } }
@@ -182,8 +186,14 @@ actor ClusterServerDocuments {
         if let emoji = one.emoji { task["avatar"] = .object(["kind": .string("emoji"), "emoji": .string(emoji)]) }
         if one.pictured { task["avatar"] = Self.picture }
         if let about = about(id) { task["about"] = about }
+        if ClusterPeopleShares.served { task["sharedWith"] = sharedWith(id) }
         return .object(task)
     }
+
+    private func sharedWith(_ id: String) -> JSONValue { .array((ClusterPeopleShares.people["task:task-" + id] ?? []).map(JSONValue.string)) }
+
+    /// Its people changed (`ClusterPeopleShares`); the events to tell.
+    func sharedNow(_ id: String) -> [(type: String, payload: String)] { updated(id, ["sharedWith": sharedWith(id)]) }
 
     private static let picture = JSONValue.object(["kind": .string("image"), "thumbhash": .string(ClusterServer.cardImage.thumbhash), "source": .string("user")])
 
@@ -206,7 +216,7 @@ actor ClusterServerDocuments {
         let ids = held.keys.sorted()
         return bootstrap.replacingOccurrences(of: #""tasks":["#, with: #""tasks":["# + ids.map { Self.text(task($0)) + "," }.joined())
             .replacingOccurrences(of: #""taskMemberships":["#, with: #""taskMemberships":["# + ids.filter { held[$0]?.joined == true }.map { #"{"taskId":"task-\#($0)"},"# }.joined())
-            .replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"search":true,"taskDrafts":true,"entityAvatars":true,"entityIcons":true,"entityArt":true,"entityEmoji":true,"entityCanEdit":true,"#)
+            .replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"search":true,"taskDrafts":true,"entityAvatars":true,"entityIcons":true,"entityArt":true,"entityEmoji":true,"entityCanEdit":true,"# + (ClusterPeopleShares.served && !ClusterSidebarFolders.served ? ClusterPeopleShares.capabilities.joined(separator: ",") + "," : ""))
     }
 
     private func updated(_ id: String, _ changes: [String: JSONValue]) -> [(type: String, payload: String)] {
@@ -540,6 +550,8 @@ actor ClusterServerDocuments {
         resize(window)
         switch value("-panel") {
         case "chat": page?.openSidebar()
+        case "share":
+            if let row = session.home.content(ref.id) { ShareActions.documentItem(row, session: session, from: screen)?.run() }
         case "chattyping":
             page?.openSidebar()
             try? await Task.sleep(for: .seconds(2))

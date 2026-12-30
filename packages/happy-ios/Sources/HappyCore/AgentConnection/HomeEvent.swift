@@ -20,7 +20,7 @@ enum HomeEvent {
     static let types: Set<String> = ["task.created", "task.updated", "task.removed", "task.deleted", "task.joined", "task.reordered", "task.left", "task.membership.updated", "agent.created"]
 
     /// What of a task `task.updated` may change for it to be applied here.
-    static let ownFields: Set<String> = ["name", "shortName", "status", "archivedAt", "archivingAt", "updatedAt", "version", "draft", "private", "selfDestructAt", "avatar", "about"]
+    static let ownFields: Set<String> = ["name", "shortName", "status", "archivedAt", "archivingAt", "updatedAt", "version", "draft", "private", "selfDestructAt", "avatar", "about", "sharedWith"]
 
     /// These edits cannot bring an unlisted task into the layout. A new
     /// membership, archive transition or permission change still can.
@@ -81,6 +81,11 @@ enum HomeEvent {
                 guard let isPrivate = isPrivate.boolValue else { return .reread }
                 tasks[index].isPrivate = isPrivate
             }
+            // Its owner shared it with someone, or took that back.
+            if let sharedWith = changes["sharedWith"] {
+                guard let people = sharedWith.arrayValue else { return .reread }
+                tasks[index].sharedWith = people.compactMap(\.stringValue)
+            }
             // It took content: a document, a todo list, or a kind newer than this app.
             if let about = AgentWire.About(of: .object(changes)) { tasks[index].about = about }
             // Its own icon, set or taken away (`capabilities.entityAvatars`).
@@ -105,6 +110,9 @@ enum HomeEvent {
         case "task.left":
             guard let id = payload["membership"]?["taskId"]?.stringValue else { return .reread }
             memberships.removeAll { $0.taskId == id }
+            // Someone's private document no longer shared with the person is out of their reach.
+            let me = desktop.profile?.userId
+            tasks.removeAll { $0.id == id && $0.isPrivate == true && $0.ownerUserId != nil && me != nil && $0.ownerUserId != me }
         case "task.joined", "task.reordered", "task.membership.updated":
             guard let membership = decode(DesktopSnapshot.Membership.self, payload["membership"]), let key = membership.orderKey else { return .reread }
             // The sidebar can gain an existing, previously unlisted task

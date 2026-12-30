@@ -997,6 +997,10 @@ actor ClusterServer: AgentTransport {
         func ok(_ text: String, status: Int = 200) -> HTTP1Response { HTTP1Response(status: status, headers: ["content-type": "application/json"], body: Data(text.utf8)) }
         func refuse(_ status: Int, _ code: String, _ error: String) -> HTTP1Response { ok(#"{"code":"\#(code)","error":"\#(error)"}"#, status: status) }
         let sent = body.flatMap { try? JSONValue.decode($0) }
+        if let answer = await ClusterPeopleShares.answer(method, path, sent: sent) {
+            publish(answer.events)
+            return answer.response
+        }
         if let answer = await ClusterServerDocuments.shared.answer(method, path, sent: sent) {
             publish(answer.events)
             if let losing = await ClusterServerDocuments.shared.losing(path) {

@@ -128,9 +128,6 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate, Gen
     /// Whether `userId` may be mentioned here; anyone while the members
     /// haven't been read.
     private func isMember(_ userId: String) -> Bool { !feedState.membersLoaded && feedState.members.isEmpty || memberIds.contains(userId) }
-    /// The Surfaces, conversations and channels picked, by what the
-    /// composer shows ("@Name", "#name"): their links in what is kept and sent.
-    private var placeLinks: [String: String] = [:]
     /// The server takes `@channel` (`capabilities.channelMentions`).
     private var channelMentionsServed = false
     /// The message the draft answers, as the feed holds it, and its bar.
@@ -328,6 +325,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate, Gen
             }, hasInput: { [weak self] in self?.card.textView.isFirstResponder == true },
             changed: { [weak self] change in self?.followKeyboard(change) })
         keyboard?.bent = fold.bent
+        card.mentionHome = session.mentionHome
         restoreDraft()
 
         // Back, the name's capsule and Compose, as an agent conversation
@@ -1155,10 +1153,8 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate, Gen
             lastDraftEdit = draft.updatedAt
             picked = draft.mentions ?? [:]
             pickedChannel = draft.mentionsChannel == true
-            // Kept as Markdown: its places' links show as "@Name" and "#name".
-            let shown = Mentions.shown(draft.text)
-            placeLinks = shown.links
-            card.setText(shown.text, selection: NSRange(location: (shown.text as NSString).length, length: 0), animatesHeight: false)
+            // Kept as Markdown: its links and the people picked show as chips.
+            card.setMarkdown(draft.text, named: picked.values.map(MessagingRules.mentionToken) + (pickedChannel ? [MessagingRules.channelToken] : []), animatesHeight: false)
             restoringDraft = false
             updatePrimary()
             if let forward = draft.forward {
@@ -1177,7 +1173,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate, Gen
     private func draftEdited(_ text: String) {
         let at = max((Date().timeIntervalSince1970 * 1000).rounded(), lastDraftEdit + 1)
         lastDraftEdit = at
-        let text = Mentions.markdown(text, links: placeLinks)
+        let text = Mentions.markdown(text, links: card.mentionLinks)
         let (store, id, mentions, everyone, answered, forward) = (session.drafts, channelId, picked, pickedChannel, replyTo, forward)
         Task { await store.keepChannel(id, text: text, mentions: mentions, mentionsChannel: everyone, replyTo: answered, forward: forward, at: at) }
     }
@@ -1203,8 +1199,8 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate, Gen
     /// Send to… chose this channel while it is open: `prefill` goes into
     /// the composer as it stands, kept as the draft, the keyboard up.
     func append(_ prefill: ChatPrefill) {
-        let text = prefill.applied(to: card.text).text
-        card.setText(text, selection: NSRange(location: (text as NSString).length, length: 0), animatesHeight: false)
+        // The people picked before it stay chips.
+        card.setMarkdown(prefill.applied(to: card.markdown).text, named: picked.values.map(MessagingRules.mentionToken) + (pickedChannel ? [MessagingRules.channelToken] : []), animatesHeight: false)
         updatePrimary()
         card.focus()
     }
@@ -1321,49 +1317,32 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate, Gen
         }
     }
 
-    /// A member picked for the `@` word at the caret: "@Name" in the text,
-    /// and their ID sent with it while that stays. A Surface, conversation
-    /// or channel shows as "@Name" or "#name" and is sent as its link.
+    /// Someone or something picked for the `@` or `#` word at the caret: its
+    /// chip in the text. A member goes as "@Name", their ID sent with it
+    /// while that stays; `@channel` as `mentionsChannel`; `@happy` summons
+    /// the writer's own agent and mentions no one. A Surface, a
+    /// conversation, a channel and someone outside this one (the server
+    /// takes only members in a message's mentions) go as their link.
     private func mentioned(_ person: ComposerSuggestion) {
-        if case .place = person.kind {
-            let shown = Mentions.shown(person)
-            placeLinks[shown.text] = shown.link
-            let result = Mentions.apply(person, to: card.text, selection: card.selectedRange)
-            card.setText(result.text, selection: NSRange(location: result.cursor, length: 0))
-            return
-        }
-        // Happy: `@happy` in the text, which summons the writer's own agent; no one is mentioned.
-        if case .happy = person.kind {
-            let result = Mentions.apply(person, to: card.text, selection: card.selectedRange)
-            card.setText(result.text, selection: NSRange(location: result.cursor, length: 0))
-            return
-        }
-        // Everyone: `@channel` in the text, sent as `mentionsChannel` while it stays.
-        if case .channel = person.kind {
+        var asWords = false
+        switch person.kind {
+        case .person(let teammate) where isMember(teammate.id):
+            picked[teammate.id] = teammate.name
+            asWords = true
+        case .channel:
             pickedChannel = true
-            let result = Mentions.apply(person, to: card.text, selection: card.selectedRange)
-            card.setText(result.text, selection: NSRange(location: result.cursor, length: 0))
-            return
+            asWords = true
+        case .happy: asWords = true
+        case .person, .place: break
+        default: return
         }
-        guard case .person(let teammate) = person.kind else { return }
-        // Someone outside the channel is named by their link: the server
-        // takes only members in a message's mentions.
-        guard isMember(teammate.id) else {
-            let shown = Mentions.shown(person)
-            placeLinks[shown.text] = shown.link
-            let result = Mentions.apply(person, to: card.text, selection: card.selectedRange)
-            card.setText(result.text, selection: NSRange(location: result.cursor, length: 0))
-            return
-        }
-        picked[teammate.id] = teammate.name
-        let result = Mentions.apply(person, to: card.text, selection: card.selectedRange)
-        card.setText(result.text, selection: NSRange(location: result.cursor, length: 0))
+        card.pick(person, asWords: asWords)
     }
 
     private func send() {
         let typed = card.text
-        // Places go as their links, so only people's "@Name" are left to mention.
-        let text = Mentions.markdown(typed.trimmingCharacters(in: .whitespacesAndNewlines), links: placeLinks)
+        // Links go as they are written, so only people's "@Name" are left to mention.
+        let text = card.markdown.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !committing, forward != nil || !text.isEmpty || !pictures.images.isEmpty || pictures.isPreparing else { return }
         committing = true
         updatePrimary()
@@ -1403,8 +1382,8 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate, Gen
                 if card.text == typed {
                     picked = [:]
                     pickedChannel = false
-                    placeLinks = [:]
                     card.setText("", selection: NSRange(location: 0, length: 0))
+                    card.mentionLinks = [:]
                 }
                 pictures.removeSent(selection.map(\.id))
                 holdsUnread = false

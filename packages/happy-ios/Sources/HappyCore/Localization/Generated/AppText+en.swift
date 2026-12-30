@@ -6719,6 +6719,11 @@ extension EnglishText {
     public func native_shares_shareNamed(name: String) -> String {
         "Share \(name)"
     }
+    public var native_shares_shareFolder: String { "Share folder" }
+    public var native_shares_shareDocument: String { "Share document" }
+    public var native_shares_peopleWithAccess: String { "People with access" }
+    public var native_shares_everyoneHasIt: String { "Everyone here already has it." }
+    public var native_shares_documentNote: String { "People you add can open and edit this document, and read the conversation beside it." }
     public var native_shares_shareFile: String { "Share file" }
     public var native_happyCards_noAccess: String { "No access" }
     public var native_happyCards_noAccessDetail: String { "You don’t have access to this." }

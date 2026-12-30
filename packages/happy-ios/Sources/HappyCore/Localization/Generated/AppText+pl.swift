@@ -6719,6 +6719,11 @@ extension PolishText {
     public func native_shares_shareNamed(name: String) -> String {
         "Udostępnij \(name)"
     }
+    public var native_shares_shareFolder: String { "Udostępnij folder" }
+    public var native_shares_shareDocument: String { "Udostępnij dokument" }
+    public var native_shares_peopleWithAccess: String { "Osoby z dostępem" }
+    public var native_shares_everyoneHasIt: String { "Wszyscy tutaj mają już dostęp." }
+    public var native_shares_documentNote: String { "Dodane osoby mogą otwierać i edytować ten dokument oraz czytać rozmowę obok niego." }
     public var native_shares_shareFile: String { "Udostępnij plik" }
     public var native_happyCards_noAccess: String { "Brak dostępu" }
     public var native_happyCards_noAccessDetail: String { "Nie masz do tego dostępu." }

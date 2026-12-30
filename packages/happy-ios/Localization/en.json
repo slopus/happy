@@ -9952,6 +9952,11 @@
   "native.shares.fileGoneTitle": "Can’t Open File",
   "native.shares.fileGone": "This file is no longer in the vault, or you can’t open it.",
   "native.shares.shareNamed": "Share ${name}",
+  "native.shares.shareFolder": "Share folder",
+  "native.shares.shareDocument": "Share document",
+  "native.shares.peopleWithAccess": "People with access",
+  "native.shares.everyoneHasIt": "Everyone here already has it.",
+  "native.shares.documentNote": "People you add can open and edit this document, and read the conversation beside it.",
   "native.shares.shareFile": "Share file",
   "native.happyCards.noAccess": "No access",
   "native.happyCards.noAccessDetail": "You don’t have access to this.",
@@ -10221,7 +10226,7 @@
   },
   "native.sidebarArrangement.shareFolder": {
     "t": "Share…",
-    "note": "Menu item on a sidebar folder: opens a list of people on the server to share the folder with (with an optional message). It then stands in their sidebar too, marked new."
+    "note": "Menu item on a sidebar folder or a private document: opens a list of people on the server to share it with. It then stands in their sidebar too, marked new."
   },
   "native.userLocation.title": "Location",
   "native.userLocation.share": "Share device location",

@@ -6719,6 +6719,11 @@ extension KoreanText {
     public func native_shares_shareNamed(name: String) -> String {
         "\(name) 공유"
     }
+    public var native_shares_shareFolder: String { "폴더 공유" }
+    public var native_shares_shareDocument: String { "문서 공유" }
+    public var native_shares_peopleWithAccess: String { "액세스 권한이 있는 사람" }
+    public var native_shares_everyoneHasIt: String { "여기 있는 모든 사람이 이미 액세스할 수 있습니다." }
+    public var native_shares_documentNote: String { "추가한 사람은 이 문서를 열어 편집하고 옆에 있는 대화도 읽을 수 있습니다." }
     public var native_shares_shareFile: String { "파일 공유" }
     public var native_happyCards_noAccess: String { "접근 권한 없음" }
     public var native_happyCards_noAccessDetail: String { "이 항목에 접근할 수 없습니다." }

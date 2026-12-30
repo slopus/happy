@@ -10,6 +10,10 @@ import HappyWire
 public enum Shares {
     /// The capability flag in health.
     public static let capability = "shares"
+    /// The server says who has a folder or a document (`People`).
+    public static let peopleCapability = "sharePeople"
+    /// The server shares a private document with people (`Item.document`).
+    public static let documentsCapability = "privateDocumentShares"
     /// The event after which what was shared is read again.
     public static let refreshEvent = "sidebar.updated"
     /// At most this many people in one share.
@@ -18,13 +22,18 @@ public enum Shares {
     public static let maxMessage = 500
 
     /// What can be shared, as the wire names it (`space:<id>`, `automaton:<id>`,
-    /// `folder:<id>`).
+    /// `folder:<id>`, `task:<id>`).
     public enum Item: Hashable, Sendable {
         case space(String)
         case automaton(String)
         /// A sidebar folder (`capabilities.sidebarFolderShares`): it stands
         /// on top of each recipient's recents, drawn by the new sidebar alone.
         case folder(String)
+        /// A private document (`capabilities.privateDocumentShares`), by its
+        /// task's ID: whom its owner shares it with reads and writes it and
+        /// the conversation beside it. Never read from a list (`init`): it
+        /// comes to the recipient's home as the task it is.
+        case document(String)
 
         public init?(_ key: String) {
             guard let colon = key.firstIndex(of: ":") else { return nil }
@@ -43,6 +52,7 @@ public enum Shares {
             case .space(let id): "space:\(id)"
             case .automaton(let id): "automaton:\(id)"
             case .folder(let id): "folder:\(id)"
+            case .document(let taskId): "task:\(taskId)"
             }
         }
 
@@ -52,7 +62,7 @@ public enum Shares {
             switch self {
             case .space(let id): .space(id)
             case .automaton(let id): .automaton(id)
-            case .folder: nil
+            case .folder, .document: nil
             }
         }
     }
@@ -108,7 +118,7 @@ public enum Shares {
             switch item {
             case .space(let id): HappyLink.isInstanceID(id)
             case .automaton: agentId?.isEmpty == false
-            case .folder: false
+            case .folder, .document: false
             }
         }
     }
@@ -118,6 +128,56 @@ public enum Shares {
     public struct Outcome: Equatable, Sendable {
         public var shared: [String]
         public var granted: [String]
+    }
+
+    /// Who has a folder or a private document (`GET /v0/shares/people`).
+    public struct People: Equatable, Sendable {
+        public struct Person: Equatable, Sendable {
+            public var userId: String
+            /// When it was shared with them, in epoch milliseconds, and by whom.
+            public var sharedAt: Double?
+            public var byUserId: String?
+
+            public init(userId: String, sharedAt: Double? = nil, byUserId: String? = nil) {
+                self.userId = userId
+                self.sharedAt = sharedAt
+                self.byUserId = byUserId
+            }
+        }
+
+        /// A document's owner, or who made a folder.
+        public var ownerUserId: String?
+        /// The people it is shared with, each once: a document's owner is
+        /// never among them, a folder's maker is while it stands for them.
+        public var people: [Person]
+        /// The reader may let people in.
+        public var canShare: Bool
+        /// The reader may take anyone's access away.
+        public var canRemove: Bool
+
+        public init(ownerUserId: String? = nil, people: [Person] = [], canShare: Bool = false, canRemove: Bool = false) {
+            self.ownerUserId = ownerUserId
+            var seen: Set<String> = []
+            self.people = people.filter { seen.insert($0.userId).inserted }
+            self.canShare = canShare
+            self.canRemove = canRemove
+        }
+
+        /// The server's answer; nil for one that isn't a list of people.
+        init?(_ answer: JSONValue) {
+            guard let list = answer["people"]?.arrayValue else { return nil }
+            self.init(ownerUserId: answer["ownerUserId"]?.stringValue, people: list.compactMap { value in
+                guard let id = value["userId"]?.stringValue, !id.isEmpty else { return nil }
+                return Person(userId: id, sharedAt: value["sharedAt"]?.numberValue, byUserId: value["byUserId"]?.stringValue)
+            }, canShare: answer["canShare"]?.boolValue == true, canRemove: answer["canRemove"]?.boolValue == true)
+        }
+
+        /// Everyone who has `item` already, a document's owner first.
+        public func holders(of item: Item) -> [String] {
+            let ids = people.map(\.userId)
+            guard case .document = item, let ownerUserId, !ids.contains(ownerUserId) else { return ids }
+            return [ownerUserId] + ids
+        }
     }
 
     /// Why a share was refused.
@@ -137,7 +197,9 @@ public enum Shares {
             case 403: self = .notAllowed
             case 404: self = .notVisible
             case 400: self = .badPeople
-            case 409: self = .tooMany
+            case 409:
+                // It stopped being a private document meanwhile.
+                if case .status(_, code: "not_private_document", _)? = error as? AgentClientError { self = .notAllowed } else { self = .tooMany }
             default: self = .other
             }
         }
@@ -361,6 +423,23 @@ extension AgentClient {
         let shared = (answer["shared"]?.arrayValue ?? []).compactMap { $0["userId"]?.stringValue }
         let granted = (answer["granted"]?.arrayValue ?? []).compactMap(\.stringValue)
         return Shares.Outcome(shared: shared, granted: granted)
+    }
+
+    /// Who has `item`, a folder or a private document.
+    public func sharePeople(_ item: Shares.Item) async throws -> Shares.People {
+        let answer = try await decode(JSONValue.self, "GET", "/v0/shares/people?item=\(Self.escape(item.key))")
+        guard let people = Shares.People(answer) else { throw AgentClientError.invalidResponse }
+        return people
+    }
+
+    /// Takes `userId`'s access to a private document away: anyone's by its
+    /// owner, their own by whoever has it. A refusal throws `Shares.Failure`.
+    public func unshare(_ item: Shares.Item, from userId: String, mutationId: String = ClientID.make()) async throws {
+        do {
+            _ = try await send("DELETE", "/v0/shares/people", json: .object(["item": .string(item.key), "userId": .string(userId), "mutationId": .string(mutationId)]))
+        } catch let error as AgentClientError where error.status != nil {
+            throw Shares.Failure(error)
+        }
     }
 
     /// Marks `item` seen (`POST /v0/shares/seen`).

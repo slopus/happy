@@ -226,7 +226,7 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
     private func showTitle() {
         guard !closed else { return }
         let known = following.edits != nil
-        let quiet = known && !edits && choosingPrivate == nil ? Strings.ServerDocuments.viewOnly : note ?? (isPrivate ? Strings.PrivateTasks.toggle : nil)
+        let quiet = known && !edits && choosingPrivate == nil ? Strings.ServerDocuments.viewOnly : note ?? (isPrivate ? shared ?? Strings.PrivateTasks.toggle : nil)
         titleView.show(name: name, mark: row?.mark ?? session.home.mark(ref), note: quiet, editable: edits)
         // What Back and the app switcher call it.
         host?.navigationItem.title = shownTitle
@@ -274,12 +274,19 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
             ])
         }
         var links: [UIMenuElement] = []
-        if row?.isDraft != true, let copy = CopyLinkItem.action(.reference(.init(kind: .agent, id: ref.id)), in: session, identifier: "server-document-copy-link") { links.append(copy) }
+        if let row, let host, ShareActions.isPrivateDocument(row) {
+            if let share = ShareActions.documentItem(row, session: session, from: host) {
+                links.append(UIAction(title: share.title, image: Glyphs.image(share.icon, size: 20), identifier: .init("server-document-share")) { _ in share.run() })
+            }
+        } else if row?.isDraft != true, let copy = CopyLinkItem.action(.reference(.init(kind: .agent, id: ref.id)), in: session, identifier: "server-document-copy-link") { links.append(copy) }
         groups.append(links + menu())
         return groups.filter { !$0.isEmpty }.map { UIMenu(options: .displayInline, children: $0) }
     }
 
     // MARK: Private
+
+    /// Who else has it, in place of Private.
+    private var shared: String? { choosingPrivate == nil ? row.flatMap { ShareActions.words($0, session: session) } : nil }
 
     private var isPrivate: Bool { choosingPrivate ?? (row?.isPrivate == true) }
 
