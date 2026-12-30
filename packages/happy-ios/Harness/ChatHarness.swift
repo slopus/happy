@@ -80,6 +80,7 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
     private var live: LiveClusterHarness?
     private var cloud: CloudHarness?
     private var waitlist: WaitlistHarness?
+    private var onboardingGallery: OnboardingGalleryHarness?
     private var people: PeopleHarness?
     private var members: MembersHarness?
     private var usageParity: UsageParityHarness?
@@ -110,6 +111,7 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
         if arguments.contains("-chatDark") { window.overrideUserInterfaceStyle = .dark }
         if arguments.contains("-chatLight") { window.overrideUserInterfaceStyle = .light }
         #if DEBUG || HAPPY_FIXTURES
+        OnboardingGallery.prepare(window, arguments)
         // `-forms pending|resolved|trust|home|large`: GenUI Forms from fixtures, for any screen.
         if let index = arguments.firstIndex(of: "-forms"), arguments.indices.contains(index + 1), let set = FormFixtures.Set(rawValue: arguments[index + 1]) {
             let now = Date().timeIntervalSince1970 * 1000
@@ -250,6 +252,10 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
         if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "waitlistKeep" {
             waitlist = WaitlistHarness(window: window, arguments: arguments)
+            return
+        }
+        if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "onboardingChat" {
+            onboardingGallery = OnboardingGalleryHarness(window: window, arguments: arguments)
             return
         }
         if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "cloud" {
