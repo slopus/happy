@@ -224,7 +224,7 @@ extension NewTabViewController.Option {
         case .handbook: .wand
         case .memory: .alienMonster
         case .files: .closedLock
-        case .quests: .boba
+        case .quests: .tv
         }
     }
 
