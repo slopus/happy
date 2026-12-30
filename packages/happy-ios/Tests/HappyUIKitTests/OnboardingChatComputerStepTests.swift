@@ -215,7 +215,7 @@ final class OnboardingChatComputerStepTests: XCTestCase {
             view = shown(card, width: width)
             let list = try find(OnboardingChatWords.self, "setup-step-markdown", in: view)
             XCTAssertEqual(list.attributedText.string.split(separator: "\n").count, 7)
-            XCTAssertEqual(words(in: list.attributedText, .semiBold, size: 15), ["bold"])
+            XCTAssertEqual(words(in: list.attributedText, .semiBold, size: 13), ["bold"])
             XCTAssertGreaterThanOrEqual(list.bounds.height, list.sizeThatFits(CGSize(width: list.bounds.width, height: .greatestFiniteMagnitude)).height - 1)
             XCTAssertGreaterThanOrEqual(try find(RoundButton.self, "setup-step-primary", in: view).frame.minY, list.frame.maxY + 12)
         }

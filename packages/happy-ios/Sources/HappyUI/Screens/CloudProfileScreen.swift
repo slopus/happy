@@ -109,10 +109,10 @@ final class CloudProfileViewController: CloudStageViewController, UITextFieldDel
     override var captionSize: CGSize { picture.captionSize }
     override func layoutArt(_ art: CGRect, caption: CGRect, shown: Bool) { picture.layout(art: art, caption: caption, shown: shown) }
 
-    override func contentHeight(width: CGFloat) -> CGFloat { CloudField.height }
+    override func contentHeight(width: CGFloat) -> CGFloat { Self.fieldRoom }
 
     override func layoutContent() {
-        nameField.setLayoutFrame(content.bounds)
+        nameField.setLayoutFrame(CGRect(x: 0, y: 0, width: content.bounds.width, height: CloudField.height))
     }
 
     /// Shows `image` as the picture to save, as picking it does.

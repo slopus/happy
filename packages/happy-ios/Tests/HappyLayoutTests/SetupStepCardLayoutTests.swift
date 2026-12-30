@@ -68,33 +68,14 @@ final class SetupStepCardLayoutTests: XCTestCase {
         XCTAssertEqual(SetupStepCardLayout.bodyWidth(334), 302)
     }
 
-    /// The computer's two long actions, one over the other, in a foot as
-    /// tall as both; and the agent's own words, whole.
-    func testAStackedFootAndTheAgentsWholeBody() {
-        let layout = SetupStepCardLayout(width: 334, title: 44, body: 137, whole: true, stack: .init(primary: 44, secondary: 56))
+    /// The agent's own words, whole: a title of two lines and a body of any.
+    func testTheAgentsWholeBody() {
+        let layout = SetupStepCardLayout(width: 334, title: 44, body: 137, whole: true)
         XCTAssertEqual(layout.title, CGRect(x: 68, y: 16, width: 250, height: 44))
         XCTAssertEqual(layout.status, CGRect(x: 68, y: 60, width: 250, height: 18))
         XCTAssertEqual(layout.body, CGRect(x: 16, y: 90, width: 302, height: 137))
-        XCTAssertEqual(layout.foot, CGRect(x: 16, y: 239, width: 302, height: 102))
-        XCTAssertEqual(layout.primary, CGRect(x: 16, y: 297, width: 302, height: 44))
-        XCTAssertEqual(layout.secondary, CGRect(x: 16, y: 239, width: 302, height: 56))
-        XCTAssertEqual(layout.size, CGSize(width: 334, height: 357))
-        // The result: every step's 44 pt box, in the middle of the two actions' room.
-        let result = layout.stackedResult(.fixed(width: 100, height: 20))
-        XCTAssertEqual(result.box, CGRect(x: 16, y: 268, width: 302, height: 44))
-        XCTAssertEqual(result.glyph, layout.resultGlyph)
-        XCTAssertEqual(result.text, layout.resultText)
-        // Words of two lines get the room for them, never more than the foot's.
-        XCTAssertEqual(layout.stackedResult(.fixed(width: 244, height: 40)).box, CGRect(x: 16, y: 258, width: 302, height: 64))
-        XCTAssertEqual(layout.stackedResult(.fixed(width: 244, height: 200)).box, layout.foot)
-        // One action alone keeps no room for a second.
-        let alone = SetupStepCardLayout(width: 334, title: 44, body: 137, whole: true, stack: .init(primary: 44))
-        XCTAssertEqual(alone.primary, CGRect(x: 16, y: 239, width: 302, height: 44))
-        XCTAssertEqual(alone.foot, alone.primary)
-        XCTAssertNil(alone.secondary)
-        XCTAssertEqual(alone.size.height, 299)
-        // Without any of it, a card is as it was.
-        XCTAssertEqual(SetupStepCardLayout(width: 334, title: 20, body: 60, secondary: 37), SetupStepCardLayout(width: 334, body: 60, secondary: 37))
+        XCTAssertEqual(layout.foot, CGRect(x: 16, y: 239, width: 302, height: 44))
+        XCTAssertEqual(layout.size, CGSize(width: 334, height: 299))
     }
 
     /// A step written out in its message has only the foot under it: the
@@ -119,9 +100,9 @@ final class SetupStepCardLayoutTests: XCTestCase {
 
     func testALongSecondActionLeavesThePrimaryItsWords() {
         let layout = SetupStepCardLayout(width: 259, body: 40, secondary: 400)
-        // 40% of the 227 inside.
-        XCTAssertEqual(layout.secondary?.width, 90)
-        XCTAssertEqual(layout.primary.width, 149)
+        // 45% of the 227 inside: "Abbrechen" with its room is 98.
+        XCTAssertEqual(layout.secondary?.width, 102)
+        XCTAssertEqual(layout.primary.width, 137)
     }
 
     /// The AI step's finds are a row each between the body and the foot,

@@ -93,6 +93,7 @@ final class SetupStepCardView: UIView {
         tertiary.onTap = { [weak self] in self?.pressed(.skip) }
         primary.accessibilityIdentifier = "setup-step-primary"
         secondary.accessibilityIdentifier = "setup-step-secondary"
+        for word in [secondary, tertiary] { word.paddingHorizontal = M.secondaryPadding }
         title.accessibilityIdentifier = "setup-step-title"
         status.accessibilityIdentifier = "setup-step-status"
         body.accessibilityIdentifier = "setup-step-body"
@@ -175,8 +176,7 @@ final class SetupStepCardView: UIView {
         primary.isEnabled = card.acts
         secondary.isEnabled = card.acts || words.secondaryAction == .skip
         result.isHidden = open
-        primary.wraps = stacked
-        primary.keepsWords = !stacked
+        primary.keepsWords = true
         primary.title = words.primary
         // One short word beside the spinner, in the same pill.
         primary.loadingTitle = words.busy
@@ -184,7 +184,7 @@ final class SetupStepCardView: UIView {
         primary.isUserInteractionEnabled = card.phase == .pending
         secondary.title = words.secondary ?? ""
         tertiary.title = Strings.SetupSteps.skip
-        resultText.numberOfLines = stacked ? 0 : 1
+        resultText.numberOfLines = 1
         resultText.string = words.result
         resultLong.string = words.result
         result.isAccessibilityElement = !open
@@ -254,6 +254,8 @@ final class SetupStepCardView: UIView {
     /// Cancel), so the primary beside it never changes width either.
     private var secondaryWords: CGFloat? {
         guard var card else { return nil }
+        // The computer's has one action, and the whole foot for it; only while something runs is Cancel beside it.
+        if card.kind == .computer, card.phase != .working { return nil }
         card.phase = .pending
         let titles = [Strings.SetupSteps.words(card).secondary, card.kind == .other(card.step) ? nil : Strings.SetupSteps.cancel].compactMap { $0 }
         guard !titles.isEmpty else { return nil }
@@ -275,30 +277,12 @@ final class SetupStepCardView: UIView {
     /// The body is the agent's own: all of it shows. The app's keeps to its three lines.
     private static func showsWhole(_ card: SetupStepCard) -> Bool { stacks(card) || card.custom?.body != nil || card.custom?.bodyMarkdown != nil }
 
-    /// A stacked foot's two actions' heights by the words they have while the step is the person's, whatever they
-    /// say now: the foot never changes with the phase.
-    private func stack(width: CGFloat) -> SetupStepCardLayout.Stack? {
-        guard var card, Self.stacks(card) else { return nil }
-        card.phase = .pending
-        let words = Strings.SetupSteps.words(card)
-        func height(_ button: RoundButton, _ title: String) -> CGFloat {
-            let text = button.label.renderedStyle.attributedString(title, color: .black)
-            let label = Measurable { width in
-                let rect = text.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
-                return CGSize(width: ceil(rect.width), height: ceil(rect.height))
-            }
-            return RoundButtonLayout(.init(width: width, size: button.size, display: button.display, label: label, wraps: true)).size.height
-        }
-        return .init(primary: height(primary, words.primary), secondary: words.secondary.map { height(secondary, $0) })
-    }
-
     private func layout(width: CGFloat) -> SetupStepCardLayout {
         if card?.instructsInMessage == true { return .foot(width: width, secondary: secondaryWords) }
         let inner = SetupStepCardLayout.bodyWidth(width)
         let height = markdown.isHidden ? body.measurable.height(fitting: inner) : markdown.textSize(width: inner).height
         let whole = card.map(Self.showsWhole) ?? false
         let titled = title.numberOfLines == 0 ? title.measurable.height(fitting: SetupStepCardLayout.titleWidth(width)) : M.titleLine
-        if let stack = stack(width: inner) { return SetupStepCardLayout(width: width, title: titled, body: height, whole: whole, stack: stack) }
         return SetupStepCardLayout(width: width, title: titled, body: height, whole: whole, secondary: secondaryWords, tertiary: tertiaryWords, found: card?.listed.count ?? 0)
     }
 
@@ -327,19 +311,6 @@ final class SetupStepCardView: UIView {
         if let frame = layout.secondary { secondary.setLayoutFrame(frame) }
         if let frame = layout.tertiary { tertiary.setLayoutFrame(frame) }
         result.setLayoutFrame(layout.foot)
-        if let card, Self.stacks(card) {
-            // The pill keeps to its words' height while it works; the result is a step's usual box, in the middle of their room.
-            let height = min(layout.primary.height, primary.layout(width: layout.primary.width).size.height)
-            primary.setLayoutFrame(layout.primary.insetBy(dx: 0, dy: (layout.primary.height - height) / 2))
-            let frames = layout.stackedResult(resultText.measurable)
-            result.setLayoutFrame(frames.box)
-            resultGlyph.setLayoutFrame(frames.glyph)
-            resultSpinner.center = CGPoint(x: frames.glyph.midX, y: frames.glyph.midY)
-            resultText.setLayoutFrame(frames.text)
-            resultText.isHidden = false
-            resultLong.isHidden = true
-            return
-        }
         resultGlyph.setLayoutFrame(layout.resultGlyph)
         resultSpinner.center = CGPoint(x: layout.resultGlyph.midX, y: layout.resultGlyph.midY)
         resultText.setLayoutFrame(layout.resultText)

@@ -45,8 +45,6 @@ public struct RoundButtonMetrics: Equatable, Sendable {
     public static let minimumWidth: CGFloat = 64
     /// Vertical padding of the inverted (wrapping) variant.
     public static let invertedPaddingVertical: CGFloat = 8
-    /// Over and under a filled pill's words where they may wrap.
-    public static let wrappedPaddingVertical: CGFloat = 6
     /// Between the spinner and the loading title.
     public static let inlineSpinnerSpacing: CGFloat = 10
     /// Between a glyph and the title after it.
@@ -73,18 +71,19 @@ public struct RoundButtonLayout: Equatable, Sendable {
         /// A glyph before the title, the pair centred together (a check
         /// before "Connected"); left out while loading.
         public var icon: CGSize?
-        /// A filled pill whose words may take more than one line.
-        public var wraps: Bool
+        /// The room at each side of the words where the button's place sets
+        /// its own; nil: its size's.
+        public var paddingHorizontal: CGFloat?
 
         public init(width: CGFloat, size: RoundButtonSize = .large, display: RoundButtonDisplay = .filled, label: Measurable, loading: Loading = .none,
-                    icon: CGSize? = nil, wraps: Bool = false) {
+                    icon: CGSize? = nil, paddingHorizontal: CGFloat? = nil) {
             self.width = width
             self.size = size
             self.display = display
             self.label = label
             self.loading = loading
             self.icon = icon
-            self.wraps = wraps
+            self.paddingHorizontal = paddingHorizontal
         }
     }
 
@@ -98,7 +97,8 @@ public struct RoundButtonLayout: Equatable, Sendable {
     public init(_ input: Input) {
         let metrics = RoundButtonMetrics.of(input.size)
         let width = max(RoundButtonMetrics.minimumWidth, input.width)
-        let innerWidth = max(0, width - metrics.paddingHorizontal * 2)
+        let paddingHorizontal = input.paddingHorizontal ?? metrics.paddingHorizontal
+        let innerWidth = max(0, width - paddingHorizontal * 2)
 
         let spinnerSize: CGSize?
         let labelWidthLimit: CGFloat
@@ -117,8 +117,7 @@ public struct RoundButtonLayout: Equatable, Sendable {
         }
 
         let labelSize = input.label.size(fitting: labelWidthLimit)
-        let paddingVertical = input.display == .inverted ? RoundButtonMetrics.invertedPaddingVertical
-            : input.wraps ? RoundButtonMetrics.wrappedPaddingVertical : 0
+        let paddingVertical = input.display == .inverted ? RoundButtonMetrics.invertedPaddingVertical : 0
         let height = max(metrics.height, labelSize.height + paddingVertical * 2, spinnerSize?.height ?? 0, iconSize?.height ?? 0)
         let midY = height / 2
         size = CGSize(width: width, height: height)
@@ -137,7 +136,7 @@ public struct RoundButtonLayout: Equatable, Sendable {
             )
         case .overlay(let spinner):
             self.spinner = CGRect(x: (width - spinner.width) / 2, y: midY - spinner.height / 2, width: spinner.width, height: spinner.height)
-            label = CGRect(x: metrics.paddingHorizontal, y: midY - labelSize.height / 2, width: innerWidth, height: labelSize.height)
+            label = CGRect(x: paddingHorizontal, y: midY - labelSize.height / 2, width: innerWidth, height: labelSize.height)
         case .none:
             self.spinner = nil
             if let iconSize {
@@ -147,7 +146,7 @@ public struct RoundButtonLayout: Equatable, Sendable {
                 label = CGRect(x: x + iconSize.width + RoundButtonMetrics.iconSpacing, y: midY - labelSize.height / 2, width: labelSize.width, height: labelSize.height)
             } else {
                 // The label spans the inner width so centred text stays centred.
-                label = CGRect(x: metrics.paddingHorizontal, y: midY - labelSize.height / 2, width: innerWidth, height: labelSize.height)
+                label = CGRect(x: paddingHorizontal, y: midY - labelSize.height / 2, width: innerWidth, height: labelSize.height)
             }
         }
     }
