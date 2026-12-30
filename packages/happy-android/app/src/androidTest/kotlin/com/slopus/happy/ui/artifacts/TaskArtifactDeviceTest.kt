@@ -128,13 +128,21 @@ class TaskArtifactDeviceTest {
     @Volatile private var turned = false
     private val versions = LinkedHashMap<String, MutableList<Pair<String, List<Pair<String, ByteArray>>>>>()
 
+    /**
+     * A web page here says to its server what it shows, once that has been drawn (`drawn()`): the one word on it that
+     * depends on nothing between. What UiAutomator has of a web page comes by its accessibility tree, which a busy
+     * device may leave as it was long after the page has changed.
+     */
+    private val drawn = "var drawn=function(){requestAnimationFrame(()=>requestAnimationFrame(()=>fetch('/api/v1/kv/entry?key='+encodeURIComponent('$SHOWN'+document.body.innerText.replace(/\\s+/g,' ')),{cache:'no-store'})))};"
+
     private fun html(heading: String, color: String, app: Boolean = false) = """
         <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">${if (app) "<meta name=\"happy-page-mode\" content=\"app\">" else ""}<title>Trip board</title>
         <style>body{font:17px sans-serif;margin:0;padding:24px;background:$color;color:#13233a}.c{background:#fff;border-radius:14px;padding:16px;margin:12px 0}</style></head>
         <body><h1>$heading</h1><div class="c">Lisbon, 3 days</div><div class="c" id="kv">Asking the page API…</div><div class="c" id="ls"></div>
         <script>
-        fetch('/api/v1/kv/entry?key=a').then(r=>r.text()).then(t=>{document.getElementById('kv').textContent='Page API answered: '+t});
-        var was=localStorage.getItem('seen');localStorage.setItem('seen','yes');document.getElementById('ls').textContent=was?'Storage shared':'Storage is new';
+        $drawn
+        fetch('/api/v1/kv/entry?key=a').then(r=>r.text()).then(t=>{document.getElementById('kv').textContent='Page API answered: '+t;drawn()});
+        var was=localStorage.getItem('seen');localStorage.setItem('seen','yes');document.getElementById('ls').textContent=was?'Storage shared':'Storage is new';drawn();
         </script></body></html>
     """.trimIndent().toByteArray()
 
@@ -144,7 +152,8 @@ class TaskArtifactDeviceTest {
         <style>body{font:17px sans-serif;margin:0;padding:24px;background:#f3efff;color:#13233a}.c{background:#fff;border-radius:14px;padding:16px;margin:12px 0}</style></head>
         <body><h1>Team board</h1><div class="c" id="s">Connecting…</div><div class="c" id="w">Writing…</div><div class="c" id="e">Reading…</div>
         <script>
-        var put=function(id,t){document.getElementById(id).textContent=t};
+        $drawn
+        var put=function(id,t){document.getElementById(id).textContent=t;drawn()};
         fetch('/api/v1/kv/entry?key=a',{method:'PUT',body:'{}'}).then(r=>put('w','Write answered '+r.status));
         fetch('/api/v1/kv/entry?key=a',{cache:'no-store',headers:{'If-None-Match':'"1"'}}).then(r=>put('e','Read again answered '+r.status));
         var es=new EventSource('/api/v1/topics/events');
@@ -422,6 +431,20 @@ class TaskArtifactDeviceTest {
     }
     private fun text(words: String) = By.textContains(words)
 
+    /** What [id]'s web page has said it shows ([drawn]), each time, since [from] of what was asked. */
+    private fun shown(id: String, from: Int = 0) = asked.drop(from).filter { it.startsWith("SOCKET /v0/task-artifacts/$id/") }
+        .mapNotNull { java.net.URLDecoder.decode(it, "UTF-8").substringAfter("key=$SHOWN", "").ifEmpty { null } }
+
+    /** [id]'s web page drew [words]. */
+    private fun draws(id: String, words: String, from: Int = 0) = comes("$id shows: $words") { shown(id, from).any { words in it } }
+    private fun comes(what: String, check: () -> Boolean) {
+        val end = System.currentTimeMillis() + 30_000
+        while (!check()) {
+            if (System.currentTimeMillis() > end) throw AssertionError("never came: $what; asked ${asked.takeLast(25)}")
+            Thread.sleep(50)
+        }
+    }
+
     private fun shot(name: String, dark: Boolean) {
         device.waitForIdle()
         Thread.sleep(900)
@@ -432,13 +455,14 @@ class TaskArtifactDeviceTest {
     private fun nothingOfTheCatalog() = assertFalse("$asked", asked.any { it.substringAfter(' ').startsWith("/v0/artifacts/") })
 
     private fun types(dark: Boolean) {
-        for ((id, words) in listOf("page" to "Trip board", "notes" to "Ship on", "stats" to null, "sunset" to null, "report" to "Quarterly report.pdf", "clip" to null, "series" to null)) {
+        for ((id, words) in listOf("page" to null, "notes" to "Ship on", "stats" to null, "sunset" to null, "report" to "Quarterly report.pdf", "clip" to null, "series" to null)) {
             open(id, dark)
             sees(By.res(ContentTags.SIDEBAR), "$id's page")
             if (words != null) sees(text(words), words)
             if (id == "page") {
-                sees(text("hello from the task"), "the page's API")
-                sees(text("Storage is new"), "storage of its own")
+                draws(id, "Trip board")
+                draws(id, "hello from the task")
+                draws(id, "Storage is new")
             }
             assertTrue("${asked.takeLast(10)}", asked.any { "/v0/task-artifacts/$id/versions/" in it })
             shot(id, dark)
@@ -451,7 +475,7 @@ class TaskArtifactDeviceTest {
     /** An app has the page under the task's bar, whose back and conversation are never covered. */
     private fun appPage(dark: Boolean) {
         open("game", dark)
-        sees(text("Runs as an app"), "the app")
+        draws("game", "Runs as an app")
         sees(By.res(ContentTags.SIDEBAR), "the task's bar over it")
         shot("app", dark)
     }
@@ -478,10 +502,10 @@ class TaskArtifactDeviceTest {
 
     private fun live(dark: Boolean) {
         open("page", dark)
-        sees(text("Trip board"), "the first version")
+        draws("page", "Trip board")
         shot("live-1-before", dark)
         publish("page", "html", "index.html" to html("Trip board, day two", "#fff3e0"))
-        sees(text("day two"), "the new version, by itself")
+        draws("page", "day two")
         shot("live-2-after", dark)
         device.findObject(By.res(ContentTags.MORE)).click()
         // The menu and the sheet are windows of their own, which the tags don't reach: by their words.
@@ -494,10 +518,11 @@ class TaskArtifactDeviceTest {
         shot("history", dark)
         val listed = device.findObjects(rows)
         assertEquals(2, listed.size)
+        val from = asked.size
         listed.last().click()
         sees(By.res(ArtifactHistoryTags.BANNER), "the older version")
-        assertTrue("the older version's own page", device.wait(Until.gone(text("day two")), 30_000))
-        sees(text("Trip board"), "the first version again")
+        draws("page", "Trip board", from)
+        assertFalse("the older version's own page: ${shown("page", from)}", "day two" in shown("page", from).last())
         shot("older", dark)
     }
     @Test fun aVersionArrivesLight() = live(false)
@@ -526,13 +551,19 @@ class TaskArtifactDeviceTest {
     @Test fun aButtonSpeaksLight() = buttonSpeaks(false)
     @Test fun aButtonSpeaksDark() = buttonSpeaks(true)
 
+    /** The app asked whether [id] is still the person's, heard that it isn't, and let go of it: then its page closes. */
+    private fun asksWhy(id: String) {
+        comes("the question of $id") { "GET /v0/agents/$id" in asked }
+        comes("$id gone from this phone") { id !in session.catalog.value.agents }
+    }
+
     /** A reader's page reads and listens, and is told 403 when it writes; losing the task ends its stream, and the page closes and says so. */
     private fun loses(dark: Boolean, closed: Boolean) {
         saysClosed = closed
         open("board", dark)
-        sees(text("Stream says hello"), "the stream")
-        sees(text("Write answered 403"), "the refusal")
-        sees(text("Read again answered 304"), "nothing new")
+        draws("board", "Stream says hello")
+        draws("board", "Write answered 403")
+        draws("board", "Read again answered 304")
         shot("reader", dark)
         gone += "board"
         val end = System.currentTimeMillis() + 15_000
@@ -541,6 +572,7 @@ class TaskArtifactDeviceTest {
         shot("lost-1-stream-ended", dark)
         assertTrue("an ended stream closes nothing by itself", device.hasObject(By.res(ContentTags.SIDEBAR)))
         if (closed) tell("task.left", """{"membership":{"taskId":"task-board","orderKey":"1"}}""") else tell("policies.changed", "{}")
+        asksWhy("board")
         sees(text("no longer available"), "why it closed")
         shot("lost-2-closed", dark)
         // The alert is a window of its own: what is under it is found once it is gone.
@@ -582,12 +614,13 @@ class TaskArtifactDeviceTest {
     /** In the app's window, a task lost with its page and its conversation both open: both go, once, and home is as it was. */
     private fun losesBoth(dark: Boolean) {
         open("board", dark, shell = true)
-        sees(text("Stream says hello"), "the stream")
+        draws("board", "Stream says hello")
         device.findObject(By.res(ContentTags.SIDEBAR)).click()
         sees(By.res(ContentTags.SIDEBAR_COLUMN), "its conversation")
         shot("shell-lost-1-both", dark)
         gone += "board"
         tell("policies.changed", "{}")
+        asksWhy("board")
         sees(text("no longer available"), "why it closed")
         shot("shell-lost-2-closed", dark)
         device.findObject(By.text(app.getString(R.string.common_ok))).click()
@@ -611,6 +644,8 @@ class TaskArtifactDeviceTest {
 
     private companion object {
         const val PLAIN = "trip"
+        /** Before what a web page says it shows. */
+        const val SHOWN = "shown: "
         /** Those the person only reads, and those whose conversation is a real one. */
         val READ = setOf("facts", "board")
         val TALKS = setOf("facts", "stats")
