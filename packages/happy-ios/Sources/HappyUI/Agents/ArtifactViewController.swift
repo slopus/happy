@@ -71,10 +71,6 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
     /// An app's version and file, and the button that opens it again.
     private var app: (version: Int, entry: String, close: ArtifactAppClose)?
     private var openButton: UIButton?
-    /// The app's page while it is over everything.
-    private(set) weak var appPage: AppPageViewController?
-    /// The app was closed, and is offered again.
-    var offersApp: Bool { openButton != nil && appPage?.presentingViewController == nil }
     private var loading: Task<Void, Never>?
     /// The artifact's own opening, and then the reads of its pictures,
     /// recordings and model.
@@ -113,9 +109,6 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
             view.setNeedsLayout()
         }
     }
-    /// An app opens over everything as it loads; a version made while the
-    /// person had closed the last one offers it instead.
-    var opensApp = true
     /// How far down the version before it was read.
     var startOffset: CGFloat?
     var readOffset: CGFloat { scrollView.contentOffset.y + scrollView.adjustedContentInset.top }
@@ -869,9 +862,18 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         do { declared = try await session.client.artifactPage(source, version: version, path: entry, isEntry: opened == nil) }
         catch where !PageAnswer.passes(error) && !(error is CancellationError) { declared = nil }
         try Task.checkCancellation()
-        if let declared, declared.mode == .app { return showApp(version: version, entry: entry, close: declared.close) }
+        let runsAsApp = declared?.mode == .app
+        if runsAsApp, let declared, !source.isTask { return showApp(version: version, entry: entry, close: declared.close) }
         let page = try await BrowserPage.artifact(client: session.client, source, version: version, entry: entry)
         try Task.checkCancellation()
+        if runsAsApp {
+            // A task's stays under its task's bar, which has Back, the menu
+            // and the conversation: no close button over the page.
+            let browser = BrowserViewController(url: page.url, session: session, artifact: source, page: page, app: true, underBar: true)
+            browser.appClose = AppPageScripts.Close(corner: .none, box: 0, rightToLeft: false)
+            browser.appClosed = { [weak self] in self?.navigationController?.popViewController(animated: true) }
+            return showBrowser(browser)
+        }
         showBrowser(BrowserViewController(url: page.url, session: session, artifact: source, page: page))
     }
 
@@ -882,7 +884,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         spinner.stopAnimating()
         scrollView.isHidden = true
         app = (version, entry, close)
-        if opensApp { presentApp() } else { showOpenButton() }
+        presentApp()
         drawn?()
     }
 
@@ -897,7 +899,6 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
             return
         }
         let controller = AppPageViewController(session: session, artifact: source, version: app.version, entry: app.entry, close: app.close, title: title ?? artifact.title)
-        appPage = controller
         let navigation = navigationController
         guard let navigation, navigation.viewControllers.first !== self, navigation.topViewController === self else {
             showOpenButton()

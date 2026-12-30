@@ -97,7 +97,7 @@ final class TaskArtifactViewController: UIViewController {
         retrier.close()
         spinner.stopAnimating()
         waiting.show(nil)
-        // An app or a picture of it over the screen, but never what says
+        // A picture of it over the screen, but never what says
         // that changes were not saved.
         if let over = viewer?.presentedViewController, !(over is UIAlertController) { over.dismiss(animated: true) }
         remove(viewer)
@@ -160,12 +160,7 @@ final class TaskArtifactViewController: UIViewController {
         made.writes = server?.edits == true
         made.says = { [weak self] in self?.server?.say($0) }
         coming = made
-        if let viewer {
-            // An app open over everything gives way to its new version; one the person closed stays closed.
-            made.opensApp = !viewer.offersApp
-            viewer.appPage?.dismiss(animated: false)
-            made.startOffset = viewer.readOffset
-        }
+        if let viewer { made.startOffset = viewer.readOffset }
         made.drawn = { [weak self, weak made] in
             guard let self, let made, coming === made else { return }
             settle()

@@ -79,7 +79,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     /// An artifact's page: when to load it again.
     private let retrier: PageRetrier
     var retryState: PageRetry { retrier.state }
-    private lazy var waiting = ConnectionWaitView(dark: isApp)
+    private lazy var waiting = ConnectionWaitView(dark: isApp && !isUnderBar)
     /// The document in the web view arrived and hasn't broken off: what
     /// fails after it leaves it there.
     private var showsDocument = false
@@ -87,6 +87,9 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     private var counted = false
     private var sceneWatches: [NSObjectProtocol] = []
     private let isApp: Bool
+    /// An app under a screen's own bar (a task's artifact), which has the way
+    /// out: the page starts below the bar, on the app's own ground.
+    private let isUnderBar: Bool
     /// Where an app's close button is, as its page is told.
     var appClose = AppPageScripts.Close(corner: .topStart, box: 0, rightToLeft: false)
     /// An app's page finished loading.
@@ -106,9 +109,10 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     var linkActions: (@MainActor () -> [UIMenuElement])?
     lazy var shareItem = UIBarButtonItem(image: .icon(.ionicons("share-outline"), size: 22), menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.shareActions() ?? []) }]))
 
-    init(url: URL, session: Session? = nil, agentID: String? = nil, artifact: ArtifactSource? = nil, computer: BrowserComputer? = nil, page: BrowserPage? = nil, app: Bool = false) {
+    init(url: URL, session: Session? = nil, agentID: String? = nil, artifact: ArtifactSource? = nil, computer: BrowserComputer? = nil, page: BrowserPage? = nil, app: Bool = false, underBar: Bool = false) {
         originalURL = url; self.session = session; self.agentID = agentID; self.artifact = artifact; self.computer = computer; self.page = page
         isApp = app
+        isUnderBar = app && underBar
         retrier = PageRetrier()
         super.init(nibName: nil, bundle: nil)
         title = Self.isSynthetic(url) ? nil : BrowserPolicy.Loopback.shown(url).host
@@ -323,7 +327,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     /// Nothing of the browser's: no swipe back or forward, no link
     /// previews, and a page that stays where it is under the finger.
     private func makeApp(_ web: WKWebView) {
-        view.backgroundColor = .black
+        view.backgroundColor = isUnderBar ? UIColor(Palette.surface) : .black
         let content = web.configuration.userContentController
         content.removeScriptMessageHandler(forName: AppPageScripts.modeMessage)
         content.add(AppPageScripts.Modes { [weak self] app in self?.appDeclared(app) }, name: AppPageScripts.modeMessage)
@@ -685,7 +689,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         super.viewDidLayoutSubviews()
         waiting.frame = view.bounds
         let layout = BrowserLayout(size: view.bounds.size, top: view.safeAreaInsets.top, sides: LayoutInsets(view.safeAreaInsets))
-        web?.frame = layout.web
+        web?.frame = isUnderBar ? layout.underBar : layout.web
         // An app has no header: its page runs under nothing.
         if !isApp && page?.isSpace != true { web?.obscuredContentInsets = UIEdgeInsets(layout.obscured) }
         progressView.frame = layout.progress

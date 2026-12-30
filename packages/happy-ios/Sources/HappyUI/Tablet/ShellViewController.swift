@@ -3,6 +3,7 @@ import HappyCore
 import HappyLayout
 import UIKit
 import UltraView
+import WebKit
 
 /// The window's root (docs/IPAD.md). On an iPhone it holds the app's one
 /// navigation stack, `phone`. On an iPad it holds a `UISplitViewController`
@@ -948,6 +949,8 @@ final class PopGestureDelegate: NSObject, UIGestureRecognizerDelegate {
         var ancestor = view
         while let current = ancestor {
             if current is HorizontalListView { return true }
+            // A page that runs as an app: every drag in it is its own but the edge's.
+            if let web = current as? WKWebView, !web.scrollView.isScrollEnabled { return true }
             if let scroll = current as? UIScrollView,
                scroll.isScrollEnabled, scroll.contentSize.width > scroll.bounds.width + 1 {
                 return true
