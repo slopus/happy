@@ -66,6 +66,12 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
     val calls = CopyOnWriteArrayList<String>()
     val bodies = CopyOnWriteArrayList<JsonObject>()
 
+    /** Its tasks' conversations are read, empty, and sent to: every `/send` as it came, one whose answer was lost too. Off, that is [rest]'s. */
+    var talks = false
+    val sent = CopyOnWriteArrayList<JsonObject>()
+    /** The next so many sends don't arrive. */
+    @Volatile var losesSends = 0
+
     private var cursor = 0
     var tell: (type: String, payload: JsonObject) -> Unit = { type, payload ->
         (rest as? FakeAgent)?.frames?.trySend(Wire.frame("c%05d".format(++cursor), type, payload))
@@ -242,14 +248,35 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
             calls += "GET $route"
             return if (ContentKind.Quest.flag in flags) synchronized(this) { ok(quests()) } else refuse(404)
         }
-        val sent = body?.let { runCatching { AgentClient.json.parseToJsonElement(it.decodeToString()).obj }.getOrNull() }
-        val answer = synchronized(this) { own(method, route, sent, headers["Range"]) } ?: return rest?.request(method, path, credential, body, headers, category) ?: refuse(404)
+        val given = body?.let { runCatching { AgentClient.json.parseToJsonElement(it.decodeToString()).obj }.getOrNull() }
+        if (talks) synchronized(this) { conversation(method, route, given) }?.let { return it }
+        val answer = synchronized(this) { own(method, route, given, headers["Range"]) } ?: return rest?.request(method, path, credential, body, headers, category) ?: refuse(404)
         if (method == "GET") slow?.await()
         if (method != "GET" && loseNextAnswer) {
             loseNextAnswer = false
             throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
         }
         return answer
+    }
+
+    /** What a conversation asks of `/v0/agents/{id}/…`. */
+    private fun conversation(method: String, route: String, body: JsonObject?): TransportResponse? {
+        val parts = route.removePrefix("/v0/agents/").takeIf { it != route }?.split('/') ?: return null
+        val one = held[parts[0]]?.takeIf { parts.size == 2 } ?: return null
+        if (!reads(one)) return refuse(404)
+        return when ("$method ${parts[1]}") {
+            "GET bootstrap" -> ok(buildJsonObject { put("agent", agent(one)); put("mode", AgentClient.json.parseToJsonElement(MODE)); put("pending", JsonArray(emptyList())); put("cursor", "c0") })
+            "GET messages" -> ok(buildJsonObject { put("runs", JsonArray(emptyList())); put("hasMore", false); put("cursor", "c0") })
+            "POST send" -> {
+                sent += body!!
+                if (losesSends > 0) {
+                    losesSends--
+                    throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
+                }
+                if (one.writes) ok(JsonObject(emptyMap())) else refuse(403)
+            }
+            else -> null
+        }
     }
 
     /** The answer of one of its own routes; null for any other. */
@@ -334,6 +361,8 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
     override suspend fun close() {}
 
     companion object {
+        private const val MODE = """{"providerId":"codex","modelId":"openai/gpt-5.6-sol","effort":"medium","serviceTier":null,"permissionMode":"auto"}"""
+
         /** A task with content as it is on the wire, its agent [id]; [kind] and [format] may be ones no app knows. */
         fun wire(id: String, title: String?, kind: String = "document", format: Long = 1, extra: JsonObject = JsonObject(emptyMap())): JsonObject {
             val about = buildJsonObject { put("kind", kind); put("id", id); put("format", format) }

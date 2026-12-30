@@ -5265,6 +5265,12 @@ catalog, the Feed, search or `happy://artifacts` links. Its link is the task's.
   Share, Delete or picture of the artifact's own, and no browser buttons. An
   HTML app fills the page under that bar (`ArtifactAppInPlace`), as the way
   back and to the conversation is there. A linked file has `TaskArtifactFileRoute`.
+- **Message buttons.** A Gen UI version's `message` button sends its words
+  through the task's own `Conversation`, as a card in that chat does, so
+  offline, retry and the draft are the chat's; then the sidebar opens at the
+  newest message (`ContentPlaces.converse`, `ConversationPlace.sent`). Off for
+  who may not write, on a linked file's page and in the catalog, which has no
+  conversation.
 - **Live.** `TaskArtifact` follows `taskArtifact.updated` and reads again on
   each connection: a newer version takes the shown one's place once it is read,
   with no Refresh; one picked in History stays, under its banner.
@@ -5272,6 +5278,8 @@ catalog, the Feed, search or `happy://artifacts` links. Its link is the task's.
   conversation (`ContentTasks.plain`) until the artifact changes.
 - **Loss.** Its files are its readers' alone (`no-store`): they are never put in
   the `MediaLibrary`, and what a card chose and what was staged go with the task.
+  A page's streams end with a `closed` frame or without one: neither says why,
+  so neither closes the page here. The task's loss does (section above).
 - **Tests.** `TaskArtifactTest`, `ContentScreensTest`, and on a device
   `TaskArtifactDeviceTest`.
 

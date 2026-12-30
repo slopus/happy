@@ -109,6 +109,8 @@ internal class ContentPlaces(
     val open: (Any) -> Unit,
     /** The app's own links in the content. */
     val opener: ReferenceOpener,
+    /** Brings the task's conversation into view at its newest end, where what the content is about to send it shows. */
+    val converse: () -> Unit,
 )
 
 /** What a kind's page ([ContentLook.page]) is given: whose content it draws, and the bar every kind has. */
