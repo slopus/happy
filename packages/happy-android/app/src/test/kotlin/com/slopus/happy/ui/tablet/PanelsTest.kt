@@ -159,7 +159,8 @@ class PanelsTest {
         }
         rule.waitForIdle()
     }
-    private val slop get() = rule.density.run { 18.dp.toPx() }.toInt()
+    /** What a drag takes before it begins, as Robolectric's view configuration has it. */
+    private val slop = 16
     private val kept get() = graph.localSettings.values.value
 
     // The room.

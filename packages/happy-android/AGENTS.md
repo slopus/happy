@@ -183,7 +183,17 @@ Preserve credential and push compatibility on upgrades.
    with its key, never `nav` directly. The main panel's screens keep their
    own back; wrap a screen's back in `BackOrSidebarToggle`, which is the
    sidebar's toggle on the panel's root (Hide Sidebar / Show Sidebar, kept
-   in local settings' `zenMode`). Home's page with home in the sidebar is
+   in local settings' `zenMode`). **Panels resize** (`ui/layout/Panels.kt`,
+   research/foldable-layout.md "Panels"): the sidebar and the conversation
+   beside a task's content have a divider each (`PanelDividerHandle`, a 48
+   target over the hairline; a drag, a double tap to reset, a slider to
+   TalkBack), their widths kept apart in local settings and held to
+   `PanelRules` in whatever window there is. Dragged, panels are only moved;
+   they are laid out once the finger rests, so never lay out a transcript or
+   a web page per frame of it. Content and its conversation side by side may
+   have the sidebar's room (`MainPanel.pair`), which `zenMode` knows nothing
+   of; its toggle brings it back. Nothing but the panels' edge goes on a
+   vertical hinge (`LocalHinge`). Home's page with home in the sidebar is
    the empty panel, desktop's owl (`MainPanelPlaceholder`). Tablet tests use
    `w1280dp-h800dp-xhdpi`; without `ProvideWindowLayout` a composable lays
    out as an unlimited phone.
@@ -5208,8 +5218,10 @@ untouched, and neither's ID is ever asked on the other's routes.
   wears its own, else the placeholder its ID picks.
 - **Page.** `ContentPageEntry`, in the conversation's own route, shows the
   conversation alone, or the content with it in the right sidebar
-  (`ContentWithSidebar`: beside where `ContentSidebarSpec.fits`, else over it,
-  back returns). The chat is one place in the composition, so a task that gets
+  (`ContentWithSidebar`: beside where `PanelRules.fits`, a rule of the room
+  there is and not of the device, else over it, back returns). Folded while the
+  person writes in the content, that stays in front and the conversation is
+  beside it again unfolded (`ContentSidebar.fit`). The chat is one place in the composition, so a task that gets
   content while on screen turns in place, once, its sidebar open and its unsent
   words kept. A message link, a prefill or a reply opens the sidebar. An agent
   this phone hasn't met is read first (`meetContent`).
