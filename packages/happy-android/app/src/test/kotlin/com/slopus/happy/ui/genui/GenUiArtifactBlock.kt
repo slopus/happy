@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.artifacts.ArtifactClient
 import com.slopus.happy.artifacts.ArtifactMedia
+import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.browser.BrowserFetcher
 import com.slopus.happy.browser.browserNetwork
 import com.slopus.happy.genui.Action
@@ -24,7 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
  */
 internal class GenUiArtifactFixture(
     private val client: AgentClient,
-    val artifactId: String,
+    val source: ArtifactSource,
     val version: Int,
     /** Whether the computer reports `capabilities.plugins`, so a `plugin` button runs. */
     val plugins: StateFlow<Boolean> = MutableStateFlow(false),
@@ -32,14 +33,14 @@ internal class GenUiArtifactFixture(
 ) {
     val secrets = GenUiSecretApi(client)
     val actions = GenUiActionApi(client, null)
-    val state = GenUiState.of(client, artifactId, version)
+    val state = GenUiState.of(client, source, version)
     var ui by mutableStateOf<ArtifactUi.GenUi?>(null)
         private set
     private val files = ArtifactClient(client)
-    val media = ArtifactMedia(files, artifactId, version, null) { BrowserFetcher(client, { client.browserNetwork(artifactId = artifactId) }) }
+    val media = ArtifactMedia(files, source, version, null) { BrowserFetcher(client, { client.browserNetwork(source) }) }
 
     suspend fun read() {
-        val manifest = files.version(artifactId, version)
+        val manifest = files.version(source, version)
         ui = readGenUi(files, manifest, manifest.genUiRender, media) { it }
     }
 }
@@ -49,8 +50,8 @@ internal fun GenUiArtifactBlock(fixture: GenUiArtifactFixture) {
     LaunchedEffect(fixture) { fixture.read() }
     val ui = fixture.ui ?: return
     val plugins by fixture.plugins.collectAsState()
-    val results = rememberGenUiResults(fixture.actions, fixture.artifactId, fixture.version, ui.origin)
-    val secrets = rememberGenUiSecretForm(fixture.secrets, fixture.artifactId, fixture.version, fixture.state, results)
+    val results = rememberGenUiResults(fixture.actions, fixture.source, fixture.version, ui.origin)
+    val secrets = rememberGenUiSecretForm(fixture.secrets, fixture.source, fixture.version, fixture.state, results)
     val host = rememberGenUiArtifactHost(
         ui, fixture.media, onOpenWeb = {}, onView = { _, _ -> }, secrets = secrets,
         onPlugin = if (plugins) fixture.onOpenPlugin else null, results = results,

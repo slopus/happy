@@ -13,7 +13,9 @@ import com.slopus.happy.artifacts.AppClose
 import com.slopus.happy.artifacts.ArtifactRef
 import com.slopus.happy.artifacts.ArtifactReference
 import com.slopus.happy.artifacts.ArtifactShow
+import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.artifacts.ArtifactVersion
+import com.slopus.happy.artifacts.TaskArtifactType
 import com.slopus.happy.genui.RenderDocument
 import com.slopus.happy.ui.genui.readGenUi
 import com.slopus.happy.browser.BrowserException
@@ -23,6 +25,7 @@ import com.slopus.happy.browser.BrowserProxy
 import com.slopus.happy.browser.browserNetwork
 import com.slopus.happy.chat.markdown.MarkdownBlock
 import com.slopus.happy.chat.num
+import com.slopus.happy.chat.str
 import com.slopus.happy.chat.markdown.parseMarkdownDocument
 import com.slopus.happy.connection.NoReturns
 import com.slopus.happy.connection.untilAnswered
@@ -51,6 +54,9 @@ sealed interface ArtifactUi {
 
     /** Deleted, or not to be had; said in place, as iOS does. */
     data class Message(val deleted: Boolean) : ArtifactUi
+
+    /** A task's, of a type this app doesn't know: its task is shown as the plain one it is. */
+    data object Unknown : ArtifactUi
 
     /**
      * A Markdown file, its pictures by the address it wrote, in the order
@@ -122,6 +128,7 @@ sealed interface ArtifactLink {
  * its pictures' sizes before it shows, so it doesn't jump as they arrive;
  * a gallery waits the same for its items'. A 404 is a deleted artifact.
  * A connection that fails is no answer: it is asked again ([untilAnswered]).
+ * One a task holds ([source]) says its type first, and has no live URL.
  */
 class ArtifactLoader(
     private val files: ArtifactClient,
@@ -137,6 +144,8 @@ class ArtifactLoader(
     private val now: () -> Long = System::currentTimeMillis,
     /** A document's Markdown with its Happy links as they read now ([com.slopus.happy.references.HappyReferences.markdown]). */
     private val resolve: (String) -> String = { it },
+    /** Where [ref]'s artifact is: every read of it goes there. */
+    val source: ArtifactSource = ArtifactSource.Catalog(ref.id),
 ) {
     private val stateFlow = MutableStateFlow<ArtifactUi>(ArtifactUi.Loading)
     val state: StateFlow<ArtifactUi> = stateFlow.asStateFlow()
@@ -160,6 +169,9 @@ class ArtifactLoader(
         private set
     private var loading: Job? = null
 
+    /** Whether it has shown what it is, or why it can't. */
+    val settled: Boolean get() = stateFlow.value != ArtifactUi.Loading && stateFlow.value != ArtifactUi.Waiting
+
     /** [open] in the loader's own scope, for a caller with no screen to run it while it shows. */
     fun load() {
         if (loading != null) return
@@ -172,7 +184,7 @@ class ArtifactLoader(
      * [returns] is [untilAnswered]'s: the link is back.
      */
     suspend fun open(returns: StateFlow<Int> = NoReturns) {
-        if (stateFlow.value != ArtifactUi.Loading && stateFlow.value != ArtifactUi.Waiting) return
+        if (settled) return
         stateFlow.value = try {
             untilAnswered(returns, onWaiting = { stateFlow.value = ArtifactUi.Waiting }) { read() }
         } catch (e: CancellationException) {
@@ -184,8 +196,19 @@ class ArtifactLoader(
         }
     }
 
+    /** Asks again which version is the latest, for the History of one that stays on the version it shows. */
+    suspend fun readLatest() {
+        files.artifact(source)["latestVersion"].num?.toInt()?.let { latestFlow.value = it }
+    }
+
     private suspend fun read(): ArtifactUi {
-        val version = files.version(ref.id, opened?.first ?: if (ref.opensLatest) null else ref.version)
+        var type = ref.type
+        if (source is ArtifactSource.Task) {
+            type = files.artifact(source)["type"].str.orEmpty()
+            if (!TaskArtifactType.knows(type)) return ArtifactUi.Unknown
+        }
+        val asked = files.version(source, opened?.first ?: if (ref.opensLatest) null else ref.version)
+        val version = if (source is ArtifactSource.Task) asked.copy(liveUrl = null) else asked
         if (opened == null && version.title.isNotEmpty()) titleFlow.value = version.title
         this.version = version
         if (opened == null) {
@@ -195,11 +218,11 @@ class ArtifactLoader(
             } else {
                 // A pinned version: is there a newer one? A failure here only leaves the banner off.
                 scope.launch {
-                    latestFlow.value = runCatching { files.artifact(ref.id)["latestVersion"].num?.toInt() }.getOrNull()
+                    latestFlow.value = runCatching { files.artifact(source)["latestVersion"].num?.toInt() }.getOrNull()
                 }
             }
         }
-        return show(version, ArtifactShow.of(version, opened?.second, ref.type))
+        return show(version, ArtifactShow.of(version, opened?.second, type))
     }
 
     private suspend fun show(version: ArtifactVersion, show: ArtifactShow): ArtifactUi {
@@ -209,11 +232,12 @@ class ArtifactLoader(
             ArtifactShow.Unavailable -> ArtifactUi.Message(deleted = false)
             is ArtifactShow.Document -> document(version, show.file)
             is ArtifactShow.Gallery -> gallery(version, show.files)
-            is ArtifactShow.Page -> ArtifactUi.Page(app = ArtifactPageMode.of(files, ref.id, version.number, show.file.path)) {
+            is ArtifactShow.Page -> ArtifactUi.Page(app = ArtifactPageMode.of(files, source, version.number, show.file.path)) {
                 agent ?: throw BrowserException(BrowserException.Kind.Unavailable)
                 BrowserPage.artifact(
-                    { authority -> BrowserProxy.Scope.Artifact(agent, ref.id, version.number, authority) { agent.browserNetwork(artifactId = ref.id) } },
-                    ref.id,
+                    { authority -> BrowserProxy.Scope.Artifact(agent, source, version.number, authority) { agent.browserNetwork(source) } },
+                    // What a page's share link names, which only the catalog's have.
+                    if (source is ArtifactSource.Catalog) source.id else source.key,
                     show.file.path,
                 )
             }
@@ -238,8 +262,8 @@ class ArtifactLoader(
         return BrowserPage(url, BrowserProxy.Scope.Live(agent, ref.id, authority), ref.id)
     }
 
-    private fun media(version: ArtifactVersion): ArtifactMedia = media ?: ArtifactMedia(files, ref.id, version.number, library) {
-        agent?.let { client -> BrowserFetcher(client, { client.browserNetwork(artifactId = ref.id) }) }
+    private fun media(version: ArtifactVersion): ArtifactMedia = media ?: ArtifactMedia(files, source, version.number, library) {
+        agent?.let { client -> BrowserFetcher(client, { client.browserNetwork(source) }) }
     }.also { media = it }
 
     private suspend fun document(version: ArtifactVersion, file: ArtifactFile): ArtifactUi {
@@ -277,9 +301,9 @@ class ArtifactLoader(
     private suspend fun previous(version: ArtifactVersion): Pair<String, String>? {
         if (opened != null || version.number <= 1 || version.createdAt <= 0 || now() - version.createdAt > FRESH_DIFF_MILLIS) return null
         return try {
-            val before = files.version(ref.id, version.number - 1)
+            val before = files.version(source, version.number - 1)
             val entry = before.entry?.takeIf { it.isMarkdown } ?: return null
-            val bytes = files.bytes(ref.id, before.number, entry.path, limit = MAX_DIFF_BYTES)
+            val bytes = files.bytes(source, before.number, entry.path, limit = MAX_DIFF_BYTES)
             before.label to ArtifactMarkdown.prepare(String(bytes, Charsets.UTF_8))
         } catch (e: CancellationException) {
             throw e

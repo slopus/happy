@@ -98,7 +98,7 @@ internal fun QuestContent(page: ContentPage) {
     val users by session.team.users.collectAsStateWithLifecycle()
     PlaceScaffold(page.title, page.places.onBack, tag = ContentTags.SCREEN, heading = { page.heading(page.label) }, actions = {
         ViewersSlot(session, ViewerTarget.agent(content.agentId), room = page.room)
-        page.actions()
+        page.actions(null)
     }) {
         QuestView(content.agentId, page.title, content.icon ?: listed?.icon, (content.ownerUserId ?: listed?.ownerUserId)?.let { users[it]?.name }?.takeIf { it.isNotBlank() })
     }

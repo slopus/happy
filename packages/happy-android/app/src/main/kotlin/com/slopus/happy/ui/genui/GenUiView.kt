@@ -45,6 +45,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import com.slopus.happy.artifacts.ArtifactSource
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -299,13 +300,21 @@ class GenUiState(
         private val shared = java.util.WeakHashMap<Any, android.util.LruCache<String, GenUiState>>()
 
         /**
-         * [artifactId]'s [version] on [computer] (its client): the same state
+         * [source]'s [version] on [computer] (its client): the same state
          * in the chat's card and on the artifact screen, so a secret saved or
          * a choice made in one shows in the other. A version never changes,
          * so its state is kept for the process.
          */
-        fun of(computer: Any?, artifactId: String, version: Int): GenUiState {
-            return state(computer, "$artifactId/$version")
+        fun of(computer: Any?, source: ArtifactSource, version: Int): GenUiState {
+            return state(computer, "${source.key}/$version")
+        }
+
+        /** Nothing [source]'s versions had chosen or saved is kept: it is no longer the person's to read. */
+        fun forget(computer: Any, source: ArtifactSource) {
+            synchronized(shared) {
+                val versions = shared[computer] ?: return
+                versions.snapshot().keys.filter { it.startsWith("${source.key}/") }.forEach(versions::remove)
+            }
         }
 
         fun message(computer: Any, agentId: String, identity: String): GenUiState = state(computer, "message/$agentId/$identity")

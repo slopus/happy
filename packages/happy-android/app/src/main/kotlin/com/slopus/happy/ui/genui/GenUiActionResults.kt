@@ -15,6 +15,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentClient
+import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.conversation.Conversation
 import com.slopus.happy.conversation.HeldConversations
@@ -395,10 +396,10 @@ class GenUiResults internal constructor(
 
 }
 
-/** [artifactId]'s [version]'s results, or null where there is no computer to read them from. */
+/** [source]'s [version]'s results, or null where there is no computer to read them from. */
 @Composable
-fun rememberGenUiResults(api: GenUiActionApi?, artifactId: String, version: Int, origin: String?): GenUiResults? =
-    rememberGenUiResults(api, GenUiCard.Version(artifactId, version), origin)
+fun rememberGenUiResults(api: GenUiActionApi?, source: ArtifactSource, version: Int, origin: String?): GenUiResults? =
+    rememberGenUiResults(api, GenUiCard.Version(source, version), origin)
 
 /** [card]'s results, or null where there is no computer to read them from. */
 @Composable

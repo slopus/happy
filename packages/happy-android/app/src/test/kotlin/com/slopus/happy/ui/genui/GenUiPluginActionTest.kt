@@ -49,7 +49,7 @@ class GenUiPluginActionTest {
     fun itOpensThePluginPageOnlyWhereTheComputerHasPlugins() {
         val opened = ArrayList<String>()
         val plugins = MutableStateFlow(false)
-        val fixture = GenUiArtifactFixture(computer, "p1", 1, plugins = plugins, onOpenPlugin = { plugin, _ -> opened += plugin.id })
+        val fixture = GenUiArtifactFixture(computer, com.slopus.happy.artifacts.ArtifactSource.Catalog("p1"), 1, plugins = plugins, onOpenPlugin = { plugin, _ -> opened += plugin.id })
         rule.setHappyContent { GenUiArtifactBlock(fixture) }
         rule.waitUntil(5_000) { fixture.ui != null }
         rule.onNodeWithText("Get the Linear plugin").assertIsNotEnabled()

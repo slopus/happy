@@ -1,5 +1,6 @@
 package com.slopus.happy.conversation
 
+import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.genui.Action
 import com.slopus.happy.genui.GenUiMessage
 import java.io.File
@@ -88,7 +89,7 @@ class GenUiMessageTest {
         val artifact = com.slopus.happy.genui.GenUiActionResult.parse(Json.parseToJsonElement(
             """{"artifactId":"x","version":2,"element":"secret","kind":"cluster_secret","at":9,"outcome":{"type":"failure"}}""",
         ))!!
-        assertEquals(com.slopus.happy.genui.GenUiCard.Version("x", 2), artifact.card)
+        assertEquals(com.slopus.happy.genui.GenUiCard.Version(ArtifactSource.Catalog("x"), 2), artifact.card)
         // Joined by card: the artifact's newer result never marks the inline card's element.
         assertEquals(inline, com.slopus.happy.genui.GenUiActionResult.current(card, "secret", null, listOf(inline, artifact)))
         assertNull(com.slopus.happy.genui.GenUiActionResult.parse(Json.parseToJsonElement("""{"toolCall":{"agentId":"a1"},"element":"e","outcome":{"type":"success"}}""")))

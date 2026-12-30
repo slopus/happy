@@ -12,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.AgentClient
+import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.spaces.Space
 import com.slopus.happy.spaces.SpacePage
 import com.slopus.happy.ui.browser.BrowserAppMode.Sides
@@ -261,7 +262,7 @@ class BrowserWebViewDeviceTest {
     @Test fun twoArtifactPagesInTheirOwnProfilesLoadTheirOwnFilesAndApi() {
         assumeTrue("WebView has profiles", WebViewProfiles.supported)
         val pages = listOf("aone", "atwo").map { id ->
-            val page = BrowserPage.artifact({ authority -> BrowserProxy.Scope.Artifact(client, id, 1, authority, network = null) }, id, "index.html")
+            val page = BrowserPage.artifact({ authority -> BrowserProxy.Scope.Artifact(client, ArtifactSource.Catalog(id), 1, authority, network = null) }, id, "index.html")
             id to (page to proxy.open(page.scope, isolated = true))
         }
         assertTrue(runBlocking(Dispatchers.Main) { WebViewProxyOverride.acquire(proxy.port) })

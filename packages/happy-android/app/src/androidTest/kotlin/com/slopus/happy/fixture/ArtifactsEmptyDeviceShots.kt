@@ -16,6 +16,7 @@ import androidx.test.uiautomator.Until
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.artifacts.ArtifactCatalogFeed
 import com.slopus.happy.artifacts.ArtifactClient
+import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.Transport
 import com.slopus.happy.connection.TransportResponse
@@ -63,7 +64,7 @@ class ArtifactsEmptyDeviceShots {
     private fun show(dark: Boolean) {
         val suffix = if (dark) "-dark" else ""
         val files = ArtifactClient(AgentClient(EmptyDaemon, "fixture"))
-        val catalog = ArtifactCatalogFeed(scope, { files.catalog(it) }, { files.artifact(it) }, kept = { null }, keep = {})
+        val catalog = ArtifactCatalogFeed(scope, { files.catalog(it) }, { files.artifact(ArtifactSource.Catalog(it)) }, kept = { null }, keep = {})
         scenario = ActivityScenario.launch(ComponentActivity::class.java).also {
             it.onActivity { activity ->
                 activity.enableEdgeToEdge()

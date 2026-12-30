@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.exifinterface.media.ExifInterface
 import com.slopus.happy.artifacts.ArtifactClient
 import com.slopus.happy.artifacts.ArtifactMedia
+import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.artifacts.ArtifactSummary
 import com.slopus.happy.ui.cards.CardListSpec
 import kotlinx.coroutines.CancellationException
@@ -74,7 +75,7 @@ class ArtifactThumbnails(private val files: ArtifactClient, private val scope: C
     }
 
     private suspend fun read(artifact: ArtifactSummary, entry: com.slopus.happy.artifacts.ArtifactFile, pixels: Int): Bitmap? {
-        val media = ArtifactMedia(files, artifact.id, artifact.latestVersion) { null }
+        val media = ArtifactMedia(files, ArtifactSource.Catalog(artifact.id), artifact.latestVersion) { null }
         try {
             val item = media.media(entry, entry.name)
             if (item.isVideo) return media.poster(item.key, pixels * 2)

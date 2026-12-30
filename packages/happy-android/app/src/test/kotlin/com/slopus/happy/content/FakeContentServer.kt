@@ -30,7 +30,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  * that isn't theirs and one that has none. Its tasks join what [rest]'s
  * bootstrap has, and its changes go out as events over [tell], a
  * [FakeAgent]'s stream where [rest] is one. A read's content is a fixture
- * document, or [todos].
+ * document, or [todos]; an artifact's, the [versions] put on it.
  */
 class FakeContentServer(private val me: String = Wire.USER, private val rest: Transport? = null) : Transport {
     /** A task, its agent [id]; [kind] and [format] as the wire has them, null for an ordinary one. */
@@ -50,7 +50,7 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
     /** Its bootstrap has the member's own tasks alone (`taskScope: "sidebar"`), and any other is read by itself. */
     var sidebar = false
     /** The kinds it offers, each with its format; null for a server that says nothing of them. */
-    var kinds: List<Pair<String, Long>>? = ContentKind.entries.map { it.wire to it.format }
+    var kinds: List<Pair<String, Long>>? = (ContentKind.entries - ContentKind.Artifact).map { it.wire to it.format }
     /** What the member's role may do on the server. */
     var granted: List<String> = listOf("content.write")
     @Volatile var offline = false
@@ -128,9 +128,58 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
     private fun version(of: Int) = "%04d".format(of)
 
     private fun about(one: Held) = buildJsonObject { put("kind", one.kind); put("id", one.id); put("format", one.format) }
-    /** A quest's is said only while they are on. */
+    /** A quest's, and an artifact's, is said only while they are on. */
     private fun content(one: Held): Map<String, JsonElement> =
-        if (one.kind == null || one.kind == ContentKind.Quest.wire && ContentKind.Quest.flag !in flags) emptyMap() else mapOf("about" to about(one))
+        if (one.kind == null || listOf(ContentKind.Quest, ContentKind.Artifact).any { one.kind == it.wire && it.flag !in flags }) emptyMap() else mapOf("about" to about(one))
+
+    /** One version of the artifact [id] holds: its [type], and its [files], the first its entry. */
+    class Version(val type: String, vararg val files: Pair<String, ByteArray>)
+
+    private val versions = HashMap<String, MutableList<Version>>()
+
+    /** [id]'s next version, told as the server tells it unless it is the first; with [told] off, one this phone hears nothing of. */
+    @Synchronized fun publish(id: String, next: Version, told: Boolean = true) {
+        val all = versions.getOrPut(id) { ArrayList() }
+        all += next
+        if (all.size > 1 && told) tell("taskArtifact.updated", buildJsonObject {
+            put("taskArtifactId", id); put("previousVersion", version(all.size - 1)); put("version", version(all.size))
+            put("changes", buildJsonObject { put("latestVersion", all.size) })
+        })
+    }
+
+    private fun mime(path: String) = when (path.substringAfterLast('.')) {
+        "html" -> "text/html"; "md" -> "text/markdown"; "png" -> "image/png"; "pdf" -> "application/pdf"; "mp4" -> "video/mp4"; "json" -> "application/json"; else -> "application/octet-stream"
+    }
+
+    private fun manifest(id: String, number: Int, version: Version) = buildJsonObject {
+        // The agent's ID, as the contract has it, and never what says whose it is.
+        put("artifactId", id); put("number", number); put("major", 1); put("minor", number - 1); put("title", "Not the task's name"); put("createdAt", System.currentTimeMillis())
+        put("createdBy", buildJsonObject { put("kind", "agent"); put("agentId", id) })
+        val files = version.files.map { (path, bytes) -> buildJsonObject { put("path", path); put("mimeType", mime(path)); put("size", bytes.size) } }
+        put("entry", files.first()); put("files", JsonArray(files))
+    }
+
+    /** `/v0/task-artifacts/{agentId}` and what is under it. */
+    private fun artifact(method: String, parts: List<String>, one: Held, range: String?): TransportResponse {
+        val all = versions[one.id]?.takeIf { ContentKind.Artifact.flag in flags && one.kind == ContentKind.Artifact.wire } ?: return refuse(404)
+        if (method != "GET") return refuse(if (one.writes) 400 else 403)
+        if (parts.isEmpty()) return ok(buildJsonObject {
+            put("artifact", buildJsonObject {
+                put("id", one.id); put("type", all.last().type); put("title", one.title ?: "New Task"); put("status", "active")
+                put("latestVersion", all.size); put("version", version(all.size)); put("canEdit", one.writes)
+            })
+        })
+        if (parts[0] != "versions") return refuse(404)
+        if (parts.size == 1) return ok(buildJsonObject { put("versions", JsonArray(all.indices.reversed().map { manifest(one.id, it + 1, all[it]) })); put("nextPageCursor", JsonNull) })
+        val number = if (parts[1] == "latest") all.size else parts[1].toIntOrNull() ?: return refuse(404)
+        val version = all.getOrNull(number - 1) ?: return refuse(404)
+        if (parts.size == 2) return ok(buildJsonObject { put("version", manifest(one.id, number, version)) })
+        val body = version.files.firstOrNull { it.first == parts.drop(3).joinToString("/") }?.second?.takeIf { parts[2] == "files" } ?: return refuse(404)
+        val headers = mapOf("cache-control" to "private, no-store")
+        val (from, to) = range?.removePrefix("bytes=")?.split('-')?.map { it.toInt() } ?: return TransportResponse(200, headers, body)
+        val end = minOf(to, body.size - 1)
+        return TransportResponse(206, headers + ("content-range" to "bytes $from-$end/${body.size}"), body.copyOfRange(from, end + 1))
+    }
     private fun flagOf(kind: String?) = ContentKind.entries.firstOrNull { it.wire == kind }?.flag ?: DOCUMENTS_FEATURE_FLAG
 
     /** Those on `GET /v0/quests`, newest first, as the contract has each. */
@@ -194,7 +243,7 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
             return if (ContentKind.Quest.flag in flags) synchronized(this) { ok(quests()) } else refuse(404)
         }
         val sent = body?.let { runCatching { AgentClient.json.parseToJsonElement(it.decodeToString()).obj }.getOrNull() }
-        val answer = synchronized(this) { own(method, route, sent) } ?: return rest?.request(method, path, credential, body, headers, category) ?: refuse(404)
+        val answer = synchronized(this) { own(method, route, sent, headers["Range"]) } ?: return rest?.request(method, path, credential, body, headers, category) ?: refuse(404)
         if (method == "GET") slow?.await()
         if (method != "GET" && loseNextAnswer) {
             loseNextAnswer = false
@@ -204,12 +253,12 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
     }
 
     /** The answer of one of its own routes; null for any other. */
-    private fun own(method: String, route: String, body: JsonObject?): TransportResponse? {
+    private fun own(method: String, route: String, body: JsonObject?, range: String?): TransportResponse? {
         val parts = route.removePrefix("/v0/").split('/')
         val one = when (parts[0]) {
             "tasks" -> if (parts.size == 1) null else held[parts[1].removePrefix("task-")] ?: return null
             "agents" -> held[parts.getOrNull(1)]?.takeIf { parts.size == 2 } ?: return null
-            "documents", "todo-lists" -> held[parts.getOrNull(1)]
+            "documents", "todo-lists", "task-artifacts" -> held[parts.getOrNull(1)]
             else -> return null
         }
         calls += "$method $route"
@@ -234,6 +283,7 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
                     answer(one)
                 }
             }
+            "task-artifacts" -> artifact(method, parts.drop(2), one, range)
             else -> {
                 val kind = if (parts[0] == "documents") ContentKind.Document else ContentKind.TodoList
                 if (DOCUMENTS_FEATURE_FLAG !in flags || one.kind != kind.wire) refuse(404) else content(method, parts.drop(2), one)

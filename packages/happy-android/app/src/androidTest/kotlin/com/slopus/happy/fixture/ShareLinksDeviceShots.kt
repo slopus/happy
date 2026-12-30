@@ -35,6 +35,7 @@ import com.slopus.happy.artifacts.ArtifactCatalogFeed
 import com.slopus.happy.artifacts.ArtifactClient
 import com.slopus.happy.artifacts.ArtifactFile
 import com.slopus.happy.artifacts.ArtifactRef
+import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.artifacts.ArtifactSummary
 import com.slopus.happy.connection.AgentConnectionCredentials
 import com.slopus.happy.connection.RequestCategory
@@ -131,7 +132,7 @@ class ShareLinksDeviceShots {
         val files = ArtifactClient(client)
         val reader = ReferenceReader(
             scope, MutableStateFlow(AgentCatalog()), emptyFlow(),
-            readArtifact = { files.artifact(it) }, readUsers = { emptyMap() }, readAgent = client::fixtureAgent,
+            readArtifact = { files.artifact(ArtifactSource.Catalog(it)) }, readUsers = { emptyMap() }, readAgent = client::fixtureAgent,
         )
         val conversation = Conversation(
             api = ConversationApi(request),

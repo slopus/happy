@@ -1,5 +1,6 @@
 package com.slopus.happy.browser
 
+import com.slopus.happy.artifacts.ArtifactSource
 import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.URI
@@ -172,14 +173,14 @@ object BrowserPolicy {
      * A vault's artifact ([vault], its file route) has no API: every
      * path is one of its version's files.
      */
-    fun artifactPath(target: String, artifactId: String, version: Int, vault: String? = null): String {
-        if (!validId(artifactId) || version <= 0) throw BrowserException(BrowserException.Kind.Forbidden)
+    fun artifactPath(target: String, source: ArtifactSource, version: Int, vault: String? = null): String {
+        if (!validId(source.id) || version <= 0) throw BrowserException(BrowserException.Kind.Forbidden)
         val path = bundlePath(target)
         if (vault != null) {
             if (path == "/") throw BrowserException(BrowserException.Kind.Forbidden)
             return "$vault/versions/$version/artifact$target"
         }
-        val prefix = "/v0/artifacts/$artifactId"
+        val prefix = source.route
         if (path.startsWith("/api/")) return prefix + target
         if (path == "/api" || path == "/") throw BrowserException(BrowserException.Kind.Forbidden)
         return "$prefix/versions/$version/files$target"
@@ -240,12 +241,12 @@ data class HttpHead(val line: String, val fields: List<Pair<String, String>>) {
      * the connection closed after one answer unless it upgrades or is
      * [keepAlive] (a pooled API request).
      */
-    fun artifactRequest(artifactId: String, version: Int, credential: String, keepAlive: Boolean = false, authority: String = "server.tailcat", vault: String? = null): HttpHead {
+    fun artifactRequest(source: ArtifactSource, version: Int, credential: String, keepAlive: Boolean = false, authority: String = "server.tailcat", vault: String? = null): HttpHead {
         val parts = line.split(' ')
         if (parts.size != 3 || parts[2] != "HTTP/1.1" || parts[0] == "CONNECT" || !parts[0].all { it in 'A'..'Z' } ||
             '\r' in credential || '\n' in credential
         ) throw BrowserException(BrowserException.Kind.Malformed)
-        val target = BrowserPolicy.artifactPath(parts[1], artifactId, version, vault)
+        val target = BrowserPolicy.artifactPath(parts[1], source, version, vault)
         val kept = without("host", "authorization", "proxy-authorization", "proxy-connection", "connection", "x-happy-proxy-route", "expect", "keep-alive")
         return HttpHead(
             "${parts[0]} $target HTTP/1.1",
