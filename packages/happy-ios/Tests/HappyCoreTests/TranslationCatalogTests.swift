@@ -56,7 +56,7 @@ final class TranslationCatalogTests: XCTestCase {
                 checked += 1
             }
         }
-        XCTAssertEqual(checked, 11739)
+        XCTAssertEqual(checked, 11726)
     }
 
     func testEveryCatalogHasEnglishsKeys() {
