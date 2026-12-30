@@ -130,6 +130,14 @@ class CloudEmailTest {
         assertEquals(listOf("send ada@example.com", "back"), taps)
     }
 
+    /** Gone back to, the address is there with the cursor after it, not before. */
+    @Test
+    fun theCursorIsAfterTheAddressAlreadyThere() {
+        rule.setHappyContent { CloudEmailScreen("ada@example.com", false, null, 0, {}, {}, {}) }
+        rule.node(CloudTags.EMAIL).assertIsFocused()
+        assertEquals(androidx.compose.ui.text.TextRange(15), rule.node(CloudTags.EMAIL).fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
+    }
+
     /** An address that isn't one is said under the field; any other refusal is a toast over the step's top: the field and Send code are where they were, and its close tells the caller. */
     @Test
     fun theEmailStepSaysWhyItWasRefused() {
@@ -292,7 +300,7 @@ class CloudEmailTest {
             rule.node(ToastTags.TEXT).assertTextEquals(text)
             assertEquals("$answer moved something", before, codeLayout())
             val toast = rule.node(ToastTags.TOAST).bounds
-            assertDp("at the top", 12.dp, toast.top)
+            assertDp("12 under the bar", (64 + 12).dp, toast.top)
             assertEquals("over the screen, above the field", true, toast.bottom < rule.node(CloudTags.EMAIL_CODE).bounds.top)
         }
         rule.onAllNodes(hasTestTag(ToastTags.TOAST), useUnmergedTree = true).assertCountEquals(1)

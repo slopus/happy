@@ -72,6 +72,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -669,7 +671,10 @@ internal fun ChatAgentSide(gutter: Dp, face: ChatAvatar? = null, comes: Boolean 
 
 /** A bubble with one line in it, 42 at the usual text size: the dots' height, and what the face is centred on. */
 @Composable
-internal fun oneLine(): Dp = with(LocalDensity.current) { OnboardingChatSpec.text.lineHeight.toDp() } + OnboardingChatSpec.paddingVertical * 2
+internal fun oneLine(): Dp = with(LocalDensity.current) { oneLine(OnboardingChatSpec.text) } + OnboardingChatSpec.paddingVertical * 2
+
+/** A line of [style] as text is laid out: Android scales large text less the larger it is, and a line keeps its share of the letters, not its own scale. */
+internal fun Density.oneLine(style: TextStyle): Dp = style.fontSize.toDp() * (style.lineHeight.value / style.fontSize.value)
 
 /** A card's width: the whole agent side, at most 560, the same for every card. */
 internal fun Modifier.cardWidth(): Modifier = widthIn(max = OnboardingChatSpec.cardMaxWidth).fillMaxWidth()

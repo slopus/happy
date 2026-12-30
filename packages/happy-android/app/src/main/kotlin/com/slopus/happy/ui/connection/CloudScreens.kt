@@ -46,6 +46,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -547,9 +548,8 @@ internal fun CloudFrame(
                 { ink -> CloudBarMenu(menu, ink) }
             },
         )
-        // The walk draws its own bar over this frame. Keep its controls and the toast's close reachable.
-        val toastInset = if (LocalOnboardingHeader.current != null) CloudSpec.barHeight else 0.dp
-        Toast(notice?.text, notice?.onClose ?: {}, Modifier.padding(top = toastInset), tone = notice?.tone ?: ToastTone.Warning)
+        // Under the bar, whoever draws it: its controls and the toast's close are both in reach.
+        Toast(notice?.text, notice?.onClose ?: {}, Modifier.padding(top = CloudSpec.barHeight), tone = notice?.tone ?: ToastTone.Warning)
     }
 }
 
@@ -633,13 +633,13 @@ internal class CloudNotice(val text: String, val onClose: () -> Unit, val tone: 
 /**
  * Where the words go on past an edge of their scroll, they fade out there rather than being cut. [bottomInset]: what
  * stands over the box's foot (the onboarding chat's field), in px: the words fade out over it, and nothing shows under it.
- * [more]: whether there is anything past the foot, where the scroll's own room says there is and there are no words in it.
+ * [top]: false where they go on under the bar, whole. [more]: whether there is anything past the foot, where the scroll's own room says there is and there are no words in it.
  */
-internal fun Modifier.fadedEdges(scroll: ScrollState, reverse: Boolean = false, bottomInset: () -> Float = { 0f }, more: () -> Boolean = { true }): Modifier =
+internal fun Modifier.fadedEdges(scroll: ScrollState, reverse: Boolean = false, top: Boolean = true, bottomInset: () -> Float = { 0f }, more: () -> Boolean = { true }): Modifier =
     graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
         drawContent()
         val fade = CloudSpec.edgeFade.toPx().coerceAtMost(size.height / 3)
-        val fadeTop = if (reverse) scroll.canScrollForward else scroll.canScrollBackward
+        val fadeTop = top && if (reverse) scroll.canScrollForward else scroll.canScrollBackward
         val fadeBottom = (if (reverse) scroll.canScrollBackward else scroll.canScrollForward) && more()
         val foot = (size.height - bottomInset()).coerceIn(0f, size.height)
         if (fadeTop) {
@@ -2114,9 +2114,20 @@ internal fun CloudField(
     /** [HappyTextField]'s textColor: a reserved handle, faded. */
     textColor: Color = Color.Unspecified,
 ) = FieldGround {
+    // BasicTextField's own way with a String, but for where the cursor starts: after what is there before anyone types (an
+    // address gone back to), not before it.
+    var held by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    val shown = if (held.text.isEmpty() && value.isNotEmpty()) TextFieldValue(value, TextRange(value.length)) else held.copy(text = value)
+    SideEffect { if (shown.selection != held.selection || shown.composition != held.composition) held = shown }
+    var told by remember(value) { mutableStateOf(value) }
     HappyTextField(
-        value = value,
-        onValueChange = onChange,
+        value = shown,
+        onValueChange = {
+            held = it
+            val changed = it.text != told
+            told = it.text
+            if (changed) onChange(it.text)
+        },
         placeholder = placeholder,
         textStyle = CloudFieldSpec.text,
         contentPadding = CloudFieldSpec.padding,

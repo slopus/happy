@@ -2524,11 +2524,9 @@ change its wire behaviour on Android alone.
   (`everyToolTheStepNamesHasItsLogoInTheApp` checks).
   The last card counts the catalog in tens (`libraryCount`). Only the card's Connect is a button, and does what
   a row's Set up does; connected, the pill stays where it is, disabled, and says
-  "Connected" after a check; nothing moves. Its one action: Set up later,
-  a ghost pill (`RoundButtonDisplay.Ghost`, as Skip for now is under Send
-  invite) in the filled one's box, until a tool on the step is
-  connected (`toolConnected`), then Continue in the same place; a required
-  gate offers neither until it is done. The fixture shows it with
+  "Connected" after a check; nothing moves. Its one action is Continue,
+  greyed out until a tool on the step is connected (`toolConnected`), or while
+  a required one isn't; Skip is in the bar while the gate is optional. The fixture shows it with
   `--es gates tools --es connected github`, and with `--es catalog
   loading` as its first frame has it. A joiner, or
   anyone who walked a step, ends where `POST /v0/onboarding/complete`

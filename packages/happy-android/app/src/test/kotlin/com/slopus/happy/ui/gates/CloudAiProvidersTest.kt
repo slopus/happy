@@ -214,12 +214,12 @@ class CloudAiProvidersTest {
     }
 
     @Test
-    fun aRowIsAtLeast68WithA44MarkAnd8BetweenRows() {
+    fun aRowIsAtLeast68WithA44MarkAnd12BetweenRows() {
         rule.setHappyContent { step(inference)() }
         val first = rule.node(AiProviderTags.row(AiProvider.ChatGpt)).bounds
         val second = rule.node(AiProviderTags.row(AiProvider.Claude)).bounds
         assertTrue("row height", first.bottom - first.top >= 68.dp - 0.34.dp)
-        assertDp("row gap", 8, second.top - first.bottom)
+        assertDp("row gap", 12, second.top - first.bottom)
         assertDp("row width", PHONE_WIDTH - 2 * 24, first.right - first.left)
     }
 
