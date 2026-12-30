@@ -80,6 +80,43 @@ class OnboardingChatMotionTest {
         tops.forEach { assertDp("at rest", line, it) }
     }
 
+    /** The app shows the dots until the first read: the transcript it brings is at rest from its first frame, growing and scrolling nowhere. */
+    @Test fun aChatComeBackToAfterTheDotsIsAtRestOnItsFirstFrame() {
+        rule.mainClock.autoAdvance = false
+        var state by mutableStateOf(OnboardingChatState(avatar = ChatAvatar.Founder))
+        show({ state })
+        rule.mainClock.advanceTimeBy(500)
+        val earlier = (0 until 8).flatMap { listOf(asked.copy(id = "e$it"), answered.copy(id = "f$it", replyTo = "e$it")) }
+        state = waiting(earlier + next)
+        val frames = film("return-read", 40) { listOf(bubble("agent-8"), bubble("user-7"), at(OnboardingChatTags.OPTIONS)) }
+        assertDp("at rest", line, frames.first()[0].top)
+        frames.forEach { assertEquals(frames.first(), it) }
+        // What comes next moves as in any chat.
+        state = OnboardingChatState(earlier + next + answered.copy(id = "u9", replyTo = "a1"), ChatStatus.Working, steady = true, avatar = ChatAvatar.Founder)
+        rule.mainClock.advanceTimeBy(500)
+        state = waiting(earlier + next + answered.copy(id = "u9", replyTo = "a1") + next.copy(id = "a9"))
+        val tops = film("return-next", 40) { bubble("agent-9").top }
+        assertTrue("on its way", tops.first() > line + 20.dp)
+        assertDp("the next batch", line, tops.last())
+    }
+
+    /** A new chat's first message still grows out of the dots, where they stand. */
+    @Test fun aFirstMessageGrowsOutOfTheDots() {
+        rule.mainClock.autoAdvance = false
+        var state by mutableStateOf(OnboardingChatState(avatar = ChatAvatar.Founder))
+        show({ state })
+        rule.mainClock.advanceTimeBy(500)
+        val dots = at(OnboardingChatTags.TYPING)
+        state = waiting(listOf(next))
+        // The bubble's own node is as tall as its words from the start: how tall it is drawn is where the options under it are.
+        val frames = film("first", 40) { bubble("agent-0") to at(OnboardingChatTags.OPTIONS).top }
+        frames.forEach { assertDp("in place", dots.top, it.first.top) }
+        val feet = frames.map { it.second - OnboardingChatSpec.gapOffer }
+        assertTrue("from the dots' size: ${feet.first()}", feet.first() < dots.bottom + 12.dp)
+        feet.zipWithNext { x, y -> assertTrue("$x then $y", y >= x - 0.4.dp) }
+        assertDp("to its words'", frames.last().first.bottom, feet.last())
+    }
+
     @Test fun aBatchComesToRestInOneMovementWithItsWords() {
         rule.mainClock.autoAdvance = false
         var state by mutableStateOf(OnboardingChatState(listOf(asked, answered), ChatStatus.Working, steady = true, avatar = ChatAvatar.Founder))

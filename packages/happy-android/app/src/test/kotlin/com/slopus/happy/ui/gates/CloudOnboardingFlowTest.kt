@@ -111,6 +111,15 @@ class CloudOnboardingFlowTest {
         rule.assertNoOnboardingExit()
     }
 
+    /** A step slides in with its scene: the walk reads its steps' ahead, not each only once its page is there. */
+    @Test
+    fun theWalkReadsItsStepsScenesAhead() {
+        com.slopus.happy.ui.components.StateCompositions.forget()
+        val profile = OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Open, kind = Kind.Profile)
+        show(CloudOnboarding(false, gates = listOf(profile)))
+        rule.waitUntil(10_000) { STEP_SCENES.all { com.slopus.happy.ui.components.StateCompositions.peek(it) != null } }
+    }
+
     private fun aiHost(
         allowed: List<com.slopus.happy.agent.CloudDestination> = listOf(com.slopus.happy.agent.CloudDestination.Private, com.slopus.happy.agent.CloudDestination.Team),
         connections: List<com.slopus.happy.agent.CloudConnection> = emptyList(),
