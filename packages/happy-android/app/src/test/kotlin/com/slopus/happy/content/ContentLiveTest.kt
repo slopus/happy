@@ -252,8 +252,11 @@ class ContentLiveTest {
     /** Its conversation is its task's own: a first message publishes it, both write there, and losing the task takes it all away. */
     @Test fun itsConversationIsItsTasks() = runBlocking {
         assumeTrue("no fake model", System.getenv("HAPPY_LIVE_MODEL") != null)
-        // Agents alone make an artifact.
-        for (kind in ContentKind.entries - ContentKind.Artifact) {
+        // Those the server makes: agents alone make an artifact, and a quest needs its flag (`quests`).
+        val kinds = ann.contents.offer.value!!.kinds
+        assertTrue("$kinds", kinds.containsAll(listOf(ContentKind.Document, ContentKind.TodoList)))
+        assertEquals("a quest where they are on", ann.contents.shows(ContentKind.Quest), ContentKind.Quest in kinds)
+        for (kind in kinds) {
             val id = ann.session.createContent(kind, ids())
             val taskId = ann.shown(id)!!.taskId!!
             val annChat = holdChat(ann, id)
@@ -308,8 +311,9 @@ class ContentLiveTest {
         assumeTrue("no fake model", System.getenv("HAPPY_LIVE_MODEL") != null)
         assumeTrue("task_artifacts is off", ann.contents.shows(ContentKind.Artifact))
         val ids = ids()
+        val (name, mark) = listOf("Quokka", "Aardvark").map(LivePhone::only)
         val id = ids.agentId
-        ann.client.send("POST", "/v0/tasks", buildJsonObject { put("id", ids.taskId); put("agentId", id); put("mutationId", ids.mutationId); put("name", "Quokka launch") })
+        ann.client.send("POST", "/v0/tasks", buildJsonObject { put("id", ids.taskId); put("agentId", id); put("mutationId", ids.mutationId); put("name", "$name launch") })
         eventually("both have it") { listOf(ann, bob).all { ids.taskId in it.session.catalog.value.tasks } }
         val annChat = holdChat(ann, id)
         val bobChat = holdChat(bob, id)
@@ -317,9 +321,9 @@ class ContentLiveTest {
         assertEquals("a plain task", ContentShown.Plain, bob.session.contentShownNow(id))
         assertEquals("404 not_found", answer("GET", "/v0/task-artifacts/$id"))
 
-        ask(annChat, "Turn", """call turn_task_into {"kind":"artifact","artifact":{"type":"markdown","content":"# Aardvark one"}}; say Turned now""")
+        ask(annChat, "Turn", """call turn_task_into {"kind":"artifact","artifact":{"type":"markdown","content":"# $mark one"}}; say Turned now""")
         eventually("it turned, for both") { listOf(ann, bob).all { it.shown(id)?.kind == ContentKind.Artifact } }
-        assertEquals(ContentTask(ContentKind.Artifact, id, ids.taskId, "Quokka launch", bob.shown(id)!!.icon, writes = true, ownerUserId = ann.me), bob.shown(id))
+        assertEquals(ContentTask(ContentKind.Artifact, id, ids.taskId, "$name launch", bob.shown(id)!!.icon, writes = true, ownerUserId = ann.me), bob.shown(id))
         eventually("in the same conversation") { "Turned now" in said(bobChat) }
 
         // What his page follows, from its first look.
@@ -329,50 +333,50 @@ class ContentLiveTest {
         val open = scope.launch { page.follow() }
         fun text() = (page.shown.value.state.value as? ArtifactUi.Document)?.text
         fun seen() = "the page has ${page.shown.value.state.value}"
-        eventually("its first version", ::seen) { text() == "# Aardvark one" }
+        eventually("its first version", ::seen) { text() == "# $mark one" }
         assertEquals(1, page.shown.value.version?.number)
 
-        ask(annChat, "Next", """call write_artifact_file {"taskArtifactId":"$id","path":"index.md","content":"# Aardvark two"}""")
-        eventually("the second, live", ::seen) { text() == "# Aardvark two" }
+        ask(annChat, "Next", """call write_artifact_file {"taskArtifactId":"$id","path":"index.md","content":"# $mark two"}""")
+        eventually("the second, live", ::seen) { text() == "# $mark two" }
         assertEquals(2, page.shown.value.version?.number)
         val files = ArtifactClient(bob.client)
-        assertEquals("# Aardvark two", files.bytes(source, 2, "index.md").decodeToString())
-        assertEquals("and the older one's", "# Aardvark one", files.bytes(source, 1, "index.md").decodeToString())
+        assertEquals("# $mark two", files.bytes(source, 2, "index.md").decodeToString())
+        assertEquals("and the older one's", "# $mark one", files.bytes(source, 1, "index.md").decodeToString())
         assertEquals(listOf(2, 1), files.versions(source).first.map { it.number })
         assertEquals("the catalog has none", "404 not_found", answer("GET", "/v0/artifacts/$id"))
 
         // He may only read it.
         val entry = "${source.route}/api/v1/kv/entry?key=score"
         val value = buildJsonObject { put("value", 1) }
-        val name = buildJsonObject { put("name", "His") }
+        val renamed = buildJsonObject { put("name", "His") }
         val words = buildJsonObject { put("text", "Wombat"); put("delivery", "queue") }
         assertEquals("he writes", "200", answer("PUT", entry, value))
         val policy = """{"targets":{"kind":"agent","ids":["${ids.taskId}"]},"mode":"deny","description":"Read only.","rules":{"rules":[{"users":["${bob.me}"],"actions":["write"]}]}}"""
         ann.client.send("POST", "/v0/policies", AgentClient.json.parseToJsonElement(policy).jsonObject)
         eventually("he only reads", { bob.shown(id).toString() }) { bob.shown(id)?.writes == false }
         assertEquals("403 forbidden", answer("PUT", entry, value))
-        assertEquals("403 forbidden", answer("PATCH", "/v0/tasks/${ids.taskId}", name))
+        assertEquals("403 forbidden", answer("PATCH", "/v0/tasks/${ids.taskId}", renamed))
         assertEquals("403 forbidden", answer("POST", "/v0/agents/$id/send", words))
-        assertEquals("he reads on", "# Aardvark two", files.bytes(source, 2, "index.md").decodeToString())
-        ask(annChat, "More", """call write_artifact_file {"taskArtifactId":"$id","path":"index.md","content":"# Aardvark three"}; say Third now""")
-        eventually("and still live", ::seen) { text() == "# Aardvark three" }
+        assertEquals("he reads on", "# $mark two", files.bytes(source, 2, "index.md").decodeToString())
+        ask(annChat, "More", """call write_artifact_file {"taskArtifactId":"$id","path":"index.md","content":"# $mark three"}; say Third now""")
+        eventually("and still live", ::seen) { text() == "# $mark three" }
         assertFalse(bob.lost(id))
         eventually("its conversation is on his phone", { said(bobChat) }) { bob.keeps("Third now") }
 
         // And then not even that.
         makePrivate(id)
         eventually("lost to him", { bob.contents.lost.value.toString() }) { bob.lost(id) }
-        assertEquals(LostContent(id, ContentKind.Artifact, "Quokka launch", setOf(id)), bob.contents.lost.value.single { it.agentId == id })
+        assertEquals(LostContent(id, ContentKind.Artifact, "$name launch", setOf(id)), bob.contents.lost.value.single { it.agentId == id })
         assertNull("no page of it", bob.shown(id))
         bobChat.release()
-        eventually("nothing left on his phone", { "kept ${bob.keeping("Aardvark", "Quokka", "Third now")}" }) { bob.keeping("Aardvark", "Quokka", "Third now").isEmpty() }
+        eventually("nothing left on his phone", { "kept ${bob.keeping(mark, name, "Third now")}" }) { bob.keeping(mark, name, "Third now").isEmpty() }
         for (route in listOf("", "/versions", "/versions/latest", "/versions/3/files/index.md")) assertEquals(route, "404 not_found", answer("GET", source.route + route))
         assertTrue("said as gone", runCatching { files.version(source, null) }.exceptionOrNull() is ArtifactGoneException)
         assertEquals("404 not_found", answer("PUT", entry, value))
         ask(annChat, "Alone", """call write_artifact_file {"taskArtifactId":"$id","path":"index.md","content":"# Zebra four"}; say Bilby answer""")
         eventually("she goes on") { runCatching { ArtifactClient(ann.client).bytes(source, 4, "index.md").decodeToString() }.getOrNull() == "# Zebra four" }
         delay(1_000)
-        assertEquals("and he hears none of it", "# Aardvark three", text())
+        assertEquals("and he hears none of it", "# $mark three", text())
         assertFalse(bob.keeps("Zebra") || bob.keeps("Bilby"))
         assertNull(bob.shown(id))
         open.cancel()
