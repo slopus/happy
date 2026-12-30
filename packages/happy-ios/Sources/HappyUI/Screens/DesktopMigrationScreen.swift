@@ -144,7 +144,7 @@ final class DesktopMigrationViewController: UIViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        let button = scan.layout(width: MigrationScreenLayout.Metrics.buttonMinWidth).size
+        let button = CGSize(width: scan.pillWidth, height: scan.layout(width: MigrationScreenLayout.Metrics.buttonMinWidth).size.height)
         let layout = MigrationScreenLayout(
             size: view.bounds.size,
             safeArea: LayoutInsets(view.safeAreaInsets),

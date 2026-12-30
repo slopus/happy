@@ -59,6 +59,7 @@ final class OnboardingChiefViewController: CloudStageViewController, OnboardingS
         view.accessibilityIdentifier = "onboarding-chief"
         for view in icons + points { content.addSubview(view) }
         primary.accessibilityIdentifier = "onboarding-primary"
+        primary.titles = [Strings.CloudOnboarding.continueAction]
         primary.action = { [weak self] in
             self?.say(nil)
             await self?.start?()

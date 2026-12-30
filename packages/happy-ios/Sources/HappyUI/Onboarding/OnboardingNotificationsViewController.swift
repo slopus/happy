@@ -34,6 +34,7 @@ final class OnboardingNotificationsViewController: CloudStageViewController, Onb
         super.viewDidLoad()
         view.accessibilityIdentifier = "onboarding-notifications"
         primary.accessibilityIdentifier = "onboarding-primary"
+        primary.titles = [Strings.CloudOnboarding.openSettings, Strings.CloudOnboarding.updateAction, Strings.CloudOnboarding.turnOnNotifications, Strings.CloudOnboarding.continueAction]
         secondary?.accessibilityIdentifier = "onboarding-secondary"
         primary.action = { [weak self] in await self?.primaryTapped() }
         if off { show(.settings, note: Strings.CloudOnboarding.notificationsOff) }

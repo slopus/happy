@@ -66,6 +66,7 @@ final class OnboardingCreditViewController: CloudStageViewController, Onboarding
         view.accessibilityIdentifier = "onboarding-credit"
         gradient.maximumRate = 30
         primary.accessibilityIdentifier = "onboarding-primary"
+        primary.titles = payment.amounts.map { Strings.CloudOnboarding.addCredit(Money(minor: $0, currency: payment.currency)) } + [Strings.CloudOnboarding.continueAction]
         secondary?.accessibilityIdentifier = "onboarding-secondary"
         primary.action = { [weak self] in await self?.addCredit() }
         amounts.accessibilityIdentifier = "onboarding-credit-amounts"

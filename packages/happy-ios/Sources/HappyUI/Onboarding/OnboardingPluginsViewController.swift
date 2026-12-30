@@ -92,6 +92,7 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
         gradient.maximumRate = 30
         view.accessibilityIdentifier = "onboarding-plugins"
         primary.accessibilityIdentifier = "onboarding-primary"
+        primary.titles = [Strings.CloudOnboarding.tryAgain, Strings.CloudOnboarding.setUpLater, Strings.CloudOnboarding.continueAction]
         secondary?.accessibilityIdentifier = "onboarding-secondary"
         primary.isHidden = true
         primary.action = { [weak self] in

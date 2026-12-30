@@ -18,6 +18,8 @@ class CloudEmailStepViewController: CloudStageViewController, CloudSignInStep, U
     /// The clock the waits count down by; the tests' own.
     var now: () -> Date = Date.init
     private var ticker: Task<Void, Never>?
+    /// The longest wait a button counts down, for the room it keeps.
+    static let longestWait: TimeInterval = 3599
 
     init(context: AppContext, http: any HTTPTransport, scene: StateScene, field: CloudField, title: String, body: String, primary: String, secondary: String? = nil,
          tertiary: String? = nil) {
@@ -104,6 +106,7 @@ final class CloudEmailViewController: CloudEmailStepViewController {
         super.viewDidLoad()
         view.accessibilityIdentifier = "cloud-email-step"
         primary.accessibilityIdentifier = "cloud-email-send"
+        primary.titles = [Strings.CloudEmail.send, Strings.CloudEmail.send(in: Self.longestWait)]
         field.text.accessibilityIdentifier = "cloud-email-address"
         field.text.accessibilityLabel = L.native_cloudOnboarding_emailLabel
         field.text.keyboardType = .emailAddress
@@ -200,6 +203,7 @@ final class CloudEmailCodeViewController: CloudEmailStepViewController {
         super.viewDidLoad()
         view.accessibilityIdentifier = "cloud-email-code-step"
         primary.accessibilityIdentifier = "cloud-email-verify"
+        primary.titles = [Strings.CloudEmail.verify, Strings.CloudEmail.verify(in: Self.longestWait)]
         secondary?.accessibilityIdentifier = "cloud-email-resend"
         tertiary?.accessibilityIdentifier = "cloud-email-change"
         field.text.accessibilityIdentifier = "cloud-email-code"

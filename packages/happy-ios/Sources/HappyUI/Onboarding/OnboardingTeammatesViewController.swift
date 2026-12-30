@@ -57,6 +57,7 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
         super.viewDidLoad()
         view.accessibilityIdentifier = "onboarding-teammates"
         primary.accessibilityIdentifier = "onboarding-primary"
+        primary.titles = [Strings.CloudOnboarding.sendInvite, Strings.CloudOnboarding.shareInviteLink, Strings.CloudOnboarding.openWeb, Strings.CloudOnboarding.continueAction]
         secondary?.accessibilityIdentifier = "onboarding-secondary"
         primary.action = { [weak self] in await self?.primaryTapped() }
         let field = emailField.text

@@ -203,6 +203,23 @@ final class CloudScreensTests: XCTestCase {
         OnboardingPresenter.serverPictures = [:]
     }
 
+    /// A step's button is as wide as the longest title it takes, 280 at
+    /// least and never past the column, whichever it shows.
+    func testAPillKeepsRoomForItsLongestTitle() {
+        let column = CGRect(x: 24, y: 700, width: 392, height: 50)
+        let button = RoundButton(title: "Go")
+        XCTAssertEqual(CloudStageViewController.pill(column, button), CGRect(x: 80, y: 700, width: 280, height: 50))
+        let long = "Set up Happy on my other machine"
+        button.titles = [long, "Go"]
+        let kept = CloudStageViewController.pill(column, button)
+        XCTAssertGreaterThan(kept.width, 280)
+        XCTAssertEqual(kept.midX, column.midX, accuracy: 0.001)
+        button.title = long
+        XCTAssertEqual(CloudStageViewController.pill(column, button), kept)
+        button.titles = [long + long]
+        XCTAssertEqual(CloudStageViewController.pill(column, button), column)
+    }
+
     /// Happy Cloud's waitlist after all: a server made on Create your
     /// server (the list said servers are made straight away), then asked
     /// with its token (`GET /v0/server/access`), says waitlisted. Its

@@ -794,4 +794,16 @@ final class CloudLayoutTests: XCTestCase {
         XCTAssertEqual(OnboardingAmountsLayout(width: 345, count: 0).height, 0)
         XCTAssertEqual(OnboardingAmountsLayout.label(in: CGSize(width: 107, height: 56), height: 24), CGRect(x: 0, y: 16, width: 107, height: 24))
     }
+
+    /// Two answers where neither leads: equal halves 12 apart, or nil (one
+    /// over the other) where the longer one's words and 8 at each side don't fit.
+    func testTwoAnswersShareARowWhileTheirWordsFit() throws {
+        let row = CGRect(x: 24, y: 856, width: 392, height: 50)
+        let halves = try XCTUnwrap(CloudStageLayout.halves(row, widest: 174))
+        XCTAssertEqual(halves.first, CGRect(x: 24, y: 856, width: 190, height: 50))
+        XCTAssertEqual(halves.last, CGRect(x: 226, y: 856, width: 190, height: 50))
+        XCTAssertNil(CloudStageLayout.halves(row, widest: 175))
+        XCTAssertNotNil(CloudStageLayout.halves(CGRect(x: 24, y: 0, width: 327, height: 50), widest: 141))
+        XCTAssertNil(CloudStageLayout.halves(CGRect(x: 24, y: 0, width: 327, height: 50), widest: 142))
+    }
 }
