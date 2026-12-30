@@ -123,6 +123,8 @@ class ShareSheet internal constructor(
     private val fixedPick: ((Shareable, ChatDestination) -> Unit)? = null,
     /** In the saved state while a forward is up, where the message waits on disk ([MessagingSource.PICKING]): it comes back once the process does. */
     private val forwarding: MutableState<String?> = mutableStateOf(null),
+    /** A test's own session, where no graph holds one. */
+    private val fixedSession: AgentSession? = null,
 ) {
     internal var shown by mutableStateOf<Shareable?>(null)
 
@@ -178,7 +180,7 @@ class ShareSheet internal constructor(
     /** What leaves the app for [shareable]: its share link, or a settings page's own Happy link; null where there is none. */
     fun linkOf(shareable: Shareable): String? = fixedLink?.let { return it(shareable) } ?: graph?.let { Companion.linkOf(it, connectionId, shareable) }
 
-    internal val session: AgentSession? get() = connectionId?.let { graph?.agentSessions?.session(it) }
+    internal val session: AgentSession? get() = fixedSession ?: connectionId?.let { graph?.agentSessions?.session(it) }
 
     /** Whether the sheet lists chats for [shareable]: it has a [link], or is a message to forward, and there are a stack and a chat to put it in. */
     internal fun sends(shareable: Shareable, link: String?, session: AgentSession?): Boolean = when {

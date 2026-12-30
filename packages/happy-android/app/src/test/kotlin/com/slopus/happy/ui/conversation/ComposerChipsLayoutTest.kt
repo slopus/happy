@@ -1,9 +1,13 @@
 package com.slopus.happy.ui.conversation
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
@@ -13,7 +17,6 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -26,6 +29,7 @@ import com.slopus.happy.conversation.ConversationState
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.autocomplete.LocalLinksHere
 import com.slopus.happy.ui.autocomplete.chipBounds
+import com.slopus.happy.ui.autocomplete.rememberComposerMentions
 import com.slopus.happy.ui.messaging.ChannelScreen
 import com.slopus.happy.ui.messaging.ChannelScreenActions
 import com.slopus.happy.ui.messaging.MessagingFixtures
@@ -69,8 +73,10 @@ class ComposerChipsLayoutTest {
         rule.waitForIdle()
     }
 
-    private fun layout(): TextLayoutResult = ArrayList<TextLayoutResult>().also { out ->
-        rule.node(ConversationComposerTags.INPUT).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(out) }
+    private fun layout() = composed(ConversationComposerTags.INPUT)
+
+    private fun composed(tag: String): TextLayoutResult = ArrayList<TextLayoutResult>().also { out ->
+        rule.node(tag).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(out) }
     }.single()
 
     private fun shown() = layout().layoutInput.text.text
@@ -99,17 +105,32 @@ class ComposerChipsLayoutTest {
         shot("chips-dark")
     }
 
-    @Test fun backspaceTakesAChipWholeAndUndoBringsItBack() {
+    @Test fun backspaceTakesAChipWhole() {
         agent("see $task")
         val field = rule.node(ConversationComposerTags.INPUT)
         field.performTextInputSelection(TextRange("see $task".length))
         field.performKeyInput { pressKey(Key.Backspace) }
         rule.waitForIdle()
         assertEquals("see ", drafts.last())
-        field.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Z) } }
+    }
+
+    /** The field's own undo, which Ctrl+Z runs: Robolectric's keyboard types a z for it. */
+    @Test fun undoBringsAChipBackWhole() {
+        val state = TextFieldState("see $task")
+        rule.setHappyContent {
+            CompositionLocalProvider(LocalLinksHere provides here) {
+                BasicTextField(state, Modifier.testTag("field"), outputTransformation = rememberComposerMentions())
+            }
+        }
+        val field = rule.node("field")
+        field.performSemanticsAction(SemanticsActions.RequestFocus)
+        field.performTextInputSelection(TextRange("see $task".length))
+        field.performKeyInput { pressKey(Key.Backspace) }
         rule.waitForIdle()
-        assertEquals("see $task", drafts.last())
-        assertEquals("see @Fix login crash", shown())
+        assertEquals("see ", state.text.toString())
+        rule.runOnIdle { state.undoState.undo() }
+        assertEquals("see $task", state.text.toString())
+        assertEquals("see @Fix login crash", composed("field").layoutInput.text.text)
     }
 
     @Test fun theCaretStepsOverAChip() {
