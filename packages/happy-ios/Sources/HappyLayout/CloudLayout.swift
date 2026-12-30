@@ -310,7 +310,8 @@ public struct CloudStageLayout: Equatable, Sendable {
         let width = max(0, size.width - safeArea.horizontal)
         let column = Self.column(size: size, safeArea: safeArea)
         let x = safeArea.left + (width - column) / 2
-        let titleHeight = title.height(fitting: column)
+        // Whole, so what is under a grown title keeps to the pixels: a last line is never cut off.
+        let titleHeight = title.height(fitting: column).rounded(.up)
         let bodyHeight = body.height(fitting: column)
         let contentHeight = content.height(fitting: column)
         let steadyBodyHeight = steadyBody?.height(fitting: column) ?? bodyHeight
