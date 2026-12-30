@@ -234,7 +234,7 @@ import { consumeDelegatedAttendance, delegatedAttendanceFor, initialPromptAttend
 import { isDelegatedDifficultyRoutingMessage } from '@/difficultyRouting';
 import { blockedLaunchMcpServers, hostMcpEntryAllowed, launchMcpServerLabel } from '@/integrationPolicy/identity';
 import { currentIntegrationRule } from '@/integrationPolicy/rule';
-import { inputControlRefusal } from '@/inputControl/rule';
+import { refuseInputControlled } from '@/inputControl/report';
 
 /** See the Claude counterpart. */
 const CODEX_INITIAL_PROMPT_ACK_TIMEOUT_MS = 30_000;
@@ -3095,7 +3095,7 @@ export async function runCodex(opts: {
                      * from it. A refused one ends as a turn — the reason, then failed — like a requirements refusal, and
                      * the `finally` below closes what this turn opened.
                      */
-                    const inputRefusal = inputControlRefusal(message.message);
+                    const inputRefusal = refuseInputControlled(message.message);
                     if (inputRefusal !== null) {
                         latency?.finish('control');
                         refuseInput(message, inputRefusal);

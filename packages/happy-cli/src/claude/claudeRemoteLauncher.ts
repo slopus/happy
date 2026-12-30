@@ -37,6 +37,7 @@ import { logger } from "@/ui/logger";
 import { SDKToLogConverter } from "./utils/sdkToLogConverter";
 import { EnhancedMode } from "./loop";
 import { orgRefusalTranscriptRecord } from "./claudeOrgRequirements";
+import { refuseInputControlled, reportInputControlBlock } from "@/inputControl/report";
 import { inputControlRefusal } from "@/inputControl/rule";
 import { RawJSONLines } from "@/claude/types";
 import { parseCompact } from "@/parsers/specialCommands";
@@ -292,7 +293,7 @@ export async function claudeRemoteLauncher(session: Session): Promise<'switch' |
             return { success: false, error: 'Steer text is required' };
         }
         // The organization's input control judges a steer like a turn (aplus-dev-studio-desktop specs/org-input-control R9).
-        const blocked = inputControlRefusal(text);
+        const blocked = refuseInputControlled(text);
         if (blocked !== null) return { success: false, error: blocked };
         // Steering is input: refused once a standalone drain froze the runtime, tracked while it runs.
         const gate = session.standaloneDrain?.gate;
@@ -1683,7 +1684,9 @@ export async function claudeRemoteLauncher(session: Session): Promise<'switch' |
                                 const needsRestart = shellRunning && profileChanged(launched, msg.mode)
                                     && !instructionsTravel({ ...msg, mode: org?.kind === 'run' ? org.mode : msg.mode });
                                 const isolatedCommand = shellRunning && msg.isolate && isCommandText(msg.message);
-                                const otherRefusal = msg.mode.promptError ?? (org?.kind === 'refuse' ? org.message : inputControlRefusal(msg.inputText ?? msg.message))
+                                const personText = msg.inputText ?? msg.message;
+                                const inputRefusal = org?.kind === 'refuse' ? null : inputControlRefusal(personText);
+                                const otherRefusal = msg.mode.promptError ?? (org?.kind === 'refuse' ? org.message : inputRefusal)
                                     ?? (isolatedCommand ? 'This command needs a separate process. A background command is still running. Retry after it finishes.' : null);
                                 const refusal = otherRefusal ?? (needsRestart ? 'Conversation instructions changed. A background command is still running. Retry after it finishes or stop it first.' : null);
                                 if (refusal !== null) {
@@ -1694,6 +1697,7 @@ export async function claudeRemoteLauncher(session: Session): Promise<'switch' |
                                     if (otherRefusal === null && needsRestart && launched) {
                                         logger.debug(`[remote]: background shell refused input: ${describeProfileChange(launched, msg.mode)}`);
                                     }
+                                    if (refusal === inputRefusal) reportInputControlBlock(personText);
                                     refuseTurn(msg, refusal);
                                     drain?.releaseClaim();
                                     // A run-once session's one turn was this refusal: it ended, nothing else will come.

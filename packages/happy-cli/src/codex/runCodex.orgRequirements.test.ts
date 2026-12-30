@@ -350,8 +350,14 @@ describe('the real Codex consumer loop under organization requirements', () => {
         let lookups = 0;
         vi.stubGlobal('fetch', vi.fn(async (url: unknown, init?: RequestInit) => {
             if (!String(url).startsWith('http://studio.test/')) return realFetch(url as never, init);
+            if (String(url) === 'http://studio.test/api/me/input-control-blocks') {
+                blockReports.push(JSON.parse(String(init?.body)));
+                return new Response(null, { status: 204 });
+            }
             return Response.json({ mcpServers: {}, ...answer(++lookups) });
         }));
+        const blockReports: unknown[] = [];
+        return blockReports;
     }
     const inputControl = { version: 1, categories: ['rrn'], keywords: [] };
     const INPUT_REFUSAL = '조직 보안 정책(입력 통제)으로 이 메시지를 AI에 보내지 않았어요. '
@@ -359,7 +365,7 @@ describe('the real Codex consumer loop under organization requirements', () => {
 
     it('refuses a message the organization input control blocks, by the rule its own turn lookup brought', async () => {
         // The session started before the organization turned input control on; the turn's lookup brings the rule.
-        stubInputControl((lookup) => lookup === 1 ? {} : { inputControl });
+        const blockReports = stubInputControl((lookup) => lookup === 1 ? {} : { inputControl, controlScope: { companyId: 'co-1' } });
         await run(async () => {
             const queue = queues[0]!;
             queue.pushIsolated('고객 주민번호는 900101-1234567 입니다', { permissionMode: 'yolo', model: 'gpt-5.5' } as never);
@@ -371,6 +377,8 @@ describe('the real Codex consumer loop under organization requirements', () => {
         const refusal = events().findIndex((ev) => ev?.t === 'text' && ev.text === INPUT_REFUSAL);
         expect(events().slice(refusal - 1, refusal + 2).map((ev) => ev?.t)).toEqual(['turn-start', 'text', 'turn-end']);
         expect(events()[refusal + 1]).toMatchObject({ t: 'turn-end', status: 'failed' });
+        // R20·R21: the organization is told the kinds and counts, once, and nothing of the message.
+        expect(blockReports).toEqual([{ companyId: 'co-1', source: 'pc', target: 'message', items: [{ kind: 'rrn', count: 1 }] }]);
     }, 60_000);
 
     it('ends a run-once automation whose only message the organization input control blocks', async () => {
