@@ -98,6 +98,24 @@ final class TaskArtifactTests: XCTestCase {
         XCTAssertEqual(MeteredAgentTransport.channel(path: "/v0/task-artifacts/a1"), .tailcat)
     }
 
+    /// Another task's agent may write it, one its readers may not see: the
+    /// server gives no `source` and no bot, only that agent's ID. It reads
+    /// as any version does, and that agent is never asked for.
+    func testOneWrittenByAnAgentItsReadersMayNotSeeReadsTheSame() async throws {
+        let by = #"{"kind":"agent","agentId":"elsewhere","botId":null}"#
+        let recorder = Recorder(#"{"artifact":{"id":"a1","type":"gen_ui","latestVersion":2,"title":"Q3","source":null,"updatedSource":null,"createdBy":\#(by),"updatedBy":\#(by)},"version":{"artifactId":"a1","number":2,"title":"Q3","source":null,"createdBy":\#(by),"entry":null,"files":[]},"agent":{"id":"a1","status":"idle","workspaceId":"w1"}}"#)
+        let client = AgentClient(transport: recorder, token: "t"), source = ArtifactSource.task("a1")
+        let artifact = try await client.artifact(source)
+        XCTAssertEqual(artifact["type"]?.stringValue, "gen_ui")
+        let version = try await client.artifactVersion(source, version: nil)
+        XCTAssertEqual(version.number, 2)
+        XCTAssertEqual(version.createdBy, .init(kind: "agent", agentId: "elsewhere"))
+        let network = try await client.browserWorkspace(of: source)
+        XCTAssertEqual(network, "w1", "its task's, never its author's")
+        let asked = await recorder.asked
+        XCTAssertEqual(asked, ["GET /v0/task-artifacts/a1", "GET /v0/task-artifacts/a1/versions/latest", "GET /v0/agents/a1"])
+    }
+
     /// A page reaches its own version's files and its page API, and nothing
     /// else of the server: not the catalog's, another task's or another route.
     func testAPageReachesItsFilesAndItsPageAPIAlone() throws {
@@ -195,7 +213,7 @@ final class TaskArtifactTests: XCTestCase {
             let following = Task { for await _ in news { await heard.more() } }
             defer { following.cancel() }
             func made(_ id: String) async throws {
-                try await server.cloud.emit(TaskArtifact.event, ["taskArtifactId": .string(id), "previousVersion": .string("1"), "version": .string("2"), "changes": .object(["latestVersion": .number(2)])])
+                try await server.cloud.emit(TaskArtifact.event, ["taskArtifactId": .string(id), "previousVersion": .string("1"), "version": .string("2"), "changes": .object(["latestVersion": .number(2), "updatedSource": .null, "updatedBy": .object(["kind": .string("agent"), "agentId": .string("elsewhere"), "botId": .null])])])
             }
             try await server.cloud.emit("artifact.updated", ["artifactId": .string("a1"), "changes": .object(["latestVersion": .number(9)])])
             try await made("a2")
