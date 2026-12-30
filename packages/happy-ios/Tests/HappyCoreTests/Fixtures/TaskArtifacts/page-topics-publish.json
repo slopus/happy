@@ -1,0 +1,35 @@
+{
+ "request": {
+  "as": "the task's owner",
+  "method": "POST",
+  "path": "/v0/task-artifacts/h5wqay2se39ut9fxr62b3t1s/api/v1/topics/publish",
+  "body": {
+   "messages": [
+    {
+     "topic": "move",
+     "data": {
+      "x": 1
+     }
+    },
+    {
+     "topic": "at",
+     "data": 2,
+     "retain": true
+    }
+   ]
+  }
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "cache-control": "no-store",
+   "content-length": "47",
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "published": 2,
+   "at": 1798639185767,
+   "notKept": []
+  }
+ }
+}

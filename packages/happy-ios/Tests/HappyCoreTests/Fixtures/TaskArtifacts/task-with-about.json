@@ -1,0 +1,103 @@
+{
+ "request": {
+  "as": "the task's owner",
+  "method": "GET",
+  "path": "/v0/tasks/jjzoaiukaye4wb96b1zfiaoo"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "cache-control": "no-store",
+   "content-length": "1583",
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "task": {
+    "id": "jjzoaiukaye4wb96b1zfiaoo",
+    "visibility": "server",
+    "name": "Status page",
+    "folderName": "status_page",
+    "ownerUserId": "yyoun4226jo0r4h87lwqoxpj",
+    "creatorAgentId": null,
+    "compute": {
+     "type": "sandbox"
+    },
+    "status": "active",
+    "agent": {
+     "id": "h5wqay2se39ut9fxr62b3t1s",
+     "rootAgentId": "h5wqay2se39ut9fxr62b3t1s",
+     "parentAgentId": null,
+     "subtask": false,
+     "subtasks": [],
+     "subtaskOrderKey": null,
+     "userVisible": true,
+     "managedByAnotherAgent": false,
+     "canSendMessages": true,
+     "title": "Status page",
+     "titleStatus": "ready",
+     "creatorUserId": "yyoun4226jo0r4h87lwqoxpj",
+     "status": "idle",
+     "wait": null,
+     "retrying": null,
+     "subagents": {
+      "total": 0,
+      "running": 0
+     },
+     "processes": {
+      "running": 0
+     },
+     "pendingQuestionId": null,
+     "unread": null,
+     "lastActivityAt": 1798639181631,
+     "statusLine": null,
+     "orderKey": null,
+     "lastCursor": "",
+     "version": "01a2c73f-e008-7783-b650-20670c55c236",
+     "createdAt": 1798639179336,
+     "updatedAt": 1798639181832,
+     "archivedAt": null,
+     "archivingAt": null,
+     "compute": {
+      "type": "none"
+     },
+     "enforcedCompute": null,
+     "repository": null,
+     "scope": null,
+     "about": {
+      "kind": "artifact",
+      "id": "h5wqay2se39ut9fxr62b3t1s",
+      "format": 1
+     }
+    },
+    "version": "01a2c73f-d79e-72e6-b115-b44b95d35fc8",
+    "createdAt": 1798639179336,
+    "updatedAt": 1798639179678,
+    "archivedAt": null,
+    "archivingAt": null,
+    "ownerLeftAt": null,
+    "draft": false,
+    "private": false,
+    "selfDestructAt": null,
+    "avatar": null,
+    "canArchive": true,
+    "about": {
+     "kind": "artifact",
+     "id": "h5wqay2se39ut9fxr62b3t1s",
+     "format": 1
+    },
+    "canEdit": true
+   },
+   "membership": {
+    "taskId": "jjzoaiukaye4wb96b1zfiaoo",
+    "userId": "yyoun4226jo0r4h87lwqoxpj",
+    "orderKey": "Zd",
+    "joinedAt": 1798639179341,
+    "unread": {
+     "since": 1798639179771,
+     "reason": "new_messages"
+    },
+    "returnedAt": null
+   }
+  }
+ }
+}

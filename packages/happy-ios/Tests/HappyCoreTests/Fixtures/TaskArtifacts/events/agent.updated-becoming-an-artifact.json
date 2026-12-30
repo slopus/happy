@@ -1,0 +1,18 @@
+{
+ "cursor": "01a2c73f-d7a1-7000-8000-0002c2000000",
+ "type": "agent.updated",
+ "occurredAt": 1798639179680,
+ "payload": {
+  "agentId": "h5wqay2se39ut9fxr62b3t1s",
+  "previousVersion": "01a2c73f-d774-725f-a626-6a2b856f7287",
+  "version": "01a2c73f-d79e-72e6-b115-b44cf9ee8ca3",
+  "changes": {
+   "about": {
+    "kind": "artifact",
+    "id": "h5wqay2se39ut9fxr62b3t1s",
+    "format": 1
+   },
+   "updatedAt": 1798639179678
+  }
+ }
+}
