@@ -90,6 +90,8 @@ final class PanelDivider: NSObject, UIGestureRecognizerDelegate, UIPointerIntera
         if surface.subviews.last !== handle { surface.bringSubviewToFront(handle) }
     }
 
+    func owns(_ view: UIView) -> Bool { view === handle }
+
     func remove() {
         resting?.invalidate()
         surface.removeGestureRecognizer(pan)

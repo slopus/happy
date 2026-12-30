@@ -436,7 +436,11 @@ public final class ShellViewController: UIViewController {
     func pairChanged(window: CGSize? = nil) {
         guard let split, isExpanded else { return gaveWay = false }
         let gives = !sidebarHidden && SplitRule.givesWay(window: window ?? view.bounds.size, pair: pair)
-        guard gives != gaveWay else { return updateMode(width: window?.width) }
+        guard gives != gaveWay else {
+            // Home makes room by its width alone; a turning window moves it itself.
+            if window == nil, split.preferredPrimaryColumnWidth != homeWidth(view.bounds.width) { applyHomeWidth() } else { updateMode(width: window?.width) }
+            return
+        }
         gaveWay = gives
         updateMode(width: window?.width)
         split.preferredDisplayMode = preferredMode
@@ -504,7 +508,9 @@ public final class ShellViewController: UIViewController {
             self.split?.view.setNeedsLayout()
             self.split?.view.layoutIfNeeded()
         }
-        if let chat = main.topViewController as? ChatViewController { chat.keepingNewest(changes) } else { changes() }
+        PanelMotion.animate(in: view) {
+            if let chat = self.main.topViewController as? ChatViewController { chat.keepingNewest(changes) } else { changes() }
+        }
         placeDivider()
     }
 
@@ -785,7 +791,15 @@ final class MainColumnViewController: UIViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        main.view.setLayoutFrame(MainPanelLayout(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets)).panel)
+        let panel = MainPanelLayout(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets)).panel
+        let narrows = main.view.bounds.width != panel.width
+        main.view.setLayoutFrame(panel)
+        // Its screens too, in the same animation: left to the next pass they
+        // slide at the old width, cut off at the window's edge, and jump
+        // once the sidebar has stopped.
+        if narrows, UIView.inheritedAnimationDuration > 0 {
+            if let chat = main.topViewController as? ChatViewController { chat.keepingNewest { main.view.layoutIfNeeded() } } else { main.view.layoutIfNeeded() }
+        }
         placed()
     }
 }

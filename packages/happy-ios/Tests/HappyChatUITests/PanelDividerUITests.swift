@@ -103,6 +103,24 @@ final class PanelDividerUITests: XCTestCase {
         shot(app, "divider-typing")
     }
 
+    /// Turned either way beside its content, the newest message stands on the composer.
+    func testTurnedTheNewestMessageStaysInSight() throws {
+        try XCTSkipUnless(pad, "an iPad turned")
+        let app = launch(["-open", "todolist:listlaunch", "-panel", "chat", "-chatted"])
+        let panel = try panel(app), composer = app.textViews["composer"]
+        for (step, turn) in [UIDeviceOrientation.portrait, .landscapeLeft, .portrait, .landscapeRight].enumerated() {
+            XCUIDevice.shared.orientation = turn
+            sleep(2)
+            XCTAssertTrue(panel.exists, "beside it at \(step)")
+            let newest = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'message' OR label CONTAINS 'Two things are still open'")).allElementsBoundByIndex.map(\.frame).filter { $0.height > 0 }.max { $0.maxY < $1.maxY }
+            shot(app, "turned-\(step)")
+            let frame = try XCTUnwrap(newest, "a message at \(step)")
+            XCTAssertGreaterThan(frame.minY, panel.frame.minY, "\(step)")
+            XCTAssertLessThanOrEqual(frame.maxY, composer.frame.minY + 1, "above the composer at \(step)")
+            XCTAssertGreaterThan(frame.maxY, composer.frame.minY - 60, "on the composer at \(step)")
+        }
+    }
+
     /// A line across a scroll: up and down there still scrolls, and the line stays.
     func testUpAndDownByTheLineIsNotTheLines() throws {
         let app = launch(["-open", "document:docplan", "-panel", "chat"])
