@@ -95,7 +95,11 @@ final class SetupStepCardView: UIView {
         tertiary.onTap = { [weak self] in self?.pressed(.skip) }
         primary.accessibilityIdentifier = "setup-step-primary"
         secondary.accessibilityIdentifier = "setup-step-secondary"
-        for word in [secondary, tertiary] { word.paddingHorizontal = M.secondaryPadding }
+        for word in [secondary, tertiary] {
+            word.paddingHorizontal = M.secondaryPadding
+            // Its room is its widest words' (Cancel): shorter ones start where the card's own do.
+            word.label.alignment = .natural
+        }
         title.accessibilityIdentifier = "setup-step-title"
         status.accessibilityIdentifier = "setup-step-status"
         body.accessibilityIdentifier = "setup-step-body"
