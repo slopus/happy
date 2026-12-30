@@ -6632,6 +6632,7 @@ extension CatalanText {
     public var native_files_readOnly: String { "Només lectura" }
     public var native_newTab_handbookDetail: String { "Llegeix com es treballa aquí" }
     public var native_newTab_memoryDetail: String { "Mira què recorda el teu equip" }
+    public var native_newTab_questsDetail: String { "Mira quins objectius té el teu equip" }
     public var native_newTab_filesDetail: String { "Explora les caixes fortes del teu equip" }
     public var native_setupSteps_phoneTitle: String { "Configura Happy" }
     public var native_setupSteps_phoneBody: String { "Acaba la configuració en aquest telèfon." }
@@ -6768,7 +6769,13 @@ extension CatalanText {
         "\(name) (amb IA)"
     }
     public var native_quests_untitled: String { "Missió" }
-    public var native_quests_section: String { "Missions" }
+    public var native_quests_title: String { "Missions" }
+    public var native_quests_loading: String { "S’estan carregant les missions…" }
+    public var native_quests_none: String { "Encara no hi ha missions" }
+    public var native_quests_noneDetail: String { "Demana a un agent que en creï una i apareixerà aquí." }
+    public var native_quests_failed: String { "No s’han pogut carregar les missions" }
+    public var native_quests_unavailable: String { "Aquest servidor no té missions" }
+    public var native_quests_tryAgain: String { "Torna-ho a provar" }
     public var native_quests_empty: String { "Encara no hi ha res aquí." }
     public func native_quests_owner(name: String) -> String {
         "Propietari: \(name)"

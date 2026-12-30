@@ -49,17 +49,16 @@ final class QuestSidebarTests: XCTestCase {
             row.targetId = String(id[id.index(after: id.firstIndex(of: ":")!)...])
             return row
         }
-        // As `SidebarRows.make` lists them: the tabs, then the Quests section.
-        let rows = [row("feed:x", "feed"), row("channel:general", MessagingRows.channelKind), row("task:t1", "task")]
-            + quests.map { $0.row() } + Quest.section(quests, title: "Quests")
+        // As `SidebarRows.make` lists them: the page, then the tabs.
+        let rows = [row("feed:x", "feed"), PlaceRows.quests(), row("channel:general", MessagingRows.channelKind), row("task:t1", "task")]
+            + quests.map { $0.row() }
         let drawn = SidebarArrangementRows.withoutAbove(SidebarArrangementRows.make(rows, space: try read().spaces[0]))
         let arranged = drawn.filter { $0.arranged?.item != nil }
-        XCTAssertEqual(arranged.map(\.arranged?.item), ["nav:activity", "quest:qstpinned", "channel:general", "quest:sfw1t110ywu78prxzs8ekrj9", "task:t1"])
+        XCTAssertEqual(arranged.map(\.arranged?.item), ["nav:activity", "quest:qstpinned", "nav:quests", "channel:general", "quest:sfw1t110ywu78prxzs8ekrj9", "task:t1"])
         let tab = try XCTUnwrap(drawn.first { $0.arranged?.item == "quest:sfw1t110ywu78prxzs8ekrj9" })
         XCTAssertEqual(tab.label, "Plugins")
         XCTAssertEqual(Quest.opened(tab), "sfw1t110ywu78prxzs8ekrj9")
         XCTAssertFalse(drawn.contains { $0.id == "quest:qstgone" }, "a hidden one's tab stays out")
-        XCTAssertFalse(drawn.contains { $0.id == Quest.headingId || $0.targetKind == Quest.sectionKind }, "the Quests section is never drawn")
         XCTAssertEqual(Search.local(rows: rows, query: "gone").map(\.key), [Quest.searchKey("qstgone")], "search finds every one")
     }
 
@@ -69,6 +68,27 @@ final class QuestSidebarTests: XCTestCase {
         XCTAssertEqual(opened.spaces[0].hidden, [])
         XCTAssertEqual(SidebarArrangement.Op.itemOpen(spaceId: "home", item: "quest:qstgone").request(mutationId: "m1"),
                        .init(method: "POST", path: "/v0/sidebar/entries/open", body: .object(["spaceId": "home", "item": "quest:qstgone", "mutationId": "m1"])))
+    }
+
+    /// Home's rows with quests on: the page and every tab; the old list and
+    /// the drawer draw the page alone, and off there is neither.
+    func testTheOldListListsNoQuest() throws {
+        let desktop = try JSONDecoder().decode(DesktopSnapshot.self, from: Data(#"{"projects":[],"workspaces":[],"agents":[]}"#.utf8))
+        let on = SidebarRows.make(desktop, settings: [:], quests: [Quest(id: "q1", name: "Relaunch"), Quest(id: "q2", name: "Hiring")])
+        XCTAssertEqual(on.filter { $0.id.contains("quest") }.map(\.id), ["direct:quests", "quest:q1", "quest:q2"])
+        XCTAssertFalse(Drawer.home(on).contains { $0.id.contains("quest") })
+        XCTAssertEqual(Drawer.items(on, home: Drawer.homeRow(label: "Home")).filter { $0.id.contains("quest") }.map(\.id), ["direct:quests"])
+        // Unread, the page is there; off, nothing is.
+        XCTAssertEqual(SidebarRows.make(desktop, settings: [:], quests: []).filter { $0.id.contains("quest") }.map(\.id), ["direct:quests"])
+        XCTAssertFalse(SidebarRows.make(desktop, settings: [:]).contains { $0.id.contains("quest") })
+    }
+
+    /// The Quests page as the computer finds it, only with quests on.
+    func testThePageIsFoundWhereThereAreQuests() throws {
+        let result = try JSONDecoder().decode(Search.Result.self, from: Data(#"{"type":"page","key":"page:quests","rank":1,"pageId":"quests","name":"Quests"}"#.utf8))
+        XCTAssertEqual(Search.shown(result, names: .init(v2: true, quests: true))?.opens, .page(id: "quests"))
+        XCTAssertNil(Search.shown(result, names: .init(v2: true)))
+        XCTAssertEqual(Search.key(PlaceRows.quests()), Search.fusionKey(result))
     }
 
     /// A sidebar kept from before the rename: its `project` items and page

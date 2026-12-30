@@ -6632,6 +6632,7 @@ extension KoreanText {
     public var native_files_readOnly: String { "읽기 전용" }
     public var native_newTab_handbookDetail: String { "여기서 일하는 방식 읽기" }
     public var native_newTab_memoryDetail: String { "팀이 기억하는 것 보기" }
+    public var native_newTab_questsDetail: String { "팀이 이루려는 목표를 확인하세요" }
     public var native_newTab_filesDetail: String { "팀의 볼트 둘러보기" }
     public var native_setupSteps_phoneTitle: String { "Happy 설정" }
     public var native_setupSteps_phoneBody: String { "이 휴대폰에서 설정을 완료하세요." }
@@ -6768,7 +6769,13 @@ extension KoreanText {
         "\(name)(AI 사용)"
     }
     public var native_quests_untitled: String { "퀘스트" }
-    public var native_quests_section: String { "퀘스트" }
+    public var native_quests_title: String { "퀘스트" }
+    public var native_quests_loading: String { "퀘스트 불러오는 중…" }
+    public var native_quests_none: String { "아직 퀘스트가 없습니다" }
+    public var native_quests_noneDetail: String { "에이전트에게 만들어 달라고 하면 여기에 표시됩니다." }
+    public var native_quests_failed: String { "퀘스트를 불러올 수 없습니다" }
+    public var native_quests_unavailable: String { "이 서버에는 퀘스트가 없습니다" }
+    public var native_quests_tryAgain: String { "다시 시도" }
     public var native_quests_empty: String { "아직 아무것도 없습니다." }
     public func native_quests_owner(name: String) -> String {
         "소유자: \(name)"

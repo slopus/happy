@@ -12013,6 +12013,9 @@ public protocol AppText: Sendable {
     /// native.newTab.memoryDetail: See what your team remembers
     /// - Note: Under the Memory card on the New Tab page.
     var native_newTab_memoryDetail: String { get }
+    /// native.newTab.questsDetail: See what your team is working toward
+    /// - Note: Under the Quests card on the New Tab page.
+    var native_newTab_questsDetail: String { get }
     /// native.newTab.filesDetail: Browse your team’s vaults
     /// - Note: Under the Files card on the New Tab page.
     var native_newTab_filesDetail: String { get }
@@ -12268,8 +12271,24 @@ public protocol AppText: Sendable {
     func native_messaging_nameWithAI(name: String) -> String
     /// native.quests.untitled: Quest
     var native_quests_untitled: String { get }
-    /// native.quests.section: Quests
-    var native_quests_section: String { get }
+    /// native.quests.title: Quests
+    var native_quests_title: String { get }
+    /// native.quests.loading: Loading quests…
+    var native_quests_loading: String { get }
+    /// native.quests.none: No quests yet
+    /// - Note: Over the empty Quests page.
+    var native_quests_none: String { get }
+    /// native.quests.noneDetail: Ask an agent to make one, and it shows up here.
+    /// - Note: Under “No quests yet”: only agents make quests, the person asks one in a chat.
+    var native_quests_noneDetail: String { get }
+    /// native.quests.failed: Couldn’t load the quests
+    /// - Note: On the Quests page when its list could not be read, over a Try Again row.
+    var native_quests_failed: String { get }
+    /// native.quests.unavailable: This server has no quests
+    /// - Note: On the Quests page when the server turned quests off while it was open.
+    var native_quests_unavailable: String { get }
+    /// native.quests.tryAgain: Try Again
+    var native_quests_tryAgain: String { get }
     /// native.quests.empty: Nothing here yet.
     var native_quests_empty: String { get }
     /// native.quests.owner: Owned by ${name}
@@ -12472,7 +12491,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5424)
+        index.reserveCapacity(5431)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -18494,6 +18513,7 @@ extension TranslationCatalog {
         index["native.files.readOnly"] = { text, _ in text.native_files_readOnly }
         index["native.newTab.handbookDetail"] = { text, _ in text.native_newTab_handbookDetail }
         index["native.newTab.memoryDetail"] = { text, _ in text.native_newTab_memoryDetail }
+        index["native.newTab.questsDetail"] = { text, _ in text.native_newTab_questsDetail }
         index["native.newTab.filesDetail"] = { text, _ in text.native_newTab_filesDetail }
         index["native.setupSteps.phoneTitle"] = { text, _ in text.native_setupSteps_phoneTitle }
         index["native.setupSteps.phoneBody"] = { text, _ in text.native_setupSteps_phoneBody }
@@ -18605,7 +18625,13 @@ extension TranslationCatalog {
         index["native.messaging.withAI"] = { text, _ in text.native_messaging_withAI }
         index["native.messaging.nameWithAI"] = { text, values in text.native_messaging_nameWithAI(name: values.text("name")) }
         index["native.quests.untitled"] = { text, _ in text.native_quests_untitled }
-        index["native.quests.section"] = { text, _ in text.native_quests_section }
+        index["native.quests.title"] = { text, _ in text.native_quests_title }
+        index["native.quests.loading"] = { text, _ in text.native_quests_loading }
+        index["native.quests.none"] = { text, _ in text.native_quests_none }
+        index["native.quests.noneDetail"] = { text, _ in text.native_quests_noneDetail }
+        index["native.quests.failed"] = { text, _ in text.native_quests_failed }
+        index["native.quests.unavailable"] = { text, _ in text.native_quests_unavailable }
+        index["native.quests.tryAgain"] = { text, _ in text.native_quests_tryAgain }
         index["native.quests.empty"] = { text, _ in text.native_quests_empty }
         index["native.quests.owner"] = { text, values in text.native_quests_owner(name: values.text("name")) }
         index["native.serverDocuments.untitledDocument"] = { text, _ in text.native_serverDocuments_untitledDocument }
@@ -18645,6 +18671,9 @@ extension TranslationCatalog {
         index["native.serverDocuments.askGroup"] = { text, _ in text.native_serverDocuments_askGroup }
         index["native.sidebarArrangement.addToFolder"] = { text, _ in text.native_sidebarArrangement_addToFolder }
         index["native.sidebarArrangement.moveToFolder"] = { text, _ in text.native_sidebarArrangement_moveToFolder }
+    }
+
+    private static func fill27(_ index: inout [String: Lookup]) {
         index["native.sidebarArrangement.newFolder"] = { text, _ in text.native_sidebarArrangement_newFolder }
         index["native.sidebarArrangement.renameFolder"] = { text, _ in text.native_sidebarArrangement_renameFolder }
         index["native.sidebarArrangement.ungroup"] = { text, _ in text.native_sidebarArrangement_ungroup }
@@ -18652,9 +18681,6 @@ extension TranslationCatalog {
         index["native.sidebarArrangementRows.emptyFolder"] = { text, _ in text.native_sidebarArrangementRows_emptyFolder }
         index["native.sidebarArrangementStore.notAList"] = { text, _ in text.native_sidebarArrangementStore_notAList }
         index["native.sidebarArrangement.shareFolder"] = { text, _ in text.native_sidebarArrangement_shareFolder }
-    }
-
-    private static func fill27(_ index: inout [String: Lookup]) {
         index["native.userLocation.title"] = { text, _ in text.native_userLocation_title }
         index["native.userLocation.share"] = { text, _ in text.native_userLocation_share }
         index["native.userLocation.shareFooter"] = { text, _ in text.native_userLocation_shareFooter }

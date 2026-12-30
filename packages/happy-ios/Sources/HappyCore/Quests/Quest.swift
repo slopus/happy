@@ -40,19 +40,18 @@ public struct Quest: Equatable, Sendable, Identifiable, Decodable {
     /// A quest's tab's `targetKind`: a `quest:<id>` item of the server's
     /// sidebar layout.
     public static let rowKind = "quest"
-    /// Its row's `targetKind` in the Quests section, which the person
-    /// orders on this device.
-    public static let sectionKind = "questSection"
-    /// The Quests section's heading.
-    public static let headingId = "direct:quests"
+    /// The Quests page's row's `targetKind` (`PlaceRows.quests`).
+    public static let pageKind = "quests"
+    /// The sidebar's item for the Quests page.
+    public static let navItem = "nav:quests"
 
-    /// What search keys a quest under, its tab's, its section row's and
-    /// the server's result alike, so they are found once.
+    /// What search keys a quest under, its tab's and the server's result
+    /// alike, so they are found once.
     public static func searchKey(_ id: String) -> String { "quest:" + id }
 
-    /// The quest a row opens, a tab's or the section's.
+    /// The quest a tab's row opens.
     public static func opened(_ row: Row) -> String? {
-        row.targetKind == rowKind || row.targetKind == sectionKind ? row.targetId : nil
+        row.targetKind == rowKind ? row.targetId : nil
     }
 
     public var avatarPath: String { EntityIconTarget.quest(id).path }
@@ -66,39 +65,13 @@ public struct Quest: Equatable, Sendable, Identifiable, Decodable {
         AgentWire.Avatar.icon(avatar, path: avatarPath) ?? .placeholder(seed: id)
     }
 
-    /// Its tab, which only the sidebar layout draws, or its row in the
-    /// Quests section.
-    func row(inSection: Bool = false) -> Row {
-        let key = (inSection ? "questSection:" : "quest:") + id
-        var row = Row(id: key, nodeId: key, kind: .space, label: name, mark: mark, targetKind: inSection ? Self.sectionKind : Self.rowKind)
+    /// Its tab, which only the sidebar layout draws.
+    func row() -> Row {
+        let key = "quest:" + id
+        var row = Row(id: key, nodeId: key, kind: .space, label: name, mark: mark, targetKind: Self.rowKind)
         row.titled = !name.isEmpty
         row.targetId = id
         return row
-    }
-
-    /// The Quests section: every quest in the person's order; nothing
-    /// at all while there are none.
-    static func section(_ quests: [Quest], title: String) -> [Row] {
-        guard !quests.isEmpty else { return [] }
-        return [Row(id: headingId, nodeId: headingId, kind: .section, label: title)] + quests.map { $0.row(inSection: true) }
-    }
-
-    /// `quests` (newest first, as the server lists them) in the person's
-    /// own `order`, kept on this device: one it doesn't name yet goes on
-    /// top, and one that is gone drops out of it.
-    public static func ordered(_ quests: [Quest], by order: [String]) -> [Quest] {
-        let byId = Dictionary(quests.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let known = Set(order)
-        return quests.filter { !known.contains($0.id) } + order.compactMap { byId[$0] }
-    }
-
-    /// The order after `id` moves `offset` places in `shown` (up is
-    /// negative); nil where it can't.
-    public static func moving(_ id: String, by offset: Int, in shown: [Quest]) -> [String]? {
-        var ids = shown.map(\.id)
-        guard let from = ids.firstIndex(of: id), ids.indices.contains(from + offset) else { return nil }
-        ids.swapAt(from, from + offset)
-        return ids
     }
 
     /// Whether `GET /v0/config`'s answer turns quests on: its

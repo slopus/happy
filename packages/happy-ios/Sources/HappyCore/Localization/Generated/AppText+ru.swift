@@ -6632,6 +6632,7 @@ extension RussianText {
     public var native_files_readOnly: String { "Только чтение" }
     public var native_newTab_handbookDetail: String { "Узнайте, как здесь работают" }
     public var native_newTab_memoryDetail: String { "Посмотрите, что помнит команда" }
+    public var native_newTab_questsDetail: String { "Посмотрите, к чему идёт ваша команда" }
     public var native_newTab_filesDetail: String { "Просматривайте хранилища команды" }
     public var native_setupSteps_phoneTitle: String { "Настройка Happy" }
     public var native_setupSteps_phoneBody: String { "Завершите настройку на этом телефоне." }
@@ -6768,7 +6769,13 @@ extension RussianText {
         "\(name) (с ИИ)"
     }
     public var native_quests_untitled: String { "Квест" }
-    public var native_quests_section: String { "Квесты" }
+    public var native_quests_title: String { "Квесты" }
+    public var native_quests_loading: String { "Загрузка квестов…" }
+    public var native_quests_none: String { "Квестов пока нет" }
+    public var native_quests_noneDetail: String { "Попросите агента создать квест, и он появится здесь." }
+    public var native_quests_failed: String { "Не удалось загрузить квесты" }
+    public var native_quests_unavailable: String { "На этом сервере нет квестов" }
+    public var native_quests_tryAgain: String { "Повторить" }
     public var native_quests_empty: String { "Здесь пока ничего нет." }
     public func native_quests_owner(name: String) -> String {
         "Владелец: \(name)"

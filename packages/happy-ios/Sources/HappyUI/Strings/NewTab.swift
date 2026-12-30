@@ -27,6 +27,7 @@ extension Strings {
         static var handbookDetail: String { L.native_newTab_handbookDetail }
         static var memoryDetail: String { L.native_newTab_memoryDetail }
         static var filesDetail: String { L.native_newTab_filesDetail }
+        static var questsDetail: String { L.native_newTab_questsDetail }
 
         static var findChannel: String { L.native_newTab_findChannel }
         static var newChannel: String { L.native_newTab_newChannel }

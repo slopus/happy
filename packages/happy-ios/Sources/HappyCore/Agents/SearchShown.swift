@@ -278,10 +278,10 @@ extension Search {
             guard names.quests, let id = result.questId else { return nil }
             let quest = Quest(id: id, name: result.name ?? result.title ?? "", avatar: result.avatar, ownerUserId: result.ownerUserId)
             let name = quest.name.isEmpty ? L.native_quests_untitled : quest.name
-            shown = Shown(title: name, detail: L.native_quests_untitled, glyph: "folder-outline", opens: .quest(id: id, title: name), mark: quest.mark)
+            shown = Shown(title: name, detail: L.native_quests_untitled, glyph: "quests", opens: .quest(id: id, title: name), mark: quest.mark)
         case "page":
             // One of the app's own pages, in the person's language; one this build doesn't know isn't shown.
-            guard let id = result.pageId, let row = PlaceRows.page(id) else { return nil }
+            guard let id = result.pageId, id != Quest.pageKind || names.quests, let row = PlaceRows.page(id) else { return nil }
             let glyph = if case .glyph(let name) = row.mark { name } else { "doc" }
             shown = Shown(title: row.label, glyph: glyph, opens: .page(id: id))
         case "agent":

@@ -25,11 +25,10 @@ public enum SidebarRows {
     /// (`TaskAccess`), with when: listed, live and first in Tasks, until
     /// the server says. `shares`: what was shared with the person, newest
     /// first (`Shares`), merged into Tasks' Recent by when it was shared.
-    /// `quests`: a Happy Cloud server's quests (`Quest`),
-    /// in the person's order, nil where its flag is off: each a tab only the
-    /// server's sidebar layout draws, as its `quest:<id>` item
-    /// (`SidebarArrangementRows`), and all of them in a Quests section,
-    /// which only the old list draws (Steve, 2026-12-26) and search reads.
+    /// `quests`: a Happy Cloud server's quests (`Quest`), none while they
+    /// are unread and nil where its flag is off: the Quests page's row,
+    /// after Files, and each a tab only the server's sidebar layout draws,
+    /// as its `quest:<id>` item (`SidebarArrangementRows`), and search reads.
     public static func make(_ desktop: DesktopSnapshot, settings: [String: JSONValue], users: [String: TeamUser] = [:], feed: FeedRow? = nil, openedSpaces: [SpaceApp.Opened] = [], plugins: Bool = false, pipelines: Bool = false,
                             automations: Bool = false, widgets: Bool = false, handbook: Bool = false, memory: Bool = false, files: Bool = false, messaging: [Row] = [], brought: [String: Double] = [:], shares: [Shares.Entry] = [],
                             quests: [Quest]? = nil, documents: Bool = false) -> [Row] {
@@ -158,6 +157,7 @@ public enum SidebarRows {
         if handbook { rows.append(PlaceRows.handbook()) }
         if memory { rows.append(PlaceRows.memory()) }
         if files { rows.append(PlaceRows.files()) }
+        if quests != nil { rows.append(PlaceRows.quests()) }
         rows += joinedSurfaces(desktop).filter { SurfaceKinds.shown($0.surfaceType) && SurfaceKinds.opens($0) }
         let reads = Dictionary((desktop.conversationReads ?? []).map { ($0.agentId, $0) }, uniquingKeysWith: { first, _ in first })
         // A task's mentions are its conversations' together, subtasks' too.
@@ -223,10 +223,9 @@ public enum SidebarRows {
             flushShares(after: nil)
         }
         // The server's quests, each a tab (`quest:<id>`) the sidebar
-        // layout places and the old list leaves out (`Drawer.home`), then
-        // their own section, the old list's alone; apart from Happy Agent's projects below.
+        // layout places and the old list leaves out (`Drawer.home`);
+        // apart from Happy Agent's projects below.
         rows += (quests ?? []).map { $0.row() }
-        rows += Quest.section(quests ?? [], title: L.native_quests_section)
         if !DesktopSettingKeys.projectsHidden(settings) {
             let projects = desktop.projects.filter { $0.status != "archived" && $0.status != "archiving" }.sorted { ($0.orderKey, $0.id) < ($1.orderKey, $1.id) }
             // The phone makes no projects: a title over them, no "+", and

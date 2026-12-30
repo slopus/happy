@@ -6632,6 +6632,7 @@ extension GermanText {
     public var native_files_readOnly: String { "Nur lesen" }
     public var native_newTab_handbookDetail: String { "Lies, wie hier gearbeitet wird" }
     public var native_newTab_memoryDetail: String { "Sieh, was dein Team weiß" }
+    public var native_newTab_questsDetail: String { "Sieh, worauf dein Team hinarbeitet" }
     public var native_newTab_filesDetail: String { "Durchsuche die Tresore deines Teams" }
     public var native_setupSteps_phoneTitle: String { "Happy einrichten" }
     public var native_setupSteps_phoneBody: String { "Schließe die Einrichtung auf diesem Telefon ab." }
@@ -6768,7 +6769,13 @@ extension GermanText {
         "\(name) (mit KI)"
     }
     public var native_quests_untitled: String { "Quest" }
-    public var native_quests_section: String { "Quests" }
+    public var native_quests_title: String { "Quests" }
+    public var native_quests_loading: String { "Quests werden geladen…" }
+    public var native_quests_none: String { "Noch keine Quests" }
+    public var native_quests_noneDetail: String { "Bitte einen Agenten, eine zu erstellen, dann erscheint sie hier." }
+    public var native_quests_failed: String { "Quests konnten nicht geladen werden" }
+    public var native_quests_unavailable: String { "Dieser Server hat keine Quests" }
+    public var native_quests_tryAgain: String { "Erneut versuchen" }
     public var native_quests_empty: String { "Hier ist noch nichts." }
     public func native_quests_owner(name: String) -> String {
         "Inhaber: \(name)"

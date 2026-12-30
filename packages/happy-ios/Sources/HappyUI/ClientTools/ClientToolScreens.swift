@@ -185,6 +185,7 @@ final class ClientToolScreens: ClientToolHost {
         case is HandbookViewController: return place("handbook")
         case is MemoryViewController: return place("memory")
         case is FilesViewController: return place("files")
+        case is QuestsViewController: return place(Quest.pageKind)
         default: return ClientToolView(kind: "other", title: title)
         }
         func place(_ tab: String) -> ClientToolView { ClientToolView(kind: tab, title: tabs.first { $0.id == tab }?.label ?? title) }

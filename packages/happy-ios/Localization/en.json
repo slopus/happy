@@ -9724,6 +9724,10 @@
     "t": "See what your team remembers",
     "note": "Under the Memory card on the New Tab page."
   },
+  "native.newTab.questsDetail": {
+    "t": "See what your team is working toward",
+    "note": "Under the Quests card on the New Tab page."
+  },
   "native.newTab.filesDetail": {
     "t": "Browse your team’s vaults",
     "note": "Under the Files card on the New Tab page."
@@ -10031,7 +10035,25 @@
     "note": "Who a forwarded message came from, when their agent wrote it as them."
   },
   "native.quests.untitled": "Quest",
-  "native.quests.section": "Quests",
+  "native.quests.title": "Quests",
+  "native.quests.loading": "Loading quests…",
+  "native.quests.none": {
+    "t": "No quests yet",
+    "note": "Over the empty Quests page."
+  },
+  "native.quests.noneDetail": {
+    "t": "Ask an agent to make one, and it shows up here.",
+    "note": "Under “No quests yet”: only agents make quests, the person asks one in a chat."
+  },
+  "native.quests.failed": {
+    "t": "Couldn’t load the quests",
+    "note": "On the Quests page when its list could not be read, over a Try Again row."
+  },
+  "native.quests.unavailable": {
+    "t": "This server has no quests",
+    "note": "On the Quests page when the server turned quests off while it was open."
+  },
+  "native.quests.tryAgain": "Try Again",
   "native.quests.empty": "Nothing here yet.",
   "native.quests.owner": "Owned by ${name}",
   "native.serverDocuments.untitledDocument": "Untitled document",

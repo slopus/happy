@@ -6632,6 +6632,7 @@ extension TraditionalChineseText {
     public var native_files_readOnly: String { "唯讀" }
     public var native_newTab_handbookDetail: String { "了解這裡的工作方式" }
     public var native_newTab_memoryDetail: String { "查看團隊記住的內容" }
+    public var native_newTab_questsDetail: String { "查看團隊正在努力的目標" }
     public var native_newTab_filesDetail: String { "瀏覽團隊的保管庫" }
     public var native_setupSteps_phoneTitle: String { "設定 Happy" }
     public var native_setupSteps_phoneBody: String { "在這支手機上完成設定。" }
@@ -6768,7 +6769,13 @@ extension TraditionalChineseText {
         "\(name)（使用 AI）"
     }
     public var native_quests_untitled: String { "征程" }
-    public var native_quests_section: String { "征程" }
+    public var native_quests_title: String { "征程" }
+    public var native_quests_loading: String { "正在載入征程…" }
+    public var native_quests_none: String { "還沒有征程" }
+    public var native_quests_noneDetail: String { "讓代理建立一個，它就會顯示在這裡。" }
+    public var native_quests_failed: String { "無法載入征程" }
+    public var native_quests_unavailable: String { "此伺服器沒有征程" }
+    public var native_quests_tryAgain: String { "再試一次" }
     public var native_quests_empty: String { "這裡還沒有內容。" }
     public func native_quests_owner(name: String) -> String {
         "擁有者：\(name)"

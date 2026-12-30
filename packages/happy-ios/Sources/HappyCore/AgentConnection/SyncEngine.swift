@@ -78,10 +78,13 @@ public struct HomeSnapshot: Equatable, Sendable {
     /// The name the server's Chief of Staff goes by (`ChiefOfStaffName`);
     /// nil until a bootstrap names it.
     public var chiefOfStaffName: String?
-    /// A Happy Cloud server's quests (`Quest`) in the person's
-    /// order for the Quests section, while its `quests` flag is on;
-    /// nil while it is off, or unread.
+    /// A Happy Cloud server's `quests` flag: its Quests page is offered.
+    public var questsOn = false
+    /// Its quests (`Quest`), newest first, while the flag is on; nil while
+    /// it is off, or unread.
     public var quests: [Quest]?
+    /// None were read yet, and the last read of them failed.
+    public var questsMissed = false
     /// What the server says of documents and todo lists (`ServerDocument`):
     /// tasks with content; nil while unread, where one is a plain task.
     public var documents: ServerDocument.Offer?
@@ -233,6 +236,8 @@ public actor SyncEngine {
     /// `quests.changed`, and after the first home read until one lands;
     /// nil while the flag is off, or before a read.
     private var quests: [Quest]?
+    private var questsOn = false
+    private var questsMissed = false
     private var questsRead = (reading: false, again: false, done: false)
     /// The placed items read because home didn't know them (`SidebarPlacedItems`), and those asked for.
     private var placedRead: [String: SidebarPlacedItems.Thing] = [:]
@@ -241,10 +246,6 @@ public actor SyncEngine {
     private var conversationsVisited: [String] = []
     /// The quests the layout placed before the list held them, read for once.
     private var questsAsked: Set<String> = []
-    /// The Quests section's order, the person's own, kept on this device
-    /// (`Quest.ordered`).
-    private var questOrder: [String] = []
-    private static let questOrderKey = "questOrder"
     /// Whether the server has documents and todo lists, read as its
     /// quests are and kept for the next launch.
     private var documentsOffer: ServerDocument.Offer?
@@ -893,9 +894,6 @@ public actor SyncEngine {
             }
             if cloud, let kept = try await database.checkpoint("features") {
                 features = AccountFeatures(AccountFeatures.read(kept.value))
-            }
-            if cloud, let kept = try await database.checkpoint(Self.questOrderKey) {
-                questOrder = (kept.value.arrayValue ?? []).compactMap(\.stringValue)
             }
             if cloud, vaultsHeld == nil { vaultsHeld = try await keptVaults(database) }
             if cloud, documentsOffer == nil, let kept = try await database.checkpoint(Self.documentsOfferKey) {
@@ -1657,27 +1655,52 @@ public actor SyncEngine {
         questsRead.again = false
         let client = client
         Task {
-            var read: [Quest]?? = nil
+            var read: [Quest]?
             do {
-                let enabled: Bool
-                if let offered { enabled = offered } else { enabled = try await client.questsOffered() }
-                read = .some(enabled ? try await client.quests() : nil)
+                let on: Bool
+                if let offered { on = offered } else { on = try await client.questsOffered() }
+                // The page is there while its list is on its way.
+                self.landQuestsOffer(on)
+                if on { read = try await client.quests() }
             } catch {}
-            await self.landQuests(read)
+            self.landQuests(read)
         }
     }
 
-    private func landQuests(_ read: [Quest]??) {
+    private func landQuestsOffer(_ on: Bool) {
+        guard !stopped else { return }
+        if !on { questsRead.done = true }
+        guard on != questsOn else { return }
+        questsOn = on
+        if !on {
+            quests = nil
+            questsMissed = false
+        }
+        derive()
+    }
+
+    private func landQuests(_ read: [Quest]?) {
         let again = questsRead.again
         questsRead.reading = false
         questsRead.again = false
         // News came while it was on its way: what it read may be older.
         if again { readQuests(); return }
-        guard let read, !stopped else { return }
-        questsRead.done = true
-        guard read != quests else { return }
-        quests = read
+        guard questsOn, !stopped else { return }
+        if read != nil { questsRead.done = true }
+        let next = read ?? quests, missed = next == nil
+        guard next != quests || missed != questsMissed else { return }
+        quests = next
+        questsMissed = missed
         derive()
+    }
+
+    /// The person asked for the quests again, none having been read.
+    public func retryQuests() {
+        if questsMissed {
+            questsMissed = false
+            derive()
+        }
+        readQuests()
     }
 
     /// Reads the quests again: one was renamed or its icon changed here,
@@ -2019,20 +2042,6 @@ public actor SyncEngine {
         let items = snapshot.allRows.filter { $0.depth == 0 && $0.agentId == agentId }.compactMap(SidebarArrangementRows.item)
         // Else the server makes the agent the item it is (a subtask's, or a root's own).
         visited(items.first { !$0.hasPrefix("surface:") } ?? items.first ?? "agent:\(agentId)")
-    }
-
-    /// The quests in the Quests section's order.
-    private var shownQuests: [Quest]? {
-        quests.map { Quest.ordered($0, by: questOrder) }
-    }
-
-    /// The person moved a quest up (`offset` -1) or down (+1) in the
-    /// Quests section: kept on this device, the server told nothing.
-    public func moveQuest(_ id: String, by offset: Int) async {
-        guard let shown = shownQuests, let order = Quest.moving(id, by: offset, in: shown) else { return }
-        questOrder = order
-        try? await database().commit(.init(value: .array(order.map { .string($0) }), cursor: nil), named: Self.questOrderKey)
-        derive()
     }
 
     // MARK: People
@@ -2381,7 +2390,7 @@ public actor SyncEngine {
                                                               handbook: desktop.health?.supports(Handbook.capability) == true,
                                                               memory: cloud && features.available(AccountFeatures.memory), files: desktop.health?.supports(cloud ? Vaults.capability : Files.capability) == true,
                                                               messaging: messagingRows(me: desktop.profile?.userId), brought: overlay.brought, shares: sharesShown,
-                                                              quests: shownQuests, documents: documentsOffer?.on == true))
+                                                              quests: questsOn ? quests ?? [] : nil, documents: documentsOffer?.on == true))
             recentAgents = SidebarRows.recentAgents(desktop, brought: overlay.brought)
             unreadTasks = Set((desktop.taskMemberships ?? []).filter { $0.unread != nil }.map(\.taskId))
             agentRows = [:]
@@ -2415,7 +2424,9 @@ public actor SyncEngine {
             snapshot.archivingTasks = Set((desktop.tasks ?? []).filter(\.isArchiving).map(\.id))
             snapshot.botKinds = desktop.bots?.contains { $0.kind != nil } == true
             snapshot.chiefOfStaffName = desktop.chiefOfStaffName
-            snapshot.quests = shownQuests
+            snapshot.questsOn = questsOn
+            snapshot.quests = quests
+            snapshot.questsMissed = questsMissed
             for row in snapshot.allRows {
                 // What it was called, for what is said of it once it is gone.
                 if let ref = row.about, !row.isPlaceholder, keptContent[ref.key] != nil { keptContent[ref.key] = row.label }

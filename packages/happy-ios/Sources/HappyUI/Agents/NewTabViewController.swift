@@ -17,12 +17,13 @@ final class NewTabViewController: UIViewController, ComposeStep {
         case thread, channel, dm
         /// A task with content, of a kind the server makes.
         case content(ServerDocument.Kind)
-        case spaces, plugins, automations, widgets, artifacts, activity, handbook, memory, files
+        case spaces, plugins, automations, widgets, artifacts, activity, handbook, memory, files, quests
 
-        /// The page's rows: what to start, what to make, then the places.
-        static func all(_ kinds: [ServerDocument.Kind]) -> [Option] {
+        /// The page's rows: what to start, what to make, then the places;
+        /// Quests only where the server has them.
+        static func all(_ kinds: [ServerDocument.Kind], quests: Bool) -> [Option] {
             [.thread, .channel, .dm] + kinds.map(Option.content)
-                + [.spaces, .plugins, .automations, .widgets, .artifacts, .activity, .handbook, .memory, .files]
+                + [.spaces, .plugins, .automations, .widgets, .artifacts, .activity, .handbook, .memory, .files] + (quests ? [.quests] : [])
         }
     }
 
@@ -97,7 +98,7 @@ final class NewTabViewController: UIViewController, ComposeStep {
 
     /// The rows there are; one already here stays as it is.
     private func showRows() {
-        let next = Option.all(session.home.documents?.kinds ?? [])
+        let next = Option.all(session.home.documents?.kinds ?? [], quests: session.home.questsOn)
         guard next != options else { return }
         let old = Dictionary(uniqueKeysWithValues: zip(options, rows))
         for (option, row) in old where !next.contains(option) { row.removeFromSuperview() }
@@ -135,6 +136,7 @@ final class NewTabViewController: UIViewController, ComposeStep {
             case .handbook: kinds.contains("handbook")
             case .memory: kinds.contains("memory")
             case .files: kinds.contains("files")
+            case .quests: kinds.contains(Quest.pageKind)
             }
             if row.isEnabled != has { row.isEnabled = has }
         }
@@ -158,6 +160,7 @@ final class NewTabViewController: UIViewController, ComposeStep {
         case .handbook: go(to: HandbookViewController(session: session))
         case .memory: go(to: MemoryViewController(session: session))
         case .files: go(to: FilesViewController(session: session))
+        case .quests: go(to: QuestsViewController(session: session))
         }
     }
 
@@ -193,7 +196,7 @@ final class NewTabViewController: UIViewController, ComposeStep {
 
 extension NewTabViewController {
     /// Every row's animated emoji, read ahead at launch (`AnimatedSceneView.preloadNewWork`).
-    nonisolated static var scenes: [StateScene] { Option.all(ServerDocument.Kind.allCases).map(\.scene) }
+    nonisolated static var scenes: [StateScene] { Option.all(ServerDocument.Kind.allCases, quests: true).map(\.scene) }
 }
 
 extension NewTabViewController.Option {
@@ -221,6 +224,7 @@ extension NewTabViewController.Option {
         case .handbook: .wand
         case .memory: .alienMonster
         case .files: .closedLock
+        case .quests: .boba
         }
     }
 
@@ -239,6 +243,7 @@ extension NewTabViewController.Option {
         case .handbook: Strings.Handbook.title
         case .memory: Strings.Memory.title
         case .files: Strings.Files.title
+        case .quests: Strings.Quests.title
         }
     }
 
@@ -257,6 +262,7 @@ extension NewTabViewController.Option {
         case .handbook: Strings.NewTab.handbookDetail
         case .memory: Strings.NewTab.memoryDetail
         case .files: Strings.NewTab.filesDetail
+        case .quests: Strings.NewTab.questsDetail
         }
     }
 }

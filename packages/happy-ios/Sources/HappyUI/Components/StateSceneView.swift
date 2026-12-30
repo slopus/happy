@@ -32,7 +32,7 @@ public enum StateScene: String, CaseIterable, Sendable {
     /// The screen after Start: Happy on the computer (a 📺 sticker).
     case tv
     /// Supporting Happy every month, which comes with voice time: Settings'
-    /// Support Happy row (a 🧋 sticker; `PROVENANCE.md`).
+    /// Support Happy row (a 🧋 sticker; `PROVENANCE.md`); and Quests, in a new tab.
     case boba
     /// Voice: what voice does and what it costs, voice's welcome and paywall
     /// sheets (a 🎙️ sticker; `PROVENANCE.md`).
