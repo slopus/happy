@@ -162,7 +162,7 @@ internal fun InstallDesktopScreen(
         )
         // Clear: the gradient shows through the bar, over the first screen's top row, its ⋮ where that screen's is.
         StartBar(text, menu, enabled = !scanning && !waiting, onBack, onClose, moreTag = InstallDesktopTags.MORE)
-        Toast(notice?.text, notice?.onClose ?: {}, tone = notice?.tone ?: ToastTone.Warning)
+        Toast(notice?.text, notice?.onClose ?: {}, Modifier.padding(top = CloudSpec.barHeight), tone = notice?.tone ?: ToastTone.Warning)
     }
 }
 
@@ -192,18 +192,13 @@ private class InstallPlaces {
 
 /** The two still scenes in the screen's free room ([InstallFillers]). */
 internal object InstallFillerSpec {
-    /** A filler's square: under the TV's 128, a short window's 56 and the tightest's 40, so the TV stays the picture. */
+    /** A filler's square: under the TV's 128, and a short window's 40, so the TV stays the picture. */
     val size = 62.dp
-    val sizeCompact = 48.dp
-    val sizeTight = 34.dp
+    val sizeShort = 34.dp
     /** A room too short for its filler shows it smaller, down to this; shorter still, not at all. */
     val sizeLeast = 44.dp
 
-    fun sizeFor(art: Dp): Dp = when {
-        art <= StartGallerySpec.artTight -> sizeTight
-        art <= StartGallerySpec.artCompact -> sizeCompact
-        else -> size
-    }
+    fun sizeFor(art: Dp): Dp = if (art <= StartGallerySpec.artShort) sizeShort else size
     /** Clockwise, in degrees. */
     const val ROBOT_TILT = -12f
     const val SPARKLES_TILT = 11f

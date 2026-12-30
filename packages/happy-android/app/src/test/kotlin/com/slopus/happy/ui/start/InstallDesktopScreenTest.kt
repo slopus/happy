@@ -319,9 +319,20 @@ class InstallDesktopScreenTest {
         assertTrue("the sparkles over Scan QR code", sparkles.bottom <= scan.top - 12.dp + 1.dp)
     }
 
-    /** On a small phone there is no room over the TV: the robot stands beside it, a little higher, and both are the tightest window's 34. */
+    /** Shorter still, the 16 kept over the buttons leaves the robot less than its 34 beside the TV: it is left out, and the sparkles stay. */
     @Test
     @Config(qualifiers = "w360dp-h540dp-xhdpi")
+    fun withNoRoomBesideTheTvTheRobotIsLeftOut() {
+        show()
+        val art = rule.node(InstallDesktopTags.ART).bounds
+        assertTrue("less than the robot's room", art.bottom - bar < tilted(34, InstallFillerSpec.ROBOT_TILT) + 12.dp)
+        assertEquals(null, filler(InstallDesktopTags.ROBOT))
+        assertTrue("the sparkles stay", filler(InstallDesktopTags.SPARKLES) != null)
+    }
+
+    /** On a small phone there is no room over the TV: the robot stands beside it, a little higher, and both are a short window's 34. */
+    @Test
+    @Config(qualifiers = "w360dp-h552dp-xhdpi")
     fun onASmallPhoneTheRobotIsBesideTheTv() {
         show()
         val art = rule.node(InstallDesktopTags.ART).bounds
@@ -330,7 +341,7 @@ class InstallDesktopScreenTest {
         val scan = rule.node(InstallDesktopTags.SCAN).bounds
         val robot = filler(InstallDesktopTags.ROBOT)!!
         val sparkles = filler(InstallDesktopTags.SPARKLES)!!
-        assertDp("the TV is the tightest window's", 40, art.width)
+        assertDp("the TV is a short window's", 40, art.width)
         assertNear("the robot's tilted box", tilted(34, InstallFillerSpec.ROBOT_TILT), robot.width)
         assertNear("the sparkles' tilted box", tilted(34, InstallFillerSpec.SPARKLES_TILT), sparkles.width)
         assertTrue("no room over the TV", art.top - bar < robot.height + 24.dp)
@@ -349,7 +360,7 @@ class InstallDesktopScreenTest {
     /**
      * Whatever the text size, a filler that is shown is clear of the TV,
      * the title, the steps and Scan QR code, inside the window, and no
-     * smaller than 44 (34 in the tightest window); one whose room is too short is left out
+     * smaller than 44 (34 in a short one); one whose room is too short is left out
      * ([InstallFillerSpecTest]).
      */
     private fun assertFillersKeepClear(width: Int, least: Int = 44) {

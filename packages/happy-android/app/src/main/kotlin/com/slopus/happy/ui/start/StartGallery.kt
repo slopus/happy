@@ -113,35 +113,30 @@ object StartGallerySpec {
     /** The art, in its slot; and a short window's, its slot its own size. */
     val art = CloudSpec.heroArt
     val artSlot = CloudSpec.heroArtSlot
-    val artCompact = 56.dp
     /** The Happy mark fills this much of its square; a scene fills all of it. */
     const val ART_FILL = 0.8f
     /** Happy Cloud's Liquid Metal mark is drawn this much larger than the art's square (iOS StartLayout.Metrics.cloudScale). */
     const val CLOUD_SCALE = 1.3f
     val artGap = CloudSpec.artGap
-    val artGapCompact = 16.dp
     val titleGap = CloudSpec.titleGap
     val dotsGap = 24.dp
-    val dotsGapCompact = 12.dp
-    /** Kept clear above and below the slides. */
+    /** The least kept between a hero's words and its buttons, however far it rises ([HeroColumn]). */
     val margin = 16.dp
     /**
      * Under this, the login buttons on a first screen
-     * ([com.slopus.happy.ui.connection.LoginScreen]) leave the art little: it
-     * is a short window's, and in a short window smaller still, on every
-     * screen alike ([HeroFrame]). The tightest art and its gap clear the ⋮'s
+     * ([com.slopus.happy.ui.connection.LoginScreen]) leave the art little: a
+     * short window has one smaller art, with which they fit in every language
+     * down to 568 tall, on every screen alike ([HeroFrame]). It and its gap clear the ⋮'s
      * row, so art that rises beside the ⋮ puts no word under it.
      */
-    val tightHeight = 736.dp
-    val artTight = 40.dp
-    val artGapTight = 8.dp
+    val shortHeight = 736.dp
+    val artShort = 40.dp
+    val artGapShort = 8.dp
     /** The dots' own row is clear of the words. */
-    val dotsGapTight = 0.dp
-    val marginTight = 4.dp
-    val waysGapTight = 8.dp
+    val dotsGapShort = 0.dp
+    val waysGapShort = 8.dp
     val sidePadding = CloudSpec.sidePadding
     val columnMaxWidth = CloudSpec.columnMaxWidth
-    val compactHeight = 600.dp
     val dot = 8.dp
     /** Each dot's target: 24 across, as tall as the row. */
     val dotTarget = 24.dp
