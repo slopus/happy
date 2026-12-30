@@ -12,8 +12,8 @@
     <string name="quests_failed_body">Prüfe deine Verbindung und versuche es erneut.</string>
     <string name="quest_untitled">Unbenannte Quest</string>
     <string name="quest_owner">Inhaber: %1$s</string>
-    <string name="quest_empty_title">Hier ist noch nichts</string>
-    <string name="quest_empty_body">Diese Quest ist vorerst leer.</string>
-    <string name="quest_missing_title">Quest nicht verfügbar</string>
-    <string name="quest_missing_body">Diese Quest existiert nicht oder ist auf diesem Server nicht verfügbar.</string>
+    <string name="content_chat_quest">Frag etwas zu dieser Quest.</string>
+    <string name="content_ask_quest_next">Was sollte als Nächstes passieren?</string>
+    <string name="content_ask_quest_plan">Schlag einen Plan vor</string>
+    <string name="content_ask_quest_summary">Fasse diese Quest zusammen</string>
 </resources>

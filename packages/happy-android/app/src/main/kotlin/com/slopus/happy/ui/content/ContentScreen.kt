@@ -138,7 +138,7 @@ internal fun ContentScreen(session: AgentSession, content: ContentTask, fresh: B
     val icons = session.entityIconsAvailable.collectAsStateWithLifecycle().value
     val edits = rememberTaskIconActions(session, pictures, icons, away = true)
     val edit: (() -> Unit)? = content.taskId?.takeIf { content.writes && pictures && edits.editable(it) }?.let { taskId ->
-        { edits.edit(taskId, content.title.orEmpty()) { size, radius -> ContentMark(content.kind, size, radius) } }
+        { edits.edit(taskId, content.title.orEmpty()) { size, radius -> ContentMark(content.kind, content.agentId, size, radius) } }
     }
     // Typed over once: coming back to the page doesn't take the title up again.
     var naming by rememberSaveable { mutableStateOf(fresh) }
@@ -199,7 +199,7 @@ internal fun ContentHeading(content: ContentTask, naming: Boolean, subtitle: Str
             Modifier.padding(end = ContentSpec.pictureGap).size(ContentSpec.picture)
                 .then(if (onPicture != null) Modifier.clickable(role = Role.Button, onClickLabel = editWords, onClick = onPicture).semantics { contentDescription = editWords } else Modifier)
                 .testTag(ContentTags.PICTURE),
-        ) { content.icon?.let { EntityIconMark(it, ContentSpec.picture) } ?: ContentMark(content.kind, ContentSpec.picture) }
+        ) { content.icon?.let { EntityIconMark(it, ContentSpec.picture) } ?: ContentMark(content.kind, content.agentId, ContentSpec.picture) }
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ContentSpec.lockGap)) {
                 if (content.private && !content.draft) com.slopus.happy.ui.components.Icon(Ionicon.LockClosed, ContentSpec.lock, colors.text, Modifier.testTag(ContentTags.LOCK))
@@ -344,7 +344,7 @@ internal fun ContentActions(session: AgentSession, content: ContentTask, onEdit:
         },
         onEdit = onEdit,
         onLink = { HappyLink.Reference(HappyReferenceKind.Agent, content.agentId).let { link -> copy(sheet?.linkOf(Shareable(link, "")) ?: HappyUrls.format(link)) } },
-        onPast = { places.open(content.kind.look.pastRoute(places.connectionId, content.agentId)) },
+        onPast = { past -> places.open(past.route(places.connectionId, content.agentId)) },
         onDetails = { places.open(ConversationDetailsRoute(places.connectionId, content.agentId)) },
     )
     failed?.let { HappyAlert(it) { failed = null } }
@@ -358,7 +358,7 @@ internal fun ContentMenu(
     onPrivate: ((Boolean) -> Unit)?,
     onEdit: (() -> Unit)?,
     onLink: () -> Unit,
-    onPast: () -> Unit,
+    onPast: (ContentPast) -> Unit,
     onDetails: () -> Unit,
     sidebarShown: Boolean = false,
 ) {
@@ -374,7 +374,7 @@ internal fun ContentMenu(
             fun ColumnScope.entry(words: Int, tag: String, run: () -> Unit) = HappyMenuItem(stringResource(words), onClick = { menu = false; run() }, modifier = Modifier.testTag(tag))
             onEdit?.let { entry(R.string.entity_icon_edit, ContentTags.EDIT, it) }
             entry(R.string.sidebar_layout_copy_link, ContentTags.LINK, onLink)
-            entry(content.kind.look.past, ContentTags.PAST, onPast)
+            content.kind.look.past?.let { past -> entry(past.words, ContentTags.PAST) { onPast(past) } }
             // Everything else a task has: private for good, archiving, its members and files.
             entry(R.string.conversation_details, ContentTags.DETAILS, onDetails)
         }

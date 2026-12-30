@@ -70,9 +70,11 @@ class ContentLiveTest {
     }
 
     @Test fun aNewOneIsHersUntilItIsNamedAndThenTheTeams() = runBlocking {
-        assertEquals(ContentKind.entries.toList(), ann.contents.offer.value!!.kinds)
-        for (kind in ContentKind.entries) {
-            val other = ContentKind.entries.first { it != kind }
+        // Those with content of their own; a quest has no routes, and agents make it.
+        val kinds = listOf(ContentKind.Document, ContentKind.TodoList)
+        assertEquals(kinds, ann.contents.offer.value!!.kinds - ContentKind.Quest)
+        for (kind in kinds) {
+            val other = kinds.first { it != kind }
             // One another test left empty would be opened again.
             ann.session.catalog.value.emptyDraftAgent(kind)?.let { left ->
                 ann.session.retitle(ann.shown(left)!!, "Left over")

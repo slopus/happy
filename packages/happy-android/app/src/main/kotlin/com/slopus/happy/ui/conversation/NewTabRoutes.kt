@@ -121,7 +121,7 @@ private fun newTabPlaces(nav: NavHostController, entry: NavBackStackEntry, sessi
     val create = rememberContentCreation(session) { agentId ->
         if (nav.currentBackStackEntry === entry) nav.openFromNewTab(ConversationRoute(connectionId, agentId, keyboard = true))
     }
-    // The kinds the server makes and this app can show, in the server's order.
+    // The kinds the server makes and this app can show, in the server's order, but for those agents alone make.
     val offer by remember(session) { session.contents?.offer ?: MutableStateFlow(null) }.collectAsStateWithLifecycle()
 
     // One page per visit, however fast its row is tapped.
@@ -132,8 +132,9 @@ private fun newTabPlaces(nav: NavHostController, entry: NavBackStackEntry, sessi
     fun goTo(key: String, label: Int, description: Int, animation: NewTabAnimation, enabled: Boolean, route: Any) =
         NewTabPlace(NewTabTags.goTo(key), stringResource(label), stringResource(description), animation, enabled, leave(route))
     @Composable
-    fun make(kind: ContentKind) = kind.look.let { look ->
-        NewTabPlace(NewTabTags.make(kind), stringResource(look.word), stringResource(look.description), look.animation, permissions.canWrite) {
+    fun make(kind: ContentKind): NewTabPlace? {
+        val look = kind.look
+        return NewTabPlace(NewTabTags.make(kind), stringResource(look.word), stringResource(look.description ?: return null), (look.art ?: return null).animation, permissions.canWrite) {
             if (nav.currentBackStackEntry === entry) create(kind)
         }
     }
@@ -150,7 +151,7 @@ private fun newTabPlaces(nav: NavHostController, entry: NavBackStackEntry, sessi
             NewTabTags.DM, stringResource(R.string.new_tab_dm), stringResource(R.string.new_tab_dm_description), NewTabAnimation.Dm, messaging,
             next(NewTabDmRoute(connectionId)),
         ),
-    ) + offer?.kinds.orEmpty().map { make(it) } + listOfNotNull(
+    ) + offer?.kinds.orEmpty().mapNotNull { make(it) } + listOfNotNull(
         goTo("spaces", R.string.spaces_title, R.string.new_tab_spaces_description, NewTabAnimation.Spaces, spaces, AgentArtifactsRoute(connectionId, spaces = true)),
         goTo("plugins", R.string.plugins_title, R.string.new_tab_plugins_description, NewTabAnimation.Plugins, AgentFeedRow.Plugins in feed.rows, PluginsRoute(connectionId)),
         goTo("automations", R.string.automations_title, R.string.new_tab_automations_description, NewTabAnimation.Automations, AgentFeedRow.Automations in feed.rows, AutomationsRoute(connectionId)),

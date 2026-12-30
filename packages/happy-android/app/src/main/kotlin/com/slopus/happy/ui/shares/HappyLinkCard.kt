@@ -243,7 +243,8 @@ object LinkPreviews {
         LinkKind.File -> Ionicon.DocumentOutline to RowTile.Orange
         LinkKind.Message -> Ionicon.ChatbubbleEllipsesOutline to RowTile.Blue
         LinkKind.Settings -> Ionicon.SettingsOutline to RowTile.Gray
-        LinkKind.Workspace, LinkKind.Project, LinkKind.Quest -> Ionicon.FolderOpenOutline to RowTile.Gray
+        LinkKind.Workspace, LinkKind.Project -> Ionicon.FolderOpenOutline to RowTile.Gray
+        LinkKind.Quest -> Ionicon.FlagOutline to RowTile.Red
     }
 
     /**

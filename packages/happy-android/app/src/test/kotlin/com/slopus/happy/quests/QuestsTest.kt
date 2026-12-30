@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -46,16 +47,12 @@ class QuestsTest {
     }
 
     @Test
-    fun theClientReadsAndRenamesOnTheQuestRoutes() = runBlocking {
-        val server = QuestServer(mapOf("GET /v0/quests" to """{"quests":[$one]}""", "GET /v0/quests/q1" to """{"quest":$one}""", "PATCH /v0/quests/q1" to """{"quest":${one.replace("One", "Two")}}"""))
-        val client = QuestsClient(AgentClient(server, "t"))
-        val quest = Quest("q1", "One", ownerUserId = "u1", version = 1)
-        assertEquals(listOf(quest), client.list())
-        assertEquals(quest, client.quest("q1"))
-        assertNull(client.quest("gone"))
-        assertEquals("Two", client.rename("q1", "Two")?.name)
-        assertEquals(listOf("GET /v0/quests", "GET /v0/quests/q1", "GET /v0/quests/gone", "PATCH /v0/quests/q1"), server.asked)
-        assertEquals("/v0/quests/q1/avatar", Quest.path("q1"))
+    fun theClientReadsTheListAlone() = runBlocking {
+        val server = QuestServer(mapOf("GET /v0/quests" to """{"quests":[$one]}"""))
+        assertEquals(listOf(Quest("q1", "One", ownerUserId = "u1", version = 1)), QuestsClient(AgentClient(server, "t")).list())
+        assertEquals(listOf("GET /v0/quests"), server.asked)
+        assertEquals("/v0/tasks/t2/avatar", Quest("q2", "Two", avatar = json("""{"kind":"emoji","emoji":"🚀"}"""), taskId = "t2").icon?.path)
+        assertNull("an old server's has none to read", Quest("q1", "One", avatar = json("""{"kind":"emoji","emoji":"🚀"}""")).icon)
     }
 
     private val events = MutableSharedFlow<AgentEvent>(extraBufferCapacity = 8)
@@ -68,7 +65,7 @@ class QuestsTest {
         try {
             block(
                 QuestsStore(
-                    read = { served ?: error("offline") }, readOne = { null }, renameOne = { _, _ -> null }, avatarOne = { _, _ -> null }, me = { "u1" },
+                    read = { served ?: error("offline") },
                     events = events, config = config, scope = scope, kept = { was }, keep = { kept = it },
                 ),
             )
@@ -88,7 +85,6 @@ class QuestsTest {
         config.value = on
         assertEquals(true, store.shown.value)
         assertEquals(listOf("q1"), store.quests.value?.map { it.id })
-        assertTrue(store.editable("q1"))
         served = listOf(Quest("q2", "Two")) + served!!
         events.tryEmit(AgentEvent("c1", "projects.changed", json("""{"projectId":"q2"}""")))
         assertEquals(1, store.quests.value?.size)
@@ -106,14 +102,13 @@ class QuestsTest {
     fun aQuestWithNoOwnerAndUnknownFieldsIsReadBesideTheRest() = runBlocking {
         val chat = """{"id":"q2","name":"Two","avatar":null,"ownerUserId":null,"creatorAgentId":null,"version":3,"taskId":"t2","agentId":"q2","private":true,"taskVersion":"v7"}"""
         val quests = QuestsClient(AgentClient(QuestServer(mapOf("GET /v0/quests" to """{"quests":[$chat,$one]}""")), "t")).list()
-        assertEquals(listOf(Quest("q2", "Two", version = 3), Quest("q1", "One", ownerUserId = "u1", version = 1)), quests)
+        assertEquals(listOf(Quest("q2", "Two", version = 3, taskId = "t2"), Quest("q1", "One", ownerUserId = "u1", version = 1)), quests)
         assertNull(quests[0].ownerUserId)
         assertEquals(quests[0], Quest.of(quests[0].toJson()))
         served = quests
         withStore { store ->
             config.value = on
-            assertFalse(store.editable("q2"))
-            assertTrue(store.editable("q1"))
+            assertEquals(quests, store.quests.value)
         }
     }
 

@@ -72,7 +72,7 @@ class AgentDrawerTest {
         )
         assertEquals(feed.withoutPlaces().rows, shown.withoutPlaces().rows)
         assertEquals("nav:quests", SidebarVisits.itemOf(MainPanelKey.QUESTS, shown))
-        assertEquals("quest:q1", SidebarVisits.itemOf(MainPanelKey.quest("q1"), shown))
+        assertEquals("a quest's page is its task's", null, SidebarVisits.itemOf("quest:q1", shown))
         assertTrue(AgentDrawerItems.of(feed).places.none { it.panelKey() == MainPanelKey.QUESTS })
         assertEquals(null, SidebarVisits.itemOf(MainPanelKey.QUESTS, feed))
     }

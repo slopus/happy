@@ -161,13 +161,9 @@ class HappyLinks internal constructor(
             if (session != null) return nav.openSurface(graph, connectionId, link.id)
         }
         if (link is HappyLink.Reference && link.kind == HappyReferenceKind.Vault) return nav.openVault(graph, connectionId, link.id)
-        // A quest on a Happy Cloud server that shows them is its page.
-        if (link is HappyLink.Reference && link.kind == HappyReferenceKind.Quest) {
-            val quests = graph.agentSessions.session(connectionId)?.quests?.quests?.value
-            if (quests != null) {
-                return nav.navigate(com.slopus.happy.ui.quests.QuestRoute(connectionId, link.id, quests.firstOrNull { it.id == link.id }?.name.orEmpty()))
-            }
-        }
+        // A quest from before they were tasks has no conversation to open.
+        if (link is HappyLink.Reference && link.kind == HappyReferenceKind.Quest &&
+            graph.agentSessions.session(connectionId)?.quests?.quests?.value?.any { it.id == link.id && it.taskId == null } == true) return
         nav.openHappyLink(connectionId, link)
     }
 
@@ -227,10 +223,10 @@ fun rememberHappyLinks(graph: AppGraph, nav: NavHostController, openConnection: 
 }
 
 /**
- * [link] on [connectionId]: an artifact, a conversation, a vault, a channel,
+ * [link] on [connectionId]: an artifact, a conversation (a quest is its task's), a vault, a channel,
  * a workspace's file at its line, a vault's file by its path, a person's
  * profile. What the phone has no screen for (a workspace, project or
- * service, or a quest where the server shows none) opens the connection's home.
+ * service) opens the connection's home.
  */
 fun NavHostController.openHappyLink(connectionId: String, link: HappyLink) {
     when (link) {
@@ -238,7 +234,7 @@ fun NavHostController.openHappyLink(connectionId: String, link: HappyLink) {
             HappyReferenceKind.Artifact -> navigate(
                 ArtifactRoute(connectionId, link.id, version = link.version ?: 1, followsLatest = link.version == null, pinned = link.version != null),
             )
-            HappyReferenceKind.Agent -> openConversation(connectionId, link.id)
+            HappyReferenceKind.Agent, HappyReferenceKind.Quest -> openConversation(connectionId, link.id)
             HappyReferenceKind.Surface -> navigate(com.slopus.happy.ui.surfaces.SurfaceRoute(connectionId, link.id))
             HappyReferenceKind.Vault -> navigate(VaultRoute(connectionId, link.id))
             HappyReferenceKind.Channel -> openChannel(connectionId, link.id)

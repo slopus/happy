@@ -12,8 +12,8 @@
     <string name="quests_failed_body">Controlla la connessione e riprova.</string>
     <string name="quest_untitled">Missione senza titolo</string>
     <string name="quest_owner">Proprietario: %1$s</string>
-    <string name="quest_empty_title">Ancora niente qui</string>
-    <string name="quest_empty_body">Per ora questa missione è vuota.</string>
-    <string name="quest_missing_title">Missione non disponibile</string>
-    <string name="quest_missing_body">Questa missione non esiste o non è disponibile su questo server.</string>
+    <string name="content_chat_quest">Chiedi di questa missione.</string>
+    <string name="content_ask_quest_next">Qual è il prossimo passo?</string>
+    <string name="content_ask_quest_plan">Proponi un piano</string>
+    <string name="content_ask_quest_summary">Riassumi questa missione</string>
 </resources>

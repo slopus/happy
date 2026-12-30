@@ -12,8 +12,8 @@
     <string name="quests_failed_body">연결을 확인하고 다시 시도하세요.</string>
     <string name="quest_untitled">제목 없는 퀘스트</string>
     <string name="quest_owner">소유자: %1$s</string>
-    <string name="quest_empty_title">아직 아무것도 없어요</string>
-    <string name="quest_empty_body">이 퀘스트는 지금은 비어 있어요.</string>
-    <string name="quest_missing_title">퀘스트를 사용할 수 없음</string>
-    <string name="quest_missing_body">이 퀘스트가 없거나 이 서버에서 사용할 수 없어요.</string>
+    <string name="content_chat_quest">이 퀘스트에 대해 물어보세요.</string>
+    <string name="content_ask_quest_next">다음에 무엇을 해야 해?</string>
+    <string name="content_ask_quest_plan">계획을 제안해 줘</string>
+    <string name="content_ask_quest_summary">이 퀘스트를 요약해 줘</string>
 </resources>

@@ -5,6 +5,7 @@ import com.slopus.happy.chat.long
 import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
 import com.slopus.happy.chat.strings
+import com.slopus.happy.quests.QUESTS_FEATURE_FLAG
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
@@ -16,7 +17,7 @@ import kotlinx.serialization.json.JsonObject
  * ([com.slopus.happy.artifacts]).
  */
 
-/** The flag that turns tasks with content on, among `GET /v0/config`'s `featureFlags`. */
+/** The flag that turns documents and todo lists that are tasks on, among `GET /v0/config`'s `featureFlags`. */
 const val DOCUMENTS_FEATURE_FLAG = "documents"
 
 /**
@@ -25,9 +26,13 @@ const val DOCUMENTS_FEATURE_FLAG = "documents"
  * [com.slopus.happy.ui.content.look]'s, and how it is read and kept its own
  * module's ([com.slopus.happy.documents], [com.slopus.happy.todos]). A server
  * may have others, and newer formats: their tasks are the plain tasks they are.
+ * [flag] alone, among the config's `featureFlags`, turns a kind on: a server
+ * may have any of them without the others.
  */
-enum class ContentKind(val wire: String, val format: Long) {
-    Document("document", 1), TodoList("todo_list", 1);
+enum class ContentKind(val wire: String, val format: Long, val flag: String) {
+    Document("document", 1, DOCUMENTS_FEATURE_FLAG), TodoList("todo_list", 1, DOCUMENTS_FEATURE_FLAG),
+    /** Its task's name, picture and owner are all of it: it has no routes of its own, so nothing is ever asked for it. */
+    Quest("quest", 1, QUESTS_FEATURE_FLAG);
 
     companion object {
         /** The kind of `{ kind, format }`; null for one this app doesn't know, or not in that format. */
@@ -39,13 +44,14 @@ enum class ContentKind(val wire: String, val format: Long) {
     }
 }
 
-/** What a server offers: whether tasks have content at all, and the [kinds] it makes that this app knows, in its order. */
-data class ContentOffer(val on: Boolean, val kinds: List<ContentKind> = emptyList()) {
+/** What a server offers of what this app knows: the kinds a task's content shows as, each by its own flag ([on]), and the [kinds] it makes, in its order. */
+data class ContentOffer(val on: Set<ContentKind>, val kinds: List<ContentKind> = emptyList()) {
     companion object {
         /** Of `GET /v0/config`'s `config`. */
         fun of(config: JsonObject): ContentOffer {
-            if (config["featureFlags"].strings?.contains(DOCUMENTS_FEATURE_FLAG) != true) return ContentOffer(false)
-            return ContentOffer(true, config[KINDS].arr.orEmpty().mapNotNull(ContentKind::of).distinct())
+            val flags = config["featureFlags"].strings.orEmpty()
+            val on = ContentKind.entries.filterTo(LinkedHashSet()) { it.flag in flags }
+            return ContentOffer(on, config[KINDS].arr.orEmpty().mapNotNull(ContentKind::of).filter { it in on }.distinct())
         }
 
         /** The config's list of the kinds offered, each `{ kind, format }`. */

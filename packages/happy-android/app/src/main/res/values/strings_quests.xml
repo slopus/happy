@@ -13,8 +13,8 @@
     <string name="quests_failed_body">Check your connection and try again.</string>
     <string name="quest_untitled">Untitled quest</string>
     <string name="quest_owner">Owned by %1$s</string>
-    <string name="quest_empty_title">Nothing here yet</string>
-    <string name="quest_empty_body">This quest is empty for now.</string>
-    <string name="quest_missing_title">Quest not available</string>
-    <string name="quest_missing_body">This quest doesn\'t exist or isn\'t available on this server.</string>
+    <string name="content_chat_quest">Ask about this quest.</string>
+    <string name="content_ask_quest_next">What should happen next?</string>
+    <string name="content_ask_quest_plan">Suggest a plan</string>
+    <string name="content_ask_quest_summary">Summarize this quest</string>
 </resources>

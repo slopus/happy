@@ -35,9 +35,17 @@ class QuestRouteTest {
     @get:Rule
     val rule = createComposeRule()
 
-    /** A back stack an older build saved with its page on top restores, and gives way to what is under it. */
-    @Test
-    fun aBackStackSavedBeforeTheRenameRestoresToWhatIsUnderIt() {
+    /** A back stack an older build saved with a page of a quest's own on top restores, and gives way to what is under it. */
+    @Test fun aBackStackSavedBeforeTheRenameRestoresToWhatIsUnderIt() = restores(ServerProjectRoute("c1", "q1", "One"))
+    @Test fun aBackStackSavedBeforeAQuestWasATaskRestoresToWhatIsUnderIt() = restores(QuestRoute("c1", "q1", "One"))
+
+    /** The name it was saved under, which a build that renames it can't read. */
+    @Test fun itsRoutesKeepTheirSavedNames() {
+        assertEquals("com.slopus.happy.ui.quests.QuestRoute", QuestRoute.serializer().descriptor.serialName)
+        assertEquals("com.slopus.happy.ui.serverprojects.ServerProjectRoute", QuestBeforeRenameRoute.serializer().descriptor.serialName)
+    }
+
+    private fun restores(page: Any) {
         var updated by mutableStateOf(false)
         var saved: Bundle? = null
         lateinit var nav: NavHostController
@@ -47,13 +55,14 @@ class QuestRouteTest {
                 nav = remember { NavHostController(context).apply { navigatorProvider.addNavigator(ComposeNavigator()); navigatorProvider.addNavigator(DialogNavigator()); saved?.let(::restoreState) } }
                 NavHost(nav, startDestination = QuestTestHome) {
                     composable<QuestTestHome> { Text("home") }
-                    if (updated) retired<QuestBeforeRenameRoute>(nav) else composable<ServerProjectRoute> { Text("old page") }
+                    if (updated) { retired<QuestRoute>(nav); retired<QuestBeforeRenameRoute>(nav) }
+                    else { composable<QuestRoute> { Text("its page") }; composable<ServerProjectRoute> { Text("old page") } }
                 }
             }
         }
-        rule.runOnIdle { nav.navigate(ServerProjectRoute("c1", "q1", "One")) }
+        rule.runOnIdle { nav.navigate(page) }
         rule.runOnIdle {
-            assertTrue(nav.currentDestination!!.hasRoute<ServerProjectRoute>())
+            assertTrue(!nav.currentDestination!!.hasRoute<QuestTestHome>())
             saved = nav.saveState()
             updated = true
         }

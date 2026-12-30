@@ -115,6 +115,7 @@ class ContentLayoutTest {
             row("t", "Offsite packing", ContentKind.TodoList, suitcase),
             row("n", null, ContentKind.TodoList),
             row("s", "Ship the Android sidebar", null),
+            row("q", "Website relaunch", ContentKind.Quest),
         ))
         rule.setHappyContent {
             com.slopus.happy.ui.connection.AgentHomeScreen(
@@ -128,6 +129,7 @@ class ContentLayoutTest {
         fun marks(kind: ContentKind) = rule.onAllNodes(androidx.compose.ui.test.hasTestTag(ContentTags.mark(kind)), useUnmergedTree = true).fetchSemanticsNodes().size
         assertEquals("one document, two lists", listOf(1, 2), listOf(marks(ContentKind.Document), marks(ContentKind.TodoList)))
         assertTrue(rule.onAllNodes(androidx.compose.ui.test.hasTestTag(AgentHomeTags.ROW_MARK), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        assertEquals("a quest", 1, marks(ContentKind.Quest))
         shot("sidebar")
         rule.onNodeWithText("Launch plan").performClick()
         rule.onNodeWithText("Offsite packing").performClick()

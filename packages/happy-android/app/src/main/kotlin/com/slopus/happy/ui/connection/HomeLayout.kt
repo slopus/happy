@@ -194,7 +194,7 @@ class HomeLayout internal constructor(
         }
     }
 
-    /** What else an entry's hold offers, by its item key (a quest's, Space's, automaton's, artifact's or vault's Edit); set by home. */
+    /** What else an entry's hold offers, by its item key (a Space's, automaton's, artifact's or vault's Edit); set by home. */
     internal var entryActions: (String) -> List<HoldAction> = { emptyList() }
     /** An entry is held, by its item key: what its [entryActions] need is read. */
     internal var onHeld: (String) -> Unit = {}

@@ -21,9 +21,8 @@ import com.slopus.happy.sidebar.SidebarWidgetKind
  * is drawn outside what the server places (Steve, "Close this gaps"): home's
  * pages, Inbox and Plugins included, stand only where the layout puts them.
  * [projects] (Happy Agent's) stay their own section
- * under the recents. A Happy Cloud server's quests are tabs (`quest:<id>`),
- * drawn where the server placed them: none is listed on its own, and their
- * page is one entry (`nav:quests`) as the other pages are.
+ * under the recents. A Happy Cloud server's quests are tasks (`task:<id>`),
+ * and their page is one entry (`nav:quests`) as the other pages are.
  */
 @Immutable
 data class HomeLayoutBlocks(
@@ -78,7 +77,6 @@ data class HomeLayoutBlocks(
         fun of(
             feed: AgentFeed,
             widgets: List<com.slopus.happy.widgets.Widget> = emptyList(),
-            quests: List<com.slopus.happy.quests.Quest> = emptyList(),
             /** The placed entries home has no row of its own for ([sidebarEntryRows]), by item key. */
             entries: Map<String, AgentFeedRow> = emptyMap(),
         ): HomeLayoutBlocks {
@@ -137,9 +135,6 @@ data class HomeLayoutBlocks(
             for (widget in widgets) blocks.getOrPut(SidebarItem.widget(widget.id)) { mutableListOf(AgentFeedRow.Widget(widget)) }
             if (feed.spaces) blocks.getOrPut(SidebarItem.SPACES) { mutableListOf(AgentFeedRow.SpacesCatalog) }
             for ((key, row) in entries) blocks.getOrPut(key) { mutableListOf(row) }
-            for (quest in quests) {
-                blocks.getOrPut(SidebarItem.quest(quest.id)) { mutableListOf(AgentFeedRow.Quest(quest.id, quest.name, quest.icon)) }
-            }
             return HomeLayoutBlocks(blocks, listed, projects)
         }
     }

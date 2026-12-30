@@ -48,7 +48,7 @@ data class References(
     val channels: Map<String, String> = emptyMap(),
     /** The Spaces the reader joined, by ID, as titled: a link to one reads as its title now. */
     val spaces: Map<String, String> = emptyMap(),
-    /** A Happy Cloud server's quests, by ID, as named: a quest link (`happy://quests/<id>`) reads as one and opens its page. */
+    /** A Happy Cloud server's quests, by ID, as named: a quest link (`happy://quests/<id>`) reads as one and opens its task's conversation. */
     val quests: Map<String, String> = emptyMap(),
     /** Happy Cloud's vaults the reader sees, by ID, as named ("" unnamed). */
     val vaults: Map<String, String> = emptyMap(),
@@ -138,7 +138,7 @@ data class References(
             // A channel is "#" and its live name, a chip that opens it.
             "channel" -> channels[reference.id]?.trim()?.removePrefix("#")?.takeIf { it.isNotEmpty() }?.let { View.Link("#$it") } ?: inert
             // A Happy Cloud server's quest, where it shows them; Happy Agent's projects aren't on this phone. Services open nowhere yet.
-            "quest" -> quests[reference.id]?.let { name -> View.Link(name.trim().ifEmpty { words.untitledSurface }) } ?: inert
+            "quest" -> quest(reference.id)?.let { name -> View.Link(name.trim().ifEmpty { words.untitledSurface }) } ?: inert
             else -> inert
         }
     }
@@ -163,6 +163,9 @@ data class References(
         val reference = resolve(url, here) ?: return false
         return entity(reference)?.agentId in busy
     }
+
+    /** What the quest [id] is called, one its list leaves out (archived) by its conversation; null for one this reader can't open. */
+    fun quest(id: String): String? = quests[id] ?: agents[id]?.label
 
     /** The conversation a reference opens, for an agent or a workspace. */
     fun entity(reference: HappyReferences.Reference): Entity? = when (reference.kind) {

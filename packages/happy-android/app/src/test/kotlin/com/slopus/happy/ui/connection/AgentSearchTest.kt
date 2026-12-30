@@ -45,7 +45,6 @@ class AgentSearchTest {
             is AgentFeedRow.Folder -> row.name
             is AgentFeedRow.Surface -> row.name
             is AgentFeedRow.Vault -> row.name
-            is AgentFeedRow.Quest -> row.name
             AgentFeedRow.Artifacts -> "Artifacts"
             is AgentFeedRow.OpenSpace -> null
             AgentFeedRow.Plugins -> "Plugins"
@@ -212,14 +211,23 @@ class AgentSearchTest {
         ),
     )
 
-    /** Home lists no quest, so search finds them from the list the feed carries, under the server's own key; and their page. */
+    /** A quest in no row of home is found from the list the feed carries, one home has as its row, each under its conversation's key; and their page. */
     @Test
     fun aServersQuestsAndTheirPageAreFoundByName() {
-        val quests = listOf(com.slopus.happy.quests.Quest("q1", "Bridge"), com.slopus.happy.quests.Quest("q2", "Tower"))
+        val quests = listOf(com.slopus.happy.quests.Quest("q1", "Bridge", taskId = "t1"), com.slopus.happy.quests.Quest("q2", "Tower", taskId = "t2"), com.slopus.happy.quests.Quest("q3", "Old tower"))
         val shown = AgentFeed.derive(catalog(sample), quests = true, questList = quests)
-        assertTrue(shown.rows.none { it is AgentFeedRow.Quest })
         fun found(feed: AgentFeed, query: String) = agentSearchResults(feed, query, label, words, emptyList(), emptyList()).map { it.key }
-        assertEquals(listOf("quest:q2"), found(shown, "tower"))
+        assertEquals("one with no task opens nothing", listOf("agent:q2"), found(shown, "tower"))
+        // The daemon's is the same one, and one the phone doesn't hold is a quest by what it says it is.
+        fun hit(agent: String, title: String) = com.slopus.happy.search.SearchHit.parse(
+            kotlinx.serialization.json.Json.parseToJsonElement("""{"type":"task","key":"task:t-$agent","rank":1,"taskId":"t-$agent","agentId":"$agent","title":"$title","archived":true,"about":{"kind":"quest","id":"$agent","format":1},"avatar":{"kind":"emoji","emoji":"🚀"}}"""), cloud = true,
+        )!!
+        fun drawn(feed: AgentFeed) = agentSearchResults(feed, "tower", label, words, emptyList(), emptyList(), remote = com.slopus.happy.search.SearchAnswer("tower", listOf(hit("q2", "Tower"), hit("q9", "Tower 9"))), cloud = true)
+            .filterIsInstance<AgentSearchResult.Found>().map { found ->
+                Triple(found.key, found.detail, ((found.local as? AgentSearchResult.Home)?.item as? AgentHomeItem.Row)?.row?.let { (it as AgentFeedRow.Conversation).content?.wire })
+            }
+        assertEquals(listOf(Triple("agent:q2", "Quest", "quest"), Triple("agent:q9", "Quest · Archived", "quest")), drawn(shown))
+        assertEquals(listOf(null, null), drawn(AgentFeed.derive(catalog(sample))).map { it.third })
         assertEquals("home:quests", found(shown, "quests").first())
         val off = AgentFeed.derive(catalog(sample), quests = false, questList = quests)
         assertEquals(emptyList<String>(), found(off, "tower") + found(off, "quests"))

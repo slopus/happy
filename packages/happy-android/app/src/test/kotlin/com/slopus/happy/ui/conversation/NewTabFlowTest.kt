@@ -61,7 +61,7 @@ import com.slopus.happy.ui.isOnActivePage
 import com.slopus.happy.ui.messaging.ChannelPagesTags
 import com.slopus.happy.ui.messaging.ChannelRoute
 import com.slopus.happy.ui.node
-import com.slopus.happy.ui.quests.QuestRoute
+import com.slopus.happy.ui.quests.QuestTags
 import com.slopus.happy.ui.quests.QuestsRoute
 import com.slopus.happy.ui.quests.QuestsTags
 import com.slopus.happy.ui.tablet.MainPanelTags
@@ -83,8 +83,9 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
+/** From a server whose quests were no tasks yet: it has no conversation. */
 private const val BRIDGE = """{"id":"q1","name":"Bridge","ownerUserId":"sam","createdAt":1,"updatedAt":1,"version":1}"""
-private const val TOWER = """{"id":"q2","name":"Tower","ownerUserId":"bo","createdAt":2,"updatedAt":2,"version":1}"""
+private const val TOWER = """{"id":"q2","name":"Tower","ownerUserId":"bo","createdAt":2,"updatedAt":2,"version":1,"taskId":"task-q2","agentId":"q2","private":false,"taskVersion":"v1"}"""
 private const val NOBODYS = """{"id":"q3","name":"Harbour","ownerUserId":null,"version":1,"taskId":"t3","agentId":"q3","private":false,"taskVersion":"v1"}"""
 private const val TABLET = "w1280dp-h800dp-xhdpi"
 
@@ -99,6 +100,7 @@ private class MakingTeam(val team: ShareTeam) : Transport by team {
     var privates = false
     /** The server's tasks have content, and those it holds; it offers [kinds], and [refuses] makes none. */
     var contents: FakeContentServer? = null
+    var documents = true
     var kinds: String? = """[{"kind":"document","format":1},{"kind":"todo_list","format":1}]"""
     /** Its live events, for a test that sends some; else [team]'s, which sends none. */
     var events: FakeAgent? = null
@@ -176,7 +178,7 @@ private class MakingTeam(val team: ShareTeam) : Transport by team {
 
     private suspend fun config(credential: String, headers: Map<String, String>, category: RequestCategory): JsonObject {
         val answer = Json.parseToJsonElement(team.request("GET", "/v0/config", credential, null, headers, category).text).jsonObject
-        val flags = listOfNotNull(DOCUMENTS_FEATURE_FLAG.takeIf { contents != null }, QUESTS_FEATURE_FLAG.takeIf { quests != null })
+        val flags = listOfNotNull(DOCUMENTS_FEATURE_FLAG.takeIf { contents != null && documents }, QUESTS_FEATURE_FLAG.takeIf { quests != null })
         if (flags.isEmpty()) return answer
         return JsonObject(answer + ("config" to JsonObject(answer["config"]!!.jsonObject + ("featureFlags" to JsonArray(flags.map(::JsonPrimitive))) + (kinds?.takeIf { contents != null }?.let { mapOf(ContentOffer.KINDS to Json.parseToJsonElement(it)) } ?: emptyMap()))))
     }
@@ -220,7 +222,6 @@ class NewTabFlowTest {
                 at.hasRoute<NewTabDmRoute>() -> "dms"
                 at.hasRoute<ConversationRoute>() -> "thread"
                 at.hasRoute<QuestsRoute>() -> "quests"
-                at.hasRoute<QuestRoute>() -> entry.toRoute<QuestRoute>().id
                 at.hasRoute<ChannelRoute>() -> entry.toRoute<ChannelRoute>().channelId
                 else -> at.route.orEmpty()
             }
@@ -440,12 +441,18 @@ class NewTabFlowTest {
         assertStack("home")
     }
 
-    /** The page follows `quests.changed`, a row opens its quest, and the page leaves with the server's flag. */
+    /** The page follows `quests.changed`, a row opens its quest with its chat, documents off or not, and the page leaves with the server's flag. */
     @Test fun `Quests lists the server's quests, opens one, and goes when the server turns them off`() {
         val events = FakeAgent().also { team.events = it }
         team.quests = "[$BRIDGE]"
+        val server = FakeContentServer("sam", rest = team.team).apply { flags = listOf(QUESTS_FEATURE_FLAG); put(ContentKind.Quest, "q2", "Tower", owner = "bo", member = false) }
+        team.contents = server
+        team.documents = false
+        team.kinds = """[{"kind":"quest","format":1}]"""
         events.frames.trySend(Wire.hello("c0"))
         compose()
+        waitForNode(NewTabTags.goTo("quests"))
+        for (kind in ContentKind.entries) rule.node(NewTabTags.make(kind)).assertDoesNotExist()
         rule.node(NewTabTags.goTo("quests")).performClick()
         waitForNode(QuestsTags.quest("q1"))
         assertStack("home", "quests")
@@ -453,8 +460,19 @@ class NewTabFlowTest {
         events.frames.trySend(Wire.frame("c1", "quests.changed", Json.parseToJsonElement("""{"questId":"q2"}""").jsonObject))
         waitForNode(QuestsTags.quest("q2"))
         assertTrue("the server's order", rule.node(QuestsTags.quest("q2")).bounds.top < rule.node(QuestsTags.quest("q1")).bounds.top)
+        // One with no task opens nothing.
+        rule.node(QuestsTags.quest("q1")).performClick()
+        rule.waitForIdle()
+        assertStack("home", "quests")
         rule.node(QuestsTags.quest("q2")).performClick()
-        assertStack("home", "quests", "q2")
+        assertStack("home", "quests", "thread")
+        waitForNode(QuestTags.NAME, hasText("Tower"))
+        waitForNode(QuestTags.OWNER, hasText("Owned by Bo Hall"))
+        rule.node(ContentTags.SIDEBAR).performClick()
+        waitForNode(ConversationComposerTags.INPUT)
+        assertTrue("${server.calls}", server.calls.none { "/documents" in it || "/todo-lists" in it })
+        back()
+        waitForNode(QuestTags.NAME, hasTestTag(QuestTags.NAME))
         back()
         assertStack("home", "quests")
         // Named by no quest, a change is the whole list's: one gone leaves the page, and one with no owner is a row still.

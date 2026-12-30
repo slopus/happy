@@ -317,7 +317,6 @@ private fun rowTitle(row: AgentFeedRow): String = when (row) {
     is AgentFeedRow.Channel -> row.name
     is AgentFeedRow.Link -> row.title
     is AgentFeedRow.Vault -> row.name.ifBlank { stringResource(R.string.vaults_files_untitled) }
-    is AgentFeedRow.Quest -> row.name.ifBlank { stringResource(R.string.quest_untitled) }
     else -> tileLabel(row)
 }
 

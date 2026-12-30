@@ -46,7 +46,9 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
     var authors: Map<String, String> = emptyMap()
     /** A document's content is what a new one's is: nothing. */
     var emptyDocuments = false
-    var flags: List<String> = listOf(DOCUMENTS_FEATURE_FLAG)
+    @Volatile var flags: List<String> = listOf(DOCUMENTS_FEATURE_FLAG)
+    /** Its bootstrap has the member's own tasks alone (`taskScope: "sidebar"`), and any other is read by itself. */
+    var sidebar = false
     /** The kinds it offers, each with its format; null for a server that says nothing of them. */
     var kinds: List<Pair<String, Long>>? = ContentKind.entries.map { it.wire to it.format }
     /** What the member's role may do on the server. */
@@ -76,13 +78,14 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
         held[id] = Held(id, wire?.first, wire?.second ?: 0, title, owner, private, draft, writes, member, avatar)
     }
 
-    /** A change made by someone else, told as the server tells it: with [told] off, one this phone hears nothing of. */
-    @Synchronized fun change(id: String, title: String? = null, private: Boolean? = null, writes: Boolean? = null, told: Boolean = true) {
+    /** A change made by someone else, told as the server tells it: with [told] off, one this phone hears nothing of; with [listed], one only the list of quests says. */
+    @Synchronized fun change(id: String, title: String? = null, private: Boolean? = null, writes: Boolean? = null, told: Boolean = true, listed: Boolean = false) {
         val one = held.getValue(id)
         title?.let { one.title = it }
         private?.let { one.private = it }
         writes?.let { one.writes = it }
         one.version++
+        if (listed) return tell("quests.changed", JsonObject(emptyMap()))
         if (!told) return
         if (reads(one)) updated("task", "task-$id", one, buildJsonObject {
             title?.let { put("name", it) }
@@ -94,15 +97,19 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
     /** A policy, or their leaving, keeps it from them: no event of its own says so. */
     @Synchronized fun hide(id: String, hidden: Boolean = true) { held.getValue(id).hidden = hidden }
 
-    /** Its agent gives a task content, which it takes once. */
-    @Synchronized fun become(id: String, kind: ContentKind) {
+    /** Its agent gives a task content, which it takes once, told [by] each of its events in that order. */
+    @Synchronized fun become(id: String, kind: ContentKind, by: List<String> = listOf("agent", "task")) {
         val one = held.getValue(id)
         check(one.kind == null) { "once" }
         one.kind = kind.wire
         one.format = kind.format
         one.version++
-        updated("agent", id, one, buildJsonObject { put("about", about(one)) })
-        updated("task", "task-$id", one, buildJsonObject { put("about", about(one)) })
+        for (event in by) when (event) {
+            "agent" -> updated("agent", id, one, buildJsonObject { put("about", about(one)) })
+            "task" -> updated("task", "task-$id", one, buildJsonObject { put("about", about(one)) })
+            "quests" -> tell("quests.changed", buildJsonObject { put("questId", id) })
+            else -> error(event)
+        }
     }
 
     @Synchronized fun remove(id: String) {
@@ -121,7 +128,21 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
     private fun version(of: Int) = "%04d".format(of)
 
     private fun about(one: Held) = buildJsonObject { put("kind", one.kind); put("id", one.id); put("format", one.format) }
-    private fun content(one: Held): Map<String, JsonElement> = if (one.kind == null) emptyMap() else mapOf("about" to about(one))
+    /** A quest's is said only while they are on. */
+    private fun content(one: Held): Map<String, JsonElement> =
+        if (one.kind == null || one.kind == ContentKind.Quest.wire && ContentKind.Quest.flag !in flags) emptyMap() else mapOf("about" to about(one))
+    private fun flagOf(kind: String?) = ContentKind.entries.firstOrNull { it.wire == kind }?.flag ?: DOCUMENTS_FEATURE_FLAG
+
+    /** Those on `GET /v0/quests`, newest first, as the contract has each. */
+    private fun quests() = buildJsonObject {
+        put("quests", JsonArray(held.values.filter { it.kind == ContentKind.Quest.wire && reads(it) }.reversed().map { one ->
+            buildJsonObject {
+                put("id", one.id); put("agentId", one.id); put("taskId", "task-${one.id}"); put("name", one.title ?: "New Task"); put("avatar", one.avatar ?: JsonNull)
+                put("ownerUserId", one.owner); put("creatorAgentId", JsonNull); put("private", one.private); put("createdAt", 1); put("updatedAt", one.version)
+                put("version", one.version); put("taskVersion", version(one.version))
+            }
+        }))
+    }
 
     private fun agent(one: Held) = JsonObject(Wire.agent(one.id, version = version(one.version), title = one.title) + ("rootAgentId" to JsonPrimitive(one.id)) + content(one))
 
@@ -145,7 +166,7 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
     private fun config() = buildJsonObject {
         put("featureFlags", JsonArray(flags.map(::JsonPrimitive)))
         put("node", buildJsonObject { put("name", "Acme") })
-        kinds?.let { list -> put(ContentOffer.KINDS, JsonArray(if (DOCUMENTS_FEATURE_FLAG !in flags) emptyList() else list.map { (kind, format) -> buildJsonObject { put("kind", kind); put("format", format) } })) }
+        kinds?.let { list -> put(ContentOffer.KINDS, JsonArray(list.filter { flagOf(it.first) in flags }.map { (kind, format) -> buildJsonObject { put("kind", kind); put("format", format) } })) }
     }
 
     override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
@@ -155,17 +176,22 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
             "/v0/config" -> return ok(buildJsonObject { put("config", config()) })
             "/v0/permissions" -> return ok(buildJsonObject { put("owner", false); put("granted", JsonArray(granted.map(::JsonPrimitive))); put("known", JsonArray(listOf(JsonPrimitive("content.write")))) })
             "/v0/bootstrap/desktop" -> {
-                val answer = rest?.request(method, path, credential, body, headers, category) ?: return refuse(404)
+                val answer = rest?.request(method, if (sidebar) route else path, credential, body, headers, category) ?: return refuse(404)
                 val all = AgentClient.json.parseToJsonElement(answer.text).obj!!
                 return synchronized(this) {
-                    val mine = held.values.filter(::reads)
+                    val mine = held.values.filter { reads(it) && (it.member || !sidebar) }
                     ok(JsonObject(all + buildJsonObject {
                         put("config", JsonObject(all["config"].obj.orEmpty() + config()))
+                        if (sidebar) { put("taskScope", "sidebar"); put("profile", buildJsonObject { put("userId", me) }) }
                         put("tasks", JsonArray(all["tasks"].arr.orEmpty() + mine.map(::task)))
                         put("taskMemberships", JsonArray(all["taskMemberships"].arr.orEmpty() + mine.filter { it.member }.mapIndexed { index, one -> Wire.membership("task-${one.id}", "$index") }))
                     }))
                 }
             }
+        }
+        if (route == "/v0/quests" && method == "GET") {
+            calls += "GET $route"
+            return if (ContentKind.Quest.flag in flags) synchronized(this) { ok(quests()) } else refuse(404)
         }
         val sent = body?.let { runCatching { AgentClient.json.parseToJsonElement(it.decodeToString()).obj }.getOrNull() }
         val answer = synchronized(this) { own(method, route, sent) } ?: return rest?.request(method, path, credential, body, headers, category) ?: refuse(404)
@@ -194,7 +220,7 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
         if (one != null && !reads(one) && parts[0] == "agents" && !one.draft && !one.private) return refuse(403, "no_access")
         if (one == null || !reads(one)) return refuse(404)
         return when (parts[0]) {
-            "agents" -> ok(buildJsonObject { put("agent", agent(one)) })
+            "agents" -> ok(buildJsonObject { put("agent", agent(one)); if (sidebar) put("taskId", "task-${one.id}") })
             "tasks" -> when {
                 method == "GET" -> answer(one)
                 method == "POST" && parts.getOrNull(2) == "join" -> { one.member = true; answer(one) }
@@ -219,7 +245,7 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
         if (refuses || "content.write" !in granted) return refuse(403)
         val id = body["agentId"].str!!
         held[id]?.let { return answer(it, 201) }
-        val kind = body["about"].obj?.let { about -> kinds.orEmpty().firstOrNull { it.first == about["kind"].str && DOCUMENTS_FEATURE_FLAG in flags } ?: return refuse(400) }
+        val kind = body["about"].obj?.let { about -> kinds.orEmpty().firstOrNull { it.first == about["kind"].str && flagOf(it.first) in flags } ?: return refuse(400) }
         if ("id" !in body) held.values.firstOrNull { kind != null && it.owner == me && it.draft && it.title == null && it.kind == kind.first }?.let { return answer(it) }
         val one = Held(id, kind?.first, kind?.second ?: 0, null, me, private = body["private"].toString() == "true", draft = body["draft"].toString() == "true", writes = true, member = true)
         held[id] = one

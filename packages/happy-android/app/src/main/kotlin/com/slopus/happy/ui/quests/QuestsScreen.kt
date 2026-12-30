@@ -43,7 +43,8 @@ import com.slopus.happy.ui.connection.ActionMenu
 import com.slopus.happy.ui.connection.HoldAction
 import com.slopus.happy.ui.connection.LocalAgentPictures
 import com.slopus.happy.ui.connection.QuestMark
-import com.slopus.happy.ui.connection.rememberEntityAvatarEdits
+import com.slopus.happy.ui.connection.rememberTaskIconActions
+import com.slopus.happy.ui.conversation.openConversation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -95,18 +96,24 @@ internal fun QuestsPage(graph: AppGraph, nav: NavHostController, entry: NavBackS
     val quests by store.quests.collectAsStateWithLifecycle()
     val failed by store.failed.collectAsStateWithLifecycle()
     val users by session.team.users.collectAsStateWithLifecycle()
-    val me = session.catalog.collectAsStateWithLifecycle().value.userId
-    val edits = rememberEntityAvatarEdits(session)
+    val catalog by session.catalog.collectAsStateWithLifecycle()
+    val pictures by session.entityAvatarsAvailable.collectAsStateWithLifecycle()
+    val icons by session.entityIconsAvailable.collectAsStateWithLifecycle()
+    val edits = rememberTaskIconActions(session, pictures, icons, away = true)
     val scope = rememberCoroutineScope()
     CompositionLocalProvider(LocalAgentPictures provides session.pictures) {
         QuestsScreen(
             state = QuestsState.of(quests, failed),
             onBack = { nav.popBackStack() },
-            onOpen = { quest -> if (nav.currentBackStackEntry?.id == entry.id) nav.navigate(QuestRoute(connectionId, quest.id, quest.name)) },
+            onOpen = { quest -> if (quest.taskId != null && nav.currentBackStackEntry?.id == entry.id) nav.openConversation(connectionId, quest.id) },
             onRetry = { scope.launch { store.refresh() } },
             owner = { quest -> quest.ownerUserId?.let { users[it]?.name }?.takeIf { it.isNotBlank() } },
-            editable = { quest -> quest.ownerUserId != null && quest.ownerUserId == me },
-            onEdit = { quest -> editQuest(edits, store, quest) },
+            // Its task says whose it is to change; of one not read yet, only that its owner may is known.
+            editable = { quest ->
+                pictures && quest.taskId != null &&
+                    if (quest.taskId in catalog.tasks) edits.editable(quest.taskId) else quest.ownerUserId != null && quest.ownerUserId == catalog.userId
+            },
+            onEdit = { quest -> quest.taskId?.let { edits.edit(it, quest.name, quest.icon) { size, radius -> QuestMark(quest.id, null, size, radius) } } },
         )
     }
 }
@@ -126,9 +133,10 @@ internal fun QuestsOffEffect(off: Boolean, nav: NavHostController, entry: NavBac
  * and Inbox list theirs: the bar's back and "Quests", then one card of rows
  * ([CardRow]). A row is the quest's avatar (40, else its ID's placeholder),
  * its name (16/20, up to two lines) and under it its owner's name (13/16;
- * none until the team directory says it); it opens the quest's page. Held,
- * its owner's offers Edit name and icon ([editable]); anyone else's offers
- * nothing. Before the first read it is one row that spins; a read that failed with
+ * none until the team directory says it); it opens the quest, its task's
+ * conversation in its own tab, whether or not the person is in it. Held, one
+ * that is theirs to change offers Edit name and icon ([editable]), its task's;
+ * any other offers nothing. Before the first read it is one row that spins; a read that failed with
  * nothing to show says so with Retry; a server with no quests says an agent
  * can make one. Only agents make quests, so there is nothing to make or
  * search here.

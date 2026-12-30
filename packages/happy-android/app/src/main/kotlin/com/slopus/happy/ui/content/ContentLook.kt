@@ -2,6 +2,7 @@ package com.slopus.happy.ui.content
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -17,9 +18,11 @@ import com.slopus.happy.content.ContentKind
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.SceneAnimation
 import com.slopus.happy.ui.components.StateCompositions
+import com.slopus.happy.ui.components.avatar.PlaceholderAvatar
 import com.slopus.happy.ui.components.rememberReduceMotion
 import com.slopus.happy.ui.connection.AgentHomeSpec
 import com.slopus.happy.ui.conversation.NewTabAnimation
+import com.slopus.happy.ui.quests.QuestContent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -27,7 +30,8 @@ import kotlinx.coroutines.withContext
  * How a kind of content looks and what shows it: its words, its mark, its row
  * on the New Tab's list, what its empty chat offers, and its page. Every
  * screen asks this instead of naming a kind, so another is one more entry in
- * [look] beside its own [page].
+ * [look] beside its own [page]. What a kind doesn't have is null, and nothing
+ * stands in its place.
  */
 @Immutable
 internal class ContentLook(
@@ -36,19 +40,25 @@ internal class ContentLook(
     /** What one without a name is called meanwhile; never sent as its name. */
     val untitled: Int,
     val glyph: Ionicon,
-    /** Its [animation]'s last frame: the mark until that has been read, and with animations off. */
-    val still: Int,
-    /** Its line on the New Tab's list, and its picture there. */
-    val description: Int,
-    val animation: NewTabAnimation,
+    /** Its picture, one without its own's mark; null where that is the placeholder its ID picks. */
+    val art: ContentArt?,
+    /** Its line on the New Tab's list; null for one no person makes there. */
+    val description: Int?,
     /** Its empty chat's line and suggestions, for someone who writes and someone who only reads. */
     val writerAsks: ContentAsks,
     val readerAsks: ContentAsks,
-    /** Its menu's own entry, and the page that opens. */
-    val past: Int,
-    val pastRoute: (connectionId: String, agentId: String) -> Any,
+    /** Its menu's own entry. */
+    val past: ContentPast?,
     val page: @Composable (ContentPage) -> Unit,
 )
+
+/** [still] is the [animation]'s last frame: the mark until that has been read, and with animations off. */
+@Immutable
+internal class ContentArt(val animation: NewTabAnimation, val still: Int)
+
+/** What was there before, by its [words] in the menu, and the page that opens. */
+@Immutable
+internal class ContentPast(val words: Int, val route: (connectionId: String, agentId: String) -> Any)
 
 @Immutable
 internal class ContentAsks(val line: Int, vararg val suggestions: Int)
@@ -57,13 +67,11 @@ private val document = ContentLook(
     word = R.string.content_kind_document,
     untitled = R.string.content_untitled_document,
     glyph = Ionicon.DocumentTextOutline,
-    still = R.drawable.content_memo_still,
+    art = ContentArt(NewTabAnimation.Document, R.drawable.content_memo_still),
     description = R.string.new_tab_document_description,
-    animation = NewTabAnimation.Document,
     writerAsks = ContentAsks(R.string.content_chat_document, R.string.content_ask_document_summary, R.string.content_ask_document_improve, R.string.content_ask_document_continue),
     readerAsks = ContentAsks(R.string.content_chat_document_reader, R.string.content_ask_document_summary, R.string.content_ask_document_points, R.string.content_ask_document_open),
-    past = R.string.document_history,
-    pastRoute = ::TaskDocumentHistoryRoute,
+    past = ContentPast(R.string.document_history, ::TaskDocumentHistoryRoute),
     page = { DocumentContent(it) },
 )
 
@@ -71,20 +79,32 @@ private val todoList = ContentLook(
     word = R.string.content_kind_todo_list,
     untitled = R.string.content_untitled_todo_list,
     glyph = Ionicon.CheckboxOutline,
-    still = R.drawable.content_checkmark_still,
+    art = ContentArt(NewTabAnimation.TodoList, R.drawable.content_checkmark_still),
     description = R.string.new_tab_todo_list_description,
-    animation = NewTabAnimation.TodoList,
     writerAsks = ContentAsks(R.string.content_chat_todo_list, R.string.content_ask_todo_next, R.string.content_ask_todo_tidy, R.string.content_ask_todo_split),
     readerAsks = ContentAsks(R.string.content_chat_todo_list_reader, R.string.content_ask_todo_next, R.string.content_ask_todo_summary, R.string.content_ask_todo_done),
-    past = R.string.todo_deleted_todos,
-    pastRoute = ::TaskDeletedTodosRoute,
+    past = ContentPast(R.string.todo_deleted_todos, ::TaskDeletedTodosRoute),
     page = { TodoListTaskContent(it) },
+)
+
+/** Agents make it, so no list offers a new one (Steve, 2026-12-30). */
+private val quest = ContentLook(
+    word = R.string.share_kind_quest,
+    untitled = R.string.quest_untitled,
+    glyph = Ionicon.FlagOutline,
+    art = null,
+    description = null,
+    writerAsks = ContentAsks(R.string.content_chat_quest, R.string.content_ask_quest_next, R.string.content_ask_quest_plan, R.string.content_ask_quest_summary),
+    readerAsks = ContentAsks(R.string.content_chat_quest, R.string.content_ask_quest_next, R.string.content_ask_quest_summary),
+    past = null,
+    page = { QuestContent(it) },
 )
 
 internal val ContentKind.look: ContentLook
     get() = when (this) {
         ContentKind.Document -> document
         ContentKind.TodoList -> todoList
+        ContentKind.Quest -> quest
     }
 
 /** [title], or what one of this kind without a name is called. */
@@ -96,16 +116,15 @@ internal fun ContentKind.title(title: String?): String = title?.ifBlank { null }
  * New Tab picture (memo, checkmark), bare in a [size] box, played once as it
  * appears and then holding its last frame (Steve, 2026-12-28). Until the
  * animation has been read, and with animations off, it is that last frame as
- * a still ([ContentLook.still]). It plays only while the screen is resumed
+ * a still ([ContentArt.still]). It plays only while the screen is resumed
  * ([SceneAnimation]); a row scrolled away and back holds its last frame.
- * [radius] is a tile's, which this has none of, and is kept for callers that
- * size a picture in its place.
+ * A kind with no picture ([ContentLook.art]) wears the placeholder its
+ * [agentId] picks, a tile with [radius]'s corners, which the bare ones have none of.
  */
 @Composable
-@Suppress("UNUSED_PARAMETER")
-internal fun ContentMark(kind: ContentKind, size: Dp, radius: Dp = AgentHomeSpec.tileRadius * (size / AgentHomeSpec.mark)) {
-    val look = kind.look
-    val raw = look.animation.raw
+internal fun ContentMark(kind: ContentKind, agentId: String, size: Dp, radius: Dp = AgentHomeSpec.tileRadius * (size / AgentHomeSpec.mark)) {
+    val art = kind.look.art ?: return PlaceholderAvatar(agentId, size, shape = RoundedCornerShape(radius))
+    val raw = art.animation.raw
     val reduceMotion = rememberReduceMotion()
     val context = LocalContext.current
     // Read off the main thread: the memo is half a megabyte of JSON.
@@ -113,7 +132,7 @@ internal fun ContentMark(kind: ContentKind, size: Dp, radius: Dp = AgentHomeSpec
         if (!value) value = withContext(Dispatchers.IO) { StateCompositions.get(context.applicationContext, raw) } != null
     }
     if (reduceMotion || !ready) {
-        Image(painterResource(look.still), contentDescription = null, modifier = Modifier.size(size), contentScale = ContentScale.Fit)
+        Image(painterResource(art.still), contentDescription = null, modifier = Modifier.size(size), contentScale = ContentScale.Fit)
     } else {
         SceneAnimation(raw, requested = 1, onReplay = null, size = size)
     }

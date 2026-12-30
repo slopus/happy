@@ -12,8 +12,8 @@
     <string name="quests_failed_body">請檢查網路連線後再試一次。</string>
     <string name="quest_untitled">未命名征程</string>
     <string name="quest_owner">擁有者：%1$s</string>
-    <string name="quest_empty_title">這裡還沒有內容</string>
-    <string name="quest_empty_body">此征程目前是空的。</string>
-    <string name="quest_missing_title">征程無法使用</string>
-    <string name="quest_missing_body">此征程不存在，或在此伺服器上無法使用。</string>
+    <string name="content_chat_quest">詢問這個征程的情況。</string>
+    <string name="content_ask_quest_next">接下來該做什麼？</string>
+    <string name="content_ask_quest_plan">提出一個計畫</string>
+    <string name="content_ask_quest_summary">總結這個征程</string>
 </resources>

@@ -43,6 +43,8 @@ data class ContentTask(
     val private: Boolean = false,
     /** Its creator's alone until its first name, content or message, which publishes it. */
     val draft: Boolean = false,
+    /** Null while its task isn't here, and for one with no owner. */
+    val ownerUserId: String? = null,
 ) {
     companion object {
         const val MAX_TITLE = 100
@@ -62,6 +64,7 @@ data class ContentTask(
                 writes = mayWrite && edits && TaskAccess.of(catalog, agentId, bringing)?.writable != false,
                 private = catalog.isPrivate(task),
                 draft = task != null && catalog.isDraft(agentId),
+                ownerUserId = task?.string("ownerUserId"),
             )
         }
     }
@@ -119,8 +122,8 @@ class ContentTasks(
     private val offerState = MutableStateFlow<ContentOffer?>(null)
     /** What the server offers, as last known; null until it is, on this phone's first connection. */
     val offer: StateFlow<ContentOffer?> = offerState.asStateFlow()
-    /** Whether the server's tasks have content now. */
-    val on: Boolean get() = offerState.value?.on == true
+    /** Whether the server's tasks show [kind] as their content now. */
+    fun shows(kind: ContentKind): Boolean = offerState.value?.on?.contains(kind) == true
 
     private val lostState = MutableStateFlow<List<LostContent>>(emptyList())
     /** Those lost, until the pages that showed them closed ([told]). */
@@ -149,7 +152,9 @@ class ContentTasks(
         lock.withLock {
             held = value[HELD].obj.orEmpty().mapNotNull { (id, kind) -> ContentKind.entries.firstOrNull { it.wire == kind.str }?.let { id to it } }.toMap()
             if (offerState.value == null) value[ON].str?.let { on ->
-                offerState.value = ContentOffer(on == "true", value[KINDS].arr.orEmpty().mapNotNull { kind -> ContentKind.entries.firstOrNull { it.wire == kind.str } })
+                // Kept before quests were tasks, it says of documents and todo lists alone.
+                val shown = value[SHOWN].arr?.let(::kindsOf) ?: if (on == "true") ContentKind.entries.filter { it.flag == DOCUMENTS_FEATURE_FLAG } else emptyList()
+                offerState.value = ContentOffer(shown.toSet(), kindsOf(value[KINDS].arr.orEmpty()))
             }
         }
     }
@@ -192,11 +197,14 @@ class ContentTasks(
 
     private suspend fun keepAll() = keep(buildJsonObject {
         offerState.value?.let { offer ->
-            put(ON, JsonPrimitive(offer.on.toString()))
+            put(ON, JsonPrimitive(offer.on.any { it.flag == DOCUMENTS_FEATURE_FLAG }.toString()))
+            put(SHOWN, JsonArray(offer.on.map { JsonPrimitive(it.wire) }))
             put(KINDS, JsonArray(offer.kinds.map { JsonPrimitive(it.wire) }))
         }
         put(HELD, JsonObject(held.mapValues { JsonPrimitive(it.value.wire) }))
     })
+
+    private fun kindsOf(kept: List<kotlinx.serialization.json.JsonElement>) = kept.mapNotNull { kind -> ContentKind.entries.firstOrNull { it.wire == kind.str } }
 
     private suspend fun known(): Set<String> = lock.withLock { held.keys } + catalog.value.contents().keys
 
@@ -225,6 +233,14 @@ class ContentTasks(
             loading.join()
             val listed = catalog.value.tasks.values.mapNotNullTo(HashSet()) { it["agent"].obj?.string("id") }
             for (id in known() - listed) check(id)
+        }
+    }
+
+    /** [agents] left a list the server keeps of what the person may read: each this phone knows is asked for, as nothing else may say it is no longer theirs. */
+    fun unlisted(agents: Set<String>) {
+        if (agents.isNotEmpty()) scope.launch {
+            loading.join()
+            for (id in agents intersect known()) check(id)
         }
     }
 
@@ -285,7 +301,10 @@ class ContentTasks(
     private companion object {
         const val TRIES = 3
         const val HELD = "held"
+        /** Whether documents and todo lists are on: all an older build reads. */
         const val ON = "on"
+        /** The kinds that are on, whatever their flag. */
+        const val SHOWN = "shown"
         const val KINDS = "kinds"
     }
 }

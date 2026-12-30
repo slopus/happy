@@ -197,7 +197,7 @@ internal class AppClientToolsScreen(
         if (target is HappyLink.Reference && target.kind in NO_PAGE) throw ClientToolRefusal("The phone app has no page for a ${target.kind.name.lowercase()}.")
         if (!opens.opens(url, connectionId)) throw ClientToolRefusal("The phone app has no page for this link.")
         clear()
-        if (target is HappyLink.Reference && target.kind == HappyReferenceKind.Agent) openConversation(target.id)
+        if (target is HappyLink.Reference && (target.kind == HappyReferenceKind.Agent || target.kind == HappyReferenceKind.Quest)) openConversation(target.id)
         else opens.open(url, connectionId)
     }
 
@@ -273,7 +273,7 @@ internal class AppClientToolsScreen(
     }
 
     private companion object {
-        val NO_PAGE = setOf(HappyReferenceKind.Workspace, HappyReferenceKind.Project, HappyReferenceKind.Quest, HappyReferenceKind.Service)
+        val NO_PAGE = setOf(HappyReferenceKind.Workspace, HappyReferenceKind.Project, HappyReferenceKind.Service)
         const val SHOWN_MILLIS = 6_000L
     }
 }

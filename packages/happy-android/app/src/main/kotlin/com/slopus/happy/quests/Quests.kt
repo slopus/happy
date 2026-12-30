@@ -1,7 +1,6 @@
 package com.slopus.happy.quests
 
 import androidx.compose.runtime.Immutable
-import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.agent.AgentEvent
 import com.slopus.happy.agent.EntityIcon
@@ -31,8 +30,10 @@ import kotlinx.serialization.json.put
 
 /*
  * A Happy Cloud server's quests (prototype; happy-cluster `/v0/quests`,
- * docs/quests.md): a cluster entity an agent creates, with a name and
- * an avatar, owned by the member the agent acts for. Unrelated to Happy
+ * docs/quests.md): tasks whose content is a quest
+ * ([com.slopus.happy.content.ContentKind.Quest]), so its name, picture, owner,
+ * chat and tab are its task's and nothing of it is changed here. This is the
+ * list of them the Quests page shows. Unrelated to Happy
  * Agent's projects (a registered folder or repository: `projects/`,
  * [com.slopus.happy.agent.AgentCatalog.projects], [com.slopus.happy.agent.AgentFeedSection.Projects]).
  * Shown only on a Happy Cloud server whose
@@ -46,7 +47,12 @@ const val QUESTS_FEATURE_FLAG = "quests"
 fun questsOffered(config: JsonObject?): Boolean =
     config?.get("featureFlags").strings?.contains(QUESTS_FEATURE_FLAG) == true
 
-/** One quest of a Happy Cloud server, as `GET /v0/quests` sends it. [avatar] is the shared entity avatar, or null. */
+/**
+ * One quest of a Happy Cloud server, as `GET /v0/quests` sends it, joined or
+ * not: its [id] is its task's agent's. [avatar] is the shared entity avatar,
+ * or null. [taskId] is null from a server whose quests were no tasks yet:
+ * such a one is listed and opens nothing.
+ */
 @Immutable
 data class Quest(
     val id: String,
@@ -57,9 +63,10 @@ data class Quest(
     val createdAt: Long = 0,
     val updatedAt: Long = 0,
     val version: Long = 0,
+    val taskId: String? = null,
 ) {
-    /** What it wears: its photo, icon, art or emoji, read from `GET /v0/quests/:id/avatar`; null for its placeholder. */
-    val icon: EntityIcon? get() = EntityIcon.of(path(id), avatar)
+    /** What it wears: its task's photo, icon, art or emoji (`GET /v0/tasks/:id/avatar`); null for its placeholder. */
+    val icon: EntityIcon? get() = taskId?.let { EntityIcon.of(EntityIcon.taskPath(it), avatar) }
 
     fun toJson(): JsonObject = buildJsonObject {
         put("id", id)
@@ -70,11 +77,10 @@ data class Quest(
         put("createdAt", createdAt)
         put("updatedAt", updatedAt)
         put("version", version)
+        taskId?.let { put("taskId", it) }
     }
 
     companion object {
-        fun path(id: String) = "/v0/quests/${AgentClient.escape(id)}/avatar"
-
         /** One quest of the wire; null for one without an ID. */
         fun of(element: JsonElement?): Quest? {
             val o = element.obj ?: return null
@@ -88,6 +94,7 @@ data class Quest(
                 createdAt = o["createdAt"].long ?: 0,
                 updatedAt = o["updatedAt"].long ?: 0,
                 version = o["version"].long ?: 0,
+                taskId = o["taskId"].str?.takeIf { it.isNotBlank() },
             )
         }
 
@@ -95,30 +102,10 @@ data class Quest(
     }
 }
 
-/** The server's `/v0/quests` routes: read only, as quests are made by agents. */
+/** The server's `GET /v0/quests`; everything else about one is its task's. */
 class QuestsClient(private val client: AgentClient) {
-    /** Every quest, newest first. */
+    /** Those the person may read, newest first. */
     suspend fun list(): List<Quest> = Quest.list(client.decode<JsonObject>("GET", "/v0/quests")["quests"])
-
-    /** Renames the quest (`PATCH /v0/quests/:id`, its owner's): the quest as it now stands. */
-    suspend fun rename(id: String, name: String): Quest? =
-        Quest.of(client.decode<JsonObject>("PATCH", "/v0/quests/${AgentClient.escape(id)}", buildJsonObject { put("name", name) })["quest"])
-
-    /**
-     * Puts [change] (a photo, or a built-in icon, art or emoji) on the quest, or takes its avatar away with
-     * null (`PUT`/`DELETE /v0/quests/:id/avatar`, its owner's): the quest as it now stands, where the answer says it.
-     */
-    suspend fun setAvatar(id: String, change: com.slopus.happy.agent.EntityAvatarChange?): Quest? {
-        val answer = com.slopus.happy.agent.EntityAvatarChange.send(client, Quest.path(id), change)
-        return runCatching { Quest.of((AgentClient.json.parseToJsonElement(answer.text) as? JsonObject)?.get("quest")) }.getOrNull()
-    }
-
-    /** One quest; null where the server has none by [id] (`404`). */
-    suspend fun quest(id: String): Quest? = try {
-        Quest.of(client.decode<JsonObject>("GET", "/v0/quests/${AgentClient.escape(id)}")["quest"])
-    } catch (e: AgentApiException) {
-        if (e.status == 404) null else throw e
-    }
 }
 
 /**
@@ -131,12 +118,6 @@ class QuestsClient(private val client: AgentClient) {
  */
 class QuestsStore(
     private val read: suspend () -> List<Quest>,
-    private val readOne: suspend (String) -> Quest?,
-    /** `PATCH /v0/quests/:id` and `PUT|DELETE …/avatar` ([QuestsClient]); each answers the quest as it stands, where it says. */
-    private val renameOne: suspend (String, String) -> Quest?,
-    private val avatarOne: suspend (String, com.slopus.happy.agent.EntityAvatarChange?) -> Quest?,
-    /** The person reading: only a quest's owner renames it or changes its icon. */
-    private val me: () -> String?,
     events: SharedFlow<AgentEvent>,
     config: Flow<JsonObject?>,
     private val scope: CoroutineScope,
@@ -211,49 +192,15 @@ class QuestsStore(
         keep(buildJsonObject { put(QUESTS, JsonArray(list.map { it.toJson() })) })
     }
 
-    /** Whether the person reading owns [id], and so may rename it and change its icon (the server refuses anyone else). */
-    fun editable(id: String): Boolean {
-        val owner = questsState.value?.firstOrNull { it.id == id }?.ownerUserId ?: return false
-        return owner == me()
-    }
-
-    /** Renames [id]; the list takes the answer at once, and `quests.changed` reads it again. A refusal throws. */
-    suspend fun rename(id: String, name: String) = took(renameOne(id, name.trim()))
-
-    /** Changes [id]'s avatar, or takes it away with null; as [rename]. */
-    suspend fun setAvatar(id: String, change: com.slopus.happy.agent.EntityAvatarChange?) = took(avatarOne(id, change))
-
-    private suspend fun took(quest: Quest?) {
-        if (quest == null) return refresh()
-        lock.withLock {
-            val list = questsState.value ?: return@withLock
-            questsState.value = list.map { if (it.id == quest.id) quest else it }
-            keepAll()
-        }
-    }
-
-    /** The quest [id] as the list has it, else read on its own (a link to one the list hasn't read yet); null where there is none. */
-    suspend fun quest(id: String): Quest? {
-        questsState.value?.firstOrNull { it.id == id }?.let { return it }
-        // One the list hasn't read yet (made a moment ago): the list is read again, so its tab and row show too.
-        return readOne(id)?.also { if (questsState.value != null) scope.launch { refresh() } }
-    }
-
-    /** Reads the list again where [ids] (the sidebar's `quest:<id>` items) name a quest it doesn't hold yet. */
-    fun want(ids: Collection<String>) {
-        val held = questsState.value ?: return
-        if (ids.any { id -> held.none { it.id == id } }) scope.launch { refresh() }
-    }
-
     companion object {
-        /** The event that says a quest was made or changed (`{ questId }`). */
+        /** The event that says a quest was made or changed (`{ questId }`), or that the list may have (`{}`). */
         const val CHANGED = "quests.changed"
         /** Where the list is kept beside the catalog. */
         const val RESOURCE = "quests"
         private const val QUESTS = "quests"
 
-        /** The names [quests] read as in a message's links, by ID. */
+        /** The names [quests] read as in a message's links, by ID; one with no task opens nothing, so its link is none. */
         fun names(quests: Flow<List<Quest>?>): Flow<Map<String, String>> =
-            quests.map { list -> list.orEmpty().associate { it.id to it.name } }.distinctUntilChanged()
+            quests.map { list -> list.orEmpty().filter { it.taskId != null }.associate { it.id to it.name } }.distinctUntilChanged()
     }
 }

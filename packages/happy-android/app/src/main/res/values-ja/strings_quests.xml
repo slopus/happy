@@ -12,8 +12,8 @@
     <string name="quests_failed_body">接続を確認して、もう一度お試しください。</string>
     <string name="quest_untitled">無題のクエスト</string>
     <string name="quest_owner">オーナー: %1$s</string>
-    <string name="quest_empty_title">まだ何もありません</string>
-    <string name="quest_empty_body">このクエストは今のところ空です。</string>
-    <string name="quest_missing_title">クエストを利用できません</string>
-    <string name="quest_missing_body">このクエストは存在しないか、このサーバーでは利用できません。</string>
+    <string name="content_chat_quest">このクエストについて質問できます。</string>
+    <string name="content_ask_quest_next">次に何をすべきですか？</string>
+    <string name="content_ask_quest_plan">計画を提案して</string>
+    <string name="content_ask_quest_summary">このクエストを要約して</string>
 </resources>

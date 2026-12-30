@@ -12,8 +12,8 @@
     <string name="quests_failed_body">Comprova la connexió i torna-ho a provar.</string>
     <string name="quest_untitled">Missió sense títol</string>
     <string name="quest_owner">Propietari: %1$s</string>
-    <string name="quest_empty_title">Encara no hi ha res</string>
-    <string name="quest_empty_body">Aquesta missió és buida de moment.</string>
-    <string name="quest_missing_title">Missió no disponible</string>
-    <string name="quest_missing_body">Aquesta missió no existeix o no està disponible en aquest servidor.</string>
+    <string name="content_chat_quest">Pregunta sobre aquesta missió.</string>
+    <string name="content_ask_quest_next">Quin és el pas següent?</string>
+    <string name="content_ask_quest_plan">Proposa un pla</string>
+    <string name="content_ask_quest_summary">Resumeix aquesta missió</string>
 </resources>

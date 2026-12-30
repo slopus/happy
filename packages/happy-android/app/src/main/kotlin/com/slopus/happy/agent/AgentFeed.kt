@@ -152,19 +152,7 @@ sealed interface AgentFeedRow {
         override val key get() = "link-$id"
     }
 
-    /**
-     * A Happy Cloud server's quest (prototype, `/v0/quests`) as a tab,
-     * where the new sidebar places its `quest:<id>` item
-     * ([com.slopus.happy.ui.connection.HomeLayoutBlocks.of]), and as search
-     * finds it. Its avatar ([icon], else the placeholder its ID picks) and
-     * [name]; it opens its own page. Home lists none: [Quests] is their
-     * page. Not Happy Agent's project, which is a [Folder].
-     */
-    data class Quest(val id: String, val name: String, val icon: EntityIcon? = null) : AgentFeedRow {
-        override val key get() = "quest-$id"
-    }
-
-    /** The Quests page (`nav:quests`): every quest of a Happy Cloud server whose `quests` flag is on. */
+    /** The Quests page (`nav:quests`): every quest of a Happy Cloud server whose `quests` flag is on. Each is a task, its row a [Conversation]. */
     data object Quests : AgentFeedRow {
         override val key get() = "quests"
     }
@@ -521,8 +509,8 @@ data class AgentFeed(
             quests: Boolean = false,
             /** Those quests as last read ([AgentFeed.questList]). */
             questList: List<com.slopus.happy.quests.Quest> = emptyList(),
-            /** The server's tasks have content (its `documents` flag); off, one that does is the plain task it is. */
-            contents: Boolean = false,
+            /** The kinds the server's tasks show as their content, each by its own flag; one with any other is the plain task it is. */
+            contents: Set<com.slopus.happy.content.ContentKind> = emptySet(),
         ): AgentFeed {
             if (!catalog.loaded) return Empty
             val removed = intents.removed
@@ -665,7 +653,7 @@ data class AgentFeed(
                     taskId = id, ownIcon = icon != null, icon = icon,
                     draft = draft,
                     mentions = id?.let(taskMentions::get) ?: 0,
-                    content = if (contents) catalog.contentOf(agentId, task) else null,
+                    content = catalog.contentOf(agentId, task)?.takeIf { it in contents },
                     // A draft is thrown away from its menu instead.
                     archive = id?.takeIf { !draft }?.let { ArchiveTarget.task(it, task, cloud, onePerson = catalog.userId == null) },
                 )

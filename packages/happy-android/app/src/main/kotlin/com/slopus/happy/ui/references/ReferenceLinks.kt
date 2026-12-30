@@ -91,8 +91,7 @@ class ReferenceOpener(
             return
         }
         if (reference.kind == "quest") {
-            val name = references.quests[reference.id] ?: return
-            nav.navigate(com.slopus.happy.ui.quests.QuestRoute(connectionId, reference.id, name))
+            if (references.quest(reference.id) != null) nav.openConversation(connectionId, reference.id)
             return
         }
         if (reference.kind == "vault" || reference.kind == "surface" && references.cloud) {
