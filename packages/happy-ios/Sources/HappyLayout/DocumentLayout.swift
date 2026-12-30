@@ -52,6 +52,28 @@ public struct DocumentIndent: Equatable, Sendable {
     }
 }
 
+/// The side a paragraph's text starts from: its first letter's, as a web
+/// page's `dir="auto"` has it.
+public enum DocumentDirection {
+    /// Whether `text` reads right to left: nil where it has no letter to
+    /// say (empty, or digits and signs alone).
+    public static func isRightToLeft(_ text: some StringProtocol) -> Bool? {
+        for scalar in text.unicodeScalars {
+            switch scalar.value {
+            case 0x200E: return false
+            case 0x200F, 0x061C: return true
+            default: break
+            }
+            guard scalar.properties.isAlphabetic else { continue }
+            switch scalar.value {
+            case 0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF, 0x10800...0x10FFF, 0x1E800...0x1EFFF: return true
+            default: return false
+            }
+        }
+        return nil
+    }
+}
+
 /// What a line draws beside its text, in the coordinates of its laid-out
 /// fragment: a bullet, a number, a task's box, a quote's bar or a code
 /// block's fill. The text view's layout fragments draw these frames.
@@ -84,7 +106,9 @@ public struct DocumentMarkerLayout: Equatable, Sendable {
     ///     starts an indented paragraph's fragment at its indent, and the
     ///     markers sit left of that, so they come out negative.
     ///   - width: the text container's width.
-    public init(kind: DocumentLineKind, depth: Int, firstLine: CGRect, lastLine: CGRect, origin: CGFloat, width: CGFloat) {
+    ///   - rightToLeft: the paragraph starts at the right: its indent is
+    ///     there, and what stands beside the text goes there too.
+    public init(kind: DocumentLineKind, depth: Int, firstLine: CGRect, lastLine: CGRect, origin: CGFloat, width: CGFloat, rightToLeft: Bool = false) {
         typealias M = Metrics
         let base = CGFloat(max(0, depth)) * DocumentIndent.Metrics.level - origin
         let column = DocumentIndent.Metrics.marker
@@ -108,6 +132,13 @@ public struct DocumentMarkerLayout: Equatable, Sendable {
         case .text, .heading, .object:
             break
         }
+        guard rightToLeft else { return }
+        func mirrored(_ rect: CGRect) -> CGRect {
+            CGRect(x: width - origin * 2 - rect.maxX, y: rect.minY, width: rect.width, height: rect.height)
+        }
+        marker = marker.map(mirrored)
+        decoration = decoration.map(mirrored)
+        target = target.map(mirrored)
     }
 
     public init(marker: CGRect? = nil, decoration: CGRect? = nil, target: CGRect? = nil) {
@@ -306,8 +337,8 @@ public enum DocumentObjectLayout {
     }
 
     /// A label at the start, centred down (the note for what can't be shown).
-    public static func note(_ label: CGSize, in size: CGSize) -> CGRect {
-        CGRect(x: Metrics.notePadding, y: (size.height - label.height) / 2, width: label.width, height: label.height)
+    public static func note(_ label: CGSize, in size: CGSize, rightToLeft: Bool = false) -> CGRect {
+        CGRect(x: rightToLeft ? size.width - Metrics.notePadding - label.width : Metrics.notePadding, y: (size.height - label.height) / 2, width: label.width, height: label.height)
     }
 
     /// A table's grid: the lines between rows and columns, and each cell's

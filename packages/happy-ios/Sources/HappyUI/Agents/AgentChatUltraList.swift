@@ -269,8 +269,10 @@ final class AgentChatUltraList: UIView {
                 list.applyChanges(newInsets: .init(top: insets.top, bottom: insets.bottom), anchorMode: .preserveVisibleContent,
                                   compensatesInsetChange: keyboard?.compensates ?? false, transition: keyboard?.transition ?? .none)
             }
+            let shown = shownRows()
             list.resize(to: frame)
             viewportSize = size
+            slideRows(from: shown)
             flight?.follow(in: list)
             return
         }
@@ -290,6 +292,46 @@ final class AgentChatUltraList: UIView {
                           compensatesInsetChange: keyboard?.compensates ?? !list.isTracking,
                           transition: keyboard?.transition ?? .none)
         flight?.follow(in: list)
+    }
+
+    /// What each row view showed before a new width, and how far a slide
+    /// still under way had it from its place.
+    private func shownRows() -> [String: (plan: ChatRowPlan, offset: CGFloat)] {
+        guard window != nil, UIView.inheritedAnimationDuration > 0 else { return [:] }
+        var shown: [String: (plan: ChatRowPlan, offset: CGFloat)] = [:]
+        for case let view as AgentChatRowView in list.loadedItemViews { shown[view.row.identity] = (view.plan, view.slideOffset) }
+        return shown
+    }
+
+    /// Another width in an animation: each row draws itself for it at once,
+    /// while its box still grows or narrows on the panel's curve. What a
+    /// message stands by (its bubble's trailing edge, an agent's words'
+    /// leading one) starts from where it was and goes with the box.
+    private func slideRows(from shown: [String: (plan: ChatRowPlan, offset: CGFloat)]) {
+        let timing = window != nil && UIView.inheritedAnimationDuration > 0 ? resizeTiming : nil
+        for case let view as AgentChatRowView in list.loadedItemViews {
+            guard let timing else { view.stopSliding(); continue }
+            // A row the new width brings on was laid out, unseen, at the old one.
+            let was = shown[view.row.identity] ?? (view.row.plan, 0)
+            view.slide(from: was.plan, offset: was.offset, timing: timing)
+        }
+    }
+
+    /// The curve the list's rows change width on, which is that of its own
+    /// change (UltraView's `inheritedResizeTransition`).
+    private var resizeTiming: CABasicAnimation {
+        let own = (list.layer.animationKeys() ?? []).lazy.compactMap { self.list.layer.animation(forKey: $0) as? CABasicAnimation }
+            .first { ["bounds", "bounds.size", "position"].contains($0.keyPath ?? "") && $0.duration > 0 }
+        if let copy = own?.copy() as? CABasicAnimation {
+            copy.delegate = nil
+            copy.beginTime = 0
+            copy.timeOffset = 0
+            return copy
+        }
+        let plain = CABasicAnimation()
+        plain.duration = UIView.inheritedAnimationDuration
+        plain.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        return plain
     }
 
     /// The conversation's rows, oldest first as the screen plans them,
@@ -819,6 +861,7 @@ final class AgentChatRowView: ListRowView, UIGestureRecognizerDelegate {
         if row.identity != self.row.identity || row.plan.id != plan.id {
             self.row.transcript?.replySwipe.losing(self)
             canvas.layer.removeAnimation(forKey: "transform")
+            stopSliding()
             slideReply(0)
             for layer in [canvas.layer, reveal.overlay, reveal.ground.layer] {
                 layer.removeAnimation(forKey: "arrival")
@@ -907,6 +950,49 @@ final class AgentChatRowView: ListRowView, UIGestureRecognizerDelegate {
         }
     }
 
+    private static let slideKey = "width.slide"
+    private static let dissolveKey = "width.dissolve"
+
+    /// How far a width change's slide has the drawing from its place now.
+    var slideOffset: CGFloat {
+        guard canvas.layer.animation(forKey: Self.slideKey) != nil, let shown = canvas.layer.presentation() else { return 0 }
+        return shown.position.x - canvas.layer.position.x
+    }
+
+    func stopSliding() {
+        for layer in [canvas.layer, reveal.overlay, reveal.ground.layer] {
+            layer.removeAnimation(forKey: Self.slideKey)
+            layer.removeAnimation(forKey: Self.dissolveKey)
+        }
+    }
+
+    /// The drawing goes from where `before` had it, in a row whose box is
+    /// changing width on `timing`'s curve, to its own place. Words that
+    /// wrap anew dissolve into their new lines on the way.
+    func slide(from before: ChatRowPlan, offset: CGFloat, timing: CABasicAnimation) {
+        stopSliding()
+        guard before !== plan else { return }
+        let from = ChatRowSlide.offset(from: before.messageFrame, to: plan.messageFrame, width: plan.size.width) + offset
+        let rewraps = abs(before.size.height - plan.size.height) > 0.5 || abs(before.messageFrame.width - plan.messageFrame.width) > 0.5
+        for layer in [canvas.layer, reveal.overlay, reveal.ground.layer] {
+            if abs(from) > 0.1, let slide = timing.copy() as? CABasicAnimation {
+                slide.keyPath = "position.x"
+                slide.isAdditive = true
+                slide.fromValue = from
+                slide.toValue = 0
+                slide.byValue = nil
+                layer.add(slide, forKey: Self.slideKey)
+            }
+            if rewraps, !reveal.isActive {
+                let dissolve = CATransition()
+                dissolve.type = .fade
+                dissolve.duration = timing.duration / Double(timing.speed > 0 ? timing.speed : 1)
+                dissolve.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                layer.add(dissolve, forKey: Self.dissolveKey)
+            }
+        }
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         layoutCanvas()
@@ -924,8 +1010,14 @@ final class AgentChatRowView: ListRowView, UIGestureRecognizerDelegate {
         let frame = CGRect(x: 0, y: 0, width: bounds.width, height: max(bounds.height, plan.size.height))
         // Not by its `frame`, which a reply swipe's slide moves: setting that would put the row back mid-swipe.
         let center = CGPoint(x: frame.midX, y: frame.midY)
-        if canvas.bounds.size != frame.size { canvas.bounds.size = frame.size }
-        if canvas.center != center { canvas.center = center }
+        guard canvas.bounds.size != frame.size || canvas.center != center else { return reveal.layout(frame) }
+        // At once, what is in it too, in a panel's animation as well: what
+        // moves is the row's box and the drawing's slide in it (`slide`).
+        UIView.performWithoutAnimation {
+            canvas.bounds.size = frame.size
+            canvas.center = center
+            if window != nil { canvas.layoutIfNeeded() }
+        }
         reveal.layout(frame)
     }
 
