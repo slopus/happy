@@ -694,6 +694,8 @@ private fun AgentBubble(row: String, said: String?, max: Dp, ink: Color, join: C
     // The words fade in as the bubble grows; a message there from the start shows at once.
     val words = remember { Animatable(if (text == null) 0f else 1f) }
     LaunchedEffect(text != null) { if (text != null) words.animateTo(1f, OnboardingMotion.moving()) }
+    // With animations off the words are there as the dots go, never an empty bubble between them.
+    val still = rememberReduceMotion()
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
         Box(
             Modifier
@@ -706,7 +708,7 @@ private fun AgentBubble(row: String, said: String?, max: Dp, ink: Color, join: C
             if (text == null) {
                 Dots(ink)
             } else {
-                Box(Modifier.graphicsLayer { alpha = words.value }.padding(horizontal = OnboardingChatSpec.paddingHorizontal, vertical = OnboardingChatSpec.paddingVertical)) {
+                Box(Modifier.graphicsLayer { alpha = if (still) 1f else words.value }.padding(horizontal = OnboardingChatSpec.paddingHorizontal, vertical = OnboardingChatSpec.paddingVertical)) {
                     // The gradient's ink, as every Cloud step's words.
                     WithHappyColors(HappyTheme.colors.copy(text = ink)) { MarkdownView(chatMarkdown(text), onLink = onLink, prose = OnboardingChatSpec.prose) }
                 }

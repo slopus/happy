@@ -83,7 +83,9 @@ import kotlinx.coroutines.delay
  *   [AnchorSpec.SHARE] of the way down the visible transcript, under the bar and over the field's place, so every batch
  *   rests at one line whether it offers the field or not. Where its foot and [AnchorSpec.foot] under it would not be in
  *   sight there, it goes on just far enough, its top never less than [AnchorSpec.margin] from the visible top. The
- *   first message of a chat starts at that line, and a chat come back to opens at its rest, on its first frame.
+ *   first message of a chat starts at that line, growing out of the dots before the first read. A chat come back to
+ *   opens at its rest: there on its first frame, or, read after the dots, fading in whole where it rests, never
+ *   growing or scrolling there ([SteadyRoom.arrivals]).
  * - Nothing jumps: the column is laid out from the top, so what comes in under a row never moves it, and the person's
  *   answer and the dots after it land in room already there. The scroll only ever goes down the transcript, in one
  *   movement with what it is for; the room under it never shrinks. A reader who scrolled is left where they are until
@@ -118,7 +120,21 @@ internal fun SteadyChatPage(
 ) {
     val dark = HappyTheme.colors.dark
     val ink = if (dark) StartSpec.darkText else StartSpec.lightText
-    val scroll = rememberScrollState(room.scrolled)
+    val rows = chatRows(state, cards)
+    // The agent's batch: from the first row of its latest turn that says something on. Its dots are not one yet: they
+    // stand in the room there is under the person's answer.
+    val turns = rows.indices.filter { (rows[it] as? ChatRow.Agent)?.face == true }
+    val latest = turns.lastOrNull { (rows[it] as ChatRow.Agent).text != null } ?: 0
+    val batch = rows.getOrNull(latest)?.key
+    // The first read after the dots brought more than a first message: a chat come back to, at rest as it shows.
+    val returning = !room.read && state.items.isNotEmpty() && seen.isNotEmpty() && latest > 0
+    if (state.items.isNotEmpty()) room.read = true
+    if (returning) {
+        room.arrive()
+        rows.mapTo(seen) { it.key }
+    }
+    // Another transcript is another scroll: this one's range is the dots', too short for it to open at its rest.
+    val scroll = key(room.arrivals) { rememberScrollState(room.scrolled) }
     // Where it is, always: the page a look fades in starts there.
     LaunchedEffect(scroll) { snapshotFlow { scroll.value }.collect { room.scrolled = it } }
     var draft by draftState
@@ -137,7 +153,6 @@ internal fun SteadyChatPage(
             }
         }
     }
-    val rows = chatRows(state, cards)
     if (seen.isEmpty() && rows.isNotEmpty()) rows.mapTo(seen) { it.key }
     val dotted = room.dots
     room.dots = rows.mapNotNullTo(HashSet()) { row -> row.key.takeIf { row is ChatRow.Agent && row.text == null } }
@@ -155,10 +170,6 @@ internal fun SteadyChatPage(
         offered = null
     }
     leaving?.let { gone -> LaunchedEffect(gone.key) { delay(OnboardingMotion.LEAVE.toLong() + 40); if (leaving == gone) leaving = null } }
-    // The agent's batch: from the first row of its latest turn that says something on. Its dots are not one yet: they
-    // stand in the room there is under the person's answer.
-    val turns = rows.indices.filter { (rows[it] as? ChatRow.Agent)?.face == true }
-    val batch = (turns.lastOrNull { (rows[it] as ChatRow.Agent).text != null } ?: 0).let(rows::getOrNull)?.key
     LaunchedEffect(scroll) {
         // The person's own drag lets go of the batch until the next one.
         scroll.interactionSource.interactions.collect { if (it is DragInteraction.Start) room.held = room.batch }
@@ -237,24 +248,27 @@ internal fun SteadyChatPage(
                         .verticalScroll(scroll)
                         .padding(top = over),
                 ) {
-                    AnchoredTranscript(
-                        keys = keys,
-                        ghostOf = ghost?.key,
-                        batch = batch,
-                        gaps = rows.map { it.gap } + listOfNotNull(ghost?.gap),
-                        room = room,
-                        scroll = scroll,
-                        viewport = viewport,
-                        rest = rest,
-                        place = place,
-                        under = under,
-                    ) {
-                        rows.forEach { row -> key(row.key) { Row_(row) } }
-                        if (ghost != null) {
-                            key(GHOST) {
-                                val shown = remember { Animatable(1f) }
-                                LaunchedEffect(Unit) { shown.animateTo(0f, OnboardingMotion.leaving()) }
-                                Column_(Modifier.graphicsLayer { alpha = shown.value }.clearAndSetSemantics {}) { Choice(ghost, live = false) }
+                    key(room.arrivals) {
+                        AnchoredTranscript(
+                            modifier = Modifier.appearing(remember { returning }, after = 0),
+                            keys = keys,
+                            ghostOf = ghost?.key,
+                            batch = batch,
+                            gaps = rows.map { it.gap } + listOfNotNull(ghost?.gap),
+                            room = room,
+                            scroll = scroll,
+                            viewport = viewport,
+                            rest = rest,
+                            place = place,
+                            under = under,
+                        ) {
+                            rows.forEach { row -> key(row.key) { Row_(row) } }
+                            if (ghost != null) {
+                                key(GHOST) {
+                                    val shown = remember { Animatable(1f) }
+                                    LaunchedEffect(Unit) { shown.animateTo(0f, OnboardingMotion.leaving()) }
+                                    Column_(Modifier.graphicsLayer { alpha = shown.value }.clearAndSetSemantics {}) { Choice(ghost, live = false) }
+                                }
                             }
                         }
                     }
@@ -326,10 +340,25 @@ internal class SteadyRoom {
     val growing = HashMap<String, Int>()
     /** The field's block at its full height. */
     var field by mutableIntStateOf(0)
+    /** The server's items have been read, and how many times a chat come back to has taken the dots' place: a transcript of its own ([arrive]). */
+    var read = false
+    var arrivals = 0
     /** The setup cards seen open, by row: shown whole for good; one over when it first showed is a line ([ChatRowContent]). */
     val opened = HashSet<String>()
     /** The rows that were the agent's dots when last composed: in the other look's page they grow from dots too. */
     var dots: Set<String> = emptySet()
+
+    /** The dots go and a whole transcript is laid out in their place, as if they had never been: nothing of theirs to grow from or scroll on from. */
+    fun arrive() {
+        arrivals++
+        placed = false
+        held = null
+        scrolled = 0
+        height = 0
+        tops = emptyMap()
+        growing.clear()
+        dots = emptySet()
+    }
 
     /**
      * Takes [scroll] to each new anchor, forward only, in one movement ([OnboardingMotion.SCROLL]). One the keyboard
@@ -374,6 +403,7 @@ internal class SteadyRoom {
  */
 @Composable
 private fun AnchoredTranscript(
+    modifier: Modifier,
     keys: List<String>,
     ghostOf: String?,
     batch: String?,
@@ -386,7 +416,7 @@ private fun AnchoredTranscript(
     under: Int,
     content: @Composable () -> Unit,
 ) {
-    Layout(content, Modifier.fillMaxWidth()) { measurables, constraints ->
+    Layout(content, modifier.fillMaxWidth()) { measurables, constraints ->
         val placeables = measurables.map { it.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)) }
         if (room.width != constraints.maxWidth) {
             room.width = constraints.maxWidth

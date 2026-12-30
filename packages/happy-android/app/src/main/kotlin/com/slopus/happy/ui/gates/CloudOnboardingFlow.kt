@@ -630,6 +630,9 @@ internal fun continueAction(actions: OnboardingActions): CloudAction = CloudActi
 /** The intro's page key ([CloudOnboardingTags.screen]): no gate has it. */
 internal const val INTRO_PAGE = "chiefIntro"
 
+/** The walk's own scenes, in its order: AI, tools, teammates, the chief's owl. */
+internal val STEP_SCENES = listOf(R.raw.state_llama, R.raw.state_wand, R.raw.state_open_hands, R.raw.state_owl)
+
 /** Google Play's page for Happy, where the server names none. */
 internal const val PLAY_STORE = "https://play.google.com/store/apps/details?id=com.ex3ndr.happy"
 
@@ -657,6 +660,7 @@ internal fun CloudOnboardingFlow(
 ) {
     val gate = plan.current?.takeIf { intro == null }
     if (gate == null && intro == null) return
+    com.slopus.happy.ui.components.WarmScenes(STEP_SCENES)
     // The top bar intercepts touches across its width, so a step's Skip is put in its action slot ([StepBarAction]).
     val bar = remember { OnboardingBarActions() }
     val barAction = bar.action(gate?.id.takeIf { plan.stance == OnboardingPlan.Stance.Act })
