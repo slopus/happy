@@ -10,6 +10,7 @@ import android.graphics.pdf.PdfDocument
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -360,7 +361,8 @@ class TaskArtifactDeviceTest {
                         nav = rememberNavController()
                         ProvideWindowLayout(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
                             NavHost(nav, startDestination = "home") {
-                                composable("home") { Text("home") }
+                                // Clear of the status bar, under which nothing is found.
+                                composable("home") { Text("home", Modifier.safeDrawingPadding()) }
                                 composable<ConversationRoute> { entry ->
                                     val route = entry.toRoute<ConversationRoute>()
                                     ContentPageEntry(session, nav, entry, route) { place ->
