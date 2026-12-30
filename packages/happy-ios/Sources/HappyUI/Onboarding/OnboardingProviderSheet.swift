@@ -194,8 +194,6 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
         mark.layer.cornerRadius = SetupStepCardLayout.Metrics.tileRadius
         mark.layer.cornerCurve = .continuous
         mark.clipsToBounds = true
-        mark.layer.borderWidth = 1
-        mark.layer.borderColor = UIColor(Palette.startText).withAlphaComponent(0.06).cgColor
         let name = UILabel()
         name.text = Text.name(provider)
         name.font = Self.font(.semiBold, 20)

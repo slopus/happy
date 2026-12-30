@@ -77,7 +77,11 @@ final class AgentPairingView: UIView {
         emojiRoom.string = "🙂"
         statusRoom.string = L.native_pairing_waitingShort
         for room in [questionRoom, emojiRoom, statusRoom] as [UIView] { room.isHidden = true; addSubview(room) }
-        for button in [decline, accept] { button.glass = .regular }
+        for button in [decline, accept] {
+            button.glass = .regular
+            // One width for Back too, which takes their place.
+            button.titles = [L.native_pairing_dontMatch, L.native_agents_back]
+        }
         anchor.install(in: self)
         titleLabel.decoration = StartGalleryView.noOrphan
         for child in [art, titleLabel, heading, question, emoji, decline, accept] as [UIView] { scrollView.addSubview(child) }
@@ -154,7 +158,7 @@ final class AgentPairingView: UIView {
             size: bounds.size, safeArea: LayoutInsets(safeAreaInsets),
             name: heading.measurable, question: question.measurable, questionRoom: questionRoom.measurable,
             emoji: emoji.measurable, emojiRoom: emojiRoom.measurable,
-            decline: decline.label.measurable, accept: accept.label.measurable,
+            decline: .fixed(CGSize(width: decline.wordsWidth, height: decline.label.lineHeight)), accept: .fixed(CGSize(width: accept.wordsWidth, height: accept.label.lineHeight)),
             status: statusLabels.prefix(shownStatus.count).map(\.measurable), statusRoom: statusRoom.measurable,
             statusMarked: shownStatus.contains { $0.done != nil }, asks: !accept.isHidden || ended,
             hero: { () -> AgentPairingLayout.Hero in

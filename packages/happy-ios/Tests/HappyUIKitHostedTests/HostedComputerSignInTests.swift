@@ -3,6 +3,7 @@ import Foundation
 import HappyCrypto
 @testable import HappyCore
 @testable import HappyUI
+import HappyLayout
 import HappyWire
 import UIKit
 import XCTest
@@ -615,7 +616,13 @@ final class HostedComputerSignInTests: XCTestCase {
                        network.requester.emoji.joined(separator: " "))
         XCTAssertEqual(approval.primary.title, "They match")
         XCTAssertEqual(approval.secondary?.title, "They don’t match")
+        try answersShareTheirRow(approval, app)
         try await shot(app, "computer-sign-in-confirm")
+        app.window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraLarge
+        try await Task.sleep(for: .milliseconds(300))
+        try answersShareTheirRow(approval, app)
+        try await shot(app, "computer-sign-in-confirm-large")
+        app.window.traitOverrides.remove(UITraitPreferredContentSizeCategory.self)
 
         approval.primary.tapped()
         try await until("approved") { network.paths().contains("/v2/auth/sign-in-request/result") }
@@ -628,6 +635,25 @@ final class HostedComputerSignInTests: XCTestCase {
         XCTAssertEqual(result.url.host, URL(string: HappyCloud.accounts)?.host, "the relay, never the code's host")
         let writes = await server.writes
         XCTAssertTrue(writes.isEmpty, "the approval alone cannot release a server requirement")
+    }
+
+    /// They don't match and They match: equal pills on the bottom line,
+    /// They match last; where their words don't fit, They match over the other.
+    private func answersShareTheirRow(_ approval: ComputerSignInViewController, _ app: App) throws {
+        approval.view.layoutIfNeeded()
+        let match = approval.primary, other = try XCTUnwrap(approval.secondary)
+        XCTAssertEqual(match.glass, other.glass, "neither leads")
+        XCTAssertEqual(match.frame.width, other.frame.width, accuracy: 0.5)
+        let column = CloudStageLayout.column(size: approval.view.bounds.size, safeArea: LayoutInsets(approval.view.safeAreaInsets))
+        let fit = max(match.wordsWidth, other.wordsWidth) + 16 <= (column - 12) / 2
+        if fit {
+            XCTAssertEqual(other.frame.minY, match.frame.minY, accuracy: 0.5)
+            XCTAssertEqual(match.frame.minX - other.frame.maxX, 12, accuracy: 0.5)
+        } else {
+            XCTAssertEqual(other.frame.minY - match.frame.maxY, 12, accuracy: 0.5)
+        }
+        for button in [match, other] { XCTAssertLessThanOrEqual(button.wordsWidth, button.label.bounds.width + 0.5, "\(button.title) is whole") }
+        print("ANSWERS", app.window.bounds.size, fit ? "side by side" : "stacked", match.frame, other.frame, match.wordsWidth, other.wordsWidth)
     }
 
     func testOlderServerWithLinkedAIGoesStraightToTeam() async throws {
@@ -974,6 +1000,8 @@ final class HostedComputerSignInTests: XCTestCase {
         let done = try XCTUnwrap(approval(over: home))
         XCTAssertEqual(done.titleLabel.string, "Finish on your computer")
         XCTAssertEqual(done.primary.title, "Done")
+        let bottom = done.primary.convert(done.primary.bounds, to: done.view).maxY
+        XCTAssertEqual(bottom, max(done.view.bounds.height, done.scroll.contentSize.height) - CloudStageLayout.bottomLine(safeBottom: done.view.safeAreaInsets.bottom), accuracy: 1, "alone on the bottom line")
         try await shot(app, "computer-sign-in-done")
         XCTAssertEqual(network.requests.first { $0.url.path == "/v1/device-grants" }?.headers["Authorization"], "Bearer " + CloudNetwork.token(for: "acme"))
         XCTAssertFalse(OnboardingCache.computerSignedIn(for: acme), "only onboarding's step is kept")

@@ -1016,6 +1016,11 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// server is joined, Try Again until a connection fails), so showing one
     /// moves nothing. Off for a step whose only action is in its content.
     var keepsActionRoom = true
+    /// The secondary and the primary are two answers where neither leads:
+    /// while both show they share the bottom row, the primary last, or
+    /// stand one over the other where their words don't fit
+    /// (`CloudStageLayout.halves`).
+    var pairsAnswers = false
     /// Only the step's content scrolls, while its art, title, line and
     /// actions stay in place around it (`CloudStageLayout`): a list that
     /// can be long. Set before the view loads.
@@ -1392,7 +1397,10 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         let primaryPlaced = primaryShown || keepsActionRoom
         var actions: [CloudStageLayout.Action] = []
         if primaryPlaced { actions.append(.init(height: primary.layout(width: column).size.height)) }
-        if let secondary = placedSecondary, !secondary.isHidden || keepsActionRoom {
+        let pair = pairsAnswers && primaryShown ? placedSecondary.flatMap { $0.isHidden ? nil : $0 } : nil
+        let widest = pair.map { max($0.wordsWidth, primary.wordsWidth) } ?? 0
+        let halved = pair != nil && CloudStageLayout.halves(CGRect(x: 0, y: 0, width: column, height: 0), widest: widest) != nil
+        if let secondary = placedSecondary, !halved, !secondary.isHidden || keepsActionRoom {
             let gap = secondary.display == .filled ? CloudStageLayout.Metrics.actionGap : CloudStageLayout.Metrics.textActionGap
             actions.append(.init(height: secondary.layout(width: column).size.height, gap: gap))
         }
@@ -1455,11 +1463,15 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         content.setLayoutFrame(layout.content)
         layoutContent()
         var frames = layout.actions[...]
-        if primaryPlaced, let frame = frames.popFirst() {
+        for answer in [pair, pair == nil ? nil : primary] { answer?.paddingHorizontal = halved ? CloudStageLayout.Metrics.answerPadding : nil }
+        if halved, let pair, let halves = frames.popFirst().flatMap({ CloudStageLayout.halves($0, widest: widest) }) {
+            pair.setLayoutFrame(halves.first)
+            primary.setLayoutFrame(halves.last)
+        } else if primaryPlaced, let frame = frames.popFirst() {
             primary.setLayoutFrame(Self.pill(frame, primary))
             primaryReplacement?.setLayoutFrame(frame)
         }
-        if let secondary = placedSecondary, !secondary.isHidden || keepsActionRoom, let frame = frames.popFirst() { secondary.setLayoutFrame(Self.pill(frame, secondary)) }
+        if let secondary = placedSecondary, !halved, !secondary.isHidden || keepsActionRoom, let frame = frames.popFirst() { secondary.setLayoutFrame(Self.pill(frame, secondary)) }
         if let tertiary, !tertiary.isHidden || keepsActionRoom, let frame = frames.popFirst() { tertiary.setLayoutFrame(frame) }
         if let footnote, footnoteShown, let frame = frames.popFirst() { footnote.setLayoutFrame(frame) }
         actionsTop = pinsActions ? [primaryShown ? primary.frame : nil, placedSecondary.flatMap { $0.isHidden ? nil : $0.frame }].compactMap { $0?.minY }.min() ?? size.height : nil
@@ -1470,11 +1482,12 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     }
 
     /// A filled pill as wide as the first screen's and the welcome's:
-    /// at least `buttonMinWidth`, wider for longer words, centred in the
-    /// column; a text action keeps the column.
+    /// at least `buttonMinWidth`, wider for the longest words it takes
+    /// (`RoundButton.titles`), centred in the column; a text action keeps
+    /// the column.
     static func pill(_ frame: CGRect, _ button: RoundButton) -> CGRect {
         guard button.display == .filled else { return frame }
-        let width = min(frame.width, max(StartLayout.Metrics.buttonMinWidth, button.layout(width: StartLayout.Metrics.buttonMinWidth).size.width))
+        let width = min(frame.width, max(StartLayout.Metrics.buttonMinWidth, button.pillWidth))
         return CGRect(x: frame.midX - width / 2, y: frame.minY, width: width, height: frame.height)
     }
 

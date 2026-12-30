@@ -156,6 +156,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         }, for: .touchUpInside)
         for subview in [picture, signature, field, status, offer, emailButton, xButton, discordButton] as [UIView] { content.addSubview(subview) }
         primary.accessibilityIdentifier = "cloud-waitlist-join"
+        primary.titles = [Strings.CloudWaitlist.join, Strings.CloudWaitlist.pair]
         primary.onTap = { [weak self] in
             guard let self else { return }
             if reserved == nil { reserve() } else { pairComputer() }

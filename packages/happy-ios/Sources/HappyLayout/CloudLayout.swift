@@ -220,6 +220,8 @@ public struct CloudStageLayout: Equatable, Sendable {
         /// filled one sits closer (`textActionGap`).
         public static let actionGap: CGFloat = 12
         public static let textActionGap: CGFloat = 4
+        /// At each side of an answer's words where two share a row (`halves`).
+        public static let answerPadding: CGFloat = 8
     }
 
     /// One action at the bottom: its height at the column's width and the
@@ -278,6 +280,16 @@ public struct CloudStageLayout: Equatable, Sendable {
     /// From the last action's bottom to the screen's edge, on every step and
     /// on the slides, Connect, the sign-in and Your servers.
     public static func bottomLine(safeBottom: CGFloat) -> CGFloat { max(safeBottom, Metrics.bottomPadding) + Metrics.bottomPadding }
+
+    /// Two answers where neither leads (the emoji match's), sharing `row`
+    /// at equal widths, 12 apart; nil where `widest`, the longer one's
+    /// words, doesn't fit in a half with `answerPadding` at each side: they
+    /// stand one over the other instead.
+    public static func halves(_ row: CGRect, widest: CGFloat) -> (first: CGRect, last: CGRect)? {
+        let half = max(0, (row.width - Metrics.actionGap) / 2)
+        guard widest + 2 * Metrics.answerPadding <= half else { return nil }
+        return (CGRect(x: row.minX, y: row.minY, width: half, height: row.height), CGRect(x: row.maxX - half, y: row.minY, width: half, height: row.height))
+    }
 
     /// Where a step scrolls to so `frame` (in the scrolled content) rests
     /// over the bottom edge with the step's bottom room under it, the

@@ -10,6 +10,19 @@ public final class RoundButton: UIControl {
         didSet { updateLabel(); onStateChange?() }
     }
 
+    /// Every other title it takes where it stands: `pillWidth` keeps room
+    /// for the longest, so a new one never resizes it.
+    var titles: [String] = [] { didSet { if titles != oldValue { setNeedsLayout(); superview?.setNeedsLayout() } } }
+
+    /// Its longest title on one line, at the person's text size.
+    var wordsWidth: CGFloat {
+        let style = label.renderedStyle
+        return (titles + [title]).map { ceil(style.attributedString($0, color: .black, alignment: .natural, lineBreakMode: .byClipping).size().width) }.max() ?? 0
+    }
+
+    /// The width that keeps its longest title whole.
+    var pillWidth: CGFloat { wordsWidth + 2 * RoundButtonMetrics.of(size).paddingHorizontal }
+
     /// Its title, shown, enabled or loading changed: for whoever shows it
     /// elsewhere (a step's Skip in the bar).
     var onStateChange: (() -> Void)?

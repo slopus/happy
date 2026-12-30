@@ -131,6 +131,8 @@ final class CloudInviteViewController: CloudStageViewController {
         view.accessibilityIdentifier = "cloud-invite"
         titleLabel.accessibilityIdentifier = "cloud-invite-title"
         primary.accessibilityIdentifier = "cloud-invite-join"
+        typealias Invite = Strings.CloudConnect
+        primary.titles = [Invite.inviteJoin, Invite.inviteSignIn, Invite.inviteOtherAccount, Invite.inviteClose, Invite.inviteShowServers, Strings.HappyCloud.tryAgain]
         status.accessibilityIdentifier = "cloud-invite-status"
         primary.onTap = { [weak self] in self?.primaryTapped() }
         secondary?.accessibilityIdentifier = "cloud-invite-not-now"

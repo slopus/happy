@@ -11,8 +11,8 @@ import UIKit
 /// onboarding chat is open, or the Happy Cloud server open here; where that
 /// isn't certain, the person picks (`Found`). The step claims the request (`ComputerSignIn`), verified
 /// against the scanned key, and shows the computer's name, what it runs
-/// and four emoji derived on the phone, with They match and They don't
-/// match. They match asks the cluster for the computer's grant with the
+/// and four emoji derived on the phone, with They don't match and They
+/// match side by side, neither leading. They match asks the cluster for the computer's grant with the
 /// server's own session and hands it to the relay; then Finish on your
 /// computer, where the person confirms the account. In onboarding the step
 /// goes away at once instead, and the walk goes on. They don't
@@ -202,7 +202,14 @@ final class ComputerSignInViewController: CloudStageViewController {
         self.serverName = serverName
         self.onboarding = onboarding
         typealias Text = Strings.ComputerSignIn
-        super.init(context: context, scene: .tv, title: Text.title, body: Text.body, primary: Text.match, secondary: Text.cancel, play: .still)
+        super.init(context: context, scene: .tv, title: Text.title, body: Text.body, primary: Text.match, secondary: Text.cancel, secondaryDisplay: .filled, play: .still)
+        // The answers are equal pills; Cancel, Close and Done stand alone on the bottom line.
+        pairsAnswers = true
+        keepsActionRoom = false
+        secondary?.glass = .regular
+        // Each takes the other's words too, so one over the other they are one width.
+        primary.titles = [Text.match, Text.noMatch, Text.done]
+        secondary?.titles = [Text.match, Text.noMatch, Text.cancel, Text.close]
     }
 
     deinit { work?.cancel() }
@@ -426,6 +433,9 @@ final class ComputerSignInViewController: CloudStageViewController {
         primary.isEnabled = !confirming || bearer != nil
         primary.isHidden = !(confirming || stage == .done)
         primary.title = stage == .done ? Text.done : Text.match
+        // Neither answer leads; Done does.
+        primary.glass = stage == .done ? nil : .regular
+        for button in [stage == .done ? nil : primary, secondary] { button?.label.color = Palette.startText }
         secondary?.isHidden = stage == .done
         secondary?.title = switch stage {
         case .confirming: Text.noMatch

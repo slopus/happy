@@ -579,6 +579,7 @@ final class OnboardingNoticeViewController: CloudStageViewController, Onboarding
         view.accessibilityIdentifier = "onboarding-notice"
         anchor?.install(in: view)
         primary.accessibilityIdentifier = "onboarding-primary"
+        primary.titles = [Strings.CloudOnboarding.continueAction]
         secondary?.accessibilityIdentifier = "onboarding-secondary"
         primary.action = { [weak self] in await self?.onPrimary?() }
     }

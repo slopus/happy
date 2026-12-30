@@ -92,6 +92,7 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
         // Match the other onboarding lists: only the slow-moving background is capped.
         gradient.maximumRate = 30
         primary.accessibilityIdentifier = "onboarding-primary"
+        primary.titles = [Strings.CloudOnboarding.addCard, Strings.CloudOnboarding.continueAction]
         secondary?.accessibilityIdentifier = "onboarding-secondary"
         primary.action = { [weak self] in await self?.addCard() }
         perks.accessibilityIdentifier = "onboarding-card-perks"
