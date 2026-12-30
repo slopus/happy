@@ -250,10 +250,11 @@ final class HostedNewSessionStartTests: XCTestCase {
         try await keep("speed-picker-opus")
     }
 
-    /// The chips' last word is as far from the round button as the model's
-    /// is from the effort's across the separator, with a speed or without,
-    /// beside the microphone, send and stop alike.
-    func testTheChipsSitEvenlyBesideTheButton() async throws {
+    /// On the glass card the chips lead (`MobileComposerMetrics.glass`): the
+    /// model starts right after "+" and the effort stands the separator's
+    /// gap after it, with a speed or without, beside the microphone, send
+    /// and stop alike; what is left over is between them and the button.
+    func testTheChipsLeadWhateverTheButton() async throws {
         try await pair()
         let (chat, card) = try await newWork()
         func type(_ text: String) {
@@ -264,11 +265,15 @@ final class HostedNewSessionStartTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(400))
             card.layoutIfNeeded()
             let gaps = try self.gaps(card)
-            XCTAssertEqual(gaps.button, 10, accuracy: 0.5, name)
-            XCTAssertEqual(gaps.button, gaps.separator, accuracy: 2, name)
-            print("chip gaps \(name): button \(gaps.button), across the separator \(gaps.separator)")
+            XCTAssertEqual(gaps.lead, 12, accuracy: 0.5, name)
+            XCTAssertEqual(gaps.separator, 8.7, accuracy: 0.5, name)
+            XCTAssertGreaterThanOrEqual(gaps.button, 9.5, name)
+            print("chip gaps \(name): lead \(gaps.lead), button \(gaps.button), across the separator \(gaps.separator)")
             try await keep("chips-\(name)")
         }
+        // Empty and unfocused, a phone's card is one row with no chips.
+        card.focus()
+        try await wait { !card.configuration.compact }
         try await check("speed-mic", .record, "Extra High · Fast")
         type("Tidy the release notes")
         try await check("speed-send", .send, "Extra High · Fast")
@@ -288,19 +293,22 @@ final class HostedNewSessionStartTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(400))
             nextCard.layoutIfNeeded()
             let gaps = try self.gaps(nextCard)
-            XCTAssertEqual(gaps.button, 10, accuracy: 0.5, name)
-            XCTAssertEqual(gaps.button, gaps.separator, accuracy: 2, name)
-            print("chip gaps \(name): button \(gaps.button), across the separator \(gaps.separator)")
+            XCTAssertEqual(gaps.lead, 12, accuracy: 0.5, name)
+            XCTAssertEqual(gaps.separator, 8.7, accuracy: 0.5, name)
+            XCTAssertGreaterThanOrEqual(gaps.button, 9.5, name)
+            print("chip gaps \(name): lead \(gaps.lead), button \(gaps.button), across the separator \(gaps.separator)")
             try await keep("chips-\(name)")
         }
+        nextCard.focus()
+        try await wait { !nextCard.configuration.compact }
         try await checkNext("no-speed-mic", .record)
         nextCard.setText("Tidy", selection: NSRange(location: 4, length: 0))
         try await checkNext("no-speed-send", .send)
     }
 
-    /// From the model's label to the effort's, and from the effort's to
-    /// the round button, in the window.
-    private func gaps(_ card: AgentInputCardView) throws -> (separator: CGFloat, button: CGFloat) {
+    /// From "+" to the model's label, from that to the effort's, and from
+    /// the effort's to the round button, in the window.
+    private func gaps(_ card: AgentInputCardView) throws -> (lead: CGFloat, separator: CGFloat, button: CGFloat) {
         func label(_ chip: AgentInputChip) throws -> CGRect {
             let button = try XCTUnwrap(Self.views(card).compactMap { $0 as? ComposerChipButton }.first { $0.chip == chip })
             let label = try XCTUnwrap(button.subviews.compactMap { $0 as? UILabel }.first)
@@ -308,7 +316,8 @@ final class HostedNewSessionStartTests: XCTestCase {
         }
         let model = try label(.model), effort = try label(.effort)
         let button = card.primaryControl.convert(card.primaryControl.bounds, to: nil)
-        return (effort.minX - model.maxX, button.minX - effort.maxX)
+        let add = card.addControl
+        return (model.minX - add.convert(add.bounds, to: nil).maxX, effort.minX - model.maxX, button.minX - effort.maxX)
     }
 
     private func line(_ id: String) -> PickerLineView? {
