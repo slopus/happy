@@ -449,14 +449,16 @@ actor ClusterServerDocuments {
         func text(_ words: String) -> JSONValue { .array([.object(["type": .string("text"), "text": .string(words)])]) }
         // `-longchat`: turns enough to scroll through, each named by its number.
         if ProcessInfo.processInfo.arguments.contains("-longchat") {
-            return (.object(["hasMore": .bool(false), "runs": .array((1...30).map { turn in
-                .object(["id": .string("r\(turn)"), "status": .string("completed"), "startedAt": .number(Self.now + Double(turn) * 60_000), "endedAt": .number(Self.now + Double(turn) * 60_000 + 9000), "reason": .string("completed"),
-                         "messages": .array([
-                             .object(["id": .string("q\(turn)"), "role": .string("user"), "createdAt": .number(Self.now + Double(turn) * 60_000), "status": .string("accepted"), "delivery": .string("queue"), "mode": .null,
-                                      "runId": .string("r\(turn)"), "metadata": .object([:]), "content": text("Question \(turn)")]),
-                             .object(["id": .string("a\(turn)"), "role": .string("agent"), "createdAt": .number(Self.now + Double(turn) * 60_000 + 8000), "metadata": .object([:]), "content": text("Answer \(turn).\n\nA second line of it.")]),
-                         ])])
-            })]), [])
+            func turn(_ number: Int) -> JSONValue {
+                let at = Self.now + Double(number) * 60_000, run = "r\(number)"
+                let asked: [String: JSONValue] = ["id": .string("q\(number)"), "role": .string("user"), "createdAt": .number(at), "status": .string("accepted"), "delivery": .string("queue"), "mode": .null,
+                                                  "runId": .string(run), "metadata": .object([:]), "content": text("Question \(number)")]
+                let answered: [String: JSONValue] = ["id": .string("a\(number)"), "role": .string("agent"), "createdAt": .number(at + 8000), "metadata": .object([:]),
+                                                     "content": text("Answer \(number).\n\nA second line of it.")]
+                return .object(["id": .string(run), "status": .string("completed"), "startedAt": .number(at), "endedAt": .number(at + 9000), "reason": .string("completed"),
+                                "messages": .array([.object(asked), .object(answered)])])
+            }
+            return (.object(["hasMore": .bool(false), "runs": .array((1...30).map(turn))]), [])
         }
         return (.object(["hasMore": .bool(false), "runs": .array([.object([
             "id": .string("r"), "status": .string("completed"), "startedAt": .number(Self.now), "endedAt": .number(Self.now + 9000), "reason": .string("completed"),
