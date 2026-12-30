@@ -75,6 +75,7 @@ class AgentVoiceAccessTest {
         assertNull(account.copy(userId = null).voiceMember())
         assertNull(account.copy(signInRequired = true).voiceMember())
         assertNull(account.copy(revoked = true).voiceMember())
+        assertNull(account.copy(access = com.slopus.happy.connection.ServerAccess.Waitlisted).voiceMember())
         reloaded.set(member, false)
         assertFalse(member in VoicePreferences(prefs).legacy.value)
     }

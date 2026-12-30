@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.slopus.happy.calls.voiceMember
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
@@ -308,6 +309,7 @@ fun AgentConnectionSettingsScreen(
     onEditServer: (() -> Unit)? = null,
     /** Whether the person may change the server's avatar (`config.manage`): Edit is greyed where not, never hidden. */
     serverEditable: Boolean = true,
+    voiceProvider: String? = null,
 ) {
     val editWord = stringResource(R.string.entity_icon_edit)
     val edit = onEditServer?.let { listOf(SettingsEditItem(editWord, Ionicon.CreateOutline, SettingsPageTags.EDIT_SERVER, serverEditable, it)) }
@@ -362,7 +364,7 @@ fun AgentConnectionSettingsScreen(
                         onClick = open,
                     )
                 },
-                agentVoiceEntry(voice, actions.onVoice),
+                agentVoiceEntry(voice, actions.onVoice, voiceProvider),
                 actions.onDataStorage?.let { open ->
                     SettingsEntry(
                         id = DataStorageTags.ROW,
@@ -790,6 +792,9 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
         ).flatMap { it.rows },
         scroll = scroll,
         voice = rememberAgentVoiceSummary(graph.offers, graph.subscription),
+        voiceProvider = if (session?.client?.cloud == true && agent.voiceMember() !in graph.voicePreferences.legacy.collectAsStateWithLifecycle().value) {
+            session.calls?.snapshot?.collectAsStateWithLifecycle()?.value?.voice?.offer?.provider ?: stringResource(R.string.calls_voice_disabled)
+        } else null,
         daemonVersion = agent.daemonVersion,
         languageDetail = Languages.byCode(language)?.nativeName
             ?: stringResource(R.string.settings_language_system_named, Languages.detectedName(graph.language.deviceLocales())),

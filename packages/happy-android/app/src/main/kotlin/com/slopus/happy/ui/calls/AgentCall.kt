@@ -92,7 +92,12 @@ internal fun rememberAgentCall(graph: AppGraph, session: AgentSession, agent: Ca
     val accounts by graph.agentConnections.accounts.collectAsStateWithLifecycle()
     val member = accounts.firstOrNull { it.id == session.connectionId }?.voiceMember() ?: return null
     val overrides by graph.voicePreferences.legacy.collectAsStateWithLifecycle()
-    if (member in overrides) return legacy
+    if (member in overrides) return legacy?.let { start ->
+        {
+            if (session.connection?.voiceMember() == member && member in graph.voicePreferences.legacy.value &&
+                graph.openAgentId.value == session.connectionId && graph.isForeground.value) start()
+        }
+    }
     val store = session.calls ?: return null
     val quote by remember(store) {
         store.snapshot.map { it.voice.offer.takeIf { _ -> it.active == null } }.distinctUntilChanged()

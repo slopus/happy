@@ -12,7 +12,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import com.slopus.happy.ui.connection.AgentVoiceSummary
 import com.slopus.happy.ui.connection.AgentVoiceScreen
-import com.slopus.happy.ui.calls.VoiceConfirmation
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -133,8 +132,6 @@ class AgentCallDeviceCheck {
     @Test fun voiceSettingsShowMemberStatusAndAnExplicitLegacyChoice() {
         val plugin = VoicePlugin("elevenlabs_voice", "ElevenLabs Voice", "ElevenLabs", true, 120000)
         val enabled = mutableStateOf(true)
-        val showConsent = mutableStateOf(false)
-        var accepted = false
         val preferences = VoicePreferences(app.getSharedPreferences("voice-settings-fixture", 0))
         preferences.set("member", false)
         rule.runOnUiThread { rule.activity.enableEdgeToEdge() }
@@ -144,17 +141,11 @@ class AgentCallDeviceCheck {
                 val voice = AgentVoiceConfig(listOf(plugin.copy(enabled = enabled.value)), plugin.takeIf { enabled.value })
                 AgentVoiceScreen(AgentVoiceSummary(1_200_000L), voice = voice, legacy = "member" in selected,
                     onLegacy = { preferences.set("member", it) }, onPlugin = {}, onBack = {})
-                if (showConsent.value) VoiceConfirmation(plugin, { accepted = true }) { showConsent.value = false }
             }
         }
         val toggle = rule.onNodeWithTag("voice-legacy-switch", useUnmergedTree = true)
         toggle.assertExists()
         capture("settings-enabled")
-        rule.runOnIdle { showConsent.value = true }
-        rule.onNodeWithText(app.getString(R.string.calls_voice_confirm)).assertExists()
-        capture("settings-confirm")
-        rule.onNodeWithText(app.getString(R.string.common_cancel)).performClick()
-        assertFalse(accepted)
         toggle.performClick()
         until("explicit legacy setting persisted") { "member" in preferences.legacy.value }
         capture("settings-legacy")
@@ -164,6 +155,58 @@ class AgentCallDeviceCheck {
         rule.onNodeWithText(app.getString(R.string.calls_voice_off), useUnmergedTree = true).assertExists()
         capture("settings-disabled")
         assertTrue(api.isEmpty())
+    }
+
+    @Test fun cancelStaleDisabledAndInsufficientCreditsCannotOpenMedia() {
+        instrumentation.uiAutomation.grantRuntimePermission(app.packageName, Manifest.permission.RECORD_AUDIO)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val transport = object : Transport {
+            override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
+                api += "$method $path"
+                return TransportResponse(402, body = """{"code":"voice_payment_required","error":"Unavailable"}""".toByteArray())
+            }
+            override suspend fun close() = Unit
+        }
+        val client = AgentClient.lazy(cloud = true) { AgentClient.Link(transport, "fixture", clientId = "phone") }
+        val store = CallsStore(ClusterCalls(client), MutableSharedFlow<AgentEvent>(), scope, me = { "me" }, mediaOpen = { _, _, _ -> error("Cannot start charged media") })
+        try {
+            val quote = VoicePlugin("elevenlabs_voice", "ElevenLabs Voice", "ElevenLabs", true, 120000)
+            store.availableUpdate(true, AgentVoiceConfig(listOf(quote), quote))
+            var fresh: VoicePlugin? = quote
+            val accounts = AccountMenu(listOf(AccountMenuEntry("team", "Studio", agent = true, active = true)))
+            rule.runOnUiThread { rule.activity.enableEdgeToEdge() }
+            rule.setContent {
+                HappyTheme {
+                    AgentCallFrame(store) {
+                        val voice = rememberAgentCallAction(store, CallAgent(null, null), quote, { false }, { fresh }) { null }
+                        AgentHomeScreen("Studio", AgentFeed(loaded = true, rows = emptyList()), AgentLinkStatus.Connected, accounts,
+                            AgentHomeActions({}, {}, {}, {}, {}, {}, projectsAvailable = false, onVoice = voice))
+                    }
+                }
+            }
+            val call = rule.onNodeWithTag(AgentHomeTags.VOICE, useUnmergedTree = true)
+            call.performClick()
+            rule.onNodeWithText(app.getString(R.string.common_cancel)).performClick()
+            assertTrue(api.isEmpty())
+            for ((updated, refusal, name) in listOf(
+                Triple(quote.copy(pricePerMinuteMicros = 130000), CallRefusal.VoiceChanged, "changed"),
+                Triple(null, CallRefusal.VoiceDisabled, "revoked"),
+                Triple(quote, CallRefusal.VoicePayment, "credits"),
+            )) {
+                rule.runOnIdle { fresh = updated }
+                call.performClick()
+                rule.onNodeWithText(app.getString(R.string.calls_start)).performClick()
+                until("show $name") { store.snapshot.value.agentFailure == refusal }
+                capture("refused-$name")
+                assertTrue(store.snapshot.value.active == null)
+                if (refusal != CallRefusal.VoicePayment) assertTrue(api.isEmpty())
+                store.agentFailureDismiss()
+            }
+            assertEquals(listOf("POST /v0/calls/agent"), api.toList())
+        } finally {
+            store.close()
+            scope.cancel()
+        }
     }
 
     @Test fun homeCallsAndTheOngoingNotificationEndsIt() = callFromHomeOrChannel(channel = false)

@@ -3,6 +3,7 @@ package com.slopus.happy.calls
 import android.content.SharedPreferences
 import androidx.compose.runtime.Immutable
 import com.slopus.happy.connection.AgentConnection
+import com.slopus.happy.connection.ServerAccess
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.util.Currency
@@ -55,7 +56,7 @@ data class AgentVoiceConfig(val plugins: List<VoicePlugin> = emptyList(), val of
 
 /** Only a signed-in Cloud member may have a server route preference. */
 internal fun AgentConnection.voiceMember(): String? {
-    if (revoked || sessionEnded || signInRequired) return null
+    if (revoked || signInRequired || profileRequired || access != ServerAccess.Active) return null
     val origin = server?.takeIf { it.isNotBlank() } ?: return null
     val user = userId?.takeIf { it.isNotBlank() } ?: return null
     return "${origin.length}:$origin$user"

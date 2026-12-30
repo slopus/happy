@@ -217,14 +217,14 @@ fun supportBobaEntry(onClick: () -> Unit) = SettingsEntry(
     onClick = onClick,
 )
 
-/** Settings' Voice row: the free time left on this phone. */
+/** The active server provider, or this phone's remaining time on the original plan. */
 @Composable
-fun agentVoiceEntry(summary: AgentVoiceSummary, onClick: () -> Unit) = SettingsEntry(
+fun agentVoiceEntry(summary: AgentVoiceSummary, onClick: () -> Unit, provider: String? = null) = SettingsEntry(
     id = AgentVoiceTags.ROW,
     target = com.slopus.happy.analytics.Screen.SettingsVoice,
     title = stringResource(R.string.agent_voice_title),
     icon = { SettingsTile(Ionicon.MicOutline, SettingsTiles.orange) },
-    detail = if (summary.minutesLeft > 0) pluralResource(R.plurals.agent_voice_minutes_left, summary.minutesLeft, summary.minutesLeft) else stringResource(R.string.agent_voice_used_up),
+    detail = provider ?: if (summary.minutesLeft > 0) pluralResource(R.plurals.agent_voice_minutes_left, summary.minutesLeft, summary.minutesLeft) else stringResource(R.string.agent_voice_used_up),
     onClick = onClick,
 )
 
@@ -287,7 +287,7 @@ fun AgentVoiceScreen(
     AgentPage(stringResource(R.string.agent_voice_title), onBack) {
         if (voice != null) {
             val rows = mutableListOf<SettingsEntry>()
-            val route = if (legacy) "ElevenLabs" else voice.offer?.name ?: stringResource(R.string.calls_voice_off)
+            val route = if (legacy) "ElevenLabs" else voice.offer?.provider ?: stringResource(R.string.calls_voice_off)
             rows += SettingsEntry("voice-route", stringResource(R.string.calls_voice_route), subtitle = route, chevron = false)
             for (plugin in (voice.plugins + listOfNotNull(voice.offer)).distinctBy { it.pluginId }) {
                 val status = stringResource(if (plugin.enabled) R.string.calls_voice_enabled else R.string.calls_voice_disabled)
