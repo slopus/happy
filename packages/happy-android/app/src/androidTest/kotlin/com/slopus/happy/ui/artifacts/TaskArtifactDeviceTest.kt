@@ -7,8 +7,8 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
 import android.graphics.pdf.PdfDocument
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Text
@@ -33,6 +33,7 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import com.slopus.happy.AppGraph
 import com.slopus.happy.R
 import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.auth.AndroidKeyStoreKeys
@@ -56,6 +57,7 @@ import com.slopus.happy.conversation.ConversationState
 import com.slopus.happy.conversation.Message
 import com.slopus.happy.ui.content.ContentEffects
 import com.slopus.happy.ui.content.ContentPageEntry
+import com.slopus.happy.ui.content.ContentPanelsActivity
 import com.slopus.happy.ui.content.ContentTags
 import com.slopus.happy.ui.content.contentAbout
 import com.slopus.happy.ui.conversation.ConversationPlace
@@ -65,6 +67,7 @@ import com.slopus.happy.ui.conversation.ConversationScreenActions
 import com.slopus.happy.ui.conversation.ConversationScreenTags
 import com.slopus.happy.ui.conversation.makeConversation
 import com.slopus.happy.ui.layout.ProvideWindowLayout
+import com.slopus.happy.ui.tablet.TabletShell
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.ThemePreference
 import com.slopus.happy.ui.theme.paintWindow
@@ -79,6 +82,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -111,7 +115,7 @@ class TaskArtifactDeviceTest {
     private lateinit var daemon: ServerSocket
     private lateinit var session: AgentSession
     private lateinit var nav: NavHostController
-    private var scenario: ActivityScenario<ComponentActivity>? = null
+    private var scenario: ActivityScenario<ContentPanelsActivity>? = null
 
     /** What the fake server was asked, by either way. */
     private val asked = CopyOnWriteArrayList<String>()
@@ -348,18 +352,19 @@ class TaskArtifactDeviceTest {
         files.deleteRecursively()
     }
 
-    @OptIn(ExperimentalComposeUiApi::class)
-    private fun open(id: String, dark: Boolean) {
+    private fun open(id: String, dark: Boolean, shell: Boolean = false) {
+        // The app's own window, its home list beside the page where there is room; else the page alone.
+        val graph = if (shell) AppGraph(app, clientId = "android/test", defaultServerUrl = "http://127.0.0.1:1", databaseName = null) else null
         scenario?.close()
         val rows = listOf("user" to "Turn this into something we can keep.", "agent" to "Done: it opens in the middle, and this chat stays beside it.")
             .flatMapIndexed { index, (role, text) -> ConversationRowBuilder.build(Message("m$index", role, index * 1_000L, listOf(Block.Text(text))), id, null, false) }.asReversed()
-        scenario = ActivityScenario.launch(ComponentActivity::class.java).also {
+        scenario = ActivityScenario.launch(ContentPanelsActivity::class.java).also {
             it.onActivity { activity ->
                 activity.paintWindow(dark)
                 activity.setContent {
                     HappyTheme(preference = if (dark) ThemePreference.Dark else ThemePreference.Light) {
                         nav = rememberNavController()
-                        ProvideWindowLayout(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
+                        Window(graph) {
                             NavHost(nav, startDestination = "home") {
                                 // Clear of the status bar, under which nothing is found.
                                 composable("home") { Text("home", Modifier.safeDrawingPadding()) }
@@ -381,6 +386,14 @@ class TaskArtifactDeviceTest {
             }
             it.onActivity { nav.navigate(ConversationRoute("c", id)) }
         }
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Composable
+    private fun Window(graph: AppGraph?, pages: @Composable () -> Unit) {
+        val tagged = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }
+        if (graph == null) ProvideWindowLayout(tagged) { pages() }
+        else Box(tagged) { TabletShell(graph, nav, hasHome = true, sidebar = { Text("The list", Modifier.safeDrawingPadding()) }, content = pages) }
     }
 
     /** The conversation the session holds, as the app's page has it. */
@@ -524,6 +537,53 @@ class TaskArtifactDeviceTest {
     }
     @Test fun losingItWithALastWordLight() = loses(false, closed = true)
     @Test fun losingItWithNoneDark() = loses(true, closed = false)
+
+    private fun bounds(tag: String) = device.wait(Until.findObject(By.res(tag)), 30_000)?.visibleBounds ?: throw AssertionError("never came: $tag")
+
+    /** In the app's window, a card's button with its conversation already [beside] it, where nothing moves, or shut, where it comes. Said once either way. */
+    private fun buttonInTheShell(beside: Boolean) {
+        val words = "Compare to Q2"
+        open("stats", dark = false, shell = true)
+        sees(text(words), "the card")
+        if (beside) {
+            device.findObject(By.res(ContentTags.SIDEBAR)).click()
+            sees(By.res(ContentTags.SIDEBAR_COLUMN), "its conversation")
+            assumeTrue("both have room", device.wait(Until.hasObject(text(words)), 3_000) == true && device.hasObject(By.res(ContentTags.SIDEBAR)))
+            device.waitForIdle()
+        }
+        val tags = listOf(ContentTags.SIDEBAR, ContentTags.SIDEBAR_COLUMN)
+        val before = if (beside) tags.map(::bounds) else null
+        device.findObject(text(words)).click()
+        val said = By.res(ContentTags.SIDEBAR_COLUMN).hasDescendant(text(words))
+        sees(said, "the words in the conversation")
+        shot(if (beside) "shell-button-beside" else "shell-button-shut", false)
+        if (before != null) assertEquals("nothing moves", before, tags.map(::bounds))
+        assertEquals("said once", 1, device.findObject(By.res(ContentTags.SIDEBAR_COLUMN)).findObjects(text(words)).size)
+        assertEquals("sent once", 1, sent.size)
+        assertEquals("to its own task", 1, asked.count { it == "POST /v0/agents/stats/send" })
+    }
+    @Test fun inTheShellAButtonSpeaksBesideItsChat() = buttonInTheShell(beside = true)
+    @Test fun inTheShellAButtonBringsItsChat() = buttonInTheShell(beside = false)
+
+    /** In the app's window, a task lost with its page and its conversation both open: both go, once, and home is as it was. */
+    private fun losesBoth(dark: Boolean) {
+        open("board", dark, shell = true)
+        sees(text("Stream says hello"), "the stream")
+        device.findObject(By.res(ContentTags.SIDEBAR)).click()
+        sees(By.res(ContentTags.SIDEBAR_COLUMN), "its conversation")
+        shot("shell-lost-1-both", dark)
+        gone += "board"
+        tell("policies.changed", "{}")
+        sees(text("no longer available"), "why it closed")
+        shot("shell-lost-2-closed", dark)
+        device.findObject(By.text(app.getString(R.string.common_ok))).click()
+        sees(By.text("home"), "the page before")
+        for (tag in listOf(ContentTags.SIDEBAR_COLUMN, ContentTags.SIDEBAR, ContentTags.DIVIDER)) assertFalse(tag, device.hasObject(By.res(tag)))
+        assertFalse(device.hasObject(text("Team board")) || device.hasObject(text("no longer available")))
+        shot("shell-lost-3-home", dark)
+    }
+    @Test fun inTheShellLosingItClosesBothLight() = losesBoth(false)
+    @Test fun inTheShellLosingItClosesBothDark() = losesBoth(true)
 
     private fun unknown(dark: Boolean) {
         open("hologram", dark)
