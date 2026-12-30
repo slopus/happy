@@ -728,14 +728,14 @@ final class HostedSpaceTests: XCTestCase {
                 base = "/v0/spaces/" + SpaceTestServer.id
                 version = preview ? 3 : 2
             } else {
-                page = try await BrowserPage.artifact(client: client, id: "art1", version: 3, entry: "index.html")
+                page = try await BrowserPage.artifact(client: client, .catalog("art1"), version: 3, entry: "index.html")
                 base = "/v0/artifacts/art1"
                 version = 3
             }
             let host = try XCTUnwrap(page.url.host)
             XCTAssertTrue(hosts.insert(host).inserted)
             XCTAssertFalse(page.configuration.websiteDataStore.isPersistent)
-            let browser = BrowserViewController(url: page.url, artifactID: preview == nil ? "art1" : nil, page: page)
+            let browser = BrowserViewController(url: page.url, artifact: preview == nil ? .catalog("art1") : nil, page: page)
             let window = hostedKeyWindow(in: try await hostedActiveScene(), root: UINavigationController(rootViewController: browser))
             defer { window.isHidden = true }
             try await waitFor("HTML app finished") { browser.web?.title == "finished" || browser.web?.title?.hasPrefix("failed") == true }

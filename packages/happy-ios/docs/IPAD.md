@@ -47,7 +47,8 @@ rewritten) are `SplitRule`, `MainPanelLayout` and `SplitStack` in
 - **A screen that changes stacks isn't closed.** It hears that it
   disappeared as a closed one does, so what lets go of what it follows in
   `viewDidDisappear` asks `ScreenMoves.closes`.
-- **A document's conversation is beside it** (`ServerDocumentPage`), in a
+- **A document's conversation is beside it** (`ServerDocumentPage`; a todo
+  list's, a quest's and a task's artifact's too), in a
   sidebar at the trailing edge, where the panel has room for both
   (`SidePanelLayout`); narrower, as on every phone, it is pushed over the
   document. It moves between the two as the window changes, its keyboard
