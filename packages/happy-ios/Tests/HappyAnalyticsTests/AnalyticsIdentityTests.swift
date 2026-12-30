@@ -20,7 +20,7 @@ final class AnalyticsIdentityTests: XCTestCase {
         return try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: root.appendingPathComponent("docs/analytics-catalog.json")))
     }
 
-    func testHashMatchesTheCatalogsTestVectors() throws {
+    func testHashMatchesTheCatalogsTestVectors() async throws {
         let vectors = try XCTUnwrap(catalog()["identity"]?["hash"]?["test_vectors"]?.arrayValue)
         XCTAssertGreaterThanOrEqual(vectors.count, 8)
         for vector in vectors {
@@ -29,7 +29,7 @@ final class AnalyticsIdentityTests: XCTestCase {
         }
     }
 
-    func testEachKindOfAccountSendsWhatTheCatalogSays() {
+    func testEachKindOfAccountSendsWhatTheCatalogSays() async {
         let cloud = AnalyticsIdentity.cloud(serverId: server, userId: user, owner: true)
         XCTAssertEqual(cloud.kind, .happyCloud)
         XCTAssertEqual(cloud.identity, "d57d4ddd717264c9f15936f7363c2967")
@@ -63,7 +63,7 @@ final class AnalyticsIdentityTests: XCTestCase {
 
     /// Every client's contract: the catalog's attribution fixture, each
     /// case's ids in, the four common values out.
-    func testTheCatalogsAttributionFixture() throws {
+    func testTheCatalogsAttributionFixture() async throws {
         let cases = try XCTUnwrap(catalog()["identity"]?["attribution_fixture"]?["cases"]?.arrayValue)
         XCTAssertGreaterThanOrEqual(cases.count, 12)
         for fixture in cases {
@@ -85,7 +85,7 @@ final class AnalyticsIdentityTests: XCTestCase {
         }
     }
 
-    func testTheSchemaAdmitsOnlyIdentityShapedValues() {
+    func testTheSchemaAdmitsOnlyIdentityShapedValues() async {
         let identity = AnalyticsSchema.common["happy_identity"]!
         XCTAssertTrue(AnalyticsSchema.valid(.string("d57d4ddd717264c9f15936f7363c2967"), identity))
         XCTAssertTrue(AnalyticsSchema.valid(.string("0123456789abcdef"), identity))

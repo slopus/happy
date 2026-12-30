@@ -26,7 +26,7 @@ final class WelcomeVariantTests: XCTestCase {
 
     /// The answer a new install's first launch had is kept, whatever the
     /// flag says later.
-    func testAnAssignedVariantStays() {
+    func testAnAssignedVariantStays() async {
         for variant in WelcomeVariant.allCases {
             defaults.removePersistentDomain(forName: suite)
             let flag = flag(FlagAnswer(isOn: true, variant: variant.rawValue)), first = assignment(flag)
@@ -48,7 +48,7 @@ final class WelcomeVariantTests: XCTestCase {
 
     /// No answer in time, the flag off, an opt-out, or a variant this build
     /// doesn't know: outside the experiment for good, a late answer included.
-    func testOutsideTheExperimentStaysOutside() {
+    func testOutsideTheExperimentStaysOutside() async {
         let optedOut = flag(FlagAnswer(isOn: true, variant: "login-first"))
         optedOut.isAnswering = false
         for flag in [flag(), flag(false), flag(FlagAnswer(isOn: true, variant: "toggle")), optedOut] {
@@ -66,7 +66,7 @@ final class WelcomeVariantTests: XCTestCase {
     }
 
     /// Only a new install is asked for, and one that starts signed in never sees a first screen.
-    func testOnlyANewInstallIsAssigned() {
+    func testOnlyANewInstallIsAssigned() async {
         let flag = flag(FlagAnswer(isOn: true, variant: "login-first"))
         let old = assignment(flag, new: false)
         XCTAssertFalse(old.isOpen)
@@ -79,7 +79,7 @@ final class WelcomeVariantTests: XCTestCase {
     }
 
     /// The test builds' switch, there and back.
-    func testChoosing() {
+    func testChoosing() async {
         let assignment = assignment(flag(), new: false)
         for variant in WelcomeVariant.allCases {
             assignment.choose(variant)

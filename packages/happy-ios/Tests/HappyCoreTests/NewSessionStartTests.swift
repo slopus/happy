@@ -1736,7 +1736,7 @@ extension NewSessionChoicesTests {
     }
 
     @MainActor
-    func testAProjectsPlusPreparesANewWorkspace() {
+    func testAProjectsPlusPreparesANewWorkspace() async {
         let drafts = NewSessionDraftStore(settings: LocalSettings(storage: InMemoryKeyValueStore()))
         drafts.setInput("keep")
         drafts.prepareWorkspace(WorkspaceOrigin(machineId: "m1", projectId: nil, path: "/src/happy"))
@@ -1815,7 +1815,7 @@ extension NewSessionChoicesTests {
     /// the daemon makes one task; once it has opened the next one is new.
     /// A task and a session on the same computer are different requests.
     @MainActor
-    func testRetryingATaskKeepsItsRequestId() throws {
+    func testRetryingATaskKeepsItsRequestId() async throws {
         var count = 0
         let requests = SpawnRequests(makeId: { count += 1; return "request-\(count)" })
         let machines = [machine("m1"), rigMachine("rig1", sibling: "m1", tasks: true)]
@@ -1838,7 +1838,7 @@ extension NewSessionChoicesTests {
     /// to a session) is put down, and coming back to Task makes a new one:
     /// its key never points at the task that was archived.
     @MainActor
-    func testAnAbandonedTaskIsNeverRetried() throws {
+    func testAnAbandonedTaskIsNeverRetried() async throws {
         var count = 0
         let requests = SpawnRequests(makeId: { count += 1; return "request-\(count)" })
         let machines = [machine("m1"), rigMachine("rig1", sibling: "m1", tasks: true)]
