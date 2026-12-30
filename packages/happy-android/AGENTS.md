@@ -3697,12 +3697,13 @@ channel).
 is shown, and opens one picker (`EntityIconPicker`, mostly through
 `rememberEntityAvatarEdits`) for its name and its picture. It is greyed, never
 hidden, for whoever may not change it: the server's `canEdit`/`canRename`, else
-the phone's own guess. Only a server's quest shows none but to its owner. A
+the phone's own guess. On the Quests page a quest whose task isn't on this
+phone guesses by its owner. A
 thing whose picture can't change opens the picker without Upload and Remove
 (`onUpload` null). Where it stands:
 - Home's held entries: conversations and channels in their own rows' menus, and
   `HomeLayout.tileActions` for a tile, which has no row; a Space (open or
-  shared), automaton, artifact, vault or quest through
+  shared), automaton, artifact or vault through
   `HomeLayout.entryActions` (`EntryEdits`). A Space's row says neither whether
   it is the person's nor its version, so it is read as it is held
   (`SpaceEdits`). A split's hold is the pair's, and has none.
@@ -4573,7 +4574,7 @@ voice call's `CallTool`s are another feature.
 ### Documents, todo lists and calendars are artifacts
 
 (A Happy Cloud server also has documents and todo lists that are not: see
-"Documents and todo lists that are tasks".)
+"Documents, todo lists and quests that are tasks".)
 
 happy-agent API.md, "Collaborative artifacts" (desktop 52d4dab55): a
 `rich_document`, `todo` or `calendar` artifact (`CollaborativeType`;
@@ -5134,8 +5135,7 @@ out. It is the one place; never add a per-tap or per-screen open call.
 - **Keys** (`SidebarVisits.itemOf`): a conversation is `bot:`/`task:` (home's
   row), `automaton:` (a shared row or `AgentKinds`), else `agent:<id>`, which
   the server turns into a root conversation's own item; `channel:` (channels
-  and DMs), `space:`, `widget:` (Widgets opened on one), `quest:` (flag
-  `quests`), `artifact:<id>`, `vault:<id>` (any page of a vault),
+  and DMs), `space:`, `widget:` (Widgets opened on one), `artifact:<id>`, `vault:<id>` (any page of a vault),
   and the pages `nav:activity` (the Feed), `nav:inbox`, `nav:artifacts`,
   `nav:spaces` (Artifacts opened on Spaces), `nav:automations`, `nav:files`,
   `nav:handbook`, `nav:memory`, `nav:pipelines`, `nav:plugins`,
@@ -5173,13 +5173,13 @@ out. It is the one place; never add a per-tap or per-screen open call.
   the stack doesn't see, Artifacts' Recent/Spaces chips, visits
   `nav:artifacts` / `nav:spaces` itself (`ArtifactsScreen.onPicked`).
 
-### Documents and todo lists that are tasks
+### Documents, todo lists and quests that are tasks
 
 Steve, 2026-12-27: "creating a doc === create a task. Moreover task can
 transform itself to a document or todo. But only once", and "it is either
 private or shared for now remove all sharing". On a Happy Cloud server a
 document or todo list is an ordinary task with content (happy-cluster's
-docs/documents.md). Its ID is its agent's; its name, picture, owner, privacy,
+docs/documents.md), and so is a quest (below). Its ID is its agent's; its name, picture, owner, privacy,
 menu, row, link, mentions and pushes are the task's, and nothing of them is
 written a second time. The task and its agent say so in
 `about: { kind, id, format }`. The `rich_document` and `todo` artifacts stay
@@ -5190,9 +5190,13 @@ untouched, and neither's ID is ever asked on the other's routes.
   a kind elsewhere. An unknown kind or format is the plain task it is, never an
   error and never dropped. Another kind is an entry in both and its own
   module; there is no generic content layer, and don't build one (Steve).
-- **When shown.** `ContentTasks.offer`: `GET /v0/config`'s `featureFlags` hold
-  `documents`, and `taskContentKinds` lists what New Tab makes, in its order.
-  Off, a task with content is a plain conversation. No list, no rows.
+- **When shown.** Each kind by its own flag in `GET /v0/config`'s
+  `featureFlags` (`ContentKind.flag`): `documents` for documents and todo
+  lists, `quests` for quests, and neither needs the other
+  (`ContentTasks.offer`, `ContentTasks.shows`). `taskContentKinds` lists what
+  New Tab makes, in its order; a kind whose `ContentLook` has no art or
+  description (a quest) is never offered there. Off, a task with content is a
+  plain conversation. No list, no rows.
 - **Mark.** Without a picture of its own, a task with content wears its kind's
   New Tab picture, bare (`ContentMark`; Steve, 2026-12-28): a document the
   memo, a todo list the checkmark, the Telegram stickers Steve supplied
@@ -5200,7 +5204,8 @@ untouched, and neither's ID is ever asked on the other's routes.
   holds its last frame; that frame as a still (`ContentLook.still`) stands in
   until the animation is read and with animations off. Nothing follows the
   row's title to say its kind; a task with a picture of its own has the kind's
-  glyph at its corner (`ContentBadge`).
+  glyph at its corner (`ContentBadge`). A quest has no picture of its kind: it
+  wears its own, else the placeholder its ID picks.
 - **Page.** `ContentPageEntry`, in the conversation's own route, shows the
   conversation alone, or the content with it in the right sidebar
   (`ContentWithSidebar`: beside where `ContentSidebarSpec.fits`, else over it,
@@ -5241,78 +5246,68 @@ untouched, and neither's ID is ever asked on the other's routes.
 
 ### Happy Cloud quests (prototype)
 
-Steve, 2026-12-25, named quests on 2026-12-29 (they were "projects"; happy-cluster
-docs/quests.md): a Happy Cloud server's own quests (`/v0/quests`), made by
-agents, with a name and the shared entity avatar. The code is `Quest*`
-(`quests/`, `ui/quests/`). Happy Agent's projects are another thing and keep
-the word: `projects/`, `AgentCatalog.projects`, `AgentFeedSection.Projects`,
-folders on home, `happy://projects/<id>`, and Settings' Hide projects, which
-is theirs alone (a Happy Cloud server's settings don't show it).
+Steve, 2026-12-25, named quests on 2026-12-29 (they were "projects"), tasks
+with a shared chat since 2026-12-30 (happy-cluster docs/quests.md). A quest is
+a task whose content is a quest (`ContentKind.Quest`): its ID is its agent's,
+and its name, picture, owner, privacy, chat, tab, link and row are the task's.
+Everything in the section above holds for it; only what is its own is here. The
+code is `Quest*` (`quests/`, `ui/quests/`). Happy Agent's projects are another
+thing and keep the word: `projects/`, `AgentCatalog.projects`,
+`AgentFeedSection.Projects`, folders on home, `happy://projects/<id>`, and
+Settings' Hide projects, which is theirs alone.
 
-- **When shown.** Only on a Happy Cloud server whose `GET /v0/config`
-  `featureFlags` hold `quests` (`questsOffered`); the config is read
-  on every connect and `config.updated` (`AgentSession.cloudConfig`, shared
-  with calls' `voice_calls`). Off: no page and no entry
-  to it, links inert. `QuestsStore.shown` says so (a kept list counts until
-  the config is read).
-- **Data.** `QuestsStore` (`AgentSession.quests`, null off Happy
-  Cloud) reads `GET /v0/quests` when the flag turns on, on HELLO and on
-  `quests.changed` (a hint), keeps the list as the `quests` resource,
-  and drops it when the flag goes off. The order is the server's (newest
-  first); one an older build kept is ignored.
-  `quests.changed` may name no `questId`: the whole list is read again either
-  way, and a quest no longer in it goes. `ownerUserId` may be null: no owner is
-  shown and nobody edits it.
+- **When shown.** Only on a Happy Cloud server whose `featureFlags` hold
+  `quests` (`questsOffered`), whatever `documents` says. Off: no page, no entry
+  to it, links inert, and a quest is its plain conversation.
+  `QuestsStore.shown` says so (a kept list counts until the config is read).
+- **Its tab** (`QuestContent`): the page, bar, menu and sidebar of every task
+  with content, its picture (72), name (22 semibold) and owner ("Owned by …",
+  nothing without one) centred, nothing else. It has **no routes of its own**:
+  never ask for, or subscribe to, content of a quest. Its menu has no Past
+  entry (`ContentLook.past` is null). New Tab never offers to make one; agents do.
+- **The list.** `QuestsStore` (`AgentSession.quests`, null off Happy Cloud)
+  reads `GET /v0/quests` when the flag turns on, on HELLO and on
+  `quests.changed`, with or without a `questId`, keeps it as the `quests`
+  resource, and drops it when the flag goes off. The order is the server's
+  (newest first). `ownerUserId` may be null, and unknown fields are ignored. A
+  quest without `taskId` (a server from before they were tasks) is listed and
+  opens nothing.
+- **Events in any order.** `task.updated`, `agent.updated` and
+  `quests.changed` each turn an open chat into its quest alone: a quest that
+  comes onto the list has its agent read where the phone holds it as an
+  ordinary one, and one that leaves it is asked for (`ContentTasks.unlisted`),
+  so one made private closes whichever says so.
 - **No list of quests on home** (Steve, 2026-12-30): neither the old home nor
-  the new sidebar has a section of them. They are listed on one page, and an
-  opened one is a tab.
+  the new sidebar has a section of them.
   - **Quests page** (`QuestsRoute`, `QuestsScreen`): every quest in one card
     (`CardRow`): avatar (`QuestMark`), name, its owner's name. A row opens the
-    quest; its owner's hold is Edit. Loading, a failed first read
-    with Retry (`QuestsStore.failed`), and "No quests yet". No create, search
-    or order. It leaves the stack where the server shows none
-    (`QuestsOffEffect`), a restored one too.
+    quest's conversation route, the same tab as its sidebar row, a link or
+    search, also for someone who isn't in it. Its hold is Edit, for whoever may
+    edit the task. Loading, a failed first read with Retry
+    (`QuestsStore.failed`), and "No quests yet". No create, search or order. It
+    leaves the stack where the server shows none (`QuestsOffEffect`).
   - **Ways to it.** `AgentFeedRow.Quests` is one of home's places
     (`teamPage`): `nav:quests` in the new sidebar, the phone's drawer, the old
     home's places card, New Tab's Go to (no row at all without the flag, where
     the others are dimmed) and search.
-  - **Tabs.** In the new sidebar a quest is the item `quest:<id>`
-    (`SidebarItem.quest`), which the server places in its owner's sidebar.
-    `HomeLayoutBlocks.of` makes each quest's block from the store's list
-    (`AgentFeedRow.Quest`), not listed on its own, so it
-    is drawn only where the layout puts it, as a row or a tile. Its hold is
-    the sidebar's (pin, pin as icon, remove from sidebar) and its owner's
-    Edit. Its page is visited as every page is (below). A quest the layout
-    places before the list holds it (an agent made it a moment ago) reads the
-    list again (`QuestsStore.want`). It opens through `LocalTeamPageOpener` /
-    `agentPlaceRoute`, and is selected while its page is open
-    (`MainPanelKey.quest`).
-- **A quest's page** (`QuestRoute`, `QuestScreen`): the bar's back and
-  name; its 72 avatar, name (22 semibold) and owner ("Owned by …", from the
-  team directory) centred; an empty body. One the list lacks is read by
-  `GET /v0/quests/:id`; a 404 is "Quest not available". Words are
-  `strings_quests.xml`.
-- **Rename and icon** (Steve: "implement in all clients renaming and changing
-  icons"): the quest's owner alone (`QuestsStore.editable`:
-  `ownerUserId` is the reader) gets Edit name and icon… (`entity_icon_edit`)
-  in the quest page bar's menu, its row's hold on the Quests page and its tab's hold (`HomeLayout.entryActions`).
-  It opens the picker tasks, Spaces and channels use (`rememberEntityAvatarEdits`,
-  `editQuest`): photo, built-in icon and colour, art, emoji, remove,
-  and the name; a name is `PATCH /v0/quests/:id` `{name}`, an icon
-  `PUT|DELETE /v0/quests/:id/avatar`. Nothing changes until the server
-  answers; its `{ quest }` goes to the list at once, a refusal says why.
-- **Search.** On Happy Cloud a `POST /v0/search` `quest` result is the
-  server's quest (`SearchHit.Quest`: `id`, `name`, `avatar`,
-  `ownerUserId`, keyed `quest:<id>`), never Happy Agent's `project`
-  (`SearchHit.Project`); a cloud server is asked for `quest` where a computer
-  is asked for `project` (`SearchClient.request`). It is
-  dropped while the flag is off (`AgentFeed.quests`). The phone's own
-  search finds the listed quests (`AgentFeed.questList`) by name under the
-  same key, so the two fuse; the Quests page is found as `home:quests`. Either draws the quest's avatar and name, "Quest" under
-  it, and opens its page.
-- **Links.** `happy://quests/<id>` on such a server reads as the quest's
-  name (`References.quests`) and opens its page (`ReferenceOpener`,
-  `HappyLinks.go`); elsewhere it is inert.
+  - **In the sidebar** a quest is its task, `task:<taskId>`, an ordinary
+    conversation row. The item `quest:<id>` is gone: one still in a kept layout
+    is dropped, and so are the pages older builds saved (`QuestRoute`,
+    `QuestBeforeRenameRoute`, `retired`). Never rename those two.
+- **Rename and icon** are the task's (`rememberTaskIconActions`): its
+  `canEdit`, `PATCH /v0/tasks/:id` and the task's avatar routes. There are no
+  quest routes for either.
+- **Search.** The server answers `type: "task"` with `about` and `avatar`
+  (`SearchHit.Task.content`); there is no `quest` type, and a cloud server is
+  never asked for `project`. The phone's own search finds the listed quests
+  (`AgentFeed.questList`) under their conversation's key `agent:<id>`, so the
+  two fuse. Either draws the quest's avatar and name with "Quest" under it, and
+  opens its tab. The Quests page is found as `home:quests`.
+- **Links.** Share gives `happy://agents/<id>`. `happy://quests/<id>` and
+  `/quests/<id>` open that agent's conversation, and read as the quest's name
+  (`References.quests`); without the flag they are inert.
+- **Tests.** `QuestsTest`, `QuestRouteTest`, `QuestsLayoutTest`, and
+  `ContentScreensTest`'s "A quest" over `FakeContentServer`.
 
 ### Sharing Spaces and automata
 
