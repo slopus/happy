@@ -134,6 +134,8 @@ final class ServerDocumentLayoutTests: XCTestCase {
         XCTAssertEqual(PanelDividerLayout(line: 340, height: 834, after: 0).touch, CGRect(x: 296, y: 0, width: 44, height: 834), "a swipe back starts past it")
         XCTAssertEqual(PanelDividerLayout(line: 495.5, height: 669, hinge: 455.5 ... 495.5).touch, CGRect(x: 495.5, y: 0, width: 44, height: 669))
         XCTAssertEqual(PanelDividerLayout(line: 455.5, height: 669, hinge: 455.5 ... 495.5).touch.maxX, 455.5)
+        XCTAssertEqual(PanelDividerLayout(line: 495.5, height: 669, hinge: 455.5 ... 495.5).tap, CGRect(x: 495.5, y: 0, width: 24, height: 669), "as wide to tap beside a hinge")
+        XCTAssertEqual(PanelDividerLayout(line: 455.5, height: 669, hinge: 455.5 ... 495.5).tap, CGRect(x: 431.5, y: 0, width: 24, height: 669))
     }
 
     func testSuggestionsStandUnderTheLineInTheMiddle() {
