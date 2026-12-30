@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Play subscription linked to the Happy account (payments/StoreLink.kt): Support Happy's
+  line about its credits and the server picker. Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="store_link_monthly">%2$s erhält jeden Monat %1$s Guthaben.</string>
+    <string name="store_link_ending">Dieses Abo verlängert sich nicht, daher kommt kein weiteres Guthaben hinzu.</string>
+    <string name="store_link_waiting">Dein monatliches Guthaben von %1$s wartet auf einen Server.</string>
+    <string name="store_link_elsewhere">Dieses Abo ist mit einem anderen Happy-Konto verknüpft.</string>
+    <string name="store_link_choose">Server auswählen</string>
+    <string name="store_link_change">Server ändern</string>
+    <string name="store_link_title">Welcher Server bekommt dein Guthaben?</string>
+    <string name="store_link_message">Dein Abo fügt ihm jeden Monat %1$s Guthaben hinzu. Du kannst das später unter „Happy unterstützen“ ändern.</string>
+    <string name="store_link_message_change">Die Änderung gilt ab der nächsten Zahlung.</string>
+    <string name="store_link_failed">Happy konnte deine Auswahl nicht speichern. Versuche es noch einmal.</string>
+</resources>

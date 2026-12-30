@@ -57,12 +57,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.slopus.happy.R
+import com.slopus.happy.agent.StoreSubscription
 import com.slopus.happy.call.CallAllowance
 import com.slopus.happy.call.PreferencesCallUsageStore
 import com.slopus.happy.payments.Offer
 import com.slopus.happy.payments.Offers
 import com.slopus.happy.payments.ProMonth
 import com.slopus.happy.payments.RestoreResult
+import com.slopus.happy.payments.StoreLink
 import com.slopus.happy.payments.Subscription
 import com.slopus.happy.text.pluralResource
 import com.slopus.happy.ui.call.CallSheetSpec
@@ -119,6 +121,8 @@ object AgentVoiceTags {
     const val SUBSCRIBE_BUTTON = "agentVoice.supportPage.subscribe"
     const val PAGE_RESTORE = "agentVoice.supportPage.restore"
     const val PAGE_MANAGE = "agentVoice.supportPage.manage"
+    const val PAGE_CREDITS = "agentVoice.supportPage.credits"
+    const val PAGE_SERVER = "agentVoice.supportPage.server"
 }
 
 /**
@@ -293,7 +297,10 @@ fun AgentVoiceScreen(summary: AgentVoiceSummary, onSubscribe: () -> Unit = {}, o
  * while nothing is on sale, and under them Restore Purchases and Manage
  * Subscriptions as quiet links in the gradient's secondary ink. Once
  * [offer] is [Offer.Subscribed]: what they pay a month ([subscribedPrice],
- * where known) and a thank-you, over Manage Subscriptions alone. It fits
+ * where known) and a thank-you, over Manage Subscriptions alone. Above the
+ * links, once a server has answered for the subscription ([credits]): where
+ * its monthly credits go, with Choose or Change server where there is a
+ * choice, or that another Happy account has it. It fits
  * the screen and never scrolls. With animations removed the boba holds
  * still.
  */
@@ -306,6 +313,8 @@ fun SupportScreen(
     onManage: () -> Unit = {},
     unconfirmed: Boolean = false,
     subscribedPrice: String? = null,
+    credits: StoreLink.State = StoreLink.State.None,
+    onServer: () -> Unit = {},
 ) {
     val dark = HappyTheme.colors.dark
     val text = if (dark) StartSpec.darkText else StartSpec.lightText
@@ -369,6 +378,7 @@ fun SupportScreen(
                         modifier = Modifier.width(CallSheetSpec.button).testTag(AgentVoiceTags.SUBSCRIBE_BUTTON),
                     )
                 }
+                SubscriptionCredits(credits, secondary, onServer)
                 Spacer(Modifier.height(4.dp))
                 Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     // Nothing to restore for a subscriber.
@@ -414,6 +424,34 @@ fun SupportScreen(
             onDismiss = { preview = false },
         )
     }
+}
+
+/**
+ * What the server said of the subscription's credits, 12 under what is
+ * above it in the page's quieter ink, and its link: nothing before it has
+ * confirmed anything. Never where credit could be bought.
+ */
+@Composable
+private fun SubscriptionCredits(credits: StoreLink.State, ink: Color, onServer: () -> Unit) {
+    val linked = credits as? StoreLink.State.Linked
+    val server = linked?.server
+    val line = when {
+        credits == StoreLink.State.None -> return
+        linked == null -> stringResource(R.string.store_link_elsewhere)
+        server == null -> stringResource(R.string.store_link_waiting, linked.subscription.credits.short())
+        linked.subscription.status == StoreSubscription.Status.NonRenewing -> stringResource(R.string.store_link_ending)
+        else -> stringResource(R.string.store_link_monthly, linked.subscription.credits.short(), server.name)
+    }
+    Spacer(Modifier.height(12.dp))
+    Text(line, style = CallSheetSpec.detail, color = ink, textAlign = TextAlign.Center, modifier = Modifier.testTag(AgentVoiceTags.PAGE_CREDITS))
+    // A subscription that won't renew has no later payment to send elsewhere.
+    val choice = when {
+        linked == null || linked.servers.isEmpty() -> null
+        server == null -> R.string.store_link_choose
+        linked.servers.size > 1 && linked.subscription.status != StoreSubscription.Status.NonRenewing -> R.string.store_link_change
+        else -> null
+    }
+    if (choice != null) QuietLink(stringResource(choice), ink, enabled = true, tag = AgentVoiceTags.PAGE_SERVER, onClick = onServer)
 }
 
 /** A quiet text action on the gradient (Restore Purchases, Manage Subscriptions): 44 tall to touch, faded while it can't be used. */

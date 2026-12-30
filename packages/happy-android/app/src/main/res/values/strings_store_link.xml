@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Play subscription linked to the Happy account (payments/StoreLink.kt): Support Happy's
+  line about its credits and the server picker. Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="store_link_monthly">%1$s of credits are added to %2$s every month.</string>
+    <string name="store_link_ending">This subscription won’t renew, so no more credits will be added.</string>
+    <string name="store_link_waiting">Your %1$s of monthly credits are waiting for a server.</string>
+    <string name="store_link_elsewhere">This subscription is linked to another Happy account.</string>
+    <string name="store_link_choose">Choose server</string>
+    <string name="store_link_change">Change server</string>
+    <string name="store_link_title">Which server gets your credits?</string>
+    <string name="store_link_message">Your subscription adds %1$s of credits to it every month. You can change this later in Support Happy.</string>
+    <string name="store_link_message_change">The change applies from the next payment.</string>
+    <string name="store_link_failed">Happy couldn’t save your choice. Try again.</string>
+</resources>

@@ -132,6 +132,8 @@ class Offers(
     private val scope: CoroutineScope,
     private val subscription: Subscription,
     val intro: CallIntro,
+    /** Restore was asked for and has ended, whatever it found ([StoreLink.restored]). */
+    private val onRestored: () -> Unit = {},
 ) {
     private val guard = Any()
     private val mutableSheet = MutableStateFlow<OfferSheet?>(null)
@@ -229,7 +231,7 @@ class Offers(
         subscription.restore() -> RestoreResult.Restored
         subscription.problem.value.let { it != null && it != Subscription.Problem.NoProduct } -> RestoreResult.Failed
         else -> RestoreResult.NothingFound
-    }
+    }.also { onRestored() }
 
     /** Debug builds' test runs: draw the subscription as on sale at [price], or as it really is (null). */
     fun preview(price: String?) {

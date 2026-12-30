@@ -101,6 +101,7 @@ import com.slopus.happy.ui.onboarding.onboardingRoutes
 import com.slopus.happy.ui.connection.connectAgent
 import com.slopus.happy.ui.connection.agentConnectionRoutes
 import com.slopus.happy.ui.connection.agentHomeRoutes
+import com.slopus.happy.ui.connection.StoreLinkHost
 import com.slopus.happy.ui.connection.retired
 import com.slopus.happy.ui.conversation.composeConversation
 import com.slopus.happy.ui.conversation.openNewTab
@@ -192,6 +193,8 @@ fun HappyApp(
         // The voice call's bar, when one shows, pushes everything down (ui/call/CallFrame).
         CallFrame(graph.calls) {
         DissolveBox(dissolve) { CompositionLocalProvider(LocalAccountSwitcher provides switcher, LocalOverlays provides overlays) {
+        // Which server gets the subscription's credits, asked once it is linked and there are several.
+        StoreLinkHost(graph.storeLink, graph.offers)
         // Each account has its own back stack, replaced when another opens (but not from Settings).
         key(stack) {
             val nav = rememberNavController()

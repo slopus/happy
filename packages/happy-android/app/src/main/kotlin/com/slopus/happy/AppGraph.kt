@@ -26,6 +26,7 @@ import com.slopus.happy.sync.ComposerMirror
 import com.slopus.happy.sync.SpawnSessionOptions
 import com.slopus.happy.sync.SpawnSessionResult
 import com.slopus.happy.agent.AgentSessions
+import com.slopus.happy.agent.ClusterStoreSubscriptions
 import com.slopus.happy.agent.StartupLink
 import com.slopus.happy.analytics.Analytics
 import com.slopus.happy.analytics.ConfigAction
@@ -83,7 +84,9 @@ import com.slopus.happy.net.HappyHttp
 import com.slopus.happy.payments.PlayBilling
 import com.slopus.happy.payments.RevenueCatApi
 import com.slopus.happy.payments.CallIntro
+import com.slopus.happy.payments.LinkAccount
 import com.slopus.happy.payments.Offers
+import com.slopus.happy.payments.StoreLink
 import com.slopus.happy.payments.Subscription
 import com.slopus.happy.call.PreferencesCallUsageStore
 import com.slopus.happy.push.PushApi
@@ -965,25 +968,49 @@ class AppGraph(
      */
     val subscription: Subscription by lazy {
         val key = BuildConfig.REVENUE_CAT_GOOGLE_KEY
-        val granted = Subscription.grantsPro(BuildConfig.BUILD_TYPE)
-        val sells = key.isNotBlank() && !granted
         Subscription(
             scope,
-            store = PlayBilling(appContext).takeIf { sells },
-            revenueCat = RevenueCatApi(okHttp, key).takeIf { sells },
+            store = subscriptionStore,
+            revenueCat = RevenueCatApi(okHttp, key).takeIf { subscriptionStore != null },
             preferences = appContext.getSharedPreferences(Subscription.PREFS_NAME, Context.MODE_PRIVATE),
-            grantsPro = granted,
+            grantsPro = Subscription.grantsPro(BuildConfig.BUILD_TYPE),
+        )
+    }
+
+    /** Play, where the build sells: with a RevenueCat key, and not the preview app, which grants `pro` itself. */
+    private val subscriptionStore: PlayBilling? by lazy {
+        if (BuildConfig.REVENUE_CAT_GOOGLE_KEY.isBlank() || Subscription.grantsPro(BuildConfig.BUILD_TYPE)) null else PlayBilling(appContext)
+    }
+
+    /** The Play subscription's link to the Happy account signed in, for its monthly credits; apart from [subscription], which knows nothing of it. */
+    val storeLink: StoreLink by lazy {
+        StoreLink(
+            scope,
+            store = subscriptionStore,
+            account = combine(agentConnections.accounts, openAgentId) { accounts, open -> LinkAccount.of(accounts, open) }
+                .stateIn(scope, SharingStarted.Eagerly, LinkAccount.of(agentConnections.accounts.value, openAgentId.value)),
+            foreground = isForeground,
+            backend = { id ->
+                val connection = agentConnections.accounts.value.firstOrNull { it.id == id }
+                if (HappyCloud.isServer(connection?.server)) agentSessions.session(id)?.client?.takeIf { it.cloud }?.let(::ClusterStoreSubscriptions) else null
+            },
+            preferences = appContext.getSharedPreferences(StoreLink.PREFS_NAME, Context.MODE_PRIVATE),
         )
     }
 
     /** The app's offer sheets, one at a time, for everything that sells the [subscription]. */
     val offers: Offers by lazy {
-        Offers(scope, subscription, CallIntro(appContext.getSharedPreferences(PreferencesCallUsageStore.PREFS_NAME, Context.MODE_PRIVATE)))
+        Offers(scope, subscription, CallIntro(appContext.getSharedPreferences(PreferencesCallUsageStore.PREFS_NAME, Context.MODE_PRIVATE)), onRestored = { storeLink.restored() })
     }
 
     init {
         scope.launch {
             foreground.collect { if (it) subscription.refresh() }
+        }
+        scope.launch {
+            // Apart from the purchases' own refresh; from the first foreground on it watches by itself.
+            foreground.first { it }
+            storeLink
         }
         scope.launch(Dispatchers.IO) {
             // Older builds kept each account's flags here; they are asked per install now, and kept in memory.

@@ -3011,7 +3011,8 @@ SDK's own) stay on disk, unread.
 
 - `AppGraph.subscription` (`Subscription`) is the one purchase-state owner:
   the customer (the install's own anonymous id, kept on the phone; no Happy
-  account, sign-in or analytics id ever touches it), `pro`, what is on sale (`offer`:
+  account, sign-in or analytics id ever touches it, `StoreLink` below
+  included), `pro`, what is on sale (`offer`:
   the current offering's monthly package only), buy, the launch/foreground
   sweep of unfinished purchases and Restore. `pro` comes from the last
   RevenueCat answer (`ProPass`, cached 24 h), never from the offering, and
@@ -3031,8 +3032,32 @@ SDK's own) stay on disk, unread.
   boba row, which is that page's only Support us): "Pledge <price>/month"
   over Subscribe, always there and greyed out while nothing is on sale,
   then Restore Purchases and Manage subscriptions as quiet links.
-- Grants are client-side. The server checks no subscription, and no call
-  asks the relay server for voice time.
+- `pro` and voice hours are granted on the phone: no server is asked for
+  them, and no call asks the relay server for voice time.
+- `AppGraph.storeLink` (`payments/StoreLink.kt`, `agent/StoreSubscriptions.kt`)
+  links the Play subscription to the Happy account signed in, so its monthly
+  credits reach one Happy Cloud server. It is a separate owner beside
+  `Subscription`: it only reads `SubscriptionStore`, and nothing it does or
+  fails at touches purchases, acknowledgement, RevenueCat, `pro` or voice.
+  - At launch, foreground, sign-in, after a purchase and after Restore, a
+    paid purchase goes once per account to `POST /v0/store-subscriptions/link`
+    through one of the account's Happy Cloud servers (the open one first),
+    only while that server's own `GET /v0/health`, read then, says
+    `capabilities.storeSubscriptions.google: true`. Never to a self-hosted
+    server, a paired computer or a relay (`LinkAccount.of`). With another
+    kind of account open, only when one Happy account is signed in.
+  - Missing or false capability, a 503 and no network send and show nothing;
+    the next of those moments asks again. No timer, no retry loop.
+  - Success and refusals (409, 422) are kept in the `store-link` prefs under
+    one SHA-256 of account and token. **The purchase token is a secret**: in
+    the request body only, never in prefs, logs, analytics, errors or a URL.
+  - `needsServer` opens the picker (`ui/connection/StoreLinkPicker.kt`) once
+    by itself; Support Happy's page says which server gets the credits and
+    changes it. It says so only from the server's answer. `linked_elsewhere`
+    is one line there, never a dialog. Not on Billing, which is one server's
+    and only for `payments.manage`; and no words point to buying credit.
+  - The preview app and a build with no RevenueCat key have no store, so
+    they ask and send nothing.
 - Debug builds treat About's Support row as Pro, as RN does; that grants no
   voice.
 

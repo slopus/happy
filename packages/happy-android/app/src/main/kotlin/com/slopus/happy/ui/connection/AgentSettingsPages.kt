@@ -57,6 +57,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -167,6 +169,8 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
         val offer by graph.offers.offers.collectAsStateWithLifecycle()
         val unconfirmed by graph.offers.unconfirmed.collectAsStateWithLifecycle()
         val subscribedPrice by graph.offers.subscribedPrice.collectAsStateWithLifecycle()
+        val credits by graph.storeLink.state.collectAsStateWithLifecycle()
+        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { graph.storeLink.look() }
         val activity = LocalContext.current.activity()
         val scope = rememberCoroutineScope()
         val uriHandler = LocalUriHandler.current
@@ -183,6 +187,8 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
             },
             unconfirmed = unconfirmed,
             subscribedPrice = subscribedPrice,
+            credits = credits,
+            onServer = graph.storeLink::chooseServer,
         )
     }
     page<AgentServerRoute> { entry -> ServerSettingsPage(graph, nav, entry.toRoute<AgentServerRoute>().connectionId) }

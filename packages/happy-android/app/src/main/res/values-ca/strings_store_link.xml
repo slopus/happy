@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Play subscription linked to the Happy account (payments/StoreLink.kt): Support Happy's
+  line about its credits and the server picker. Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="store_link_monthly">Cada mes s’afegeixen %1$s de crèdit a %2$s.</string>
+    <string name="store_link_ending">Aquesta subscripció no es renovarà, així que no s’afegirà més crèdit.</string>
+    <string name="store_link_waiting">El teu crèdit mensual de %1$s espera un servidor.</string>
+    <string name="store_link_elsewhere">Aquesta subscripció està vinculada a un altre compte de Happy.</string>
+    <string name="store_link_choose">Tria un servidor</string>
+    <string name="store_link_change">Canvia el servidor</string>
+    <string name="store_link_title">Quin servidor rep el teu crèdit?</string>
+    <string name="store_link_message">La teva subscripció hi afegeix %1$s de crèdit cada mes. Pots canviar-ho més endavant a la pàgina de suport a Happy.</string>
+    <string name="store_link_message_change">El canvi s’aplica a partir del pagament següent.</string>
+    <string name="store_link_failed">Happy no ha pogut desar la teva tria. Torna-ho a provar.</string>
+</resources>
