@@ -768,6 +768,28 @@ class ContentScreensTest {
         assertEquals(1, inChat())
     }
 
+    /** Its conversation opens with the tap, so nothing goes before it knows the model its agent runs on; then it goes, the page left or not. */
+    private fun waitsForItsConversation(leaves: Boolean) {
+        cardOnScreen(writes = true)
+        val read = CompletableDeferred<Unit>()
+        server.slow = read
+        rule.onNode(button).performClick()
+        until("its conversation") { shows("chat p") }
+        aWhile()
+        assertEquals("not before it is read", 0, server.sent.size + inChat())
+        if (leaves) {
+            rule.runOnIdle { nav.popBackStack() }
+            until("the page before") { stack() == listOf("home") }
+        }
+        server.slow = null
+        read.complete(Unit)
+        until("it went") { server.sent.isNotEmpty() }
+        aWhile()
+        assertEquals(listOf("openai/gpt-5.6-sol"), server.sent.map { (it["mode"] as JsonObject)["modelId"].let { id -> (id as JsonPrimitive).content } })
+    }
+    @Test fun aButtonWaitsForItsConversationsModel() = waitsForItsConversation(leaves = false)
+    @Test fun aButtonsWordsGoThoughThePageIsLeft() = waitsForItsConversation(leaves = true)
+
     /** Who only reads has the button, off, and it turns on and off with their right to write. */
     @Test fun aReadersButtonIsOff() {
         cardOnScreen(writes = false)

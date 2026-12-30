@@ -249,7 +249,7 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
             return if (ContentKind.Quest.flag in flags) synchronized(this) { ok(quests()) } else refuse(404)
         }
         val given = body?.let { runCatching { AgentClient.json.parseToJsonElement(it.decodeToString()).obj }.getOrNull() }
-        if (talks) synchronized(this) { conversation(method, route, given) }?.let { return it }
+        if (talks) synchronized(this) { conversation(method, route, given) }?.let { if (method == "GET") slow?.await(); return it }
         val answer = synchronized(this) { own(method, route, given, headers["Range"]) } ?: return rest?.request(method, path, credential, body, headers, category) ?: refuse(404)
         if (method == "GET") slow?.await()
         if (method != "GET" && loseNextAnswer) {

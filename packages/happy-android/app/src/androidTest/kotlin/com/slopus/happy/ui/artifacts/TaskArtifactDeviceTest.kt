@@ -260,7 +260,7 @@ class TaskArtifactDeviceTest {
                 route == "/v0/health" -> ok(health)
                 route == "/v0/config" -> ok("""{"config":$config}""")
                 route == "/v0/permissions" -> ok("""{"owner":false,"granted":["content.write"],"known":["content.write"]}""")
-                gone.any { route.startsWith("/v0/agents/$it") } -> TransportResponse(403, body = """{"error":"No.","code":"no_access"}""".toByteArray())
+                gone.any { route.startsWith("/v0/agents/$it") } -> TransportResponse(403, mapOf("content-type" to "application/json"), """{"error":"No.","code":"no_access"}""".toByteArray())
                 method == "POST" && route.endsWith("/send") -> { sent += body!!.decodeToString(); ok("{}") }
                 route.startsWith("/v0/agents/") && route.endsWith("/bootstrap") -> ok("""{"agent":${agent(route.split('/')[3])},"mode":{"providerId":"codex","modelId":"openai/gpt-5.6-sol","effort":"medium","serviceTier":null,"permissionMode":"auto"},"pending":[],"cursor":"c0"}""")
                 route.startsWith("/v0/agents/") && route.endsWith("/messages") -> ok("""{"runs":[],"hasMore":false,"cursor":"c0"}""")
@@ -268,7 +268,7 @@ class TaskArtifactDeviceTest {
                     """{"health":$health,"config":$config,"projects":[],"workspaces":[],"bots":[],"tasks":[${(TITLES.keys - gone).joinToString(",", transform = ::task)}],"taskMemberships":[${(TITLES.keys - gone).mapIndexed { index, id -> """{"taskId":"task-$id","orderKey":"$index"}""" }.joinToString(",")}],"cursor":"c0","profile":{"userId":"u1"}}""",
                 )
                 route.startsWith("/v0/agents/") && route.count { it == '/' } == 3 -> ok("""{"agent":${agent(route.substringAfterLast('/'))}}""")
-                else -> TransportResponse(404, body = """{"error":"Not found.","code":"not_found"}""".toByteArray())
+                else -> TransportResponse(404, mapOf("content-type" to "application/json"), """{"error":"Not found.","code":"not_found"}""".toByteArray())
             }
         }
 
