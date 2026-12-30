@@ -234,6 +234,81 @@ class ConversationTest {
 
     private fun event(type: String, payload: String) = ConversationSignal.Event(type, Json.parseToJsonElement(payload).jsonObject)
 
+    // What a voice call hears of a run (docs/agent-voice-call.md): each complete piece of the agent's words.
+
+    private val callTarget = com.slopus.happy.call.CallTarget("a1", "Fix it", com.slopus.happy.call.CallTarget.Kind.Task, com.slopus.happy.call.CallTarget.Status.Idle)
+
+    /** The agent's complete words as a call reads them now, oldest first. */
+    private fun Conversation.complete(): List<String> = com.slopus.happy.call.CallTargetState.from(state.value, callTarget).messages
+        .filter { it.role == com.slopus.happy.call.CallMessage.Role.Assistant && it.final }.map { it.text }
+
+    private fun agentMessage(id: String, vararg blocks: String) =
+        """{"agentId":"a1","runId":"r1","message":{"id":"$id","role":"agent","createdAt":5,"content":[${blocks.joinToString(",")}],"metadata":{}}}"""
+    private fun words(text: String) = """{"type":"text","text":"$text"}"""
+    private fun toolCall(id: String, name: String = "Bash", status: String = "running") = """{"type":"tool_call","id":"$id","name":"$name","status":"$status","arguments":{}}"""
+
+    private suspend fun started() {
+        signals.emit(event("run.started", """{"agentId":"a1","run":{"id":"r1","status":"running","startedAt":1},"acceptedMessageIds":[]}"""))
+    }
+
+    @Test fun `V5 text before a tool call arrives mid-run, once`() = runTest {
+        val chat = conversation(FakeAgent())
+        advanceUntilIdle()
+        started()
+        signals.emit(event("message.created", agentMessage("m1", words("Looking"))))
+        advanceUntilIdle()
+        assertEquals(emptyList<String>(), chat.complete())
+        signals.emit(event("message.updated", agentMessage("m1", words("Looking at it."), toolCall("c1"))))
+        advanceUntilIdle()
+        assertEquals(listOf("Looking at it."), chat.complete())
+    }
+
+    @Test fun `V5 text before a question is complete while the question waits`() = runTest {
+        val chat = conversation(FakeAgent())
+        advanceUntilIdle()
+        started()
+        signals.emit(event("message.created", agentMessage("m1", words("Picking storage."), toolCall("q1", "request_user_input"))))
+        advanceUntilIdle()
+        assertEquals(listOf("Picking storage."), chat.complete())
+    }
+
+    @Test fun `V5 text the agent went on thinking after is complete`() = runTest {
+        val chat = conversation(FakeAgent())
+        advanceUntilIdle()
+        started()
+        signals.emit(event("message.created", agentMessage("m1", words("First part."), """{"type":"reasoning","text":"hmm"}""")))
+        advanceUntilIdle()
+        assertEquals(listOf("First part."), chat.complete())
+    }
+
+    @Test fun `V6 several posts of one run are all there once it ended`() = runTest {
+        val chat = conversation(FakeAgent())
+        advanceUntilIdle()
+        started()
+        // As a burst does: the call sees only the state after all of it.
+        signals.emit(event("message.created", agentMessage("m1", words("One."), toolCall("c1", status = "completed"))))
+        signals.emit(event("message.created", agentMessage("m2", words("Two."), toolCall("c2", status = "completed"))))
+        signals.emit(event("message.created", agentMessage("m3", words("Three."))))
+        signals.emit(event("run.finished", """{"agentId":"a1","run":{"id":"r1","status":"completed","startedAt":1,"endedAt":9}}"""))
+        advanceUntilIdle()
+        assertEquals(listOf("One.", "Two.", "Three."), chat.complete())
+    }
+
+    @Test fun `V8 posts of a run that ended while disconnected are all there after the reconnect`() = runTest {
+        val agent = FakeAgent()
+        val chat = conversation(agent)
+        advanceUntilIdle()
+        started()
+        signals.emit(event("message.created", agentMessage("m1", words("One."), toolCall("c1", status = "completed"))))
+        advanceUntilIdle()
+        fun message(id: String, vararg blocks: String) = """{"id":"$id","role":"agent","createdAt":5,"content":[${blocks.joinToString(",")}],"metadata":{}}"""
+        agent.page = """{"runs":[{"id":"r1","status":"completed","startedAt":1,"endedAt":9,"messages":[${message("m1", words("One."), toolCall("c1", status = "completed"))},${message("m2", words("Two."), toolCall("c2", status = "completed"))},${message("m3", words("Three."))}]}],"hasMore":false}"""
+        signals.emit(ConversationSignal.Resync)
+        advanceUntilIdle()
+        assertEquals(listOf("One.", "Two.", "Three."), chat.complete())
+        assertFalse(chat.state.value.working)
+    }
+
     @Test fun `covered conversation unsubscribes and catches up once on reveal`() = runTest {
         val agent = FakeAgent()
         val conversation = conversation(agent)
