@@ -357,7 +357,14 @@ final class HostedDocumentEditorTests: XCTestCase {
             let window = hostedKeyWindow(in: try await hostedActiveScene(), root: UIViewController())
             defer { window.isHidden = true }
             window.rootViewController?.view.addSubview(view)
-            view.textStorage.setAttributedString(style.document(lines.map(\.0)))
+            var number = 0
+            view.textStorage.setAttributedString(style.document(lines.map { line, _ in
+                guard line.block.type == "numberedListItem" else { return line }
+                var line = line
+                number += 47
+                line.number = number
+                return line
+            }))
             window.layoutIfNeeded()
             let manager = try XCTUnwrap(view.textLayoutManager)
             manager.ensureLayout(for: manager.documentRange)
@@ -374,11 +381,11 @@ final class HostedDocumentEditorTests: XCTestCase {
                 let origin = fragment.layoutFragmentFrame.minX, width = CGFloat(350)
                 if line.block.type != "codeBlock", !text.isNull {
                     let beside = try XCTUnwrap(layout.marker ?? layout.decoration, label)
-                    if rtl { XCTAssertGreaterThanOrEqual(beside.minX, text.maxX + 3, label) } else { XCTAssertLessThanOrEqual(beside.maxX, text.minX - 3, label) }
+                    if rtl { XCTAssertGreaterThanOrEqual(beside.minX, text.maxX + 1.5, label) } else { XCTAssertLessThanOrEqual(beside.maxX, text.minX - 1.5, label) }
                     // The words' own start is where the indent puts it.
                     let indent = DocumentIndent(kind: fragment.info!.kind, depth: line.depth).head
                     XCTAssertEqual(rtl ? width - (text.maxX + origin) : text.minX + origin, indent, accuracy: 1, label)
-                    XCTAssertTrue((-1...(width + 1)).contains(beside.minX + origin) && (-1...(width + 1)).contains(beside.maxX + origin), label)
+                    XCTAssertTrue((-20...(width + 20)).contains(beside.minX + origin) && (-20...(width + 20)).contains(beside.maxX + origin), label)
                 }
                 if line.block.type == "checkListItem" {
                     let box = try XCTUnwrap(layout.marker)

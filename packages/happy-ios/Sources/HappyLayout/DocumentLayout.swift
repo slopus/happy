@@ -88,6 +88,7 @@ public struct DocumentMarkerLayout: Equatable, Sendable {
         public static let codeVertical: CGFloat = 8
         /// The gap between a number and its text.
         public static let numberGap: CGFloat = 6
+        public static let numberGapLeast: CGFloat = 2
         /// The finger's target around a task's box.
         public static let checkTarget: CGFloat = 44
     }
@@ -119,8 +120,10 @@ public struct DocumentMarkerLayout: Equatable, Sendable {
         case .bullet:
             marker = CGRect(x: base + (column - M.bullet) / 2 - 4, y: midY - M.bullet / 2, width: M.bullet, height: M.bullet)
         case .numbered(let numberWidth):
-            let x = base + column - M.numberGap - numberWidth
-            marker = CGRect(x: max(base, x), y: firstLine.minY, width: numberWidth, height: firstLine.height)
+            // A wide number (100.) takes of the gap, then goes out past the
+            // indent: never over the text, and the text never moves for it.
+            let gap = min(M.numberGap, max(M.numberGapLeast, column - numberWidth))
+            marker = CGRect(x: base + column - gap - numberWidth, y: firstLine.minY, width: numberWidth, height: firstLine.height)
         case .check:
             let box = CGRect(x: base + (column - M.check) / 2 - 4, y: midY - M.check / 2, width: M.check, height: M.check)
             marker = box

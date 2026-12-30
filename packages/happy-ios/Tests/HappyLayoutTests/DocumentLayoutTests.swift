@@ -28,7 +28,7 @@ final class DocumentLayoutTests: XCTestCase {
         let number = DocumentMarkerLayout(kind: .numbered(width: 10), depth: 0, firstLine: first, lastLine: first, origin: 0, width: 335)
         assertFrame(number.marker, rect(10, 4, 10, 26))
         let wide = DocumentMarkerLayout(kind: .numbered(width: 40), depth: 0, firstLine: first, lastLine: first, origin: 0, width: 335)
-        assertFrame(wide.marker, rect(0, 4, 40, 26))
+        assertFrame(wide.marker, rect(-16, 4, 40, 26))
         let check = DocumentMarkerLayout(kind: .check, depth: 0, firstLine: first, lastLine: first, origin: 0, width: 335)
         assertFrame(check.marker, rect(0, 8, 18, 18))
         assertFrame(check.target, rect(-13, -5, 44, 44))

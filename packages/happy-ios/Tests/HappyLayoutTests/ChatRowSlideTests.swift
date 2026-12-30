@@ -23,6 +23,12 @@ final class ChatRowSlideTests: XCTestCase {
         XCTAssertEqual(ChatRowSlide.offset(from: rect(250, 0, 100, 20), to: rect(150, 0, 100, 20), width: 400), 100)
     }
 
+    func testAMessageRewrapsWhenItsSizeChangesNotItsPlace() {
+        XCTAssertFalse(ChatRowSlide.rewraps(from: rect(700, 0, 184, 40), to: rect(616, 0, 184, 40)))
+        XCTAssertTrue(ChatRowSlide.rewraps(from: rect(184, 0, 400, 40), to: rect(84, 0, 300, 66)))
+        XCTAssertFalse(ChatRowSlide.rewraps(from: .null, to: rect(84, 0, 300, 66)))
+    }
+
     func testNothingShownNeverSlides() {
         XCTAssertEqual(ChatRowSlide.offset(from: .null, to: rect(16, 0, 200, 40), width: 400), 0)
     }
