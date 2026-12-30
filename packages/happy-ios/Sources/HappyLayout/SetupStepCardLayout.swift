@@ -11,8 +11,8 @@ import CoreGraphics
 ///     [tile]  Title
 ///             Status line
 ///     What the step's one tap does, in a line or two.
-///     [ (mark) Claude Max on Ann's Mac  Use ]  (the AI step's finds, a row each)
-///     Skip  [          Primary action       ]  (or what it came to, in the same box)
+///     (mark) Claude Max on Ann's Mac  Use     (the AI step's finds, bare rows with a hairline between)
+///     Skip  Other  [    Primary action      ]  (or what it came to, in the same box)
 ///
 /// Its height depends on its width and its words alone, never on the
 /// phase: the foot is one 44 pt box that holds the actions while the step
@@ -52,11 +52,10 @@ public struct SetupStepCardLayout: Equatable, Sendable {
         public static let resultLine: CGFloat = 20
         public static let resultLongLine: CGFloat = 18
         /// A row, a found sign-in's here and a link's in an attachment: its
-        /// mark, its name over where it is, and one box at its end.
+        /// mark, its name over where it is, and one box at its end. The
+        /// card's rows are bare, one right under another, with a hairline
+        /// between two from the names' edge.
         public static let row: CGFloat = 56
-        public static let rowRadius: CGFloat = tileRadius
-        public static let rowGap: CGFloat = 8
-        public static let rowInset: CGFloat = 12
         public static let rowMark: CGFloat = 32
         public static let rowMarkRadius: CGFloat = 8
         public static let rowTitleLine: CGFloat = 20
@@ -71,14 +70,18 @@ public struct SetupStepCardLayout: Equatable, Sendable {
     /// end; `secondary`, a word at its start, is nil without one.
     public let primary: CGRect
     public let secondary: CGRect?
-    /// A second word after `secondary` (Skip after the AI step's Other); nil without one.
+    /// A second word, before `secondary` (Skip before the AI step's Other); nil without one.
     public let tertiary: CGRect?
+    /// `secondary` where it stands alone (Cancel while the step works), at the foot's start; nil without one.
+    public let alone: CGRect?
     /// The finished step's result, in `foot`.
     public let resultGlyph, resultText: CGRect
     /// The result when it is too long for one line: two smaller ones, in the same box.
     public let resultLong: CGRect
     /// The found sign-ins' rows, between the body and the foot.
     public let rows: [CGRect]
+    /// Where each hairline between two rows lies, from the names' edge to the card's words'; none thick.
+    public let lines: [CGRect]
     /// In a row's own coordinates: its mark, its name, where it was, and its action.
     public let rowMark, rowTitle, rowDetail, rowAction: CGRect
 
@@ -100,7 +103,7 @@ public struct SetupStepCardLayout: Equatable, Sendable {
     /// it has in any phase, so the primary beside it never changes either;
     /// nil: none, and the primary takes the foot. `found`: how many found
     /// sign-ins it lists, a row each over the foot. `tertiary`: a second
-    /// word's width after the first, before the primary.
+    /// word's width, before the first.
     /// `title`: the title's height, more than its one line where it wraps.
     /// `whole`: the body shows in full, however many lines (the agent's own).
     public init(width: CGFloat, title: CGFloat = Metrics.titleLine, body bodyHeight: CGFloat, whole: Bool = false,
@@ -128,13 +131,14 @@ public struct SetupStepCardLayout: Equatable, Sendable {
             foot = CGRect(x: M.padding, y: top + Self.rowsRoom(found), width: inner, height: M.foot)
         }
         let first = body.maxY + M.band
-        rows = bare ? [] : (0..<max(0, found)).map { CGRect(x: M.padding, y: first + CGFloat($0) * (M.row + M.rowGap), width: inner, height: M.row) }
+        rows = bare ? [] : (0..<max(0, found)).map { CGRect(x: M.padding, y: first + CGFloat($0) * M.row, width: inner, height: M.row) }
         let action = min(M.rowAction, (inner * 0.4).rounded(.down))
         let row = Self.row(width: inner, end: action)
         rowMark = row.mark
         rowTitle = row.title
         rowDetail = row.detail
         rowAction = CGRect(x: inner - action, y: 0, width: action, height: M.row)
+        lines = rows.dropFirst().map { CGRect(x: $0.minX + row.title.minX, y: $0.minY, width: max(0, inner - row.title.minX), height: 0) }
         // Each word beside the pill at most 45% of the foot, or 30% where there are two.
         let share = third == nil ? 0.45 : 0.3
         func room(_ words: CGFloat) -> CGFloat { min((words + 2 * M.secondaryPadding).rounded(.up), (inner * share).rounded(.down)) }
@@ -146,8 +150,10 @@ public struct SetupStepCardLayout: Equatable, Sendable {
             x = frame.maxX
             return frame
         }
-        secondary = words.map { word($0) }
         tertiary = third.map { word($0) }
+        let second = words.map { word($0) }
+        secondary = second
+        alone = second.map { CGRect(x: box.minX - (bare ? 0 : M.secondaryPadding), y: box.minY, width: $0.width, height: M.foot) }
         primary = CGRect(x: x, y: foot.minY, width: max(0, foot.maxX - x), height: M.foot)
         // In the foot's own coordinates.
         resultGlyph = CGRect(x: M.resultInset, y: (M.foot - M.resultGlyph) / 2, width: M.resultGlyph, height: M.resultGlyph)
@@ -158,10 +164,10 @@ public struct SetupStepCardLayout: Equatable, Sendable {
     }
 
     /// Inside a row `width` wide: its mark, and its name over where it is,
-    /// as far as the box at its end (`end` wide).
-    public static func row(width: CGFloat, end: CGFloat) -> (mark: CGRect, title: CGRect, detail: CGRect) {
+    /// as far as the box at its end (`end` wide). `inset`: its mark in from its edge, where it has a ground.
+    public static func row(width: CGFloat, end: CGFloat, inset: CGFloat = 0) -> (mark: CGRect, title: CGRect, detail: CGRect) {
         typealias M = Metrics
-        let mark = CGRect(x: M.rowInset, y: (M.row - M.rowMark) / 2, width: M.rowMark, height: M.rowMark)
+        let mark = CGRect(x: inset, y: (M.row - M.rowMark) / 2, width: M.rowMark, height: M.rowMark)
         let x = mark.maxX + M.tileGap
         let top = (M.row - M.rowTitleLine - M.rowDetailLine) / 2
         let named = max(0, width - end - x)
@@ -170,6 +176,6 @@ public struct SetupStepCardLayout: Equatable, Sendable {
 
     /// What `count` rows add between the body and the foot: the rows, and the band under them.
     static func rowsRoom(_ count: Int) -> CGFloat {
-        count > 0 ? CGFloat(count) * Metrics.row + CGFloat(count - 1) * Metrics.rowGap + Metrics.band : 0
+        count > 0 ? CGFloat(count) * Metrics.row + Metrics.band : 0
     }
 }

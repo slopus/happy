@@ -63,8 +63,9 @@ final class OnboardingChatAttachmentsLayoutTests: XCTestCase {
     func testALinksRowHasItsChipThenItsTitleOverItsHost() {
         let row = L.linkRow(CGSize(width: 300, height: 56))
         XCTAssertEqual(row.chip, CGRect(x: 12, y: 12, width: 32, height: 32))
-        XCTAssertEqual(row.title, CGRect(x: 56, y: 9, width: 228, height: 20))
-        XCTAssertEqual(row.host, CGRect(x: 56, y: 29, width: 228, height: 18))
+        XCTAssertEqual(row.title, CGRect(x: 56, y: 9, width: 200, height: 20))
+        XCTAssertEqual(row.host, CGRect(x: 56, y: 29, width: 200, height: 18))
+        XCTAssertEqual(row.chevron, CGRect(x: 256, y: 0, width: 44, height: 56))
     }
 
     func testThreePictureTilesAPillAndContinue() {

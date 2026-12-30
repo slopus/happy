@@ -44,7 +44,7 @@ final class SetupStepCardView: UIView {
     private let markdown = OnboardingChatWords(link: Palette.startText)
     private let primary = RoundButton(title: "", size: .normal, display: .filled)
     private let secondary = RoundButton(title: "", size: .normal, display: .inverted)
-    /// Skip beside the AI step's Other.
+    /// Skip before the AI step's Other.
     private let tertiary = RoundButton(title: "", size: .normal, display: .inverted)
     private let result = UIView()
     private let resultGlyph = UIImageView()
@@ -54,6 +54,8 @@ final class SetupStepCardView: UIView {
     private let resultSpinner = UIActivityIndicatorView(style: .medium)
     /// The AI step's finds, in `card.found`'s order; only ever more of them.
     private var rows: [FoundRow] = []
+    /// A hairline between each two of them.
+    private var lines: [UIView] = []
 
     /// A title in 17 on 22 semibold, and every line under it in 13 on 18.
     static let titleStyle = TextStyle(.semiBold, size: 17, lineHeight: SetupStepCardLayout.Metrics.titleLine, maxScale: 1.1)
@@ -64,7 +66,7 @@ final class SetupStepCardView: UIView {
     /// How much of an earlier card's words shows.
     static let dimmed: CGFloat = 0.55
     static let resultLongStyle = TextStyle(.regular, size: 13, lineHeight: SetupStepCardLayout.Metrics.resultLongLine, maxScale: 1)
-    /// The ink, faint: a tile's ground, a row's, the foot's result.
+    /// The ink, faint: a tile's ground, a hairline, the foot's result.
     static func faint(_ traits: UITraitCollection) -> UIColor {
         UIColor(Palette.startText).withAlphaComponent(traits.userInterfaceStyle == .dark ? 0.14 : 0.07)
     }
@@ -198,13 +200,23 @@ final class SetupStepCardView: UIView {
                 guard let self, let id = row?.id else { return }
                 pressed(.use(id))
             }, for: .touchUpInside)
+            if !rows.isEmpty {
+                let line = UIView()
+                line.isUserInteractionEnabled = false
+                lines.append(line)
+                addSubview(line)
+            }
             rows.append(row)
             addSubview(row)
+        }
+        for (index, line) in lines.enumerated() {
+            line.isHidden = index + 1 >= listed.count || bare
+            line.backgroundColor = faint
         }
         for (index, row) in rows.enumerated() {
             row.isHidden = index >= listed.count || bare
             guard index < listed.count else { continue }
-            row.show(listed[index], open: card.open && card.acts, ground: faint)
+            row.show(listed[index], open: card.open && card.acts)
             row.alpha = card.phase == .continued ? Self.dimmed : 1
         }
         if card.phase == .waiting { resultSpinner.startAnimating() } else { resultSpinner.stopAnimating() }
@@ -308,7 +320,7 @@ final class SetupStepCardView: UIView {
         body.setLayoutFrame(layout.body)
         markdown.setLayoutFrame(layout.body)
         primary.setLayoutFrame(layout.primary)
-        if let frame = layout.secondary { secondary.setLayoutFrame(frame) }
+        if let frame = tertiary.isHidden ? layout.alone : layout.secondary { secondary.setLayoutFrame(frame) }
         if let frame = layout.tertiary { tertiary.setLayoutFrame(frame) }
         result.setLayoutFrame(layout.foot)
         resultGlyph.setLayoutFrame(layout.resultGlyph)
@@ -323,17 +335,19 @@ final class SetupStepCardView: UIView {
             row.setLayoutFrame(layout.rows[index])
             row.place(layout)
         }
+        let hairline = 1 / max(1, traitCollection.displayScale)
+        for (line, frame) in zip(lines, layout.lines) { line.frame = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: hairline) }
     }
 }
 
 /// One found sign-in on the AI step's card: its vendor's mark, its name over where it was
-/// found, and at its end Use, a spinner while the computer imports it,
+/// found, on the card itself, and at its end Use, a spinner while the computer imports it,
 /// a check once it has, or Retry. The whole row is the button.
 private final class FoundRow: UIControl {
     private(set) var id: String?
     private let title = StyledLabel(style: SetupStepCardView.rowTitleStyle, color: Palette.startText, lines: 1)
     private let detail = StyledLabel(style: SetupStepCardView.rowDetailStyle, color: Palette.startTextSecondary, lines: 1)
-    private let action = StyledLabel(style: SetupStepCardView.rowTitleStyle, color: Palette.startText, lines: 1, alignment: .center)
+    private let action = StyledLabel(style: SetupStepCardView.rowTitleStyle, color: Palette.startText, lines: 1, alignment: .right)
     private let glyph = UIImageView()
     private let spinner = UIActivityIndicatorView(style: .medium)
     private var tappable = false
@@ -341,8 +355,6 @@ private final class FoundRow: UIControl {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        layer.cornerRadius = SetupStepCardLayout.Metrics.rowRadius
-        layer.cornerCurve = .continuous
         mark.layer.cornerRadius = SetupStepCardLayout.Metrics.rowMarkRadius
         mark.layer.cornerCurve = .continuous
         mark.clipsToBounds = true
@@ -356,14 +368,13 @@ private final class FoundRow: UIControl {
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-    func show(_ row: FoundSignIn, open: Bool, ground: UIColor) {
+    func show(_ row: FoundSignIn, open: Bool) {
         typealias Text = Strings.SetupSteps
         id = row.id
         accessibilityIdentifier = "setup-step-found-\(row.found.itemId)"
         mark.image = OnboardingProviderMark.tile(Self.vendor(row.found.provider), side: SetupStepCardLayout.Metrics.rowMark)
         title.string = Text.found(row.found)
         detail.string = Text.foundOn(row.found)
-        backgroundColor = ground
         tappable = open && (row.state == .available || row.state == .failed)
         accessibilityLabel = Text.foundAccessibility(row)
         accessibilityTraits = tappable ? .button : .staticText
@@ -396,8 +407,8 @@ private final class FoundRow: UIControl {
         let end = layout.rowAction
         action.setLayoutFrame(CGRect(x: end.minX, y: (end.height - SetupStepCardLayout.Metrics.rowTitleLine) / 2, width: end.width, height: SetupStepCardLayout.Metrics.rowTitleLine))
         let side = SetupStepCardLayout.Metrics.resultGlyph
-        glyph.setLayoutFrame(CGRect(x: end.midX - side / 2, y: (end.height - side) / 2, width: side, height: side))
-        spinner.center = CGPoint(x: end.midX, y: end.midY)
+        glyph.setLayoutFrame(CGRect(x: end.maxX - side, y: (end.height - side) / 2, width: side, height: side))
+        spinner.center = CGPoint(x: end.maxX - side / 2, y: end.midY)
     }
 
     override var isHighlighted: Bool {

@@ -19,7 +19,7 @@ extension Strings {
             var secondary: String?
             /// What the secondary asks for.
             var secondaryAction: SetupStepAction
-            /// A second quiet word after the secondary while the step is open (Skip beside the AI step's
+            /// A second quiet word before the secondary while the step is open (Skip before the AI step's
             /// Other); it always skips. Nil: none.
             var tertiary: String? = nil
             /// Under the title.

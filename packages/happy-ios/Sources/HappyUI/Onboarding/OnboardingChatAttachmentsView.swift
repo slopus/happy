@@ -131,12 +131,13 @@ final class OnboardingChatAttachmentsView: UIView {
 }
 
 /// A link's or a file's row (`OnboardingChatLayout.linkRow`): on the chat's
-/// glass, its glyph in a chip, its title (else its host) over its host.
+/// glass, its glyph in a chip, its title (else its host) over its host, and a chevron.
 final class OnboardingLinkRow: UIControl {
     private let glass = OnboardingChatSurface()
     private let chip = UIView()
     private let glyph = UIImageView()
     private let title = StyledLabel(style: SetupStepCardView.rowTitleStyle, color: Palette.startText, lines: 1)
+    private let chevron = UIImageView(image: UIImage(systemName: "chevron.forward", withConfiguration: UIImage.SymbolConfiguration(pointSize: OnboardingChatLayout.Attachment.chevron, weight: .semibold)))
     private let host = StyledLabel(style: SetupStepCardView.rowDetailStyle, color: Palette.startTextSecondary, lines: 1)
 
     init(url: URL, title: String?, file: Bool) {
@@ -152,6 +153,11 @@ final class OnboardingLinkRow: UIControl {
         glyph.tintColor = UIColor(Palette.startText)
         glyph.contentMode = .center
         chip.addSubview(glyph)
+        // The steps' rows' own.
+        chevron.tintColor = UIColor(Palette.startTextSecondary).withAlphaComponent(0.6)
+        chevron.contentMode = .center
+        chevron.isUserInteractionEnabled = false
+        addSubview(chevron)
         self.title.string = title ?? name
         self.title.lineBreakMode = .byTruncatingTail
         host.string = name
@@ -184,6 +190,7 @@ final class OnboardingLinkRow: UIControl {
         glyph.frame = chip.bounds
         title.setLayoutFrame(placed.title)
         host.setLayoutFrame(placed.host)
+        chevron.setLayoutFrame(placed.chevron)
     }
 }
 #endif
