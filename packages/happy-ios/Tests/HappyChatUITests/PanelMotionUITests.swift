@@ -34,11 +34,12 @@ final class PanelMotionUITests: XCTestCase {
             XCTAssertTrue(icon.waitForExistence(timeout: 60))
             Thread.sleep(forTimeInterval: 4)
             func at(_ x: CGFloat) -> XCUICoordinate { window.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.55)).withOffset(CGVector(dx: x, dy: 0)) }
+            // By the line, on the side of it that is not a Duo's hinge.
             func drag(_ from: CGFloat, _ by: CGFloat) { at(from).press(forDuration: 0.05, thenDragTo: at(from + by), withVelocity: 260, thenHoldForDuration: 0.4) }
             step("\(kind)-open") { icon.tap() }
             guard panel.exists else { app.terminate(); continue }
-            step("\(kind)-drag") { drag(panel.frame.minX + (pad ? 4 : -4), -90) }
-            step("\(kind)-reset") { at(panel.frame.minX + (pad ? 4 : -4)).doubleTap() }
+            step("\(kind)-drag") { drag(panel.frame.minX + (pad ? 4 : 8), -90) }
+            step("\(kind)-reset") { at(panel.frame.minX + (pad ? 4 : 8)).doubleTap() }
             step("\(kind)-close") { icon.tap() }
             if pad {
                 step("\(kind)-home-drag") { drag(any(app, "home-divider").frame.minX + 20, 70) }
@@ -53,5 +54,24 @@ final class PanelMotionUITests: XCTestCase {
             }
             app.terminate()
         }
+    }
+
+    /// A plain conversation, as home beside it is drawn, goes and comes back.
+    func testAPlainChatBesideHome() throws {
+        guard pad else { throw XCTSkip("home is beside it on an iPad") }
+        let app = XCUIApplication()
+        app.launchArguments = ["-screen", "cluster", "-messaging", "-online", "-replies", "-sidebar", "-serverdocuments", "-taskartifacts", "-quests", "-chatted", "-freshwidths", "-open", "agentlink:offsite", "-shell"]
+        app.launch()
+        XCTAssertTrue(app.textViews["composer"].waitForExistence(timeout: 60))
+        Thread.sleep(forTimeInterval: 4)
+        let home = any(app, "home-divider"), window = app.windows.firstMatch
+        func at(_ x: CGFloat) -> XCUICoordinate { window.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.55)).withOffset(CGVector(dx: x, dy: 0)) }
+        if home.exists {
+            step("chat-home-drag") { at(home.frame.minX + 20).press(forDuration: 0.05, thenDragTo: at(home.frame.minX + 90), withVelocity: 260, thenHoldForDuration: 0.4) }
+            step("chat-home-reset") { at(home.frame.minX + 28).doubleTap() }
+        }
+        step("chat-home-gone") { any(app, "sidebar-toggle").tap() }
+        step("chat-home-back") { any(app, "sidebar-toggle").tap() }
+        app.terminate()
     }
 }
