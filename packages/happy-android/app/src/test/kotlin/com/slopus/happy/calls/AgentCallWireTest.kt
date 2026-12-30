@@ -1,0 +1,71 @@
+package com.slopus.happy.calls
+
+import com.slopus.happy.agent.AgentClient
+import com.slopus.happy.connection.RequestCategory
+import com.slopus.happy.connection.Transport
+import com.slopus.happy.connection.TransportResponse
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AgentCallWireTest {
+    private val response = """{
+        "call":{"id":"C","kind":"agent","agentId":"work/a b","agentTitle":"Trip planning","channelId":null,
+            "status":"active","startedBy":"U","startedAt":1800000000000,"recording":false,"participants":[
+                {"participantId":"Q","role":"agent","agentId":"work/a b","agentTitle":"Trip planning","userId":null,"broadcast":"calls/C/Q","connected":false},
+                {"participantId":"P","role":"user","userId":"U","broadcast":"calls/C/P","connected":true},
+                {"participantId":"R","role":"user","userId":"visitor","broadcast":"calls/C/R","connected":true}]},
+        "session":{"relay":{"url":"https://relay.invalid/opaque","token":"sensitive","protocols":["moq-transport-18"],"expiresAt":1800003600000},
+            "namespace":"calls/C","publish":"calls/C/P","participantId":"P","codecs":{"preferred":"mp4a.40.2","fallback":"opus"},
+            "media":{"scheme":"happy-calls-frame-v1","key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}}
+    }""".trimIndent()
+
+    private val asked = mutableListOf<Triple<String, String, String?>>()
+    private fun backend(id: String?, error: Boolean = false): ClusterCalls {
+        val transport = object : Transport {
+            override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
+                assertEquals("POST", method)
+                asked += Triple(path, checkNotNull(body).decodeToString(), headers["X-Happy-Client-Id"])
+                if (error) return TransportResponse(503, body = """{"error":{"code":"calls_unavailable","message":"Please try later"}}""".toByteArray())
+                return TransportResponse(200, body = response.toByteArray())
+            }
+            override suspend fun close() = Unit
+        }
+        return ClusterCalls(AgentClient.lazy(cloud = true) { AgentClient.Link(transport, "test", clientId = id) })
+    }
+
+    @Test fun homeWithoutAClientOrFocusAndChatWithRegisteredTools() = runTest {
+        backend(null).startAgent(null, null, "home")
+        assertEquals(Triple("/v0/calls/agent", """{"mutationId":"home"}""", null), asked.single())
+        val joined = backend("registered").startAgent("work/a b", "space4", "focus")
+        assertEquals(Triple("/v0/agents/work%2Fa%20b/call", """{"mutationId":"focus","sidebarSpaceId":"space4"}""", "registered"), asked.last())
+        assertNull(joined.call.channelId)
+        assertFalse(joined.call.recording)
+        assertEquals(CallAgent("work/a b", "Trip planning"), joined.call.destination)
+        assertEquals(listOf(joined.call.destination, CallUser("U"), CallUser("visitor")), joined.call.present.map { it.party })
+        assertEquals(mapOf("Q" to "calls/C/Q", "R" to "calls/C/R"), CallsStore.othersOf(joined.call, joined.session.participantId))
+        assertFalse(joined.session.toString().contains("sensitive"))
+        assertFalse(joined.session.toString().contains("opaque"))
+    }
+
+    @Test fun aServerRefusalIsShownOnce() = runTest {
+        val failure = runCatching { backend("phone", error = true).startAgent(null, null, "once") }.exceptionOrNull() as CallException
+        assertEquals(CallRefusal.Said("Please try later"), failure.refusal)
+        assertEquals(1, asked.size)
+    }
+
+    @Test fun agentCallsRequireBothCapabilitiesAndBothFlags() {
+        val config = Json.parseToJsonElement("""{"featureFlags":["voice_calls","agent_calls"]}""").jsonObject
+        assertFalse(agentCallsOffered(false, config))
+        assertFalse(agentCallsOffered(true, null))
+        assertFalse(agentCallsOffered(true, Json.parseToJsonElement("""{"featureFlags":["voice_calls"]}""").jsonObject))
+        assertTrue(agentCallsOffered(true, config))
+        assertFalse(callsOffered(false, config))
+        assertTrue(callsOffered(true, config))
+    }
+}

@@ -67,6 +67,76 @@ class CallsStoreTest {
         isDm = { dm }, now = { currentTime },
     )
 
+    private fun direct() = call(participants = listOf(
+        CallParticipant("q", CallAgent("a", "Trip planning"), "calls/k1/q", 0, null, false), participant("pme", "me"),
+    )).copy(destination = CallAgent("a", "Trip planning"), recording = false)
+
+    @Test
+    fun anAgentCallDoesNotRingOrBecomeAChannelAndNeverRestartsOnReconnect() = runTest {
+        val backend = Backend(direct(), Long.MAX_VALUE / 2)
+        val media = Media()
+        val store = store(backend, media, dm = true)
+        store.availableUpdate(true, true)
+        store.startAgent(CallAgent(null, null), "plans")
+        store.startAgent(CallAgent("a", null), null)
+        assertEquals(listOf("agent null plans"), backend.asked)
+        assertEquals(mapOf("q" to "calls/k1/q"), media.listed.last())
+        assertTrue(store.snapshot.value.live.isEmpty())
+        assertTrue(store.snapshot.value.incoming.isEmpty())
+        assertNull(store.snapshot.value.active?.channelId)
+        media.handlers.linkUpdated(CallLinkStatus.Connected)
+        store.muted(true)
+        store.speaker(true)
+        runCurrent()
+        assertTrue(media.muted && store.snapshot.value.active?.speaker == true)
+        assertEquals(1, backend.asked.count { it == "heartbeat" })
+        events.emit(AgentEvent(null, AgentEvent.HELLO, JsonObject(emptyMap())))
+        runCurrent()
+        assertEquals(1, backend.asked.count { it == "token" })
+        assertEquals(1, backend.asked.count { it == "get k1" })
+        assertEquals(1, backend.asked.count { it.startsWith("agent") })
+        store.callTake(direct().copy(id = "unrelated", status = CallStatus.Ended))
+        assertTrue(store.snapshot.value.active != null)
+        store.callTake(direct().copy(status = CallStatus.Ended, endReason = CallEndReason.Failed))
+        assertEquals(CallRefusal.Failed, store.snapshot.value.agentFailure)
+        assertNull(store.snapshot.value.active)
+        assertTrue(media.closed)
+    }
+
+    @Test
+    fun anEndedHeartbeatStopsAudioBeforeFetchingTheReason() = runTest {
+        val backend = Backend(direct(), Long.MAX_VALUE / 2)
+        val media = Media()
+        val store = store(backend, media)
+        store.availableUpdate(true, true)
+        store.startAgent(CallAgent("a", null), null)
+        backend.heartbeatRefusal = CallRefusal.NotInCall
+        backend.call = direct().copy(status = CallStatus.Ended, endReason = CallEndReason.Failed)
+        media.handlers.linkUpdated(CallLinkStatus.Connected)
+        runCurrent()
+        assertTrue(media.closed)
+        assertEquals(listOf("heartbeat", "get k1"), backend.asked.takeLast(2))
+        assertEquals(CallRefusal.Failed, store.snapshot.value.agentFailure)
+        assertNull(store.snapshot.value.active)
+    }
+
+    @Test
+    fun noCallIsPlacedWithoutTheFlagAndLocalDialFailureLeavesOnce() = runTest {
+        val backend = Backend(direct(), Long.MAX_VALUE / 2)
+        val store = CallsStore(backend, events, backgroundScope, me = { "me" }, mediaOpen = { _, _, _ -> throw CallException(CallRefusal.NoCodec) })
+        val agent = CallAgent("a", "Trip planning")
+        assertTrue(runCatching { store.startAgent(agent, null) }.isFailure)
+        store.availableUpdate(false, true)
+        assertTrue(runCatching { store.startAgent(agent, null) }.isFailure)
+        assertTrue(backend.asked.isEmpty())
+        store.availableUpdate(true, true)
+        store.placeAgentCall(agent, null)
+        runCurrent()
+        assertEquals(listOf("agent a null", "leave"), backend.asked)
+        assertNull(store.snapshot.value.active)
+        assertEquals(CallRefusal.NoCodec, store.snapshot.value.agentFailure)
+    }
+
     @Test
     fun aCallStartsConnectsBeatsRenewsAndLeaves() = runTest {
         val backend = Backend(call(), expiresAt = 10 * 60_000L)
