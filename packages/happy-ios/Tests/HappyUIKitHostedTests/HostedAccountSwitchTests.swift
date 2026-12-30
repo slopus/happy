@@ -30,8 +30,9 @@ private struct Unreachable: AgentTransport {
 
 /// Switching accounts in the app's own window. With home on screen, the
 /// other account's home dissolves in where the old one was: the stack is
-/// still one screen deep, nothing is pushed or popped, and the window's
-/// navigation view carries a fade. With Settings on top, home changes
+/// still one screen deep, nothing is pushed or popped, and what the window
+/// shows it in carries a fade: the stack's view on a phone, the sidebar and
+/// the main panel together on an iPad. With Settings on top, home changes
 /// underneath it with no animation at all.
 @MainActor
 final class HostedAccountSwitchTests: XCTestCase {
@@ -48,13 +49,13 @@ final class HostedAccountSwitchTests: XCTestCase {
         var installed: [Installed] = []
         nonisolated(unsafe) private var token: NSObjectProtocol?
 
-        init(window: UIWindow, navigation: UINavigationController) {
-            token = NotificationCenter.default.addObserver(forName: AppCoordinator.rootDidChange, object: window, queue: nil) { [weak self, weak navigation] _ in
+        init(window: UIWindow, shell: ShellViewController) {
+            token = NotificationCenter.default.addObserver(forName: AppCoordinator.rootDidChange, object: window, queue: nil) { [weak self, weak shell] _ in
                 MainActor.assumeIsolated {
-                    guard let self, let navigation else { return }
-                    let layer = navigation.view.layer
+                    guard let self, let shell else { return }
+                    let layer = shell.crossfadeView.layer
                     let fades = (layer.animationKeys() ?? []).compactMap { layer.animation(forKey: $0) as? CATransition }.filter { $0.type == .fade }
-                    self.installed.append(Installed(stack: navigation.viewControllers, transitioning: navigation.transitionCoordinator != nil, fades: fades))
+                    self.installed.append(Installed(stack: shell.stack, transitioning: shell.stackTransition != nil, fades: fades))
                 }
             }
         }
@@ -62,16 +63,6 @@ final class HostedAccountSwitchTests: XCTestCase {
         deinit {
             if let token { NotificationCenter.default.removeObserver(token) }
         }
-    }
-
-    private func stack(in window: UIWindow) -> UINavigationController? {
-        var queue = [window.rootViewController].compactMap { $0 }
-        while !queue.isEmpty {
-            let next = queue.removeFirst()
-            if let navigation = next as? UINavigationController { return navigation }
-            queue += next.children
-        }
-        return nil
     }
 
     private func until(_ seconds: Double = 5, _ condition: () -> Bool) async throws -> Bool {
@@ -82,7 +73,7 @@ final class HostedAccountSwitchTests: XCTestCase {
 
     /// Two Happy accounts, the second active, and optionally an agent
     /// connection, in a window the coordinator owns.
-    private func app(connection: Bool = false) async throws -> (AccountController, UINavigationController, UIWindow, first: AccountSummary.ID, AppCoordinator) {
+    private func app(connection: Bool = false) async throws -> (AccountController, ShellViewController, UIWindow, first: AccountSummary.ID, AppCoordinator) {
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
@@ -112,14 +103,14 @@ final class HostedAccountSwitchTests: XCTestCase {
             window.isHidden = true
             hostWindow?.makeKey()
         }
-        let navigation = try XCTUnwrap(stack(in: window))
-        let home = try await until { navigation.viewControllers.first is LegacyHomeViewController }
-        XCTAssertTrue(home, "the window never showed home: \(navigation.viewControllers)")
+        let shell = try XCTUnwrap(window.rootViewController as? ShellViewController)
+        let home = try await until { shell.stack.first is LegacyHomeViewController }
+        XCTAssertTrue(home, "the window never showed home: \(shell.stack)")
         // Restore, which start() runs again, holds the account controller.
         try await Task.sleep(for: .milliseconds(600))
 
-        roots = Roots(window: window, navigation: navigation)
-        return (account, navigation, window, first, coordinator)
+        roots = Roots(window: window, shell: shell)
+        return (account, shell, window, first, coordinator)
     }
 
     private var roots: Roots?
@@ -129,13 +120,13 @@ final class HostedAccountSwitchTests: XCTestCase {
     }
 
     func testHomeDissolvesIntoTheOtherAccountsHome() async throws {
-        let (account, navigation, _, first, coordinator) = try await app()
-        let old = try XCTUnwrap(navigation.viewControllers.first as? LegacyHomeViewController)
-        XCTAssertEqual(navigation.viewControllers.count, 1)
+        let (account, shell, _, first, coordinator) = try await app()
+        let old = try XCTUnwrap(shell.stack.first as? LegacyHomeViewController)
+        XCTAssertEqual(shell.stack.count, 1)
 
         try await account.switchAccount(to: first)
-        let replaced = try await until { navigation.viewControllers.first !== old && navigation.viewControllers.first is LegacyHomeViewController }
-        XCTAssertTrue(replaced, "home was never replaced: \(navigation.viewControllers)")
+        let replaced = try await until { shell.stack.first !== old && shell.stack.first is LegacyHomeViewController }
+        XCTAssertTrue(replaced, "home was never replaced: \(shell.stack)")
 
         let shown = try XCTUnwrap(installed.last, "the root never went in")
         XCTAssertEqual(shown.stack.count, 1, "the stack isn't one screen deep: \(shown.stack)")
@@ -143,24 +134,24 @@ final class HostedAccountSwitchTests: XCTestCase {
         XCTAssertFalse(shown.transitioning, "the new home was pushed or popped")
         let fade = try XCTUnwrap(shown.fades.first, "the switch didn't dissolve")
         XCTAssertEqual(fade.duration, AppCoordinator.rootCrossfade, accuracy: 0.001)
-        XCTAssertNil(navigation.transitionCoordinator)
-        XCTAssertFalse(navigation.viewControllers.contains(old))
+        XCTAssertNil(shell.stackTransition)
+        XCTAssertFalse(shell.stack.contains(old))
         withExtendedLifetime(coordinator) {}
     }
 
     /// Settings stays on top while home changes under it, unseen: no
     /// dissolve, no push or pop. Back then goes to the new home.
     func testUnderSettingsHomeSwapsWithoutAnimation() async throws {
-        let (account, navigation, _, first, coordinator) = try await app()
-        let old = try XCTUnwrap(navigation.viewControllers.first)
+        let (account, shell, _, first, coordinator) = try await app()
+        let old = try XCTUnwrap(shell.stack.first)
         let context = AppContext(account: account, variant: .preview, version: "test")
         let settings = SettingsViewController(context: context, computer: nil)
-        navigation.pushViewController(settings, animated: false)
+        old.navigationController?.pushViewController(settings, animated: false)
         settings.view.layoutIfNeeded()
 
         try await account.switchAccount(to: first)
-        let replaced = try await until { navigation.viewControllers.first !== old }
-        XCTAssertTrue(replaced, "home was never replaced: \(navigation.viewControllers)")
+        let replaced = try await until { shell.stack.first !== old }
+        XCTAssertTrue(replaced, "home was never replaced: \(shell.stack)")
 
         let shown = try XCTUnwrap(installed.last)
         XCTAssertEqual(shown.stack.count, 2, "\(shown.stack)")
@@ -176,15 +167,15 @@ final class HostedAccountSwitchTests: XCTestCase {
     /// recorded for the evidence by running this under `simctl io
     /// recordVideo`.
     func testSwitchingBetweenDifferentHomesDissolves() async throws {
-        let (account, navigation, _, _, coordinator) = try await app(connection: true)
+        let (account, shell, _, _, coordinator) = try await app(connection: true)
         let connection = try XCTUnwrap(account.agentConnections.accounts.first?.id)
         let happy = try XCTUnwrap(account.session?.keys.anonID)
         try await Task.sleep(for: .milliseconds(1200))
         for (target, kind) in [(connection, AgentHomeViewController.self as UIViewController.Type), (happy, LegacyHomeViewController.self)] {
             installed = []
             try await account.switchAccount(to: target)
-            let arrived = try await until { navigation.viewControllers.count == 1 && type(of: navigation.viewControllers[0]) == kind }
-            XCTAssertTrue(arrived, "never reached \(kind): \(navigation.viewControllers)")
+            let arrived = try await until { shell.stack.count == 1 && type(of: shell.stack[0]) == kind }
+            XCTAssertTrue(arrived, "never reached \(kind): \(shell.stack)")
             let shown = try XCTUnwrap(installed.last)
             XCTAssertEqual(shown.stack.count, 1)
             XCTAssertFalse(shown.transitioning, "\(kind) was pushed or popped")
