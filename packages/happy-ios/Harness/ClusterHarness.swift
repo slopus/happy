@@ -1417,6 +1417,7 @@ actor ClusterServer: AgentTransport {
         if let to = Documents.value("-accessto"), let ref = Documents.value("-open").flatMap(ServerDocument.Ref.init) {
             after(Documents.value("-accessto", 2)) { await Documents.shared.change(ref.id, to: to) }
         }
+        if let id = Documents.value("-newversion") { after(Documents.value("-newversion", 2)) { await Documents.shared.makeVersion(id) } }
         if let kind = Documents.value("-becomes") { after(Documents.value("-becomes", 2)) { await Documents.shared.become(kind) } }
     }
 
@@ -1467,6 +1468,10 @@ actor ClusterServer: AgentTransport {
             let event = #"{"cursor":"cursor-\#(cursor)","type":"\#(type)","occurredAt":\#(Int64(Date().timeIntervalSince1970 * 1000)),"payload":\#(payload)}"#
             for stream in streams { stream.yield(Data("event: \(type)\ndata: \(event)\n\n".utf8)) }
         }
+    }
+    func browserConnection() async throws -> any BrowserStream {
+        guard ClusterTaskArtifacts.served else { throw PairingError.unavailable }
+        return ClusterBrowserSocket(self)
     }
     func reset() async {}
     func close() async {}

@@ -15,7 +15,7 @@ import UIKit
 /// turn in it, `chattyping` with its keyboard up; `-panel refused` adds a todo just as someone takes
 /// editing away, `-panel completed` shows a list's completed ones. `-open composemenu` is compose's list
 /// (`-createfails`: the first one made there is refused).
-/// `-becomes document|todo_list|quest|whiteboard <seconds>`: the plain task "Offsite" (`offsite`) turns into one
+/// `-becomes document|todo_list|quest|artifact|whiteboard <seconds>`: the plain task "Offsite" (`offsite`) turns into one
 /// while it is open. `-named <seconds>`: an unnamed one is named that long after it was made.
 /// `-resize <width> <seconds> [<width> <seconds>…]`: an iPad's window made that wide, that long after it
 /// opened (0 for the whole screen), as a drag of its edge does. `-long`: "Launch plan" is many screens long.
@@ -23,6 +23,7 @@ import UIKit
 /// `-withvault`: a vault beside them ("Launch files"), in the sidebar and in search, with two files that open.
 /// `-loses vault|<agent> <path part> <seconds>`: the person loses it that long after the server is first asked for a path with that in it.
 /// With `-quests`, `ClusterQuests`' too, served as the tasks they are; alone, the server has no documents.
+/// With `-taskartifacts`, `ClusterTaskArtifacts`' too.
 actor ClusterServerDocuments {
     static let documents = ProcessInfo.processInfo.arguments.contains("-serverdocuments")
     static let served = documents || ClusterQuests.served
@@ -31,6 +32,7 @@ actor ClusterServerDocuments {
     static let withVault = ProcessInfo.processInfo.arguments.contains("-withvault")
     static let items = (withVault ? ["vault:launchfiles"] : []) + (ClusterQuests.served ? ["qstrelaunch"] : []).map { "task:task-" + $0 }
         + (documents ? ["docplan", "listlaunch", "docnotes", "offsite"] : ["offsite"]).map { "task:task-" + $0 }
+        + (ClusterTaskArtifacts.served ? ClusterTaskArtifacts.made.map { "task:task-" + $0.id } : [])
     static let now = 1_798_000_000_000.0
 
     private struct Held {
@@ -47,6 +49,9 @@ actor ClusterServerDocuments {
         var joined = true
         /// It has a picture (`ClusterServer.cardImage`).
         var pictured = false
+        /// An artifact's type and newest version.
+        var artifactType = "html"
+        var artifactVersion = 1
     }
 
     private var held: [String: Held] = [:]
@@ -75,6 +80,7 @@ actor ClusterServerDocuments {
         ]
         if !Self.documents { held = held.filter { $0.key == "offsite" } }
         if ClusterQuests.served { for quest in ClusterQuests.made { held[quest.id] = Held(about: .quest, name: quest.name, emoji: quest.emoji, owner: quest.owner, joined: quest.joined, pictured: quest.pictured) } }
+        if ClusterTaskArtifacts.served { for one in ClusterTaskArtifacts.made { held[one.id] = Held(about: .artifact, name: one.name, emoji: one.emoji, artifactType: one.type) } }
         var long: [(type: String, text: String, props: [String: YAny])] = []
         if ProcessInfo.processInfo.arguments.contains("-long") { for line in 1...80 { long.append(("paragraph", "Line \(line)", [:])) } }
         content[ServerDocument.Ref(.document, "docplan")] = Self.write(long + [
@@ -289,11 +295,19 @@ actor ClusterServerDocuments {
         if let known = ServerDocument.Kind(wire: kind, format: 1) {
             held["offsite"]?.about = known
             let ref = ServerDocument.Ref(known, "offsite")
-            if known == .quest { return updated("offsite", ["about": about("offsite")!]) }
+            if known == .quest || known == .artifact { return updated("offsite", ["about": about("offsite")!]) }
             if known == .document { content[ref] = Self.write([("heading", "Offsite", ["level": .number(1)]), ("paragraph", "Lisbon, the first week of March.", [:])]) } else { todos[ref] = [Self.todo("o1", "offsite", "Book the house", key: "a0")] }
         } else { held["offsite"]?.odd = kind }
         guard let about = about("offsite") else { return [] }
         return updated("offsite", ["about": about])
+    }
+
+    /// Its agent makes the next version of the artifact `id`'s task holds.
+    func makeVersion(_ id: String) -> [(type: String, payload: String)] {
+        guard var one = held[id], one.about == .artifact else { return [] }
+        one.artifactVersion += 1
+        held[id] = one
+        return [(type: TaskArtifact.event, payload: #"{"taskArtifactId":"\#(id)","previousVersion":"\#(one.artifactVersion - 1)","version":"\#(one.artifactVersion)","changes":{"latestVersion":\#(one.artifactVersion)}}"#)]
     }
 
     /// The server names an unnamed one.
@@ -321,8 +335,8 @@ actor ClusterServerDocuments {
         let missing = ok(.object(["code": .string("not_found"), "error": .string("Not found")]), 404)
         if method == "GET", route == "/v0/config" {
             let documents = Self.documents && !Self.off, quests = ClusterQuests.served
-            let kinds = ServerDocument.Kind.allCases.filter { $0 == .quest ? quests : documents }.map { JSONValue.object(["kind": .string($0.wire), "format": .number(1)]) }
-            return ok(.object(["config": .object(["taskContentKinds": .array(kinds), "featureFlags": .array((documents ? [.string("documents")] : []) + (quests ? [.string(Quest.featureFlag)] : []))])]))
+            let kinds = ServerDocument.Kind.allCases.filter { $0.isMade ? documents : $0 == .quest && quests }.map { JSONValue.object(["kind": .string($0.wire), "format": .number(1)]) }
+            return ok(.object(["config": .object(["taskContentKinds": .array(kinds), "featureFlags": .array((documents ? [.string("documents")] : []) + (quests ? [.string(Quest.featureFlag)] : []) + (ClusterTaskArtifacts.served && !Self.off ? [.string(TaskArtifact.featureFlag)] : []))])]))
         }
         if ClusterQuests.served, method == "GET", route == "/v0/quests" {
             return ClusterQuests.fails ? ok(.object(["error": .string("internal")]), 500) : ok(ClusterQuests.none ? .object(["quests": .array([])]) : quests())
@@ -395,7 +409,10 @@ actor ClusterServerDocuments {
         }
         guard let kind = ServerDocument.Kind.allCases.first(where: { $0.entry.path == parts[1] }) else { return nil }
         let ref = ServerDocument.Ref(kind, parts[2]), rest = parts.dropFirst(3).joined(separator: "/")
-        guard Self.documents, !Self.off, held[ref.id]?.about == kind else { return missing }
+        guard Self.documents, !Self.off, let one = held[ref.id], one.about == kind else { return missing }
+        if kind == .artifact {
+            return ClusterTaskArtifacts.answer(method, parts, name: one.name, type: one.artifactType, version: one.artifactVersion, writes: writes).map { ($0, []) } ?? missing
+        }
         // Someone who may only read changes nothing.
         guard method == "GET" || writes || ["subscribe", "unsubscribe", "presence"].contains(rest) else {
             return ok(.object(["code": .string("forbidden"), "error": .string("You can only read this.")]), 403)
