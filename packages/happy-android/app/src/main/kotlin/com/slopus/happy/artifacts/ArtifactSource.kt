@@ -40,5 +40,10 @@ sealed interface ArtifactSource {
         override val route: String get() = "/v0/task-artifacts/${AgentClient.escape(id)}"
         override val key: String get() = "task-artifact/$id"
         override val fileKey: String get() = "task-artifact-$id"
+
+        companion object {
+            /** The event of a new version, whose agent is `taskArtifactId`; the catalog's are `artifact.…`. */
+            const val UPDATED = "taskArtifact.updated"
+        }
     }
 }

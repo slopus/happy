@@ -8,6 +8,7 @@ import com.slopus.happy.agent.EntityIcon
 import com.slopus.happy.agent.IntentOverlay
 import com.slopus.happy.agent.TaskAccess
 import com.slopus.happy.agent.string
+import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.chat.arr
 import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
@@ -190,6 +191,7 @@ class ContentTasks(
                     }
                     // Told to its owner alone, whose own doing it is.
                     event.type == "task.deleted" -> event.data.string("taskId")?.let(::agentOf)?.let { id -> scope.launch { lose(id, quiet = true) } }
+                    event.type == ArtifactSource.Task.UPDATED -> event.data.string("taskArtifactId")?.let { id -> plainState.update { it - id } }
                     // Teams and roles have the session read the snapshot again already.
                     event.type == "policies.changed" || event.type == "member.updated" -> if (known().isNotEmpty()) scope.launch { reread() }
                 }
@@ -233,6 +235,7 @@ class ContentTasks(
     /** The server's snapshot is in the catalog: what it doesn't have of what this phone knows is asked for. */
     fun settled() {
         readOnlyState.value = emptySet()
+        plainState.value = emptySet()
         scope.launch {
             loading.join()
             val listed = catalog.value.tasks.values.mapNotNullTo(HashSet()) { it["agent"].obj?.string("id") }
@@ -277,8 +280,8 @@ class ContentTasks(
         scope.launch { check(agentId) }
     }
 
-    /** Whether [agentId]'s content is one this app can't show ([plain]); no longer so once it changed, until it is read again. */
-    fun plain(agentId: String, plain: Boolean) = plainState.update { if (plain) it + agentId else it - agentId }
+    /** [agentId]'s content turned out to be one this app can't show ([plain]), until it changes. */
+    fun plain(agentId: String) = plainState.update { it + agentId }
 
     private suspend fun lose(agentId: String, quiet: Boolean = false) {
         loading.join()

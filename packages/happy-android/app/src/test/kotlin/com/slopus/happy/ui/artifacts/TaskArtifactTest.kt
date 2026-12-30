@@ -53,7 +53,7 @@ class TaskArtifactTest {
     private val events = MutableSharedFlow<AgentEvent>(extraBufferCapacity = 16)
     private val server = FakeContentServer()
     private val client = AgentClient(server, "t", cloud = true)
-    private val changes = AtomicInteger()
+    private val unknown = AtomicInteger()
     private val gone = AtomicInteger()
 
     private val catalog = ArtifactSource.Catalog(ID)
@@ -71,7 +71,7 @@ class TaskArtifactTest {
 
     private fun markdown(text: String) = Version("markdown", "index.md" to text.toByteArray())
 
-    private fun artifact(following: Boolean = true): TaskArtifact = TaskArtifact(ID, events, scope, changed = { changes.incrementAndGet() }, gone = { gone.incrementAndGet() }) { ref ->
+    private fun artifact(following: Boolean = true): TaskArtifact = TaskArtifact(ID, events, scope, unknown = { unknown.incrementAndGet() }, gone = { gone.incrementAndGet() }) { ref ->
         ArtifactLoader(ArtifactClient(client), client, scope, ref, sizeWait = 100, source = task)
     }.also { made ->
         runBlocking { eventually { events.subscriptionCount.value > 0 } }
@@ -183,11 +183,10 @@ class TaskArtifactTest {
         assertTrue("never a loader in between: $seen", seen.all { it is ArtifactUi.Document })
         // Another's news is not its own, though a catalog artifact has its ID.
         server.calls.clear()
-        val before = changes.get()
         events.emit(AgentEvent(null, "taskArtifact.updated", Json.parseToJsonElement("""{"taskArtifactId":"other"}""") as JsonObject))
         events.emit(AgentEvent(null, "artifact.updated", Json.parseToJsonElement("""{"artifactId":"$ID"}""") as JsonObject))
         delay(100)
-        assertTrue(server.calls.isEmpty() && changes.get() == before)
+        assertTrue(server.calls.isEmpty())
     }
 
     /** What came while the phone was away is there when it is back. */
@@ -251,6 +250,12 @@ class TaskArtifactTest {
             loader.open()
             assertEquals(type, ArtifactUi.Unknown, loader.state.value)
         }
+        server.publish(ID, Version("hologram", "index.holo" to ByteArray(1)))
+        val artifact = artifact()
+        eventually { unknown.get() == 1 }
+        server.publish(ID, markdown("# Known"))
+        eventually { artifact.text() == "# Known" }
+        assertEquals(1, unknown.get())
     }
 
     private companion object {
