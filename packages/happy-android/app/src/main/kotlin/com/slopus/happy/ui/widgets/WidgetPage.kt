@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.HttpAuthHandler
 import android.webkit.JsPromptResult
@@ -16,24 +17,24 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.viewinterop.AndroidView
@@ -51,24 +52,18 @@ import com.slopus.happy.ui.connect.DeepLinks
 import com.slopus.happy.ui.browser.WebViewProfiles
 import com.slopus.happy.ui.browser.WebViewProxyOverride
 import com.slopus.happy.ui.genui.HtmlPlaceholder
-import com.slopus.happy.ui.theme.HappyTheme
-import com.slopus.happy.ui.theme.withNightMode
 import com.slopus.happy.widgets.Widget
-import com.slopus.happy.widgets.WidgetTexts
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.util.UUID
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.awaitCancellation
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.mapLatest
-
-/** What a server's widgets need to draw their web pages: whom their page API asks, and the base styles. */
-class WidgetPages(val client: AgentClient, val styles: WidgetTexts)
 
 /** What a hold on a page asks of what it stands in (home's menu for the widget); null holds select text, as a page's do. */
 val LocalWidgetHold = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/** Whether cards here are pictures of ones that stand elsewhere, as a carried one is: their pages stay where they are, and a still of each shows. */
+val LocalPageStills = staticCompositionLocalOf { false }
 
 /**
  * The web page [file] of [widget], in the box it is given (happy-cluster's
@@ -78,56 +73,69 @@ val LocalWidgetHold = staticCompositionLocalOf<(() -> Unit)?> { null }
  * and reaches the widget's page API there and nothing else. A link the person
  * taps goes to [onOpen]; it navigates nowhere by itself.
  *
- * It is drawn once for its digest: neither a new version that keeps the file
- * nor new base styles load it again. It is paused off screen and gone with
- * what it stands in. Another theme draws it anew, as a WebView's is fixed.
+ * It starts when first on screen, and from then on it is [WidgetPages]', not
+ * this box's: this only borrows it while composed. [spot] is where the card
+ * stands, one page running for each, and [twins] counts the card's own.
  */
 @Composable
-fun WidgetPage(widget: Widget, file: String, title: String, host: WidgetHost, onOpen: (String) -> Unit) {
+fun WidgetPage(widget: Widget, file: String, title: String, host: WidgetHost, spot: String, twins: PageTwins, onOpen: (String) -> Unit) {
     val digest = widget.pages[file]
     val pages = host.pages
-    if (digest == null || pages == null || !WidgetPageView.supported) return HtmlPlaceholder(title)
-    key(digest) {
-        val html = pageHtml(widget, file, digest, host, pages)
-        if (html == null) HtmlPlaceholder(title) else key(HappyTheme.colors.dark) { Page(widget.id, html, title, pages.client, onOpen) }
+    if (digest == null || pages == null || !pages.supported) return HtmlPlaceholder(title)
+    // Asks until it has them, for the next page, also where this one was drawn with older ones.
+    LaunchedEffect(pages, widget.pageStyle) { widget.pageStyle?.let { pages.styles.text(it) } }
+    key(pages, widget.id, digest, spot) {
+        val twin = remember { twins.take(digest) }
+        DisposableEffect(Unit) { onDispose { twins.leave(digest, twin) } }
+        if (LocalPageStills.current) {
+            val still = remember { pages.running(WidgetPages.Key(widget.id, digest, spot, twin))?.still() }
+            if (still == null) HtmlPlaceholder(title) else Image(still, null, Modifier.fillMaxSize(), Alignment.TopStart, ContentScale.None)
+        } else {
+            val page = remember { pages.page(WidgetPages.Key(widget.id, digest, spot, twin)) }
+            if (page == null) HtmlPlaceholder(title) else Page(page, title, onOpen)
+        }
     }
 }
 
-/** The file under the base styles, once both are here. */
-@OptIn(ExperimentalCoroutinesApi::class)
-@Composable
-private fun pageHtml(widget: Widget, file: String, digest: String, host: WidgetHost, pages: WidgetPages): ByteArray? {
-    val now by rememberUpdatedState(widget)
-    // Asks until it has them, for the next page, also where this one was drawn with older ones.
-    LaunchedEffect(pages, widget.pageStyle) { widget.pageStyle?.let { pages.styles.text(it) } }
-    return produceState<ByteArray?>(null, host) {
-        if (value != null) return@produceState
-        var wait = 1_000L
-        var bytes: ByteArray?
-        while (true) {
-            // Another version may have it elsewhere.
-            bytes = now.mediaPath(now.pages.entries.firstOrNull { it.value == digest }?.key ?: file)?.let { host.load(it, digest) }
-            if (bytes != null) break
-            delay(wait)
-            wait = (wait * 2).coerceAtMost(30_000)
-        }
-        val styles = snapshotFlow { now.pageStyle }.mapLatest { hash -> hash?.let { pages.styles.textOrNewest(it) }.orEmpty() }.first()
-        value = WidgetBridge.html(styles, bytes)
-    }.value
+/** Which of a card's pages of the same file each one is, so that two of them are two. */
+@Stable
+class PageTwins {
+    private val taken = HashSet<Pair<String, Int>>()
+    internal fun take(digest: String): Int = generateSequence(0) { it + 1 }.first { taken.add(digest to it) }
+    internal fun leave(digest: String, twin: Int) { taken -= digest to twin }
 }
 
 @Composable
-private fun Page(id: String, html: ByteArray, title: String, client: AgentClient, onOpen: (String) -> Unit) {
+private fun Page(page: WidgetPages.Kept, title: String, onOpen: (String) -> Unit) {
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     var onScreen by remember { mutableStateOf(false) }
-    val visible = onScreen && lifecycle.isAtLeast(Lifecycle.State.STARTED)
-    var wanted by remember { mutableStateOf(false) }
-    if (visible) wanted = true
-    val open by rememberUpdatedState(onOpen)
-    val hold by rememberUpdatedState(LocalWidgetHold.current)
-    val dark = HappyTheme.colors.dark
-    var session by remember { mutableStateOf<Pair<BrowserProxy.Page, String>?>(null) }
-    if (wanted) LaunchedEffect(Unit) {
+    if (onScreen && lifecycle.isAtLeast(Lifecycle.State.STARTED)) LaunchedEffect(page) { page.start() }
+    val hold = LocalWidgetHold.current
+    Box(Modifier.fillMaxSize().onVisibilityChanged(minFractionVisible = 0f) { onScreen = it }) {
+        AndroidView(
+            factory = { PageSlot(it, page::enter, page::leave) },
+            update = { it.onOpen = onOpen; it.hold = hold },
+            modifier = Modifier.fillMaxSize().testTag(WidgetTags.PAGE_VIEW),
+        )
+        if (!page.drawn) HtmlPlaceholder(title)
+    }
+}
+
+/** The app's own way to run a page: a WebView of its own over a route of its own through [Browser.proxy]. */
+internal object WebPageEngine : PageEngine {
+    private const val OPEN_RETRY_MILLIS = 5_000L
+
+    override val supported: Boolean get() = WidgetPageView.supported
+
+    private class Route(val page: BrowserProxy.Page, val origin: String) : PageEngine.Route {
+        override fun shut() = page.close()
+        override fun release() {
+            page.close()
+            WebViewProxyOverride.release(widget = true)
+        }
+    }
+
+    override suspend fun route(client: AgentClient, id: String, html: ByteArray): PageEngine.Route? {
         val origin = "http://w${UUID.randomUUID().toString().replace("-", "")}.${WebViewProxyOverride.WIDGET_ORIGINS}"
         val scope = BrowserProxy.Scope.Widget(client, checkNotNull(BrowserPolicy.Authority.of(origin)), id, html)
         // No listener can be had (out of descriptors, say): its title stands until one can.
@@ -140,53 +148,26 @@ private fun Page(id: String, html: ByteArray, title: String, client: AgentClient
                 null
             }
         }
-        var acquired = false
-        try {
-            // Applied before the page loads: its origin is nowhere else.
-            acquired = WebViewProxyOverride.acquire(Browser.proxy.port, widget = true)
-            if (acquired) session = opened to origin
-            awaitCancellation()
-        } finally {
-            session = null
+        // Applied before the page loads: its origin is nowhere else.
+        val acquired = try {
+            WebViewProxyOverride.acquire(Browser.proxy.port, widget = true)
+        } catch (e: Throwable) {
             opened.close()
-            if (acquired) WebViewProxyOverride.release(widget = true)
+            throw e
         }
+        if (acquired) return Route(opened, origin)
+        opened.close()
+        return null
     }
-    // One that failed or whose renderer stopped is made again, a few times.
-    var attempt by remember { mutableIntStateOf(0) }
-    var failed by remember { mutableStateOf(false) }
-    var drawn by remember(attempt) { mutableStateOf(false) }
-    LaunchedEffect(failed) {
-        if (!failed || attempt == ATTEMPTS) return@LaunchedEffect
-        delay(1_000L shl attempt)
+
+    override suspend fun check() {
         // The proxy may have had to listen again, on another port.
         runCatching { Browser.proxy.port }.getOrNull()?.let { WebViewProxyOverride.follow(it, stopped = false) }
-        attempt++
-        failed = false
     }
-    Box(Modifier.fillMaxSize().onVisibilityChanged(minFractionVisible = 0f) { onScreen = it }) {
-        val (proxied, origin) = session ?: (null to "")
-        if (proxied != null && !failed) key(attempt) {
-            var web by remember { mutableStateOf<WebView?>(null) }
-            DisposableEffect(web, visible) {
-                if (visible) web?.onResume() else web?.onPause()
-                onDispose {}
-            }
-            AndroidView(
-                factory = { context ->
-                    WidgetPageView(context.withNightMode(dark), origin, proxied.username to proxied.password, { open(it) }, { hold }, { drawn = true }) { failed = true }
-                        .also { web = it; it.loadUrl(origin + WidgetBridge.PAGE) }
-                },
-                onRelease = WidgetPageView::release,
-                modifier = Modifier.fillMaxSize().testTag(WidgetTags.PAGE_VIEW),
-            )
-        }
-        if (!drawn || failed) HtmlPlaceholder(title)
-    }
-}
 
-private const val ATTEMPTS = 3
-private const val OPEN_RETRY_MILLIS = 5_000L
+    override fun view(context: Context, route: PageEngine.Route, events: PageEngine.Events): PageEngine.Drawing =
+        WidgetPageView(context, (route as Route).origin, route.page.username to route.page.password, events)
+}
 
 /**
  * One widget page's WebView, which holds it to its origin by this app's own
@@ -201,11 +182,8 @@ private class WidgetPageView(
     context: Context,
     private val origin: String,
     private val credentials: Pair<String, String>,
-    private val onOpen: (String) -> Unit,
-    private val hold: () -> (() -> Unit)?,
-    private val onDrawn: () -> Unit,
-    private val onFailed: () -> Unit,
-) : WebView(context) {
+    private val events: PageEngine.Events,
+) : WebView(context), PageEngine.Drawing {
     init {
         // Before anything else touches it: the profile is fixed at first use.
         WebViewProfiles.assign(this)
@@ -226,12 +204,31 @@ private class WidgetPageView(
         settings.setSupportMultipleWindows(false)
         settings.javaScriptCanOpenWindowsAutomatically = false
         WebViewCompat.addDocumentStartJavaScript(this, WidgetBridge.START, setOf("*"))
-        setOnLongClickListener { hold()?.let { it(); true } ?: false }
+        setOnLongClickListener { events.hold()?.let { it(); true } ?: false }
         webViewClient = Client()
         webChromeClient = Chrome()
     }
 
-    fun release() {
+    override val view: View get() = this
+    override fun load() = loadUrl(origin + WidgetBridge.PAGE)
+    override fun run(running: Boolean) = if (running) onResume() else onPause()
+
+    /** What a new WebView would have read from its context, which is another now; the page hears of a theme through `prefers-color-scheme`. */
+    override fun contextChanged(dark: Boolean, onKept: (Boolean) -> Unit) {
+        val configuration = resources.configuration
+        dispatchConfigurationChanged(configuration)
+        settings.textZoom = (configuration.fontScale * 100).roundToInt()
+        // A WebView reads its theme only as it applies its settings, which it does for one that changed.
+        val size = settings.defaultFixedFontSize
+        settings.defaultFixedFontSize = size + 1
+        settings.defaultFixedFontSize = size
+        postDelayed({ if (!released) evaluateJavascript("matchMedia('(prefers-color-scheme: dark)').matches") { onKept(it == "$dark") } }, THEME_MILLIS)
+    }
+
+    private var released = false
+
+    override fun release() {
+        released = true
         stopLoading()
         val profile = WebViewProfiles.of(this)
         destroy()
@@ -270,7 +267,7 @@ private class WidgetPageView(
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url.toString()
-            if (request.isForMainFrame && request.hasGesture() && !DeepLinks.offerCloudInvite(url)) onOpen(url)
+            if (request.isForMainFrame && request.hasGesture() && !DeepLinks.offerCloudInvite(url)) events.open(url)
             return true
         }
 
@@ -278,7 +275,7 @@ private class WidgetPageView(
 
         override fun onPageCommitVisible(view: WebView, url: String?) {
             if (broken) return
-            WebViewCompat.postVisualStateCallback(view, 0) { if (!broken) onDrawn() }
+            WebViewCompat.postVisualStateCallback(view, 0) { if (!broken) events.drawn() }
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) = fail(request, "${error.description}")
@@ -289,11 +286,12 @@ private class WidgetPageView(
             if (!request.isForMainFrame) return
             android.util.Log.w("Widgets", "Couldn't draw a widget's page: $why")
             broken = true
-            onFailed()
+            events.failed(gone = false)
         }
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-            onFailed()
+            android.util.Log.w("Widgets", "A widget's page lost its renderer (${if (detail.didCrash()) "crashed" else "killed by the system"})")
+            events.failed(gone = true)
             return true
         }
     }
@@ -312,6 +310,9 @@ private class WidgetPageView(
     }
 
     companion object {
+        /** How long a page has to take another theme up before it is drawn anew. */
+        private const val THEME_MILLIS = 500L
+
         /** Whether this phone's WebView can hold a page to all of it; an older one shows the title. */
         val supported: Boolean by lazy {
             WebViewProfiles.supported && WebViewProxyOverride.takesWidgets &&

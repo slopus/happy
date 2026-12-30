@@ -11,16 +11,25 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -31,10 +40,14 @@ import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.agent.AgentFeedSection
 import com.slopus.happy.agent.AgentLinkStatus
 import com.slopus.happy.browser.LocalSocket
+import com.slopus.happy.chat.markdown.parseMarkdown
 import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.Transport
 import com.slopus.happy.connection.TransportResponse
 import com.slopus.happy.connection.TransportSocket
+import com.slopus.happy.conversation.ConversationRow
+import com.slopus.happy.conversation.Presentation
+import com.slopus.happy.conversation.ToolUse
 import com.slopus.happy.data.WriteSeal
 import com.slopus.happy.media.PictureQueue
 import com.slopus.happy.sidebar.SidebarFixtureServer
@@ -43,15 +56,20 @@ import com.slopus.happy.sidebar.SidebarLayoutStore
 import com.slopus.happy.sidebar.SidebarSpace
 import com.slopus.happy.sidebar.SidebarWidget
 import com.slopus.happy.sidebar.SidebarWidgetKind
+import com.slopus.happy.ui.chat.MessageCallbacks
+import com.slopus.happy.ui.chat.userMessageBubblePalette
 import com.slopus.happy.ui.components.Screen
 import com.slopus.happy.ui.components.StackHeader
 import com.slopus.happy.ui.connection.AgentHomeActions
 import com.slopus.happy.ui.connection.AgentHomeScreen
 import com.slopus.happy.ui.connection.HomeLayoutBlocks
 import com.slopus.happy.ui.connection.rememberHomeLayout
+import com.slopus.happy.ui.conversation.ConversationRowActions
+import com.slopus.happy.ui.conversation.ConversationRowView
 import com.slopus.happy.ui.home.AccountMenu
 import com.slopus.happy.ui.home.AccountMenuEntry
 import com.slopus.happy.ui.theme.HappyTheme
+import com.slopus.happy.ui.theme.ThemePreference
 import com.slopus.happy.widgets.CoreWidgetInterpreter
 import com.slopus.happy.widgets.Widget
 import com.slopus.happy.widgets.WidgetFiles
@@ -69,6 +87,8 @@ import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -93,47 +113,73 @@ import kotlinx.serialization.json.jsonObject
  * - `--ez widgets.sidebar true`: on home, as the sidebar draws them, with `--ez widgets.rows true` among rows and in the recents;
  * - `--ez widgets.checks true`: the ones for tests instead (`Server.checks`);
  * - `--es widgets.only flight`, `--ei widgets.width 240` (a card's width), `--ei widgets.copies 20` (of Focus);
+ * - `--ei widgets.state 12`: that many widgets of `checks/state.html` instead, a page with an ID, counts, a field and a list of its own, which logs them each second;
+ * - `--ez widgets.chat true`: presented in a chat's rows, words between them;
  * - `--ez widgets.fresh true`: forget what is on disk first;
  * - `--es widgets.trouble`: `down` (no texts or files), `corrupt` (another preamble's bytes),
  *   `styles` or `files` (those can't be read), `old` (a server that names no hashes).
  *
  * Sent again, `--es widgets.do`: `version` (another of each, with the same files), `deploy` (other
- * hashes under the same versions), `recover` (from the trouble) or `delete` (all).
+ * hashes under the same versions), `recover` (from the trouble), `delete` (all), `away` (another screen, and `back`), `both` (the chat and the page at once),
+ * `dark` or `light`. The server and the pages outlive an activity made anew, as the app's do.
  * The page API's client is a small one, or happy-cluster's own where it was
  * put in the app's files as `client.js`.
  */
 class WidgetsFixturesActivity : ComponentActivity() {
     private lateinit var server: Server
-    private val widgets = MutableStateFlow<WidgetsState?>(null)
+    private lateinit var held: Held
+    private val widgets get() = held.widgets
+    private val shown = mutableStateOf("back")
+    private val theme = mutableStateOf(ThemePreference.Adaptive)
+
+    /** What a session keeps through an activity made anew. */
+    private class Held(val server: Server) {
+        val scope = MainScope()
+        val widgets = MutableStateFlow<WidgetsState?>(null)
+        var pages: WidgetPages? = null
+        /** The latest activity's, so that none before it is held on to. */
+        var read: () -> Unit = {}
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        server = Server(assets, File(filesDir, "client.js"), intent.getBooleanExtra("widgets.checks", false), intent.getStringExtra("widgets.trouble"))
+        held = kept ?: Held(Server(applicationContext.assets, File(filesDir, "client.js"), intent.getBooleanExtra("widgets.checks", false), intent.getStringExtra("widgets.trouble"), intent.getIntExtra("widgets.state", 0))).also { kept = it }
+        server = held.server
         read()
         val directory = noBackupFilesDir.resolve("widget-fixtures")
         if (intent.getBooleanExtra("widgets.fresh", false)) directory.deleteRecursively()
         val client = AgentClient(server, TOKEN)
         val seal = WriteSeal()
+        held.read = ::read
+        val reread: () -> Unit = { kept?.read?.invoke() }
         val ask: suspend (String) -> ByteArray = { client.send("GET", it).body }
         val warn = { message: String, e: Throwable? -> Log.i(TAG, "$message: $e"); Unit }
         val preambles = WidgetTexts(WidgetTexts.PREAMBLES, directory.resolve("preambles"), seal, ask, ::read, warn)
-        val styles = WidgetTexts(WidgetTexts.PAGE_STYLES, directory.resolve("styles"), seal, ask, ::read, warn)
-        val files = WidgetFiles(directory.resolve("files"), seal, PictureQueue(), ask, ::read, log = warn)
+        val styles = WidgetTexts(WidgetTexts.PAGE_STYLES, directory.resolve("styles"), seal, ask, reread, warn)
+        val files = WidgetFiles(directory.resolve("files"), seal, PictureQueue(), ask, reread, log = warn)
+        val pages = held.pages ?: WidgetPages(client, styles, widgets, files::read).also { held.pages = it; held.scope.launch { it.follow() } }
         val scripts = WidgetScripts(::timed, widgets, preambles::text)
         lifecycleScope.launch { scripts.follow() }
         val open = { url: String -> Log.i(TAG, "opened $url"); Toast.makeText(this, url, Toast.LENGTH_LONG).show() }
-        val host = WidgetHost(widgets, files::read, open, scripts = scripts, pages = WidgetPages(client, styles))
+        val host = WidgetHost(widgets, files::read, open, scripts = scripts, pages = pages)
         val width = intent.getIntExtra("widgets.width", 0)
         val sidebar = intent.getBooleanExtra("widgets.sidebar", false)
         setContent {
-            HappyTheme {
+            HappyTheme(theme.value) {
+                HoldsWidgetPages()
                 CompositionLocalProvider(LocalWidgetHost provides host) {
-                    val shown = widgets.collectAsState().value?.widgets.orEmpty()
+                    val all = widgets.collectAsState().value?.widgets.orEmpty()
                     when {
-                        width > 0 -> Narrow(shown, width, if (sidebar) Widget.Place.Sidebar else null)
-                        sidebar -> Home(shown, intent.getBooleanExtra("widgets.rows", false))
-                        else -> WidgetsScreen(shown, null, { false }, onBack = ::finish)
+                        shown.value == "away" -> Screen(header = { StackHeader("Elsewhere", ::finish) }) {}
+                        shown.value == "both" -> Column {
+                            Box(Modifier.weight(1f)) { Chat(all) }
+                            Box(Modifier.weight(1f)) { WidgetsScreen(all, null, { false }, onBack = ::finish) }
+                        }
+                        intent.getBooleanExtra("widgets.chat", false) -> Chat(all)
+                        width > 0 -> Narrow(all, width, if (sidebar) Widget.Place.Sidebar else null)
+                        sidebar -> Home(all, intent.getBooleanExtra("widgets.rows", false))
+                        else -> WidgetsScreen(all, null, { false }, onBack = ::finish)
                     }
                 }
             }
@@ -160,6 +206,24 @@ class WidgetsFixturesActivity : ComponentActivity() {
         )
     }
 
+    /** Each presented in a chat, by the chat's own rows. */
+    @Composable
+    private fun Chat(widgets: List<Widget>) {
+        val rows = remember(widgets) {
+            val words = "Words between the widgets, a few lines of them. ".repeat(12)
+            widgets.sortedBy { it.id }.flatMap { widget ->
+                val presented = Presentation.PresentedWidget(widget.id, widget.name)
+                listOf(ConversationRow.GenUi("a${widget.id}:0", widget.document, ToolUse("present_widget", "completed", Presentation.GenUi(null), id = "call${widget.id}"), widget = presented)) +
+                    List(3) { ConversationRow.Text("t${widget.id}.$it", words, parseMarkdown(words)) }
+            }
+        }
+        val actions = remember { ConversationRowActions(MessageCallbacks(), onRetryFailure = {}, loadMedia = { ByteArray(0) }) }
+        val bubble = userMessageBubblePalette(null, HappyTheme.colors.dark)
+        LazyColumn(Modifier.fillMaxSize().background(HappyTheme.colors.surface).windowInsetsPadding(WindowInsets.safeDrawing)) {
+            items(rows, key = { it.key }) { row -> ConversationRowView(row, bubble, actions) }
+        }
+    }
+
     @Composable
     private fun Narrow(widgets: List<Widget>, width: Int, place: Widget.Place?) = Screen(header = { StackHeader("Widgets", onBack = ::finish) }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -179,13 +243,21 @@ class WidgetsFixturesActivity : ComponentActivity() {
             "version" -> server.version++
             "deploy" -> server.deploy()
             "recover" -> server.trouble = null
+            "dark" -> theme.value = ThemePreference.Dark
+            "light" -> theme.value = ThemePreference.Light
+            "away", "back", "both" -> shown.value = intent.getStringExtra("widgets.do")!!
             "delete" -> { widgets.value = WidgetsState(true, emptyList()); return }
         }
         read()
     }
 
     override fun onDestroy() {
-        server.end()
+        if (!isChangingConfigurations) {
+            kept = null
+            held.pages?.close()
+            held.scope.cancel()
+            server.end()
+        }
         super.onDestroy()
     }
 
@@ -223,7 +295,7 @@ class WidgetsFixturesActivity : ComponentActivity() {
     }
 
     /** The server, whose requests come in-process from the app's client and through a socket from its page proxy. */
-    private class Server(private val assets: AssetManager, private val client: File, private val checks: Boolean, @Volatile var trouble: String?) : Transport {
+    private class Server(private val assets: AssetManager, private val client: File, private val checks: Boolean, @Volatile var trouble: String?, private val states: Int) : Transport {
         private val listener = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
         private val kept = ConcurrentHashMap<String, String>()
         private var writes = 0
@@ -258,7 +330,15 @@ class WidgetsFixturesActivity : ComponentActivity() {
 
         fun end() = listener.close()
 
-        fun list(): JsonObject = if (checks) checks() else {
+        private val state = HEAD.toByteArray() + asset("checks/state.html")
+
+        private fun states() = Json.parseToJsonElement((0 until states).joinToString(",", """{"widgets":[""", "]}") { n ->
+            """{"id":"state${"%02d".format(n)}","name":"State $n","version":"$version","ownerAgentId":"a","createdAt":0,"updatedAt":0,"images":[],
+                "pages":[{"file":"media/9","name":"state.html","digest":"${WidgetTexts.hashOf(state)}","mimeType":"text/html","size":${state.size}}],
+                "render":{"genuiRender":1,"root":"c","elements":{"c":{"type":"box","props":{"role":"card","flush":true},"children":["h"]},"h":{"type":"html","props":{"file":"media/9","title":"State $n","height":"medium"}}}}${hashes().entries.joinToString("") { (name, hash) -> ",\"$name\":$hash" }}}"""
+        }).jsonObject
+
+        fun list(): JsonObject = if (states > 0) states() else if (checks) checks() else {
             val page = Json.parseToJsonElement("""[{"file":"media/0","name":"flight.html","digest":"${WidgetTexts.hashOf(flight)}","mimeType":"text/html","size":${flight.size}}]""")
             val served = Json.parseToJsonElement(asset("examples.json").decodeToString()).jsonObject.getValue("widgets").jsonArray.map { widget ->
                 JsonObject(widget.jsonObject + hashes() + mapOf("version" to JsonPrimitive("$version")) + if (widget.jsonObject["id"] == JsonPrimitive("flight")) mapOf("pages" to page) else emptyMap())
@@ -327,6 +407,7 @@ class WidgetsFixturesActivity : ComponentActivity() {
                     "0" -> if (checks) Answer(200, "image/webp", still) else Answer(200, "text/html", flight)
                     "1" -> Answer(200, "image/webp", count)
                     "7" -> Answer(200, "text/html", counter)
+                    "9" -> Answer(200, "text/html", state)
                     else -> Answer(404)
                 }
                 api == "client.js" -> Answer(200, "text/javascript", runCatching { client.readBytes() }.getOrElse { asset("checks/client.js") })
@@ -386,6 +467,7 @@ class WidgetsFixturesActivity : ComponentActivity() {
     }
 
     private companion object {
+        private var kept: Held? = null
         const val TAG = "Widgets.fixture"
         const val TOKEN = "fixture-token"
         /** What happy-cluster writes before a page it stores (hc-agent's widget_page.rs). */
