@@ -124,7 +124,8 @@ final class DocumentLayoutFragment: NSTextLayoutFragment, @unchecked Sendable {
     var numberFont: UIFont = .systemFont(ofSize: 17)
 
     private func marker() -> DocumentMarkerLayout? {
-        guard let info, let first = textLineFragments.first, let last = textLineFragments.last else { return nil }
+        // The document's last paragraph has the empty line after it too: no part of it.
+        guard let info, let first = textLineFragments.first, let last = textLineFragments.last(where: { $0.characterRange.length > 0 }) ?? textLineFragments.last else { return nil }
         return DocumentMarkerLayout(kind: info.kind, depth: info.line.depth, firstLine: first.typographicBounds, lastLine: last.typographicBounds,
                                     origin: layoutFragmentFrame.minX, width: textLayoutManager?.textContainer?.size.width ?? layoutFragmentFrame.maxX, rightToLeft: info.rightToLeft)
     }

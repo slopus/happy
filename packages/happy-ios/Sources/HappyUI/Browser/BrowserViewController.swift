@@ -300,7 +300,17 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         web.isOpaque = true
         // One of ours stays; without one WebKit keeps it the page's.
         web.scrollView.backgroundColor = nil
+        // Under the header it stays ours: its words and buttons are drawn
+        // for that, whatever the page's colour is.
+        let head = UIView(frame: CGRect(x: -Self.beyond, y: -Self.beyond, width: web.bounds.width + Self.beyond * 2, height: Self.beyond))
+        head.autoresizingMask = .flexibleWidth
+        head.backgroundColor = UIColor(Palette.surface)
+        head.isUserInteractionEnabled = false
+        web.scrollView.insertSubview(head, at: 0)
     }
+
+    /// Farther than a page is ever pulled past its edge.
+    private static let beyond: CGFloat = 4000
 
     /// Only the main frame of this private Space gets numeric offsets. No
     /// script message handler or grant channel is exposed to the page.

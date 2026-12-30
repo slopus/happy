@@ -151,7 +151,10 @@ enum ClusterTaskArtifacts {
         """
     }
 
-    private static let css = """
+    /// `-darkpage`: a page that is dark whatever the app is.
+    private static let css = ProcessInfo.processInfo.arguments.contains("-darkpage") ? lightDark.replacingOccurrences(of: "color-scheme:light dark", with: "color-scheme:dark") : lightDark
+
+    private static let lightDark = """
     :root{color-scheme:light dark}body{margin:0;font:17px -apple-system;background:light-dark(#fbf7f1,#15161a);color:light-dark(#1d1d1f,#f2f2f4)}
     main{max-width:560px;margin:0 auto;padding:32px 24px}h1{font-size:34px;margin:0 0 4px}.days{font-size:88px;font-weight:700;color:#e2553d}
     .card{background:light-dark(#fff,#22242b);border-radius:16px;padding:16px 20px;margin-top:16px}
