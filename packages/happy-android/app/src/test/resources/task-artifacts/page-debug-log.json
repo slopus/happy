@@ -1,0 +1,28 @@
+{
+ "request": {
+  "as": "alex",
+  "method": "POST",
+  "path": "/v0/task-artifacts/h5wqay2se39ut9fxr62b3t1s/api/v1/debug/log",
+  "body": {
+   "entries": [
+    {
+     "level": "error",
+     "source": "app",
+     "message": "No."
+    }
+   ]
+  }
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "cache-control": "no-store",
+   "content-length": "26",
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "accepted": 1,
+   "dropped": 0
+  }
+ }
+}

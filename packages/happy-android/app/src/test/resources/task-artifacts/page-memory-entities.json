@@ -1,0 +1,23 @@
+{
+ "request": {
+  "as": "alex",
+  "method": "POST",
+  "path": "/v0/task-artifacts/h5wqay2se39ut9fxr62b3t1s/api/v1/memory/entities",
+  "body": {
+   "name": "Hello",
+   "class": "Person"
+  }
+ },
+ "response": {
+  "status": 422,
+  "headers": {
+   "cache-control": "no-store",
+   "content-length": "54",
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "error": "No class `Person`.",
+   "code": "memory_refused"
+  }
+ }
+}

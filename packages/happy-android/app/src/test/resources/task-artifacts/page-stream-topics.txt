@@ -1,0 +1,17 @@
+event: snapshot
+data: {"messages":[]}
+
+event: ready
+data: {"session":"sai00y7b75hm20hmickm7awv"}
+
+event: message
+data: {"topic":"move","data":{"x":1},"from":{"userId":"yyoun4226jo0r4h87lwqoxpj","instance":null},"at":1798639185767}
+
+event: message
+data: {"topic":"at","data":2,"kept":true,"version":1,"from":{"userId":"yyoun4226jo0r4h87lwqoxpj","instance":null},"at":1798639185767}
+
+event: closed
+data: {"reason":"artifact_deleted"}
+
+
+(the stream ended)

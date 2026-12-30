@@ -1,0 +1,50 @@
+{
+ "request": {
+  "as": "the task's owner",
+  "method": "GET",
+  "path": "/v0/task-artifacts/dgkj1wx6mdyhgoc3ac461sdb/versions/latest"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "cache-control": "no-store",
+   "content-length": "591",
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "version": {
+    "artifactId": "dgkj1wx6mdyhgoc3ac461sdb",
+    "number": 2,
+    "major": 1,
+    "minor": 1,
+    "title": "Launch pdf",
+    "entry": {
+     "path": "report.pdf",
+     "mimeType": "application/pdf",
+     "size": 593,
+     "sha256": "01bc6b6108ca6c178cff101c3eeabe1c1b620df7dd29334ad9a1961b2bdd6523"
+    },
+    "files": [
+     {
+      "path": "report.pdf",
+      "mimeType": "application/pdf",
+      "size": 593,
+      "sha256": "01bc6b6108ca6c178cff101c3eeabe1c1b620df7dd29334ad9a1961b2bdd6523"
+     }
+    ],
+    "background": null,
+    "display": null,
+    "live": null,
+    "createdBy": {
+     "kind": "agent",
+     "botId": null,
+     "agentId": "dgkj1wx6mdyhgoc3ac461sdb"
+    },
+    "source": null,
+    "createdAt": 1798637974695,
+    "cover": null,
+    "summary": null
+   }
+  }
+ }
+}

@@ -1,0 +1,84 @@
+{
+ "request": {
+  "method": "GET",
+  "path": "/v0/tasks/vkw6phsem031vcnm1ohxzdba"
+ },
+ "response": {
+  "status": 200,
+  "body": {
+   "task": {
+    "id": "vkw6phsem031vcnm1ohxzdba",
+    "visibility": "server",
+    "name": "Launch markdown",
+    "folderName": "launch_markdown",
+    "ownerUserId": "yyoun4226jo0r4h87lwqoxpj",
+    "creatorAgentId": null,
+    "compute": {
+     "type": "sandbox"
+    },
+    "status": "active",
+    "agent": {
+     "id": "kiv15cv5dt1391p8wtsebiip",
+     "rootAgentId": "kiv15cv5dt1391p8wtsebiip",
+     "parentAgentId": null,
+     "subtask": false,
+     "subtasks": [],
+     "subtaskOrderKey": null,
+     "userVisible": true,
+     "managedByAnotherAgent": false,
+     "canSendMessages": true,
+     "title": "Launch markdown",
+     "titleStatus": "ready",
+     "creatorUserId": "yyoun4226jo0r4h87lwqoxpj",
+     "status": "idle",
+     "wait": null,
+     "retrying": null,
+     "subagents": {
+      "total": 0,
+      "running": 0
+     },
+     "processes": {
+      "running": 0
+     },
+     "pendingQuestionId": null,
+     "unread": null,
+     "lastActivityAt": 1798638398685,
+     "statusLine": null,
+     "orderKey": null,
+     "lastCursor": "",
+     "version": "01a2c733-ed34-73b0-bd87-5afc9f6e423f",
+     "createdAt": 1798637639849,
+     "updatedAt": 1798638398772,
+     "archivedAt": null,
+     "archivingAt": null,
+     "compute": {
+      "type": "none"
+     },
+     "enforcedCompute": null,
+     "repository": null,
+     "scope": null
+    },
+    "version": "01a2c72a-d2a2-7667-99b8-17764899d875",
+    "createdAt": 1798637639849,
+    "updatedAt": 1798637802146,
+    "archivedAt": null,
+    "archivingAt": null,
+    "ownerLeftAt": null,
+    "draft": false,
+    "private": false,
+    "selfDestructAt": null,
+    "avatar": null,
+    "canArchive": true,
+    "canEdit": true
+   },
+   "membership": {
+    "taskId": "vkw6phsem031vcnm1ohxzdba",
+    "userId": "yyoun4226jo0r4h87lwqoxpj",
+    "orderKey": "Zg",
+    "joinedAt": 1798637639854,
+    "unread": null,
+    "returnedAt": null
+   }
+  }
+ }
+}

@@ -1,0 +1,39 @@
+{
+ "cursor": "01a2c73f-dfc0-7000-8000-0002d4000000",
+ "type": "taskArtifact.updated",
+ "occurredAt": 1798639181760,
+ "payload": {
+  "taskArtifactId": "h5wqay2se39ut9fxr62b3t1s",
+  "previousVersion": "01a2c73f-d79d-7460-9bc6-8130ececcf24",
+  "version": "01a2c73f-dfbe-745d-afb8-30f100f1839d",
+  "changes": {
+   "latestVersion": 2,
+   "latestMajor": 1,
+   "latestMinor": 1,
+   "title": "Status page",
+   "entry": {
+    "path": "index.html",
+    "mimeType": "text/html",
+    "size": 223,
+    "sha256": "c351c89489cda14211f8d39388c9235971c8b042c8fe797956a43fb6c08fe7e7"
+   },
+   "fileCount": 1,
+   "size": 223,
+   "background": null,
+   "display": null,
+   "live": null,
+   "updatedBy": {
+    "kind": "agent",
+    "agentId": "h5wqay2se39ut9fxr62b3t1s",
+    "botId": null
+   },
+   "updatedSource": null,
+   "updatedAt": 1798639181757,
+   "image": null,
+   "avatar": null,
+   "cover": null,
+   "summary": "Where the launch stands."
+  },
+  "agentId": "h5wqay2se39ut9fxr62b3t1s"
+ }
+}
