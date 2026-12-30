@@ -243,8 +243,8 @@ class ContentScreensTest {
         val feed = AgentFeed(loaded = true, rows = listOf<AgentFeedRow>(AgentFeedRow.Section(AgentFeedSection.Tasks)) + listOf("x" to "Offsite", "y" to "Launch plan", "z" to "Website relaunch").map { (id, title) ->
             AgentFeedRow.Conversation(id, title, ConversationKind.Task, 0, taskId = "task-$id", seed = "task-$id", ownIcon = false, icon = null, content = when (id) { "x" -> list; "y" -> doc; else -> quest })
         })
-        TabletShell(graph, nav, hasHome = true, sidebar = {
-            AgentHomeScreen("Acme", feed, AgentLinkStatus.Connected, AccountMenu(listOf(AccountMenuEntry("cloud", "Acme", agent = true, active = true))), AgentHomeActions({}, {}, {}, {}, {}, {}))
+        TabletShell(graph, nav, hasHome = true, sidebar = { opener ->
+            AgentHomeScreen("Acme", feed, AgentLinkStatus.Connected, AccountMenu(listOf(AccountMenuEntry("cloud", "Acme", agent = true, active = true))), AgentHomeActions({ id -> opener.open("conversation:$id") { nav.navigate(open(id)) } }, {}, {}, {}, {}, {}))
         }, content = page)
     }
 
@@ -1267,7 +1267,9 @@ class ContentScreensTest {
         server.put(list, "x", "Offsite", owner = "u1", writes = true)
         server.todos = listOf("Book the venue", "Send the invitations", "# Food", "Oat milk", "Bread and butter", "# Travel", "Trains for the team")
         connect()
-        host(open("x"), shell = true)
+        host(shell = true)
+        until("the list") { says("Offsite") }
+        rule.onNodeWithText("Offsite").performClick()
         until("the page") { shows("todo.row.todo0") && shows(SidebarTags.SIDEBAR) }
         shot("choice-home-button-1-list-and-page")
         rule.node(ContentTags.SIDEBAR).performClick()
