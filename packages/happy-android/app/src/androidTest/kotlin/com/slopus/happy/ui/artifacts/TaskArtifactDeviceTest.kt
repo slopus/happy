@@ -105,6 +105,7 @@ class TaskArtifactDeviceTest {
     private val device = UiDevice.getInstance(instrumentation)
     private val prefix = InstrumentationRegistry.getArguments().getString("shots") ?: "phone"
     private val dir = File(app.getExternalFilesDir(null), "task-artifacts").apply { mkdirs() }
+    private val files = File(app.cacheDir, "task-artifact-${System.nanoTime()}")
     private lateinit var scope: CoroutineScope
     private lateinit var daemon: ServerSocket
     private lateinit var session: AgentSession
@@ -327,7 +328,7 @@ class TaskArtifactDeviceTest {
         val connections = AgentConnections(ExpoSecureStore(prefs("secrets"), AndroidKeyStoreKeys(strongBox = false), keychainService = "task-artifacts"), prefs("registry"), makeTransport = { Server() })
         val origin = AgentOrigin.parse("https://acme.${HappyCloud.base ?: "happy-clusters.com"}")
         val id = runBlocking { connections.addServer(origin, OAuthCredential("jwt", "happy", "${origin.value}/refresh", "refresh", origin.value, userId = "u1"), AccessToken("access", null), fallbackName = "Acme").id }
-        session = AgentSession(id, connections, null, MutableStateFlow(true), scope, { Server() })
+        session = AgentSession(id, connections, File(files, "catalog.json"), MutableStateFlow(true), scope, { Server() })
         frames.trySend("event: hello\ndata: {\"cursor\":\"c0\",\"gap\":false,\"resumed\":true,\"daemonId\":\"d1\"}\n\n")
         val end = System.currentTimeMillis() + 20_000
         while (!session.catalog.value.loaded || session.contents!!.offer.value == null) {
@@ -340,6 +341,7 @@ class TaskArtifactDeviceTest {
         scenario?.close()
         scope.cancel()
         daemon.close()
+        files.deleteRecursively()
     }
 
     @OptIn(ExperimentalComposeUiApi::class)
@@ -385,7 +387,7 @@ class TaskArtifactDeviceTest {
         ConversationScreen(state, ConversationScreenActions(onBack = place.onBack), about = place.content?.let { contentAbout(it) }, beside = place.beside, bubbles = true, sent = place.sent)
     }
 
-    private fun sees(what: BySelector, words: String) = assertTrue("never came: $words; asked ${asked.takeLast(10)}", device.wait(Until.hasObject(what), 30_000))
+    private fun sees(what: BySelector, words: String) { device.wait(Until.hasObject(what), 30_000) == true || throw AssertionError("never came: $words; asked ${asked.takeLast(25)}") }
     private fun text(words: String) = By.textContains(words)
 
     private fun shot(name: String, dark: Boolean) {
@@ -484,7 +486,7 @@ class TaskArtifactDeviceTest {
         val end = System.currentTimeMillis() + 15_000
         while (sent.isEmpty() && System.currentTimeMillis() < end) Thread.sleep(50)
         shot("button-sent", dark)
-        assertEquals("$sent", 1, sent.count { "\"text\":\"$words\"" in it })
+        assertEquals("$sent; asked ${asked.takeLast(25)}", 1, sent.count { "\"text\":\"$words\"" in it })
         assertTrue("to its own task", asked.count { it.endsWith("/send") } == 1 && "POST /v0/agents/stats/send" in asked)
         nothingOfTheCatalog()
     }
