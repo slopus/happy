@@ -46,13 +46,13 @@ object GenUiArtifactTags {
  * Runs what a Gen UI version's controls ask for, as if the person had done
  * it (desktop's `genUiInlineHostCreate`): `open` opens an https address or a Happy link,
  * `copy` copies, `message` goes to [onMessage] where there is a
- * conversation to send it to, `secret` (a Happy Agent computer) and
+ * conversation to send it to (a task's own), `secret` (a Happy Agent computer) and
  * `cluster_secret` (a Happy Cloud one) open [secrets]' form, `plugin`
  * opens [onPlugin], with a token from [results] where the tap is to submit
  * the element once its plugin is set up, `billing` opens [onBilling]
  * (Billing, or Settings where it isn't offered); [results] also mark the secret
- * and plugin elements. Which may run at all is [GenUiActions.enabled]: message
- * and the secret actions need the version's origin agent, the secret
+ * and plugin elements. Which others may run at all is [GenUiActions.enabled]:
+ * the secret actions need the version's origin agent, the secret
  * actions a computer that reports `artifactSecretActions`, `plugin` one
  * that reports `plugins`; `tool` and anything unknown are drawn disabled.
  * Pictures are the version's own files, read through [media]; a tap on
@@ -117,9 +117,10 @@ fun rememberGenUiArtifactHost(
             supports = { action ->
                 // Read in composition, so the button enables once the computer's health has said.
                 val capabilities = GenUiCapabilities(secretActions = secrets?.served == true, plugins = plugins, links = links)
-                GenUiActions.enabled(action, secrets?.host ?: GenUiHostKind.HappyAgent, origin = ui.origin != null, capabilities) && when (action) {
+                // A message goes to the host's conversation, whoever made the version.
+                if (action is Action.Message) sends
+                else GenUiActions.enabled(action, secrets?.host ?: GenUiHostKind.HappyAgent, origin = ui.origin != null, capabilities) && when (action) {
                     is Action.Open -> isHttps(action.url) || GenUiMessage.happyLink(action.url)
-                    is Action.Message -> sends
                     is Action.Secret, is Action.ClusterSecret -> secrets != null
                     is Action.Billing -> bills
                     // Held until the reader's rights are read, then only for one who may apply every page.
