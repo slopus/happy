@@ -5,6 +5,8 @@ import XCTest
 /// conversation; and the Quests page, which lists them all.
 @MainActor
 final class QuestSidebarUITests: XCTestCase {
+    override func setUp() { super.setUp(); _ = skipsQuiescence }
+
     private func launch(_ more: [String] = [], shell: Bool = true, sidebar: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-screen", "cluster", "-messaging"] + (shell ? ["-shell"] : []) + ["-online", "-replies", "-quests"] + (sidebar ? ["-sidebar"] : []) + more
@@ -105,7 +107,7 @@ final class QuestSidebarUITests: XCTestCase {
     /// Found by its name, once, as a quest.
     func testSearchFindsAQuestAndOpensIt() {
         let app = launch(["-find", "Q1"], shell: false)
-        let found = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'row:found' AND label CONTAINS 'Q1 launch'"))
+        let found = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'row:result:' AND label CONTAINS 'Q1 launch'"))
         XCTAssertTrue(found.firstMatch.waitForExistence(timeout: 40))
         sleep(2)
         shot("13-search")
@@ -175,7 +177,8 @@ final class QuestSidebarUITests: XCTestCase {
     /// The old list has no heading of quests: one the person is in is among their tasks.
     func testTheOldListHasQuestsAmongTheTasks() {
         let app = launch(sidebar: false)
-        XCTAssertTrue(named(app, "Website relaunch").firstMatch.waitForExistence(timeout: 30), "home")
+        XCTAssertTrue(named(app, "general").firstMatch.waitForExistence(timeout: 30), "home")
+        for _ in 0..<8 where !named(app, "Website relaunch").firstMatch.exists { app.swipeUp() }
         XCTAssertEqual(named(app, "Website relaunch").count, 1)
         for name in ["Q1 launch", "Hiring"] { XCTAssertEqual(named(app, name).count, 0, name) }
         shot("4-old-list")
