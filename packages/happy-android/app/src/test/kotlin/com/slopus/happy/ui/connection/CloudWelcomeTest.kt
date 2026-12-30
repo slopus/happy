@@ -76,7 +76,7 @@ class CloudWelcomeTest {
         rule.node(StartGalleryTags.dot(0)).assertDoesNotExist()
         val order = buttons.map { (tag, label) -> rule.node(tag).assert(hasAnyDescendant(hasText(label))).bounds }
         for (i in 1 until order.size) assertDp("${buttons[i].second} 12 under the one before", order[i - 1].bottom + 12.dp, order[i].top)
-        assertDp("email 24 above the bottom", (891 - 24).dp, order.last().bottom)
+        assertDp("email 16 above the bottom", (891 - 16).dp, order.last().bottom)
         rule.onNodeWithText("Continue").assertDoesNotExist()
         rule.onNodeWithText("Other ways", substring = true).assertDoesNotExist()
         for ((_, label) in buttons) rule.onNodeWithText(label).performClick()

@@ -195,7 +195,7 @@ class IntroScreenTest {
 
     private fun shortArt() {
         rule.setHappyContent { IntroScreen(false, {}, StartMenuItems()) }
-        assertDp("art", 40, rule.node(StartGalleryTags.art(0)).bounds.width)
+        assertDp("art", 56, rule.node(StartGalleryTags.art(0)).bounds.width)
     }
 
     /**
@@ -251,7 +251,7 @@ class IntroScreenTest {
         val down = (listOf(StartGalleryTags.DOTS) + providers)
             .map { rule.node(it).assertIsDisplayed().bounds }
         for ((above, below) in down.zipWithNext()) assertTrue("$above over $below", above.bottom <= below.top)
-        assertDp("24 above the bottom", height.dp - 24.dp, down.last().bottom)
+        assertDp("16 above the bottom", height.dp - 16.dp, down.last().bottom)
         for (tag in providers) rule.node(tag).performClick()
         assertEquals(listOf("google", "apple", "github", "email"), taps)
     }
@@ -343,7 +343,7 @@ class IntroScreenTest {
         for (tag in providers) rule.node(tag).assertIsDisplayed()
         rule.node(StartGalleryTags.dot(0)).assertDoesNotExist()
         rule.node(StartGalleryTags.art(1)).assertDoesNotExist()
-        assertDp("24 above the bottom", 640.dp - 24.dp, rule.node(CloudTags.EMAIL_SIGN_IN).bounds.bottom)
+        assertDp("16 above the bottom", 640.dp - 16.dp, rule.node(CloudTags.EMAIL_SIGN_IN).bounds.bottom)
         rule.node(StartGalleryTags.title(0)).assertIsDisplayed()
         rule.node(StartGalleryTags.body(0)).assertIsDisplayed()
         assertTrue("the words over the pills", rule.node(StartGalleryTags.body(0)).bounds.bottom <= rule.node(CloudTags.GOOGLE).bounds.top)

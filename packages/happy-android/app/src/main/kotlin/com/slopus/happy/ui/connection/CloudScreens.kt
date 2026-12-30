@@ -69,6 +69,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.neverEqualPolicy
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -84,6 +90,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.autofill.ContentType
@@ -115,6 +122,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -177,7 +185,6 @@ import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
 import com.slopus.happy.ui.onboarding.GetHelpAlert
 import com.slopus.happy.ui.components.PageProgressIndicator as CircularProgressIndicator
-import kotlin.math.pow
 
 object CloudTags {
     /** [CloudFrame]'s scene over the title. */
@@ -255,7 +262,7 @@ object CloudSpec {
     /** The bar the frame's back and ✕ sit in: Material's small top app bar. */
     val barHeight = 64.dp
     /**
-     * The form line and the status line: a Form's or a Status's title starts this far under the safe area's top, its art
+     * The form line: a Form's title starts this far under the safe area's top, its art
      * or picture standing [artGap] over it. The picture with its button under it (Create your server) just clears the
      * bar, and on a phone the usual form's button ([overKeyboard] kept) is over the keyboard already: nothing moves.
      */
@@ -263,13 +270,10 @@ object CloudSpec {
     /** A List's compact header under the bar. */
     val listLead = 8.dp
     /** The last action's foot over the safe area's, on every template. */
-    val bottomLine = 24.dp
+    val bottomLine = 16.dp
 
-    /** A Form's, a Status's and a List's art, and the picture in its place. */
+    /** Every step's art on a phone, and the picture in its place; a short window's and a tablet's on the hero line are [HeroFrame]'s. */
     val art = 96.dp
-    /** A Hero's art, in its slot. */
-    val heroArt = 128.dp
-    val heroArtSlot = 136.dp
 
     val artGap = 24.dp
     val titleGap = 12.dp
@@ -289,7 +293,7 @@ object CloudSpec {
     /** The primary to a second pill, and to a text action. */
     val pillGap = 12.dp
     val textActionGap = 4.dp
-    /** A Form's primary over the keyboard. */
+    /** The primary over the keyboard. */
     val overKeyboard = 16.dp
     /** The keyboard's first rise, over which a form sets out for its place. */
     val keyboardRamp = 96.dp
@@ -301,10 +305,12 @@ object CloudSpec {
 
     /** How far words fade at an edge they scroll past. */
     val edgeFade = 32.dp
+    /** At the end of its scroll what a List holds rests this much over its actions. */
+    val overActions = 16.dp
     /**
-     * What scrolls fades under the actions it passes beneath, as iOS's (CloudStageLayout.footFade): whole down to
-     * [FOOT_FADE_REACH] of the way up from the screen's foot to the primary's middle, then along home's dock's curve,
-     * [FOOT_FADE_PEAK] of it gone at the foot (Kirill, 2026-12-15).
+     * A List fades under its actions, as iOS's (CloudStageLayout.footFade): whole down to [FOOT_FADE_REACH] of the way
+     * up from the screen's foot to the primary's middle, then along home's dock's curve, [FOOT_FADE_PEAK] of it gone at
+     * the foot, so faint words go on beside the button (Kirill, 2026-12-15).
      */
     const val FOOT_FADE_PEAK = 0.9f
     const val FOOT_FADE_REACH = 1.8f
@@ -338,14 +344,18 @@ object CloudSpec {
 internal enum class StepTemplate {
     /** Fields, the status line and the primary right under them, all in one block that goes up once with the keyboard. */
     Form,
-    /** A Form a person speaks in (the waitlist's note): its body left-aligned, over its sign-off. */
+    /**
+     * A person speaks (the waitlist's note): its art and title on the hero line, its body left-aligned over its sign-off,
+     * then a field; the primary on the bottom line, over the keyboard while that is up (Kirill, 2026-12-06).
+     */
     Letter,
     /** A compact header over rows; the whole of it scrolls under the actions. */
     List,
-    /** Something said, or asked with one press: the words on the status line, the actions on the bottom line. */
+    /** Something said, or asked with one press: the art and the title on the hero line, the actions on the bottom line. */
     Status;
 
-    val form get() = this == Form || this == Letter
+    /** Placed as a Hero is ([HeroColumn]). */
+    val hero get() = this == Letter || this == Status
 }
 
 /**
@@ -354,12 +364,12 @@ internal enum class StepTemplate {
  * ([StepTemplate], [CloudSpec]'s lines and gaps). There is no flag for one screen's layout: what a step holds never
  * moves its title or its primary, so two steps of a template line up.
  *
- * Everything but a List's or a Status's actions is in one scroll as tall as the screen: what doesn't fit goes on under
- * the bar and, fading at the foot, under the actions. The art never leaves with the keyboard; it goes up with the title
+ * A Form's primary is in its one scroll with the rest; every other template's actions stay, and what doesn't fit goes on
+ * under the bar and fades under them. The art never leaves with the keyboard; it goes up with the title
  * and the words (Kirill, 2026-12-15).
  *
- * A Form goes up with the keyboard only as far as puts its primary [CloudSpec.overKeyboard] over it, in one movement,
- * until a finger scrolls, and back to where it was as the keyboard goes.
+ * With a field, a step goes up with the keyboard only as far as puts its primary [CloudSpec.overKeyboard] over it and its
+ * field and [StatusLine] over that, in one movement, until a finger scrolls, and back to where it was as the keyboard goes.
  *
  * What didn't work is never in the column: [notice] is a [Toast] over the top of the screen, which takes no room.
  */
@@ -374,19 +384,22 @@ internal fun CloudFrame(
     /** [body] with parts set apart (a name in bold); takes [body]'s place. */
     richBody: AnnotatedString? = null,
     @RawRes art: Int? = null,
-    /** Over the title in [art]'s place: a picture to choose, or one to show (the Chief of Staff's intro). */
-    top: (@Composable () -> Unit)? = null,
+    /** Over the title in [art]'s place, told its size: a picture to choose, or one to show (the Chief of Staff's intro). */
+    top: (@Composable (Dp) -> Unit)? = null,
     /** A Letter's: who says its body, right under it. */
     signOff: (@Composable () -> Unit)? = null,
     primary: CloudAction? = null,
+    /** The other thing [primary] will say in its place: its room is kept, so a label that wraps moves nothing. */
+    primaryRoom: String? = null,
     /** A second pill, or a Form's text action. */
     secondary: CloudAction? = null,
     /** Under [secondary], as quiet: the way back out of this step (Change email). */
     tertiary: CloudAction? = null,
     /** The step's buttons where they aren't plain ones (Your servers'), in [primary]'s and [secondary]'s place. */
     actions: (@Composable () -> Unit)? = null,
-    /** A Form's: what follows its actions. */
+    /** A Letter's: under its field, over its primary. Not [afterSeen], its room is kept and nothing of it is seen or read. */
     after: (@Composable () -> Unit)? = null,
+    afterSeen: Boolean = true,
     /** Said over the top of the screen, until it is closed or the person acts again. */
     notice: CloudNotice? = null,
     /** The bar's ⋮: what is done rarely, out of the way of the one action. */
@@ -415,7 +428,6 @@ internal fun CloudFrame(
         )
         val column = Modifier.padding(horizontal = CloudSpec.sidePadding).widthIn(max = CloudSpec.columnMaxWidth).fillMaxWidth()
         val words: @Composable ColumnScope.() -> Unit = {
-            StepLead(template, art, top)
             Text(
                 title,
                 style = cappedScale(StartGallerySpec.title.copy(lineBreak = LineBreak.Heading), OnboardingContentSpec.TITLE_MAX_SCALE),
@@ -436,49 +448,67 @@ internal fun CloudFrame(
                 )
             }
             if (signOff != null) Box(column.padding(top = CloudSpec.statusGap)) { signOff() }
-            Spacer(Modifier.height(if (template.form) CloudSpec.formGap else CloudSpec.contentGap))
-            Column(column, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(CloudSpec.gap), content = content)
+            Column(column.gapOver(if (template == StepTemplate.Form || template == StepTemplate.Letter) CloudSpec.formGap else CloudSpec.contentGap), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(CloudSpec.gap), content = content)
         }
         // Once shown, an action's room is kept: a step whose states swap in place never moves the other one.
         val had = remember { BooleanArray(2) }
         if (primary != null) had[0] = true
         if (secondary != null) had[1] = true
         val first: @Composable () -> Unit = {
-            if (primary != null) StepPill(primary, CloudTags.PRIMARY) else if (had[0]) Spacer(Modifier.height(RoundButtonSize.Large.height))
+            Box(contentAlignment = Alignment.BottomCenter) {
+                if (primaryRoom != null) Unseen { StepPill(CloudAction(primaryRoom, {}), CloudTags.PRIMARY) }
+                if (primary != null) StepPill(primary, CloudTags.PRIMARY) else if (had[0]) Spacer(Modifier.height(RoundButtonSize.Large.height))
+            }
         }
         val density = LocalDensity.current
-        if (template.form) {
-            val keyboard by rememberUpdatedState(pageKeyboard())
-            val bars = with(density) { safe.getBottom(this) }
-            val screen by rememberUpdatedState(constraints.maxHeight)
-            // From the top of what scrolls to the primary's foot.
-            var primaryEnd by remember { mutableIntStateOf(0) }
-            fun risen(): Int = with(density) {
-                val shown = keyboard.getBottom(this)
-                val whole = (primaryEnd + CloudSpec.overKeyboard.roundToPx() + shown - screen).coerceAtLeast(0)
-                (whole * ((shown - bars) / CloudSpec.keyboardRamp.toPx()).coerceIn(0f, 1f)).roundToInt()
+        val keyboard by rememberUpdatedState(pageKeyboard())
+        val bars by rememberUpdatedState(with(density) { safe.getBottom(this) })
+        val screen by rememberUpdatedState(constraints.maxHeight)
+        // From the top of what scrolls to the primary's foot: in a Form where it stands, else where it is once it rides the
+        // keyboard, right under the field ([FieldFoot]).
+        var primaryEnd by remember { mutableIntStateOf(0) }
+        var actionsHeight by remember { mutableIntStateOf(0) }
+        val foot = remember { FieldFoot() }
+        val overActions = if (template == StepTemplate.Letter) CloudSpec.primaryGap else CloudSpec.overActions
+        fun risen(): Int = with(density) {
+            val shown = keyboard.getBottom(this)
+            val end = if (template == StepTemplate.Form) primaryEnd else foot.y()?.let { it + overActions.roundToPx() + actionsHeight } ?: return 0
+            val whole = (end + CloudSpec.overKeyboard.roundToPx() + shown - screen).coerceAtLeast(0)
+            (whole * ((shown - bars) / CloudSpec.keyboardRamp.toPx()).coerceIn(0f, 1f)).roundToInt()
+        }
+        // How far the keyboard lifts the actions off the bottom line.
+        fun lift(): Int = with(density) { (keyboard.getBottom(this) + CloudSpec.overKeyboard.roundToPx() - bars - CloudSpec.bottomLine.roundToPx()).let { if (keyboard.getBottom(this) > bars) it.coerceAtLeast(0) else 0 } }
+        val ime = with(density) { keyboard.getBottom(this) } > bars
+        // Where the step was as the keyboard came, and whether the keyboard still leads it.
+        val rest = remember { IntArray(1) }
+        val led = remember { BooleanArray(1) }
+        LaunchedEffect(ime) {
+            if (!ime) {
+                if (led[0]) scroll.scrollTo(rest[0])
+                led[0] = false
+                return@LaunchedEffect
             }
-            val ime = with(density) { keyboard.getBottom(this) } > bars
-            // Where the step was as the keyboard came, and whether the keyboard still leads it.
-            val rest = remember { IntArray(1) }
-            val led = remember { BooleanArray(1) }
-            LaunchedEffect(ime) {
-                if (!ime) {
-                    if (led[0]) scroll.scrollTo(rest[0])
-                    led[0] = false
-                    return@LaunchedEffect
-                }
-                rest[0] = scroll.value
-                led[0] = true
-                coroutineScope {
-                    // [ScrollState.maxValue] too: the room under the step grows with the keyboard, a layout after it.
-                    val follow = launch { snapshotFlow { maxOf(rest[0], risen()) to scroll.maxValue }.collect { (to, _) -> scroll.scrollTo(to) } }
-                    // A finger's scroll is left alone.
-                    scroll.interactionSource.interactions.first { it is DragInteraction.Start }
-                    led[0] = false
-                    follow.cancel()
+            rest[0] = scroll.value
+            led[0] = true
+            coroutineScope {
+                // [ScrollState.maxValue] too: the room under the step grows with the keyboard, a layout after it.
+                val follow = launch { snapshotFlow { maxOf(rest[0], risen()) to scroll.maxValue }.collect { (to, _) -> scroll.scrollTo(to) } }
+                // A finger's scroll is left alone.
+                scroll.interactionSource.interactions.first { it is DragInteraction.Start }
+                led[0] = false
+                follow.cancel()
+            }
+        }
+        val pills: @Composable () -> Unit = {
+            if (actions != null) actions() else {
+                first()
+                if (had[1]) {
+                    if (had[0]) Spacer(Modifier.height(CloudSpec.pillGap))
+                    if (secondary != null) StepPill(secondary, CloudTags.SECONDARY, RoundButtonDisplay.Ghost) else Spacer(Modifier.height(RoundButtonSize.Large.height))
                 }
             }
+        }
+        if (template == StepTemplate.Form) {
             val under = with(density) { maxOf(bars.toDp() + CloudSpec.bottomLine, if (ime) keyboard.getBottom(this).toDp() + CloudSpec.overKeyboard else 0.dp) }
             Column(
                 Modifier.fillMaxSize().verticalScroll(scroll).windowInsetsPadding(safe.only(WindowInsetsSides.Horizontal)).padding(bottom = under),
@@ -488,6 +518,7 @@ internal fun CloudFrame(
                     Modifier.fillMaxWidth().onSizeChanged { primaryEnd = it.height }.windowInsetsPadding(safe.only(WindowInsetsSides.Top)),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    StepLead(template, art, top)
                     words()
                     Spacer(Modifier.height(CloudSpec.primaryGap))
                     first()
@@ -498,46 +529,69 @@ internal fun CloudFrame(
                 }
                 // Straight under the secondary: two quiet lines, each a target of its own.
                 if (tertiary != null) StepText(tertiary, CloudTags.TERTIARY)
-                if (after != null) {
-                    Spacer(Modifier.height(CloudSpec.primaryGap))
-                    Box(column) { after() }
-                }
             }
+        } else if (template.hero) BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(safe)) {
+            val frame = HeroFrame.of(maxWidth, maxHeight)
+            HeroColumn(
+                frame,
+                constraints.maxHeight,
+                pinned = true,
+                scroll = scroll,
+                page = Modifier.onPlaced { foot.page = it },
+                margin = overActions,
+                lift = ::lift,
+                // The room kept for what isn't seen yet is nothing to scroll to.
+                more = { afterSeen || (foot.y() ?: 0) > scroll.value + scroll.viewportSize },
+                hero = {
+                    CompositionLocalProvider(LocalFieldFoot provides foot) {
+                        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                            // Its room is there without any, so the title is on its own line.
+                            Box(Modifier.heightIn(min = frame.art)) { StepArt(art, top, frame.art) }
+                            Spacer(Modifier.height(frame.artGap))
+                            words()
+                            if (after != null) Box(column.padding(top = CloudSpec.primaryGap)) { if (afterSeen) after() else Unseen(after) }
+                        }
+                    }
+                },
+                actions = {
+                    Column(
+                        Modifier.fillMaxWidth().padding(bottom = CloudSpec.bottomLine).onSizeChanged { actionsHeight = it.height },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) { pills() }
+                },
+            )
         } else {
-            // To the screen's edges (Kirill): under the bar and the actions, which float over it. At its end the content
-            // stops [CloudSpec.contentGap] over them.
-            var actionsHeight by remember { mutableIntStateOf(0) }
+            // To the screen's edges (Kirill): under the bar and the actions, fading at the foot from a little over them down ([footFade]). At its end the content
+            // stops [CloudSpec.overActions] over them.
+            val primaryMiddle = with(density) { RoundButtonSize.Large.height.toPx() / 2 }
             var scrollTop by remember { mutableFloatStateOf(0f) }
             var actionsTop by remember { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
-            val primaryMiddle = with(density) { RoundButtonSize.Large.height.toPx() / 2 }
             Column(
                 Modifier
                     .fillMaxSize()
                     .onGloballyPositioned { scrollTop = it.positionInRoot().y }
-                    .footFade { if (scroll.maxValue > 0) actionsTop - scrollTop + primaryMiddle else Float.POSITIVE_INFINITY }
+                    .footFade { if (actionsHeight > 0) actionsTop - scrollTop + primaryMiddle else Float.POSITIVE_INFINITY }
                     .verticalScroll(scroll)
+                    .onPlaced { foot.page = it }
                     .windowInsetsPadding(safe)
-                    .padding(bottom = CloudSpec.contentGap + with(density) { actionsHeight.toDp() } + CloudSpec.bottomLine),
+                    .padding(bottom = overActions + with(density) { (actionsHeight + lift()).toDp() } + CloudSpec.bottomLine),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                content = words,
-            )
+            ) {
+                CompositionLocalProvider(LocalFieldFoot provides foot) {
+                    StepLead(template, art, top)
+                    words()
+                }
+            }
             Column(
                 Modifier
                     .align(Alignment.BottomCenter)
+                    .offset { IntOffset(0, -lift()) }
                     .windowInsetsPadding(safe.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
                     .padding(bottom = CloudSpec.bottomLine)
                     .onSizeChanged { actionsHeight = it.height }
                     .onGloballyPositioned { actionsTop = it.positionInRoot().y },
                 horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                if (actions != null) actions() else {
-                    first()
-                    if (had[1]) {
-                        if (had[0]) Spacer(Modifier.height(CloudSpec.pillGap))
-                        if (secondary != null) StepPill(secondary, CloudTags.SECONDARY, RoundButtonDisplay.Ghost) else Spacer(Modifier.height(RoundButtonSize.Large.height))
-                    }
-                }
-            }
+            ) { pills() }
         }
         // One bar for every step (iOS's): back in a round glass control, and at the end one glass capsule for ⋮, over the gradient.
         if (bar != null) bar(text) else CloudStepBar(
@@ -553,19 +607,54 @@ internal fun CloudFrame(
     }
 }
 
+/** A step's art or picture, [size] large. */
+@Composable
+private fun StepArt(@RawRes art: Int?, top: (@Composable (Dp) -> Unit)?, size: Dp) {
+    if (art != null) {
+        var plays by rememberSaveable { mutableIntStateOf(1) }
+        Box(Modifier.size(size).testTag(CloudTags.ART)) { SceneAnimation(art, plays, { plays = it + 1 }, size = size) }
+    }
+    top?.invoke(size)
+}
+
+/** Where a step's field ends, for what goes up with the keyboard: its [StatusLine] ([status]) down what scrolls ([page]). */
+private class FieldFoot {
+    var page by mutableStateOf<LayoutCoordinates?>(null, neverEqualPolicy())
+    var status by mutableStateOf<LayoutCoordinates?>(null, neverEqualPolicy())
+
+    /** Null on a step without one. */
+    fun y(): Int? {
+        val page = page?.takeIf { it.isAttached } ?: return null
+        val status = status?.takeIf { it.isAttached } ?: return null
+        return (page.localPositionOf(status).y + status.size.height).roundToInt()
+    }
+}
+
+private val LocalFieldFoot = compositionLocalOf<FieldFoot?> { null }
+
+/** [gap] over it, and none where it holds nothing. */
+private fun Modifier.gapOver(gap: Dp): Modifier = layout { measurable, constraints ->
+    val held = measurable.measure(constraints)
+    val over = if (held.height == 0) 0 else gap.roundToPx()
+    layout(held.width, held.height + over) { held.place(0, over) }
+}
+
+/** [content] measured and never placed: its room, nothing seen or read. */
+@Composable
+private fun Unseen(content: @Composable () -> Unit) {
+    Layout({ Box(Modifier.clearAndSetSemantics { hideFromAccessibility() }) { content() } }) { measurables, constraints ->
+        val placeable = measurables.single().measure(constraints)
+        layout(placeable.width, placeable.height) {}
+    }
+}
+
 /**
- * From the safe area's top to the title: on a List the compact header's art under the bar; on every other step the room
+ * From the safe area's top to the title: on a List the compact header's art under the bar; on a Form the room
  * down to [CloudSpec.titleLine], the art or the picture at its foot.
  */
 @Composable
-private fun StepLead(template: StepTemplate, @RawRes art: Int?, top: (@Composable () -> Unit)?) {
-    val picture: @Composable () -> Unit = {
-        if (art != null) {
-            var plays by rememberSaveable { mutableIntStateOf(1) }
-            Box(Modifier.size(CloudSpec.art).testTag(CloudTags.ART)) { SceneAnimation(art, plays, { plays = it + 1 }, size = CloudSpec.art) }
-        }
-        top?.invoke()
-    }
+private fun StepLead(template: StepTemplate, @RawRes art: Int?, top: (@Composable (Dp) -> Unit)?) {
+    val picture: @Composable () -> Unit = { StepArt(art, top, CloudSpec.art) }
     if (template == StepTemplate.List) {
         Spacer(Modifier.height(CloudSpec.barHeight + CloudSpec.listLead))
         if (art == null && top == null) return
@@ -599,6 +688,7 @@ internal enum class StatusTone { Quiet, Good, Bad }
 internal fun StatusLine(text: String?, tone: StatusTone = StatusTone.Quiet, modifier: Modifier = Modifier) {
     val dark = HappyTheme.colors.dark
     val ink = if (dark) StartSpec.darkText else StartSpec.lightText
+    val foot = LocalFieldFoot.current
     Layout(
         {
             if (!text.isNullOrEmpty()) Text(
@@ -613,7 +703,7 @@ internal fun StatusLine(text: String?, tone: StatusTone = StatusTone.Quiet, modi
                 modifier = Modifier.fillMaxWidth(),
             )
         },
-        modifier.fillMaxWidth().testTag(CloudTags.STATUS),
+        modifier.fillMaxWidth().onPlaced { foot?.status = it }.testTag(CloudTags.STATUS),
     ) { measurables, constraints ->
         val said = measurables.firstOrNull()?.measure(constraints.copy(minHeight = 0))
         // The column's gap is a field's to a field; this line stands closer.
@@ -1141,7 +1231,7 @@ private fun CloudDeck(
     Box(Modifier.fillMaxSize()) {
         GrainGradient(palette = if (dark) StartSpec.darkPalette else StartSpec.lightPalette, modifier = Modifier.fillMaxSize())
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
-            val frame = HeroFrame.of(maxHeight)
+            val frame = HeroFrame.of(maxWidth, maxHeight)
             HeroColumn(
                 frame,
                 constraints.maxHeight,
@@ -1620,14 +1710,14 @@ fun CloudInviteScreen(
             step is CloudInviteStep.Loading -> stringResource(R.string.cloud_invite_loading)
             else -> ""
         },
-        top = {
-            Box(Modifier.size(CloudSpec.art), contentAlignment = Alignment.Center) {
+        top = { size ->
+            Box(Modifier.size(size), contentAlignment = Alignment.Center) {
                 Crossfade(preview?.server, animationSpec = OnboardingMotion.swapping(), label = "invite server") { server ->
                     if (server != null) {
-                        ServerAvatar(server, image, CloudSpec.art)
+                        ServerAvatar(server, image, size)
                     } else {
-                        Box(Modifier.size(CloudSpec.art).clip(CircleShape).background(colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA)), contentAlignment = Alignment.Center) {
-                            if (step is CloudInviteStep.Loading) Spinner() else Icon(Ionicon.LinkOutline, CloudSpec.art / 3, colors.textSecondary)
+                        Box(Modifier.size(size).clip(CircleShape).background(colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA)), contentAlignment = Alignment.Center) {
+                            if (step is CloudInviteStep.Loading) Spinner() else Icon(Ionicon.LinkOutline, size / 3, colors.textSecondary)
                         }
                     }
                 }
@@ -2034,7 +2124,8 @@ object CloudProfileSpec {
 /**
  * The picture, round (a person's) or in [shape] (a server's), with its
  * camera badge bottom-right, and the text button under it: both open the
- * picker.
+ * picker. It ends at the foot of the button's words, not of its touch box,
+ * which goes on under it.
  */
 @Composable
 internal fun ProfilePicturePicker(
@@ -2051,6 +2142,8 @@ internal fun ProfilePicturePicker(
     val colors = HappyTheme.colors
     val text = if (colors.dark) StartSpec.darkText else StartSpec.lightText
     val label = stringResource(if (photo == null) labels.first else labels.second)
+    // How tall the button's words are, for its layout over them.
+    val words = remember { IntArray(1) }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier
@@ -2078,6 +2171,11 @@ internal fun ProfilePicturePicker(
         if (caption) Box(
             Modifier
                 .padding(top = CloudProfileSpec.buttonGap)
+                .layout { measurable, constraints ->
+                    val button = measurable.measure(constraints)
+                    val under = (button.height - words[0]) / 2
+                    layout(button.width, button.height - under) { button.place(0, 0) }
+                }
                 .heightIn(min = CloudProfileSpec.buttonHeight)
                 .clip(RoundedCornerShape(8.dp))
                 .clickable(enabled = enabled, role = Role.Button, onClick = onChoose)
@@ -2085,7 +2183,11 @@ internal fun ProfilePicturePicker(
                 .padding(horizontal = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(label, style = happyTextStyle(fontSize = 16, lineHeight = 20, weight = FontWeight.SemiBold), color = text)
+            Text(label, style = happyTextStyle(fontSize = 16, lineHeight = 20, weight = FontWeight.SemiBold), color = text, modifier = Modifier.layout { measurable, constraints ->
+                val said = measurable.measure(constraints)
+                words[0] = said.height
+                layout(said.width, said.height) { said.place(0, 0) }
+            })
         }
     }
 }

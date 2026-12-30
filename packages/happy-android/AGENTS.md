@@ -397,8 +397,8 @@ win:
   they never play, can't be tapped and say nothing to a screen reader.
   The steps after it stand in its frame (`HeroStep`, Kirill's visual
   continuity): the pairing ("Link your computer" in its title type, the
-  computer's name right under it, the guidance, the four emoji, They match
-  where Scan QR code is and They don't match under it, the same neutral
+  computer's name right under it, the guidance, the four emoji, They don't
+  match and They match side by side on the bottom line (`NeutralPair`), the same neutral
   pill, width and weight, neither a default: Kirill) and "Continue setup on your computer", Local and
   Cloud (the same still TV, not a monitor glyph; home's bar clear over it
   for the account menu; Open anyway or Continue on this phone where Scan
@@ -2120,24 +2120,24 @@ change its wire behaviour on Android alone.
   **The waitlist is per server** (Kirill): `GET /v1/servers`'s
   `server_waitlist` (missing is false) picks the name form, Reserve
   server handle or plain Create your server, with no app update. Reserve's is the waitlist page (`CloudWaitlistScreen`, a
-  `CloudFrame` `spread`: the ticket right under the bar, the title close
-  under it, the rest stacked from the top): the ticket stub,
+  `CloudFrame` `Letter`: the ticket and the title on the hero line, the button
+  on the bottom line, 16 over the keyboard while that is up): the ticket stub,
   Kirill's note in one paragraph (the beta; then reserve and he emails the
   address, in bold, when it is their turn, or holds the handle till then),
   his sign-off 8 under it ("[picture] Kirill, Happy co-founder", nothing
-  else), and 20 under that the handle's field with its name check 8 under
+  else), and 32 under that the handle's field with its name check 8 under
   it. Its bar has no back and no ⋮: one ✕ at the start does what back does. Reserve and join waitlist is Create: `POST /v1/servers` with
   the handle, then the flow's `ask` on the page itself: it spins, and
   once the server answers waitlisted and is kept (`keep`) the page turns
   joined in place, as iOS's and desktop's, nothing moving: "You’re on the
   waitlist!", the same note, the field read-only, its handle and `@` faded
   (55%), "Secured" and a green check at its end, nothing under it; then, in
-  room kept empty while asking (`CloudFrame` `after`), "Don’t want to wait
-  your turn? Just message me :D" 28 under the status's room and 10 under it
+  room kept empty while asking (`CloudFrame` `after`, `afterSeen`), "Don’t want to wait
+  your turn? Just message me :D" 24 under the status's room and 10 under it
   one centred glass row: Email me (a `mailto:` `ACTION_SENDTO` to
   `CloudWaitlistSpec.EMAIL`, its subject "Let me in: @name" and opening
-  line prefilled in the URI, `cloudWaitlistMailto`), X and Discord, 44 tall, kept 24 over the
-  button on a short screen. In the button's very place, Set up Happy on my
+  line prefilled in the URI, `cloudWaitlistMailto`), X and Discord, 44 tall, at least 24 over the
+  button; on a short screen the words rise, then scroll. In the button's very place, Set up Happy on my
   machine (`ComputerRoute`, over the page; its back returns here, still
   signed in). It is asked again
   at once and every 5 s while resumed (`PollWhileShown`, the flow's `tick`);
@@ -2437,12 +2437,15 @@ change its wire behaviour on Android alone.
   computer gate's `own`). As on iOS, onboarding steps have no Back or Save
   and exit button. System back closes the walk onto the server's home, even
   while a step blocks; a step that blocks comes back when the
-  server is opened again or the app returns to the foreground. AI, tools and
-  the card are Lists, Invite your team a Form, notifications, the notices
-  and the Chief of Staff's intro Statuses (`StepTemplate`); a List scrolls
+  server is opened again or the app returns to the foreground. AI, tools,
+  the card and Invite your team are Lists, notifications, the notices
+  and the Chief of Staff's intro Statuses (`StepTemplate`), whose art and title
+  are on the hero line; a List scrolls
   whole, its header too, under the clear bar and its actions, with a fade at
-  the foot only. A Form's button is right under its field, and the keyboard
-  moves the block once, only as far as puts the button 16 over it
+  the foot only (`footFade`). A Form's button is right under its field, and the keyboard
+  moves the block once, only as far as puts the button 16 over it; every other
+  template's is on the bottom line, 16 over the safe area, and goes up alone
+  until the field needs the room
   (`OnboardingKeyboardTest`). Invite your team's
   Send invite is always on (no address: the field shakes 8 and takes focus),
   its field asks for no keyboard suggestions (`NoSuggestions`), and its Skip
@@ -2492,7 +2495,7 @@ change its wire behaviour on Android alone.
   `CloudOnboardingFixturesActivity --es ai chatgpt=2,claude=1` shows it.
   The tools step (`PluginsStep`) scrolls whole, as every List, to the screen's edges: under the bar, the header or
   the clear one, and under its action, which floats over it; at its
-  end the last card rests the margin over the action. It is the title alone, no body line, over
+  end the last card rests 16 over the action. It is the title alone, no body line, over
   GitHub's card (`ui/gates/GitHubCard.kt`: its name beside its logo and why one would connect it under
   ("Let your agents ship"; the card says Connect once, on its button), then desktop's three points, on a
   dark ground of its own with the code doodles behind, on either theme),

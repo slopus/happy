@@ -220,9 +220,8 @@ class DesktopMigrationTest {
         val learn = rule.node(DesktopMigrationTags.LEARN_MORE).bounds
 
         assertTrue("art under the bar", art.top >= 64.dp)
-        assertDp("art 128", 128, art.width)
-        // The art is centred in its 136 slot: 4 of it under the art.
-        assertDp("title 24 under the art's slot", art.bottom + (4 + 24).dp, title.top)
+        assertDp("art 96", 96, art.width)
+        assertDp("title 24 under the art", art.bottom + 24.dp, title.top)
         assertDp("line 12 under the title", title.bottom + 12.dp, body.top)
         assertDp("steps 24 under the line", body.bottom + 24.dp, step0.top)
         assertDp("the dot 1 down, level with the first line", step0.top + 1.dp, number0.top)
@@ -243,7 +242,7 @@ class DesktopMigrationTest {
         assertDp("the detail on the words' edge", step2.left, detail.left)
         rule.onNodeWithText("Select it in Happy Desktop and scan its code.\nTo set up a new remote server, just ask the Chief of Staff bot in Happy Desktop.").assertExists()
         assertTrue("scan at least 16 under the detail", scan.top >= detail.bottom + 16.dp - 0.34.dp)
-        assertDp("scan where the first screen's first button is", (PHONE_HEIGHT - 24 - 50 - 12).dp, scan.bottom)
+        assertDp("scan where the first screen's first button is", (PHONE_HEIGHT - 16 - 50 - 12).dp, scan.bottom)
         assertDp("learn more in the middle of the second button's room", scan.bottom + (4 + 29).dp, (learn.top + learn.bottom) / 2)
         assertDp("learn more a 40 target", 40, learn.height)
         for ((name, box) in listOf("art" to art, "title" to title, "scan" to scan, "learn more" to learn)) {
@@ -309,7 +308,7 @@ class DesktopMigrationTest {
         assertTrue("the words scrolled", after.top < detail.top)
         assertTrue("the last of them clears the button", after.bottom <= scan.top + 0.34.dp)
         assertEquals("the button stayed", scan, rule.node(DesktopMigrationTags.SCAN).bounds)
-        assertDp("where it always is", (500 - 24 - 50 - 12).dp, scan.bottom)
+        assertDp("where it always is", (500 - 16 - 50 - 12).dp, scan.bottom)
     }
 
     private val scans = ArrayDeque<String>()

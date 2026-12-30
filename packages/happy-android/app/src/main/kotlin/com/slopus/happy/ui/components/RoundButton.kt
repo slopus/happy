@@ -174,6 +174,8 @@ fun RoundButton(
     loadingTitle: String? = null,
     contentColor: Color = Color.Unspecified,
     wraps: Boolean = false,
+    /** At its label's sides; less than its size's only where two pills share a row. */
+    paddingHorizontal: Dp = size.paddingHorizontal,
 ) {
     val colors = HappyTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
@@ -235,7 +237,7 @@ fun RoundButton(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .padding(horizontal = size.paddingHorizontal, vertical = if (inverted) 8.dp else if (wraps) WRAPPED_PADDING else 0.dp),
+            .padding(horizontal = paddingHorizontal, vertical = if (inverted) 8.dp else if (wraps) WRAPPED_PADDING else 0.dp),
         contentAlignment = Alignment.Center,
     ) {
         val label = @Composable { text: String, visible: Boolean ->

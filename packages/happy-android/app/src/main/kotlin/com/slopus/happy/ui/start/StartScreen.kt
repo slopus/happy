@@ -198,7 +198,7 @@ internal fun StartFrame(
                 .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
                 .testTag(StartTags.CONTENT),
         ) {
-            val frame = HeroFrame.of(maxHeight)
+            val frame = HeroFrame.of(maxWidth, maxHeight)
             HeroColumn(
                 frame,
                 constraints.maxHeight,

@@ -101,8 +101,8 @@ class CloudDirectoryTest {
         assertDp("title top", CloudSpec.barHeight + CloudSpec.listLead, rule.node(CloudTags.TITLE).bounds.top)
         rule.onNodeWithText("Create from computer").assertIsDisplayed()
         rule.onNodeWithText("Create from this phone").assertIsDisplayed()
-        assertDp("the second 24 over the bottom", 891 - 24, rule.node(CloudTags.SECONDARY).bounds.bottom)
-        assertDp("the first 12 over it", 891 - 24 - 50 - 12, rule.node(CloudTags.PRIMARY).bounds.bottom)
+        assertDp("the second 16 over the bottom", 891 - 16, rule.node(CloudTags.SECONDARY).bounds.bottom)
+        assertDp("the first 12 over it", 891 - 16 - 50 - 12, rule.node(CloudTags.PRIMARY).bounds.bottom)
         rule.onNodeWithText("Scan QR code").assertDoesNotExist()
         assertTrue("no + anywhere", rule.onAllNodes(hasContentDescription("Create server", substring = true)).fetchSemanticsNodes().isEmpty())
     }

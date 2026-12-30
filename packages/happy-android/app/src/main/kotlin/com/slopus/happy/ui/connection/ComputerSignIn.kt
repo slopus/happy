@@ -727,9 +727,10 @@ internal fun ComputerSignInScreen(
             words = { Request(step.request) }
             actions = {
                 // Neither is the default: the emoji decide, not the button.
-                NeutralAction(stringResource(R.string.pairing_match), onConfirm, Modifier.testTag(ComputerSignInTags.MATCH), enabled = server != null || servers.isEmpty())
-                Spacer(Modifier.height(CloudSpec.pillGap))
-                NeutralAction(stringResource(R.string.pairing_mismatch), onReject, Modifier.testTag(ComputerSignInTags.MISMATCH))
+                NeutralPair(
+                    { NeutralAction(stringResource(R.string.pairing_mismatch), onReject, it.testTag(ComputerSignInTags.MISMATCH), paddingHorizontal = PAIR_PADDING) },
+                    { NeutralAction(stringResource(R.string.pairing_match), onConfirm, it.testTag(ComputerSignInTags.MATCH), enabled = server != null || servers.isEmpty(), paddingHorizontal = PAIR_PADDING) },
+                )
             }
         }
         is ComputerStep.Granting -> {
@@ -762,7 +763,7 @@ internal fun ComputerSignInScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
-        HeroStep(words = words, actions = actions)
+        HeroStep(words = words, actions = actions, oneRow = step is ComputerStep.Compare || step is ComputerStep.Granting)
         if (!onboarding && step !is ComputerStep.Finished) {
             val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
             Box(Modifier.windowInsetsPadding(bars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {

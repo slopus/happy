@@ -372,10 +372,15 @@ class PluginsStepTest {
 
         rule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) }
         rule.waitForIdle()
-        // At its end the last card rests 24 over the action, which did not move.
+        // At its end the last card rests 16 over the action, which did not move.
         assertEquals(action, drawn(CloudTags.PRIMARY))
-        assertDp("last card bottom", box(CloudTags.PRIMARY).top - CloudSpec.contentGap, box(OnboardingStepTags.tools(ToolJob.More)).bottom)
+        assertDp("last card bottom", box(CloudTags.PRIMARY).top - 16.dp, box(OnboardingStepTags.tools(ToolJob.More)).bottom)
         // What scrolled past the top goes to the screen's edge, under the bar: not cut where the bar ends.
+        // Back by half a card where the gap between two is just at the edge.
+        if (listOf(OnboardingStepTags.GITHUB_CARD, ship, OnboardingStepTags.tools(ToolJob.Apps)).none { box(it).top < 0.dp && box(it).bottom > 0.dp }) {
+            rule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -with(rule.density) { 40.dp.toPx() }) }
+            rule.waitForIdle()
+        }
         val cards = listOf(OnboardingStepTags.GITHUB_CARD, ship, OnboardingStepTags.tools(ToolJob.Apps))
         val passing = cards.single { box(it).top < 0.dp && box(it).bottom > 0.dp }
         assertEquals("the passing card is drawn from the screen's top", 0f, drawn(passing).top, 1f)
@@ -394,10 +399,12 @@ class PluginsStepTest {
         fun drawn(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
         val bar = drawn(com.slopus.happy.ui.components.HeaderTags.BAR)
         assertEquals("the scene a list's lead under the bar", bar.bottom + with(rule.density) { CloudSpec.listLead.toPx() }, drawn(CloudTags.ART).top, 1f)
-        rule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) }
+        // On until the first card is halfway past the screen's top.
+        val passing = OnboardingStepTags.GITHUB_CARD
+        val half = with(rule.density) { ((box(passing).top + box(passing).bottom) / 2).toPx() }
+        rule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, half) }
         rule.waitForIdle()
-        val cards = listOf(OnboardingStepTags.GITHUB_CARD, OnboardingStepTags.tools(ToolJob.Ship), OnboardingStepTags.tools(ToolJob.Apps))
-        val passing = cards.single { box(it).top < 0.dp && box(it).bottom > 0.dp }
+        assertTrue("it is passing", box(passing).top < 0.dp && box(passing).bottom > 0.dp)
         assertEquals("the passing card is drawn from the screen's top, under the bar", 0f, drawn(passing).top, 1f)
     }
 

@@ -46,6 +46,11 @@ import com.slopus.happy.ui.connection.CloudProfileScreen
 import com.slopus.happy.ui.connection.CloudProfileTags
 import com.slopus.happy.ui.connection.CloudSpec
 import com.slopus.happy.ui.connection.CloudTags
+import com.slopus.happy.ui.connection.CloudWaitlist
+import com.slopus.happy.ui.connection.CloudWaitlistScreen
+import com.slopus.happy.ui.connection.CloudWaitlistTags
+import com.slopus.happy.connection.CloudName
+import androidx.compose.ui.test.performScrollTo
 import com.slopus.happy.ui.connection.ServerSignInTags
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.start.StartGallerySpec
@@ -277,17 +282,18 @@ class OnboardingKeyboardTest {
 
     @Test
     @Config(qualifiers = PHONE)
-    fun onAPhoneInviteYourTeamClearsTheKeyboardAndNothingMoves() {
+    fun onAPhoneOnlyInviteYourTeamsButtonGoesUpWithTheKeyboard() {
         show(teammates, 0)
         val rest = listOf(CloudTags.TITLE, OnboardingStepTags.INVITE_EMAIL, CloudTags.PRIMARY).map { rule.node(it).bounds }
-        assertDp("the title on the form line", STATUS.dp + CloudSpec.titleLine, rest[0].top)
+        assertDp("the title on a list's line", STATUS.dp + CloudSpec.barHeight + CloudSpec.listLead + CloudSpec.art + CloudSpec.artGap, rest[0].top)
+        assertDp("Send invite on the bottom line", (PHONE_HEIGHT - NAVIGATION - 16).dp, rest[2].bottom)
         // It fits: nothing to scroll to, and nothing stretches.
         assertEquals(0f, scrollRange())
         keyboardUp(PHONE_KEYBOARD)
         rule.onAllNodesWithTag(CloudTags.SECONDARY).assertCountEquals(0)
         val send = rule.node(CloudTags.PRIMARY).bounds
-        assertTrue("Send invite ${send.bottom} clears the keyboard", send.bottom <= (PHONE_HEIGHT - PHONE_KEYBOARD - 16).dp)
-        assertEquals(rest, listOf(CloudTags.TITLE, OnboardingStepTags.INVITE_EMAIL, CloudTags.PRIMARY).map { rule.node(it).bounds })
+        assertDp("Send invite over the keyboard", (PHONE_HEIGHT - PHONE_KEYBOARD - 16).dp, send.bottom)
+        assertEquals("the title and the field stay", rest.take(2), listOf(CloudTags.TITLE, OnboardingStepTags.INVITE_EMAIL).map { rule.node(it).bounds })
     }
 
     @Test
@@ -299,12 +305,39 @@ class OnboardingKeyboardTest {
         assertDp("Send invite's foot over the keyboard", (SMALL_HEIGHT - SMALL_KEYBOARD - 16).dp, send.bottom)
         // The art and the words went up with it; the field is whole between the bar and the button.
         assertTrue("field top ${field.top} under the bar", field.top >= (STATUS.dp + CloudSpec.barHeight))
-        assertDp("field → Send invite", (8 + 20 + 24).dp, send.top - field.bottom)
+        assertDp("field → Send invite", (8 + 20 + 16).dp, send.top - field.bottom)
         // Scrolled once: it stays where it was put.
         val settled = field
         rule.mainClock.advanceTimeBy(2_000)
         rule.waitForIdle()
         assertEquals(settled, rule.node(OnboardingStepTags.INVITE_EMAIL).bounds)
+    }
+
+    @Test @Config(qualifiers = PHONE) fun theWaitlistsButtonGoesUpWithTheKeyboard() = waitlist(PHONE_HEIGHT, PHONE_KEYBOARD)
+    @Test @Config(qualifiers = SMALL) fun onASmallPhoneTheWaitlistsButtonGoesUpWithTheKeyboard() = waitlist(SMALL_HEIGHT, SMALL_KEYBOARD)
+
+    /** Reserve and join on the bottom line, then 16 over the keyboard with the field and its line over it, and back. */
+    private fun waitlist(screen: Int, keyboard: Int) {
+        rule.runOnUiThread { WindowCompat.setDecorFitsSystemWindows(rule.activity.window, false) }
+        rule.setContent {
+            HappyTheme(preference = ThemePreference.Light) {
+                CloudWaitlistScreen(CloudWaitlist.Pending, "ada@example.com", "acme", CloudName.Available, false, {}, false, false, onJoin = {}, onCloseFailure = {}, onOpen = {}, onBack = {}, onPair = {})
+            }
+        }
+        insets(0)
+        val tags = listOf(CloudTags.TITLE, CloudWaitlistTags.HANDLE, CloudTags.PRIMARY)
+        val rest = tags.map { rule.node(it).bounds }
+        assertDp("on the bottom line", (screen - NAVIGATION - 16).dp, rest[2].bottom)
+        rule.node(CloudWaitlistTags.HANDLE).performScrollTo().performClick()
+        keyboardUp(keyboard)
+        val field = rule.node(CloudWaitlistTags.HANDLE).bounds
+        val join = rule.node(CloudTags.PRIMARY).bounds
+        assertDp("over the keyboard", (screen - keyboard - 16).dp, join.bottom)
+        assertTrue("the field and its line over it: ${field.bottom} then ${join.top}", join.top - field.bottom >= (8 + 20 + 24).dp - 0.5.dp)
+        assertTrue("the field under the bar", field.top >= STATUS.dp + CloudSpec.barHeight)
+        insets(0)
+        rule.mainClock.advanceTimeBy(1_000)
+        assertDp("back on the bottom line", rest[2].bottom, rule.node(CloudTags.PRIMARY).bounds.bottom)
     }
 
     @Test

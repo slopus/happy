@@ -265,7 +265,7 @@ class CloudOnboardingFlowTest {
         rule.onAllNodesWithTag(CloudTags.SECONDARY).assertCountEquals(0)
         rule.onAllNodesWithText("Skip for now").assertCountEquals(0)
         rule.onNodeWithTag(CloudTags.PRIMARY).assertTextEquals("Invite")
-        assertDp("Send invite under the field's status line", (8 + 20 + 24).dp, rule.node(CloudTags.PRIMARY).bounds.top - rule.node(OnboardingStepTags.INVITE_EMAIL).bounds.bottom)
+        assertDp("Send invite on the bottom line", rule.onRoot().bounds.bottom - 16.dp, rule.node(CloudTags.PRIMARY).bounds.bottom)
         rule.barSkip().assertIsDisplayed().performClick()
         rule.waitForIdle()
         assertEquals(listOf("skip teammates"), asked)

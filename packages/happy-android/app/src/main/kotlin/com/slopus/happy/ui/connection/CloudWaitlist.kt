@@ -44,6 +44,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
 import com.slopus.happy.connection.CloudName
@@ -115,19 +116,19 @@ object CloudWaitlistSpec {
  * Happy Cloud keeps new servers on it: reserve the server's handle, which
  * creates the server (`POST /v1/servers`) and signs in to it, whose
  * answer is its waitlist. The Letter template ([StepTemplate.Letter]): the ticket stub over the
- * title, a short note from Kirill in one paragraph, left-aligned, over his sign-off ("[picture]
+ * title on the hero line, a short note from Kirill in one paragraph, left-aligned, over his sign-off ("[picture]
  * Kirill, Happy co-founder"), then the handle's field ([handle], desktop's fixed `@` before it, never
  * focused on arrival: the note comes first) with what the name check says under it
  * ([availability]). His note says he will email the address, in bold, when it is their turn, or
- * else hold the handle till then. Reserve and join ([onJoin]) is right under them, enabled once the
- * handle is free, and spins while it joins. A join that didn't go through says so over the top
+ * else hold the handle till then. Reserve and join ([onJoin]) is on the bottom line (Kirill, 2026-12-06), and
+ * over the keyboard with the field over it while that is up; it is enabled once the handle is free, and spins while it joins. A join that didn't go through says so over the top
  * ([failed]): the service's own sentence where it gave one ([message]).
  *
  * Joined, the page changes in place, nothing moving: "You're on the waitlist!", the same
  * note, the field read-only, its handle and `@` faded, "Secured" and a green check at its end,
  * nothing said under it; the button, in the same place, is Set up Happy on my machine ([onPair], the
- * start screen's Pair my computer screen), none with a connection already on the phone; and under it,
- * in room that was empty, "Don’t want to wait your turn? Just message me :D" over one centred row:
+ * start screen's Pair my computer screen), none with a connection already on the phone; and between the field and it,
+ * at least 24 over it, in room kept empty until then, "Don’t want to wait your turn? Just message me :D" over one centred row:
  * Email me ([onEmail], a mail to [CloudWaitlistSpec.EMAIL] asking in, its subject and opening line
  * written for them ([cloudWaitlistMailto])) and X and Discord ([onOpen]), glass, 44 tall.
  */
@@ -186,7 +187,7 @@ internal fun CloudWaitlistScreen(
         onBack = null,
         leadingClose = CloudAction(stringResource(R.string.start_close), onBack, tag = CloudWaitlistTags.CLOSE, control = com.slopus.happy.analytics.Control.Close),
         // The ticket stub over the words, never hidden: with the keyboard up it scrolls up with the words.
-        top = { Ticket() },
+        top = { Ticket(it) },
         // A note from him, read as prose, over his sign-off.
         signOff = { Signed() },
         // Joined, the same button in the same place: set up Happy on the computer.
@@ -196,8 +197,10 @@ internal fun CloudWaitlistScreen(
         } else {
             CloudAction(stringResource(R.string.cloud_account_waitlist_join), onJoin, enabled = ready, loading = joining, control = com.slopus.happy.analytics.Control.Continue)
         },
-        // Joined, the ways to reach him, in empty room under the button: nothing moves.
-        after = if (joined) ({ Reach({ email(mailto) }, onOpen) }) else null,
+        primaryRoom = stringResource(if (joined) R.string.cloud_account_waitlist_join else R.string.cloud_account_waitlist_pair),
+        // Joined, the ways to reach him, in room kept from the start: nothing moves.
+        after = { Reach({ email(mailto) }, onOpen) },
+        afterSeen = joined,
         notice = if (failed) CloudNotice(message ?: stringResource(R.string.cloud_account_waitlist_join_failed, at), onCloseFailure) else null,
     ) {
         // Never focused for them: his note is read first.
@@ -304,9 +307,9 @@ private fun Reserved() {
 
 /** The ticket stub, played once as the page opens. */
 @Composable
-private fun Ticket() {
+private fun Ticket(size: Dp) {
     var plays by rememberSaveable { mutableIntStateOf(1) }
-    SceneAnimation(R.raw.state_tickets, plays, { plays = it + 1 }, Modifier.testTag(CloudWaitlistTags.TICKET), size = CloudSpec.art)
+    SceneAnimation(R.raw.state_tickets, plays, { plays = it + 1 }, Modifier.testTag(CloudWaitlistTags.TICKET), size = size)
 }
 
 /** What the name check says of [handle]: nothing while empty, nor once joined (the field's end says it). */

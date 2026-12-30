@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -32,20 +33,19 @@ import com.slopus.happy.ui.connection.fadedEdges
  * they decide: in a window short of it every screen has the one smaller art.
  */
 internal data class HeroFrame(
-    /** The art, and the square it is centred in. */
+    /** The art's square: every Hero's, a Status's and the Letter's. */
     val art: Dp,
-    val slot: Dp,
     val artGap: Dp,
     val dotsGap: Dp,
     /** Between two ways to sign in. */
     val waysGap: Dp,
 ) {
     companion object {
-        /** For what is left of the window inside its bars. */
-        fun of(height: Dp): HeroFrame = with(StartGallerySpec) {
+        /** For what is left of the window inside its bars; larger on a tablet, in a window that has the room. */
+        fun of(width: Dp, height: Dp): HeroFrame = with(StartGallerySpec) {
             when {
-                height < shortHeight -> HeroFrame(artShort, artShort, artGapShort, dotsGapShort, waysGapShort)
-                else -> HeroFrame(art, artSlot, artGap, dotsGap, StartSpec.buttonGap)
+                height < shortHeight -> HeroFrame(artShort, artGapShort, dotsGapShort, waysGapShort)
+                else -> HeroFrame(if (width >= tabletWidth) artTablet else art, artGap, dotsGap, StartSpec.buttonGap)
             }
         }
     }
@@ -70,7 +70,7 @@ internal fun HeroLead(frame: HeroFrame, viewport: Int) {
         modifier = Modifier.clearAndSetSemantics {},
     ) { (words, ways), constraints ->
         val loose = Constraints(maxWidth = constraints.maxWidth)
-        val slides = listOf(frame.slot, frame.artGap, frame.dotsGap, StartGallerySpec.dotTarget).sumOf { it.roundToPx() } +
+        val slides = listOf(frame.art, frame.artGap, frame.dotsGap, StartGallerySpec.dotTarget).sumOf { it.roundToPx() } +
             words.single().measure(loose).height
         val margin = StartGallerySpec.margin.roundToPx()
         // Under the ⋮'s row, kept clear (no logotype, Steve).
@@ -91,6 +91,11 @@ internal fun HeroLead(frame: HeroFrame, viewport: Int) {
  * hero alone, fading at the foot, and the actions stay where they are. What
  * scrolls goes on under the bar and the system's, never faded there.
  * [after] comes last and takes no room.
+ *
+ * [pinned], the actions ride [lift] pixels up over the keyboard, and what
+ * scrolls ends [margin] over them wherever they are: the art's line is the
+ * one it has with the keyboard down. [more]: whether there is anything to
+ * see past the foot, where the scroll has room there that holds nothing.
  */
 @Composable
 internal fun HeroColumn(
@@ -100,9 +105,14 @@ internal fun HeroColumn(
     actions: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     pinned: Boolean = false,
+    scroll: ScrollState = rememberScrollState(),
+    /** On what scrolls, from the screen's top. */
+    page: Modifier = Modifier,
+    margin: Dp = StartGallerySpec.margin,
+    lift: () -> Int = { 0 },
+    more: () -> Boolean = { true },
     after: @Composable () -> Unit = {},
 ) {
-    val scroll = rememberScrollState()
     val density = LocalDensity.current
     val over = WindowInsets.systemBars.union(WindowInsets.displayCutout).getTop(density)
     val under = with(density) { over.toDp() }
@@ -111,13 +121,13 @@ internal fun HeroColumn(
             {
                 Layout(
                     contents = listOf({ HeroLead(frame, viewport) }, hero),
-                    modifier = Modifier.fadedEdges(scroll, top = false).verticalScroll(scroll).padding(top = under),
+                    modifier = Modifier.fadedEdges(scroll, top = false, more = more).verticalScroll(scroll).then(page).padding(top = under),
                 ) { (lead, heroes), constraints ->
                     val width = constraints.maxWidth
                     val loose = Constraints(maxWidth = width)
                     val words = heroes.single().measure(loose)
                     // The window's room over the actions, their margin already taken: it is this scroll's own height.
-                    val y = heroTop(lead.single().measure(loose).height, constraints.minHeight - words.height)
+                    val y = heroTop(lead.single().measure(loose).height, constraints.minHeight + lift() - words.height)
                     layout(width, maxOf(constraints.minHeight, y + words.height)) {
                         words.place(Alignment.CenterHorizontally.align(words.width, width, layoutDirection), y)
                     }
@@ -131,11 +141,12 @@ internal fun HeroColumn(
         val loose = Constraints(maxWidth = width)
         val buttons = groups.single().measure(loose)
         val rest = last.map { it.measure(loose) }
-        val room = (viewport - buttons.height - StartGallerySpec.margin.roundToPx()).coerceAtLeast(0)
+        val up = lift()
+        val room = (viewport - buttons.height - margin.roundToPx() - up).coerceAtLeast(0)
         val words = scrolls.single().measure(Constraints.fixed(width, room + over))
         layout(width, viewport) {
             words.place(0, -over)
-            buttons.place(Alignment.CenterHorizontally.align(buttons.width, width, layoutDirection), viewport - buttons.height)
+            buttons.place(Alignment.CenterHorizontally.align(buttons.width, width, layoutDirection), viewport - buttons.height - up)
             rest.forEach { it.place(0, viewport) }
         }
     }
@@ -148,9 +159,9 @@ internal fun HeroColumn(
         val words = heroes.single().measure(loose)
         val buttons = groups.single().measure(loose)
         val rest = last.map { it.measure(loose) }
-        val margin = StartGallerySpec.margin.roundToPx()
-        val y = heroTop(lead.single().measure(loose).height, viewport - buttons.height - margin - words.height)
-        val height = maxOf(viewport, y + words.height + margin + buttons.height)
+        val clear = margin.roundToPx()
+        val y = heroTop(lead.single().measure(loose).height, viewport - buttons.height - clear - words.height)
+        val height = maxOf(viewport, y + words.height + clear + buttons.height)
         layout(width, height) {
             words.place(Alignment.CenterHorizontally.align(words.width, width, layoutDirection), y)
             buttons.place(Alignment.CenterHorizontally.align(buttons.width, width, layoutDirection), height - buttons.height)
