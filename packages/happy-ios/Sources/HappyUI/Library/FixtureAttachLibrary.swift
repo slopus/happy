@@ -15,6 +15,14 @@ final class FixtureAttachLibrary: AttachLibrary {
     private(set) var access: AttachLibraryAccess
     /// What asking answers, when access isn't settled yet.
     var grant: AttachLibraryAccess
+    var videos = true
+    /// Nothing of a pick is on the phone until it is read, as with one
+    /// that is only in iCloud.
+    var inCloud = false
+    /// How long a pick takes to read.
+    var readDelay: Duration = .zero
+    /// Reads fail, as offline ones from iCloud do.
+    var failsReads = false
     /// What the grid shows, and what waits to be committed.
     private var items: [AttachLibraryItem] = []
     private var pending: (items: [AttachLibraryItem], change: AttachLibraryChange)?
@@ -75,7 +83,7 @@ final class FixtureAttachLibrary: AttachLibrary {
 
     func load(_ done: @escaping @MainActor () -> Void) {
         let size = access == .limited ? min(total, 7) : total
-        let fetched = access.reads ? (0..<size).map(Self.item) : []
+        let fetched = access.reads ? (0..<size).map(Self.item).filter { videos || $0.duration == nil } : []
         made = max(made, size)
         if loadedOnce {
             wait(fetched, .reload(from: items.count, to: fetched.count))
@@ -160,13 +168,15 @@ final class FixtureAttachLibrary: AttachLibrary {
 
     func prepare(_ range: Range<Int>, pixels size: CGSize) {}
 
-    func preview(_ id: String) async -> (image: UIImage, pixels: CGSize)? {
-        guard items.contains(where: { $0.id == id }), let index = Int(id.dropFirst("fixture-".count)) else { return nil }
-        return (Self.picture(index, pixels: CGSize(width: 192, height: 192)), CGSize(width: 600, height: 600))
+    func preview(_ id: String) async -> AttachLibraryPreview? {
+        guard let item = items.first(where: { $0.id == id }), let index = Int(id.dropFirst("fixture-".count)) else { return nil }
+        return AttachLibraryPreview(image: inCloud ? nil : Self.picture(index, pixels: CGSize(width: 192, height: 192)), pixels: CGSize(width: 600, height: 600), duration: item.duration)
     }
 
     func read(_ ids: [String]) async -> [LibraryPick] {
         let wanted = ids.compactMap { id in items.first { $0.id == id } }
+        if readDelay > .zero { try? await Task.sleep(for: readDelay) }
+        if failsReads { return [] }
         return await Task.detached(priority: .userInitiated) {
             var picks: [LibraryPick] = []
             for item in wanted {

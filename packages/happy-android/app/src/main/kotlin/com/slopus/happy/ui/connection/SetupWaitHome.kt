@@ -23,7 +23,6 @@ import com.slopus.happy.connection.LinkState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import com.slopus.happy.ui.components.LocalBarOnGlass
-import com.slopus.happy.ui.start.HeroActionsTop
 import com.slopus.happy.ui.start.HeroStep
 import com.slopus.happy.ui.start.HeroTitle
 import com.slopus.happy.ui.start.StartGallerySpec
@@ -82,6 +81,7 @@ fun AgentSetupWaitHome(
     onCheck: suspend () -> Unit,
     onOpen: () -> Unit,
     cloud: Boolean = false,
+    companion: Boolean = false,
 ) {
     PollWhileShown { onCheck() }
     val open = stringResource(if (cloud) R.string.pairing_setup_here else R.string.pairing_setup_open)
@@ -97,15 +97,7 @@ fun AgentSetupWaitHome(
             contentModifier = Modifier.testTag(if (waiting) SetupWaitTags.WAITING else SetupWaitTags.CONNECTING),
             words = {
                 if (waiting) {
-                    HeroTitle(stringResource(R.string.pairing_setup_title))
-                    Text(
-                        // Happy Cloud: which Happy on the computer, signed in as whom, so it is the same server's setup.
-                        stringResource(if (cloud) R.string.cloud_setup_wait_body else R.string.pairing_setup_body),
-                        style = StartGallerySpec.body,
-                        color = heroText(secondary = true),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    SetupWaitWords(cloud)
                 } else {
                     // Before the computer has said anything: only that it is connecting, a spinner where the words will be.
                     PageProgressIndicator(Modifier.size(24.dp).testTag(SetupWaitTags.SPINNER), color = heroText(secondary = true), strokeWidth = 2.dp)
@@ -120,9 +112,8 @@ fun AgentSetupWaitHome(
                 }
             },
             actions = {
-                HeroActionsTop()
                 // Where Scan QR code was; the connecting page has it only once the wait is a long one.
-                if (waiting || late) {
+                if (!companion && (waiting || late)) {
                     RoundButton(title = open, onClick = onOpen, display = RoundButtonDisplay.Inverted, modifier = Modifier.testTag(SetupWaitTags.OPEN))
                 } else {
                     Spacer(Modifier.height(RoundButtonSize.Large.height))
@@ -139,5 +130,27 @@ fun AgentSetupWaitHome(
                 inset = HomeCardSpec.inset,
             )
         }
+    }
+}
+
+@Composable
+private fun SetupWaitWords(cloud: Boolean) {
+    HeroTitle(stringResource(R.string.pairing_setup_title))
+    Text(
+        // Happy Cloud: which Happy on the computer, signed in as whom, so it is the same server's setup.
+        stringResource(if (cloud) R.string.cloud_setup_wait_body else R.string.pairing_setup_body),
+        style = StartGallerySpec.body,
+        color = heroText(secondary = true),
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+/** The same wait during Cloud sign-in. The chat read reports presence and follows the computer. */
+@Composable
+internal fun CompanionWait(onBack: (() -> Unit)?) {
+    Box(Modifier.fillMaxSize()) {
+        HeroStep(contentModifier = Modifier.testTag(SetupWaitTags.WAITING), words = { SetupWaitWords(true) }, actions = {})
+        CloudStepBar(ink = heroText(), onBack = onBack, end = null)
     }
 }

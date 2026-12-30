@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  What home's search looks in (ui/connection/SearchScopes.kt), in desktop's own words
+  (`app.palette.scope*`). Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="search_scope_label">Search in</string>
+    <string name="search_scope_everything">Everything</string>
+    <string name="search_scope_channels">Channels</string>
+    <string name="search_scope_people">People</string>
+    <string name="search_scope_agents">Agents</string>
+    <string name="search_scope_artifacts">Artifacts</string>
+</resources>

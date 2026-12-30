@@ -6,6 +6,7 @@
 <resources>
     <string name="browser_stop">Остановить</string>
     <string name="browser_try_again">Повторить</string>
+    <string name="browser_waiting_for_network">Ожидание сети…</string>
     <string name="browser_problem_offline_title">Нет подключения к интернету</string>
     <string name="browser_problem_offline_message">Этот телефон не подключён к интернету. Страницы откроются, когда подключение появится.</string>
     <string name="browser_problem_unreachable_title">Не удаётся связаться с %1$s</string>

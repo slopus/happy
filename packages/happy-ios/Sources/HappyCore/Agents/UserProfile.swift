@@ -55,14 +55,18 @@ extension AgentWire {
         public var user: ProfileUser
         public var stats: Stats
         public var recentTasks: [Task]
+        /// Where and on what they last were (`capabilities.userLocation`):
+        /// all of it for oneself, place names at most for a teammate.
+        public var environment: UserLocation.Current?
 
-        public init(user: ProfileUser, stats: Stats = Stats(), recentTasks: [Task] = []) {
+        public init(user: ProfileUser, stats: Stats = Stats(), recentTasks: [Task] = [], environment: UserLocation.Current? = nil) {
+            self.environment = environment
             self.user = user
             self.stats = stats
             self.recentTasks = recentTasks
         }
 
-        enum CodingKeys: String, CodingKey { case user, stats, recentTasks }
+        enum CodingKeys: String, CodingKey { case user, stats, recentTasks, environment }
 
         /// Stats or a task it can't read are left out; the person never is.
         public init(from decoder: Decoder) throws {
@@ -70,6 +74,7 @@ extension AgentWire {
             user = try container.decode(ProfileUser.self, forKey: .user)
             stats = (try? container.decode(Stats.self, forKey: .stats)) ?? Stats()
             recentTasks = ((try? container.decode([Lossy<Task>].self, forKey: .recentTasks)) ?? []).compactMap(\.value)
+            environment = (try? container.decodeIfPresent(UserLocation.Current.self, forKey: .environment)) ?? nil
         }
 
         public struct Stats: Decodable, Equatable, Sendable {

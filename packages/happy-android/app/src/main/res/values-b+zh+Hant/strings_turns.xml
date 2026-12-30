@@ -75,11 +75,6 @@
     <string name="turn_tool_workflow">工作流程</string>
     <!-- A person's long message, cut at its first lines (iOS Strings.showFull); Show less is machine_launcher_show_less. -->
     <string name="conversation_show_full">顯示全部</string>
-    <string name="agent_settings_completion_sound">完成提示音</string>
-    <string name="agent_settings_completion_sound_always">一律</string>
-    <string name="agent_settings_completion_sound_focused">聚焦時</string>
-    <string name="agent_settings_completion_sound_never">永不</string>
-    <string name="agent_settings_completion_sound_footer">對話結束時播放提示音。在這支手機上，它會在此連線開啟時播放，因此「聚焦時」與「一律」相同。每個連線都會保存你的選擇，在你使用它的每部裝置上皆生效。</string>
     <string name="turn_kind_read">讀取</string>
     <string name="turn_kind_edit">編輯</string>
     <string name="turn_kind_explore">探索</string>
@@ -102,6 +97,6 @@
     <string name="agent_settings_always_bubbles">一律使用氣泡</string>
     <string name="agent_settings_always_bubbles_footer">在代理的聊天中，回覆和工具呼叫也以氣泡顯示，並使用頻道和私訊的桌布。預設開啟。</string>
     <string name="agent_settings_message_sound">訊息提示音</string>
-    <string name="agent_settings_message_sound_footer">有人在會通知你的頻道或私訊中發言時播放。它不是代理的提示音；目前開啟的對話及手機靜音時不會播放。</string>
+    <string name="agent_settings_message_sound_footer">有人在會通知你的頻道或私訊中發言時播放。目前開啟的對話及手機靜音時不會播放。</string>
     <string name="notification_channel_humans">來自成員的訊息</string>
 </resources>

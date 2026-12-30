@@ -347,7 +347,10 @@ public struct MessageLayout: Equatable, Sendable {
         public static let messagingPaddingV: CGFloat = 5.5
         public static let messagingRadius: CGFloat = 16
         public static let messagingTightRadius: CGFloat = 6
-        public static let messagingMaxShare: CGFloat = 0.88
+        /// The least room a bubble of words leaves on the side across from
+        /// its own, anybody's: they start and end on the composer's edges
+        /// and stop this far short of the other one.
+        public static let messagingOpposite: CGFloat = 36
         public static let messagingMaxWidth: CGFloat = 480
         /// A channel's bubble as desktop's reference sets it, by its ink at
         /// 3x: a one-line bubble 35 tall, its last baseline 12 over its foot.
@@ -372,8 +375,8 @@ public struct MessageLayout: Equatable, Sendable {
         public static let messagingNameGap: CGFloat = 2 / 3
         /// Another person's face this far in from the column's start.
         public static let faceInset: CGFloat = 12
-        /// Bubbles' inset from the sides where no faces show.
-        public static let plainEdge: CGFloat = 20
+        /// Bubbles' inset from the sides where no faces show: the composer's.
+        public static let plainEdge: CGFloat = 12
         /// A person's message past this many lines shows only them until
         /// opened: a pasted log or file, never an ordinary message. Fixed,
         /// from the text alone, so a row's height never follows the screen;
@@ -423,11 +426,9 @@ public struct MessageLayout: Equatable, Sendable {
         /// How far in from the column's end the reader's own bubbles end,
         /// every one on that line; nil: the agent chat's `marginH`.
         public var ownEdge: CGFloat?
-        /// The widest another person's bubble gets: this share of the
-        /// column, never past `maxWidth` (the reader's own: as far as
-        /// `bubbleLeading` from the far side, never past `maxWidth`); nil:
-        /// every bubble as far as `bubbleLeading` from the far side.
-        public var maxShare: CGFloat?
+        /// The least room left across from the bubble's own side, the
+        /// reader's and others' alike; it is never past `maxWidth` either.
+        public var opposite: CGFloat
         public var maxWidth: CGFloat
         /// Between the bubble, the pictures and the files of one message.
         public var blockGap: CGFloat
@@ -455,21 +456,21 @@ public struct MessageLayout: Equatable, Sendable {
             public var overhang: CGFloat = 0
         }
 
-        public static let chat = Bubbles(paddingH: Metrics.bubblePaddingH, paddingV: Metrics.bubblePaddingV, edge: nil, ownEdge: nil, maxShare: nil,
+        public static let chat = Bubbles(paddingH: Metrics.bubblePaddingH, paddingV: Metrics.bubblePaddingV, edge: nil, ownEdge: nil, opposite: Metrics.bubbleLeading,
                                          maxWidth: .greatestFiniteMagnitude, blockGap: Metrics.blockGap)
 
         /// Desktop's: 11/3 over the words and 22/3 under (its 6 and 5, by
-        /// the ink: `messagingLift`) and 11 beside them, another's
-        /// bubble at most 88% of the column, the reader's own as far as 16
-        /// from its start, and either at most 480 wide. Others' start 48
-        /// in where faces show (12, the face's 28 and 8), 20 in a DM with
-        /// one other person; the reader's own all end on one line 12 from
-        /// the column's end, as the faces are 12 from its start.
+        /// the ink: `messagingLift`) and 11 beside them, every
+        /// bubble stopping 36 short of the side across from its own and at
+        /// most 480 wide. Others' start 48 in where faces show (12, the
+        /// face's 28 and 8), 12 in a DM with one other person; the reader's
+        /// own all end on one line 12 from the column's end, as the faces
+        /// are 12 from its start: the composer's edges.
         public static func messaging(faces: Bool) -> Bubbles {
             typealias M = Metrics
             return Bubbles(paddingH: M.messagingPaddingH, paddingV: M.messagingPaddingV,
                            edge: faces ? M.faceInset + M.face + M.faceGap : M.plainEdge, ownEdge: M.faceInset,
-                           maxShare: M.messagingMaxShare, maxWidth: M.messagingMaxWidth, blockGap: M.runGap,
+                           opposite: M.messagingOpposite, maxWidth: M.messagingMaxWidth, blockGap: M.runGap,
                            time: Time(gap: M.messagingTimeGap, bottom: M.messagingTimeBottom, overhang: M.messagingTimeOverhang),
                            lift: M.messagingLift, nameTop: M.messagingNameTop, nameGap: M.messagingNameGap)
         }
@@ -525,6 +526,9 @@ public struct MessageLayout: Equatable, Sendable {
         case tree([MediaTreeLayout.Box])
         /// A document, file or artifact: one card across the column.
         case card
+        /// The same card for a file the message holds: an attachment, which
+        /// stands outside the agent's bubbles (`AgentReplyLayout`).
+        case file
         /// An artifact's card (`ArtifactCardLayout`), as tall as the column's width makes it.
         case artifactCard
         /// A Gen UI tool call's document, across the column at its planned height.
@@ -545,6 +549,20 @@ public struct MessageLayout: Equatable, Sendable {
         /// The card's frame; its insides are `layout`'s, from the frame's origin.
         case proposal(SidebarProposalLayout, frame: CGRect)
         case sticker(CGRect)
+
+        func moved(dx: CGFloat, dy: CGFloat) -> Placed {
+            func at(_ frame: CGRect) -> CGRect { frame.offsetBy(dx: dx, dy: dy) }
+            func at(_ origin: CGPoint) -> CGPoint { CGPoint(x: origin.x + dx, y: origin.y + dy) }
+            return switch self {
+            case .markdown(let layout, let origin): .markdown(layout, origin: at(origin))
+            case .media(let frames): .media(frames.map { at($0) })
+            case .tree(let layout, let origin): .tree(layout, origin: at(origin))
+            case .card(let frame): .card(at(frame))
+            case .page(let frame): .page(at(frame))
+            case .proposal(let layout, let frame): .proposal(layout, frame: at(frame))
+            case .sticker(let frame): .sticker(at(frame))
+            }
+        }
     }
 
     public var size: CGSize
@@ -636,7 +654,7 @@ public struct MessageLayout: Equatable, Sendable {
                 let tree = MediaTreeLayout(width: inner, root: boxes)
                 placed.append(.tree(tree, origin: CGPoint(x: left, y: y)))
                 y += tree.size.height
-            case .card:
+            case .card, .file:
                 placed.append(.card(CGRect(x: left, y: y, width: inner, height: ResultCardLayout.height)))
                 y += ResultCardLayout.height
             case .artifactCard:
@@ -719,15 +737,9 @@ public struct MessageLayout: Equatable, Sendable {
         let right = column.x + column.width - (bubbles.ownEdge ?? M.marginH)
         // Another person's message starts after their face's lane.
         let left = column.x + (bubbles.edge ?? M.marginH + lane)
-        // The room the message's own side leaves: from its edge to the far side's.
-        let room = author == nil ? right - column.x - (bubbles.edge ?? M.marginH) : column.x + column.width - (bubbles.ownEdge ?? M.marginH) - left
-        // The reader's own reaches `bubbleLeading` from the far side, as in
-        // the agent chat: a share of a phone's column wasted a third of it.
-        let maxBubble = bubbles.maxShare.map { share in
-            let reach = author == nil ? right - column.x - M.bubbleLeading : min(column.width * share, room)
-            return max(0, min(reach, bubbles.maxWidth)).rounded(.down)
-        }
-            ?? max(0, column.width - M.marginH - M.bubbleLeading - lane)
+        // From its own edge to `opposite` short of the other side.
+        let reach = (author == nil ? right - column.x : column.x + column.width - left) - bubbles.opposite
+        let maxBubble = max(0, min(reach, bubbles.maxWidth)).rounded(.down)
         let (padH, padV) = (bubbles.paddingH, bubbles.paddingV)
         let (padTop, padBottom) = (padV - bubbles.lift, padV + bubbles.lift)
         func place(_ width: CGFloat) -> CGFloat { author == nil ? right - width : left }
@@ -989,9 +1001,12 @@ public struct ArtifactCardLayout: Equatable, Sendable {
         border + slotHeight(width: width) + padding + titleHeight + lineGap + detailHeight + padding
     }
 
-    public init(frame: CGRect) {
+    /// `bordered`: false where the card has no border (`AgentCardLayout`):
+    /// its slot reaches the card's edges, and nothing under it moves.
+    public init(frame: CGRect, bordered: Bool = true) {
         typealias C = ArtifactCardLayout
         slot = CGRect(x: frame.minX + C.border, y: frame.minY + C.border, width: max(0, frame.width - 2 * C.border), height: C.slotHeight(width: frame.width))
+        if !bordered { slot = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: slot.maxY - frame.minY) }
         glyph = CGRect(x: slot.midX - C.glyph / 2, y: slot.midY - C.glyph / 2, width: C.glyph, height: C.glyph)
         let textWidth = max(0, frame.width - 2 * C.padding)
         title = CGRect(x: frame.minX + C.padding, y: slot.maxY + C.padding, width: textWidth, height: C.titleHeight)

@@ -103,7 +103,7 @@ append a second HTTP error response to its bytes.
   with no daemon credential. HTTPS stays end to end, as for any link. Its
   store is the page's own nonpersistent one. A refusal of the artifact route
   itself (404: the artifact is gone or not live, or its network isn't served;
-  501; 503) is `BrowserError.liveUnavailable`, shown as "This Page's Computer
+  501) is `BrowserError.liveUnavailable`, shown as "This Page's Computer
   Isn't Available"; a destination refused inside the open tunnel (the
   daemon's 403, or a dev server that isn't running) stays what it was.
   Over Tailcat the route is CONNECT to the daemon; over HTTPS it is the
@@ -215,7 +215,8 @@ address that failed, not the last one that worked (`BrowserProblem`):
 | A live artifact's own proxy refused (`BrowserError.liveUnavailable`, `browser_proxy_live_unavailable`) | This Page's Computer Isn't Available |
 | The agent's compute is gone (`BrowserError.computeGone`, `browser_proxy_compute_gone`) | Compute Disconnected; opens again by itself when it is back |
 | The computer refused the target (502/503/504 on CONNECT), connection refused or lost | Server Isn't Responding, naming host:port |
-| The proxy's own 502/503/504 response (`X-Happy-Proxy-Error`), whatever its body | Server Isn't Responding |
+| The proxy's own response (`X-Happy-Proxy-Error`), whatever its body | By its code: `upstream_transport` Can't Reach <computer>, `upstream_timeout` Page Took Too Long, You're Offline without a network, any other 502/503/504 Server Isn't Responding |
+| The proxy's listener is gone (`NSURLErrorDomain` -1004 over POSIX 61, no refusal recorded) | Server Isn't Responding, after the listener was made again and still failed |
 | An error status with no body | Page Error <status>; one with a body shows as the page |
 | Timeout, DNS, TLS | Page Took Too Long, Can't Find the Server, Can't Open Securely |
 | The web process stopped | Reloaded once quietly; a second stop shows This Page Stopped Working |
@@ -243,14 +244,54 @@ compute last said it was there, the page asks every 3 s, doubling to 30 s,
 whether a tunnel opens (`BrowserAgentNetwork.answers`). Try Again opens it
 at once, and it closes again if the compute is still gone. Reopened, a page
 whose server isn't responding yet (a dev server still starting) loads again
-after 2, 4, 8 and 15 s, then leaves Try Again (`BrowserReopenRetry`); an
-ordinary load never tries again by itself.
+after 2, 4, 8 and 15 s, then leaves Try Again (`BrowserReopenRetry`). Any
+other load of a link's page or a Space never tries again by itself; an
+artifact's always does (below).
 
 WebKit only says the proxy refused a tunnel, so `BrowserProxy` keeps the last
 refusal per host (`BrowserRefusals`) and the screen reads it. Cancelled and
 replaced loads (`NSURLErrorCancelled`, WebKit's 102 and 204) never show an
 error. Hosted tests (`HostedBrowserStatesTests`) drive each case through real
 WebKit and the proxy, and assert the bar's whole run and the buttons.
+
+**An artifact waits for its connection.** An artifact never ends on the error
+page for a connection that failed, timed out or isn't there, nor for a 429 or
+5xx (but 501 and 505): it tries again for as long as its screen is in front,
+after 1, 2, 4 and 8 s and then every 12 s, with no last try (`PageRetry`, the
+rules; `PageRetrier`, the screen's timer). A try that brings nothing is started
+over after 30 s, then 60 s, then every 120 s. Every third failure in a row, a
+page that never showed gets a new listener and web view. For the first 3 s it looks like any
+load; then a spinner and the header's own words, "Connecting…" or "Waiting for
+network…" (`ConnectionWaitView`). It stops under another screen and in the
+background, and tries at once, from the first delay again, when it is back in
+front or the link is. One try runs at a time. This covers reading the version,
+a bundled page, an app, a live page, and documents, pictures, recordings and
+models drawn natively. A page already showing is neither covered nor loaded
+again; one whose web process the system took shows nothing, so it loads again
+and waits like any other.
+
+`PageAnswer` decides what may pass. Final, and said as before: deleted (404),
+no access (403), signed out (401, or a refused token refresh), not live any
+more, blocked tunnels, an untrusted certificate, a page that keeps stopping,
+content the app can't show. A live page's own 500 is the site's and shows; a
+bundled page's is Happy's and is tried again. Whatever can't be told apart is tried again.
+
+**The listener after a suspension.** iOS may take a suspended app's listening
+socket, and often the page's web process with it. WebKit then gets connection
+refused from the proxy's port on every load, and no reload helps, as the port
+is fixed in the page's configuration. So `BrowserPage.revive()` runs when the
+scene comes to the front, before every retry and Try Again, and before the
+reload that follows a lost web process: it dials the port, and where nothing
+answers makes a new listener on a new port and gives the page's data store that
+one. The web view, its document and its history stay.
+
+**Connections after a suspension.** URLSession sends every request down one
+HTTP/2 connection and keeps using it after a request on it timed out, so one
+that died silently held up every try. `CloudHTTPPool` and the token client
+(`NoRedirectURLSessionTransport`) start a new session when the old one brought
+nothing for 20 s (an open event stream brings a heartbeat every 15 s) or left a
+request unanswered. What still runs on the old one, the event stream included,
+goes on.
 
 ## Native artifact viewer
 

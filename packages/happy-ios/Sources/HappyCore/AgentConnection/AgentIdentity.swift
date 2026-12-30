@@ -32,7 +32,7 @@ enum AgentIdentity {
         try check(response)
         struct Configuration: Decodable {
             struct Config: Decodable {
-                struct Node: Decodable { struct Avatar: Decodable { let thumbhash: String }; let name: String; let avatar: Avatar? }
+                struct Node: Decodable { struct Avatar: Decodable { let thumbhash: String? }; let name: String; let avatar: Avatar? }
                 let node: Node?
             }
             let config: Config
@@ -40,7 +40,8 @@ enum AgentIdentity {
         let config = try JSONDecoder().decode(Configuration.self, from: response.body)
         if let node = config.config.node {
             try take(name: node.name, thumbhash: node.avatar?.thumbhash, into: &updated)
-            if node.avatar != nil { updated = try await avatar(updated, transport: transport, token: token) }
+            // An emoji has no thumbhash, and no bytes to read.
+            if node.avatar?.thumbhash != nil { updated = try await avatar(updated, transport: transport, token: token) }
         }
         updated.status = .connected
         return updated
@@ -78,7 +79,9 @@ enum AgentIdentity {
     }
 
     private static func take(name: String, thumbhash: String?, into account: inout AgentConnection) throws {
-        guard !name.isEmpty, name.count <= 128, !name.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else { throw PairingError.invalidResponse }
+        // `CharacterSet.controlCharacters` also holds the invisible joiner of
+        // emoji such as 👩‍💻, which the server takes in a name.
+        guard !name.isEmpty, name.count <= 128, !name.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) else { throw PairingError.invalidResponse }
         account.name = AgentName.friendly(name)
         account.thumbhash = thumbhash
         if thumbhash == nil { account.avatar = nil; account.avatarETag = nil }

@@ -28,6 +28,8 @@ final class ShareLinksTests: XCTestCase {
             ("happy://\(i)/projects/\(id)", "1/\(i)/projects/\(id)", nil),
             ("happy://\(i)/surfaces/\(id)", "1/\(i)/surfaces/\(id)", nil),
             ("happy://\(i)/users/\(id)", "1/\(i)/users/\(id)", nil),
+            // A sidebar folder: its ID is all it takes to join it.
+            ("happy://\(i)/folders/\(id)", "1/\(i)/folders/\(id)", nil),
             ("happy://\(i)/workspaces/ws_1/services/web-2", "1/\(i)/workspaces/ws_1/services/web-2", nil),
             ("happy://\(i)/agents/\(id)/files/src/main.ts#L42", "1/\(i)/agents/\(id)/files/src/main.ts?lines=42", nil),
             ("happy://\(i)/workspaces/\(id)/files/docs/My%20Notes.md#L3-L9", "1/\(i)/workspaces/\(id)/files/docs/My%20Notes.md?lines=3-9", nil),

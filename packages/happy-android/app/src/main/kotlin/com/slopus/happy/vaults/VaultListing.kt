@@ -34,7 +34,7 @@ data class VaultSort(val field: VaultSortField = VaultSortField.Name, val descen
  * is remembered with the version it left at, so a page read before it
  * left can't bring it back.
  */
-class VaultListing(val surfaceId: String, val parentId: String?) {
+class VaultListing(val vaultId: String, val parentId: String?) {
     /** What an event asks of the holder. */
     sealed interface Outcome {
         data object Ignored : Outcome
@@ -58,7 +58,7 @@ class VaultListing(val surfaceId: String, val parentId: String?) {
 
     operator fun get(id: String): VaultItem? = held[id]
 
-    fun belongs(entry: VaultItem): Boolean = entry.surfaceId == surfaceId && entry.parentId == parentId && entry.deletedAt == null
+    fun belongs(entry: VaultItem): Boolean = entry.vaultId == vaultId && entry.parentId == parentId && entry.deletedAt == null
 
     /** A whole read starts: entries no page lists and no event settles are dropped at [finish]. */
     fun begin() {
@@ -95,7 +95,7 @@ class VaultListing(val surfaceId: String, val parentId: String?) {
 
     fun receive(event: VaultEvent): Outcome {
         if (event is VaultEvent.Resync) return Outcome.Reload
-        if (event.surfaceId != surfaceId) return Outcome.Ignored
+        if (event.vaultId != vaultId) return Outcome.Ignored
         return when (event) {
             is VaultEvent.Created -> place(event.item)
             is VaultEvent.Known -> place(event.item)

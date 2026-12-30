@@ -64,10 +64,6 @@ class OnboardingStepsShots {
 
     private val profileDone = OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Done, kind = Kind.Profile)
     private val teammates = OnboardingGate("teammates", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Teammates(invited = false, members = 1))
-    private fun computer(linked: Boolean) = OnboardingGate(
-        OnboardingGate.CONTINUE_ON_COMPUTER, Scope.Member, if (linked) Requirement.Optional else Requirement.Required, Status.Open,
-        blocking = false, canComplete = true, kind = Kind.ContinueOnComputer(linked),
-    )
 
     private fun step(gate: OnboardingGate): @Composable () -> Unit = {
         val onboarding = CloudOnboarding(false, gates = listOf(profileDone, gate))
@@ -77,7 +73,6 @@ class OnboardingStepsShots {
             done = plan.currentDone && plan.stance == OnboardingPlan.Stance.Act,
             skippable = plan.skippable,
             teammates = TeammatesHost(invite = { error("not sent") }, share = {}),
-            signInComputer = {},
         )
         CloudOnboardingFlow(onboarding, plan, "@acme", "acme", "Olga", actions)
     }
@@ -135,26 +130,6 @@ class OnboardingStepsShots {
     @Test
     @Config(qualifiers = SMALL_SHOT)
     fun teammatesSmallKeyboardUp() = shot("teammates-small-keyboard-up", SMALL_KEYBOARD, teammates, OnboardingStepTags.INVITE_EMAIL)
-
-    @Test
-    @Config(qualifiers = PHONE_SHOT)
-    fun computerRequired() = shot("computer-required", 0, computer(linked = false))
-
-    @Test
-    @Config(qualifiers = PHONE_SHOT)
-    fun computerOptional() = shot("computer-optional", 0, computer(linked = true))
-
-    @Test
-    @Config(qualifiers = PHONE_SHOT)
-    fun computerRequiredDark() = shot("computer-required-dark", 0, computer(linked = false), theme = ThemePreference.Dark)
-
-    @Test
-    @Config(qualifiers = PHONE_SHOT)
-    fun computerOptionalDark() = shot("computer-optional-dark", 0, computer(linked = true), theme = ThemePreference.Dark)
-
-    @Test
-    @Config(qualifiers = SMALL_SHOT)
-    fun computerOptionalSmall() = shot("computer-optional-small", 0, computer(linked = true))
 
     /** A stand-in for Gboard: its grey, four rows of keys, over the gesture bar. */
     @Composable

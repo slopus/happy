@@ -3,15 +3,14 @@ import Foundation
 import CoreGraphics
 #endif
 
-/// Happy Cloud's welcome (CloudWelcomeViewController), laid out as the
-/// first screen is so the two read as one flow: desktop's Cloud slides in
-/// the first screen's gallery with their top where its slides' is (as far
-/// as they fit), Continue with Apple where Start is, Continue with Google
-/// 12 under it, and Sign in with GitHub where Scan QR code is under them
-/// (12 under, 24 above the bottom inset, Apple's and Google's rising to
-/// make room), Continue with email 12 under GitHub's when there is one, in
-/// Scan QR code's place, all as wide as the widest (the first screen's
-/// 280 at least).
+/// The sign-in (CloudWelcomeViewController), laid out as the first screen
+/// is so the two read as one flow: Happy Cloud's slide in the first
+/// screen's gallery with its top where the slides' is (as far as it fits),
+/// Continue with Apple where Start is, Continue with Google 12 under it,
+/// and Sign in with GitHub under them (12 under, 24 above the bottom inset,
+/// Apple's and Google's rising to make room), Continue with email 12 under
+/// GitHub's when there is one, in Connect's second button's place, all as
+/// wide as the widest (the first screen's 280 at least).
 public struct CloudWelcomeLayout: Equatable, Sendable {
     public enum Metrics {
         /// Between Apple's button and Google's.
@@ -43,10 +42,10 @@ public struct CloudWelcomeLayout: Equatable, Sendable {
     /// `safeArea` is the first screen's (without this one's bar, which
     /// sits over the first screen's top row). `button`, `google`,
     /// `secondary` and `tertiary` are the buttons' own sizes; a zero
-    /// `google` or `tertiary` leaves that one out. `startGallery` is the
-    /// first screen's slides' top, which these take as far as they fit.
+    /// `google` or `tertiary` leaves that one out. `galleryTop` is where
+    /// every onboarding screen's slides are, which this takes as far as it fits.
     public init(size: CGSize, safeArea: LayoutInsets, button buttonSize: CGSize, google googleSize: CGSize = .zero, secondary: CGSize,
-                tertiary: CGSize = .zero, slides: [StartLayout.Slide], dots: CGSize, startGallery: CGFloat? = nil) {
+                tertiary: CGSize = .zero, slides: [StartLayout.Slide], dots: CGSize, galleryTop: CGFloat? = nil) {
         let googleRoom = googleSize.height > 0 ? Metrics.googleGap + googleSize.height : 0
         // Apple's button and Google's are one block where Start is;
         // GitHub's and email's one block under it, as `StartLayout`'s
@@ -56,7 +55,7 @@ public struct CloudWelcomeLayout: Equatable, Sendable {
             : secondary
         start = StartLayout(size: size, safeArea: safeArea,
                             button: CGSize(width: max(buttonSize.width, googleSize.width), height: buttonSize.height + googleRoom),
-                            cloud: lower, slides: slides, dots: dots, galleryTop: startGallery)
+                            cloud: lower, slides: slides, dots: dots, galleryTop: galleryTop)
         let block = start.button
         button = CGRect(x: block.minX, y: block.maxY - googleRoom - buttonSize.height, width: block.width, height: buttonSize.height)
         google = googleSize.height > 0
@@ -101,7 +100,7 @@ public struct CloudWelcomeLayout: Equatable, Sendable {
 /// the bar (Kirill, 2026-12-15). A step without a line keeps no room for
 /// one.
 ///
-/// A step whose content is a list (Your servers, `pinsActions`) starts at
+/// A step whose content is a list (`pinsActions`) starts at
 /// the same place whatever the list's length, and its actions stay where
 /// they rest: its art, title and line stay put too, and only the list
 /// scrolls, between them and the actions (`listTop`). However long the
@@ -145,10 +144,10 @@ public struct CloudStageLayout: Equatable, Sendable {
     }
 
     public enum Header: Equatable, Sendable {
-        case centered, raised, compact
+        case centered, raised
         /// The Letter variant (the waitlist): the art and title where the
-        /// screen before put its own (`letterArt`, `letterTitle`: Happy
-        /// Cloud's welcome's), else the art right under the bar, its title
+        /// screen before put its own (`letterArt`, `letterTitle`: the
+        /// first screen's), else the art right under the bar, its title
         /// close under it; what the step holds starts close under the note
         /// (`letterContentGap`, the sign-off's place) and takes the room
         /// down to the actions, which stay at the bottom; the step places
@@ -164,8 +163,6 @@ public struct CloudStageLayout: Equatable, Sendable {
         public static let raisedTop: CGFloat = 8
         /// Between a raised header's line and what the step holds.
         public static let raisedContentGap: CGFloat = 24
-        public static let compactContentGap: CGFloat = 12
-        public static let compactTitleGap: CGFloat = 6
         public static let keyboardAccessoryRoom: CGFloat = 48
         /// Over pinned actions, what scrolls fades out from this far above them.
         public static let pinnedFade: CGFloat = 44
@@ -313,8 +310,8 @@ public struct CloudStageLayout: Equatable, Sendable {
         let artSlot = side > 0 ? letter ? side : max(M.artSlot, side + (captioned ? M.captionGap + captionSize.height : 0)) : 0
         let artGap = letter ? M.letterArtGap : M.artGap
         let raised = header != .centered
-        let titleGap = header == .compact ? M.compactTitleGap : M.titleGap
-        let bodyRoom = header == .compact ? 0 : 2 * bodyLine
+        let titleGap = M.titleGap
+        let bodyRoom = 2 * bodyLine
         // A step with no line at all keeps no room for one.
         let keptBodyRoom = bodyHeight > 0 || steadyBodyHeight > 0 ? bodyRoom : 0
 
@@ -322,7 +319,7 @@ public struct CloudStageLayout: Equatable, Sendable {
         var block = titleHeight
         let steadyBodyRoom = max(steadyBodyHeight, keptBodyRoom)
         if steadyBodyRoom > 0 { block += titleGap + steadyBodyRoom }
-        let contentGap = header == .compact ? M.compactContentGap : letter ? M.letterContentGap : raised ? M.raisedContentGap : M.bodyGap
+        let contentGap = letter ? M.letterContentGap : raised ? M.raisedContentGap : M.bodyGap
         if steadyContentHeight > 0 { block += contentGap + steadyContentHeight }
         let actionsHeight = actions.enumerated().reduce(CGFloat(0)) { $0 + $1.element.height + ($1.offset > 0 ? $1.element.gap : 0) }
         // The reference step every step's art and title are placed by.

@@ -35,7 +35,8 @@ import UIKit
 /// the mode moves nothing.
 ///
 /// A bot stands under the robot and a task under the magic wand, the
-/// empty states' 128 (`NewWorkLayout.Metrics.art`), or 77 for a legacy
+/// empty states' 128 (`NewWorkLayout.Metrics.art`), less or gone where the
+/// room is short, or 77 for a legacy
 /// account (`givingWayArt`), still: each plays only when tapped, once, and
 /// comes back to rest. A session has none.
 final class NewWorkPanel: UIView, UITextFieldDelegate {
@@ -299,13 +300,22 @@ final class NewWorkPanel: UIView, UITextFieldDelegate {
     /// A private task's words, under the timer: laid out for every kind,
     /// so Shared | Private moves nothing either.
     private let privateNoteRoom = UILabel()
-    private var measuredRoom: Measurable {
-        let bot = Self.measured(botNoteRoom), task = Self.measured(taskNoteRoom), secret = Self.measured(privateNoteRoom)
+    private var measuredRoom: Measurable { noteRoom([botNoteRoom, privateNoteRoom]) }
+    /// Short of room, only what this screen can show has any.
+    private var shortRoom: Measurable { noteRoom((offersBot ? [botNoteRoom] : []) + (offersPrivate || isPrivate ? [privateNoteRoom] : [])) }
+
+    /// The tallest of `notes` under the row, or a task's in the row's place.
+    private func noteRoom(_ notes: [UILabel]) -> Measurable {
+        let notes = notes.map(Self.measured), task = Self.measured(taskNoteRoom)
         return Measurable { width in
-            let room = bot.size(fitting: width)
             let task = task.size(fitting: width).height - NewWorkLayout.Metrics.rowHeight - NewWorkLayout.Metrics.rowsToNote
-            return CGSize(width: room.width, height: max(room.height, task, secret.size(fitting: width).height))
+            return CGSize(width: width, height: max(0, task, notes.map { $0.size(fitting: width).height }.max() ?? 0))
         }
+    }
+
+    /// `.work`: Shared | Private is in the bar.
+    var offersPrivate = false {
+        didSet { if offersPrivate != oldValue { superview?.setNeedsLayout() } }
     }
 
     /// "Create a private thread" over what that means, centred.
@@ -342,7 +352,7 @@ final class NewWorkPanel: UIView, UITextFieldDelegate {
                 width: width, sides: sides, top: top, bottom: bottom,
                 // A task lays out a bot's name and note's room too.
                 kindHeight: offersBot ? kind.intrinsicContentSize.height : nil, rows: 1,
-                note: measuredRoom, art: artScene != nil
+                note: measuredRoom, shortNote: shortRoom, art: artScene != nil
             )
         case .session:
             return NewWorkLayout(
@@ -364,17 +374,22 @@ final class NewWorkPanel: UIView, UITextFieldDelegate {
         note.frame = layout.note ?? .zero
         switch mode {
         case .work:
-            if let frame = layout.rows.first {
-                field.frame = frame
-                timer.frame = frame
+            kind.alpha = layout.kind == nil ? 0 : 1
+            let row = layout.rows.first
+            for view in [field, timer] {
+                view.alpha = row == nil ? 0 : 1
+                if let row { view.frame = row }
             }
+            privateNote.alpha = layout.showsNote ? 1 : 0
             if let room = layout.note {
                 privateNote.frame = CGRect(x: room.minX, y: room.minY, width: room.width, height: Self.measured(privateNote).size(fitting: room.width).height)
             }
-            // A task's note, top-aligned in the name's place.
-            if field.isHidden, let row = layout.rows.first, let room = layout.note {
-                let height = Self.measured(note).size(fitting: room.width).height
-                note.frame = CGRect(x: room.minX, y: row.minY, width: room.width, height: height)
+            note.alpha = layout.showsNote ? 1 : 0
+            // A task's note, in the name's place.
+            if field.isHidden {
+                let words = layout.words(Self.measured(note).size(fitting: layout.block.width).height)
+                note.alpha = words == nil ? 0 : 1
+                if let words { note.frame = words }
             }
         case .session:
             for (row, frame) in zip(sessionRows, layout.rows) { row.frame = frame }
@@ -392,7 +407,7 @@ final class NewWorkPanel: UIView, UITextFieldDelegate {
     /// transcript's, which takes the keyboard down.
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         let controls: [UIView] = mode == .work ? [art, kind, field, timer] : [art, kind, machine, folder, harness, field]
-        return controls.contains { !$0.isHidden && $0.frame.insetBy(dx: -8, dy: -8).contains(point) }
+        return controls.contains { !$0.isHidden && $0.alpha > 0.01 && $0.frame.insetBy(dx: -8, dy: -8).contains(point) }
     }
 
     /// Made, or on its way: nothing here changes it now.

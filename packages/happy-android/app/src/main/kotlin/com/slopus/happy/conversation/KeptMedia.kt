@@ -2,6 +2,7 @@ package com.slopus.happy.conversation
 
 import android.media.MediaDataSource
 import androidx.compose.runtime.Stable
+import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.TransportResponse
 import com.slopus.happy.media.ByteSpan
 import com.slopus.happy.media.DownloadPhase
@@ -13,9 +14,12 @@ import com.slopus.happy.media.MediaPiece
 import com.slopus.happy.media.MediaSource
 import com.slopus.happy.media.MediaStream
 import com.slopus.happy.media.NotKept
+import com.slopus.happy.media.PicturePlaces
+import com.slopus.happy.media.PictureQueue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
@@ -34,12 +38,16 @@ class KeptMedia(
     private val range: suspend (MediaRef, ByteSpan) -> TransportResponse,
     private val rules: StateFlow<MediaAutoDownload>,
     private val scope: CoroutineScope,
+    /** The connection's, in which each piece of a picture waits its turn; null reads them at once. */
+    private val queue: PictureQueue? = null,
 ) {
     /** Files a person asked for, read whatever the automatic rules say. */
     private val requested = ConcurrentHashMap.newKeySet<String>()
     /** Files already handed to automatic download, under [handedUnder]. */
     private val handed = ConcurrentHashMap.newKeySet<String>()
     @Volatile private var handedUnder: MediaAutoDownload? = null
+    /** By file ID, where the pictures waiting for it are: a download reads for all of them, in none of their contexts. */
+    private val places = ConcurrentHashMap<String, PicturePlaces>()
 
     /** The file's ID in the library: a tool call's media is never another's; an attachment is its bytes'. */
     fun id(ref: MediaRef): String = when {
@@ -55,11 +63,25 @@ class KeptMedia(
 
     /** Where its bytes come from: the computer's media route, a range at a time. */
     fun source(ref: MediaRef): MediaSource = MediaSource(ref.item.size?.toLong()) { span ->
-        val response = range(ref, span)
+        val response = piece(ref, span)
         // A refusal won't change by asking again; anything else might.
         if (response.status in 400..499 && response.status != 408 && response.status != 429) throw MediaError.Status(response.status)
         if (response.status != 200 && response.status != 206) throw IOException("HTTP ${response.status}")
         MediaPiece.http(response)
+    }
+
+    private suspend fun piece(ref: MediaRef, span: ByteSpan): TransportResponse {
+        val queue = queue?.takeIf { ref.category == RequestCategory.Picture } ?: return range(ref, span)
+        val id = id(ref)
+        return withContext(place(id)) { queue.read("media/$id@${span.start}-${span.end}") { range(ref, span) } }
+    }
+
+    private fun place(id: String): PicturePlaces = places.getOrPut(id) { PicturePlaces() }
+
+    /** [block], [ref] read as early as where its caller draws it says ([com.slopus.happy.media.PicturePlace]). */
+    private suspend fun <T> waiting(ref: MediaRef, block: suspend () -> T): T {
+        val queue = queue?.takeIf { ref.category == RequestCategory.Picture } ?: return block()
+        return place(id(ref)).waiting(queue, block)
     }
 
     /** Where its download is, as the board last said; snapshot state, so a tile reading it follows it. */
@@ -84,6 +106,8 @@ class KeptMedia(
     fun toggle(ref: MediaRef) {
         requested += ref.key
         val (id, source) = id(ref) to source(ref)
+        place(id).requested = true
+        queue?.pump()
         scope.launch { library.downloads.toggle(id, source) }
     }
 
@@ -99,13 +123,13 @@ class KeptMedia(
         val (id, source) = id(ref) to source(ref)
         val allowed = ref.key in requested || rules.value.allows(MediaAutoDownload.Kind.Photos, ref.item.size?.toLong())
         if (!allowed && !library.downloads.phase(id, source).isComplete) throw NotKept()
-        return library.downloads.data(id, source, MediaDownloads.Priority.User)
+        return waiting(ref) { library.downloads.data(id, source, MediaDownloads.Priority.User) }
     }
 
     /** The whole file, read first where it isn't here: a file a person opens. */
     suspend fun file(ref: MediaRef): ByteArray {
         requested += ref.key
-        return library.downloads.data(id(ref), source(ref), MediaDownloads.Priority.User)
+        return waiting(ref) { library.downloads.data(id(ref), source(ref), MediaDownloads.Priority.User) }
     }
 
     /** A recording for the player and the frame reader: what is here at once, the rest a range at a time as they ask. */

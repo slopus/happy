@@ -1,6 +1,8 @@
 package com.slopus.happy.ui.connect
 
 import android.content.Intent
+import com.slopus.happy.auth.TERMINAL_URL_PREFIX
+import com.slopus.happy.auth.terminalPublicKey
 import com.slopus.happy.agent.HappyLink
 import com.slopus.happy.agent.HappyUrls
 import com.slopus.happy.connection.CloudInviteLink
@@ -43,7 +45,10 @@ sealed interface DeepLink {
      * [publicKey] is the first search parameter's name, as the screen reads
      * it; null shows "Invalid Connection Link".
      */
-    data class Terminal(val publicKey: String?) : DeepLink
+    data class Terminal(val publicKey: String?) : DeepLink {
+        // A malformed key must not switch to a saved account or offer the Accept button.
+        internal val validKey = publicKey?.takeIf { terminalPublicKey(TERMINAL_URL_PREFIX + it) != null }
+    }
 
     /**
      * terminal/connect.tsx: the CLI's web link (`/terminal/connect#key=…`).
@@ -301,6 +306,10 @@ object DeepLinks {
 
     val pending: StateFlow<DeepLink?> = inbox.asStateFlow()
 
+    /** How many links have come: whether one came after a moment, even one equal to that already waiting. */
+    @Volatile internal var arrivals = 0
+        private set
+
     /** Takes a VIEW intent's link or a notification tap's session. True if it was one the app handles. */
     fun offer(intent: Intent?): Boolean {
         if (intent?.action == ACTION_OPEN_PUSH) {
@@ -327,7 +336,7 @@ object DeepLinks {
         }
         if (intent?.action != Intent.ACTION_VIEW) return false
         val link = intent.dataString?.let(::parseDeepLink) ?: return false
-        if (link is DeepLink.PhoneSignIn || link is DeepLink.ComputerSignIn || link is DeepLink.AgentPairing) {
+        if (link is DeepLink.PhoneSignIn || link is DeepLink.ComputerSignIn || link is DeepLink.AgentPairing || link is DeepLink.Terminal) {
             // A one-time code the system kept with the task: opening the app from Recents is not that link again.
             if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return false
             intent.data = null
@@ -337,6 +346,8 @@ object DeepLinks {
     }
 
     fun offer(link: DeepLink) {
+        // Before the link shows: whoever finds it waiting counts it.
+        arrivals++
         inbox.value = link
     }
 

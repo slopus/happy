@@ -14,13 +14,21 @@ extension ChatItem {
         public var presentation: AgentWire.Presentation?
         /// The call's own ID, which its screen fetches the whole call by.
         public var callId: String
+        /// Only a summary needs a round trip for an otherwise complete
+        /// presentation. An update to its message invalidates the answer.
+        var summaryRevision: UInt64?
         /// The raw data a call without a complete presentation keeps
         /// (`ToolRaw`), and what the automatic reviewer decided.
         public var arguments: JSONValue?
         public var result: JSONValue?
         public var review: AgentWire.ToolReview?
+        /// While it runs, when it began, in ms: what its line's clock counts
+        /// from (`Conversation.callStarts`). Nil once it is over.
+        public var startedAt: Double?
+        /// Once over, how long it took, in ms, where this phone saw it end.
+        public var tookMs: Double?
 
-        public init(name: String, status: String, presentation: AgentWire.Presentation? = nil, callId: String = "", arguments: JSONValue? = nil, result: JSONValue? = nil, review: AgentWire.ToolReview? = nil) {
+        public init(name: String, status: String, presentation: AgentWire.Presentation? = nil, callId: String = "", arguments: JSONValue? = nil, result: JSONValue? = nil, review: AgentWire.ToolReview? = nil, startedAt: Double? = nil, tookMs: Double? = nil) {
             self.name = name
             self.status = status
             self.presentation = presentation
@@ -28,13 +36,24 @@ extension ChatItem {
             self.arguments = arguments
             self.result = result
             self.review = review
+            self.startedAt = status == "running" ? startedAt : nil
+            self.tookMs = status == "running" ? nil : tookMs
         }
 
         public var running: Bool { status == "running" }
         public var failed: Bool { status == "failed" }
+        /// A label-only projection can also describe a newer built-in tool.
+        /// Never infer a label from arbitrary fields of a full call.
+        public var label: String? {
+            if let text = ToolSummary.text(name: name, arguments: arguments) { return text }
+            guard summaryRevision != nil, presentation == nil, arguments?.objectValue?.count == 1,
+                  let text = arguments?["description"]?.stringValue else { return nil }
+            return ToolSummary.normalized(text)
+        }
+
         /// A file edit, presented media or a published artifact is a result
         /// the reader can open: it stays when the turn folds.
-        public var isResult: Bool { serverPreview != nil || ["file_diff", "media", "artifact", "gen_ui"].contains(presentation?.type) }
+        public var isResult: Bool { ["file_diff", "media", "artifact", "gen_ui"].contains(presentation?.type) }
     }
 
     /// How a turn ended (desktop's `turnStatus` row, `TurnSummary`).
@@ -196,7 +215,7 @@ extension ChatItem {
 /// with nothing to hide, is left as it is. Then calls showing pictures one
 /// after another are one grid (`MediaRuns`).
 public enum TurnFold {
-    public static func fold(_ items: [ChatItem], expanded: Set<String>, spaces: Bool = false) -> [ChatItem] {
+    public static func fold(_ items: [ChatItem], expanded: Set<String>, spaces: Bool = false, links: Bool = false) -> [ChatItem] {
         var result: [ChatItem] = []
         result.reserveCapacity(items.count)
         var index = 0
@@ -208,7 +227,7 @@ public enum TurnFold {
             }
             var end = index
             while end < items.count, items[end].turn == turn { end += 1 }
-            result += fold(turn: turn, Array(items[index..<end]), open: expanded.contains(turn), spaces: spaces)
+            result += fold(turn: turn, Array(items[index..<end]), open: expanded.contains(turn), spaces: spaces, links: links)
             index = end
         }
         // How a turn ended keeps 4 more from a step right above it.
@@ -227,12 +246,12 @@ public enum TurnFold {
     /// The items as a transcript shows them: with Group tool calls
     /// (`grouped`) each run of calls one section (`ToolSections`), then
     /// every finished turn folded unless opened.
-    public static func shown(_ items: [ChatItem], working: Bool, queued: Int, grouped: Bool, expanded: Set<String>, memory: inout ToolSections.Memory, spaces: Bool = false) -> [ChatItem] {
-        let items = grouped ? ToolSections.group(items, working: working, queued: queued, opened: expanded, memory: &memory, spaces: spaces) : items
-        return fold(items, expanded: expanded, spaces: spaces)
+    public static func shown(_ items: [ChatItem], working: Bool, queued: Int, grouped: Bool, expanded: Set<String>, memory: inout ToolSections.Memory, spaces: Bool = false, links: Bool = false) -> [ChatItem] {
+        let items = grouped ? ToolSections.group(items, working: working, queued: queued, opened: expanded, memory: &memory, spaces: spaces, links: links) : items
+        return fold(items, expanded: expanded, spaces: spaces, links: links)
     }
 
-    static func fold(turn: String, _ group: [ChatItem], open: Bool, spaces: Bool) -> [ChatItem] {
+    static func fold(turn: String, _ group: [ChatItem], open: Bool, spaces: Bool, links: Bool) -> [ChatItem] {
         guard let status = group.firstIndex(where: { if case .turnEnd = $0.role { true } else { false } }),
               case .turnEnd(let ended) = group[status].role else { return group }
         let finalAgent = group.lastIndex { $0.role == .agent }
@@ -241,8 +260,8 @@ public enum TurnFold {
             if index == anchor { return true }
             switch group[index].role {
             // A placeholder stays where it is: the message it stands for may not be a step.
-            case .turnEnd, .user, .collaborator, .own, .failure, .trace, .unreadable, .actionResult, .formAnswer, .formRecord, .divider, .configuration, .service, .call: return true
-            case .tool(let tool): return tool.isResult || (spaces && tool.spaceResult != nil)
+            case .turnEnd, .user, .collaborator, .own, .failure, .trace, .unreadable, .actionResult, .formAnswer, .formRecord, .divider, .configuration, .service, .call, .callUnavailable: return true
+            case .tool(let tool): return tool.isResult || (spaces && tool.spaceResult != nil) || (links && tool.shownLink != nil)
             // Answered, a question stays as it was filled in: it never folds away.
             case .question: return true
             case .agent, .section, .thinking: return false
@@ -309,7 +328,7 @@ public enum ToolSections {
 
     /// `items` with each run of calls one section row. `queued` is how many
     /// of the last items are messages waiting for the turn to take them.
-    public static func group(_ items: [ChatItem], working: Bool, queued: Int = 0, opened: Set<String> = [], memory: inout Memory, spaces: Bool = false) -> [ChatItem] {
+    public static func group(_ items: [ChatItem], working: Bool, queued: Int = 0, opened: Set<String> = [], memory: inout Memory, spaces: Bool = false, links: Bool = false) -> [ChatItem] {
         let end = max(0, items.count - queued)
         // Everything up to the last turn's end belongs to a turn that is over.
         let settled = items.lastIndex { if case .turnEnd = $0.role { true } else { false } } ?? -1
@@ -318,13 +337,13 @@ public enum ToolSections {
         var index = 0
         while index < items.count {
             let lead = items[index]
-            guard joins(lead, spaces: spaces), !opened.contains(lead.turn ?? "") else {
+            guard joins(lead, spaces: spaces, links: links), !opened.contains(lead.turn ?? "") else {
                 result.append(lead)
                 index += 1
                 continue
             }
             var next = index + 1
-            while next < end, joins(items[next], spaces: spaces), items[next].turn == lead.turn { next += 1 }
+            while next < end, joins(items[next], spaces: spaces, links: links), items[next].turn == lead.turn { next += 1 }
             let members = Array(items[index..<next])
             let running = members.contains { if case .tool(let tool) = $0.role { tool.running } else { false } }
             let live = next > settled && (running || (working && next >= end && !memory.ended.contains(lead.id)))
@@ -341,9 +360,9 @@ public enum ToolSections {
     }
 
     /// A call that is one line and nothing else, which can share a section.
-    static func joins(_ item: ChatItem, spaces: Bool = false) -> Bool {
+    static func joins(_ item: ChatItem, spaces: Bool = false, links: Bool = false) -> Bool {
         guard case .tool(let tool) = item.role, item.pieces.isEmpty else { return false }
-        return tool.serverPreview == nil && (!spaces || tool.spaceResult == nil) && !["media", "artifact", "gen_ui", "page", "preview"].contains(tool.presentation?.type)
+        return (!spaces || tool.spaceResult == nil) && (!links || tool.shownLink == nil) && !["media", "artifact", "gen_ui", "page", "preview"].contains(tool.presentation?.type)
     }
 
     /// When the agent did what follows a run: its next words or step, or

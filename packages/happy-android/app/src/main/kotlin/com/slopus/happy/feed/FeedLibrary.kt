@@ -175,16 +175,15 @@ class FeedLibrary(
     }
 
     /**
-     * The bootstrap was read: its `feedUnread` (null from a daemon without a
-     * feed). It counts every entry, never the highlights, so it only says
-     * there is a feed; the badge comes from the feed's own reads.
+     * A full bootstrap counts all entries. A sidebar bootstrap gives only the
+     * highlight badge. The first Feed page confirms both counts.
      */
-    fun bootstrap(unread: Int?, cursor: String?, capabilities: FeedCapabilities? = null): Job =
+    fun bootstrap(unread: Int?, cursor: String?, capabilities: FeedCapabilities? = null, highlights: Int? = null): Job =
         scope.launch {
             lock.withLock {
                 if (capabilities != null) adopt(capabilities)
-                counted = unread != null
-                if (unread != null) setUnread(FeedUnread(unread), cursor)
+                counted = unread != null || highlights != null
+                if (unread != null || highlights != null) setUnread(FeedUnread(unread ?: serverUnread, highlights), cursor)
                 settle()
                 commit()
                 readInitialLocked()
@@ -196,11 +195,13 @@ class FeedLibrary(
      * ([continues] false) forgets the cursor the count was as of, so the snapshot read next is
      * taken even when its cursor sorts lower (after the cluster's cutover, below every earlier one).
      */
-    fun hello(continues: Boolean = true): Job = scope.launch {
+    fun hello(continues: Boolean = true, readOnHello: Boolean = true): Job = scope.launch {
         lock.withLock {
             if (!continues) unreadCursor = null
-            live = true
-            readInitialLocked()
+            if (readOnHello) {
+                live = true
+                readInitialLocked()
+            }
         }
     }
 
@@ -212,7 +213,6 @@ class FeedLibrary(
 
     /** The event stream opened: health says whether there is a feed and whether it keeps Highlights, and the newest page is read. */
     fun connected(): Job {
-        live = true
         connecting?.cancel()
         return scope.launch {
             val capabilities = try {
@@ -226,8 +226,10 @@ class FeedLibrary(
                 if (capabilities != null) adopt(capabilities)
                 settle()
                 commit()
-            }
-            if (stateFlow.value.available == true) refresh()?.join()
+                // Publish the page read with live, before a concurrent bootstrap can start another.
+                live = true
+                refresh()
+            }?.join()
         }.also { connecting = it }
     }
 
@@ -470,14 +472,14 @@ class FeedLibrary(
     }
 
     /**
-     * The person opened [subject] elsewhere (an artifact, a Surface): its
+     * The person opened [subject] elsewhere (an artifact, a vault): its
      * open entry closes, whatever it holds. Nothing is sent to a computer
      * without a feed, nor while nothing is open or its entry is already seen.
      */
     suspend fun seen(subject: FeedSubject) {
         val now = stateFlow.value
         if (now.available != true || serverUnread <= 0) return
-        val entry = (everything.held.asSequence() + highlights.held).firstOrNull { it.subject == subject }
+        val entry = (everything.held.asSequence() + highlights.held).firstOrNull { it.subject.key == subject.key }
         if (entry != null && (!entry.open || covered(entry))) return
         enqueueSeen(subject, null)
     }

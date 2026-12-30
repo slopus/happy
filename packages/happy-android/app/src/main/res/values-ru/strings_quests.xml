@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_quests.xml in ru: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="quests_title">Квесты</string>
+    <string name="quests_loading">Загрузка квестов…</string>
+    <string name="quests_none_title">Квестов пока нет</string>
+    <string name="quests_none_body">Попросите агента создать квест, и он появится здесь.</string>
+    <string name="quests_failed_title">Не удалось загрузить квесты</string>
+    <string name="quests_failed_body">Проверьте подключение и попробуйте ещё раз.</string>
+    <string name="quest_untitled">Квест без названия</string>
+    <string name="quest_owner">Владелец: %1$s</string>
+    <string name="content_chat_quest">Спросите об этом квесте.</string>
+    <string name="content_ask_quest_next">Что делать дальше?</string>
+    <string name="content_ask_quest_plan">Предложи план</string>
+    <string name="content_ask_quest_summary">Кратко перескажи этот квест</string>
+</resources>

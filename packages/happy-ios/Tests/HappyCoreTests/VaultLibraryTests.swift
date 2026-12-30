@@ -20,9 +20,12 @@ actor FakeVaultServer: VaultRoutes {
     private var counter = 0
     private var ids = 0
     let surfaceId: String
+    /// A Happy Cluster server, whose vaults take no apps.
+    let cluster: Bool
 
-    init(surfaceId: String) {
+    init(surfaceId: String, cluster: Bool = false) {
         self.surfaceId = surfaceId
+        self.cluster = cluster
         settings = VaultSettings(surfaceId: surfaceId, retention: .standard, updatedAt: 1, version: "v000000")
     }
 
@@ -63,8 +66,8 @@ actor FakeVaultServer: VaultRoutes {
         ])])
     }
 
-    func created(_ id: String, _ name: String, parent: String? = nil) -> JSONValue {
-        let entry = seed(id, name, parent: parent)
+    func created(_ id: String, _ name: String, kind: VaultEntry.Kind = .file, parent: String? = nil) -> JSONValue {
+        let entry = seed(id, name, kind: kind, parent: parent)
         let key = entry.isFolder ? "folder" : "file"
         return .object(["type": .string("vault.\(key).created"), "payload": .object([key: entry.json])])
     }
@@ -124,6 +127,7 @@ actor FakeVaultServer: VaultRoutes {
     func createVaultEntry(_ surfaceId: String, id: String, parentId: String?, name: String, folder: Bool, uploadId: String?, mutationId: String) async throws -> VaultEntry {
         writes.append("create \(name)")
         let kind: VaultEntry.Kind = folder ? .folder : VaultEntry.kind(named: name)
+        if cluster, kind == .artifact { throw AgentClientError.status(400, code: "invalid_request", message: "Vaults don't take apps.") }
         if let held = entries[id] { return held }
         guard !taken(name, in: parentId) else { throw AgentClientError.status(409, code: "name_taken", message: "Name taken") }
         var size: Int?
@@ -413,7 +417,7 @@ final class VaultLibraryTests: XCTestCase {
         let library = library(server)
         let root = await watch(library)
         try await eventually { root.state.status == .ready && !root.state.kept }
-        let bytes = Data((0..<(VaultLibrary.chunk + 1000)).map { UInt8($0 % 251) })
+        let bytes = rangedFileBytes(count: VaultLibrary.chunk + 1000)
         let file = TestScratch.directory.appendingPathComponent("vault-upload-\(UUID().uuidString)")
         try bytes.write(to: file)
         await library.upload(surfaceId, parentId: nil, file: file, name: "big.bin")
@@ -436,6 +440,51 @@ final class VaultLibraryTests: XCTestCase {
         try await library.rename(surfaceId, "e1", to: "roadmap.md")
         let name = await server.entries["e1"]?.name
         XCTAssertEqual(name, "roadmap.md")
+    }
+
+    /// Kept by a version that opened it as an app, or told by an event, a cluster's is a file.
+    func testAClustersArtifactIsAFileFromWhatWasKeptAndFromEvents() async throws {
+        for cluster in [true, false] {
+            let expected: VaultEntry.Kind = cluster ? .bundle : .artifact
+            let keep = MemoryVaultKeep()
+            let kept = VaultEntry(id: "e1", surfaceId: surfaceId, parentId: nil, name: "launch.artifact", kind: .artifact, latestVersion: 1, version: "v000001")
+            await keep.write(VaultLibrary.resource(surfaceId, folder: nil), .object(["entries": .array([kept.json])]))
+            let away = FakeVaultServer(surfaceId: surfaceId, cluster: cluster)
+            await away.setAway(true)
+            let offline = await watch(library(away, keep: keep))
+            try await eventually { offline.state.entries.map(\.kind) == [expected] }
+
+            let server = FakeVaultServer(surfaceId: surfaceId, cluster: cluster)
+            let events = Events()
+            let live = library(server, events: events)
+            defer { _ = live }
+            let watcher = await watch(live)
+            try await eventually { watcher.state.status == .ready && !watcher.state.kept }
+            events.send(await server.created("e2", "site.artifact", kind: .artifact))
+            try await eventually { watcher.state.entries.map(\.kind) == [expected] }
+            events.send(await server.elsewhere("e2") { $0.name = "shop.artifact" })
+            try await eventually { watcher.names == ["shop.artifact"] }
+            XCTAssertEqual(watcher.state.entries.map(\.kind), [expected])
+        }
+    }
+
+    /// The server's refusal of an app is a failed upload, not sent again until the person asks.
+    func testARefusedArtifactUploadFailsAndIsNotRetried() async throws {
+        let server = FakeVaultServer(surfaceId: surfaceId, cluster: true)
+        let library = library(server)
+        let root = await watch(library)
+        try await eventually { root.state.status == .ready && !root.state.kept }
+        let file = TestScratch.directory.appendingPathComponent("vault-upload-\(UUID().uuidString)")
+        try Data("zip".utf8).write(to: file)
+        let id = await library.upload(surfaceId, parentId: nil, file: file, name: "launch.artifact")
+        try await eventually { root.state.uploads.first?.phase == .failed("Vaults don't take apps.") }
+        XCTAssertEqual(root.state.uploads.first?.shownName, "launch.artifact")
+        try await Task.sleep(for: .milliseconds(300))
+        let writes = await server.writes
+        XCTAssertEqual(writes, ["create launch.artifact"])
+        await library.cancelUpload(surfaceId, id)
+        try await eventually { root.state.uploads.isEmpty }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
 
     func testAnUploadOverAFileMakesANewVersionOfIt() async throws {
@@ -551,14 +600,14 @@ final class VaultRulesTests: XCTestCase {
     }
 
     func testAVaultPageReachesOnlyItsVersionsFiles() throws {
-        let files = BrowserFiles.vault(surfaceId: "s1", entryId: "e1", version: 3)
+        let files = BrowserFiles.vault(.daemon, surfaceId: "s1", entryId: "e1", version: 3)
         XCTAssertEqual(try BrowserPolicy.path(target: "/img/hero.png?x=1", files: files), "/v0/surfaces/vault/s1/files/e1/versions/3/artifact/img/hero.png?x=1")
         // No data bridge: `/api/…` is a file like any other.
         XCTAssertEqual(try BrowserPolicy.path(target: "/api/v1/kv", files: files), "/v0/surfaces/vault/s1/files/e1/versions/3/artifact/api/v1/kv")
         for target in ["/", "/../secret", "/a/%2e%2e/b", "//evil", "/a#b"] {
             XCTAssertThrowsError(try BrowserPolicy.path(target: target, files: files), target)
         }
-        XCTAssertThrowsError(try BrowserPolicy.path(target: "/index.html", files: .vault(surfaceId: "S!", entryId: "e1", version: 1)))
+        XCTAssertThrowsError(try BrowserPolicy.path(target: "/index.html", files: .vault(.daemon, surfaceId: "S!", entryId: "e1", version: 1)))
         let head = BrowserHTTPHead(line: "GET /index.html HTTP/1.1", fields: [("Host", "a.happy-artifact.invalid"), ("Authorization", "Bearer page")])
         let request = try head.filesRequest(files, credential: "device")
         XCTAssertEqual(request.line, "GET /v0/surfaces/vault/s1/files/e1/versions/3/artifact/index.html HTTP/1.1")
@@ -599,6 +648,21 @@ final class VaultRulesTests: XCTestCase {
         XCTAssertEqual(VaultEntry.appName("launch again"), "launch again.artifact")
         XCTAssertEqual(VaultEntry.appName("launch.artifact"), "launch.artifact")
         XCTAssertEqual(VaultReducer.free("launch.artifact", among: ["launch.artifact"]), "launch 2.artifact")
+    }
+
+    /// A cluster's `.artifact` made before is a file: never the app, its
+    /// whole name, its zip to save and no new version. A Happy Agent's stays an app.
+    func testAClustersArtifactIsAFile() {
+        let app = VaultEntry(id: "e", surfaceId: "s", parentId: nil, name: "launch.artifact", kind: .artifact)
+        let file = app.onCluster
+        XCTAssertEqual(VaultPreviewKind(file), .other)
+        XCTAssertEqual(file.shownName, "launch.artifact")
+        XCTAssertEqual(file.fileName, "launch.artifact.zip")
+        XCTAssertFalse(file.takesVersions)
+        XCTAssertTrue(app.takesVersions)
+        XCTAssertEqual(app.fileName, "launch.artifact")
+        let note = VaultEntry(id: "n", surfaceId: "s", parentId: nil, name: "a.txt", kind: .file)
+        XCTAssertEqual(note.onCluster, note)
     }
 
     func testAVaultSurfaceWearsItsOwnGlyph() {

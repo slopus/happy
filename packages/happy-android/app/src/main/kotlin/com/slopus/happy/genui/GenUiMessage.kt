@@ -9,6 +9,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 
 /**
@@ -25,9 +26,14 @@ data class GenUiPicture(
     val width: Int?,
     val height: Int?,
     val thumbhash: String?,
+    /** It holds more than one frame. */
+    val animated: Boolean = false,
 ) {
     companion object {
         private val FILE = Regex("media/(0|[1-9][0-9]{0,3})")
+
+        /** Whether [file] names a stored file, `media/<n>`. */
+        fun isFile(file: String): Boolean = FILE.matches(file)
 
         /** The presentation's `images`, each by its file; an entry that doesn't name `media/<n>` is left out. */
         fun list(value: JsonElement?): Map<String, GenUiPicture> =
@@ -41,6 +47,7 @@ data class GenUiPicture(
                     (o["mimeType"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
                     number("size")?.toLong(), number("width")?.toInt(), number("height")?.toInt(),
                     (o["thumbhash"] as? JsonPrimitive)?.takeIf { it.isString }?.content,
+                    (o["animated"] as? JsonPrimitive)?.booleanOrNull == true,
                 )
             }.associateBy { it.file }
     }
@@ -77,13 +84,15 @@ object GenUiMessage {
     /**
      * Whether direct Gen UI runs [action]: `message`, `copy`, an `open` of a
      * plain https address or a Happy link ([happyLink]), `billing`, and
-     * `plugin` where the host allows opening plugin pages ([plugins]).
+     * `plugin` where the host allows opening plugin pages ([plugins]), and
+     * `open_link` where the server's links are on ([links]).
      * `secret`, `cluster_secret` and `tool` never: a recorded inline card's
      * `cluster_secret` is its host's to enable.
      */
-    fun enables(action: Action, plugins: Boolean = false): Boolean = when (action) {
+    fun enables(action: Action, plugins: Boolean = false, links: Boolean = false): Boolean = when (action) {
         is Action.Message, is Action.Copy, is Action.Billing -> true
         is Action.Plugin -> plugins
+        is Action.OpenLink -> links
         is Action.Open -> safeHttps(action.url) || happyLink(action.url)
         else -> false
     }

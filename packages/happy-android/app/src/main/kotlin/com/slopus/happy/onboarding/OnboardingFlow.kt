@@ -151,6 +151,9 @@ fun step(flow: OnboardingFlow, event: Event): Next = with(flow) {
 private fun OnboardingFlow.settle(last: String? = pinned, retryPair: Boolean = false): Next {
     // Source waits through provider changes, including `finished`. Only None permits the phone
     // to walk or complete. A durable completion also retires old joins and pins on restart.
+    if (onboarding?.continueOnDesktop == true) {
+        return Next(copy(screen = Screen.Away, pinned = null, joined = false, covered = false, chatted = false))
+    }
     val handoff = onboarding?.desktopHandoff
     if (handoff != null && handoff.state != DesktopHandoff.State.None) {
         if (screen is Screen.Landing || screen == Screen.Intro || screen is Screen.Finishing && handoff.state == DesktopHandoff.State.Complete) return Next(this)

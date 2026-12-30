@@ -884,6 +884,10 @@
     <string name="onboarding_open_step">Otwórz Happy i wybierz „Link Mobile App”</string>
     <string name="onboarding_open_body">To ostatni krok konfiguracji na komputerze. Pojawi się tam kod QR.</string>
     <string name="onboarding_scan_step">Zeskanuj kod QR</string>
+    <string name="onboarding_set_up_server">Skonfiguruj serwer</string>
+    <string name="onboarding_welcome_email_body">Wyślemy Ci e-mailem kod, aby przejść dalej.</string>
+    <string name="onboarding_continue_without_account">Kontynuuj bez konta</string>
+    <string name="onboarding_scan_hint">Pobierz Happy Desktop ze strony happy.engineering i wybierz „Połącz telefon”.</string>
     <string name="onboarding_scan_button">Skanuj kod QR</string>
     <string name="onboarding_paste_link">Nie możesz zeskanować kodu QR? Wklej link</string>
     <string name="onboarding_paste_link_title">Wklej link</string>
@@ -1114,9 +1118,6 @@
     <string name="new_work_bot_note">Bot jest jak współpracownik: jedna trwała rozmowa z własnym folderem. Powiedz mu, co ma robić, w pierwszej wiadomości.</string>
     <string name="new_work_task_failed">Nie udało się rozpocząć zadania. %1$s Twój tekst i załączniki wciąż tu są.</string>
     <string name="new_work_bot_failed">Nie udało się uruchomić bota. %1$s Twój tekst i załączniki wciąż tu są.</string>
-
-    <string name="computer_step_desktop_button">Kontynuuj konfigurację na telefonie</string>
-    <string name="computer_step_switch">U góry przełącz się na %1$s, a następnie kliknij tęczowy przycisk „%2$s”.</string>
 
     <string name="cloud_invites_revoke">Unieważnij</string>
     <string name="cloud_invites_revoke_title">Unieważnić to zaproszenie?</string>

@@ -15,6 +15,7 @@ final class LegacyIntentTests: XCTestCase {
     private var http: FakeHTTP!
     private var rpc: FakeRPC!
     private var file: URL!
+    private let clock = IntentTestClock()
     private var engines: [LegacySyncEngine] = []
 
     override func setUpWithError() throws {
@@ -32,7 +33,8 @@ final class LegacyIntentTests: XCTestCase {
     /// One launch: the store on disk, its engine and actions, offline.
     private func launch() async throws -> (LocalStore, LegacySyncEngine, SessionActions) {
         let store = try LocalStore(writer: DatabaseQueue(path: file.path))
-        let engine = LegacySyncEngine(api: testAPI(http), store: store, keys: fixture.keys)
+        let engine = LegacySyncEngine(api: testAPI(http), store: store, keys: fixture.keys,
+                                     now: clock.now, sleep: clock.sleep)
         engines.append(engine)
         let actions = SessionActions(api: testAPI(http), store: store, sync: engine, rpc: rpc, now: { 500 })
         await engine.intents.setDeliver { try await actions.deliver($0) }

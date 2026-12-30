@@ -11,7 +11,7 @@
     <string name="messaging_reply_gone">Le message auquel vous répondez a été supprimé.</string>
     <string name="messaging_reply_refused">Impossible de répondre à ce message.</string>
     <string name="messaging_reply_cancel">Annuler la réponse</string>
-    <string name="messaging_agent_name">Happy (pour %1$s)</string>
+    <string name="messaging_agent_name">%2$s (pour %1$s)</string>
     <string name="messaging_forwarded_from">Transféré de %1$s</string>
     <string name="messaging_forwarded_from_in">Transféré de %1$s dans #%2$s</string>
     <string name="messaging_forwarded_from_task">Transféré depuis une tâche</string>

@@ -3,7 +3,8 @@ import HappyCore
 import HappyWire
 
 /// PostHog's `/flags` for the app's flags (`FeatureFlag.all`: the
-/// migration card's and Happy Desktop's two onboarding QRs), all in one request, asked as
+/// migration card's, Happy Desktop's two onboarding QRs and the first
+/// screen's), all in one request, asked as
 /// happy-app's `getFeatureFlag` would but for this install: the same random
 /// id analytics sends as `distinct_id`, never an account's. No SDK and
 /// nothing captured. Only a build that may send asks, and only while every
@@ -19,7 +20,7 @@ struct FeatureFlagAsk: Sendable {
     /// `POST /flags?v=2`, only these flags evaluated. Each key answered is
     /// in the result; one left out keeps its last answer, and nil keeps
     /// every one.
-    func fetch(distinctID: String) async -> [String: Bool]? {
+    func fetch(distinctID: String) async -> [String: FlagAnswer]? {
         do {
             let response = try await transport.send(Self.request(apiKey: apiKey, keys: keys, distinctID: distinctID))
             return Self.answer(keys: keys, status: response.status, body: response.body)
@@ -44,22 +45,25 @@ struct FeatureFlagAsk: Sendable {
         )
     }
 
-    /// v2's `flags[key].enabled`, or v1's `featureFlags[key]` (a variant
-    /// name is on). A flag missing from a whole answer is off; one missing
+    /// v2's `flags[key].enabled` and `.variant`, or v1's `featureFlags[key]`
+    /// (a variant name is on). A flag missing from a whole answer is off; one missing
     /// because PostHog couldn't compute it is left out, and a refusal is
     /// nil: those keep the last answer.
-    static func answer(keys: [String], status: Int, body: Data) -> [String: Bool]? {
+    static func answer(keys: [String], status: Int, body: Data) -> [String: FlagAnswer]? {
         guard (200..<300).contains(status), let data = try? JSONDecoder().decode(JSONValue.self, from: body) else { return nil }
         let incomplete = data["errorsWhileComputingFlags"] == .bool(true)
-        var answers: [String: Bool] = [:]
+        var answers: [String: FlagAnswer] = [:]
         for key in keys {
             if case .object(let flags)? = data["flags"] {
-                if let flag = flags[key] { answers[key] = flag["enabled"] == .bool(true); continue }
+                if let flag = flags[key] {
+                    answers[key] = FlagAnswer(isOn: flag["enabled"] == .bool(true), variant: flag["variant"]?.stringValue)
+                    continue
+                }
             } else if case .object(let flags)? = data["featureFlags"] {
                 if let flag = flags[key] {
                     switch flag {
-                    case .bool(let on): answers[key] = on
-                    case .string(let variant): answers[key] = !variant.isEmpty
+                    case .bool(let on): answers[key] = FlagAnswer(isOn: on)
+                    case .string(let variant): answers[key] = FlagAnswer(isOn: !variant.isEmpty, variant: variant)
                     default: answers[key] = false
                     }
                     continue
@@ -119,6 +123,19 @@ extension Analytics {
         }
         flagAsking = asking
         return asking
+    }
+
+    /// Waits for the flags' first answer, at most `limit`: over as soon as
+    /// the ask ends, answered or failed, and at once where nothing is
+    /// asked (a build without a key, an opt-out). Looked at every frame
+    /// or so, as nothing waits here but a new install's first launch.
+    public func flagsAnswered(within limit: Duration) async {
+        guard flagAsk != nil, engine != nil else { return }
+        let deadline = ContinuousClock.now + limit
+        // Settling the accounts' settings starts the ask in the same call.
+        while !(consent.isSettled && flagAsking == nil), ContinuousClock.now < deadline, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
     }
 
     /// The flags count their answers only while this build may ask.

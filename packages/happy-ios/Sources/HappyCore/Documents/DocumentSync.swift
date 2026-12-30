@@ -106,6 +106,9 @@ public actor DocumentSync {
     private let streams: DocumentStreams
     private let keep: DocumentKeep?
     private let retire: @Sendable (DocumentSync) async -> Void
+    /// Hears the words this phone never got saved, once the person may no
+    /// longer save them (a server's document only).
+    private let unsaved: @Sendable (String) async -> Void
     private let localStream: AsyncStream<[UInt8]>
     private let presenceStream: AsyncStream<YAny?>
     private var replica = YDoc()
@@ -133,6 +136,11 @@ public actor DocumentSync {
     private var presenceDirty = false
     private var peers: [String: (revision: Int, peer: DocumentPeer?)] = [:]
     private var closed = false
+    /// Removed, or out of the person's reach: nothing of it is kept again.
+    private var isGone = false
+    /// Nothing more of it is written to disk, whatever was still on its way
+    /// when it ended: an answer that comes late never puts it back.
+    private var ended: Bool { isGone || closed }
     /// Updates posted, for tests that count them.
     public private(set) var posts = 0
     /// Local changes taken in and kept.
@@ -140,10 +148,13 @@ public actor DocumentSync {
 
     /// A sync nothing retires; a stored closure, as AsyncDefaultArgumentTests asks of defaults.
     public static let staysOpen: @Sendable (DocumentSync) async -> Void = { _ in }
+    public static let tellsNobody: @Sendable (String) async -> Void = { _ in }
 
     public init(artifactId: String, client: AgentClient, streams: DocumentStreams, offlineDirectory: URL?,
-                retire: @escaping @Sendable (DocumentSync) async -> Void = DocumentSync.staysOpen) {
+                retire: @escaping @Sendable (DocumentSync) async -> Void = DocumentSync.staysOpen,
+                unsaved: @escaping @Sendable (String) async -> Void = DocumentSync.tellsNobody) {
         self.artifactId = artifactId
+        self.unsaved = unsaved
         self.client = client
         self.streams = streams
         self.retire = retire
@@ -193,6 +204,7 @@ public actor DocumentSync {
         }
         do {
             let state = try await client.documentState(artifactId)
+            guard !ended else { return .unavailable("") }
             try replica.applyUpdate(state.update)
             meta.serverVector = state.stateVector
             meta.seq = state.seq
@@ -217,7 +229,7 @@ public actor DocumentSync {
     /// An editor over the replica as it stands, for the main thread. Later
     /// remote changes come as `.remote` events in order after it.
     public func editor() -> DocumentHandoff? {
-        guard opening == .ready, !closed else { return nil }
+        guard opening == .ready, !ended else { return nil }
         holders += 1
         return makeEditor()
     }
@@ -231,7 +243,7 @@ public actor DocumentSync {
         editorClient = clientID
         meta.localClients.insert(clientID)
         try? keep?.writeMeta(meta)
-        return DocumentHandoff(editor: DocumentEditor(doc: doc))
+        return DocumentHandoff(editor: DocumentEditor(doc: doc, holdsFirstLine: isServers))
     }
 
     /// The editor is gone. Its presence leaves now; the sync itself once
@@ -261,7 +273,7 @@ public actor DocumentSync {
 
     private func received(local update: [UInt8]) {
         dispatchPrecondition(condition: .notOnQueue(.main))
-        guard !closed else { return }
+        guard !closed, !isGone else { return }
         try? replica.applyUpdate(update, origin: "local")
         try? keep?.append(update)
         kept += 1
@@ -284,7 +296,7 @@ public actor DocumentSync {
 
     private func flushLoop() async {
         var failures = 0
-        while !closed, streamId != nil, caughtUp, !Task.isCancelled {
+        while !ended, streamId != nil, caughtUp, !Task.isCancelled {
             if sending == nil {
                 guard meta.unsent else { break }
                 sending = makeBatch()
@@ -301,6 +313,7 @@ public actor DocumentSync {
             posts += 1
             do {
                 let seq = try await client.sendDocumentUpdate(artifactId, mutationId: batch.mutationId, update: Array(batch.update))
+                guard !ended else { break }
                 guard sending?.mutationId == batch.mutationId else { continue }
                 for (client, clock) in batch.vector { meta.serverVector[client] = max(meta.serverVector[client] ?? 0, clock) }
                 meta.seq = max(meta.seq, seq)
@@ -311,8 +324,13 @@ public actor DocumentSync {
                 failures = 0
                 refusals = 0
             } catch AgentClientError.status(404, _, _) {
-                gone()
+                await gone()
                 break
+            } catch AgentClientError.status(403, _, _) where isServers {
+                // The person may only read it now: nothing more is sent.
+                if await takeServersCopy() { break }
+                failures += 1
+                do { try await Task.sleep(for: .seconds(min(30, 1 << min(failures - 1, 5)))) } catch { break }
             } catch let error as AgentClientError where Self.refusal(error) {
                 await refused(Store.describe(error))
                 break
@@ -356,8 +374,24 @@ public actor DocumentSync {
             return
         }
         refusals = 0
+        await takeServersCopy()
+        emit(.notice(reason))
+    }
+
+    /// Whether it is a server's document (`ServerDocument`), not an artifact.
+    private nonisolated var isServers: Bool { ServerDocument.Ref(artifactId) != nil }
+
+    /// Drops what was made here and was never taken for the computer's
+    /// copy; false when that can't be read now, and nothing was dropped.
+    @discardableResult
+    private func takeServersCopy() async -> Bool {
+        let words: String
         do {
             let state = try await client.documentState(artifactId)
+            guard !ended else { return true }
+            // Read after the wait: what was typed meanwhile is dropped too.
+            words = unsentText()
+            sending = nil
             replica = YDoc()
             watchReplica()
             try replica.applyUpdate(state.update)
@@ -367,15 +401,70 @@ public actor DocumentSync {
             keep?.remove()
             try? keep?.writeState(replica.encodeStateAsUpdate())
             if holders > 0 { emit(.reset(makeEditor())) } else { try? keep?.writeMeta(meta) }
-        } catch {}
-        emit(.notice(reason))
+        } catch AgentClientError.status(404, _, _) where isServers {
+            await gone()
+            return true
+        } catch {
+            return false
+        }
+        if isServers { await unsaved(words) }
+        return true
     }
 
-    private func gone() {
+    /// The words of every block changed here since the computer last took
+    /// something: what a person would want to keep if it never will.
+    private func unsentText() -> String {
+        let clients = meta.localClients
+        let taken = meta.serverVector
+        func unsent(_ item: YItem?) -> Bool {
+            guard let item, !item.deleted, clients.contains(item.id.client) else { return false }
+            return item.id.clock + item.length > (taken[item.id.client] ?? 0)
+        }
+        func changed(_ type: YType) -> Bool {
+            if unsent(type.item) { return true }
+            var next = type.start
+            while let item = next {
+                if unsent(item) { return true }
+                if !item.deleted, case let .type(child) = item.content, changed(child) { return true }
+                next = item.right
+            }
+            return false
+        }
+        var lines: [String] = []
+        func walk(_ group: YType) {
+            for container in group.children where container.nodeName == "blockContainer" {
+                let parts = container.children
+                if let element = parts.first, changed(element) {
+                    var block = DocumentReader.block(container: container)
+                    block.children = []
+                    let line = DocumentMarkdown.markdown([block]).trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !line.isEmpty { lines.append(line) }
+                }
+                for child in parts.dropFirst() where child.nodeName == "blockGroup" { walk(child) }
+            }
+        }
+        for group in replica.getXmlFragment(DocumentSchema.fragment).children where group.nodeName == "blockGroup" { walk(group) }
+        return lines.joined(separator: "\n")
+    }
+
+    /// The person lost it, or it was deleted, as the server's list says:
+    /// what was kept goes, and with it what was never sent, once told.
+    func lose() async {
+        guard !closed else { return }
+        await gone()
+    }
+
+    private func gone() async {
+        guard !isGone else { return }
+        isGone = true
+        compacting?.cancel()
+        compacting = nil
+        let words = isServers && (sending != nil || meta.unsent) ? unsentText() : nil
         keep?.remove()
         meta = DocumentKeep.Meta()
         sending = nil
         emit(.gone)
+        if let words { await unsaved(words) }
         Task { await shutDown() }
     }
 
@@ -383,7 +472,7 @@ public actor DocumentSync {
 
     private func received(stream event: DocumentStreamEvent) {
         dispatchPrecondition(condition: .notOnQueue(.main))
-        guard !closed else { return }
+        guard !ended else { return }
         switch event {
         case .connected(let id):
             streamId = id
@@ -409,7 +498,7 @@ public actor DocumentSync {
 
     private func connect(_ id: String) async {
         var failures = 0
-        while streamId == id, !closed, !Task.isCancelled {
+        while streamId == id, !ended, !Task.isCancelled {
             do {
                 try await client.subscribeDocument(artifactId, streamId: id)
                 guard streamId == id else { return }
@@ -422,7 +511,7 @@ public actor DocumentSync {
                 publishSave()
                 return
             } catch AgentClientError.status(404, _, _) {
-                gone()
+                await gone()
                 return
             } catch {
                 failures += 1
@@ -434,6 +523,7 @@ public actor DocumentSync {
     /// Only what the replica lacks, and what the computer holds now.
     private func catchUp() async throws {
         let state = try await client.documentState(artifactId, stateVector: replica.stateVector())
+        guard !ended else { throw CancellationError() }
         applyRemote(state.update)
         meta.serverVector = state.stateVector
         meta.seq = max(meta.seq, state.seq)
@@ -465,7 +555,7 @@ public actor DocumentSync {
     private func compactNow() {
         compacting?.cancel()
         compacting = nil
-        guard !closed || keep?.exists == true else { return }
+        guard !ended else { return }
         try? keep?.writeState(replica.encodeStateAsUpdate())
     }
 
@@ -578,19 +668,40 @@ public actor DocumentLibrary {
     public nonisolated let streams = DocumentStreams()
     private let client: AgentClient
     private let directory: URL?
+    private let unsaved: @Sendable (UnsavedEdits) async -> Void
     private var syncs: [String: DocumentSync] = [:]
 
-    public init(client: AgentClient, directory: URL?) {
+    public static let tellsNobody: @Sendable (UnsavedEdits) async -> Void = { _ in }
+
+    /// `unsaved` hears the changes to a server's document that will never
+    /// be saved, whether or not an editor is open on it.
+    public init(client: AgentClient, directory: URL?, unsaved: @escaping @Sendable (UnsavedEdits) async -> Void = DocumentLibrary.tellsNobody) {
         self.client = client
         self.directory = directory
+        self.unsaved = unsaved
     }
 
     public func document(_ artifactId: String) -> DocumentSync {
         if let sync = syncs[artifactId] { return sync }
+        let unsaved = unsaved
         let sync = DocumentSync(artifactId: artifactId, client: client, streams: streams, offlineDirectory: directory,
-                                retire: { [weak self] sync in await self?.retire(sync) })
+                                retire: { [weak self] sync in await self?.retire(sync) },
+                                unsaved: { words in
+                                    guard let ref = ServerDocument.Ref(artifactId) else { return }
+                                    await unsaved(UnsavedEdits(ref: ref, text: words))
+                                })
         syncs[artifactId] = sync
         return sync
+    }
+
+    /// The person can no longer open this one: an open editor hears it, and
+    /// nothing of it stays on the phone.
+    func lost(_ artifactId: String) async {
+        if let sync = syncs[artifactId] { await sync.lose(); return }
+        guard let directory, DocumentKeep(directory: DocumentKeep.directory(offline: directory, artifactId: artifactId)).exists else { return }
+        let sync = document(artifactId)
+        _ = await sync.start()
+        await sync.lose()
     }
 
     private func retire(_ sync: DocumentSync) {

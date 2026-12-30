@@ -10,10 +10,14 @@ import UIKit
 /// account's picture and name, the name giving way to the link's status
 /// while the computer isn't live; a tap opens the accounts' menu, which
 /// switches. Settings (but on an iPhone) and the call are at the right.
-/// Search, compose and the microphone are in UIKit's bottom toolbar, or
-/// search and compose with the header at the top of the vertical bar
-/// where there is one (an iPhone Duo); what search finds shows over home,
-/// which stays where it was.
+/// Search is the first thing in the list, a field that opens up into the
+/// header's row as Telegram's does (`HomeSearchField`, `HomeSearchLayout`),
+/// the header going up out of its way (`HomeSearchHeader`); what it finds
+/// shows over home. Compose and the microphone are in UIKit's bottom
+/// toolbar, or compose alone at the foot of the vertical bar where there is
+/// one (an iPhone Duo). Folded, a Duo has no title and no field in the list
+/// either (`HomeRail.isCompact`): the account's picture, under the clock,
+/// and search are buttons up that bar.
 ///
 /// On an iPhone the face is the bar's title, centred, ☰ is at the left and
 /// opens the drawer (`PhoneDrawer`), as a swipe in from the edge does; the drawer holds the
@@ -21,8 +25,8 @@ import UIKit
 /// and projects (`Drawer.home`).
 ///
 /// As the iPad's sidebar (`SidebarColumnTrait`) the header keeps the
-/// switcher and the call: search is a field at the top of the list
-/// (`SidebarSearchField`), and settings and compose are the sidebar's own
+/// switcher and the call: the field stays where it is, with Cancel beside
+/// it (`SidebarSearchLayout`), and settings and compose are the sidebar's own
 /// bar at its foot (`SidebarBottomBar`).
 final class AgentHomeViewController: UIViewController, ComposeHosting {
     private let context: AppContext
@@ -32,9 +36,11 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     #if DEBUG || HAPPY_FIXTURES
     var home: HomeViewController { v2 }
     #endif
-    private(set) lazy var search = BarSearch(host: self, placeholder: Strings.search, fieldIdentifier: "search-field")
-    /// Search and the bar at the foot, as the iPad's sidebar has them.
-    private(set) lazy var sidebarSearch = SidebarSearchField(placeholder: Strings.search)
+    /// Search, at the head of the list.
+    private(set) lazy var search = HomeSearchField(placeholder: Strings.search)
+    /// The navigation bar while search is open over it.
+    private(set) lazy var searchHeader = HomeSearchHeader(host: self)
+    /// The bar at the foot, as the iPad's sidebar has it.
     private(set) lazy var bottomBar = SidebarBottomBar(
         composeTitle: Strings.newWork,
         onSettings: { [weak self] in self?.openSettings() },
@@ -51,7 +57,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         return item
     }()
     /// Compose beside a vertical bar: home's own button at the foot of the
-    /// bar's column, under search (`RailComposeLayout`), in compose's
+    /// bar's column (`RailComposeLayout`), in compose's
     /// prominent glass. Up the bar, UIKit moved it to the top after a push
     /// and back. It stands in the navigation's view, over the bar and under
     /// the drawer, so a push doesn't carry it off with home: it fades where
@@ -69,42 +75,25 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         button.isHidden = true
         return button
     }()
-    /// Search up a vertical bar, under the call.
-    /// Its own glass, not the call's.
-    private lazy var railSearchItem: UIBarButtonItem = {
-        let item = HeaderBar.searchItem { [weak self] in self?.beginRailSearch() }
-        item.sharesBackground = false
-        return item
-    }()
     /// A voice call with this connection's agents, before Settings in the
     /// header (`CallController`).
     private lazy var callItem = HeaderBar.callItem { [weak self] in self?.startCall() }
-    /// Telegram's microphone, between search and compose: hold to say
+    /// Telegram's microphone, before compose: hold to say
     /// what a new task should do, and it starts with those words; stopped
     /// while locked, its composer opens with them as a draft.
     private lazy var record: RecordButton = {
         let button = RecordButton(style: .toolbar)
-        // The toolbar becomes the bar: search's glass morphs into one item
-        // the clock is written over, and back when the recording ends
-        // (`RecordToolbarLayout`).
+        // The toolbar becomes the bar: glass comes in beside the microphone
+        // for the clock to be written over, and goes when the recording
+        // ends (`RecordToolbarLayout`).
         button.bar = { [weak self] in
             guard let self, let toolbar = navigationController?.toolbar, let layout = recordingLayout(in: toolbar) else { return nil }
             return RecordBar(frame: toolbar.convert(layout.bar, to: nil), cornerRadius: layout.bar.height / 2, ground: .host)
         }
+        // A cancel's bin plays over the list, on glass as wide as the bar's end.
+        button.binSpot = { RecordBinSpot(ground: RecordToolbarLayout.Metrics.glass) }
         button.onRecording = { [weak self] recording in self?.morphToolbar(recording: recording) }
         button.multilingual = { [weak self] in self?.context.account.localSettings.multilingualDictation ?? true }
-        // A cancel's bin stands in for search's magnifier, as Telegram's
-        // stands in for the attach button: the dot is right over it.
-        button.binSpot = { [weak self] in
-            guard let bar = self?.navigationItem.searchController?.searchBar,
-                  let magnifier = (bar.searchTextField.leftView as? UIImageView)?.image
-            else { return nil }
-            // The magnifier, clear: the placeholder keeps its place.
-            let clear = magnifier.withTintColor(.clear, renderingMode: .alwaysOriginal)
-            return RecordBinSpot(hide: { hidden in
-                bar.setImage(hidden ? clear : nil, for: .search, state: .normal)
-            })
-        }
         button.onResult = { [weak self] result in
             guard let self else { return }
             endSearch()
@@ -121,17 +110,15 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         return item
     }()
     /// The toolbar's bar while the microphone records: room for the clock,
-    /// in glass search's field morphs into.
+    /// in glass of its own.
     private let recordBarSpace = RecordBarSpace()
     private lazy var recordBarItem: UIBarButtonItem = {
         let item = UIBarButtonItem(customView: recordBarSpace)
         item.sharesBackground = false
-        item.identifier = Self.searchIdentifier
         return item
     }()
     /// Compose's room while the microphone records, so it doesn't move.
     private let composeRoom = UIBarButtonItem.fixedSpace(RecordToolbarLayout.buttonRoom)
-    private static let searchIdentifier = "home-search"
     /// The toolbar's frames while the microphone records; nil at rest.
     private var recordingToolbar: RecordToolbarLayout?
     private var switcher: AccountSwitcher?
@@ -156,6 +143,14 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     private var room: HomeListRoom?
     /// On top of the stack, neither coming nor going.
     private var standing = false
+    var isStanding: Bool { standing }
+    /// Search's place is the header's row: set as it starts on its way
+    /// there, and cleared as it starts back.
+    private var searchIsUp = false
+    private var headerWaits = false
+    /// Counts search's openings and closings: one turned round says it is
+    /// done late, and is not heard.
+    private var searchMoves = 0
     /// What the title says of the link (`Session.watchHeader`). Not
     /// private, so a test can flip it.
     var headerState: Strings.HeaderStatus.State = .online {
@@ -193,29 +188,25 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         v2.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(v2.view)
         v2.didMove(toParent: self)
-        view.addSubview(sidebarSearch)
+        v2.homeList.head.addSubview(search)
         view.addSubview(bottomBar)
         announcement = HomeAnnouncementSlot(in: view, context: context)
         navigationItem.largeTitleDisplayMode = .never
         HeaderBar.edge(v2.list, in: self)
-        search.onBegin = { [weak self] in
-            self?.v2.beginSearch()
-            self?.fadeRailCompose(in: false)
-        }
+        search.canBegin = { [weak self] in self?.canSearch == true }
+        search.onWillBegin = { [weak self] in self?.raiseSearch() }
+        search.onBegin = { [weak self] in self?.searchBegan() }
         search.onChange = { [weak self] query in self?.searched(query) }
-        search.onEnd = { [weak self] in self?.searchEnded() }
-        sidebarSearch.onBegin = { [weak self] in
-            self?.v2.beginSearch()
-            self?.updateEdge()
+        search.scopes.onPick = { [weak self] scope in self?.v2.search(in: scope) }
+        search.scopes.onResize = { [weak self] in self?.view.setNeedsLayout() }
+        search.onEnd = { [weak self] animated in self?.searchEnded(animated: animated) }
+        v2.onSearchEnded = { [weak self] animated in self?.search.end(animated: animated) }
+        // At rest it is in the list, and goes with it by itself.
+        v2.onListScroll = { [weak self] in
+            guard let self, !searchRides else { return }
+            placeSearch()
         }
-        sidebarSearch.onChange = { [weak self] query in self?.searched(query) }
-        sidebarSearch.onEnd = { [weak self] in self?.searchEnded() }
-        sidebarSearch.onLayoutChange = { [weak self] in self?.view.setNeedsLayout() }
-        v2.onSearchEnded = { [weak self] in
-            self?.search.end()
-            self?.sidebarSearch.end()
-        }
-        v2.onListScroll = { [weak self] in self?.placeSearchField() }
+        v2.onListShown = { [weak self] in self?.placeSearch() }
         v2.onArrangement = { [weak self] in self?.arrangementChanged() }
         switcher = AccountSwitcher(context: context, controller: self)
         headerWatch = Session.session(for: id, context: context)?.watchHeader { [weak self] in self?.headerState = $0 }
@@ -241,8 +232,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         guard out else { return restart() }
         Session.forget(id)
         headerWatch = nil; accessWatch = nil; onboardingFlow = nil
-        search.end()
-        sidebarSearch.end()
+        search.end(animated: false)
         presentedViewController?.dismiss(animated: false)
         if let navigation = navigationController, navigation.viewControllers.contains(self), navigation.topViewController !== self {
             navigation.popToViewController(self, animated: false)
@@ -278,60 +268,134 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         updateEdge()
     }
 
-    private func searchEnded() {
-        v2.endSearch()
+    /// The field may open: home is the screen, with a list to search.
+    private var canSearch: Bool {
+        v2.canSearch && navigationController.map { $0.topViewController === self } ?? true && presentedViewController == nil
+    }
+
+    /// The pill, the header and the list go up together, the results fade
+    /// in and the foot's controls go, from wherever a close had them.
+    private func searchBegan() {
+        raiseSearch()
+        fadeRailCompose(in: false)
+        // Home's list and its room are laid out first, so nothing of theirs
+        // moves with it.
+        UIView.performWithoutAnimation { view.layoutIfNeeded() }
+        v2.beginSearch()
+        moveSearch(animated: true)
+    }
+
+    private func searchEnded(animated: Bool) {
+        let animated = animated && standing && view.window != nil
+        v2.endSearch(animated: animated)
         fadeRailCompose(in: true)
-        updateEdge()
-        // Beside a vertical bar the field goes with the search, and the
-        // rail's button stays.
-        if hasVerticalBar, !traitCollection.isSidebarColumn {
-            DispatchQueue.main.async { [weak self] in
-                guard let self, !search.isActive, hasVerticalBar else { return }
-                navigationItem.searchController = nil
-            }
+        moveSearch(animated: animated)
+        // The toolbar is back: the list's room is read from it again.
+        view.setNeedsLayout()
+    }
+
+    /// The field is in the list, and scrolls as its rows do.
+    private var searchRides: Bool { search.superview === v2.homeList.head }
+
+    /// Out of the list and over home, standing where it stood: open, it
+    /// stays while the list goes.
+    private func raiseSearch() {
+        guard searchRides else { return }
+        UIView.performWithoutAnimation {
+            view.insertSubview(search, belowSubview: bottomBar)
+            placeSearch()
         }
     }
 
-    /// The rail's search: the field opens in the bar at the top, while
-    /// search is open.
-    private func beginRailSearch() {
-        search.install()
-        navigationController?.navigationBar.layoutIfNeeded()
-        search.begin()
+    /// Closed and still: back into the list.
+    private func landSearch() {
+        guard !search.isActive, !searchRides else { return }
+        UIView.performWithoutAnimation {
+            v2.homeList.head.addSubview(search)
+            placeSearch()
+        }
     }
 
-    /// Where search, settings and compose are: the phone's toolbar and
-    /// header, or, as the iPad's sidebar, the field in the list and the bar
-    /// at the foot. Moving between them closes an open search.
+    /// Everything to where search, open or closed, has it.
+    private func moveSearch(animated: Bool) {
+        updateEdge()
+        searchMoves += 1
+        let move = searchMoves
+        let open = search.isActive
+        guard !traitCollection.isSidebarColumn else {
+            placeSearch()
+            guard !open else { return }
+            // Over the list until that has faded back in under it.
+            guard animated else { return landSearch() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + HomeSearchMotion.fade) { [weak self] in
+                if let self, searchMoves == move { landSearch() }
+            }
+            return
+        }
+        searchIsUp = open
+        let travels = !UIAccessibility.isReduceMotionEnabled
+        if !open { searchHeader.willReturn() }
+        if navigationController?.topViewController === self { HomeToolbar.show(for: self, animated: animated) }
+        // Less motion: the pill as it was fades out as the one where it
+        // goes fades in, over the header fading where it is.
+        let ghost = animated && !travels ? search.snapshotView(afterScreenUpdates: false) : nil
+        if let ghost {
+            ghost.frame = search.frame
+            ghost.alpha = CGFloat(search.layer.presentation()?.opacity ?? search.layer.opacity)
+            view.insertSubview(ghost, aboveSubview: search)
+            // Laying out tells of a scroll, which places the header too.
+            headerWaits = true
+            UIView.performWithoutAnimation {
+                placeSearch()
+                v2.view.layoutIfNeeded()
+            }
+            headerWaits = false
+        }
+        HomeSearchMotion.animate(animated, travels: travels) { [self] in
+            placeSearch()
+            v2.view.layoutIfNeeded()
+            ghost?.alpha = 0
+        } completion: { [weak self] in
+            ghost?.removeFromSuperview()
+            guard let self, searchMoves == move else { return }
+            if open { searchHeader.didLeave() } else { landSearch() }
+        }
+        guard ghost != nil else { return }
+        // From nothing, whatever it showed a moment ago: over the animation
+        // above, which would take it from that.
+        let appear = CABasicAnimation(keyPath: "opacity")
+        appear.fromValue = 0
+        appear.duration = HomeSearchMotion.fade
+        appear.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        search.layer.add(appear, forKey: "appear")
+    }
+
+    /// Search's form, and where settings and compose are: the phone's
+    /// header and toolbar, or, as the iPad's sidebar, the bar at the foot.
+    /// Moving between them closes an open search.
     private func applyChrome() {
         let sidebar = traitCollection.isSidebarColumn
-        search.end()
-        sidebarSearch.end()
+        search.end(animated: false)
+        search.form = sidebar ? .sidebar : .phone
         if showsSignedOut {
-            sidebarSearch.isHidden = true
+            search.isHidden = true
             bottomBar.isHidden = true
-            navigationItem.searchController = nil
             toolbarItems = nil
             updateBar()
             navigationController?.setToolbarHidden(true, animated: false)
             return
         }
-        sidebarSearch.isHidden = !sidebar
         bottomBar.isHidden = !sidebar
         let mayWrite = mayWrite
         shownMayWrite = mayWrite
         bottomBar.showsCompose = mayWrite
         if sidebar {
-            navigationItem.searchController = nil
             toolbarItems = nil
             bottomBar.follow(v2.list)
         } else if hasVerticalBar {
-            // Search is a button until it's tapped (`beginRailSearch`).
-            navigationItem.searchController = nil
             toolbarItems = nil
             bottomBar.follow(nil)
         } else {
-            search.install()
             toolbarItems = recordingToolbar == nil ? restingToolbarItems : recordingToolbarItems
             bottomBar.follow(nil)
         }
@@ -340,12 +404,10 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         view.setNeedsLayout()
     }
 
-    /// Search, then the microphone and compose, if this person may start
-    /// work.
+    /// The microphone and compose at the trailing end, if this person may
+    /// start work.
     private var restingToolbarItems: [UIBarButtonItem] {
-        let search = navigationItem.searchBarPlacementBarButtonItem
-        search.identifier = Self.searchIdentifier
-        return Self.atTheFoot([search, .flexibleSpace()] + (mayWrite ? [recordItem, composeItem] : []))
+        mayWrite ? Self.atTheFoot([.flexibleSpace(), recordItem, composeItem]) : []
     }
 
     /// The bar's room, the microphone, and compose's room.
@@ -362,10 +424,9 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     }
 
     /// Home's toolbar keeps to the foot: the microphone's recording bar
-    /// grows along it from search's field, and the microphone, a view of
-    /// its own, can't go into a vertical bar. Beside one, home has no
-    /// toolbar: search and compose are the header's, up the side
-    /// (`updateBar`), and the microphone is off.
+    /// grows along it, and the microphone, a view of its own, can't go into
+    /// a vertical bar. Beside one, home has no toolbar: compose is home's
+    /// own at the bar's foot (`railCompose`), and the microphone is off.
     private static func atTheFoot(_ items: [UIBarButtonItem]) -> [UIBarButtonItem] {
         #if compiler(>=6.4.1)
         if #available(iOS 27.1, *) {
@@ -376,8 +437,8 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     }
 
     /// The toolbar morphs into the recording bar and back
-    /// (`setToolbarItems(_:animated:)`): the bar's glass grows from
-    /// search's field, the microphone stays, compose goes.
+    /// (`setToolbarItems(_:animated:)`): the bar's glass comes in beside
+    /// the microphone, which stays, and compose goes.
     private func morphToolbar(recording: Bool) {
         guard let toolbar = navigationController?.toolbar else { return }
         if recording {
@@ -412,24 +473,32 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         switcher?.link = headerState
     }
 
-    /// Account, the call and settings stay in the header while search lives
-    /// below: the header never changes for it. As the sidebar, settings is
+    /// Account, the call and settings, and nothing while search is open over
+    /// them (`HomeSearchHeader`). As the sidebar, settings is
     /// at the foot, so the call is alone beside the switcher; with the
     /// drawer, settings is the drawer's, ☰ is at the left and the switcher
     /// is the title, centred.
-    private func updateBar() {
+    func updateBar() {
         guard let switcher else { return }
         let sidebar = traitCollection.isSidebarColumn
-        navigationItem.leftBarButtonItems = usesDrawer ? [menuItem] : [switcher.barItem]
+        guard !searchHeader.isAway else {
+            navigationItem.leftBarButtonItems = nil
+            navigationItem.rightBarButtonItems = nil
+            navigationItem.titleView = nil
+            return
+        }
         let upTheSide = hasVerticalBar && !sidebar && !showsSignedOut
+        let compact = isCompactRail
+        shownCompactRail = compact
+        navigationItem.leftBarButtonItems = compact ? [switcher.iconItem, menuItem] : usesDrawer ? [menuItem] : [switcher.barItem]
         switcher.buttonsAside = upTheSide
         shownSpaces = Self.spacesShown && v2.arrangement != nil && !showsSignedOut
         let spaces = shownSpaces ? spacesItem : nil
         railCompose.isHidden = !(upTheSide && mayWrite)
         if upTheSide {
-            // Down the vertical bar under ☰: the call, spaces, search.
+            // Down the vertical bar under ☰: the call, search when folded, spaces.
             // Compose is home's own, at the bar's foot (`railCompose`).
-            navigationItem.rightBarButtonItems = [railSearchItem] + [spaces].compactMap { $0 } + (mayWrite ? [callItem] : [])
+            navigationItem.rightBarButtonItems = [spaces, compact ? searchItem : nil].compactMap { $0 } + (mayWrite ? [callItem] : [])
         } else {
             navigationItem.rightBarButtonItems = HeaderBar.trailing([
                 .spaces: spaces,
@@ -438,8 +507,19 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
             ].compactMapValues { $0 })
         }
         switcher.isTitle = usesDrawer
-        navigationItem.titleView = usesDrawer ? switcher.view : nil
+        navigationItem.titleView = usesDrawer && !compact ? switcher.view : nil
     }
+
+    /// Beside a vertical bar with no room for a header (a folded iPhone
+    /// Duo): the switcher and search are the bar's buttons.
+    private var isCompactRail: Bool {
+        usesDrawer && hasVerticalBar && !traitCollection.isSidebarColumn && !showsSignedOut && HomeRail.isCompact(size: view.bounds.size)
+    }
+    /// Search opens beside the bar, not over it: its buttons stay.
+    var keepsBarInSearch: Bool { hasVerticalBar && !traitCollection.isSidebarColumn }
+    /// As the bar last had it: folding and opening change it.
+    private var shownCompactRail = false
+    private lazy var searchItem = HeaderBar.searchItem { [weak self] in self?.search.begin() }
 
     /// An iPhone's: the iPad keeps its sidebar, and Settings in the bar
     /// where it shows none.
@@ -493,7 +573,11 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     /// Whether the bar shows the spaces menu.
     private var shownSpaces = false
     /// Alone at the left, on the bar's glass, which morphs into Back.
-    private lazy var menuItem = HeaderBar.menuItem { [weak self] in self?.drawer?.open() }
+    private lazy var menuItem = HeaderBar.menuItem { [weak self] in
+        // Up a vertical bar it is there while search is open.
+        self?.endSearch()
+        self?.drawer?.open()
+    }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
@@ -514,6 +598,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     /// cover home, home's own otherwise.
     private func updateEdge() {
         HeaderBar.edge(v2.resultsList ?? v2.list, in: self)
+        search.scopes.follow(v2.resultsList)
     }
 
     private func startCall() {
@@ -554,6 +639,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         launchCall()
         #endif
         standing = true
+        searchHeader.homeStands()
         // A picture Create your profile couldn't upload, said once landed.
         if presentedViewController == nil, let note = CloudScreens.takePhotoNote() { Alerts.show(note, on: self) }
         onboardingFlow?.homeAppeared()
@@ -566,6 +652,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         standing = false
+        searchHeader.homeLeaves()
         fadeRailCompose(in: false)
         onboardingFlow?.homeDisappearing()
         HomeToolbar.leave(self, animated: animated)
@@ -619,6 +706,14 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         }
     }
 
+    /// The microphone's glass in the toolbar, from its middle: the toolbar
+    /// grows its buttons in as it comes, which their frames would follow.
+    private var microphoneGlass: CGRect {
+        let middle = record.convert(CGPoint(x: record.bounds.midX, y: record.bounds.midY), to: view)
+        let side = RecordToolbarLayout.Metrics.glass
+        return CGRect(x: middle.x.rounded() - side / 2, y: middle.y.rounded() - side / 2, width: side, height: side)
+    }
+
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
         // UIKit doesn't always lay home out after the toolbar's return.
@@ -627,6 +722,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        if isCompactRail != shownCompactRail { updateBar() }
         switcher?.layout()
         let safeArea = LayoutInsets(view.safeAreaInsets)
         let control: CGRect?
@@ -635,41 +731,84 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
             bottomBar.apply(bar, in: view.bounds)
             control = bar.bar
         } else {
-            let field = search.bar.searchTextField
-            control = field.window == view.window && field.bounds.height > 0 ? field.convert(field.bounds, to: view) : nil
+            control = record.window != nil && record.window == view.window ? microphoneGlass : nil
         }
-        let room = HomeListRoom(size: view.bounds.size, safeArea: safeArea, control: control, standing: standing, kept: room)
+        // While search is open the toolbar is away and the header on its
+        // way: the room is the one home stood with.
+        let room = HomeListRoom(size: view.bounds.size, safeArea: safeArea, control: control, standing: standing && !isSearching, kept: room)
         self.room = room
-        announcement?.place(in: view)
         var insets = room.insets
         placeRailCompose()
-        // Its announcement over the list's top: the rows start under it.
-        insets.contentTop += announcement?.card.room ?? 0
         var searchInsets = room.insets
         if traitCollection.isSidebarColumn {
+            announcement?.place(over: view)
             // The list starts under the field; what search finds, under
-            // the field held at its rest.
-            let rest = SidebarSearchLayout(width: view.bounds.width, chromeTop: insets.chromeTop, scrolled: 0, pinned: true, cancelWidth: nil)
+            // the field held at its rest and what it looks for.
+            let rest = SidebarSearchLayout(width: view.bounds.width, chromeTop: insets.chromeTop, scrolled: 0, pinned: true, cancelWidth: nil, scopesHeight: search.scopes.height)
             insets.contentTop = rest.listTop
-            searchInsets.chromeTop = rest.listTop
+            searchInsets.chromeTop = rest.resultsTop
+        } else {
+            // The list starts under the pill, and under its announcement's
+            // card at its head; what search finds, under the header's row.
+            let rest = searchLayout(chromeTop: insets.chromeTop, scrolled: 0)
+            placeAnnouncement()
+            insets.contentTop = rest.listTop + (announcement?.card.room ?? 0)
+            searchInsets.chromeTop = rest.resultsTop
         }
         if !isSearching { v2.contentInsets = insets }
         v2.searchContentInsets = searchInsets
-        placeSearchField()
+        placeSearch()
     }
 
-    /// The sidebar's field where the list has taken it, or at its rest
-    /// while search is open.
-    private func placeSearchField() {
-        guard traitCollection.isSidebarColumn else { return }
-        let list = v2.homeList
-        sidebarSearch.isHidden = list.isHidden && !sidebarSearch.isActive
-        let layout = SidebarSearchLayout(
-            width: view.bounds.width, chromeTop: v2.contentInsets.chromeTop,
-            scrolled: list.contentOffsetY + list.contentInsets.top,
-            pinned: sidebarSearch.isActive, cancelWidth: sidebarSearch.cancelWidth
+    private func searchLayout(chromeTop: CGFloat, scrolled: CGFloat) -> HomeSearchLayout {
+        // The sides the list's cards keep (`SidebarList`), even on an open Duo.
+        let sides = ChatScreenLayout.sides(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets))
+        let home = HomeLayout(size: view.bounds.size, contentTop: 0, chromeTop: 0, listBottom: 0, maxWidth: ContentWidth.maxWidth, sides: sides)
+        let scopesHeight = search.scopes.height
+        return HomeSearchLayout(
+            column: home.column, headerTop: searchHeader.top(in: view) ?? chromeTop, chromeTop: chromeTop, scrolled: scrolled,
+            progress: searchIsUp ? 1 : 0, openSides: searchHeader.occludedSides(in: view),
+            scopeSides: searchHeader.occludedSides(in: view, below: HomeSearchLayout.Metrics.height + HomeSearchLayout.Metrics.scopesSpacing, height: scopesHeight),
+            scopesHeight: scopesHeight, screenWidth: view.bounds.width, placeholder: search.placeholderSize, restsInList: !isCompactRail,
+            rightToLeft: view.effectiveUserInterfaceLayoutDirection == .rightToLeft
         )
-        sidebarSearch.apply(layout)
+    }
+
+    /// The field in its place in the list, which takes it along; or, out of
+    /// it, where the list has taken it, or open: on a phone in the header's row, the header and the list gone up with it; as the
+    /// sidebar's at its rest. Hidden where there is no list to search.
+    private func placeSearch() {
+        let list = v2.homeList
+        let scrolled = searchRides ? 0 : listScrolled
+        search.isHidden = showsSignedOut || (list.isHidden && !search.isActive)
+        guard !traitCollection.isSidebarColumn else {
+            v2.listLift = 0
+            search.apply(SidebarSearchLayout(
+                width: view.bounds.width, chromeTop: v2.contentInsets.chromeTop, scrolled: scrolled,
+                pinned: search.isActive, cancelWidth: search.cancelWidth, scopesHeight: search.scopes.height
+            ), in: view.bounds)
+            return
+        }
+        let layout = searchLayout(chromeTop: v2.contentInsets.chromeTop, scrolled: scrolled)
+        // Less motion: the header and the list only fade.
+        let lift = UIAccessibility.isReduceMotionEnabled ? 0 : layout.lift
+        search.apply(layout, in: view.bounds)
+        v2.listLift = lift
+        guard !headerWaits else { return }
+        searchHeader.place(lift: lift, alpha: layout.homeAlpha)
+        placeAnnouncement()
+    }
+
+    /// How far home's list is read down from its rest.
+    private var listScrolled: CGFloat { v2.homeList.contentOffsetY + v2.homeList.contentInsets.top }
+
+    /// The announcement's card, under the pill in the list, which it
+    /// scrolls and fades with; with no list, where that would start.
+    private func placeAnnouncement() {
+        guard let announcement else { return }
+        let list = v2.homeList
+        let layout = searchLayout(chromeTop: v2.contentInsets.chromeTop, scrolled: 0)
+        announcement.place(over: view, in: list.isHidden ? view : list.head, top: layout.listTop)
     }
 
     /// The bar's compose: new work, over home.
@@ -680,12 +819,9 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     }
 
     /// Search is open: compose and the like close it first.
-    var isSearching: Bool { search.isActive || sidebarSearch.isActive }
+    var isSearching: Bool { search.isActive }
 
-    func endSearch() {
-        search.end()
-        sidebarSearch.end()
-    }
+    func endSearch() { search.end() }
 
     private func openSettings() {
         SettingsViewController.open(context: context, computer: id, from: self)

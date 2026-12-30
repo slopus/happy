@@ -39,7 +39,7 @@ final class HeaderUITests: XCTestCase {
         sleep(1)
         keep("account-menu-\(style)")
         app.buttons["account-add"].tap()
-        XCTAssertTrue(app.buttons["start-button"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["connect-scan"].waitForExistence(timeout: 5))
         sleep(1)
         keep("add-account-\(style)")
     }

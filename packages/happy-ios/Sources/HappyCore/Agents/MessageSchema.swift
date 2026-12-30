@@ -89,8 +89,14 @@ public enum MessageSchema {
 
     /// Throws `Problems` for the message `decoder` reads, if it has any.
     public static func check(_ decoder: Decoder) throws {
+        _ = try checkAndFindSummaries(decoder)
+    }
+
+    /// Read the projection markers in the same pass that checks each block.
+    static func checkAndFindSummaries(_ decoder: Decoder) throws -> Set<String>? {
         let message = try Object(decoder, path: "")
         var found: [Problem] = []
+        var summaries: Set<String> = []
         func collect(_ step: () throws -> Void) {
             do { try step() } catch let problem as Problem { found.append(problem) } catch { found.append(Problem(path: "", problem: "\(error)", code: .malformed, safePath: "")) }
         }
@@ -100,7 +106,14 @@ public enum MessageSchema {
         collect { role = try message.oneOf("role", roles) }
         collect { try message.object("metadata", check: metadata) }
         collect {
-            try message.array("content") { block, _ in collect { try check(block: block) } }
+            try message.array("content") { block, _ in
+                collect {
+                    try check(block: block)
+                    if (try? block.optionalBool("detailsOmitted")) == true, try block.string("type") == "tool_call" {
+                        summaries.insert(try block.string("id"))
+                    }
+                }
+            }
         }
         switch role {
         case "user":
@@ -120,12 +133,13 @@ public enum MessageSchema {
             break
         }
         if !found.isEmpty { throw Problems(all: found) }
+        return summaries.isEmpty ? nil : summaries
     }
 
     /// The presentation types the schema has; any other is no presentation.
     static let knownPresentations: Set<String> = [
         "exploration", "exec_command", "background_terminal_interaction", "file_diff", "search", "agent_spawn",
-        "media", "gen_ui", "artifact", "page", "user_input", "ui", "quick_replies",
+        "media", "gen_ui", "artifact", "page", "user_input", "ui", "quick_replies", "link",
     ]
 
     static let roles: Set<String> = ["user", "agent", "system", "service"]

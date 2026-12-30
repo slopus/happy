@@ -1,0 +1,4 @@
+target/
+dist/
+Cargo.lock
+!clients/widget-core/Cargo.lock

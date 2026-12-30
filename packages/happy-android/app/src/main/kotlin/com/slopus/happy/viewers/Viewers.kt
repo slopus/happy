@@ -28,10 +28,10 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
-/** What a person can be viewing (API.md, "Viewers"): a conversation, a Surface, an artifact, a channel, a Space or an automaton. */
+/** What a person can be viewing (API.md, "Viewers"): a conversation, a vault (a local daemon's Surface), an artifact, a channel, a Space or an automaton. */
 @Serializable
 enum class ViewerKind {
-    @SerialName("agent") Agent, @SerialName("surface") Surface, @SerialName("artifact") Artifact, @SerialName("channel") Channel,
+    @SerialName("agent") Agent, @SerialName("vault") Vault, @SerialName("surface") Surface, @SerialName("artifact") Artifact, @SerialName("channel") Channel,
     @SerialName("space") Space, @SerialName("automaton") Automaton,
 }
 
@@ -40,6 +40,8 @@ enum class ViewerKind {
 data class ViewerTarget(val type: ViewerKind, val id: String) {
     companion object {
         fun agent(id: String) = ViewerTarget(ViewerKind.Agent, id)
+        /** A Happy Cloud vault. */
+        fun vault(id: String) = ViewerTarget(ViewerKind.Vault, id)
         fun surface(id: String) = ViewerTarget(ViewerKind.Surface, id)
         fun artifact(id: String) = ViewerTarget(ViewerKind.Artifact, id)
         /** A channel or DM the member may read (docs/sidebar-folders-mentions-presence.md §5). */
@@ -95,11 +97,12 @@ fun interface ViewersBackend {
     suspend fun put(streamId: String, targets: List<ViewerTarget>, active: Boolean?): Map<ViewerTarget, List<Viewer>>?
 }
 
-/** What a send says. A server without `viewersPresence` refuses the last two, so they are only there where they are said. */
-internal fun viewersBody(targets: List<ViewerTarget>, active: Boolean?, deviceKind: String?): JsonObject = buildJsonObject {
+/** What a send says. A server without `viewersPresence` refuses all but the targets, and one without `userLocation` the [deviceId], so they are only there where they are said. */
+internal fun viewersBody(targets: List<ViewerTarget>, active: Boolean?, deviceKind: String?, deviceId: String? = null): JsonObject = buildJsonObject {
     put("targets", AgentClient.json.encodeToJsonElement(ListSerializer(ViewerTarget.serializer()), targets))
     if (active != null) put("active", active)
     if (active != null && deviceKind != null) put("deviceKind", deviceKind)
+    if (active != null && deviceId != null) put("deviceId", deviceId)
 }
 
 /**
@@ -110,8 +113,11 @@ internal object ViewersWire {
     private fun target(element: JsonElement?): ViewerTarget? {
         val target = element as? JsonObject ?: return null
         val id = (target["id"] as? JsonPrimitive)?.contentOrNull ?: return null
+        // Happy Cloud still calls a vault `surface` for older apps, and says which it is.
+        (target["vaultId"] as? JsonPrimitive)?.contentOrNull?.let { return ViewerTarget.vault(it) }
         return when ((target["type"] as? JsonPrimitive)?.contentOrNull) {
             "agent" -> ViewerTarget.agent(id)
+            "vault" -> ViewerTarget.vault(id)
             "surface" -> ViewerTarget.surface(id)
             "artifact" -> ViewerTarget.artifact(id)
             "channel" -> ViewerTarget.channel(id)
@@ -140,9 +146,11 @@ class AgentViewersBackend(
     private val client: AgentClient,
     /** What this device is, `phone` or `tablet`: never `desktop`, the one kind that holds pushes back. */
     private val deviceKind: suspend () -> String = { "phone" },
+    /** The ID this device reports its environment under, which makes it the person's last active one; null where the server doesn't take it. */
+    private val deviceId: () -> String? = { null },
 ) : ViewersBackend {
     override suspend fun put(streamId: String, targets: List<ViewerTarget>, active: Boolean?): Map<ViewerTarget, List<Viewer>>? = try {
-        val body = viewersBody(targets, active, if (active == null) null else deviceKind())
+        val body = viewersBody(targets, active, if (active == null) null else deviceKind(), deviceId())
         ViewersWire.answer(client.decode<JsonObject>("PUT", "/v0/viewers/streams/${AgentClient.escape(streamId)}", body))
     } catch (e: AgentApiException) {
         if (e.status == 404) null else throw e

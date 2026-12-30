@@ -37,6 +37,7 @@ data class CloudOnboarding(
     val interviewed: Boolean = false,
     /** Whose face that chat had (`interview.avatar`), for analytics; null without one. */
     val interviewAvatar: ChatAvatar? = null,
+    val continueOnDesktop: Boolean = false,
 ) {
     fun gate(id: String): OnboardingGate? = gates.firstOrNull { it.id == id }
 
@@ -180,12 +181,6 @@ data class OnboardingGate(
                 const val PREFERRED = 1000L
             }
         }
-        /**
-         * The phone's own step, never the server's ([CloudOnboarding.withComputerStep]):
-         * sign Happy on a computer in from this phone. [aiLinked] means
-         * no required inference is left to set up on the computer.
-         */
-        data class ContinueOnComputer(val aiLinked: Boolean) : Kind
         data object Unknown : Kind
     }
 
@@ -204,7 +199,7 @@ data class OnboardingGate(
          */
         val RETIRED = setOf("avatar", "adminBot")
 
-        /** Continue on your computer's id ([Kind.ContinueOnComputer]): the phone's, so no server gate has it. */
+        /** Kept only for old in-flight pairing state. */
         const val CONTINUE_ON_COMPUTER = "phone.continueOnComputer"
 
         fun parse(json: JsonObject): OnboardingGate? {
@@ -292,37 +287,6 @@ val CloudOnboarding.asksPayments: Boolean get() = gates.any { it.payment && it.p
 
 /** How far this phone has taken Continue on your computer for a server ([CloudOnboardingMarks.computerStep]). */
 enum class ComputerStepMark { SignedIn, Skipped }
-
-/**
- * The phone pairs last. A live handoff supersedes old, server-wide phone marks, even a SignedIn
- * from a prior login. Only servers without the handoff contract infer readiness from providers.
- */
-fun CloudOnboarding.withComputerStep(mark: ComputerStepMark?): CloudOnboarding {
-    // One already signed in is set up there, as the server's gates say.
-    if (legacy || hasDesktop || gates.any { it.id == OnboardingGate.CONTINUE_ON_COMPUTER }) return this
-    val handoff = desktopHandoff
-    if (handoff != null && (handoff.state != DesktopHandoff.State.None || handoff.pairRedeemed && !handoff.required)) return this
-    if (handoff == null && (finished || gates.none { it.kind is OnboardingGate.Kind.Inference || it.kind is OnboardingGate.Kind.Plugins })) return this
-    val inference = gates.firstOrNull { it.kind is OnboardingGate.Kind.Inference }
-    val linked = if (handoff != null) !handoff.required else inference == null || !inference.blocking &&
-        (inference.status == OnboardingGate.Status.Done || (inference.kind as? OnboardingGate.Kind.Inference)?.connected?.isNotEmpty() == true)
-    val step = OnboardingGate(
-        id = OnboardingGate.CONTINUE_ON_COMPUTER,
-        scope = OnboardingGate.Scope.Member,
-        requirement = if (linked) OnboardingGate.Requirement.Optional else OnboardingGate.Requirement.Required,
-        status = when (mark.takeIf { handoff == null }) {
-            ComputerStepMark.SignedIn -> OnboardingGate.Status.Done
-            // A skip stands only while it may: with no AI linked, the step is the way on.
-            ComputerStepMark.Skipped -> if (linked) OnboardingGate.Status.Skipped else OnboardingGate.Status.Open
-            null -> OnboardingGate.Status.Open
-        },
-        // Never the server's word that the person is held: the walk's ✕ still closes onto home.
-        blocking = false,
-        canComplete = true,
-        kind = OnboardingGate.Kind.ContinueOnComputer(linked),
-    )
-    return copy(gates = gates + step)
-}
 
 /**
  * Where a Happy Cloud server's onboarding stands on a phone, as iOS's

@@ -24,9 +24,10 @@ data class CallPlayback(val callId: String, val status: Status, val positionMs: 
 }
 
 data class CallHistorySnapshot(
-    /** The channel's calls, newest first, one going on among them. */
-    val calls: List<Call> = emptyList(),
-    val loaded: Boolean = false,
+    /** The calls the channel's `call` messages stand for, read so far, by ID. */
+    val calls: Map<String, Call> = emptyMap(),
+    /** Calls the server has no more: deleted, or never found. Their messages say "Call unavailable". */
+    val gone: Set<String> = emptySet(),
     val recordings: Map<String, RecordingState> = emptyMap(),
     val playback: CallPlayback? = null,
     /** The call whose recording last failed to play. */
@@ -34,10 +35,12 @@ data class CallHistorySnapshot(
 )
 
 /**
- * One channel's calls and their recordings, for its page's cards (desktop's
- * callsHistoryStore): the newest page as it opens, then `calls.*` events,
- * each a hint to read that call, or its recording, again. Its [player]
- * plays one recording at a time.
+ * The calls one channel's `call` messages stand for, and their recordings,
+ * for its page's cards. Nothing lists them: each is read by its ID when its
+ * message's card first shows ([want]), then kept by the `calls.*` events,
+ * each a hint to read that call, or its recording, again; `hello` reads
+ * every one held again. A call deleted with its message is gone, and its
+ * recording stops if it played. Its [player] plays one recording at a time.
  */
 class CallHistory internal constructor(
     private val backend: CallsBackend,
@@ -49,39 +52,50 @@ class CallHistory internal constructor(
     private val state = MutableStateFlow(CallHistorySnapshot())
     val snapshot: StateFlow<CallHistorySnapshot> = state.asStateFlow()
     private val job: Job
+    /** Calls asked for and not yet answered. */
+    private val reading = HashSet<String>()
 
     init {
         job = scope.launch {
-            read()
             events.collect { event ->
                 when (event.type) {
-                    AgentEvent.HELLO -> read()
-                    CallEvents.CALL_UPDATED -> if (CallEvents.channelId(event.data) == channelId) {
-                        CallEvents.callId(event.type, event.data)?.let { callRead(it) }
+                    AgentEvent.HELLO -> state.value.calls.keys.forEach { scope.launch { callRead(it) } }
+                    CallEvents.CALL_UPDATED -> CallEvents.callId(event.type, event.data)?.let { id ->
+                        if (CallEvents.channelId(event.data) == channelId || id in state.value.calls) callRead(id)
                     }
                     CallEvents.RECORDING_UPDATED -> CallEvents.callId(event.type, event.data)?.let { id ->
-                        if (state.value.calls.any { it.id == id }) recordingRead(id)
+                        if (id in state.value.calls) recordingRead(id)
                     }
+                    CallEvents.CALL_DELETED -> CallEvents.callId(event.type, event.data)?.let(::drop)
                 }
             }
         }
-        player?.let { p -> scope.launch { p.playback.collect { playback -> state.update { it.copy(playback = playback?.takeIf { pb -> it.calls.any { c -> c.id == pb.callId } }) } } } }
+        player?.let { p -> scope.launch { p.playback.collect { playback -> state.update { it.copy(playback = playback?.takeIf { pb -> pb.callId in it.calls }) } } } }
     }
 
-    private suspend fun read() {
-        try {
-            val (calls, _) = backend.history(channelId, limit = PAGE)
-            state.update { old -> old.copy(calls = (calls + old.calls.filter { kept -> calls.none { it.id == kept.id } }).sortedByDescending { it.startedAt }, loaded = true) }
-            for (call in calls) if (call.outcome == CallOutcome.Connected && state.value.recordings[call.id] !is RecordingState.Loaded) recordingRead(call.id)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            state.update { it.copy(loaded = true) }
+    /** Reads [callId] once, as its message's card shows: a call held, gone or being read is left as it is. */
+    fun want(callId: String) {
+        val snap = state.value
+        if (callId in snap.calls || callId in snap.gone) return
+        synchronized(reading) { if (!reading.add(callId)) return }
+        scope.launch {
+            try { callRead(callId) } finally { synchronized(reading) { reading.remove(callId) } }
         }
     }
 
     private suspend fun callRead(callId: String) {
-        val call = try { backend.call(callId) } catch (e: CancellationException) { throw e } catch (_: Exception) { return } ?: return
+        val call = try {
+            backend.call(callId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: CallException) {
+            // Refused (no longer the reader's to see) is as gone as not found; anything else is asked again later.
+            if (e.refusal == CallRefusal.Forbidden) drop(callId)
+            return
+        } catch (_: Exception) {
+            return
+        }
+        if (call == null) return drop(callId)
         take(call)
         if (call.outcome == CallOutcome.Connected) recordingRead(callId)
     }
@@ -89,7 +103,18 @@ class CallHistory internal constructor(
     /** Takes a call as the server last said it, from the page's own store too. */
     fun take(call: Call) {
         if (call.channelId != channelId) return
-        state.update { old -> old.copy(calls = (old.calls.filter { it.id != call.id } + call).sortedByDescending { it.startedAt }) }
+        state.update { old -> old.copy(calls = old.calls + (call.id to call), gone = old.gone - call.id) }
+    }
+
+    /** Forgets a call the server has no more, and stops its recording if it plays. */
+    private fun drop(callId: String) {
+        if (state.value.playback?.callId == callId) player?.stop()
+        state.update { old ->
+            old.copy(
+                calls = old.calls - callId, gone = old.gone + callId, recordings = old.recordings - callId,
+                playback = old.playback?.takeUnless { it.callId == callId }, playbackFailed = old.playbackFailed?.takeUnless { it == callId },
+            )
+        }
     }
 
     private suspend fun recordingRead(callId: String) {
@@ -101,7 +126,8 @@ class CallHistory internal constructor(
         } catch (_: Exception) {
             null
         }
-        state.update { it.copy(recordings = it.recordings + (callId to (recording?.let(RecordingState::Loaded) ?: RecordingState.Missing))) }
+        // Deleted meanwhile: nothing to keep.
+        state.update { if (callId in it.gone) it else it.copy(recordings = it.recordings + (callId to (recording?.let(RecordingState::Loaded) ?: RecordingState.Missing))) }
     }
 
     /** Plays a ready recording, every voice at its offset; another one stops. Playing the one paused resumes it. */
@@ -121,9 +147,5 @@ class CallHistory internal constructor(
     fun close() {
         job.cancel()
         player?.stop()
-    }
-
-    companion object {
-        const val PAGE = 20
     }
 }

@@ -89,7 +89,7 @@ final class FeatureFlagAskTests: XCTestCase {
         XCTAssertEqual(http.requests(route).count, 1)
         let body = try XCTUnwrap(http.requests(route).first).jsonBody([String: JSONValue].self)
         XCTAssertEqual(body["flag_keys_to_evaluate"], .array([.string("direct-connection-migration-note"), .string("other-flag")]))
-        XCTAssertEqual(FeatureFlag.all.map(\.key), ["direct-connection-migration-note", "desktop-local-one-qr", "desktop-cloud-qr-signin"])
+        XCTAssertEqual(FeatureFlag.all.map(\.key), ["direct-connection-migration-note", "desktop-local-one-qr", "desktop-cloud-qr-signin", "mobile-onboarding"])
     }
 
     /// Coming back to the app asks again; an ask on its way is the one
@@ -224,15 +224,59 @@ final class FeatureFlagAskTests: XCTestCase {
         XCTAssertFalse(migration().isOn(optedOut: false), "nothing asks: a build without analytics")
     }
 
+    /// A flag with several variants says which this install has, and an off
+    /// one none.
+    func testAVariantIsRead() async {
+        let flag = FeatureFlag(key: "several")
+        await ask(answering(#"{"flags":{"several":{"key":"several","enabled":true,"variant":"second"}}}"#), flag: flag)
+        XCTAssertEqual(flag.answer, FlagAnswer(isOn: true, variant: "second"))
+        await ask(answering(#"{"flags":{"several":{"key":"several","enabled":false,"variant":"second"}}}"#), flag: flag)
+        XCTAssertEqual(flag.answer, false)
+    }
+
+    /// A new install's first launch waits for the answer, not past its
+    /// limit, and not at all where nothing is asked or the ask failed.
+    func testWaitingForTheFirstAnswer() async {
+        let clock = ContinuousClock()
+        let flag = FeatureFlag(key: FeatureFlag.mobileOnboardingKey)
+        let gated = GatedHTTP(status: 200, body: #"{"flags":{"mobile-onboarding":{"enabled":true,"variant":"login-first"}}}"#)
+        let analytics = started(gated, flag: flag)
+        await gated.started(1)
+        let capped = await clock.measure { await analytics.flagsAnswered(within: .milliseconds(100)) }
+        XCTAssertGreaterThanOrEqual(capped, .milliseconds(100))
+        XCTAssertNil(flag.answer)
+        gated.release()
+        await analytics.flagsAnswered(within: .seconds(30))
+        XCTAssertEqual(flag.answer?.variant, "login-first")
+
+        let failing = FakeHTTP()
+        failing.on(route) { _ in throw URLError(.notConnectedToInternet) }
+        let consent = AnalyticsConsent(storage: InMemoryKeyValueStore())
+        consent.setDeviceOptOut(true)
+        for quick in [started(failing, flag: other()), started(failing, flag: other(), flagKey: nil, accounts: nil),
+                      started(failing, flag: other(), consent: consent)] {
+            let taken = await clock.measure { await quick.flagsAnswered(within: .seconds(30)) }
+            XCTAssertLessThan(taken, .seconds(10))
+        }
+    }
+
+    /// An install is new until analytics has kept anything on the phone:
+    /// its id, or an opt-out, which deletes that id.
+    func testANewInstallIsOneThatKeptNothing() {
+        XCTAssertTrue(Analytics.isNewInstall(InMemoryKeyValueStore()))
+        XCTAssertFalse(Analytics.isNewInstall(InMemoryKeyValueStore([AnalyticsEngine.installKey: "id"])))
+        XCTAssertFalse(Analytics.isNewInstall(InMemoryKeyValueStore([AnalyticsConsent.deviceKey: "1"])))
+    }
+
     /// PostHog's v1 answer, a variant name counting as on; and a key xtool
     /// left unexpanded is no key.
     func testTheOlderAnswerAndTheKey() {
         let keys = [FeatureFlag.migrationNoteKey, "other-flag"]
-        func answer(_ body: String) -> [String: Bool]? { FeatureFlagAsk.answer(keys: keys, status: 200, body: Data(body.utf8)) }
+        func answer(_ body: String) -> [String: FlagAnswer]? { FeatureFlagAsk.answer(keys: keys, status: 200, body: Data(body.utf8)) }
         XCTAssertEqual(answer(#"{"featureFlags":{"direct-connection-migration-note":true}}"#),
                        ["direct-connection-migration-note": true, "other-flag": false])
         XCTAssertEqual(answer(#"{"featureFlags":{"other-flag":"test"}}"#),
-                       ["direct-connection-migration-note": false, "other-flag": true])
+                       ["direct-connection-migration-note": false, "other-flag": FlagAnswer(isOn: true, variant: "test")])
         XCTAssertEqual(answer(#"{"featureFlags":{"direct-connection-migration-note":false}}"#),
                        ["direct-connection-migration-note": false, "other-flag": false])
         XCTAssertEqual(answer(#"{"featureFlags":{}}"#), ["direct-connection-migration-note": false, "other-flag": false])

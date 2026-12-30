@@ -28,6 +28,7 @@
     <string name="share_kind_settings">Настройки</string>
     <string name="share_kind_workspace">Рабочая область</string>
     <string name="share_kind_project">Проект</string>
+    <string name="share_kind_quest">Квест</string>
     <plurals name="share_preview_members">
         <item quantity="one">%d участник</item>
         <item quantity="few">%d участника</item>
@@ -36,4 +37,5 @@
     </plurals>
     <string name="share_sheet_share_file">Поделиться файлом</string>
     <string name="share_sheet_title">Поделиться: %1$s</string>
+    <string name="share_kind_folder">Папка</string>
 </resources>

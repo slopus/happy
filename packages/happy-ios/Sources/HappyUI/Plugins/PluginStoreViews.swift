@@ -120,14 +120,15 @@ final class PluginIconView: UIView {
         ImageFade.show(image, in: picture, fade: picture.image != nil)
         backgroundColor = image == nil ? UIColor(Palette.storeIconEmpty) : .clear
         glyph.isHidden = image != nil
-        if glyph.image == nil || glyph.bounds.width != bounds.width {
-            glyph.image = Glyphs.image("plugin", size: max(12, (bounds.width * 0.45).rounded()))
-        }
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         picture.frame = bounds
+        // Its size is known only once it is laid out.
+        if glyph.image == nil || glyph.bounds.width != bounds.width {
+            glyph.image = Glyphs.image("plugin", size: max(12, (bounds.width * 0.45).rounded()))
+        }
         glyph.frame = bounds
     }
 }
@@ -230,24 +231,34 @@ final class PluginRowView: UIView {
 
     /// `count`: how many times it is installed, said before its tagline.
     func show(_ plugin: Plugin, action: PluginStoreAction, count: Int = 0, picture: UIImage?, separator: Bool) {
-        pluginId = plugin.id
-        title.text = plugin.name
         let words = [count > 0 && plugin.kind == .integration ? Strings.Plugins.installedCount(count) : "", plugin.tagline].filter { !$0.isEmpty }.joined(separator: " · ")
+        pill.show(action)
+        pill.accessibilityIdentifier = "plugin-pill:\(plugin.id)"
+        show(plugin.id, name: plugin.name, words: words, pill: true, picture: picture, separator: separator)
+    }
+
+    /// One made on the server: nothing to install, so no pill.
+    func show(_ plugin: CustomPlugin, picture: UIImage?, separator: Bool) {
+        show("custom:\(plugin.id)", name: plugin.name, words: plugin.description, pill: false, picture: picture, separator: separator)
+    }
+
+    private func show(_ id: String, name: String, words: String, pill shows: Bool, picture: UIImage?, separator: Bool) {
+        pluginId = id
+        title.text = name
         tagline.text = words
         tagline.isHidden = words.isEmpty
-        pill.show(action)
+        pill.isHidden = !shows
         icon.show(picture, radius: PluginRowLayout.Metrics.iconRadius)
         showsSeparator = separator
-        accessibilityIdentifier = "plugin-row:\(plugin.id)"
-        pill.accessibilityIdentifier = "plugin-pill:\(plugin.id)"
+        accessibilityIdentifier = "plugin-row:\(id)"
         title.accessibilityTraits = .button
         title.isAccessibilityElement = true
-        title.accessibilityLabel = [plugin.name, words].filter { !$0.isEmpty }.joined(separator: ", ")
+        title.accessibilityLabel = [name, words].filter { !$0.isEmpty }.joined(separator: ", ")
         setNeedsLayout()
     }
 
     func layout(width: CGFloat) -> PluginRowLayout {
-        PluginRowLayout(width: width, title: .label(title), tagline: tagline.isHidden ? nil : .label(tagline), pill: pill.sizeThatFits(.zero),
+        PluginRowLayout(width: width, title: .label(title), tagline: tagline.isHidden ? nil : .label(tagline), pill: pill.isHidden ? nil : pill.sizeThatFits(.zero),
                         separator: showsSeparator, hairline: 1 / max(1, traitCollection.displayScale))
     }
 
@@ -259,7 +270,7 @@ final class PluginRowView: UIView {
         icon.frame = layout.icon
         title.frame = layout.title
         tagline.frame = layout.tagline ?? .zero
-        pill.frame = layout.pill
+        pill.frame = layout.pill ?? .zero
         separator.isHidden = layout.separator == nil
         separator.frame = layout.separator ?? .zero
     }

@@ -47,11 +47,12 @@ struct ChannelLead {
         forwarded = said.isEmpty ? nil : mark == nil && item.forwarded?.withAI != true ? line(said, ChatTextStyles.replyQuote, quiet)
             : MeasuredText(ChatTextStyles.replyQuote.string(said, color: quiet, in: environment))
         quote = item.replyTo
+        let agent = (people?.agent ?? ChannelAgent()).name
         if let quote {
             let name = quote.author.map { id in
-                if quote.byAgent, people?.messaging != true { return quote.agentName ?? Strings.Messaging.happy }
+                if quote.byAgent, people?.messaging != true { return quote.agentName ?? agent }
                 let person = id == people?.me && !quote.byAgent ? Strings.Messaging.you : people?.name(id) ?? Strings.Messaging.someone
-                let named = Strings.Messaging.quoted(person, byAgent: quote.byAgent)
+                let named = Strings.Messaging.quoted(person, byAgent: quote.byAgent, agent: agent)
                 return quote.withAI ? Strings.WithAI.name(named) : named
             }
             let tone = quote.byAgent ? Palette.agentName : Palette.personName(hue: MessagingRules.nameHue(quote.author ?? ""))
@@ -76,7 +77,7 @@ struct ChannelLead {
     /// it (`place`), else who wrote it, or only that it is from a task.
     private static func from(_ source: ChatItem.Forwarded, place: References.Place?, people: ChatPeople?) -> String {
         let person = people?.name(source.author) ?? Strings.Messaging.someone
-        let named = source.agentName ?? Strings.Messaging.quoted(person, byAgent: source.byAgent)
+        let named = source.agentName ?? Strings.Messaging.quoted(person, byAgent: source.byAgent, agent: (people?.agent ?? ChannelAgent()).name)
         let name = source.withAI ? Strings.WithAI.name(named) : named
         let inTask = if case .task? = source.origin { true } else { false }
         // An agent's words are its conversation's; a person's, or a named agent's in a task, are theirs, there.

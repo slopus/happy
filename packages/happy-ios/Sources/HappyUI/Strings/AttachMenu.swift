@@ -23,7 +23,8 @@ extension Strings {
         public static func picked(_ count: Int) -> String { L.native_attachMenu_picked(count: count) }
         /// A picture's other action: Telegram opens it, the circle picks it.
         public static var preview: String { L.native_attachMenu_preview }
-        public static var send: String { L.native_attachMenu_send }
+        /// The preview's check, which puts the picks in the message.
+        public static var add: String { L.native_library_add }
         /// The picked count at the top right, which puts them in the
         /// message rather than sending them.
         public static var confirmHint: String { L.native_attachMenu_confirmHint }

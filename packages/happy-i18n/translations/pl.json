@@ -925,6 +925,10 @@
     "onboarding.openStep": "Otwórz Happy i wybierz „Link Mobile App”",
     "onboarding.openBody": "To ostatni krok konfiguracji na komputerze. Pojawi się tam kod QR.",
     "onboarding.scanStep": "Zeskanuj kod QR",
+    "onboarding.setUpServer": "Skonfiguruj serwer",
+    "onboarding.welcomeEmailBody": "Wyślemy Ci e-mailem kod, aby przejść dalej.",
+    "onboarding.continueWithoutAccount": "Kontynuuj bez konta",
+    "onboarding.scanHint": "Pobierz Happy Desktop ze strony happy.engineering i wybierz „Połącz telefon”.",
     "onboarding.scanButton": "Skanuj kod QR",
     "onboarding.pasteLink": "Nie możesz zeskanować kodu QR? Wklej link",
     "onboarding.pasteLinkTitle": "Wklej link",
@@ -1225,10 +1229,6 @@
     },
     "newWork.botFailed": {
       "t": "Nie udało się uruchomić bota. ${reason} Twój tekst i załączniki wciąż tu są."
-    },
-    "computerStep.desktopButton": "Kontynuuj konfigurację na telefonie",
-    "computerStep.switch": {
-      "t": "U góry przełącz się na ${cloud}, a następnie kliknij tęczowy przycisk „${desktopButton}”."
     },
     "cloudInvites.revoke": "Unieważnij",
     "cloudInvites.revokeTitle": "Unieważnić to zaproszenie?",

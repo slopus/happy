@@ -64,13 +64,13 @@ class ClusterAutomata(private val client: AgentClient) : AutomataBackend {
         client.send("GET", AutomataPaths.file(automatonId, widgetId), category = RequestCategory.File).body
 
     override suspend fun media(automatonId: String, widgetId: String, index: Int): ByteArray =
-        client.send("GET", AutomataPaths.media(automatonId, widgetId, index), category = RequestCategory.File).body
+        client.send("GET", AutomataPaths.media(automatonId, widgetId, index), category = RequestCategory.Picture).body
 
     override suspend fun activity(activityId: String): JsonObject? =
         found { client.decode<JsonObject>("GET", AutomataPaths.activity(activityId)).let { it["activity"].obj ?: it } }
 
     override suspend fun activityMedia(activityId: String, index: Int): ByteArray =
-        client.send("GET", AutomataPaths.activityMedia(activityId, index), category = RequestCategory.File).body
+        client.send("GET", AutomataPaths.activityMedia(activityId, index), category = RequestCategory.Picture).body
 
     private suspend fun <T> found(read: suspend () -> T?): T? = try {
         read()

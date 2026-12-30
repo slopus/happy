@@ -79,6 +79,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
     override var saysOwnStep: Bool { true }
     /// Complete went through and the flow connects: the button spins.
     private var handedOff = false
+    private var companion: OnboardingNoticeViewController?
     /// Back shows: the account has other servers to go back to.
     private(set) var offersBack = false
     /// Back, where it shows: with other servers, or once Complete failed, so
@@ -321,9 +322,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         super.viewWillDisappear(animated)
         if keyboard.isDriving { keyboard.dismissImmediately() }
         navigationController?.interactivePopGestureRecognizer?.isEnabled = true
-        // The full-screen computer handoff is part of this chat. Its
-        // progress and dismissal both depend on reads continuing underneath.
-        if handoff == nil || isBeingDismissed || navigationController?.isBeingDismissed == true { pause() }
+        pause()
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -344,7 +343,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
     /// Read while on screen and in front: never under another screen.
     private func resume() {
         guard let chat, !handedOff, navigationController?.topViewController === self,
-              viewIfLoaded?.window != nil || handoff?.screen.presentingViewController != nil else { return }
+              viewIfLoaded?.window != nil else { return }
         inFront = true
         watchSteps()
         if joining == .failed { join() }
@@ -401,6 +400,30 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         let old = self.state
         self.state = state
         if isViewLoaded, state.problem != old.problem { placeBack() }
+        if state.status == .completed, old.status != .completed, let named = state.server {
+            completed(named)
+            return
+        }
+        // Leave the chat in front for presence and long polls, with no step host or actions.
+        if state.continueOnDesktop, state.problem == nil, !state.signedOut {
+            if companion == nil {
+                view.endEditing(true)
+                let wait = OnboardingNoticeViewController.setupHeld(context: context)
+                addChild(wait)
+                wait.view.frame = view.bounds
+                wait.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                view.addSubview(wait.view)
+                wait.didMove(toParent: self)
+                companion = wait
+            }
+            return
+        }
+        if let companion {
+            companion.willMove(toParent: nil)
+            companion.view.removeFromSuperview()
+            companion.removeFromParent()
+            self.companion = nil
+        }
         // The chat's first page: who the person meets, once per arrival.
         if old.status == nil, state.status != nil {
             met = true
@@ -468,8 +491,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
             stepHost = host
             if let (action, card) = queued {
                 queued = nil
-                // The handoff's scan is over its screen, not the chat.
-                host.perform(action, on: card, from: handoff.map { $0.screen as UIViewController } ?? self)
+                host.perform(action, on: card, from: self)
             }
         }
     }
@@ -537,7 +559,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
     private func completed(_ named: CloudServer) {
         report.completed(here: finishesHere)
         // The chat was this server's walk: it opens on its Chief of Staff (`OnboardingPresenter.chatted`).
-        if let origin = named.origin { OnboardingPresenter.chatted.insert(origin) }
+        if let key = CloudScreens.cacheKey(for: named, context: context) { OnboardingPresenter.chatted.insert(key) }
         handedOff = true
         watchSteps()
         redraw()
@@ -629,21 +651,15 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         Task { await chat.retry() }
     }
 
-    /// Complete, pressed: `byHand` false when the handoff's screen finishes
-    /// the chat here instead.
-    private func completeTapped(byHand: Bool = true) {
+    private func completeTapped() {
         guard let chat, !complete.isLoading else { return }
-        if byHand { Analytics.shared.chatControlUsed(.chatComplete) }
-        // Completed already from another device: this press only opens it.
-        if !byHand || state.status == .completable { finishesHere = true }
+        Analytics.shared.chatControlUsed(.chatComplete)
+        if state.status == .completable { finishesHere = true }
         complete.isLoading = true
         Task { await chat.complete() }
     }
 
-    /// Complete was pressed here, or the handoff finished the chat here.
     private var finishesHere = false
-    /// The handoff's screen is finishing the chat: Complete is not the person's to press.
-    private var handoffFinishes = false
 
     // MARK: Analytics
 
@@ -654,11 +670,11 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
     }
 
     /// Tells analytics how the chat stands. With something over the chat
-    /// (a sheet, a prompt, the handoff's screen) nothing new under it was
+    /// (a sheet, a prompt) nothing new under it was
     /// seen: it is asked again until that has gone.
     private func followReport() {
-        let covered = presentedViewController != nil || navigationController?.presentedViewController != nil || handoff != nil
-        report.follow(state, inFront: inFront && !covered, asksComplete: !state.completing && !handedOff && !handoffFinishes,
+        let covered = presentedViewController != nil || navigationController?.presentedViewController != nil
+        report.follow(state, inFront: inFront && !covered, asksComplete: !state.completing && !handedOff,
                       finishedHere: { [weak self] item in self?.cards[item]?.card.map { self?.stepHost?.finishedHere($0) ?? false } ?? false },
                       connecting: joinProblem, stalled: stalled && joinProblem == nil)
         guard inFront, covered, uncovering == nil else { return }
@@ -712,7 +728,6 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         // elsewhere before it was ever shown is no card at all.
         let said = state.setupCards()
         defer {
-            followHandoff()
             answerAwaited()
             followReport()
         }
@@ -990,9 +1005,8 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
     private func act(_ action: SetupStepAction, on card: SetupStepCard) {
         guard !handedOff, !state.completing else { return }
         view.endEditing(true)
+        let action: SetupStepAction = card.kind == .computer && action == .primary ? .skip : action
         used(action, on: card)
-        // Continue on desktop: the handoff screen over the chat, which does the step (`handOff`).
-        if action == .primary, card.kind == .computer { return handOff(card) }
         // Skip answers the card the agent waits on, as Desktop's does: the chat records the gate's skip where the
         // step may be skipped, and the agent goes on either way (`option_id: "skip"`).
         if action == .skip, card.item == state.awaiting, state.status == .waiting, state.sending == nil, let chat {
@@ -1016,7 +1030,6 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
             Analytics.shared.chatControlUsed(control, card: step, provider: provider)
         }
         switch action {
-        case .primary where card.kind == .computer: if handoff == nil { say(.chatHandoffOpen) }
         case .primary: say(.chatStepStart, Self.vendor(card.lead))
         case .more: say(.more)
         case .cancel: say(.chatStepCancel)
@@ -1025,70 +1038,6 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
             // A row that failed says Retry.
             say(row.state == .failed ? .retry : .chatImportFound, Self.vendor(row))
         case .skip: break
-        }
-    }
-
-    /// The computer's step handed off (Steve, 2026-12-21): its screen over
-    /// the chat, from the card's Continue on desktop. Scan QR code there is
-    /// the step's own; Skip goes back and answers the card as skipped. Once
-    /// the computer is approved it waits for setup there, until the chat
-    /// says onboarding is finished, and then the chat completes.
-    private var handoff: (screen: ComputerHandoffViewController, item: String)?
-
-    private func handOff(_ card: SetupStepCard) {
-        guard handoff == nil else { return }
-        let screen = ComputerHandoffViewController(context: context, copy: card.custom)
-        screen.onScan = { [weak self] screen in
-            guard let self, let card = currentHandoffCard else { return }
-            if card.phase == .pending, queued == nil { Analytics.shared.chatControlUsed(.chatStepStart, card: .computer) }
-            if let stepHost { return stepHost.perform(.primary, on: card, from: screen) }
-            queued = (.primary, card)
-            join()
-            redraw()
-        }
-        screen.onSkip = { [weak self] in
-            guard let self, let card = currentHandoffCard else { return }
-            closeHandoff {
-                // A desktop that already connected has moved past this card.
-                // The press only closed the instructions then.
-                guard self.state.awaiting == card.item else { return Analytics.shared.chatControlUsed(.close, card: .computer) }
-                self.act(.skip, on: card)
-            }
-        }
-        handoff = (screen, card.item)
-        present(screen, animated: true)
-        followHandoff()
-    }
-
-    /// The handed-off step's card as it stands now.
-    private var currentHandoffCard: SetupStepCard? {
-        guard let handoff else { return nil }
-        return cards[handoff.item]?.card
-    }
-
-    private func closeHandoff(then: (() -> Void)? = nil) {
-        guard let screen = handoff?.screen else { then?(); return }
-        handoff = nil
-        if screen.presentingViewController != nil, !screen.isBeingDismissed {
-            screen.dismiss(animated: true) { then?() }
-        } else {
-            then?()
-        }
-    }
-
-    /// The handoff screen follows its step and the chat: over once onboarding is finished there (the chat completes,
-    /// as its Complete does), or once the step was skipped or offered again.
-    private func followHandoff() {
-        guard let handoff, let card = currentHandoffCard else { return }
-        handoff.screen.show(card)
-        if state.status == .completed {
-            handoffFinishes = true
-            closeHandoff { [weak self] in
-                guard let self, state.status == .completed else { return }
-                completeTapped(byHand: false)
-            }
-        } else if card.phase == .skipped || card.phase == .continued || state.problem != nil {
-            closeHandoff()
         }
     }
 
@@ -1540,7 +1489,7 @@ enum OnboardingChatMarkdown {
         return out
     }
 
-    /// `style`: the bubbles' own words, or the text it stands in for (a card's body, the handoff screen's).
+    /// `style`: the bubbles' own words, or the text it stands in for (a card's body).
     /// `centred`: its paragraphs are, as that screen's line is; its lists never.
     static func render(_ markdown: String, color: UIColor, style: TextStyle = TextStyles.startSlideBody, centred: Bool = false) -> NSAttributedString {
         let out = NSMutableAttributedString()

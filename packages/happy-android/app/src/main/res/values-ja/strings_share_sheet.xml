@@ -28,9 +28,11 @@
     <string name="share_kind_settings">設定</string>
     <string name="share_kind_workspace">ワークスペース</string>
     <string name="share_kind_project">プロジェクト</string>
+    <string name="share_kind_quest">クエスト</string>
     <plurals name="share_preview_members">
         <item quantity="other">メンバー %d 人</item>
     </plurals>
     <string name="share_sheet_share_file">ファイルを共有</string>
     <string name="share_sheet_title">%1$s を共有</string>
+    <string name="share_kind_folder">フォルダ</string>
 </resources>

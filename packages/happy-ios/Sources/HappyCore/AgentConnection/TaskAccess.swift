@@ -1,6 +1,23 @@
 import Foundation
 import HappyWire
 
+/// A link may point outside the current layout. Ask only for its owning
+/// task, including the caller's membership and the archive rules. Neither
+/// read by itself joins a task or restores it.
+struct LinkedTask: Decodable, Sendable {
+    let task: DesktopSnapshot.Owner
+    let membership: DesktopSnapshot.Membership?
+
+    static func read(_ agentId: String, client: AgentClient) async throws -> LinkedTask? {
+        struct Agent: Decodable { let taskId: String? }
+        let owner = try await client.decode(Agent.self, "GET", "/v0/agents/\(AgentClient.escape(agentId))")
+        guard let id = owner.taskId, !id.isEmpty else { return nil }
+        let result = try await client.decode(Self.self, "GET", "/v0/tasks/\(AgentClient.escape(id))")
+        guard result.task.id == id, result.membership.map({ $0.taskId == id }) ?? true else { throw AgentClientError.invalidResponse }
+        return result
+    }
+}
+
 /// What opening a task's conversation, or one of its subtasks', does for
 /// the person (Kirill: never stuck outside a task they opened). From a
 /// link, search, the Feed, a notification or a row, it just works: a task

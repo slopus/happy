@@ -188,8 +188,9 @@ tap opens the full camera over the menu on the same engine
 nothing is reconfigured. As in Telegram the camera then keeps shooting:
 each photo lands at the head of the menu's grid already picked and
 numbered (`AttachEditingLibrary.add(shot:)`), the first one opens in the
-viewer over the camera with the caption, the editor and send, and back
-returns to the camera. The shots gather in a strip over the shutter (the
+viewer over the camera with the editor and the check that puts the picks in
+the message, and back returns to the camera. Where one picture is wanted
+(`LibraryPicker`, a limit of 1) the first shot is it. The shots gather in a strip over the shutter (the
 counter beside it opens and closes it; a thumbnail opens the viewer there).
 Closing the camera gives the tile its picture back and leaves the menu with
 the shots picked.

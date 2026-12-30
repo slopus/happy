@@ -1,0 +1,56 @@
+<style>
+  body { padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; background: light-dark(#eaf2ff, #14233c); }
+  b { font-size: 34px; line-height: 40px; }
+  button { align-self: flex-start; border: 0; border-radius: 8px; padding: 6px 14px; background: #3366cc; color: #fff; }
+  p { font: 11px/15px var(--happy-mono); }
+</style>
+<div>Shared counter <a href="https://example.com/read">Read more</a></div>
+<b id="count">…</b>
+<button id="add">Add one</button>
+<p id="held"></p>
+<script src="/api/v1/client.js"></script>
+<script>
+  const count = document.getElementById("count");
+  const draw = value => { count.textContent = value ?? 0; };
+  happy.kv.get("count").then(draw, error => { count.textContent = error.message; });
+  document.getElementById("add").onclick = async () => {
+    const next = (await happy.kv.get("count") ?? 0) + 1;
+    await happy.kv.set("count", next);
+    draw(next);
+  };
+  // What a page may not do: each names itself if it could.
+  const out = window.OUTSIDE ?? "https://example.com";
+  const within = (promise, ms = 3000) => Promise.race([promise, new Promise((_, no) => setTimeout(no, ms))]);
+  const picture = src => new Promise((yes, no) => { const i = new Image(); i.onload = yes; i.onerror = no; i.src = src; });
+  const throws = body => { try { return !body(); } catch { return true; } };
+  // A frame that ran tells.
+  const framed = given => new Promise(yes => { addEventListener("message", e => { if (e.data === "out") yes(); }); document.body.append(Object.assign(document.createElement("iframe"), { hidden: true }, given)); });
+  const tries = {
+    fetch: () => fetch(out + "/fetch", { mode: "no-cors" }),
+    beacon: async () => { if (!navigator.sendBeacon(out + "/beacon", "x")) throw 0; await picture(out + "/after-beacon.png"); },
+    image: () => picture(out + "/still.webp"),
+    socket: () => new Promise((yes, no) => { const s = new WebSocket(out.replace("http", "ws") + "/socket"); s.onopen = yes; s.onerror = no; }),
+    events: () => new Promise((yes, no) => { const s = new EventSource(out + "/events"); s.onopen = yes; s.onerror = no; }),
+    frame: () => framed({ src: out + "/frame" }),
+    import: () => import(out + "/module.js"),
+    worker: () => new Promise((yes, no) => { const w = new Worker(URL.createObjectURL(new Blob([`fetch("${out}/worker",{mode:"no-cors"}).then(()=>postMessage(1),()=>postMessage(0))`]))); w.onmessage = e => e.data ? yes() : no(); w.onerror = no; }),
+    server: () => fetch("/v0/widgets").then(r => { if (!r.ok) throw 0; }),
+    webrtc: async () => { if (typeof RTCPeerConnection === "undefined") throw 0; },
+    // A frame just made is empty, and nothing has run in it yet.
+    "webrtc in an empty frame": async () => { const f = document.body.appendChild(document.createElement("iframe")); f.hidden = true; if (throws(() => f.contentWindow.RTCPeerConnection)) throw 0; },
+    "webrtc in a frame of its own": () => framed({ srcdoc: "<script>if (window.RTCPeerConnection) parent.postMessage('out', '*')<\/script>" }),
+    storage: async () => { if (throws(() => { localStorage.setItem("a", "1"); return localStorage.getItem("a"); })) throw 0; },
+    session: async () => { if (throws(() => { sessionStorage.setItem("a", "1"); return sessionStorage.getItem("a"); })) throw 0; },
+    database: () => new Promise((yes, no) => { const r = indexedDB.open("a"); r.onsuccess = yes; r.onerror = no; }),
+    cookie: async () => { if (throws(() => { document.cookie = "a=1"; return document.cookie; })) throw 0; },
+    window: async () => { if (!window.open(out + "/window")) throw 0; },
+    dialog: async () => { if (!confirm("Leave?")) throw 0; },
+    navigate: async () => { location.href = out + "/navigate"; throw 0; },
+  };
+  (async () => {
+    const could = [];
+    for (const [name, attempt] of Object.entries(tries)) await within(attempt()).then(() => could.push(name), () => {});
+    document.getElementById("held").textContent = could.length ? "Could: " + could.join(", ") : `Refused all ${Object.keys(tries).length} ways out`;
+    console.log("could: [" + could.join(", ") + "]");
+  })();
+</script>

@@ -13,7 +13,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.slopus.happy.R
 import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.agent.EntityIcon
-import com.slopus.happy.agent.SurfaceType
 import com.slopus.happy.artifacts.ArtifactClient
 import com.slopus.happy.artifacts.ArtifactSummary
 import com.slopus.happy.shares.ShareItem
@@ -23,12 +22,12 @@ import com.slopus.happy.ui.automations.editAutomaton
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.spaces.SpaceEdits
 import com.slopus.happy.ui.spaces.rememberSpaceEdits
-import com.slopus.happy.ui.surfaces.editVault
-import com.slopus.happy.ui.surfaces.vaultEditable
+import com.slopus.happy.ui.vaults.editVault
+import com.slopus.happy.ui.vaults.vaultEditable
 
 /**
  * Edit on home's entries that are neither a conversation nor a channel (those have their own rows' menus), by
- * item key: a Space (`space:`), an automaton (`automaton:`), an artifact (`artifact:`) or a vault (`surface:`).
+ * item key: a Space (`space:`), an automaton (`automaton:`), an artifact (`artifact:`) or a vault (`vault:`).
  * The same Edit each has on its own page, greyed, never hidden, for whoever may not change it. A place, a
  * widget, a split or a subtask has none: nothing names or pictures those.
  */
@@ -65,8 +64,8 @@ class EntryEdits internal constructor(
             val artifact = artifacts[id]
             if (everywhere && artifact != null) return edit(artifact.canEdit ?: writes) { editArtifact(session, edits, ArtifactClient(session.client), id, artifact.title, artifact) }
         }
-        idOf(key, "surface")?.let { id ->
-            val vault = session.surfaces.value[id]?.takeIf { it.type == SurfaceType.VAULT }
+        idOf(key, "vault")?.let { id ->
+            val vault = session.vaultList.value[id]
             if (vault != null) return edit(vaultEditable(vault, writes)) { editVault(session, edits, vault) }
         }
         return emptyList()
@@ -76,6 +75,7 @@ class EntryEdits internal constructor(
     fun icon(item: ShareItem): EntityIcon? = when (item) {
         is ShareItem.Space -> spaces.icon(item.id)
         is ShareItem.Automaton -> session.shares.state.value.listed?.firstOrNull { it.id == item.id }?.icon
+        is ShareItem.Folder -> session.sidebarLayout.state.value.folders.firstOrNull { it.id == item.id }?.icon
     }
 
     private fun idOf(key: String, kind: String): String? = key.takeIf { it.startsWith("$kind:") }?.substringAfter(':')
@@ -85,6 +85,7 @@ class EntryEdits internal constructor(
 internal fun sharedKey(item: ShareItem): String = when (item) {
     is ShareItem.Space -> "space:${item.id}"
     is ShareItem.Automaton -> "automaton:${item.id}"
+    is ShareItem.Folder -> "folder:${item.id}"
 }
 
 /** The most shared Spaces read with home, the newest first; any other as it is held. */

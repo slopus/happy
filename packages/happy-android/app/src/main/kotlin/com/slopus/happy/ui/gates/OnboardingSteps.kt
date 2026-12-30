@@ -203,7 +203,6 @@ internal fun skipAction(actions: OnboardingActions, runner: Runner, gateId: Stri
 
 /** A gate's own Skip, as `control_used` names it. */
 private fun skipControl(gateId: String): com.slopus.happy.analytics.Control = when (gateId) {
-    OnboardingGate.CONTINUE_ON_COMPUTER -> com.slopus.happy.analytics.Control.GateComputerSkip
     else -> when (com.slopus.happy.analytics.OnboardingGateId.of(gateId)) {
         com.slopus.happy.analytics.OnboardingGateId.Profile -> com.slopus.happy.analytics.Control.GateProfileSkip
         com.slopus.happy.analytics.OnboardingGateId.Computer -> com.slopus.happy.analytics.Control.GateComputerSkip
@@ -263,86 +262,6 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
     }
     val shown = open?.let { name -> AiProvider.entries.firstOrNull { it.name == name } }
     if (shown != null && host != null) AiProviderSheet(shown, host, server, onDismiss = { open = null })
-}
-
-/**
- * Continue on your computer, titled Set up your desktop while optional (AI
- * already linked; Steve), the phone's own last step ([OnboardingGate.Kind.ContinueOnComputer]): three
- * numbered steps under the TV, the install screen's in onboarding's words
- * and iOS's (download Happy from happy.engineering and open it; switch to
- * Happy Cloud and click the rainbow Continue mobile onboarding; tap the
- * rainbow Scan QR code), each control named as it reads, in the title's
- * colour. Scan QR code is desktop's rainbow pill ([CloudAction.rainbow]),
- * so the phone's button matches the computer's (Kirill, 2026-12-15); once
- * the step is done it is the plain secondary. Scan QR code reads the computer's sign-in code and signs it in to this server
- * ([OnboardingActions.signInComputer]); other known codes go through Add after confirmation.
- * Skip in the bar, only while an AI provider is linked: without one, the
- * computer is the way on, and AI is set up there.
- */
-@Composable
-internal fun ContinueOnComputerStep(gate: OnboardingGate, server: String, actions: OnboardingActions) {
-    val runner = rememberRunner()
-    val scanner = com.slopus.happy.ui.connect.rememberQrScanner()
-    val add = LocalAddFlow.current
-    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
-    val linked = (gate.kind as? OnboardingGate.Kind.ContinueOnComputer)?.aiLinked ?: true
-    val notCode = stringResource(R.string.computer_step_not_code)
-    val noCamera = stringResource(R.string.scan_no_camera)
-    val unavailable = stringResource(R.string.scan_unavailable)
-    StepBarAction(skipAction(actions, runner, gate.id)?.takeIf { linked })
-    val scan = CloudAction(
-        stringResource(R.string.onboarding_scan_button),
-        {
-            runner.run(0, unavailable) {
-                when (val result = scanner.scan(com.slopus.happy.ui.connect.ScanRequest())) {
-                    is com.slopus.happy.ui.connect.ScanResult.Scanned -> {
-                        val route = ScanRoute.of(result.value, ConnectKind.Add)
-                        when {
-                            route is ScanRoute.ComputerSignIn -> actions.signInComputer?.invoke(route.code)
-                            add == null || route == ScanRoute.Problem(ScanProblem.NotHappy) -> runner.problem = notCode
-                            else -> add.open(route, PairingStart.Scan)
-                        }
-                    }
-                    is com.slopus.happy.ui.connect.ScanResult.Failed ->
-                        runner.problem = if (result.reason == com.slopus.happy.ui.connect.ScanFailure.NoCamera) noCamera else unavailable
-                    else -> Unit
-                }
-            }
-        },
-        enabled = runner.running == null && actions.signInComputer != null,
-        loading = runner.running == 0,
-        rainbow = !actions.done,
-        control = com.slopus.happy.analytics.Control.GateComputerAdd,
-    )
-    // Signed in from here already (a return after the computer was left to finish): Continue, and the code again if need be.
-    val done = actions.done
-    CloudFrame(
-        pinActions = true,
-        raised = true,
-        title = stringResource(if (linked) R.string.computer_step_title_optional else R.string.computer_step_title),
-        onBack = null,
-        body = stringResource(if (linked) R.string.computer_step_body else R.string.computer_step_body_ai, server),
-        art = R.raw.state_tv,
-        primary = if (done) continueAction(actions) else scan,
-        secondary = if (done) scan else null,
-        ghostSecondary = true,
-        // The whole step scrolls, the TV, title and words with the install steps (Kirill, 2026-12-15).
-        scrollsHeader = true,
-    ) {
-        val text = if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText
-        // Desktop's toggle and its rainbow button, named as the computer shows them.
-        val cloud = stringResource(R.string.computer_step_cloud)
-        val desktopButton = stringResource(R.string.computer_step_desktop_button)
-        com.slopus.happy.ui.start.InstallSteps(
-            text,
-            text.copy(alpha = StartSpec.SECONDARY_ALPHA),
-            onOpenSite = { uriHandler.openUri(com.slopus.happy.ui.onboarding.DESKTOP_URL) },
-            download = R.string.computer_step_download,
-            second = com.slopus.happy.ui.start.emphasized(stringResource(R.string.computer_step_switch, cloud, desktopButton), text, cloud, desktopButton),
-            third = com.slopus.happy.ui.start.emphasized(stringResource(R.string.computer_step_scan, scan.title), text, scan.title),
-        )
-        Problem(runner.problem)
-    }
 }
 
 /** One row of the plugins gate: a plugin, its logo and words, and whether it is connected. */

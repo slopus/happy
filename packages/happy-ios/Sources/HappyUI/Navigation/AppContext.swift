@@ -12,12 +12,18 @@ public final class AppContext {
     /// The build number (`CFBundleVersion`): every build of a version
     /// carries the same CalVer one and differs only by this.
     public let build: String?
+    /// The first screen's experiment (`mobile-onboarding`).
+    let welcome: WelcomeAssignment
+    /// A new root is being decided: the screens in the window are the old
+    /// one's, and whatever opens over them now would go with them.
+    var isRootPending = false
 
-    public init(account: AccountController, variant: AppVariant, version: String, build: String? = nil) {
+    public init(account: AccountController, variant: AppVariant, version: String, build: String? = nil, isNewInstall: Bool = false) {
         self.account = account
         self.variant = variant
         self.version = version
         self.build = build
+        welcome = WelcomeAssignment(isNewInstall: isNewInstall)
     }
 
     /// The custom server's host (and port), shown under the title; nil on

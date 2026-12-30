@@ -130,7 +130,7 @@ public enum HappyShareLink {
     private enum ShareTarget: Equatable {
         case agent(id: String, role: Role?)
         case artifact(id: String, version: Int?)
-        /// A workspace, project, surface or user, by its host (`workspaces`).
+        /// A workspace, project, surface, user or sidebar folder, by its host (`workspaces`).
         case entity(host: String, id: String)
         case service(workspaceId: String, id: String)
         /// `path` decoded, relative to the workspace root; `owner` is
@@ -150,7 +150,7 @@ public enum HappyShareLink {
     private static let number = "[1-9][0-9]{0,8}"
     private static let instance = "[a-z][a-z0-9]{23}"
     private static let encodedPath = "[A-Za-z0-9\\-._~!$&'*+,;=:@%/]+"
-    private static let hosts = "agents|artifacts|workspaces|projects|surfaces|users"
+    private static let hosts = "agents|artifacts|workspaces|projects|surfaces|users|folders"
 
     // `\z`, not `$`: ICU's `$` also matches before a final line break.
     private static let versioned = regex("^([0-9]+)/")
@@ -226,7 +226,7 @@ public enum HappyShareLink {
             guard matches(idOnly, id), version.map(numberValid) ?? true else { return nil }
             rest = "artifacts/\(id)" + (version.map { "?version=\($0)" } ?? "")
         case .entity(let host, let id):
-            guard ["workspaces", "projects", "surfaces", "users"].contains(host), matches(idOnly, id) else { return nil }
+            guard ["workspaces", "projects", "surfaces", "users", "folders"].contains(host), matches(idOnly, id) else { return nil }
             rest = "\(host)/\(id)"
         case .service(let workspaceId, let id):
             guard matches(idOnly, workspaceId), matches(idOnly, id) else { return nil }
@@ -343,7 +343,7 @@ public enum HappyShareLink {
         switch host {
         case "agents": .agent(id: id, role: nil)
         case "artifacts": .artifact(id: id, version: nil)
-        case "workspaces", "projects", "surfaces", "users": .entity(host: host, id: id)
+        case "workspaces", "projects", "surfaces", "users", "folders": .entity(host: host, id: id)
         default: nil
         }
     }

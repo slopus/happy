@@ -4,6 +4,8 @@
   AndroidStringsTranslatedTest fails while one is missing here.
 -->
 <resources>
+    <string name="genui_chart_expand">Развернуть график</string>
+    <string name="genui_chart_collapse">Свернуть график</string>
     <string name="genui_secret_new">Новый секрет</string>
     <string name="genui_secret_change">Изменить секрет</string>
     <string name="genui_secret_checking">Ищем секрет с этим именем…</string>

@@ -157,10 +157,15 @@ final class HomeCardsView: UIView {
             hasText: !pillText.isHidden, count: cards.count
         )
         block.frame = collapsed.block
-        greeting.frame = collapsed.greeting
-        // Bounds and centre, not frame: the stack scales as it is pressed.
-        stack.bounds = CGRect(origin: .zero, size: collapsed.stack.size)
-        stack.center = CGPoint(x: collapsed.stack.midX, y: collapsed.stack.midY)
+        // What has no room fades where it stood.
+        greeting.alpha = collapsed.greeting == nil ? 0 : 1
+        if let frame = collapsed.greeting { greeting.frame = frame }
+        stack.alpha = collapsed.stack == nil ? 0 : 1
+        if let frame = collapsed.stack {
+            // Bounds and centre, not frame: the stack scales as it is pressed.
+            stack.bounds = CGRect(origin: .zero, size: frame.size)
+            stack.center = CGPoint(x: frame.midX, y: frame.midY)
+        }
         pill.frame = collapsed.pill
         for (index, view) in behind.enumerated() {
             view.isHidden = index >= collapsed.behind.count
@@ -254,7 +259,7 @@ final class HomeCardsView: UIView {
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         guard !cards.isEmpty else { return false }
         if isExpanded { return list.frame.contains(point) }
-        return !block.isHidden && stack.bounds.contains(convert(point, to: stack))
+        return !block.isHidden && stack.alpha > 0.01 && stack.bounds.contains(convert(point, to: stack))
     }
 }
 

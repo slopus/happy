@@ -21,6 +21,8 @@ data class ViewerItem(
     val width: Float? = null,
     val height: Float? = null,
     val thumbhash: String? = null,
+    /** It plays, over and over, for as long as it is shown. */
+    val animated: Boolean = false,
 )
 
 /**

@@ -33,27 +33,12 @@ import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.conversation.ConversationRoute
 import com.slopus.happy.ui.theme.HappyTheme
+import com.slopus.happy.ui.vaults.editVault
+import com.slopus.happy.ui.vaults.vaultEditable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-/** Whether [vault]'s name is the person's to change, as far as the phone can tell: they write in it, and it isn't the Policy vault. Its `manage` policy may still refuse, which says why. */
-internal fun vaultEditable(vault: com.slopus.happy.agent.Surface, writes: Boolean): Boolean =
-    writes && vault.access == com.slopus.happy.agent.VaultAccess.Write && !vault.policyVault
-
-/** A vault's Edit: its name, all of it a person can change (`PATCH /v0/surfaces/:id`). */
-internal fun editVault(session: AgentSession, edits: com.slopus.happy.ui.connection.EntityAvatarEdits, vault: com.slopus.happy.agent.Surface) {
-    edits.edit(
-        com.slopus.happy.ui.connection.EntityIconTarget(vault.id, vault.name, null, nameMax = 256) { size, radius ->
-            com.slopus.happy.ui.connection.RowTile.surface(vault.type).let { (glyph, tile) ->
-                com.slopus.happy.ui.connection.ScaledMark(size, com.slopus.happy.ui.connection.AgentHomeSpec.mark) { com.slopus.happy.ui.connection.TileMark(glyph, tile) }
-            }
-        },
-        change = null,
-        rename = { session.renameSurface(vault.id, it) },
-    )
-}
-
-/** A Surface's 48 dp More target, using the same confirmation and durable leave as home's menu. */
+/** A local daemon's Surface's 48 dp More target (Happy Cloud has none), using the same confirmation and durable leave as home's menu. */
 @Composable
 fun SurfaceMenu(
     session: AgentSession,
@@ -65,6 +50,8 @@ fun SurfaceMenu(
 ) {
     val catalog by session.surfaces.collectAsStateWithLifecycle()
     val surface = catalog[surfaceId] ?: return
+    val vaults by session.vaultList.collectAsStateWithLifecycle()
+    val vault = vaults[surfaceId]
     val scope = rememberCoroutineScope()
     var openingChat by remember { mutableStateOf(false) }
     var chatRefused by remember { mutableStateOf<String?>(null) }
@@ -102,8 +89,8 @@ fun SurfaceMenu(
         if (surface.type == SurfaceType.VAULT) {
             HappyMenuItem(
                 stringResource(R.string.entity_icon_edit),
-                onClick = { close(); editVault(session, edits, surface) },
-                enabled = vaultEditable(surface, writes),
+                onClick = { close(); vault?.let { editVault(session, edits, it) } },
+                enabled = vault?.let { vaultEditable(it, writes) } == true,
                 modifier = Modifier.testTag("surface.edit"),
                 leading = { Icon(Ionicon.CreateOutline, 20.dp, HappyTheme.colors.text) },
             )

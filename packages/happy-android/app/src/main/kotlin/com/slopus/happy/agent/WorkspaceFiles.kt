@@ -13,8 +13,8 @@ import kotlinx.serialization.json.longOrNull
 
 /**
  * A Happy Agent workspace's folder, read through the agent API (API.md
- * "Files"; desktop's `happyAgentClient.ts` `workspaceFileTreeRead`). Every path is relative to
- * the workspace root. Bytes move on the [RequestCategory.File] clients.
+ * "Files"; desktop's `happyAgentClient.ts` `workspaceFileTreeRead`). Paths are workspace-relative
+ * except [At.Context]'s absolute paths. Bytes move on the [RequestCategory.File] clients.
  */
 class WorkspaceFiles(private val client: AgentClient, private val io: CoroutineDispatcher = Dispatchers.IO) {
     /**
@@ -36,6 +36,12 @@ class WorkspaceFiles(private val client: AgentClient, private val io: CoroutineD
         data class Agent(val agentId: String, val computerId: String) : At {
             override val root get() = "/v0/agents/${AgentClient.escape(agentId)}"
             override val query get() = listOf("computerId=${AgentClient.escape(computerId)}")
+        }
+
+        /** Cloud's task storage is independent of any attached computer. */
+        data class Context(val agentId: String) : At {
+            override val root get() = "/v0/agents/${AgentClient.escape(agentId)}"
+            override val query get() = emptyList<String>()
         }
     }
 
@@ -62,6 +68,7 @@ class WorkspaceFiles(private val client: AgentClient, private val io: CoroutineD
     suspend fun tree(workspaceId: String, path: String, cursor: String? = null): Page = tree(At.Workspace(workspaceId), path, cursor)
 
     suspend fun tree(at: At, path: String, cursor: String? = null): Page {
+        if (at is At.Context) require(client.cloud && (path == ContextFiles.ROOT || ContextFiles.valid(path)))
         val query = buildList {
             addAll(at.query)
             if (path.isNotEmpty()) add("path=${AgentClient.escape(path)}")
@@ -75,7 +82,10 @@ class WorkspaceFiles(private val client: AgentClient, private val io: CoroutineD
                 val name = entry.string("name") ?: return@mapNotNull null
                 val type = entry.string("type")
                 if (name == ".git" || type == "other" || type == null) return@mapNotNull null
-                Entry(name, entry.string("path") ?: return@mapNotNull null, type == "directory", (entry["size"] as? JsonPrimitive)?.longOrNull ?: 0)
+                val child = entry.string("path") ?: return@mapNotNull null
+                if (at is At.Context && (type != "file" && type != "directory" || !ContextFiles.valid(child) ||
+                        child.substringBeforeLast('/') != path || child.substringAfterLast('/') != name)) return@mapNotNull null
+                Entry(name, child, type == "directory", (entry["size"] as? JsonPrimitive)?.longOrNull ?: 0)
             }
         }.getOrElse { throw invalid() }
         return Page(entries, body.string("nextCursor"))
@@ -85,6 +95,7 @@ class WorkspaceFiles(private val client: AgentClient, private val io: CoroutineD
     suspend fun read(workspaceId: String, path: String): File = read(At.Workspace(workspaceId), path)
 
     suspend fun read(at: At, path: String): File {
+        if (at is At.Context) require(client.cloud && ContextFiles.valid(path))
         val body = obj(fileResponse(at, path).text) ?: throw invalid()
         val content = body.string("content") ?: throw invalid()
         val bytes = withContext(io) { runCatching { java.util.Base64.getMimeDecoder().decode(content) }.getOrNull() } ?: throw invalid()

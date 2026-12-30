@@ -302,6 +302,32 @@ final class AnalyticsIdentityTests: XCTestCase {
 
     // MARK: Onboarding
 
+    /// Each arrival on the first screen counts once, says how the person
+    /// got there, and which variant showed where the install is in the
+    /// experiment. Steps after it are no exposure.
+    func testTheFirstScreenIsViewedOnceAnArrivalWithItsVariant() async throws {
+        let http = http()
+        let analytics = started(http)
+        analytics.hasOtherAccounts = { _ in false }
+        for variant in [WelcomeVariant.computerFirst, .loginFirst, nil] {
+            let root = NSObject()
+            analytics.onboardingStepViewed(.welcome, on: root, welcomeVariant: variant)
+            analytics.onboardingStepViewed(.welcome, on: root, welcomeVariant: variant)
+            analytics.onboardingStepLeft(root)
+        }
+        analytics.hasOtherAccounts = { _ in true }
+        analytics.onboardingStepViewed(.welcome, on: NSObject(), welcomeVariant: .loginFirst)
+        analytics.onboardingStepViewed(.signIn, welcomeVariant: .loginFirst)
+        analytics.onboardingStepViewed(.installDesktop, welcomeVariant: .computerFirst)
+        let events = try await sent(analytics, http)
+        XCTAssertEqual(events.map { $0["properties"]?["welcome_variant"]?.stringValue }, ["computer-first", "login-first", nil, "login-first", nil, nil])
+        XCTAssertEqual(events.prefix(4).map { $0["properties"]?["surface"]?.stringValue }, ["first_launch", "first_launch", "first_launch", "add_account"])
+        consent.setDeviceOptOut(true)
+        analytics.onboardingStepViewed(.welcome)
+        let afterOptOut = try await sent(analytics, http)
+        XCTAssertEqual(afterOptOut.count, events.count)
+    }
+
     func testInterviewExposesOnceAndOnlyTagsItsOwnCompletion() async throws {
         let http = http()
         let analytics = started(http)

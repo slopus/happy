@@ -25,6 +25,18 @@ public struct AgentConnectionCredentials: Codable, Equatable, Sendable {
     }
 }
 
+/// The directory membership, independent of a server's local user ID
+/// (unknown on the waitlist). QR and earlier server-only sign-ins have none.
+public struct CloudMembership: Codable, Equatable, Sendable {
+    public let accountID: String
+    public let serverID: String
+
+    public init(accountID: String, serverID: String) {
+        self.accountID = accountID
+        self.serverID = serverID
+    }
+}
+
 /// How a team server was signed in to, kept in the Keychain with the
 /// account: the method as discovered then (its refresh URL, client and
 /// resource are the only ones its refresh token is ever sent with), the
@@ -34,6 +46,7 @@ public struct ServerSignInRecord: Codable, Equatable, Sendable {
     public var grant: OAuthGrant
     /// The server's user ID for this person, once onboarded.
     public var userId: String?
+    public var membership: CloudMembership?
 
     public init(method: OAuthMethod, grant: OAuthGrant, userId: String?) {
         self.method = method; self.grant = grant; self.userId = userId

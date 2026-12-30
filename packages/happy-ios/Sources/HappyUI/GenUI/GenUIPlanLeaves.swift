@@ -281,6 +281,7 @@ final class GenUIButtonElement: GenUIElement {
     private let button: GenUIButton
     private let variant: GenUIButton.Variant
     private let label: NSAttributedString
+    private let chosenLabel: NSAttributedString?
     private let labelWidth: CGFloat
     private let ink: ColorToken
     private let surface: GenUISurface
@@ -298,8 +299,8 @@ final class GenUIButtonElement: GenUIElement {
         let ink: ColorToken
         switch variant {
         case .primary:
-            surface.fill = Palette.primaryButton
-            ink = Palette.primaryButtonInk
+            surface.fill = Palette.genuiPrimary
+            ink = Palette.genuiPrimaryInk
         case .secondary, .chip:
             surface.fill = button.tone == .danger ? nil : Palette.button
             surface.border = button.tone == .danger ? GenUITone.danger.ink.alpha(0.5) : Palette.divider
@@ -312,6 +313,7 @@ final class GenUIButtonElement: GenUIElement {
         self.surface = surface
         icon = button.icon.flatMap { GenUIIcons.exists($0) ? $0 : nil } ?? (button.action.opensSecretForm ? "lock" : button.action.opensPlugin ? "link" : nil)
         label = genuiLine(button.label, ChatTextStyles.genuiButton, ink, alignment: .center, in: context.environment)
+        chosenLabel = variant == .primary ? genuiLine(button.label, ChatTextStyles.genuiButton, Palette.cardTitle, alignment: .center, in: context.environment) : nil
         labelWidth = genuiWidth(label)
         let line = genuiLineHeight(ChatTextStyles.genuiButton, context.environment)
         height = max(variant == .chip ? GenUIMetrics.chipHeight : GenUIMetrics.buttonHeight, line + 16)
@@ -328,9 +330,10 @@ final class GenUIButtonElement: GenUIElement {
     override var neighbour: GenUIMetrics.Neighbour { .other }
 
     override func place(_ frame: CGRect, below: CGFloat) -> GenUIPlaced {
-        let mark = GenUIButtonMark(action: button.action, group: button.group, label: button.label, surface: surface)
-        var placed = GenUIPlaced(key: key, frame: frame, mark: .button(mark))
         let textWidth = max(0, min(labelWidth, frame.width - 2 * padding - iconWidth))
+        let chosen = chosenLabel.map { GenUITextMark(layout: ChatTextLayout($0, width: textWidth, maxLines: 1), links: [], plain: button.label) }
+        let mark = GenUIButtonMark(action: button.action, group: button.group, label: button.label, surface: surface, chosen: chosen)
+        var placed = GenUIPlaced(key: key, frame: frame, mark: .button(mark))
         let x = (frame.width - textWidth - iconWidth) / 2
         if let name = icon {
             let side = GenUIMetrics.buttonIcon
@@ -402,12 +405,20 @@ final class GenUISparkElement: GenUIElement {
     }
 }
 
-/// `plot`: a chart whose height follows only its width and its legend.
+/// `plot`: a chart whose height follows only its width, its legend, its
+/// author's `maxHeight` and whether the person expanded it past that.
 final class GenUIPlotElement: GenUIElement {
     private let shape: GenUIPlotShape
+    /// The chart without its cap, where it has one.
+    private let full: GenUIPlotShape?
+    private let folded: GenUIPlotShape
+    private let expanded: Bool
 
     init(key: String, _ plot: GenUIPlot, context: GenUIPlanContext) {
-        shape = GenUIPlotShape(plot, environment: context.environment, hairline: context.hairline)
+        expanded = context.expanded.contains(key)
+        folded = GenUIPlotShape(plot, environment: context.environment, hairline: context.hairline)
+        full = plot.maxHeight == nil ? nil : GenUIPlotShape(plot, environment: context.environment, hairline: context.hairline, expanded: true)
+        shape = expanded ? full ?? folded : folded
         super.init(key: key)
     }
 
@@ -415,7 +426,15 @@ final class GenUIPlotElement: GenUIElement {
     override var minWidth: CGFloat { 200 }
 
     override func place(_ frame: CGRect, below: CGFloat) -> GenUIPlaced {
-        GenUIPlaced(key: key, frame: frame, mark: .plot(shape))
+        let width = frame.width
+        guard let full, full.height(width) - folded.height(width) >= GenUIMetrics.expandMin else { return GenUIPlaced(key: key, frame: frame, mark: .plot(shape)) }
+        var shape = shape
+        shape.clear = GenUIMetrics.expandClear
+        let control = GenUIMetrics.expandControl(width: width, top: shape.top(width))
+        return GenUIPlaced(key: key, frame: frame, mark: .group, children: [
+            GenUIPlaced(key: "\(key).plot", frame: CGRect(origin: .zero, size: frame.size), mark: .plot(shape)),
+            GenUIPlaced(key: "\(key).expand", frame: control.touch, mark: .expand(GenUIExpandMark(plot: key, expanded: expanded, plate: control.plate))),
+        ])
     }
 }
 
@@ -450,7 +469,10 @@ final class GenUIImageElement: GenUIElement {
     }
 
     private func figure(_ width: CGFloat) -> CGSize {
-        GenUIMetrics.figure(width: width, pixels: CGSize(width: image.width, height: image.height), shape: shape.rawValue)
+        GenUIMetrics.figure(
+            width: width, pixels: CGSize(width: image.width, height: image.height), shape: shape.rawValue,
+            most: GenUIMetrics.maxHeight(image.maxHeight?.rawValue)
+        )
     }
 
     override var minWidth: CGFloat { image.role == .thumb ? GenUIMetrics.thumb : 80 }
@@ -473,6 +495,27 @@ final class GenUIImageElement: GenUIElement {
             placed.children.append(genuiLabel("\(key).overlay", overlay, plain: text, frame: bounds))
         }
         return placed
+    }
+}
+
+/// `html`: a web page's box, as tall as its step says whatever the page holds (RENDER.md M3a).
+final class GenUIHTMLElement: GenUIElement {
+    private let page: GenUIHTML
+    private let flush: Bool
+    private let title: NSAttributedString
+
+    init(key: String, _ page: GenUIHTML, inFlush: Bool, context: GenUIPlanContext) {
+        self.page = page
+        flush = inFlush
+        title = genuiLine(page.title, ChatTextStyles.genuiMicro, Palette.genuiTertiary, alignment: .center, in: context.environment)
+        super.init(key: key)
+    }
+
+    override func natural(_ width: CGFloat) -> CGSize { CGSize(width: width, height: GenUIMetrics.maxHeight(page.height.rawValue) ?? 200) }
+    override var minWidth: CGFloat { 160 }
+
+    override func place(_ frame: CGRect, below: CGFloat) -> GenUIPlaced {
+        GenUIPlaced(key: key, frame: frame, mark: .html(page, title: title, radius: flush ? 0 : GenUIMetrics.imageRadius))
     }
 }
 

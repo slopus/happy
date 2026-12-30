@@ -89,8 +89,16 @@ object DocumentReader {
     fun blocks(group: YType): List<DocumentBlock> =
         group.children.mapNotNull { container -> if (container.nodeName == "blockContainer") block(container) else null }
 
+    /**
+     * A block's ID. One written without any is known here by where it stands
+     * in the document's history, the same for as long as it is there, so each
+     * is edited as itself; reading it writes nothing.
+     */
+    internal fun id(container: YType): String =
+        container.attribute("id")?.stringValue?.ifEmpty { null } ?: container.itemID?.let { "unnamed-${it.client}-${it.clock}" } ?: ""
+
     fun block(container: YType): DocumentBlock {
-        val id = container.attribute("id")?.stringValue ?: ""
+        val id = id(container)
         val parts = container.children
         val element = parts.firstOrNull()
         val type = element?.nodeName ?: return DocumentBlock(id, "", content = DocumentBlock.Content.Unsupported("empty"))
@@ -102,6 +110,39 @@ object DocumentReader {
             else -> DocumentBlock.Content.Unsupported(type)
         }
         return DocumentBlock(id, type, element.attributes, content, children)
+    }
+
+    /**
+     * The blocks with text [clients] wrote past what [since] holds, in the
+     * document's order and each without its children: whole lines, as a word
+     * alone would say little.
+     */
+    fun edited(doc: YDoc, clients: Set<Long>, since: Map<Long, Int>): List<DocumentBlock> {
+        fun wrote(type: YType): Boolean {
+            var item = type.start
+            while (item != null) {
+                if (!item.deleted && item.countable) {
+                    if (item.id.client in clients && item.id.clock + item.length > (since[item.id.client] ?: 0)) return true
+                    if ((item.content as? com.slopus.happy.documents.yjs.YContent.Type)?.type?.let(::wrote) == true) return true
+                }
+                item = item.right
+            }
+            return false
+        }
+        val out = ArrayList<DocumentBlock>()
+        fun walk(group: YType) {
+            for (container in group.children) {
+                if (container.nodeName != "blockContainer") continue
+                val parts = container.children
+                parts.firstOrNull()?.let { element ->
+                    val block = block(container).copy(children = emptyList())
+                    if (wrote(element) && (block.content is DocumentBlock.Content.Table || block.plainText.isNotBlank())) out += block
+                }
+                parts.drop(1).filter { it.nodeName == "blockGroup" }.forEach(::walk)
+            }
+        }
+        doc.getXmlFragment(DocumentSchema.FRAGMENT).children.filter { it.nodeName == "blockGroup" }.forEach(::walk)
+        return out
     }
 
     /** Text and hard breaks; null when the element holds something else. */

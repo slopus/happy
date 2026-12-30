@@ -34,6 +34,9 @@
     <string name="calls_card_declined">Appel refusé</string>
     <string name="calls_card_not_connected">Échec de l’appel</string>
     <string name="calls_voice_call">Appel vocal</string>
+    <string name="calls_unavailable_card">Appel indisponible</string>
+    <string name="calls_delete_title">Supprimer cet appel ?</string>
+    <string name="calls_delete_body">L’appel et son enregistrement sont supprimés pour tous les participants à la conversation. Un appel encore en cours prend fin.</string>
     <string name="calls_started_at">Début : %1$s</string>
     <string name="calls_recording_saving">Enregistrement en cours de sauvegarde…</string>
     <string name="calls_recording_preparing">Préparation de l’enregistrement…</string>

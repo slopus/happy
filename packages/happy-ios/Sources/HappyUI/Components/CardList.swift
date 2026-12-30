@@ -39,6 +39,9 @@ struct CardItem: Equatable, Sendable {
     /// The card is the page's own ground inside a hairline, not a filled
     /// card on a grouped ground (the Handbook's sections).
     var bordered = false
+    /// The card's fill when it isn't a grouped page's (a list on the
+    /// chats' wallpaper).
+    var fill: ColorToken?
     var drawing: CardDrawing
     /// A finger lights it and a tap opens it.
     var opens = false
@@ -97,13 +100,13 @@ enum CardItems {
     /// nothing, a list's footing. A `scene` stands over the words, for an
     /// empty list whose state has one; `fill`, what the list shows, stands
     /// both in its middle (`CardNoteLayout`).
-    nonisolated static func note(_ id: String, _ text: String, size: CGFloat = CardListMetrics.noteSize, padding: CGFloat = 24, scene: StateScene? = nil, fill: CGFloat? = nil, width: CGFloat, maxWidth: CGFloat, scale: CGFloat, dark: Bool, displayScale: CGFloat) -> CardItem {
+    nonisolated static func note(_ id: String, _ text: String, size: CGFloat = CardListMetrics.noteSize, padding: CGFloat = 24, scene: StateScene? = nil, fill: CGFloat? = nil, ink: ColorToken = Palette.settingsSecondary, width: CGFloat, maxWidth: CGFloat, scale: CGFloat, dark: Bool, displayScale: CGFloat) -> CardItem {
         let font = CardFont(.regular, size, scale: scale)
         let layout = CardNoteLayout(width: width, maxWidth: maxWidth, text: CardText.measurable(text, font: font, maxLines: 0, scale: displayScale), padding: padding,
                                     art: scene == nil ? nil : CardListMetrics.noteScene, fill: fill)
         var drawing = CardDrawing(dark: dark, displayScale: displayScale)
         let paragraph = layout.text
-        drawing.text(text, font, Palette.settingsSecondary, paragraph, wraps: true)
+        drawing.text(text, font, ink, paragraph, wraps: true)
         var item = CardItem(id: id, kind: .note, size: layout.size, drawing: drawing)
         if let scene, let art = layout.art {
             item.overlays = [CardOverlay(kind: CardOverlay.scene, key: scene.rawValue, frame: art)]
@@ -294,7 +297,7 @@ final class CardListRowView: ListRowView, UIContextMenuInteractionDelegate, UIGe
 
     private func applyColors() {
         let bordered = shown.bordered
-        card.backgroundColor = UIColor(bordered ? Palette.surface : Palette.groupedCard)
+        card.backgroundColor = UIColor(shown.fill ?? (bordered ? Palette.surface : Palette.groupedCard))
         // Drawn a radius past the row where it joins the next, the border
         // shows only along the card's own edges (`layoutSubviews`).
         card.layer.borderWidth = bordered ? 1 / max(1, traitCollection.displayScale) : 0
@@ -402,7 +405,7 @@ final class CardListRowView: ListRowView, UIContextMenuInteractionDelegate, UIGe
         guard let box = shown.card, window != nil else { return nil }
         let parameters = UIPreviewParameters()
         parameters.visiblePath = UIBezierPath(roundedRect: CGRect(x: box.minX, y: 0, width: box.width, height: bounds.height), cornerRadius: CardListMetrics.radius)
-        parameters.backgroundColor = UIColor(Palette.groupedCard)
+        parameters.backgroundColor = UIColor(shown.fill ?? Palette.groupedCard)
         return UITargetedPreview(view: self, parameters: parameters)
     }
 }
@@ -478,9 +481,14 @@ final class CardListView: UIView {
         resizeList()
     }
 
+    /// The screen it is in works its insets out from the same safe area
+    /// (`setInsets`), and UIKit doesn't always lay a screen out again when
+    /// that changes: pushed on a folded iPhone Duo, one is laid out before
+    /// the bar's room is in it, and its first rows stayed under the bar.
     override func safeAreaInsetsDidChange() {
         super.safeAreaInsetsDidChange()
         setNeedsLayout()
+        superview?.setNeedsLayout()
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {

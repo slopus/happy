@@ -20,7 +20,7 @@ public final class AnnouncementCardView: UIView {
         didSet {
             oldValue?.removeFromSuperview()
             if let icon { icon.isUserInteractionEnabled = false; card.addSubview(icon) }
-            superview?.setNeedsLayout()
+            onRoomChange?()
         }
     }
     public let title = StyledLabel(style: TextStyles.announcementTitle, color: Palette.text)
@@ -31,6 +31,8 @@ public final class AnnouncementCardView: UIView {
     /// The ×, or VoiceOver's escape.
     public var onClose: (() -> Void)?
     public private(set) var isShowing = false
+    /// It came, went or says something else: the screen lays it out again.
+    public var onRoomChange: (() -> Void)?
     /// The room the content under it leaves (`AnnouncementCardLayout.room`); 0 while away.
     public private(set) var room: CGFloat = 0
 
@@ -74,7 +76,7 @@ public final class AnnouncementCardView: UIView {
         self.body.string = body
         card.accessibilityLabel = "\(title) \(body)"
         isHidden = false
-        superview?.setNeedsLayout()
+        onRoomChange?()
         guard !wasShowing else { return }
         UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.25) { self.alpha = 1 }
     }
@@ -83,7 +85,7 @@ public final class AnnouncementCardView: UIView {
         guard isShowing else { return }
         isShowing = false
         room = 0
-        superview?.setNeedsLayout()
+        onRoomChange?()
         UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.2, animations: { self.alpha = 0 }) { _ in
             if !self.isShowing { self.isHidden = true }
         }

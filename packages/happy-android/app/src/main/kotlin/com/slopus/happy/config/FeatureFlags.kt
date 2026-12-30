@@ -33,5 +33,8 @@ class FeatureFlags {
          * download and in-app code. The phone reads both always; nothing gates reading them.
          */
         const val DESKTOP_LOCAL_ONE_QR = "desktop-local-one-qr"
+
+        /** The first screen a new install is given: `computer-first` or `login-first` (`WelcomeAssignment`). iOS's too. */
+        const val MOBILE_ONBOARDING = "mobile-onboarding"
     }
 }

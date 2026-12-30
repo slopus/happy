@@ -933,6 +933,10 @@
     "onboarding.openStep": "Откройте Happy и выберите Link Mobile App",
     "onboarding.openBody": "Это последний шаг настройки на компьютере. Там появится QR-код.",
     "onboarding.scanStep": "Отсканируйте QR-код",
+    "onboarding.setUpServer": "Настроить сервер",
+    "onboarding.welcomeEmailBody": "Мы отправим вам на почту код для продолжения.",
+    "onboarding.continueWithoutAccount": "Продолжить без аккаунта",
+    "onboarding.scanHint": "Скачайте Happy Desktop с сайта happy.engineering и выберите «Привязка телефона».",
     "onboarding.scanButton": "Сканировать QR-код",
     "onboarding.pasteLink": "Не получается отсканировать? Вставьте ссылку",
     "onboarding.pasteLinkTitle": "Вставить ссылку",
@@ -1244,10 +1248,6 @@
     },
     "newWork.botFailed": {
       "t": "Не удалось запустить бота. ${reason} Ваш текст и вложения на месте."
-    },
-    "computerStep.desktopButton": "Продолжить настройку на телефоне",
-    "computerStep.switch": {
-      "t": "Вверху переключитесь на ${cloud}, затем нажмите радужную кнопку «${desktopButton}»."
     },
     "cloudInvites.revoke": "Отозвать",
     "cloudInvites.revokeTitle": "Отозвать это приглашение?",

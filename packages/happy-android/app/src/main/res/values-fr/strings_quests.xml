@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_quests.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="quests_title">Quêtes</string>
+    <string name="quests_loading">Chargement des quêtes…</string>
+    <string name="quests_none_title">Aucune quête pour l\'instant</string>
+    <string name="quests_none_body">Demandez à un agent d\'en créer une : elle apparaîtra ici.</string>
+    <string name="quests_failed_title">Impossible de charger les quêtes</string>
+    <string name="quests_failed_body">Vérifiez votre connexion et réessayez.</string>
+    <string name="quest_untitled">Quête sans titre</string>
+    <string name="quest_owner">Propriétaire : %1$s</string>
+    <string name="content_chat_quest">Posez une question sur cette quête.</string>
+    <string name="content_ask_quest_next">Quelle est la prochaine étape ?</string>
+    <string name="content_ask_quest_plan">Propose un plan</string>
+    <string name="content_ask_quest_summary">Résume cette quête</string>
+</resources>

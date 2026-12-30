@@ -19,6 +19,9 @@ public struct Onboarding: Decodable, Equatable, Sendable {
     public var gates: [OnboardingGate]
     /// Present only on servers that coordinate onboarding across devices.
     public var desktopHandoff: DesktopHandoff?
+    public private(set) var hasOpenChat = false
+    public var continueOnDesktop = false
+    private struct Chat: Decodable { let status: String }
     /// The team's owners, whom a person waiting on a server gate asks.
     public var owners: [Owner] = []
     /// The person's own Chief of Staff (`steps.chiefOfStaff`); nil where
@@ -66,7 +69,7 @@ public struct Onboarding: Decodable, Equatable, Sendable {
     /// name, and never finishes onboarding (`completeOnboarding`).
     public var legacy = false
 
-    enum CodingKeys: String, CodingKey { case finished, completed, blocking, gates, owners, desktopHandoff, steps, interview }
+    enum CodingKeys: String, CodingKey { case finished, completed, blocking, gates, owners, desktopHandoff, steps, interview, chat }
     private struct Steps: Decodable { var chiefOfStaff: ChiefOfStaff? }
 
     /// A gate that can't be read is kept as `.unknown`, so a blocking one
@@ -91,6 +94,7 @@ public struct Onboarding: Decodable, Equatable, Sendable {
         gates.removeAll { OnboardingGate.retired.contains($0.id) }
         owners = ((try? c.decodeIfPresent([Lossy<Owner>].self, forKey: .owners)) ?? []).compactMap(\.value)
         chiefOfStaff = (try? c.decodeIfPresent(Steps.self, forKey: .steps))?.chiefOfStaff
+        hasOpenChat = (try? c.decode(Chat.self, forKey: .chat))?.status == "open"
         if let chat = try? c.decode(Interview.self, forKey: .interview), chat.completed { interviewAvatar = chat.avatar ?? .founder }
     }
 
@@ -192,10 +196,8 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
         case payment(Payment)
         /// Wait for desktop setup, on a pairing or a Cloud handoff.
         case setup
-        /// Continue on your computer (`Onboarding.computerStep`): made on
-        /// the phone, never read from a server. `linked`: no inference
-        /// requirement is outstanding, so the step may be skipped.
-        case computerSignIn(linked: Bool)
+        /// Server-required desktop setup, before any handoff is in flight.
+        case computerSignIn
         case unknown
     }
 
@@ -584,13 +586,25 @@ public enum OnboardingCache {
 
 extension AgentClient {
     public func onboarding() async throws -> Onboarding {
-        try await decode(Onboarding.self, "GET", "/v0/onboarding")
+        try await resolveOnboarding(decode(Onboarding.self, "GET", "/v0/onboarding"))
+    }
+
+    /// Only an already open chat can own the walk. Its read also reports this phone's presence.
+    private func resolveOnboarding(_ answer: Onboarding) async throws -> Onboarding {
+        guard answer.hasOpenChat else { return answer }
+        let chat = try await decode(JSONValue.self, "GET", "/v0/onboarding/chat?wait=0")
+        if chat["status"]?.stringValue == "completed" {
+            return try await decode(Onboarding.self, "GET", "/v0/onboarding")
+        }
+        var resolved = answer
+        resolved.continueOnDesktop = chat["continue_on_desktop"]?.boolValue == true
+        return resolved
     }
 
     /// Skips an optional gate: for the person alone (a member gate) or the
     /// whole team (a server gate). Answers what onboarding is now.
     public func skipOnboardingGate(_ id: String, sessionBinding: String? = nil) async throws -> Onboarding {
-        try await decode(Onboarding.self, "POST", "/v0/onboarding/gates/\(Self.escape(id))/skip", json: Self.onboardingBody(sessionBinding))
+        try await resolveOnboarding(decode(Onboarding.self, "POST", "/v0/onboarding/gates/\(Self.escape(id))/skip", json: Self.onboardingBody(sessionBinding)))
     }
 
     /// The person's consent to notifications on this server, shared by all
@@ -613,7 +627,7 @@ extension AgentClient {
     /// none (another input, working, or no chat).
     public func awaitedOnboardingStep() async throws -> (item: String, step: String)? {
         let read = try await decode(JSONValue.self, "GET", "/v0/onboarding/chat")
-        guard read["status"]?.stringValue == "waiting", let item = read["awaiting"]?.stringValue,
+        guard read["continue_on_desktop"]?.boolValue != true, read["status"]?.stringValue == "waiting", let item = read["awaiting"]?.stringValue,
               read["input"]?["kind"]?.stringValue == "step", let step = read["input"]?["step"]?.stringValue else { return nil }
         return (item, step)
     }

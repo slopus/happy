@@ -7,7 +7,7 @@ import QuickLook
 import UIKit
 
 /// One vault entry's version, previewed by what it holds
-/// (`VaultPreviewKind`): an app as its live page, Markdown, pictures and
+/// (`VaultPreviewKind`): a Happy Agent's app as its live page, Markdown, pictures and
 /// recordings in the artifact viewer (`ArtifactViewController.Vault`),
 /// text and code as coloured lines, a 3D model in the model viewer
 /// (`ModelViewController`), anything else read whole into Quick Look,
@@ -39,7 +39,7 @@ final class VaultPreviewViewController: UIViewController, QLPreviewControllerDat
     private var following: Task<Void, Never>?
     private var gone = false
     /// The folder the file is in, nil at the root; `.none` where that isn't
-    /// known (opened from search). For the Policy vault's own documents.
+    /// known (opened from search). For the file's link.
     private let folder: VaultEntry??
     private var accessWatch: Watch?
     private var access: VaultAccess { session.vaultAccess(surfaceId) }
@@ -68,7 +68,7 @@ final class VaultPreviewViewController: UIViewController, QLPreviewControllerDat
     override func viewDidLoad() {
         super.viewDidLoad()
         // A file opened from search or a link visits its vault.
-        sidebarVisited(.item("surface:\(surfaceId)"), session: session)
+        sidebarVisited(.item(session.vaultItem(surfaceId)), session: session)
         view.backgroundColor = UIColor(Palette.surface)
         view.accessibilityIdentifier = "vault-preview"
         scrollView.alwaysBounceVertical = true
@@ -125,7 +125,7 @@ final class VaultPreviewViewController: UIViewController, QLPreviewControllerDat
         // Share, Save and Copy, as every file's bar has them; an app goes as its `.artifact` bundle.
         let share = MediaExport.barItem(host: self, identifier: "vault-preview-share", offered: { [weak self] in
             guard let self else { return nil }
-            return MediaExportAction.offered(mimeType: entry.kind == .file ? entry.mediaType : "application/zip", name: entry.name)
+            return MediaExportAction.offered(mimeType: entry.kind == .file ? entry.mediaType : "application/zip", name: entry.fileName)
         }) { [weak self] in
             guard let self else { return nil }
             return await actions.file(entry, version: pinnedVersion)
@@ -161,24 +161,22 @@ final class VaultPreviewViewController: UIViewController, QLPreviewControllerDat
         let entry = entry
         let history = UIAction(title: Strings.Vaults.history, image: Glyphs.image("time-outline", size: 20)) { [weak self] _ in self?.openHistory() }
         if let number = pinnedVersion {
-            guard number != entry.latestVersion, entry.deletedAt == nil, writable else { return [history] }
+            guard number != entry.latestVersion, entry.deletedAt == nil, writable, entry.takesVersions else { return [history] }
             return [
                 UIAction(title: Strings.Vaults.restoreVersion, image: Glyphs.image("return-up-back-outline", size: 20)) { [weak self] _ in self?.restoreVersion(number) },
                 history,
             ]
         }
         guard entry.deletedAt == nil, writable else { return [history] }
-        let fixed = access.isProtected(entry, in: folder ?? nil, parentKnown: folder != nil)
         var items: [UIMenuElement] = [history]
-        var edits: [UIMenuElement] = fixed ? [] : [
+        var edits: [UIMenuElement] = [
             UIAction(title: Strings.Vaults.rename, image: Glyphs.image("create-outline", size: 20)) { [weak self] _ in self?.actions.rename(entry) },
             UIAction(title: Strings.Vaults.move, image: Glyphs.image("folder-outline", size: 20)) { [weak self] _ in self?.actions.move(entry) },
         ]
-        if !entry.isFolder {
+        if entry.takesVersions {
             edits.append(UIAction(title: Strings.Vaults.uploadNewVersion, image: Glyphs.image("arrow-up-outline", size: 20)) { [weak self] _ in self?.actions.chooseNewVersion(of: entry) })
         }
         items.append(UIMenu(options: .displayInline, children: edits))
-        guard !fixed else { return items }
         items.append(UIMenu(options: .displayInline, children: [
             UIAction(title: Strings.Vaults.delete, image: Glyphs.image("trash-outline", size: 20), attributes: .destructive) { [weak self] _ in
                 guard let self else { return }
@@ -314,7 +312,7 @@ final class VaultPreviewViewController: UIViewController, QLPreviewControllerDat
     /// The lines measured off the main thread at the view's width.
     private func planLines() {
         guard let lines, let linesText, !linesText.text.isEmpty else { return }
-        let width = lines.bounds.width
+        let width = lines.readableColumn(width: lines.bounds.width, maxWidth: .greatestFiniteMagnitude)
         guard width > 0, plannedWidth != width else { return }
         plannedWidth = width
         let syntax = session.syntax
@@ -358,9 +356,10 @@ final class VaultPreviewViewController: UIViewController, QLPreviewControllerDat
     private func download(_ number: Int) async throws -> URL {
         if let quickLook { return quickLook }
         let folder = FilePreview.root.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let target = folder.appendingPathComponent(entry.name.isEmpty ? "file" : entry.name)
-        let path = AgentClient.vaultContentPath(surfaceId, entry.id, version: number)
+        let target = folder.appendingPathComponent(entry.name.isEmpty ? "file" : entry.fileName)
         let client = session.client
+        let path = entry.kind == .bundle ? client.vaultArtifactZipPath(surfaceId, entry.id, version: number)
+            : client.vaultContentPath(surfaceId, entry.id, version: number)
         let name = entry.name
         // The model viewer says it is opening itself.
         if child == nil {
@@ -399,6 +398,11 @@ final class VaultPreviewViewController: UIViewController, QLPreviewControllerDat
 
     // MARK: Layout
 
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        view.setNeedsLayout()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         scrollView.frame = view.bounds
@@ -406,16 +410,18 @@ final class VaultPreviewViewController: UIViewController, QLPreviewControllerDat
         if let lines {
             lines.frame = view.bounds
             let safe = view.safeAreaInsets
-            lines.contentInset = UIEdgeInsets(top: safe.top, left: 0, bottom: safe.bottom, right: 0)
-            lines.verticalScrollIndicatorInsets = lines.contentInset
+            lines.contentInset.top = safe.top
+            lines.contentInset.bottom = safe.bottom
+            lines.verticalScrollIndicatorInsets = UIEdgeInsets(top: safe.top, left: 0, bottom: safe.bottom, right: 0)
             planLines()
         }
         spinner.setLayoutFrame(ArtifactMediaLayout.spinner(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets)))
         let showsMessage = message.text != nil && child == nil && lines == nil
         scrollView.isHidden = !showsMessage
-        let layout = SurfaceBodyLayout(width: view.bounds.width, body: message.measurable, inset: 16)
+        let width = scrollView.readableColumn(width: view.bounds.width, maxWidth: .greatestFiniteMagnitude)
+        let layout = SurfaceBodyLayout(width: width, body: message.measurable, inset: 16)
         message.frame = showsMessage ? layout.body : .zero
-        scrollView.contentSize = CGSize(width: view.bounds.width, height: layout.contentHeight)
+        scrollView.contentSize = CGSize(width: width, height: layout.contentHeight)
     }
 }
 #endif

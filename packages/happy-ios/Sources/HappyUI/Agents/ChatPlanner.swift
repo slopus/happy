@@ -20,6 +20,8 @@ struct ChatPeople: Equatable, Sendable {
     var messaging = false
     /// The names of channels messages forwarded here are from, by ID.
     var channels: [String: String] = [:]
+    /// What members' own agents are called and wear here.
+    var agent = ChannelAgent()
 
     func name(_ userId: String?) -> String {
         guard let userId else { return "" }
@@ -85,6 +87,9 @@ actor ChatPlanner {
         /// The screens' language as the key was made on the main thread:
         /// the planner's own words (a form's answer row) speak it.
         var language = AppLocalization.language
+        /// The one row's Gen UI charts the reader expanded, by card
+        /// (`GenUIMessageEmbed.identity`, `WidgetEmbed.card`).
+        var expanded: [String: Set<String>] = [:]
     }
 
     /// A row as it was planned, and what from.
@@ -169,8 +174,10 @@ actor ChatPlanner {
 
     /// `proposals` are the sidebar proposals the items show, as they stand;
     /// `opened` the other agents' messages opened to read.
-    /// `widgets`, the widgets they present, as they are now.
-    func plans(_ items: [ChatItem], key: Key, copied: String?, opened: Set<String> = [], proposals: [String: ProposalShown] = [:], widgets: [String: WidgetShown] = [:]) -> [ChatRowPlan] {
+    /// `widgets`, the widgets they present, as they are now;
+    /// `expanded`, each row's Gen UI charts the reader expanded.
+    func plans(_ items: [ChatItem], key: Key, copied: String?, opened: Set<String> = [], proposals: [String: ProposalShown] = [:], widgets: [String: WidgetShown] = [:],
+               expanded: [String: [String: Set<String>]] = [:]) -> [ChatRowPlan] {
         var next: [String: Planned] = [:]
         var plans: [ChatRowPlan] = []
         // Only a failure card reads the composer's model: another pick
@@ -203,6 +210,11 @@ actor ChatPlanner {
                 reads = key
                 if failureNumber == nil { failureNumber = number(key) }
                 readsNumber = failureNumber ?? 0
+            }
+            if let charts = expanded[item.id], !charts.isEmpty {
+                // Its own key, told by itself: no other row is planned with it.
+                reads.expanded = charts
+                readsNumber = 0
             }
             let plan: ChatRowPlan
             if let cached = cache[item.id], (cached.keyNumber == 0 ? cached.key == reads : cached.keyNumber == readsNumber), cached.item == item, cached.copied == isCopied, cached.opened == isOpened, cached.proposals == shown, cached.widgets == shownWidgets {
@@ -327,13 +339,14 @@ actor ChatPlanner {
             // A direct Gen UI, or an artifact's card, is the reply itself: no
             // call's line over it. The call stays a step of the turn's trace.
             if item.isReplyCard {
-                if key.bubbles, item.isActivityCard { return Self.activityCard(item, key: key, syntax: syntax) }
+                if key.bubbles, item.standsAlone { return Self.standingCard(item, key: key, syntax: syntax) }
                 if key.bubbles { return Self.agentBubble(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets) }
                 if let author = key.author, item.opensAgent {
                     return Self.signedReply(item, by: author, key: key, syntax: syntax, proposals: proposals, widgets: widgets)
                 }
                 return Self.body(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets) { MessageLayout.agent(width: width, maxContentWidth: key.maxContentWidth, parts: $0) }
             }
+            if key.bubbles, item.showsAttachments { return Self.attachments(item, of: tool, key: key, syntax: syntax) }
             return quietBubble(item, key: key) { Self.toolResult(tool, item: item, key: $0, syntax: syntax, proposals: proposals, widgets: widgets) }
         case .turnEnd(let ended): return quietBubble(item, key: key) { Self.turnEnd(ended, id: item.id, key: $0) }
         case .trace(let trace): return quietBubble(item, key: key, foot: TraceLayout.Metrics.top) { Self.trace(trace, id: item.id, key: $0) }
@@ -345,6 +358,7 @@ actor ChatPlanner {
         case .configuration(let change): return Self.configuration(change, id: item.id, key: key)
         case .service(let message): return Self.service(message, id: item.id, key: key)
         case .call(let entry): return Self.call(entry, id: item.id, key: key)
+        case .callUnavailable: return Self.callUnavailable(id: item.id, key: key)
         default: break
         }
         guard !item.pieces.isEmpty else { return ChatRowPlan(id: item.id, size: CGSize(width: width, height: 0), items: []) }
@@ -611,7 +625,7 @@ actor ChatPlanner {
             }
             return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: hits, accessibilityLabel: layout.reactions == nil ? label : BubbleReactions.spoken(label, item.reactions), toggles: layout.foldControl == nil ? nil : toggles, flight: flight, mine: true, fromAnotherPerson: other, selection: selection,
                                holdsReactions: layout.reactions != nil)
-        case .collaborator, .own, .failure, .unreadable, .tool, .turnEnd, .trace, .question, .section, .actionResult, .formAnswer, .formRecord, .thinking, .divider, .configuration, .service, .call:
+        case .collaborator, .own, .failure, .unreadable, .tool, .turnEnd, .trace, .question, .section, .actionResult, .formAnswer, .formRecord, .thinking, .divider, .configuration, .service, .call, .callUnavailable:
             // Planned above.
             return ChatRowPlan(id: item.id, size: CGSize(width: width, height: 0), items: [])
         }
@@ -670,6 +684,17 @@ actor ChatPlanner {
             }
         } ?? []
         return ChatRowPlan(id: id, size: layout.size, items: [.text(placed, layout.label)], hits: hits, accessibilityLabel: line)
+    }
+
+    /// A call message whose call is gone: one line, centred and faded as
+    /// a service message's.
+    static func callUnavailable(id: String, key: Key) -> ChatRowPlan {
+        let line = Strings.HappyCalls.callUnavailable
+        let style = ChatTextStyle(.figtreeOblique(.regular), size: MessagingMetrics.serviceTextSize, lineHeight: 18)
+        let words = MeasuredText(style.string(line, color: Palette.textSecondary, alignment: .center, in: key.environment))
+        let measured = words.layout(width: ServiceLineLayout.textWidth(width: key.width, maxWidth: key.maxContentWidth))
+        let layout = ServiceLineLayout(width: key.width, maxWidth: key.maxContentWidth, label: measured.size)
+        return ChatRowPlan(id: id, size: layout.size, items: [.text(words.layout(width: layout.label.width), layout.label)], accessibilityLabel: line)
     }
 
     /// A Happy Call: desktop's call card, on the side of whoever started
@@ -818,6 +843,8 @@ actor ChatPlanner {
     static func body(_ item: ChatItem, key: Key, syntax: CodeSyntaxService, proposals: [String: ProposalShown], widgets: [String: WidgetShown] = [:], revealable: Bool = false,
                      inner: CGFloat? = nil, displayOnly: Bool = false, standsAlone: Bool = false, layout: ([MessageLayout.Part]) -> MessageLayout) -> ChatRowPlan {
         let environment = key.environment
+        // Always use bubbles: what an agent's message holds stands outside them; in a channel (`displayOnly`), in its one bubble.
+        let attached = key.bubbles && !displayOnly
         let text = HappyReferences.plain(item.text, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view)
         var parts: [MessageLayout.Part] = []
         enum Draft {
@@ -844,6 +871,8 @@ actor ChatPlanner {
             var embed = GenUIMessageEmbed(agentId: displayOnly ? nil : key.agentId, toolCallId: toolCallId, document: document, width: width, environment: environment,
                                           served: served, pictures: pictures, recorded: recorded, form: form, standsAlone: standsAlone)
             embed.displayOnly = displayOnly
+            embed.row = item.id
+            embed.expanded = key.expanded[embed.identity] ?? []
             drafts.append(.genUIMessage(embed))
             parts.append(.page(height: embed.height))
             spoken.append(document.fallback)
@@ -872,8 +901,8 @@ actor ChatPlanner {
                 drafts.append(.tree(planned))
                 parts.append(.tree(planned.boxes))
             case .file(let media):
-                drafts.append(.card(ChatMediaPlan.card(file: media)))
-                parts.append(.card)
+                drafts.append(.card(ChatMediaPlan.card(file: media, standsAlone: attached)))
+                parts.append(.file)
             case .artifact(let artifact):
                 // An artifact is never drawn in the conversation, whatever its
                 // `display`: its card, with its picture when it has one,
@@ -908,10 +937,12 @@ actor ChatPlanner {
                     line(widget.name)
                     let width = inner ?? MessageLayout.agentInner(width: key.width, maxContentWidth: key.maxContentWidth)
                     let traits = GenUITraits(text: environment, displayScale: environment?.displayScale ?? 2)
-                    let embed = WidgetEmbed(widget: widget, width: width, traits: traits, plugins: key.references.genUIServed.plugins)
+                    let embed = WidgetEmbed(widget: widget, width: width, traits: traits, served: key.references.genUIServed,
+                                            expanded: key.expanded[WidgetEmbed.card(widget.id)] ?? [], row: item.id,
+                                            turn: drafts.count { if case .widget(let other) = $0 { other.widget.id == widget.id } else { false } })
                     drafts.append(.widget(embed))
                     parts.append(.page(height: embed.height))
-                    spoken.append(widget.document.fallback)
+                    spoken.append(widget.document(in: nil).fallback)
                 } else {
                     if shown == .gone { line(Strings.Widgets.removed(name)) } else if shown == .loading, !name.isEmpty { line(name) }
                     if case .genUI(let toolCallId, let document, let pictures, let recorded, let form) = snapshot {
@@ -969,7 +1000,7 @@ actor ChatPlanner {
                 for (index, frame) in tree.items.sorted(by: { $0.key < $1.key }) where planned.media.indices.contains(index) {
                     let one = planned.media[index]
                     let placed = frame.offsetBy(dx: origin.x, dy: origin.y)
-                    if one.isVisual { media(one, placed) } else { card(ChatMediaPlan.card(file: one), placed) }
+                    if one.isVisual { media(one, placed) } else { card(ChatMediaPlan.card(file: one, standsAlone: attached), placed) }
                 }
                 for (id, frame) in tree.texts.sorted(by: { $0.key < $1.key }) {
                     guard let text = planned.texts[id] else { continue }
@@ -979,7 +1010,7 @@ actor ChatPlanner {
             case (.card(let frame), .card(let drafted)):
                 card(drafted, frame)
             case (.card(let frame), .artifactCard(let drafted)):
-                let drawn = ChatMediaPlan.draw(drafted, in: frame, environment: environment)
+                let drawn = ChatMediaPlan.draw(drafted, in: frame, standsAlone: standsAlone, environment: environment)
                 items += drawn.items
                 hits.insert(drawn.hit, at: 0)
             case (.page(let frame), .genUIMessage(let embed)):

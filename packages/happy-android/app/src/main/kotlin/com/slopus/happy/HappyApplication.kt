@@ -2,6 +2,7 @@ package com.slopus.happy
 
 import android.app.Application
 import com.slopus.happy.agent.StartupLink
+import com.slopus.happy.analytics.Analytics
 import com.slopus.happy.data.DiskThread
 import com.slopus.happy.diagnostics.traced
 import com.slopus.happy.push.PushServices
@@ -22,6 +23,8 @@ class HappyApplication : Application() {
                 context = this,
                 clientId = "android/${BuildConfig.VERSION_NAME}",
                 defaultServerUrl = BuildConfig.DEFAULT_SERVER_URL,
+                // Before the graph starts analytics, which would leave its own mark.
+                welcome = WelcomeAssignment.kept(noBackupFilesDir, isNewInstall = !Analytics.hasStored(this)),
                 startup = startupLink,
             ).also { PushServices.unregisterOnLogout(this, it) }
         }
@@ -44,6 +47,8 @@ class HappyApplication : Application() {
                 com.slopus.happy.ui.components.glassBlurEnabled(this)
                 // New work's robot and magic wand, there in its first frame.
                 traced("StateCompositions") { StateCompositions.preload(this, listOf(StateArt.Action, StateArt.Ready, StateArt.Private)) }
+                // A document's and a todo list's mark in home's rows, animated from their first frame.
+                traced("ContentMarks") { for (raw in listOf(R.raw.state_checkmark, R.raw.state_memo)) StateCompositions.get(this, raw) }
             } catch (e: Throwable) {
                 built.completeExceptionally(e)
             }

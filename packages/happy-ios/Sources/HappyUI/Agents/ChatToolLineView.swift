@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyCore
 import HappyIcons
 import HappyLayout
 import UIKit
@@ -28,6 +29,9 @@ struct ChatToolLine: @unchecked Sendable {
     var glyph: Glyph
     var glyphFrame: CGRect
     var runs: [Run]
+    /// The latest call's clock, at the line's far right while it runs.
+    var clock: ChatToolClock?
+    var clockFrame: CGRect?
 
     /// What is drawn, to tell a plan that changes nothing on the line.
     var drawn: String {
@@ -35,7 +39,8 @@ struct ChatToolLine: @unchecked Sendable {
         case .icon(let icon, _): "\(icon)"
         case .spinner: "spinner"
         }
-        return ([mark, "\(glyphFrame)"] + runs.map { "\($0.frame)\u{1}\($0.text.string.string)" }).joined(separator: "\u{2}")
+        let time = clock.map { "\($0.since) \(clockFrame ?? .zero)" } ?? ""
+        return ([mark, "\(glyphFrame)", time] + runs.map { "\($0.frame)\u{1}\($0.text.string.string)" }).joined(separator: "\u{2}")
     }
 }
 
@@ -71,6 +76,8 @@ final class ChatToolLineView: UIView {
     /// What is leaving, laid over the line until its last character is out.
     private var leaving: [CALayer] = []
     private var leavingGlyph: UIView?
+    /// Stands still while the words come and go: only its time changes.
+    private let clock = ChatToolClockLabel()
     /// Bumped by each change, so a settle timed for an earlier one does nothing.
     private var generation = 0
     /// First drawn live while not yet on screen: it comes in once it is.
@@ -80,6 +87,7 @@ final class ChatToolLineView: UIView {
         super.init(frame: frame)
         isUserInteractionEnabled = false
         isAccessibilityElement = false
+        addSubview(clock)
         registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self, UITraitDisplayScale.self]) { (self: Self, _) in
             guard let line = self.shown?.line else { return }
             self.show(line, motion: .rest)
@@ -139,6 +147,8 @@ final class ChatToolLineView: UIView {
         let drawn = draw(line)
         shown = drawn
         addSubview(drawn.glyph)
+        clock.clock = line.clockFrame == nil ? nil : line.clock
+        if let frame = line.clockFrame { clock.setLayoutFrame(frame) }
         if motion == .rest {
             settle(drawn)
             return
@@ -306,7 +316,89 @@ final class ChatToolLineView: UIView {
         layers = []
         sliced = false
         shown?.glyph.removeFromSuperview()
+        clock.clock = nil
         arrivesOnScreen = false
+    }
+}
+
+/// A running call's clock: when it began, and how it is drawn.
+struct ChatToolClock: @unchecked Sendable {
+    /// In ms since 1970.
+    var since: Double
+    var ink: ColorToken
+    var text: TextEnvironment?
+
+    /// The room it keeps from the start, so the words beside it hold still
+    /// as it counts: its longest for hours.
+    var width: CGFloat { size.width }
+
+    var size: CGSize {
+        ChatTextLayout(unwrapped: ChatTextStyles.toolCount.string(ChatItem.TurnEnd.duration(3_599_000), color: ink, in: text)).size
+    }
+
+    /// What it says at `now`: nothing in a call's first second, as most
+    /// are over by then.
+    func words(at now: Double) -> String? {
+        now - since >= 1_000 ? ChatItem.TurnEnd.duration(now - since) : nil
+    }
+}
+
+/// Draws a `ChatToolClock`, ticking as each of the call's seconds turns
+/// over while it is on screen.
+/// Drawn as any other text of a row is, so the time a call took stands
+/// exactly where its clock did.
+final class ChatToolClockLabel: ChatTextView {
+    var clock: ChatToolClock? {
+        didSet {
+            isHidden = clock == nil
+            if clock?.since != oldValue?.since { restart() } else { tick() }
+        }
+    }
+
+    private var timer: Timer?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        contentMode = .redraw
+        isAccessibilityElement = false
+        isHidden = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        restart()
+    }
+
+    private func restart() {
+        timer?.invalidate()
+        timer = nil
+        tick()
+        guard window != nil, let clock else { return }
+        let into = (Date().timeIntervalSince1970 * 1000 - clock.since).truncatingRemainder(dividingBy: 1000)
+        let first = Date(timeIntervalSinceNow: (1000 - (into < 0 ? into + 1000 : into)) / 1000)
+        let timer = Timer(fire: first, interval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+        timer.tolerance = 0.02
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    private func tick() {
+        layout = clock.flatMap { clock in
+            clock.words(at: Date().timeIntervalSince1970 * 1000).map {
+                ChatTextLayout(unwrapped: ChatTextStyles.toolCount.string($0, color: clock.ink, in: clock.text))
+            }
+        }
+    }
+
+    /// At the frame's end.
+    override func draw(_ rect: CGRect) {
+        guard let layout else { return }
+        layout.draw(at: CGPoint(x: bounds.width - layout.size.width, y: 0))
     }
 }
 #endif

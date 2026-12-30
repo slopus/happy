@@ -7,12 +7,12 @@ import XCTest
 /// CLI chat compose opens before there is a session (`-composeMachine`:
 /// its first send makes one on the seeded computer). Taps go through
 /// hit-testing, as a finger's do: the hosted tests send the controls'
-/// actions straight, which is how the menu's send could stop answering a
+/// actions straight, which is how the menu could stop answering a
 /// finger with every one of them passing.
 ///
 /// "+" opens the menu, with and without the keyboard; a photo or a video
-/// picked in the grid and sent with the menu's own send closes the menu,
-/// leaves nothing waiting in the composer and lands in the transcript. On
+/// picked in the grid waits in the composer once the count is tapped, and
+/// lands in the transcript with the composer's Send, leaving nothing. On
 /// an iPad each runs in the split and in a window narrowed to one stack.
 ///
 /// The Happy CLI account is seeded offline and can't encrypt, so its
@@ -91,8 +91,9 @@ final class AttachButtonUITests: XCTestCase {
         }
     }
 
-    /// Picture `index` picked by its circle, sent with the menu's send:
-    /// the menu goes, the composer holds nothing, and `landed` turns true.
+    /// Picture `index` picked by its circle, added with the count: the menu
+    /// goes and it waits, unsent, until the composer's Send, after which
+    /// the composer holds nothing and `landed` turns true.
     private func sendsPicture(_ index: Int, _ arguments: [String], landed: () -> Bool) {
         for layout in layouts {
             launch(arguments + layout)
@@ -103,11 +104,19 @@ final class AttachButtonUITests: XCTestCase {
             XCTAssertTrue(cell.waitForExistence(timeout: 10), "\(name): the grid never showed it")
             sleep(1)
             cell.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0)).withOffset(CGVector(dx: -17.5, dy: 17.5)).tap()
-            let send = app.descendants(matching: .any)["attach-send"]
-            XCTAssertTrue(send.waitForExistence(timeout: 3), "\(name): picking offered no send")
+            let count = app.descendants(matching: .any)["attach-count"]
+            XCTAssertTrue(count.waitForExistence(timeout: 3), "\(name): picking showed no count")
             sleep(1)
-            send.tap()
-            XCTAssertTrue(waitGone(sheet), "\(name): the menu's send didn't send")
+            count.tap()
+            XCTAssertTrue(waitGone(sheet), "\(name): the count didn't close the menu")
+            XCTAssertTrue(app.descendants(matching: .any)["composer-attachment"].waitForExistence(timeout: 10), "\(name): it didn't wait in the composer")
+            sleep(2)
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = "staged-\(index)"
+            shot.lifetime = .keepAlways
+            add(shot)
+            XCTAssertFalse(landed(), "\(name): the menu sent it")
+            app.buttons["Send"].firstMatch.tap()
             let deadline = Date().addingTimeInterval(15)
             while !landed(), Date() < deadline { usleep(250_000) }
             XCTAssertTrue(landed(), "\(name): nothing landed in the transcript")
@@ -132,7 +141,7 @@ final class AttachButtonUITests: XCTestCase {
             cell.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0)).withOffset(CGVector(dx: -17.5, dy: 17.5)).tap()
             let count = app.descendants(matching: .any)["attach-count"]
             XCTAssertTrue(count.waitForExistence(timeout: 3), "\(layout): picking showed no count")
-            XCTAssertTrue(app.descendants(matching: .any)["attach-send"].exists, "\(layout): the caption lost its send")
+            XCTAssertFalse(app.descendants(matching: .any)["attach-send"].exists, "\(layout): the menu still sends")
             XCTAssertGreaterThan(count.frame.midX, sheet.frame.midX, "\(layout): the count isn't at the right")
             sleep(1)
             count.tap()
@@ -165,7 +174,7 @@ final class AttachButtonUITests: XCTestCase {
     }
 
     // The empty Happy CLI chat compose opens, before it has a session: "+"
-    // is there, and a photo sent from the menu makes the session and lands
+    // is there, and a photo picked in the menu and sent makes the session and lands
     // in its transcript (its upload is HostedComposeAttachTests').
     func testThePlusOpensTheMenuInTheEmptyCLIChat() { plusOpensTheMenu(["-composeMachine"]) }
 

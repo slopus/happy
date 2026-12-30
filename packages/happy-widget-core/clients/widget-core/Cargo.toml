@@ -1,0 +1,45 @@
+[package]
+name = "happy-widget-core"
+description = "Runs a widget's Monty script on the client: a typed component tree in, render documents out"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "MIT"
+publish = false
+
+# Built for the clients' targets, on its own: not a member of the server's workspace.
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "staticlib", "lib"]
+
+[features]
+# The bindings generator, for the build scripts; never in an app.
+bindgen = ["uniffi/cli"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[dependencies]
+hc-genui = { path = "../../crates/hc-genui" }
+monty = "=1.5.0"
+monty-types = "=1.5.0"
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+getrandom = { version = "0.3", features = ["wasm_js"] }
+wasm-bindgen = "0.2"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+uniffi = "=0.32.2"
+
+[dev-dependencies]
+# The type checker runs where a script is written, never on a client.
+monty-type-checking = "=1.5.0"
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = "s"

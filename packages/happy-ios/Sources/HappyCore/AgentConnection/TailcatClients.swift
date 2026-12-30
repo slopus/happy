@@ -10,14 +10,23 @@ public enum RequestCategory: Sendable, CaseIterable {
     case realtime
     /// Ordinary API calls, small JSON both ways. What a request is unless it says.
     case query
-    /// Bytes: pictures and avatars, attachments and messages that carry
-    /// images, tool-call media, artifact files; and the in-app browser's
-    /// streams, which carry whole pages.
+    /// Bytes: uploads, attachments and messages that carry images,
+    /// recordings, artifact files; and the in-app browser's streams, which
+    /// carry whole pages.
     case file
+    /// A picture read to be drawn: an avatar, an icon, a chat's picture.
+    /// Many small ones at once, so Happy Cloud's go over its shared
+    /// connection (`CloudHTTPPool`); over Tailcat, a file's clients.
+    case picture
 
     /// The category whose clients carry this one's requests: a query goes
     /// over the event stream's client, each on a TCP flow of its own.
-    var carrier: RequestCategory { self == .query ? .realtime : self }
+    var carrier: RequestCategory {
+        switch self {
+        case .realtime, .query: .realtime
+        case .file, .picture: .file
+        }
+    }
 }
 
 /// File clients one agent connection may have up at once.

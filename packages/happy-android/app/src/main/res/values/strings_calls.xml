@@ -39,6 +39,9 @@
     <string name="calls_card_declined">Call declined</string>
     <string name="calls_card_not_connected">Call didn\'t connect</string>
     <string name="calls_voice_call">Voice call</string>
+    <string name="calls_unavailable_card">Call unavailable</string>
+    <string name="calls_delete_title">Delete this call?</string>
+    <string name="calls_delete_body">The call and its recording are deleted for everyone in the conversation. A call still going on ends.</string>
     <string name="calls_started_at">Started %1$s</string>
     <string name="calls_recording_saving">Saving recording…</string>
     <string name="calls_recording_preparing">Preparing recording…</string>

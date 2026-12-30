@@ -7,8 +7,8 @@ final class CloudWebLinksTests: XCTestCase {
     private static let acme = "https://acme.happybases.com"
 
     func testReadsEveryHappyLinkAsTheServersWebAddress() throws {
-        for rest in ["artifacts/a1?version=2", "artifacts/a1", "agents/x_1", "workspaces/w1", "projects/p1", "surfaces/s1", "users/u1",
-                     "workspaces/w1/services/s1", "agents/x1/files/src/Foo%20Bar.tsx#L42-L50", "settings/members",
+        for rest in ["artifacts/a1?version=2", "artifacts/a1", "agents/x_1", "workspaces/w1", "projects/p1", "quests/q1", "surfaces/s1", "users/u1",
+                     "workspaces/w1/services/s1", "agents/x1/files/src/Foo%20Bar.tsx#L42-L50", "settings/members", "settings/general?setting=hide-subtasks",
                      "settings/providers/add/api-key?vendor=openai&to=team", "spaces/abcdefghijklmnopqrstuvwx?preview=true",
                      // Share anything's: a Space, a message in a task or a channel, a vault's file.
                      "spaces/b2cdefghijklmnopqrstuvwx", "agents/x1/messages/m-1", "channels/c1/messages/m2", "surfaces/v1/files/docs/Plan%20A.md"] {
@@ -47,7 +47,7 @@ final class CloudWebLinksTests: XCTestCase {
         XCTAssertNil(CloudWebLink.format(HappyLink(.reference(.init(kind: .agent, id: "a1"))), server: "api"))
     }
 
-    func testOpensOnlyOnTheServerItNames() {
+    func testOpensOnlyOnTheServerItNames() throws {
         var acme = AgentConnection(id: "acme-1", name: "Acme")
         acme.server = "https://acme.happy-clusters.com"
         var other = AgentConnection(id: "other-1", name: "Other")
@@ -59,6 +59,8 @@ final class CloudWebLinksTests: XCTestCase {
             return XCTFail("not opened on acme")
         }
         XCTAssertEqual(opened.target, .reference(.init(kind: .agent, id: "a1")))
+        XCTAssertEqual(InstanceLinkRoute.route("\(Self.acme)/quests/q1", connections: [other, acme], active: "other-1"),
+                       .open(connection: "acme-1", link: try XCTUnwrap(CloudWebLink.parse("\(Self.acme)/quests/q1"))))
         XCTAssertEqual(InstanceLinkRoute.route("https://nope.happybases.com/agents/a1", connections: [other, paired, acme], active: nil), .unknownServer("nope"))
         XCTAssertEqual(InstanceLinkRoute.route("https://acme.happybases.com/", connections: [acme], active: nil), .notALink)
     }

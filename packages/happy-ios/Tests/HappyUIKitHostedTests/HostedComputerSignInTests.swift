@@ -124,16 +124,14 @@ private struct NoSockets: WebSocketConnector {
     func connect(to url: URL) async throws -> WebSocketConnection { throw URLError(.notConnectedToInternet) }
 }
 
-/// Continue on your computer, after Connect your AI: Scan QR code signs
-/// the computer in to the server just set up, and the walk goes on with no
-/// Done of its own. With nothing linked for AI it can't be skipped; with
-/// AI linked, Skip for now goes on. The same approval opens from any scan
-/// or link for the server on screen, and says so when there is none.
+/// Explicit legacy links still open approval. Onboarding itself waits
+/// only for a real server requirement, without asking for a sign-in code.
 @MainActor
 final class HostedComputerSignInTests: XCTestCase {
     private static func gate(_ id: String, status: String = "open", requirement: String = "optional", data: String = "{}") -> String {
         #"{"id":"\#(id)","scope":"member","requirement":"\#(requirement)","status":"\#(status)","blocking":\#(requirement == "required" && status == "open"),"canComplete":true,"data":\#(data)}"#
     }
+    private static let requiredWait = #"{"gates":[],"desktopHandoff":{"state":"none","required":true}}"#
     /// Connect your AI open, nothing linked.
     private static let nothingLinked = #"{"finished":false,"completed":false,"blocking":["inference"],"gates":[\#(gate("inference", requirement: "required"))]}"#
     /// Connect your AI skipped, nothing linked.
@@ -345,7 +343,7 @@ final class HostedComputerSignInTests: XCTestCase {
         XCTAssertTrue(originalWrites.isEmpty && otherWrites.isEmpty)
     }
 
-    func testSwitchAfterGrantBeforeResultCleansUpOnlyOriginalLoginAndAllowsRescan() async throws {
+    func testSwitchAfterGrantBeforeResultCleansUpOnlyOriginalLoginAndResumesWaiting() async throws {
         let server = Server(#"{"gates":[],"desktopHandoff":{"state":"none","required":true}}"#)
         let other = Server(#"{"gates":[],"desktopHandoff":{"state":"complete","required":false}}"#)
         let network = CloudNetwork()
@@ -353,7 +351,7 @@ final class HostedComputerSignInTests: XCTestCase {
         let globex = try await signedIn(to: "globex", app)
         let acme = try await signedIn(to: "acme", app)
         try await app.account.switchAccount(to: acme)
-        try await until("original QR step") { self.step(OnboardingComputerViewController.self, over: app) != nil }
+        try await until("original required wait") { self.step(OnboardingNoticeViewController.self, over: app) != nil }
         let original = try XCTUnwrap(Session.session(for: acme, context: app.context)?.onboarding)
         let bearer = try XCTUnwrap(app.connections.cloudBearer(for: acme))
         let approval = app.connections.computerSignIn(try XCTUnwrap(SignInRequestLink(network.requester.text)))
@@ -376,7 +374,7 @@ final class HostedComputerSignInTests: XCTestCase {
         XCTAssertTrue(otherWrites.isEmpty)
         try await until("the source rechecks after cancelling the grant") { original.flow.onboarding?.desktopHandoff?.state == .some(.none) }
         try await app.account.switchAccount(to: acme)
-        try await until("the source offers a fresh scan") { self.step(OnboardingComputerViewController.self, over: app) != nil }
+        try await until("the source resumes waiting") { self.step(OnboardingNoticeViewController.self, over: app) != nil }
     }
 
     func testLostResultReplyClearsOnlyAfterMatchingRedemptionAndThenOpensHome() async throws {
@@ -393,17 +391,17 @@ final class HostedComputerSignInTests: XCTestCase {
 
     private func lostReply(required: Bool, early: Bool = false) async throws {
         let handoff = UUID().uuidString
-        let server = Server(#"{"gates":[],"desktopHandoff":{"state":"none","required":\#(required)}}"#)
+        let server = Server(Self.requiredWait)
         let network = CloudNetwork()
         network.loseResult = true
         network.grant = (200, #"{"sealed":"c2VhbGVk","onboarding":"\#(required ? "inference" : "pair")","handoffId":"\#(handoff)"}"#)
         let app = try await launch(server, network)
         let id = try await signedIn(to: "acme", app)
         try await app.account.switchAccount(to: id)
-        try await until("QR step") { self.step(OnboardingComputerViewController.self, over: app) != nil }
-        let computer = try XCTUnwrap(step(OnboardingComputerViewController.self, over: app))
+        try await until("required wait") { self.step(OnboardingNoticeViewController.self, over: app) != nil }
+        let computer = try XCTUnwrap(step(OnboardingNoticeViewController.self, over: app))
         let original = try XCTUnwrap(Session.session(for: id, context: app.context)?.onboarding)
-        computer.open(network.requester.text)
+        XCTAssertTrue(app.coordinator.open(try XCTUnwrap(URL(string: network.requester.text))))
         try await until("approval") { self.approval(over: computer).map(self.confirming) == true }
         let overlay = try XCTUnwrap(approval(over: computer))
         overlay.primary.tapped()
@@ -422,9 +420,9 @@ final class HostedComputerSignInTests: XCTestCase {
         if required {
             await server.say(#"{"gates":[],"desktopHandoff":{"state":"waiting","required":false,"handoffId":"\#(handoff)"}}"#)
             try await original.read()
-            // A wait that may be left: Set up your computer, Skip in the bar (Steve, 2026-12-15).
+            // The required wait becomes optional as soon as the server says so.
             try await until("stale error gone, ordinary wait visible", 3) {
-                self.step(OnboardingComputerViewController.self, over: app)?.titleLabel.string == "Set up your computer" && overlay.view.window == nil
+                self.step(OnboardingNoticeViewController.self, over: app)?.secondary?.title == Strings.SetupWait.openAnyway && overlay.view.window == nil
             }
         } else {
             await server.say(#"{"gates":[],"desktopHandoff":{"state":"none","required":false,"pairRedeemed":true}}"#)
@@ -446,7 +444,7 @@ final class HostedComputerSignInTests: XCTestCase {
         let app = try await launch(server, network)
         let id = try await signedIn(to: "acme", app)
         try await app.account.switchAccount(to: id)
-        try await until("original QR step") { self.step(OnboardingComputerViewController.self, over: app) != nil }
+        try await until("original required wait") { self.step(OnboardingNoticeViewController.self, over: app) != nil }
         let original = try XCTUnwrap(Session.session(for: id, context: app.context)?.onboarding)
         let bearer = try XCTUnwrap(app.connections.cloudBearer(for: id))
         let link = try XCTUnwrap(SignInRequestLink(network.requester.text))
@@ -487,10 +485,38 @@ final class HostedComputerSignInTests: XCTestCase {
         await server.say(#"{"gates":[],"desktopHandoff":{"state":"none","required":true}}"#)
         let again = try await signedIn(to: "acme", app)
         XCTAssertEqual(id, again)
-        try await until("a fresh QR for this login") { session.onboarding.flow.pinned == Onboarding.computerGate }
+        try await until("a required wait for this login") { session.onboarding.flow.pinned == Onboarding.computerGate }
         await read.value
         XCTAssertEqual(session.onboarding.flow.pinned, Onboarding.computerGate)
         XCTAssertFalse(original === session.onboarding)
+        let writes = await server.writes
+        XCTAssertTrue(writes.isEmpty)
+    }
+
+    func testOptionalDesktopSignInIsNeverInsertedOnAnUnfinishedPhone() async throws {
+        let server = Server(#"{"finished":false,"gates":[],"desktopHandoff":{"state":"none","required":false,"desktop":false}}"#)
+        let app = try await launch(server, CloudNetwork())
+        let id = try await signedIn(to: "acme", app)
+        try await app.account.switchAccount(to: id)
+        let driver = try XCTUnwrap(Session.session(for: id, context: app.context)?.onboarding)
+        try await until("the server answered") { driver.flow.onboarding != nil && self.home(app) != nil }
+        XCTAssertNil(driver.flow.pinned)
+        XCTAssertEqual(driver.flow.plan?.sequence, [])
+        XCTAssertNil(walk(over: app))
+    }
+
+    func testOptionalDesktopWaitCanExitWithoutScanningOrCompleting() async throws {
+        let server = Server(#"{"finished":true,"gates":[],"desktopHandoff":{"state":"waiting","required":false}}"#)
+        let app = try await launch(server, CloudNetwork())
+        let id = try await signedIn(to: "acme", app)
+        try await app.account.switchAccount(to: id)
+        try await until("waiting for desktop") { self.walk(over: app) != nil }
+        let wait = try XCTUnwrap(step(OnboardingNoticeViewController.self, over: app))
+        XCTAssertTrue(wait.primary.isHidden)
+        let exit = try XCTUnwrap(wait.secondary)
+        XCTAssertFalse(exit.isHidden)
+        await exit.action?()
+        try await until("back to the server") { self.walk(over: app) == nil }
         let writes = await server.writes
         XCTAssertTrue(writes.isEmpty)
     }
@@ -509,11 +535,11 @@ final class HostedComputerSignInTests: XCTestCase {
 
     func testSwitchingFromRequiredComputerSetupKeepsItsDriverAndAsksBeforeLeaving() async throws {
         let network = CloudNetwork()
-        let app = try await launch(Server(Self.skippedAI), network)
+        let app = try await launch(Server(Self.requiredWait), network)
         let id = try await signedIn(to: "acme", app)
         try await app.account.switchAccount(to: id)
-        try await until("QR step") { self.step(OnboardingComputerViewController.self, over: app) != nil }
-        let computer = try XCTUnwrap(step(OnboardingComputerViewController.self, over: app))
+        try await until("required wait") { self.step(OnboardingNoticeViewController.self, over: app) != nil }
+        let computer = try XCTUnwrap(step(OnboardingNoticeViewController.self, over: app))
         let original = OnboardingScan.confirm
         defer { OnboardingScan.confirm = original }
         var choices: [OnboardingScan] = []
@@ -523,53 +549,63 @@ final class HostedComputerSignInTests: XCTestCase {
             return false
         }
         let phone = PhonePairingLink.prefix + CanonicalBase64URL.encode(Data(repeating: 4, count: 32))
-        computer.open(phone)
+        await HappyScan.open(phone, intent: .addAccount, context: app.context, on: computer, start: .scan)
         try await until("phone sign-in choice") { choices == [.phone] }
-        let reading = Task { await computer.scan() }
-        try await until("scanner") { computer.presentedViewController is QRScannerViewController && computer.presentedViewController?.isBeingPresented == false }
         XCTAssertTrue(app.coordinator.open(try XCTUnwrap(URL(string: phone))))
         try await until("external link choice") { choices == [.phone, .phone] }
-        await reading.value
-        XCTAssertTrue(step(OnboardingComputerViewController.self, over: app) === computer)
+        XCTAssertTrue(step(OnboardingNoticeViewController.self, over: app) === computer)
         XCTAssertNil(computer.presentedViewController)
         XCTAssertTrue(network.paths().isEmpty)
         XCTAssertFalse(OnboardingCache.computerSignedIn(for: id))
         XCTAssertTrue(app.coordinator.open(try XCTUnwrap(URL(string: network.requester.text))))
         try await until("approval on this step") { self.approval(over: computer).map(self.confirming) == true }
         XCTAssertEqual(choices, [.phone, .phone])
-        approval(over: computer)?.primary.tapped()
-        try await until("original walk finished") { OnboardingCache.computerSignedIn(for: id) && self.home(app)?.presentedViewController == nil }
+        XCTAssertNil(computer.secondary)
+        XCTAssertTrue(computer.primary.isHidden)
     }
 
-    func testNothingLinkedSignsTheComputerInWithNoSkipThenOpensTheServer() async throws {
+    func testRequiredSetupWaitsForServerWithoutOfferingAScan() async throws {
+        let interval = OnboardingDriver.setupInterval
+        OnboardingDriver.setupInterval = .milliseconds(120)
+        defer { OnboardingDriver.setupInterval = interval }
+        let server = Server(Self.requiredWait)
+        let network = CloudNetwork()
+        let app = try await launch(server, network)
+        let id = try await signedIn(to: "acme", app)
+        try await app.account.switchAccount(to: id)
+        try await until("required wait") { self.step(OnboardingNoticeViewController.self, over: app) != nil }
+        let wait = try XCTUnwrap(step(OnboardingNoticeViewController.self, over: app))
+        XCTAssertEqual(wait.titleLabel.string, Strings.SetupWait.title)
+        XCTAssertTrue(wait.primary.isHidden)
+        XCTAssertNil(wait.secondary)
+        XCTAssertTrue(network.paths().isEmpty)
+        await server.say(#"{"gates":[],"desktopHandoff":{"state":"complete","required":false}}"#)
+        try await until("released by fallback poll") { self.home(app)?.presentedViewController == nil }
+        let writes = await server.writes
+        XCTAssertTrue(writes.isEmpty)
+    }
+
+    func testOlderServerWithSkippedAIAddsNoLocalRequirement() async throws {
         let server = Server(Self.skippedAI)
+        let app = try await launch(server, CloudNetwork())
+        let id = try await signedIn(to: "acme", app)
+        try await app.account.switchAccount(to: id)
+        let driver = try XCTUnwrap(Session.session(for: id, context: app.context)?.onboarding)
+        try await until("older server answered") { driver.flow.onboarding != nil && self.home(app) != nil }
+        XCTAssertNil(driver.flow.pinned)
+        XCTAssertNil(driver.flow.onboarding?.gate(Onboarding.computerGate))
+        XCTAssertNil(walk(over: app))
+    }
+
+    func testLegacyLinkStillChecksTheComputerAndUsesTheOpenLogin() async throws {
+        let server = Server(Self.requiredWait)
         let network = CloudNetwork()
         let app = try await launch(server, network)
         let acme = try await signedIn(to: "acme", app)
         try await app.account.switchAccount(to: acme)
-
-        try await until("Continue on your computer") { self.step(OnboardingComputerViewController.self, over: app) != nil }
-        let computer = try XCTUnwrap(step(OnboardingComputerViewController.self, over: app))
-        computer.view.layoutIfNeeded()
-        XCTAssertEqual(computer.titleLabel.string, "Continue on your computer")
-        XCTAssertTrue(computer.bodyLabel.string.hasPrefix("Sign in to "), computer.bodyLabel.string)
-        XCTAssertTrue(computer.bodyLabel.string.hasSuffix(" on your computer with this phone. You’ll set up AI on your computer."), computer.bodyLabel.string)
-        let steps = Strings.ComputerSignIn.steps
-        XCTAssertEqual(steps.count, 3)
-        for step in steps {
-            XCTAssertNotNil(computer.content.firstDescendant { ($0 as? StyledLabel)?.string == step }, "the numbered step: \(step)")
-        }
-        XCTAssertEqual(computer.primary.title, "Scan QR code")
-        XCTAssertTrue(computer.primary.rainbow, "desktop's rainbow pill")
-        XCTAssertEqual(computer.secondary?.isHidden, true, "nothing linked: no Skip for now")
-        XCTAssertNil(app.connections.accounts.first { $0.id == acme }?.setup, "nothing is handed to the computer to hold the phone")
-        try await shot(app, "continue-on-computer-required")
-
-        // Something else scanned: said, nothing sent.
-        computer.open("https://example.com/")
-        XCTAssertNil(approval(over: computer))
-
-        computer.open(network.requester.text)
+        try await until("required wait") { self.step(OnboardingNoticeViewController.self, over: app) != nil }
+        let computer = try XCTUnwrap(step(OnboardingNoticeViewController.self, over: app))
+        XCTAssertTrue(app.coordinator.open(try XCTUnwrap(URL(string: network.requester.text))))
         try await until("the computer and its emoji") { self.approval(over: computer).map(self.confirming) == true }
         let approval = try XCTUnwrap(approval(over: computer))
         approval.view.layoutIfNeeded()
@@ -582,7 +618,7 @@ final class HostedComputerSignInTests: XCTestCase {
         try await shot(app, "computer-sign-in-confirm")
 
         approval.primary.tapped()
-        try await until("home, with nothing over it, and no Done") { self.home(app)?.presentedViewController == nil }
+        try await until("approved") { network.paths().contains("/v2/auth/sign-in-request/result") }
         XCTAssertEqual(network.paths(),
                        ["/v2/auth/sign-in-request/claim", "/v1/device-grants", "/v2/auth/sign-in-request/result"])
         let grant = try XCTUnwrap(network.requests.first { $0.url.path == "/v1/device-grants" })
@@ -590,32 +626,15 @@ final class HostedComputerSignInTests: XCTestCase {
         XCTAssertEqual(grant.headers["Authorization"], "Bearer " + CloudNetwork.token(for: "acme"), "the open server's own session")
         let result = try XCTUnwrap(network.requests.first { $0.url.path.hasSuffix("/result") })
         XCTAssertEqual(result.url.host, URL(string: HappyCloud.accounts)?.host, "the relay, never the code's host")
-        XCTAssertTrue(OnboardingCache.computerSignedIn(for: acme))
-        try await Task.sleep(for: .milliseconds(300))
         let writes = await server.writes
-        XCTAssertTrue(writes.contains("POST /v0/onboarding/complete"), "the walk ended there: \(writes)")
-        XCTAssertFalse(writes.contains { $0.contains("/skip") }, "nothing skipped: \(writes)")
-        XCTAssertNil(walk(over: app), "AI is the computer's now: not shown again")
+        XCTAssertTrue(writes.isEmpty, "the approval alone cannot release a server requirement")
     }
 
-    func testAILinkedOffersSkipForNow() async throws {
+    func testOlderServerWithLinkedAIGoesStraightToTeam() async throws {
         let server = Server(Self.linked)
         let app = try await launch(server, CloudNetwork())
         let acme = try await signedIn(to: "acme", app)
         try await app.account.switchAccount(to: acme)
-        try await until("Continue on your computer") { self.step(OnboardingComputerViewController.self, over: app) != nil }
-        let computer = try XCTUnwrap(step(OnboardingComputerViewController.self, over: app))
-        computer.view.layoutIfNeeded()
-        XCTAssertEqual(computer.titleLabel.string, "Set up your computer", "optional: Steve, 2026-12-15")
-        XCTAssertTrue(computer.bodyLabel.string.hasSuffix(" on your computer with this phone."), computer.bodyLabel.string)
-        // Three numbered steps fit a current phone; on an iPhone SE the step
-        // scrolls, its anchors staying (full-screen-steps.md §2).
-        if UIScreen.main.bounds.height >= 700 { XCTAssertFalse(computer.scroll.alwaysBounceVertical, "everything fits: no rubber band") }
-        XCTAssertEqual(computer.secondary?.isHidden, false)
-        XCTAssertEqual(computer.secondary?.title, "Skip")
-        XCTAssertEqual(computer.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "onboarding-secondary", "Skip in ⋯'s place")
-        try await shot(app, "continue-on-computer-optional")
-        await computer.secondary?.action?()
         try await until("on to Team") { self.step(OnboardingTeammatesViewController.self, over: app) != nil }
         XCTAssertFalse(OnboardingCache.computerSignedIn(for: acme))
     }
@@ -623,15 +642,15 @@ final class HostedComputerSignInTests: XCTestCase {
     /// They don't match cancels; a phone signed in from another device is
     /// told why it can't sign others in.
     func testDontMatchCancelsAndIneligibleSaysWhy() async throws {
-        let server = Server(Self.linked)
+        let server = Server(Self.requiredWait)
         let network = CloudNetwork()
         let app = try await launch(server, network)
         let acme = try await signedIn(to: "acme", app)
         try await app.account.switchAccount(to: acme)
-        try await until("Continue on your computer") { self.step(OnboardingComputerViewController.self, over: app) != nil }
-        let computer = try XCTUnwrap(step(OnboardingComputerViewController.self, over: app))
+        try await until("required wait") { self.step(OnboardingNoticeViewController.self, over: app) != nil }
+        let computer = try XCTUnwrap(step(OnboardingNoticeViewController.self, over: app))
 
-        computer.open(network.requester.text)
+        XCTAssertTrue(app.coordinator.open(try XCTUnwrap(URL(string: network.requester.text))))
         try await until("confirming") { self.approval(over: computer).map(self.confirming) == true }
         approval(over: computer)?.secondary?.tapped()
         XCTAssertEqual(approval(over: computer)?.stage, .rejected)
@@ -641,7 +660,7 @@ final class HostedComputerSignInTests: XCTestCase {
         try await until("gone") { self.approval(over: computer) == nil }
 
         network.grant = (403, #"{"code":"ineligible","error":"x"}"#)
-        computer.open(network.requester.text)
+        XCTAssertTrue(app.coordinator.open(try XCTUnwrap(URL(string: network.requester.text))))
         try await until("confirming again") { self.approval(over: computer).map(self.confirming) == true }
         approval(over: computer)?.primary.tapped()
         try await until("refused") { if case .failed = self.approval(over: computer)?.stage { true } else { false } }
@@ -912,12 +931,12 @@ final class HostedComputerSignInTests: XCTestCase {
     /// The app's download code says so from the computer step too, and signs nothing in.
     func testTheDownloadCodeOnTheComputerStepSaysSo() async throws {
         let network = CloudNetwork()
-        let app = try await launch(Server(Self.linked), network)
+        let app = try await launch(Server(Self.requiredWait), network)
         let acme = try await signedIn(to: "acme", app)
         try await app.account.switchAccount(to: acme)
-        try await until("Continue on your computer") { self.step(OnboardingComputerViewController.self, over: app) != nil }
-        let computer = try XCTUnwrap(step(OnboardingComputerViewController.self, over: app))
-        computer.open("https://link.happy.engineering/download")
+        try await until("required wait") { self.step(OnboardingNoticeViewController.self, over: app) != nil }
+        let computer = try XCTUnwrap(step(OnboardingNoticeViewController.self, over: app))
+        await HappyScan.open("https://link.happy.engineering/download", intent: .addAccount, context: app.context, on: computer, start: .openedLink)
         try await until("the download code's alert") { (computer.presentedViewController as? UIAlertController)?.title == Strings.Scan.downloadCodeTitle }
         XCTAssertTrue(network.paths().isEmpty)
         computer.dismiss(animated: false)

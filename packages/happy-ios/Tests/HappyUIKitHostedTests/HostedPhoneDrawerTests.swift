@@ -180,14 +180,13 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         XCTAssertFalse((rig.home.navigationItem.rightBarButtonItems ?? []).contains { $0.accessibilityIdentifier == "settings" })
         capture(rig.window, "drawer-home")
 
-        // Open: Home lit, then the places in the drawer's order, and under
-        // the divider the Surface kept for a document, not the one whose
-        // document the reader can't see nor the calendar, an artifact.
+        // Open: Home lit, then the places in the drawer's order, and none
+        // of the Surfaces a Happy Cloud server still lists for older apps.
         // Settings at the foot.
         drawer.open(animated: false)
         try await wait("the drawer's rows") { self.drawn(drawer.list).contains("direct:pipelines") }
         XCTAssertEqual(drawn(drawer.list).filter { $0 != "direct:feed" }, [
-            "drawer:home", "direct:artifacts", "direct:plugins", "direct:pipelines", "drawer:surfaces", "surface:pluggable",
+            "drawer:home", "direct:artifacts", "direct:plugins", "direct:pipelines", "direct:memory",
         ])
         XCTAssertEqual(drawer.list.selectedRowId, Drawer.homeId)
         if #available(iOS 26.0, *) {
@@ -248,7 +247,7 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         try await wait("Plugins in Settings") { settings.shownRow("plugins") != nil }
         let agents = try XCTUnwrap(settings.shownRowIDs.first { $0.contains("plugins") })
         XCTAssertEqual(agents.last, "plugins")
-        XCTAssertEqual(Array(agents.suffix(3)), ["usage", "system-monitor", "plugins"])
+        XCTAssertEqual(Array(agents.suffix(2)), ["usage", "plugins"])
         XCTAssertEqual(settings.shownRow("plugins")?.title, "Plugins")
         settings.tapRow("plugins")
         try await settled(rig.navigation)
@@ -326,9 +325,8 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
             }
         }
 
-        try await wait("the drawer's rows") { self.drawn(drawer.list).contains("surface:pluggable") }
         let rows = drawer.list.rows.filter { $0.kind == .space && $0.id != Drawer.homeId }
-        XCTAssertTrue(rows.contains { $0.id == "surface:pluggable" })
+        XCTAssertFalse(rows.contains(where: \.isSurface))
         for row in rows {
             try await tap(row.id, in: drawer.list)
             let root = try XCTUnwrap(rig.navigation.viewControllers.first)
@@ -337,14 +335,9 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
             case "artifacts": XCTAssertTrue(root is ArtifactsViewController, "\(root)")
             case "plugins": XCTAssertTrue(root is PluginsViewController, "\(root)")
             case "pipelines": XCTAssertTrue(root is PipelinesViewController, "\(root)")
+            case "memory": XCTAssertTrue(root is MemoryViewController, "\(root)")
             default:
-                let document = try XCTUnwrap(root as? DocumentViewController, "the kept document opens \(root)")
-                XCTAssertEqual(document.artifactId, "doc1")
-                drawer.open(animated: false)
-                XCTAssertEqual(drawer.list.selectedRowId, "surface:pluggable", "the document lit")
-                try await Task.sleep(for: .milliseconds(300))
-                capture(rig.window, "drawer-open-document")
-                drawer.close(animated: false)
+                XCTFail("\(row.id) opens \(root)")
             }
         }
         try await tap(Drawer.homeId, in: drawer.list)

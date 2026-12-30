@@ -29,8 +29,37 @@ private actor PeopleServer: AgentTransport {
        {"id":"mine","name":"Plan the launch","ownerUserId":"steve","status":"active","agent":{"id":"mine-agent","workspaceId":"w1","status":"idle"}},
        {"id":"review","name":"Ada's onboarding review","ownerUserId":"ada","status":"active","agent":{"id":"review-agent","workspaceId":"w2","status":"idle"}}],
      "taskMemberships":[{"taskId":"mine"},{"taskId":"review"}],
-     "surfaces":[]}
+     "surfaces":[],"health":{"ok":true,"capabilities":{"search":true,"userLocation":true}}}
     """#
+
+    /// Whether Steve's own place shows on his profile.
+    private var profileLocation = false
+
+    /// Steve's `GET /v0/environment`, which every change of it answers with.
+    private func environment() -> String {
+        #"{"environment":\#(Self.current()),"devices":[],"profileLocation":\#(profileLocation)}"#
+    }
+
+    /// Where Steve is: a reading of this phone's, with its coordinates.
+    private static func current() -> String {
+        let now = Int(Date().timeIntervalSince1970 * 1000)
+        return #"""
+        {"deviceId":"d1","deviceKind":"phone","lastActiveAt":\#(now - 30_000),"timeZone":"America/Los_Angeles","locale":"en-US","languages":["en-US"],
+         "hourCycle":"h12","firstDayOfWeek":"sunday","calendar":"gregory",
+         "location":{"source":"device","precision":"approximate","accuracyMeters":3200,"latitude":37.7749,"longitude":-122.4194,
+                     "city":null,"region":null,"country":null,"observedAt":\#(now - 240_000)}}
+        """#
+    }
+
+    static func ownProfile() -> String {
+        #"""
+        {"user":{"id":"steve","name":"Steve","photo":{"thumbhash":"\#(steveHash)"},"kind":"member","canLogIn":true,"role":null,"teamRole":"member"},
+         "stats":{"tasks":{"total":17,"active":2},"lastActivityAt":\#(Int(Date().timeIntervalSince1970 * 1000) - 60_000),"activeDays":22,
+                  "usage":{"hour":{},"day":{"anthropic":{"claude-opus-5":{"input":210000,"cacheRead":0,"cacheWrite":0,"output":41000,"reasoning":0}}},"week":{},"month":{}}},
+         "environment":\#(current()),
+         "recentTasks":[{"id":"mine","name":"Plan the launch","agent":{"id":"mine-agent","workspaceId":"w1","status":"idle"}}]}
+        """#
+    }
 
     static func profile() -> String {
         let now = Date().timeIntervalSince1970 * 1000
@@ -44,6 +73,9 @@ private actor PeopleServer: AgentTransport {
                                   "openai":{"gpt-6.1":{"input":90000,"cacheRead":0,"cacheWrite":0,"output":31000,"reasoning":12000}}},
                            "week":{"anthropic":{"claude-opus-5":{"input":3100000,"cacheRead":14000000,"cacheWrite":700000,"output":520000,"reasoning":90000}}},
                            "month":{"anthropic":{"claude-opus-5":{"input":12000000,"cacheRead":61000000,"cacheWrite":2900000,"output":2100000,"reasoning":400000}}}}},
+         "environment":{"deviceKind":"desktop","lastActiveAt":\#(ago(12)),"timeZone":"Europe/Berlin","languages":["de-DE","en-GB"],
+                        "location":{"source":"network","precision":"city","accuracyMeters":null,"latitude":null,"longitude":null,
+                                    "city":"Berlin","region":"Berlin","country":"DE","observedAt":\#(ago(12))}},
          "recentTasks":[
            {"id":"review","name":"Ada's onboarding review","agent":{"id":"review-agent","workspaceId":"w2","status":"thinking","lastActivityAt":\#(ago(12))}},
            {"id":"icons","name":"Redraw the settings icons","agent":{"id":"icons-agent","workspaceId":"w3","status":"idle","lastActivityAt":\#(ago(190))}},
@@ -55,7 +87,11 @@ private actor PeopleServer: AgentTransport {
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
         func ok(_ text: String) -> HTTP1Response { HTTP1Response(status: 200, body: Data(text.utf8)) }
         if path == "/v0/bootstrap/desktop" { return ok(Self.bootstrap) }
-        if path == "/v0/health" { return ok(#"{"ok":true,"capabilities":{"search":true}}"#) }
+        if path == "/v0/health" { return ok(#"{"ok":true,"capabilities":{"search":true,"userLocation":true}}"#) }
+        if path == "/v0/environment/sharing", let body {
+            profileLocation = (try? JSONDecoder().decode(JSONValue.self, from: body))?["profileLocation"] == .bool(true)
+        }
+        if path.hasPrefix("/v0/environment") { return ok(environment()) }
         if path == "/v0/search" {
             return ok(#"""
             {"results":[{"type":"agent","key":"agent:review-agent","rank":1,"agentId":"review-agent","workspaceId":"w2","kind":"task","title":"Ada's onboarding review"},
@@ -82,6 +118,7 @@ private actor PeopleServer: AgentTransport {
             """#)
         }
         if path.hasPrefix("/v0/users/ada/profile") { return ok(Self.profile()) }
+        if path.hasPrefix("/v0/users/steve/profile") { return ok(Self.ownProfile()) }
         if let picture = Self.picture(path) { return HTTP1Response(status: 200, headers: ["content-type": "image/png"], body: picture) }
         return HTTP1Response(status: 404, body: Data(#"{"error":"Not here.","code":"not_found"}"#.utf8))
     }
@@ -105,10 +142,20 @@ private actor PeopleServer: AgentTransport {
     }
 }
 
+/// A phone that lets the app have its approximate location: San Francisco.
+@MainActor
+private final class PeopleLocating: DeviceLocating {
+    var changed: (@MainActor () -> Void)?
+    func permission() async -> DeviceLocationPermission { .granted }
+    func request() async -> DeviceLocationPermission { .granted }
+    func reading() async -> DeviceFix? { DeviceFix(latitude: 37.7749, longitude: -122.4194, accuracyMeters: 3200, observedAt: Date()) }
+}
+
 /// Home on a Happy Cloud server with "ad" typed into search
 /// (`-screen people -open search`), Ada's profile over it
-/// (`-open profile`) or the server's Settings (`-open settings`), for
-/// screenshots; `-snapshot <name>` also draws
+/// (`-open profile`), Steve's own (`-open me`), the server's Settings
+/// (`-open settings`) or its Location page (`-open location`, with this
+/// device's switch on after `-share`), for screenshots; `-snapshot <name>` also draws
 /// the window into the app's Documents/people/<name>.png, for a device.
 @MainActor
 final class PeopleHarness {
@@ -127,6 +174,10 @@ final class PeopleHarness {
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }, transport: PeopleOffline(), connector: PeopleNoSocket()
         )
         self.account = account
+        let sharing = DeviceLocationSharing(provider: PeopleLocating(), environment: UserEnvironmentSource(deviceId: { "d1" }, current: { .current(kind: .phone) }),
+                                            defaults: UserDefaults(suiteName: "people.\(UUID().uuidString)")!)
+        account.agentConnections.location = sharing
+        sharing.setActive(true)
         do {
             let origin = HappyCloud.server(named: "acme")
             let connection = try await account.agentConnections.addServer(AgentOrigin(origin),
@@ -145,10 +196,14 @@ final class PeopleHarness {
             switch open {
             case "search":
                 home.search.begin()
-                home.search.bar.text = "ad"
-                home.search.updateSearchResults(for: home.search.controller)
+                home.search.field.insertText("ad")
             case "profile":
                 navigation.pushViewController(UserProfileViewController(session: session, user: TeamUser(id: "ada", name: "Ada Lovelace")), animated: false)
+            case "me":
+                navigation.pushViewController(UserProfileViewController(session: session, user: TeamUser(id: "steve", name: "Steve")), animated: false)
+            case "location":
+                if arguments.contains("-share") { _ = await sharing.turnOn(connection.id) }
+                navigation.pushViewController(LocationSettingsViewController(session: session, sharing: sharing), animated: false)
             case "settings":
                 navigation.pushViewController(SettingsViewController(context: context, computer: connection.id), animated: false)
             default:

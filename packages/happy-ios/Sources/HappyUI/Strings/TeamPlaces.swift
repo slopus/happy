@@ -54,6 +54,5 @@ extension Strings {
         static var empty: String { L.native_files_empty }
         static var emptyDetail: String { L.native_files_emptyDetail }
         static var readOnly: String { L.native_files_readOnly }
-        static var policy: String { L.native_files_policy }
     }
 }

@@ -40,7 +40,7 @@ data class References(
     /** People the computer doesn't know; any other unnamed one is still being read. */
     val missingUsers: Set<String> = emptySet(),
     val words: ReferenceWords = ReferenceWords.English,
-    /** The Surfaces the person is in, by ID, as named ("" unnamed): a Surface link opens one. */
+    /** The channels and DMs the person is in and, on a local daemon, their Surfaces, by ID, as named ("" unnamed). */
     val surfaces: Map<String, String> = emptyMap(),
     /** Agents the lists don't hold, as read by ID (`GET /v0/agents/:id`); absent until read. */
     val agentTitles: Map<String, AgentTitle> = emptyMap(),
@@ -48,8 +48,16 @@ data class References(
     val channels: Map<String, String> = emptyMap(),
     /** The Spaces the reader joined, by ID, as titled: a link to one reads as its title now. */
     val spaces: Map<String, String> = emptyMap(),
-    /** A Happy Cloud server's projects, by ID, as named: a project link (`happy://projects/<id>`) reads as one and opens its page. */
-    val projects: Map<String, String> = emptyMap(),
+    /** A Happy Cloud server's quests, by ID, as named: a quest link (`happy://quests/<id>`) reads as one and opens its task's conversation. */
+    val quests: Map<String, String> = emptyMap(),
+    /** Happy Cloud's vaults the reader sees, by ID, as named ("" unnamed). */
+    val vaults: Map<String, String> = emptyMap(),
+    /** Happy Cloud's, where a `happy://surfaces/<id>` link is an old one to a vault, a channel or DM, or an artifact. */
+    val cloud: Boolean = false,
+    /** Happy Cloud's vaults haven't been read yet: what isn't among [vaults] may still be one. */
+    val vaultsUnread: Boolean = false,
+    /** The server's `links` flag ([com.slopus.happy.links.PlaceLink]): without it a link an agent showed is an ordinary call. */
+    val links: Boolean = false,
 ) {
     /** Something a reference can open: a conversation. */
     data class Entity(val label: String, val agentId: String)
@@ -86,7 +94,7 @@ data class References(
     }
 
     /** Words for a reference nobody can resolve, such as "an unavailable artifact". */
-    fun placeholder(reference: HappyReferences.Reference): String = words.unavailable(reference.kind)
+    fun placeholder(reference: HappyReferences.Reference): String = words.unavailable(reference.kind.takeUnless { cloud && it == "surface" }.orEmpty())
 
     /** What [reference] reads as now. */
     fun view(reference: HappyReferences.Reference): View {
@@ -122,11 +130,15 @@ data class References(
                     else -> View.Mention("@…", me = reference.id == me)
                 }
             }
-            "surface" -> surfaces[reference.id]?.let { name -> View.Link(name.trim().ifEmpty { words.untitledSurface }) } ?: inert
+            "surface" -> (surfaces[reference.id] ?: vaults[reference.id])?.let { name -> View.Link(name.trim().ifEmpty { words.untitledSurface }) }
+                // Documents, todo lists and calendars became artifacts under their IDs.
+                ?: (artifacts[reference.id] as? Artifact.Active)?.takeIf { cloud }?.let { View.Link(it.title.trim().ifEmpty { words.untitledArtifact }) }
+                ?: inert
+            "vault" -> vaults[reference.id]?.let { name -> View.Link(name.trim().ifEmpty { words.untitledSurface }) } ?: inert
             // A channel is "#" and its live name, a chip that opens it.
             "channel" -> channels[reference.id]?.trim()?.removePrefix("#")?.takeIf { it.isNotEmpty() }?.let { View.Link("#$it") } ?: inert
-            // A Happy Cloud server's project, where it shows them; Happy Agent's projects aren't on this phone. Services open nowhere yet.
-            "project" -> projects[reference.id]?.let { name -> View.Link(name.trim().ifEmpty { words.untitledSurface }) } ?: inert
+            // A Happy Cloud server's quest, where it shows them; Happy Agent's projects aren't on this phone. Services open nowhere yet.
+            "quest" -> quest(reference.id)?.let { name -> View.Link(name.trim().ifEmpty { words.untitledSurface }) } ?: inert
             else -> inert
         }
     }
@@ -152,6 +164,9 @@ data class References(
         return entity(reference)?.agentId in busy
     }
 
+    /** What the quest [id] is called, one its list leaves out (archived) by its conversation; null for one this reader can't open. */
+    fun quest(id: String): String? = quests[id] ?: agents[id]?.label
+
     /** The conversation a reference opens, for an agent or a workspace. */
     fun entity(reference: HappyReferences.Reference): Entity? = when (reference.kind) {
         "agent" -> agents[reference.id] ?: (agentTitles[reference.id] as? AgentTitle.Ready)?.let { Entity(it.title, reference.id) }
@@ -170,7 +185,7 @@ data class References(
             val entity = entity(HappyReferences.Reference("agent", origin.id)) ?: return null
             return Place(Place.Kind.Conversation, entity.label.trim(), com.slopus.happy.agent.HappyLink.Message(com.slopus.happy.agent.HappyLink.MessagePlace.Agent(origin.id), origin.messageId))
         }
-        // A channel the reader is in is a Surface as "#name", a DM as its people's names.
+        // A channel the reader is in is named as "#name", a DM as its people's names.
         val name = (channels[origin.id] ?: surfaces[origin.id])?.trim() ?: return null
         val dm = origin.id !in channels && !name.startsWith("#")
         return Place(
@@ -180,7 +195,11 @@ data class References(
     }
 
     /** The artifacts [text] names whose titles haven't been read. */
-    fun unread(text: String): List<String> = named(text, "<happy-artifact", "artifact") { it !in artifacts }
+    fun unread(text: String): List<String> = named(text, "<happy-artifact", "artifact") { it !in artifacts } + formerSurfaces(text)
+
+    /** On Happy Cloud, what old `surfaces/<id>` links name that is no vault, channel or DM here: an artifact by that ID, perhaps. */
+    private fun formerSurfaces(text: String): List<String> =
+        if (!cloud || vaultsUnread) emptyList() else named(text, "<happy-surface", "surface") { it !in surfaces && it !in vaults && it !in artifacts }
 
     /** The people [text] mentions whose names haven't been read. */
     fun unknownUsers(text: String): List<String> = named(text, "<happy-user", "user") { it !in users }
@@ -222,7 +241,7 @@ data class References(
          * each owner's agent as the catalog has it newest, with its active subtasks.
          */
         /**
-         * The Surfaces a reference can name, by ID, as named: the ones the
+         * A local daemon's Surfaces a reference can name, by ID, as named: the ones the
          * person is in and hasn't archived (desktop's catalog names, home's list).
          */
         fun surfaces(catalog: AgentCatalog): Map<String, String> = catalog.surfaces.values
@@ -288,7 +307,7 @@ data class ReferenceWords(
     /** By kind; [unavailableReference] for any other. */
     val unavailableKinds: Map<String, String>,
     val unavailableReference: String,
-    /** A Surface with no name (desktop's). */
+    /** A vault, a project or a local daemon's Surface with no name (desktop's). */
     val untitledSurface: String = "Untitled",
     /** An agent that is there but not the reader's to see, as running words. */
     val noAccessAgent: String = "an agent you don't have access to",

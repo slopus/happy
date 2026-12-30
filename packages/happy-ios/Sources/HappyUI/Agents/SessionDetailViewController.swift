@@ -434,6 +434,13 @@ final class SessionDetailViewController: UIViewController, UIScrollViewDelegate 
         let settled = detail?.completed.count ?? 0
         var shownSections = permissionChoice?().map { [ProfileSection(id: "controls", rows: [Self.permissionRow($0) { [weak self] in self?.permissionChoice?() } relaid: { [weak self] in self?.view.setNeedsLayout() }])] } ?? []
         if let workspaceId = row?.workspaceId { shownSections.append(ProfileSection(id: "workspace", rows: [changesRow(workspaceId)])) }
+        if let folder = session.client.contextFolder(agentId: agentId, role: linkRole) {
+            let files = SettingsRow(id: "task-files", title: Strings.Files.title, icon: ("folder-outline", .blue), accessory: .chevron, action: { [weak self] in
+                guard let self else { return }
+                navigationController?.pushViewController(ContextFolderViewController(client: session.client, folder: folder), animated: true)
+            })
+            shownSections.append(ProfileSection(id: "task-files", rows: [files]))
+        }
         if row?.isHappy == true, session.isCloud { shownSections.append(ProfileSection(id: "providers", rows: [providersRow()])) }
         if let row, row.targetKind == "bot" {
             var rows = row.editable || row.canRename ? row.targetId.map { [editBotRow($0, mark: row.mark)] } ?? [] : []
@@ -626,7 +633,7 @@ final class SessionDetailViewController: UIViewController, UIScrollViewDelegate 
     /// Another conversation of the family, over this one; this one's own
     /// row goes back to it.
     private func open(_ row: Row) {
-        guard let agentId = row.agentId, row.kind == .space || row.kind == .session, row.targetKind != "surface" else { return }
+        guard let agentId = row.agentId, row.kind == .space || row.kind == .session, !row.isSurface else { return }
         if agentId == self.agentId { navigationController?.popViewController(animated: true); return }
         let intro: ChatViewController.Intro? = switch row.mark {
         case .clay(let slug): .clay(slug)
@@ -962,6 +969,10 @@ final class DetailMarkView: UIView {
     var glyphTint: (ink: ColorToken, fill: ColorToken)? {
         didSet { apply() }
     }
+    /// A glyph's size on its tile: the detail's, or a smaller mark's own.
+    var glyphSize: CGFloat = 40 {
+        didSet { if glyphSize != oldValue { apply() } }
+    }
     /// A person's picture or placeholder, drawn as a circle.
     var round = false {
         didSet { if round != oldValue { setNeedsLayout() } }
@@ -1038,7 +1049,7 @@ final class DetailMarkView: UIView {
             picture.contentMode = .center
             picture.backgroundColor = UIColor(glyphTint?.fill ?? Palette.settingsTilePurple)
             picture.tintColor = UIColor(glyphTint?.ink ?? Palette.settingsGlyph)
-            picture.image = Glyphs.image(name, size: 40)
+            picture.image = Glyphs.image(name, size: glyphSize)
         case .none:
             picture.contentMode = .center
             picture.backgroundColor = UIColor(Palette.settingsTilePurple)

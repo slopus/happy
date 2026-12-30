@@ -183,10 +183,6 @@ extension PortugueseText {
     public var components_emptyMainScreen_runIt: String { "Execute" }
     public var components_emptyMainScreen_scanQrCode: String { "Escaneie o código QR" }
     public var components_emptyMainScreen_terminalAlternative: String { "Prefere o terminal? Configure o Happy CLI" }
-    public var computerStep_desktopButton: String { "Continuar a configuração no celular" }
-    public func computerStep_switch(cloud: String, desktopButton: String) -> String {
-        "No topo, mude para o \(cloud) e clique no botão colorido “\(desktopButton)”."
-    }
     public var connect_enterSecretKey: String { "Por favor, insira uma chave secreta" }
     public var connect_enterUrlManually: String { "Inserir URL manualmente" }
     public var connect_invalidSecretKey: String { "Chave secreta inválida. Verifique e tente novamente." }
@@ -507,6 +503,7 @@ extension PortugueseText {
         "Não foi possível iniciar a tarefa. \(reason) Seu texto e seus anexos continuam aqui."
     }
     public var newWork_taskNote: String { "Uma tarefa é um trabalho, grande ou pequeno. Ela pode abranger vários projetos e passar partes para subtarefas." }
+    public var onboarding_continueWithoutAccount: String { "Continuar sem conta" }
     public var onboarding_createAccount: String { "Criar conta" }
     public var onboarding_drawerEmpty: String { "Ainda não há nada aqui. Sua atividade, plugins e muito mais aparecerão aqui quando você concluir a configuração inicial." }
     public var onboarding_getHelp: String { "Obter ajuda" }
@@ -557,15 +554,18 @@ extension PortugueseText {
     public var onboarding_restoreTitle: String { "Restaurar conta" }
     public var onboarding_restoreUseKey: String { "Usar uma chave secreta" }
     public var onboarding_scanButton: String { "Escanear código QR" }
+    public var onboarding_scanHint: String { "Baixe o Happy Desktop em happy.engineering e escolha “Vincular o app para celular”." }
     public var onboarding_scanStep: String { "Escaneie o código QR" }
     public var onboarding_secretKeyBody: String { "Cole sua chave secreta. Ela está em Happy › Configurações › Conta no seu outro dispositivo." }
     public var onboarding_secretKeyTitle: String { "Chave secreta" }
+    public var onboarding_setUpServer: String { "Configurar um servidor" }
     public var onboarding_settingsServer: String { "Servidor" }
     public var onboarding_settingsServerDefault: String { "Padrão" }
     public var onboarding_settingsTitle: String { "Configurações" }
     public var onboarding_terminalComment: String { "# Prefere o terminal?" }
     public var onboarding_terminalInstall: String { "npm install -g happy" }
     public var onboarding_terminalRun: String { "happy" }
+    public var onboarding_welcomeEmailBody: String { "Enviaremos um código por e-mail para você continuar." }
     public var profile_details: String { "Detalhes" }
     public var profile_firstName: String { "Nome" }
     public var profile_lastName: String { "Sobrenome" }
@@ -1383,6 +1383,8 @@ extension PortugueseText {
     public var native_genui_unavailable: String { "Indisponível aqui" }
     public var native_genui_saved: String { "Salvo" }
     public var native_genui_setUp: String { "Configurado" }
+    public var native_genui_expandChart: String { "Ampliar gráfico" }
+    public var native_genui_collapseChart: String { "Reduzir gráfico" }
     public var native_genui_failed: String { "Falhou" }
     public var native_genui_applied: String { "Aplicado" }
     public func native_genui_result_setUp(title: String) -> String {
@@ -1567,12 +1569,6 @@ extension PortugueseText {
     public var native_genuiClusterSecret_unavailable: String { "Este artefato não pode mais salvar segredos." }
     public var native_lowPowerShimmer_title: String { "Brilho no Modo Pouca Energia" }
     public var native_lowPowerShimmer_description: String { "O trabalho em andamento mantém o brilho com o Modo Pouca Energia ativado. Usa mais bateria." }
-    public var native_preview_open: String { "Abrir pré-visualização" }
-    public var native_preview_failed: String { "Não foi possível abrir a pré-visualização" }
-    public var native_preview_offline: String { "O computador está offline. Tenta novamente quando voltar a ligar-se." }
-    public var native_preview_upgrade: String { "Atualiza o software do computador para abrir pré-visualizações." }
-    public var native_preview_noCompute: String { "Esta conversa não tem um computador associado." }
-    public var native_preview_unavailable: String { "A pré-visualização não está disponível. Tenta novamente ou pede uma nova ao agente." }
     public var native_privateTasks_toggle: String { "Privado" }
     public var native_privateTasks_title: String { "Criar um tópico privado" }
     public var native_privateTasks_lede: String { "Só você pode lê-lo. Ele fica fora da memória, e você pode fazê-lo se apagar sozinho." }
@@ -2322,7 +2318,6 @@ extension PortugueseText {
         Plural.portuguese(count, one: "\(TextNumber.format(count, "pt")) selecionado", many: "\(TextNumber.format(count, "pt")) selecionados", other: "\(TextNumber.format(count, "pt")) selecionados")
     }
     public var native_attachMenu_preview: String { "Pré-visualizar" }
-    public var native_attachMenu_send: String { "Enviar" }
     public var native_attachMenu_confirmHint: String { "Adiciona à mensagem" }
     public var native_attachMenu_cancelSelection: String { "Cancelar seleção?" }
     public var native_attachMenu_cancelSelectionYes: String { "Sim" }
@@ -2466,6 +2461,19 @@ extension PortugueseText {
         "Sua sessão em \(computer) terminou. Entre de novo em Ajustes para abrir páginas por ele."
     }
     public var native_browser_failure_29: String { "Não foi possível abrir esta página" }
+    public func native_links_on(computer: String) -> String {
+        "Em \(computer)"
+    }
+    public var native_links_unavailable: String { "Não pode ser aberto aqui" }
+    public var native_links_gone: String { "Computador não disponível" }
+    public var native_links_goneDetail: String { "Este computador não existe mais ou você não tem acesso a ele." }
+    public var native_links_forbidden: String { "Você não pode usar este computador" }
+    public var native_links_forbiddenDetail: String { "O servidor não permite que você abra páginas nele." }
+    public var native_links_offline: String { "Computador offline" }
+    public var native_links_offlineDetail: String { "Este computador está offline. Tente novamente quando ele voltar." }
+    public var native_links_noAgent: String { "Nenhum agente neste computador" }
+    public var native_links_noAgentDetail: String { "As páginas dele abrem por meio de um agente que trabalha nele. Peça a um agente para entrar no computador e tente novamente." }
+    public var native_links_changedDetail: String { "Algo mudou no computador enquanto a página abria. Tente novamente." }
     public var native_call_start: String { "Iniciar chamada de voz" }
     public var native_call_connecting: String { "Conectando…" }
     public var native_call_muted: String { "Sem som" }
@@ -2615,18 +2623,13 @@ extension PortugueseText {
     public var native_chat_label_processes: String { "processos" }
     public var native_chat_label_tasks: String { "tarefas" }
     public var native_tools_commandNoOutput: String { "[Comando concluído sem saída]" }
+    public var native_cloudConnect_noServers: String { "Ainda não há servidores" }
+    public var native_cloudConnect_accounts: String { "Contas do Happy" }
+    public var native_cloudConnect_addAccount: String { "Adicionar conta" }
+    public var native_cloudConnect_signOut: String { "Sair" }
+    public var native_cloudConnect_signOutWarning: String { "Os servidores desta conta serão removidos deste dispositivo. As outras contas não serão alteradas." }
     public var native_cloudConnect_appleFailed: String { "Não foi possível entrar com a Apple. Tente de novo ou escolha outro método de login." }
     public var native_cloudConnect_text: String { "Um plano de controle reforçado e de alto desempenho para os seus agentes, hospedado pelo Happy." }
-    public var native_cloudConnect_text_2: String { "Feito para equipes" }
-    public var native_cloudConnect_text_3: String { "Colabore com a sua equipe em tarefas e documentos e compartilhe um feed." }
-    public var native_cloudConnect_text_4: String { "Feito para muitos agentes" }
-    public var native_cloudConnect_text_5: String { "Rode quantos agentes quiser, sem supervisão. Eles continuam trabalhando mesmo com o notebook fechado." }
-    public var native_cloudConnect_text_6: String { "Permissões programáveis" }
-    public var native_cloudConnect_text_7: String { "Decida o que cada agente pode ver e fazer e mantenha cada um isolado." }
-    public var native_cloudConnect_text_8: String { "Sem dependência" }
-    public var native_cloudConnect_text_9: String { "Nada de ficar preso à computação de terceiros. Use a nossa ou a sua, e obtenha tokens e RAM de onde quiser." }
-    public var native_cloudConnect_text_10: String { "Código aberto privado" }
-    public var native_cloudConnect_text_11: String { "Compartilhamos cada linha do Happy Cloud com clientes selecionados e empresas de segurança para revisão." }
     public var native_cloudConnect_continueAction: String { "Continuar" }
     public var native_cloudConnect_expired: String { "Seu login no Happy Cloud terminou. Entre de novo." }
     public var native_cloudConnect_apple: String { "Entrar com a Apple" }
@@ -2636,20 +2639,17 @@ extension PortugueseText {
     public var native_cloudConnect_lastUsed: String { "Usado por último" }
     public var native_cloudConnect_serversTitle: String { "Seus servidores" }
     public var native_cloudConnect_serversMessage: String { "Abra qualquer servidor em que a sua conta esteja." }
-    public var native_cloudConnect_pasteLinkMessage: String { "Cole um link de convite ou o link que o Happy Desktop mostra." }
-    public func native_cloudConnect_signedInAs(email: String) -> String {
-        "Conectado como \(email)"
-    }
-    public var native_cloudConnect_signedIn: String { "Conectado ao Happy Cloud" }
     public var native_cloudConnect_privateServerTitle: String { "Pessoal" }
     public var native_cloudConnect_privateServerSubtitle: String { "Privado · só você" }
     public func native_cloudConnect_continueSetup(name: String) -> String {
         "Continuar configurando \(name)"
     }
-    public var native_cloudConnect_useAnotherAccount: String { "Usar outra conta" }
     public var native_cloudConnect_join: String { "Entrar" }
     public var native_cloudConnect_joined: String { "Entrou" }
-    public var native_cloudConnect_createServer: String { "Criar servidor" }
+    public var native_cloudConnect_createOnDesktop: String { "Criar pelo computador" }
+    public var native_cloudConnect_createHere: String { "Criar por este telefone" }
+    public var native_cloudConnect_createHereTablet: String { "Criar por este dispositivo" }
+    public var native_cloudConnect_continueOnMobile: String { "Continuar no celular" }
     public var native_cloudConnect_createTitle: String { "Crie o seu servidor" }
     public func native_cloudConnect_createMessage(changeLater: String) -> String {
         "Dê um nome ao novo servidor da sua equipe. \(changeLater)"
@@ -2720,7 +2720,6 @@ extension PortugueseText {
     public var native_cloudConnect_photoFailed: String { "Sua foto não foi enviada. Você pode adicioná-la depois em Ajustes › Perfil." }
     public var native_cloudEmail_action: String { "Continuar com e-mail" }
     public var native_cloudEmail_emailTitle: String { "Entrar com e-mail" }
-    public var native_cloudEmail_emailMessage: String { "Enviaremos um código por e-mail para você entrar ou criar a sua conta do Happy Cloud." }
     public var native_cloudEmail_send: String { "Enviar código" }
     public var native_cloudEmail_emailMissing: String { "Digite o seu endereço de e-mail." }
     public var native_cloudEmail_codeTitle: String { "Verifique o seu e-mail" }
@@ -3413,6 +3412,9 @@ extension PortugueseText {
     public var native_happyCalls_saving: String { "Salvando gravação…" }
     public var native_happyCalls_preparing: String { "Preparando gravação…" }
     public var native_happyCalls_recordingUnavailable: String { "Gravação indisponível" }
+    public var native_happyCalls_callUnavailable: String { "Chamada indisponível" }
+    public var native_happyCalls_deleteCall: String { "Apagar a chamada?" }
+    public var native_happyCalls_deleteCallBody: String { "A chamada e a gravação são apagadas para todos. Se ainda estiver em curso, termina." }
     public var native_happyCalls_play: String { "Reproduzir gravação" }
     public var native_happyCalls_pause: String { "Pausar gravação" }
     public var native_happyCalls_position: String { "Posição da gravação" }
@@ -4564,6 +4566,42 @@ extension PortugueseText {
     public var native_plugins_status_failed: String { "Não foi possível instalar" }
     public var native_plugins_status_notConfigured: String { "Precisa de configuração" }
     public var native_plugins_status_methodUnavailable: String { "Precisa de configuração de novo" }
+    public var native_policies_title: String { "Políticas" }
+    public var native_policies_loading: String { "Carregando políticas…" }
+    public var native_policies_empty: String { "Ainda não há políticas" }
+    public var native_policies_failed: String { "Não foi possível carregar as políticas" }
+    public var native_policies_forbidden: String { "Você não tem permissão para ver as políticas" }
+    public var native_policies_unavailable: String { "Este servidor não tem políticas" }
+    public var native_policies_hidden: String { "Isto não está disponível para você" }
+    public var native_policies_gone: String { "Esta política foi excluída" }
+    public var native_policies_policy: String { "Política" }
+    public var native_policies_allow: String { "Permite" }
+    public var native_policies_deny: String { "Nega" }
+    public var native_policies_onUse: String { "Decidido ao usar" }
+    public var native_policies_allowed: String { "Permitido" }
+    public var native_policies_denied: String { "Negado" }
+    public var native_policies_off: String { "Desativada" }
+    public var native_policies_on: String { "Ativada" }
+    public var native_policies_notYou: String { "Não é para seus agentes" }
+    public var native_policies_ignored: String { "Ignoradas pelo servidor" }
+    public var native_policies_ignoredWhy: String { "Por que é ignorada" }
+    public var native_policies_category: String { "Categoria" }
+    public var native_policies_state: String { "Estado" }
+    public var native_policies_changed: String { "Última alteração" }
+    public func native_policies_agentFor(name: String) -> String {
+        "Um agente em nome de \(name)"
+    }
+    public var native_policies_anAgent: String { "Um agente" }
+    public var native_policies_showJSON: String { "Mostrar JSON" }
+    public var native_policies_hideJSON: String { "Ocultar JSON" }
+    public var native_policies_copyJSON: String { "Copiar JSON" }
+    public var native_policies_applying: String { "Políticas que se aplicam" }
+    public var native_policies_noneApply: String { "Nenhuma política se aplica" }
+    public var native_policies_outcomes: String { "Segundo as políticas" }
+    public var native_policies_toolsUnavailable: String { "Não é possível listar as ferramentas deste plugin agora" }
+    public var native_policies_tools: String { "Ferramentas" }
+    public var native_policies_searchTools: String { "Buscar ferramentas" }
+    public var native_policies_noTools: String { "Nenhuma ferramenta corresponde" }
     public var native_policyDocuments_title: String { "Instruções" }
     public var native_policyDocuments_title_2: String { "Política de segurança" }
     public var native_policyDocuments_about: String { "Todos os agentes deste servidor seguem estas instruções (AGENTS.md)." }
@@ -5117,6 +5155,7 @@ extension PortugueseText {
         "Excluir “\(name)”?"
     }
     public var native_sidebarArrangement_deleteBody: String { "Os itens fixados dele somem. Nada dentro dele é excluído, e as tarefas continuam como estão." }
+    public var native_sidebarArrangement_deleteBodyLinks: String { "Os itens fixados dele somem, e os links que só estão aqui são excluídos. Nada mais é excluído, e as tarefas continuam como estão." }
     public var native_sectionAdd_label_bot: String { "Novo bot" }
     public var native_sectionAdd_label_task: String { "Nova tarefa" }
     public var native_sectionAdd_label_channel: String { "Adicionar canais" }
@@ -5206,9 +5245,7 @@ extension PortugueseText {
     public func native_spaces_source(version: String) -> String {
         "Fork da v\(version)"
     }
-    public var native_start_button: String { "Começar" }
     public var native_start_more: String { "Mais" }
-    public var native_start_close: String { "Fechar" }
     public var native_start_enterLink: String { "Digitar link manualmente" }
     public var native_start_enterLinkTitle: String { "Digitar link" }
     public func native_start_replay(title: String) -> String {
@@ -5217,17 +5254,8 @@ extension PortugueseText {
     public var native_start_installChoose: String { "Escolha Vincular app para celular durante a configuração inicial." }
     public var native_start_installSettings: String { "Ou vá para Ajustes › Acesso móvel." }
     public var native_start_installDownloadPrefix: String { "Baixe em " }
-    public var native_start_toggleSelfHosted: String { "Auto-hospedado" }
-    public var native_start_toggleCloud: String { "Nuvem" }
-    public var native_start_cloudTag: String { "Beta" }
-    public var native_start_cloudTagWaitlist: String { "Beta · Lista de espera" }
-    public var native_start_cloudAction: String { "Continuar" }
-    public var native_start_computerAction: String { "Parear meu computador" }
-    public var native_start_or: String { "ou" }
-    public var native_start_noComputer: String { "Sem computador por perto?" }
-    public var native_start_onThisPhone: String { "Continuar neste celular" }
     public var native_start_stepDownloadPrefix: String { "Baixe o Happy no computador em " }
-    public var native_start_stepFollow: String { "Siga a configuração até aparecer um código QR." }
+    public var native_start_stepFollow: String { "Siga a configuração até aparecer o código QR de pareamento." }
     public var native_start_text: String { "Qualquer modelo. Sua equipe. Um app." }
     public var native_start_text_2: String { "O Happy integra modelos, equipes e computação em um só app de código aberto." }
     public var native_start_text_3: String { "Multijogador nativo" }
@@ -6185,6 +6213,7 @@ extension PortugueseText {
     public var native_toolTitle_archiveWorkspace: String { "Arquivar espaço de trabalho" }
     public var native_toolTitle_readBranchMetadata: String { "Ler metadados do branch" }
     public var native_toolTitle_listProjects: String { "Listar projetos" }
+    public var native_toolTitle_listQuests: String { "Listar missões" }
     public var native_toolTitle_setProjectAvatar: String { "Definir avatar do projeto" }
     public var native_toolTitle_runWorkflow: String { "Executar workflow" }
     public var native_toolTitle_listWorkflows: String { "Listar workflows" }
@@ -6290,6 +6319,12 @@ extension PortugueseText {
     public func native_happyReferences_unavailableKind(kind: String) -> String {
         "um(a) \(kind) indisponível"
     }
+    public var native_search_scopeEverything: String { "Tudo" }
+    public var native_search_scopeChannels: String { "Canais" }
+    public var native_search_scopePeople: String { "Pessoas" }
+    public var native_search_scopeAgents: String { "Agentes" }
+    public var native_search_scopeArtifacts: String { "Artefatos" }
+    public var native_search_scopes: String { "Pesquisar em" }
     public func native_search_notJoined(kind: String) -> String {
         "\(kind) · sem participação"
     }
@@ -6451,25 +6486,29 @@ extension PortugueseText {
     public var native_sidebarArrangementStore_notABot: String { "Só bots podem ser fixados como avatares grandes." }
     public var native_messaging_yourAgent: String { "Seu agente" }
     public var native_messaging_notifyChannel: String { "Notificar todos neste canal" }
-    public var native_messaging_openMyHappy: String { "Abrir minha conversa com o Happy" }
-    public var native_messaging_noHappyYet: String { "Ainda não há conversa com o Happy" }
-    public var native_messaging_noHappyYetBody: String { "Mencione @happy aqui para perguntar ao seu Happy. A conversa dele abre daqui assim que começar." }
+    public func native_messaging_openMyHappy(agent: String) -> String {
+        "Abrir minha conversa com o \(agent)"
+    }
+    public func native_messaging_noHappyYet(agent: String) -> String {
+        "Ainda não há conversa com o \(agent)"
+    }
+    public func native_messaging_noHappyYetBody(agent: String) -> String {
+        "Mencione @happy aqui para perguntar ao seu \(agent). A conversa dele abre daqui assim que começar."
+    }
     public var native_messaging_forYou: String { "você" }
     public var native_messaging_space: String { "Space" }
     public func native_messaging_happyFor(name: String) -> String {
         "para \(name)"
     }
-    public func native_messaging_thinking(names: String) -> String {
-        "Happy (para \(names)) está pensando…"
+    public func native_messaging_thinking(agent: String, names: String) -> String {
+        "\(agent) (para \(names)) está pensando…"
     }
     public var native_sidebarArrangement_pinAsAvatar: String { "Fixar como avatar grande" }
     public var native_sidebarArrangement_separate: String { "Separar abas" }
     public var native_sidebarArrangement_addAvatars: String { "Adicionar avatares grandes de bots" }
-    public var native_newTab_start: String { "Iniciar" }
     public var native_newTab_thread: String { "Conversa" }
     public var native_newTab_channel: String { "Canal" }
     public var native_newTab_dm: String { "DM" }
-    public var native_newTab_goTo: String { "Ir para" }
     public var native_newTab_spaces: String { "Spaces" }
     public var native_newTab_plugins: String { "Plugins" }
     public var native_newTab_automations: String { "Automações" }
@@ -6483,23 +6522,15 @@ extension PortugueseText {
     public var native_newTab_artifactsDetail: String { "Documentos, páginas e arquivos" }
     public var native_newTab_activityDetail: String { "O que seus agentes estão fazendo" }
     public var native_newTab_findChannel: String { "Encontre um canal ou digite um novo nome…" }
-    public var native_newTab_newChannel: String { "+ Novo canal" }
+    public var native_newTab_newChannel: String { "Novo canal" }
     public func native_newTab_createChannel(name: String) -> String {
         "Criar #\(name)"
     }
     public var native_newTab_findPerson: String { "Encontre uma pessoa…" }
-    public var native_newTab_newGroupDM: String { "+ Nova DM em grupo" }
+    public var native_newTab_newGroupDM: String { "Nova DM em grupo" }
     public var native_newTab_recent: String { "Recentes" }
     public var native_newTab_people: String { "Pessoas" }
-    public var native_newTab_inLabel: String { "Em:" }
-    public var native_newTab_toLabel: String { "Para:" }
-    public var native_newTab_createAndSend: String { "Criar e enviar" }
-    public var native_newTab_send: String { "Enviar" }
-    public var native_newTab_pickChannel: String { "Escolha um canal" }
-    public var native_newTab_pickPeople: String { "Escolha alguém" }
     public var native_newTab_notAvailable: String { "Indisponível neste servidor" }
-    public var native_newTab_picturesInThreads: String { "Imagens ficam em uma conversa por enquanto. Remova-as para enviar aqui ou escolha Conversa." }
-    public var native_newTab_sendFailed: String { "Não foi possível enviar" }
     public var native_widgets_title: String { "Widgets" }
     public var native_widgets_create: String { "Criar um widget" }
     public func native_widgets_createDetail(name: String) -> String {
@@ -6599,22 +6630,14 @@ extension PortugueseText {
     public var native_files_empty: String { "Ainda não há cofres" }
     public var native_files_emptyDetail: String { "Os cofres onde sua equipe guarda arquivos aparecem aqui." }
     public var native_files_readOnly: String { "Somente leitura" }
-    public var native_files_policy: String { "Políticas" }
     public var native_newTab_handbookDetail: String { "Leia como o trabalho é feito aqui" }
     public var native_newTab_memoryDetail: String { "Veja o que sua equipe lembra" }
+    public var native_newTab_questsDetail: String { "Veja os objetivos da sua equipe" }
     public var native_newTab_filesDetail: String { "Navegue pelos cofres da sua equipe" }
-    public var native_computerHandoff_cardTitle: String { "Tenha o Happy no seu computador" }
-    public var native_computerHandoff_cardBody: String { "Seus projetos estão no seu computador. Conecte-o e seus agentes poderão abri-los, executar código e trabalhar de verdade." }
-    public var native_computerHandoff_continue: String { "Continuar no computador" }
-    public var native_computerHandoff_mobile: String { "Continuar aqui" }
-    public var native_computerHandoff_mobileResult: String { "Continuando aqui" }
-    public var native_computerHandoff_done: String { "Continuado no seu computador" }
-    public func native_computerHandoff_doneNamed(computer: String) -> String {
-        "Continuado em \(computer)"
-    }
-    public var native_computerHandoff_screenTitle: String { "Continue no seu computador" }
-    public var native_computerHandoff_waitingTitle: String { "Continuando no seu computador" }
-    public var native_computerHandoff_waitingBody: String { "Termine a configuração no seu computador. Esta tela avança sozinha quando terminar." }
+    public var native_setupSteps_phoneTitle: String { "Configurar o Happy" }
+    public var native_setupSteps_phoneBody: String { "Conclua a configuração neste celular." }
+    public var native_setupSteps_stayHere: String { "Continuar aqui" }
+    public var native_setupSteps_stayingHere: String { "Continuando aqui" }
     public var native_messaging_reply: String { "Responder" }
     public var native_messaging_forward: String { "Encaminhar" }
     public func native_messaging_replyingTo(name: String) -> String {
@@ -6745,9 +6768,97 @@ extension PortugueseText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name) (com IA)"
     }
-    public var native_serverProjects_untitled: String { "Projeto" }
-    public var native_serverProjects_empty: String { "Ainda não há nada aqui." }
-    public func native_serverProjects_owner(name: String) -> String {
+    public var native_quests_untitled: String { "Missão" }
+    public var native_quests_title: String { "Missões" }
+    public var native_quests_loading: String { "Carregando missões…" }
+    public var native_quests_none: String { "Ainda não há missões" }
+    public var native_quests_noneDetail: String { "Peça a um agente para criar uma e ela aparecerá aqui." }
+    public var native_quests_failed: String { "Não foi possível carregar as missões" }
+    public var native_quests_unavailable: String { "Este servidor não tem missões" }
+    public var native_quests_tryAgain: String { "Tentar de novo" }
+    public var native_quests_chat: String { "Pergunte sobre esta missão ou peça para avançar com ela." }
+    public var native_quests_chatRead: String { "Pergunte qualquer coisa sobre esta missão." }
+    public var native_quests_askStatus: String { "Em que ponto está esta missão?" }
+    public var native_quests_askPlan: String { "Planeje os próximos passos" }
+    public func native_quests_owner(name: String) -> String {
         "Proprietário: \(name)"
+    }
+    public var native_serverDocuments_untitledDocument: String { "Documento sem título" }
+    public var native_serverDocuments_untitledList: String { "Lista sem título" }
+    public var native_serverDocuments_document: String { "Documento" }
+    public var native_serverDocuments_todoList: String { "Lista de tarefas" }
+    public var native_serverDocuments_newDocument: String { "Novo documento" }
+    public var native_serverDocuments_newTodoList: String { "Nova lista de tarefas" }
+    public var native_serverDocuments_viewOnly: String { "Somente leitura" }
+    public var native_serverDocuments_title: String { "Título" }
+    public var native_serverDocuments_changePicture: String { "Alterar imagem" }
+    public var native_serverDocuments_rename: String { "Renomear" }
+    public var native_serverDocuments_renameFailed: String { "Não foi possível renomear" }
+    public var native_serverDocuments_createFailed: String { "Não foi possível criar" }
+    public var native_serverDocuments_lost: String { "Não está mais disponível" }
+    public var native_serverDocuments_lostBody: String { "Foi excluído ou você não tem mais acesso." }
+    public func native_serverDocuments_unsaved(title: String) -> String {
+        "As alterações em “\(title)” não foram salvas"
+    }
+    public var native_serverDocuments_unsavedBody: String { "Você não pode mais editar. Copie o que escreveu para não perder." }
+    public var native_serverDocuments_copyText: String { "Copiar texto" }
+    public var native_serverDocuments_discard: String { "Descartar" }
+    public var native_serverDocuments_chat: String { "Perguntar ao agente" }
+    public var native_serverDocuments_documentDetail: String { "Escrever uma página em conjunto" }
+    public var native_serverDocuments_todoListDetail: String { "Concluir tarefas em conjunto" }
+    public var native_serverDocuments_openSidebar: String { "Abrir barra lateral" }
+    public var native_serverDocuments_closeSidebar: String { "Fechar barra lateral" }
+    public var native_serverDocuments_chatDocument: String { "Pergunte sobre este documento ou peça alterações." }
+    public var native_serverDocuments_chatList: String { "Pergunte sobre esta lista ou peça alterações." }
+    public var native_serverDocuments_chatDocumentRead: String { "Pergunte qualquer coisa sobre este documento." }
+    public var native_serverDocuments_chatListRead: String { "Pergunte qualquer coisa sobre esta lista." }
+    public var native_serverDocuments_askSummarize: String { "Resuma este documento" }
+    public var native_serverDocuments_askKeyPoints: String { "Que perguntas ainda estão em aberto aqui?" }
+    public var native_serverDocuments_askProofread: String { "Corrija a ortografia e a gramática" }
+    public var native_serverDocuments_askContinue: String { "Continue escrevendo a partir do fim" }
+    public var native_serverDocuments_askFirst: String { "O que fazer primeiro?" }
+    public var native_serverDocuments_askLeft: String { "Resuma o que falta" }
+    public var native_serverDocuments_askSplit: String { "Divida a maior tarefa em etapas" }
+    public var native_serverDocuments_askGroup: String { "Agrupe as tarefas sob títulos" }
+    public var native_sidebarArrangement_addToFolder: String { "Adicionar à pasta" }
+    public var native_sidebarArrangement_moveToFolder: String { "Mover para pasta" }
+    public var native_sidebarArrangement_newFolder: String { "Nova pasta" }
+    public var native_sidebarArrangement_renameFolder: String { "Renomear pasta" }
+    public var native_sidebarArrangement_ungroup: String { "Desagrupar" }
+    public var native_sidebarArrangement_removeFromFolder: String { "Remover da pasta" }
+    public var native_sidebarArrangementRows_emptyFolder: String { "Pasta vazia" }
+    public var native_sidebarArrangementStore_notAList: String { "Pastas e abas divididas só podem ser fixadas em uma lista, não como ícones." }
+    public var native_sidebarArrangement_shareFolder: String { "Compartilhar…" }
+    public var native_userLocation_title: String { "Localização" }
+    public var native_userLocation_share: String { "Compartilhar a localização do dispositivo" }
+    public var native_userLocation_shareFooter: String { "O Happy envia a este servidor sua localização aproximada, somente enquanto o app está aberto. Os agentes não ficam sabendo dela. Os artefatos e espaços que você abrir podem lê-la. Vale para este dispositivo neste servidor; ao desativar, a localização é apagada do servidor." }
+    public var native_userLocation_onProfile: String { "Mostrar minha localização no meu perfil" }
+    public var native_userLocation_onProfileFooter: String { "As pessoas neste servidor veem sua cidade, região e país no seu perfil, nunca as coordenadas. Isso inclui o lugar estimado a partir da sua rede." }
+    public var native_userLocation_deniedTitle: String { "O acesso à localização está desativado" }
+    public var native_userLocation_denied: String { "Para compartilhar sua localização aproximada, permita que o Happy a use em Ajustes e ative esta opção de novo." }
+    public var native_userLocation_restricted: String { "O acesso à localização está restrito neste dispositivo pelo Tempo de Uso ou por um perfil de dispositivo." }
+    public var native_userLocation_openSettings: String { "Abrir Ajustes" }
+    public var native_userLocation_loadFailed: String { "Não foi possível carregar seus ajustes de localização." }
+    public var native_userLocation_saveFailed: String { "Não foi possível salvar seus ajustes de localização." }
+    public var native_userLocation_timeAndPlace: String { "Hora e localização" }
+    public var native_userLocation_localTime: String { "Hora local" }
+    public var native_userLocation_language: String { "Idioma" }
+    public var native_userLocation_lastDevice: String { "Último dispositivo ativo" }
+    public var native_userLocation_phone: String { "Telefone" }
+    public var native_userLocation_tablet: String { "Tablet" }
+    public var native_userLocation_computer: String { "Computador" }
+    public var native_userLocation_place: String { "Localização" }
+    public var native_userLocation_coordinates: String { "Coordenadas" }
+    public func native_userLocation_fromNetwork(place: String) -> String {
+        "\(place) (estimada pela rede)"
+    }
+    public func native_userLocation_fromDevice(distance: String) -> String {
+        "Em um raio de \(distance) (do dispositivo)"
+    }
+    public func native_userLocation_placeFromDevice(place: String, distance: String) -> String {
+        "\(place), em um raio de \(distance) (do dispositivo)"
+    }
+    public func native_userLocation_placeOnlyFromDevice(place: String) -> String {
+        "\(place) (do dispositivo)"
     }
 }

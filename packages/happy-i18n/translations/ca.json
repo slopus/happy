@@ -898,6 +898,10 @@
     "onboarding.openStep": "Obre Happy i tria «Link Mobile App»",
     "onboarding.openBody": "És l'últim pas de la configuració a l'ordinador. Hi apareix un codi QR.",
     "onboarding.scanStep": "Escaneja el codi QR",
+    "onboarding.setUpServer": "Configura un servidor",
+    "onboarding.welcomeEmailBody": "T’enviarem un codi per correu electrònic per continuar.",
+    "onboarding.continueWithoutAccount": "Continua sense compte",
+    "onboarding.scanHint": "Baixa Happy Desktop de happy.engineering i tria «Vincula l’app mòbil».",
     "onboarding.scanButton": "Escaneja el codi QR",
     "onboarding.pasteLink": "No pots escanejar el codi QR? Enganxa l'enllaç",
     "onboarding.pasteLinkTitle": "Enganxa l'enllaç",
@@ -1190,10 +1194,6 @@
     },
     "newWork.botFailed": {
       "t": "No s’ha pogut iniciar el bot. ${reason} El teu text i els adjunts encara hi són."
-    },
-    "computerStep.desktopButton": "Continua la configuració al mòbil",
-    "computerStep.switch": {
-      "t": "A dalt, canvia a ${cloud} i fes clic al botó multicolor «${desktopButton}»."
     },
     "cloudInvites.revoke": "Revoca",
     "cloudInvites.revokeTitle": "Vols revocar aquesta invitació?",

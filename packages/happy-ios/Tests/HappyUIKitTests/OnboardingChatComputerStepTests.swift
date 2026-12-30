@@ -6,8 +6,7 @@ import UIKit
 import XCTest
 
 /// The computer's step in the onboarding chat: Continue on your computer's
-/// three numbered steps word for word, its card (what the agent wrote, and
-/// what the app says where it wrote nothing), and the screen the card opens.
+/// two scan instructions, and the phone-only response to legacy setup cards.
 @MainActor
 final class OnboardingChatComputerStepTests: XCTestCase {
     private let lead = "Happy works best paired with your computer."
@@ -21,8 +20,7 @@ final class OnboardingChatComputerStepTests: XCTestCase {
         XCTAssertEqual(text, """
         Happy works best paired with your computer.
         1.\tDownload Happy from happy.engineering on your computer and open it.
-        2.\tSwitch to Happy Cloud at the top, then click the rainbow Continue mobile onboarding button.
-        3.\tTap the rainbow Scan QR code button below and scan the code your computer shows.
+        2.\tTap the rainbow Scan QR code button below and scan the code your computer shows.
         """)
         // The strings are the old screen's own.
         for (index, step) in Strings.ComputerSignIn.steps.enumerated() { XCTAssertTrue(text.contains("\(index + 1).\t\(step)")) }
@@ -37,7 +35,7 @@ final class OnboardingChatComputerStepTests: XCTestCase {
             if (value as? UIFont)?.fontName == semibold.fontName { bold.append((text.string as NSString).substring(with: range)) }
         }
         XCTAssertEqual(bold, Strings.ComputerSignIn.stepControls)
-        XCTAssertEqual(bold, ["Happy Cloud", "Continue mobile onboarding", "Scan QR code"])
+        XCTAssertEqual(bold, ["Scan QR code"])
     }
 
     func testEachStepsWordsHangAfterItsNumber() throws {
@@ -49,7 +47,7 @@ final class OnboardingChatComputerStepTests: XCTestCase {
         XCTAssertEqual(paragraph.firstLineHeadIndent, 0)
         XCTAssertEqual(paragraph.tabStops.first?.location, column)
         // Every step hangs at the same column, and the steps keep the old screen's room between them.
-        for number in ["2.\t", "3.\t"] {
+        for number in ["2.\t"] {
             let at = (text.string as NSString).range(of: number).location
             XCTAssertEqual((text.attribute(.paragraphStyle, at: at, effectiveRange: nil) as? NSParagraphStyle)?.headIndent, column)
         }
@@ -120,30 +118,18 @@ final class OnboardingChatComputerStepTests: XCTestCase {
                 XCTAssertEqual(Set(heights).count, 1, "\(copy?.title ?? "the app's own") at \(width): \(heights)")
             }
         }
-        // The app's own card: the header, three lines at most, and the two actions 2 apart.
-        XCTAssertEqual(shown(computer(), width: 334).bounds.height, 14 + 40 + 10 + 60 + 12 + 90 + 14)
     }
 
-    func testContinueHereStandsUnderContinueOnDesktop() throws {
+    func testComputerCardHasOnlyTheLocalAction() throws {
         let view = shown(computer())
-        let primary = try find(RoundButton.self, "setup-step-primary", in: view), secondary = try find(RoundButton.self, "setup-step-secondary", in: view)
-        XCTAssertEqual([primary.title, secondary.title], ["Continue on desktop", "Continue here"])
-        XCTAssertEqual(primary.frame, CGRect(x: 14, y: 136, width: 306, height: 44))
-        XCTAssertEqual(secondary.frame, CGRect(x: 14, y: 182, width: 306, height: 44))
+        let primary = try find(RoundButton.self, "setup-step-primary", in: view)
+        let secondary = try find(RoundButton.self, "setup-step-secondary", in: view)
+        XCTAssertTrue(secondary.isHidden)
+        XCTAssertEqual(primary.title, "Continue here")
         var asked: [SetupStepAction] = []
         view.onAction = { asked.append($1) }
         primary.tapped()
-        secondary.tapped()
-        XCTAssertEqual(asked, [.primary, .skip])
-    }
-
-    /// What it came to is every step's 44 pt box, in the middle of the two actions' room.
-    func testTheResultIsNoBiggerThanAnyOtherSteps() throws {
-        for phase in [SetupStepCard.Phase.done(""), .skipped, .waiting] {
-            let view = shown(computer(phase, subject: "Alex's MacBook"))
-            let result = try XCTUnwrap(views(in: view).first { $0.accessibilityIdentifier == "setup-step-result" })
-            XCTAssertEqual(result.frame, CGRect(x: 14, y: 159, width: 306, height: 44), "\(phase)")
-        }
+        XCTAssertEqual(asked, [.skip])
     }
 
     /// In every language, on a 320 pt phone.
@@ -160,36 +146,13 @@ final class OnboardingChatComputerStepTests: XCTestCase {
         }
     }
 
-    func testTheCardSaysWhereSetupWentOn() {
-        var words = Strings.SetupSteps.words(computer())
-        XCTAssertEqual(words.secondary, "Continue here")
-        XCTAssertEqual(words.secondaryAction, .skip, "only its words changed")
-        words = Strings.SetupSteps.words(computer(.skipped))
-        XCTAssertEqual([words.status, words.result], ["Continuing here", "Continuing here"])
-        // The server's own words for the pairing are never the card's.
-        words = Strings.SetupSteps.words(computer(.done("Paired Sam's Mac"), subject: "Sam's Mac"))
-        XCTAssertEqual([words.status, words.result], ["Connected", "Continued on Sam's Mac"])
-        for phase in [SetupStepCard.Phase.done("Paired Sam's Mac"), .done("")] {
-            words = Strings.SetupSteps.words(computer(phase))
-            XCTAssertEqual([words.status, words.result], ["Connected", "Continued on your computer"])
-        }
-        XCTAssertEqual(Strings.SetupSteps.words(computer(.waiting)).result, "Connecting to your computer…")
-        XCTAssertEqual(Strings.SetupSteps.words(computer(.continued)).result, "Continued below")
-    }
-
-    func testTheAgentsWordsWinInEveryPhase() throws {
-        let copy = StepCopy(title: "Your Mac next", body: "Plain", primaryLabel: "Go to the Mac", skipLabel: "Stay here", skippedText: "Staying here", doneText: "On your Mac now")
+    func testLegacyRemoteCopyCannotOfferTheRemovedAction() throws {
+        let copy = StepCopy(title: "Old title", body: "Old body", primaryLabel: "Old action")
         for phase in phases {
-            let card = computer(phase, copy, subject: "Sam's Mac"), words = Strings.SetupSteps.words(card)
-            XCTAssertEqual(words.title, "Your Mac next", "\(phase)")
-            XCTAssertEqual(try find(StyledLabel.self, "setup-step-title", in: shown(card)).string, "Your Mac next", "\(phase)")
-            XCTAssertEqual(words.body, "Plain")
-            switch phase {
-            case .pending: XCTAssertEqual([words.primary, words.secondary], ["Go to the Mac", "Stay here"])
-            case .skipped: XCTAssertEqual(words.result, "Staying here")
-            case .done: XCTAssertEqual(words.result, "On your Mac now", "over the computer's name and the server's words")
-            default: break
-            }
+            let words = Strings.SetupSteps.words(computer(phase, copy))
+            XCTAssertEqual(words.title, "Set up Happy")
+            XCTAssertEqual(words.primary, "Continue here")
+            XCTAssertNotEqual(words.body, "Old body")
         }
     }
 
@@ -210,7 +173,7 @@ final class OnboardingChatComputerStepTests: XCTestCase {
         }
     }
 
-    func testItsPictureIsTheHandoffScreensTVHeldStill() throws {
+    func testItsPictureUsesAStillScene() throws {
         let tv = try XCTUnwrap(views(in: shown(computer())).compactMap { $0 as? StateSceneView }.first)
         XCTAssertEqual(tv.scene, .tv)
         XCTAssertEqual(tv.frame, CGRect(x: 14, y: 14, width: 40, height: 40))
@@ -238,20 +201,9 @@ final class OnboardingChatComputerStepTests: XCTestCase {
         return found
     }
 
-    func testWhatTheServerSendsIsDrawnOnTheCard() throws {
-        let view = shown(computer(.pending, try copy(sent)))
-        XCTAssertEqual(try find(StyledLabel.self, "setup-step-title", in: view).string, "Get Happy")
-        let body = try find(OnboardingChatWords.self, "setup-step-markdown", in: view)
-        XCTAssertFalse(body.isHidden)
-        XCTAssertEqual(body.attributedText.string, "Your agents run there.")
-        XCTAssertEqual(words(in: body.attributedText, .italic, size: 15), ["agents"], "in the card's own size")
-        XCTAssertEqual(links(in: body.attributedText), ["https://example.com/a": "there"])
-        XCTAssertTrue(try find(StyledLabel.self, "setup-step-body", in: view).isHidden)
-    }
-
     func testTheAgentsBodyShowsInFullAsMarkdownOrPlain() throws {
         let long = String(repeating: "Let agents work on your files and apps. ", count: 7)
-        for (step, width) in [("computer", CGFloat(259)), ("teammates", 259), ("teammates", 334)] {
+        for (step, width) in [("teammates", CGFloat(259)), ("teammates", 334)] {
             var card = SetupStepCard(item: "0", step: step)
             card.custom = StepCopy(body: long)
             var view = shown(card, width: width)
@@ -273,56 +225,14 @@ final class OnboardingChatComputerStepTests: XCTestCase {
     /// way opens only as http or https.
     func testOnlyWebAddressesOpenHoweverTheyAreWritten() throws {
         let markdown = "Go happy://settings or <happy://settings> or intent://x#Intent;end or javascript:alert(1) or tel:123 or mailto:a@b.co or [a](intent://x) or [b][r] or https://example.com/a or <http://example.com/b> or [c](https://example.com/c)\n\n- happy://list\n\n1. intent://list\n\n[r]: happy://reference"
-        let body = try find(OnboardingChatWords.self, "setup-step-markdown", in: shown(computer(.pending, StepCopy(body: "x", bodyMarkdown: markdown))))
+        var card = SetupStepCard(item: "0", step: "teammates")
+        card.custom = StepCopy(body: "x", bodyMarkdown: markdown)
+        let body = try find(OnboardingChatWords.self, "setup-step-markdown", in: shown(card))
         let opens = links(in: body.attributedText)
         XCTAssertEqual(opens["https://example.com/c"], "c")
         XCTAssertEqual(opens.keys.filter { !$0.hasPrefix("https://example.com/") && !$0.hasPrefix("http://example.com/") }, [])
         XCTAssertEqual(body.dataDetectorTypes, [], "the system finds none of its own")
         XCTAssertTrue(body.attributedText.string.contains("happy://settings"), "said, as words")
-    }
-
-    // MARK: The screen it opens
-
-    private func handoff(_ copy: StepCopy?, _ phase: SetupStepCard.Phase = .pending, size: CGSize = CGSize(width: 402, height: 874)) -> ComputerHandoffViewController {
-        let context = AppContext(account: AccountController(
-            serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
-            credentialStore: InMemoryCredentialStore(), storeDirectory: nil), variant: .development, version: "test")
-        let screen = ComputerHandoffViewController(context: context, copy: copy)
-        let window = UIWindow(frame: CGRect(origin: .zero, size: size))
-        window.rootViewController = screen
-        window.isHidden = false
-        addTeardownBlock { @MainActor in window.isHidden = true }
-        screen.show(computer(phase, copy))
-        screen.view.setNeedsLayout()
-        screen.view.layoutIfNeeded()
-        return screen
-    }
-
-    func testTheScreenSaysTheAgentsWordsBeforeAndAfterTheApproval() throws {
-        let copy = try copy(sent)
-        var screen = handoff(copy)
-        XCTAssertEqual(screen.titleLabel.string, "Continue on your computer")
-        // A list, though its Markdown reads as its plain text does.
-        XCTAssertEqual(screen.bodyWords?.attributedText.string, "1.  Open it\n2.  Sign in")
-        XCTAssertEqual(screen.secondary?.title, "Continue here")
-        screen = handoff(copy, .waiting)
-        XCTAssertEqual(screen.titleLabel.string, "Going on there")
-        let body = try XCTUnwrap(screen.bodyWords)
-        XCTAssertEqual(body.attributedText.string, "Finish on it, then come back.")
-        XCTAssertGreaterThan(body.frame.height, 0)
-        XCTAssertGreaterThanOrEqual(body.frame.minY, screen.titleLabel.frame.maxY)
-        XCTAssertEqual(body.superview, screen.titleLabel.superview)
-        XCTAssertEqual(screen.secondary?.title, "Continue here")
-    }
-
-    func testTheScreenKeepsTheAppsWordsWhereTheAgentWroteNone() {
-        XCTAssertEqual(handoff(nil).bodyLabel.string, "")
-        let screen = handoff(StepCopy(skipLabel: "Stay here", screenTitle: "On your Mac"), .done(""))
-        XCTAssertEqual(screen.titleLabel.string, "Continuing on your computer")
-        XCTAssertEqual(screen.bodyLabel.string, "Finish setup on your computer. This screen moves on by itself once it's done.")
-        XCTAssertNil(screen.bodyWords)
-        XCTAssertEqual(screen.secondary?.title, "Stay here")
-        XCTAssertEqual(handoff(StepCopy(waitingBody: "**as written**"), .waiting).bodyLabel.string, "**as written**")
     }
 }
 #endif

@@ -95,12 +95,12 @@
     <string name="messaging_mention_channel">Notifier tout le monde dans ce canal</string>
     <string name="messaging_replying_to">Réponse à %1$s</string>
     <string name="messaging_replying_to_message">Réponse à un message</string>
-    <string name="messaging_open_my_agent">Ouvrir ma conversation Happy</string>
-    <string name="messaging_open_my_agent_short">Ouvrir mon Happy</string>
-    <string name="messaging_agent_thinking">Happy (pour %1$s) réfléchit…</string>
+    <string name="messaging_open_my_agent">Ouvrir ma conversation %1$s</string>
+    <string name="messaging_open_my_agent_short">Ouvrir mon %1$s</string>
+    <string name="messaging_agent_thinking">%2$s (pour %1$s) réfléchit…</string>
     <plurals name="messaging_agents_thinking">
-        <item quantity="one">%1$d agent Happy réfléchit…</item>
-        <item quantity="many">%1$d d’agents Happy réfléchissent…</item>
-        <item quantity="other">%1$d agents Happy réfléchissent…</item>
+        <item quantity="one">%1$d agent %2$s réfléchit…</item>
+        <item quantity="many">%1$d d’agents %2$s réfléchissent…</item>
+        <item quantity="other">%1$d agents %2$s réfléchissent…</item>
     </plurals>
 </resources>

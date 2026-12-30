@@ -260,16 +260,18 @@ val Call.outcome: CallOutcome?
 object CallEvents {
     const val CALL_UPDATED = "calls.call.updated"
     const val RECORDING_UPDATED = "calls.recording.updated"
+    /** `{ callId, channelId }`: its message was deleted, and the call with it (ended first while it went on), its recording too. */
+    const val CALL_DELETED = "calls.call.deleted"
 
     /** The call an event is about. */
     fun callId(type: String, data: JsonObject): String? = when (type) {
         CALL_UPDATED -> data["call"].obj?.get("id").str ?: data["callId"].str
-        RECORDING_UPDATED -> data["callId"].str
+        RECORDING_UPDATED, CALL_DELETED -> data["callId"].str
         else -> null
     }
 
-    /** The channel a `calls.call.updated` names. */
-    fun channelId(data: JsonObject): String? = data["call"].obj?.get("channelId").str
+    /** The channel a `calls.call.updated` or `calls.call.deleted` names. */
+    fun channelId(data: JsonObject): String? = data["call"].obj?.get("channelId").str ?: data["channelId"].str
 }
 
 /** The external flag that turns calls on, among `GET /v0/config`'s `featureFlags`. */

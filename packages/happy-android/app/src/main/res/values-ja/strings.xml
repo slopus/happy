@@ -821,6 +821,10 @@
     <string name="onboarding_open_step">Happy を開いて Link Mobile App を選択</string>
     <string name="onboarding_open_body">コンピューターでの初期設定の最後のステップです。そこに QR コードが表示されます。</string>
     <string name="onboarding_scan_step">QR コードをスキャン</string>
+    <string name="onboarding_set_up_server">サーバーを設定</string>
+    <string name="onboarding_welcome_email_body">続行に必要なコードをメールでお送りします。</string>
+    <string name="onboarding_continue_without_account">アカウントなしで続ける</string>
+    <string name="onboarding_scan_hint">happy.engineering から Happy Desktop を入手し、「モバイルアプリをリンク」を選びます。</string>
     <string name="onboarding_scan_button">QR コードをスキャン</string>
     <string name="onboarding_paste_link">QR コードをスキャンできない場合はリンクを貼り付け</string>
     <string name="onboarding_paste_link_title">リンクを貼り付け</string>
@@ -1048,9 +1052,6 @@
     <string name="new_work_bot_note">ボットは同僚のような存在です。専用のフォルダーを持つ、ずっと続くひとつの会話です。最初のメッセージで何をするか伝えましょう。</string>
     <string name="new_work_task_failed">タスクを開始できませんでした。%1$sテキストと添付ファイルはそのまま残っています。</string>
     <string name="new_work_bot_failed">ボットを開始できませんでした。%1$sテキストと添付ファイルはそのまま残っています。</string>
-
-    <string name="computer_step_desktop_button">モバイルのオンボーディングを続ける</string>
-    <string name="computer_step_switch">上部で %1$s に切り替え、虹色の「%2$s」ボタンをクリックしてください。</string>
 
     <string name="cloud_invites_revoke">取り消す</string>
     <string name="cloud_invites_revoke_title">この招待を取り消しますか？</string>

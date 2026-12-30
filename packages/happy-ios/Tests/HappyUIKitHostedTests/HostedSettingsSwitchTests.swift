@@ -438,9 +438,11 @@ final class HostedSettingsSwitchTests: XCTestCase {
         let pending = AvatarPlaceholderImages.pending(side: AccountSwitcher.menuPicture)
         let picture = button.flatMap { Mirror(reflecting: $0).children.first { $0.label == "pictureView" }?.value as? UIImageView }?.image
         let settings = Self.hasSettings(home)
-        // A computer's home searches from the toolbar; a Happy account's
+        // A computer's home searches from the head of its list; a Happy account's
         // has none to show.
-        let search = home is AgentHomeViewController ? home.toolbarItems?.contains { $0 === home.navigationItem.searchBarPlacementBarButtonItem } == true && !app.navigation.isToolbarHidden : true
+        let search = (home as? AgentHomeViewController).map { home in
+            home.search.field.window != nil && !home.search.isHidden && home.search.alpha == 1 && !app.navigation.isToolbarHidden
+        } ?? true
         var content = home.isViewLoaded && home.view.window != nil && home.view.bounds.size == app.navigation.view.bounds.size
         if home is LegacyHomeViewController {
             content = content && (Mirror(reflecting: home).children.first { $0.label == "content" }?.value as? UIViewController)?.view.window != nil

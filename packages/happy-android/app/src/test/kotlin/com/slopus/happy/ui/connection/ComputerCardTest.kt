@@ -123,9 +123,9 @@ class ComputerCardTest {
         return heights.values.first()
     }
 
-    // 16, the 40 tile, 10, three 21 lines, 12, the two 44 actions 2 apart, 16.
-    @Test fun theCardIsOneHeightInEveryPhase() = assertDp("height", 16 + 40 + 10 + 63 + 12 + 90 + 16, oneHeight(null))
-    @Test fun itIsWithAShortBody() = assertDp("height", 16 + 40 + 10 + 21 + 12 + 90 + 16, oneHeight(StepCopy(body = "Short.")))
+    // 16, the 40 tile, 10, one 21 line, 12, one 44 action, 16.
+    @Test fun theCardIsOneHeightInEveryPhase() = assertDp("height", 16 + 40 + 10 + 21 + 12 + 44 + 16, oneHeight(null))
+    @Test fun itIsWithAShortBody() = assertDp("height", 16 + 40 + 10 + 21 + 12 + 44 + 16, oneHeight(StepCopy(body = "Short.")))
     @Test fun itIsWithMarkdown() {
         oneHeight(StepCopy(
             title = "Bring Happy to the computer you work on", body = "Two steps: install, scan.",
@@ -137,28 +137,21 @@ class ComputerCardTest {
     /** What [tag]'s node says, after its glyph. */
     private fun said(tag: String) = texts(tag).map { it.config[SemanticsProperties.Text].joinToString("") }.last()
 
-    @Test fun theComputersActionsStandOverEachOther() {
+    @Test fun theComputerOfferOnlyContinuesOnThisPhone() {
         val asked = mutableListOf<SetupStepAction>()
-        rule.setHappyContent { Box(Modifier.width(315.dp)) { SetupStepCardView(computer(), StartSpec.lightText, onAction = { asked += it }) } }
-        val foot = rule.node(SetupStepCardTags.FOOT).bounds
-        val primary = rule.node(SetupStepCardTags.PRIMARY).bounds
-        val secondary = rule.node(SetupStepCardTags.SECONDARY).bounds
-        assertDp("foot", 44 + 2 + 44, foot.height)
-        for (pill in listOf(primary, secondary)) assertDp("width", foot.width, pill.width)
-        assertDp("under", primary.bottom + 2.dp, secondary.top)
-        rule.onNodeWithText("Continue on desktop").performClick()
+        rule.setHappyContent { Box(Modifier.width(315.dp)) { SetupStepCardView(computer(StepCopy(primaryLabel = "Old action")), StartSpec.lightText, onAction = { asked += it }) } }
+        rule.onNodeWithText("Old action").assertDoesNotExist()
         rule.onNodeWithText("Continue here").performClick()
-        assertEquals(listOf(SetupStepAction.Primary, SetupStepAction.Skip), asked)
-        rule.onNodeWithText("Skip").assertDoesNotExist()
+        rule.node(SetupStepCardTags.SECONDARY).assertDoesNotExist()
+        assertEquals(listOf(SetupStepAction.Skip), asked)
     }
 
-    /** What it came to is every step's 44 dp box, in the middle of the two actions' room, and no bigger. */
     @Test fun theResultIsNoBiggerThanAnyOtherSteps() = everyPhase(listOf(computer(subject = "Alex's MacBook").copy(phase = SetupStepCard.Phase.Done("")), computer().copy(phase = SetupStepCard.Phase.Skipped)), width = 335) {
         val foot = rule.node(SetupStepCardTags.FOOT).bounds
         val result = rule.node(SetupStepCardTags.RESULT).bounds
-        assertDp("foot", 90, foot.height)
+        assertDp("foot", 44, foot.height)
         assertDp("result", 44, result.height)
-        assertDp("centred", foot.top + 23.dp, result.top)
+        assertDp("centred", foot.top, result.top)
         assertDp("width", foot.width, result.width)
     }
 
@@ -167,7 +160,7 @@ class ComputerCardTest {
         val foot = rule.node(SetupStepCardTags.FOOT).bounds
         for (tag in listOf(SetupStepCardTags.TITLE, SetupStepCardTags.FOOT)) for (node in texts(tag)) assertEquals("$locale ${card.phase} $tag", false, cut(node))
         for (node in texts(SetupStepCardTags.BODY)) assertEquals("$locale ${card.phase} body", true, whole(node))
-        if (card.phase == SetupStepCard.Phase.Pending) assertEquals(locale, true, rule.node(SetupStepCardTags.SECONDARY).bounds.bottom <= foot.bottom + 0.5.dp)
+        if (card.phase == SetupStepCard.Phase.Pending) assertEquals(locale, true, rule.node(SetupStepCardTags.PRIMARY).bounds.bottom <= foot.bottom + 0.5.dp)
     }
 
     @Test fun nothingIsCutInEnglish() = nothingIsCut("en")
@@ -177,36 +170,6 @@ class ComputerCardTest {
     @Test fun nothingIsCutInGerman() = nothingIsCut("de")
     @Test fun nothingIsCutInItalian() = nothingIsCut("it")
     @Test fun nothingIsCutInJapanese() = nothingIsCut("ja")
-
-    @Test fun theComputersCardSaysWhereSetupWentOn() {
-        val said = listOf(
-            computer().copy(phase = SetupStepCard.Phase.Skipped) to listOf("Continuing here", "Continuing here"),
-            computer(subject = "Sam's Mac").copy(phase = SetupStepCard.Phase.Done("Paired Sam's Mac")) to listOf("Connected", "Continued on Sam's Mac"),
-            computer().copy(phase = SetupStepCard.Phase.Done("Paired Sam's Mac")) to listOf("Connected", "Continued on your computer"),
-        )
-        everyPhase(said.map { it.first }) { card ->
-            val (status, result) = said.first { it.first == card }.second
-            rule.node(SetupStepCardTags.STATUS).assertTextEquals(status)
-            assertEquals(result, said(SetupStepCardTags.RESULT))
-            for (gone in listOf("Skipped", "Done", "Paired Sam's Mac")) rule.onNodeWithText(gone, useUnmergedTree = true).assertDoesNotExist()
-        }
-    }
-
-    @Test fun theAgentsWordsStandOverTheComputersOwnInEveryPhase() {
-        val copy = StepCopy(title = "Your Mac next", body = "Plain", primaryLabel = "Go to the Mac", skipLabel = "Stay here", skippedText = "Staying here", doneText = "On your Mac now")
-        everyPhase(all.map { computer(copy, "Sam's Mac").copy(phase = it) }) { card ->
-            rule.node(SetupStepCardTags.TITLE).assertTextEquals("Your Mac next")
-            rule.node(SetupStepCardTags.BODY).assertTextEquals("Plain")
-            when (card.phase) {
-                SetupStepCard.Phase.Pending -> assertEquals("Go to the Mac" to "Stay here", said(SetupStepCardTags.PRIMARY) to said(SetupStepCardTags.SECONDARY))
-                SetupStepCard.Phase.Skipped -> assertEquals("Staying here", said(SetupStepCardTags.RESULT))
-                // The computer's name is known, and the server has its own words: the agent's still win.
-                is SetupStepCard.Phase.Done -> assertEquals("On your Mac now", said(SetupStepCardTags.RESULT))
-                else -> Unit
-            }
-            rule.onNodeWithText(computers).assertDoesNotExist()
-        }
-    }
 
     @Test fun otherStepsKeepSkipAndTheirWords() {
         val card = SetupStepCard("a1", "teammates")
@@ -254,28 +217,6 @@ class ComputerCardTest {
         ) as JsonObject,
     ).items.single().offersCopy
 
-    @Test fun whatTheServerSendsIsDrawnOnTheCard() {
-        rule.setHappyContent { Box(Modifier.width(315.dp)) { SetupStepCardView(computer(read(sent)), StartSpec.lightText, onAction = {}) } }
-        rule.node(SetupStepCardTags.TITLE).assertTextEquals("Get Happy")
-        val words = texts(SetupStepCardTags.BODY).single().config[SemanticsProperties.Text].single()
-        assertEquals("Your agents run there.", words.text)
-        assertEquals(listOf("agents"), words.spanStyles.filter { it.item.fontStyle == FontStyle.Italic }.map { words.text.substring(it.start, it.end) })
-        assertEquals(listOf("there"), words.getLinkAnnotations(0, words.length).map { words.text.substring(it.start, it.end) })
-    }
-
-    @Test fun whatTheServerSendsIsDrawnOnTheScreen() {
-        handoff(read(sent), SetupStepCard.Phase.Pending)
-        // A list is one, though its Markdown reads as its plain text does.
-        for (said in listOf("1.", "Open it", "2.", "Sign in")) rule.onAllNodesWithText(said, useUnmergedTree = true).onFirst().assertExists()
-        rule.onNodeWithText("Going on there").assertDoesNotExist()
-    }
-
-    @Test fun whatTheServerSendsIsDrawnWhileItWaits() {
-        handoff(read(sent), SetupStepCard.Phase.Waiting)
-        for (said in listOf("Going on there", "Finish on it, then come back.")) rule.onNodeWithText(said, useUnmergedTree = true).assertExists()
-    }
-
-    /** The server vets only addresses in link syntax: one written any other way opens only as http or https. */
     @Test fun onlyWebAddressesOpenHoweverTheyAreWritten() {
         val markdown = "Go happy://settings or <happy://settings> or intent://x#Intent;end or javascript:alert(1) or tel:123 or mailto:a@b.co or " +
             "[a](intent://x) or [b][r] or https://example.com/a or <http://example.com/b> or [c](https://example.com/c)\n\n- happy://list\n\n1. intent://list\n\n[r]: happy://reference"
@@ -297,34 +238,5 @@ class ComputerCardTest {
         val opened = shadowOf(ApplicationProvider.getApplicationContext<Application>()).nextStartedActivity
         assertEquals("https://happy.engineering/x", opened.dataString)
         assertEquals(emptyList<SetupStepAction>(), asked)
-    }
-
-    private fun handoff(copy: StepCopy?, phase: SetupStepCard.Phase, skipped: () -> Unit = {}) =
-        rule.setHappyContent { ComputerHandoffPage(computer(copy).copy(phase = phase), onScan = {}, onSkip = skipped, onClose = {}) }
-
-    private val screenCopy = StepCopy(
-        screenTitle = "On your Mac", screenBody = "Do this", screenBodyMarkdown = "Do **this**", waitingTitle = "Over to your Mac",
-        waitingBody = "Finish there", waitingBodyMarkdown = "Finish **there**:\n\n1. Pick a folder\n2. Say hello",
-    )
-
-    @Test fun theHandoffDrawsTheAgentsWordsBeforeTheScan() {
-        handoff(screenCopy, SetupStepCard.Phase.Pending)
-        for (said in listOf("On your Mac", "Do this", "Scan QR code", "Continue here")) rule.onNodeWithText(said, useUnmergedTree = true).assertExists()
-        rule.onNodeWithText("Over to your Mac").assertDoesNotExist()
-    }
-
-    @Test fun theHandoffDrawsTheAgentsWaitingWordsOnceApproved() {
-        var skips = 0
-        handoff(screenCopy, SetupStepCard.Phase.Waiting) { skips++ }
-        for (said in listOf("Over to your Mac", "Finish there:", "1.", "Pick a folder", "Say hello")) rule.onNodeWithText(said, useUnmergedTree = true).assertExists()
-        rule.onNodeWithText("Continuing on your computer").assertDoesNotExist()
-        rule.onNodeWithText("Continue here").performClick()
-        assertEquals(1, skips)
-    }
-
-    @Test fun theHandoffWithoutTheAgentsWaitingWordsKeepsTheApps() {
-        handoff(StepCopy(screenTitle = "On your Mac"), SetupStepCard.Phase.Waiting)
-        rule.onNodeWithText("Continuing on your computer").assertExists()
-        rule.onNodeWithText("Finish setup on your computer. This screen moves on by itself once it's done.").assertExists()
     }
 }

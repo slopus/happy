@@ -96,23 +96,32 @@ final class AttachMenuLayoutTests: XCTestCase {
         XCTAssertEqual(short.card, rect(606, 40, 390, 524))
     }
 
+    /// Opened from no "+" (a profile picture, a vault), the card stands in
+    /// the middle of the iPad.
+    func testACardWithNothingToHangFromIsCentred() {
+        let sheet = AttachMenuSheetLayout(size: CGSize(width: 1024, height: 1366), safeArea: LayoutInsets(top: 24, bottom: 20), regular: true, centered: true)
+        XCTAssertEqual(sheet.card, rect(317, 348, 390, 670))
+        // A "+" still wins.
+        let plus = CGRect(x: 40, y: 1300, width: 44, height: 44)
+        XCTAssertEqual(AttachMenuSheetLayout(size: CGSize(width: 1024, height: 1366), safeArea: .zero, regular: true, source: plus, centered: true).card,
+                       AttachMenuSheetLayout(size: CGSize(width: 1024, height: 1366), safeArea: .zero, regular: true, source: plus).card)
+    }
+
     // MARK: The panel
 
     private let titles = [CGSize(width: 40, height: 12), CGSize(width: 28, height: 12)]
 
     func testTheTabBarIsA160GlassCapsule22OffTheBottom() {
-        let panel = AttachMenuPanelLayout(.init(minX: 0, width: 402, bottom: 874, titles: titles, selected: 0, picking: false, pixel: 1.0 / 3))
+        let panel = AttachMenuPanelLayout(.init(minX: 0, width: 402, bottom: 874, titles: titles, selected: 0, pixel: 1.0 / 3))
         XCTAssertEqual(panel.tabBar, rect(121, 790, 160, 62))
-        XCTAssertEqual(panel.glass, panel.tabBar)
         XCTAssertEqual(panel.glassRadius, 31)
-        XCTAssertEqual(panel.tabsOffset, 0)
         // Two 72 tabs 82 apart, 3 in; the glyph 9 and a pixel down.
         XCTAssertEqual(panel.tabs[0].frame, rect(3, 0, 72, 62))
         XCTAssertEqual(panel.tabs[1].frame, rect(85, 0, 72, 62))
         XCTAssertEqual(panel.tabs[0].icon.minY, 9 + 1.0 / 3, accuracy: 0.0001)
         // The lens behind the chosen tab, 3 in from the bar's top and bottom.
         XCTAssertEqual(panel.lens, rect(3, 3, 72, 56))
-        let files = AttachMenuPanelLayout(.init(minX: 0, width: 402, bottom: 874, titles: titles, selected: 1, picking: false, pixel: 1.0 / 3))
+        let files = AttachMenuPanelLayout(.init(minX: 0, width: 402, bottom: 874, titles: titles, selected: 1, pixel: 1.0 / 3))
         XCTAssertEqual(files.lens, rect(85, 3, 72, 56))
     }
 
@@ -123,7 +132,7 @@ final class AttachMenuLayoutTests: XCTestCase {
         for scale: CGFloat in [2, 3] {
             let pixel = 1 / scale
             let measured = [CGSize(width: 37.67, height: 11.93), CGSize(width: 23.33, height: 11.93), CGSize(width: 71.9, height: 11.93)]
-            let panel = AttachMenuPanelLayout(.init(minX: 0, width: 402, bottom: 874, titles: measured, selected: 0, picking: false, pixel: pixel))
+            let panel = AttachMenuPanelLayout(.init(minX: 0, width: 402, bottom: 874, titles: measured, selected: 0, pixel: pixel))
             for tab in panel.tabs {
                 XCTAssertEqual(tab.icon.midX, tab.frame.midX, accuracy: pixel / 2 + 0.0001, "glyph \(tab)")
                 XCTAssertEqual(tab.title.midX, tab.frame.midX, accuracy: pixel / 2 + 0.0001, "name \(tab)")
@@ -138,41 +147,8 @@ final class AttachMenuLayoutTests: XCTestCase {
         }
     }
 
-    func testPickingTurnsTheBarIntoTheCaption() {
-        let panel = AttachMenuPanelLayout(.init(minX: 0, width: 402, bottom: 874, titles: titles, selected: 0, picking: true, textHeight: 21, placeholder: CGSize(width: 110, height: 21), empty: true, pixel: 1.0 / 3))
-        // 28 in from the sides and the bottom, 40 tall, corners 20.
-        XCTAssertEqual(panel.glass, rect(28, 806, 346, 40))
-        XCTAssertEqual(panel.glassRadius, 20)
-        // The tabs rise 11 as they fade.
-        XCTAssertEqual(panel.tabsOffset, -11)
-        // Send in the last 51; its 40 × 34 capsule 3 in.
-        XCTAssertEqual(panel.send, rect(295, 0, 51, 40))
-        XCTAssertEqual(panel.sendBackground, rect(303, 3, 40, 34))
-        XCTAssertEqual(panel.text.minY, 28.0 / 3, accuracy: 0.0001)
-        XCTAssertEqual(panel.text.width, 279)
-        // Unfocused and empty, the placeholder in the middle.
-        XCTAssertEqual(panel.placeholder.midX, 173, accuracy: 0.5)
-        // Focused over the keyboard: 16 in, 8 above it, the placeholder at the text's start.
-        let focused = AttachMenuPanelLayout(.init(minX: 0, width: 402, bottom: 538, titles: titles, selected: 0, picking: true, focused: true, textHeight: 21, placeholder: CGSize(width: 110, height: 21), empty: true, pixel: 1.0 / 3))
-        XCTAssertEqual(focused.glass, rect(16, 490, 370, 40))
-        XCTAssertEqual(focused.placeholder.minX, 16)
-        // Three lines: taller, send at the foot, corners still 20.
-        let tall = AttachMenuPanelLayout(.init(minX: 0, width: 402, bottom: 538, titles: titles, selected: 0, picking: true, focused: true, textHeight: 62, placeholder: CGSize(width: 110, height: 21), empty: false, pixel: 1.0 / 3))
-        XCTAssertEqual(tall.glass, rect(16, 449, 370, 81))
-        XCTAssertEqual(tall.sendBackground, rect(327, 44, 40, 34))
-        XCTAssertEqual(tall.glassRadius, 20)
-        XCTAssertEqual(AttachMenuPanelLayout.textWidth(width: 402, sides: .zero, focused: true), 303)
-        // A long caption stops at its tallest and scrolls inside, the text
-        // kept in the glass and the glass never past the room it was given.
-        let long = AttachMenuPanelLayout(.init(minX: 0, width: 402, bottom: 538, titles: titles, selected: 0, picking: true, focused: true, textHeight: 900, placeholder: CGSize(width: 110, height: 21), empty: false, maxHeight: 140, pixel: 1.0 / 3))
-        XCTAssertEqual(long.glass, rect(16, 390, 370, 140))
-        XCTAssertEqual(long.text.height, 121)
-        XCTAssertEqual(long.text.minY, 9, accuracy: 0.5, "the text left the glass")
-        XCTAssertEqual(long.sendBackground, rect(327, 103, 40, 34), "send left the foot")
-    }
-
     func testTheIPadCardsBarSitsInTheCard() {
-        let panel = AttachMenuPanelLayout(.init(minX: 16, width: 390, bottom: 1250, titles: titles, selected: 0, picking: false, pixel: 0.5))
+        let panel = AttachMenuPanelLayout(.init(minX: 16, width: 390, bottom: 1250, titles: titles, selected: 0, pixel: 0.5))
         XCTAssertEqual(panel.tabBar, rect(131, 1166, 160, 62))
     }
 

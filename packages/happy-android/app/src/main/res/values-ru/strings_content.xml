@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="content_kind_document">Документ</string>
+    <string name="content_kind_todo_list">Список дел</string>
+    <string name="content_untitled_document">Документ без названия</string>
+    <string name="content_untitled_todo_list">Список без названия</string>
+    <string name="content_title">Название</string>
+    <string name="content_view_only">Только просмотр</string>
+    <string name="content_lost_title">Доступа к «%1$s» больше нет</string>
+    <string name="content_lost_body">Это удалили, или у вас больше нет доступа.</string>
+    <string name="content_create_failed">Не удалось создать</string>
+    <string name="content_unsaved_title">Изменения не сохранены</string>
+    <string name="content_unsaved_body">Последние изменения в «%1$s» не сохранены: сервер их не принял.</string>
+    <string name="content_unsaved_copy">Скопировать мой текст</string>
+    <string name="content_title_failed">Не удалось изменить название</string>
+    <string name="content_sidebar_open">Открыть боковую панель</string>
+    <string name="content_sidebar_close">Закрыть боковую панель</string>
+    <string name="content_chat_document">Спросите об этом документе или попросите агента его изменить.</string>
+    <string name="content_chat_document_reader">Спросите агента об этом документе.</string>
+    <string name="content_chat_todo_list">Спросите об этом списке или попросите агента его изменить.</string>
+    <string name="content_chat_todo_list_reader">Спросите агента об этом списке.</string>
+    <string name="content_ask_document_summary">Кратко перескажи этот документ</string>
+    <string name="content_ask_document_improve">Улучши текст</string>
+    <string name="content_ask_document_continue">Продолжи текст с того места, где он заканчивается</string>
+    <string name="content_ask_document_points">Какие здесь главные мысли?</string>
+    <string name="content_ask_document_open">Какие вопросы остаются открытыми?</string>
+    <string name="content_ask_todo_next">Что сделать в первую очередь?</string>
+    <string name="content_ask_todo_tidy">Приведи этот список в порядок</string>
+    <string name="content_ask_todo_split">Раздели большие задачи на маленькие</string>
+    <string name="content_ask_todo_summary">Кратко перескажи этот список</string>
+    <string name="content_ask_todo_done">Что уже сделано?</string>
+</resources>

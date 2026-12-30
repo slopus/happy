@@ -36,6 +36,8 @@ class AgentApiException(val status: Int, val code: String?, override val message
     /** The error body, for codes that carry more (a `409`'s current resource). */
     var body: JsonElement? = null
         internal set
+    /** A 416 can describe an empty file in this header even with no response body. */
+    internal var contentRange: String? = null
 }
 
 /**
@@ -140,7 +142,7 @@ class AgentClient private constructor(
             onAsked()
             suspend fun request() = link.transport.request(method, path, token, bytes, apiHeaders(link, path, headers), category)
             if (cloud && category == RequestCategory.Query && (method == "GET" || path.endsWith("/send"))) {
-                withTimeoutOrNull(20_000) { request() } ?: throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
+                withTimeoutOrNull(cloudDeadlineMillis) { request() } ?: throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
             } else request()
         }, method)
     }
@@ -222,6 +224,9 @@ class AgentClient private constructor(
         transport.warm(count)
     }
 
+    /** How long a Happy Cloud read or send may take in all; tests shorten it. */
+    internal var cloudDeadlineMillis = 20_000L
+
     /** Observes the handoff boundary, independently of a transport's scheduling or socket writes. */
     @Volatile internal var observeAsk: ((method: String, path: String) -> Unit)? = null
 
@@ -236,7 +241,15 @@ class AgentClient private constructor(
         // deadline wins the race to hand a fully opened stream back to the session.
         var opened: TransportStream? = null
         return try {
-            withTimeoutOrNull(deadlineMillis) { openEvents(after, onAsked).also { opened = it } }
+            withTimeoutOrNull(deadlineMillis) {
+                val stream = try {
+                    openEvents(after, onAsked, summaries = true)
+                } catch (e: AgentApiException) {
+                    if (e.status != 400 && e.status != 404 && e.status != 422) throw e
+                    openEvents(after, onAsked)
+                }
+                stream.also { opened = it }
+            }
                 ?: throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
         } catch (e: Throwable) {
             opened?.close()
@@ -244,9 +257,9 @@ class AgentClient private constructor(
         }
     }
 
-    private suspend fun openEvents(after: String?, onAsked: () -> Unit): TransportStream {
+    private suspend fun openEvents(after: String?, onAsked: () -> Unit, summaries: Boolean = false): TransportStream {
         val link = link()
-        val path = "/v0/events/stream"
+        val path = if (summaries) "/v0/events/stream?toolData=summary&toolView=labels" else "/v0/events/stream"
         val headers = apiHeaders(link, path, after?.let { mapOf("Last-Event-ID" to it) } ?: emptyMap())
         observeAsk?.invoke("STREAM", path)
         onAsked()
@@ -431,7 +444,10 @@ class AgentClient private constructor(
             val said = code?.takeIf { SERVER_CODE.matches(it) }?.let { " ($it)" }.orEmpty()
             serverErrorState.value = "$method answered ${response.status}$said"
         }
-        throw AgentApiException(response.status, code, error).also { it.body = failure }
+        throw AgentApiException(response.status, code, error).also {
+            it.body = failure
+            it.contentRange = response.headers["content-range"]
+        }
     }
 }
 

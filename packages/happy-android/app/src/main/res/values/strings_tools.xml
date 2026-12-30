@@ -49,6 +49,7 @@
     <string name="tool_title_list_tasks">List tasks</string>
     <string name="tool_title_list_workspaces">List workspaces</string>
     <string name="tool_title_list_projects">List projects</string>
+    <string name="tool_title_list_quests">List quests</string>
     <string name="tool_title_list_workflows">List workflows</string>
     <string name="tool_title_list_scheduled_messages">List scheduled messages</string>
     <string name="tool_title_list_presences">List presence states</string>

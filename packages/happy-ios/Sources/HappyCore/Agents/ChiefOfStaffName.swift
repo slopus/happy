@@ -37,3 +37,20 @@ public enum ChiefOfStaffName {
         defaults.set(kept, forKey: keptKey)
     }
 }
+
+/// A member's own agent in a channel, as its messages and the `@` picker sign
+/// it: the server's Chief of Staff, by its name and its picture there. Only
+/// what is shown: `@happy` (`MessagingRules.happyToken`) is what summons it,
+/// whatever it is called.
+public struct ChannelAgent: Equatable, Sendable {
+    /// What it is called until the server has named it.
+    public static let unnamed = "Happy" // localization: ignore (the agent's name)
+
+    public var name: String
+    public var mark: Row.Mark
+
+    public init(name: String? = nil, mark: Row.Mark = .happy) {
+        self.name = ChiefOfStaffName.shown(name) ?? Self.unnamed
+        self.mark = mark
+    }
+}

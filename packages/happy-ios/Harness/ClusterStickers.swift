@@ -161,7 +161,7 @@ enum ClusterStickers {
     static func capable(_ bootstrap: String) -> String {
         guard offered else { return bootstrap }
         if bootstrap.contains(#""capabilities":{"#) { return bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"stickers":true,"#) }
-        return String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"stickers":true}}}"#
+        return String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true,"stickers":true}}}"#
     }
 
     // MARK: In conversations

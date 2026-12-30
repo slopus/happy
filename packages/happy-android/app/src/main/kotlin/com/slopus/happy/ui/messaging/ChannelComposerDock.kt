@@ -83,6 +83,7 @@ private val ChannelFiles = AttachAccepts.Agent.copy(maxFileBytes = MESSAGING_FIL
  * A channel's or DM's `@` and `#`: the composers' one mention list
  * ([Mentions]), led by the reader's own Happy ([Suggestion.Happy], where the
  * server has channel agents, [happy]) while the word could still be `@happy`
+ * or what the server calls it ([agentName]),
  * and `@channel` ([Suggestion.Channel], in a channel whose server takes it,
  * [everyone]) while it could still be that; its people are the [members],
  * then everyone else on the server ([others]). Only members go into a
@@ -96,12 +97,13 @@ internal class ChannelMentionSuggestions(
     private val everyone: Boolean = false,
     places: MentionSource? = null,
     others: List<TeamUser> = emptyList(),
+    private val agentName: String = HappyAgent.NAME,
     private val onEveryone: () -> Unit = {},
 ) : SuggestionSource {
     private val inside = members.mapTo(HashSet()) { it.id }
     private val mentions = Mentions(places, { members + others }, present = { inside }) { typed ->
         listOfNotNull(
-            Suggestion.Happy.takeIf { happy && HappyAgent.TOKEN.removePrefix("@").startsWith(typed, ignoreCase = true) },
+            Suggestion.Happy.takeIf { happy && (HappyAgent.TOKEN.removePrefix("@").startsWith(typed, ignoreCase = true) || agentName.startsWith(typed, ignoreCase = true)) },
             Suggestion.Channel.takeIf { everyone && ChannelMention.TOKEN.removePrefix("@").startsWith(typed, ignoreCase = true) },
         )
     }
@@ -332,12 +334,14 @@ internal fun ChannelComposerDock(
     }
     BackHandler(enabled = editing != null, onBack = onCancelEdit)
     val places = com.slopus.happy.ui.autocomplete.LocalMentionPlaces.current
-    val suggestions = remember(members, people, self, everyone, editing == null, places) {
+    val agentName = LocalChannelAgent.current.name
+    val suggestions = remember(agentName, members, people, self, everyone, editing == null, places) {
         val inside = members.toSet()
         ChannelMentionSuggestions(
             members.mapNotNull(people::get).sortedBy { it.name.lowercase() }, everyone = everyone && editing == null,
             places = places,
             others = people.values.filter { it.id != self && it.id !in inside }.sortedBy { it.name.lowercase() },
+            agentName = agentName,
             onEveryone = { everyonePicked = true },
         )
     }

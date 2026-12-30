@@ -67,8 +67,9 @@ private actor AppModeComputer: AgentTransport {
     }
 
     nonisolated static let notes = """
-    <!doctype html><html><head><meta charset="utf-8"><title>Notes</title></head>
-    <body style="font:17px -apple-system;padding:16px"><h1>Release notes</h1><p>An ordinary page, which scrolls.</p></body></html>
+    <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Notes</title></head>
+    <body style="font:17px -apple-system;padding:16px"><h1>Release notes</h1><p>An ordinary page, which scrolls.</p>
+    \((1...30).map { "<p>\($0). A line that reaches the page’s right edge and wraps there, as an article’s does on every screen it opens on.</p>" }.joined())</body></html>
     """
 
     private static func artifact(_ id: String, title: String) -> String {

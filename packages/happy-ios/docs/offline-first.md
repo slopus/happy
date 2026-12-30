@@ -91,9 +91,9 @@ within a chat): `outbox` in `direct.sqlite` (agent,
 | Send a message | message outbox (existing), pending bubble, in order | message outbox (existing), "Sending…", in order, `dependsOn` |
 | Rename a task or bot | intent `rename`, title shown at once | — (no rename in the legacy app) |
 | Archive a task, bot or subtask | intent `archive` | intent `archive`: `session.archiving` kept through relaunch while it waits; one try now (`killSession`, else the server), the rest when the socket is back |
-| Leave a task / Surface | intent `leave` | intent `leave` (`leaveTask` RPC) |
+| Leave a task / Surface | intent `leave`; one for a cluster's vault from an older app takes it out of the sidebar | intent `leave` (`leaveTask` RPC) |
 | Edit a document Surface | every change kept at once in `documents/<surfaceId>/`, sent in batches under a mutation ID a retry repeats, the rest sent on reconnect or after a relaunch with or without the editor open (`DocumentSync`, docs/DOCUMENT-EDITOR.md) | — |
-| Rename a Surface | intent `rename`, kind `surface` (`PATCH /v0/surfaces/:id`) | — |
+| Rename a Happy Agent's Surface | intent `rename`, kind `surface` (`PATCH /v0/surfaces/:id`) | — |
 | Change a todo list (add, edit, check off, move, delete, restore) | intents `todo.create`, `todo.text`, `todo.status`, `todo.move`, one slot per todo and kind: shown at once over the list (`TodoReducer.overlay`), a todo's changes sent in the order made, the intent ID as the mutation ID and the todo ID as a creation's retry key; one the computer already has is dropped unsent; a 409 takes the computer's todo and sends the change again over it (3 tries, as desktop); any other 4xx is undone with a notice (`TodoLibrary`) | — |
 | See a Feed entry, Mark All Read | intents `feed.seen` (one slot per subject, `through` the entry's cursor) and `feed.readAll`: the dot and the count go at once (`FeedLibrary`), kept through a relaunch, the computer's answer closing the held entries; an older daemon's 404 counts as done, any other 4xx is dropped quietly | — (no Feed) |
 | Delete a session | — (no delete for agent work) | intent `delete`: gone here at once, a list read meanwhile doesn't bring it back (`LocalStore.deletePending`); refused, a full pass of the list brings it back |
@@ -133,6 +133,7 @@ Not covered yet, and why:
 | Artifact metadata | checkpoint `artifacts`, one catalog per account held by its engine, deleted ones kept as tombstones (`?includeDeleted=true`) so the Feed can still name them | — |
 | Feed | checkpoint `feed`: the newest 200 entries (references only: no title, picture or text), the unread count and its cursor, and whether the computer keeps a feed | — |
 | What only the Feed names | checkpoint `feed-lookups`: agents, team users, projects, workspaces, artifacts and todos the bootstrap doesn't hold, read by ID (`FeedLookups`), read again on their events and after a gap | — |
+| A cluster's vaults | checkpoint `vaults` (made the first time from the vaults kept in `desktop`) | — |
 | Surfaces, todo lists | checkpoints `surface-catalog` and `todos:<surfaceId>`: each list opened, its deleted ones once shown, and the names of who added them | — |
 | Documents opened | `documents/<surfaceId>/`: the Yjs replica, local changes since, the batch on its way (`DocumentKeep`) | — |
 | Media | `media/` (`MediaStore`, docs/media.md) | `media/` beside `files/` |

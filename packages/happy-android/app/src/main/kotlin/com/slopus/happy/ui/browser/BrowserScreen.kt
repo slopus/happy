@@ -21,9 +21,12 @@ fun BrowserScreen(
     onOpenElsewhere: (String) -> Unit,
     agentStatus: AgentLinkStatus? = null,
     compute: BrowserComputeWatch? = null,
+    /** The name of the computer a link opens on, said with the page's address under its title; null for any other page. */
+    opensOn: String? = null,
     state: BrowserState = rememberBrowserState(),
 ) {
-    val (title, subtitle) = browserHeader(state, BrowserState.hostOf(url).orEmpty())
+    val (title, host) = browserHeader(state, BrowserState.hostOf(url).orEmpty())
+    val subtitle = if (opensOn == null) host else listOfNotNull(opensOn, BrowserState.address(state.currentUrl ?: url)).joinToString(" · ")
     PlaceScaffold(title, onBack, "browser.screen", actions = { BrowserControls(state) }, subtitle = subtitle, closes = true, solid = true) {
         BrowserView(state, prepare = prepare, computer = computer, agentStatus = agentStatus, onOpenElsewhere = onOpenElsewhere, compute = compute)
     }

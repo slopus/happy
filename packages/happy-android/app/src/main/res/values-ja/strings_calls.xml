@@ -34,6 +34,9 @@
     <string name="calls_card_declined">通話が拒否されました</string>
     <string name="calls_card_not_connected">通話がつながりませんでした</string>
     <string name="calls_voice_call">音声通話</string>
+    <string name="calls_unavailable_card">通話を利用できません</string>
+    <string name="calls_delete_title">この通話を削除しますか？</string>
+    <string name="calls_delete_body">通話とその録音は、会話の全員に対して削除されます。進行中の通話は終了します。</string>
     <string name="calls_started_at">%1$sに開始</string>
     <string name="calls_recording_saving">録音を保存中…</string>
     <string name="calls_recording_preparing">録音を準備中…</string>

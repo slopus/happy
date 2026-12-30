@@ -31,7 +31,8 @@ next to it.
   its xcframework is kept per `happy-calls-core` git tree and `rustc -V`, so
   cargo does not run at all while neither changes, which is almost every
   commit. The tree covers `Cargo.lock`, the sources and `build-ios.sh` (targets
-  and profile). `CARGO_TARGET_DIR` is kept too, for the rebuilds. A cold
+  and profile). The widget core (`packages/happy-widget-core`) is kept the same
+  way, as `widget-core/<key>`. `CARGO_TARGET_DIR` is kept too, for the rebuilds. A cold
   `build-ios.sh` takes 287 s on a quiet Mac, and took 37 minutes on a loaded one.
 - **DerivedData per checkout folder.** Xcode's incremental state records
   absolute paths, so each folder keeps its own. Debug builds are plain

@@ -20,15 +20,9 @@
     <string name="start_install_settings">Ou allez dans Settings\u00A0›\u00A0Mobile\u00A0access.</string>
     <string name="start_install_download">Télécharger sur %1$s</string>
     <string name="start_install_step_download">Téléchargez Happy sur\u00A0votre\u00A0ordinateur depuis\u00A0%1$s</string>
-    <string name="start_install_step_setup">Suivez la configuration jusqu’à voir un\u00A0code\u00A0QR.</string>
+    <string name="start_install_step_setup">Suivez la configuration jusqu’à l’affichage du code QR d’association.</string>
     <string name="start_cloud">Utiliser Happy Cloud</string>
-    <string name="start_toggle_self_hosted">Auto-hébergé</string>
-    <string name="start_toggle_beta">Bêta</string>
-    <string name="start_toggle_beta_waitlist">Bêta · Liste d’attente</string>
-    <string name="start_computer_action">Associer mon ordinateur</string>
     <string name="start_close">Fermer</string>
-    <string name="start_or">ou</string>
-    <string name="start_no_computer">Pas d’ordinateur sous la main ?</string>
     <string name="scan_retired_sign_in">Ce code provient d’une ancienne version de Happy. Mettez à jour Happy sur votre ordinateur et scannez son nouveau code.</string>
     <string name="phone_sign_in_gone">Ce code a expiré ou a déjà été utilisé. Obtenez un nouveau code sur votre ordinateur.</string>
     <string name="phone_sign_in_title">Confirmez sur votre ordinateur</string>

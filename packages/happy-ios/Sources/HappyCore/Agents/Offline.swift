@@ -161,6 +161,71 @@ public actor OfflineFile {
         return try? Data(contentsOf: privateURL.appendingPathComponent(name))
     }
 
+    // MARK: Kept by hash
+
+    /// Files that never change, each named by its bytes' hash: kept until
+    /// their folder holds too much, then those used longest ago go.
+    public enum Kept: String, Sendable {
+        /// What a server's widgets are run and drawn with (`WidgetTexts`): the
+        /// one it has now, and the ones before it a deploy may go back to.
+        case preambles = "widget-preambles", pageStyles = "widget-page-styles"
+        /// Its widgets' pictures and web pages (`WidgetBytes`).
+        case widgetFiles = "widget-files"
+
+        var most: (count: Int, bytes: Int) {
+            switch self {
+            case .preambles, .pageStyles: (4, .max)
+            case .widgetFiles: (.max, 200 * 1024 * 1024)
+            }
+        }
+    }
+
+    private nonisolated func folder(_ kept: Kept) -> URL { directory.appendingPathComponent(kept.rawValue, isDirectory: true) }
+
+    /// What was kept as `name`, now the last used. Whoever asks checks it.
+    public nonisolated func kept(_ name: String, in kept: Kept) -> Data? {
+        let url = folder(kept).appendingPathComponent(name)
+        guard !gate.isClosed, let data = try? Data(contentsOf: url) else { return nil }
+        gate.write { try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path) }
+        return data
+    }
+
+    /// The name of the one used last.
+    public nonisolated func newest(in kept: Kept) -> String? {
+        gate.isClosed ? nil : Self.byUse(folder(kept)).first?.url.lastPathComponent
+    }
+
+    /// Keeps one, and drops those used longest ago past what the folder may hold (`most`, for tests).
+    public nonisolated func keep(_ data: Data, as name: String, in kept: Kept, most: (count: Int, bytes: Int)? = nil) {
+        let most = most ?? kept.most
+        gate.write {
+            var folder = folder(kept)
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            #if canImport(Darwin)
+            // The server has them all: no backup carries them.
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try? folder.setResourceValues(values)
+            #endif
+            try? data.write(to: folder.appendingPathComponent(name), options: .atomic)
+            var count = 1, bytes = data.count
+            for old in Self.byUse(folder) where old.url.lastPathComponent != name {
+                count += 1
+                bytes += old.size
+                if count > most.count || bytes > most.bytes { try? FileManager.default.removeItem(at: old.url) }
+            }
+        }
+    }
+
+    /// A folder's files, the last used first.
+    private nonisolated static func byUse(_ folder: URL) -> [(url: URL, size: Int)] {
+        let keys: Set<URLResourceKey> = [.contentModificationDateKey, .fileSizeKey]
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys))) ?? []
+        return files.map { url in (url, try? url.resourceValues(forKeys: keys)) }
+            .sorted { ($0.1?.contentModificationDate ?? .distantPast) > ($1.1?.contentModificationDate ?? .distantPast) }
+            .map { ($0.0, $0.1?.fileSize ?? 0) }
+    }
+
     // MARK: Pictures
 
     /// A picture's bytes as last read, by where it is served and its hash.
@@ -179,6 +244,11 @@ public actor OfflineFile {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try? data.write(to: url, options: .atomic)
         }
+    }
+
+    public nonisolated func dropPicture(_ path: String) {
+        let folder = pictureURL(path, thumbhash: nil).deletingLastPathComponent()
+        gate.write { try? FileManager.default.removeItem(at: folder) }
     }
 
     /// `pictures/<path's digest>/<hash's digest>`: short, safe names, one

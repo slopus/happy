@@ -60,6 +60,8 @@ final class SidebarChromeLayoutTests: XCTestCase {
         let layout = SidebarSearchLayout(width: 340, chromeTop: 86, scrolled: 300, pinned: true, cancelWidth: 51.4)
         XCTAssertEqual(layout.field, CGRect(x: 16, y: 94, width: 248, height: 36))
         XCTAssertEqual(layout.cancel, CGRect(x: 272, y: 94, width: 52, height: 36))
+        XCTAssertEqual(layout.scopes, CGRect(x: 0, y: 132, width: 340, height: 44), "what it looks for, from edge to edge under it")
+        XCTAssertEqual(layout.resultsTop, 176)
         XCTAssertEqual(layout.alpha, 1)
     }
 }

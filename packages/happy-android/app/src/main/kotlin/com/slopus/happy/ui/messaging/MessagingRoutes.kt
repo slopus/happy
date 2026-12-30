@@ -42,6 +42,8 @@ import com.slopus.happy.ui.conversation.openMessage
 import com.slopus.happy.ui.spaces.openSpace
 import com.slopus.happy.ui.page
 import kotlinx.coroutines.CancellationException
+import com.slopus.happy.ui.conversation.newTabEntry
+import com.slopus.happy.ui.conversation.openFromNewTab
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,8 +58,6 @@ import kotlinx.serialization.Serializable
     val connectionId: String,
     val channelId: String,
     val messageId: String? = null,
-    /** Words written elsewhere (the New Tab page), sent here once as the page opens, as its composer would. */
-    val send: String? = null,
 )
 
 /** A channel's or DM's details and settings. */
@@ -90,6 +90,13 @@ fun NavHostController.openChannel(connectionId: String, channelId: String, messa
     } else {
         navigate(ChannelRoute(connectionId, channelId, messageId))
     }
+}
+
+/** [channelId] in the place of the page on top, which found or made it, and of the New Tab's list that page was opened from. */
+private fun NavHostController.openChannelInPlace(connectionId: String, channelId: String) {
+    if (newTabEntry() != null) return openFromNewTab(ChannelRoute(connectionId, channelId))
+    popBackStack()
+    openChannel(connectionId, channelId)
 }
 
 /** [refusal] in the person's words; the server's own sentence as it came, and one that couldn't be asked the network's. */
@@ -249,10 +256,10 @@ fun NavGraphBuilder.messagingRoutes(graph: AppGraph, nav: NavHostController) {
 
 /** A messaging page of [connectionId], with its pictures; nothing where the connection is gone or has no messaging. */
 @Composable
-private fun MessagingPage(graph: AppGraph, connectionId: String, content: @Composable (AgentSession, MessagingSource) -> Unit) {
+internal fun MessagingPage(graph: AppGraph, connectionId: String, content: @Composable (AgentSession, MessagingSource) -> Unit) {
     val session = remember(connectionId) { graph.agentSessions.session(connectionId) } ?: return
     val source = session.messaging ?: return
-    CompositionLocalProvider(LocalAgentPictures provides session.pictures) { content(session, source) }
+    CompositionLocalProvider(LocalAgentPictures provides session.pictures, LocalChannelAgent provides rememberChannelAgent(session)) { content(session, source) }
 }
 
 /** One write at a time from a page, and what the last refusal said. */
@@ -314,7 +321,7 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
     val media = remember(source, route.channelId) {
         source.files?.let { files ->
             // A forward's files are its original's chat's until it is posted here.
-            MessagingMediaAccess(route.channelId, session.connectionId) { digest, variant, range -> 
+            MessagingMediaAccess(route.channelId, session.connectionId, session.pictureQueue) { digest, variant, range ->
                 when (val from = feed.view.value.forwardedFileSource(digest)) {
                     null -> files.download(route.channelId, digest, variant, range)
                     else -> session.forwardedFile(files, from, digest, variant, range)
@@ -364,14 +371,6 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
     LaunchedEffect(listed) {
         if (listed) wasListed = true
         else if (wasListed && nav.currentBackStackEntry?.destination?.hasRoute<ChannelRoute>() == true) nav.popBackStack()
-    }
-    // The New Tab's words, sent once with the members a mention may name; a rotation or process death sends nothing again.
-    if (route.send != null) LaunchedEffect(view.loaded) {
-        if (!view.loaded || entry.savedStateHandle.get<Boolean>(SENT_FROM_NEW_TAB) == true) return@LaunchedEffect
-        entry.savedStateHandle[SENT_FROM_NEW_TAB] = true
-        val members = view.members.map { it.userId } + view.channel?.dmUserIds.orEmpty()
-        val (plain, ids) = channelDraftMessage(route.send, members)
-        feed.send(plain, ids)
     }
     val spacesAvailable by session.spacesAvailable.collectAsStateWithLifecycle()
     val shareSheet = com.slopus.happy.ui.shares.LocalShareSheet.current
@@ -456,7 +455,8 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
     }
     val (call, callActions) = rememberChannelCall(session, route.channelId)
     val callStore = session.calls
-    val historyHolder = if (callStore != null && call != null) {
+    // Its call messages' calls are read wherever the session has calls, offered now or not.
+    val historyHolder = if (callStore != null) {
         viewModel(key = "channelCalls:${route.channelId}") { CallHistoryHolder(callStore, route.channelId, context.cacheDir) }
     } else null
     val callHistory = historyHolder?.history?.snapshot?.collectAsStateWithLifecycle()?.value
@@ -471,6 +471,7 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
             onPlay = { historyHolder?.history?.play(it) },
             onPause = { historyHolder?.history?.pause() },
             onJoin = callActions.onJoin,
+            onWant = { historyHolder?.history?.want(it) },
         )
     }
     val stickers = com.slopus.happy.ui.stickers.rememberStickersUi(session, nav) { sticker ->
@@ -527,7 +528,7 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
     } } }
 }
 
-/** A channel's calls for its transcript's cards, read while its page is open; null without calls here. */
+/** The calls a channel's call messages stand for, for its transcript's cards, read while its page is open; null without calls here. */
 private class CallHistoryHolder(store: com.slopus.happy.calls.CallsStore, channelId: String, cacheDir: java.io.File) : ViewModel() {
     val player = com.slopus.happy.calls.MediaCallRecordingPlayer(store::recordingTrack, java.io.File(cacheDir, "call-recordings"))
     val history = store.history(channelId, viewModelScope, player)
@@ -544,7 +545,11 @@ private class CallHistoryHolder(store: com.slopus.happy.calls.CallsStore, channe
 private fun rememberChannelCall(session: AgentSession, channelId: String): Pair<ChannelCall?, ChannelCallActions> {
     val store = session.calls ?: return null to ChannelCallActions()
     val snapshot by store.snapshot.collectAsStateWithLifecycle()
-    LaunchedEffect(store, channelId, snapshot.offered) { store.channelRead(channelId) }
+    // A call already going on shows its banner as the page opens, and after a reconnect.
+    androidx.compose.runtime.DisposableEffect(store, channelId, snapshot.offered) {
+        val close = store.channelOpen(channelId)
+        onDispose { close() }
+    }
     val context = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var pending by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
@@ -688,8 +693,7 @@ private fun CreatePage(session: AgentSession, source: MessagingSource, connectio
         onCreate = { name, topic, visibility, ids ->
             holder.work.run(context) {
                 val made = source.create(name, topic, visibility, ids, mutationId)
-                nav.popBackStack()
-                nav.openChannel(connectionId, made.id)
+                nav.openChannelInPlace(connectionId, made.id)
             }
         },
         onBack = { nav.popBackStack() },
@@ -712,8 +716,7 @@ private fun NewDmPage(session: AgentSession, source: MessagingSource, connection
         onDone = { ids ->
             holder.work.run(context) {
                 val dm = source.openDm(ids)
-                nav.popBackStack()
-                nav.openChannel(connectionId, dm.id)
+                nav.openChannelInPlace(connectionId, dm.id)
             }
         },
         onBack = { nav.popBackStack() },
@@ -777,5 +780,3 @@ private fun BrowsePage(source: MessagingSource, connectionId: String, nav: NavHo
 
 /** A DM's others: nine people in all, the reader one of them. */
 const val MAX_DM_OTHERS = 8
-
-private const val SENT_FROM_NEW_TAB = "sentFromNewTab"

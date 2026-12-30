@@ -89,16 +89,15 @@ extension Strings {
             var other: (String, SetupStepAction)? = (skip, .skip)
             switch card.kind {
             case .computer:
-                // A handoff to the computer: Continue on desktop opens the screen that says what to do there
-                // (`ComputerHandoffViewController`), as Happy Desktop's Continue on the phone does.
-                name = ComputerSignIn.handoffCardTitle
-                body = ComputerSignIn.handoffCardBody
-                primary = ComputerSignIn.handoffContinue
+                // The only action offered for this legacy chat step is the
+                // existing stay-on-phone reply, regardless of server copy.
+                name = L.native_setupSteps_phoneTitle
+                body = L.native_setupSteps_phoneBody
+                primary = L.native_setupSteps_stayHere
                 busy = L.native_setupSteps_words
                 waiting = L.native_setupSteps_words_2
-                // Not skipped, to the person: the setup goes on here.
-                skippedResult = ComputerSignIn.handoffMobileResult
-                other = (ComputerSignIn.handoffMobile, .skip)
+                skippedResult = L.native_setupSteps_stayingHere
+                other = nil
             case .inference:
                 name = L.native_setupSteps_words_3
                 // The provider the person named leads (Import where its sign-in was found, else
@@ -194,11 +193,10 @@ extension Strings {
             }
             // The agent's own words over the app's, each where it wrote one (`offers_copy`). Never an amount:
             // Add credit's price stays the server's, beside the agent's words for it.
-            // The computer's step went on there, whatever the server calls the pairing.
             let computer = card.kind == .computer
-            var finished = computer ? ComputerSignIn.handoffDone(card.subject) : done
+            var finished = done
             var markdown: String?
-            if let custom = card.custom {
+            if !computer, let custom = card.custom {
                 name = custom.title ?? name
                 body = custom.body ?? body
                 markdown = custom.bodyMarkdown
@@ -225,7 +223,7 @@ extension Strings {
                 return Words(title: name, body: body, markdown: markdown, primary: primary, busy: busy, secondary: nil, secondaryAction: .skip, status: computer ? CloudOnboarding.connected : done,
                              result: computer || label.isEmpty ? finished : label)
             case .skipped:
-                return Words(title: name, body: body, markdown: markdown, primary: primary, busy: busy, secondary: nil, secondaryAction: .skip, status: computer ? ComputerSignIn.handoffMobileResult : skipped, result: skippedResult)
+                return Words(title: name, body: body, markdown: markdown, primary: primary, busy: busy, secondary: nil, secondaryAction: .skip, status: computer ? L.native_setupSteps_stayingHere : skipped, result: skippedResult)
             case .continued:
                 // The earlier of two cards for one step: what it is, and where it went on.
                 return Words(title: name, body: body, markdown: markdown, primary: primary, busy: busy, secondary: nil, secondaryAction: .skip,

@@ -45,7 +45,7 @@ enum DesktopMigrationCard {
 }
 
 /// What the Happy CLI home's card opens, for its path, in the first-run
-/// screens' look (`InstallDesktopViewController`): their Grain Gradient
+/// screens' look (`ConnectViewController`): their Grain Gradient
 /// under a clear bar, the path's picture, a slide's title and line, the
 /// steps in their words (a server's case last), and their Scan QR code (the
 /// one Add flow, `AccountAdding`, whose scanner reads the code Happy

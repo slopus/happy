@@ -22,8 +22,10 @@ PATH=/opt/homebrew/bin:$PATH /usr/bin/python3 -B packages/happy-ios/scripts/expo
 Xcode archives and exports `Happy` Release in one temporary user session
 with the checked-in build number. Nothing uploads.
 
-Release links Happy Calls' media core and fails without it, so the preflight
-first runs `packages/happy-calls-core/build-ios.sh` (release) on every export.
+Release links Happy Calls' media core and the widget core and fails without
+either, so the preflight first runs `packages/happy-calls-core/build-ios.sh`
+and `packages/happy-widget-core/clients/widget-core/build-ios.sh` (release) on
+every export.
 The Mac needs Xcode and rustup's stable toolchain with the `aarch64-apple-ios`
 and `aarch64-apple-ios-sim` targets:
 
@@ -36,7 +38,7 @@ The wrapper also looks for `cargo` in `~/.cargo/bin` and Homebrew's
 `/opt/homebrew/opt/rustup/bin`, and sets `CARGO_HOME` to its `/private/var`
 path. It stops before archiving when Rust or a target is missing, or when the
 regenerated Swift bindings differ from the committed ones: commit those to
-`main` first. The core's `target/` and `dist/` stay in the checkout, ignored,
+`main` first. The cores' `target/` and `dist/` stay in the checkout, ignored,
 so later exports rebuild incrementally.
 
 A preview (`Happy (preview)`, `com.slopus.happy.preview`) takes its build

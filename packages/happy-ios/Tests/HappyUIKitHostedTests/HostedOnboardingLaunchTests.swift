@@ -106,13 +106,16 @@ final class HostedOnboardingLaunchTests: XCTestCase {
     /// Signed in to acme already, as after a restart; `walking` is what the
     /// last run left marked; `others`, servers signed in to beside it.
     /// Only then does the window come up.
-    private func launch(_ server: Server, walking: Bool, others: [String] = [], style: UIUserInterfaceStyle = .unspecified) async throws -> App {
+    private func launch(_ server: Server, walking: Bool, others: [String] = [], style: UIUserInterfaceStyle = .unspecified,
+                        directory: CloudDirectory? = nil, studio: Server? = nil) async throws -> App {
         let network = Tokens()
+        let studioURL = HappyCloud.server(named: "studio")
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
             agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(),
-            agentTransport: { _ in server },
+            cloudDirectory: directory,
+            agentTransport: { credentials in credentials.publicUrl == studioURL ? studio ?? server : server },
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) },
             transport: network, connector: NoSockets())
         account.agentConnections.tokens = OAuthTokenClient(http: network)
@@ -207,6 +210,61 @@ final class HostedOnboardingLaunchTests: XCTestCase {
         try await until("the mark goes") { !OnboardingCache.walking(app.id) }
     }
 
+    /// An older build may have made a chat's server active already. Don't
+    /// skip its required gate, but let the person reach a different server.
+    func testRequiredSetupCanReturnToTheDirectoryWithOneLocalConnection() async throws {
+        let api = DirectoryAPI()
+        let directory = CloudDirectory(backend: NamespacedKeychainBackend(base: SecurityKeychainBackend(), namespace: UUID().uuidString), http: api)
+        directory.setForeground(false)
+        var grant = CloudAccount.session
+        grant.refreshToken = "r-maya"
+        let owner = CloudAccount(access: .init(token: "maya", expiresAt: .distantFuture), grant: grant, http: api, now: Date.init)
+        let entry = try await directory.keep(owner)
+        addTeardownBlock { @MainActor in try? await directory.remove(entry) }
+        let required = #"{"finished":false,"completed":false,"blocking":["inference"],"gates":[{"id":"inference","scope":"member","requirement":"required","status":"open","blocking":true,"canComplete":true,"data":{}}]}"#
+        let server = Server(required, delay: .milliseconds(50))
+        let studio = Server(Self.finished, delay: .milliseconds(50))
+        let app = try await launch(server, walking: true, directory: directory, studio: studio)
+        try await until("required setup") { walk(app)?.topViewController is OnboardingInferenceViewController }
+        let navigation = try XCTUnwrap(walk(app))
+        XCTAssertFalse(navigation.showsHeader)
+        let gate = try XCTUnwrap(navigation.topViewController as? OnboardingInferenceViewController)
+        XCTAssertNil(gate.secondary)
+        let menu = try XCTUnwrap(gate.navigationItem.rightBarButtonItem?.menu)
+        let picker = try XCTUnwrap(menu.children.compactMap { $0 as? UIAction }.first { $0.title == Strings.CloudConnect.serversTitle })
+        picker.performWithSender(nil, target: nil)
+        try await until("available servers") {
+            let flow = navigation.presentedViewController as? CloudNavigationController
+            return flow?.isBeingPresented == false && (flow?.topViewController as? ServersViewController)?.sections.first?.rows.count == 2
+        }
+        let flow = try XCTUnwrap(navigation.presentedViewController as? CloudNavigationController)
+        let close = try XCTUnwrap(flow.topViewController?.navigationItem.leftBarButtonItem?.primaryAction)
+        close.performWithSender(nil, target: nil)
+        try await until("back to the same required step") { navigation.presentedViewController == nil && navigation.topViewController === gate }
+        XCTAssertEqual(app.account.agentConnections.activeID, app.id)
+        XCTAssertFalse(app.account.isAddingAccount)
+        // A successful admission from the directory opens its new server
+        // while both the picker and the previous server's walk are presented.
+        picker.performWithSender(nil, target: nil)
+        try await until("directory reopened") {
+            let next = navigation.presentedViewController as? CloudNavigationController
+            return next?.isBeingPresented == false && next?.topViewController is ServersViewController
+        }
+        let groups = try XCTUnwrap((navigation.presentedViewController as? CloudNavigationController)?.topViewController as? ServersViewController)
+        try await add("studio", to: app.account)
+        let other = try XCTUnwrap(app.account.agentConnections.usable.first { $0.id != app.id })
+        defer { Session.forget(other.id); OnboardingCache.keepWalking(false, for: other.id) }
+        let previous = try XCTUnwrap(home(app))
+        try await CloudScreens.open(other.id, context: groups.context, from: groups)
+        XCTAssertEqual(app.account.agentConnections.activeID, other.id)
+        try await until("second home installed") { self.home(app) != nil && self.home(app) !== previous }
+        try await until("picker dismissed") { navigation.presentedViewController == nil }
+        try await until("first server's walk dismissed") { navigation.presentingViewController == nil }
+        try await until("finished server visible") { self.home(app)?.viewIfLoaded?.window != nil && self.home(app)?.presentedViewController == nil }
+        let requests = await server.asked
+        XCTAssertFalse(requests.contains { $0.contains("/gates/") })
+    }
+
     /// Beside another server, the cover and the step both have home's
     /// switcher as their header, where home has it.
     func testBesideAnotherAccountTheCoverAndTheStepShowTheSwitcher() async throws {
@@ -275,17 +333,17 @@ final class HostedOnboardingLaunchTests: XCTestCase {
             try await until("Connect") { (home.presentedViewController as? CloudNavigationController)?.isBeingPresented == false }
             let flow = try XCTUnwrap(home.presentedViewController as? CloudNavigationController)
             flow.view.layoutIfNeeded()
-            let start = try XCTUnwrap(flow.viewControllers.first as? StartViewController)
+            let start = try XCTUnwrap(flow.viewControllers.first as? ConnectViewController)
             XCTAssertNil(start.navigationItem.titleView, "\(others)")
             XCTAssertNil(flow.navigationBar.viewWithAccessibilityIdentifier("account-switcher"), "\(others)")
-            XCTAssertEqual(start.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "start-close")
-            XCTAssertEqual(start.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "start-more")
+            XCTAssertEqual(start.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "cloud-close")
+            XCTAssertEqual(start.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "connect-more")
+            XCTAssertTrue(app.account.isAddingAccount)
+            XCTAssertNil(OnboardingScan.source(start, context: context))
             let steps: [UIViewController] = [
-                InstallDesktopViewController(context: context),
-                CloudScreens.first(context: context),
+                CloudWelcomeViewController(context: context),
                 CloudEmailViewController(context: context, http: Tokens()),
                 CloudEmailCodeViewController(context: context, email: "test@example.com", http: Tokens(), sentAt: Date()),
-                CloudServersViewController(context: context),
                 CloudCreateViewController(context: context),
             ]
             for step in steps {
@@ -297,7 +355,12 @@ final class HostedOnboardingLaunchTests: XCTestCase {
                 XCTAssertFalse(step.navigationItem.hidesBackButton, screen)
                 XCTAssertNotNil(step.navigationItem.rightBarButtonItem?.menu, screen)
             }
-            flow.dismiss(animated: false)
+            flow.popToRootViewController(animated: false)
+            start.navigationItem.leftBarButtonItem?.primaryAction?.performWithSender(nil, target: nil)
+            try await until("Close") { home.presentedViewController == nil }
+            XCTAssertFalse(app.account.isAddingAccount)
+            XCTAssertEqual(app.account.accounts.count, 1 + others.count)
+            XCTAssertTrue(self.home(app) === home)
             app.window.isHidden = true
         }
     }
@@ -362,7 +425,7 @@ final class HostedOnboardingLaunchTests: XCTestCase {
                     try await Task.sleep(for: .seconds(1.5))
                     try await shot(app.window, "\(dir)/\(name)-3-connect.png")
                     let flow = try XCTUnwrap(home.presentedViewController as? CloudNavigationController)
-                    flow.pushViewController(CloudScreens.first(context: context), animated: false)
+                    flow.pushViewController(CloudWelcomeViewController(context: context), animated: false)
                     try await Task.sleep(for: .seconds(1.5))
                     try await shot(app.window, "\(dir)/\(name)-4-cloud-sign-in.png")
                 }

@@ -33,18 +33,34 @@ public enum CloudWebLink {
         return link
     }
 
-    /// The web link to `link` on the server called `name`; nil for a name
+    /// The web link to `link` on the server called `name`. A vault is written
+    /// `surfaces/<id>`, which every app and the web open; `vaults/<id>` is
+    /// read too. Nil for a name
     /// no server has, or a link the grammar can't express. An instance or
     /// server the link names is left out: the server is `name`.
     public static func format(_ link: HappyLink, server name: String) -> String? {
         guard HappyCloud.isValidName(name),
-              let url = HappyLink(link.target, providerOptions: link.providerOptions).url, url.hasPrefix("happy://") else { return nil }
+              let url = HappyLink(shared(link.target), providerOptions: link.providerOptions, setting: link.setting).url, url.hasPrefix("happy://") else { return nil }
         return scheme + name + "." + HappyCloud.web + "/" + url.dropFirst("happy://".count)
+    }
+
+    private static func shared(_ target: HappyLink.Target) -> HappyLink.Target {
+        switch target {
+        case .reference(var reference) where reference.kind == .vault:
+            reference.kind = .surface
+            return .reference(reference)
+        case .file(var file):
+            if case .vault(let id) = file.target { file.target = .surface(id) }
+            return .file(file)
+        default: return target
+        }
     }
 
     /// Whether `text` may hold one: a quick test before a scan.
     public static func mayHold(_ text: String) -> Bool {
-        text.contains("." + HappyCloud.web + "/")
+        // Most messages have no link. Don't look up and build the
+        // configured host for each reference scan of plain text.
+        text.utf8.contains(UInt8(ascii: "/")) && text.contains("." + HappyCloud.web + "/")
     }
 
     /// Each web link written out bare in `text`, not as a Markdown link's

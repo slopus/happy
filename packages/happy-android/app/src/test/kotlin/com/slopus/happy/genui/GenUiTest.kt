@@ -16,6 +16,14 @@ class GenUiTest {
 
     private val text = """{"type":"text","props":{"spans":[{"text":"Hi"}]}}"""
 
+    @Test fun malformedViewerItemDoesNotShiftLaterIndexes() {
+        val doc = GenUi.parse("""{"genuiRender":1,"root":"text","elements":{"text":$text},"viewers":{
+          "broken":[{}, {"file":"second"}], "valid":[{"file":"first"}]
+        }}""")
+        assertEquals(setOf("valid"), doc.viewers.keys)
+        assertTrue(doc.drawable)
+    }
+
     @Test
     fun everyCompiledExampleParsesAndDraws() {
         // The compiled examples (14 now) and the hand-written icons-and-colours document.

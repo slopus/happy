@@ -11,7 +11,7 @@
     <string name="messaging_reply_gone">El missatge al qual respons s\'ha suprimit.</string>
     <string name="messaging_reply_refused">No es pot respondre a aquest missatge.</string>
     <string name="messaging_reply_cancel">Cancel·la la resposta</string>
-    <string name="messaging_agent_name">Happy (per a %1$s)</string>
+    <string name="messaging_agent_name">%2$s (per a %1$s)</string>
     <string name="messaging_forwarded_from">Reenviat de %1$s</string>
     <string name="messaging_forwarded_from_in">Reenviat de %1$s a #%2$s</string>
     <string name="messaging_forwarded_from_task">Reenviat des d\'una tasca</string>

@@ -34,6 +34,15 @@ final class SearchShownTests: XCTestCase {
         XCTAssertEqual(named.detail, "Company Drive · /Launch materials/Site")
         XCTAssertEqual(named.glyph, "globe-outline")
         XCTAssertEqual(named.opens, .vaultItem(surfaceId: "v1", itemId: "f1", folder: false, vaultName: "Company Drive"))
+        var cluster = names
+        cluster.cluster = true
+        let plain = try XCTUnwrap(Search.shown(result(#"""
+        {"type":"vault_file","key":"vault_file:f1","rank":1,"surfaceId":"v1","vaultId":"v1","fileId":"f1","name":"Site.artifact","path":"/Launch materials/Site.artifact","kind":"artifact","match":"name"}
+        """#), names: cluster))
+        XCTAssertEqual(plain.title, "Site.artifact", "a cluster's vaults have no apps")
+        XCTAssertEqual(plain.detail, "Company Drive · /Launch materials/Site.artifact")
+        XCTAssertEqual(plain.glyph, "doc")
+        XCTAssertEqual(plain.opens, named.opens)
         let content = try XCTUnwrap(Search.shown(result(#"""
         {"type":"vault_file","key":"vault_file:f2","rank":2,"surfaceId":"v1","fileId":"f2","name":"Budget.md","path":"/Budget.md",
          "kind":"file","match":"content","innerPath":null,"line":3,"snippet":"Marketing spend for the  launch\nweek"}

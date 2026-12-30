@@ -220,13 +220,18 @@ class TailcatTransport internal constructor(
             timing.path = pathName(lease.client.path)
             timing.openFlows = owners.values.sumOf { it.count }
         }
-        val deadline = if (category == RequestCategory.File) fileTimeoutMillis else requestTimeoutMillis
+        val deadline = when (category) {
+            RequestCategory.File -> fileTimeoutMillis
+            RequestCategory.Picture -> RequestCategory.PICTURE_MILLIS
+            else -> requestTimeoutMillis
+        }
+        val silence = if (category == RequestCategory.Picture) minOf(requestTimeoutMillis, RequestCategory.PICTURE_SILENCE_MILLIS) else requestTimeoutMillis
         // In a dead relay even the flow's opening and the head's write hang.
         val watch = lease.watch()
         return try {
             withTimeout(deadline) {
                 val pool = idle[lease.client] ?: throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
-                exchangeHttp(pool, method, head, body, requestTimeoutMillis, progress, lease::heard) { open(lease.client) }
+                exchangeHttp(pool, method, head, body, silence, progress, lease::heard) { open(lease.client) }
             }
         } catch (e: AgentConnectionException) {
             throw e
@@ -335,9 +340,19 @@ class TailcatTransport internal constructor(
             failed(lease, e)
             throw AgentConnectionException(AgentConnectionException.Reason.Unavailable).initCause(e)
         }
+        // As a request's: silent after this, its client is checked.
+        val watch = lease.watch()
         return object : TransportSocket {
+            @Volatile private var answered = false
+            @Volatile private var closed = false
+
             // A cancelled read or write closes the stream, which wakes the blocked call.
-            override suspend fun read(maximumBytes: Int): ByteArray = io { stream.read(maximumBytes) }.also { if (it.isEmpty()) close() else lease.heard() }
+            override suspend fun read(maximumBytes: Int): ByteArray = io { stream.read(maximumBytes) }.also {
+                if (it.isEmpty()) return@also close()
+                answered = true
+                watch.cancel()
+                lease.heard()
+            }
 
             override suspend fun write(bytes: ByteArray) {
                 io { stream.write(bytes) }
@@ -349,11 +364,16 @@ class TailcatTransport internal constructor(
                 close()
                 throw e
             } catch (e: Exception) {
+                val ours = closed
                 close()
+                // Nothing ever came back on the tunnel: the agent may have forgotten it, as after a request.
+                if (!ours && !answered) failed(lease, e)
                 throw AgentConnectionException(AgentConnectionException.Reason.Unavailable).initCause(e)
             }
 
             override fun close() {
+                closed = true
+                watch.cancel()
                 lease.release()
                 try {
                     stream.close()

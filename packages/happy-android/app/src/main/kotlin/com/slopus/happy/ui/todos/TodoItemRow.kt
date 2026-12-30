@@ -176,6 +176,16 @@ internal fun TodoCheck(done: Boolean) {
     }
 }
 
+/** What stands in the ring's place where the reader can't tick: a check for a done todo, a small dot for one to do. */
+@Composable
+internal fun TodoStatusMark(done: Boolean) {
+    val colors = HappyTheme.colors
+    Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+        if (done) Icon(Ionicon.Checkmark, 18.dp, colors.textSecondary)
+        else Box(Modifier.size(6.dp).clip(CircleShape).background(colors.textSecondary))
+    }
+}
+
 @Composable
 internal fun TodoTextLabel(text: String, done: Boolean, onClick: () -> Unit) {
     val colors = HappyTheme.colors

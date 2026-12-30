@@ -54,6 +54,70 @@ final class MediaStoreTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
+    // MARK: Whose files
+
+    func testOwners() {
+        XCTAssertEqual(MediaStore.Owner("vault/v1/e1/2/folder/cat.png"), .vault("v1"))
+        XCTAssertEqual(MediaStore.Owner(Media.attachmentResource(agentId: "a1", id: "x")), .conversation("a1"))
+        XCTAssertEqual(MediaStore.Owner("image/a1/call/blob"), .conversation("a1"))
+        XCTAssertEqual(MediaStore.Owner("tool/a1/call/0"), .conversation("a1"))
+        for id in ["artifact/x/1/cat.png", "messaging/c1/digest/original/", "ref", "vault/v1", "vault//e1/1/cat.png"] { XCTAssertNil(MediaStore.Owner(id), id) }
+    }
+
+    /// What one vault left goes whole, after a relaunch too, and nothing else does.
+    func testRemovingAnOwnersFilesLeavesTheRest() throws {
+        let gone = ["vault/v1/e1/1/a.png", "vault/v1/e2/1/b.mp4"], stays = ["vault/v10/e1/1/a.png", "attachment/v1/a.png", "artifact/v1/1/a.png"]
+        do {
+            let store = MediaStore(directory: directory)
+            for id in [gone[0]] + stays { try store.keep(id, data: Data("cat".utf8)) }
+            try store.partial(gone[1]).setTotal(6)
+            try store.partial(gone[1]).write(Data("cat".utf8), at: 0)
+        }
+        let store = MediaStore(directory: directory)
+        XCTAssertEqual(store.vaults(), ["v1", "v10"])
+        store.remove(.vault("v1"))
+        XCTAssertEqual(store.vaults(), ["v10"])
+        XCTAssertFalse(store.isComplete(gone[0]))
+        XCTAssertFalse(store.hasPartial(gone[1]))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.completeURL(gone[1]).path + ".part"))
+        for id in stays { XCTAssertTrue(store.isComplete(id), id) }
+    }
+
+    /// One kept by an earlier version, which said nothing of whose it is.
+    func testAFileKeptBeforeOwnersIsNotedOnceLookedAt() throws {
+        let id = "vault/v1/e1/1/a.png", store = MediaStore(directory: directory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data("cat".utf8).write(to: store.completeURL(id))
+        XCTAssertEqual(store.vaults(), [])
+        XCTAssertEqual(store.completeLength(id), 3)
+        store.remove(.vault("v1"))
+        XCTAssertFalse(store.isComplete(id))
+    }
+
+    /// Lost while it is being read: the answer on its way isn't written.
+    func testAReadOnItsWayIsNotKeptOnceItsOwnerIsGone() async throws {
+        let id = "vault/v1/e1/1/a.mp4", server = FakeMediaServer(mediaBytes(100)), board = DownloadBoard()
+        let (asked, ask) = AsyncStream.makeStream(of: Void.self), (answered, answer) = AsyncStream.makeStream(of: Void.self)
+        server.gate = {
+            ask.yield()
+            for await _ in answered { break }
+        }
+        let library = MediaLibrary(namespace: "n", directory: directory, board: board)
+        let reading = Task { try await library.downloads.data(id, source: server.source(length: 100)) }
+        for await _ in asked { break }
+        XCTAssertNotNil(board.phase(library.key(id)))
+        await library.downloads.remove(.vault("v1"))
+        answer.yield()
+        do {
+            _ = try await reading.value
+            XCTFail("it was read")
+        } catch { XCTAssertEqual(error as? MediaError, .stopped) }
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertNil(board.phase(library.key(id)))
+        XCTAssertFalse(library.store.isComplete(id))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: library.store.completeURL(id).path + ".part"))
+    }
+
     // MARK: Partial file
 
     func testAPartialFileHoldsRangesOutOfOrderAndReadsOnlyWhatIsThere() throws {

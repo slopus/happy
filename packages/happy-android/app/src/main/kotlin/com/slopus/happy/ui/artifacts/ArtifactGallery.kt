@@ -21,9 +21,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.launch
 import com.slopus.happy.R
 import com.slopus.happy.artifacts.ArtifactMedia
@@ -49,7 +52,10 @@ import com.slopus.happy.artifacts.Frame
 import com.slopus.happy.artifacts.Insets
 import com.slopus.happy.artifacts.MediaFlow
 import com.slopus.happy.artifacts.formatDuration
+import com.slopus.happy.connection.whileStarted
+import com.slopus.happy.media.DownloadPhase
 import com.slopus.happy.text.pluralResource
+import com.slopus.happy.ui.components.LocalLinkReturns
 import com.slopus.happy.ui.components.MaterialSymbols
 import com.slopus.happy.ui.components.RemoteImage
 import com.slopus.happy.ui.theme.HappyTheme
@@ -170,7 +176,15 @@ internal fun MediaTile(item: ArtifactMediaItem, media: ArtifactMedia, modifier: 
             }
         } else {
             val scope = rememberCoroutineScope()
-            val bytes by produceState<ByteArray?>(null, item.key) { value = media.data(item.key) }
+            val lifecycle = LocalLifecycleOwner.current.lifecycle
+            val returns = LocalLinkReturns.current
+            var waiting by remember(item.key) { mutableStateOf(false) }
+            val bytes by produceState<ByteArray?>(null, item.key) {
+                value = lifecycle.whileStarted { media.await(item.key, returns) { waiting = true } }
+                waiting = false
+            }
+            // Between tries it is still on its way, not failed and waiting for a tap.
+            val shown = if (waiting && phase is DownloadPhase.Failed) DownloadPhase.Downloading(phase.done, phase.total) else phase
             bytes?.let {
                 RemoteImage(
                     model = it,
@@ -181,7 +195,7 @@ internal fun MediaTile(item: ArtifactMediaItem, media: ArtifactMedia, modifier: 
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            if (phase != null) MediaStatus(item.key, phase, video = false, onTap = { scope.launch { media.toggle(item.key) } })
+            if (shown != null) MediaStatus(item.key, shown, video = false, onTap = { scope.launch { media.toggle(item.key) } })
         }
     }
 }

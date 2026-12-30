@@ -136,6 +136,28 @@ class ChannelAgentRowsTest {
     }
 
     @Test
+    fun theAgentIsOfferedByTheServersNameAndStillWritesHappy() = runBlocking {
+        val source = ChannelMentionSuggestions(MessagingFixtures.people.values.filter { it.id != me }, agentName = "Jarvis")
+        for (typed in listOf("@", "@jar", "@Jarvis", "@hap")) assertEquals(typed, Suggestion.Happy, source.suggestions(typed).first())
+        assertFalse(Suggestion.Happy in source.suggestions("@Gra"))
+    }
+
+    @Test
+    fun theServersNameSignsTheAgentEverywhere() {
+        val rows = channelRows(view, me, { MessagingFixtures.people[it]?.name.orEmpty() }, agentName = "Jarvis").rows.filterIsInstance<ConversationRow.User>()
+        assertEquals(listOf("Jarvis", "Jarvis"), rows.filter { it.person?.agent != null }.map { it.person!!.name })
+        assertEquals("Jarvis", replyQuote("m2", messages[1], { "" }, null, "Jarvis").author)
+        val working = view.copy(agentsWorking = listOf(AgentWorking("a-grace", "u-grace", now, "m3")))
+        rule.setHappyContent {
+            androidx.compose.runtime.CompositionLocalProvider(LocalChannelAgent provides ChannelAgent("Jarvis")) {
+                ChannelScreen(working, me, MessagingFixtures.people, ChannelScreenActions())
+            }
+        }
+        rule.onNodeWithText("Jarvis (for Grace Hopper) is thinking…", useUnmergedTree = true).assertExists()
+        rule.onNode(hasText("Jarvis for Ada Lovelace"), useUnmergedTree = true).assertExists()
+    }
+
+    @Test
     fun channelIsOfferedOnlyWhereEveryoneMayBeMentioned() = runBlocking {
         val people = MessagingFixtures.people.values.filter { it.id != me }
         var picked = 0

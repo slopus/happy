@@ -157,5 +157,4 @@
     <string name="vaults_files_untitled">Coffre sans titre</string>
     <string name="vaults_files_read_only">Lecture seule</string>
     <string name="vaults_files_no_access">Aucun accès</string>
-    <string name="vaults_files_policy">Coffre des règles</string>
 </resources>

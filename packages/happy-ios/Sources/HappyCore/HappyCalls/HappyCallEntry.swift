@@ -1,9 +1,8 @@
 import Foundation
 
-/// A call in a channel's transcript, among the messages by when it started,
-/// on the side of whoever started it: how it went, who was in it, and its
-/// recording. The desktop's `ConversationCallEntry`, made as its
-/// `messagingCallEntries` makes one.
+/// A call in a channel's transcript, where its call message is, on the
+/// side of whoever started it: how it went, who was in it, and its
+/// recording. The desktop's `ConversationCallEntry`.
 public struct HappyCallEntry: Equatable, Sendable {
     /// How an ended call went.
     public enum Outcome: Equatable, Sendable {
@@ -61,6 +60,23 @@ public struct HappyCallEntry: Equatable, Sendable {
         var seen: Set<String> = []
         people = call.participants.compactMap { seen.insert($0.userId).inserted ? $0.userId : nil }
         self.recording = call.recording ? Self.recording(recording) : .none
+    }
+
+    /// A call message's card before its call is read: only who started it
+    /// and when, as the message says.
+    public static func unread(callId: String, startedBy: String, startedAt: Double) -> HappyCallEntry {
+        HappyCallEntry(id: callId, startedBy: startedBy, startedAt: startedAt)
+    }
+
+    private init(id: String, startedBy: String, startedAt: Double) {
+        self.id = id
+        status = .ended
+        outcome = nil
+        durationMs = nil
+        self.startedBy = startedBy
+        self.startedAt = startedAt
+        people = []
+        recording = .none
     }
 
     public var band: Band? {

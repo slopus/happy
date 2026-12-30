@@ -42,7 +42,7 @@ class VaultLayoutTest {
     @get:Rule val rule = createComposeRule()
 
     private fun entry(id: String, name: String, kind: String = VaultItem.FILE, size: Long? = 2048) =
-        VaultItem(id = id, surfaceId = "s1", name = name, kind = kind, size = size, latestVersion = 1, updatedAt = 1_700_000_000_000, version = "v1")
+        VaultItem(id = id, vaultId = "s1", name = name, kind = kind, size = size, latestVersion = 1, updatedAt = 1_700_000_000_000, version = "v1")
 
     private fun loaded(vararg entries: VaultItem) = VaultFolderFeed.State(entries.toList(), VaultSort(), loaded = true, complete = true, error = null, gone = false)
 
@@ -130,20 +130,20 @@ class VaultLayoutTest {
         assertTrue(send.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
     }
 
-    private fun vault(id: String, name: String, access: com.slopus.happy.agent.VaultAccess = com.slopus.happy.agent.VaultAccess.Write, policy: Boolean = false) =
-        com.slopus.happy.agent.Surface(id, com.slopus.happy.agent.SurfaceType.VAULT, name, access = access, policyVault = policy)
+    private fun vault(id: String, name: String, access: com.slopus.happy.agent.VaultAccess = com.slopus.happy.agent.VaultAccess.Write) =
+        com.slopus.happy.agent.Vault(id, name, access = access)
 
-    @Test fun aVaultsNameIsForWhoeverWritesInItAndNeverThePolicyVaults() {
-        fun may(vault: com.slopus.happy.agent.Surface, writes: Boolean = true) = com.slopus.happy.ui.surfaces.vaultEditable(vault, writes)
+    @Test fun aVaultsNameIsForWhoeverWritesInIt() {
+        fun may(vault: com.slopus.happy.agent.Vault, writes: Boolean = true) = vaultEditable(vault, writes)
         assertTrue(may(vault("v1", "Files")))
         assertEquals(false, may(vault("v1", "Files"), writes = false))
         assertEquals(false, may(vault("v1", "Files", com.slopus.happy.agent.VaultAccess.Read)))
-        assertEquals(false, may(vault("v1", "Policy", policy = true)))
+        assertTrue(may(vault("v1", "Policy")))
     }
 
     @Test fun aHeldVaultInFilesOffersItsEdit() {
         val edited = ArrayList<String>()
-        rule.setHappyContent { FilesScreen(listOf(vault("v1", "Files"), vault("v2", "Policy", policy = true)), {}, {}, onEdit = { edited += it.id }, editable = { !it.policyVault }) }
+        rule.setHappyContent { FilesScreen(listOf(vault("v1", "Files"), vault("v2", "Contracts", com.slopus.happy.agent.VaultAccess.Read)), {}, {}, onEdit = { edited += it.id }, editable = { vaultEditable(it, writes = true) }) }
         rule.node(FilesTags.vault("v1")).performTouchInput { longClick() }
         rule.onNodeWithText("Edit").assertIsEnabled().performClick()
         assertEquals(listOf("v1"), edited)

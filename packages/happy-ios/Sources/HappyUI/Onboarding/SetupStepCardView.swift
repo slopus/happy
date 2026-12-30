@@ -16,12 +16,8 @@ import UIKit
 /// numbered steps, `SetupStepCard.instructsInMessage`) has no card: only the
 /// foot, under that message, with Scan QR code as desktop's rainbow pill.
 ///
-/// The computer's step hands off to the computer: its tile is the handoff
-/// screen's TV, still, and its two long actions stand one over the other
-/// (`SetupStepCardLayout.Stack`).
-///
-/// The agent's own body (`offers_copy`) shows in full, in its Markdown
-/// where it has any; its links open, and are no button of the card's.
+/// A computer step from an earlier chat has only the phone's continue
+/// action. Its reply is the same `skip` the server already understands.
 ///
 /// The AI step lists what was found on the person's computers, a row each
 /// over the foot (`Claude Max on Ann's Mac`, Use), as Desktop's AI step
@@ -39,7 +35,7 @@ final class SetupStepCardView: UIView {
     private typealias M = SetupStepCardLayout.Metrics
     private let glass = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
     private let tile = UIImageView()
-    /// The computer's step: the handoff screen's TV, held still, in the tile's place.
+    /// The computer's step: the TV, held still, in the tile's place.
     private var tv: StateSceneView?
     private let title = StyledLabel(style: SetupStepCardView.titleStyle, color: Palette.startText, lines: 1)
     private let status = StyledLabel(style: SetupStepCardView.statusStyle, color: Palette.startTextSecondary, lines: 1)
@@ -100,7 +96,10 @@ final class SetupStepCardView: UIView {
         body.accessibilityIdentifier = "setup-step-body"
         markdown.accessibilityIdentifier = "setup-step-markdown"
         result.accessibilityIdentifier = "setup-step-result"
-        primary.onTap = { [weak self] in self?.pressed(.primary) }
+        primary.onTap = { [weak self] in
+            guard let self else { return }
+            pressed(card?.kind == .computer ? .skip : .primary)
+        }
         secondary.onTap = { [weak self] in
             guard let self, let card else { return }
             pressed(Strings.SetupSteps.words(card).secondaryAction)
@@ -270,7 +269,6 @@ final class SetupStepCardView: UIView {
         return ceil((Strings.SetupSteps.skip as NSString).size(withAttributes: [.font: font]).width)
     }
 
-    /// Its two actions one over the other: the computer's, too long to stand side by side.
     private static func stacks(_ card: SetupStepCard) -> Bool { card.kind == .computer }
 
     /// The body is the agent's own: all of it shows. The app's keeps to its three lines.

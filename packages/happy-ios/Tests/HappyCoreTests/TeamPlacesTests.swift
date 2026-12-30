@@ -185,9 +185,9 @@ final class TeamPlacesTests: XCTestCase {
 
     // MARK: Files
 
-    func testFilesListsTheVaultsTheReaderMayOpenWithThePolicyVaultLast() {
+    func testFilesListsTheVaultsTheReaderMayOpenByName() {
         let surfaces = [
-            AgentWire.Surface(id: "p", type: "vault", name: "Instructions", access: "write", policyVault: true),
+            AgentWire.Surface(id: "p", type: "vault", name: "Instructions", access: "write"),
             AgentWire.Surface(id: "d", type: "document", name: "Notes"),
             AgentWire.Surface(id: "b", type: "vault", name: "design", access: "read"),
             AgentWire.Surface(id: "n", type: "vault", name: "Hidden", access: "none"),
@@ -200,7 +200,8 @@ final class TeamPlacesTests: XCTestCase {
 
     func testThePlacesAreSidebarItemsAndRows() {
         XCTAssertEqual([Handbook.navItem, Memory.navItem, Files.navItem], ["nav:handbook", "nav:memory", "nav:files"])
-        for (row, kind) in [(PlaceRows.handbook(label: "Handbook"), "handbook"), (PlaceRows.memory(label: "Memory"), "memory"), (PlaceRows.files(label: "Files"), "files")] {
+        for (row, kind) in [(PlaceRows.handbook(label: "Handbook"), "handbook"), (PlaceRows.memory(label: "Memory"), "memory"), (PlaceRows.files(label: "Files"), "files"),
+                            (PlaceRows.quests(label: "Quests"), "quests")] {
             XCTAssertEqual(row.id, "direct:\(kind)")
             XCTAssertEqual(row.targetKind, kind)
             XCTAssertEqual(SidebarArrangementRows.item(row), "nav:\(kind)")

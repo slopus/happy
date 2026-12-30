@@ -141,6 +141,9 @@ public struct ToolDetail: Equatable, Sendable {
     /// The tool as named (`humanize`).
     public var toolName: String
     public var status: Status
+    /// While it runs, when it began (ms); once over, how long it took, where known.
+    public var startedAt: Double?
+    public var tookMs: Double?
     public var sections: [Section]
     /// The screen should read the whole call: its raw data is missing or
     /// was cut short on the phone, and the computer has it.
@@ -152,14 +155,18 @@ public struct ToolDetail: Equatable, Sendable {
         let arguments = full?.arguments ?? tool.arguments
         let result = full?.result ?? tool.result
         status = tool.failed ? .failed : tool.running ? .running : .completed
+        startedAt = tool.startedAt
+        tookMs = tool.tookMs
         toolName = Self.humanize(tool.name)
         var builder = Builder(name: tool.name, arguments: arguments?.objectValue ?? [:], result: result, status: status)
         kind = builder.build(tool.presentation)
         sections = builder.sections
         if let review = tool.review { sections.append(.review(review)) }
         let complete = tool.presentation.map { ToolRaw.complete.contains($0.type) } ?? false
-        wantsFullData = full == nil && !complete && !tool.running
-            && (tool.arguments == nil || ToolRaw.isCut(tool.arguments) || ToolRaw.isCut(tool.result) || tool.result == nil)
+        let missingRaw = !complete && (tool.arguments == nil || ToolRaw.isCut(tool.arguments) || ToolRaw.isCut(tool.result) || tool.result == nil)
+        // A running label can omit the command itself. The presentation
+        // renderer still hides unfinished output while showing its input.
+        wantsFullData = full == nil && (tool.summaryRevision != nil || (!tool.running && missingRaw))
     }
 
     // MARK: Names

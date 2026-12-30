@@ -31,6 +31,8 @@ public enum BrowserProblem: Equatable, Sendable {
     /// The agent's compute went away (detached or offline): the page
     /// opens again by itself when it is back.
     case computeDisconnected
+    /// A computer link its server refused to open.
+    case computer(ComputerRefusal)
     /// The team server's network allows neither CONNECT nor WebSocket
     /// tunnels, so pages can't open through it.
     case tunnelsBlocked
@@ -82,14 +84,16 @@ public enum BrowserProblem: Equatable, Sendable {
 
     /// The main frame's response (`decidePolicyFor navigationResponse`).
     /// An error status with a body is the page's own error page and shows;
-    /// one without has nothing to show. The agent proxy's own 502, 503 and
-    /// 504 (`X-Happy-Proxy-Error`) mean the server behind it isn't
-    /// answering, whatever its body says.
+    /// one without has nothing to show. The agent proxy's own answer
+    /// (`X-Happy-Proxy-Error`) says which side failed, whatever its body
+    /// says: the way to the computer, or the server on it.
     public static func response(status: Int, proxyError: String?, hasBody: Bool, link: LinkState?) -> BrowserProblem? {
         guard status >= 400 else { return nil }
         if let proxyError {
             let problem = BrowserProxyRefusal(status: status, code: proxyError).problem
             if problem == .liveUnavailable || problem == .computeDisconnected { return problem }
+            if link == .waitingForNetwork { return .noNetwork }
+            if problem != .unavailable { return problem }
             if (502...504).contains(status) { return .serverNotResponding }
         }
         return hasBody && proxyError == nil ? nil : .http(status: status)
@@ -103,6 +107,7 @@ public enum BrowserProblem: Equatable, Sendable {
         case BrowserError.tunnelsBlocked: return .tunnelsBlocked
         case BrowserError.liveUnavailable: return .liveUnavailable
         case BrowserError.computeGone: return .computeDisconnected
+        case let refusal as ComputerRefusal: return .computer(refusal)
         case AgentClientError.revoked, is TunnelRefusal: return .signInRequired
         case is BrowserError, is AgentClientError: return .unavailable
         default: return .computerUnreachable
@@ -150,7 +155,7 @@ public struct BrowserProxyRefusal: Equatable, Sendable {
         case "browser_proxy_live_unavailable": return .liveUnavailable
         case BrowserProxyRefusal.computeGone: return .computeDisconnected
         case "browser_proxy_sign_in_required": return .signInRequired
-        default: return .unavailable
+        default: return code.hasPrefix("browser_proxy_") ? ComputerRefusal(code: String(code.dropFirst(14))).map(BrowserProblem.computer) ?? .unavailable : .unavailable
         }
     }
 }

@@ -43,9 +43,16 @@ class CloudRenamesTest {
         Wire.bootstrap(
             tasks = listOf(Wire.task("t1", "Fix login", Wire.agent("at1"))),
             memberships = listOf(Wire.membership("t1", "1")),
-            surfaces = listOf(Wire.surface("v1", "Files", SurfaceType.VAULT)),
+            capabilities = mapOf("vaultsApi" to true),
         ),
-    )
+    ).apply {
+        resources["/v0/vaults"] = Wire.vaults(Wire.vault("v1", "Files"), Wire.vault("v2", "Contracts", access = "read"), Wire.vault("p1", "Policy", policy = true))
+        resources["/v0/permissions"] = permissions(writes = true)
+    }
+
+    private fun permissions(writes: Boolean) =
+        AgentClient.json.parseToJsonElement("""{"granted":[${if (writes) "\"content.write\"" else ""}],"permissions":[{"id":"content.write"}]}""") as JsonObject
+
     private val sent = CopyOnWriteArrayList<String>()
     @Volatile private var refuse = false
     private val transport = object : Transport by agent {
@@ -70,7 +77,7 @@ class CloudRenamesTest {
         val id = connections.addServer(origin, credential, AccessToken("access-1", null), fallbackName = "acme").id
         session = AgentSession(id, connections, File(context.cacheDir, "renames-${System.nanoTime()}/catalog.json"), MutableStateFlow(true), scope, { transport })
         agent.frames.send(Wire.hello("c0"))
-        eventually({ session.surfaces.value["v1"]?.name }) { it == "Files" }
+        eventually({ session.vaultList.value["v1"]?.name }) { it == "Files" }
         agent.calls.clear()
     }
 
@@ -81,23 +88,23 @@ class CloudRenamesTest {
         withTimeout(10_000) { while (!check(read())) kotlinx.coroutines.delay(20) }
     }
 
-    /** The cluster reads no Surface on its own: the name goes without a version, and the vault wears it once it is taken. */
+    /** The name goes without a version, and the vault wears it once it is taken. */
     @Test
     fun aVaultIsRenamedWithoutReadingItFirst(): Unit = runBlocking {
         assertTrue(session.client.cloud)
-        session.renameSurface("v1", "Handbook")
+        session.renameVault("v1", "Handbook")
         assertEquals(1, sent.size)
-        assertTrue(sent.single(), sent.single().startsWith("/v0/surfaces/v1 {") && "\"name\":\"Handbook\"" in sent.single())
-        assertFalse(agent.calls.any { it == "GET /v0/surfaces/v1" })
-        eventually({ session.surfaces.value["v1"]?.name }) { it == "Handbook" }
+        assertTrue(sent.single(), sent.single().startsWith("/v0/vaults/v1 {") && "\"name\":\"Handbook\"" in sent.single())
+        assertFalse(agent.calls.any { it == "GET /v0/vaults/v1" })
+        eventually({ session.vaultList.value["v1"]?.name }) { it == "Handbook" }
     }
 
     @Test
     fun aRefusedVaultRenameSaysWhyAndKeepsTheName(): Unit = runBlocking {
         refuse = true
-        val refusal = runCatching { session.renameSurface("v1", "Handbook") }.exceptionOrNull()
+        val refusal = runCatching { session.renameVault("v1", "Handbook") }.exceptionOrNull()
         assertEquals("Only its managers rename it.", (refusal as AgentApiException).message)
-        assertEquals("Files", session.surfaces.value["v1"]?.name)
+        assertEquals("Files", session.vaultList.value["v1"]?.name)
     }
 
     private val space = "lunchballot0000000000001"
@@ -129,14 +136,23 @@ class CloudRenamesTest {
         assertTrue(entries.actions(key).isEmpty())
     }
 
-    /** A vault's Edit is its name alone. */
+    /** A vault's Edit is its name alone, for whoever writes in it; what is typed there is sent. */
     @Test
-    fun aVaultsEntryEditsItsNameAlone() {
+    fun aVaultsEntryOffersItsNameAndSendsIt(): Unit = runBlocking {
+        eventually({ session.permissions.value }) { it.gated && it.canWrite }
         val edits = EntityAvatarEdits(scope)
         val entries = EntryEdits(session, edits, SpaceEdits(com.slopus.happy.spaces.SpacesClient(session.client), scope, edits) {}, "Edit")
-        entries.actions("surface:v1").single().run()
-        assertEquals("Files", edits.open!!.target.name)
-        assertNull(edits.open!!.change)
-        assertTrue(edits.open!!.rename != null)
+        fun enabled(id: String) = entries.actions("vault:$id").single().enabled
+        assertTrue(enabled("v1"))
+        assertFalse("read only", enabled("v2"))
+        assertTrue("one marked `policyVault` is a vault like the rest", enabled("p1"))
+        entries.actions("vault:v1").single().run()
+        val edit = edits.open!!
+        assertEquals("Files", edit.target.name)
+        assertNull(edit.change)
+        edit.rename!!("Handbook")
+        assertTrue(sent.single(), sent.single().startsWith("/v0/vaults/v1 {") && "\"name\":\"Handbook\"" in sent.single())
+        eventually({ session.vaultList.value["v1"]?.name }) { it == "Handbook" }
+        assertTrue(agent.calls.none { "/v0/surfaces" in it })
     }
 }

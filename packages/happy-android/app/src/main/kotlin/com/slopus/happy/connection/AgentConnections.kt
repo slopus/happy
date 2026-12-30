@@ -3,7 +3,11 @@ package com.slopus.happy.connection
 import android.content.SharedPreferences
 import com.slopus.happy.auth.ExpoSecureStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -84,6 +88,8 @@ data class AgentConnection(
     val awaitsSetup: Boolean = false,
     /** Local cache namespace. Re-signing in replaces it, renewing the token keeps it. */
     val signIn: Long = 0,
+    /** Null for legacy, QR-only and non-Cloud connections. */
+    val membership: CloudMembership? = null,
 ) {
     val onboardingKey: String get() = "$id.$signIn"
 
@@ -128,7 +134,9 @@ class AgentConnections(
     private val lock = Mutex()
     /** Team servers' access tokens: in memory only, by connection id. */
     private val tokens = mutableMapOf<String, AccessToken>()
-    private val refreshing = mutableMapOf<String, Mutex>()
+    /** Renewals under way, by connection id: one at a time each, shared by whoever needs its token. Under [tokens]. */
+    private val renewals = mutableMapOf<String, Deferred<String>>()
+    private val renewalScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val checkingAccess = mutableMapOf<String, Mutex>()
     /** Each connection's current grant, counted up by every sign-in: a refresh of an older one is dropped. */
     private val generations = MutableStateFlow<Map<String, Long>>(emptyMap())
@@ -298,18 +306,18 @@ class AgentConnections(
         replacing: String? = null,
         admission: ServerAccess = ServerAccess.Active,
     ): KeptServer {
-        val credentials = AgentConnectionCredentials(
+        fun credentials(oauth: OAuthCredential) = AgentConnectionCredentials(
             address = origin.host,
             port = origin.port,
             deviceId = "",
             deviceToken = "",
             publicUrl = origin.value,
             tailcatAvailable = false,
-            oauth = credential,
+            oauth = oauth,
         )
         // Who the server is, asked before anything here changes: cancelled or failed, everything stays as it was.
         val agent = withContext(Dispatchers.IO) {
-            val transport = makeTransport(credentials)
+            val transport = makeTransport(credentials(credential))
             try {
                 AgentIdentity.refresh(transport, access.value, fallbackName, oauth = true)
             } catch (e: CancellationException) {
@@ -323,16 +331,21 @@ class AgentConnections(
         return lock.withLock {
             withContext(Dispatchers.IO) {
                 val userId = credential.userId
-                fun sameMember(account: AgentConnection) = userId != null && account.server == origin.value && account.userId == userId
-                val replaced = state.value.firstOrNull { it.id == replacing }
-                // Kept while waitlisted, before the server knew who: this sign-in's to take over.
-                fun waiting(account: AgentConnection) = account.server == origin.value && account.userId == null
-                val existing = replaced?.takeIf(::sameMember) ?: state.value.firstOrNull(::sameMember) ?: state.value.firstOrNull(::waiting)
-                // Another member's: nothing of theirs stays for this one to see.
+                // A directory grant can only take over that account's own server. In particular, a waitlisted
+                // member has no userId and QR/legacy sessions have no directory association at all.
+                fun sameUser(account: AgentConnection) = account.server == origin.value && userId != null && account.userId == userId
+                // A computer's code names the member, never an account: it signs in again the one connection an account
+                // here joined as that member, rather than listing the server twice.
+                val membership = credential.membership ?: state.value.filter(::sameUser).let { mine -> mine.singleOrNull()?.membership }
+                fun matches(account: AgentConnection) = account.server == origin.value && account.membership == membership
+                fun sameMember(account: AgentConnection) = matches(account) && (membership != null || sameUser(account))
+                val replaced = state.value.firstOrNull { it.id == replacing && matches(it) }
+                val existing = replaced?.takeIf(::sameMember) ?: state.value.firstOrNull(::sameMember)
+                    ?: state.value.firstOrNull { matches(it) && it.userId == null }
                 val dropped = replaced?.takeIf { it.id != existing?.id }
                 val id = existing?.id ?: "agent-connection-${UUID.randomUUID()}"
                 // This member's credential first: if it can't be kept, nothing else changes.
-                secrets.setItem(id, json.encodeToString(AgentConnectionCredentials.serializer(), credentials))
+                secrets.setItem(id, json.encodeToString(AgentConnectionCredentials.serializer(), credentials(credential.copy(membership = membership))))
                 withContext(NonCancellable) {
                     val account = keep(
                         AgentConnection(
@@ -345,6 +358,7 @@ class AgentConnections(
                             avatarETag = existing?.avatarETag,
                             addedAt = existing?.addedAt ?: now(),
                             server = origin.value,
+                            membership = membership,
                             instanceId = agent?.instanceId ?: existing?.instanceId,
                             userId = userId,
                             daemonVersion = agent?.daemonVersion ?: existing?.daemonVersion,
@@ -499,46 +513,58 @@ class AgentConnections(
 
     private fun fresh(token: AccessToken) = token.expiresAtMillis == null || token.expiresAtMillis - now() > REFRESH_MARGIN_MILLIS
 
+    /**
+     * The renewal under way for [id], or a new one. It is no caller's own:
+     * a caller that goes (its screen left, its link back) goes at once and
+     * leaves it to finish and keep the rotated refresh token, which is spent
+     * once asked; and callers that came while it hung fail with it, not
+     * each after a hang of their own.
+     */
     private suspend fun refresh(id: String, stale: String?): String {
-        val gate = synchronized(tokens) { refreshing.getOrPut(id) { Mutex() } }
-        return gate.withLock {
-            synchronized(tokens) { tokens[id] }?.takeIf { it.value != stale && fresh(it) }?.let { return@withLock it.value }
-            val generation = grant(id)
-            val credential = credentials(id)?.oauth ?: throw AgentConnectionException(AgentConnectionException.Reason.SignInRequired)
-            val (access, next) = try {
-                val server = state.value.firstOrNull { it.id == id }?.server?.let { runCatching { AgentOrigin.parse(it) }.getOrNull() }
-                    ?: throw ServerAuthException(ServerAuthException.Reason.SignInRequired)
-                serverAuth?.refresh(credential, server) ?: throw ServerAuthException(ServerAuthException.Reason.SignInRequired)
-            } catch (e: ServerAuthException) {
-                if (e.reason == ServerAuthException.Reason.Unreachable) {
-                    throw AgentConnectionException(AgentConnectionException.Reason.Unavailable).initCause(e)
-                }
-                // Checked and signed out under one hold of the lock, so no sign-in lands in between.
-                val signedOutHere = lock.withLock {
-                    current(id, generation, credential).also { current ->
-                        if (current) endSession(id)
-                    }
-                }
-                if (signedOutHere) throw AgentConnectionException(AgentConnectionException.Reason.SignInRequired).initCause(e)
-                // A sign-in landed meanwhile and stands: an older grant's refusal is no auth failure, and the request goes on with the new token.
-                return@withLock synchronized(tokens) { tokens[id] }?.value ?: throw AgentConnectionException(AgentConnectionException.Reason.Unavailable).initCause(e)
+        val renewal = synchronized(tokens) {
+            tokens[id]?.takeIf { it.value != stale && fresh(it) }?.let { return it.value }
+            renewals[id]?.takeIf { it.isActive } ?: renewalScope.async { renewed(id, stale) }.also { renewals[id] = it }
+        }
+        return renewal.await()
+    }
+
+    private suspend fun renewed(id: String, stale: String?): String {
+        synchronized(tokens) { tokens[id] }?.takeIf { it.value != stale && fresh(it) }?.let { return it.value }
+        val generation = grant(id)
+        val credential = credentials(id)?.oauth ?: throw AgentConnectionException(AgentConnectionException.Reason.SignInRequired)
+        val (access, next) = try {
+            val server = state.value.firstOrNull { it.id == id }?.server?.let { runCatching { AgentOrigin.parse(it) }.getOrNull() }
+                ?: throw ServerAuthException(ServerAuthException.Reason.SignInRequired)
+            serverAuth?.refresh(credential, server) ?: throw ServerAuthException(ServerAuthException.Reason.SignInRequired)
+        } catch (e: ServerAuthException) {
+            if (e.reason == ServerAuthException.Reason.Unreachable) {
+                throw AgentConnectionException(AgentConnectionException.Reason.Unavailable).initCause(e)
             }
-            lock.withLock {
-                // A sign-in landed while this refresh was out: its grant stands, this one is dropped.
-                if (!current(id, generation, credential)) {
-                    // Not an auth failure: the newer sign-in's token, or try again.
-                    return@withLock synchronized(tokens) { tokens[id] }?.value ?: throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
+            // Checked and signed out under one hold of the lock, so no sign-in lands in between.
+            val signedOutHere = lock.withLock {
+                current(id, generation, credential).also { current ->
+                    if (current) endSession(id)
                 }
-                if (next != credential) {
-                    // A rotated refresh token: the old one may already be spent.
-                    withContext(Dispatchers.IO) {
-                        val saved = read(id) ?: return@withContext
-                        secrets.setItem(id, json.encodeToString(AgentConnectionCredentials.serializer(), saved.copy(oauth = next)))
-                    }
-                }
-                synchronized(tokens) { tokens[id] = access }
-                access.value
             }
+            if (signedOutHere) throw AgentConnectionException(AgentConnectionException.Reason.SignInRequired).initCause(e)
+            // A sign-in landed meanwhile and stands: an older grant's refusal is no auth failure, and the request goes on with the new token.
+            return synchronized(tokens) { tokens[id] }?.value ?: throw AgentConnectionException(AgentConnectionException.Reason.Unavailable).initCause(e)
+        }
+        return lock.withLock {
+            // A sign-in landed while this refresh was out: its grant stands, this one is dropped.
+            if (!current(id, generation, credential)) {
+                // Not an auth failure: the newer sign-in's token, or try again.
+                return@withLock synchronized(tokens) { tokens[id] }?.value ?: throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
+            }
+            if (next != credential) {
+                // A rotated refresh token: the old one may already be spent.
+                withContext(Dispatchers.IO) {
+                    val saved = read(id) ?: return@withContext
+                    secrets.setItem(id, json.encodeToString(AgentConnectionCredentials.serializer(), saved.copy(oauth = next)))
+                }
+            }
+            synchronized(tokens) { tokens[id] = access }
+            access.value
         }
     }
 

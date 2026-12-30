@@ -118,9 +118,19 @@ class CallsStore(
                 when (event.type) {
                     AgentEvent.HELLO -> reconcile()
                     CallEvents.CALL_UPDATED -> CallEvents.callId(event.type, event.data)?.let(::callRead)
+                    CallEvents.CALL_DELETED -> CallEvents.callId(event.type, event.data)?.let(::callDrop)
                 }
             }
         }
+    }
+
+    /** Forgets a call deleted with its message: it rings no more, and the phone is out of it if it was in. */
+    private fun callDrop(callId: String) {
+        val current = synchronized(lock) {
+            calls.remove(callId)
+            attempt?.takeIf { it.callId == callId }
+        }
+        if (current != null) attemptEnd(current) else incomingUpdate()
     }
 
     // --- Reading ---------------------------------------------------------
@@ -154,7 +164,30 @@ class CallsStore(
     /** Reads [callId] now and takes it, as a ringing push arrives; null where the server has no such call. Throws where it couldn't be read. */
     suspend fun callFetch(callId: String): Call? = backend.call(callId)?.also(::callTake)
 
-    /** Reads whether a call goes on in [channelId], as a channel's page opens. */
+    /** The channels whose pages are open, each with how many: read again on every `hello`. */
+    private val open = HashMap<String, Int>()
+
+    /**
+     * A channel's page is open until the returned close: whether a call goes
+     * on there is read now and on every reconnect, so its banner shows before
+     * any card or event does. Only for that: its history is its messages'.
+     */
+    fun channelOpen(channelId: String): () -> Unit {
+        synchronized(lock) { open[channelId] = (open[channelId] ?: 0) + 1 }
+        channelRead(channelId)
+        var closed = false
+        return {
+            synchronized(lock) {
+                if (!closed) {
+                    closed = true
+                    val left = (open[channelId] ?: 1) - 1
+                    if (left > 0) open[channelId] = left else open.remove(channelId)
+                }
+            }
+        }
+    }
+
+    /** Reads the newest call in [channelId] (`limit=1`; a channel has at most one going on) and holds it as its current one unless it ended. */
     fun channelRead(channelId: String) {
         if (!available) return
         scope.launch {
@@ -164,8 +197,9 @@ class CallsStore(
     }
 
     private fun reconcile() {
-        val ids = synchronized(lock) { calls.keys.toMutableSet().also { set -> attempt?.callId?.let(set::add) } }
+        val (ids, channels) = synchronized(lock) { calls.keys.toMutableSet().also { set -> attempt?.callId?.let(set::add) } to open.keys.toList() }
         ids.forEach(::callRead)
+        channels.forEach(::channelRead)
     }
 
     /** Takes a call as the server answered it. */

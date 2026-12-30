@@ -4,7 +4,7 @@ import CoreGraphics
 #endif
 
 /// Numbered steps as one block, as Open Happy on your computer draws its
-/// two (`InstallDesktopLayout`) and onboarding's Set up your computer its
+/// two (`ConnectLayout`) and onboarding's Set up your computer its
 /// three: the numbers in one column, as wide as the widest, and every
 /// step's words starting together after it, so a step that wraps wraps
 /// under its own words.

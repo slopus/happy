@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.After
@@ -84,8 +85,8 @@ class AgentSessionTest {
     @After
     fun tearDown() = scope.cancel()
 
-    private fun sessions(chime: () -> Unit = {}, transport: (AgentConnectionCredentials) -> Transport = { agent }) =
-        AgentSessions(connections, scope, cacheDir, open, foreground, makeTransport = transport, chime = chime, clock = { time.get() })
+    private fun sessions(transport: (AgentConnectionCredentials) -> Transport = { agent }) =
+        AgentSessions(connections, scope, cacheDir, open, foreground, makeTransport = transport, clock = { time.get() })
 
     private suspend fun <T> eventually(read: () -> T, check: (T) -> Boolean) {
         withTimeout(10_000) { while (!check(read())) kotlinx.coroutines.delay(20) }
@@ -700,27 +701,6 @@ class AgentSessionTest {
         eventually({ session.feed.value.conversations.single { it.agentId == "at1" } }) { it.working }
         assertEquals("c1", session.catalog.value.cursor)
         assertTrue(session.agent("at1").first()!!.working)
-    }
-
-    @Test
-    fun aConversationThatFinishesLiveChimesOnceAndNeverSilencesIt() = runBlocking {
-        val chimes = java.util.concurrent.atomic.AtomicInteger()
-        val session = sessions(chime = { chimes.incrementAndGet() }).session(id)!!
-        agent.frames.send(Wire.hello("c0"))
-        session.feed.first { it.loaded }
-        fun run(id: String, endedAt: Long? = null) = buildJsonObject { put("id", id); if (endedAt != null) put("endedAt", endedAt) }
-        agent.frames.send(Wire.frame("c1", "run.started", buildJsonObject { put("agentId", "at1"); put("run", run("r1")) }))
-        agent.frames.send(Wire.frame("c2", "run.finished", buildJsonObject { put("agentId", "at1"); put("run", run("r1", System.currentTimeMillis())) }))
-        // A finish long past is the journal catching up: quiet.
-        agent.frames.send(Wire.frame("c3", "run.finished", buildJsonObject { put("agentId", "ab1"); put("run", run("r0", 1L)) }))
-        eventually({ session.catalog.value.cursor }) { it == "c3" }
-        assertEquals(1, chimes.get())
-
-        session.setCompletionSound(CompletionSound.Never)
-        eventually({ session.completionSound.value }) { it == CompletionSound.Never }
-        agent.frames.send(Wire.frame("c4", "run.finished", buildJsonObject { put("agentId", "at1"); put("run", run("r2", System.currentTimeMillis())) }))
-        eventually({ session.catalog.value.cursor }) { it == "c4" }
-        assertEquals(1, chimes.get())
     }
 
     @Test
@@ -1767,6 +1747,43 @@ class AgentSessionTest {
     }
 
     @Test
+    fun anArchivedWorkspaceLeavesHomeWithItsChatsAndNamesTheVersionItArchives(): Unit = runBlocking {
+        agent.bootstrap = Wire.bootstrap(
+            projects = listOf(Wire.project("p1", "rig", listOf(Wire.agent("ap1", workspaceId = "p1", title = "Main", orderKey = "1")))),
+            workspaces = listOf(Wire.workspace("w1", "p1", "fix-login", listOf(Wire.agent("aw1", workspaceId = "w1", title = "In the workspace", orderKey = "1")))),
+        )
+        val archives = ArrayList<Pair<String, String?>>()
+        val transport = { _: AgentConnectionCredentials ->
+            object : Transport by agent {
+                override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
+                    agent.calls += "$method $path"
+                    return when {
+                        method == "GET" && path == "/v0/workspaces/w1" -> TransportResponse(200, body = "{\"workspace\":{\"id\":\"w1\",\"version\":\"v5\"}}".toByteArray())
+                        path == "/v0/workspaces/w1/archive" -> {
+                            archives += path to headers["If-Match"]
+                            TransportResponse(202, body = "{\"workspace\":{\"id\":\"w1\",\"status\":\"archiving\"}}".toByteArray())
+                        }
+                        else -> agent.request(method, path, credential, body, headers)
+                    }
+                }
+            }
+        }
+        val session = sessions(transport = transport).session(id)!!
+        agent.frames.send(Wire.hello("c0"))
+        eventually({ session.feed.value.conversations.map { it.agentId } }) { it == listOf("ap1", "aw1") }
+        // The worktree's workspace names its archive; the project archives only as a whole project.
+        val folders = session.feed.value.rows.filterIsInstance<AgentFeedRow.Folder>()
+        assertEquals(listOf(null, ArchiveTarget("workspace", "w1")), folders.map { it.archive })
+
+        session.archive("workspace", "w1")
+        // Gone at once with its chat, and still gone once the computer has taken it.
+        eventually({ session.feed.value }) { feed -> feed.rows.none { it is AgentFeedRow.Folder && it.id == "w1" } && feed.conversations.map { it.agentId } == listOf("ap1") }
+        eventually({ session.intents.pending.value }) { it.isEmpty() }
+        assertEquals(listOf("/v0/workspaces/w1/archive" to "v5"), archives)
+        assertEquals(listOf("ap1"), session.feed.value.conversations.map { it.agentId })
+    }
+
+    @Test
     fun hidingProjectsOnTheDesktopHidesThemHereLiveAndAChangeHereIsSent(): Unit = runBlocking {
         agent.bootstrap = Wire.bootstrap(
             bots = listOf(Wire.bot("b1", "Happy", Wire.agent("ab1"))),
@@ -1793,6 +1810,32 @@ class AgentSessionTest {
         eventually({ session.catalog.value.pendingSettings }) { it.isEmpty() }
         assertFalse(session.projectsHidden.value)
         assertEquals("v2", session.catalog.value.settings.getValue(DesktopSettings.PROJECTS_VISIBILITY)["version"].toString().trim('"'))
+    }
+
+    /** Hidden subtasks never show for a moment: not as the first list comes, nor as the kept one is read on a cold start. */
+    @Test
+    fun hiddenSubtasksNeverShowWhileHomeLoads(): Unit = runBlocking {
+        agent.bootstrap = Wire.bootstrap(
+            bots = listOf(Wire.bot("b1", "Happy", Wire.agent("ab1", subtasks = listOf(Wire.agent("as1", title = "Review", subtask = true, parent = "ab1"))))),
+            capabilities = mapOf("hideSubtasksSetting" to true),
+            userSettings = listOf(Wire.setting(DesktopSettings.HIDE_SUBTASKS, JsonPrimitive(true), "v1")),
+        )
+        val drawn = java.util.concurrent.CopyOnWriteArrayList<List<String>>()
+        val first = sessions().session(id)!!
+        val watch = scope.launch(kotlinx.coroutines.Dispatchers.Unconfined) { first.feed.collect { feed -> if (feed.loaded) drawn += feed.conversations.map { it.agentId } } }
+        agent.frames.send(Wire.hello("c0"))
+        eventually({ first.status.value }) { it == AgentLinkStatus.Connected }
+        eventually({ first.feed.value.conversations.map { it.agentId } }) { it == listOf("ab1") }
+        eventually({ File(cacheDir, "$id.json").exists() }) { it }
+        watch.cancel()
+        first.close()
+        open.value = null
+
+        val offline = sessions { error("no network") }.session(id)!!
+        val again = scope.launch(kotlinx.coroutines.Dispatchers.Unconfined) { offline.feed.collect { feed -> if (feed.loaded) drawn += feed.conversations.map { it.agentId } } }
+        eventually({ offline.feed.value.conversations.map { it.agentId } }) { it == listOf("ab1") }
+        again.cancel()
+        assertEquals(setOf(listOf("ab1")), drawn.toSet())
     }
 
     @Test

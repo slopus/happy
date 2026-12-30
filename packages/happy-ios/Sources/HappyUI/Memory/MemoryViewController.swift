@@ -85,15 +85,23 @@ final class MemoryViewController: UIViewController {
         show(mode)
     }
 
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        view.setNeedsLayout()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         graphView.frame = view.bounds
-        tableView.frame = view.bounds
+        // A table scrolls sideways under its own edges, so it stops at the
+        // sides itself; the graph runs edge to edge and fits inside them.
+        let band = ChatColumn(rowWidth: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets))
+        tableView.frame = CGRect(x: band.x, y: 0, width: band.width, height: view.bounds.height)
         notes.frame = view.bounds
         notes.maxWidth = ContentWidth.maxWidth
         let safe = view.safeAreaInsets
         notes.setInsets(UIEdgeInsets(top: safe.top + CardListMetrics.contentTop, left: 0, bottom: safe.bottom + CardListMetrics.contentBottom, right: 0))
-        if tabledWidth != view.bounds.width { planTable() }
+        if tabledWidth != tableView.bounds.width { planTable() }
         showNote()
     }
 
@@ -131,7 +139,7 @@ final class MemoryViewController: UIViewController {
     private func planTable() {
         tabling?.cancel()
         guard let graph = state.value, let kind else { return }
-        let width = view.bounds.width
+        let width = tableView.bounds.width
         guard width > 0 else { return }
         tabledWidth = width
         let (dark, displayScale) = (traitCollection.userInterfaceStyle == .dark, traitCollection.displayScale > 0 ? traitCollection.displayScale : 2)

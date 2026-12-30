@@ -498,10 +498,10 @@ public enum MessagingRules {
 
     /// Whether `message` starts a run of its own after `previous`: another
     /// author's, one more than five minutes later, or either a service
-    /// message, which never joins a run. ("New messages" breaks a run too,
-    /// where the transcript puts it.)
+    /// message or a call, which never joins a run. ("New messages" breaks a
+    /// run too, where the transcript puts it.)
     public static func startsGroup(_ message: MessagingWire.Message, after previous: MessagingWire.Message?) -> Bool {
-        guard let previous, !previous.isService, !message.isService else { return true }
+        guard let previous, !previous.isService, !message.isService, !previous.isCall, !message.isCall else { return true }
         // A member's agent is not the member: its messages are a run of their own.
         return previous.authorUserId != message.authorUserId || previous.isAgent != message.isAgent || message.createdAt - previous.createdAt > groupWindow
     }

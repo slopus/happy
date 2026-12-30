@@ -16,21 +16,27 @@ enum ChannelChat {
     static let dividerId = "divider"
     /// A day's pill's item ID: this, then the day's first message's.
     static let dayPrefix = "day:"
-    /// A call's item ID: this, then the call's.
-    static let callPrefix = "call:"
+
+    /// The calls the channel's call messages refer to, as the calls store
+    /// holds them: each read one's card, by call ID, and those gone.
+    struct Calls: Equatable, Sendable {
+        var held: [String: HappyCallEntry] = [:]
+        var gone: Set<String> = []
+    }
 
     /// The feed's messages and sends as the chat's items, a day's pill over
     /// each day's first. A send keeps its ID once posted, so its row stays
     /// the same row.
-    /// `calls`, the channel's Happy Calls the oldest first, each stand among
-    /// the messages by when it started; those before the oldest message
-    /// held wait until older history is read.
+    /// `calls`: the calls its call messages refer to. A call's card stands
+    /// where its message is, keyed by the message; one not read yet shows
+    /// what the message says, one gone a line saying so, and one deleted
+    /// nothing.
     /// `receipts`: how far each of the reader's own messages has been read,
     /// where the server keeps read receipts; nil where it doesn't.
     /// `channels`: the channels the reader's phone knows, by ID, with
     /// their names, which a forwarded message's line says; `references`:
     /// what the references quoted words make read as.
-    nonisolated static func items(_ feed: ChannelFeed.State, me: String?, firstUnread: String?, calls: [HappyCallEntry] = [], receipts: [String: ReadReceipt]? = nil,
+    nonisolated static func items(_ feed: ChannelFeed.State, me: String?, firstUnread: String?, calls: Calls = Calls(), receipts: [String: ReadReceipt]? = nil,
                                   channels: [String: String] = [:], references: References = References(), now: Date = Date(),
                                   calendar: Calendar = .current) -> [ChatItem] {
         var items: [ChatItem] = []
@@ -41,31 +47,29 @@ enum ChannelChat {
             let label = Strings.Messaging.day(MessagingRules.day(time, now: now, calendar: calendar), calendar: calendar)
             items.append(ChatItem(id: dayPrefix + id, role: .divider(label), pieces: [], delivery: .sent))
         }
-        var callAt = 0
-        if feed.hasOlder, let first = feed.messages.first {
-            while callAt < calls.count, calls[callAt].startedAt < first.createdAt { callAt += 1 }
-        }
-        func callsUpTo(_ until: Double) {
-            while callAt < calls.count, calls[callAt].startedAt <= until {
-                let call = calls[callAt]
-                callAt += 1
-                dayPill(call.startedAt, before: callPrefix + call.id)
-                lastTime = call.startedAt
-                items.append(ChatItem(id: callPrefix + call.id, role: .call(call), pieces: [], delivery: .sent, time: call.startedAt))
-                // A call stands on its own, in no run.
-                previous = nil
-            }
-        }
         // What replies answer: as the history holds it, else as it came beside them.
         let held = feed.referenced.merging(feed.messages.lazy.map { ($0.id, $0) }) { _, last in last }
         for message in feed.messages {
-            callsUpTo(message.createdAt)
+            // A call deleted went with its message: nothing of it stays.
+            if message.isCall, message.status != .active { continue }
             dayPill(message.createdAt, before: message.id)
             if let lastTime, !MessagingRules.sameDay(lastTime, message.createdAt, calendar: calendar) { previous = nil }
             lastTime = message.createdAt
             if message.id == firstUnread {
                 items.append(ChatItem(id: dividerId, role: .divider(Strings.Messaging.unreadMessages), pieces: [], delivery: .sent))
                 previous = nil
+            }
+            // A call is its card, in no run.
+            if message.isCall {
+                let role: ChatItem.Role
+                if let callId = message.call?.callId, !calls.gone.contains(callId) {
+                    role = .call(calls.held[callId] ?? .unread(callId: callId, startedBy: message.authorUserId, startedAt: message.createdAt))
+                } else {
+                    role = .callUnavailable
+                }
+                items.append(ChatItem(id: message.id, role: role, pieces: [], delivery: .sent, time: message.createdAt, author: message.authorUserId))
+                previous = nil
+                continue
             }
             // A service message is its own line, in no run.
             if message.isService {
@@ -101,8 +105,6 @@ enum ChannelChat {
         if feed.hasNewer {
             items.append(ChatItem(id: ChatItem.newerDividerId, role: .divider(ChatItem.newerMessages), pieces: [], delivery: .sent))
             previous = nil
-        } else {
-            callsUpTo(.infinity)
         }
         var lastAuthor = previous?.isService == true || previous?.isAgent == true ? nil : previous?.authorUserId
         for pending in feed.pending {
@@ -185,8 +187,8 @@ enum ChannelChat {
 
     /// The reader, and each person's name and face; `showsAuthors` is
     /// whether the transcript names and shows them (`MessagingRules.showsAuthors`).
-    nonisolated static func people(_ people: [String: TeamUser], me: String?, showsAuthors: Bool = true) -> ChatPeople {
-        ChatPeople(me: me, names: people.mapValues(\.name), marks: people.mapValues { mark($0.id, photo: $0.photo?.thumbhash, has: $0.photo != nil) }, showsAuthors: showsAuthors, messaging: true)
+    nonisolated static func people(_ people: [String: TeamUser], me: String?, showsAuthors: Bool = true, agent: ChannelAgent = ChannelAgent()) -> ChatPeople {
+        ChatPeople(me: me, names: people.mapValues(\.name), marks: people.mapValues { mark($0.id, photo: $0.photo?.thumbhash, has: $0.photo != nil) }, showsAuthors: showsAuthors, messaging: true, agent: agent)
     }
 
     /// A person's face: their picture over its ThumbHash, else their placeholder.

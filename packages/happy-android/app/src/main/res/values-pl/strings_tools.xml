@@ -49,6 +49,7 @@
     <string name="tool_title_list_tasks">Lista zadań</string>
     <string name="tool_title_list_workspaces">Lista przestrzeni roboczych</string>
     <string name="tool_title_list_projects">Lista projektów</string>
+    <string name="tool_title_list_quests">Lista misji</string>
     <string name="tool_title_list_workflows">Lista przepływów pracy</string>
     <string name="tool_title_list_scheduled_messages">Lista zaplanowanych wiadomości</string>
     <string name="tool_title_list_presences">Lista stanów obecności</string>

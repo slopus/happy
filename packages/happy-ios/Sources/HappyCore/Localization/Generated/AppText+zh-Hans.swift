@@ -183,10 +183,6 @@ extension SimplifiedChineseText {
     public var components_emptyMainScreen_runIt: String { "运行它" }
     public var components_emptyMainScreen_scanQrCode: String { "扫描二维码" }
     public var components_emptyMainScreen_terminalAlternative: String { "更喜欢终端？设置 Happy CLI" }
-    public var computerStep_desktopButton: String { "继续手机端引导" }
-    public func computerStep_switch(cloud: String, desktopButton: String) -> String {
-        "在顶部切换到 \(cloud)，然后点击彩虹色的“\(desktopButton)”按钮。"
-    }
     public var connect_enterSecretKey: String { "请输入密钥" }
     public var connect_enterUrlManually: String { "手动输入 URL" }
     public var connect_invalidSecretKey: String { "无效的密钥，请检查后重试。" }
@@ -507,6 +503,7 @@ extension SimplifiedChineseText {
         "无法启动任务。\(reason)你的文字和附件仍保留在这里。"
     }
     public var newWork_taskNote: String { "任务是一项工作，可大可小。它可以跨多个项目，并把部分工作交给子任务。" }
+    public var onboarding_continueWithoutAccount: String { "不使用账号继续" }
     public var onboarding_createAccount: String { "创建账户" }
     public var onboarding_drawerEmpty: String { "这里暂时还没有内容。完成新手引导后，你的动态、插件等将显示在这里。" }
     public var onboarding_getHelp: String { "获取帮助" }
@@ -557,15 +554,18 @@ extension SimplifiedChineseText {
     public var onboarding_restoreTitle: String { "恢复账户" }
     public var onboarding_restoreUseKey: String { "改用密钥" }
     public var onboarding_scanButton: String { "扫描二维码" }
+    public var onboarding_scanHint: String { "从 happy.engineering 下载 Happy Desktop，选择“关联手机 App”。" }
     public var onboarding_scanStep: String { "扫描二维码" }
     public var onboarding_secretKeyBody: String { "粘贴你的密钥。它位于另一台设备上的 Happy › 设置 › 账户 中。" }
     public var onboarding_secretKeyTitle: String { "密钥" }
+    public var onboarding_setUpServer: String { "设置服务器" }
     public var onboarding_settingsServer: String { "服务器" }
     public var onboarding_settingsServerDefault: String { "默认" }
     public var onboarding_settingsTitle: String { "设置" }
     public var onboarding_terminalComment: String { "# 更喜欢终端？" }
     public var onboarding_terminalInstall: String { "npm install -g happy" }
     public var onboarding_terminalRun: String { "happy" }
+    public var onboarding_welcomeEmailBody: String { "我们会向你的邮箱发送验证码，输入后即可继续。" }
     public var profile_details: String { "详情" }
     public var profile_firstName: String { "名" }
     public var profile_lastName: String { "姓" }
@@ -1383,6 +1383,8 @@ extension SimplifiedChineseText {
     public var native_genui_unavailable: String { "此处不可用" }
     public var native_genui_saved: String { "已保存" }
     public var native_genui_setUp: String { "已设置" }
+    public var native_genui_expandChart: String { "展开图表" }
+    public var native_genui_collapseChart: String { "收起图表" }
     public var native_genui_failed: String { "失败" }
     public var native_genui_applied: String { "已应用" }
     public func native_genui_result_setUp(title: String) -> String {
@@ -1567,12 +1569,6 @@ extension SimplifiedChineseText {
     public var native_genuiClusterSecret_unavailable: String { "此工件已无法保存密钥。" }
     public var native_lowPowerShimmer_title: String { "低电量模式下的闪光" }
     public var native_lowPowerShimmer_description: String { "开启低电量模式时，进行中的工作仍显示闪光效果。耗电更多。" }
-    public var native_preview_open: String { "打开预览" }
-    public var native_preview_failed: String { "无法打开预览" }
-    public var native_preview_offline: String { "电脑已离线。请在重新连接后重试。" }
-    public var native_preview_upgrade: String { "请更新电脑上的软件以打开预览。" }
-    public var native_preview_noCompute: String { "此对话未连接电脑。" }
-    public var native_preview_unavailable: String { "预览不可用。请重试或让智能体创建新的预览。" }
     public var native_privateTasks_toggle: String { "私密" }
     public var native_privateTasks_title: String { "创建私密对话" }
     public var native_privateTasks_lede: String { "只有你能读取。它不会进入记忆，你还可以设置让它自动删除。" }
@@ -2322,7 +2318,6 @@ extension SimplifiedChineseText {
         Plural.chinese(count, other: "已选择 \(TextNumber.format(count, "zh-Hans")) 项")
     }
     public var native_attachMenu_preview: String { "预览" }
-    public var native_attachMenu_send: String { "发送" }
     public var native_attachMenu_confirmHint: String { "将它们添加到消息中" }
     public var native_attachMenu_cancelSelection: String { "取消选择？" }
     public var native_attachMenu_cancelSelectionYes: String { "是" }
@@ -2466,6 +2461,19 @@ extension SimplifiedChineseText {
         "你在 \(computer) 上的登录已结束。请在“设置”中重新登录，以便通过它打开页面。"
     }
     public var native_browser_failure_29: String { "无法打开此页面" }
+    public func native_links_on(computer: String) -> String {
+        "在 \(computer) 上"
+    }
+    public var native_links_unavailable: String { "无法在此打开" }
+    public var native_links_gone: String { "电脑不可用" }
+    public var native_links_goneDetail: String { "这台电脑已不存在，或者你无权使用它。" }
+    public var native_links_forbidden: String { "你不能使用这台电脑" }
+    public var native_links_forbiddenDetail: String { "服务器不允许你打开它上面的页面。" }
+    public var native_links_offline: String { "电脑已离线" }
+    public var native_links_offlineDetail: String { "这台电脑已离线。等它恢复后再试。" }
+    public var native_links_noAgent: String { "这台电脑上没有智能体" }
+    public var native_links_noAgentDetail: String { "它的页面要通过在上面工作的智能体打开。请让一个智能体加入这台电脑，然后重试。" }
+    public var native_links_changedDetail: String { "打开页面时电脑的状态发生了变化。请重试。" }
     public var native_call_start: String { "开始语音通话" }
     public var native_call_connecting: String { "正在连接…" }
     public var native_call_muted: String { "已静音" }
@@ -2615,18 +2623,13 @@ extension SimplifiedChineseText {
     public var native_chat_label_processes: String { "进程" }
     public var native_chat_label_tasks: String { "任务" }
     public var native_tools_commandNoOutput: String { "[命令已完成，无输出]" }
+    public var native_cloudConnect_noServers: String { "还没有服务器" }
+    public var native_cloudConnect_accounts: String { "Happy 账号" }
+    public var native_cloudConnect_addAccount: String { "添加账号" }
+    public var native_cloudConnect_signOut: String { "退出登录" }
+    public var native_cloudConnect_signOutWarning: String { "此账号的服务器将从此设备移除。其他账号不受影响。" }
     public var native_cloudConnect_appleFailed: String { "无法使用 Apple 登录。请重试或选择其他登录方式。" }
     public var native_cloudConnect_text: String { "由 Happy 托管、安全加固的高性能智能体控制平面。" }
-    public var native_cloudConnect_text_2: String { "为团队而生" }
-    public var native_cloudConnect_text_3: String { "与团队协作处理任务和文档，并共享动态。" }
-    public var native_cloudConnect_text_4: String { "为大量智能体而生" }
-    public var native_cloudConnect_text_5: String { "可无人值守地运行任意数量的智能体。即使合上笔记本电脑，它们也会继续工作。" }
-    public var native_cloudConnect_text_6: String { "可编程的权限" }
-    public var native_cloudConnect_text_7: String { "决定每个智能体能看到什么、能做什么，并让每个智能体彼此隔离。" }
-    public var native_cloudConnect_text_8: String { "无锁定" }
-    public var native_cloudConnect_text_9: String { "不会被他人的计算资源绑定。可用我们的或你自己的，令牌和内存也可来自任何地方。" }
-    public var native_cloudConnect_text_10: String { "私有开源" }
-    public var native_cloudConnect_text_11: String { "我们向部分客户和安全公司公开 Happy Cloud 的每一行代码，供其审查。" }
     public var native_cloudConnect_continueAction: String { "继续" }
     public var native_cloudConnect_expired: String { "你的 Happy Cloud 登录已结束。请重新登录。" }
     public var native_cloudConnect_apple: String { "使用 Apple 登录" }
@@ -2636,20 +2639,17 @@ extension SimplifiedChineseText {
     public var native_cloudConnect_lastUsed: String { "上次使用" }
     public var native_cloudConnect_serversTitle: String { "你的服务器" }
     public var native_cloudConnect_serversMessage: String { "打开你的账户所在的任一服务器。" }
-    public var native_cloudConnect_pasteLinkMessage: String { "粘贴邀请链接，或 Happy Desktop 显示的链接。" }
-    public func native_cloudConnect_signedInAs(email: String) -> String {
-        "已登录：\(email)"
-    }
-    public var native_cloudConnect_signedIn: String { "已登录 Happy Cloud" }
     public var native_cloudConnect_privateServerTitle: String { "个人" }
     public var native_cloudConnect_privateServerSubtitle: String { "私有 · 仅限你" }
     public func native_cloudConnect_continueSetup(name: String) -> String {
         "继续设置 \(name)"
     }
-    public var native_cloudConnect_useAnotherAccount: String { "使用其他账户" }
     public var native_cloudConnect_join: String { "加入" }
     public var native_cloudConnect_joined: String { "已加入" }
-    public var native_cloudConnect_createServer: String { "创建服务器" }
+    public var native_cloudConnect_createOnDesktop: String { "从电脑创建" }
+    public var native_cloudConnect_createHere: String { "从这部手机创建" }
+    public var native_cloudConnect_createHereTablet: String { "从此设备创建" }
+    public var native_cloudConnect_continueOnMobile: String { "在手机上继续" }
     public var native_cloudConnect_createTitle: String { "创建你的服务器" }
     public func native_cloudConnect_createMessage(changeLater: String) -> String {
         "为你团队的新服务器命名。\(changeLater)"
@@ -2720,7 +2720,6 @@ extension SimplifiedChineseText {
     public var native_cloudConnect_photoFailed: String { "你的照片未能上传。你可以稍后在 Settings › Profile 中添加。" }
     public var native_cloudEmail_action: String { "使用电子邮件继续" }
     public var native_cloudEmail_emailTitle: String { "使用电子邮件登录" }
-    public var native_cloudEmail_emailMessage: String { "我们会向你发送验证码，用于登录或创建 Happy Cloud 账户。" }
     public var native_cloudEmail_send: String { "发送验证码" }
     public var native_cloudEmail_emailMissing: String { "请输入你的电子邮件地址。" }
     public var native_cloudEmail_codeTitle: String { "请查收邮件" }
@@ -3413,6 +3412,9 @@ extension SimplifiedChineseText {
     public var native_happyCalls_saving: String { "正在保存录音…" }
     public var native_happyCalls_preparing: String { "正在准备录音…" }
     public var native_happyCalls_recordingUnavailable: String { "录音不可用" }
+    public var native_happyCalls_callUnavailable: String { "通话不可用" }
+    public var native_happyCalls_deleteCall: String { "删除通话？" }
+    public var native_happyCalls_deleteCallBody: String { "将为所有人删除此通话及其录音。如果通话仍在进行，将会结束。" }
     public var native_happyCalls_play: String { "播放录音" }
     public var native_happyCalls_pause: String { "暂停录音" }
     public var native_happyCalls_position: String { "录音位置" }
@@ -4564,6 +4566,42 @@ extension SimplifiedChineseText {
     public var native_plugins_status_failed: String { "无法安装" }
     public var native_plugins_status_notConfigured: String { "需要设置" }
     public var native_plugins_status_methodUnavailable: String { "需要重新设置" }
+    public var native_policies_title: String { "策略" }
+    public var native_policies_loading: String { "正在加载策略…" }
+    public var native_policies_empty: String { "还没有策略" }
+    public var native_policies_failed: String { "无法加载策略" }
+    public var native_policies_forbidden: String { "你没有查看策略的权限" }
+    public var native_policies_unavailable: String { "此服务器没有策略" }
+    public var native_policies_hidden: String { "你无法查看此内容" }
+    public var native_policies_gone: String { "此策略已删除" }
+    public var native_policies_policy: String { "策略" }
+    public var native_policies_allow: String { "允许" }
+    public var native_policies_deny: String { "拒绝" }
+    public var native_policies_onUse: String { "使用时决定" }
+    public var native_policies_allowed: String { "允许" }
+    public var native_policies_denied: String { "拒绝" }
+    public var native_policies_off: String { "已关闭" }
+    public var native_policies_on: String { "已开启" }
+    public var native_policies_notYou: String { "不适用于你的智能体" }
+    public var native_policies_ignored: String { "服务器已忽略" }
+    public var native_policies_ignoredWhy: String { "忽略原因" }
+    public var native_policies_category: String { "类别" }
+    public var native_policies_state: String { "状态" }
+    public var native_policies_changed: String { "上次更改" }
+    public func native_policies_agentFor(name: String) -> String {
+        "\(name) 的智能体"
+    }
+    public var native_policies_anAgent: String { "智能体" }
+    public var native_policies_showJSON: String { "显示 JSON" }
+    public var native_policies_hideJSON: String { "隐藏 JSON" }
+    public var native_policies_copyJSON: String { "拷贝 JSON" }
+    public var native_policies_applying: String { "适用的策略" }
+    public var native_policies_noneApply: String { "没有适用的策略" }
+    public var native_policies_outcomes: String { "根据策略" }
+    public var native_policies_toolsUnavailable: String { "目前无法列出此插件的工具" }
+    public var native_policies_tools: String { "工具" }
+    public var native_policies_searchTools: String { "搜索工具" }
+    public var native_policies_noTools: String { "没有匹配的工具" }
     public var native_policyDocuments_title: String { "说明" }
     public var native_policyDocuments_title_2: String { "安全政策" }
     public var native_policyDocuments_about: String { "此服务器上的每个智能体都会遵循这些说明 (AGENTS.md)。" }
@@ -5117,6 +5155,7 @@ extension SimplifiedChineseText {
         "删除“\(name)”？"
     }
     public var native_sidebarArrangement_deleteBody: String { "其中的固定项会被移除。其中的内容不会被删除，任务保持不变。" }
+    public var native_sidebarArrangement_deleteBodyLinks: String { "其中的固定项会被移除，仅存在于此处的链接会被删除。其他内容不会被删除，任务保持不变。" }
     public var native_sectionAdd_label_bot: String { "新建机器人" }
     public var native_sectionAdd_label_task: String { "新建任务" }
     public var native_sectionAdd_label_channel: String { "添加频道" }
@@ -5206,9 +5245,7 @@ extension SimplifiedChineseText {
     public func native_spaces_source(version: String) -> String {
         "分叉自 v\(version)"
     }
-    public var native_start_button: String { "开始" }
     public var native_start_more: String { "更多" }
-    public var native_start_close: String { "关闭" }
     public var native_start_enterLink: String { "手动输入链接" }
     public var native_start_enterLinkTitle: String { "输入链接" }
     public func native_start_replay(title: String) -> String {
@@ -5217,17 +5254,8 @@ extension SimplifiedChineseText {
     public var native_start_installChoose: String { "在引导过程中选择 Link Mobile App。" }
     public var native_start_installSettings: String { "或前往 Settings › Mobile access。" }
     public var native_start_installDownloadPrefix: String { "从以下网址下载 " }
-    public var native_start_toggleSelfHosted: String { "自托管" }
-    public var native_start_toggleCloud: String { "云端" }
-    public var native_start_cloudTag: String { "测试版" }
-    public var native_start_cloudTagWaitlist: String { "测试版 · 候补名单" }
-    public var native_start_cloudAction: String { "继续" }
-    public var native_start_computerAction: String { "配对我的电脑" }
-    public var native_start_or: String { "或" }
-    public var native_start_noComputer: String { "手边没有电脑？" }
-    public var native_start_onThisPhone: String { "在这部手机上继续" }
     public var native_start_stepDownloadPrefix: String { "在电脑上从以下网址下载 Happy " }
-    public var native_start_stepFollow: String { "按照设置步骤操作，直到看到二维码。" }
+    public var native_start_stepFollow: String { "按照设置步骤操作，直到看到配对二维码。" }
     public var native_start_text: String { "任意模型。你的团队。一个应用。" }
     public var native_start_text_2: String { "Happy 将模型、团队和算力整合到一个开源应用中。" }
     public var native_start_text_3: String { "原生多人协作" }
@@ -6185,6 +6213,7 @@ extension SimplifiedChineseText {
     public var native_toolTitle_archiveWorkspace: String { "归档工作区" }
     public var native_toolTitle_readBranchMetadata: String { "读取分支元数据" }
     public var native_toolTitle_listProjects: String { "列出项目" }
+    public var native_toolTitle_listQuests: String { "列出征程" }
     public var native_toolTitle_setProjectAvatar: String { "设置项目头像" }
     public var native_toolTitle_runWorkflow: String { "运行工作流" }
     public var native_toolTitle_listWorkflows: String { "列出工作流" }
@@ -6290,6 +6319,12 @@ extension SimplifiedChineseText {
     public func native_happyReferences_unavailableKind(kind: String) -> String {
         "不可用的 \(kind)"
     }
+    public var native_search_scopeEverything: String { "全部" }
+    public var native_search_scopeChannels: String { "频道" }
+    public var native_search_scopePeople: String { "成员" }
+    public var native_search_scopeAgents: String { "智能体" }
+    public var native_search_scopeArtifacts: String { "制品" }
+    public var native_search_scopes: String { "搜索范围" }
     public func native_search_notJoined(kind: String) -> String {
         "\(kind) · 未加入"
     }
@@ -6451,25 +6486,29 @@ extension SimplifiedChineseText {
     public var native_sidebarArrangementStore_notABot: String { "只有机器人可以固定为大头像。" }
     public var native_messaging_yourAgent: String { "你的智能体" }
     public var native_messaging_notifyChannel: String { "通知此频道中的所有人" }
-    public var native_messaging_openMyHappy: String { "打开我的 Happy 对话" }
-    public var native_messaging_noHappyYet: String { "还没有 Happy 对话" }
-    public var native_messaging_noHappyYetBody: String { "在这里提及 @happy 即可询问你的 Happy。对话开始后，可从这里打开。" }
+    public func native_messaging_openMyHappy(agent: String) -> String {
+        "打开我的 \(agent) 对话"
+    }
+    public func native_messaging_noHappyYet(agent: String) -> String {
+        "还没有 \(agent) 对话"
+    }
+    public func native_messaging_noHappyYetBody(agent: String) -> String {
+        "在这里提及 @happy 即可询问你的 \(agent)。对话开始后，可从这里打开。"
+    }
     public var native_messaging_forYou: String { "你" }
     public var native_messaging_space: String { "Space" }
     public func native_messaging_happyFor(name: String) -> String {
         "为 \(name) 工作"
     }
-    public func native_messaging_thinking(names: String) -> String {
-        "Happy（为 \(names) 工作）正在思考…"
+    public func native_messaging_thinking(agent: String, names: String) -> String {
+        "\(agent)（为 \(names) 工作）正在思考…"
     }
     public var native_sidebarArrangement_pinAsAvatar: String { "固定为大头像" }
     public var native_sidebarArrangement_separate: String { "分开标签页" }
     public var native_sidebarArrangement_addAvatars: String { "添加大号机器人头像" }
-    public var native_newTab_start: String { "开始" }
     public var native_newTab_thread: String { "对话" }
     public var native_newTab_channel: String { "频道" }
     public var native_newTab_dm: String { "私信" }
-    public var native_newTab_goTo: String { "前往" }
     public var native_newTab_spaces: String { "Spaces" }
     public var native_newTab_plugins: String { "Plugins" }
     public var native_newTab_automations: String { "Automations" }
@@ -6483,23 +6522,15 @@ extension SimplifiedChineseText {
     public var native_newTab_artifactsDetail: String { "文档、页面和文件" }
     public var native_newTab_activityDetail: String { "你的智能体在做什么" }
     public var native_newTab_findChannel: String { "查找频道或输入新名称…" }
-    public var native_newTab_newChannel: String { "+ 新建频道" }
+    public var native_newTab_newChannel: String { "新建频道" }
     public func native_newTab_createChannel(name: String) -> String {
         "创建 #\(name)"
     }
     public var native_newTab_findPerson: String { "查找人员…" }
-    public var native_newTab_newGroupDM: String { "+ 新建群组私信" }
+    public var native_newTab_newGroupDM: String { "新建群组私信" }
     public var native_newTab_recent: String { "最近" }
     public var native_newTab_people: String { "人员" }
-    public var native_newTab_inLabel: String { "位置：" }
-    public var native_newTab_toLabel: String { "发给：" }
-    public var native_newTab_createAndSend: String { "创建并发送" }
-    public var native_newTab_send: String { "发送" }
-    public var native_newTab_pickChannel: String { "选择频道" }
-    public var native_newTab_pickPeople: String { "选择对象" }
     public var native_newTab_notAvailable: String { "此服务器不提供" }
-    public var native_newTab_picturesInThreads: String { "图片暂时只能在对话中发送。请移除图片后再在此发送，或选择“对话”。" }
-    public var native_newTab_sendFailed: String { "无法发送" }
     public var native_widgets_title: String { "Widgets" }
     public var native_widgets_create: String { "创建 Widget" }
     public func native_widgets_createDetail(name: String) -> String {
@@ -6599,22 +6630,14 @@ extension SimplifiedChineseText {
     public var native_files_empty: String { "还没有保管库" }
     public var native_files_emptyDetail: String { "团队存放文件的保管库会显示在这里。" }
     public var native_files_readOnly: String { "只读" }
-    public var native_files_policy: String { "策略" }
     public var native_newTab_handbookDetail: String { "了解这里的工作方式" }
     public var native_newTab_memoryDetail: String { "查看团队记住的内容" }
+    public var native_newTab_questsDetail: String { "查看团队正在努力的目标" }
     public var native_newTab_filesDetail: String { "浏览团队的保管库" }
-    public var native_computerHandoff_cardTitle: String { "在电脑上使用 Happy" }
-    public var native_computerHandoff_cardBody: String { "你的项目都在电脑上。连接电脑后，智能体就能打开项目、运行代码，真正动手干活。" }
-    public var native_computerHandoff_continue: String { "在电脑上继续" }
-    public var native_computerHandoff_mobile: String { "在此继续" }
-    public var native_computerHandoff_mobileResult: String { "正在此处继续" }
-    public var native_computerHandoff_done: String { "已在电脑上继续" }
-    public func native_computerHandoff_doneNamed(computer: String) -> String {
-        "已在 \(computer) 上继续"
-    }
-    public var native_computerHandoff_screenTitle: String { "在你的电脑上继续" }
-    public var native_computerHandoff_waitingTitle: String { "正在电脑上继续" }
-    public var native_computerHandoff_waitingBody: String { "在电脑上完成设置。完成后此页面会自动继续。" }
+    public var native_setupSteps_phoneTitle: String { "设置 Happy" }
+    public var native_setupSteps_phoneBody: String { "在此手机上完成设置。" }
+    public var native_setupSteps_stayHere: String { "在此继续" }
+    public var native_setupSteps_stayingHere: String { "正在此处继续" }
     public var native_messaging_reply: String { "回复" }
     public var native_messaging_forward: String { "转发" }
     public func native_messaging_replyingTo(name: String) -> String {
@@ -6745,9 +6768,97 @@ extension SimplifiedChineseText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name)（使用 AI）"
     }
-    public var native_serverProjects_untitled: String { "项目" }
-    public var native_serverProjects_empty: String { "这里还没有内容。" }
-    public func native_serverProjects_owner(name: String) -> String {
+    public var native_quests_untitled: String { "征程" }
+    public var native_quests_title: String { "征程" }
+    public var native_quests_loading: String { "正在加载征程…" }
+    public var native_quests_none: String { "还没有征程" }
+    public var native_quests_noneDetail: String { "让智能体创建一个，它就会显示在这里。" }
+    public var native_quests_failed: String { "无法加载征程" }
+    public var native_quests_unavailable: String { "此服务器没有征程" }
+    public var native_quests_tryAgain: String { "重试" }
+    public var native_quests_chat: String { "询问有关此征程的问题，或让智能体继续推进。" }
+    public var native_quests_chatRead: String { "询问有关此征程的任何问题。" }
+    public var native_quests_askStatus: String { "这个征程进展到哪一步了？" }
+    public var native_quests_askPlan: String { "规划接下来的步骤" }
+    public func native_quests_owner(name: String) -> String {
         "所有者：\(name)"
+    }
+    public var native_serverDocuments_untitledDocument: String { "未命名文档" }
+    public var native_serverDocuments_untitledList: String { "未命名列表" }
+    public var native_serverDocuments_document: String { "文档" }
+    public var native_serverDocuments_todoList: String { "待办列表" }
+    public var native_serverDocuments_newDocument: String { "新建文档" }
+    public var native_serverDocuments_newTodoList: String { "新建待办列表" }
+    public var native_serverDocuments_viewOnly: String { "仅可查看" }
+    public var native_serverDocuments_title: String { "标题" }
+    public var native_serverDocuments_changePicture: String { "更换图片" }
+    public var native_serverDocuments_rename: String { "重命名" }
+    public var native_serverDocuments_renameFailed: String { "无法重命名" }
+    public var native_serverDocuments_createFailed: String { "无法创建" }
+    public var native_serverDocuments_lost: String { "不再可用" }
+    public var native_serverDocuments_lostBody: String { "它已被删除，或您不再有权访问。" }
+    public func native_serverDocuments_unsaved(title: String) -> String {
+        "对“\(title)”的更改未保存"
+    }
+    public var native_serverDocuments_unsavedBody: String { "您不能再编辑它。请复制您写的内容以便保留。" }
+    public var native_serverDocuments_copyText: String { "复制文本" }
+    public var native_serverDocuments_discard: String { "放弃" }
+    public var native_serverDocuments_chat: String { "询问智能体" }
+    public var native_serverDocuments_documentDetail: String { "一起撰写页面" }
+    public var native_serverDocuments_todoListDetail: String { "一起完成待办事项" }
+    public var native_serverDocuments_openSidebar: String { "打开边栏" }
+    public var native_serverDocuments_closeSidebar: String { "关闭边栏" }
+    public var native_serverDocuments_chatDocument: String { "询问有关此文档的问题，或让智能体帮您修改。" }
+    public var native_serverDocuments_chatList: String { "询问有关此列表的问题，或让智能体帮您修改。" }
+    public var native_serverDocuments_chatDocumentRead: String { "询问有关此文档的任何问题。" }
+    public var native_serverDocuments_chatListRead: String { "询问有关此列表的任何问题。" }
+    public var native_serverDocuments_askSummarize: String { "总结这份文档" }
+    public var native_serverDocuments_askKeyPoints: String { "这里还有哪些未解决的问题？" }
+    public var native_serverDocuments_askProofread: String { "修正拼写和语法" }
+    public var native_serverDocuments_askContinue: String { "从结尾处继续写" }
+    public var native_serverDocuments_askFirst: String { "应该先做什么？" }
+    public var native_serverDocuments_askLeft: String { "总结还剩哪些" }
+    public var native_serverDocuments_askSplit: String { "把最大的待办拆成几步" }
+    public var native_serverDocuments_askGroup: String { "把待办按标题分组" }
+    public var native_sidebarArrangement_addToFolder: String { "添加到文件夹" }
+    public var native_sidebarArrangement_moveToFolder: String { "移到文件夹" }
+    public var native_sidebarArrangement_newFolder: String { "新建文件夹" }
+    public var native_sidebarArrangement_renameFolder: String { "重命名文件夹" }
+    public var native_sidebarArrangement_ungroup: String { "取消分组" }
+    public var native_sidebarArrangement_removeFromFolder: String { "从文件夹移除" }
+    public var native_sidebarArrangementRows_emptyFolder: String { "空文件夹" }
+    public var native_sidebarArrangementStore_notAList: String { "文件夹和拆分标签页只能固定在列表中，不能以图标固定。" }
+    public var native_sidebarArrangement_shareFolder: String { "共享…" }
+    public var native_userLocation_title: String { "位置" }
+    public var native_userLocation_share: String { "共享设备位置" }
+    public var native_userLocation_shareFooter: String { "仅在应用打开时，Happy 会将你的大致位置发送到此服务器。智能体不会得知你的位置。你打开的工件和空间可以读取它。此设置适用于此服务器上的这台设备；关闭后，服务器上的位置会被删除。" }
+    public var native_userLocation_onProfile: String { "在我的个人资料中显示我的位置" }
+    public var native_userLocation_onProfileFooter: String { "此服务器上的人可以在你的个人资料中看到城市、地区和国家/地区，但看不到坐标。其中也包括根据你的网络估算的位置。" }
+    public var native_userLocation_deniedTitle: String { "位置访问已关闭" }
+    public var native_userLocation_denied: String { "要共享你的大致位置，请在“设置”中允许 Happy 使用位置，然后重新打开此开关。" }
+    public var native_userLocation_restricted: String { "屏幕使用时间或设备描述文件限制了此设备的位置访问。" }
+    public var native_userLocation_openSettings: String { "打开设置" }
+    public var native_userLocation_loadFailed: String { "无法加载位置设置。" }
+    public var native_userLocation_saveFailed: String { "无法保存位置设置。" }
+    public var native_userLocation_timeAndPlace: String { "时间与位置" }
+    public var native_userLocation_localTime: String { "当地时间" }
+    public var native_userLocation_language: String { "语言" }
+    public var native_userLocation_lastDevice: String { "上次活跃的设备" }
+    public var native_userLocation_phone: String { "手机" }
+    public var native_userLocation_tablet: String { "平板电脑" }
+    public var native_userLocation_computer: String { "电脑" }
+    public var native_userLocation_place: String { "位置" }
+    public var native_userLocation_coordinates: String { "坐标" }
+    public func native_userLocation_fromNetwork(place: String) -> String {
+        "\(place)（根据网络估算）"
+    }
+    public func native_userLocation_fromDevice(distance: String) -> String {
+        "\(distance)以内（来自设备）"
+    }
+    public func native_userLocation_placeFromDevice(place: String, distance: String) -> String {
+        "\(place)，\(distance)以内（来自设备）"
+    }
+    public func native_userLocation_placeOnlyFromDevice(place: String) -> String {
+        "\(place)（来自设备）"
     }
 }

@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -50,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.compositionLocalOf
@@ -77,6 +79,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -100,22 +103,31 @@ import com.slopus.happy.ui.components.HomeCardSpec
 import com.slopus.happy.ui.components.HomeCardTags
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
+import com.slopus.happy.ui.components.Unlit
 import com.slopus.happy.ui.components.Octicon
 import com.slopus.happy.ui.components.RemoteImage
 import com.slopus.happy.ui.components.ShimmerSpec
 import com.slopus.happy.ui.components.ShimmerText
 import com.slopus.happy.ui.components.StatusDot
 import com.slopus.happy.ui.components.avatar.PlaceholderAvatar
+import com.slopus.happy.ui.components.picturePlace
+import com.slopus.happy.ui.components.rememberPicturePlace
 import com.slopus.happy.ui.components.rememberReduceMotion
 import com.slopus.happy.ui.components.rememberThumbHash
 import com.slopus.happy.ui.home.BlockedDotColor
 import com.slopus.happy.ui.home.LocalHomeRowObserver
+import com.slopus.happy.ui.home.SwipeToArchive
+import com.slopus.happy.ui.home.swipeAction
 import com.slopus.happy.ui.home.UnreadDotColor
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
+import com.slopus.happy.ui.content.look
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntOffset
 
 object AgentHomeTags {
     const val LIST = "agentHome.list"
@@ -215,14 +227,24 @@ object AgentHomeSpec {
      * out: Android 14's larger sizes scale the less the bigger they are, and 40 sp as one would cut both lines.
      */
     @Composable
-    fun detailRowHeight(): Dp = with(LocalDensity.current) {
+    fun detailRowHeight(): Dp = detailRowHeight(LocalDensity.current)
+
+    private fun detailRowHeight(density: Density): Dp = with(density) {
         fun line(style: androidx.compose.ui.text.TextStyle) = style.fontSize.toDp() * (style.lineHeight.value / style.fontSize.value)
         paddingVertical * 2 + line(title) + line(detail)
     }
 
     /** 13 + a 22 line + 13: 48 at the default font scale, iOS's row. */
     @Composable
-    fun rowHeight(): Dp = with(LocalDensity.current) { paddingVertical * 2 + TITLE_LINE.sp.toDp() }
+    fun rowHeight(): Dp = rowHeight(LocalDensity.current)
+
+    fun rowHeight(density: Density): Dp = with(density) { paddingVertical * 2 + TITLE_LINE.sp.toDp() }
+
+    /** How tall [row] stands on home: a line more where it says who shared it, that a form waits, or where a link opens. */
+    fun heightOf(row: AgentFeedRow, density: Density): Dp = when {
+        (row as? AgentFeedRow.Shared)?.new == true || (row as? AgentFeedRow.TabFolder)?.new == true || (row as? AgentFeedRow.Conversation)?.forms != null || row is AgentFeedRow.Link -> detailRowHeight(density)
+        else -> rowHeight(density)
+    }
 
     /**
      * Whether a conversation wears a mark, as iOS's home has it
@@ -253,10 +275,13 @@ enum class RowTile(private val light: Pair<Long, Long>, private val dark: Pair<L
     fun fill(dark: Boolean) = Color(if (dark) this.dark.second else light.second)
 
     companion object {
-        /** A Surface's glyph and tile by its type (`Rows.surfaceGlyph`). */
+        /** A vault's glyph and tile. */
+        val Vault: Pair<Ionicon, RowTile> = Ionicon.ArchiveOutline to Indigo
+
+        /** A local daemon's Surface's glyph and tile by its type (`Rows.surfaceGlyph`). */
         fun surface(type: String): Pair<Ionicon, RowTile> = when (type) {
             "system_monitor" -> Ionicon.PulseOutline to Teal
-            "vault" -> Ionicon.ArchiveOutline to Indigo
+            "vault" -> Vault
             "chat" -> Ionicon.PeopleOutline to Teal
             else -> Ionicon.DocumentTextOutline to Blue
         }
@@ -275,13 +300,15 @@ internal fun PlaceMark(row: AgentFeedRow) {
         AgentFeedRow.Pipelines -> TileMark(Ionicon.GitNetworkOutline, RowTile.Teal)
         AgentFeedRow.Automations -> TileMark(Ionicon.FlashOutline, RowTile.Orange)
         AgentFeedRow.Widgets, is AgentFeedRow.Widget -> TileMark(Ionicon.GridOutline, RowTile.Purple)
+        AgentFeedRow.Quests -> TileMark(Ionicon.FlagOutline, RowTile.Red)
         AgentFeedRow.Handbook -> TileMark(Ionicon.BookOutline, RowTile.Green)
         AgentFeedRow.Memory -> TileMark(Ionicon.ShareSocialOutline, RowTile.Indigo)
         AgentFeedRow.Files -> TileMark(Ionicon.FolderOpenOutline, RowTile.Blue)
         is AgentFeedRow.Surface -> RowTile.surface(row.type).let { (glyph, tile) -> TileMark(if (row.locked) Ionicon.LockClosedOutline else glyph, tile) }
-        is AgentFeedRow.ServerProject -> ServerProjectMark(row.id, row.icon, AgentHomeSpec.mark)
+        is AgentFeedRow.Vault -> VaultMark(row.picture, row.thumbhash, row.locked)
         is AgentFeedRow.Artifact -> row.summary.avatar?.let { EntityIconMark(it, AgentHomeSpec.mark) }
             ?: com.slopus.happy.ui.artifacts.artifactTile(row.summary).let { (glyph, tile) -> TileMark(glyph, tile) }
+        is AgentFeedRow.Link -> TileMark(Ionicon.LinkOutline, if (row.link == com.slopus.happy.links.PlaceLink.Unknown) RowTile.Gray else RowTile.Blue)
         AgentFeedRow.SpacesCatalog -> TileMark(Ionicon.LayersOutline, RowTile.Blue)
         is AgentFeedRow.AgentEntry -> row.conversation?.takeIf { AgentHomeSpec.hasMark(it.kind) }?.let { ConversationMark(it, AgentHomeSpec.mark) }
             ?: TileMark(Ionicon.ChatbubbleEllipsesOutline, RowTile.Teal)
@@ -289,26 +316,33 @@ internal fun PlaceMark(row: AgentFeedRow) {
     }
 }
 
+/** A vault's mark: a lock where it is shut, else its own [picture], else the folder. */
+@Composable
+internal fun VaultMark(picture: String?, thumbhash: String?, locked: Boolean, size: Dp = AgentHomeSpec.mark) {
+    if (picture != null && !locked) return AgentPicture(picture, thumbhash, size)
+    RowTile.Vault.let { (glyph, tile) -> TileMark(if (locked) Ionicon.LockClosedOutline else glyph, tile, size) }
+}
+
 /** A row the new sidebar's hold offers its place for (pin, move, remove), beside conversations and messaging's own. */
 private val AgentFeedRow.layoutHeld: Boolean
-    get() = homePage || this is AgentFeedRow.ServerProject || this is AgentFeedRow.Artifact || this == AgentFeedRow.SpacesCatalog ||
-        this is AgentFeedRow.AgentEntry || this is AgentFeedRow.Surface
+    get() = homePage || this is AgentFeedRow.Artifact || this == AgentFeedRow.SpacesCatalog ||
+        this is AgentFeedRow.AgentEntry || this is AgentFeedRow.Vault || this is AgentFeedRow.Link
 
 /**
- * A Happy Cloud server's project's avatar at [size], as a task's, Space's or
+ * A Happy Cloud server's quest's avatar at [size], as a task's, Space's or
  * channel's is drawn: its photo, icon, art or emoji ([EntityIconMark]), else
  * the placeholder its ID picks.
  */
 @Composable
-fun ServerProjectMark(id: String, icon: com.slopus.happy.agent.EntityIcon?, size: Dp, radius: Dp = AgentHomeSpec.tileRadius * (size / AgentHomeSpec.mark)) {
+fun QuestMark(id: String, icon: com.slopus.happy.agent.EntityIcon?, size: Dp, radius: Dp = AgentHomeSpec.tileRadius * (size / AgentHomeSpec.mark)) {
     if (icon != null) EntityIconMark(icon, size, radius)
     else PlaceholderAvatar(id, size, shape = RoundedCornerShape(radius))
 }
 
 /** [glyph] on its softly tinted tile, the mark's square at [size]. */
 @Composable
-internal fun TileMark(glyph: Ionicon, tile: RowTile, size: Dp = AgentHomeSpec.mark) =
-    TileBox(tile, size) { glyphSize, ink -> Icon(glyph, glyphSize, ink) }
+internal fun TileMark(glyph: Ionicon, tile: RowTile, size: Dp = AgentHomeSpec.mark, radius: Dp = AgentHomeSpec.tileRadius) =
+    TileBox(tile, size, radius) { glyphSize, ink -> Icon(glyph, glyphSize, ink) }
 
 /** An Octicon on its tile: Activity's pulse, as desktop's `feed` icon draws it. */
 @Composable
@@ -316,10 +350,10 @@ internal fun TileMark(glyph: Octicon, tile: RowTile, size: Dp = AgentHomeSpec.ma
     TileBox(tile, size) { glyphSize, ink -> Icon(glyph, glyphSize, ink) }
 
 @Composable
-private fun TileBox(tile: RowTile, size: Dp, glyph: @Composable (Dp, Color) -> Unit) {
+private fun TileBox(tile: RowTile, size: Dp, radius: Dp = AgentHomeSpec.tileRadius, glyph: @Composable (Dp, Color) -> Unit) {
     val dark = HappyTheme.colors.dark
     Box(
-        Modifier.size(size).clip(RoundedCornerShape(AgentHomeSpec.tileRadius)).background(tile.fill(dark)),
+        Modifier.size(size).clip(RoundedCornerShape(radius)).background(tile.fill(dark)),
         contentAlignment = Alignment.Center,
     ) {
         glyph(AgentHomeSpec.tileGlyph * (size / AgentHomeSpec.mark), tile.ink(dark))
@@ -329,20 +363,12 @@ private fun TileBox(tile: RowTile, size: Dp, glyph: @Composable (Dp, Color) -> U
 /** Reads bots' and repos' pictures for the rows; null where nothing serves them (tests, fixtures). */
 val LocalAgentPictures = staticCompositionLocalOf<AgentPictures?> { null }
 
-/**
- * What a Happy Cloud server's project's held row offers: [move] it up (-1) or down (1) in its
- * Projects section, the person's order on this phone, and, to its owner alone ([editable]), Edit
- * name and icon… ([edit]). Null where nothing is offered (tests, fixtures).
- */
-class ServerProjectActions(val move: (String, Int) -> Unit, val editable: (String) -> Boolean, val edit: (String) -> Unit)
-
-val LocalServerProjectActions = staticCompositionLocalOf<ServerProjectActions?> { null }
-
-/** Opens Handbook, Memory, Files or a server's project by its row, wherever home draws one; null opens nothing (tests, fixtures). */
+/** Opens Quests, Handbook, Memory or Files by its row, wherever home draws one; null opens nothing (tests, fixtures). */
 val LocalTeamPageOpener = staticCompositionLocalOf<((AgentFeedRow) -> Unit)?> { null }
 
 /** The sidebar item of one of the team's pages ([AgentFeedRow.teamPage]); null for any other row. */
 fun AgentFeedRow.teamItem(): String? = when (this) {
+    AgentFeedRow.Quests -> com.slopus.happy.sidebar.SidebarItem.QUESTS
     AgentFeedRow.Handbook -> com.slopus.happy.sidebar.SidebarItem.HANDBOOK
     AgentFeedRow.Memory -> com.slopus.happy.sidebar.SidebarItem.MEMORY
     AgentFeedRow.Files -> com.slopus.happy.sidebar.SidebarItem.FILES
@@ -352,6 +378,7 @@ fun AgentFeedRow.teamItem(): String? = when (this) {
 /** One of the team's pages' names, as its row, the drawer and search say it; empty for any other row. */
 @Composable
 internal fun teamPageTitle(row: AgentFeedRow): String = when (row) {
+    AgentFeedRow.Quests -> stringResource(R.string.quests_title)
     AgentFeedRow.Handbook -> stringResource(R.string.handbook_title)
     AgentFeedRow.Memory -> stringResource(R.string.memory_title)
     AgentFeedRow.Files -> stringResource(R.string.vaults_files_title)
@@ -367,19 +394,41 @@ val LocalSubtasksHighlighted = compositionLocalOf { false }
  * the Chief of Staff without one its own picture ([ChiefOfStaffMark]); any
  * other bot without one, and every task, the placeholder its own ID picks,
  * a rounded square like a picture, moving with Animated Avatars on.
- * [radius] rounds a picture's and a placeholder's corners.
+ * [radius] rounds a picture's and a placeholder's corners. A task with
+ * content ([AgentFeedRow.Conversation.content]) wears its kind's own mark
+ * where it has no picture of its own, its author's face being none, and over
+ * the one it has a small one at its corner ([ContentBadge]).
  */
 @Composable
-internal fun ConversationMark(row: AgentFeedRow.Conversation, size: Dp, radius: Dp = AgentHomeSpec.tileRadius) {
+internal fun ConversationMark(row: AgentFeedRow.Conversation, size: Dp, radius: Dp = AgentHomeSpec.tileRadius, iconBackground: Boolean = true) {
     val picture = row.picture
     val icon = row.icon
+    val content = row.content
     when {
-        icon != null -> EntityIconMark(icon, size, radius)
+        content != null && icon == null -> Box(Modifier.testTag(com.slopus.happy.ui.content.ContentTags.mark(content))) { com.slopus.happy.ui.content.ContentMark(content, row.agentId, size, radius) }
+        content != null && icon != null -> Box(Modifier.size(size)) {
+            EntityIconMark(icon, size, radius, iconBackground)
+            ContentBadge(content, size, Modifier.align(Alignment.BottomEnd))
+        }
+        icon != null -> EntityIconMark(icon, size, radius, iconBackground)
         picture != null -> AgentPicture(picture, row.thumbhash, size, radius)
         row.happy -> ChiefOfStaffMark(size, radius)
         else -> PlaceholderAvatar(row.seed ?: row.agentId, size, shape = RoundedCornerShape(radius))
     }
 }
+
+/** At the corner of a [mark]-wide picture, that its task is a document, a todo list or whatever else: the kind's glyph on a disc of the page's ground. */
+@Composable
+private fun ContentBadge(kind: com.slopus.happy.content.ContentKind, mark: Dp, modifier: Modifier) {
+    val size = mark * CONTENT_BADGE
+    Box(
+        modifier.offset(size / 5, size / 5).size(size).clip(androidx.compose.foundation.shape.CircleShape).background(HappyTheme.colors.surface)
+            .testTag(com.slopus.happy.ui.content.ContentTags.mark(kind)),
+        contentAlignment = Alignment.Center,
+    ) { Icon(kind.look.glyph, size * 0.72f, HappyTheme.colors.text) }
+}
+
+private const val CONTENT_BADGE = 0.5f
 
 /**
  * A task's, Space's, channel's or bot's own icon at [size]. An icon ([EntityIcon.look], catalog or custom)
@@ -387,26 +436,25 @@ internal fun ConversationMark(row: AgentFeedRow.Conversation, size: Dp, radius: 
  * icon's colour at 14% (22% dark), under the server's PNG drawn full-tile, its margin a sixth a
  * side baked in. The tile is its placeholder; no ThumbHash. Art is the server's, drawn as it is on a
  * neutral tile, and an emoji the phone's own font on that tile ([EmojiGlyph]). A picture fills its tile over its
- * ThumbHash, with no tile, as any picture the agent serves.
+ * ThumbHash, with no tile, as any picture the agent serves. A large pinned shortcut provides its
+ * own card, so it omits the icon's tile with [iconBackground] off.
  */
 @Composable
-internal fun EntityIconMark(icon: EntityIcon, size: Dp, radius: Dp = AgentHomeSpec.tileRadius * (size / AgentHomeSpec.mark)) {
+internal fun EntityIconMark(icon: EntityIcon, size: Dp, radius: Dp = AgentHomeSpec.tileRadius * (size / AgentHomeSpec.mark), iconBackground: Boolean = true) {
     // Asked at the pixels it is drawn at (`?size=`); its ThumbHash still keys what is kept, so a new colour is read again.
     val dark = HappyTheme.colors.dark
-    // An emoji is the phone's own, as text on the neutral tile: nothing is read for it.
-    (icon.look as? EntityIconLook.Emoji)?.let { emoji ->
-        return Box(Modifier.size(size).clip(RoundedCornerShape(radius)).background(RowTile.Gray.fill(dark)), contentAlignment = Alignment.Center) {
-            EmojiGlyph(emoji.emoji, size)
+    val look = icon.look
+    val tile = if (iconBackground && look != null) entityTile(look, icon.darkColor, dark) else Color.Transparent
+    if (look is EntityIconLook.Emoji) {
+        return Box(Modifier.size(size).clip(RoundedCornerShape(radius)).background(tile), contentAlignment = Alignment.Center) {
+            EmojiGlyph(look.emoji, size)
         }
     }
     val path = EntityIcon.sized(icon.path, with(LocalDensity.current) { size.roundToPx() })
-    val look = icon.look ?: return AgentPicture(path, icon.thumbhash, size, radius)
-    // A tinted icon in dark mode: its lighter tone (`theme=dark`) on a tile of it, read again when the mode changes.
-    // Art and an emoji are drawn as they are, on a neutral tile as the # chip's.
-    val tile = entityTile(look, icon.darkColor, dark)
+    if (look == null) return AgentPicture(path, icon.thumbhash, size, radius)
     AgentPicture(
         EntityIcon.themed(path, dark && look is EntityIconLook.Tinted), icon.thumbhash, Modifier.size(size), RoundedCornerShape(radius),
-        background = tile, blurs = false, keepsBackground = true,
+        background = tile, blurs = false, keepsBackground = iconBackground,
     )
 }
 
@@ -494,13 +542,15 @@ internal fun AgentPicture(
     keepsBackground: Boolean = false,
 ) {
     val pictures = LocalAgentPictures.current
+    val wanted = remember(pictures, path, thumbhash) { pictures?.key(path, thumbhash) }
+    val place = rememberPicturePlace()
     // The bytes with the key they were read under: while another path is read, the last one's
     // bytes stay under their own key, never cached under the new one's.
     val read by produceState(pictures?.kept(path, thumbhash)?.let { pictures.key(path, thumbhash) to it }, pictures, path, thumbhash) {
         val key = pictures?.key(path, thumbhash)
         value = key?.let { k ->
             (pictures.kept(path, thumbhash) ?: try {
-                pictures.read(path, thumbhash)
+                withContext(place) { pictures.read(path, thumbhash) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -512,7 +562,10 @@ internal fun AgentPicture(
     RemoteImage(
         model = read?.second,
         contentDescription = null,
-        modifier = modifier.clip(shape).then(if (keepsBackground) Modifier.background(background) else Modifier),
+        modifier = modifier
+            // Only while it is read: where it is drawn says how soon.
+            .then(if (wanted != null && read?.first != wanted) Modifier.picturePlace(place) else Modifier)
+            .clip(shape).then(if (keepsBackground) Modifier.background(background) else Modifier),
         background = if (keepsBackground) Color.Transparent else background,
         cacheKey = read?.first,
         placeholder = if (blurs) rememberThumbHash(thumbhash) else null,
@@ -525,8 +578,8 @@ internal fun AgentPicture(
 sealed interface AgentHomeItem {
     val key: String
 
-    /** The room before a card: [first] the list's top, else the gap after the card before; [tight] beside a grid of tiles, the tiles' own gap. */
-    data class Gap(val section: AgentFeedSection, val first: Boolean, val tight: Boolean = false) : AgentHomeItem {
+    /** The room before a section's card, under its title: [first] the list's top, else the gap after the card before; none where not [spaced], a [LayoutGap] of its own before it. */
+    data class Gap(val section: AgentFeedSection, val first: Boolean, val spaced: Boolean = true) : AgentHomeItem {
         override val key get() = "section-${section.key}"
     }
 
@@ -536,6 +589,8 @@ sealed interface AgentHomeItem {
         /** It opens its card, and closes it; above the last, a hairline under each. */
         val first: Boolean,
         val last: Boolean,
+        /** It is one of an open tab folder's items, drawn a level in under it. */
+        val nested: Boolean = false,
     ) : AgentHomeItem {
         override val key get() = row.key
 
@@ -547,14 +602,18 @@ sealed interface AgentHomeItem {
         }
     }
 
-    /** The room before one of the new sidebar's widgets ([homeLayoutItems]): no title, pins are told by where they stand. */
-    data class LayoutGap(val widgetId: String, val first: Boolean, val tight: Boolean = false) : AgentHomeItem {
-        override val key get() = "layout-$widgetId"
+    /**
+     * The room before one of the new sidebar's cards ([homeLayoutItems]), named by its section: [first] the list's
+     * top, [tight] beside a grid of tiles, the tiles' own gap. [handle]: at its foot, the small bar that carries the widget whole.
+     * [within]: inside its section, between a widget's card and what stands beside it, and named by what is under it.
+     */
+    data class LayoutGap(val sectionId: String, val first: Boolean, val tight: Boolean = false, val handle: Boolean = false, val within: Boolean = false) : AgentHomeItem {
+        override val key get() = "layout-$sectionId"
     }
 
     /** A widget with nothing pinned in it: a quiet card saying how to fill it, a place a carried entry can land. */
-    data class LayoutEmpty(val widgetId: String, val kind: com.slopus.happy.sidebar.SidebarWidgetKind) : AgentHomeItem {
-        override val key get() = "layout-empty-$widgetId"
+    data class LayoutEmpty(val widgetId: String, val kind: com.slopus.happy.sidebar.SidebarWidgetKind, val sectionId: String = widgetId) : AgentHomeItem {
+        override val key get() = "layout-empty-$sectionId"
     }
 
     /** A widget pinned in a list widget (`widget:<id>`): its live card, full width, a card of its own. */
@@ -565,16 +624,16 @@ sealed interface AgentHomeItem {
     /**
      * An icons widget: its entries' marks as a grid of tiles, as Arc pins its
      * favourites; an avatars widget ([kind]) the same grid drawn large, each
-     * bot's avatar over its name.
+     * entry's mark over its name.
      */
     data class Tiles(
-        val widgetId: String,
+        val sectionId: String,
         val rows: List<AgentFeedRow>,
         val kind: com.slopus.happy.sidebar.SidebarWidgetKind = com.slopus.happy.sidebar.SidebarWidgetKind.Icons,
     ) : AgentHomeItem {
         val large: Boolean get() = kind == com.slopus.happy.sidebar.SidebarWidgetKind.Avatars
 
-        override val key get() = "layout-tiles-$widgetId"
+        override val key get() = "layout-tiles-$sectionId"
     }
 }
 
@@ -619,54 +678,63 @@ fun LazyListScope.agentHomeRows(
     onOpenAutomations: () -> Unit = {},
     onOpenWidgets: (String?) -> Unit = {},
     onOpenTeamPage: (AgentFeedRow) -> Unit = {},
+    /** A conversation row's swipe archives what its [AgentFeedRow.Conversation.archive] names; null offers no swipe. */
+    onArchive: ((AgentFeedRow.Conversation) -> Unit)? = null,
+    /** A worktree workspace row's swipe asks to archive what its [AgentFeedRow.Folder.archive] names; null offers no swipe. */
+    onArchiveWorkspace: ((AgentFeedRow.Folder) -> Unit)? = null,
 ) {
     val openers = HomeRowOpeners(onOpen, onOpenArtifacts, onOpenSurface, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging, onOpenInbox, onOpenAutomations, onOpenWidgets, onOpenTeamPage)
     items(items, key = { it.key }, contentType = { (it as? AgentHomeItem.Row)?.row?.let { row -> row::class } ?: it::class }) { item ->
+        // What is carried is in the finger's hand: its room is where it is at once, and gone at once.
+        val away by remember(layout, item.key) { derivedStateOf { layout?.hides(item.key) == true } }
         val motion = (if (reduceMotion) Modifier else Modifier.animateItem(
-            fadeInSpec = tween(180),
-            placementSpec = tween(220),
-            fadeOutSpec = tween(140),
+            fadeInSpec = tween<Float>(180).takeUnless { away },
+            placementSpec = tween<IntOffset>(HomeCardSpec.MOVE_MS).takeUnless { away },
+            fadeOutSpec = tween<Float>(140).takeUnless { away },
         )).homeLayoutSwipe(layout)
-        when (item) {
-            is AgentHomeItem.Gap -> if (item.section.titled) {
-                Column(motion.contentMaxWidth(LocalWindowLayout.current).testTag(AgentHomeTags.row(item.key))) {
-                    Spacer(Modifier.height(gapHeight(item.first, item.tight)))
-                    HomeSectionTitle(item.section, adds)
+        Unlit(away) {
+            when (item) {
+                is AgentHomeItem.Gap -> if (item.section.titled) {
+                    Column(motion.contentMaxWidth(LocalWindowLayout.current).testTag(AgentHomeTags.row(item.key))) {
+                        if (item.spaced) Spacer(Modifier.height(gapHeight(item.first, tight = false)))
+                        HomeSectionTitle(item.section, adds)
+                    }
+                } else {
+                    Spacer(
+                        motion
+                            .contentMaxWidth(LocalWindowLayout.current)
+                            .height(gapHeight(item.first, tight = false))
+                            .testTag(AgentHomeTags.row(item.key)),
+                    )
                 }
-            } else {
-                Spacer(
-                    motion
-                        .contentMaxWidth(LocalWindowLayout.current)
-                        .height(gapHeight(item.first, item.tight))
-                        .testTag(AgentHomeTags.row(item.key)),
+                // Drawn from what its line shows: a change to nothing on it composes nothing.
+                is AgentHomeItem.Row -> AgentHomeCardRow(
+                    item.drawn(),
+                    motion,
+                    selected != null && selected == item.row.panelKey(), AgentHomeTags.row(item.key),
+                    onOpen, onOpenArtifacts, onOpenSurface, onHold, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging, onOpenInbox = onOpenInbox,
+                    onOpenAutomations = onOpenAutomations,
+                    onOpenWidgets = onOpenWidgets,
+                    selectedKey = selected,
+                    onArchive = onArchive,
+                    onArchiveWorkspace = onArchiveWorkspace,
+                    glides = !reduceMotion,
+                    // The carried entry's own row keeps its room, empty, where it will land: the card's ground is drawn behind every row ([HomeLayout.grounds]), so it never covers one that glides past.
+                    shows = if (away) ({ layout?.shown(item.key) ?: 1f }) else OPAQUE,
                 )
+                is AgentHomeItem.Card -> LayoutWidgetCard(item, layout, motion) { onOpenWidgets(item.row.widget.id) }
+                is AgentHomeItem.LayoutGap -> LayoutGapRoom(item, layout, motion)
+                is AgentHomeItem.LayoutEmpty -> if (layout != null) LayoutEmptyCard(item, layout, motion.graphicsLayer { alpha = layout.shown(item.key) })
+                is AgentHomeItem.Tiles -> if (layout != null) LayoutTilesCard(item, layout, openers, selected, motion)
             }
-            // Drawn from what its line shows: a change to nothing on it composes nothing.
-            is AgentHomeItem.Row -> AgentHomeCardRow(
-                item.drawn(),
-                // The carried entry's own row keeps its room, empty, where it will land.
-                if (layout == null) motion else motion.graphicsLayer { alpha = if (layout.hides(item.key)) 0f else 1f },
-                selected != null && selected == item.row.panelKey(), AgentHomeTags.row(item.key),
-                onOpen, onOpenArtifacts, onOpenSurface, onHold, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging, onOpenInbox = onOpenInbox,
-                onOpenAutomations = onOpenAutomations,
-                onOpenWidgets = onOpenWidgets,
-                selectedKey = selected,
-            )
-            is AgentHomeItem.Card -> LayoutWidgetCard(item, layout, motion) { onOpenWidgets(item.row.widget.id) }
-            is AgentHomeItem.LayoutGap -> Spacer(
-                motion
-                    .contentMaxWidth(LocalWindowLayout.current)
-                    .height(gapHeight(item.first, item.tight))
-                    .testTag(AgentHomeTags.row(item.key)),
-            )
-            is AgentHomeItem.LayoutEmpty -> if (layout != null) LayoutEmptyCard(item, layout, motion)
-            is AgentHomeItem.Tiles -> if (layout != null) LayoutTilesCard(item, layout, openers, selected, motion)
         }
     }
 }
 
+private val OPAQUE: () -> Float = { 1f }
+
 /** The room before a card: the list's top, else the gap between cards, or the tiles' own gap beside a grid of them. */
-private fun gapHeight(first: Boolean, tight: Boolean) = when {
+internal fun gapHeight(first: Boolean, tight: Boolean) = when {
     first -> AgentHomeSpec.contentTop
     tight -> HomeLayoutSpec.tileGap
     else -> AgentHomeSpec.cardGap
@@ -697,14 +765,22 @@ internal fun AgentHomeCardRow(
     onOpenWidgets: (String?) -> Unit = {},
     /** What the tablet's main panel shows ([MainPanelKey]), for the half of a split that opened it. */
     selectedKey: String? = null,
+    onArchive: ((AgentFeedRow.Conversation) -> Unit)? = null,
+    onArchiveWorkspace: ((AgentFeedRow.Folder) -> Unit)? = null,
+    glides: Boolean = false,
+    bare: Boolean = false,
+    shows: () -> Float = OPAQUE,
 ) {
     HomeCardRow(
         place = HomeCardPlace(item.first, item.last),
-        height = if ((item.row as? AgentFeedRow.Shared)?.new == true || (item.row as? AgentFeedRow.Conversation)?.forms != null) AgentHomeSpec.detailRowHeight() else AgentHomeSpec.rowHeight(),
-        dividerStart = titleStart(item.row),
+        height = AgentHomeSpec.heightOf(item.row, LocalDensity.current),
+        dividerStart = titleStart(item.row) + if (item.nested) AgentHomeSpec.indent else 0.dp,
         modifier = modifier,
         tag = tag,
         selected = selected,
+        glides = glides,
+        bare = bare,
+        shows = shows,
     ) {
         // In the new sidebar a place's hold offers where it stands ([HomeLayout.holdActions]).
         val layout = LocalHomeLayout.current
@@ -714,13 +790,36 @@ internal fun AgentHomeCardRow(
             { haptics.performHapticFeedback(HapticFeedbackType.LongPress); held = true }
         }
         if (layout != null) {
-            LaunchedEffect(layout, layout.carried) { held = false }
+            WhenCarried(layout) { held = false }
             ActionMenu(held, layout.menuOf(item.row.key, held)) { held = false }
         }
-        when (val row = item.row) {
-            is AgentFeedRow.Conversation -> ConversationRow(row, onOpen, onHold)
-            is AgentFeedRow.Folder -> FolderRow(row)
-            // In the layout a Space's entry leaves as any other does, from its hold.
+        // An open folder's item stands a level in under it.
+        Box(if (item.nested) Modifier.fillMaxSize().padding(start = AgentHomeSpec.indent) else Modifier.fillMaxSize()) { LayoutEntrySwipe(layout, item.row.key) { when (val row = item.row) {
+            is AgentFeedRow.Conversation -> if (layout != null) ConversationRow(row, onOpen, onHold)
+            // Swiped left from the card's edge, as iOS's home does: Leave task for a task that is left, else Archive.
+            else SwipeToArchive(
+                enabled = onArchive != null && row.archive != null,
+                onArchive = { onArchive?.invoke(row) },
+                modifier = Modifier.fillMaxSize(),
+                leave = row.archive?.leaves == true,
+                card = true,
+            ) {
+                val act = onArchive?.takeIf { row.archive != null }
+                val label = stringResource(if (row.archive?.leaves == true) R.string.task_leave else R.string.session_archive_action)
+                ConversationRow(row, onOpen, onHold, if (act == null) Modifier else Modifier.swipeAction(label) { act(row) })
+            }
+            // Swiped left, a worktree's workspace uncovers Archive workspace, which asks before it archives (AgentHome).
+            is AgentFeedRow.Folder -> if (layout != null || row.archive == null) FolderRow(row) else SwipeToArchive(
+                enabled = onArchiveWorkspace != null,
+                onArchive = { onArchiveWorkspace?.invoke(row) },
+                modifier = Modifier.fillMaxSize(),
+                workspace = true,
+                card = true,
+            ) {
+                val label = stringResource(R.string.agent_home_archive_workspace)
+                FolderRow(row, onArchiveWorkspace?.let { act -> Modifier.swipeAction(label) { act(row) } } ?: Modifier)
+            }
+            // In the layout a Space's entry leaves as any other does, from its hold or a swipe.
             is AgentFeedRow.OpenSpace -> if (layout != null) PlaceRow(row.title, { PlaceMark(row) }, { onOpenSpace(row.id, row.preview) }, onLongClick = hold)
             else com.slopus.happy.ui.spaces.SpaceShortcut(row, { onOpenSpace(row.id, row.preview) }) { modifier, tap ->
                 PlaceRow(row.title, { PlaceMark(row) }, tap, modifier = modifier)
@@ -730,7 +829,7 @@ internal fun AgentHomeCardRow(
             AgentFeedRow.Pipelines -> PlaceRow(stringResource(R.string.pipelines_title), { PlaceMark(row) }, onOpenPipelines, onLongClick = hold)
             AgentFeedRow.Automations -> PlaceRow(stringResource(R.string.automations_title), { PlaceMark(row) }, onOpenAutomations, onLongClick = hold)
             AgentFeedRow.Widgets -> PlaceRow(stringResource(R.string.widgets_title), { PlaceMark(row) }, { onOpenWidgets(null) }, onLongClick = hold)
-            AgentFeedRow.Handbook, AgentFeedRow.Memory, AgentFeedRow.Files -> {
+            AgentFeedRow.Quests, AgentFeedRow.Handbook, AgentFeedRow.Memory, AgentFeedRow.Files -> {
                 val open = LocalTeamPageOpener.current
                 PlaceRow(teamPageTitle(row), { PlaceMark(row) }, { open?.invoke(row) }, onLongClick = hold)
             }
@@ -738,39 +837,24 @@ internal fun AgentHomeCardRow(
             is AgentFeedRow.Feed -> FeedPlaceRow(row.unread, onOpenFeed, hold)
             is AgentFeedRow.Inbox -> InboxPlaceRow(row.unread, onOpenInbox, hold)
             is AgentFeedRow.Surface -> SurfaceRow(row, hold) { onOpenSurface(row) }
+            is AgentFeedRow.Vault -> {
+                val open = LocalTeamPageOpener.current
+                PlaceRow(row.name.ifBlank { stringResource(R.string.vaults_files_untitled) }, { PlaceMark(row) }, { open?.invoke(row) }, onLongClick = hold)
+            }
             is AgentFeedRow.Artifact -> {
                 val open = LocalTeamPageOpener.current
                 PlaceRow(row.summary.title.ifBlank { stringResource(R.string.agent_artifacts_untitled) }, { PlaceMark(row) }, { open?.invoke(row) }, onLongClick = hold)
+            }
+            is AgentFeedRow.Link -> {
+                val open = LocalTeamPageOpener.current
+                val opens = row.link != com.slopus.happy.links.PlaceLink.Unknown
+                PlaceRow(row.title, { PlaceMark(row) }, { if (opens) open?.invoke(row) }, onLongClick = hold, detail = com.slopus.happy.ui.links.linkPlace(row.link, row.computerName), muted = !opens)
             }
             AgentFeedRow.SpacesCatalog -> {
                 val open = LocalTeamPageOpener.current
                 PlaceRow(stringResource(R.string.spaces_title), { PlaceMark(row) }, { open?.invoke(row) }, onLongClick = hold)
             }
             is AgentFeedRow.AgentEntry -> PlaceRow(row.title.ifBlank { stringResource(R.string.session_new_chat) }, { PlaceMark(row) }, { onOpen(row.agentId) }, onLongClick = hold)
-            is AgentFeedRow.ServerProject -> {
-                val open = LocalTeamPageOpener.current
-                val name = row.name.ifBlank { stringResource(R.string.server_project_untitled) }
-                // The sidebar's tab holds as its other tabs do; a row of the Projects section moves up or down in the person's order.
-                val projects = LocalServerProjectActions.current?.takeIf { !row.tab }
-                if (projects == null) PlaceRow(name, { PlaceMark(row) }, { open?.invoke(row) }, onLongClick = hold)
-                else {
-                    var moving by remember { mutableStateOf(false) }
-                    PlaceRow(name, { PlaceMark(row) }, { open?.invoke(row) }, onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); moving = true })
-                    val up = stringResource(R.string.todo_move_up)
-                    val down = stringResource(R.string.todo_move_down)
-                    val editWords = stringResource(R.string.entity_icon_edit)
-                    ActionMenu(
-                        moving,
-                        remember(moving) {
-                            if (!moving) emptyList() else listOfNotNull(
-                                HoldAction(up, Ionicon.ArrowUp, enabled = !item.first) { projects.move(row.id, -1) },
-                                HoldAction(down, Ionicon.ArrowDown, enabled = !item.last) { projects.move(row.id, 1) },
-                                HoldAction(editWords, Ionicon.CreateOutline) { projects.edit(row.id) }.takeIf { projects.editable(row.id) },
-                            ) + (if (layout != null && !row.tab) layout.holdActions(row.key) else emptyList())
-                        },
-                    ) { moving = false }
-                }
-            }
             is AgentFeedRow.Channel -> ChannelHomeRow(row, messaging)
             is AgentFeedRow.DirectMessage -> DirectMessageHomeRow(row, messaging)
             is AgentFeedRow.Shared -> SharedHomeRow(row, LocalSharedRowActions.current)
@@ -782,9 +866,33 @@ internal fun AgentHomeCardRow(
                     onHold = layout?.let { { haptics.performHapticFeedback(HapticFeedbackType.LongPress); held = true } },
                 )
             }
+            is AgentFeedRow.TabFolder -> TabFolderRow(
+                row,
+                onToggle = { layout?.toggle(row.id) },
+                onHold = layout?.let { { haptics.performHapticFeedback(HapticFeedbackType.LongPress); held = true } },
+            )
             is AgentFeedRow.Section -> Unit
-        }
+        } } }
     }
+}
+
+/**
+ * In the new sidebar ([layout]) every entry swipes out of it, whatever it is,
+ * as iOS's does (SidebarList.swipes): the same Remove from sidebar as its
+ * hold's, with its undo, so nothing is left or archived. A row nested under an
+ * entry ([HomeLayout.keyOf] null) has no swipe. Without a layout, [content] alone.
+ */
+@Composable
+private fun LayoutEntrySwipe(layout: HomeLayout?, rowKey: String, content: @Composable () -> Unit) {
+    if (layout == null) return content()
+    val entry = layout.keyOf(rowKey)
+    SwipeToArchive(
+        enabled = entry != null,
+        onArchive = { entry?.let(layout::remove) },
+        modifier = Modifier.fillMaxSize(),
+        remove = true,
+        card = true,
+    ) { content() }
 }
 
 /** What a shared row does: opens it, and its hold's Share and Share link where it has them. */
@@ -807,11 +915,19 @@ class SharedRowActions(
 /** The shared rows' actions, given by home; none where it gives none (tests, fixtures). */
 val LocalSharedRowActions = staticCompositionLocalOf<SharedRowActions?> { null }
 
-/** A shared thing's mark: its own [icon], else a Space's layers on blue, an automaton's sparkles on purple. */
+/** What a shared thing is called where it has no title of its own. */
+internal fun sharedKindWord(item: com.slopus.happy.shares.ShareItem): Int = when (item) {
+    is com.slopus.happy.shares.ShareItem.Space -> R.string.spaces_space
+    is com.slopus.happy.shares.ShareItem.Automaton -> R.string.search_kind_automaton
+    is com.slopus.happy.shares.ShareItem.Folder -> R.string.share_kind_folder
+}
+
+/** A shared thing's mark: its own [icon], else a Space's layers on blue, an automaton's sparkles on purple, a folder's outline. */
 @Composable
 internal fun SharedMark(item: com.slopus.happy.shares.ShareItem, size: Dp = AgentHomeSpec.mark, icon: EntityIcon? = null) = if (icon != null) EntityIconMark(icon, size) else when (item) {
     is com.slopus.happy.shares.ShareItem.Space -> TileMark(Ionicon.LayersOutline, RowTile.Blue, size)
     is com.slopus.happy.shares.ShareItem.Automaton -> TileMark(Ionicon.SparklesOutline, RowTile.Purple, size)
+    is com.slopus.happy.shares.ShareItem.Folder -> TileMark(Ionicon.FolderOutline, RowTile.Gray, size)
 }
 
 /**
@@ -827,11 +943,11 @@ private fun SharedHomeRow(row: AgentFeedRow.Shared, actions: SharedRowActions?) 
     val share = actions?.onShare?.takeIf { row.canShare }
     // In the new sidebar its hold also offers where it stands ([HomeLayout.holdActions]).
     val layout = LocalHomeLayout.current
-    if (layout != null) LaunchedEffect(layout, layout.carried) { menu = false }
+    WhenCarried(layout) { menu = false }
     if (layout == null) LaunchedEffect(menu, row.key) { if (menu) actions?.onHeld?.invoke(row) }
     val layoutActions = if (layout != null) layout.menuOf(row.key, menu) else actions?.edit?.invoke(row).orEmpty()
     val holdable = share != null || link != null || layout?.keyOf(row.key) != null || layoutActions.isNotEmpty()
-    val title = row.title.ifBlank { stringResource(if (row.item is com.slopus.happy.shares.ShareItem.Space) R.string.spaces_space else R.string.search_kind_automaton) }
+    val title = row.title.ifBlank { stringResource(sharedKindWord(row.item)) }
     Box {
         Row(
             modifier = Modifier
@@ -965,7 +1081,7 @@ private fun RowTime(time: String, modifier: Modifier = Modifier) = Text(
 internal fun AgentFeedRow.panelKey(): String? = when (val row = this) {
     is AgentFeedRow.Conversation -> MainPanelKey.conversation(row.agentId)
     is AgentFeedRow.Surface -> MainPanelKey.surface(row.id)
-    is AgentFeedRow.ServerProject -> MainPanelKey.serverProject(row.id)
+    is AgentFeedRow.Vault -> MainPanelKey.vault(row.id)
     is AgentFeedRow.AgentEntry -> MainPanelKey.conversation(row.agentId)
     AgentFeedRow.Artifacts, AgentFeedRow.SpacesCatalog -> MainPanelKey.ARTIFACTS
     is AgentFeedRow.OpenSpace -> MainPanelKey.space(row.id)
@@ -973,6 +1089,7 @@ internal fun AgentFeedRow.panelKey(): String? = when (val row = this) {
     AgentFeedRow.Pipelines -> MainPanelKey.PIPELINES
     AgentFeedRow.Automations -> MainPanelKey.AUTOMATIONS
     AgentFeedRow.Widgets -> MainPanelKey.WIDGETS
+    AgentFeedRow.Quests -> MainPanelKey.QUESTS
     AgentFeedRow.Handbook -> MainPanelKey.HANDBOOK
     AgentFeedRow.Memory -> MainPanelKey.MEMORY
     AgentFeedRow.Files -> MainPanelKey.FILES
@@ -983,6 +1100,7 @@ internal fun AgentFeedRow.panelKey(): String? = when (val row = this) {
     is AgentFeedRow.Shared -> when (row.item) {
         is com.slopus.happy.shares.ShareItem.Space -> MainPanelKey.space(row.item.id)
         is com.slopus.happy.shares.ShareItem.Automaton -> row.agentId?.let(MainPanelKey::conversation)
+        is com.slopus.happy.shares.ShareItem.Folder -> null
     }
     else -> null
 }
@@ -992,8 +1110,8 @@ private fun titleStart(row: AgentFeedRow): Dp {
     val (depth, marked) = when (row) {
         is AgentFeedRow.Conversation -> row.depth to AgentHomeSpec.hasMark(row.kind)
         is AgentFeedRow.Folder -> row.depth to (row.mark != null)
-        AgentFeedRow.Artifacts, is AgentFeedRow.OpenSpace, AgentFeedRow.Plugins, AgentFeedRow.Pipelines, AgentFeedRow.Automations, AgentFeedRow.Widgets, AgentFeedRow.Handbook, AgentFeedRow.Memory, AgentFeedRow.Files, is AgentFeedRow.Widget, is AgentFeedRow.Feed, is AgentFeedRow.Inbox, is AgentFeedRow.Surface,
-        is AgentFeedRow.ServerProject, is AgentFeedRow.Artifact, AgentFeedRow.SpacesCatalog, is AgentFeedRow.AgentEntry, is AgentFeedRow.Channel, is AgentFeedRow.DirectMessage, is AgentFeedRow.Shared, is AgentFeedRow.Split -> 0 to true
+        AgentFeedRow.Artifacts, is AgentFeedRow.OpenSpace, AgentFeedRow.Plugins, AgentFeedRow.Pipelines, AgentFeedRow.Automations, AgentFeedRow.Widgets, AgentFeedRow.Quests, AgentFeedRow.Handbook, AgentFeedRow.Memory, AgentFeedRow.Files, is AgentFeedRow.Widget, is AgentFeedRow.Feed, is AgentFeedRow.Inbox, is AgentFeedRow.Surface, is AgentFeedRow.Vault,
+        is AgentFeedRow.Artifact, AgentFeedRow.SpacesCatalog, is AgentFeedRow.AgentEntry, is AgentFeedRow.Link, is AgentFeedRow.Channel, is AgentFeedRow.DirectMessage, is AgentFeedRow.Shared, is AgentFeedRow.Split, is AgentFeedRow.TabFolder -> 0 to true
         is AgentFeedRow.Section -> return 0.dp
     }
     return AgentHomeSpec.markInset + AgentHomeSpec.indent * depth + if (marked) AgentHomeSpec.mark + AgentHomeSpec.markGap else 0.dp
@@ -1007,7 +1125,7 @@ private fun titleStart(row: AgentFeedRow): Dp {
  * row opens it.
  */
 @Composable
-private fun ConversationRow(row: AgentFeedRow.Conversation, onOpen: (String) -> Unit, onHold: ((AgentFeedRow.Conversation, Rect) -> Unit)? = null) {
+private fun ConversationRow(row: AgentFeedRow.Conversation, onOpen: (String) -> Unit, onHold: ((AgentFeedRow.Conversation, Rect) -> Unit)? = null, modifier: Modifier = Modifier) {
     LocalHomeRowObserver.current?.let { observe -> SideEffect { observe(row.agentId) } }
     val colors = HappyTheme.colors
     val haptics = LocalHapticFeedback.current
@@ -1020,7 +1138,7 @@ private fun ConversationRow(row: AgentFeedRow.Conversation, onOpen: (String) -> 
     // The call's press of this row ([VoiceTouch]): its light in the card's shape, which clips it, and the ripple.
     val voice = rememberVoiceTouchSource()
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .onPlaced { placed[0] = it }
             .voiceTouch(CallControl.Row(row.agentId), RectangleShape, voice)
@@ -1096,7 +1214,7 @@ private fun ConversationRow(row: AgentFeedRow.Conversation, onOpen: (String) -> 
     }
 }
 
-/** A Surface's row, as search draws one it found. */
+/** A local daemon's Surface's row, as search draws one it found. */
 @Composable
 private fun SurfaceRow(row: AgentFeedRow.Surface, onLongClick: (() -> Unit)? = null, onOpen: () -> Unit) {
     val (glyph, tile) = RowTile.surface(row.type).let { if (row.locked) Ionicon.LockClosedOutline to it.second else it }
@@ -1122,9 +1240,9 @@ private fun InboxPlaceRow(unread: Int, onClick: () -> Unit, onLongClick: (() -> 
     PlaceRow(stringResource(R.string.tabs_inbox), { PlaceMark(AgentFeedRow.Inbox(unread)) }, onClick, onLongClick, count = count, countLabel = label)
 }
 
-/** Artifacts, the Feed, or a Surface: its [mark] (a glyph on its tile), and its name, its end fading where it runs out of room ([com.slopus.happy.ui.components.TitleFade]); bold with a [count] after it while something in it is unread. */
+/** Artifacts, the Feed, or a vault: its [mark] (a glyph on its tile), and its name, its end fading where it runs out of room ([com.slopus.happy.ui.components.TitleFade]); bold with a [count] after it while something in it is unread, with a [detail] line under it, grey while [muted]. */
 @Composable
-private fun PlaceRow(name: String, mark: @Composable () -> Unit, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, count: Int? = null, countLabel: String? = null, modifier: Modifier = Modifier) {
+private fun PlaceRow(name: String, mark: @Composable () -> Unit, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, count: Int? = null, countLabel: String? = null, modifier: Modifier = Modifier, detail: String? = null, muted: Boolean = false) {
     Row(
         modifier = modifier
             .fillMaxSize()
@@ -1133,7 +1251,10 @@ private fun PlaceRow(name: String, mark: @Composable () -> Unit, onClick: () -> 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(modifier = Modifier.size(AgentHomeSpec.mark).testTag(AgentHomeTags.ROW_MARK)) { mark() }
-        ShimmerText(
+        if (detail != null) Column(Modifier.padding(start = AgentHomeSpec.markGap).weight(1f)) {
+            Text(name, style = AgentHomeSpec.title, color = if (muted) HappyTheme.colors.textSecondary else HappyTheme.colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(AgentHomeTags.ROW_TITLE))
+            Text(detail, style = AgentHomeSpec.detail, color = HappyTheme.colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(AgentHomeTags.ROW_DETAIL))
+        } else ShimmerText(
             name,
             style = if (count != null) AgentHomeSpec.title.copy(fontWeight = FontWeight.SemiBold) else AgentHomeSpec.title,
             baseColor = HappyTheme.colors.text,
@@ -1168,11 +1289,11 @@ private fun PlaceRow(name: String, mark: @Composable () -> Unit, onClick: () -> 
  * project's mark before it ([FolderMarkView]). It opens nothing.
  */
 @Composable
-private fun FolderRow(row: AgentFeedRow.Folder) {
+private fun FolderRow(row: AgentFeedRow.Folder, modifier: Modifier = Modifier) {
     val colors = HappyTheme.colors
     val mark = row.mark
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .semantics { heading() }
             .padding(start = AgentHomeSpec.markInset + AgentHomeSpec.indent * row.depth, end = AgentHomeSpec.paddingEnd),
@@ -1273,6 +1394,9 @@ fun AgentHomeList(
     layout: HomeLayout? = null,
     onOpenAutomations: () -> Unit = {},
     onOpenWidgets: (String?) -> Unit = {},
+    onArchive: ((AgentFeedRow.Conversation) -> Unit)? = null,
+    /** A worktree workspace row's swipe asks to archive it; null offers no swipe. */
+    onArchiveWorkspace: ((AgentFeedRow.Folder) -> Unit)? = null,
 ) {
     val opened = com.slopus.happy.ui.spaces.LocalOpenedSpaces.current
     val teamPages: (AgentFeedRow) -> Unit = LocalTeamPageOpener.current ?: {}
@@ -1291,14 +1415,21 @@ fun AgentHomeList(
         VoiceTouch.rows = reveal
         onDispose { if (VoiceTouch.rows === reveal) VoiceTouch.rows = null }
     }
+    // A folder a link opened is shown where it stands, open, in this list: nothing is navigated to.
+    val revealing = layout?.state?.revealing
+    androidx.compose.runtime.LaunchedEffect(layout, revealing, items) {
+        val folderId = revealing ?: return@LaunchedEffect
+        val key = AgentFeedRow.TabFolder(folderId, "").key
+        if (revealItem(state, items, glides = !reduceMotion) { it.key == key }) layout?.store?.revealed()
+    }
     val list = @Composable { listModifier: Modifier ->
         LazyColumn(
             state = state,
-            modifier = listModifier.fillMaxSize().guardRemovedSpace(opened).background(HappyTheme.colors.surface).testTag(AgentHomeTags.LIST),
+            modifier = listModifier.fillMaxSize().guardRemovedSpace(opened).background(HappyTheme.colors.surface).homeLayoutGround(layout).testTag(AgentHomeTags.LIST),
             contentPadding = contentPadding,
         ) {
             header?.invoke(this)
-            agentHomeRows(items, reduceMotion, onOpen, onOpenArtifacts, onOpenSurface, onHold, selected, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging = messaging, adds = adds, onOpenInbox = onOpenInbox, layout = layout, onOpenAutomations = onOpenAutomations, onOpenWidgets = onOpenWidgets, onOpenTeamPage = teamPages)
+            agentHomeRows(items, reduceMotion, onOpen, onOpenArtifacts, onOpenSurface, onHold, selected, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging = messaging, adds = adds, onOpenInbox = onOpenInbox, layout = layout, onOpenAutomations = onOpenAutomations, onOpenWidgets = onOpenWidgets, onOpenTeamPage = teamPages, onArchive = onArchive, onArchiveWorkspace = onArchiveWorkspace)
             item(key = "bottom", contentType = "bottom") { bottom() }
         }
     }
@@ -1306,18 +1437,22 @@ fun AgentHomeList(
     // The layout's box: where a finger picks an entry up and swipes between spaces, and the carried entry is drawn.
     val top = with(LocalDensity.current) { contentPadding.calculateTopPadding().toPx() }
     layout.topInset = top
+    layout.density = LocalDensity.current
+    layout.window = LocalWindowLayout.current
+    layout.rtl = layoutRtl()
     Box(
         modifier
             .fillMaxSize()
-            .onGloballyPositioned {
-                layout.boxOrigin = it.boundsInWindow().topLeft
-                layout.boxSize = it.size
-            }
+            .onSizeChanged { layout.boxSize = it }
             .homeLayoutGestures(layout, layoutRtl()),
     ) {
         CompositionLocalProvider(LocalHomeLayout provides layout) { list(Modifier) }
-        CarriedEntry(layout) { row ->
-            AgentHomeCardRow(row, Modifier, false, AgentHomeTags.row("carried"), onOpen, onOpenArtifacts, onOpenSurface, null, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging, onOpenInbox = onOpenInbox, onOpenAutomations = onOpenAutomations, onOpenWidgets = onOpenWidgets)
+        LandingMarks(layout)
+        CarriedEntry(layout, selected) { row, rowSelected ->
+            AgentHomeCardRow(
+                row.drawn(), Modifier, rowSelected, AgentHomeTags.row("carried"), onOpen, onOpenArtifacts, onOpenSurface, null, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging,
+                onOpenInbox = onOpenInbox, onOpenAutomations = onOpenAutomations, onOpenWidgets = onOpenWidgets, bare = true,
+            )
         }
     }
 }

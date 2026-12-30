@@ -30,7 +30,7 @@ class BrowserFetcher(
     network: suspend () -> BrowserNetwork,
     private val proxy: BrowserProxy = Browser.proxy,
 ) {
-    private val page = proxy.open(BrowserProxy.Scope.Web(client, network), webView = false)
+    private val page = proxy.open(BrowserProxy.Scope.Web(client, network = network), webView = false)
     private val lazyHttp = lazy {
         OkHttpClient.Builder()
             .proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress(BrowserProxy.LOOPBACK, proxy.port)))

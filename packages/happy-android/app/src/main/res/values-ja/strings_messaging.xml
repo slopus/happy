@@ -89,10 +89,10 @@
     <string name="messaging_mention_channel">このチャンネルの全員に通知</string>
     <string name="messaging_replying_to">%1$s への返信</string>
     <string name="messaging_replying_to_message">メッセージへの返信</string>
-    <string name="messaging_open_my_agent">自分の Happy との会話を開く</string>
-    <string name="messaging_open_my_agent_short">自分の Happy</string>
-    <string name="messaging_agent_thinking">Happy（%1$s さん用）が考え中…</string>
+    <string name="messaging_open_my_agent">自分の %1$s との会話を開く</string>
+    <string name="messaging_open_my_agent_short">自分の %1$s</string>
+    <string name="messaging_agent_thinking">%2$s（%1$s さん用）が考え中…</string>
     <plurals name="messaging_agents_thinking">
-        <item quantity="other">%1$d 件の Happy エージェントが考え中…</item>
+        <item quantity="other">%1$d 件の %2$s エージェントが考え中…</item>
     </plurals>
 </resources>

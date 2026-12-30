@@ -376,7 +376,7 @@ final class HostedCloudSignInMotionTests: XCTestCase {
     private func context() -> AppContext {
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
-            credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
+            credentialStore: InMemoryCredentialStore(), storeDirectory: nil, cloudDirectory: .hosted(),
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) })
         return AppContext(account: account, variant: .preview, version: "test")
     }
@@ -404,24 +404,29 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         return (window, navigation)
     }
 
-    /// Settled: no transition, and the keyboard where it is going.
-    /// The connect flow's list of one server, acme at `origin`, signed in
-    /// over `http`, its member nameless: a tap on it goes on to Create your profile.
-    private func listing(_ origin: String, http: SignInHTTP) async throws -> (CloudFlowDriver, CloudFlowServer, UIWindow, CloudNavigationController) {
+    /// Your servers with one server, acme at `origin`, signed in over `http`, its
+    /// member nameless: a tap on its row goes on to Create your profile.
+    private func listing(_ origin: String, http: SignInHTTP) async throws -> (CloudServerRow, AppContext, UIWindow, CloudNavigationController) {
         let context = context()
-        CloudScreens.account = CloudAccount.preview(token: "account", http: http)
-        addTeardownBlock { @MainActor in CloudScreens.account = nil }
-        let server = CloudFlowServer(CloudServer(id: "s1", name: "acme", url: origin + "/", role: .member))
-        let driver = CloudScreens.driver(for: context)
         let daemon = NamelessDaemon()
-        driver.makeFlow = { try ServerSignInFlow.cloud($0, http: http, makeTransport: { _ in daemon }) }
-        driver.loads = { (.home(.init(waitlist: false, servers: [server])), nil) }
-        let (window, navigation) = try await present(CloudScreens.first(context: context))
+        CloudScreens.driver(for: context).makeFlow = { try ServerSignInFlow.cloud($0, http: http, makeTransport: { _ in daemon }) }
+        await http.answer("GET /v1/me", 200, #"{"account":{"id":"a1"}}"#)
+        await http.answer("GET /v1/servers", 200, #"{"account":{"id":"a1"},"servers":[{"id":"s1","name":"acme","url":"\#(origin)/","role":"member"}]}"#)
+        let connect = try await signedIn(context, http)
+        let (window, navigation) = try await present(connect)
+        _ = try await until { connect.sections.first?.rows["s1"] != nil }
         try await settle(navigation)
-        _ = await driver.read()
-        return (driver, server, window, navigation)
+        return (try XCTUnwrap(connect.sections.first?.rows["s1"]), context, window, navigation)
     }
 
+    /// Your servers, for an account of `http`'s kept until the test ends.
+    private func signedIn(_ context: AppContext, _ http: any HTTPTransport) async throws -> ServersViewController {
+        let entry = try await XCTUnwrap(context.account.cloudDirectory).keep(CloudAccount.preview(token: "account", refreshToken: "r1", http: http))
+        addTeardownBlock { @MainActor in try? await context.account.signOutCloud(entry) }
+        return ServersViewController(context: context)
+    }
+
+    /// Settled: no transition, and the keyboard where it is going.
     private func settle(_ navigation: UINavigationController) async throws {
         _ = try await until { navigation.transitionCoordinator == nil }
         try await Task.sleep(for: .milliseconds(700))
@@ -544,8 +549,8 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         let http = SignInHTTP()
         await http.answer("GET /v0/authentication", 200, #"{"authenticated":true,"userId":null,"methods":[]}"#)
         await http.answer("POST /v1/servers/s1/token", 200, #"{"access_token":"\#(accessToken(for: origin + "/"))","token_type":"Bearer","expires_in":3600}"#)
-        let (driver, server, window, navigation) = try await listing(origin, http: http)
-        driver.send(.serverTapped(server))
+        let (row, context, window, navigation) = try await listing(origin, http: http)
+        row.tapped()
         _ = try await until { navigation.topViewController is CloudProfileViewController }
         try await settle(navigation)
         let profile = try XCTUnwrap(navigation.topViewController as? CloudProfileViewController)
@@ -627,9 +632,9 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         let origin = HappyCloud.server(named: "acme")
         let http = SignInHTTP()
         await http.answer("GET /v0/authentication", 200, #"{"authenticated":true,"userId":null,"methods":[]}"#)
-        let (driver, server, window, navigation) = try await listing(origin, http: http)
+        let (row, context, window, navigation) = try await listing(origin, http: http)
         // No token at first: Connecting stays, failed, with Try Again.
-        driver.send(.serverTapped(server))
+        row.tapped()
         _ = try await until { (navigation.topViewController as? CloudConnectingViewController)?.secondary?.isHidden == false }
         try await settle(navigation)
         let connecting = try XCTUnwrap(navigation.topViewController as? CloudConnectingViewController)
@@ -796,60 +801,58 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         }
     }
 
-    /// Your servers: the list arriving where the spinner was, a failure
-    /// and Try Again coming move nothing above them, and Scan QR code stays
-    /// pinned at the bottom.
-    func testTheServersListMovesNothingAbove() async throws {
-        let http = SignInHTTP()
-        await http.answer("GET /v1/servers", 200, #"{"servers":[{"id":"s1","name":"acme","url":"","role":"owner"},{"id":"s2","name":"globex","url":"","role":"member"}]}"#)
-        let gate = AsyncGate()
-        let account = CloudAccount.preview(token: "account", http: http)
-        // The connect flow's own list, its read held at the gate.
-        let context = context()
-        CloudScreens.account = account
-        addTeardownBlock { @MainActor in CloudScreens.account = nil }
-        let driver = CloudScreens.driver(for: context)
-        driver.loads = {
-            await gate.wait()
-            let servers = (try? await account.home().servers) ?? []
-            return (.home(.init(waitlist: false, servers: servers.map { CloudFlowServer($0) })), nil)
-        }
-        let servers = try XCTUnwrap(CloudScreens.first(context: context) as? CloudServersViewController)
-        let (window, navigation) = try await present(servers)
-        try await settle(navigation)
-        var views = stepViews { servers }
-        let frames = CloudFrames(window: window, navigation: navigation, views: views)
-        await frames.sample(seconds: 0.6) {
-            await gate.open()
-            try? await Task.sleep(for: .milliseconds(400))
-            servers.warn(Strings.ServerSignIn.nameNeeded)
-            servers.relayout()
-            try? await Task.sleep(for: .milliseconds(300))
-            servers.warn(nil)
-            servers.primary.isHidden = false
-            servers.relayout()
-        }
-        frames.attachStrip("servers-list", to: self)
-        print(frames.summary("servers-list", ["title", "content", "primary"]))
-        for name in ["title", "body", "content"] {
-            XCTAssertLessThanOrEqual(frames.topDrift(name), 0.5, "\(name)'s top stays put\n" + frames.log(["title", "content", "primary"]))
+    /// Your servers: what an account's list turns out to be (servers, none, or
+    /// one that can't be read) moves neither the button nor ⋯; servers
+    /// arriving where the spinner was move nothing above them.
+    func testAListArrivingMovesNoButtonAndNothingAbove() async throws {
+        let answers = [
+            ("servers", 200, #"{"account":{"id":"a1"},"servers":[{"id":"s1","name":"acme","url":"","role":"owner"},{"id":"s2","name":"globex","url":"","role":"member"}]}"#),
+            ("empty", 200, #"{"account":{"id":"a1"},"servers":[]}"#),
+            ("failed", 503, "{}"),
+        ]
+        for (name, status, body) in answers {
+            let http = SignInHTTP()
+            await http.answer("GET /v1/me", 200, #"{"account":{"id":"a1"}}"#)
+            await http.answer("GET /v1/servers", status, body)
+            let gate = AsyncGate()
+            let connect = try await signedIn(context(), GatedHTTP(base: http, gate: gate))
+            let (window, navigation) = try await present(connect)
+            try await settle(navigation)
+            XCTAssertFalse(connect.isEmpty, "loading is never no servers")
+            func title(in view: UIView) -> UIView? { view.accessibilityIdentifier == "servers-title" ? view : view.subviews.lazy.compactMap { title(in: $0) }.first }
+            let frames = CloudFrames(window: window, navigation: navigation, views: [
+                "title": { title(in: connect.view) }, "card": { connect.sections.first }, "create": { connect.primary }, "here": { connect.secondary },
+            ])
+            await frames.sample(seconds: 0.6) {
+                await gate.open()
+                try? await Task.sleep(for: .milliseconds(400))
+            }
+            XCTAssertEqual(connect.isEmpty, name == "empty", name)
+            frames.attachStrip("servers-\(name)", to: self)
+            for part in ["create", "here"] { XCTAssertLessThanOrEqual(frames.drift(part), 0.5, "\(part) stays put, \(name)\n" + frames.log(["title", part])) }
+            // The line under the title goes with none to open.
+            guard name != "empty" else { continue }
+            for part in ["title", "card"] { XCTAssertLessThanOrEqual(frames.topDrift(part), 0.5, "\(part)'s top stays put, \(name)\n" + frames.log(["title", "card"])) }
         }
     }
 
     // MARK: The stack
 
     /// Signed in (the code here; Apple's, Google's and GitHub's end the same
-    /// way, `CloudScreens.signedIn`): the servers take the place of the
+    /// way, `CloudScreens.signedIn`): Your servers takes the place of the
     /// welcome and every step, wearing the flow's Close; the keyboard goes
     /// down with the push.
-    func testSignedInTheServersReplaceEverySignInStep() async throws {
+    func testSignedInYourServersReplacesEverySignInStep() async throws {
         let http = SignInHTTP()
         await http.answer("POST /v2/auth/email/start", 202, "{}")
         let pass = accessToken(for: HappyCloud.api + "/")
         await http.answer("POST /v2/auth/email/verify", 200, #"{"id_token":"\#(accessToken(for: "happy"))","expires_in":300}"#)
         await http.answer("POST /v1/session", 200, #"{"access_token":"\#(pass)","refresh_token":"ar1","expires_in":3600}"#)
-        await http.answer("GET /v1/servers", 200, #"{"servers":[{"id":"s1","name":"acme","url":"","role":"owner"}]}"#)
-        let welcome = CloudWelcomeViewController(context: context())
+        await http.answer("GET /v1/me", 200, #"{"account":{"id":"a1"}}"#)
+        await http.answer("GET /v1/servers", 200, #"{"account":{"id":"a1"},"servers":[{"id":"s1","name":"acme","url":"","role":"owner"}]}"#)
+        let context = context()
+        addTeardownBlock { @MainActor in for entry in context.account.cloudDirectory?.entries ?? [] { try? await context.account.signOutCloud(entry) } }
+        let welcome = CloudWelcomeViewController(context: context)
         welcome.http = http
         let (window, navigation) = try await present(welcome)
         let close = welcome.navigationItem.leftBarButtonItem
@@ -867,11 +870,11 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         await frames.sample(seconds: 1.4) {
             code.field.text.text = "123456"
             code.edited()
-            _ = try? await until { navigation.topViewController is CloudServersViewController }
+            _ = try? await until { navigation.topViewController is ServersViewController }
         }
         frames.attachStrip("verified", to: self)
         print(frames.summary("verified", moving: "code", []))
-        XCTAssertTrue(navigation.topViewController is CloudServersViewController)
+        XCTAssertTrue(navigation.topViewController is ServersViewController)
         XCTAssertEqual(navigation.viewControllers.count, 1, "nothing to go back to: no welcome, no email steps")
         XCTAssertTrue(navigation.topViewController?.navigationItem.leftBarButtonItem === close, "the flow's Close came with it")
         XCTAssertTrue(frames.keyboardStartsWith("code"), "the keyboard goes down with the push\n" + frames.log(["code"]))
@@ -884,8 +887,8 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         let http = SignInHTTP()
         await http.answer("POST /v1/servers/s1/token", 200, #"{"access_token":"\#(accessToken(for: origin + "/"))","token_type":"Bearer","expires_in":3600}"#)
         await http.answer("GET /v0/authentication", 200, #"{"authenticated":true,"userId":null,"methods":[]}"#)
-        let (driver, server, window, navigation) = try await listing(origin, http: http)
-        driver.send(.serverTapped(server))
+        let (row, context, window, navigation) = try await listing(origin, http: http)
+        row.tapped()
         _ = try await until { navigation.topViewController is CloudProfileViewController }
         try await settle(navigation)
         let profile = try XCTUnwrap(navigation.topViewController as? CloudProfileViewController)
@@ -899,7 +902,17 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         frames.attachStrip("profile-saved", to: self)
         print(frames.summary("profile-saved", []))
         XCTAssertFalse(frames.frames.contains { $0.top === connecting }, "never back on Connecting")
-        XCTAssertEqual(driver.context.account.agentConnections.accounts.count, 1, "the server is kept")
+        XCTAssertEqual(context.account.agentConnections.accounts.count, 1, "the server is kept")
+    }
+}
+
+/// `base`, its account's servers held at `gate`.
+private struct GatedHTTP: HTTPTransport {
+    let base: SignInHTTP
+    let gate: AsyncGate
+    func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+        if request.url.path == "/v1/servers" { await gate.wait() }
+        return try await base.send(request)
     }
 }
 

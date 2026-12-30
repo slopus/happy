@@ -46,6 +46,12 @@ data class ConversationFeatures(
     val presence: Boolean = false,
     /** `userStatus`: each person's emoji and line of text (`status` on a user, `PUT /v0/profile/status`). */
     val userStatus: Boolean = false,
+    /** `vaultsApi`: Happy Cloud's vaults are read at `/v0/vaults` (its older `vaults` means they were Surfaces). */
+    val vaults: Boolean = false,
+    /** `vaultLinks`: every app here opens `happy://vaults/<id>`, so what others read may be written with it. */
+    val vaultLinks: Boolean = false,
+    /** `userLocation`: where a person is and their last active device are kept, and shown on their profile ([com.slopus.happy.location]). */
+    val userLocation: Boolean = false,
 ) {
     companion object {
         fun of(health: JsonObject): ConversationFeatures {
@@ -56,7 +62,8 @@ data class ConversationFeatures(
                 searchV2 = flag("searchV2"), inbox = flag("inbox"), readReceipts = flag("readReceipts"), shares = flag("shares"),
                 channelMentions = flag("channelMentions"), channelReplies = flag("channelReplies"), channelForwards = flag("channelForwards"),
                 agentForwards = flag("agentForwards"), agentMessageForwards = flag("agentMessageForwards"), agentReplies = flag("agentReplies"), stickers = flag("stickers"), happyLinkPreviews = flag("happyLinkPreviews"),
-                presence = flag("presence"), userStatus = flag("userStatus"),
+                presence = flag("presence"), userStatus = flag("userStatus"), vaults = flag("vaultsApi"), vaultLinks = flag("vaultLinks"),
+                userLocation = flag("userLocation"),
             )
         }
     }

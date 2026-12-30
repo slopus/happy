@@ -113,6 +113,12 @@ public struct ShareSnapshotFile: Sendable {
 public protocol PictureKeep: Sendable {
     func picture(_ path: String, thumbhash: String?) -> Data?
     func keepPicture(_ data: Data, path: String, thumbhash: String?)
+    /// Keeps nothing under `path` any more.
+    func dropPicture(_ path: String)
+}
+
+extension PictureKeep {
+    public func dropPicture(_ path: String) {}
 }
 
 extension OfflineFile: PictureKeep {}

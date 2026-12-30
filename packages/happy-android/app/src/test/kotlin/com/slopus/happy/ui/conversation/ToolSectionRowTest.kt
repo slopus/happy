@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.conversation.ConversationRow
@@ -54,6 +55,26 @@ class ToolSectionRowTest {
         row = ConversationRow.Section("m2:0", listOf(shell), live = false, durationMs = 5_000)
         rule.waitForIdle()
         assertDp("one call", 32.dp, height())
+    }
+
+    @Test fun aRunningCallsClockIsAtTheFarRight() {
+        val long = ToolUse("Bash", "running", Presentation.Command("./gradlew test ".repeat(12), null), id = "t2", startedAt = System.currentTimeMillis() - 72_500)
+        var row by mutableStateOf(ConversationRow.Section("m1:0", listOf(read, long), live = true, durationMs = null))
+        rule.setHappyContent { ToolSectionRow(row, actions) }
+        val line = rule.node(ToolSectionTags.SECTION).bounds
+        val clock = rule.node(TurnRowTags.TOOL_CLOCK).bounds
+        assertDp("against the margin", line.right - 16.dp, clock.right)
+        assertTrue("the words stop short of it", rule.node(TurnRowTags.TOOL_SUBJECT).bounds.right <= clock.left)
+        assertDp("the line's height", 32.dp, line.bottom - line.top)
+        // An edit's counts stay by its name; the clock stays where it was.
+        val edit = ToolUse("Edit", "running", Presentation.FileDiff(listOf(Presentation.FileDiff.File("a/Login.kt", "update", 6, 3, emptyList()))), id = "t3", startedAt = long.startedAt)
+        row = row.copy(calls = listOf(read, edit))
+        rule.waitForIdle()
+        assertDp("after a short name", clock.right, rule.node(TurnRowTags.TOOL_CLOCK).bounds.right)
+        // Over, it is gone.
+        row = row.copy(calls = listOf(read, edit.copy(status = "completed")))
+        rule.waitForIdle()
+        rule.onNodeWithTag(TurnRowTags.TOOL_CLOCK, useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test fun aNarrowSummaryKeepsItsDuration() {

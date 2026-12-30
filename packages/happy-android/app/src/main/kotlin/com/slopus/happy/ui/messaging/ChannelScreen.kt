@@ -162,13 +162,13 @@ class ChannelScreenActions(
 /**
  * "Happy (for Ann) is thinking…" while one member's @happy agent works on a
  * message here, "2 Happy agents are thinking…" for more, by whom they act
- * for ([owners]); null for none.
+ * for ([owners]), by what the server calls them; null for none.
  */
 @Composable
-internal fun agentThinkingWords(owners: List<String>): String? = when (owners.size) {
+internal fun agentThinkingWords(owners: List<String>, agentName: String = LocalChannelAgent.current.name): String? = when (owners.size) {
     0 -> null
-    1 -> stringResource(R.string.messaging_agent_thinking, owners[0])
-    else -> pluralStringResource(R.plurals.messaging_agents_thinking, owners.size, owners.size)
+    1 -> stringResource(R.string.messaging_agent_thinking, owners[0], agentName)
+    else -> pluralStringResource(R.plurals.messaging_agents_thinking, owners.size, owners.size, agentName)
 }
 
 /** The picture the bar over the composer shows of [message]: its first photo, or its first recording's first frame. */
@@ -276,6 +276,7 @@ internal fun ChannelScreen(
     val title = if (channel != null && !channel.isDm) "# $names" else names
     val members = channel?.memberCount ?: 0
     // Who is typing, else whose @happy is at work, says itself in the status line's place.
+    val agentName = LocalChannelAgent.current.name
     val thinking = agentThinkingWords(view.agentsWorking.map { nameOf(it.ownerUserId) }.distinct())
     val direct = person?.takeIf { channel?.isDm == true && dmPeople.size == 1 }
     val linkWords = if (direct == null) null else com.slopus.happy.ui.chat.linkStatusWords(link)
@@ -292,10 +293,10 @@ internal fun ChannelScreen(
     // The message the next one answers, kept with the draft; a member's, and never an edit's.
     val replies = actions.onReply.takeIf { view.joined != null }
     var replyAsks by remember { mutableIntStateOf(0) }
-    val replying = view.replyToId?.takeIf { replies != null && editing == null }?.let { id -> replyQuote(id, view.quoted(id), nameOf, references, ::barPicture) }?.takeUnless { it.deleted }
+    val replying = view.replyToId?.takeIf { replies != null && editing == null }?.let { id -> replyQuote(id, view.quoted(id), nameOf, references, agentName, ::barPicture) }?.takeUnless { it.deleted }
     val forwarding = view.forward?.takeIf { view.joined != null && editing == null }?.let { forward ->
-        val from = com.slopus.happy.ui.conversation.forwardedName(forwardedLine(forward.from, nameOf) { null })
-        replyQuote(forward.message.id, forward.message, nameOf, references, ::barPicture).copy(author = from)
+        val from = com.slopus.happy.ui.conversation.forwardedName(forwardedLine(forward.from, nameOf, agentName = agentName) { null })
+        replyQuote(forward.message.id, forward.message, nameOf, references, agentName, ::barPicture).copy(author = from)
     }
     val attached = forwarding?.let { ComposerAttached(ComposerAttached.Kind.Forward, it) } ?: replying?.let { ComposerAttached(ComposerAttached.Kind.Reply, it) }
     val attachedFile = barFile(forwarding?.let { view.forward?.message } ?: view.replyToId?.let(view::quoted))

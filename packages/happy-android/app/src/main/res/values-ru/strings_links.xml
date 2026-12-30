@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="links_on">На компьютере %1$s</string>
+    <string name="links_unavailable">Здесь открыть нельзя</string>
+    <string name="links_gone">Компьютер недоступен</string>
+    <string name="links_gone_detail">Этого компьютера больше нет, или у вас нет к нему доступа.</string>
+    <string name="links_forbidden">Этот компьютер вам недоступен</string>
+    <string name="links_forbidden_detail">Сервер не разрешает вам открывать на нём страницы.</string>
+    <string name="links_offline">Компьютер не в сети</string>
+    <string name="links_offline_detail">Этот компьютер не в сети. Попробуйте снова, когда он вернётся.</string>
+    <string name="links_no_agent">На этом компьютере нет агента</string>
+    <string name="links_no_agent_detail">Его страницы открываются через агента, который на нём работает. Попросите агента подключиться к компьютеру и попробуйте снова.</string>
+    <string name="links_changed_detail">Пока страница открывалась, на компьютере что-то изменилось. Попробуйте снова.</string>
+</resources>

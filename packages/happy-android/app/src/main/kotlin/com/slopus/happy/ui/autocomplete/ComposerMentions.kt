@@ -8,7 +8,7 @@ import com.slopus.happy.autocomplete.composerMentions
 
 /**
  * The composer's draft as the person reads it (desktop's composerDraftParse
- * and mention tint): each person, agent or Surface it links shows as
+ * and mention tint): each person, agent or vault it links shows as
  * "@Name" and each channel as "#name" in the strong face, while the draft
  * itself keeps their Markdown (`[Name](happy://users/…)`,
  * `[name](happy://channels/…)`), which is what is sent and saved.

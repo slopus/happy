@@ -23,10 +23,11 @@
  *
  * Changes from the original: GLSL ES 3.0 to AGSL; only the "corners" shape,
  * with Paper's defaults (fit contain, scale 1, no rotation or offset,
- * speed 1, softness 0.5, intensity 0.5, noise 0.25, four colours) fixed in
+ * softness 0.5, intensity 0.5, noise 0.25, four colours) fixed in
  * the source; the noise texture behind randomR replaced by Paper's
  * proceduralHash21 over the same 100-cell period; fwidth, which AGSL lacks,
  * replaced by forward differences of the grain one pixel right and one down.
+ * It moves at half Paper's speed ([GRAIN_SPEED]).
  * The grain, which never moves, is worked out once per size into a bitmap
  * (`grainField`) that every frame reads, as happy-ios's `grain_field` does.
  */
@@ -95,7 +96,7 @@ object GrainGradientTags {
 
 /**
  * Paper's Grain Gradient, "corners" shape, behind [modifier]'s bounds. It
- * moves at Paper's default speed while the screen is resumed, a frame on
+ * moves at half Paper's speed ([GRAIN_SPEED]) while the screen is resumed, a frame on
  * every one of the display's (120 a second on the Fold's and other
  * high-rate screens, which `MaxRefreshRate` asks for, 60 elsewhere), as
  * happy-ios's does, and holds still while covered or in the background, and
@@ -126,6 +127,12 @@ fun GrainGradient(palette: GrainPalette, modifier: Modifier = Modifier, maxRate:
         StillGrainGradient(palette, modifier)
     }
 }
+
+/** How fast the sky moves beside Paper's default. The clock and its frame cap keep real time; only the time drawn is scaled. */
+internal const val GRAIN_SPEED = 0.5
+
+/** The shader's `u_time`, in seconds, once the clock has moved [elapsed] nanoseconds. */
+internal fun grainTime(elapsed: Long): Float = (elapsed / 1_000_000_000.0 * GRAIN_SPEED).toFloat()
 
 /**
  * The gradient's clock: the nanoseconds it has moved, summed whole so its
@@ -227,7 +234,7 @@ private fun ShaderGrainGradient(palette: GrainPalette, modifier: Modifier, maxRa
             val shader = if (sized != null) programs.corners.also { it.setInputBuffer("u_field", sized.shader) } else GrainCache.wholeHere()
             if (shader == null) return@drawBehind drawFallback(palette)
             shader.setFloatUniform("u_resolution", this.size.width, this.size.height)
-            shader.setFloatUniform("u_time", (elapsed.longValue / 1_000_000_000.0).toFloat())
+            shader.setFloatUniform("u_time", grainTime(elapsed.longValue))
             shader.setColorUniform("u_colorBack", palette.back.toArgb())
             palette.colors.forEachIndexed { i, color -> shader.setColorUniform("u_color$i", color.toArgb()) }
             drawRect(ShaderBrush(shader))

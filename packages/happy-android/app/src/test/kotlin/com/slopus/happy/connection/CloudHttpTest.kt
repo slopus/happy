@@ -42,7 +42,8 @@ class CloudHttpTest {
             start(InetAddress.getByName("127.0.0.1"), 0)
         }
         val origin = AgentOrigin.parse("https://127.0.0.1:${server.port}")
-        fun account(timeout: Long = 35_000) = HttpsTransport(origin, roots.sslSocketFactory(), requestTimeoutMillis = timeout, cloudClient = client)
+        fun account(timeout: Long = 35_000, silence: Long = 30_000) =
+            HttpsTransport(origin, roots.sslSocketFactory(), requestTimeoutMillis = timeout, cloudClient = client, pictureSilenceMillis = silence)
         val transport = account()
         fun respond(body: String = "{}") = server.enqueue(MockResponse.Builder().body(body).build())
         fun take() = checkNotNull(server.takeRequest(3, SECONDS))
@@ -252,6 +253,95 @@ class CloudHttpTest {
         withContext(BodyProgress { _, bytes -> written = bytes }) { raw("POST", route, plain) }
         assertEquals(plain.size, written)
         assertTrue(protocols.isEmpty())
+    }
+
+    /** Avatars, icons and chat pictures share the account's connection; uploads and other files keep their own. */
+    @Test fun picturesShareTheApiConnection() = exercise {
+        respond()
+        transport.request("GET", "/v0/health", "token")
+        val api = take()
+        respond("avatar")
+        assertEquals("avatar", transport.request("GET", "/v0/bots/one/avatar?size=128", "token", category = RequestCategory.Picture).text)
+        assertEquals(api.connectionIndex, take().connectionIndex)
+        server.enqueue(MockResponse.Builder().code(206).addHeader("Content-Range", "bytes 0-3/9").body("part").build())
+        val part = transport.request("GET", "/v0/agents/a/attachments/b", "token", headers = mapOf("Range" to "bytes=0-3"), category = RequestCategory.Picture)
+        assertEquals(206, part.status)
+        assertEquals("bytes 0-3/9", part.headers["content-range"])
+        val ranged = take()
+        assertEquals("bytes=0-3", ranged.headers["Range"])
+        assertEquals(api.connectionIndex, ranged.connectionIndex)
+        assertEquals(List(3) { Protocol.HTTP_2 }, protocols)
+    }
+
+    /** OkHttp's Dispatcher allows five calls a host only to asynchronous ones: every place in the queue is on the wire, and an API call still gets through. */
+    @Test fun aFullPictureQueueReadsAtOnceAndLeavesRoomForApiCalls() = exercise {
+        assertEquals(5, client.dispatcher.maxRequestsPerHost)
+        val drawn = CountDownLatch(1)
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        server.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse {
+                if ("/avatar" in request.target) {
+                    asked.incrementAndGet()
+                    drawn.await(8, SECONDS)
+                }
+                return MockResponse.Builder().body("{}").build()
+            }
+        }
+        val queue = com.slopus.happy.media.PictureQueue.reading(cloud = true)
+        try {
+            // The connection is up, as it is once the app has started: what comes at once shares it.
+            transport.request("GET", "/v0/health", "token")
+            coroutineScope {
+                val pictures = List(20) { bot ->
+                    async(kotlinx.coroutines.Dispatchers.IO) { queue.read("$bot") { transport.request("GET", "/v0/bots/$bot/avatar", "token", category = RequestCategory.Picture) } }
+                }
+                withTimeout(5_000) { while (asked.get() < 16) kotlinx.coroutines.delay(5) }
+                kotlinx.coroutines.delay(100)
+                assertEquals(16, asked.get())
+                assertEquals("{}", withTimeout(2_000) { transport.request("GET", "/v0/config", "token") }.text)
+                assertEquals(16, asked.get())
+                drawn.countDown()
+                pictures.forEach { assertEquals("{}", it.await().text) }
+            }
+            assertEquals(1, List(22) { take().connectionIndex }.distinct().size)
+        } finally { drawn.countDown(); queue.close() }
+    }
+
+    @Test fun onlyReadsOfPicturesShareTheApiConnection() = exercise(h2 = false) {
+        respond()
+        transport.request("PUT", "/v0/profile/photo", "token", byteArrayOf(1), category = RequestCategory.Picture)
+        assertEquals("close", take().headers["Connection"])
+        respond()
+        transport.request("POST", "/v0/agents/a/send", "token", """{"text":"hi","id":"stable"}""".toByteArray(), category = RequestCategory.Picture)
+        assertEquals("close", take().headers["Connection"])
+        assertTrue(protocols.isEmpty())
+    }
+
+    @Test fun aSilentPictureIsGivenUpOnAndASlowOneIsNot() = exercise {
+        val quick = account(timeout = 500, silence = 1_000)
+        try {
+            // Longer than a query may take, never silent for a second.
+            server.enqueue(MockResponse.Builder().body("0123456789").throttleBody(2, 300, java.util.concurrent.TimeUnit.MILLISECONDS).build())
+            assertEquals("0123456789", quick.request("GET", "/v0/bots/one/avatar", "token", category = RequestCategory.Picture).text)
+            server.enqueue(MockResponse.Builder().bodyDelay(4, SECONDS).body("late").build())
+            withTimeout(3_000) { assertUnavailable { quick.request("GET", "/v0/bots/two/avatar", "token", category = RequestCategory.Picture) } }
+            assertEquals(0, quick.diagnostics().openFlows)
+        } finally { quick.close() }
+    }
+
+    @Test fun resettingPicturesStopsThemAndResettingQueriesDoesNot() = exercise {
+        coroutineScope {
+            server.enqueue(MockResponse.Builder().headersDelay(600, java.util.concurrent.TimeUnit.MILLISECONDS).body("drawn").build())
+            val kept = async(start = CoroutineStart.UNDISPATCHED) { transport.request("GET", "/v0/bots/one/avatar", "token", category = RequestCategory.Picture) }
+            take()
+            transport.reset(RequestCategory.Query)
+            assertEquals("drawn", kept.await().text)
+            server.enqueue(MockResponse.Builder().headersDelay(2, SECONDS).body("late").build())
+            val gone = async(start = CoroutineStart.UNDISPATCHED) { assertUnavailable { transport.request("GET", "/v0/bots/one/avatar", "token", category = RequestCategory.Picture) } }
+            take()
+            transport.reset(RequestCategory.Picture)
+            withTimeout(1_000) { gone.await() }
+        }
     }
 
     private suspend fun assertUnavailable(block: suspend () -> Any) {

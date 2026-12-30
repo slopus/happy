@@ -43,19 +43,9 @@ final class IntentOutboxTests: XCTestCase {
 
     /// Time that passes only as the outbox sleeps: a retry is due as soon
     /// as it waits for it.
-    private final class Clock: @unchecked Sendable {
-        private let lock = NSLock()
-        private var ms: Int64 = 1_000_000
-        func now() -> Int64 { lock.lock(); defer { lock.unlock() }; return ms }
-        func advance(_ duration: Duration) {
-            lock.lock(); defer { lock.unlock() }
-            ms += Int64(duration.components.seconds * 1000) + Int64(duration.components.attoseconds / 1_000_000_000_000_000)
-        }
-    }
-
     private func makeOutbox(_ storage: IntentStorage = MemoryIntentStorage()) -> IntentOutbox {
-        let clock = Clock()
-        return IntentOutbox(storage: storage, now: { clock.now() }, sleep: { clock.advance($0); await Task.yield() })
+        let clock = IntentTestClock()
+        return IntentOutbox(storage: storage, now: clock.now, sleep: clock.sleep)
     }
 
     func testANewerActionReplacesTheOneWaitingInItsSlot() async throws {

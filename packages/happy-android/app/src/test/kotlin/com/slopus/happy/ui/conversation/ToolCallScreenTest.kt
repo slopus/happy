@@ -1,6 +1,9 @@
 package com.slopus.happy.ui.conversation
 
 import android.graphics.Bitmap
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
@@ -123,6 +126,29 @@ class ToolCallScreenTest {
         rule.onNodeWithText("42 passed").assertIsDisplayed()
         rule.node(MessageDetailTags.COMMAND).assertIsDisplayed()
         shot("command")
+    }
+
+    @Test fun `the time stands under the pill, counting while the call runs and kept once it is over`() {
+        val running = command.copy(status = "running", review = null)
+        var state by mutableStateOf(ToolCallScreenState(call = running, reading = false, startedAt = System.currentTimeMillis() - 72_500))
+        rule.setHappyContent(dark = true) { ToolCallScreen(state, ToolCallActions()) }
+        fun check() {
+            val pill = rule.node(ToolCallTags.STATUS).bounds
+            val time = rule.node(ToolCallTags.TIME).bounds
+            assertDp("2 under the pill", pill.bottom + 2.dp, time.top)
+            assertDp("ending where its words do", pill.right - ToolCallSpec.pillPadding, time.right)
+        }
+        check()
+        shot("time-running")
+        state = ToolCallScreenState(call = running.copy(status = "completed"), reading = false, tookMs = 75_000)
+        rule.waitForIdle()
+        check()
+        rule.onNodeWithText("1m\u00a015s").assertIsDisplayed()
+        shot("time-completed")
+        // Not known (an older call): only the pill.
+        state = state.copy(tookMs = null)
+        rule.waitForIdle()
+        assertEquals(0, all(ToolCallTags.TIME).size)
     }
 
     @Test fun `a reviewed call says the decision, risk, what was asked and its access, after what it did`() {

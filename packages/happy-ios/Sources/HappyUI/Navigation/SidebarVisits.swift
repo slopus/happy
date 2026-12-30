@@ -6,7 +6,7 @@ import UIKit
 // `docs/sidebar-layout.md`, `POST /v0/sidebar/entries/open`): every screen
 // that shows something the sidebar can hold says so once, as it loads, so
 // every way of opening it counts alike: its row, search, a message's link,
-// a deep link, a notification, the Projects section. The server adds what
+// a deep link, a notification. The server adds what
 // stands nowhere in the sidebar and ignores what it keeps no item for.
 
 /// What a screen shows, as the sidebar keys it.

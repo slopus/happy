@@ -43,9 +43,14 @@ public enum PlaceRows {
         Row(id: "direct:plugins", nodeId: "direct:plugins", kind: .space, label: label, mark: .glyph("plugin"), targetKind: "plugins")
     }
 
+    /// The Quests page, on a server with its `quests` flag on.
+    public static func quests(label: String = AppLocalization.text.native_quests_title) -> Row {
+        Row(id: "direct:quests", nodeId: "direct:quests", kind: .space, label: label, mark: .glyph("quests"), targetKind: Quest.pageKind)
+    }
+
     /// The app's own pages the computer's search finds (`page`, API.md
     /// "Result types"), as a New Tab's Go to lists them.
-    public static let pageIds = ["spaces", "plugins", "automations", "widgets", "artifacts", "activity", "handbook", "memory", "files"]
+    public static let pageIds = ["spaces", "plugins", "automations", "widgets", "artifacts", "activity", "handbook", "memory", "files", Quest.pageKind]
 
     /// The page a place's row opens, by its `pageId`; nil for any other
     /// row, and for a place no New Tab offers (the inbox, Pipelines).
@@ -53,7 +58,7 @@ public enum PlaceRows {
         guard row.kind == .space, row.openSpace == nil else { return nil }
         switch row.targetKind {
         case "feed": return "activity"
-        case spacesKind, "plugins", "automations", WidgetRows.placeKind, "artifacts", "handbook", "memory", "files": return row.targetKind
+        case spacesKind, "plugins", "automations", WidgetRows.placeKind, "artifacts", "handbook", "memory", "files", Quest.pageKind: return row.targetKind
         default: return nil
         }
     }
@@ -71,6 +76,7 @@ public enum PlaceRows {
         case "handbook": handbook()
         case "memory": memory()
         case "files": files()
+        case Quest.pageKind: quests()
         default: nil
         }
     }
@@ -84,11 +90,9 @@ public enum Files {
     /// The sidebar's item for the Files page.
     public static let navItem = "nav:files"
 
-    /// The vaults in `surfaces` the reader may open, by name: the team's
-    /// first, the Policy vault last.
+    /// The vaults in `surfaces` the reader may open, by name.
     public static func vaults(_ surfaces: [AgentWire.Surface]) -> [AgentWire.Surface] {
         surfaces.filter { $0.type == "vault" && $0.access != "none" }.sorted {
-            if ($0.policyVault == true) != ($1.policyVault == true) { return $1.policyVault == true }
             let order = $0.name.localizedStandardCompare($1.name)
             return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
         }

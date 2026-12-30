@@ -125,10 +125,5 @@
     <string name="conversation_failure_error_code">Code d’erreur</string>
     <string name="conversation_failure_copy_details">Copier les détails</string>
     <string name="conversation_failure_copied">Copié</string>
-    <string name="conversation_preview_open">Ouvrir l’aperçu · %1$s</string>
-    <string name="conversation_preview_offline">L’ordinateur est hors ligne.</string>
-    <string name="conversation_preview_upgrade">Mettez Happy à jour sur l’ordinateur pour ouvrir cet aperçu.</string>
-    <string name="conversation_preview_no_computer">Aucun ordinateur n’est connecté à cette discussion.</string>
-    <string name="conversation_preview_unavailable">Impossible d’ouvrir l’aperçu. Réessayez.</string>
     <string name="send_unsupported_permission_mode">Happy CLI (v%2$s) de cette session ne prend pas en charge le mode d’autorisation « %1$s ». Choisissez un autre mode pour cette session ou mettez à jour Happy CLI sur cette machine.</string>
 </resources>

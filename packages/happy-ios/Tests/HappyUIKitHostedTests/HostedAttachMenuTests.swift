@@ -219,10 +219,9 @@ final class HostedAttachMenuTests: XCTestCase {
     // MARK: Library access
 
     /// Full access: the newest first beside the camera, picked in order
-    /// with their numbers; the count beside close, the tab bar turned into
-    /// the caption with send, which starts from the draft and writes back
-    /// to it; sent, the menu goes and the composer sends both with it.
-    func testAuthorizedGridPicksInOrderAndSendsWithTheCaption() async throws {
+    /// with their numbers, the count beside close. The menu has no words
+    /// and no send of its own.
+    func testAuthorizedGridPicksInOrderWithoutAWayToSend() async throws {
         try await open(FixtureAttachLibrary(access: .authorized, count: 30))
         card.setText("Draft", selection: NSRange(location: 5, length: 0))
         let sheet = try await menu()
@@ -231,7 +230,6 @@ final class HostedAttachMenuTests: XCTestCase {
         XCTAssertNotNil(view("attach-camera", in: sheet.view), "no camera cell")
         XCTAssertNil(view("attach-no-access", in: sheet.view))
         XCTAssertNil(view("attach-limited", in: sheet.view))
-        XCTAssertNil(view("attach-send", in: sheet.view), "send before anything was picked")
         XCTAssertNil(view("attach-count", in: sheet.view), "a count before anything was picked")
 
         try pick(0, in: grid)
@@ -242,26 +240,30 @@ final class HostedAttachMenuTests: XCTestCase {
         XCTAssertEqual(first.accessibilityLabel, "Photo, picked 1")
         XCTAssertTrue(second.accessibilityLabel?.hasPrefix("Video, ") == true && second.accessibilityLabel?.hasSuffix("picked 2") == true, second.accessibilityLabel ?? "")
         try await Task.sleep(for: .milliseconds(500))
-        let send = try XCTUnwrap(view("attach-send", in: sheet.view) as? UIControl)
         XCTAssertEqual(view("attach-count", in: sheet.view)?.accessibilityLabel, "2 selected")
-        let caption = try XCTUnwrap(view("attach-caption", in: sheet.view) as? UITextView)
-        XCTAssertEqual(caption.text, "Draft", "the caption isn't the draft")
-        XCTAssertNil(view("attach-tab-files", in: sheet.view), "the tabs stayed under the caption")
+        XCTAssertTrue(noWayToSend(in: sheet.view))
+        XCTAssertNil(view("attach-tab-files", in: sheet.view), "the tabs stayed while picking")
         try await keep("attach-authorized-selected")
-
-        caption.text = "Draft and two"
-        caption.delegate?.textViewDidChange?(caption)
-        XCTAssertEqual(card.text, "Draft and two", "the caption didn't write back to the draft")
-        send.sendActions(for: .touchUpInside)
-        try await wait(15) { self.chat.presentedViewController == nil && self.card.text.isEmpty && self.card.configuration.attachments.isEmpty }
+        try pick(0, in: grid)
+        try pick(1, in: grid)
+        try await wait { self.view("attach-tab-files", in: sheet.view) != nil }
+        sheet.close()
+        try await wait { self.chat.presentedViewController == nil }
+        XCTAssertEqual(card.text, "Draft")
+        XCTAssertTrue(card.configuration.attachments.isEmpty)
     }
 
-    /// The count at the top right takes the picks to the composer instead:
-    /// the menu goes, both wait there with the caption as the text and the
-    /// keyboard up, nothing sent until the composer's own send.
-    func testTheCountAtTheTopRightStagesThePicksWithoutSending() async throws {
-        try await open(FixtureAttachLibrary(access: .authorized, count: 30))
-        card.setText("Draft", selection: NSRange(location: 5, length: 0))
+    private func noWayToSend(in root: UIView) -> Bool {
+        !views(root).contains { $0 is UITextView || $0 is UITextField || $0 is AgentInputCardView || $0.accessibilityLabel == Strings.Composer.send }
+    }
+
+    /// The count at the top right puts the picks in the composer: the menu
+    /// goes, both wait there after what already did, the draft and its
+    /// caret as they were and the keyboard up, nothing sent until the
+    /// composer's own send.
+    func testTheCountAddsThePicksToTheDraftWithoutSending() async throws {
+        try await open(FixtureAttachLibrary(access: .authorized, count: 30), started: true)
+        card.setText("A draft that stays", selection: NSRange(location: 2, length: 5))
         let sheet = try await menu()
         let grid = try XCTUnwrap(view("attach-grid", in: sheet.view) as? UICollectionView)
         try await wait { grid.visibleCells.count >= 6 }
@@ -277,22 +279,132 @@ final class HostedAttachMenuTests: XCTestCase {
         XCTAssertEqual(frame.midY, close.midY, accuracy: 0.5, "the count isn't in the header")
         XCTAssertEqual(sheet.view.bounds.width - frame.maxX, close.minX, accuracy: 6, "the count isn't at the far right")
         XCTAssertGreaterThan(frame.minX, title.convert(title.bounds, to: sheet.view).maxX, "the count is over the title")
-        XCTAssertNotNil(view("attach-send", in: sheet.view), "the caption lost its send")
-        let caption = try XCTUnwrap(view("attach-caption", in: sheet.view) as? UITextView)
-        caption.text = "Draft and two"
-        caption.delegate?.textViewDidChange?(caption)
         try await keep("attach-count-top-right")
 
         count.sendActions(for: .touchUpInside)
         try await wait(15) { self.chat.presentedViewController == nil && self.card.configuration.attachments.count == 2 }
-        XCTAssertEqual(card.text, "Draft and two", "the caption isn't the composer's text")
+        XCTAssertEqual(card.text, "A draft that stays")
+        XCTAssertEqual(card.textView.selectedRange, NSRange(location: 2, length: 5))
         try await wait { self.card.textView.isFirstResponder }
-        try await Task.sleep(for: .milliseconds(500))
+        try await wait(15) { !self.card.configuration.attachments.contains(where: \.preparing) }
+        XCTAssertEqual(card.configuration.attachments.map(\.isVideo), [false, true])
+        try await Task.sleep(for: .milliseconds(700))
         let sent = await computer.sends.count
         XCTAssertEqual(sent, 0, "the count sent")
+        // The video as its first frame, its length on it.
+        let video = try XCTUnwrap(tiles().last)
+        XCTAssertEqual(video.videoBadge?.length, card.configuration.attachments.last?.duration.map { LibraryPickerLayout.duration(seconds: $0) })
+        XCTAssertNil(tiles().first?.videoBadge, "a photo says it is a video")
         try await keep("attach-count-staged")
+
+        // A second visit adds to them.
+        let again = try await menu()
+        let more = try XCTUnwrap(view("attach-grid", in: again.view) as? UICollectionView)
+        try await wait { more.visibleCells.count >= 6 }
+        try pick(2, in: more)
+        try XCTUnwrap(view("attach-count", in: again.view) as? UIControl).sendActions(for: .touchUpInside)
+        try await wait(15) { self.card.configuration.attachments.count == 3 && !self.card.configuration.attachments.contains(where: \.preparing) }
+        XCTAssertEqual(card.text, "A draft that stays")
+        let still = await computer.sends.count
+        XCTAssertEqual(still, 0, "the second visit sent")
+
         chat.agentInputCardDidPressSend(card)
         try await wait(15) { self.card.text.isEmpty && self.card.configuration.attachments.isEmpty }
+        let deadline = ContinuousClock.now + .seconds(20)
+        while await computer.sends.isEmpty, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(50)) }
+        let sends = await computer.sends
+        XCTAssertEqual(sends.count, 1)
+        XCTAssertTrue(sends.first?["text"]?.stringValue?.contains("A draft that stays") == true)
+    }
+
+    /// The whole picture's check: the picture in view goes into the
+    /// composer, nothing sent.
+    func testThePreviewsCheckAddsThePictureWithoutSending() async throws {
+        try await open(FixtureAttachLibrary(access: .authorized, count: 30), started: true)
+        card.setText("Words", selection: NSRange(location: 5, length: 0))
+        let sheet = try await menu()
+        try await wait { sheet.feed.count == 30 }
+        sheet.feed.onOpen?(2)
+        try await wait { (sheet.presentedViewController as? AttachPreviewViewController)?.shown == true }
+        let preview = try XCTUnwrap(sheet.presentedViewController as? AttachPreviewViewController)
+        XCTAssertTrue(noWayToSend(in: preview.view))
+        try await keep("attach-preview-check")
+        try XCTUnwrap(view("attach-preview-attach", in: preview.view) as? UIControl).sendActions(for: .touchUpInside)
+        try await wait(15) { self.chat.presentedViewController == nil && self.card.configuration.attachments.count == 1 }
+        try await wait(15) { self.card.configuration.attachments.first?.preparing == false }
+        XCTAssertEqual(card.text, "Words")
+        try await Task.sleep(for: .milliseconds(500))
+        let sent = await computer.sends.count
+        XCTAssertEqual(sent, 0, "the preview sent")
+    }
+
+    private func tiles() -> [AttachmentThumbnailView] {
+        views(card).compactMap { $0 as? AttachmentThumbnailView }.sorted { $0.frame.minX < $1.frame.minX }
+    }
+
+    /// Only in iCloud: a video waits as a plain tile that already says it
+    /// is a video and how long, its ring turning, then shows its frame.
+    func testAVideoInICloudWaitsWithARingThenShowsItsFrame() async throws {
+        let library = FixtureAttachLibrary(access: .authorized, count: 30)
+        library.inCloud = true
+        library.readDelay = .milliseconds(1500)
+        try await open(library)
+        let sheet = try await menu()
+        let grid = try XCTUnwrap(view("attach-grid", in: sheet.view) as? UICollectionView)
+        try await wait { grid.visibleCells.count >= 6 }
+        try pick(1, in: grid)
+        try XCTUnwrap(view("attach-count", in: sheet.view) as? UIControl).sendActions(for: .touchUpInside)
+        try await wait { self.card.configuration.attachments.count == 1 && self.tiles().first?.shownImage != nil }
+        let tile = try XCTUnwrap(tiles().first)
+        XCTAssertTrue(tile.attachment.preparing)
+        XCTAssertNotNil(tile.videoBadge?.length)
+        XCTAssertEqual(tile.accessibilityValue, Strings.SessionDetail.loading)
+        let plain = tile.shownImage
+        try await keep("attach-video-loading")
+        try await wait(15) { self.tiles().first?.attachment.preparing == false && self.tiles().first?.shownImage !== plain }
+        XCTAssertTrue(tiles().first === tile, "the tile was replaced, not filled in")
+        XCTAssertNil(tile.accessibilityValue)
+        XCTAssertTrue(try varied(XCTUnwrap(tile.shownImage)), "still plain")
+    }
+
+    /// Whether the picture has more than one colour.
+    private func varied(_ image: UIImage) throws -> Bool {
+        let side = 16
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        try pixels.withUnsafeMutableBytes { bytes in
+            let context = try XCTUnwrap(CGContext(data: bytes.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(try XCTUnwrap(image.cgImage), in: CGRect(x: 0, y: 0, width: side, height: side))
+        }
+        return stride(from: 4, to: pixels.count, by: 4).contains { offset in (0..<3).contains { abs(Int(pixels[offset + $0]) - Int(pixels[$0])) > 12 } }
+    }
+
+    /// One that can't be read goes, said, and the draft stays.
+    func testAPickThatCantBeReadGoesWithAnAlert() async throws {
+        let library = FixtureAttachLibrary(access: .authorized, count: 30)
+        library.failsReads = true
+        try await open(library)
+        card.setText("Kept", selection: NSRange(location: 4, length: 0))
+        let sheet = try await menu()
+        let grid = try XCTUnwrap(view("attach-grid", in: sheet.view) as? UICollectionView)
+        try await wait { grid.visibleCells.count >= 6 }
+        try pick(1, in: grid)
+        try XCTUnwrap(view("attach-count", in: sheet.view) as? UIControl).sendActions(for: .touchUpInside)
+        try await wait { (self.chat.presentedViewController as? UIAlertController)?.title == Strings.ImageUpload.uploadFailedTitle }
+        XCTAssertTrue(card.configuration.attachments.isEmpty)
+        XCTAssertEqual(card.text, "Kept")
+        chat.presentedViewController?.dismiss(animated: false)
+    }
+
+    /// The Files tab's photos row is the gallery, once it may be read.
+    func testTheFilesTabsPhotosRowOpensTheGallery() async throws {
+        try await open(FixtureAttachLibrary(access: .authorized, count: 30))
+        let sheet = try await menu()
+        _ = try XCTUnwrap(view("attach-tab-files", in: sheet.view)).accessibilityActivate()
+        try await wait { sheet.page == .files }
+        try XCTUnwrap(view("attach-system-photos", in: sheet.view) as? UIControl).sendActions(for: .touchUpInside)
+        try await wait { sheet.page == .gallery }
+        XCTAssertTrue(chat.presentedViewController === sheet)
     }
 
     /// The circle takes touches in the tile's top right 44, past its own
@@ -311,65 +423,6 @@ final class HostedAttachMenuTests: XCTestCase {
         for point in [CGPoint(x: width - 46, y: 20), CGPoint(x: width - 20, y: 46), CGPoint(x: width / 2, y: cell.bounds.midY)] {
             XCTAssertFalse(cell.hitTest(point, with: nil)?.isDescendant(of: cell.check) == true, "\(point) took the circle")
         }
-    }
-
-    /// A long caption grows to its tallest, the chat composer's five lines,
-    /// and then scrolls inside its one row, send at its foot; the text never leaves
-    /// the glass, and the grid keeps room to scroll every picture clear of it.
-    func testALongCaptionStopsGrowingAndScrollsInside() async throws {
-        try await open(FixtureAttachLibrary(access: .authorized, count: 30))
-        let sheet = try await menu()
-        let grid = try XCTUnwrap(view("attach-grid", in: sheet.view) as? UICollectionView)
-        try await wait { grid.visibleCells.count >= 6 }
-        try pick(0, in: grid)
-        try await Task.sleep(for: .milliseconds(500))
-        let caption = try XCTUnwrap(view("attach-caption", in: sheet.view) as? UITextView)
-        caption.becomeFirstResponder()
-        try await Task.sleep(for: .milliseconds(800))
-        caption.text = Array(repeating: "A caption that goes on and on.", count: 40).joined(separator: " ")
-        caption.delegate?.textViewDidChange?(caption)
-        // Growing the card and laying out the full text can take separate
-        // passes. Measure the glass only once the extra lines scroll inside.
-        try await wait {
-            sheet.view.layoutIfNeeded()
-            return caption.isScrollEnabled && caption.contentSize.height > caption.bounds.height
-        }
-        let sheetLayout = try XCTUnwrap(sheet.sheet)
-        let glass = sheet.panel.glassFrame
-        let room = sheet.view.bounds.height - sheet.keyboard - sheetLayout.expandedTop
-        // The chat composer's card caps its own text (120) and scrolls it.
-        XCTAssertLessThanOrEqual(glass.height, sheet.panel.card.height(fitting: glass.width) + 0.5)
-        XCTAssertLessThan(glass.height, room / 2, "the caption grew past its tallest")
-        XCTAssertGreaterThanOrEqual(glass.minY, sheetLayout.expandedTop, "the caption rose over the header")
-        XCTAssertLessThanOrEqual(glass.maxY, sheet.view.bounds.height - sheet.keyboard + 0.5, "the caption went under the keyboard")
-        let text = caption.convert(caption.bounds, to: sheet.panel)
-        XCTAssertGreaterThanOrEqual(text.minY, 0, "the text left the glass's top")
-        XCTAssertLessThanOrEqual(text.maxY, sheet.panel.bounds.height + 0.5, "the text left the glass's foot")
-        XCTAssertTrue(caption.isScrollEnabled, "a caption past its tallest doesn't scroll")
-        // Scrolled to its end, the top line shows whole and nothing of the
-        // line above it peeks in over it.
-        caption.setContentOffset(CGPoint(x: 0, y: caption.contentSize.height - caption.bounds.height), animated: false)
-        let top = caption.contentOffset.y
-        let layoutManager = try XCTUnwrap(caption.textLayoutManager)
-        var lines: [CGRect] = []
-        layoutManager.enumerateTextLayoutFragments(from: layoutManager.documentRange.location, options: [.ensuresLayout]) { fragment in
-            for line in fragment.textLineFragments {
-                lines.append(line.typographicBounds.offsetBy(dx: fragment.layoutFragmentFrame.minX, dy: fragment.layoutFragmentFrame.minY))
-            }
-            return true
-        }
-        let cut = try XCTUnwrap(lines.first { $0.minY <= top && top < $0.maxY })
-        XCTAssertLessThan(top - cut.minY, 1, "part of the line above the top one shows")
-        // One row: send beside the text at its foot, no row of controls under it.
-        let send = sheet.panel.card.primaryControl.convert(sheet.panel.card.primaryControl.bounds, to: sheet.panel)
-        XCTAssertGreaterThanOrEqual(send.minX, text.maxX, "send isn't beside the text")
-        XCTAssertEqual(send.maxY, text.maxY, accuracy: 12, "send isn't at the text's last line")
-        XCTAssertLessThan(sheet.panel.bounds.height - send.maxY, 12, "a row under send")
-        let under = sheet.panel.convert(sheet.panel.bounds, to: grid)
-        let visibleFoot = grid.bounds.maxY - grid.contentInset.bottom
-        XCTAssertLessThanOrEqual(visibleFoot, under.minY + 0.5, "the grid's last row can't scroll clear of the caption")
-        try await keep("attach-long-caption")
-        caption.resignFirstResponder()
     }
 
     /// Limited access: only what was allowed, under Telegram's note with
@@ -753,7 +806,7 @@ final class HostedAttachMenuTests: XCTestCase {
     }
 
     /// End to end, over a slow tunnel: a photo and a video picked in the
-    /// menu and sent; each fills its ring in the bubble from the bytes the
+    /// menu and sent from the composer; each fills its ring in the bubble from the bytes the
     /// computer took, and the message goes with the video's upload named.
     func testASlowUploadFillsEachRingInTheBubble() async throws {
         try await open(FixtureAttachLibrary(access: .authorized, count: 30), started: true)
@@ -765,11 +818,10 @@ final class HostedAttachMenuTests: XCTestCase {
         try pick(0, in: grid)
         try pick(1, in: grid)
         try await Task.sleep(for: .milliseconds(500))
-        let caption = try XCTUnwrap(view("attach-caption", in: sheet.view) as? UITextView)
-        caption.text = "Here they are"
-        caption.delegate?.textViewDidChange?(caption)
-        // Sent from the menu, as Telegram's send does.
-        try XCTUnwrap(view("attach-send", in: sheet.view) as? UIControl).sendActions(for: .touchUpInside)
+        try XCTUnwrap(view("attach-count", in: sheet.view) as? UIControl).sendActions(for: .touchUpInside)
+        try await wait { self.card.configuration.attachments.count == 2 }
+        card.setText("Here they are", selection: NSRange(location: 13, length: 0))
+        chat.agentInputCardDidPressSend(card)
 
         // Both tiles get rings; each only ever moves forward.
         var seen: [ObjectIdentifier: [MediaRingView.State]] = [:]

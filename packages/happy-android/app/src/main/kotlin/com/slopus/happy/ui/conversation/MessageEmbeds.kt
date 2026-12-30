@@ -45,10 +45,13 @@ import com.slopus.happy.ui.chat.PeerSpec
 import com.slopus.happy.ui.chat.peerDepth
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
+import com.slopus.happy.ui.components.picturePlace
+import com.slopus.happy.ui.components.rememberPicturePlace
 import com.slopus.happy.ui.connection.RowTile
 import com.slopus.happy.ui.genui.GenUiHost
 import com.slopus.happy.ui.genui.GenUiState
 import com.slopus.happy.ui.genui.GenUiView
+import com.slopus.happy.ui.genui.rememberExpandedPlots
 import com.slopus.happy.ui.stickers.LocalStickerArt
 import com.slopus.happy.ui.stickers.StickerPicture
 import com.slopus.happy.ui.stickers.StickerView
@@ -178,14 +181,16 @@ internal fun QuotePicture(ref: MediaRef, load: suspend (MediaRef) -> ByteArray) 
         }
         return
     }
-    val read = rememberMediaBytes(ref, load)
+    val place = rememberPicturePlace()
+    val read = rememberMediaBytes(ref, load, place)
     val placeholder = com.slopus.happy.ui.components.rememberThumbHash(ref.item.thumbhash)
     Box(
         Modifier
             .size(MessageEmbedSpec.replyPicture)
             .clip(RoundedCornerShape(MessageEmbedSpec.replyPictureRadius))
             .background(HappyTheme.colors.surfacePressed)
-            .testTag(MessageEmbedTags.REPLY_PICTURE),
+            .testTag(MessageEmbedTags.REPLY_PICTURE)
+            .then(if (read == null) Modifier.picturePlace(place) else Modifier),
     ) {
         com.slopus.happy.ui.components.RemoteImage(
             model = read?.getOrNull()?.bytes, contentDescription = null, cacheKey = ref.key, placeholder = placeholder,
@@ -222,7 +227,7 @@ internal fun ForwardedOriginal(forwarded: ConversationRow.Forwarded, onOpen: ((C
 /** Whose words [forwarded] holds, as its line and the composer's bar say it: a bot's name, "Happy (for Ann)" or a person's. */
 @Composable
 internal fun forwardedName(forwarded: ConversationRow.Forwarded): String =
-    markedWithAi(forwarded.agentFor?.let { stringResource(R.string.messaging_agent_name, it) } ?: forwarded.author, forwarded.withAi)
+    markedWithAi(forwarded.agentFor?.let { stringResource(R.string.messaging_agent_name, it, forwarded.author) } ?: forwarded.author, forwarded.withAi)
 
 /** [name], and "with AI" after it where their agent sent the message as them. */
 @Composable
@@ -296,10 +301,14 @@ internal fun EmbeddedGenUiCard(card: ConversationRow.EmbeddedCard, ground: Color
                 if (ref != null) media?.let { runCatching { it(ref) }.getOrNull() }
                 else card.digests[file]?.let { digest -> read?.let { runCatching { it(digest) }.getOrNull() } }
             },
-            key = { file -> card.digests[file] },
+            key = { file ->
+                val ref = card.refs[file]
+                if (ref != null) media?.let { card.digests[file] ?: ref.key } else read?.let { card.digests[file] }
+            },
         )
     }
-    val state = remember(card.key) { GenUiState() }
+    val expanded = rememberExpandedPlots(card.key)
+    val state = remember(card.key, expanded) { GenUiState(expanded) }
     val shape = RoundedCornerShape(MessageEmbedSpec.genUiRadius)
     Box(
         modifier

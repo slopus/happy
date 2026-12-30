@@ -53,16 +53,35 @@ data class Widget(
     val createdByUserId: String?,
     val createdAt: Long,
     val updatedAt: Long,
+    /** The card where a place draws it differently: without the nodes its author hides there. */
+    val renders: Map<Place, RenderDocument> = emptyMap(),
+    /** Code that draws the card on this phone ([WidgetScripts]); [document] is what shows until it has. */
+    val script: WidgetScript? = null,
+    /** The hash of what the server runs before a script ([WidgetTexts]): its own, so it changes under the same [version]. */
+    val preamble: String? = null,
+    /** Its web pages' digests, by their file. */
+    val pages: Map<String, String> = emptyMap(),
+    /** The hash of the server's base styles for its pages ([WidgetTexts]), which changes as [preamble] does. */
+    val pageStyle: String? = null,
 ) {
+    /** Whether its script alone draws it: the server compiled no card to show meanwhile. */
+    val codeOnly: Boolean get() = script != null && script.ui == null && !document.drawable
+
+    /** A place that may draw a widget its own way, by its name in the server's `renders`. */
+    enum class Place(val key: String) { Sidebar("sidebar") }
+
+    /** The card as [place] draws it: the whole one, unless the place has its own. */
+    fun document(place: Place?): RenderDocument = place?.let(renders::get) ?: document
+
     /** Whether [userId] may delete it: its creator, or a server [owner]. */
     fun deletableBy(userId: String?, owner: Boolean): Boolean = owner || (userId != null && createdByUserId == userId)
 
-    /** The path of its picture [file] at the digest it was read with; null for a file it doesn't hold. */
-    fun mediaPath(file: String): String? {
-        val picture = pictures[file] ?: return null
-        val digest = digests[file]
-        return "${PATH}/${AgentClient.escape(id)}/media/${picture.index}" + (digest?.let { "?digest=${AgentClient.escape(it)}" } ?: "")
-    }
+    /** The digest of the picture or page [file] names; null for a file it doesn't hold. */
+    fun digest(file: String): String? = digests[file] ?: pages[file]
+
+    /** The path of its picture or page [file] at its [digest]; null for a file it doesn't hold. */
+    fun mediaPath(file: String): String? =
+        digest(file)?.let { "${PATH}/${AgentClient.escape(id)}/$file?digest=${AgentClient.escape(it)}" }
 
     companion object {
         const val PATH = "/v0/widgets"
@@ -91,11 +110,22 @@ data class Widget(
                 val digest = image.obj?.get("digest").str ?: return@mapNotNull null
                 if (file in pictures) file to digest else null
             }.toMap()
+            val pages = o["pages"].arr.orEmpty().mapNotNull { page ->
+                val file = page.obj?.get("file").str?.takeIf(GenUiPicture::isFile) ?: return@mapNotNull null
+                file to (page.obj?.get("digest").str ?: return@mapNotNull null)
+            }.toMap()
             var document = GenUiMessage.document(o["render"], pictures.keys)
             if (GenUiForms.isForm(document)) document = GenUiMessage.document(null)
+            // A place's card that can't be read leaves it the whole one.
+            val renders = Place.entries.mapNotNull { place ->
+                val sent = o["renders"].obj?.get(place.key) ?: return@mapNotNull null
+                GenUiMessage.document(sent, pictures.keys).takeIf { it.drawable && !GenUiForms.isForm(it) }?.let { place to it }
+            }.toMap()
             return Widget(
                 id, name, o["description"].str.orEmpty(), document, pictures, digests, version,
-                o["ownerAgentId"].str.orEmpty(), o["createdByUserId"].str, o["createdAt"].num?.toLong() ?: 0, o["updatedAt"].num?.toLong() ?: 0,
+                o["ownerAgentId"].str.orEmpty(), o["createdByUserId"].str, o["createdAt"].num?.toLong() ?: 0, o["updatedAt"].num?.toLong() ?: 0, renders,
+                WidgetScript.parse(o["script"]), WidgetTexts.hash(o["preamble"].str),
+                pages, WidgetTexts.hash(o["pageStyle"].str),
             )
         }
 
@@ -173,11 +203,18 @@ class WidgetStore(
     private val lock = Mutex()
     /** Deleted here or said deleted: a list read that still has one keeps it out. */
     private val gone = HashSet<String>()
+    /** What [follow] reads next: a widget by its ID, null for all. */
+    @Volatile private var reads: Channel<String?>? = null
+
+    /** Reads every widget again, once what is being read is in. */
+    fun reread() {
+        reads?.trySend(null)
+    }
 
     suspend fun follow() = try {
         stateFlow.value = WidgetsState()
         coroutineScope {
-            val reads = Channel<String?>(Channel.UNLIMITED)
+            val reads = Channel<String?>(Channel.UNLIMITED).also { reads = it }
             launch { for (id in reads) if (id == null) readAll() else readOne(id) }
             events.onSubscription { emit(AgentEvent(null, AgentEvent.HELLO, JsonObject(emptyMap()))) }
                 .filter { it.type == AgentEvent.HELLO || it.type == Widget.UPDATED }
@@ -192,6 +229,7 @@ class WidgetStore(
                 }
         }
     } finally {
+        reads = null
         stateFlow.value = null
         gone.clear()
     }

@@ -102,7 +102,7 @@ final class ComputerSignInViewController: CloudStageViewController {
                      intent: ComputerSignIn.Intent? = nil, whileActive: Bool = true) -> CloudNavigationController {
         let connections = context.account.agentConnections
         let server = connection.flatMap(connections.server(for:))
-        let name = server.flatMap(OnboardingCache.title) ?? HappyCloud.handle(server: server) ?? HappyCloud.name
+        let name = connection.flatMap(OnboardingCache.title) ?? server.flatMap(OnboardingCache.title) ?? HappyCloud.handle(server: server) ?? HappyCloud.name
         let step = ComputerSignInViewController(connections.computerSignIn(link), bearer: connection.flatMap { connections.cloudBearer(for: $0, whileActive: whileActive) },
                                                 connection: connection, serverName: name, context: context, onboarding: onboarding, intent: intent)
         return navigation(step)
@@ -131,6 +131,7 @@ final class ComputerSignInViewController: CloudStageViewController {
     /// handoff, as its own card asks.
     private static func found(_ context: AppContext) async -> Found {
         var chats: [CloudServer]?
+        let owner = context.account.cloudDirectory?.entry(for: CloudScreens.account)?.id
         if let account = CloudScreens.account {
             chats = try? await CloudScreens.inTime(HappyCloud.name, limit: .seconds(5)) { try await account.home() }.servers.filter { $0.onboardingChatOpen == true }
         }
@@ -138,15 +139,23 @@ final class ComputerSignInViewController: CloudStageViewController {
         let members = await members(connections)
         let open: String? = if case .agentConnection(let shown) = context.account.state { shown.id } else { nil }
         let kept = connections.usable.filter { connections.cloudBearer(for: $0.id) != nil }
-        let chosen = ComputerSignIn.server(among: kept, open: open, chats: chats?.map { $0.origin ?? $0.url })
-        func inChat(_ each: AgentConnection) -> Bool { chats?.contains { $0.origin == connections.server(for: each.id) ?? each.server } == true }
+        func inChat(_ each: AgentConnection) -> Bool {
+            guard let membership = connections.membership(for: each.id) else {
+                return owner == nil && chats?.contains { $0.origin == connections.server(for: each.id) ?? each.server } == true
+            }
+            return membership.accountID == owner && chats?.contains { $0.id == membership.serverID } == true
+        }
+        // A chat on a shared server may belong to a different member from
+        // the connection currently open. Only its own membership can sign in.
+        let candidates = chats?.isEmpty == false ? kept.filter { inChat($0) } : kept
+        let chosen = ComputerSignIn.server(among: candidates, open: open, chats: chats?.map { $0.origin ?? $0.url })
         // Named among every one saved: one signed out or waiting can still be taken for another.
         let saved = connections.accounts.filter { HappyCloud.isCloud(connections.server(for: $0.id) ?? $0.server) }
         let names = Dictionary(uniqueKeysWithValues: zip(saved.map(\.id), ComputerSignIn.names(saved.map { each in
             let origin = connections.server(for: each.id) ?? each.server
             let handle = HappyCloud.handle(server: origin) ?? each.name
             // A chat's server may have no name of its own yet: as Your servers lists it, with its handle where two are.
-            let name = inChat(each) ? Strings.CloudOnboardingChat.listedTitle + ((chats?.count ?? 0) > 1 ? " · \(handle)" : "") : origin.flatMap(OnboardingCache.title) ?? handle
+            let name = inChat(each) ? Strings.CloudOnboardingChat.listedTitle + ((chats?.count ?? 0) > 1 ? " · \(handle)" : "") : OnboardingCache.title(each.id) ?? origin.flatMap(OnboardingCache.title) ?? handle
             return (name, origin ?? each.id, members[each.id])
         })))
         let offers = ComputerSignIn.offers(names.map { ($0, $1) }, open: kept.contains { $0.id == open } ? open : nil)
@@ -163,7 +172,7 @@ final class ComputerSignInViewController: CloudStageViewController {
         let unclear = kept.filter { !offers.offered.contains($0.id) && names[$0.id] != taken }
         let first = servers.first { $0.connection == chosen }
         return Found(servers: (first.map { [$0] } ?? []) + servers.filter { $0.connection != chosen }, chosen: first,
-                     unlisted: chats?.contains { chat in !kept.contains { $0.server == chat.origin } } == true,
+                     unlisted: chats?.contains { chat in !candidates.contains { $0.server == chat.origin } } == true,
                      unclear: Set(unclear.compactMap { names[$0.id] }).sorted(), openFirst: unclear.contains { $0.id == chosen })
     }
 

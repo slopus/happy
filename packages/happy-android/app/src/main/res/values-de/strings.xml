@@ -842,6 +842,10 @@
     <string name="onboarding_open_step">Öffne Happy und wähle „Link Mobile App“</string>
     <string name="onboarding_open_body">Das ist der letzte Einrichtungsschritt auf deinem Computer. Dort erscheint ein QR-Code.</string>
     <string name="onboarding_scan_step">Scanne den QR-Code</string>
+    <string name="onboarding_set_up_server">Server einrichten</string>
+    <string name="onboarding_welcome_email_body">Wir senden dir einen Code per E-Mail, mit dem du fortfahren kannst.</string>
+    <string name="onboarding_continue_without_account">Ohne Konto fortfahren</string>
+    <string name="onboarding_scan_hint">Lade Happy Desktop von happy.engineering herunter und wähle „Mobile App verknüpfen“.</string>
     <string name="onboarding_scan_button">QR-Code scannen</string>
     <string name="onboarding_paste_link">QR-Code lässt sich nicht scannen? Link einfügen</string>
     <string name="onboarding_paste_link_title">Link einfügen</string>
@@ -1070,9 +1074,6 @@
     <string name="new_work_bot_note">Ein Bot ist wie ein Teammitglied: eine dauerhafte Unterhaltung mit einem eigenen Ordner. Sag ihm in deiner ersten Nachricht, was zu tun ist.</string>
     <string name="new_work_task_failed">Die Aufgabe konnte nicht gestartet werden. %1$s Dein Text und deine Anhänge sind noch da.</string>
     <string name="new_work_bot_failed">Der Bot konnte nicht gestartet werden. %1$s Dein Text und deine Anhänge sind noch da.</string>
-
-    <string name="computer_step_desktop_button">Mobile Einrichtung fortsetzen</string>
-    <string name="computer_step_switch">Wechsle oben zu %1$s und klicke dann auf die regenbogenfarbene Schaltfläche „%2$s“.</string>
 
     <string name="cloud_invites_revoke">Widerrufen</string>
     <string name="cloud_invites_revoke_title">Diese Einladung widerrufen?</string>

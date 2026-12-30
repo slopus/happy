@@ -165,6 +165,77 @@ final class GenUILayoutTests: XCTestCase {
         XCTAssertEqual(GenUIMosaicLayout(width: 302, count: 9, ratio: 0.75).tiles.count, 5)
     }
 
+    func testMaxHeightCapsEveryPictureAndKeepsItsShape() {
+        XCTAssertEqual(["short", "medium", "tall"].map(GenUIMetrics.maxHeight), [120, 200, 360])
+        XCTAssertNil(GenUIMetrics.maxHeight(nil))
+        XCTAssertNil(GenUIMetrics.maxHeight("huge"))
+        // A figure narrows; one already under its cap is left alone, and the platform's own cap still holds.
+        XCTAssertEqual(GenUIMetrics.figure(width: 358, pixels: CGSize(width: 1500, height: 1000), shape: "landscape", most: 120), CGSize(width: 180, height: 120))
+        XCTAssertEqual(GenUIMetrics.figure(width: 150, pixels: CGSize(width: 1500, height: 1000), shape: "landscape", most: 120), CGSize(width: 150, height: 100))
+        XCTAssertEqual(GenUIMetrics.figure(width: 700, pixels: CGSize(width: 1000, height: 2000), shape: "portrait", most: 900), CGSize(width: 210, height: 420))
+        for ratio: CGFloat in [0.75, 1, 4.0 / 3.0] {
+            for count in 1...6 {
+                for most: CGFloat in [120, 200, 360] {
+                    for width: CGFloat in [272, 358, 700] {
+                        let free = GenUIMosaicLayout(width: width, count: count, ratio: ratio)
+                        let capped = GenUIMosaicLayout(width: width, count: count, ratio: ratio, most: most)
+                        let name = "\(count) tiles of \(ratio) at \(width), most \(most)"
+                        guard free.size.height > most else { XCTAssertEqual(capped, free, name); continue }
+                        XCTAssertLessThanOrEqual(capped.size.height, most, name)
+                        XCTAssertGreaterThan(capped.size.height, most - 6, name)
+                        XCTAssertLessThanOrEqual(capped.size.width, width, name)
+                        // The first tile's shape, give or take a rounded point. A lone one's is its
+                        // picture's: uncapped it may be cropped at the platform's own height.
+                        let shape = count == 1 ? ratio : free.tiles[0].height / free.tiles[0].width
+                        XCTAssertEqual(capped.tiles[0].height, capped.tiles[0].width * shape, accuracy: 1.5, name)
+                    }
+                }
+            }
+        }
+        // A carousel's cards narrow until their picture is no taller.
+        let cards = GenUICarouselLayout(viewport: 390, inset: 16, shape: "landscape", count: 3, most: 120) { _ in 200 }
+        XCTAssertEqual(cards.cardWidth, 160)
+        XCTAssertEqual(GenUICarouselLayout(viewport: 390, inset: 16, shape: "landscape", count: 3, most: 360) { _ in 200 }.cardWidth, 278)
+    }
+
+    func testMaxHeightCapsAPlotWithItsLabelsButNotItsLegend() {
+        func plot(_ width: CGFloat, _ most: CGFloat?, legend: [CGSize] = []) -> GenUIPlotLayout {
+            GenUIPlotLayout(width: width, fractions: [0, 0.5, 1], tickLabelWidth: 20, categories: 4, labelLine: 14, legend: legend, most: most)
+        }
+        XCTAssertEqual(plot(358, nil).plot.height, 201)
+        for width: CGFloat in [272, 358, 700] {
+            XCTAssertEqual(plot(width, 120).size.height, 120)
+            XCTAssertLessThanOrEqual(plot(width, 360).size.height, plot(width, nil).size.height)
+        }
+        // A cap it is already under changes nothing.
+        XCTAssertEqual(plot(272, 360), plot(272, nil))
+        let legend = [CGSize(width: 60, height: 18)]
+        XCTAssertEqual(plot(358, 120, legend: legend).size.height, 120 + 18 + GenUIPlotLayout.Metrics.legendGap)
+    }
+
+    func testMaxHeightCapsADonutsRingAndThinsIt() {
+        let full = GenUIDonutLayout(width: 358, rows: 3, totalLine: 30, labelLine: 18)
+        XCTAssertEqual(full.ring, CGRect(x: 85, y: 0, width: 188, height: 188))
+        XCTAssertEqual(full.thickness, 26)
+        let short = GenUIDonutLayout(width: 358, rows: 3, totalLine: 30, labelLine: 18, most: 120)
+        XCTAssertEqual(short.ring, CGRect(x: 119, y: 0, width: 120, height: 120))
+        XCTAssertEqual(short.thickness, 17)
+        XCTAssertEqual(short.rows.map(\.height), full.rows.map(\.height))
+        XCTAssertEqual(GenUIDonutLayout(width: 358, rows: 3, totalLine: 30, labelLine: 18, most: 200), full)
+    }
+
+    func testAnExpandControlSitsInThePlotsTopTrailingCorner() {
+        let control = GenUIMetrics.expandControl(width: 358, top: 30)
+        XCTAssertEqual(control.touch, CGRect(x: 314, y: 30, width: 44, height: 44))
+        XCTAssertEqual(control.plate, CGRect(x: 16, y: 0, width: 28, height: 28))
+        // The plot ends short of it, and is as tall as without it.
+        func plot(_ clear: CGFloat) -> GenUIPlotLayout {
+            GenUIPlotLayout(width: 358, fractions: [0, 1], tickLabelWidth: 20, categories: 4, labelLine: 14, legend: [], most: 120, clear: clear)
+        }
+        XCTAssertLessThan(plot(GenUIMetrics.expandClear).plot.maxX, control.touch.minX + control.plate.minX)
+        XCTAssertEqual(plot(GenUIMetrics.expandClear).size, plot(0).size)
+    }
+
     func testTheCarouselSizesCardsByShape() {
         let landscape = GenUICarouselLayout(viewport: 390, inset: 16, shape: "landscape", count: 3) { _ in 200 }
         XCTAssertEqual(landscape.cardWidth, 278)

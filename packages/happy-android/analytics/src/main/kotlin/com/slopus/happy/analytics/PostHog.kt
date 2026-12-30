@@ -7,8 +7,8 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Call
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -62,8 +62,8 @@ internal class PostHog(http: OkHttpClient, private val apiKey: String, private v
         }
     }
 
-    /** `/flags?v=2` for [distinctId]: the flags that are on. Throws when PostHog didn't answer, or the ask was called off. */
-    suspend fun flags(distinctId: String, valid: () -> Boolean = { true }): Set<String> = withContext(Dispatchers.IO) {
+    /** `/flags?v=2` for [distinctId]: the flags that are on, with their variants. Throws when PostHog didn't answer, or the ask was called off. */
+    suspend fun flags(distinctId: String, valid: () -> Boolean = { true }): FlagsNews.Answer = withContext(Dispatchers.IO) {
         val body = JsonObject(mapOf("api_key" to JsonPrimitive(apiKey), "distinct_id" to JsonPrimitive(distinctId)))
         val text = call(post("flags/?v=2", body), valid) { response ->
             if (!response.isSuccessful) throw IOException("PostHog flags: HTTP ${response.code}")
@@ -122,9 +122,15 @@ internal class PostHog(http: OkHttpClient, private val apiKey: String, private v
             ),
         )
 
-        fun parseFlags(response: JsonObject): Set<String> {
-            val flags = response["flags"] as? JsonObject ?: return emptySet()
-            return flags.filter { (_, flag) -> (flag as? JsonObject)?.get("enabled")?.jsonPrimitive?.booleanOrNull == true }.keys
+        fun parseFlags(response: JsonObject): FlagsNews.Answer {
+            val whole = (response["errorsWhileComputingFlags"] as? JsonPrimitive)?.booleanOrNull != true
+            val flags = response["flags"] as? JsonObject ?: return FlagsNews.Answer(emptyMap(), whole = false)
+            val on = LinkedHashMap<String, String?>()
+            for ((key, flag) in flags) {
+                if (flag !is JsonObject || (flag["enabled"] as? JsonPrimitive)?.booleanOrNull != true) continue
+                on[key] = (flag["variant"] as? JsonPrimitive)?.contentOrNull
+            }
+            return FlagsNews.Answer(on, whole)
         }
     }
 }

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Warm iOS builds on a Mac kept for them: the SwiftPM packages, DerivedData,
-# Xcode's compilation cache and the calls core outlive every workspace, so a
+# Xcode's compilation cache and the Rust cores outlive every workspace, so a
 # build compiles only what changed. Nothing signs or uploads. See
 # docs/FAST-BUILDS.md for the numbers and how to schedule refresh.
 #
@@ -23,6 +23,7 @@
 #   cas/                Xcode's compilation cache, for archives
 #   derived/<name>      DerivedData for one checkout folder
 #   calls-core/<key>    HappyCallsCoreFFI.xcframework for one happy-calls-core tree and rustc
+#   widget-core/<key>   the same for happy-widget-core: the package its build-ios.sh leaves in dist/ios
 #   cargo/              CARGO_TARGET_DIR for those builds
 set -euo pipefail
 warm=${HAPPY_IOS_WARM:-$HOME/happy-ios-warm}
@@ -76,42 +77,43 @@ packages() {
     printf '%s' "$dir"
 }
 
-# Calls' media core, which Release links: built once per happy-calls-core tree
-# and Rust toolchain, kept, and cloned into place; on a hit cargo never runs.
-# From cold, build-ios.sh takes about 5 minutes on a quiet Mac.
-calls_core() {
-    local repo=$1 required=$2 core key cached
-    core=$repo/packages/happy-calls-core
+# A Rust core that Release links: built once per git tree of its package and
+# Rust toolchain, kept, and cloned into place; on a hit cargo never runs.
+#   rust_core <checkout> <required> <kept as> <package> <build-ios.sh's folder> <what it builds>
+# From cold, each takes about 5 minutes on a quiet Mac.
+rust_core() {
+    local repo=$1 required=$2 name=$3 tree=$4 core=$1/$5 built=$1/$5/$6 key cached mark
+    mark=$core/dist/.fast-build-key
     key=
-    if [[ -z $(git -C "$repo" status --porcelain -- packages/happy-calls-core) ]]; then
+    if [[ -z $(git -C "$repo" status --porcelain -- "$tree") ]]; then
         # The tree covers Cargo.lock, the crate and build-ios.sh (targets, profile).
-        key=$(git -C "$repo" rev-parse HEAD:packages/happy-calls-core)-$(cd "$core" && rustc -V | shasum | cut -c1-8)
+        key=$(git -C "$repo" rev-parse "HEAD:$tree")-$(cd "$core" && rustc -V | shasum | cut -c1-8)
     fi
-    cached=$warm/calls-core/$key/HappyCallsCoreFFI.xcframework
+    cached=$warm/$name/$key/$(basename "$built")
     if [[ -n $key && -d $cached ]]; then
         # Placed once per key, so Xcode sees an unchanged framework afterwards.
-        if [[ $(cat "$core/dist/.fast-build-key" 2>/dev/null) != "$key" ]]; then
-            rm -rf "$core/dist/HappyCallsCoreFFI.xcframework"
+        if [[ $(cat "$mark" 2>/dev/null) != "$key" ]]; then
+            rm -rf "$built"
             mkdir -p "$core/dist"
             cp -c -R "$cached" "$core/dist/"
-            printf '%s\n' "$key" >"$core/dist/.fast-build-key"
+            printf '%s\n' "$key" >"$mark"
         fi
         return
     fi
     if [[ $required != yes ]]; then
-        say "no built calls core for this happy-calls-core; the Debug build leaves calls' media out"
+        say "no built $name for this $tree; the Debug build leaves it out"
         return
     fi
-    say "building calls core (Rust) for happy-calls-core ${key:-with local changes}"
-    rm -f "$core/dist/.fast-build-key"
+    say "building $name (Rust) for $tree ${key:-with local changes}"
+    rm -f "$mark"
     CARGO_HOME=$(cd "${CARGO_HOME:-$HOME/.cargo}" && pwd -P) CARGO_TARGET_DIR="$warm/cargo" \
         /usr/bin/lockf -k "$warm/cargo.lock" "$core/build-ios.sh" >&2
     if [[ -n $key ]]; then
-        rm -rf "$warm/calls-core/$key.part"
-        mkdir -p "$warm/calls-core/$key.part"
-        cp -c -R "$core/dist/HappyCallsCoreFFI.xcframework" "$warm/calls-core/$key.part/"
-        rm -rf "$warm/calls-core/$key" && mv "$warm/calls-core/$key.part" "$warm/calls-core/$key"
-        printf '%s\n' "$key" >"$core/dist/.fast-build-key"
+        rm -rf "$warm/$name/$key.part"
+        mkdir -p "$warm/$name/$key.part"
+        cp -c -R "$built" "$warm/$name/$key.part/"
+        rm -rf "$warm/$name/$key" && mv "$warm/$name/$key.part" "$warm/$name/$key"
+        printf '%s\n' "$key" >"$mark"
     fi
 }
 
@@ -137,7 +139,12 @@ build() {
     [[ -f $ios/project.yml ]] || { echo "$repo is not a Happy checkout" >&2; exit 2; }
     dd=${HAPPY_IOS_DERIVED:-$(derived "$repo")}
     mkdir -p "$warm/derived"
-    calls_core "$repo" "$([[ $kind == archive ]] && echo yes || echo no)"
+    local required=no
+    [[ $kind == archive ]] && required=yes
+    rust_core "$repo" $required calls-core packages/happy-calls-core \
+        packages/happy-calls-core dist/HappyCallsCoreFFI.xcframework
+    rust_core "$repo" $required widget-core packages/happy-widget-core \
+        packages/happy-widget-core/clients/widget-core dist/ios
     (cd "$ios" && xcodegen generate --quiet)
     mkdir -p "$ios/Happy.xcodeproj/project.xcworkspace/xcshareddata/swiftpm"
     cp "$ios/Package.resolved" "$ios/Happy.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/"

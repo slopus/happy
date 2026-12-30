@@ -38,7 +38,7 @@ final class CloudEmailScreensTests: XCTestCase {
     private func context() -> AppContext {
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
-            credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
+            credentialStore: InMemoryCredentialStore(), storeDirectory: nil, cloudDirectory: .inMemory(),
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) })
         return AppContext(account: account, variant: .preview, version: "test")
     }
@@ -222,12 +222,13 @@ final class CloudEmailScreensTests: XCTestCase {
         let pass = Self.jwt(audience: HappyCloud.api + "/")
         await http.answer("POST /v2/auth/email/verify", 200, #"{"id_token":"\#(Self.jwt(audience: "happy"))","expires_in":300}"#)
         await http.answer("POST /v1/session", 200, #"{"access_token":"\#(pass)","refresh_token":"ar1","expires_in":3600}"#)
-        await http.answer("GET /v1/servers", 200, #"{"servers":[{"id":"s1","name":"acme","url":"","role":"owner"}]}"#)
+        await http.answer("GET /v1/servers", 200, #"{"account":{"id":"a1"},"servers":[{"id":"s1","name":"acme","url":"","role":"owner"}]}"#)
+        await http.answer("GET /v1/me", 200, #"{"account":{"id":"a1"}}"#)
         type("123456", into: screen.field)
         // The stack holds the step going out until the push is over.
-        await settle { navigation.topViewController is CloudServersViewController && navigation.transitionCoordinator == nil }
-        XCTAssertTrue(navigation.topViewController is CloudServersViewController, "signed in, as after Apple")
-        XCTAssertEqual(navigation.viewControllers.count, 1, "the servers in the place of every sign-in step: Back never returns to one")
+        await settle { navigation.topViewController is ServersViewController && navigation.transitionCoordinator == nil }
+        XCTAssertTrue(navigation.topViewController is ServersViewController, "signed in, as after Apple")
+        XCTAssertEqual(navigation.viewControllers.count, 1, "Your servers in the place of every sign-in step: Back never returns to one")
         await settle { await http.requests.contains { $0.url.path == "/v1/servers" } }
         let listed = await http.requests.last { $0.url.path == "/v1/servers" }
         XCTAssertEqual(listed?.headers["Authorization"], "Bearer \(pass)")
@@ -390,6 +391,7 @@ final class CloudEmailScreensTests: XCTestCase {
         let pass = Self.jwt(audience: HappyCloud.api + "/")
         await http.answer("POST /v2/auth/email/verify", 200, #"{"id_token":"\#(Self.jwt(audience: "happy"))","expires_in":300}"#)
         await http.answer("POST /v1/session", 200, #"{"access_token":"\#(pass)","refresh_token":"ar1","expires_in":3600}"#)
+        await http.answer("GET /v1/me", 200, #"{"account":{"id":"a1"}}"#)
         type("", into: screen.field)
         arrive("123 456", in: screen.field)
         XCTAssertEqual(screen.field.text.text, "123456")

@@ -5,7 +5,6 @@ import HappyCore
 import HappyLayout
 import HappyWire
 import QuickLook
-import SafariServices
 import UIKit
 import UniformTypeIdentifiers
 
@@ -90,9 +89,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// (`HomeCardsView`); new work's only.
     private let homeCardsView: HomeCardsView?
     private var homeCardsWatch: (@MainActor () -> Void)?
-    /// The New Tab page's Thread, Channel and DM, in the panel's place
-    /// (`NewTabController`); new work's only, until its first message.
-    private var newTab: NewTabController?
     /// The card being started and the task ID it goes under, kept so a
     /// second try of the same card answers the same task.
     private var cardStart: (cardId: String, taskId: String, mutationId: String)?
@@ -163,7 +159,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private let toolScreens = NSHashTable<AgentToolViewController>.weakObjects()
     private var following: Task<Void, Never>?
     private var planning: Task<Void, Never>?
-    private var planned: (items: [ChatItem], key: ChatPlanner.Key, copied: String?, opened: Set<String>, proposals: [String: ProposalShown], widgets: [String: WidgetShown], queued: Set<String>)?
+    private var planned: (items: [ChatItem], key: ChatPlanner.Key, copied: String?, opened: Set<String>, proposals: [String: ProposalShown], widgets: [String: WidgetShown], queued: Set<String>, charts: [String: [String: Set<String>]])?
     /// The steering waiting under the working line, as of the plans on
     /// screen: read with them, never with a snapshot they don't show yet.
     private var plansQueued = Set<String>()
@@ -173,6 +169,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// Finished turns opened on their work ("View traces"), by run, for
     /// this screen's life: every other finished turn is folded.
     private var expandedTurns = Set<String>()
+    /// Gen UI charts opened past their `maxHeight`, by row, then card.
+    private var expandedCharts: [String: [String: Set<String>]] = [:]
     /// Settings › Appearance › Group tool calls, as this screen last read it.
     private lazy var groupsToolCalls = session.localSettings.groupsToolCalls
     /// Settings › Appearance › Always use bubbles, as this screen last read it.
@@ -224,6 +222,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         known.subagents = chat.subagentTitles
         known.instanceId = session.instanceId
         known.server = HappyCloud.serverName(session.server)
+        known.contextAgentId = session.client.workspaceless ? media.agentId : nil
         known.closedFiles = closedFiles
         // Only the work of what the messages link shows: another agent
         // starting or stopping plans nothing again.
@@ -236,8 +235,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private var linkedAgents: Set<String> = []
     /// File links found not to open here, read as their words.
     private var closedFiles: Set<String> = []
-    /// Only one launch may reach Safari while this chat is visible.
-    private var openingPreview: Task<Void, Never>?
     /// File links being read, so a second tap waits for the first.
     private var openingFiles: Set<String> = []
     private var watch: Watch?
@@ -297,6 +294,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private var channelsLooked: Set<String> = []
     /// Opened to send something on: the keyboard comes up with it.
     var startsWriting = false
+    /// Opened in place of a conversation the person was typing in.
+    var startsTyping = false
     #if DEBUG
     private var probe: ScrollProbe?
     private var composeTrace: ComposeTrace?
@@ -323,7 +322,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private var page = ChatPage.chat
     /// The items the chat had when it was swiped away: replies since are unread.
     private var seenAway: Set<String>?
-    private var popWaits = false
+    /// The back swipe its pages wait for: its stack's, which may change.
+    private weak var popAwaited: UIGestureRecognizer?
     private var titleView: ChatTitleView { header.titleView }
     /// Who else has this conversation open, floating under the title so
     /// the title keeps the bar's middle; a new task gets it once the
@@ -352,10 +352,34 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// Those of them still waiting for the agent, as last shown.
     private var ownWaiting: Set<String> = []
     private var typing: TypingFollower?
+    /// What it is beside, for a conversation opened from a thing of the
+    /// server's: it names it, and says what to ask while it is empty.
+    var about: ChatAbout? {
+        didSet {
+            guard about != oldValue, isViewLoaded else { return }
+            // One that turned out to be beside something shares as that does.
+            if (oldValue == nil) != (about == nil) { showHeader(animated: false) }
+            applyTitle()
+            showAbout()
+        }
+    }
+    /// Told as it is laid out and as it appears, for what it is beside to
+    /// place it anew (`ServerDocumentPage`).
+    var placed: () -> Void = {}
+    private var aboutView: ChatAboutView?
+    private var appeared = false
+    /// Over a conversation opened as a plain one whose task has content,
+    /// until that takes its place.
+    private var cover: UIView?
+    /// Shown as a plain conversation: one that becomes a document's then
+    /// opens in its sidebar, with what was being written.
+    private var shownPlain = false
+    private var switchWaits = false
 
     init(session: Session, agentId: String, title: String, spaceId: String?, intro: Intro?, newTask: NewTask? = nil, prefill: ChatPrefill? = nil, saying: String? = nil, previewing: Bool = false,
-         focusing messageId: String? = nil) {
+         focusing messageId: String? = nil, about: ChatAbout? = nil) {
         self.session = session
+        self.about = about
         focusMessageId = previewing ? nil : messageId
         self.saying = previewing ? nil : saying
         self.spaceId = spaceId
@@ -392,7 +416,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
                                        maxPhotoBytes: AttachmentRules.maxImageBytes)
         super.init(nibName: nil, bundle: nil)
         self.title = title
-        if newTask == nil, !title.isEmpty { card.configuration.placeholder = Strings.Composer.reply(to: title) }
+        if newTask == nil, about == nil, !title.isEmpty { card.configuration.placeholder = Strings.Composer.reply(to: title) }
         titleView.text = title
         header.resize()
         navigationItem.titleView = header
@@ -435,7 +459,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         super.viewDidLoad()
         // However it was opened, its bot or task is in the sidebar (`SidebarVisits`).
         sidebarVisited(previewing || newTask != nil ? nil : .conversation(agentId: shownAgentId), session: session)
-        NotificationCenter.default.addObserver(self, selector: #selector(cancelOpeningPreview), name: UIApplication.willResignActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(reportFailures), name: UIApplication.didBecomeActiveNotification, object: nil)
         view.insertSubview(wallpaper, at: 0)
         showGround()
@@ -518,11 +541,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         pictures.host = { [weak self] in self }
         pictures.onChange = { [weak self] in
             guard let self else { return }
-            card.configuration.attachments = pictures.images.map {
-                AgentInputAttachmentPreview(id: $0.id, fileURL: $0.attachment.fileURL, name: $0.attachment.name, mimeType: $0.attachment.mimeType, preparing: $0.preparing)
-            }
+            card.configuration.attachments = pictures.images.map { AgentInputAttachmentPreview($0) }
             updatePrimary()
-            showWriting()
         }
         if newWorkPanel != nil { followGlobalSkills() }
         if let newWorkPanel, let newTask {
@@ -553,7 +573,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             lastDraftEdit = openingDraft.updatedAt
             showDraft(openingDraft.text)
         }
-        if newWorkPanel != nil { setUpNewTab() }
         followDeletion()
         view.addSubview(composerScrim)
         jump.isHidden = true
@@ -662,6 +681,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         // The note is in place before the first watch can show it.
         watch = session.watch { [weak self] snapshot in self?.follow(snapshot); self?.applyGate() }
         homeWatch = session.watchHome { [weak self] home in self?.follow(home) }
+        scriptsWatch = session.scripts.watch { [weak self] id in
+            // A widget's script drew another card, and this conversation shows it.
+            if self?.planned?.widgets[id] != nil { self?.replan() }
+        }
         if !previewing {
             accessWatch = session.watchAccess { [weak self] in self?.applyGate() }
             homeGateWatch = session.watchHome { [weak self] _ in self?.applyGate(); self?.followTask() }
@@ -763,6 +786,14 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        session.warm.didDisplay()
+        appeared = true
+        if belongsBeside(chat) { return }
+        placed()
+        if startsTyping {
+            startsTyping = false
+            card.focus()
+        }
         focusIfReady()
         if startsWriting {
             startsWriting = false
@@ -771,8 +802,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         sayForwardRefused()
         automatonShare?.appeared()
         // The edge's swipe is always back's, on every page.
-        if pagesOn, !popWaits, let pop = navigationController?.interactivePopGestureRecognizer {
-            popWaits = true
+        if pagesOn, let pop = navigationController?.interactivePopGestureRecognizer, pop !== popAwaited {
+            popAwaited = pop
             pager.panGestureRecognizer.require(toFail: pop)
             pager.leave.require(toFail: pop)
             // UltraList's pan begins for sideways motion too: it waits for
@@ -798,7 +829,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        cancelOpeningPreview()
         if !previewing, ReviewRequests.isComplete(chat) {
             ReviewRequests.shared.leaving(self)
         }
@@ -845,7 +875,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             keyboard.deactivate()
             landKeyboardRiders()
         }
-        if isMovingFromParent || navigationController == nil {
+        if ScreenMoves.closes(self) {
             ultraKeyboard?.invalidate()
             ultraKeyboard = nil
             following?.cancel()
@@ -1172,7 +1202,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let held = list.isTracking || list.isDragging || list.isDecelerating
         insetMotion = ChatUltraKeyboard.Change(transition: .keyboard(duration), compensates: !held)
         defer { insetMotion = nil }
-        newTabHeld = true
         UIView.animate(withDuration: duration, delay: 0, options: [UIView.AnimationOptions(rawValue: curve << 16), .beginFromCurrentState, .allowUserInteraction]) {
             // The bar goes or comes back in the keyboard's time, so the
             // transcript moves once.
@@ -1181,9 +1210,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             self.view.layoutIfNeeded()
         }
         keyboardHeading(top >= view.bounds.maxY ? .down : .up)
-        keyboardMotionEnds = CACurrentMediaTime() + duration
-        rideGoTo()
-        followNewTab()
     }
 
     /// The keyboard is headed away or back: the card folds as it leaves
@@ -1217,8 +1243,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     }
 
     /// What rides the keyboard: placed from its top, so carried with it.
-    /// The New Tab page isn't one: it is placed on every frame from where
-    /// the card is drawn (`placeNewTab`).
     private var keyboardRiders: [UIView] { [card, quoteBar, questionDock, formTray, jump, composerScrim, slash.list, mentions.list, stickers.offer, awayStrip] + (newWorkPanel.map { [$0] } ?? []) }
 
     /// The list's keyboard moved: the screen takes its new layout at once,
@@ -1229,9 +1253,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// bottom, so its height moves too.
     private func followUltraKeyboard(_ change: ChatUltraKeyboard.Change) {
         guard isViewLoaded, view.window != nil else { return }
-        // A finger's move is drawn at once, from the card as laid out; a
-        // motion from the card's next frame on.
-        newTabHeld = !change.transition.isImmediate
         ChatComposerMotion.follow(list: ultra.list, riders: keyboardRiders, scrim: composerScrim, finishes: change.finishes) {
             insetMotion = change
             defer { insetMotion = nil }
@@ -1243,11 +1264,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         // put straight back up (a swipe back let go) has no heading: up is
         // where it is.
         keyboardHeading(change.heading ?? ((ultraKeyboard?.height ?? 0) > 0 ? .up : nil))
-        if change.transition.curve == .keyboardSpring, !change.transition.isImmediate {
-            keyboardMotionEnds = CACurrentMediaTime() + change.transition.duration
-            rideGoTo()
-        }
-        followNewTab()
     }
 
     /// The screen has gone or the keyboard is done with: nothing the list's
@@ -1280,7 +1296,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         ChatScreenLayout.compactCard(
             short: short,
             large: traitCollection.userInterfaceIdiom == .pad || ChatScreenLayout.isLarge(view.bounds.size),
-            focused: card.isTextFocused && !keyboardLeaving,
+            // Coming in with the keyboard, it has the focus from its first
+            // frame, so it doesn't open again once the push is over.
+            focused: card.isTextFocused && !keyboardLeaving || keyboardPushed && focusPending && focusesOnOpen,
             hasContent: !card.isEmpty || !card.configuration.attachments.isEmpty
         )
     }
@@ -1366,10 +1384,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     }
 
     /// The keyboard is this screen's, or a form's field in its transcript
-    /// or the New Tab page's finder has it: a drag down the transcript
-    /// carries it away all the same.
+    /// has it: a drag down the transcript carries it away all the same.
     private var hasKeyboard: Bool {
-        ownsKeyboard || formField?.isFirstResponder == true || newTab?.view.field.isFirstResponder == true
+        ownsKeyboard || formField?.isFirstResponder == true
     }
 
     /// The form's field that last took the keyboard (`genUIFieldBeganEditing`),
@@ -1383,14 +1400,12 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     /// The panel centred between the bar's foot and the card's top, so it
     /// moves with the card, in the same animation, as the keyboard comes
-    /// and goes. Short of room it stands on the card and runs up under the
-    /// bar; it is never hidden for it.
+    /// and goes. Short of room it gives way between the two, its picture
+    /// first (`NewWorkLayout`): never over the bar's controls or the card.
     private func layoutNewWorkPanel(above card: CGRect) {
         guard let newWorkPanel, !newWorkPanelGone else { return }
         let layout = newWorkPanel.layout(width: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets), top: view.safeAreaInsets.top, bottom: card.minY)
         newWorkPanel.place(layout)
-        // Held, the card's motion is placed from its next frame.
-        if newTab != nil, !newTabHeld { followNewTab(now: true) }
         if let homeCardsView {
             if homeCardsView.frame != view.bounds { homeCardsView.frame = view.bounds }
             homeCardsView.room = (view.safeAreaInsets.top, card.minY, LayoutInsets(view.safeAreaInsets))
@@ -1409,146 +1424,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     private func applyHomeCards() {
         guard let homeCardsView, let newWorkPanel, !newWorkPanelGone else { return }
-        // The New Tab page's cards stand in the panel's place, the server's
-        // cards' too; a private task, a thread alone, shows the panel as ever.
-        let tab = newTab != nil && !newWorkPanel.isPrivate
-        newTab?.view.isHidden = !tab
-        let shows = !tab && !homeCardsView.cards.isEmpty && !newWorkPanel.isPrivate
+        let shows = !homeCardsView.cards.isEmpty && !newWorkPanel.isPrivate
         if !shows, homeCardsView.isExpanded { homeCardsView.setExpanded(false, animated: false) }
         homeCardsView.isHidden = !shows
-        newWorkPanel.isHidden = shows || tab
+        newWorkPanel.isHidden = shows
         view.setNeedsLayout()
-    }
-
-    // MARK: New Tab
-
-    /// The card is about to be given its motion: the page stays as drawn
-    /// until the motion is on the card, so its first frame is the card's.
-    private var newTabHeld = false
-
-    /// The New Tab page placed now, unless the card has just been given a
-    /// motion that its presentation shows only from the next frame, and on
-    /// every frame after while the card moves.
-    private func followNewTab(now: Bool = false) {
-        newTabHeld = false
-        guard let tab = newTab?.view else { return }
-        if now, !placeNewTab() { return }
-        tab.follow { [weak self] in self?.placeNewTab() ?? false }
-    }
-
-    /// The New Tab page for the card as it is drawn this frame: under the
-    /// keyboard's motion the layer's presentation, which is where the
-    /// keyboard is; else the card as laid out, as a finger's move leaves
-    /// it (the presentation shows that only from the next frame). True
-    /// while something still moves.
-    private func placeNewTab() -> Bool {
-        guard let tab = newTab?.view, !tab.isHidden, !newWorkPanelGone else { return false }
-        let moving = card.layer.animationKeys()?.isEmpty == false
-        let drawn = moving ? card.layer.presentation()?.frame ?? card.frame : card.frame
-        if let ride = goToRide {
-            if moving, tab.isRiding {
-                tab.ride(NewTabMotion.ridden(from: ride.from, to: ride.to, at: drawn.minY))
-            } else {
-                goToRide = nil
-                tab.endRide()
-            }
-        }
-        tab.place(NewTabLayout(width: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets), top: headerFoot, composer: drawn, finding: tab.isFinding, row: tab.showsRow, goTo: tab.goToShown))
-        return moving
-    }
-
-    /// The composer is written in, or no longer: Go to gives way to it, or
-    /// comes back, riding the keyboard's motion where the keyboard comes or
-    /// goes with it (`rideGoTo`), else on its own spring.
-    private func showWriting() {
-        guard let tab = newTab?.view, !newWorkPanelGone else { return }
-        let writing = card.isTextFocused || !composerIsEmpty
-        guard tab.writing != writing else { return }
-        tab.writing = writing
-        // The keyboard's notification came first: its motion is on the card.
-        if CACurrentMediaTime() < keyboardMotionEnds { rideGoTo() }
-        if !newTabHeld { followNewTab() }
-    }
-
-    /// When the keyboard's last motion on the card ends.
-    private var keyboardMotionEnds: CFTimeInterval = 0
-
-    /// The composer's move Go to rides: its top from where it is drawn to
-    /// where it is laid out.
-    private var goToRide: (from: CGFloat, to: CGFloat)?
-
-    /// The composer has just been given the keyboard's motion: Go to, on
-    /// its way, rides it from here, so the Starts glide one way only. The
-    /// keyboard's alone: the card reshaping on focus is too short a move.
-    private func rideGoTo() {
-        guard let tab = newTab?.view, tab.goToMoving, card.layer.animationKeys()?.isEmpty == false else { return }
-        let from = card.layer.presentation()?.frame.minY ?? card.frame.minY
-        guard abs(card.frame.minY - from) >= 1 else { return }
-        goToRide = (from, card.frame.minY)
-        tab.beginRide()
-    }
-
-    /// The header's foot in this view, its floating buttons (Back,
-    /// Shared | Private) included: nothing of the New Tab page goes above it.
-    /// The bar counts only when it draws something over the page's column:
-    /// where the system puts Back and the status bar in a column at the
-    /// side (iPhone Duo), the empty bar over the page takes no room from it.
-    private var headerFoot: CGFloat {
-        let band = view.bounds.inset(by: UIEdgeInsets(top: 0, left: view.safeAreaInsets.left, bottom: 0, right: view.safeAreaInsets.right))
-        var feet = [view.window?.safeAreaInsets.top ?? view.safeAreaInsets.top]
-        if let bar = navigationController?.navigationBar, !bar.isHidden, bar.window != nil, !drawnFeet(in: bar, over: band).isEmpty {
-            feet.append(bar.convert(bar.bounds, to: view).maxY)
-        }
-        let control = privateItem.control
-        if offersPrivate, control.window != nil, !control.isHidden {
-            feet.append(control.convert(control.bounds, to: view).maxY)
-        }
-        return feet.max() ?? 0
-    }
-
-    /// The feet of the buttons, words and pictures `bar` shows over `band`:
-    /// a button by its whole frame, an empty title by none.
-    private func drawnFeet(in bar: UIView, over band: CGRect) -> [CGFloat] {
-        var feet: [CGFloat] = []
-        for sub in bar.subviews where !sub.isHidden && sub.alpha > 0.01 {
-            guard sub is UIControl || sub is UILabel || sub is UIImageView else {
-                feet += drawnFeet(in: sub, over: band)
-                continue
-            }
-            let frame = sub.convert(sub.bounds, to: view)
-            if !frame.isEmpty, frame.minX < band.maxX, frame.maxX > band.minX, shows(sub) { feet.append(frame.maxY) }
-        }
-        return feet
-    }
-
-    /// Words, a picture, or a view holding one.
-    private func shows(_ view: UIView) -> Bool {
-        if view.isHidden || view.alpha <= 0.01 { return false }
-        if let label = view as? UILabel { return label.text?.isEmpty == false || label.attributedText?.length ?? 0 > 0 }
-        if let image = view as? UIImageView { return image.image != nil }
-        return view.subviews.contains { shows($0) }
-    }
-
-    private func setUpNewTab() {
-        let tab = NewTabController(session: session, host: self)
-        newTab = tab
-        tab.text = { [weak self] in self?.card.text ?? "" }
-        tab.hasPictures = { [weak self] in self?.pictures.images.isEmpty == false }
-        tab.clearComposer = { [weak self] in self?.card.setText("", selection: NSRange(location: 0, length: 0)) }
-        // Private is a thread's: it shows while Thread is picked. Nothing
-        // else moves, and nothing animates; the cards' scroll view runs on
-        // over the row's room only while no row shows.
-        tab.onStart = { [weak self] _ in
-            self?.showHeader(animated: false)
-            _ = self?.placeNewTab()
-        }
-        tab.view.onFinding = { [weak self, weak tab] in
-            tab?.view.findingChanged()
-            self?.view.setNeedsLayout()
-        }
-        view.addSubview(tab.view)
-        applyHomeCards()
-        showWriting()
     }
 
     /// A card's action: the server makes the task, its context and prompt
@@ -1598,14 +1478,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         newWorkPanel.dismiss()
         homeCardsWatch?()
         homeCardsWatch = nil
-        if let tab = newTab?.view, !tab.isHidden {
-            tab.isUserInteractionEnabled = false
-            UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
-                tab.alpha = 0
-            } completion: { _ in
-                tab.isHidden = true
-            }
-        }
         if let homeCardsView, !homeCardsView.isHidden {
             UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
                 homeCardsView.alpha = 0
@@ -1614,6 +1486,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             }
         }
         showHeader(animated: true)
+        // A conversation now: Back leads past the New Tab page.
+        ComposeNavigation.arrived(at: self)
     }
 
     /// New work's Shared | Private, at the bar's right until its first
@@ -1644,6 +1518,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         if let known = client.knownToServePrivateTasks {
             guard known else { return }
             offersPrivate = true
+            newWorkPanel?.offersPrivate = true
             privateItem.isPrivate = newTask?.choice.isPrivate == true
             showHeader(animated: false)
             return
@@ -1651,6 +1526,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         Task { @MainActor [weak self] in
             guard await client.servesPrivateTasks(), let self, !newWorkPanelGone else { return }
             offersPrivate = true
+            newWorkPanel?.offersPrivate = true
             privateItem.isPrivate = newTask?.choice.isPrivate == true
             showHeader(animated: true)
         }
@@ -1661,9 +1537,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// Compose is home's alone (Steve), never a conversation's.
     private func showHeader(animated: Bool) {
         var items: [HeaderBar.Trailing: UIBarButtonItem] = [:]
-        if !previewing, let share = automatonShare?.barItem(from: self) ?? (media.agentId.isEmpty ? nil : conversationShare) { items[.share] = share }
+        if !previewing, let share = automatonShare?.barItem(from: self) ?? (media.agentId.isEmpty || about != nil ? nil : conversationShare) { items[.share] = share }
         if let automaton, automaton.hasCanvas { items[.canvas] = automaton.toggleItem }
-        let pending: [UIBarButtonItem] = offersPrivate && !newWorkPanelGone && (newTab?.shownStart ?? .thread) == .thread ? [privateItem] : []
+        let pending: [UIBarButtonItem] = offersPrivate && !newWorkPanelGone ? [privateItem] : []
         ConversationHeader.show(headerShown, title: header, items: HeaderBar.trailing(items), pending: pending, on: navigationItem, animated: animated)
         updateViewers(animated: animated)
     }
@@ -1838,6 +1714,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// The row's name as the sidebar has it, and whether it is one of its own.
     private var rowName: (label: String, titled: Bool, placeholder: Bool)?
     private var homeWatch: Watch?
+    private var scriptsWatch: Watch?
     /// The server's widgets as last heard, which presented ones are drawn from.
     private var widgetsHeld: WidgetLibrary.State?
 
@@ -1855,6 +1732,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         followPins()
         followReceipts()
         followTyping()
+        if belongsBeside(chat) { return }
         let busy = References.busy(in: home.allRows)
         if busy != homeBusy {
             let shown = subagentReferences
@@ -1898,12 +1776,12 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let own = chat.title.flatMap { $0.isEmpty ? nil : $0 }
         // Opened with no name and on no row (an agent newer than the home
         // this phone has read, from a push or a link): its own title.
-        guard let label = rowName.map({ $0.titled ? $0.label : own ?? $0.label }) ?? (unnamed ? own : nil) else { return }
+        guard let label = about?.title ?? rowName.map({ $0.titled ? $0.label : own ?? $0.label }) ?? (unnamed ? own : nil) else { return }
         // A draft's "New Tab" is a placeholder: italic, muted, never a name.
-        let placeholder = own == nil && rowName?.placeholder == true && rowName?.titled == false
+        let placeholder = about == nil && own == nil && rowName?.placeholder == true && rowName?.titled == false
         if titleView.isPlaceholder != placeholder { titleView.isPlaceholder = placeholder; header.resize() }
         if title != label { title = label }
-        if newTask == nil { card.configuration.placeholder = placeholder ? Strings.Composer.inputPlaceholder : Strings.Composer.reply(to: label) }
+        if newTask == nil { card.configuration.placeholder = placeholder || about != nil ? Strings.Composer.inputPlaceholder : Strings.Composer.reply(to: label) }
         if titleView.text != label { titleView.text = label; header.resize() }
         if previewing, previewTitle.text != label {
             previewTitle.text = label
@@ -1937,6 +1815,37 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         placeholder.accessibilityLabel = [Strings.Chat.loadFailed, said].compactMap { $0 }.joined(separator: ". ")
         placeholder.isHidden = false
         view.setNeedsLayout()
+    }
+
+    /// An empty conversation beside something says what may be asked of it.
+    private func showAbout() {
+        guard let about, chat.items.isEmpty, chat.loaded, !chat.notFound else {
+            aboutView?.isHidden = true
+            return
+        }
+        let shown = aboutView ?? {
+            let view = ChatAboutView()
+            view.onPick = { [weak self] words in self?.ask(words) }
+            self.view.insertSubview(view, aboveSubview: ultra)
+            aboutView = view
+            return view
+        }()
+        shown.show(about, enabled: mayWrite != false)
+        shown.isHidden = false
+        view.setNeedsLayout()
+    }
+
+    /// A suggestion, sent as if typed; what was being typed stays.
+    private func ask(_ words: String) {
+        guard mayWrite != false, !acceptingSend else { return }
+        let typed = card.text
+        guard typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            card.focus()
+            return
+        }
+        Haptics.play(.pick)
+        saying = words
+        sendSaid()
     }
 
     private func applyIntro() {
@@ -1992,6 +1901,12 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             chat = snapshot
             return
         }
+        if belongsBeside(snapshot) {
+            chat = snapshot
+            return
+        }
+        uncover()
+        if snapshot.loaded, viewIfLoaded?.window != nil { shownPlain = true }
         let wasSettled = settled(chat)
         let modeChanged = chat.mode != snapshot.mode
         chat = snapshot
@@ -2018,6 +1933,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         if wasSettled != settled(snapshot), let intro { introView.configure(intro, settled: settled(snapshot)) }
         showIntro()
         showMissing()
+        showAbout()
         if !snapshot.items.isEmpty { dismissNewWorkPanel() }
         updatePrimary()
         updateChips()
@@ -2025,6 +1941,69 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         followPages()
         replan()
         view.setNeedsLayout()
+    }
+
+    /// The conversation of a task with content (`ServerDocument`) opens
+    /// that instead, however it was opened, with this in its sidebar
+    /// (`ServerDocumentScreens.replace`): at once where it already had it,
+    /// and live where it was made one while it was open here.
+    @discardableResult
+    private func belongsBeside(_ snapshot: ChatSnapshot) -> Bool {
+        guard about == nil, !previewing, !creating, snapshot.about?.id == media.agentId, let ref = session.home.shows(snapshot.about) else { return false }
+        // This screen is that conversation already: the content goes under
+        // it, or beside it where there is room, and nothing here is touched,
+        // not the keyboard, what is being written nor where it was scrolled to.
+        if shownPlain, appeared, view.window != nil, transitionCoordinator == nil,
+           ServerDocumentScreens.put(ref, under: self, session: session) { return false }
+        // What only this screen holds is not left behind: it goes on as the
+        // conversation it is until that is sent, or put away.
+        guard !holdsBack else {
+            uncover()
+            waitToSwitch()
+            return false
+        }
+        if !shownPlain, cover == nil {
+            let cover = UIView(frame: view.bounds)
+            cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            cover.backgroundColor = view.backgroundColor
+            view.addSubview(cover)
+            self.cover = cover
+        }
+        guard appeared, view.window != nil, navigationController?.topViewController === self, transitionCoordinator == nil else {
+            waitToSwitch()
+            return !shownPlain
+        }
+        var opening: ServerDocumentPage.Opening?
+        let words = Mentions.markdown(card.text, links: mentionLinks)
+        if shownPlain || focusMessageId != nil || !words.isEmpty {
+            opening = .init(messageId: focusMessageId, draft: words.isEmpty ? nil : Draft(text: words, updatedAt: lastDraftEdit, synced: false), typing: card.isTextFocused)
+        }
+        ServerDocumentScreens.replace(self, with: ref, opening, session: session)
+        return true
+    }
+
+    /// Pictures waiting to be sent, a message on its way or being spoken,
+    /// words not yet put in, or something open over the conversation.
+    private var holdsBack: Bool {
+        !pictures.images.isEmpty || acceptingSend || card.isDictating || saying != nil || (prefill != nil && !prefilled) || presentedViewController != nil
+    }
+
+    private func uncover() {
+        cover?.removeFromSuperview()
+        cover = nil
+    }
+
+    private func waitToSwitch() {
+        guard !switchWaits else { return }
+        switchWaits = true
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard let self else { return }
+            switchWaits = false
+            // Out of sight, it is looked at again as it comes back.
+            guard viewIfLoaded?.window != nil else { return }
+            belongsBeside(chat)
+        }
     }
 
     // MARK: Model
@@ -2041,11 +2020,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let presenter = AttachMenuPresenter(pictures: pictures, composer: .init(
             textView: { [weak self] in self?.card.textView },
             focus: { [weak self] in self?.card.focus() },
-            addControl: { [weak self] in self?.card.addControl },
-            text: { [weak self] in self?.card.text ?? "" },
-            setText: { [weak self] text in self?.card.setText(text, selection: NSRange(location: (text as NSString).length, length: 0)) },
-            send: { [weak self] in self?.send() },
-            sendsWhilePreparing: true
+            addControl: { [weak self] in self?.card.addControl }
         ))
         presenter.onSettled = { [weak self] added, keyboardWasUp in self?.settleFocus(added: added, keyboardWasUp: keyboardWasUp) }
         return presenter
@@ -2194,7 +2169,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             marks[id] = ChannelChat.mark(id, photo: user?.photo?.thumbhash, has: user?.photo != nil)
         }
         for id in quoted { if let name = people.user(id)?.name { names[id] = name } }
-        return ChatPeople(me: me, names: names, marks: marks, showsAuthors: !others.isEmpty, channels: channelNames)
+        return ChatPeople(me: me, names: names, marks: marks, showsAuthors: !others.isEmpty, channels: channelNames, agent: session.channelAgent)
     }
 
     /// The names of the public channels messages were forwarded here from,
@@ -2250,7 +2225,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             }
         }
         if !previewing, session.forms.isOn { items = Self.recording(items, forms: session.forms, agentId: media.agentId) }
-        var shown = TurnFold.shown(items, working: chat.working, queued: chat.queued, grouped: groupsToolCalls, expanded: expandedTurns, memory: &sections, spaces: references.servesSpaces)
+        var shown = TurnFold.shown(items, working: chat.working, queued: chat.queued, grouped: groupsToolCalls, expanded: expandedTurns, memory: &sections, spaces: references.servesSpaces, links: references.servesLinks)
         if let receipts {
             let me = session.home.userId
             for index in shown.indices {
@@ -2589,10 +2564,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let copiedId = copied?.id
         let shown = proposals.shown
         let widgetsHeld = widgetsHeld
-        let shownWidgets = Dictionary(items.flatMap(\.widgetIds).map { ($0, WidgetShown.of($0, in: widgetsHeld)) }, uniquingKeysWith: { first, _ in first })
+        let shownWidgets = Dictionary(items.flatMap(\.widgetIds).map { ($0, session.scripts.showing(WidgetShown.of($0, in: widgetsHeld))) }, uniquingKeysWith: { first, _ in first })
         let opened = opened
         let queued = Set(items.suffix(chat.queued).map(\.id))
-        if let planned, planned.items == items, planned.key == key, planned.copied == copiedId, planned.opened == opened, planned.proposals == shown, planned.widgets == shownWidgets {
+        if let planned, planned.items == items, planned.key == key, planned.copied == copiedId, planned.opened == opened, planned.proposals == shown, planned.widgets == shownWidgets, planned.charts == expandedCharts {
             // Only where the steering stands moved: the rows are the same.
             if planned.queued != queued, planning == nil {
                 self.planned?.queued = queued
@@ -2603,11 +2578,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             }
             return
         }
-        planned = (items, key, copiedId, opened, shown, shownWidgets, queued)
+        planned = (items, key, copiedId, opened, shown, shownWidgets, queued, expandedCharts)
         planning?.cancel()
         // Rows as they stand untouched are shared with the warm chat: taken
         // from it as it laid them out ahead, and left with it for the next open.
-        let untouched = !previewing && copiedId == nil && opened.isEmpty && shown.isEmpty && shownWidgets.isEmpty && expandedTurns.isEmpty && picks.isEmpty
+        let untouched = !previewing && copiedId == nil && opened.isEmpty && shown.isEmpty && shownWidgets.isEmpty && expandedTurns.isEmpty && expandedCharts.isEmpty && picks.isEmpty
         if untouched, let ahead = warm?.chat.plans(for: items, key: key) {
             planning = nil
             shownProposals = shown
@@ -2616,8 +2591,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         }
         let planner = planner
         let warmChat = untouched ? warm?.chat : nil
+        let expanded = expandedCharts
         planning = Task { [weak self] in
-            let plans = await planner.plans(items, key: key, copied: copiedId, opened: opened, proposals: shown, widgets: shownWidgets)
+            let plans = await planner.plans(items, key: key, copied: copiedId, opened: opened, proposals: shown, widgets: shownWidgets, expanded: expanded)
             guard !Task.isCancelled, let self else { return }
             self.planning = nil
             warmChat?.keep(plans, items: items, key: key)
@@ -2796,6 +2772,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         super.viewDidLayoutSubviews()
         if wallpaper.frame != view.bounds { wallpaper.frame = view.bounds }
         if previewing { return layoutPreview() }
+        placed()
         placeUnavailable(unavailable)
         planInPlace()
         replan()
@@ -2831,7 +2808,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let pinsRoom = pinned?.room ?? 0
         pinned?.layout(width: view.bounds.width, barFoot: view.safeAreaInsets.top, maxWidth: ContentWidth.maxWidth, sides: LayoutInsets(view.safeAreaInsets))
         if let viewers {
-            let frame = ChatHeaderLayout.viewers(width: view.bounds.width, barFoot: view.safeAreaInsets.top + pinsRoom)
+            let frame = ChatHeaderLayout.viewers(width: view.bounds.width, barFoot: view.safeAreaInsets.top + pinsRoom, sides: ChatScreenLayout.sides(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets)))
             if viewers.slot.frame != frame { viewers.slot.frame = frame }
             updateViewers(animated: true)
         }
@@ -2883,9 +2860,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         else if ultra.frame != view.bounds { ultra.frame = view.bounds }
         ultra.followBudget = ChatFollow.budget(body: ChatTextStyles.text, scale: traitCollection.textEnvironment?.scale ?? .standard)
         ultra.setViewport(frame: screen.list, insets: UIEdgeInsets(top: view.safeAreaInsets.top + pinsRoom, left: 0, bottom: listBottom, right: 0),
-                          keyboard: insetMotion)
+                          keyboard: insetMotion, visibleTop: session.isCloud && automaton == nil && chat.display == .full)
         // Centred in what the transcript shows of itself.
         missing?.frame = screen.list.inset(by: UIEdgeInsets(top: view.safeAreaInsets.top, left: 0, bottom: listBottom, right: 0))
+        aboutView?.frame = screen.list.inset(by: UIEdgeInsets(top: view.safeAreaInsets.top, left: 0, bottom: listBottom, right: 0))
         layoutTranscript()
         updateHeaderEdge()
         ultraKeyboard?.refresh()
@@ -3037,6 +3015,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         readOnlyNote.text = !role ? Strings.readOnlyConversation : archived ? Strings.Automata.archived : taskAccess?.state == .archiving ? Strings.taskBeingArchived : Strings.taskArchivedLocked
         guard may != mayWrite else { return view.setNeedsLayout() }
         mayWrite = may
+        showAbout()
         card.configuration.isEditable = may
         card.isHidden = !may
         quoteBar.isHidden = !may
@@ -3257,7 +3236,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let automation = home.automata[speaker] ?? home.automataListed?.first { $0.agentId == speaker }
         let name = automation?.audience == nil ? automation?.name : nil
         guard let message = MessageForward(item, in: chat.items, agentId: agent, ownerUserId: row?.forwardOwnerUserId ?? home.userId,
-                                           agentName: name, name: { session.viewerPeople.user($0)?.name }) else { return nil }
+                                           agentName: name, channelAgent: session.channelAgent.name, name: { session.viewerPeople.user($0)?.name }) else { return nil }
         return MenuItem(title: Strings.Messaging.forward, icon: "arrow-redo-outline") { [weak self] in
             guard let self else { return }
             let link = CopyLinkItem.link(.message(.init(conversation: .agent(agent), messageId: messageId)), in: session)
@@ -3457,8 +3436,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     private func send() {
         guard !acceptingSend, !awaitingOriginals else { return }
-        // A channel's or a DM's message, from the New Tab page.
-        if !newWorkPanelGone, newTab?.send() == true { return }
         typing?.stopped()
         let typed = card.text.trimmingCharacters(in: .whitespacesAndNewlines)
         // The mentions shown as "@Name" go as their links.
@@ -3631,10 +3608,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func nameQuote() {
         let people = session.viewerPeople
         if let forward {
-            quoteBar.show(forwarding: forward, references: references) { people.user($0)?.name }
+            quoteBar.show(forwarding: forward, references: references, agent: session.channelAgent.name) { people.user($0)?.name }
         } else if let quote = reply?.quote {
             let person = quote.author.flatMap { people.user($0)?.name } ?? Strings.Messaging.someone
-            let name = quote.byAgent ? quote.agentName ?? "Happy" : person
+            let name = quote.byAgent ? quote.agentName ?? session.channelAgent.name : person
             quoteBar.show(.init(title: Strings.Messaging.replyingTo(name), words: quote.text,
                                   media: quote.media.map(ChatMedia.thumbnail), close: Strings.Messaging.cancelReply))
         } else { return }
@@ -3666,7 +3643,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// is attached stay in the composer.
     private func send(_ sticker: Sticker) {
         guard !acceptingSend, mayWrite == true, forward == nil else { return }
-        if !newWorkPanelGone, newTab?.send(sticker) == true { return }
         typing?.stopped()
         acceptingSend = true
         Haptics.play(.send)
@@ -3813,15 +3789,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// or file in Quick Look once its bytes are here.
     private func open(_ key: String) {
         if let file = media.media(key), !file.isVisual {
-            let preview = FilePreview(loader: media, media: file)
-            self.preview = preview
-            Task { [weak self] in
-                guard let controller = await preview.controller() else {
-                    self?.showFileUnavailable()
-                    return
-                }
-                self?.present(controller, animated: true)
-            }
+            open(FilePreview(loader: media, media: file))
             return
         }
         // A recording plays as soon as its first range is here, streaming.
@@ -3922,6 +3890,16 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         replan()
     }
 
+    /// A Gen UI card's charts, expanded or folded where they are, as a
+    /// message opens (`toggle`).
+    fileprivate func expandCharts(_ expanded: Set<String>, card: String, row: String) {
+        expandedCharts[row, default: [:]][card] = expanded.isEmpty ? nil : expanded
+        if expandedCharts[row]?.isEmpty == true { expandedCharts[row] = nil }
+        followsNewest = false
+        ultra.holdPlace()
+        replan()
+    }
+
     /// What a message names, opened over this one.
     private func open(_ reference: HappyReferences.Reference) {
         openReference(reference, references: references, rows: sidebarRows, session: session)
@@ -3933,9 +3911,20 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         Task { await conversation.loadOlder() }
     }
 
+    private func open(_ preview: FilePreview) {
+        self.preview = preview
+        Task { [weak self] in
+            let controller = await preview.controller()
+            guard let self, self.preview === preview, viewIfLoaded?.window != nil, presentedViewController == nil else { return }
+            guard let controller else { return showFileUnavailable() }
+            present(controller, animated: true)
+        }
+    }
+
     /// A link in a row: a Happy link in the app, else the web.
     private func open(link: String) {
-        if openHappyLink(link, references: subagentReferences, rows: sidebarRows, session: session, file: { [weak self] in self?.open($0) }) { return }
+        if openHappyLink(link, references: subagentReferences, rows: sidebarRows, session: session,
+                         file: { self.open($0) }, contextFile: { self.open(FilePreview(client: self.session.client, file: $0)) }) { return }
         guard let url = URL(string: link) else { return }
         // A page on the agent's computer opens on the browser's page.
         if pagesOn, !BrowserPolicy.opensLocally(url), BrowserPolicy.route(url, connected: true) != .system { return openOnPage(url) }
@@ -3976,8 +3965,14 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func updateToolScreens() {
         guard toolScreens.count > 0 else { return }
         for screen in toolScreens.allObjects {
-            for item in chat.items {
-                if case .tool(let tool) = item.role, tool.callId == screen.callId { screen.update(tool) }
+            if let item = chat.items.last(where: {
+                if case .tool(let tool) = $0.role { return tool.callId == screen.callId }
+                return false
+            }), case .tool(let tool) = item.role {
+                screen.update(tool)
+            } else if chat.loaded {
+                toolScreens.remove(screen)
+                screen.callRemoved()
             }
         }
     }
@@ -4050,40 +4045,15 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             present(SpaceViewController(session: session, id: space.id, preview: space.preview, title: space.title), animated: true)
             return
         }
-        if let preview = tool.serverPreview {
-            openPreview(preview, itemId: itemId)
+        if references.servesLinks, let shown = tool.shownLink {
+            card.blur()
+            open(shown.link, computerName: shown.computerName, session: session, agentID: media.agentId)
             return
         }
         card.blur()
         let screen = AgentToolViewController(session: session, conversation: conversation, agentId: media.agentId, tool: tool)
         toolScreens.add(screen)
         navigationController?.pushViewController(screen, animated: true)
-    }
-
-    @objc private func cancelOpeningPreview() {
-        openingPreview?.cancel()
-        openingPreview = nil
-    }
-
-    private func openPreview(_ preview: ServerPreview, itemId: String) {
-        guard openingPreview == nil else { return }
-        card.blur()
-        openingPreview = Task { [weak self, client = session.client] in
-            let result: Result<URL, ServerPreview.Failure>
-            do { result = .success(try await client.launchPreview(preview)) }
-            catch { result = .failure(error as? ServerPreview.Failure ?? .unavailable) }
-            guard !Task.isCancelled, let self else { return }
-            openingPreview = nil
-            guard viewIfLoaded?.window?.windowScene?.activationState == .foregroundActive,
-                  navigationController?.topViewController === self, presentedViewController == nil,
-                  navigationController?.presentedViewController == nil,
-                  case .tool(let tool)? = chat.items.first(where: { $0.id == itemId })?.role,
-                  tool.serverPreview == preview else { return }
-            switch result {
-            case .success(let url): present(SFSafariViewController(url: url), animated: true)
-            case .failure(let failure): Alerts.show(Strings.ServerPreview.failed, Strings.ServerPreview.message(failure), on: self)
-            }
-        }
     }
 
     /// What a long press on a row does, from either transcript.
@@ -4117,8 +4087,6 @@ extension ChatViewController: AgentInputCardDelegate {
     func agentInputCardDidChangeText(_ card: AgentInputCardView) {
         reshapeCard()
         updatePrimary()
-        newTab?.textChanged()
-        showWriting()
         updateSlash()
         updateMentions()
         stickers.textChanged()
@@ -4164,9 +4132,6 @@ extension ChatViewController: AgentInputCardDelegate {
     func agentInputCardDidChangeFocus(_ card: AgentInputCardView) {
         if card.isTextFocused { keyboardLeaving = false }
         stickers.focusChanged()
-        // Before the card reshapes: a keyboard already on its way is the
-        // motion Go to rides.
-        showWriting()
         reshapeCard()
     }
 
@@ -4369,6 +4334,10 @@ extension ChatViewController: GenUIFieldRevealing {
     }
 }
 
+extension ChatViewController: GenUIRowsExpanding {
+    func genUIExpanded(_ expanded: Set<String>, card: String, row: String) { expandCharts(expanded, card: card, row: row) }
+}
+
 extension ChatViewController: GenUIMessageActing {
     var genUIClient: AgentClient { session.client }
 
@@ -4387,6 +4356,7 @@ extension ChatViewController: GenUIMessageActing {
         guard agentId == media.agentId, !previewing, GenUIMessage.enables(action) else { return }
         // Direct Gen UI opens a plugin's page where the server serves plugins; it reports nothing.
         if case .plugin = action, !session.snapshot.references.genUIServed.plugins { return }
+        if case .openLink = action, !references.servesLinks { return }
         if GenUIActionRunner.run(action, session: session, from: self, agentId: agentId) { return }
         // A Happy link opens what it names, as one in a message does.
         if case .open(let link) = action { return open(link: link) }
@@ -4511,6 +4481,10 @@ extension ChatViewController: ComposeTraced {
         card.textView.isFirstResponder ? "composer" : newWorkPanel?.name.isFirstResponder == true ? "name" : "none"
     }
     var traceComposer: UIView? { card }
+    var traceComposerRest: CGFloat? {
+        ChatScreenLayout(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets), keyboardTop: view.bounds.maxY,
+                         maxContentWidth: ContentWidth.maxWidth, tabBar: tabBarHeight, placement: .glass) { [card] _ in card.bounds.height }.card.maxY
+    }
     var tracePanel: UIView? { newWorkPanelGone ? nil : newWorkPanel }
     var traceRoom: (top: CGFloat, bottom: CGFloat) { (view.safeAreaInsets.top, card.frame.minY) }
 }
@@ -4614,6 +4588,7 @@ extension ChatViewController: AgentChatTranscriptHost {
     }
 
     func transcriptScrolled() {
+        session.scripts.look()
         #if DEBUG || HAPPY_FIXTURES
         GymFrameMeter.noteScroll()
         #endif
@@ -4706,5 +4681,6 @@ extension ChatViewController: AgentChatTranscriptHost {
 extension ChatViewController: WidgetActing {
     /// A widget an agent presented runs its links here; a preview runs none.
     var widgetSession: Session? { previewing ? nil : session }
+    var widgetAgentId: String? { media.agentId }
 }
 #endif

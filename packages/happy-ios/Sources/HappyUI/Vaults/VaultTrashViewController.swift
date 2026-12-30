@@ -264,11 +264,11 @@ final class VaultTrashViewController: UIViewController {
                 guard let self else { return }
                 let free = await library.freeName(surfaceId, parentId: parent?.id ?? item.entry.parentId, for: name ?? item.entry.name)
                 let app = item.entry.kind == .artifact
-                self.actions.askName(title: Strings.Vaults.nameTaken(VaultEntry.shownName(name ?? item.entry.name)), current: VaultEntry.shownName(free),
+                self.actions.askName(title: Strings.Vaults.nameTaken(self.actions.shownName(name ?? item.entry.name)), current: self.actions.shownName(free),
                                      action: Strings.Vaults.restore) { [weak self] next in
                     guard let self else { return }
                     // An app keeps its `.artifact`; nothing else may take it.
-                    if !app, VaultEntry.kind(named: next) == .artifact { return self.actions.refuse(Strings.Vaults.artifactSuffixRefused) }
+                    if !app, self.actions.isAppName(next) { return self.actions.refuse(Strings.Vaults.artifactSuffixRefused) }
                     self.restore(item, to: parent, name: app ? VaultEntry.appName(next) : next)
                 }
             } catch {

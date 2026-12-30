@@ -1,0 +1,178 @@
+{
+  "subject": {
+    "kind": "plugin",
+    "id": "vkzz1d64niipi5escedidgxn",
+    "plugin": "forge",
+    "label": "Forge",
+    "tool": "list_issues",
+    "toolClass": "read"
+  },
+  "tools": [
+    {
+      "name": "list_issues",
+      "class": "read"
+    },
+    {
+      "name": "merge_pull_request",
+      "class": "destructive"
+    }
+  ],
+  "policies": [
+    {
+      "policy": {
+        "id": "default-plugin",
+        "category": "plugin",
+        "document": {
+          "mode": "allow",
+          "targets": {
+            "all": true
+          },
+          "rules": [
+            {
+              "teams": [
+                "members"
+              ],
+              "actions": [
+                "*"
+              ],
+              "toolClasses": [
+                "read",
+                "safe",
+                "paid"
+              ]
+            },
+            {
+              "teams": [
+                "members"
+              ],
+              "actors": "chief_of_staff",
+              "actions": [
+                "call"
+              ],
+              "plugins": [
+                "messaging",
+                "stickers"
+              ]
+            }
+          ]
+        },
+        "targets": {
+          "all": true,
+          "kind": "plugin"
+        },
+        "scope": "access",
+        "mode": "allow",
+        "format": "rules",
+        "description": "Default: everyone sees plugins and calls their read, safe and paid tools, and members can use Happy Messaging and Happy Stickers tools in their own Chief of Staff conversation.",
+        "code": null,
+        "rules": {
+          "rules": [
+            {
+              "teams": [
+                "members"
+              ],
+              "actions": [
+                "*"
+              ],
+              "toolClasses": [
+                "read",
+                "safe",
+                "paid"
+              ]
+            },
+            {
+              "teams": [
+                "members"
+              ],
+              "actors": "chief_of_staff",
+              "actions": [
+                "call"
+              ],
+              "plugins": [
+                "messaging",
+                "stickers"
+              ]
+            }
+          ]
+        },
+        "enabled": true,
+        "version": "01a2b419-1db6-7036-ac78-4bb129e99037",
+        "createdBy": {
+          "userId": null,
+          "agentId": null
+        },
+        "updatedBy": {
+          "userId": null,
+          "agentId": null
+        },
+        "createdAt": 1798317874602,
+        "updatedAt": 1798317874602
+      },
+      "effect": "allow",
+      "appliesToYou": true
+    },
+    {
+      "policy": {
+        "id": "nbyfo2wm9vc58v48e9d7j2et",
+        "category": "plugin",
+        "document": {
+          "mode": "deny",
+          "targets": {
+            "ids": [
+              "vkzz1d64niipi5escedidgxn"
+            ]
+          },
+          "code": "assert user is not None, \"No.\"\n"
+        },
+        "targets": {
+          "ids": [
+            "vkzz1d64niipi5escedidgxn"
+          ],
+          "kind": "plugin"
+        },
+        "scope": "access",
+        "mode": "deny",
+        "format": "code",
+        "description": "Looks at each call.",
+        "code": "assert user is not None, \"No.\"\n",
+        "rules": null,
+        "enabled": true,
+        "version": "01a2b419-1f1e-7798-9aca-2a039b234d5e",
+        "createdBy": {
+          "userId": "s9se2c1n8o3e83h8ryr1papp",
+          "agentId": null
+        },
+        "updatedBy": {
+          "userId": "s9se2c1n8o3e83h8ryr1papp",
+          "agentId": null
+        },
+        "createdAt": 1798317874973,
+        "updatedAt": 1798317874973
+      },
+      "effect": "on_use",
+      "appliesToYou": true
+    }
+  ],
+  "outcomes": [
+    {
+      "id": "agents",
+      "label": "Your agents",
+      "status": "on_use",
+      "message": null,
+      "policyIds": [
+        "default-plugin",
+        "nbyfo2wm9vc58v48e9d7j2et"
+      ]
+    },
+    {
+      "id": "chief_of_staff",
+      "label": "Chief of Staff, in your own conversation",
+      "status": "on_use",
+      "message": null,
+      "policyIds": [
+        "default-plugin",
+        "nbyfo2wm9vc58v48e9d7j2et"
+      ]
+    }
+  ]
+}

@@ -30,6 +30,20 @@ public struct DocumentState: Equatable, Sendable {
     public var stateVector: [Int: Int]
 }
 
+/// Whose live frame it is: an artifact's, or a server's document's.
+private struct DocumentFrameName: Decodable {
+    var artifactId: String?
+    var documentId: String?
+
+    static func read(_ decoder: Decoder) throws -> String {
+        let name = try DocumentFrameName(from: decoder)
+        guard let id = name.documentId.map({ ServerDocument.Ref(.document, $0).key }) ?? name.artifactId else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "No document named"))
+        }
+        return id
+    }
+}
+
 /// A live `document.update` frame.
 public struct DocumentUpdateFrame: Equatable, Sendable, Decodable {
     public var artifactId: String
@@ -38,6 +52,18 @@ public struct DocumentUpdateFrame: Equatable, Sendable, Decodable {
     public var mutationId: String?
     public var actor: DocumentActor
     public var source: String
+
+    private enum CodingKeys: String, CodingKey { case seq, update, mutationId, actor, source }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        artifactId = try DocumentFrameName.read(decoder)
+        seq = try c.decode(Int.self, forKey: .seq)
+        update = try c.decode(String.self, forKey: .update)
+        mutationId = try c.decodeIfPresent(String.self, forKey: .mutationId)
+        actor = try c.decode(DocumentActor.self, forKey: .actor)
+        source = try c.decode(String.self, forKey: .source)
+    }
 }
 
 /// A live `document.presence` frame: one other editor's awareness, or its leaving.
@@ -48,13 +74,28 @@ public struct DocumentPresenceFrame: Equatable, Sendable, Decodable {
     public var active: Bool
     public var awarenessClientId: Int?
     public var update: String?
+
+    private enum CodingKeys: String, CodingKey { case clientKey, revision, active, awarenessClientId, update }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        artifactId = try DocumentFrameName.read(decoder)
+        clientKey = try c.decode(String.self, forKey: .clientKey)
+        revision = try c.decode(Int.self, forKey: .revision)
+        active = try c.decode(Bool.self, forKey: .active)
+        awarenessClientId = try c.decodeIfPresent(Int.self, forKey: .awarenessClientId)
+        update = try c.decodeIfPresent(String.self, forKey: .update)
+    }
 }
 
 /// A `rich_document` artifact's routes (happy-agent API.md, "Rich
-/// documents"), under `/v0/artifacts/:artifactId/document`.
+/// documents"), under `/v0/artifacts/:artifactId/document`; a server's
+/// document, named by its `ServerDocument.Ref` in the artifact's place, has
+/// the same ones under `/v0/documents/:documentId`.
 extension AgentClient {
     private static func documentPath(_ artifactId: String, _ route: String? = nil) -> String {
-        "/v0/artifacts/\(escape(artifactId))/document" + (route.map { "/" + $0 } ?? "")
+        if let path = ServerDocument.Ref(artifactId)?.path { return path + "/" + (route ?? "content") }
+        return "/v0/artifacts/\(escape(artifactId))/document" + (route.map { "/" + $0 } ?? "")
     }
 
     /// Whether the computer keeps documents as shared Yjs state

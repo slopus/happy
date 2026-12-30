@@ -70,6 +70,40 @@ final class ConversationIncrementalTests: XCTestCase {
         await conversation.stop()
     }
 
+    /// A call's clock counts from when it came, not from its message, which
+    /// is stamped before the model thinks; one already running when it was
+    /// read has only its message's time.
+    func testARunningCallIsTimedFromWhenItCame() async throws {
+        let server = TruthServer()
+        await server.seed(runs: 1)
+        await server.running(call: "old")
+        let (engine, conversation, latest) = try await open(server)
+        func tool(_ id: String, in snapshot: ChatSnapshot) -> ChatItem.Tool? {
+            snapshot.items.lazy.compactMap { if case .tool(let tool) = $0.role, tool.callId == id { tool } else { nil } }.first
+        }
+        let read = try await settled(latest) { tool("old", in: $0) != nil }
+        let stamped = try XCTUnwrap(tool("old", in: read)?.startedAt)
+        XCTAssertLessThan(stamped, 1_000_000, "its message's time")
+        let before = Date().timeIntervalSince1970 * 1000
+        await engine.spaces.externalEvent(await server.running(call: "new"))
+        let came = try await settled(latest) { tool("new", in: $0) != nil }
+        let started = try XCTUnwrap(tool("new", in: came)?.startedAt)
+        XCTAssertGreaterThanOrEqual(started, before)
+        XCTAssertEqual(tool("old", in: came)?.startedAt, stamped)
+        // Its neighbour ending starts nothing over.
+        await engine.spaces.externalEvent(await server.complete(call: "old"))
+        let after = try await settled(latest) { tool("old", in: $0)?.running == false }
+        XCTAssertNil(tool("old", in: after)?.startedAt)
+        XCTAssertEqual(tool("new", in: after)?.startedAt, started)
+        XCTAssertNil(tool("new", in: after)?.tookMs)
+        // One seen to end keeps how long it took.
+        await engine.spaces.externalEvent(await server.complete(call: "new"))
+        let over = try await settled(latest) { tool("new", in: $0)?.running == false }
+        let took = try XCTUnwrap(tool("new", in: over)?.tookMs)
+        XCTAssertLessThan(took, 60_000)
+        await conversation.stop()
+    }
+
     private func expectFresh(_ server: TruthServer, engine: SyncEngine, latest: Latest, seed: UInt64, step: Int) async throws {
         let client = AgentClient(transport: server, token: "t")
         let fresh = Conversation(client: client, store: engine.spaces, agentId: "s")
@@ -191,6 +225,28 @@ private actor TruthServer: AgentTransport {
         message.content.append(.text(""))
         runs[run].messages[index] = message
         return event("message.updated", ["runId": .string(runs[run].id), "message": encode(message)])
+    }
+
+    /// The newest message calls a tool that goes on running.
+    @discardableResult
+    func running(call id: String) -> JSONValue {
+        changed { $0.content.append(.toolCall(id: id, name: "shell", status: "running", presentation: nil)) }
+    }
+
+    func complete(call id: String) -> JSONValue {
+        changed { message in
+            message.content = message.content.map { block in
+                guard case .toolCall(id, let name, _, _, _, _, _, _) = block else { return block }
+                return .toolCall(id: id, name: name, status: "completed", presentation: nil)
+            }
+        }
+    }
+
+    private func changed(_ change: (inout AgentWire.Message) -> Void) -> JSONValue {
+        let run = runs.count - 1
+        guard let index = runs[run].messages.lastIndex(where: { $0.role == "agent" }) else { return event("noop", [:]) }
+        change(&runs[run].messages[index])
+        return event("message.updated", ["runId": .string(runs[run].id), "message": encode(runs[run].messages[index])])
     }
 
     func agentMessage() -> JSONValue {

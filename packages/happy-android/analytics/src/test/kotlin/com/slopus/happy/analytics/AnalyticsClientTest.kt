@@ -79,7 +79,7 @@ class AnalyticsClientTest {
     private var crashAsked = 0
     private var launch = emptyList<AnalyticsEvent>()
     private val marks = mutableListOf<String?>()
-    private val flags = mutableListOf<Set<String>>()
+    private val flags = mutableListOf<FlagsNews>()
     private var onScreen: AnalyticsAccount = AnalyticsAccount.None
 
     private fun TestScope.client(
@@ -254,7 +254,7 @@ class AnalyticsClientTest {
         assertNull(prefs.getString("install_id", null))
         assertEquals(emptySet<String>(), prefs.all.keys)
         assertEquals(listOf("1.8.0", null), marks)
-        assertEquals(listOf(emptySet<String>()), flags)
+        assertEquals(listOf<FlagsNews>(FlagsNews.Off), flags)
         // Off records nothing, and what waited is gone.
         client.record(AnalyticsEvent.TaskCreated(TaskSource.Home, null))
         client.errorShown(ErrorArea.ConversationLoad, ErrorCode.Offline)
@@ -303,7 +303,7 @@ class AnalyticsClientTest {
             assertNull("off before the request is answered", client.live())
             assertEquals("deleted before the request is answered", emptySet<String>(), prefs.all.keys)
             assertEquals(listOf("1.8.0", null), marks)
-            assertEquals(listOf(emptySet<String>()), flags)
+            assertEquals(listOf<FlagsNews>(FlagsNews.Off), flags)
             waitFor { sending.isCompleted }
 
             // [consent] is still true, as the setting behind the opt-out may not have reached it: still off.
@@ -631,7 +631,7 @@ class AnalyticsClientTest {
         consent.value = true
         runCurrent()
         waitFor { flags.isNotEmpty() }
-        assertEquals(listOf(setOf("direct-connection-migration-note")), flags)
+        assertEquals(listOf<FlagsNews>(FlagsNews.Answer(mapOf("direct-connection-migration-note" to null))), flags)
         fun asks() = synchronized(posted) { urls.indices.filter { "/flags/" in urls[it] } }
         val ask = posted[asks().single()]
         assertEquals("http://127.0.0.1:9/flags/?v=2", urls[asks().single()])
@@ -640,7 +640,7 @@ class AnalyticsClientTest {
 
         consent.value = false
         runCurrent()
-        assertEquals(emptySet<String>(), flags.last())
+        assertEquals(FlagsNews.Off, flags.last())
         foreground.value = false
         runCurrent()
         foreground.value = true
@@ -650,11 +650,22 @@ class AnalyticsClientTest {
 
     @Test
     fun anAnswerWithoutFlagsIsNothingOn() {
-        assertEquals(emptySet<String>(), PostHog.parseFlags(Json.parseToJsonElement("""{"errorsWhileComputingFlags":true}""").jsonObject))
+        fun parsed(text: String) = PostHog.parseFlags(Json.parseToJsonElement(text).jsonObject)
+        assertEquals(FlagsNews.Answer(emptyMap(), whole = false), parsed("""{"errorsWhileComputingFlags":true}"""))
+        assertEquals(FlagsNews.Answer(mapOf("direct-connection-migration-note" to null)), parsed(flagsOn))
         assertEquals(
-            setOf("direct-connection-migration-note"),
-            PostHog.parseFlags(Json.parseToJsonElement(flagsOn).jsonObject),
+            FlagsNews.Answer(mapOf("mobile-welcome" to "computer-first", "plain" to null), whole = false),
+            parsed("""{"flags":{"mobile-welcome":{"enabled":true,"variant":"computer-first"},"plain":{"enabled":true,"variant":null},"off":{"enabled":false,"variant":"x"}},"errorsWhileComputingFlags":true}"""),
         )
+    }
+
+    @Test
+    fun aFlagAskThatFailsIsSaid() = runTest {
+        foreground.value = true
+        status = 503
+        client(asksFlags = true)
+        waitFor { flags.isNotEmpty() }
+        assertEquals(listOf<FlagsNews>(FlagsNews.Failed), flags)
     }
 
     @Test

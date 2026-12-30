@@ -25,7 +25,13 @@ import java.util.concurrent.TimeUnit.MILLISECONDS
 import kotlin.coroutines.resumeWithException
 
 /** One Cloud account's HTTP/2 and HTTP/1.1 connections. Credentials belong to each request. */
-internal class CloudHttp(private val origin: AgentOrigin, client: OkHttpClient, timeoutMillis: Long) {
+internal class CloudHttp(
+    private val origin: AgentOrigin,
+    client: OkHttpClient,
+    timeoutMillis: Long,
+    /** A request given up on unanswered after this long casts doubt on its connection ([Exchange.finish]). */
+    private val doubtAfterMillis: Long = 5_000,
+) {
     private val lock = Any()
     private var closed = false
     private val active = mutableSetOf<Exchange>()
@@ -89,8 +95,16 @@ internal class CloudHttp(private val origin: AgentOrigin, client: OkHttpClient, 
         override fun writeTo(sink: BufferedSink) { sink.write(bytes) }
     }
 
-    suspend fun request(path: String, credential: String, body: ByteArray?, headers: Map<String, String>): TransportResponse {
-        val exchange = begin(build(path, credential, body, headers, stream = false))
+    /** One whole answer; [silenceMillis] is how long it may bring nothing, a query's own deadline where null. */
+    suspend fun request(
+        path: String,
+        credential: String,
+        body: ByteArray?,
+        headers: Map<String, String>,
+        category: RequestCategory = RequestCategory.Query,
+        silenceMillis: Long? = null,
+    ): TransportResponse {
+        val exchange = begin(build(path, credential, body, headers, stream = false), category, silenceMillis)
         return exchange.io {
             val response = exchange.open()
             val bytes = exchange.source.readByteArray()
@@ -106,19 +120,18 @@ internal class CloudHttp(private val origin: AgentOrigin, client: OkHttpClient, 
     suspend fun stream(path: String, credential: String, headers: Map<String, String>, silenceMillis: Long): TransportStream {
         val request = build(path, credential, null, headers, stream = true)
         val fresh = currentCoroutineContext()[FreshCloudConnection.Key] != null
-        val exchange = begin(request, silenceMillis.coerceIn(1, Int.MAX_VALUE.toLong()), fresh)
+        val exchange = begin(request, RequestCategory.Realtime, silenceMillis.coerceIn(1, Int.MAX_VALUE.toLong()), fresh)
         return exchange.io {
             val response = exchange.open()
             TransportStream.decoded(response.code, exchange.fields, exchange)
         }
     }
 
-    private fun begin(request: Request, silenceMillis: Long? = null, fresh: Boolean = false): Exchange {
+    private fun begin(request: Request, category: RequestCategory, silenceMillis: Long? = null, fresh: Boolean = false): Exchange {
         var retired: ConnectionPool? = null
         val exchange = synchronized(lock) {
             if (closed) unavailable()
             if (fresh) retired = rotate()
-            val category = if (silenceMillis == null) RequestCategory.Query else RequestCategory.Realtime
             val client = if (silenceMillis == null) current else current.newBuilder().readTimeout(silenceMillis, MILLISECONDS).build()
             Exchange(client.newCall(request), client.connectionPool, category).also { active.add(it) }
         }
@@ -138,6 +151,16 @@ internal class CloudHttp(private val origin: AgentOrigin, client: OkHttpClient, 
         reset()
     }
 
+    /** New requests go over new connections; what is under way keeps its own, a healthy event stream above all. */
+    fun retire() {
+        synchronized(lock) { if (closed) null else rotate() }?.evictAll()
+    }
+
+    /** [retire], unless [pool] is retired already. */
+    private fun doubt(pool: ConnectionPool) {
+        synchronized(lock) { if (closed || pool !== current.connectionPool) null else rotate() }?.evictAll()
+    }
+
     fun reset(category: RequestCategory? = null) {
         val (pool, cancel) = synchronized(lock) {
             val pool = if (closed) current.connectionPool else rotate()
@@ -151,6 +174,9 @@ internal class CloudHttp(private val origin: AgentOrigin, client: OkHttpClient, 
     private inner class Exchange(val call: Call, val pool: ConnectionPool, val category: RequestCategory) : ByteSource {
         private var busy = false
         private var response: Response? = null
+        private val asked = System.nanoTime()
+        /** What was asked for came: a query's whole answer; a stream's or picture's head, whose rest may take its time. */
+        @Volatile private var answered = false
         lateinit var source: BufferedSource
         lateinit var fields: Map<String, String>
 
@@ -174,6 +200,7 @@ internal class CloudHttp(private val origin: AgentOrigin, client: OkHttpClient, 
                 else -> invalid()
             }
             fields = headers
+            if (category != RequestCategory.Query) answered = true
             return answer
         }
 
@@ -188,7 +215,8 @@ internal class CloudHttp(private val origin: AgentOrigin, client: OkHttpClient, 
         }
 
         // execute() and individual reads run on IO. An open SSE stream never occupies an
-        // OkHttp asynchronous dispatcher slot, even while a replacement waits for headers.
+        // OkHttp asynchronous dispatcher slot, even while a replacement waits for headers,
+        // and OkHttp's five asynchronous calls per host don't hold back pictures or API calls.
         suspend fun <T> io(block: () -> T): T = suspendCancellableCoroutine { continuation ->
             continuation.invokeOnCancellation { close() }
             Dispatchers.IO.dispatch(continuation.context) {
@@ -213,12 +241,23 @@ internal class CloudHttp(private val origin: AgentOrigin, client: OkHttpClient, 
 
         override fun close() = finish(cancel = true)
 
+        /**
+         * [cancel]led unanswered, it may be that its connection is dead with
+         * nothing said: the phone slept, or its network moved, and the server
+         * forgot it. OkHttp suspects a multiplexed connection only for a
+         * timeout of its own, never for a call its caller gave up on, and
+         * would send every later request down the same one until the system
+         * drops it, many minutes on.
+         */
         fun finish(cancel: Boolean = false) {
             val idle = synchronized(lock) {
                 if (!active.remove(this)) return
                 !busy
             }
-            if (cancel) call.cancel()
+            if (cancel) {
+                call.cancel()
+                if (!answered && System.nanoTime() - asked >= doubtAfterMillis * 1_000_000) doubt(pool)
+            }
             // Only the reading thread may close an Okio source while a read is in flight.
             if (idle) dispose()
         }

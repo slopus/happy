@@ -147,7 +147,7 @@ class SidebarChromeTest {
         rule.node(AgentSearchTags.FIELD).performTextInput("re")
         rule.waitForIdle()
         val results = rule.node(AgentSearchTags.RESULTS).bounds
-        assertDp("results 4 under the field", open.bottom + 4.dp, results.top)
+        assertDp("the scopes, then the results, right under the field", open.bottom, results.top)
         // The bot whose subtask is "Review the PR"; a subtask is never a result of its own, as on the computer.
         rule.onNode(hasTestTag(AgentSearchTags.result("agent:ab1")) and hasAnyAncestorTag(AgentSearchTags.RESULTS), useUnmergedTree = true).assertExists()
 

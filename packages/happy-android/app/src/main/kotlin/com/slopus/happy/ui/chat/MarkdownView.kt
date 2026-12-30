@@ -542,7 +542,7 @@ private fun annotatedSpans(spans: List<MarkdownSpan>, onLink: ((String) -> Unit)
             withLink(LinkAnnotation.Clickable(url) { onLink(url) }) { withStyle(style.copy(fontWeight = FontWeight.SemiBold)) { appendSpan() } }
         } else if (url != null && onLink != null) {
             withLink(LinkAnnotation.Clickable(url, LinkStyles) { onLink(url) }) { withStyle(style) { appendSpan() } }
-        } else if (url != null && isHttpMarkdownLink(url)) {
+        } else if (url != null && (SpanStyle.ContextFile in span.styles || isHttpMarkdownLink(url))) {
             withLink(LinkAnnotation.Url(url, LinkStyles)) { withStyle(style) { appendSpan() } }
         } else {
             withStyle(style) { appendSpan() }

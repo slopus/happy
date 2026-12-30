@@ -3,28 +3,39 @@ import HappyCore
 import HappyLayout
 import ImageIO
 import os
-import PhotosUI
 import UIKit
 import UniformTypeIdentifiers
 
 private let logger = Logger(subsystem: "engineering.happy", category: "composer")
 
-/// A picked image waiting in the composer.
+/// A picked photo, video or file waiting in the composer.
 struct ComposerPickedImage: Equatable, Sendable {
     var id: String
     /// While `preparing`, its thumbnail, a JPEG with the picture's shape.
     var attachment: OutgoingAttachment
+    /// It is a video, which `attachment` can't say while it is preparing.
+    var isVideo = false
+    /// A video's length in seconds, when the library said it.
+    var duration: TimeInterval?
     /// Still being read from the library (an iCloud photo coming down) and
     /// converted: shown from the library's thumbnail with a ring.
     var preparing = false
 }
 
-/// useImagePicker.ts on iOS: the add button asks whether to paste or to
-/// pick, each image is converted to a JPEG (long edge at most 3072,
-/// quality 0.92), measured, and held in the staging folder until sent.
-/// PHPicker needs no photo library permission, so its alert never shows.
+extension AgentInputAttachmentPreview {
+    /// What waits in the composer, as every composer's strip shows it.
+    init(_ picked: ComposerPickedImage) {
+        self.init(id: picked.id, fileURL: picked.attachment.fileURL, name: picked.attachment.name, mimeType: picked.attachment.mimeType,
+                  isVideo: picked.isVideo, duration: picked.duration, preparing: picked.preparing)
+    }
+}
+
+/// What waits in a composer to be sent (useImagePicker.ts on iOS): each
+/// image is converted to a JPEG (long edge at most 3072, quality 0.92),
+/// measured, and held in the staging folder until sent. The "+" menu
+/// (`AttachMenuPresenter`) and a paste fill it.
 @MainActor
-final class ComposerImagePicker: NSObject, PHPickerViewControllerDelegate {
+final class ComposerImagePicker {
     private(set) var images: [ComposerPickedImage] = [] {
         didSet {
             if images != oldValue { onChange?() }
@@ -32,7 +43,7 @@ final class ComposerImagePicker: NSObject, PHPickerViewControllerDelegate {
     }
 
     var onChange: (() -> Void)?
-    /// Presents the alerts and the picker.
+    /// Presents the alerts.
     var host: (() -> UIViewController?)?
 
     private let staging: ComposerAttachmentStaging
@@ -58,12 +69,6 @@ final class ComposerImagePicker: NSObject, PHPickerViewControllerDelegate {
 
     var remaining: Int { max(0, maxItems - images.count) }
     var isPreparing: Bool { !preparations.isEmpty }
-
-    /// `attachImages`: the library picker. A copied picture is pasted in
-    /// the text view (`paste`).
-    func attach() {
-        pickImages()
-    }
 
     /// How many more pictures may wait in the composer; at none, says so.
     func room() -> Int {
@@ -100,7 +105,7 @@ final class ComposerImagePicker: NSObject, PHPickerViewControllerDelegate {
                     width: shape.map { Int($0.width) }, height: shape.map { Int($0.height) })
             }.value
             guard remaining > 0 else { staging.remove(attachment.fileURL); return }
-            images.append(ComposerPickedImage(id: ComposerAttachmentRules.previewId(), attachment: attachment))
+            images.append(ComposerPickedImage(id: ComposerAttachmentRules.previewId(), attachment: attachment, isVideo: mimeType.hasPrefix("video/")))
         } catch ComposerImageError.tooLarge(let photo) {
             tooLargeAlert(name: name, photo: photo)
         } catch { uploadFailedAlert() }
@@ -142,51 +147,75 @@ final class ComposerImagePicker: NSObject, PHPickerViewControllerDelegate {
     // MARK: Library reads
 
     /// Picks from the "+" menu's grid: each shows at once, from the
-    /// library's thumbnail with a ring, while the picture itself is read
-    /// (from iCloud if it has to be) and converted, a few side by side.
-    /// One that can't be read goes, with the alert a failed paste shows.
+    /// library's thumbnail with a ring, while the picture or video itself
+    /// is read (from iCloud if it has to be) and converted, a few side by
+    /// side. One that can't be read goes, with the alert a failed paste
+    /// shows.
     func add(library ids: [String], from library: AttachLibrary) async {
         for id in ids {
             guard remaining > 0 else { break }
             let shown = await library.preview(id)
-            let staging = staging
-            let thumbnail = await Task.detached(priority: .userInitiated) { () -> ComposerNormalizedImage? in
-                guard let image = shown?.image.cgImage else { return nil }
-                return try? ComposerImageNormalizer.thumbnail(image, into: staging)
-            }.value
-            guard remaining > 0 else {
-                if let thumbnail { staging.remove(thumbnail.fileURL) }
-                break
+            await hold(shown?.image, pixels: shown?.pixels, isVideo: shown?.duration != nil, duration: shown?.duration) {
+                await library.read([id]).first
             }
-            let previewId = ComposerAttachmentRules.previewId()
-            let pixels = shown?.pixels
-            if let thumbnail {
-                images.append(ComposerPickedImage(id: previewId, attachment: OutgoingAttachment(
-                    fileURL: thumbnail.fileURL, name: "", mimeType: "image/jpeg", size: thumbnail.size,
-                    width: pixels.map { Int($0.width) } ?? thumbnail.width, height: pixels.map { Int($0.height) } ?? thumbnail.height
-                ), preparing: true))
+        }
+    }
+
+    /// Picks from the system's picker, which shows nothing of them until
+    /// they are read: each waits as a plain tile with a ring.
+    func add(system items: [LibrarySystemPicker.Item]) {
+        Task {
+            for item in items.prefix(remaining) { await hold(nil, pixels: nil, isVideo: item.isVideo, duration: nil, read: item.read) }
+        }
+    }
+
+    /// Shows a pick from `image`, or plain where there is nothing of it
+    /// yet, and starts its read.
+    private func hold(_ image: UIImage?, pixels: CGSize?, isVideo: Bool, duration: TimeInterval?, read: @escaping LibraryChoice) async {
+        let staging = staging
+        nonisolated(unsafe) let shown = (image ?? Self.blank).cgImage
+        let thumbnail = await Task.detached(priority: .userInitiated) { () -> ComposerNormalizedImage? in
+            guard let shown else { return nil }
+            return try? ComposerImageNormalizer.thumbnail(shown, into: staging)
+        }.value
+        guard let thumbnail else { return uploadFailedAlert() }
+        guard remaining > 0 else { return staging.remove(thumbnail.fileURL) }
+        let previewId = ComposerAttachmentRules.previewId()
+        images.append(ComposerPickedImage(id: previewId, attachment: OutgoingAttachment(
+            fileURL: thumbnail.fileURL, name: "", mimeType: "image/jpeg", size: thumbnail.size,
+            width: pixels.map { Int($0.width) } ?? thumbnail.width, height: pixels.map { Int($0.height) } ?? thumbnail.height
+        ), isVideo: isVideo, duration: duration, preparing: true))
+        let reads = reads
+        let limit = maxFileBytes
+        let photoLimit = maxPhotoBytes ?? limit
+        preparations[previewId] = Task { [weak self] in
+            await reads.enter()
+            let pick = Task.isCancelled ? nil : await read()
+            await reads.leave()
+            let attachment: OutgoingAttachment?
+            do {
+                guard let media = pick?.media else { throw ComposerImageError.unreadable }
+                attachment = try await Task.detached(priority: .userInitiated) { try await Self.prepare(media, into: staging, limit: limit, photoLimit: photoLimit) }.value
+            } catch ComposerImageError.tooLarge(let photo) {
+                self?.tooLargeAlert(name: "image", photo: photo)
+                attachment = nil
+            } catch {
+                if !Task.isCancelled { self?.uploadFailedAlert() }
+                attachment = nil
             }
-            let reads = reads
-            let limit = maxFileBytes
-            let photoLimit = maxPhotoBytes ?? limit
-            preparations[previewId] = Task { [weak self] in
-                await reads.enter()
-                let pick = Task.isCancelled ? nil : await library.read([id]).first
-                await reads.leave()
-                let attachment: OutgoingAttachment?
-                do {
-                    guard let media = pick?.media else { throw ComposerImageError.unreadable }
-                    attachment = try await Task.detached(priority: .userInitiated) { try await Self.prepare(media, into: staging, limit: limit, photoLimit: photoLimit) }.value
-                } catch ComposerImageError.tooLarge(let photo) {
-                    self?.tooLargeAlert(name: "image", photo: photo)
-                    attachment = nil
-                } catch {
-                    if !Task.isCancelled { self?.uploadFailedAlert() }
-                    attachment = nil
-                }
-                if let pick { LibraryPicker.discard([pick]) }
-                return self?.prepared(previewId, attachment, thumbnail: thumbnail?.fileURL) ?? attachment
-            }
+            if let pick { LibraryPicker.discard([pick]) }
+            return self?.prepared(previewId, attachment, thumbnail: thumbnail.fileURL) ?? attachment
+        }
+    }
+
+    /// The tile of a pick there is nothing to show of yet.
+    private static var blank: UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8), format: format).image { context in
+            UIColor(Palette.surfaceHigh).setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
         }
     }
 
@@ -204,7 +233,7 @@ final class ComposerImagePicker: NSObject, PHPickerViewControllerDelegate {
             if let thumbnail { staging.remove(thumbnail) }
             return nil
         }
-        images[index] = ComposerPickedImage(id: id, attachment: attachment)
+        images[index] = ComposerPickedImage(id: id, attachment: attachment, isVideo: attachment.mimeType.hasPrefix("video/"), duration: images[index].duration)
         // A send that read the composer just before may still draw it.
         if let thumbnail {
             let staging = staging
@@ -270,67 +299,6 @@ final class ComposerImagePicker: NSObject, PHPickerViewControllerDelegate {
             let shape = await ComposerImageNormalizer.shape(destination, mimeType: mime)
             return OutgoingAttachment(fileURL: destination, name: url.lastPathComponent, mimeType: mime, size: size,
                                       width: shape.map { Int($0.width) }, height: shape.map { Int($0.height) })
-        }
-    }
-
-    // MARK: Library
-
-    private func pickImages() {
-        guard remaining > 0 else {
-            limitAlert()
-            return
-        }
-        var configuration = PHPickerConfiguration()
-        configuration.filter = .images
-        configuration.selectionLimit = remaining
-        configuration.selection = .ordered
-        // Converted below, so take the original rather than a transcode.
-        configuration.preferredAssetRepresentationMode = .current
-        let picker = PHPickerViewController(configuration: configuration)
-        picker.delegate = self
-        present(picker)
-    }
-
-    nonisolated func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
-        let providers = results.map { PickedItem(provider: $0.itemProvider) }
-        MainActor.assumeIsolated {
-            picker.dismiss(animated: true) { [weak self] in
-                guard let self, !providers.isEmpty else { return }
-                Task { await self.add(providers) }
-            }
-        }
-    }
-
-    private func add(_ providers: [PickedItem]) async {
-        // The web clamp, kept: the limit may have moved while picking.
-        for item in providers.prefix(remaining) {
-            let name = item.provider.suggestedName
-            do {
-                let normalized = try await Self.load(item, into: staging)
-                admit(normalized, name: name)
-            } catch {
-                logger.error("image conversion failed: \(String(describing: error), privacy: .public)")
-                uploadFailedAlert()
-            }
-        }
-    }
-
-    /// The picker's file only lives inside the callback, so it is
-    /// converted there, off the main thread.
-    private static func load(_ item: PickedItem, into staging: ComposerAttachmentStaging) async throws -> ComposerNormalizedImage {
-        try await withCheckedThrowingContinuation { continuation in
-            _ = item.provider.loadFileRepresentation(forTypeIdentifier: UTType.image.identifier) { @Sendable url, error in
-                guard let url else {
-                    continuation.resume(throwing: error ?? ComposerImageError.unreadable)
-                    return
-                }
-                continuation.resume(with: Result {
-                    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
-                        throw ComposerImageError.unreadable
-                    }
-                    return try ComposerImageNormalizer.normalize(source, into: staging)
-                })
-            }
         }
     }
 
@@ -467,12 +435,5 @@ private actor ReadGate {
     func leave() {
         if waiting.isEmpty { running -= 1 } else { waiting.removeFirst().resume() }
     }
-}
-
-/// A picked item's provider. NSItemProvider may be used from any thread
-/// (its loads call back on their own queues), but this SDK doesn't mark it
-/// Sendable.
-private struct PickedItem: @unchecked Sendable {
-    let provider: NSItemProvider
 }
 #endif

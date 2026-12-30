@@ -453,7 +453,7 @@ extension GenUIRenderDocument {
         func walk(_ node: GenUINode) {
             switch node.kind {
             case .input(let input): found.append((node.key, input))
-            case .box(_, let children), .grid(_, let children), .scroll(_, let children), .press(_, let children): children.forEach(walk)
+            case .box(_, let children), .grid(_, let children), .scroll(_, _, let children), .press(_, let children): children.forEach(walk)
             case .switcher(let compact, let regular):
                 // Both branches hold the same fields; the compact one is read.
                 if let branch = compact ?? regular { walk(branch) }

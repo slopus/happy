@@ -69,6 +69,7 @@ final class ChatPlanView: UIView {
     private var icons: [UIImageView] = []
     private var spinners: [UIActivityIndicatorView] = []
     private var timers: [ChatElapsedLabel] = []
+    private var clocks: [ChatToolClockLabel] = []
     private var pulses: [ChatPulseView] = []
     private var shimmers: [ChatShimmerView] = []
     private var sheens: [ChatSheenView] = []
@@ -191,6 +192,7 @@ final class ChatPlanView: UIView {
         var genUIIndex = 0
         var deliveryIndex = 0
         var toolLineIndex = 0
+        var clockIndex = 0
         var faceIndex = 0
         var coverIndex = 0
         var stickerIndex = 0
@@ -237,6 +239,11 @@ final class ChatPlanView: UIView {
                 view.setLayoutFrame(frame)
                 view.environment = text
                 view.since = since
+                order.append(view)
+            case .clock(let clock, let frame):
+                let view = take(&clocks, &clockIndex) { ChatToolClockLabel() }
+                view.setLayoutFrame(frame)
+                view.clock = clock
                 order.append(view)
             case .shimmer(let text, let frame):
                 let view = take(&shimmers, &shimmerIndex) { ChatShimmerView() }
@@ -370,6 +377,7 @@ final class ChatPlanView: UIView {
             view.stopAnimating()
             view.isHidden = true
         }
+        for view in clocks[clockIndex...] { view.clock = nil }
         for view in timers[timerIndex...] {
             view.since = nil
             view.isHidden = true
@@ -533,7 +541,7 @@ extension ChatDrawItem {
     var markFrame: CGRect {
         switch self {
         case .box(let box), .pulse(let box): box.frame
-        case .text(_, let frame), .icon(_, _, let frame, _), .spinner(let frame, _, _), .shimmer(_, let frame), .sheen(_, let frame, _), .elapsed(_, let frame, _),
+        case .text(_, let frame), .icon(_, _, let frame, _), .spinner(let frame, _, _), .shimmer(_, let frame), .sheen(_, let frame, _), .elapsed(_, let frame, _), .clock(_, let frame),
              .diff(_, let frame, _, _, _, _), .diffHeader(_, _, let frame), .scroller(_, let frame, _, _), .attachment(_, let frame),
              .webImage(_, let frame, _), .mermaid(_, let frame), .media(_, let frame), .fileStatus(_, let frame), .embed(_, let frame), .delivery(_, let frame), .toolLine(_, let frame),
              .face(_, let frame), .cover(_, let frame), .sticker(_, let frame): frame

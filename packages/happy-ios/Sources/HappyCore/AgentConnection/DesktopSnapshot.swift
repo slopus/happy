@@ -10,6 +10,93 @@ public struct UserSetting: Codable, Equatable, Sendable {
     public var version: String?
 }
 
+/// Decode home directly from the HTTP body. Only the small parts shared
+/// with other readers need their wire representation alongside the rows.
+struct DesktopBootstrap: Decodable, Sendable {
+    var snapshot: DesktopSnapshot
+    let health: JSONValue?
+    let node: JSONValue?
+    let owner: JSONValue?
+    let teammates: [TeamUser]
+    let mentionsComplete: Bool
+    let chatBootstrap: Bool
+    let chat: AgentClient.Chat?
+    let sidebar: JSONValue?
+    let channels: [MessagingWire.JoinedChannel]?
+    let config: JSONValue?
+    let permissions: Permissions?
+    let onboarding: Onboarding?
+
+    private enum CodingKeys: CodingKey {
+        case health, config, profile, teammates, conversationMentions, conversationMentionsComplete
+        case chatBootstrap, chat, sidebar, messagingChannels, permissions, onboarding
+    }
+
+    init(from decoder: Decoder) throws {
+        snapshot = try DesktopSnapshot(from: decoder)
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        health = try fields.decodeIfPresent(JSONValue.self, forKey: .health)
+        config = try fields.decodeIfPresent(JSONValue.self, forKey: .config)
+        node = config?["node"]
+        // Explicit null is a standalone computer. Absence doesn't bind an owner.
+        owner = try fields.decodeIfPresent(JSONValue.self, forKey: .profile)?["userId"]
+        teammates = (try? fields.decode([Lossy<TeamUser>].self, forKey: .teammates))?.compactMap(\.value) ?? []
+        if snapshot.sidebarOnly {
+            snapshot.conversationReads = try fields.decode([Lossy<ConversationRead>].self, forKey: .conversationMentions).compactMap(\.value)
+            mentionsComplete = try fields.decode(Bool.self, forKey: .conversationMentionsComplete)
+            chatBootstrap = (try? fields.decode(Bool.self, forKey: .chatBootstrap)) == true
+            chat = chatBootstrap ? try? fields.decode(AgentClient.Chat.self, forKey: .chat) : nil
+            let layout = try? fields.decode(JSONValue.self, forKey: .sidebar)
+            sidebar = layout?["cursor"]?.stringValue == snapshot.cursor ? layout : nil
+            channels = try? fields.decode([MessagingWire.JoinedChannel].self, forKey: .messagingChannels)
+            permissions = try? fields.decode(Permissions.self, forKey: .permissions)
+            onboarding = try? fields.decode(Onboarding.self, forKey: .onboarding)
+        } else {
+            mentionsComplete = true
+            chatBootstrap = false
+            chat = nil
+            sidebar = nil
+            channels = nil
+            permissions = nil
+            onboarding = nil
+        }
+    }
+}
+
+extension AgentClient {
+    /// A Cloud server that ignores the view still answers with a usable
+    /// catalog. Only the explicit scope selects the sparse read contract.
+    func desktopBootstrap(opening agent: String? = nil) async throws -> (bootstrap: DesktopBootstrap, checkpoint: Data) {
+        let path = "/v0/bootstrap/desktop"
+        guard cluster else { return try await bootstrap(DesktopBootstrap.self, at: path, includesAgent: false) }
+        var (home, data): (DesktopBootstrap, Data)
+        let selected = agent.map { "&agentId=\(Self.escape($0))" } ?? ""
+        do { (home, data) = try await bootstrap(DesktopBootstrap.self, at: path + "?view=sidebar" + selected + toolView, includesAgent: agent != nil) }
+        catch AgentClientError.status(400, _, _), AgentClientError.status(404, _, _), AgentClientError.status(422, _, _), AgentClientError.invalidResponse {
+            if agent != nil { return try await desktopBootstrap() }
+            return try await bootstrap(DesktopBootstrap.self, at: path, includesAgent: false)
+        }
+        guard home.snapshot.sidebarOnly else { return (home, data) }
+        if !home.mentionsComplete {
+            struct Page: Decodable { var reads: [ConversationRead]; var complete: Bool }
+            var mentions = home.snapshot.conversationReads ?? []
+            var previous = ""
+            while true {
+                try Task.checkCancellation()
+                guard let after = mentions.last?.agentId, after > previous else { throw AgentClientError.invalidResponse }
+                let page = try await decode(Page.self, "GET", "/v0/conversation-reads?mentionsOnly=true&after=\(Self.escape(after))")
+                mentions.append(contentsOf: page.reads)
+                if page.complete { break }
+                previous = after
+            }
+            home.snapshot.conversationReads = mentions
+        }
+        // Keep all pages at home's original cursor. A selected transcript
+        // belongs only in the conversation store, never in this checkpoint.
+        return (home, try JSONEncoder().encode(home.snapshot))
+    }
+}
+
 /// GET /v0/bootstrap/desktop, shared with desktop. Extra fields remain on the
 /// wire; these are the explicitly typed fields the phone actually renders.
 public struct DesktopSnapshot: Codable, Equatable, Sendable {
@@ -95,6 +182,8 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
         public var isPrivate: Bool?
         /// A private task's: when it deletes itself (ms); nil for no timer.
         public var selfDestructAt: Double?
+        /// A task's: the content it has (`ServerDocument`); nil for a plain one.
+        public var about: AgentWire.About?
 
         public init(id: String, name: String? = nil, status: String? = nil, systemKey: String? = nil, agent: AgentWire.Agent? = nil, avatar: AgentWire.Avatar? = nil,
                     canArchive: Bool? = nil, ownerUserId: String? = nil, kind: String? = nil, editable: Bool? = nil, draft: Bool? = nil, archivingAt: Double? = nil, canRename: Bool? = nil) {
@@ -113,6 +202,10 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
             self.archivingAt = archivingAt
         }
 
+        /// The document or todo list it is, where this app knows it; its
+        /// agent may have said so first.
+        public var document: ServerDocument.Ref? { (about ?? agent?.about)?.document }
+
         /// Archived, or on Happy Cloud "archiving" (its agent cleaning up
         /// before it is): either way off every list at once, and the
         /// cleanup run never brings it back (API.md). An agent whose
@@ -128,7 +221,7 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
         }
 
         enum CodingKeys: String, CodingKey {
-            case id, name, status, systemKey, agent, avatar, canArchive, ownerUserId, kind, editable, draft, archivingAt, canRename, selfDestructAt, canEdit
+            case id, name, status, systemKey, agent, avatar, canArchive, ownerUserId, kind, editable, draft, archivingAt, canRename, selfDestructAt, canEdit, about
             case isPrivate = "private"
         }
 
@@ -151,6 +244,7 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
             archivingAt = (try? container.decodeIfPresent(Double.self, forKey: .archivingAt)) ?? nil
             isPrivate = (try? container.decodeIfPresent(Bool.self, forKey: .isPrivate)) ?? nil
             selfDestructAt = (try? container.decodeIfPresent(Double.self, forKey: .selfDestructAt)) ?? nil
+            about = (try? container.decodeIfPresent(AgentWire.About.self, forKey: .about)) ?? nil
         }
     }
     public struct Membership: Codable, Equatable, Sendable {
@@ -216,7 +310,6 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
         public var image: AgentWire.Avatar?
         /// A vault's, on a Happy Cloud server (`VaultAccess`).
         public var access: String?
-        public var policyVault: Bool?
         /// What one kept for an artifact, bot or task points at; nil for
         /// any other Surface.
         public var target: Target?
@@ -235,7 +328,7 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
             public var available: Bool { state == "available" }
         }
 
-        enum CodingKeys: String, CodingKey { case id, name, type, members, chatAgentId, image, access, policyVault, target }
+        enum CodingKeys: String, CodingKey { case id, name, type, members, chatAgentId, image, access, target }
 
         public init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -247,7 +340,6 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
             // A picture it can't read is none, never a lost bootstrap.
             image = try? container.decodeIfPresent(AgentWire.Avatar.self, forKey: .image)
             access = try? container.decodeIfPresent(String.self, forKey: .access)
-            policyVault = try? container.decodeIfPresent(Bool.self, forKey: .policyVault)
             target = try? container.decodeIfPresent(Target.self, forKey: .target)
         }
     }
@@ -257,6 +349,8 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
     public var bots: [Owner]?
     public var tasks: [Owner]?
     public var taskMemberships: [Membership]?
+    var taskScope: String?
+    var sidebarOnly: Bool { taskScope == "sidebar" }
     /// Whether the server orders the person's tasks by activity
     /// (`Recent`): a Happy Cloud server, which still carries `taskPins`
     /// (empty since pins went). One without keeps the person's own order.
@@ -272,6 +366,7 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
     /// How many Feed entries the person has not looked at; nil from a
     /// daemon without the Feed, and for a guest.
     public var feedUnread: Int?
+    var feedHighlightsUnread: Int?
     /// How many of the person's inbox entries are unread, up to 99 (§12);
     /// nil from a server without the inbox.
     public var inboxUnread: Int?
@@ -297,6 +392,7 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey {
         // Said by the key alone, whatever it holds.
         case recentTasks = "taskPins"
+        case taskScope, feedHighlightsUnread
         case projects, workspaces, bots, tasks, taskMemberships, conversationReads, health, surfaces, profile, userSettings, feedUnread, inboxUnread, archivedAgents, chiefOfStaff, cursor
     }
 
@@ -308,7 +404,8 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
         bots = try container.decodeIfPresent([Owner].self, forKey: .bots)
         tasks = try container.decodeIfPresent([Owner].self, forKey: .tasks)
         taskMemberships = try container.decodeIfPresent([Membership].self, forKey: .taskMemberships)
-        recentTasks = container.contains(.recentTasks) && (try? container.decodeNil(forKey: .recentTasks)) == false
+        taskScope = try container.decodeIfPresent(String.self, forKey: .taskScope)
+        recentTasks = (try? container.decode(Bool.self, forKey: .recentTasks)) ?? (container.contains(.recentTasks) && (try? container.decodeNil(forKey: .recentTasks)) == false)
         // Reads it can't read are none, never a lost bootstrap.
         conversationReads = (try? container.decodeIfPresent([Lossy<ConversationRead>].self, forKey: .conversationReads))?.compactMap(\.value)
         health = (try? container.decodeIfPresent(ServerHealth.self, forKey: .health)) ?? nil
@@ -316,6 +413,7 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
         profile = try container.decodeIfPresent(Profile.self, forKey: .profile)
         userSettings = try container.decodeIfPresent([UserSetting].self, forKey: .userSettings)
         feedUnread = try container.decodeIfPresent(Int.self, forKey: .feedUnread)
+        feedHighlightsUnread = try container.decodeIfPresent(Int.self, forKey: .feedHighlightsUnread)
         inboxUnread = (try? container.decodeIfPresent(Int.self, forKey: .inboxUnread)) ?? nil
         archivedAgents = (try? container.decodeIfPresent([Lossy<AgentWire.Agent>].self, forKey: .archivedAgents))?.compactMap(\.value)
         // One it can't read is none, never a lost bootstrap.
@@ -363,10 +461,11 @@ public enum DesktopSettingKeys {
         values[projectsVisibility]?["projectsHidden"] == .bool(true)
     }
 
-    /// Whether home leaves subtasks out (§11): on unless set to `false`.
+    /// Whether home leaves subtasks out (§11): only an explicit `true` does;
+    /// unset, cleared or anything else shows them.
     public static let hideSubtasks = "sidebar.hideSubtasks"
 
     public static func subtasksHidden(_ values: [String: JSONValue]) -> Bool {
-        values[hideSubtasks] != .bool(false)
+        values[hideSubtasks] == .bool(true)
     }
 }

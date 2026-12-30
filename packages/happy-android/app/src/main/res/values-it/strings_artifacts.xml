@@ -69,9 +69,11 @@
     <string name="reference_unavailable_agent">un agente non disponibile</string>
     <string name="reference_unavailable_workspace">uno spazio di lavoro non disponibile</string>
     <string name="reference_unavailable_project">un progetto non disponibile</string>
+    <string name="reference_unavailable_quest">una missione non disponibile</string>
     <string name="reference_unavailable_service">un servizio non disponibile</string>
     <string name="reference_unavailable_user">una persona non disponibile</string>
     <string name="reference_unavailable_surface">uno spazio non disponibile</string>
+    <string name="reference_unavailable_vault">un archivio non disponibile</string>
     <string name="reference_unavailable_channel">un canale non disponibile</string>
     <string name="reference_unavailable">un riferimento non disponibile</string>
     <string name="reference_no_access_agent">un agente a cui non hai accesso</string>

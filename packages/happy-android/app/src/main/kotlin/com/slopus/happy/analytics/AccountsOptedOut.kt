@@ -9,6 +9,9 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -18,7 +21,8 @@ import kotlinx.coroutines.withContext
  * `Analytics.start`. [open] is the open account's setting as it is now, so
  * turning it off counts at once, before it is stored or synced. [optedOut]
  * reads each account in [ids] from its own database, so one not open counts
- * too, again once [changes] settle. Nothing comes until the first read (the
+ * too, again once [changes] settle. With no account there is nothing to read,
+ * so [open] counts at once: a first launch's welcome waits for it. Nothing comes until the first read (the
  * module takes that as not yet); a change while reading starts it again.
  * An account that can't be read counts as opted out.
  */
@@ -29,7 +33,8 @@ fun accountsOptedOut(
     changes: Flow<Long>,
     optedOut: (String) -> Boolean,
     io: CoroutineDispatcher = Dispatchers.IO,
-): Flow<Boolean> = combine(ids, open, changes.debounce(500)) { ids, open, _ -> ids to open }
+): Flow<Boolean> = combine(ids, open, changes.debounce(500).map { true }.onStart { emit(false) }) { ids, open, settled -> (ids to open).takeIf { settled || ids.isEmpty() } }
+    .filterNotNull()
     .mapLatest { (ids, open) ->
         open || withContext(io) {
             ids.any { id ->

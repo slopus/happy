@@ -59,7 +59,7 @@ final class FeedCoverView: UIView {
     /// one frame stays still.
     private func play(_ path: String, thumbhash: String?, pixels: Int, images: Images) {
         reading = Task { [weak self] in
-            guard let data = await images.bytes(path, thumbhash: thumbhash), !Task.isCancelled,
+            guard let data = await images.bytes(path, thumbhash: thumbhash, place: { [weak self] in Images.place(of: self?.picture) }), !Task.isCancelled,
                   await Task.detached(priority: .utility, operation: { CoverAnimation.moves(data) }).value,
                   let self else { return }
             animation = CoverAnimation(data: data, pixels: pixels, view: picture)

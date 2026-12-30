@@ -32,6 +32,8 @@ import com.slopus.happy.ui.connect.DeepLinks
 import com.slopus.happy.ui.conversation.openConversation
 import com.slopus.happy.ui.files.openWorkspaceFile
 import com.slopus.happy.ui.surfaces.openSurface
+import com.slopus.happy.ui.vaults.VaultRoute
+import com.slopus.happy.ui.vaults.openVault
 
 /**
  * Opens Happy URLs (edge SSO contract §7) in one account's back stack.
@@ -51,6 +53,8 @@ class HappyLinks internal constructor(
     private val nav: NavHostController,
     /** The agent connection whose stack this is, if one is open. */
     private val openConnection: String?,
+    /** Where a page that asks the server first (Billing) asks. */
+    private val scope: kotlinx.coroutines.CoroutineScope = kotlinx.coroutines.MainScope(),
     /** Opens a web page outside the app: a settings link's page in Happy Cloud's web app. */
     private val openWeb: (String) -> Unit = {},
 ) {
@@ -103,6 +107,9 @@ class HappyLinks internal constructor(
         if (parsed.link is HappyLink.Space && !parsed.locked) {
             return graph.agentSessions.session(connectionId)?.spacesAvailable?.value == true
         }
+        if (parsed.link is HappyLink.Folder && !parsed.locked) {
+            return graph.agentSessions.session(connectionId)?.sidebarFoldersAvailable?.value == true
+        }
         val settings = parsed.link as? HappyLink.Settings ?: return true
         val accounts = graph.agentConnections.accounts.value
         val id = when {
@@ -138,20 +145,25 @@ class HappyLinks internal constructor(
 
     private fun go(connectionId: String, link: HappyLink) {
         if (link is HappyLink.Space && graph.agentSessions.session(connectionId)?.spacesAvailable?.value != true) return
-        if (link is HappyLink.Settings) return nav.openSettingsLink(graph, connectionId, link.page, openWeb, link.query)
-        // A channel or DM is shared by its Surface link: one the person is in opens as the channel, any other Surface as ever.
+        if (link is HappyLink.Settings) return nav.openSettingsLink(graph, connectionId, link, scope, openWeb)
+        // A folder joins the space shown on home, open there.
+        if (link is HappyLink.Folder) {
+            val session = graph.agentSessions.session(connectionId) ?: return
+            if (!session.sidebarFoldersAvailable.value) return
+            session.sidebarLayout.openFolder(link.id)
+        }
+        // A channel or DM is shared by its Surface link: one the person is in opens as the channel, a local daemon's other Surface as ever.
         if (link is HappyLink.Reference && link.kind == HappyReferenceKind.Surface) {
             val session = graph.agentSessions.session(connectionId)
             if (session?.messaging?.list?.value?.channels?.any { it.channel.id == link.id } == true) return nav.openChannel(connectionId, link.id)
+            // An old link to a vault, or to what has its ID now: the vault's page looks it up.
+            if (session?.client?.cloud == true) return nav.navigate(VaultRoute(connectionId, link.id, link = true))
             if (session != null) return nav.openSurface(graph, connectionId, link.id)
         }
-        // A project on a Happy Cloud server that shows them is its page (not Happy Agent's projects, which the phone has none of).
-        if (link is HappyLink.Reference && link.kind == HappyReferenceKind.Project) {
-            val projects = graph.agentSessions.session(connectionId)?.serverProjects?.projects?.value
-            if (projects != null) {
-                return nav.navigate(com.slopus.happy.ui.serverprojects.ServerProjectRoute(connectionId, link.id, projects.firstOrNull { it.id == link.id }?.name.orEmpty()))
-            }
-        }
+        if (link is HappyLink.Reference && link.kind == HappyReferenceKind.Vault) return nav.openVault(graph, connectionId, link.id)
+        // A quest from before they were tasks has no conversation to open.
+        if (link is HappyLink.Reference && link.kind == HappyReferenceKind.Quest &&
+            graph.agentSessions.session(connectionId)?.quests?.quests?.value?.any { it.id == link.id && it.taskId == null } == true) return
         nav.openHappyLink(connectionId, link)
     }
 
@@ -182,17 +194,17 @@ val LocalHappyLinks = staticCompositionLocalOf<HappyLinks?> { null }
 fun rememberHappyLinks(graph: AppGraph, nav: NavHostController, openConnection: String?): HappyLinks {
     val context = androidx.compose.ui.platform.LocalContext.current
     val dark by androidx.compose.runtime.rememberUpdatedState(com.slopus.happy.ui.theme.HappyTheme.colors.dark)
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val links = remember(graph, nav, openConnection, context) {
-        HappyLinks(graph, nav, openConnection) { url -> com.slopus.happy.ui.browser.openCustomTab(context, url, dark) }
+        HappyLinks(graph, nav, openConnection, scope) { url -> com.slopus.happy.ui.browser.openCustomTab(context, url, dark) }
     }
     links.unknownCloudServer?.let { server ->
-        val account = graph.cloudAccount
         HappyAlert(
             Alert(
                 title = stringResource(R.string.happy_link_unknown_title),
                 message = stringResource(R.string.happy_link_unknown_cloud_server, server),
                 buttons = listOfNotNull(
-                    account?.let { AlertButton(stringResource(R.string.cloud_title)) { nav.openCloudServers(it) } },
+                    graph.cloudAccount?.let { AlertButton(stringResource(R.string.cloud_title)) { DeepLinks.offer(DeepLink.CloudServers) } },
                     AlertButton(stringResource(R.string.common_ok)),
                 ),
             ),
@@ -211,7 +223,7 @@ fun rememberHappyLinks(graph: AppGraph, nav: NavHostController, openConnection: 
 }
 
 /**
- * [link] on [connectionId]: an artifact, a conversation, a Surface, a channel,
+ * [link] on [connectionId]: an artifact, a conversation (a quest is its task's), a vault, a channel,
  * a workspace's file at its line, a vault's file by its path, a person's
  * profile. What the phone has no screen for (a workspace, project or
  * service) opens the connection's home.
@@ -222,8 +234,9 @@ fun NavHostController.openHappyLink(connectionId: String, link: HappyLink) {
             HappyReferenceKind.Artifact -> navigate(
                 ArtifactRoute(connectionId, link.id, version = link.version ?: 1, followsLatest = link.version == null, pinned = link.version != null),
             )
-            HappyReferenceKind.Agent -> openConversation(connectionId, link.id)
+            HappyReferenceKind.Agent, HappyReferenceKind.Quest -> openConversation(connectionId, link.id)
             HappyReferenceKind.Surface -> navigate(com.slopus.happy.ui.surfaces.SurfaceRoute(connectionId, link.id))
+            HappyReferenceKind.Vault -> navigate(VaultRoute(connectionId, link.id))
             HappyReferenceKind.Channel -> openChannel(connectionId, link.id)
             HappyReferenceKind.User -> navigate(MemberProfileRoute(connectionId, link.id))
             else -> popBackStack(HomeRoute, inclusive = false)
@@ -231,9 +244,12 @@ fun NavHostController.openHappyLink(connectionId: String, link: HappyLink) {
         // Settings need the app's graph: HappyLinks opens them (openSettingsLink).
         is HappyLink.Settings -> Unit
         is HappyLink.Space -> openSpace(com.slopus.happy.ui.spaces.SpaceRoute(connectionId, link.id, link.preview))
+        // HappyLinks puts it in the sidebar; home shows it.
+        is HappyLink.Folder -> popBackStack(HomeRoute, inclusive = false)
         is HappyLink.Channel -> openChannel(connectionId, link.channelId)
         is HappyLink.Message -> openMessage(connectionId, link)
         is HappyLink.SurfaceFile -> navigate(com.slopus.happy.ui.vaults.VaultPathRoute(connectionId, link.surfaceId, link.path))
+        is HappyLink.VaultFile -> navigate(com.slopus.happy.ui.vaults.VaultPathRoute(connectionId, link.vaultId, link.path))
         // The file itself, in the viewer at its first line (unit files' entry).
         is HappyLink.File -> when (val target = link.target) {
             is HappyLink.Target.Agent -> openWorkspaceFile(connectionId, link.path, agentId = target.agentId, line = link.lines?.first)

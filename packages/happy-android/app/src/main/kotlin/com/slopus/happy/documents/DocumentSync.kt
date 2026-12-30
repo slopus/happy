@@ -3,6 +3,7 @@ package com.slopus.happy.documents
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.connection.AgentConnectionException
+import com.slopus.happy.data.WriteSeal
 import com.slopus.happy.documents.yjs.YAny
 import com.slopus.happy.documents.yjs.YAwarenessState
 import com.slopus.happy.documents.yjs.YDoc
@@ -116,11 +117,17 @@ class DocumentSync internal constructor(
     private val streams: DocumentStreams,
     directory: File?,
     parent: CoroutineScope,
+    private val home: DocumentHome = DocumentHome.Artifact,
+    /** Whether the server serves these documents now; off, a `404` says nothing of this one. */
+    private val served: () -> Boolean = { true },
+    /** Told of changes made here that are refused for good, with their words ([DocumentHome.Own] alone). */
+    private val onUnsaved: (id: String, text: String) -> Unit = { _, _ -> },
+    seal: WriteSeal = WriteSeal(),
     private val retire: suspend (DocumentSync) -> Unit = {},
 ) {
     private val confined = Dispatchers.IO.limitedParallelism(1)
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]) + confined)
-    private val keep: DocumentKeep? = directory?.let { DocumentKeep(DocumentKeep.directory(it, surfaceId)) }
+    private val keep: DocumentKeep? = directory?.let { DocumentKeep(DocumentKeep.directory(it, surfaceId), seal) }
     private val localChannel = Channel<ByteArray>(Channel.UNLIMITED)
     private class PresenceState(val state: YAny?)
     private val presenceChannel = Channel<PresenceState>(Channel.CONFLATED)
@@ -151,6 +158,10 @@ class DocumentSync internal constructor(
     private var presenceDirty = false
     private val peers = HashMap<String, Pair<Int, DocumentPeer?>>()
     private var closed = false
+    /** Gone from the computer: nothing of it is written to this phone again. */
+    private var forgotten = false
+    /** Its changes were refused for good: the computer's copy replaces this one as soon as it can be read. */
+    private var startOver = false
 
     /** Updates posted, for tests that count them. */
     @Volatile var posts = 0
@@ -186,7 +197,9 @@ class DocumentSync internal constructor(
     /** The document from disk if it was kept, else from the computer. Once. */
     suspend fun start(): DocumentOpening = withContext(confined) {
         opening?.let { return@withContext it }
-        val result = load()
+        val read = load()
+        // It left the phone while it was being read.
+        val result = if (forgotten || closed) DocumentOpening.Unavailable("") else read
         if (opening == null) opening = result
         if (result == DocumentOpening.Ready && following.isEmpty()) follow()
         publishSave()
@@ -206,7 +219,7 @@ class DocumentSync internal constructor(
             return DocumentOpening.Ready
         }
         return try {
-            val state = DocumentRoutes.state(client, surfaceId)
+            val state = DocumentRoutes.state(client, surfaceId, home = home)
             replica.applyUpdate(state.update)
             meta = meta.copy(serverVector = state.stateVector, seq = state.seq)
             runCatching { keep?.writeState(replica.encodeStateAsUpdate()) }
@@ -215,7 +228,8 @@ class DocumentSync internal constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: AgentApiException) {
-            if (e.status == 404 || e.status == 501) {
+            if (home == DocumentHome.Own) DocumentOpening.Unavailable(if (e.status == 404) "" else e.message.orEmpty())
+            else if (e.status == 404 || e.status == 501) {
                 // A computer without shared documents has no `/state`; one with them doesn't know this one.
                 val collaborative = try { DocumentRoutes.collaborativeDocuments(client) } catch (c: CancellationException) { throw c } catch (_: Exception) { false }
                 if (collaborative) DocumentOpening.Unavailable("") else DocumentOpening.MarkdownOnly
@@ -254,7 +268,7 @@ class DocumentSync internal constructor(
         editorClient = clientID
         meta = meta.copy(localClients = meta.localClients + clientID)
         runCatching { keep?.writeMeta(meta) }
-        return DocumentEditor(doc)
+        return DocumentEditor(doc).also { it.holdsFirstLine = home == DocumentHome.Own }
     }
 
     /**
@@ -282,7 +296,7 @@ class DocumentSync internal constructor(
     // Local changes
 
     private fun received(update: ByteArray) {
-        if (closed) return
+        if (closed || forgotten) return
         runCatching { replica.applyUpdate(update, origin = "local") }
         runCatching { keep?.append(update) }
         kept += 1
@@ -323,7 +337,7 @@ class DocumentSync internal constructor(
                 lastPost = System.nanoTime()
                 posts += 1
                 try {
-                    val seq = DocumentRoutes.sendUpdate(client, surfaceId, batch.mutationId, batch.bytes)
+                    val seq = DocumentRoutes.sendUpdate(client, surfaceId, batch.mutationId, batch.bytes, home)
                     if (sending?.mutationId != batch.mutationId) continue
                     val vector = meta.serverVector.toMutableMap()
                     for ((client, clock) in batch.vector) vector[client] = maxOf(vector[client] ?: 0, clock)
@@ -338,6 +352,10 @@ class DocumentSync internal constructor(
                 } catch (e: AgentApiException) {
                     if (e.status == 404) {
                         gone()
+                        break
+                    }
+                    if (e.status == 403 && home == DocumentHome.Own) {
+                        refusedForGood()
                         break
                     }
                     if (refusal(e.status)) {
@@ -394,15 +412,9 @@ class DocumentSync internal constructor(
             return
         }
         refusals = 0
+        if (home == DocumentHome.Own) return refusedForGood()
         try {
-            val state = DocumentRoutes.state(client, surfaceId)
-            replica = YDoc()
-            watchReplica()
-            replica.applyUpdate(state.update)
-            meta = DocumentKeep.Meta(serverVector = state.stateVector, seq = state.seq)
-            keep?.remove()
-            runCatching { keep?.writeState(replica.encodeStateAsUpdate()) }
-            if (holders > 0) emit(DocumentSyncEvent.Reset(makeEditor())) else runCatching { keep?.writeMeta(meta) }
+            replaceWith(DocumentRoutes.state(client, surfaceId, home = home))
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -410,8 +422,52 @@ class DocumentSync internal constructor(
         emit(DocumentSyncEvent.Notice(reason))
     }
 
-    private fun gone() {
+    private fun replaceWith(state: DocumentState) {
+        replica = YDoc()
+        watchReplica()
+        replica.applyUpdate(state.update)
+        meta = DocumentKeep.Meta(serverVector = state.stateVector, seq = state.seq)
         keep?.remove()
+        runCatching { keep?.writeState(replica.encodeStateAsUpdate()) }
+        if (holders > 0) emit(DocumentSyncEvent.Reset(makeEditor())) else runCatching { keep?.writeMeta(meta) }
+    }
+
+    /**
+     * The person may no longer write here: nothing more is sent, what was
+     * refused is handed over ([onUnsaved]) and leaves the phone, and the
+     * computer's copy takes its place, now or at the next connect.
+     */
+    private fun refusedForGood() {
+        sending = null
+        reportUnsaved()
+        keep?.remove()
+        meta = DocumentKeep.Meta(serverVector = replica.stateVector(), localClients = meta.localClients)
+        startOver = true
+        caughtUp = false
+        val id = streamId ?: return
+        connecting?.cancel()
+        connecting = scope.launch { connect(id) }
+    }
+
+    /** The lines with something made here the computer isn't known to have. */
+    private fun reportUnsaved() {
+        if (home != DocumentHome.Own) return
+        onUnsaved(surfaceId, runCatching { DocumentMarkdown.markdown(DocumentReader.edited(replica, meta.localClients, meta.serverVector)) }.getOrDefault(""))
+    }
+
+    /** It is gone, as the connection's list says ([gone]). */
+    internal suspend fun forget() = withContext(confined) { if (!closed && !forgotten) gone() }
+
+    private fun gone() {
+        if (forgotten) return
+        if (!served()) {
+            emit(DocumentSyncEvent.Gone)
+            scope.launch { shutDown() }
+            return
+        }
+        if (meta.unsent || sending != null) reportUnsaved()
+        forgotten = true
+        keep?.forget()
         meta = DocumentKeep.Meta()
         sending = null
         emit(DocumentSyncEvent.Gone)
@@ -454,9 +510,17 @@ class DocumentSync internal constructor(
         var failures = 0
         while (streamId == id && !closed) {
             try {
-                DocumentRoutes.subscribe(client, surfaceId, id)
+                DocumentRoutes.subscribe(client, surfaceId, id, home)
                 if (streamId != id) return
-                catchUp()
+                if (startOver) {
+                    val state = DocumentRoutes.state(client, surfaceId, home = home)
+                    // Typed while it was being read: refused as the rest was.
+                    if (meta.unsent) reportUnsaved()
+                    startOver = false
+                    replaceWith(state)
+                } else {
+                    catchUp()
+                }
                 if (streamId != id) return
                 caughtUp = true
                 presenceDirty = localPresence != null
@@ -482,7 +546,7 @@ class DocumentSync internal constructor(
 
     /** Only what the replica lacks, and what the computer holds now. */
     private suspend fun catchUp() {
-        val state = DocumentRoutes.state(client, surfaceId, stateVector = replica.stateVector())
+        val state = DocumentRoutes.state(client, surfaceId, stateVector = replica.stateVector(), home = home)
         applyRemote(state.update)
         meta = meta.copy(serverVector = state.stateVector, seq = maxOf(meta.seq, state.seq))
         val vector = replica.stateVector()
@@ -512,7 +576,7 @@ class DocumentSync internal constructor(
     private fun compactNow() {
         compacting?.cancel()
         compacting = null
-        if (closed && keep?.exists != true) return
+        if (forgotten || startOver || (closed && keep?.exists != true)) return
         runCatching { keep?.writeState(replica.encodeStateAsUpdate()) }
     }
 
@@ -563,7 +627,7 @@ class DocumentSync internal constructor(
     private suspend fun sendPresence(id: String) {
         val update = YAwarenessState.encode(listOf(YAwarenessState(editorClient, presenceClock, localPresence)))
         try {
-            DocumentRoutes.sendPresence(client, surfaceId, id, editorClient, update)
+            DocumentRoutes.sendPresence(client, surfaceId, id, editorClient, update, home)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -626,7 +690,7 @@ class DocumentSync internal constructor(
                 sendPresence(id)
             }
             try {
-                DocumentRoutes.unsubscribe(client, surfaceId, id)
+                DocumentRoutes.unsubscribe(client, surfaceId, id, home)
             } catch (_: Exception) {
             }
         }
@@ -659,15 +723,20 @@ class DocumentLibrary(
     /** Where documents are kept (`<connection>.documents/`); null keeps nothing. */
     private val directory: File?,
     parent: CoroutineScope,
+    /** Closed with the connection: nothing is kept after it. */
+    private val seal: WriteSeal = WriteSeal(),
+    val home: DocumentHome = DocumentHome.Artifact,
+    private val served: () -> Boolean = { true },
+    private val onUnsaved: (id: String, text: String) -> Unit = { _, _ -> },
 ) {
-    val streams = DocumentStreams()
+    val streams = DocumentStreams(home)
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]) + Dispatchers.IO)
     private val lock = Any()
     private val syncs = HashMap<String, DocumentSync>()
 
     fun document(surfaceId: String): DocumentSync = synchronized(lock) {
         syncs.getOrPut(surfaceId) {
-            DocumentSync(surfaceId, client, streams, directory, scope) { retire(it) }
+            DocumentSync(surfaceId, client, streams, directory, scope, home, served, onUnsaved, seal) { retire(it) }
         }
     }
 
@@ -684,8 +753,17 @@ class DocumentLibrary(
 
     /** Automatic replay of kept edits, separate from the live link of documents already open. */
     fun resumeUnsent() {
-        if (streams.current == null) return
+        if (streams.current == null || !served()) return
         scope.launch { readUnsent() }
+    }
+
+    /** Takes [id] off this phone: open, it closes; kept with changes unsent, they are handed over first. */
+    suspend fun forget(id: String) {
+        val open = synchronized(lock) { syncs[id] }
+        if (open != null) return open.forget()
+        val kept = directory?.let { DocumentKeep(DocumentKeep.directory(it, id), seal) } ?: return
+        if (withContext(Dispatchers.IO) { kept.exists }) document(id).let { it.start(); it.forget() }
+        else withContext(Dispatchers.IO) { kept.remove() }
     }
 
     fun closed() = streams.closed()

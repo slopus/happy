@@ -31,8 +31,10 @@ public struct GenUIPlotLayout: Equatable, Sendable {
     public var size: CGSize
 
     /// `fractions` place the ticks (0 at the foot); `tickLabelWidth` is the
-    /// widest tick label; `legend` each legend entry's size.
-    public init(width: CGFloat, fractions: [Double], tickLabelWidth: CGFloat, categories: Int, labelLine: CGFloat, legend: [CGSize]) {
+    /// widest tick label; `legend` each legend entry's size. `most` is the
+    /// tallest its author lets it be, axis labels included, the legend not.
+    /// `clear` is what the plot leaves at its trailing edge, its height the same.
+    public init(width: CGFloat, fractions: [Double], tickLabelWidth: CGFloat, categories: Int, labelLine: CGFloat, legend: [CGSize], most: CGFloat? = nil, clear: CGFloat = 0) {
         typealias M = Metrics
         // The legend first, as the other platforms draw it: what the lines
         // are before the lines.
@@ -51,8 +53,11 @@ public struct GenUIPlotLayout: Equatable, Sendable {
         self.legend = frames
         let axisWidth = ceil(tickLabelWidth)
         let top = (frames.last.map { $0.maxY + M.legendGap } ?? 0) + labelLine / 2
-        let plotHeight = min(M.maxPlotHeight, (width * M.aspect).rounded())
-        let plot = CGRect(x: axisWidth + M.axisGap, y: top, width: max(0, width - axisWidth - M.axisGap), height: plotHeight)
+        let full = min(M.maxPlotHeight, (width * M.aspect).rounded())
+        // Half a tick label over the plot, a line of category labels under it.
+        let labels = labelLine * 1.5 + M.labelGap
+        let plotHeight = most.map { max(1, min(full, $0 - labels)) } ?? full
+        let plot = CGRect(x: axisWidth + M.axisGap, y: top, width: max(0, width - axisWidth - M.axisGap - clear), height: plotHeight)
         self.plot = plot
         tickLabels = fractions.map { fraction in
             let y = top + plotHeight * (1 - CGFloat(fraction))
@@ -91,22 +96,29 @@ public struct GenUIDonutLayout: Equatable, Sendable {
         public static let maxDiameter: CGFloat = 188
         public static let thickness: CGFloat = 26
         public static let legendGap: CGFloat = 18
+        /// A smaller ring's thickness, over its diameter.
+        public static let thicknessRatio: CGFloat = thickness / maxDiameter
         public static let legendRow: CGFloat = 32
     }
 
     public var ring: CGRect
+    public var thickness: CGFloat
     /// The centre's value and its label, in the hole.
     public var total: CGRect
     public var totalLabel: CGRect
     public var rows: [CGRect]
     public var size: CGSize
 
-    public init(width: CGFloat, rows count: Int, totalLine: CGFloat, labelLine: CGFloat) {
+    /// `most` is the tallest its author lets the ring be; a ring that small
+    /// is thinner too, so its centre text keeps its room.
+    public init(width: CGFloat, rows count: Int, totalLine: CGFloat, labelLine: CGFloat, most: CGFloat? = nil) {
         typealias M = Metrics
-        let diameter = min(M.maxDiameter, width)
+        let full = min(M.maxDiameter, width)
+        let diameter = min(full, most ?? full)
+        thickness = diameter < full ? (diameter * M.thicknessRatio).rounded() : M.thickness
         ring = CGRect(x: (width - diameter) / 2, y: 0, width: diameter, height: diameter)
         let block = totalLine + labelLine
-        total = CGRect(x: ring.minX + M.thickness, y: ring.midY - block / 2, width: max(0, diameter - 2 * M.thickness), height: totalLine)
+        total = CGRect(x: ring.minX + thickness, y: ring.midY - block / 2, width: max(0, diameter - 2 * thickness), height: totalLine)
         totalLabel = CGRect(x: total.minX, y: total.maxY, width: total.width, height: labelLine)
         let top = ring.maxY + M.legendGap
         rows = (0..<count).map { CGRect(x: 0, y: top + CGFloat($0) * M.legendRow, width: width, height: M.legendRow) }

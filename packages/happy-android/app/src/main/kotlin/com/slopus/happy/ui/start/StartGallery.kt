@@ -96,9 +96,9 @@ data class StartSlide(val art: Art, val title: Int, val body: Int) {
 
 /**
  * happy-desktop's welcome deck (happyAgentWelcomeSlides.ts) without
- * "Secure and compliant", which desktop dropped: what Happy is, whichever
- * way the toggle points. Its logo, then its scenes (alien-monster, llama,
- * wand), the same Lottie files as desktop's.
+ * "Secure and compliant", which desktop dropped: what Happy is, on either
+ * first screen. Its logo, then its scenes (alien-monster, llama, wand), the
+ * same Lottie files as desktop's.
  */
 val StartSlides = listOf(
     StartSlide(StartSlide.Art.Logo, R.string.start_slide_happy_title, R.string.start_slide_happy_body),
@@ -124,6 +124,20 @@ object StartGallerySpec {
     val dotsGapCompact = 12.dp
     /** Kept clear above and below the slides. */
     val margin = 16.dp
+    /**
+     * Under this, the login buttons on a first screen
+     * ([com.slopus.happy.ui.connection.LoginScreen]) leave the art little: it
+     * is a short window's, and in a short window smaller still, on every
+     * screen alike ([HeroFrame]). The tightest art and its gap clear the ⋮'s
+     * row, so art that rises beside the ⋮ puts no word under it.
+     */
+    val tightHeight = 736.dp
+    val artTight = 40.dp
+    val artGapTight = 8.dp
+    /** The dots' own row is clear of the words. */
+    val dotsGapTight = 0.dp
+    val marginTight = 4.dp
+    val waysGapTight = 8.dp
     val sidePadding = 24.dp
     val columnMaxWidth = 440.dp
     val compactHeight = 600.dp
@@ -158,7 +172,7 @@ object StartGallerySpec {
  * Every slide's words are laid over one another in each page and only its
  * own are seen ([SlideWordsRoom]), so no title, line or dot moves as the
  * slides change. They move on by themselves
- * every [advanceMillis] while the screen is resumed and
+ * every [StartGallerySpec.ADVANCE_MILLIS] while the screen is resumed and
  * nothing is being dragged, wrapping to the first with a crossfade; any
  * change starts the wait again. A slide's scene plays once each time the
  * slide settles in place and holds its last frame; a tap plays it again.
@@ -166,22 +180,17 @@ object StartGallerySpec {
  * dots change slides without the slide; with animations removed the scenes
  * only show their last frame.
  *
- * [art] is the square for the window ([StartGallerySpec.artFor]).
+ * [frame] is the window's art and gaps.
  */
 @Composable
-fun StartGallery(
+internal fun StartGallery(
     textColor: Color,
     secondaryColor: Color,
     dotColor: Color,
-    art: Dp,
-    compact: Boolean,
+    frame: HeroFrame,
     modifier: Modifier = Modifier,
     slides: List<StartSlide> = StartSlides,
-    /** Slides that take turns with these in the same place (the toggle's other side's): their words keep their room, unseen. */
-    room: List<StartSlide> = emptyList(),
-    /** Every press on a slide's art, with its time, watched and never consumed (Happy Cloud's welcome counts them). */
-    /** How long a slide holds before the next: Happy Cloud's longer lines hold 12 s, as iOS's. */
-    advanceMillis: Long = StartGallerySpec.ADVANCE_MILLIS,
+    /** Every press on a slide's art, with its time, watched and never consumed (a sign-in counts them). */
     onArtPress: ((Long) -> Unit)? = null,
 ) {
     val pager = rememberPagerState { slides.size }
@@ -219,17 +228,15 @@ fun StartGallery(
         }
     }
 
-    LaunchedEffect(pager.settledPage, dragged, reduceMotion, touchExploration, slides.size, advanceMillis) {
+    LaunchedEffect(pager.settledPage, dragged, reduceMotion, touchExploration, slides.size) {
         if (reduceMotion || touchExploration || dragged || slides.size < 2) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            delay(advanceMillis)
+            delay(StartGallerySpec.ADVANCE_MILLIS)
             // Not in this effect: the move changes the page, which restarts the effect, and would stop it half done (the crossfade at 0).
             scope.launch { show((pager.settledPage + 1) % slides.size) }
         }
     }
 
-    val artGap = if (compact) StartGallerySpec.artGapCompact else StartGallerySpec.artGap
-    val dotsGap = if (compact) StartGallerySpec.dotsGapCompact else StartGallerySpec.dotsGap
     Column(modifier.fillMaxWidth().testTag(StartGalleryTags.GALLERY), horizontalAlignment = Alignment.CenterHorizontally) {
         HorizontalPager(
             state = pager,
@@ -239,7 +246,7 @@ fun StartGallery(
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 SlideArt(
                     art = slides[page].art,
-                    side = art,
+                    side = frame.art,
                     tint = textColor,
                     plays = arrivals[page],
                     showing = page == pager.settledPage,
@@ -250,11 +257,11 @@ fun StartGallery(
                         },
                     ),
                 )
-                Spacer(Modifier.height(artGap))
-                SlideWordsRoom(slides + room, own = page, textColor = textColor, secondaryColor = secondaryColor)
+                Spacer(Modifier.height(frame.artGap))
+                SlideWordsRoom(slides, own = page, textColor = textColor, secondaryColor = secondaryColor)
             }
         }
-        Spacer(Modifier.height(dotsGap))
+        Spacer(Modifier.height(frame.dotsGap))
         // One slide has no dots, but keeps their row.
         Row(Modifier.height(StartGallerySpec.dotTarget).testTag(StartGalleryTags.DOTS), horizontalArrangement = Arrangement.Center) {
             if (slides.size > 1) slides.forEachIndexed { index, slide ->

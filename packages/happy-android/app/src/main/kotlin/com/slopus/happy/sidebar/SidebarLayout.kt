@@ -2,14 +2,18 @@ package com.slopus.happy.sidebar
 
 import androidx.compose.runtime.Immutable
 import com.slopus.happy.agent.AgentClient
+import com.slopus.happy.agent.EntityIcon
 import com.slopus.happy.chat.arr
 import com.slopus.happy.chat.long
 import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
+import com.slopus.happy.links.PlaceLink
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.put
@@ -18,7 +22,7 @@ import kotlinx.serialization.json.put
  * What one sidebar entry stands for, by the server's own ID for it
  * (happy-cluster docs/sidebar-layout.md, "Items"): a bot, a task, a channel or
  * direct message, an automaton, a Happy Space, a widget, one of the app's own
- * pages, or two of them split ([SidebarSplit]).
+ * pages, a link ([SidebarLink]), two of them split ([SidebarSplit]), or a folder of them ([SidebarFolder]).
  * Keys are plain strings (`bot:<id>`); these read and make them.
  */
 object SidebarItem {
@@ -33,14 +37,16 @@ object SidebarItem {
     const val INBOX = "nav:inbox"
     /** The Spaces catalog: Artifacts opened on Spaces. */
     const val SPACES = "nav:spaces"
-    /** A Happy Cloud server's Projects section (flag `projects`), drawn where the server places it. */
-    const val PROJECTS = "nav:projects"
+    /** A Happy Cloud server's Quests page (flag `quests`), one entry as the other pages'. */
+    const val QUESTS = "nav:quests"
     /** The Widgets page: no space pins it by default. */
     const val WIDGETS = com.slopus.happy.widgets.Widget.NAV_ITEM
 
-    private val NAV = setOf(ACTIVITY, ARTIFACTS, AUTOMATIONS, PIPELINES, WIDGETS, HANDBOOK, MEMORY, FILES, PLUGINS, INBOX, SPACES, PROJECTS)
-    private val KINDS = setOf("nav", "bot", "task", "channel", "automaton", "space", "widget", "split", "project", "artifact", "surface", "agent")
+    private val NAV = setOf(ACTIVITY, ARTIFACTS, AUTOMATIONS, PIPELINES, WIDGETS, HANDBOOK, MEMORY, FILES, PLUGINS, INBOX, SPACES, QUESTS)
+    private val KINDS = setOf("nav", "bot", "task", "channel", "automaton", "space", "widget", "split", "artifact", "vault", "agent", "folder", "link")
+    private const val OLD_VAULT = "surface"
     private const val SPLIT = "split:"
+    private const val FOLDER = "folder:"
 
     fun bot(id: String) = "bot:$id"
     fun task(id: String) = "task:$id"
@@ -48,34 +54,49 @@ object SidebarItem {
     fun space(id: String) = "space:$id"
     fun automaton(id: String) = "automaton:$id"
     fun artifact(id: String) = "artifact:$id"
-    /** A Surface: a vault, a chat… */
-    fun surface(id: String) = "surface:$id"
+    /** A vault, a tab as any other. */
+    fun vault(id: String) = "vault:$id"
     /** A subtask's or helper's conversation; the server makes a root conversation's its own item (`task:`, `bot:`…). */
     fun agent(id: String) = "agent:$id"
-    /** A Happy Cloud server's project's tab (prototype), not Happy Agent's projects. */
-    fun project(id: String) = "project:$id"
+    fun link(id: String) = "link:$id"
     fun widget(id: String) = com.slopus.happy.widgets.Widget.item(id)
     fun split(id: String) = SPLIT + id
+    fun folder(id: String) = FOLDER + id
 
     /** Two items standing as one ([SidebarSplit]). */
     fun isSplit(key: String) = key.startsWith(SPLIT)
 
-    /** [key] with a split's ID read through [idOf]; any other item is the server's own already. */
-    internal fun renamed(key: String, idOf: (String) -> String) = if (isSplit(key)) split(idOf(key.removePrefix(SPLIT))) else key
+    /** A folder of items ([SidebarFolder]). */
+    fun isFolder(key: String) = key.startsWith(FOLDER)
 
-    /** An item key the server sent, or null for one this app cannot name. */
+    /** A folder's ID, or null for any other item. */
+    fun folderId(key: String): String? = if (isFolder(key)) key.removePrefix(FOLDER) else null
+
+    /** It stands as one row of its own and in a list or the recents alone: a split or a folder. Neither goes into a folder. */
+    fun isGroup(key: String) = isSplit(key) || isFolder(key)
+
+    /** [key] with a split's or folder's ID read through [idOf]; any other item is the server's own already. */
+    internal fun renamed(key: String, idOf: (String) -> String) = when {
+        isSplit(key) -> split(idOf(key.removePrefix(SPLIT)))
+        isFolder(key) -> folder(idOf(key.removePrefix(FOLDER)))
+        else -> key
+    }
+
+    /**
+     * An item key the server sent or this phone kept, or null for one this app cannot name. A vault was
+     * `surface:<id>` once, and still is from an older server: one item under two names, read as `vault:<id>`.
+     * One that is no vault of the person's draws nothing, as any item whose thing isn't here.
+     */
     fun read(value: String?): String? {
         if (value == null) return null
         val at = value.indexOf(':')
         if (at <= 0 || at == value.length - 1) return null
         val kind = value.substring(0, at)
+        if (kind == OLD_VAULT) return vault(value.substring(at + 1))
         if (kind !in KINDS) return null
         if (kind == "nav" && value !in NAV) return null
         return value
     }
-
-    /** A bot: the one kind an avatars widget holds. */
-    fun isBot(key: String) = key.startsWith("bot:")
 
     /** The server keeps it in every space's recents on its own: a bot, a task, a channel or direct message. */
     fun implicit(key: String) = key.startsWith("bot:") || key.startsWith("task:") || key.startsWith("channel:")
@@ -83,18 +104,17 @@ object SidebarItem {
 
 /**
  * A widget is one block of pinned items: [List] draws them as rows, [Icons] as
- * a grid of tiles, [Avatars] as large tiles of bots alone, at most
- * [SidebarLayout.LIMIT_AVATARS].
+ * a grid of tiles, [Avatars] as large tiles, at most [SidebarLayout.LIMIT_AVATARS].
  */
 enum class SidebarWidgetKind(val wire: String) { List("list"), Icons("icons"), Avatars("avatars") }
 
 @Immutable
 data class SidebarWidget(val id: String, val kind: SidebarWidgetKind, val items: List<String>) {
-    /** [item] may come in: an avatars widget takes bots alone, and no more once full; icons anything but a split; a list all. */
+    /** [item] may come in: a list takes all; icons and avatars anything but a split or a folder, and avatars no more once full. */
     fun admits(item: String): Boolean = when (kind) {
         SidebarWidgetKind.List -> true
-        SidebarWidgetKind.Icons -> !SidebarItem.isSplit(item)
-        SidebarWidgetKind.Avatars -> SidebarItem.isBot(item) && (item in items || items.size < SidebarLayout.LIMIT_AVATARS)
+        SidebarWidgetKind.Icons -> !SidebarItem.isGroup(item)
+        SidebarWidgetKind.Avatars -> !SidebarItem.isGroup(item) && (item in items || items.size < SidebarLayout.LIMIT_AVATARS)
     }
 }
 
@@ -109,6 +129,51 @@ data class SidebarWidget(val id: String, val kind: SidebarWidgetKind, val items:
 data class SidebarSplit(val id: String, val leading: String, val trailing: String, val ratio: Double = 0.5) {
     val key: String get() = SidebarItem.split(id)
     val items: List<String> get() = listOf(leading, trailing)
+}
+
+/**
+ * A tab folder (happy-cluster docs/sidebar-layout.md, "Folders"): items of
+ * the sidebar grouped under one name, `folder:<id>`, the server's and not one
+ * member's. Its unguessable ID is its link: anyone on the server who has it
+ * may add it to their sidebar, rename it and change what is in it, and
+ * everyone who has it sees the same [items] in the same order. It stands in
+ * a list widget or the recents, never among icons or avatars, and holds no
+ * split or folder. While it stands in a space its items stand nowhere else
+ * there. [items] are those the reader sees, in the folder's order.
+ */
+@Immutable
+data class SidebarFolder(
+    val id: String,
+    val name: String,
+    val items: List<String>,
+    val createdBy: String? = null,
+    val revision: Long = 0,
+    /** Another member has it in their sidebar too. */
+    val shared: Boolean = false,
+    /** The picture, icon, art or emoji it was given (`capabilities.sidebarFolderAvatars`), the same for everyone who has it; null for none. */
+    val icon: EntityIcon? = null,
+) {
+    val key: String get() = SidebarItem.folder(id)
+
+    companion object {
+        /** Where a folder's picture is read, put and taken away. */
+        fun avatarPath(id: String) = "${SidebarOp.PATH}/folders/${AgentClient.escape(id)}/avatar"
+
+        /** A folder of the wire, the items the app can't name left out of it; null for one without an ID or a name. */
+        fun of(element: JsonElement?): SidebarFolder? {
+            val folder = element.obj ?: return null
+            val id = folder["id"].str ?: return null
+            return SidebarFolder(
+                id,
+                folder["name"].str ?: return null,
+                folder["items"].arr?.mapNotNull { SidebarItem.read(it.str)?.takeUnless(SidebarItem::isGroup) }.orEmpty(),
+                folder["createdBy"].str,
+                folder["revision"].long ?: 0,
+                (folder["shared"] as? JsonPrimitive)?.booleanOrNull ?: false,
+                EntityIcon.of(avatarPath(id), folder["avatar"]),
+            )
+        }
+    }
 }
 
 /**
@@ -130,15 +195,29 @@ data class SidebarSpace(
     /** The widget that pins [item], if one does. */
     fun widgetOf(item: String): SidebarWidget? = widgets.firstOrNull { item in it.items }
 
-    /** [item] can be pinned as a large avatar here: a bot, and the space has no avatars widget or its first has room. */
+    /** [item] can be pinned as a large avatar here: no split or folder, and the space has no avatars widget or its first has room. */
     fun pinsAsAvatar(item: String): Boolean =
-        SidebarItem.isBot(item) && widgets.firstOrNull { it.kind == SidebarWidgetKind.Avatars }?.admits(item) != false
+        !SidebarItem.isGroup(item) && widgets.firstOrNull { it.kind == SidebarWidgetKind.Avatars }?.admits(item) != false
 
     /** The split [item] is one half of, if any. */
     fun splitOf(item: String): SidebarSplit? = splits.firstOrNull { item in it.items }
 
     /** [item] stands somewhere here: pinned, in the recents, or as half of a split. */
     fun places(item: String) = item in recents || widgetOf(item) != null || splitOf(item) != null
+
+    /** [key] has an entry of its own here, pinned or in the recents. */
+    fun stands(key: String) = key in recents || widgetOf(key) != null
+}
+
+/** A link the person has in their layout (`links`): `link:<id>` stands as any item, but in no split. */
+@Immutable
+data class SidebarLink(val id: String, val title: String, val link: PlaceLink) {
+    companion object {
+        fun of(value: JsonElement?): SidebarLink? {
+            val o = value.obj ?: return null
+            return SidebarLink(o["id"].str ?: return null, o["title"].str ?: return null, PlaceLink.of(o["link"]))
+        }
+    }
 }
 
 /**
@@ -149,20 +228,46 @@ data class SidebarSpace(
  * the server last said, so it shows at once.
  */
 @Immutable
-data class SidebarLayout(val spaces: List<SidebarSpace>, val revision: Long) {
+data class SidebarLayout(
+    val spaces: List<SidebarSpace>,
+    val revision: Long,
+    /** Every folder that stands in one of the spaces, by ID. */
+    val folders: List<SidebarFolder> = emptyList(),
+    /** Every link the person has in one of the spaces. */
+    val links: List<SidebarLink> = emptyList(),
+) {
+    /** The folders standing in [space], in no order. */
+    fun foldersIn(space: SidebarSpace): List<SidebarFolder> = folders.filter { space.stands(it.key) }
+
+    /** The folder standing in [space] that [item] is in, if one is. */
+    fun folderOf(space: SidebarSpace, item: String): SidebarFolder? =
+        if (SidebarItem.isGroup(item)) null else folders.firstOrNull { item in it.items && space.stands(it.key) }
+
+    /** With [spaceId]'s space edited; null from [edit], or a space it doesn't hold, leaves this as it is. */
+    private fun change(spaceId: String, edit: (SidebarSpace) -> SidebarSpace?): SidebarLayout {
+        val space = spaces.firstOrNull { it.id == spaceId } ?: return this
+        val next = edit(space)?.takeIf { it != space } ?: return this
+        return copy(spaces = spaces.map { if (it === space) next else it })
+    }
+
+    /** [change], but [unchanged] where [edit] refuses. */
+    private fun changeOr(unchanged: SidebarLayout, spaceId: String, edit: (SidebarSpace) -> SidebarSpace?): SidebarLayout =
+        change(spaceId, edit).takeIf { it !== this } ?: unchanged
+
+    /** With [item] out of every folder standing in [space]: it leaves the folder for everyone. */
+    private fun outOfFolders(space: SidebarSpace, item: String): SidebarLayout {
+        if (SidebarItem.isGroup(item) || folders.none { item in it.items && space.stands(it.key) }) return this
+        return copy(folders = folders.map { if (item in it.items && space.stands(it.key)) it.copy(items = it.items - item) else it })
+    }
 
     /** The layout with [op] laid over it, as the server will make it; one it would refuse leaves this as it is. */
     fun apply(op: SidebarOp): SidebarLayout {
-        fun change(spaceId: String, edit: (SidebarSpace) -> SidebarSpace?): SidebarLayout {
-            val space = spaces.firstOrNull { it.id == spaceId } ?: return this
-            val next = edit(space)?.takeIf { it != space } ?: return this
-            return copy(spaces = spaces.map { if (it === space) next else it })
-        }
+        val inSpace = spaces.firstOrNull { it.id == op.spaceId }
         return when (op) {
             is SidebarOp.CreateSpace -> if (spaces.size >= LIMIT_SPACES) this else copy(
                 spaces = spaces + SidebarSpace(
                     op.spaceId, op.name,
-                    listOf(SidebarWidget("${op.spaceId}:pinned", SidebarWidgetKind.List, DEFAULT_PINS)),
+                    listOf(SidebarWidget(startingWidget(op.spaceId), SidebarWidgetKind.List, DEFAULT_PINS)),
                     // Its implicit items come with the server's answer.
                     recents = emptyList(),
                 ),
@@ -189,8 +294,10 @@ data class SidebarLayout(val spaces: List<SidebarSpace>, val revision: Long) {
                 // Its items go to the top of the recents, in its order.
                 space.copy(widgets = space.widgets - widget, recents = widget.items + space.recents.filter { it !in widget.items })
             }
-            is SidebarOp.MoveItem -> change(op.spaceId) { before ->
+            // One in a folder standing here comes out of it, for everyone.
+            is SidebarOp.MoveItem -> (inSpace?.let { outOfFolders(it, op.item) } ?: this).changeOr(this, op.spaceId) change@{ before ->
                 if (SidebarItem.isSplit(op.item) && before.splits.none { it.key == op.item }) return@change null
+                if (SidebarItem.isFolder(op.item) && folders.none { it.key == op.item }) return@change null
                 // Half of a split comes out of it.
                 val space = before.released(op.item)
                 val target = op.widgetId?.let { id -> space.widgets.firstOrNull { it.id == id } ?: return@change null }
@@ -198,7 +305,7 @@ data class SidebarLayout(val spaces: List<SidebarSpace>, val revision: Long) {
                 val there = op.item in list
                 if (!op.placed && there && op.item !in space.hidden) return@change null
                 if (target != null && !there && target.items.size >= LIMIT_PINNED) return@change null
-                // The server's `not_a_bot` and `too_many_avatars`.
+                // The server's `not_a_list` and `too_many_avatars`.
                 if (target != null && !target.admits(op.item)) return@change null
                 val placed = if (!op.placed) {
                     if (target != null) list + op.item else listOf(op.item) + list
@@ -210,7 +317,8 @@ data class SidebarLayout(val spaces: List<SidebarSpace>, val revision: Long) {
                 else out.copy(recents = placed)
             }
             // Taken out and kept out: an item the server lists on its own would otherwise be drawn again at once.
-            is SidebarOp.RemoveItem -> change(op.spaceId) { space ->
+            // One in a folder standing here comes out of it too.
+            is SidebarOp.RemoveItem -> (inSpace?.let { outOfFolders(it, op.item) } ?: this).changeOr(this, op.spaceId) change@{ space ->
                 val split = space.splits.firstOrNull { it.key == op.item }
                 when {
                     // A split goes with both its items.
@@ -219,14 +327,16 @@ data class SidebarLayout(val spaces: List<SidebarSpace>, val revision: Long) {
                     else -> space.released(op.item).without(op.item).copy(hidden = space.hidden + op.item)
                 }
             }
+            // A folder opened from its link joins the space this way, on top of its recents.
             is SidebarOp.OpenItem -> change(op.spaceId) {
-                if (it.places(op.item) || SidebarItem.isSplit(op.item)) null else it.copy(recents = listOf(op.item) + it.recents, hidden = it.hidden - op.item)
+                if (it.places(op.item) || SidebarItem.isSplit(op.item) || folderOf(it, op.item) != null) null
+                else it.copy(recents = listOf(op.item) + it.recents, hidden = it.hidden - op.item)
             }
             // Every space, as the server will; what this app can't draw waits for its answer.
             is SidebarOp.VisitItem -> if (SidebarItem.read(op.item) == null) this
             else spaces.fold(this) { layout, space -> layout.apply(SidebarOp.OpenItem(space.id, op.item)) }
             is SidebarOp.CreateSplit -> change(op.spaceId) { before ->
-                if (op.item == op.onto || SidebarItem.isSplit(op.item) || SidebarItem.isSplit(op.onto)) return@change null
+                if (op.item == op.onto || SidebarItem.isGroup(op.item) || SidebarItem.isGroup(op.onto)) return@change null
                 val space = before.released(op.item).without(op.item)
                 val widget = space.widgetOf(op.onto)
                 if (widget == null && op.onto !in space.recents || (widget != null && widget.kind != SidebarWidgetKind.List)) return@change null
@@ -236,6 +346,68 @@ data class SidebarLayout(val spaces: List<SidebarSpace>, val revision: Long) {
             // The leading item takes the split's place, the trailing one right after it.
             is SidebarOp.SeparateSplit -> change(op.spaceId) { space ->
                 space.splits.firstOrNull { it.id == op.splitId }?.let { space.replaced(it.key, it.items).copy(splits = space.splits - it) }
+            }
+            is SidebarOp.CreateFolder -> {
+                val space = inSpace ?: return this
+                val items = op.items
+                if (folders.any { it.id == op.folderId } || items.any(SidebarItem::isGroup) || items.distinct().size != items.size || items.size > LIMIT_PINNED) return this
+                // It stands where its first item stood, in a list or the recents: right after the other half where
+                // that item was half of a split. Else (among icons, hidden, in another folder here) on top of the recents.
+                val first = items.firstOrNull()?.takeIf { it !in space.hidden && folderOf(space, it) == null }
+                val split = first?.let(space::splitOf)
+                val anchor = split?.key ?: first
+                val widget = anchor?.let(space::widgetOf)
+                val stands = anchor != null && (widget?.kind == SidebarWidgetKind.List || (widget == null && anchor in space.recents))
+                var next = when {
+                    !stands -> space.copy(recents = listOf(op.key) + space.recents)
+                    split != null -> space.replaced(split.key, listOf(split.key, op.key))
+                    else -> space.replaced(anchor!!, listOf(op.key, anchor))
+                }
+                for (item in items) next = next.released(item).without(item).let { it.copy(hidden = it.hidden - item) }
+                val out = items.fold(this) { layout, item -> layout.outOfFolders(space, item) }
+                out.copy(
+                    spaces = spaces.map { if (it === space) next else it },
+                    folders = out.folders + SidebarFolder(op.folderId, op.name, items),
+                )
+            }
+            is SidebarOp.RenameFolder -> {
+                val folder = folders.firstOrNull { it.id == op.folderId }?.takeIf { it.name != op.name } ?: return this
+                copy(folders = folders.map { if (it === folder) it.copy(name = op.name) else it })
+            }
+            is SidebarOp.MoveFolderItem -> {
+                val space = inSpace ?: return this
+                val folder = folders.firstOrNull { it.id == op.folderId } ?: return this
+                if (SidebarItem.isGroup(op.item) || op.afterItem == op.item) return this
+                val inside = op.item in folder.items
+                if (!inside && folder.items.size >= LIMIT_PINNED) return this
+                val items = when {
+                    !op.placed -> if (inside) return this else folder.items + op.item
+                    else -> placeAfter(folder.items, op.item, op.afterItem) { a, b -> a == b } ?: return this
+                }
+                // Its own place in the space goes, and any other folder it was in there lets it go.
+                val out = outOfFolders(space, op.item).let { layout -> layout.copy(folders = layout.folders.map { if (it.id == folder.id) it.copy(items = items) else it }) }
+                val next = space.released(op.item).without(op.item).let { it.copy(hidden = it.hidden - op.item) }
+                out.copy(spaces = spaces.map { if (it === space) next else it })
+            }
+            // Out of the folder for everyone; here it stands right after the folder.
+            is SidebarOp.RemoveFolderItem -> {
+                val folder = folders.firstOrNull { it.id == op.folderId }?.takeIf { op.item in it.items } ?: return this
+                val out = copy(folders = folders.map { if (it === folder) it.copy(items = it.items - op.item) else it })
+                out.change(op.spaceId) { space ->
+                    if (!space.stands(folder.key)) null
+                    else space.without(op.item).replaced(folder.key, listOf(folder.key, op.item)).let { it.copy(hidden = it.hidden - op.item) }
+                }
+            }
+            // Ungrouped for everyone: wherever it stood, its items take its place, in order.
+            is SidebarOp.DeleteFolder -> {
+                val folder = folders.firstOrNull { it.id == op.folderId } ?: return this
+                copy(
+                    spaces = spaces.map { space ->
+                        if (!space.stands(folder.key) && folder.key !in space.hidden) space
+                        else space.replaced(folder.key, folder.items.filter { !space.places(it) }).copy(hidden = space.hidden - folder.key)
+                    },
+                    folders = folders - folder,
+                )
             }
         }
     }
@@ -248,6 +420,9 @@ data class SidebarLayout(val spaces: List<SidebarSpace>, val revision: Long) {
 
         /** What every new space starts with pinned, in one list. */
         val DEFAULT_PINS = listOf(SidebarItem.ACTIVITY, SidebarItem.ARTIFACTS, SidebarItem.AUTOMATIONS)
+
+        /** The ID of the widget the space made here as [spaceId] starts with, until the server names both. */
+        internal fun startingWidget(spaceId: String) = "$spaceId:pinned"
 
         /** What is drawn before the server has answered: the Home every member starts with. */
         val Starting = SidebarLayout(
@@ -289,16 +464,19 @@ data class SidebarLayout(val spaces: List<SidebarSpace>, val revision: Long) {
             val splits = HashMap<String, MutableList<SidebarSplit>>()
             for (candidate in o["splits"].arr.orEmpty()) {
                 val split = candidate.obj ?: continue
-                val items = split["items"].arr?.mapNotNull { it.str }?.takeIf { it.size == 2 } ?: continue
+                val items = split["items"].arr?.mapNotNull { it.str?.let { key -> SidebarItem.read(key) ?: key } }?.takeIf { it.size == 2 } ?: continue
                 splits.getOrPut(split["spaceId"].str ?: continue) { ArrayList() } +=
                     SidebarSplit(split["id"].str ?: continue, items[0], items[1], (split["ratio"] as? JsonPrimitive)?.doubleOrNull ?: 0.5)
             }
+            val folders = o["folders"].arr.orEmpty().mapNotNull(SidebarFolder::of)
+            val folderKeys = folders.mapTo(HashSet()) { it.key }
             val placed = HashMap<Pair<String, String?>, MutableList<Pair<String, String>>>()
             for (candidate in entries) {
                 val entry = candidate.obj ?: continue
                 val item = SidebarItem.read(entry["item"].str) ?: continue
                 val spaceId = entry["spaceId"].str ?: continue
                 if (SidebarItem.isSplit(item) && splits[spaceId]?.any { it.key == item } != true) continue
+                if (SidebarItem.isFolder(item) && item !in folderKeys) continue
                 val orderKey = entry["orderKey"].str ?: continue
                 val widgetId = when (val raw = entry["widgetId"]) {
                     null, is JsonNull -> null
@@ -313,7 +491,7 @@ data class SidebarLayout(val spaces: List<SidebarSpace>, val revision: Long) {
                 val item = SidebarItem.read(entry["item"].str) ?: continue
                 hidden.getOrPut(entry["spaceId"].str ?: continue) { ArrayList() } += item
             }
-            fun itemsOf(spaceId: String, widgetId: String?) = placed[spaceId to widgetId].orEmpty().sortedBy { it.second }.map { it.first }
+            fun itemsOf(spaceId: String, widgetId: String?) = placed[spaceId to widgetId].orEmpty().sortedBy { it.second }.map { it.first }.distinct()
             return SidebarLayout(
                 spaces = shells.map { shell ->
                     SidebarSpace(
@@ -325,6 +503,8 @@ data class SidebarLayout(val spaces: List<SidebarSpace>, val revision: Long) {
                     )
                 },
                 revision = revision,
+                folders = folders,
+                links = o["links"].arr.orEmpty().mapNotNull(SidebarLink::of),
             )
         }
 
@@ -372,8 +552,8 @@ sealed interface SidebarOp {
     data class RenameSpace(override val spaceId: String, val name: String) : SidebarOp
     data class MoveSpace(override val spaceId: String, val afterSpaceId: String?) : SidebarOp
     data class RemoveSpace(override val spaceId: String) : SidebarOp
-    /** A new widget after [afterWidgetId], or first for null: one made here goes first. */
-    data class CreateWidget(override val spaceId: String, val widgetId: String, val kind: SidebarWidgetKind, val afterWidgetId: String? = null) : SidebarOp
+    /** A new widget after [afterWidgetId], or first for null. */
+    data class CreateWidget(override val spaceId: String, val widgetId: String, val kind: SidebarWidgetKind, val afterWidgetId: String?) : SidebarOp
     data class MoveWidget(override val spaceId: String, val widgetId: String, val afterWidgetId: String?) : SidebarOp
     data class RemoveWidget(override val spaceId: String, val widgetId: String) : SidebarOp
 
@@ -408,11 +588,30 @@ sealed interface SidebarOp {
     /** A split's two items stand on their own again. */
     data class SeparateSplit(override val spaceId: String, val splitId: String) : SidebarOp
 
+    /** A new folder holding [items], in order, standing where the first stood ([folderId] [LOCAL] until named). */
+    data class CreateFolder(override val spaceId: String, val folderId: String, val name: String, val items: List<String> = emptyList()) : SidebarOp {
+        val key: String get() = SidebarItem.folder(folderId)
+    }
+    /** Renames a folder for everyone who has it. */
+    data class RenameFolder(override val spaceId: String, val folderId: String, val name: String) : SidebarOp
+
+    /**
+     * [item] into the folder, or moved within it, out of its own place in
+     * [spaceId]: [placed], after [afterItem] or first for null; not placed, one
+     * already in stays put and a new one goes last.
+     */
+    data class MoveFolderItem(override val spaceId: String, val folderId: String, val item: String, val afterItem: String? = null, val placed: Boolean = false) : SidebarOp
+    /** [item] out of the folder for everyone; in [spaceId] it stands right after the folder. */
+    data class RemoveFolderItem(override val spaceId: String, val folderId: String, val item: String) : SidebarOp
+    /** Ungroups the folder for everyone: its items take its place wherever it stood. */
+    data class DeleteFolder(override val spaceId: String, val folderId: String) : SidebarOp
+
     /** The request this change is sent as, under [mutationId], IDs made here named through [idOf]. */
     fun request(mutationId: String, idOf: (String) -> String): SidebarRequest {
         fun space(id: String) = "$PATH/spaces/${AgentClient.escape(idOf(id))}"
         fun widget(id: String) = "$PATH/widgets/${AgentClient.escape(idOf(id))}"
         fun item(key: String) = SidebarItem.renamed(key, idOf)
+        fun folder(id: String) = "$PATH/folders/${AgentClient.escape(idOf(id))}"
         return when (this) {
             is CreateSpace -> SidebarRequest("POST", "$PATH/spaces", buildJsonObject { put("name", name); put("mutationId", mutationId) })
             is RenameSpace -> SidebarRequest("PATCH", space(spaceId), buildJsonObject { put("name", name); put("mutationId", mutationId) })
@@ -429,7 +628,7 @@ sealed interface SidebarOp {
                 put("mutationId", mutationId)
             })
             is RemoveItem -> SidebarRequest("POST", "$PATH/entries/remove", buildJsonObject { put("spaceId", idOf(spaceId)); put("item", item(item)); put("mutationId", mutationId) })
-            is OpenItem -> SidebarRequest("POST", "$PATH/entries/open", buildJsonObject { put("spaceId", idOf(spaceId)); put("item", item); put("mutationId", mutationId) })
+            is OpenItem -> SidebarRequest("POST", "$PATH/entries/open", buildJsonObject { put("spaceId", idOf(spaceId)); put("item", item(item)); put("mutationId", mutationId) })
             is VisitItem -> SidebarRequest("POST", "$PATH/entries/open", buildJsonObject { put("item", item); put("mutationId", mutationId) })
             is CreateSplit -> SidebarRequest("POST", "$PATH/splits", buildJsonObject {
                 put("spaceId", idOf(spaceId))
@@ -439,6 +638,25 @@ sealed interface SidebarOp {
                 put("mutationId", mutationId)
             })
             is SeparateSplit -> SidebarRequest("DELETE", "$PATH/splits/${AgentClient.escape(idOf(splitId))}", buildJsonObject { put("mutationId", mutationId) })
+            is CreateFolder -> SidebarRequest("POST", "$PATH/folders", buildJsonObject {
+                put("spaceId", idOf(spaceId))
+                put("name", name)
+                put("items", JsonArray(items.map(::JsonPrimitive)))
+                put("mutationId", mutationId)
+            })
+            is RenameFolder -> SidebarRequest("PATCH", folder(folderId), buildJsonObject { put("name", name); put("mutationId", mutationId) })
+            is MoveFolderItem -> SidebarRequest("POST", "${folder(folderId)}/items/move", buildJsonObject {
+                put("item", item)
+                if (placed) put("afterItem", afterItem)
+                put("spaceId", idOf(spaceId))
+                put("mutationId", mutationId)
+            })
+            is RemoveFolderItem -> SidebarRequest("POST", "${folder(folderId)}/items/remove", buildJsonObject {
+                put("item", item)
+                put("spaceId", idOf(spaceId))
+                put("mutationId", mutationId)
+            })
+            is DeleteFolder -> SidebarRequest("DELETE", folder(folderId), buildJsonObject { put("mutationId", mutationId) })
         }
     }
 
@@ -453,10 +671,15 @@ sealed interface SidebarOp {
         is RemoveWidget -> copy(spaceId = idOf(spaceId), widgetId = idOf(widgetId))
         is MoveItem -> copy(spaceId = idOf(spaceId), item = SidebarItem.renamed(item, idOf), widgetId = widgetId?.let(idOf), afterItem = afterItem?.let { SidebarItem.renamed(it, idOf) })
         is RemoveItem -> copy(spaceId = idOf(spaceId), item = SidebarItem.renamed(item, idOf))
-        is OpenItem -> copy(spaceId = idOf(spaceId))
+        is OpenItem -> copy(spaceId = idOf(spaceId), item = SidebarItem.renamed(item, idOf))
         is VisitItem -> this
         is CreateSplit -> copy(spaceId = idOf(spaceId))
         is SeparateSplit -> copy(spaceId = idOf(spaceId), splitId = idOf(splitId))
+        is CreateFolder -> copy(spaceId = idOf(spaceId))
+        is RenameFolder -> copy(spaceId = idOf(spaceId), folderId = idOf(folderId))
+        is MoveFolderItem -> copy(spaceId = idOf(spaceId), folderId = idOf(folderId))
+        is RemoveFolderItem -> copy(spaceId = idOf(spaceId), folderId = idOf(folderId))
+        is DeleteFolder -> copy(spaceId = idOf(spaceId), folderId = idOf(folderId))
     }
 
     /** It still names something made here that the server never named: a creation it refused. */
@@ -464,11 +687,16 @@ sealed interface SidebarOp {
         get() = when (this) {
             is CreateSpace -> false
             is CreateWidget -> spaceId.startsWith(LOCAL) || afterWidgetId?.startsWith(LOCAL) == true
-            is MoveWidget -> spaceId.startsWith(LOCAL) || widgetId.startsWith(LOCAL)
+            is MoveWidget -> spaceId.startsWith(LOCAL) || widgetId.startsWith(LOCAL) || afterWidgetId?.startsWith(LOCAL) == true
             is RemoveWidget -> spaceId.startsWith(LOCAL) || widgetId.startsWith(LOCAL)
-            is MoveItem -> spaceId.startsWith(LOCAL) || widgetId?.startsWith(LOCAL) == true || item.startsWith(LOCAL_SPLIT) || afterItem?.startsWith(LOCAL_SPLIT) == true
-            is RemoveItem -> spaceId.startsWith(LOCAL) || item.startsWith(LOCAL_SPLIT)
+            is MoveItem -> spaceId.startsWith(LOCAL) || widgetId?.startsWith(LOCAL) == true || local(item) || afterItem?.let(::local) == true
+            is RemoveItem -> spaceId.startsWith(LOCAL) || local(item)
+            is OpenItem -> spaceId.startsWith(LOCAL) || local(item)
             is SeparateSplit -> spaceId.startsWith(LOCAL) || splitId.startsWith(LOCAL)
+            is RenameFolder -> spaceId.startsWith(LOCAL) || folderId.startsWith(LOCAL)
+            is MoveFolderItem -> spaceId.startsWith(LOCAL) || folderId.startsWith(LOCAL)
+            is RemoveFolderItem -> spaceId.startsWith(LOCAL) || folderId.startsWith(LOCAL)
+            is DeleteFolder -> spaceId.startsWith(LOCAL) || folderId.startsWith(LOCAL)
             else -> spaceId.startsWith(LOCAL)
         }
 
@@ -477,5 +705,9 @@ sealed interface SidebarOp {
         /** The prefix of an ID given to a space, widget or split made here, until the server names it. */
         const val LOCAL = "local-"
         private const val LOCAL_SPLIT = "split:$LOCAL"
+        private const val LOCAL_FOLDER = "folder:$LOCAL"
+
+        /** A split or folder made here that the server never named. */
+        private fun local(item: String) = item.startsWith(LOCAL_SPLIT) || item.startsWith(LOCAL_FOLDER)
     }
 }

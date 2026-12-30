@@ -57,6 +57,7 @@ import com.slopus.happy.ui.tablet.MainPanelOpener
 import com.slopus.happy.ui.vaults.VaultFileRoute
 import com.slopus.happy.ui.vaults.VaultFolderRoute
 import com.slopus.happy.ui.vaults.VaultPathRoute
+import com.slopus.happy.ui.vaults.VaultRoute
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -143,6 +144,10 @@ internal class AppClientToolsScreen(
     private fun describe(entry: NavBackStackEntry): Pair<ClientToolsView, HappyLink?> {
         val page = entry.destination
         fun reference(kind: HappyReferenceKind, id: String) = HappyLink.Reference(kind, id)
+        // An agent may pass the link on: `happy://vaults/` only where every app opens it.
+        val vaultLinks = session.client.cloud && session.client.conversationFeatures.value.vaultLinks
+        fun vault(id: String) = reference(if (vaultLinks) HappyReferenceKind.Vault else HappyReferenceKind.Surface, id)
+        fun vaultFile(id: String, path: String) = if (vaultLinks) HappyLink.VaultFile(id, path) else HappyLink.SurfaceFile(id, path)
         fun view(kind: String, title: String? = null) = ClientToolsView(kind, title?.takeIf { it.isNotBlank() })
         return when {
             page.hasRoute<HomeRoute>() -> view(AgentDrawerItems.HOME) to null
@@ -164,9 +169,11 @@ internal class AppClientToolsScreen(
                 view("artifact", route.title) to HappyLink.Reference(HappyReferenceKind.Artifact, route.artifactId, version = route.version.takeIf { route.pinned })
             }
             page.hasRoute<SpaceRoute>() -> entry.toRoute<SpaceRoute>().let { view("space") to HappyLink.Space(it.id, it.preview) }
+            page.hasRoute<VaultRoute>() -> entry.toRoute<VaultRoute>().let { view("vault", session.vaultList.value[it.vaultId]?.name ?: it.name) to vault(it.vaultId) }
+            page.hasRoute<SurfaceRoute>() && session.client.cloud -> entry.toRoute<SurfaceRoute>().let { view("vault", session.vaultList.value[it.surfaceId]?.name ?: it.name) to vault(it.surfaceId) }
             page.hasRoute<SurfaceRoute>() -> entry.toRoute<SurfaceRoute>().let { view("surface", it.name) to reference(HappyReferenceKind.Surface, it.surfaceId) }
-            page.hasRoute<VaultFolderRoute>() -> entry.toRoute<VaultFolderRoute>().let { view("vault", it.name) to reference(HappyReferenceKind.Surface, it.surfaceId) }
-            page.hasRoute<VaultPathRoute>() -> entry.toRoute<VaultPathRoute>().let { view("vault_file", it.path.substringAfterLast('/')) to HappyLink.SurfaceFile(it.surfaceId, it.path) }
+            page.hasRoute<VaultFolderRoute>() -> entry.toRoute<VaultFolderRoute>().let { view("vault", it.name) to vault(it.vaultId) }
+            page.hasRoute<VaultPathRoute>() -> entry.toRoute<VaultPathRoute>().let { view("vault_file", it.path.substringAfterLast('/')) to vaultFile(it.vaultId, it.path) }
             page.hasRoute<VaultFileRoute>() -> view("vault_file", entry.toRoute<VaultFileRoute>().name) to null
             page.hasRoute<WorkspaceFileRoute>() -> {
                 val route = entry.toRoute<WorkspaceFileRoute>()
@@ -190,7 +197,7 @@ internal class AppClientToolsScreen(
         if (target is HappyLink.Reference && target.kind in NO_PAGE) throw ClientToolRefusal("The phone app has no page for a ${target.kind.name.lowercase()}.")
         if (!opens.opens(url, connectionId)) throw ClientToolRefusal("The phone app has no page for this link.")
         clear()
-        if (target is HappyLink.Reference && target.kind == HappyReferenceKind.Agent) openConversation(target.id)
+        if (target is HappyLink.Reference && (target.kind == HappyReferenceKind.Agent || target.kind == HappyReferenceKind.Quest)) openConversation(target.id)
         else opens.open(url, connectionId)
     }
 

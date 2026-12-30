@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="chrome" viewBox="0 0 987 987" role="img" aria-label="Happy icon, Chrome">
+<style>
+#chrome .s{animation:chrome-s 12s linear infinite}
+@keyframes chrome-s{to{transform:translate(600px,330px)}}
+@media (prefers-reduced-motion:reduce){#chrome *{animation:none!important}}
+</style>
+<defs><clipPath id="chrome-tile"><rect width="987" height="987" rx="222"/></clipPath><clipPath id="chrome-m"><path transform="translate(190 190)" d="M64 0H190V190H0V64A64 64 0 0 1 64 0ZM417 0H543A64 64 0 0 1 607 64V190H417ZM0 208.5H190V398.5H0ZM208.5 208.5H398.5V398.5H208.5ZM417 208.5H607V398.5H417ZM0 417H190V607H64A64 64 0 0 1 0 543ZM417 417H607V543A64 64 0 0 1 543 607H417Z"/></clipPath><linearGradient id="chrome-a" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="600" y2="330" spreadMethod="repeat"><stop stop-color="#fbfdff"/><stop offset=".18" stop-color="#aeb8cc"/><stop offset=".34" stop-color="#f4f7fc"/><stop offset=".5" stop-color="#8b95ad"/><stop offset=".6" stop-color="#666f8a"/><stop offset=".66" stop-color="#dfe5f2"/><stop offset=".84" stop-color="#b3bdd2"/><stop offset="1" stop-color="#fbfdff"/></linearGradient><radialGradient id="chrome-b" cy=".3"><stop stop-color="#2b2f3c"/><stop offset="1" stop-color="#0c0d13"/></radialGradient></defs>
+<g clip-path="url(#chrome-tile)">
+<rect width="987" height="987" fill="url(#chrome-b)"/><g clip-path="url(#chrome-m)"><rect class="s" x="-900" y="-700" width="2700" height="2400" fill="url(#chrome-a)"/></g>
+</g>
+</svg>

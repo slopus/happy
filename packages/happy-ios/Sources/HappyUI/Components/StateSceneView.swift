@@ -29,7 +29,8 @@ public enum StateScene: String, CaseIterable, Sendable {
     /// session, and every agent in one app.
     case alienMonster = "alien-monster"
     case llama
-    /// The screen after Start: Happy on the computer (a 📺 sticker).
+    /// The screen after Start: Happy on the computer (a 📺 sticker); and
+    /// Quests, in a new tab.
     case tv
     /// Supporting Happy every month, which comes with voice time: Settings'
     /// Support Happy row (a 🧋 sticker; `PROVENANCE.md`).
@@ -43,11 +44,11 @@ public enum StateScene: String, CaseIterable, Sendable {
     /// A task about to be made: over new work's Task (a 🪄 sticker;
     /// `PROVENANCE.md`). A bot stands under the `robot`.
     case magicWand = "magic-wand"
-    /// Happy Cloud's welcome (desktop's CLOUD_SLIDES): permissions, and its
-    /// source shared with those who review it.
+    /// Something kept safe: signing in, files, a server that is closed.
     case closedLock = "closed-lock"
+    /// People: teammates, and a direct message.
     case openHands = "open-hands"
-    /// Happy Cloud's own: over Your servers.
+    /// Artifacts, in a new tab.
     case cloudVariation = "cloud-variation"
     /// A card on file, and the credit it brings: onboarding's Add a card
     /// (a 🪩, desktop's; Steve, 2026-12-15).
@@ -55,6 +56,12 @@ public enum StateScene: String, CaseIterable, Sendable {
     /// Nobody outside can listen to this: over new work made private, in
     /// the magic wand's place (a 🙉, desktop's; Steve, 2026-12-18).
     case monkeyHearNoEvil = "monkey-hear-no-evil"
+    /// A document: compose's Document, and a document's own face where it
+    /// has no picture (a 📝 sticker; Steve, 2026-12-28).
+    case memo
+    /// A todo list: compose's Todo list, and a list's own face where it has
+    /// no picture (a ✅ sticker; Steve, 2026-12-28).
+    case checkmark
 
     /// Whether it rests on its first frame rather than its last: the magic
     /// wand, a loop whose ends are the same still wand, so a tap plays its

@@ -486,7 +486,7 @@ final class TailcatClientsTests: XCTestCase {
             "GET /v0/health query",
             "GET /v0/agents/a1/tool-calls/t1/media/0 file",
             "GET /v0/artifacts/r1/versions/2/files/report.md file",
-            "GET /v0/bots/b1/avatar file",
+            "GET /v0/bots/b1/avatar picture",
             "POST /v0/agents/a1/send query",
             "POST /v0/agents/a1/send file",
             "POST /v0/agents/a1/send file progress",

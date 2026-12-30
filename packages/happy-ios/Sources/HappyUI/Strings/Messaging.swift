@@ -150,15 +150,15 @@ extension Strings {
 
         // A member's @happy agent in a channel.
 
-        /// The agent's name, on its messages and in the `@` picker.
-        static let happy = "Happy" // localization: ignore (the agent's name)
-        /// Under Happy's name in the `@` picker.
+        // Its name there is the server's Chief of Staff's (`ChannelAgent`), passed as `agent`.
+
+        /// Under its name in the `@` picker.
         static var yourAgent: String { L.native_messaging_yourAgent }
         /// Under `@channel` in the `@` picker.
         static var notifyChannel: String { L.native_messaging_notifyChannel }
-        static var openMyHappy: String { L.native_messaging_openMyHappy }
-        static var noHappyYet: String { L.native_messaging_noHappyYet }
-        static var noHappyYetBody: String { L.native_messaging_noHappyYetBody }
+        static func openMyHappy(_ agent: String) -> String { L.native_messaging_openMyHappy(agent: agent) }
+        static func noHappyYet(_ agent: String) -> String { L.native_messaging_noHappyYet(agent: agent) }
+        static func noHappyYetBody(_ agent: String) -> String { L.native_messaging_noHappyYetBody(agent: agent) }
         /// A reply's quote when the message it answers isn't here.
         nonisolated static var earlierMessage: String { L.native_messaging_earlierMessage }
         /// Whom the reader's own agent's message is for.
@@ -171,12 +171,12 @@ extension Strings {
 
         /// The header's line while members' agents work: "Happy (for Olga)
         /// is thinking…", the reader's own "for you".
-        nonisolated static func thinking(_ owners: [String]) -> String {
-            return L.native_messaging_thinking(names: listed(owners))
+        nonisolated static func thinking(_ owners: [String], agent: String) -> String {
+            return L.native_messaging_thinking(agent: agent, names: listed(owners))
         }
 
         /// A reply's quote: who wrote what it answers, Happy's as Happy's.
-        nonisolated static func quoted(_ name: String, byAgent: Bool) -> String { byAgent ? "\(happy) (\(happyFor(name)))" : name }
+        nonisolated static func quoted(_ name: String, byAgent: Bool, agent: String) -> String { byAgent ? "\(agent) (\(happyFor(name)))" : name }
 
         // Replies and forwards.
 
@@ -220,6 +220,6 @@ extension Strings {
         }
 
         /// What VoiceOver says before a message of Happy's.
-        nonisolated static func happyMessage(for name: String) -> String { "\(happy), \(happyFor(name))" }
+        nonisolated static func happyMessage(for name: String, agent: String) -> String { "\(agent), \(happyFor(name))" }
     }
 }

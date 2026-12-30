@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="links_on">%1$sで開く</string>
+    <string name="links_unavailable">ここでは開けません</string>
+    <string name="links_gone">コンピュータを利用できません</string>
+    <string name="links_gone_detail">このコンピュータは削除されたか、使う権限がありません。</string>
+    <string name="links_forbidden">このコンピュータは使えません</string>
+    <string name="links_forbidden_detail">サーバーの設定により、このコンピュータのページは開けません。</string>
+    <string name="links_offline">コンピュータはオフラインです</string>
+    <string name="links_offline_detail">このコンピュータはオフラインです。復帰してからもう一度お試しください。</string>
+    <string name="links_no_agent">このコンピュータにエージェントがいません</string>
+    <string name="links_no_agent_detail">ページは、このコンピュータで作業中のエージェントを通じて開きます。エージェントに参加を頼んでから、もう一度お試しください。</string>
+    <string name="links_changed_detail">ページを開く間にコンピュータの状態が変わりました。もう一度お試しください。</string>
+</resources>

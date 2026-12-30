@@ -40,8 +40,13 @@ fun NavGraphBuilder.todoRoutes(graph: AppGraph, nav: NavHostController) {
 }
 
 @Composable
-internal fun rememberTodoActions(session: AgentSession, surfaceId: String, open: (Any) -> Unit): TodoActions = remember(session, surfaceId, open) {
-    val library = session.todos
+internal fun rememberTodoActions(
+    session: AgentSession,
+    surfaceId: String,
+    open: (Any) -> Unit,
+    library: com.slopus.happy.todos.TodoLibrary = session.todos,
+    history: (TodoItem) -> Any = { todo -> TodoHistoryRoute(session.connectionId, surfaceId, todo.id, todo.heading ?: todo.text) },
+): TodoActions = remember(session, surfaceId, open, library) {
     TodoActions(
         add = { library.add(surfaceId, it) },
         edit = { id, text -> library.setText(surfaceId, id, text) },
@@ -49,20 +54,27 @@ internal fun rememberTodoActions(session: AgentSession, surfaceId: String, open:
         delete = { library.delete(surfaceId, it) },
         restore = { id, place, status -> library.restore(surfaceId, id, place, status) },
         move = { id, index -> library.move(surfaceId, id, index) },
-        history = { todo: TodoItem -> open(TodoHistoryRoute(session.connectionId, surfaceId, todo.id, todo.heading ?: todo.text)) },
+        history = { todo: TodoItem -> open(history(todo)) },
         refresh = { library.refresh(surfaceId) },
         dismissFailure = { library.dismissFailure(surfaceId) },
     )
 }
 
 @Composable
-private fun TodoDeletedScreen(session: AgentSession, surfaceId: String, onBack: () -> Unit, open: (Any) -> Unit) {
-    val states = remember(session, surfaceId) { session.todos.states(surfaceId) }
+internal fun TodoDeletedScreen(
+    session: AgentSession,
+    surfaceId: String,
+    onBack: () -> Unit,
+    open: (Any) -> Unit,
+    library: com.slopus.happy.todos.TodoLibrary = session.todos,
+    actions: TodoActions = rememberTodoActions(session, surfaceId, open, library),
+    editable: Boolean = true,
+) {
+    val states = remember(library, surfaceId) { library.states(surfaceId) }
     val state by states.collectAsStateWithLifecycle(TodoListState())
-    val actions = rememberTodoActions(session, surfaceId, open)
-    LaunchedEffect(session, surfaceId) { session.todos.showDeleted(surfaceId) }
+    LaunchedEffect(library, surfaceId) { library.showDeleted(surfaceId) }
     PlaceScaffold(surfaceTitle(session, stringResource(R.string.todo_deleted_todos)), onBack, tag = "todo.deleted.screen") {
-        TodoListContent(state, actions, deleted = true, readOnly = !session.permissions.collectAsStateWithLifecycle().value.canWrite)
+        TodoListContent(state, actions, deleted = true, readOnly = !editable || !session.permissions.collectAsStateWithLifecycle().value.canWrite)
     }
 }
 

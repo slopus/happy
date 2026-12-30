@@ -23,6 +23,28 @@ import java.io.File
  * send boundary's [AnalyticsSchema] and the typed [AnalyticsEvent]s.
  */
 class AnalyticsCatalogTest {
+    @Test fun onboardingArrivalsMatchTheSharedMobileContract() {
+        val event = catalog.getValue("events").jsonObject.getValue("onboarding_step_viewed").jsonObject
+        val properties = fields(event.getValue("properties").jsonObject)
+        assertEquals(properties, AnalyticsSchema.events.getValue("onboarding_step_viewed"))
+        assertEquals(Field(Rule.OneOf(WelcomeVariant.entries.map { it.wire }.toSet()), optional = true), properties.getValue("welcome_variant"))
+    }
+
+    @Test fun onlyAnAssignedWelcomeHasAVariant() {
+        assertEquals(setOf("toggle", "computer-first", "account-first-then-computer", "login-first"), WelcomeVariant.entries.map { it.wire }.toSet())
+        for (surface in listOf(OnboardingSurface.FirstLaunch, OnboardingSurface.AddAccount)) {
+            val setup = AnalyticsEvent.OnboardingStepViewed(OnboardingStep.Welcome, surface)
+            assertTrue("welcome_variant" !in setup.properties)
+            for (variant in WelcomeVariant.entries) {
+                val root = setup.copy(welcomeVariant = variant)
+                assertEquals(variant.wire, root.properties["welcome_variant"])
+                for (step in OnboardingStep.entries - OnboardingStep.Welcome) {
+                    assertTrue("welcome_variant" !in root.copy(step = step).properties)
+                }
+            }
+        }
+    }
+
     @Test fun serverAvatarTagsOnlyInterviewExposureAndCompletion() {
         for (avatar in InterviewAvatar.entries) {
             val exposure = AnalyticsEvent.OnboardingStepViewed(OnboardingStep.Interview, OnboardingSurface.FirstLaunch, avatar = avatar)
@@ -76,7 +98,7 @@ class AnalyticsCatalogTest {
 
     @Test
     fun everyAndroidEventAndOnlyThoseHaveTheCatalogsProperties() {
-        assertEquals(15, catalog.getValue("version").jsonPrimitive.content.toInt())
+        assertEquals(17, catalog.getValue("version").jsonPrimitive.content.toInt())
         val events = catalog.getValue("events").jsonObject.filterValues { it.jsonObject.forAndroid() }
         assertEquals(events.keys, AnalyticsSchema.events.keys)
         for ((name, event) in events) {
@@ -246,6 +268,7 @@ class AnalyticsCatalogTest {
             }
             SignInProvider.entries.forEach { add(AnalyticsEvent.SignInCompleted(SignedInWith.HappyCloud, isNewAccount = null, OnboardingSurface.SignInAgain, it)) }
             OnboardingStep.entries.forEach { step -> OnboardingSurface.entries.forEach { add(AnalyticsEvent.OnboardingStepViewed(step, it)) } }
+            WelcomeVariant.entries.forEach { add(AnalyticsEvent.OnboardingStepViewed(OnboardingStep.Welcome, OnboardingSurface.FirstLaunch, welcomeVariant = it)) }
             // v14: the signup chat.
             OnboardingSurface.entries.forEach { surface ->
                 ChatPrompt.entries.forEach { prompt ->

@@ -29,8 +29,8 @@ import com.slopus.happy.ui.HomeRoute
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
-/** terminal/index.tsx: confirm a terminal that asked by link. */
-@Serializable data class TerminalRoute(val publicKey: String? = null)
+/** Tapped links use a saved account when available. A terminal scanned from Add always requests a new one. */
+@Serializable data class TerminalRoute(val publicKey: String? = null, val start: PairingStart = PairingStart.OpenedLink)
 
 /** terminal/connect.tsx: the CLI's web link, opened in the app. */
 @Serializable data object TerminalWebRoute
@@ -38,7 +38,8 @@ import kotlinx.serialization.Serializable
 /** The signed-in connect screens. HappyApp's NavHost calls this once. */
 fun NavGraphBuilder.connectRoutes(graph: AppGraph, nav: NavHostController) {
     page<TerminalRoute> { entry ->
-        val publicKey = entry.toRoute<TerminalRoute>().publicKey
+        val (publicKey, start) = entry.toRoute<TerminalRoute>()
+        val addAccount = start != PairingStart.OpenedLink
         val scope = rememberCoroutineScope()
         val open by graph.openAccount.collectAsStateWithLifecycle()
         val registry by graph.accountStore.registry.collectAsStateWithLifecycle()
@@ -46,7 +47,7 @@ fun NavGraphBuilder.connectRoutes(graph: AppGraph, nav: NavHostController) {
         val connect = rememberTerminalConnect(
             approve = { url ->
                 val account = graph.auth.state.value as? AuthState.SignedIn
-                if (account != null) {
+                if (!addAccount && account != null) {
                     approveTerminal(graph.authApi, account.credentials, account.encryption, url)
                 } else {
                     createAccountForTerminal(graph.auth, graph.authApi, url, graph.signInSurface())
@@ -62,7 +63,7 @@ fun NavGraphBuilder.connectRoutes(graph: AppGraph, nav: NavHostController) {
                 if (publicKey != null) scope.launch { connect.processAuthUrl(TERMINAL_URL_PREFIX + publicKey) }
             },
             onReject = { nav.popBackStack() },
-            account = if (open is OpenAccount.Happy) {
+            account = if (!addAccount && open is OpenAccount.Happy) {
                 display?.name ?: display?.username?.let { "@$it" } ?: stringResource(R.string.account_kind_cli)
             } else {
                 stringResource(R.string.account_kind_new_cli_account)
@@ -112,6 +113,8 @@ fun DeepLinkEffect(
     cloudInvites: Boolean = false,
     onCloudServers: (() -> Unit)? = null,
     onCloudServer: ((String) -> Unit)? = null,
+    onLink: () -> Unit = {},
+    ready: suspend () -> Unit = {},
 ) {
     val pending by DeepLinks.pending.collectAsStateWithLifecycle()
     val connectAgent = LocalAgentPairing.current
@@ -121,7 +124,11 @@ fun DeepLinkEffect(
     if (cloudInvites) CloudInviteWatch(nav)
     LaunchedEffect(pending, signedIn, cloudInvites) {
         val link = pending ?: return@LaunchedEffect
+        // The open account is closing: the stack that comes in this one's place takes the link.
+        ready()
         if (link is DeepLink.OnConnection && link.connectionId != openConnection) return@LaunchedEffect
+        // Whatever this one comes to, an older link still reading is over.
+        onLink()
         if (scanSwitch?.allow(link.destination()) == false) {
             DeepLinks.consume(link)
             return@LaunchedEffect
@@ -131,7 +138,11 @@ fun DeepLinkEffect(
         // nor comes back open when Back reveals the page under it. A newer link restarts this.
         overlays?.clear()
         // Left waiting for the account that opens: its stack takes it.
-        if (link is DeepLink.Terminal && link.publicKey != null && !signedIn && openHappyAccount()) return@LaunchedEffect
+        if (link is DeepLink.Terminal) {
+            if (link.validKey != null && !signedIn && openHappyAccount()) return@LaunchedEffect
+            if (DeepLinks.consume(link)) nav.navigate(TerminalRoute(link.validKey))
+            return@LaunchedEffect
+        }
         if (!DeepLinks.consume(link)) return@LaunchedEffect
         if (link is DeepLink.Instance || link is DeepLink.OnCloudServer || link is DeepLink.OnConnection) {
             onHappyLink?.invoke(link)
@@ -144,8 +155,7 @@ fun DeepLinkEffect(
         // Signed in or not: with no Happy Cloud server here to sign the computer in to, its screen says so.
         if (link is DeepLink.ComputerSignIn) {
             if (cloudInvites) {
-                val step = scanSwitch?.computerStep()
-                nav.openComputerSignIn(link.code, step, onboarding = step != null)
+                nav.openComputerSignIn(link.code)
             }
             return@LaunchedEffect
         }
@@ -182,11 +192,9 @@ fun DeepLinkEffect(
         }
         if (!signedIn) {
             if (link is DeepLink.Screen && link.signedOut) nav.navigate(link.route)
-            if (link is DeepLink.Terminal) nav.navigate(TerminalRoute(link.publicKey))
             return@LaunchedEffect
         }
         when (link) {
-            is DeepLink.Terminal -> nav.navigate(TerminalRoute(link.publicKey))
             DeepLink.TerminalWeb -> nav.navigate(TerminalWebRoute)
             is DeepLink.Session -> onOpenSession?.invoke(link.id)
             is DeepLink.Screen -> nav.navigate(link.route)

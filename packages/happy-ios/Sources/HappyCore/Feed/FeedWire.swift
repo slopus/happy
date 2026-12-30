@@ -13,6 +13,21 @@ public struct FeedSubject: Codable, Equatable, Hashable, Sendable {
         self.id = id
     }
 
+    private enum CodingKeys: String, CodingKey { case type, id, vaultId }
+
+    /// A cluster still calls a vault's `surface`, with its `vaultId`.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        if let vault = try? container.decodeIfPresent(String.self, forKey: .vaultId) { self.init(type: "vault", id: vault); return }
+        self.init(type: try container.decode(String.self, forKey: .type), id: try container.decode(String.self, forKey: .id))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(type, forKey: .type)
+        try container.encode(id, forKey: .id)
+    }
+
     /// One string per subject: an intent's target, a peek entry's ID.
     public var key: String { "\(type):\(id)" }
 }

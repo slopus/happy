@@ -90,6 +90,7 @@ extension Strings {
     /// en.ts `imageUpload`: useImagePicker.ts's alerts, and sync.ts's
     /// "Images Not Supported" and "Upload Failed".
     public enum ImageUpload {
+        public static var chooseFromLibrary: String { L.imageUpload_chooseFromLibrary }
         public static var permissionTitle: String { L.imageUpload_permissionTitle }
         public static var permissionMessage: String { L.imageUpload_permissionMessage }
         public static var limitTitle: String { L.imageUpload_limitTitle }

@@ -30,6 +30,7 @@ enum AppPageScripts {
     /// The installed scripts, for an app whose close button is `close`.
     static func install(in content: WKUserContentController, close: Close) {
         content.removeAllUserScripts()
+        PageGeolocation.deny(in: content)
         content.addUserScript(WKUserScript(source: documentStart(close: close), injectionTime: .atDocumentStart, forMainFrameOnly: true))
     }
 

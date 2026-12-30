@@ -37,12 +37,15 @@ private sealed interface HistoryRead {
 }
 
 @Composable
-internal fun TodoHistoryScreen(session: AgentSession, surfaceId: String, todoId: String, text: String, onBack: () -> Unit) {
+internal fun TodoHistoryScreen(
+    session: AgentSession, surfaceId: String, todoId: String, text: String, onBack: () -> Unit,
+    library: com.slopus.happy.todos.TodoLibrary = session.todos,
+) {
     val locale = LocalConfiguration.current.locales[0]
     val read by produceState<HistoryRead>(HistoryRead.Loading, session, surfaceId, todoId, locale) {
         value = try {
             withContext(Dispatchers.Default) {
-                val (revisions, names) = session.todos.history(surfaceId, todoId)
+                val (revisions, names) = library.history(surfaceId, todoId)
                 val changes = TodoRevision.changes(revisions)
                 val format = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale)
                 HistoryRead.Ready(revisions.mapIndexed { index, revision ->

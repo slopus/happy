@@ -535,6 +535,7 @@ public enum InterviewAvatar: String, CaseIterable, Decodable, Sendable {
 /// message sent, which also says what became of it (`answer`).
 public struct OnboardingChatRead: Decodable, Equatable, Sendable {
     public var status: OnboardingChatStatus
+    public var continueOnDesktop = false
     /// Those after the cursor read after; all of them without one.
     public var items: [OnboardingChatItem]
     /// Matters only while `waiting`; otherwise `none`.
@@ -558,7 +559,7 @@ public struct OnboardingChatRead: Decodable, Equatable, Sendable {
     /// nil from a server that doesn't say: no face is shown.
     public var avatar: InterviewAvatar?
 
-    private enum CodingKeys: String, CodingKey { case status, items, input, awaiting, server, cursor, answer, textOpen = "text_open", typing, avatar }
+    private enum CodingKeys: String, CodingKey { case continueOnDesktop = "continue_on_desktop", status, items, input, awaiting, server, cursor, answer, textOpen = "text_open", typing, avatar }
 
     public init(status: OnboardingChatStatus, items: [OnboardingChatItem], input: OnboardingChatInput, awaiting: String?, server: CloudServer,
                 cursor: String, answer: OnboardingChatAnswer? = nil, textOpen: Bool? = nil, typing: Bool? = nil, avatar: InterviewAvatar? = nil,
@@ -576,6 +577,7 @@ public struct OnboardingChatRead: Decodable, Equatable, Sendable {
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         status = try c.decode(OnboardingChatStatus.self, forKey: .status)
+        continueOnDesktop = try c.decodeIfPresent(Bool.self, forKey: .continueOnDesktop) ?? false
         items = try c.decode([OnboardingChatItem].self, forKey: .items)
         input = try c.decode(OnboardingChatInput.self, forKey: .input)
         // Beside the input's kind; one that doesn't read is as if it weren't there.
@@ -853,6 +855,7 @@ public struct OnboardingChatState: Equatable, Sendable {
     public var items: [OnboardingChatItem] = []
     /// nil until the first read answers.
     public var status: OnboardingChatStatus?
+    public private(set) var continueOnDesktop = false
     public var input: OnboardingChatInput = .none
     /// The agent item the input answers.
     public var awaiting: String?
@@ -962,7 +965,7 @@ public struct OnboardingChatState: Equatable, Sendable {
     }
 
     /// Complete shows under the last agent item.
-    public var completable: Bool { status == .completable || status == .completed }
+    public var completable: Bool { !continueOnDesktop && (status == .completable || status == .completed) }
 
     /// Whether `read` shows the answer on its way already landed: the
     /// person's item answering the same message, or the chat moved past it
@@ -992,6 +995,16 @@ public struct OnboardingChatState: Equatable, Sendable {
 
     /// `read` applied: its items added once each, the rest replaced.
     mutating func apply(_ read: OnboardingChatRead) {
+        // Keep the cursor moving without exposing a card, reply target or automatic step action.
+        continueOnDesktop = read.continueOnDesktop && read.status != .completed
+        if continueOnDesktop {
+            status = read.status
+            items = []
+            input = .none
+            awaiting = nil
+            textOpen = false
+            return
+        }
         var known = Set(items.map(\.id))
         for item in read.items where known.insert(item.id).inserted { items.append(item) }
         if let item = read.answer?.item, known.insert(item.id).inserted { items.append(item) }
@@ -1078,7 +1091,6 @@ public actor OnboardingChat {
     /// On screen: send what is pending (kept from before a kill), complete
     /// if asked, else read; then long-poll until `pause`.
     public func resume() {
-        if state.sending == nil, let kept = store.load(server) { state.sending = kept }
         onScreen = true
         next()
     }
@@ -1256,7 +1268,17 @@ public actor OnboardingChat {
             let after = cursor, seconds = wait
             switch await tried(current, { try await api.onboardingChat(server, after: after, wait: seconds) }) {
             case .success(let read)?:
+                let first = cursor == nil
                 take(read)
+                // A reply saved before an upgrade may belong to a desktop-owned chat.
+                if first, let pending = store.load(server) {
+                    if state.continueOnDesktop || read.status == .completed || state.settles(pending, by: read) {
+                        store.save(server, nil)
+                    } else {
+                        state.sending = pending
+                        return finished(current)
+                    }
+                }
                 // Completed chats always return immediately, even with a cursor.
                 if read.status == .completed { return finished(current) }
                 wait = Self.wait
@@ -1302,7 +1324,7 @@ public actor OnboardingChat {
                 failures += 1
                 if failures >= Self.hintAfter { reconnecting(after: error) }
                 if let read = try? await api.onboardingChat(server, after: cursor, wait: 0), generation == current,
-                   state.settles(pending, by: read) {
+                   read.continueOnDesktop || state.settles(pending, by: read) {
                     settle(with: read)
                     return finished(current)
                 }

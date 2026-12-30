@@ -82,7 +82,9 @@ import com.slopus.happy.ui.components.barInsetTop
 import com.slopus.happy.ui.components.hairline
 import com.slopus.happy.ui.connection.networkProblem
 import com.slopus.happy.ui.genui.GenUiHost
+import com.slopus.happy.ui.genui.GenUiState
 import com.slopus.happy.ui.genui.GenUiView
+import com.slopus.happy.ui.genui.rememberExpandedPlots
 import com.slopus.happy.ui.knowledge.KnowledgeSource
 import com.slopus.happy.ui.knowledge.Live
 import com.slopus.happy.ui.knowledge.rememberLive
@@ -555,7 +557,8 @@ fun MemoryEntityScreen(
                     }
                     if (document != null && document.root != null) {
                         Box(Modifier.contentMaxWidth(LocalWindowLayout.current).padding(top = 4.dp).testTag(MemoryTags.CARD)) {
-                            GenUiView(document, host = host, inset = 16.dp, framed = true)
+                            val expanded = rememberExpandedPlots(entity.entity.id)
+                            GenUiView(document, host = host, state = remember(document, expanded) { GenUiState(expanded) }, inset = 16.dp, framed = true)
                         }
                     }
                     val outgoing = entity.outgoingLinks

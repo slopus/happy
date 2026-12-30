@@ -24,9 +24,10 @@ sealed class DocumentStreamEvent {
  * Routes the event stream's live document frames to the documents open on
  * this account (iOS's `DocumentStreams`). The session owns the one stream
  * and says when it opens, what its `hello` named it, and when it closes;
- * frames never touch the journal or the catalog.
+ * frames never touch the journal or the catalog. Only frames of [home]'s
+ * documents are its own.
  */
-class DocumentStreams {
+class DocumentStreams(private val home: DocumentHome = DocumentHome.Artifact) {
     private class Listener(val surfaceId: String, val channel: SendChannel<DocumentStreamEvent>)
 
     private val lock = Any()
@@ -66,10 +67,11 @@ class DocumentStreams {
 
     fun frame(event: String, data: String) {
         val (surfaceId, decoded) = when (event) {
-            UPDATE -> DocumentRoutes.decodeUpdate(data)?.let { it.surfaceId to DocumentStreamEvent.Update(it) }
-            PRESENCE -> DocumentRoutes.decodePresence(data)?.let { it.surfaceId to DocumentStreamEvent.Presence(it) }
+            UPDATE -> DocumentRoutes.decodeUpdate(data)?.let { home.of(it) to DocumentStreamEvent.Update(it) }
+            PRESENCE -> DocumentRoutes.decodePresence(data)?.let { home.of(it) to DocumentStreamEvent.Presence(it) }
             else -> null
         } ?: return
+        if (surfaceId == null) return
         synchronized(lock) {
             listeners.forEach { if (it.surfaceId == surfaceId) it.channel.trySend(decoded) }
         }

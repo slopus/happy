@@ -49,6 +49,9 @@ extension Strings {
         static var saving: String { L.native_happyCalls_saving }
         static var preparing: String { L.native_happyCalls_preparing }
         static var recordingUnavailable: String { L.native_happyCalls_recordingUnavailable }
+        static var callUnavailable: String { L.native_happyCalls_callUnavailable }
+        static var deleteCall: String { L.native_happyCalls_deleteCall }
+        static var deleteCallBody: String { L.native_happyCalls_deleteCallBody }
         static var play: String { L.native_happyCalls_play }
         static var pause: String { L.native_happyCalls_pause }
         static var position: String { L.native_happyCalls_position }

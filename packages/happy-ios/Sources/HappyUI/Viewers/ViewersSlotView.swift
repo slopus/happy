@@ -341,7 +341,7 @@ final class ViewerFaceView: UIView {
             setPicture(ThumbHashImages.image(thumbhash))
             let path = TeamUser.photoPath(userId)
             loading = Task { [weak self] in
-                guard let image = await images.picture(path, thumbhash: thumbhash, pixels: Int(M.face * scale)), !Task.isCancelled else { return }
+                guard let image = await images.picture(path, thumbhash: thumbhash, pixels: Int(M.face * scale), place: { [weak self] in Images.place(of: self) }), !Task.isCancelled else { return }
                 self?.setPicture(image)
             }
         } else {

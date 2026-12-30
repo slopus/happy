@@ -135,7 +135,7 @@ class ReactionBarTest {
 
     @Test fun manyWrapInAShortMessageAndNeverPassTheWidest() {
         show(listOf(user("m1", "u-ann", "Ok", said(*many.toTypedArray()))))
-        val widest = (PHONE_WIDTH * PeerSpec.WIDTH).dp
+        val widest = (PHONE_WIDTH - 48 - 36).dp
         assertTrue("held to the widest: $bubble", bubble.right - bubble.left <= widest + 0.5.dp)
         val all = many.map { chips(it.emoji)[0].bounds }
         val lines = all.map { it.top }.distinct().sorted()
@@ -147,7 +147,7 @@ class ReactionBarTest {
     }
 
     @Test fun theTimeTakesALineOfItsOwnWhereTheChipsLeaveNoRoom() {
-        val room = (PHONE_WIDTH * PeerSpec.WIDTH).dp - 22.dp
+        val room = (PHONE_WIDTH - 48 - 36).dp - 22.dp
         // One chip more at a time, till the first line has no room for the time.
         val rows = (1..many.size).map { n -> user("m1", "u-ann", "Ok", Reactions(many.take(n), emptySet(), n.toLong())) }
         show(listOf(rows.first()))

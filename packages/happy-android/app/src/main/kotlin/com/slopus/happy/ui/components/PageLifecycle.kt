@@ -26,6 +26,9 @@ import kotlinx.coroutines.CoroutineScope
 /** An outgoing page may still be STARTED for drawing, but must not intercept the next page's input. */
 val LocalPageActive = compositionLocalOf { true }
 
+/** Whether a page that isn't started is still on screen: one sliding out, which nothing on it should show. */
+val LocalPageLeaving = compositionLocalOf { false }
+
 @Composable
 fun PageBackHandler(enabled: Boolean = true, onBack: () -> Unit) {
     androidx.activity.compose.BackHandler(enabled && LocalPageActive.current, onBack)
@@ -74,13 +77,13 @@ fun StartedEffect(vararg keys: Any?, block: suspend CoroutineScope.() -> Unit) {
     }
 }
 
-/** Material's same spinner while visible; a static, same-sized arc while covered. */
+/** Material's same spinner while visible, sliding out included; a static, same-sized arc while covered. */
 @Composable
 fun PageProgressIndicator(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary,
     strokeWidth: Dp = ProgressIndicatorDefaults.CircularStrokeWidth,
 ) {
-    if (pageStarted()) CircularProgressIndicator(modifier, color, strokeWidth)
+    if (pageStarted() || LocalPageLeaving.current) CircularProgressIndicator(modifier, color, strokeWidth)
     else CircularProgressIndicator(progress = { .25f }, modifier = modifier, color = color, strokeWidth = strokeWidth)
 }

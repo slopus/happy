@@ -117,6 +117,7 @@ internal class AgentPermissionsSource(
 ) {
     private val state = MutableStateFlow(ServerPermissions.Unknown)
     val permissions: StateFlow<ServerPermissions> = state.asStateFlow()
+    private var revision = 0L
 
     init {
         // Subscribed before the link's first hello can come.
@@ -132,7 +133,16 @@ internal class AgentPermissionsSource(
         if (state.value == ServerPermissions.Unknown) scope.launch { reload() }
     }
 
+    /** The snapshot gives current grants and ownership. The hello read also supplies teams and known IDs. */
+    @Synchronized
+    fun bootstrap(answer: JsonObject) {
+        val grants = ServerPermissions.parse(answer) ?: return
+        revision++
+        state.value = grants
+    }
+
     private suspend fun reload() {
+        val started = synchronized(this) { ++revision }
         var wait = retryMillis
         for (attempt in 0..retries) {
             val read = try {
@@ -142,7 +152,10 @@ internal class AgentPermissionsSource(
             } catch (_: Exception) {
                 null
             }
-            state.value = read ?: ServerPermissions.Unknown
+            synchronized(this) {
+                if (revision != started) return
+                state.value = read ?: ServerPermissions.Unknown
+            }
             if (read != null || attempt == retries) return
             kotlinx.coroutines.delay(wait)
             wait *= 2

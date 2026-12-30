@@ -4,9 +4,11 @@ import CoreGraphics
 #endif
 
 /// Where an item carried over the new sidebar lands: in the place (a
-/// widget, or the recents) whose drawn span its middle is over, else the
-/// nearest one; among an icons widget's tiles in reading order, among a
-/// list's or the recents' rows past every row whose middle it is below.
+/// widget, a folder, or the recents) whose drawn span its middle is over,
+/// else the nearest one; among an icons widget's tiles in reading order,
+/// among a list's, a folder's or the recents' rows past every row whose
+/// middle it is below. An unfolded folder's rows part its place's in two
+/// spans, which count as one place.
 public enum SidebarDropLayout {
     /// What a place draws, in the list's content.
     public enum Kind: Equatable, Sendable {
@@ -20,7 +22,7 @@ public enum SidebarDropLayout {
 
     public struct Shown: Equatable, Sendable {
         public var kind: Kind
-        /// The widget it stands in; nil: the recents.
+        /// The widget or folder it stands in; nil: the recents.
         public var place: String?
         public var box: CGRect
 
@@ -58,18 +60,23 @@ public enum SidebarDropLayout {
         func distance(_ box: CGRect) -> CGFloat {
             center.y < box.minY ? box.minY - center.y : center.y > box.maxY ? center.y - box.maxY : 0
         }
-        guard let span = spans.min(by: { distance($0.box) < distance($1.box) }) else { return nil }
+        guard let nearest = spans.indices.min(by: { distance(spans[$0].box) < distance(spans[$1].box) }) else { return nil }
+        let span = spans[nearest]
         if let tiles = span.shown.first, case .tiles(let items, let grid) = tiles.kind {
             let frames = SidebarTilesLayout.frames(count: items.count, box: tiles.box, scale: scale, grid: grid)
             let others = zip(items, frames).filter { $0.0 != item }.map(\.1)
             let inside = CGPoint(x: center.x, y: min(max(center.y, tiles.box.minY), tiles.box.maxY))
             return Drop(place: span.place, index: SidebarTilesLayout.place(center: inside, frames: others))
         }
-        let rows = span.shown.filter {
-            if case .row(let shown) = $0.kind { return shown != item }
-            return false
+        func rows(_ shown: [Shown]) -> [Shown] {
+            shown.filter {
+                if case .row(let shown) = $0.kind { return shown != item }
+                return false
+            }
         }
-        return Drop(place: span.place, index: rows.filter { $0.box.midY < center.y }.count)
+        // The same place's rows in the spans above it come first.
+        let before = spans[..<nearest].filter { $0.place == span.place }.reduce(0) { $0 + rows($1.shown).count }
+        return Drop(place: span.place, index: before + rows(span.shown).filter { $0.box.midY < center.y }.count)
     }
 }
 

@@ -23,7 +23,7 @@ import com.slopus.happy.ui.messaging.openChannel
  * Where the app's own links in a connection's screens go (iOS
  * ChatViewController's `open(link:)`), read from the link's own address: a
  * Happy URL or a share link naming what this connection holds opens it, an
- * artifact at the version it pinned, a Surface, a channel, and a conversation as its
+ * artifact at the version it pinned, a vault, a channel, and a conversation as its
  * row would; an agent the reader has no access to says so and opens
  * nothing; a mention opens nothing; any other Happy URL or share link goes
  * to [HappyLinks], which says when its server isn't connected. Anything else
@@ -90,9 +90,16 @@ class ReferenceOpener(
             if (reference.id in references.channels) nav.openChannel(connectionId, reference.id)
             return
         }
-        if (reference.kind == "project") {
-            val name = references.projects[reference.id] ?: return
-            nav.navigate(com.slopus.happy.ui.serverprojects.ServerProjectRoute(connectionId, reference.id, name))
+        if (reference.kind == "quest") {
+            if (references.quest(reference.id) != null) nav.openConversation(connectionId, reference.id)
+            return
+        }
+        if (reference.kind == "vault" || reference.kind == "surface" && references.cloud) {
+            // Under an old link's ID may be a channel or DM the reader is in, or the artifact a document became.
+            if (reference.kind == "surface" && reference.id in references.surfaces) return nav.openChannel(connectionId, reference.id)
+            if (reference.kind == "surface" && references.artifacts[reference.id] is References.Artifact.Active) return open(reference.copy(kind = "artifact"))
+            val name = references.vaults[reference.id] ?: return
+            nav.navigate(com.slopus.happy.ui.vaults.VaultRoute(connectionId, reference.id, name))
             return
         }
         if (reference.kind == "surface") {
@@ -124,9 +131,11 @@ fun referenceWords(resources: android.content.res.Resources): ReferenceWords {
         "agent" to resources.getString(R.string.reference_unavailable_agent),
         "workspace" to resources.getString(R.string.reference_unavailable_workspace),
         "project" to resources.getString(R.string.reference_unavailable_project),
+        "quest" to resources.getString(R.string.reference_unavailable_quest),
         "service" to resources.getString(R.string.reference_unavailable_service),
         "user" to resources.getString(R.string.reference_unavailable_user),
         "surface" to resources.getString(R.string.reference_unavailable_surface),
+        "vault" to resources.getString(R.string.reference_unavailable_vault),
         "channel" to resources.getString(R.string.reference_unavailable_channel),
     )
     return ReferenceWords(

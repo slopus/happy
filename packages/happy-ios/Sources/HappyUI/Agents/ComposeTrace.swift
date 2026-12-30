@@ -10,6 +10,10 @@ protocol ComposeTraced: UIViewController {
     var traceResponder: String { get }
     /// The composer, riding the keyboard.
     var traceComposer: UIView? { get }
+    /// Where the composer's foot rests with the keyboard down, by the
+    /// screen's own layout; nil where it stands as far over the safe
+    /// area's foot as it does over the keyboard.
+    var traceComposerRest: CGFloat? { get }
     /// What new work will be, centred over the composer, while it shows.
     var tracePanel: UIView? { get }
     /// The room the panel is centred in: the bar's foot to the composer's
@@ -141,8 +145,8 @@ final class ComposeTrace: NSObject {
     /// composer strayed from riding the keyboard: one animation on the
     /// keyboard's curve and time has, on every frame, come as much of its
     /// way as the keyboard has of its own (the hosted keyboard tests'
-    /// rule). The composer's way runs from where it rests over the safe
-    /// area, the same distance over that foot as it ends over the keyboard.
+    /// rule). The composer's way runs from where it rests with the keyboard
+    /// down (`traceComposerRest`) to where it ends over the keyboard.
     private var openingReport: String {
         // The push's first drawn frame, and every one after it.
         let firstDrawn = opening.firstIndex { $0.x != nil } ?? opening.endIndex
@@ -159,7 +163,7 @@ final class ComposeTrace: NSObject {
             }.filter { $0.0 > window.bounds.height / 3 }
             if let last = drawn.last, last.0 < window.bounds.maxY - 1 {
                 let distance = last.0 - last.1
-                let resting = restingFoot - distance
+                let resting = screen?.traceComposerRest ?? restingFoot - distance
                 let keyboardWay = window.bounds.maxY - last.0
                 for (top, bottom) in drawn {
                     let progress = (window.bounds.maxY - top) / keyboardWay
@@ -206,7 +210,10 @@ final class ComposeTrace: NSObject {
         if let panel = screen.tracePanel, !panel.isHidden, panel.alpha > 0 {
             offset = String(format: "%.2f", panel.frame.midY - (top + composerTop) / 2)
         }
-        element.accessibilityValue = "\(openingReport) appearKeyboard=\(appearKeyboard) pushFrames=\(pushFrames) pushKeyboardFrames=\(pushKeyboardFrames) swipeFrames=\(swipeFrames) swipeDrops=\(swipeDrops) responder=\(screen.traceResponder) panelOffset=\(offset) barBottom=\(Int(top)) composerTop=\(Int(composerTop))"  // localization: ignore (test probe)
+        // Where the composer stands and where its layout says it rests: one
+        // and the same with the keyboard down.
+        let foot = screen.traceComposerRest.flatMap { rest in screen.traceComposer.map { String(format: "composerBottom=%.1f composerRest=%.1f", $0.frame.maxY, rest) } } ?? ""
+        element.accessibilityValue = "\(openingReport) appearKeyboard=\(appearKeyboard) pushFrames=\(pushFrames) pushKeyboardFrames=\(pushKeyboardFrames) swipeFrames=\(swipeFrames) swipeDrops=\(swipeDrops) responder=\(screen.traceResponder) panelOffset=\(offset) barBottom=\(Int(top)) composerTop=\(Int(composerTop)) \(foot)"  // localization: ignore (test probe)
     }
 }
 #endif

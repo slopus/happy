@@ -127,16 +127,6 @@ actor MemoryTodoKeep: TodoKeep {
 final class TodoLibraryTests: XCTestCase {
     private let artifactId = "s0000000000000000000000a"
 
-    private final class Clock: @unchecked Sendable {
-        private let lock = NSLock()
-        private var ms: Int64 = 1_000_000
-        func now() -> Int64 { lock.lock(); defer { lock.unlock() }; return ms }
-        func advance(_ duration: Duration) {
-            lock.lock(); defer { lock.unlock() }
-            ms += Int64(duration.components.seconds * 1000) + Int64(duration.components.attoseconds / 1_000_000_000_000_000)
-        }
-    }
-
     private struct Account {
         let library: TodoLibrary
         let outbox: IntentOutbox
@@ -145,9 +135,9 @@ final class TodoLibraryTests: XCTestCase {
 
     /// One launch of an account: its outbox over `storage`, its library over `keep`.
     private func launch(_ server: FakeTodoServer, storage: MemoryIntentStorage, keep: MemoryTodoKeep, online: Bool = true) async -> Account {
-        let clock = Clock()
+        let clock = IntentTestClock()
         let delivery = TodoDelivery()
-        let outbox = IntentOutbox(storage: storage, deliver: { try await delivery.deliver($0) }, now: { clock.now() }, sleep: { clock.advance($0); await Task.yield() })
+        let outbox = IntentOutbox(storage: storage, deliver: { try await delivery.deliver($0) }, now: clock.now, sleep: clock.sleep)
         let (stream, continuation) = AsyncStream.makeStream(of: Store.ConversationEvent.self)
         let box = StreamBox(stream)
         let library = TodoLibrary(routes: server, outbox: outbox, keep: keep, events: { box.take() }, now: { Double(clock.now()) })

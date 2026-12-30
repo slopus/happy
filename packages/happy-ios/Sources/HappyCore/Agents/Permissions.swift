@@ -122,45 +122,26 @@ extension AgentClientError {
 }
 
 /// What the person may do in one vault on a Happy Cloud server, as its
-/// Surface says (`access`, `policyVault`). A server that doesn't say, an
+/// list says (`access`). A server that doesn't say, an
 /// older one or a computer, leaves it writable. The access rules
 /// themselves (`accessPolicy`) are not read: the phone doesn't edit them.
 public struct VaultAccess: Equatable, Sendable {
     public enum Level: String, Sendable { case none, read, write }
     public var level: Level
-    public var policyVault: Bool
 
-    public init(level: Level = .write, policyVault: Bool = false) {
+    public init(level: Level = .write) {
         self.level = level
-        self.policyVault = policyVault
     }
 
-    public init(access: String?, policyVault: Bool?) {
-        self.init(level: access.flatMap(Level.init(rawValue:)) ?? .write, policyVault: policyVault ?? false)
+    public init(access: String?) {
+        self.init(level: access.flatMap(Level.init(rawValue:)) ?? .write)
     }
 
     /// Listed but closed to the person: its name only, and a lock.
     public var isLocked: Bool { level == .none }
 
-    /// Files can be added, changed, moved and restored: write access, and
+    /// Files can be added, changed, moved and restored, and the vault
+    /// renamed or its retention set: write access, and
     /// a role that may write content.
     public func canWrite(_ gate: RoleGate) -> Bool { level == .write && gate.allows(.contentWrite) }
-
-    /// The retention edit: never on the Policy vault, whose retention is fixed.
-    public func canEditSettings(_ gate: RoleGate) -> Bool { canWrite(gate) && !policyVault }
-
-    /// The Policy vault's two folders at its root and the document in each,
-    /// which the server never lets be moved, renamed or deleted. Known by
-    /// name and place: they have no other mark. `parent` is the folder
-    /// holding `entry`, nil at the root; where that isn't known (a file
-    /// opened from search), a document of either name is taken as one.
-    public func isProtected(_ entry: VaultEntry, in parent: VaultEntry?, parentKnown: Bool = true) -> Bool {
-        guard policyVault else { return false }
-        if entry.isFolder { return entry.parentId == nil && Self.protectedFiles[entry.name] != nil }
-        guard parentKnown else { return Self.protectedFiles.values.contains(entry.name) }
-        guard let parent, parent.parentId == nil, parent.id == entry.parentId else { return false }
-        return Self.protectedFiles[parent.name] == entry.name
-    }
-
-    static let protectedFiles = ["Global": "AGENTS.md", "Security": "SECURITY.md"]
 }

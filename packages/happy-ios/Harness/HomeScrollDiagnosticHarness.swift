@@ -6,7 +6,43 @@ import UIKit
 
 /// Offline, real-gesture diagnostics. No account or network is opened.
 @MainActor
-final class HomeScrollDiagnosticHarness: NSObject {
+final class HomeScrollDiagnosticHarness {
+    private let window: HarnessWindow
+    private let phase: String
+    private let grouped: Bool
+    private var modes: ArraySlice<String>
+    private var current: ScrollDiagnostic?
+
+    init(window: HarnessWindow, arguments: [String]) {
+        func argument(_ key: String, fallback: String) -> String {
+            guard let index = arguments.firstIndex(of: key), arguments.indices.contains(index + 1) else { return fallback }
+            return arguments[index + 1]
+        }
+        self.window = window
+        phase = argument("-diagnosticPhase", fallback: "drag")
+        grouped = argument("-diagnosticStyle", fallback: "plain") == "grouped"
+        modes = argument("-diagnosticMode", fallback: "none").components(separatedBy: ",")[...]
+        advance()
+    }
+
+    // Only the process is shared. Each gesture starts with a fresh scroll
+    // view, rows, initial offset, display link and trace.
+    private func advance() {
+        guard let mode = modes.popFirst() else { return }
+        current?.stop()
+        current = ScrollDiagnostic(window: window, phase: phase, mode: mode, grouped: grouped)
+        guard !modes.isEmpty else { return }
+        let next = UIButton(type: .custom)
+        next.accessibilityIdentifier = "home-diagnostic-next"
+        next.accessibilityLabel = "Next diagnostic"
+        next.frame = CGRect(x: 8, y: window.safeAreaInsets.top + 8, width: 44, height: 44)
+        next.addAction(UIAction { [weak self] _ in self?.advance() }, for: .touchUpInside)
+        window.rootViewController?.view.addSubview(next)
+    }
+}
+
+@MainActor
+private final class ScrollDiagnostic: NSObject {
     private let list = SidebarView(frame: .zero)
     private let probe = ProbeElement()
     private var rows: [Row] = []
@@ -21,15 +57,11 @@ final class HomeScrollDiagnosticHarness: NSObject {
     private let mode: String
     private let phase: String
 
-    init(window: HarnessWindow, arguments: [String]) {
-        func argument(_ key: String, fallback: String) -> String {
-            guard let index = arguments.firstIndex(of: key), arguments.indices.contains(index + 1) else { return fallback }
-            return arguments[index + 1]
-        }
-        mode = argument("-diagnosticMode", fallback: "none")
-        phase = argument("-diagnosticPhase", fallback: "drag")
+    init(window: HarnessWindow, phase: String, mode: String, grouped: Bool) {
+        self.mode = mode
+        self.phase = phase
         super.init()
-        list.style = argument("-diagnosticStyle", fallback: "plain") == "grouped" ? .grouped : .plain
+        list.style = grouped ? .grouped : .plain
         let controller = UIViewController()
         controller.view.backgroundColor = UIColor(Palette.surface)
         controller.view.addSubview(list)
@@ -71,6 +103,8 @@ final class HomeScrollDiagnosticHarness: NSObject {
             self.link = link
         }
     }
+
+    func stop() { link?.invalidate() }
 
     private func visible(presentation: Bool) -> [String: CGFloat] {
         let offset = presentation ? list.layer.presentation()?.bounds.minY ?? list.bounds.minY : list.bounds.minY

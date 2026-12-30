@@ -11,7 +11,7 @@ import com.slopus.happy.R
 /**
  * Which messages from people are heard while the app is open: one by
  * someone else or by an @happy agent, the reader's own included (never a
- * service message, which nobody wrote), in a channel or DM that tells the reader of it (every
+ * service message, which nobody wrote, nor a DM's call, which rings), in a channel or DM that tells the reader of it (every
  * message, or one that mentions them where only those are told; never a
  * muted one), that isn't the conversation on the screen, and that just
  * happened: the journal replays what was missed after every connect, and a
@@ -24,6 +24,8 @@ class HumanSoundWatch(private val clock: () -> Long = System::currentTimeMillis)
     @Synchronized
     fun heard(message: ChannelMessage, joined: JoinedChannel?, me: String?, onScreen: String?): Boolean {
         if (me == null || message.deleted || message.isService || message.writtenBy(me)) return false
+        // A DM's call rings already; a channel's is heard as a message.
+        if (message.isCall && joined?.channel?.isDm != false) return false
         val told = when (joined?.membership?.notify ?: return false) {
             NotifyLevel.All -> true
             // The reader's own @happy agent answering them tells them, as its push does.
@@ -47,10 +49,10 @@ class HumanSoundWatch(private val clock: () -> Long = System::currentTimeMillis)
 /**
  * The sound of a person's message: `res/raw/human.wav`, two soft notes (A5
  * then D6) rendered by `app/src/main/sounds/render_human.py` from the recipe
- * every platform shares, so it is the same file everywhere and nothing like
- * the agent's completion chime. Played as an instant message's notification
- * sound, and only in the normal ringer mode: silent and vibrate keep it
- * quiet. A missing or busy audio device never reaches whoever asked.
+ * every platform shares, so it is the same file everywhere. Played as an
+ * instant message's notification sound, and only in the normal ringer mode:
+ * silent and vibrate keep it quiet. A missing or busy audio device never
+ * reaches whoever asked.
  */
 class HumanSound(context: Context) {
     private val context = context.applicationContext

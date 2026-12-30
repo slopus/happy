@@ -75,11 +75,6 @@
     <string name="turn_tool_workflow">工作流</string>
     <!-- A person's long message, cut at its first lines (iOS Strings.showFull); Show less is machine_launcher_show_less. -->
     <string name="conversation_show_full">显示全部</string>
-    <string name="agent_settings_completion_sound">完成提示音</string>
-    <string name="agent_settings_completion_sound_always">始终</string>
-    <string name="agent_settings_completion_sound_focused">聚焦时</string>
-    <string name="agent_settings_completion_sound_never">从不</string>
-    <string name="agent_settings_completion_sound_footer">对话结束时播放提示音。在这部手机上，它会在此连接打开时播放，因此“聚焦时”与“始终”相同。每个连接都会保存你的选择，在你使用它的每台设备上都生效。</string>
     <string name="turn_kind_read">读取</string>
     <string name="turn_kind_edit">编辑</string>
     <string name="turn_kind_explore">探索</string>
@@ -102,6 +97,6 @@
     <string name="agent_settings_always_bubbles">始终使用气泡</string>
     <string name="agent_settings_always_bubbles_footer">在智能体的聊天中，回复和工具调用也以气泡显示，并使用频道和私信的壁纸。默认开启。</string>
     <string name="agent_settings_message_sound">消息提示音</string>
-    <string name="agent_settings_message_sound_footer">有人在会通知你的频道或私信中发言时播放。它不是智能体的提示音；当前打开的对话以及手机静音时不会播放。</string>
+    <string name="agent_settings_message_sound_footer">有人在会通知你的频道或私信中发言时播放。当前打开的对话以及手机静音时不会播放。</string>
     <string name="notification_channel_humans">来自成员的消息</string>
 </resources>

@@ -255,7 +255,7 @@ public struct MeteredAgentTransport: AgentTransport {
 
     /// A `.file` request's bytes are media's, whatever its route.
     static func channel(path: String, category: RequestCategory) -> ConnectionChannel {
-        category == .file ? .media : channel(path: path)
+        category == .file || category == .picture ? .media : channel(path: path)
     }
 
     public func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {

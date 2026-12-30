@@ -212,7 +212,7 @@ public enum Family {
         guard let index = rows.firstIndex(where: { $0.id == id }) else { return [] }
         let depth = rows[index].depth
         let topLevel = depth == 0
-        func opens(_ row: Row) -> Bool { (row.kind == .space || row.kind == .session) && row.targetKind != "surface" && row.agentId != nil }
+        func opens(_ row: Row) -> Bool { (row.kind == .space || row.kind == .session) && !row.isSurface && row.agentId != nil }
         func boundary(_ row: Row) -> Bool { (row.kind == .section || row.kind == .separator) && row.depth == 0 }
         // The parent, and where its children start.
         var parent: Int?

@@ -30,6 +30,16 @@ struct AttachLibraryItem: Equatable {
     var duration: TimeInterval?
 }
 
+/// What the library can show of a pick at once.
+struct AttachLibraryPreview {
+    /// Nil when nothing of it is on the phone yet (it is only in iCloud).
+    var image: UIImage?
+    /// Upright, in pixels.
+    var pixels: CGSize
+    /// A video's length; nil for a photo.
+    var duration: TimeInterval?
+}
+
 /// What changed in the library since the grid last committed it.
 enum AttachLibraryChange: Equatable, Sendable {
     struct Move: Equatable, Sendable {
@@ -56,6 +66,8 @@ enum AttachLibraryChange: Equatable, Sendable {
 @MainActor
 protocol AttachLibrary: AnyObject {
     var access: AttachLibraryAccess { get }
+    /// Videos are shown as well as photos; set before the first `load`.
+    var videos: Bool { get set }
     /// Asks the person, when nobody has yet; answered on the main thread.
     func requestAccess(_ answer: @escaping @MainActor (AttachLibraryAccess) -> Void)
     /// Fetches the library newest first off the main thread, then calls
@@ -77,8 +89,8 @@ protocol AttachLibrary: AnyObject {
     /// Thumbnails worth making before they show.
     func prepare(_ range: Range<Int>, pixels size: CGSize)
     /// A pick's quickest picture and its size in pixels, for the composer
-    /// to show while `read` brings the picture itself.
-    func preview(_ id: String) async -> (image: UIImage, pixels: CGSize)?
+    /// to show while `read` brings the picture itself. Nil when it is gone.
+    func preview(_ id: String) async -> AttachLibraryPreview?
     /// The picks in full, in the order given; off the main thread.
     func read(_ ids: [String]) async -> [LibraryPick]
     /// The system's sheet for choosing what a limited library shows.
@@ -113,6 +125,7 @@ enum AttachMenuEnvironment {
 final class PhotoKitAttachLibrary: NSObject, AttachLibrary, PHPhotoLibraryChangeObserver {
     var onChange: (@MainActor () -> Void)?
     private(set) var access = AttachLibraryAccess(PHPhotoLibrary.authorizationStatus(for: .readWrite))
+    var videos = true
     /// What the grid shows.
     private var fetch: PHFetchResult<PHAsset>?
     /// What waits to be committed, and what it changes.
@@ -178,11 +191,14 @@ final class PhotoKitAttachLibrary: NSObject, AttachLibrary, PHPhotoLibraryChange
             registered = true
             PHPhotoLibrary.shared().register(self)
         }
+        let videos = videos
         Task {
             let fetched = await Task.detached(priority: .userInitiated) { () -> FetchBox in
                 let options = PHFetchOptions()
                 options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
-                options.predicate = NSPredicate(format: "mediaType == %d || mediaType == %d", PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue)
+                options.predicate = videos
+                    ? NSPredicate(format: "mediaType == %d || mediaType == %d", PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue)
+                    : NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)
                 return FetchBox(result: PHAsset.fetchAssets(with: options))
             }.value
             show(fetched.result)
@@ -297,7 +313,7 @@ final class PhotoKitAttachLibrary: NSObject, AttachLibrary, PHPhotoLibraryChange
         cached = range
     }
 
-    func preview(_ id: String) async -> (image: UIImage, pixels: CGSize)? {
+    func preview(_ id: String) async -> AttachLibraryPreview? {
         guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else { return nil }
         return await LibraryPicker.preview(asset)
     }

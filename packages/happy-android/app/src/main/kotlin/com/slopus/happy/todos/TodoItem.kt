@@ -62,7 +62,7 @@ data class TodoItem(
             val o = element.obj ?: return null
             return TodoItem(
                 id = o["id"].str ?: return null,
-                surfaceId = o["surfaceId"].str ?: return null,
+                surfaceId = o["surfaceId"].str ?: o["todoListId"].str ?: return null,
                 text = o["text"].str ?: return null,
                 status = Status.of(o["status"].str) ?: return null,
                 orderKey = o["orderKey"].str,

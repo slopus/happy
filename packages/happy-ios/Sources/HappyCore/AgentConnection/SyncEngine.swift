@@ -78,10 +78,25 @@ public struct HomeSnapshot: Equatable, Sendable {
     /// The name the server's Chief of Staff goes by (`ChiefOfStaffName`);
     /// nil until a bootstrap names it.
     public var chiefOfStaffName: String?
-    /// A Happy Cloud server's projects (`ServerProject`) in the person's
-    /// order for the Projects section, while its `projects` flag is on;
-    /// nil while it is off, or unread.
-    public var serverProjects: [ServerProject]?
+    /// A Happy Cloud server's `quests` flag: its Quests page is offered.
+    public var questsOn = false
+    /// Its quests (`Quest`), newest first, while the flag is on; nil while
+    /// it is off, or unread.
+    public var quests: [Quest]?
+    /// None were read yet, and the last read of them failed.
+    public var questsMissed = false
+    /// What the server says of documents, todo lists and quests
+    /// (`ServerDocument`); nil while unread, where one is a plain task.
+    public var documents: ServerDocument.Offer?
+    /// The server's `links` flag: links it keeps are drawn and open (`PlaceLink`).
+    public var links = false
+    /// While it is on, the names of the computers the person can see, by ID; nil until read.
+    public var computers: [String: String]?
+    /// Those found out of the person's reach here, by their agents: the
+    /// server has no such conversation for them any more.
+    public var lostContent: Set<String> = []
+    /// Changes to them that will never be saved, until the person was told.
+    public var unsavedEdits: [UnsavedEdits] = []
 
     public func serves(_ flag: String) -> Bool { capabilities.contains(flag) }
     /// The tasks whose agents are cleaning up before their archive: a chat
@@ -129,6 +144,9 @@ public actor SyncEngine {
     public nonisolated let clientTools: ClientToolsStore
     private var servesClientTools = false
     private var saysActivity = false
+    private var saysDeviceId = false
+    /// When the person's own environment, or someone's profile, is worth reading again.
+    public nonisolated let environmentNews = EnvironmentNews()
     /// The todo lists open on this account or with changes on their way.
     public nonisolated let todos: TodoLibrary
     /// The vaults' folders, Trash and settings open on this account, and
@@ -167,6 +185,7 @@ public actor SyncEngine {
     /// The Feed's row as home lists it: nil while there is no feed.
     private var feedRow: SidebarRows.FeedRow?
     public nonisolated let cloud: Bool
+    private let openingAgent: String?
     nonisolated let cloudConnection: String?
     /// Only an original admission under consent can start a measurement.
     /// Keep refusals through manual retries, but never persist analytics.
@@ -212,24 +231,49 @@ public actor SyncEngine {
     private var features = AccountFeatures()
     /// One read of them at a time; news meanwhile reads them once more after.
     private var featuresRead = (reading: false, again: false)
-    /// The server's projects while its `projects` flag is on (cloud only),
+    /// The server's quests while its `quests` flag is on (cloud only),
     /// read on every connect, on coming back to the foreground and on
-    /// `projects.changed`, and after the first home read until one lands;
+    /// `quests.changed`, and after the first home read until one lands;
     /// nil while the flag is off, or before a read.
-    private var serverProjects: [ServerProject]?
-    private var serverProjectsRead = (reading: false, again: false, done: false)
+    private var quests: [Quest]?
+    private var questsOn = false
+    private var questsMissed = false
+    private var questsRead = (reading: false, again: false, done: false)
     /// The placed items read because home didn't know them (`SidebarPlacedItems`), and those asked for.
     private var placedRead: [String: SidebarPlacedItems.Thing] = [:]
     private var placedAsked: Set<String> = []
     /// Conversations visited before home was read, to say once it is.
     private var conversationsVisited: [String] = []
-    /// The projects the layout placed before the list held them, read for once.
-    private var serverProjectsAsked: Set<String> = []
-    /// The Projects section's order, the person's own, kept on this device
-    /// (`ServerProject.ordered`).
-    private var serverProjectOrder: [String] = []
-    private static let serverProjectOrderKey = "serverProjectOrder"
+    /// Which kinds of `ServerDocument` the server has on, read as its list
+    /// of quests is and kept for the next launch.
+    private var documentsOffer: ServerDocument.Offer?
+    private var documentsRead = (reading: false, again: false, done: false)
+    private static let documentsOfferKey = "documentsOffer"
+    /// The `links` flag, read and kept with it.
+    private var links = false
+    private static let linksKey = "links"
+    private var computers: [String: String]?
+    /// The content opened here, by `ServerDocument.Ref.key`, with what each
+    /// was called: what the phone may hold, and lets go of as soon as the
+    /// person may no longer read it.
+    private var keptContent: [String: String] = [:]
+    private static let keptContentKey = "keptContent"
+    /// Asked for now; true: asked again meanwhile.
+    private var contentAsking: [ServerDocument.Ref: Bool] = [:]
+    /// Not in home's list, and the server says still the person's to read
+    /// (an archived one): not asked again until something moves access.
+    private var contentSettled: Set<ServerDocument.Ref> = []
+    private var lostContent: Set<String> = []
+    private var unsavedEdits: [UnsavedEdits] = []
     private var feedFollowing: Task<Void, Never>?
+    /// A cluster's vaults (`Vaults`): read on every connect, on coming back
+    /// to the foreground and on each event that may change the list, kept
+    /// for the next launch; nil on a cluster without them, and on a Happy
+    /// Agent, whose bootstrap carries its own as Surfaces.
+    private var vaultsHeld: [AgentWire.Vault]?
+    private var vaultsRead = (reading: false, again: false, done: false)
+    private var vaultsReadSoon: Task<Void, Never>?
+    private var vaultFollowers: [UUID: AsyncStream<[AgentWire.Vault]?>.Continuation] = [:]
     /// Everything a Feed row can name (`FeedDirectory`), as last made, and
     /// what it is made from beside the bootstrap.
     private var directory = FeedDirectory()
@@ -288,22 +332,74 @@ public actor SyncEngine {
     /// agents' work, and each read is the whole bootstrap (~0.5 MB).
     private let rereadInterval: Duration
     private var lastRead: ContinuousClock.Instant?
+    /// The wait before home is read again, and whether that is urgent.
+    private var rereadWait: Task<Void, Never>?
+    private var rereadUrgent = false
+    private static let urgentInterval: Duration = .seconds(1)
     /// The process the open stream comes from, and where it began when it
     /// began from now: until a read that began after it lands
     /// (`coverStream`), what came before it may be missing from home.
     private var streamDaemon: String?
     private var streamStart: String?
+    /// A late first hello needs no second copy of lists read at exactly
+    /// its cursor. A reconnect or a different journal always rechecks.
+    private var firstListsAt: String?
+    private var initialListsPending: Bool
+    /// One handoff to the signed-in session, never read from disk. News
+    /// about the account, a pause or a new stream invalidate the offer.
+    public struct OpeningAccount: Sendable {
+        public let userId: String
+        public let cursor: String
+        public let permissions: Permissions?
+        public let onboarding: Onboarding?
+    }
+    private var openingAccount: OpeningAccount?
+    private var accountInvalidated = false
+    private var accountWaiter: AsyncStream<Void>.Continuation?
+
+    public func takeOpeningAccount(for userId: String?) async -> OpeningAccount? {
+        guard let userId, running, !accountInvalidated, accountWaiter == nil else { return nil }
+        defer { invalidateOpeningAccount() }
+        if initialListsPending || (openingAccount != nil && !verified) {
+            // The session may subscribe before home lands. Don't hold up
+            // the dedicated account routes behind a stalled bootstrap.
+            let (signal, waiter) = AsyncStream<Void>.makeStream()
+            accountWaiter = waiter
+            let timeout = Task { try await Task.sleep(for: .seconds(1)); waiter.finish() }
+            defer { timeout.cancel() }
+            var iterator = signal.makeAsyncIterator()
+            _ = await iterator.next()
+        }
+        guard verified, snapshot.live, !backgrounded, !stopped, !Task.isCancelled,
+              let openingAccount, openingAccount.userId == userId else { return nil }
+        return openingAccount
+    }
+
+    private func invalidateOpeningAccount() {
+        openingAccount = nil
+        accountInvalidated = true
+        accountWaiter?.finish()
+        accountWaiter = nil
+    }
     private var intentsFollowing: Task<Void, Never>?
     private var noticeClearing: Task<Void, Never>?
     private let url: URL?
     private var storage: SyncStorage?
     private var desktop: DesktopSnapshot?
+    private var linkedTasks: [String: Task<LinkedTask?, Error>] = [:]
+    private var checkedLinks: Set<String> = []
+    private var catalogListeners: [UUID: AsyncStream<[Row]?>.Continuation] = [:]
+    private var catalogRead: Task<Void, Never>?
+    private var catalogRows: [Row]?
+    private var catalogNames: [String: String] = [:]
+    private var catalogActivity: [String: Double] = [:]
+    private var catalogBatch: Task<Void, Never>?
     /// Task events laid over `desktop` (`HomeEvent`), by event: laid again
     /// over a read that began before them, which has none of them.
     private var appliedNews: [(id: String, event: JSONValue)] = []
     /// What `spaces` was last given of the bootstrap's bots, tasks and
-    /// Surfaces, in order.
-    private var shared: (owners: [DesktopSnapshot.Owner], surfaces: [DesktopSnapshot.Surface])?
+    /// vaults or Surfaces, in order.
+    private var shared: (owners: [DesktopSnapshot.Owner], listed: [AgentWire.Surface])?
     private var sharing: Task<Void, Never>?
     /// Where each agent of `desktop` stands (`AgentIndex`), made on the
     /// first update after each read; nil until then.
@@ -396,11 +492,13 @@ public actor SyncEngine {
 
     /// `cloud`: a Happy Cloud server, which lists its plugins under
     /// Artifacts once its health says it serves them.
-    public init(client: AgentClient, directory: URL?, cloud: Bool = false, connectionID: String? = nil, streamHold: @escaping StreamHold = { _ in nil }, streamHoldDuration: Duration = .seconds(25),
+    public init(client: AgentClient, directory: URL?, cloud: Bool = false, connectionID: String? = nil, openingAgent: String? = nil, streamHold: @escaping StreamHold = { _ in nil }, streamHoldDuration: Duration = .seconds(25),
                 resumeWindow: Duration = .seconds(30), rereadInterval: Duration = .seconds(10), heard: (@Sendable (Heard) async -> Void)? = nil) {
         self.client = client
         self.heard = heard
         self.cloud = cloud
+        self.openingAgent = cloud ? openingAgent : nil
+        initialListsPending = cloud && client.cluster
         timings = cloud ? CloudRecoveryTiming() : nil
         cloudConnection = cloud ? connectionID : nil
         self.streamHold = streamHold
@@ -422,14 +520,16 @@ public actor SyncEngine {
             else { try await SyncEngine.deliver(intent, client: client) }
         })
         self.intents = intents
-        documents = DocumentLibrary(client: client, directory: directory)
+        let unsaved = UnsavedDelivery()
+        documents = DocumentLibrary(client: client, directory: directory, unsaved: { await unsaved.tell($0) })
         viewers = ViewersStore { streamId, targets, activity in try await client.putViewers(streamId: streamId, targets: targets, activity: activity) }
         presence = PresenceStore { ids in try await client.peoplePresence(ids) }
         clientTools = ClientToolsStore(routes: client, connection: connectionID ?? "")
         let spaces = Store(client: client, offline: offline, intents: intents)
         self.spaces = spaces
         let keep = EngineResources()
-        todos = TodoLibrary(routes: client, outbox: intents, keep: keep, events: { await spaces.events(matching: ["todo."]) })
+        todos = TodoLibrary(routes: client, outbox: intents, keep: keep, events: { await spaces.events(matching: ["todo.", "todoList.todo."]) },
+                            unsaved: { await unsaved.tell($0) })
         todoDelivery.library = todos
         vaults = VaultLibrary(routes: client, keep: keep, events: { await spaces.events(matching: ["vault."]) })
         feed = FeedLibrary(routes: client, outbox: intents, keep: keep)
@@ -444,11 +544,12 @@ public actor SyncEngine {
         lookups = FeedLookups(routes: client, keep: keep)
         messaging = MessagingLibrary(routes: client, keep: keep, attachmentDirectory: directory?.appendingPathComponent("messaging-uploads", isDirectory: true))
         calls = HappyCallsStore(routes: client, mediaOpen: HappyCallMediaFactory.open)
-        arrangement = SidebarArrangementStore(routes: client, keep: keep)
+        arrangement = SidebarArrangementStore(routes: client, keep: keep, pictures: offline, vaults: cloud, awaitingHome: cloud && client.cluster)
         widgets = WidgetLibrary(routes: client)
         stickers = StickerLibrary(routes: client, keep: keep)
         forward.engine = self
         keep.engine = self
+        unsaved.engine = self
         client.featureRefusals.listen { [weak self] feature in Task { await self?.refused(feature) } }
         client.stickerRefusals.listen { [stickers] in Task { await stickers.refused() } }
     }
@@ -512,6 +613,7 @@ public actor SyncEngine {
     /// before iOS freezes us; a sleeping Swift timer alone is not a bound.
     public func background() async {
         guard !backgrounded else { return }
+        invalidateOpeningAccount()
         backgrounded = true
         if cloud { await messaging.setOnline(false) }
         await arrangement.setOnline(false)
@@ -572,7 +674,12 @@ public actor SyncEngine {
         readFeatures()
         readShares()
         readAutomata()
-        readServerProjects()
+        // At launch the first hello and home already ask for these.
+        // A real wake must still check even a connection we kept open.
+        if initialListsPending, !wasBackgrounded { return }
+        readQuests()
+        readVaults()
+        readDocumentsOffer()
     }
 
     /// Whether this pause still owns the engine when done: no other pause
@@ -602,6 +709,9 @@ public actor SyncEngine {
     private func halt() -> Halted {
         timings = cloud ? CloudRecoveryTiming() : nil
         generation += 1
+        firstListsAt = nil
+        invalidateOpeningAccount()
+        clearLinks()
         verified = false
         heldVerification = false
         connection = nil
@@ -701,6 +811,12 @@ public actor SyncEngine {
 
     private func stopNow() async {
         stopped = true
+        for listener in catalogListeners.values { listener.finish() }
+        catalogListeners.removeAll()
+        clearCatalog()
+        vaultsReadSoon?.cancel()
+        for follower in vaultFollowers.values { follower.finish() }
+        vaultFollowers = [:]
         deliveryMeasurements.removeAll()
         refreshingSpaces?.cancel()
         openedSpaces = OpenedSpaces()
@@ -712,6 +828,7 @@ public actor SyncEngine {
         await documents.stop()
         await viewers.stop()
         await presence.stop()
+        environmentNews.stop()
         await clientTools.stop()
         await todos.stop()
         await vaults.stop()
@@ -762,8 +879,9 @@ public actor SyncEngine {
         await intents.setOnline(false)
         do {
             let database = try database()
-            if desktop == nil, let cached = try await database.checkpoint("desktop") {
-                desktop = try JSONDecoder().decode(DesktopSnapshot.self, from: JSONEncoder().encode(cached.value))
+            if desktop == nil, let cached = try await database.checkpointWithCursor("desktop") {
+                desktop = try JSONDecoder().decode(DesktopSnapshot.self, from: cached.data)
+                if cloud { desktop?.surfaces = nil }
                 agentIndex = nil
                 cursor = cached.cursor
             }
@@ -775,8 +893,13 @@ public actor SyncEngine {
             if cloud, let kept = try await database.checkpoint("features") {
                 features = AccountFeatures(AccountFeatures.read(kept.value))
             }
-            if cloud, let kept = try await database.checkpoint(Self.serverProjectOrderKey) {
-                serverProjectOrder = (kept.value.arrayValue ?? []).compactMap(\.stringValue)
+            if cloud, vaultsHeld == nil { vaultsHeld = try await keptVaults(database) }
+            if cloud, documentsOffer == nil, let kept = try await database.checkpoint(Self.documentsOfferKey) {
+                documentsOffer = ServerDocument.Offer(config: kept.value)
+            }
+            if cloud, !documentsRead.done, let kept = try await database.checkpoint(Self.linksKey) { links = kept.value == .bool(true) }
+            if cloud, let kept = try await database.checkpoint(Self.keptContentKey) {
+                keptContent.merge((kept.value.objectValue ?? [:]).compactMapValues(\.stringValue)) { held, _ in held }
             }
             if users.isEmpty, let kept = try await database.checkpoint("users"),
                let list = try? JSONDecoder().decode([Lossy<TeamUser>].self, from: JSONEncoder().encode(kept.value)) {
@@ -929,19 +1052,27 @@ public actor SyncEngine {
                         publish()
                         profileChanged()
                         readFeatures()
-                        readServerProjects()
+                        let coveredLists = !gap && firstListsAt != nil && firstListsAt == hello["cursor"]?.stringValue
+                        if gap || (!initialListsPending && !coveredLists) { invalidateOpeningAccount() }
+                        firstListsAt = nil
+                        if !initialListsPending, !coveredLists {
+                            readQuests()
+                            readDocumentsOffer()
+                        }
+                        readVaults()
                         await feed.opened()
                         await lookups.opened()
                         // The documents on screen, as the chat on screen.
                         await documents.opened(hello)
                         await viewers.opened(hello)
                         await presence.opened()
+                        environmentNews.opened()
                         await clientTools.opened(hello)
                         // Conversations and lists read again only for what they missed.
                         await spaces.externalOpened(missedBefore: continued ? nil : streamStart)
                         recheckOpenedSpaces()
-                        if cloud { await messaging.resync() }
-                        if arrangementFollowing != nil { await arrangement.resync() }
+                        if cloud { await messaging.resync(listCovered: coveredLists) }
+                        if arrangementFollowing != nil { await arrangement.resync(layoutCovered: coveredLists) }
                         if widgetsFollowing != nil { await widgets.resync() }
                         if followsStickers { let stickers = stickers; Task { await stickers.resync() } }
                         if cloud { await calls.resync() }
@@ -963,6 +1094,10 @@ public actor SyncEngine {
                     // Taken as it arrived (`EventStreamRace.direct`).
                     if ClientToolWire.isFrame(frame.event) { continue }
                     guard let event = try? JSONValue.decode(Data(frame.data.utf8)) else { continue }
+                    if !accountInvalidated, let type = event["type"]?.stringValue,
+                       Onboarding.refreshEvents.contains(type) || Permissions.refreshEvents.contains(where: { type == $0 || ($0.hasSuffix(".") && type.hasPrefix($0)) }) {
+                        invalidateOpeningAccount()
+                    }
                     if let id = frame.id {
                         guard !eventIDs.contains(id) else { continue }
                     }
@@ -974,7 +1109,7 @@ public actor SyncEngine {
                         await confirmMessage(id, for: agentID)
                         guard current(generation) else { return }
                     }
-                    await spaces.externalEvent(event)
+                    await spaces.externalEvent(event, sidebarOnly: desktop?.sidebarOnly == true)
                     guard current(generation) else { return }
                     if let type = event["type"]?.stringValue, SpaceApp.refreshEvents.contains(where: type.hasPrefix) {
                         recheckOpenedSpaces()
@@ -1006,14 +1141,24 @@ public actor SyncEngine {
                         snapshot.draining = true
                         publish()
                     }
-                    if cloud, let type = event["type"]?.stringValue, type == ServerProject.event || type == AccountFeatures.updated { readServerProjects() }
+                    if cloud, let type = event["type"]?.stringValue, type == Quest.event || type == AccountFeatures.updated { readQuests() }
+                    if cloud, let type = event["type"]?.stringValue {
+                        if type.hasPrefix("task.") || type == "agent.updated" || ServerDocument.movesAccess(type) {
+                            catalogNews(type, event["payload"] ?? .null)
+                        }
+                        if type == AccountFeatures.updated { readDocumentsOffer() }
+                        if type == "compute.nodes.updated" { readComputers() }
+                        contentNews(type, event["payload"] ?? .null, generation: generation, cursor: frame.id)
+                    }
                     if cloud, event["type"] == .string(AccountFeatures.updated), let list = AccountFeatures.read(event["payload"]) {
                         if featuresRead.reading { featuresRead.again = true }
                         await adopt(AccountFeatures(list))
                     }
+                    if cloud, let type = event["type"]?.stringValue, Vaults.moved(type) { readVaultsSoon() }
                     // The person wrote in a chat, here or elsewhere: its notifications go.
                     if event["type"] == .string("push.notification.cleared") { client.pushClears.heard(event["payload"]) }
                     if let type = event["type"]?.stringValue, PresenceStore.events.contains(type) { await presence.receive(event) }
+                    environmentNews.heard(event)
                     if event["type"] == .string("profile.updated") {
                         profileChanged()
                         memberChanged(event["payload"]?["userId"]?.stringValue, generation)
@@ -1030,7 +1175,11 @@ public actor SyncEngine {
                     // A working agent's `agent.updated` comes with every word:
                     // laid over the held bootstrap, it is read again only when a
                     // version was missed (`AgentUpdate`).
-                    if event["type"] == .string("conversation.read.updated") { readNews(event["payload"] ?? .null) }
+                    if event["type"] == .string("conversation.read.updated"),
+                       (frame.id.flatMap { id in cursor.map { id <= $0 } } ?? false) == false {
+                        if let id = frame.id { appliedNews.append((id, event)) }
+                        readNews(event["payload"] ?? .null)
+                    }
                     // The Chief of Staff renamed: said everywhere at once,
                     // ahead of the bootstrap read again for the rest of it.
                     if event["type"] == .string("bot.updated"), (frame.id.flatMap { id in cursor.map { id <= $0 } } ?? false) == false,
@@ -1062,7 +1211,7 @@ public actor SyncEngine {
                             }
                         }
                     } else if let type = event["type"]?.stringValue,
-                              ["agent.created", "agent.removed"].contains(type) || ["project.", "workspace.", "bot.", "task.", "surface."].contains(where: type.hasPrefix) {
+                              ["agent.created", "agent.removed"].contains(type) || homeEvents.contains(where: type.hasPrefix) {
                         // Agents' context, commands and drafts aren't home's;
                         // settings were taken in above.
                         scheduleReconcile(generation, news: frame.id)
@@ -1170,6 +1319,7 @@ public actor SyncEngine {
     }
 
     private func allowDelivery(_ generation: Int) async {
+        catalogChanged()
         // A send refused or unanswered before (a daemon draining for an
         // update answers every write 503) goes again now, not when the
         // backoff those failures built up, up to 30 seconds, comes round.
@@ -1237,8 +1387,11 @@ public actor SyncEngine {
     /// together is read once; and again with backoff until a read lands.
     /// `news`: the event that asked, which a read whose cursor is at or past
     /// it already has, as a replay's news has once a read beside it lands.
-    private func scheduleReconcile(_ generation: Int, soon: Bool = true, news id: String? = nil) {
+    /// `urgent`: who may read what moved, so an open page may have to close:
+    /// it waits for `urgentInterval` after the last read alone.
+    private func scheduleReconcile(_ generation: Int, soon: Bool = true, news id: String? = nil, urgent: Bool = false) {
         if let id, let cursor, id <= cursor { return }
+        if urgent, !rereadUrgent { rereadUrgent = true; rereadWait?.cancel() }
         newsThrough = dirty ? newsThrough.flatMap { through in id.map { max(through, $0) } } : id
         dirty = true
         signalled += 1
@@ -1249,10 +1402,12 @@ public actor SyncEngine {
             while dirty && current(generation) {
                 do {
                     if !now {
-                        let due = max(.now + .milliseconds(200), lastRead.map { $0 + rereadInterval } ?? .now)
-                        try await Task.sleep(until: due, clock: .continuous)
+                        // Cut short, it is urgent since: the wait is worked out again.
+                        while await waitToReread() {}
+                        try Task.checkCancellation()
                     }
                     now = false
+                    rereadUrgent = false
                     dirty = false
                     lastRead = .now
                     try await reconcile(generation)
@@ -1265,6 +1420,7 @@ public actor SyncEngine {
                     }
                 } catch {
                     client.servedHealth.missed()
+                    await takeInitialLists(nil)
                     // Signed out: the stream says so.
                     guard current(generation), (error as? AgentClientError) != .revoked else { break }
                     if cloud {
@@ -1283,20 +1439,64 @@ public actor SyncEngine {
         }
     }
 
+    /// Whether the wait was cut short by urgent news.
+    private func waitToReread() async -> Bool {
+        let interval = rereadUrgent ? min(rereadInterval, Self.urgentInterval) : rereadInterval, wasUrgent = rereadUrgent
+        let due = max(.now + .milliseconds(200), lastRead.map { $0 + interval } ?? .now)
+        let wait = Task { _ = try? await Task.sleep(until: due, clock: .continuous) }
+        rereadWait = wait
+        await withTaskCancellationHandler { await wait.value } onCancel: { wait.cancel() }
+        return !Task.isCancelled && rereadUrgent && !wasUrgent
+    }
+
+    /// Only the first, verified Cloud snapshot supplies these reads.
+    /// Absent, malformed, or behind the live stream: use the normal GETs.
+    private func takeInitialLists(_ home: DesktopBootstrap?) async {
+        guard initialListsPending else { return }
+        initialListsPending = false
+        let cursor = home?.snapshot.cursor ?? ""
+        let covers = !cursor.isEmpty && cursor >= (streamStart ?? "")
+        let channels = covers ? home?.channels : nil
+        let layout = covers ? home?.sidebar : nil
+        if channels != nil, layout != nil, connection == nil { firstListsAt = cursor }
+        if covers, !accountInvalidated, let home, home.snapshot.sidebarOnly, let user = home.owner?.stringValue {
+            openingAccount = OpeningAccount(userId: user, cursor: cursor, permissions: home.permissions, onboarding: home.onboarding)
+        } else {
+            invalidateOpeningAccount()
+        }
+        // Keep the separate model picker read: its ordering comes from
+        // the original bytes. These two switches use the decoded config.
+        let config = covers && home?.snapshot.sidebarOnly == true ? home?.config : nil
+        if !questsRead.done, !questsRead.reading {
+            readQuests(offered: config.map { Quest.flagOn(config: $0) })
+        }
+        if !documentsRead.done, !documentsRead.reading {
+            if let config { landDocumentsOffer(config) }
+            else { readDocumentsOffer() }
+        }
+        await messaging.initialList(channels.map { .init(channels: $0, cursor: cursor) })
+        await arrangement.initialLayout(layout)
+    }
+
     private func reconcile(_ generation: Int) async throws {
         let asOf = signalled
         reads += 1
         let read = reads
         let database = try database()
         let settingRevision = await database.confirmedSettingsRevision()
-        let value = try await client.decode(JSONValue.self, "GET", "/v0/bootstrap/desktop")
-        let desktop = try JSONDecoder().decode(DesktopSnapshot.self, from: JSONEncoder().encode(value))
+        let agent = read == 1 ? openingAgent : nil
+        let opening = await spaces.expectOpening(agent)
+        defer { opening?.finish() }
+        let (bootstrap, data) = try await client.desktopBootstrap(opening: agent)
+        var desktop = bootstrap.snapshot
+        // On Cloud, vaults are read on their own, rather than as Surfaces.
+        if cloud { desktop.surfaces = nil }
         // What the server serves is the bootstrap's `health`, exactly
         // `GET /v0/health`: no read of its own beside it. The store hears
         // it at once: what Gen UI's actions may run.
-        client.servedHealth.take(value["health"])
-        computer = Computer(health: value["health"], node: value["config"]?["node"], owner: value["profile"]?["userId"])
-        try await takeTeammates(value["teammates"])
+        client.servedHealth.take(bootstrap.health, chatBootstrap: bootstrap.chatBootstrap)
+        computer = Computer(health: bootstrap.health, node: bootstrap.node, owner: bootstrap.owner)
+        try await takeTeammates(bootstrap.teammates)
         let served = try await client.health()
         await spaces.externalCapabilities(served.capabilities)
         let servesSpaces = served.capabilities?.spaces == true
@@ -1317,7 +1517,7 @@ public actor SyncEngine {
         guard current(generation) else { throw CancellationError() }
         // A device token is paired to one owner. A replacement daemon must
         // never receive the previous owner's pending writes or cached state.
-        if let owner = value["profile"]?["userId"], owner == .null || owner.stringValue != nil {
+        if let owner = bootstrap.owner, owner == .null || owner.stringValue != nil {
             let bound = try await database.checkpoint("owner")?.value
             if let bound, bound != owner {
                 let message = L.native_syncEngine_thisConnectionBelongsTo
@@ -1340,28 +1540,43 @@ public actor SyncEngine {
         // news came with every word. Only a read begun before the one
         // last taken is older in every part (Proofs/: `Refresh`).
         guard read > adopted else { return }
-        try await database.commit(.init(value: value, cursor: desktop.cursor), named: "desktop", settings: desktop.userSettings ?? [], expectedSettingsRevision: settingRevision)
+        try await database.commitData(data, cursor: desktop.cursor, named: "desktop", settings: desktop.userSettings ?? [], expectedSettingsRevision: settingRevision)
+        // Before the list they came with, which may be drawn before this
+        // read is through: what the person hid must not show meanwhile.
+        snapshot.settings = try await database.settings()
         guard current(generation), read > adopted else { return }
         adopted = read
+        if let chat = bootstrap.chat, chat.bootstrap.agent.id == agent, !desktop.cursor.isEmpty,
+           chat.bootstrap.cursor == desktop.cursor, chat.history.cursor == desktop.cursor {
+            opening?.yield(chat)
+        }
+        opening?.finish()
+        clearLinks()
         covered = max(covered, asOf)
         self.desktop = self.desktop.map { AgentUpdate.keepingNewer(desktop, than: $0) } ?? desktop
         appliedNews.removeAll { $0.id <= desktop.cursor }
         for news in appliedNews {
-            if news.event["type"] == .string("bot.updated") { _ = self.desktop!.renameChiefOfStaff(news.event["payload"] ?? .null) } else { _ = HomeEvent.apply(news.event, to: &self.desktop!) }
+            switch news.event["type"] {
+            case .string("bot.updated"): _ = self.desktop!.renameChiefOfStaff(news.event["payload"] ?? .null)
+            case .string("conversation.read.updated"): readNews(news.event["payload"] ?? .null)
+            default: _ = HomeEvent.apply(news.event, to: &self.desktop!)
+            }
         }
         agentIndex = nil
         cursor = desktop.cursor
-        await feed.bootstrap(unread: desktop.feedUnread, cursor: desktop.cursor, capabilities: FeedCapabilities(health: value["health"] ?? .object([:])))
+        await takeInitialLists(bootstrap)
+        guard current(generation), read == adopted else { return }
+        await feed.bootstrap(unread: desktop.feedUnread, highlights: desktop.feedHighlightsUnread, cursor: desktop.cursor, capabilities: FeedCapabilities(health: bootstrap.health ?? .object([:])))
         if !verified {
             verified = true
             if snapshot.live {
                 verifiedJournal = journal(streamDaemon)
                 if !cloud { snapshot.syncing = false }
             }
+            accountWaiter?.finish()
             await allowDelivery(generation)
         }
         coverStream(generation)
-        snapshot.settings = try await database.settings()
         // This read began after these were taken, so it has them.
         if settling.contains(where: { $0.read < read }) {
             settling.removeAll { $0.read < read }
@@ -1371,7 +1586,10 @@ public actor SyncEngine {
         deriveDirectory()
         readShares()
         if !automataRead.done { readAutomata() }
-        if !serverProjectsRead.done { readServerProjects() }
+        if !questsRead.done, !questsRead.reading { readQuests() }
+        if !vaultsRead.reading, !vaultsRead.done || client.servesVaults != (vaultsHeld != nil) { readVaults() }
+        if documentsRead.done { readComputers() } else if !documentsRead.reading { readDocumentsOffer() }
+        checkKeptContent()
         // The Feed's names wait for a bootstrap to know the rest by.
         await wantReferences()
     }
@@ -1423,43 +1641,384 @@ public actor SyncEngine {
         readFeatures()
     }
 
-    // MARK: Projects
+    // MARK: Quests
 
-    /// Reads whether the server has projects on (`GET /v0/config`) and, if
-    /// it does, every project (`GET /v0/projects`). A read that fails keeps
+    /// Reads whether the server has quests on (`GET /v0/config`) and, if
+    /// it does, every quest (`GET /v0/quests`). A read that fails keeps
     /// what was read; a flag found off takes them all away.
-    private func readServerProjects() {
+    private func readQuests(offered: Bool? = nil) {
         guard cloud, !stopped else { return }
-        guard !serverProjectsRead.reading else { serverProjectsRead.again = true; return }
-        serverProjectsRead.reading = true
-        serverProjectsRead.again = false
+        guard !questsRead.reading else { questsRead.again = true; return }
+        questsRead.reading = true
+        questsRead.again = false
         let client = client
         Task {
-            var read: [ServerProject]?? = nil
+            var read: [Quest]?
             do {
-                let offered = try await client.serverProjectsOffered()
-                read = .some(offered ? try await client.serverProjects() : nil)
+                let on: Bool
+                if let offered { on = offered } else { on = try await client.questsOffered() }
+                // The page is there while its list is on its way.
+                self.landQuestsOffer(on)
+                if on { read = try await client.quests() }
             } catch {}
-            await self.landServerProjects(read)
+            self.landQuests(read)
         }
     }
 
-    private func landServerProjects(_ read: [ServerProject]??) {
-        let again = serverProjectsRead.again
-        serverProjectsRead.reading = false
-        serverProjectsRead.again = false
-        // News came while it was on its way: what it read may be older.
-        if again { readServerProjects(); return }
-        guard let read, !stopped else { return }
-        serverProjectsRead.done = true
-        guard read != serverProjects else { return }
-        serverProjects = read
+    private func landQuestsOffer(_ on: Bool) {
+        guard !stopped else { return }
+        if !on { questsRead.done = true }
+        guard on != questsOn else { return }
+        questsOn = on
+        if !on {
+            quests = nil
+            questsMissed = false
+        }
         derive()
     }
 
-    /// Reads the projects again: one was renamed or its icon changed here,
-    /// ahead of the `projects.changed` that says so.
-    public func refreshServerProjects() { readServerProjects() }
+    private func landQuests(_ read: [Quest]?) {
+        let again = questsRead.again
+        questsRead.reading = false
+        questsRead.again = false
+        // News came while it was on its way: what it read may be older.
+        if again { readQuests(); return }
+        guard questsOn, !stopped else { return }
+        if read != nil { questsRead.done = true }
+        let next = read ?? quests, missed = next == nil
+        guard next != quests || missed != questsMissed else { return }
+        let left = Set((quests ?? []).map(\.id)).subtracting((next ?? []).map(\.id))
+        quests = next
+        questsMissed = missed
+        derive()
+        // One no longer listed is archived, or out of the person's reach:
+        // where it is open or kept here, the server says which.
+        for ref in keptContent.keys.compactMap(ServerDocument.Ref.init) where ref.kind == .quest && left.contains(ref.id) {
+            contentSettled.remove(ref)
+            checkContent(ref)
+        }
+    }
+
+    /// The person asked for the quests again, none having been read.
+    public func retryQuests() {
+        if questsMissed {
+            questsMissed = false
+            derive()
+        }
+        readQuests()
+    }
+
+    // MARK: Vaults
+
+    /// What starts an event home is read again for. A cluster's `surface.*`
+    /// are for older apps.
+    private nonisolated var homeEvents: [String] { ["project.", "workspace.", "bot.", "task."] + (cloud ? [] : ["surface."]) }
+
+    /// The vaults of last time. A phone that kept them as Surfaces, before
+    /// it read them on their own, still has them in its kept bootstrap:
+    /// they are there offline until the first read.
+    private func keptVaults(_ database: SyncStorage) async throws -> [AgentWire.Vault]? {
+        if let kept = try await database.checkpoint(Vaults.resource) { return AgentWire.Vault.list(kept.value) }
+        struct Kept: Decodable { let surfaces: [JSONValue]? }
+        guard let data = try await database.checkpointData("desktop"),
+              let surfaces = try JSONDecoder().decode(Kept.self, from: data).surfaces else { return nil }
+        let vaults = JSONValue.array(surfaces.filter { $0["type"]?.stringValue == "vault" })
+        try await database.commit(.init(value: vaults, cursor: nil), named: Vaults.resource)
+        return AgentWire.Vault.list(vaults)
+    }
+
+    /// Reads the vaults again. A read that fails keeps what was read; one
+    /// finding that the server has none takes them all away.
+    private func readVaults() {
+        guard cloud, !stopped else { return }
+        guard !vaultsRead.reading else { vaultsRead.again = true; return }
+        vaultsRead.reading = true
+        vaultsRead.again = false
+        let client = client
+        Task {
+            var read: [AgentWire.Vault]?? = nil
+            do { read = .some(try await client.vaults()) } catch {}
+            await self.landVaults(read)
+        }
+    }
+
+    /// `readVaults` once a burst of news is over: a policy or a team changed
+    /// for many says so many times.
+    private func readVaultsSoon() {
+        vaultsReadSoon?.cancel()
+        vaultsReadSoon = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            await self?.readVaults()
+        }
+    }
+
+    /// The vaults as the server last listed them, now and after each read
+    /// (nil where it has none); read now where they weren't yet.
+    public func vaultLists() -> AsyncStream<[AgentWire.Vault]?> {
+        let id = UUID()
+        let (stream, continuation) = AsyncStream.makeStream(of: [AgentWire.Vault]?.self, bufferingPolicy: .bufferingNewest(1))
+        vaultFollowers[id] = continuation
+        continuation.onTermination = { [weak self] _ in Task { await self?.unfollowVaults(id) } }
+        if vaultsRead.done {
+            continuation.yield(vaultsHeld)
+        } else if !vaultsRead.reading, !(initialListsPending && running) {
+            // The first hello asks as well. Until then a read would wait
+            // for home's health and be invalidated before it even starts.
+            readVaults()
+        }
+        return stream
+    }
+
+    private func unfollowVaults(_ id: UUID) { vaultFollowers[id] = nil }
+
+    /// The vaults last listed; throws while none were read.
+    func listedVaults() throws -> [AgentWire.Vault]? {
+        guard vaultsRead.done else { throw URLError(.notConnectedToInternet) }
+        return vaultsHeld
+    }
+
+    private func landVaults(_ read: [AgentWire.Vault]??) async {
+        let again = vaultsRead.again
+        vaultsRead.reading = false
+        vaultsRead.again = false
+        // News came while it was on its way: what it read may be older.
+        if again { readVaults(); return }
+        guard let read, !stopped else { return }
+        vaultsRead.done = true
+        let before = Set((vaultsHeld ?? []).map(\.id))
+        await holdVaults(read)
+        // A server without vaults for now took no one's access away.
+        guard let read, !stopped else { return }
+        let listed = Set(read.map(\.id))
+        // A vault the person lost keeps nothing on the phone but what they
+        // were sending it; the sidebar's place for it is the server's.
+        await vaults.access(lost: before.subtracting(listed), gained: listed.subtracting(before))
+        try? await database().forgetVaults(except: listed)
+        // Its pictures, recordings and documents opened here too.
+        guard let media else { return }
+        for id in media.vaults().subtracting(listed) { await MediaLibrary.forget(.vault(id), in: media) }
+    }
+
+    private func holdVaults(_ vaults: [AgentWire.Vault]?) async {
+        guard vaults != vaultsHeld else { return sayVaults() }
+        vaultsHeld = vaults
+        let kept = vaults.flatMap { try? JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode($0)) } ?? .null
+        try? await database().commit(.init(value: kept, cursor: nil), named: Vaults.resource)
+        derive()
+        deriveDirectory()
+        sayVaults()
+    }
+
+    private func sayVaults() {
+        guard vaultsRead.done else { return }
+        for follower in vaultFollowers.values { follower.yield(vaultsHeld) }
+    }
+
+    /// Renames a vault for everyone. A cluster's takes the name here at
+    /// once; a Happy Agent's is a Surface.
+    public func renameVault(_ id: String, name: String) async throws {
+        guard cloud else { return try await renameSurface(id, name: name) }
+        try await client.renameVault(id, name: name)
+        guard !stopped, let index = vaultsHeld?.firstIndex(where: { $0.id == id }), var vaults = vaultsHeld else { return }
+        vaults[index].name = name
+        await holdVaults(vaults)
+    }
+
+    // MARK: Documents and todo lists
+
+    /// Reads whether the server has them on, and which kinds it makes. A
+    /// read that fails keeps what was read; a flag found off shows each as
+    /// the plain task it is, and deletes nothing.
+    private func readDocumentsOffer() {
+        guard cloud, !stopped else { return }
+        guard !documentsRead.reading else { documentsRead.again = true; return }
+        documentsRead.reading = true
+        documentsRead.again = false
+        let client = client
+        Task { await self.landDocumentsOffer(try? await client.serverConfig()) }
+    }
+
+    private func landDocumentsOffer(_ config: JSONValue?) {
+        let again = documentsRead.again
+        documentsRead.reading = false
+        // News came while it was on its way: what it read may be older.
+        if again { readDocumentsOffer(); return }
+        guard let config, !stopped else { return }
+        documentsRead.done = true
+        landLinks(PlaceLink.flagOn(config: config))
+        let read = ServerDocument.Offer(config: config)
+        guard read != documentsOffer else { return }
+        documentsOffer = read
+        derive()
+        Task { try? await keepResource(Self.documentsOfferKey, value: read.kept) }
+    }
+
+    private func landLinks(_ on: Bool) {
+        if on != links {
+            links = on
+            computers = nil
+            derive()
+            Task { try? await keepResource(Self.linksKey, value: .bool(on)) }
+        }
+        readComputers()
+    }
+
+    /// Reads the computers the person can see, whose names their links say;
+    /// a read that fails keeps what was read.
+    private func readComputers() {
+        guard links, !stopped else { return }
+        let client = client
+        Task {
+            guard let read = try? await client.computers() else { return }
+            self.landComputers(Dictionary(read.map { ($0.id, $0.displayName) }, uniquingKeysWith: { first, _ in first }))
+        }
+    }
+
+    private func landComputers(_ read: [String: String]) {
+        guard links, !stopped, read != computers else { return }
+        computers = read
+        derive()
+    }
+
+    /// The content of `ref` is shown here: from now on the phone may hold
+    /// it, and its conversation, until the person may no longer read it.
+    public func contentOpened(_ ref: ServerDocument.Ref) async {
+        guard !stopped else { return }
+        lostContent.remove(ref.id)
+        contentSettled.remove(ref)
+        guard keptContent[ref.key] == nil else { return }
+        keptContent[ref.key] = snapshot.content(ref.id).map { $0.isPlaceholder ? "" : $0.label } ?? ""
+        await saveKeptContent()
+    }
+
+    private func saveKeptContent() async {
+        try? await keepResource(Self.keptContentKey, value: .object(keptContent.mapValues(JSONValue.string)))
+    }
+
+    /// What an event may have moved of who reads what is kept here: a task
+    /// that left the person's reach is asked for at once; after a change of
+    /// policies or teams home is read again, and what it no longer has is.
+    private func contentNews(_ type: String, _ payload: JSONValue, generation: Int, cursor: String?) {
+        guard !keptContent.isEmpty || documentsOffer?.shown.isEmpty == false else { return }
+        if ServerDocument.movesAccess(type) {
+            contentSettled.removeAll()
+            return scheduleReconcile(generation, news: cursor, urgent: true)
+        }
+        let taskId: String? = switch type {
+        case "task.removed", "task.deleted": payload["taskId"]?.stringValue
+        case "task.left": payload["membership"]?["taskId"]?.stringValue
+        case "task.updated" where payload["changes"]?["private"] == .bool(true): payload["taskId"]?.stringValue
+        default: nil
+        }
+        guard let taskId else { return }
+        guard let task = desktop?.tasks?.first(where: { $0.id == taskId }) else {
+            // A task home doesn't hold: opened before home was read, or
+            // archived. It may be any of those kept here that home doesn't.
+            let listed = Set((desktop?.tasks ?? []).compactMap { $0.agent?.id })
+            for ref in keptContent.keys.compactMap(ServerDocument.Ref.init) where !listed.contains(ref.id) {
+                contentSettled.remove(ref)
+                checkContent(ref)
+            }
+            return
+        }
+        guard let ref = task.document else { return }
+        contentSettled.remove(ref)
+        if keptContent[ref.key] != nil { checkContent(ref) }
+    }
+
+    /// What is kept and home no longer lists: the server is asked for each.
+    private func checkKeptContent() {
+        guard let desktop, !keptContent.isEmpty || !lostContent.isEmpty else { return }
+        let listed = Set((desktop.tasks ?? []).compactMap { $0.agent?.id })
+        // Shared with them again.
+        if !lostContent.isDisjoint(with: listed) { lostContent.subtract(listed); derive() }
+        for ref in keptContent.keys.compactMap(ServerDocument.Ref.init) where !listed.contains(ref.id) && !contentSettled.contains(ref) { checkContent(ref) }
+    }
+
+    /// Asks the server whether the person may still read `ref`'s task: its
+    /// 404, or 403 `no_access`, is the end of it here. Asked by a screen on one that was refused
+    /// or that home doesn't list too.
+    public func checkContent(_ ref: ServerDocument.Ref) {
+        guard !stopped else { return }
+        guard contentAsking[ref] == nil else { contentAsking[ref] = true; return }
+        contentAsking[ref] = false
+        let client = client
+        Task {
+            var gone: Bool?
+            do {
+                _ = try await client.agent(ref.id)
+                gone = false
+            } catch AgentClientError.status(404, _, _) {
+                gone = true
+            } catch AgentClientError.status(403, code: "no_access", _) {
+                // A task that is neither private nor a draft, which the
+                // policies no longer let the person read: it exists, not for them.
+                gone = true
+            } catch {}
+            await self.contentAnswered(ref, gone: gone)
+        }
+    }
+
+    private func contentAnswered(_ ref: ServerDocument.Ref, gone: Bool?) async {
+        // Asked again meanwhile: that answer may be older than why.
+        if contentAsking.removeValue(forKey: ref) == true { return checkContent(ref) }
+        switch gone {
+        case true: await loseContent(ref)
+        case false: contentSettled.insert(ref)
+        case nil: break
+        }
+    }
+
+    /// Out of the person's reach: nothing of its content or its
+    /// conversation stays on the phone.
+    private func loseContent(_ ref: ServerDocument.Ref) async {
+        guard !stopped else { return }
+        lostContent.insert(ref.id)
+        // Home may still hold it: the event that took it away names only
+        // the person's membership.
+        desktop?.tasks?.removeAll { $0.agent?.id == ref.id }
+        agentIndex = nil
+        derive()
+        scheduleReconcile(generation)
+        switch ref.kind {
+        case .document: await documents.lost(ref.key)
+        case .todoList: await todos.lost(ref.key)
+        // All of it is its task's, and its conversation goes below.
+        case .quest: break
+        }
+        guard !stopped else { return }
+        try? await database().forgetConversation("conversation:\(ref.id)")
+        if let media { await MediaLibrary.forget(.conversation(ref.id), in: media) }
+        // Last: until all of it went, the next launch tries again.
+        guard lostContent.contains(ref.id), keptContent.removeValue(forKey: ref.key) != nil else { return }
+        await saveKeptContent()
+    }
+
+    /// Changes that will never be saved, for whoever tells the person.
+    func tellUnsaved(_ edits: UnsavedEdits) {
+        guard !stopped else { return }
+        var edits = edits
+        if edits.title.isEmpty {
+            let row = snapshot.content(edits.ref.id)
+            edits.title = row.map { $0.isPlaceholder ? "" : $0.label } ?? keptContent[edits.ref.key] ?? ""
+        }
+        unsavedEdits = UnsavedEdits.adding(edits, to: unsavedEdits)
+        derive()
+        // What the person may do with it changed: home says what it is now,
+        // and the page stops taking words that would be refused too.
+        scheduleReconcile(generation, urgent: true)
+    }
+
+    /// The person was told of `edits`. What is still to be told.
+    @discardableResult
+    public func dismissUnsavedEdits(_ edits: UnsavedEdits) -> [UnsavedEdits] {
+        let left = UnsavedEdits.dropping(edits, from: unsavedEdits)
+        guard left != unsavedEdits else { return left }
+        unsavedEdits = left
+        derive()
+        return left
+    }
 
     /// The person visited `key` (`task:<id>`, `channel:<id>`, `project:<id>`,
     /// `nav:plugins`, `artifact:<id>` …), however it was opened: its row,
@@ -1488,20 +2047,6 @@ public actor SyncEngine {
         visited(items.first { !$0.hasPrefix("surface:") } ?? items.first ?? "agent:\(agentId)")
     }
 
-    /// The projects in the Projects section's order.
-    private var shownServerProjects: [ServerProject]? {
-        serverProjects.map { ServerProject.ordered($0, by: serverProjectOrder) }
-    }
-
-    /// The person moved a project up (`offset` -1) or down (+1) in the
-    /// Projects section: kept on this device, the server told nothing.
-    public func moveServerProject(_ id: String, by offset: Int) async {
-        guard let shown = shownServerProjects, let order = ServerProject.moving(id, by: offset, in: shown) else { return }
-        serverProjectOrder = order
-        try? await database().commit(.init(value: .array(order.map { .string($0) }), cursor: nil), named: Self.serverProjectOrderKey)
-        derive()
-    }
-
     // MARK: People
 
     /// Someone's name or picture changed (`profile.updated`): the signed-in
@@ -1514,6 +2059,118 @@ public actor SyncEngine {
     /// The team's members as the newest bootstrap named them, by ID.
     public func teammates() -> [String: TeamUser] { users }
 
+    /// Keep the unjoined directory only while Search is open. A nil
+    /// result drops the previous rows immediately on a change of access.
+    public func taskCatalogUpdates() -> AsyncStream<[Row]?> {
+        let id = UUID()
+        let (stream, continuation) = AsyncStream.makeStream(of: [Row]?.self, bufferingPolicy: .bufferingNewest(1))
+        guard cloud, !stopped else { continuation.finish(); return stream }
+        catalogListeners[id] = continuation
+        continuation.onTermination = { [weak self] _ in Task { await self?.removeCatalogListener(id) } }
+        if let catalogRows { continuation.yield(catalogRows) }
+        else if catalogRead == nil { readCatalog() }
+        return stream
+    }
+
+    private func removeCatalogListener(_ id: UUID) {
+        catalogListeners[id] = nil
+        if catalogListeners.isEmpty { clearCatalog() }
+    }
+
+    private func clearCatalog() {
+        catalogRead?.cancel()
+        catalogRead = nil
+        catalogRows = nil
+        catalogNames.removeAll()
+        catalogActivity.removeAll()
+        catalogBatch?.cancel()
+        catalogBatch = nil
+    }
+
+    private func catalogChanged() {
+        guard !catalogListeners.isEmpty else { return }
+        clearCatalog()
+        for listener in catalogListeners.values { listener.yield(nil) }
+        readCatalog(afterChanges: true)
+    }
+
+    private func readCatalog(afterChanges: Bool = false) {
+        struct Catalog: Decodable, Sendable {
+            let tasks: [DesktopSnapshot.Owner]
+            let memberships: [DesktopSnapshot.Membership]
+        }
+        guard verified, !stopped, desktop?.sidebarOnly == true else { return }
+        let generation = generation
+        catalogRead = Task {
+            if afterChanges {
+                do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+            }
+            let catalog = try? await client.decode(Catalog.self, "GET", "/v0/tasks?scope=all&view=unjoined")
+            guard !Task.isCancelled else { return }
+            catalogRead = nil
+            guard let catalog, current(generation), var browse = desktop, browse.sidebarOnly else { return }
+            browse.tasks = catalog.tasks
+            browse.taskMemberships = catalog.memberships
+            catalogRows = SidebarRows.unjoinedTasks(browse, shown: documentsOffer?.shown ?? [])
+            publishCatalog(initial: true)
+        }
+    }
+
+    /// Apply the common edits even during a read. An event alone can
+    /// never add a row. Membership or structural changes check access again.
+    private func catalogNews(_ type: String, _ payload: JSONValue) {
+        guard desktop?.sidebarOnly == true else { return }
+        let changes = payload["changes"]?.objectValue
+        if type == "agent.updated" {
+            guard !catalogListeners.isEmpty, let changes else { return }
+            if changes["archivedAt"] != nil || changes["archivingAt"] != nil || !AgentUpdate.structural.isDisjoint(with: changes.keys) {
+                catalogChanged()
+                return
+            }
+            guard let id = payload["agentId"]?.stringValue, let time = changes["lastActivityAt"]?.numberValue else { return }
+            catalogActivity[id] = time
+        } else if type == "task.updated", let changes, changes.keys.allSatisfy(HomeEvent.presentationFields.contains) {
+            guard !catalogListeners.isEmpty else { return }
+            if changes["avatar"] != nil || changes["about"] != nil {
+                catalogChanged()
+                return
+            }
+            guard let id = payload["taskId"]?.stringValue, let name = changes["name"]?.stringValue else { return }
+            catalogNames[id] = name
+        } else {
+            guard type != "task.reordered" else { return }
+            clearLinks()
+            catalogChanged()
+            return
+        }
+        guard catalogRows != nil, catalogBatch == nil else { return }
+        catalogBatch = Task {
+            do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+            catalogBatch = nil
+            publishCatalog(initial: false)
+        }
+    }
+
+    private func publishCatalog(initial: Bool) {
+        guard var rows = catalogRows else { return }
+        var changed = initial
+        for index in rows.indices {
+            if let id = rows[index].targetId, let name = catalogNames[id], rows[index].label != name {
+                rows[index].label = name
+                changed = true
+            }
+            if let id = rows[index].agentId, let time = catalogActivity[id], time > (rows[index].activityTime ?? 0) {
+                rows[index].activityTime = time
+                changed = true
+            }
+        }
+        catalogNames.removeAll()
+        catalogActivity.removeAll()
+        guard changed else { return }
+        catalogRows = rows
+        for listener in catalogListeners.values { listener.yield(rows) }
+    }
+
     /// `teammates()`, or the ones kept from the last time where this engine
     /// hasn't run: nothing is asked or started.
     public func keptTeammates() async -> [String: TeamUser] {
@@ -1525,8 +2182,7 @@ public actor SyncEngine {
 
     /// The bootstrap's `teammates`, kept for the next launch: names and
     /// pictures for the tasks' authors. Standalone, it sends none.
-    private func takeTeammates(_ teammates: JSONValue?) async throws {
-        let list = (teammates.flatMap { try? JSONDecoder().decode([Lossy<TeamUser>].self, from: JSONEncoder().encode($0)) } ?? []).compactMap(\.value)
+    private func takeTeammates(_ list: [TeamUser]) async throws {
         let next = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
         guard next != users else { return }
         users = next
@@ -1735,9 +2391,9 @@ public actor SyncEngine {
             // What the person changed here, over what the server last said.
             snapshot.allRows = overlay.apply(SidebarRows.make(desktop, settings: snapshot.settings, users: users, feed: feedRow, openedSpaces: openedSpaces.items, plugins: plugins, pipelines: pipelines && features.available(AccountFeatures.pipelines), automations: automataListed != nil, widgets: widgetsState != nil,
                                                               handbook: desktop.health?.supports(Handbook.capability) == true,
-                                                              memory: cloud && features.available(AccountFeatures.memory), files: desktop.health?.supports(Files.capability) == true,
+                                                              memory: cloud && features.available(AccountFeatures.memory), files: desktop.health?.supports(cloud ? Vaults.capability : Files.capability) == true,
                                                               messaging: messagingRows(me: desktop.profile?.userId), brought: overlay.brought, shares: sharesShown,
-                                                              serverProjects: shownServerProjects))
+                                                              quests: questsOn, shown: documentsOffer?.shown ?? []))
             recentAgents = SidebarRows.recentAgents(desktop, brought: overlay.brought)
             unreadTasks = Set((desktop.taskMemberships ?? []).filter { $0.unread != nil }.map(\.taskId))
             agentRows = [:]
@@ -1767,13 +2423,24 @@ public actor SyncEngine {
             snapshot.widgets = widgetsState
             followStickers(desktop.health?.supports(StickerLibrary.capability) == true)
             arrange()
-            snapshot.unjoinedTasks = SidebarRows.unjoinedTasks(desktop)
+            snapshot.unjoinedTasks = SidebarRows.unjoinedTasks(desktop, shown: documentsOffer?.shown ?? [])
             snapshot.archivingTasks = Set((desktop.tasks ?? []).filter(\.isArchiving).map(\.id))
             snapshot.botKinds = desktop.bots?.contains { $0.kind != nil } == true
             snapshot.chiefOfStaffName = desktop.chiefOfStaffName
-            snapshot.serverProjects = shownServerProjects
+            snapshot.questsOn = questsOn
+            snapshot.quests = quests
+            snapshot.questsMissed = questsMissed
+            for row in snapshot.allRows {
+                // What it was called, for what is said of it once it is gone.
+                if let ref = row.about, !row.isPlaceholder, keptContent[ref.key] != nil { keptContent[ref.key] = row.label }
+            }
+            snapshot.documents = documentsOffer
+            snapshot.links = links
+            snapshot.computers = computers
+            snapshot.lostContent = lostContent
+            snapshot.unsavedEdits = unsavedEdits
             snapshot.hidesSubtasksServed = desktop.hidesSubtasksServed
-            sayActivity(desktop.health?.supports("viewersPresence") == true)
+            sayActivity(desktop.health?.supports("viewersPresence") == true, deviceId: desktop.health?.supports(UserLocation.capability) == true)
             serveClientTools(desktop.health?.supports(ClientToolWire.capability) == true)
             snapshot.capabilities = Set((desktop.health?.capabilities ?? [:]).filter(\.value).map(\.key))
             snapshot.shares = sharesShown
@@ -1789,11 +2456,13 @@ public actor SyncEngine {
         if publishing { publish() }
     }
 
-    /// Whether the server takes that the person is in the app (`ViewerActivity`).
-    private func sayActivity(_ served: Bool) {
-        guard served != saysActivity else { return }
+    /// Whether the server takes that the person is in the app
+    /// (`ViewerActivity`), and on which device.
+    private func sayActivity(_ served: Bool, deviceId: Bool) {
+        guard served != saysActivity || deviceId != saysDeviceId else { return }
         saysActivity = served
-        Task { await viewers.setTakesActivity(saysActivity) }
+        saysDeviceId = deviceId
+        Task { await viewers.setTakesActivity(saysActivity, deviceId: saysDeviceId) }
     }
 
     private func serveClientTools(_ served: Bool) {
@@ -1802,18 +2471,18 @@ public actor SyncEngine {
         Task { await clientTools.serve(servesClientTools) }
     }
 
-    /// The bots, tasks and Surfaces to `spaces`, which names and opens
+    /// The bots, tasks and vaults (a Happy Agent's Surfaces) to `spaces`, which names and opens
     /// what messages refer to: on a daemon without the sidebar document
     /// it reads none of them itself.
     private func shareDirectory() {
         guard let desktop else { return }
         let owners = (desktop.bots ?? []) + (desktop.tasks ?? [])
-        let surfaces = desktop.surfaces ?? []
-        guard shared?.owners != owners || shared?.surfaces != surfaces else { return }
-        shared = (owners, surfaces)
+        let listed = cloud ? (vaultsHeld ?? []).map(\.record)
+            : (desktop.surfaces ?? []).map { AgentWire.Surface(id: $0.id, type: $0.type, name: $0.name, access: $0.access) }
+        guard shared?.owners != owners || shared?.listed != listed else { return }
+        shared = (owners, listed)
         let encoder = JSONEncoder()
         let json = owners.compactMap { owner in (try? encoder.encode(owner)).flatMap { try? JSONValue.decode($0) } }
-        let listed = surfaces.map { AgentWire.Surface(id: $0.id, type: $0.type, name: $0.name, access: $0.access, policyVault: $0.policyVault) }
         let bots = Set((desktop.bots ?? []).compactMap { $0.agent?.id })
         let previous = sharing
         let spaces = spaces
@@ -1835,7 +2504,7 @@ public actor SyncEngine {
             for (before, after) in zip(patch.before, patch.after) {
                 let was = SidebarRows.Drawn(before), now = SidebarRows.Drawn(after)
                 guard was != now else { continue }
-                if was.archived != now.archived { return deriveSoon() }
+                if was.archived != now.archived || was.about != now.about { return deriveSoon() }
                 // Recent goes by activity: one that did something after the
                 // task above it moves up.
                 if let above = recentAgents[after.id], let at = above, (after.lastActivityAt ?? 0) > at, before.lastActivityAt != after.lastActivityAt { deriveSoon() }
@@ -1984,23 +2653,8 @@ public actor SyncEngine {
         arrangementState = state
         // The server has them seen now: nothing more to hold.
         sharesSeenHere = sharesSeenHere.filter { item in state.shared[item.key]?.new == true || sharesHeld.contains { $0.item == item && $0.new } }
-        readUnlistedServerProjects(state)
         arrange()
         publish()
-    }
-
-    /// A project the layout places that the list doesn't hold yet (an agent
-    /// just made it, and its `projects.changed` hasn't come): its tab is
-    /// drawn from the list, so the list is read again, once for each.
-    private func readUnlistedServerProjects(_ state: SidebarArrangementStore.State) {
-        guard cloud, state.loaded else { return }
-        let placed = state.spaces.flatMap { $0.widgets.flatMap(\.items) + $0.recents + $0.splits.flatMap(\.items) }
-        let listed = Set((serverProjects ?? []).map(\.id))
-        let unlisted = Set(placed.filter { $0.hasPrefix("project:") }.map { String($0.dropFirst("project:".count)) })
-            .subtracting(listed).subtracting(serverProjectsAsked)
-        guard !unlisted.isEmpty else { return }
-        serverProjectsAsked.formUnion(unlisted)
-        readServerProjects()
     }
 
     /// The shown space's rows from home's, once the layout is known.
@@ -2015,29 +2669,37 @@ public actor SyncEngine {
         let placeable = WidgetRows.inserting(widgetsState?.widgets ?? [], into: snapshot.allRows)
         let shared = SidebarArrangementRows.sharing(placeable, shared: state.shared, users: users, automata: automataHeld, seen: Set(sharesSeenHere.map(\.key)))
         // What the layout places that home lists nowhere else: drawn once known.
-        let things = placedThings(state.space)
-        lookUpPlaced(SidebarPlacedItems.missing(shared, space: state.space, things: things))
-        let rows = SidebarPlacedItems.adding(shared, space: state.space, things: things, servesSpaces: servesSpaces)
-        snapshot.arranged = Rows.visible(SidebarArrangementRows.make(rows, space: state.space, heading: state.spaces.count > 1 ? state.space.name : nil))
+        let things = placedThings(state.space, folders: state.spaceFolders)
+        lookUpPlaced(SidebarPlacedItems.missing(shared, space: state.space, things: things, folders: state.spaceFolders))
+        let rows = SidebarPlacedItems.adding(shared, space: state.space, things: things, servesSpaces: servesSpaces, folders: state.spaceFolders)
+        let made = SidebarArrangementRows.make(rows, space: state.space, heading: state.spaces.count > 1 ? state.space.name : nil,
+                                               folders: state.folders, collapsed: state.collapsed, madeAs: state.madeAs)
+        // A folder's row is drawn by `make`: shared, it is marked as any is.
+        snapshot.arranged = Rows.visible(SidebarArrangementRows.marking(made, shared: state.shared, users: users, automata: automataHeld,
+                                                                        seen: Set(sharesSeenHere.map(\.key))))
     }
 
-    /// The placed artifacts and Surfaces home already knows, over what was read for the rest.
-    private func placedThings(_ space: SidebarArrangement.Space) -> [String: SidebarPlacedItems.Thing] {
+    /// The placed artifacts, vaults and Surfaces home already knows, over what was read for the rest.
+    private func placedThings(_ space: SidebarArrangement.Space, folders: [SidebarArrangement.Folder]) -> [String: SidebarPlacedItems.Thing] {
         var things = placedRead
-        let placed = SidebarPlacedItems.placed(space)
+        let placed = SidebarPlacedItems.placed(space, folders: folders)
         let artifacts = Dictionary(artifactItems.filter { !$0.deleted }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let vaults = Dictionary((vaultsHeld ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let surfaces = Dictionary((desktop?.surfaces ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for item in placed {
             let id = SidebarPlacedItems.id(item)
             if item.hasPrefix("artifact:"), let artifact = artifacts[id] {
                 things[item] = .artifact(title: artifact.title, type: artifact.type)
+            } else if item.hasPrefix(Vaults.itemPrefix), let vault = vaults[id] {
+                things[item] = .vault(vault)
             } else if item.hasPrefix("surface:"), let surface = surfaces[id], let desktop {
                 // As home draws one the person is in: its chat, or what it was kept for.
                 let row = SidebarRows.surfaceRow(surface, desktop: desktop)
-                things[item] = .surface(AgentWire.Surface(id: surface.id, type: surface.type, name: surface.name, access: surface.access, policyVault: surface.policyVault),
+                things[item] = .surface(AgentWire.Surface(id: surface.id, type: surface.type, name: surface.name, access: surface.access),
                                         agentId: row.agentId, artifactId: row.artifactId)
             }
         }
+        if links { for link in arrangementState?.links ?? [] { things["link:\(link.id)"] = SidebarPlacedItems.link(link, computers: computers) } }
         return things
     }
 
@@ -2083,7 +2745,7 @@ public actor SyncEngine {
     /// Renames a Surface for everyone. One the person is in is read again
     /// by its event; one only placed in the sidebar was read once, so its
     /// row takes the name here.
-    public func renameSurface(_ id: String, name: String) async throws {
+    private func renameSurface(_ id: String, name: String) async throws {
         try await client.renameSurface(id, name: name)
         let item = "surface:\(id)"
         guard !stopped, case .surface(var surface, let agentId, let artifactId)? = placedRead[item] else { return }
@@ -2138,7 +2800,7 @@ public actor SyncEngine {
     /// state that changes no row draws nothing.
     private func followMessaging() async {
         guard messagingFollowing == nil else { return }
-        await messaging.start()
+        await messaging.start(awaitingHome: initialListsPending)
         let states = await messaging.states()
         messagingFollowing = Task { [weak self] in
             for await state in states {
@@ -2275,7 +2937,7 @@ public actor SyncEngine {
     /// changed, which only then reaches anyone.
     @discardableResult
     private func deriveDirectory() -> Bool {
-        let next = FeedDirectory.make(desktop: desktop, users: users, artifacts: artifactItems, found: found, titles: overlay.titles)
+        let next = FeedDirectory.make(desktop: desktop, vaults: vaultsHeld, users: users, artifacts: artifactItems, found: found, titles: overlay.titles)
         guard next != directory else { return false }
         directory = next
         for listener in directoryListeners.values { listener.yield(next) }
@@ -2342,7 +3004,7 @@ public actor SyncEngine {
               let read = try? JSONDecoder().decode(ConversationRead.self, from: data) else { return }
         var reads = desktop?.conversationReads ?? []
         reads.removeAll { $0.agentId == read.agentId }
-        reads.append(read)
+        if read.mentions > 0 || desktop?.sidebarOnly != true { reads.append(read) }
         desktop?.conversationReads = reads
         deriveSoon()
     }
@@ -2369,7 +3031,11 @@ public actor SyncEngine {
     /// What opening `agentId`'s conversation means for its task, as home
     /// holds it now with what this phone is bringing in (`TaskAccess`);
     /// nil for no task's, or before home is read.
-    public func taskAccess(agentId: String) -> TaskAccess? {
+    public func taskAccess(agentId: String) async -> TaskAccess? {
+        if desktop?.sidebarOnly == true, verified, !stopped, !checkedLinks.contains(agentId) {
+            if agentIndex == nil, let desktop { agentIndex = AgentIndex(desktop) }
+            if agentIndex?[agentId].isEmpty == true { await resolveLink(agentId) }
+        }
         guard let desktop, var access = TaskAccess.of(agentId: agentId, in: desktop, bringing: Set(overlay.brought.keys)) else { return nil }
         if overlay.brought[access.taskId] != nil {
             let taskID = access.taskId
@@ -2377,6 +3043,32 @@ public actor SyncEngine {
                 ?? settling.last { $0.intent.target == taskID && ($0.intent.kind == .join || $0.intent.kind == .unarchive) }?.intent.id
         }
         return access
+    }
+
+    private func clearLinks() {
+        for read in linkedTasks.values { read.cancel() }
+        linkedTasks.removeAll()
+        checkedLinks.removeAll()
+    }
+
+    /// A screen follows home changes as it opens. Share the read across
+    /// those updates. A later bootstrap or access change wins the race.
+    private func resolveLink(_ agentId: String) async {
+        let read = linkedTasks[agentId] ?? Task { [client] in try await LinkedTask.read(agentId, client: client) }
+        linkedTasks[agentId] = read
+        let result = await read.result
+        guard linkedTasks[agentId] == read, !stopped else { return }
+        linkedTasks[agentId] = nil
+        guard case .success(let linked) = result else { return }
+        checkedLinks.insert(agentId)
+        guard let linked, desktop?.tasks?.contains(where: { $0.id == linked.task.id }) == false else { return }
+        desktop?.tasks?.append(linked.task)
+        if let member = linked.membership, desktop?.taskMemberships?.contains(where: { $0.taskId == member.taskId }) == false {
+            desktop?.taskMemberships?.append(member)
+        }
+        agentIndex = nil
+        derive()
+        deriveDirectory()
     }
 
     /// Brings the person into a task they opened: joins one they left, and
@@ -2522,9 +3214,13 @@ public actor SyncEngine {
                 let afterId = intent.value["afterId"]?.stringValue
                 if kind == "bot" { try await client.reorderBot(intent.target, after: afterId, mutationId: intent.id) } else { try await client.reorderTask(intent.target, after: afterId, mutationId: intent.id) }
             case .leave:
-                if kind == "surface" { try await client.leaveSurface(intent.target, mutationId: intent.id) } else { try await client.leaveTask(intent.target, mutationId: intent.id) }
+                if kind != "surface" { try await client.leaveTask(intent.target, mutationId: intent.id) }
+                else if client.cluster { try await client.takeOutOfSidebar(Vaults.item(intent.target), mutationId: intent.id) }
+                else { try await client.leaveSurface(intent.target, mutationId: intent.id) }
             case .join:
-                if kind == "task" { try await client.joinTask(intent.target, mutationId: intent.id) } else { try await client.joinSurface(intent.target, mutationId: intent.id) }
+                if kind == "task" { try await client.joinTask(intent.target, mutationId: intent.id) }
+                else if client.cluster { _ = try await client.changeSidebarArrangement(SidebarArrangement.visit(Vaults.item(intent.target))) }
+                else { try await client.joinSurface(intent.target, mutationId: intent.id) }
             case .unarchive where kind == "task":
                 // Back, then in their list: a server that already joins on
                 // unarchive takes the join as nothing new. Its mutation is
@@ -2822,6 +3518,14 @@ final class EngineResources: TodoKeep, FeedKeep, MessagingKeep, @unchecked Senda
 
     func read(_ key: String) async -> JSONValue? { try? await engine?.cachedResource(key) }
     func write(_ key: String, _ value: JSONValue) async { try? await engine?.keepResource(key, value: value) }
+}
+
+/// The content engines' way to the account, which is made after them.
+final class UnsavedDelivery: @unchecked Sendable {
+    /// Set once, as the engine finishes its init.
+    weak var engine: SyncEngine?
+
+    func tell(_ edits: UnsavedEdits) async { await engine?.tellUnsaved(edits) }
 }
 
 // MARK: Shares

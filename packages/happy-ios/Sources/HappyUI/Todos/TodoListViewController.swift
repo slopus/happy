@@ -13,13 +13,20 @@ import UltraView
 /// swipe deletes it, with an undo, or opens who changed what. The bar's
 /// menu shows the deleted ones, to bring back. Every change shows at
 /// once and is kept until the computer takes it (`TodoLibrary`); what
-/// others change arrives live.
+/// others change arrives live. A server's todo list (`ServerDocument`) is
+/// the same list under a bar of its own (`server`), which also says whether
+/// it may be changed here.
 final class TodoListViewController: UIViewController, UITextFieldDelegate, UIGestureRecognizerDelegate {
     private let session: Session
     let artifactId: String
+    /// What a server's todo list has around its todos; nil for an artifact.
+    let server: ServerDocumentPage?
     private var name: String
     let mode: TodoListInput.Mode
     private let library: TodoLibrary
+    /// The team chats' wallpaper, still under the rows, in place of an
+    /// artifact's plain ground (`wallpapered`).
+    private let wallpaper: ChannelWallpaperView?
     let list = CardListView()
     /// The one field, over the row being edited or the add row.
     let editor = UITextField()
@@ -30,7 +37,7 @@ final class TodoListViewController: UIViewController, UITextFieldDelegate, UIGes
     private var accessWatch: Watch?
     /// What the person's role lets them do to the list: everything, or
     /// on a cloud server without `content.write`, read it.
-    private var writable: Bool { session.gate.allows(.contentWrite) }
+    private var writable: Bool { server?.edits ?? session.gate.allows(.contentWrite) }
     /// What the rows on screen were worked out from.
     private(set) var state = TodoListState()
     private var geometry: [String: TodoRowGeometry] = [:]
@@ -69,12 +76,14 @@ final class TodoListViewController: UIViewController, UITextFieldDelegate, UIGes
         var replan: @Sendable (CGFloat) -> [CardItem]
     }
 
-    init(session: Session, artifactId: String, title: String, mode: TodoListInput.Mode = .list) {
+    init(session: Session, artifactId: String, title: String, mode: TodoListInput.Mode = .list, server: ServerDocumentPage? = nil, wallpapered: Bool = false) {
         self.session = session
+        self.server = server
         self.artifactId = artifactId
         name = title.isEmpty ? Strings.Todos.title : title
         self.mode = mode
         library = session.engine.todos
+        wallpaper = wallpapered ? ChannelWallpaperView() : nil
         super.init(nibName: nil, bundle: nil)
         self.title = mode == .deleted ? Strings.Todos.deletedTitle : name
         navigationItem.largeTitleDisplayMode = .never
@@ -91,7 +100,9 @@ final class TodoListViewController: UIViewController, UITextFieldDelegate, UIGes
     override func viewDidLoad() {
         super.viewDidLoad()
         followsTextSize()
-        view.backgroundColor = UIColor(Palette.groupedGround)
+        // The bar's edge fades into what is behind the rows.
+        view.backgroundColor = UIColor(wallpaper == nil ? Palette.groupedGround : Palette.channelGround)
+        if let wallpaper { view.addSubview(wallpaper) }
         view.accessibilityIdentifier = mode == .deleted ? "todo-deleted" : "todo-list"
         list.accessibilityIdentifier = "todo-list-rows"
         view.addSubview(list)
@@ -138,16 +149,36 @@ final class TodoListViewController: UIViewController, UITextFieldDelegate, UIGes
         }
         accessWatch = session.watchAccess { [weak self] in
             guard let self else { return }
-            if !writable, editingID != nil { editingID = nil; editor.resignFirstResponder() }
-            updateInput()
+            applyAccess()
         }
+        server?.listen { [weak self] in self?.applyAccess() }
         headerWatch = session.watchHeader { [weak self] state in
             guard let self else { return }
+            if mode == .list, let server {
+                server.note = Strings.HeaderStatus.title(state)
+                return
+            }
             navigationItem.title = Strings.HeaderStatus.title(state) ?? (mode == .deleted ? Strings.Todos.deletedTitle : name)
         }
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(keyboardWillChange(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         center.addObserver(self, selector: #selector(keyboardWillHide(_:)), name: UIResponder.keyboardWillHideNotification, object: nil)
+    }
+
+    /// The person's role, or what they may do with a server's list, changed
+    /// while it is open: only read, no field, no drag and no undo is left.
+    private func applyAccess() {
+        if !writable {
+            if editingID != nil { editingID = nil; editor.resignFirstResponder() }
+            if drag != nil { hold.isEnabled = false; hold.isEnabled = true }
+            undoBar.hide()
+        }
+        if server?.closed == true {
+            following?.cancel()
+            pipeline?.cancel()
+            list.isHidden = true
+        }
+        updateInput()
     }
 
     private func setUpEditor() {
@@ -160,6 +191,18 @@ final class TodoListViewController: UIViewController, UITextFieldDelegate, UIGes
     }
 
     private func setUpBar() {
+        if let server {
+            guard mode == .list else { return }
+            server.menu = { [weak self] in
+                [UIAction(title: Strings.Todos.showDeleted, image: UIImage(systemName: "trash")) { [weak self] _ in self?.openDeleted() }]
+            }
+            server.named = { [weak self] in
+                guard let self, writable else { return }
+                startEditing(TodoListItems.addID)
+            }
+            server.start(in: self)
+            return
+        }
         let viewers = ViewersBarItem(session: session, target: .artifact(artifactId), ground: UIColor(Palette.groupedGround))
         guard mode == .list else {
             navigationItem.rightBarButtonItem = viewers
@@ -176,7 +219,7 @@ final class TodoListViewController: UIViewController, UITextFieldDelegate, UIGes
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        Analytics.shared.artifactViewed(type: "todo")
+        if let server { if mode == .list { server.appeared() } } else { Analytics.shared.artifactViewed(type: "todo") }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -187,10 +230,14 @@ final class TodoListViewController: UIViewController, UITextFieldDelegate, UIGes
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         list.maxWidth = ContentWidth.maxWidth
-        list.frame = view.bounds
-        undoBar.frame = view.bounds
+        // The list of deleted todos is a page of its own, with no sidebar.
+        let room = mode == .list ? server?.contentFrame(view.bounds) ?? view.bounds : view.bounds
+        list.frame = room
+        undoBar.frame = room
+        if let wallpaper, wallpaper.frame != view.bounds { wallpaper.frame = view.bounds }
         applyInsets()
         updateInput()
+        if mode == .list { server?.laidOut() }
     }
 
     private func applyInsets() {
@@ -216,6 +263,7 @@ final class TodoListViewController: UIViewController, UITextFieldDelegate, UIGes
         input.settling = settling
         input.dragOrder = drag?.order
         input.writable = writable
+        input.wallpapered = wallpaper != nil
         return input
     }
 
@@ -231,6 +279,7 @@ final class TodoListViewController: UIViewController, UITextFieldDelegate, UIGes
             input.editingID = next.editingID
             input.settling = next.settling
             input.dragOrder = next.dragOrder
+            input.writable = next.writable
         }
     }
 
@@ -429,7 +478,7 @@ final class TodoListViewController: UIViewController, UITextFieldDelegate, UIGes
     }
 
     func openDeleted() {
-        navigationController?.pushViewController(TodoListViewController(session: session, artifactId: artifactId, title: name, mode: .deleted), animated: true)
+        navigationController?.pushViewController(TodoListViewController(session: session, artifactId: artifactId, title: name, mode: .deleted, server: server, wallpapered: wallpaper != nil), animated: true)
     }
 
     private func renamed(_ name: String) {

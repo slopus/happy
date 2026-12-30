@@ -1,0 +1,135 @@
+{
+  "subject": {
+    "kind": "plugin",
+    "id": "vkzz1d64niipi5escedidgxn",
+    "plugin": "forge",
+    "label": "Forge",
+    "tool": "list_issues",
+    "toolClass": "read"
+  },
+  "tools": [
+    {
+      "name": "list_issues",
+      "class": "read"
+    },
+    {
+      "name": "merge_pull_request",
+      "class": "destructive"
+    }
+  ],
+  "policies": [
+    {
+      "policy": {
+        "id": "default-plugin",
+        "category": "plugin",
+        "document": {
+          "mode": "allow",
+          "targets": {
+            "all": true
+          },
+          "rules": [
+            {
+              "teams": [
+                "members"
+              ],
+              "actions": [
+                "*"
+              ],
+              "toolClasses": [
+                "read",
+                "safe",
+                "paid"
+              ]
+            },
+            {
+              "teams": [
+                "members"
+              ],
+              "actors": "chief_of_staff",
+              "actions": [
+                "call"
+              ],
+              "plugins": [
+                "messaging",
+                "stickers"
+              ]
+            }
+          ]
+        },
+        "targets": {
+          "all": true,
+          "kind": "plugin"
+        },
+        "scope": "access",
+        "mode": "allow",
+        "format": "rules",
+        "description": "Default: everyone sees plugins and calls their read, safe and paid tools, and members can use Happy Messaging and Happy Stickers tools in their own Chief of Staff conversation.",
+        "code": null,
+        "rules": {
+          "rules": [
+            {
+              "teams": [
+                "members"
+              ],
+              "actions": [
+                "*"
+              ],
+              "toolClasses": [
+                "read",
+                "safe",
+                "paid"
+              ]
+            },
+            {
+              "teams": [
+                "members"
+              ],
+              "actors": "chief_of_staff",
+              "actions": [
+                "call"
+              ],
+              "plugins": [
+                "messaging",
+                "stickers"
+              ]
+            }
+          ]
+        },
+        "enabled": true,
+        "version": "01a2b419-1db6-7036-ac78-4bb129e99037",
+        "createdBy": {
+          "userId": null,
+          "agentId": null
+        },
+        "updatedBy": {
+          "userId": null,
+          "agentId": null
+        },
+        "createdAt": 1798317874602,
+        "updatedAt": 1798317874602
+      },
+      "effect": "allow",
+      "appliesToYou": true
+    }
+  ],
+  "outcomes": [
+    {
+      "id": "agents",
+      "label": "Your agents",
+      "status": "allowed",
+      "message": null,
+      "policyIds": [
+        "default-plugin"
+      ]
+    },
+    {
+      "id": "chief_of_staff",
+      "label": "Chief of Staff, in your own conversation",
+      "status": "allowed",
+      "message": null,
+      "policyIds": [
+        "default-plugin"
+      ]
+    }
+  ]
+}

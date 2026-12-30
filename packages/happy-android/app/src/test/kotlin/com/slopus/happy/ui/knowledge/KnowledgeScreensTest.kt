@@ -8,8 +8,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.AgentApiException
-import com.slopus.happy.agent.Surface
-import com.slopus.happy.agent.SurfaceType
+
 import com.slopus.happy.agent.VaultAccess
 import com.slopus.happy.handbook.HandbookSection
 import com.slopus.happy.handbook.HandbookText
@@ -190,9 +189,9 @@ class KnowledgeScreensTest {
     @Test fun filesListsEveryVaultWithWhatTheReaderMayDo() {
         val opened = mutableListOf<String>()
         val vaults = listOf(
-            Surface("v1", SurfaceType.VAULT, "Design"),
-            Surface("v2", SurfaceType.VAULT, "Finance", access = VaultAccess.Read),
-            Surface("v3", SurfaceType.VAULT, "Legal", access = VaultAccess.None),
+            com.slopus.happy.agent.Vault("v1", "Design"),
+            com.slopus.happy.agent.Vault("v2", "Finance", access = VaultAccess.Read),
+            com.slopus.happy.agent.Vault("v3", "Legal", access = VaultAccess.None),
         )
         rule.setHappyContent { FilesScreen(vaults, onBack = {}, onOpen = { opened += it.id }) }
         rule.onNodeWithText("View only").assertIsDisplayed()

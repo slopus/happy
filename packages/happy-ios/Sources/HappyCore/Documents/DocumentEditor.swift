@@ -40,11 +40,22 @@ public final class DocumentEditor {
     /// Lines that changed, local or remote, after each transaction.
     public var onLinesChange: ((DocumentLinesChange) -> Void)?
 
+    /// The line an empty document is given to type in, not sent yet: a
+    /// change nobody made. It goes with the person's first own one, in the
+    /// same update, and never by itself (`giveALine`). `from` is this
+    /// editor's clock before it.
+    private var unsentLine: (id: String, from: Int, madeGroup: Bool)?
+    private var givingALine = false
+    /// A task's document is given that line unsent. An artifact's sends it
+    /// as it opens, as it always has.
+    private let holdsFirstLine: Bool
+
     private var cache: [YID: DocumentBlock] = [:]
     var containers: [String: YType] = [:]
 
-    public init(doc: YDoc) {
+    public init(doc: YDoc, holdsFirstLine: Bool = false) {
         self.doc = doc
+        self.holdsFirstLine = holdsFirstLine
         doc.onTransaction = { [weak self] result in self?.transactionEnded(result) }
         reread(dirty: nil)
         lines = Self.flatten(blocks)
@@ -56,7 +67,16 @@ public final class DocumentEditor {
     private var rootGroup: YType? { fragment.children.first { $0.nodeName == "blockGroup" } }
 
     private func transactionEnded(_ result: YTransactionResult) {
-        if result.local { onLocalUpdate?(result.update) }
+        if result.local, !givingALine {
+            if let held = unsentLine {
+                unsentLine = nil
+                var known = doc.stateVector()
+                known[doc.clientID] = held.from
+                onLocalUpdate?(doc.encodeStateAsUpdate(since: known))
+            } else {
+                onLocalUpdate?(result.update)
+            }
+        }
         var dirty = Set<YID>()
         for type in result.changed {
             var current: YType? = type
@@ -86,6 +106,10 @@ public final class DocumentEditor {
                     reuse(container, block)
                 } else {
                     block = DocumentReader.block(container: container)
+                    // Written without an ID, it is known here by its place in the
+                    // document's own history: never sent for being opened, and
+                    // never taken for another one without an ID.
+                    if block.id.isEmpty { block.id = "unnamed-\(key.client)-\(key.clock)" }
                     if let group = container.children.dropFirst().first(where: { $0.nodeName == "blockGroup" }) {
                         block.children = read(group)
                     } else {
@@ -144,7 +168,36 @@ public final class DocumentEditor {
 
     /// Applies a change from the computer or another replica.
     public func apply(remote update: [UInt8]) throws {
+        // Somebody else began it meanwhile: theirs is the document, and the
+        // line it was given here goes first, or it would stand over theirs.
+        let line = lines.count == 1 && lines[0].id == unsentLine?.id ? unsentLine : nil
+        if line != nil { takeTheLineBack() }
+        defer { if let line, lines.isEmpty { giveALine(id: line.id) } }
         try doc.applyUpdate(update, origin: "remote")
+    }
+
+    /// A document with no blocks, as the server makes one, gets a line to
+    /// type in. Opening a task's is no change to it: nothing is sent until
+    /// the person makes one (`holdsFirstLine`).
+    public func giveALine(id: String = DocumentEditor.newID()) {
+        guard lines.isEmpty else { return }
+        let line = DocumentLine(block: DocumentBlock(id: id, type: "paragraph", content: .inline([])))
+        guard holdsFirstLine else { return replaceLines(0..<0, with: [line]) }
+        givingALine = true
+        defer { givingALine = false }
+        let from = unsentLine?.from ?? doc.stateVector()[doc.clientID] ?? 0, madeGroup = rootGroup == nil
+        unsentLine = (id, from, madeGroup)
+        replaceLines(0..<0, with: [line])
+    }
+
+    /// `unsentLine` stays set, for its clock: what was taken back is still
+    /// this editor's, and goes along with the first change it sends.
+    private func takeTheLineBack() {
+        givingALine = true
+        defer { givingALine = false }
+        guard let line = unsentLine, let group = rootGroup else { return }
+        guard line.madeGroup, let index = fragment.index(of: group) else { return reconcile([]) }
+        doc.transact { tr in fragment.delete(tr, at: index, count: 1) }
     }
 
     // MARK: Editing

@@ -5,10 +5,12 @@ import com.slopus.happy.genui.GenUiActionResult
 import com.slopus.happy.chat.markdown.MarkdownBlock
 import com.slopus.happy.chat.markdown.inkMentions
 import com.slopus.happy.chat.markdown.markOwnMentions
+import com.slopus.happy.chat.markdown.markContextFiles
 import com.slopus.happy.chat.markdown.parseMessageMarkdown
 import com.slopus.happy.chat.num
 import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
+import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.pipelines.PipelineRunNotice
 import com.slopus.happy.references.HappyReferences
 import com.slopus.happy.references.References
@@ -46,6 +48,9 @@ data class MediaRef(
 ) {
     @Immutable data class ChannelFile(val channelId: String, val digest: String)
 
+    /** What reading it is: a picture goes with the others ([com.slopus.happy.media.PictureQueue]); a recording or another file is a file. */
+    val category: RequestCategory get() = if (imageBlob != null || item.kind == "image") RequestCategory.Picture else RequestCategory.File
+
     val key: String get() {
         val key = if (imageBlob != null) "image/$toolCallId/$index/$imageBlob" else "$toolCallId/$index"
         // Beside the original itself, in its own chat, the two are apart.
@@ -70,16 +75,22 @@ data class ToolUse(
     val hint: ToolHint? = null,
     /** Short builtin label, projected before raw arguments leave the row state; never MCP input. */
     val summary: String? = null,
-    val preview: DevPreview? = null,
     val space: com.slopus.happy.spaces.SpaceResult? = null,
+    /** The link it showed, only while the server's `links` flag is on ([References.links]). */
+    val link: com.slopus.happy.links.ShownLink? = null,
     /** The GenUI form the call raised ([com.slopus.happy.forms.FormRows]); null for none. */
     val formRef: com.slopus.happy.forms.FormRef? = null,
+    /** While it runs, when it began (ms since 1970): what its line's clock counts from ([Conversation]'s `callStarts`). */
+    val startedAt: Long? = null,
 ) {
     val running: Boolean get() = status == "running"
     val failed: Boolean get() = status == "failed"
 
+    /** It is drawn as a card of its own, never a line among others. */
+    val isCard: Boolean get() = space != null || link != null
+
     /** A file edit, presented media or an artifact is a result to open: it stays when its turn folds. */
-    val isResult: Boolean get() = preview != null || space != null || presentation is Presentation.FileDiff || presentation is Presentation.Media || presentation is Presentation.GenUi
+    val isResult: Boolean get() = isCard || presentation is Presentation.FileDiff || presentation is Presentation.Media || presentation is Presentation.GenUi
 }
 
 /** Where a message's reactions stand: under the agent's words, the reader's own bubble, or another person's, with or without a face's lane. */
@@ -90,6 +101,7 @@ val ConversationRow.messageId: String?
     get() = when (this) {
         is ConversationRow.User -> messageId
         is ConversationRow.Service -> messageId
+        is ConversationRow.Call -> messageId
         is ConversationRow.SelfNote -> messageId
         is ConversationRow.Failure -> messageId
         is ConversationRow.Undisplayable -> messageId
@@ -498,17 +510,22 @@ sealed interface ConversationRow {
     ) : ConversationRow
 
     /**
-     * A call in a channel or DM, at its start, as one card (desktop's
-     * HappyCallEntryCard): how it went, who was in it, joining it while it
-     * goes on and its [recording] once it ended. [own]: the reader started it.
+     * A call in a channel or DM, at its `call` message ([messageId]), as one
+     * card (desktop's HappyCallEntryCard): how it went, who was in it,
+     * joining it while it goes on and its [recording] once it ended. [own]:
+     * the reader started it. [call] is null until it is read, and for good
+     * once it is [gone] (deleted, or never found): then a compact line.
      */
     data class Call(
         override val key: String,
-        val call: com.slopus.happy.calls.Call,
+        val messageId: String,
+        val callId: String,
+        val call: com.slopus.happy.calls.Call?,
         val own: Boolean,
         val recording: com.slopus.happy.calls.RecordingState? = null,
         /** The phone is in it. */
         val joined: Boolean = false,
+        val gone: Boolean = false,
     ) : ConversationRow
 
     /** One line of housekeeping worth showing (a compaction). */
@@ -600,6 +617,7 @@ enum class Activity { AwaitingAnswer, WaitingForModel, Thinking, PreparingTools,
 class ConversationRowBuilder(
     /** Lays out a streaming block's words before its row reads them; null where nothing does. */
     private val typesetter: RowTypesetter? = null,
+    private val contextFiles: Boolean = false,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     /**
@@ -649,7 +667,7 @@ class ConversationRowBuilder(
         // Rows that can't be built are the message's placeholder, never a broken chat.
         val rows = try {
             build(message, agentId, parentAgentId, streaming, if (streaming) ::live else null, references, hasPage, here, catalog, display)
-                .let { built -> self?.invoke()?.let { me -> ownMentions(built, me) } ?: built }
+                .let { built -> markLinks(built, self?.invoke()) }
                 .let { built -> inkOwnBubbles(built, self?.invoke()) }
         } catch (e: Exception) {
             listOf(undisplayable(message.id, "rows: ${e.javaClass.simpleName}"))
@@ -676,12 +694,16 @@ class ConversationRowBuilder(
         else inkMentions(row.blocks).let { if (it === row.blocks) row else row.copy(blocks = it) }
     }
 
-    private fun ownMentions(rows: List<ConversationRow>, me: String): List<ConversationRow> {
-        val mine = { url: String -> HappyReferences.mentions(url, me) }
+    private fun markLinks(rows: List<ConversationRow>, me: String?): List<ConversationRow> {
+        if (me == null && !contextFiles) return rows
+        fun mark(blocks: List<MarkdownBlock>): List<MarkdownBlock> {
+            val marked = if (me == null) blocks else markOwnMentions(blocks) { HappyReferences.mentions(it, me) }
+            return if (contextFiles) markContextFiles(marked) else marked
+        }
         return rows.map { row ->
             when (row) {
-                is ConversationRow.Text -> markOwnMentions(row.blocks, mine).let { if (it === row.blocks) row else row.copy(blocks = it) }
-                is ConversationRow.User -> markOwnMentions(row.blocks, mine).let { if (it === row.blocks) row else row.copy(blocks = it) }
+                is ConversationRow.Text -> mark(row.blocks).let { if (it === row.blocks) row else row.copy(blocks = it) }
+                is ConversationRow.User -> mark(row.blocks).let { if (it === row.blocks) row else row.copy(blocks = it) }
                 else -> row
             }
         }
@@ -751,7 +773,7 @@ class ConversationRowBuilder(
             if (display == TranscriptDisplay.AutomatonReplies) {
                 val sender = message.senderAgentId
                 if (message.role == "agent" && (sender == null || sender == agentId)) {
-                    return AutomatonTranscript.rows(message, { key, call -> toolRows(key, call, references, agentId) }, hasPage)
+                    return AutomatonTranscript.rows(message, { key, call -> toolRows(key, call, references) }, hasPage)
                 }
                 if (message.role != "user" || sender != null) return emptyList()
             }
@@ -850,7 +872,7 @@ class ConversationRowBuilder(
                     }
                     is Block.Image -> rows += ConversationRow.Picture(key, block)
                     is Block.ImageBlob -> rows += ConversationRow.Media(key, listOf(block.ref(id, index)))
-                    is Block.ToolCall -> rows += toolRows(key, block, references, agentId)
+                    is Block.ToolCall -> rows += toolRows(key, block, references)
                     is Block.Compaction, is Block.Configuration, is Block.File, is Block.Unknown -> Unit
                 }
             }
@@ -867,7 +889,7 @@ class ConversationRowBuilder(
             return rows
         }
 
-        private fun toolRows(key: String, call: Block.ToolCall, references: References?, agentId: String): List<ConversationRow> {
+        private fun toolRows(key: String, call: Block.ToolCall, references: References?): List<ConversationRow> {
             if (call.name == Question.TOOL_NAME && call.id != null) {
                 // Answered, as the card the call keeps says, or else its result: it settles here.
                 // Otherwise the conversation decides (Conversation.derive).
@@ -882,7 +904,8 @@ class ConversationRowBuilder(
             val skill = if (call.name == Conversation.READ_SKILL) (call.arguments as? JsonObject)?.get("name").str else null
             val tool = ToolUse(
                 call.name, call.status, call.presentation, skill, call.id, ToolHint.of(call), ToolSummary.of(call.name, call.arguments),
-                DevPreview.of(call, agentId), com.slopus.happy.spaces.SpaceResult.of(call),
+                com.slopus.happy.spaces.SpaceResult.of(call),
+                if (references?.links == true) com.slopus.happy.links.ShownLink.of(call) else null,
                 com.slopus.happy.forms.FormWire.ref(call.formRef),
             )
             return when (val p = call.presentation) {

@@ -94,7 +94,8 @@ final class CloudEmailViewController: CloudEmailStepViewController {
     /// `email` fills the field in: the last email sign-in's (`CloudLastSignIn`).
     init(context: AppContext, http: any HTTPTransport, email: String? = nil) {
         super.init(context: context, http: http, scene: .closedLock, field: CloudField(prefix: nil, placeholder: Strings.CloudEmail.emailPlaceholder),
-                   title: Strings.CloudEmail.emailTitle, body: Strings.CloudEmail.emailMessage, primary: Strings.CloudEmail.send)
+                   title: Strings.CloudEmail.emailTitle, body: L.onboarding_welcomeEmailBody,
+                   primary: Strings.CloudEmail.send)
         field.text.text = email
     }
 
@@ -252,8 +253,8 @@ final class CloudEmailCodeViewController: CloudEmailStepViewController {
         say(nil)
         do {
             let account = try await CloudAccount.signIn(email: email, code: code, http: http)
-            // The keyboard stays while the servers are read, and goes down with the push.
-            await CloudScreens.signedIn(account, method: .email, context: context, from: self)
+            // The keyboard stays while the servers are read, and goes down with the push; Verify spins until then.
+            if await CloudScreens.signedIn(account, method: .email, context: context, from: self) { await CloudScreens.gone(self) }
         } catch {
             Analytics.shared.cloudSignInFailed(error, provider: .email)
             say(Strings.CloudEmail.failure(error))

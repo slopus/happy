@@ -2,9 +2,8 @@ package com.slopus.happy.stickers
 
 import android.util.LruCache
 import com.slopus.happy.data.DiskThread
+import com.slopus.happy.media.PictureQueue
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -12,20 +11,19 @@ import java.io.File
  * Stickers' bytes by digest, which never change: read once, kept in memory
  * while there is room and in [directory] (at most [DISK_LIMIT], the oldest
  * used gone first), so the picker opens on its pictures and a sticker just
- * sent is drawn from what was picked. [fetch] reads a path of the server;
- * at most [AT_ONCE] at a time, so a picker flung through hundreds never
- * crowds out the chat's own requests.
+ * sent is drawn from what was picked. [fetch] reads a path of the server,
+ * in its turn in [queue], so a picker flung through hundreds reads those on
+ * screen first and never crowds out the chat's own requests.
  */
-class StickerImages(private val directory: File?, private val fetch: suspend (path: String) -> ByteArray) {
+class StickerImages(private val directory: File?, private val queue: PictureQueue = PictureQueue(), private val fetch: suspend (path: String) -> ByteArray) {
     private val memory = object : LruCache<String, ByteArray>(MEMORY_LIMIT) {
         override fun sizeOf(key: String, value: ByteArray) = value.size
     }
-    private val requests = Semaphore(AT_ONCE)
     @Volatile private var trimmed = false
 
     /** [digest]'s bytes, read from here or [path] on the server. Throws where they can't be had. */
     suspend fun read(digest: String, path: String = StickerImage.path(digest)): ByteArray =
-        held(digest) ?: requests.withPermit { held(digest) ?: fetch(path).also { keep(digest, it) } }
+        held(digest) ?: queue.read("sticker/$digest") { memory.get(digest) ?: fetch(path).also { keep(digest, it) } }
 
     /** [digest]'s bytes where the phone has them; null else. */
     suspend fun held(digest: String): ByteArray? {
@@ -81,7 +79,6 @@ class StickerImages(private val directory: File?, private val fetch: suspend (pa
     private companion object {
         const val MEMORY_LIMIT = 16 * 1024 * 1024
         const val DISK_LIMIT = 64L * 1024 * 1024
-        const val AT_ONCE = 6
         val safe = Regex("[A-Za-z0-9_-]{8,128}")
     }
 }

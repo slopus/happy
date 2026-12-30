@@ -52,3 +52,26 @@ covers the swipe, long press, selection, status bar and VoiceOver.
 seeded account through `HappyChatHarness -screen home`. Harness arguments
 choose phone grouping and a 1000-session stress fixture. Fixtures are
 guarded by `DEBUG || HAPPY_FIXTURES` and are excluded from shipped builds.
+
+## Longer simulator runs
+
+The regular `HappyChatUI` run covers each scroll update once, with a fresh
+list per gesture. `HomeStaleRowsUITests` interrupts a glide, backgrounds the
+app and swipes in both directions. It requires a sample in motion and a new
+quiet check after the last gesture. `HappyUIKitHosted` runs the full Home
+scroll script once and checks that it finished and recorded movement.
+
+To collect more samples, set `SIMULATOR_ID` to your simulator's UDID and
+run either command from `packages/happy-ios` after `xcodegen`.
+
+```sh
+# Four minutes of randomized gestures, pauses and app switches
+TEST_RUNNER_HAPPY_STALE_MINUTES=4 scripts/with-test-scratch.sh xcodebuild test \
+  -scheme HappyChatUI -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+  -only-testing:HappyChatUITests/HomeStaleRowsUITests
+
+# Three complete passes of the Home frame benchmark
+TEST_RUNNER_HAPPY_LIST_PERF=1 scripts/with-test-scratch.sh xcodebuild test \
+  -scheme HappyUIKitHosted -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+  -only-testing:HappyUIKitHostedTests/HostedHomeListPerfTests/testScrollFrames
+```

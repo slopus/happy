@@ -515,7 +515,7 @@ class MessagingLayoutTest {
         showChannel(MessagingFixtures.direct)
         rule.onAllNodesWithTag(MessageTags.USER_AUTHOR, useUnmergedTree = true).assertCountEquals(0)
         rule.onAllNodesWithTag(ChannelTags.FACE, useUnmergedTree = true).assertCountEquals(0)
-        assertDp("their bubble starts 20 in, with no lane for a face", 20, inMessage("m1", MessageTags.USER_BUBBLE).bounds.left)
+        assertDp("their bubble starts 12 in, with no lane for a face", 12, inMessage("m1", MessageTags.USER_BUBBLE).bounds.left)
         assertDp("the reader's own ends 12 in, as everywhere", 12, rule.node(ConversationScreenTags.SCREEN).bounds.right - inMessage("m3", MessageTags.USER_BUBBLE).bounds.right)
         // A group DM is a channel's.
         showGroup()
@@ -610,20 +610,20 @@ class MessagingLayoutTest {
             for ((what, left, right) in edges) {
                 val gap = if (mirrored) left else row - right
                 assertEquals("$title: $what ends 12 in", 12f, gap, 0.5f)
-                assertTrue("$title: $what is no wider than 76% of the row", right - left <= row * 0.76f + 0.5f)
+                assertTrue("$title: $what leaves 36 across from its side", right - left <= row - 48 + 0.5f)
             }
             if (!attached) {
                 // As wide as its words: a word is a word wide, and a wrapped message stops at its longest line.
                 val word = edges.first { it.first.startsWith("m2 ") }
                 assertTrue("one word's bubble is its word, its time and its padding (${word.third - word.second})", word.third - word.second < 120f)
                 val wrapped = edges.first { it.first.startsWith("m5 ") }
-                assertTrue("a wrapped message stops at its longest line, short of 76% (${wrapped.third - wrapped.second} of ${row * 0.76f})", wrapped.third - wrapped.second < row * 0.76f - 2f)
+                assertTrue("a wrapped message stops at its longest line, short of the widest (${wrapped.third - wrapped.second} of ${row - 48})", wrapped.third - wrapped.second < row - 48 - 2f)
                 val list = edges.first { it.first.startsWith("m8 ") }
                 assertTrue("a list is as wide as its longest item (${list.third - list.second})", list.third - list.second < 160f)
-                // The time takes no room from the words: they stay on their two lines, and the time,
-                // which the second has no room for, goes under them, its baseline 16 under theirs, instead of pushing a word down.
+                // The time takes no room from the words: they stay on their two lines, and the time
+                // stands after the second, which has room for it; right to left, English ends where the time goes, so it is under them.
                 val bubble = inMessage("m5", MessageTags.USER_BUBBLE).bounds
-                assertDp("the wrapped message keeps its two lines, the time under them", 75, bubble.height)
+                assertDp("the wrapped message keeps its two lines, the time clear of them", if (mirrored) 75 else 59, bubble.height)
                 if (!mirrored) {
                     // The hug: from the words' ink to the bubble's edges, over the two lines.
                     val shot = rule.onRoot().captureToImage().asAndroidBitmap()
@@ -671,10 +671,10 @@ class MessagingLayoutTest {
         assertEquals("another's last: its top start alone", listOf(true, false, false, false), tight("m8"))
         assertEquals("alone: 16 all round", listOf(false, false, false, false), tight("m9"))
         assertEquals("the reader's own, alone", listOf(false, false, false, false), tight("m10"))
-        // A long message wraps inside 76% of the row, its time clear of its words.
+        // A long message wraps 36 short of the far side, its time clear of its words.
         val long = inMessage("m5", MessageTags.USER_BUBBLE).bounds
         val row = rule.node(ConversationScreenTags.SCREEN).bounds.width
-        assertTrue("no wider than 76% of the row (${long.width})", long.width <= row * 0.76f + 1.dp && long.width > row * 0.6f)
+        assertTrue("36 short of the far side (${long.width})", long.width <= row - 48.dp + 1.dp && long.width > row * 0.6f)
         // Every gap is a row's own top: 2 inside a run, 8 between runs, whoever wrote them.
         assertDp("2 inside the reader's run", 2, inMessage("m5", MessageTags.USER_BUBBLE).bounds.top - inMessage("m4", MessageTags.USER_BUBBLE).bounds.bottom)
         assertDp("2 inside the reader's run", 2, inMessage("m6", MessageTags.USER_BUBBLE).bounds.top - inMessage("m5", MessageTags.USER_BUBBLE).bounds.bottom)

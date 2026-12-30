@@ -41,10 +41,15 @@ private class FakeTodoServer(val surfaceId: String) : TodoRoutes {
     val writes = ArrayList<Write>()
     @Volatile var away = false
     @Volatile var refuseText: String? = null
+    /** Every write is refused with this; at 404 every read too. */
+    @Volatile var refuses: Int? = null
     private var counter = 0
 
     private fun version() = "v%06d".format(++counter)
-    private fun reachable() { if (away) throw IOException("away") }
+    private fun reachable(write: Boolean = false) {
+        if (away) throw IOException("away")
+        refuses?.let { if (write || it == 404) throw AgentApiException(it, if (it == 404) "not_found" else "forbidden", null) }
+    }
     private fun active() = todos.values.filter { it.status == TodoItem.Status.Active }.sortedWith(TodoOrder.active)
 
     @Synchronized fun elsewhere(id: String, change: (TodoItem) -> TodoItem): TodoItem =
@@ -71,7 +76,7 @@ private class FakeTodoServer(val surfaceId: String) : TodoRoutes {
     }
 
     override suspend fun create(surfaceId: String, id: String, text: String, mutationId: String): TodoItem = synchronized(this) {
-        reachable()
+        reachable(write = true)
         writes += Write("POST", id, mutationId, text)
         todos[id]?.let { return@synchronized it }
         TodoItem(id, surfaceId, text, orderKey = TodoOrder.key(null, active().firstOrNull()?.orderKey), createdAt = 2.0, updatedAt = 2.0, version = version())
@@ -85,7 +90,7 @@ private class FakeTodoServer(val surfaceId: String) : TodoRoutes {
     }
 
     override suspend fun update(surfaceId: String, todoId: String, text: String?, status: TodoItem.Status?, ifMatch: String, mutationId: String): TodoItem = synchronized(this) {
-        reachable()
+        reachable(write = true)
         writes += Write("PATCH", todoId, mutationId, text ?: status?.wire.orEmpty())
         if (refuseText != null && text == refuseText) throw AgentApiException(400, "invalid_request", "That text isn't allowed")
         var todo = check(todoId, ifMatch)
@@ -101,7 +106,7 @@ private class FakeTodoServer(val surfaceId: String) : TodoRoutes {
     }
 
     override suspend fun delete(surfaceId: String, todoId: String, ifMatch: String, mutationId: String): TodoItem = synchronized(this) {
-        reachable()
+        reachable(write = true)
         writes += Write("DELETE", todoId, mutationId, "")
         val todo = check(todoId, ifMatch)
         if (todo.status == TodoItem.Status.Deleted) return@synchronized todo
@@ -109,7 +114,7 @@ private class FakeTodoServer(val surfaceId: String) : TodoRoutes {
     }
 
     override suspend fun reorder(surfaceId: String, todoId: String, afterId: String?, ifMatch: String, mutationId: String): TodoItem = synchronized(this) {
-        reachable()
+        reachable(write = true)
         writes += Write("REORDER", todoId, mutationId, afterId ?: "first")
         val todo = check(todoId, ifMatch)
         val rest = active().filter { it.id != todoId }
@@ -135,6 +140,12 @@ class TodoLibraryTest {
     private class Disk : IntentStorage {
         val values = java.util.concurrent.ConcurrentHashMap<String, JsonObject>()
         @Volatile var intents: List<Intent> = emptyList()
+        /** The next value written waits for this. */
+        @Volatile var slow: CompletableDeferred<Unit>? = null
+        suspend fun write(key: String, value: JsonObject) {
+            slow?.also { slow = null }?.await()
+            values[key] = value
+        }
         override suspend fun load() = intents
         override suspend fun save(intents: List<Intent>) { this.intents = intents }
     }
@@ -142,12 +153,12 @@ class TodoLibraryTest {
     private class Account(val library: TodoLibrary, val outbox: IntentOutbox, val events: MutableSharedFlow<TodoFeedEvent>, val scope: CoroutineScope)
 
     /** One launch: its outbox and library over [disk]. */
-    private fun TestScope.launch(server: TodoRoutes, disk: Disk, online: Boolean = true): Account {
+    private fun TestScope.launch(server: TodoRoutes, disk: Disk, online: Boolean = true, home: TodoHome = TodoHome.Artifact, served: () -> Boolean = { true }, onUnsaved: (String, String) -> Unit = { _, _ -> }): Account {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val scope = CoroutineScope(backgroundScope.coroutineContext + SupervisorJob(backgroundScope.coroutineContext[Job]))
         val outbox = IntentOutbox(scope, disk, now = { testScheduler.currentTime })
-        val library = TodoLibrary(server, outbox, kept = { disk.values[it] }, keep = { key, value -> disk.values[key] = value }, scope = scope,
-            now = { testScheduler.currentTime.toDouble() }, dispatcher = dispatcher)
+        val library = TodoLibrary(server, outbox, kept = { disk.values[it] }, keep = disk::write, scope = scope,
+            now = { testScheduler.currentTime.toDouble() }, dispatcher = dispatcher, home = home, served = served, onUnsaved = onUnsaved)
         val events = MutableSharedFlow<TodoFeedEvent>(extraBufferCapacity = 16)
         library.follow(events)
         outbox.setOnline(online)
@@ -403,4 +414,151 @@ class TodoLibraryTest {
     }
 
     private fun json(text: String): JsonObject = Json.parseToJsonElement(text).jsonObject
+
+    /** A list of its own the person may no longer write to: undone, not sent again, and its words handed over. */
+    @Test
+    fun changesToAListOfItsOwnRefusedForGoodAreHandedOver() = runTest {
+        val server = FakeTodoServer(surfaceId)
+        server.seed(a1, "Milk")
+        val unsaved = ArrayList<String>()
+        val account = launch(server, Disk(), home = TodoHome.Own) { _, text -> unsaved += text }
+        val watcher = watch(account)
+        eventually { !watcher.state.kept }
+        account.outbox.setOnline(false)
+        account.library.add(surfaceId, "Bread")
+        account.library.setDone(surfaceId, a1, true)
+        assertTrue(account.outbox.pending.value.all { it.kind.startsWith("todoList.") })
+        server.refuses = 403
+        account.outbox.setOnline(true)
+        eventually(10) { account.outbox.pending.value.isEmpty() && unsaved.size == 2 }
+        assertEquals(setOf("Bread", ""), unsaved.toSet())
+        eventually { watcher.state.active.map { it.text } == listOf("Milk") && watcher.state.completed.isEmpty() }
+        assertNull("said once, by the board", watcher.state.failure)
+    }
+
+    /** Lost entirely: no todo of it stays on the phone, open or kept. */
+    @Test
+    fun aLostListLeavesNothingToReadOffline() = runTest {
+        val server = FakeTodoServer(surfaceId)
+        server.seed(a1, "Milk")
+        val disk = Disk()
+        val account = launch(server, disk, home = TodoHome.Own)
+        val watcher = watch(account)
+        eventually { watcher.state.active.size == 1 && disk.values.values.any { "Milk" in it.toString() } }
+        server.refuses = 404
+        account.library.forget(surfaceId)
+        eventually { watcher.state.active.isEmpty() }
+        assertTrue(disk.values.values.none { "Milk" in it.toString() })
+        server.away = true
+        val again = watch(launch(server, disk, home = TodoHome.Own))
+        runCurrent()
+        assertTrue(again.state.active.isEmpty())
+    }
+
+    /** A read answered before the loss and arriving after it: neither shown nor kept. */
+    @Test
+    fun aReadUnderWayWhenAListIsLostLeavesNothing() = runTest {
+        val server = FakeTodoServer(surfaceId)
+        server.seed(a1, "Milk")
+        val captured = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val routes = object : TodoRoutes by server {
+            override suspend fun todos(surfaceId: String, scope: TodoItem.Status): List<TodoItem> {
+                val snapshot = server.todos(surfaceId, scope)
+                if (scope == TodoItem.Status.Active && captured.complete(Unit)) release.await()
+                return snapshot
+            }
+        }
+        val disk = Disk()
+        val account = launch(routes, disk, home = TodoHome.Own)
+        val watcher = watch(account)
+        eventually { captured.isCompleted }
+        server.refuses = 404
+        account.library.forget(surfaceId)
+        release.complete(Unit)
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(TodoListState.Status.Missing, watcher.state.status)
+        assertTrue(watcher.state.active.isEmpty())
+        assertTrue(disk.values.values.none { "Milk" in it.toString() })
+    }
+
+    /** A slow write begun before the loss does not land over it. */
+    @Test
+    fun aWriteUnderWayWhenAListIsLostLeavesNothing() = runTest {
+        val server = FakeTodoServer(surfaceId)
+        server.seed(a1, "Milk")
+        val disk = Disk()
+        val release = CompletableDeferred<Unit>()
+        disk.slow = release
+        val account = launch(server, disk, home = TodoHome.Own)
+        val watcher = watch(account)
+        eventually { watcher.state.active.size == 1 && disk.slow == null }
+        server.refuses = 404
+        val forgetting = account.scope.launch { account.library.forget(surfaceId) }
+        eventually { watcher.state.active.isEmpty() }
+        release.complete(Unit)
+        eventually { forgetting.isCompleted }
+        assertTrue(disk.values.values.none { "Milk" in it.toString() })
+    }
+
+    /** Lost and given back before a waiting change went: it goes, to the list as it is now. */
+    @Test
+    fun aWaitingChangeIsSentWhenAListComesBack() = runTest {
+        val server = FakeTodoServer(surfaceId)
+        server.seed(a1, "Milk")
+        val unsaved = ArrayList<String>()
+        val account = launch(server, Disk(), home = TodoHome.Own) { _, text -> unsaved += text }
+        val watcher = watch(account)
+        eventually { !watcher.state.kept }
+        account.outbox.setOnline(false)
+        account.library.setText(surfaceId, a1, "Oat milk")
+        account.library.forget(surfaceId)
+        eventually { watcher.state.active.isEmpty() }
+        account.outbox.setOnline(true)
+        eventually(10) { server.order() == listOf("Oat milk") && account.outbox.pending.value.isEmpty() }
+        eventually { watcher.state.active.map { it.text } == listOf("Oat milk") }
+        assertTrue(unsaved.isEmpty())
+    }
+
+    /** Lost for good with a change waiting: its words are handed over, and nothing is sent. */
+    @Test
+    fun aWaitingChangeToALostListIsHandedOver() = runTest {
+        val server = FakeTodoServer(surfaceId)
+        server.seed(a1, "Milk")
+        val unsaved = ArrayList<String>()
+        val account = launch(server, Disk(), home = TodoHome.Own) { _, text -> unsaved += text }
+        val watcher = watch(account)
+        eventually { !watcher.state.kept }
+        account.outbox.setOnline(false)
+        account.library.setText(surfaceId, a1, "Oat milk")
+        server.refuses = 404
+        account.library.forget(surfaceId)
+        account.outbox.setOnline(true)
+        eventually(10) { account.outbox.pending.value.isEmpty() && unsaved == listOf("Oat milk") }
+        assertTrue(server.writeLog().isEmpty())
+        assertTrue(watcher.state.active.isEmpty())
+    }
+
+    /** The server's flag off answers 404 to everything: changes wait, and nothing is lost. */
+    @Test
+    fun whileTheServerServesNoListsChangesWait() = runTest {
+        val server = FakeTodoServer(surfaceId)
+        server.seed(a1, "Milk")
+        var served = true
+        val unsaved = ArrayList<String>()
+        val account = launch(server, Disk(), home = TodoHome.Own, served = { served }) { _, text -> unsaved += text }
+        val watcher = watch(account)
+        eventually { !watcher.state.kept }
+        served = false
+        server.refuses = 404
+        account.library.add(surfaceId, "Bread")
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertEquals(1, account.outbox.pending.value.size)
+        assertTrue(unsaved.isEmpty())
+        served = true
+        server.refuses = null
+        eventually(60) { server.snapshot().values.any { it.text == "Bread" } }
+    }
 }

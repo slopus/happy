@@ -28,7 +28,7 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>221</string>
+	<string>227</string>
 	<key>GIDClientID</key>
 	<string>$(HAPPY_GOOGLE_CLIENT).apps.googleusercontent.com</string>
 	<key>HappyAppVariant</key>
@@ -59,7 +59,7 @@
 		</dict>
 	</dict>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Allow Happy to show your photos and videos so you can share them in chats.</string>
+	<string>Allow Happy to show your photos and videos so you can share them, upload them and choose pictures.</string>
 	<key>PHPhotoLibraryPreventAutomaticLimitedAccessAlert</key>
 	<true/>
 	<key>NSPhotoLibraryAddUsageDescription</key>
@@ -70,6 +70,10 @@
 	<string>Allow Happy to use your microphone for calls, to talk with your coding agents and to dictate messages.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Allow Happy to turn what you say into text on this iPhone, so you can dictate messages to your agents.</string>
+	<key>NSLocationDefaultAccuracyReduced</key>
+	<true/>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Happy uses your approximate location, only while the app is open, for the servers you turn on “Share device location” for. Agents aren’t told it; artifacts and Spaces you open can read it.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Allow Happy to find and connect to local devices on your network.</string>
 	<key>UIApplicationSceneManifest</key>

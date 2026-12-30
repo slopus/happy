@@ -34,7 +34,8 @@ final class SecondaryStringsTests: XCTestCase {
         XCTAssertEqual(Strings.FilesDetail.changedFiles(1), "1 changed file")
         XCTAssertEqual(Strings.FilesDetail.changedFiles(3), "3 changed files")
         XCTAssertEqual(Strings.FilesDetail.loadingFile("a.swift"), "Loading a.swift...")
-        XCTAssertEqual(Strings.DiffDetail.showMoreLines(1), "Show 1 more lines")
+        XCTAssertEqual(Strings.DiffDetail.showMoreLines(1), "Show 1 more line")
+        XCTAssertEqual(Strings.DiffDetail.showMoreLines(3), "Show 3 more lines")
         // A function's English is not a literal the strings check can read:
         // each is compared with the English catalog here.
         for count in [0, 1, 2, 11, 59] {

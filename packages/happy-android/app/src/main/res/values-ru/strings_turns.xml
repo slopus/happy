@@ -81,11 +81,6 @@
     <string name="turn_tool_workflow">Рабочий процесс</string>
     <!-- A person's long message, cut at its first lines (iOS Strings.showFull); Show less is machine_launcher_show_less. -->
     <string name="conversation_show_full">Показать полностью</string>
-    <string name="agent_settings_completion_sound">Звук завершения</string>
-    <string name="agent_settings_completion_sound_always">Всегда</string>
-    <string name="agent_settings_completion_sound_focused">Когда в фокусе</string>
-    <string name="agent_settings_completion_sound_never">Никогда</string>
-    <string name="agent_settings_completion_sound_footer">Сигнал, когда разговор завершается. На этом телефоне он звучит, пока это подключение открыто, поэтому «Когда в фокусе» — то же, что «Всегда». Каждое подключение хранит ваш выбор на всех устройствах, где вы им пользуетесь.</string>
     <string name="turn_kind_read">Чтение</string>
     <string name="turn_kind_edit">Правка</string>
     <string name="turn_kind_explore">Обзор</string>
@@ -111,6 +106,6 @@
     <string name="agent_settings_always_bubbles">Всегда использовать пузыри</string>
     <string name="agent_settings_always_bubbles_footer">В чате агента его ответы и вызовы инструментов тоже показываются пузырями, на фоне каналов и личных сообщений. По умолчанию включено.</string>
     <string name="agent_settings_message_sound">Звук сообщения</string>
-    <string name="agent_settings_message_sound_footer">Звук, когда человек пишет в канале или личном сообщении, о которых вас уведомляют. Это не сигнал агента; он молчит для открытого разговора и в беззвучном режиме.</string>
+    <string name="agent_settings_message_sound_footer">Звук, когда человек пишет в канале или личном сообщении, о которых вас уведомляют. Он молчит для открытого разговора и в беззвучном режиме.</string>
     <string name="notification_channel_humans">Сообщения от людей</string>
 </resources>

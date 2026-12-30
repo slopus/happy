@@ -20,6 +20,8 @@ import com.slopus.happy.MainActivity
 import com.slopus.happy.R
 import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.agent.AgentPictures
+import com.slopus.happy.media.PicturePlace
+import com.slopus.happy.media.PictureQueue
 import com.slopus.happy.agent.HappyLink
 import com.slopus.happy.agent.HappyReferenceKind
 import com.slopus.happy.agent.HappyUrls
@@ -31,6 +33,7 @@ import com.slopus.happy.ui.picker.ChatDestination
 import com.slopus.happy.ui.picker.ChatPickerChat
 import kotlinx.coroutines.CancellationException
 import java.security.MessageDigest
+import kotlinx.coroutines.withContext
 
 /**
  * The chats offered by name in the system's share sheet: long-lived sharing
@@ -100,7 +103,8 @@ internal class ShareTargets(private val context: Context) {
         }
         val own = picture?.let { (path, thumbhash) ->
             try {
-                pictures.read(path, thumbhash).let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+                // Drawn nowhere here: after what is on screen.
+                withContext(PicturePlace(PictureQueue.Rank.Background)) { pictures.read(path, thumbhash) }.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

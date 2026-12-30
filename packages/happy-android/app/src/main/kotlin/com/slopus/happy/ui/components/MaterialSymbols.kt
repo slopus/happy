@@ -34,11 +34,27 @@ object MaterialSymbols {
                 strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
             ).build()
     }
+    /** [OpenInFull] turned back in: iOS's `arrow.down.right.and.arrow.up.left`. */
+    val CloseFullscreen: ImageVector by lazy {
+        ImageVector.Builder("CloseFullscreen", 24.dp, 24.dp, 24f, 24f)
+            .addPath(
+                addPathNodes("M18.25,10.25H13.75V5.75M13.75,10.25L19,5M5.75,13.75H10.25V18.25M10.25,13.75L5,19"),
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round,
+                strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
+            ).build()
+    }
     val CameraFlashOff: ImageVector by lazy { icon("CameraFlashOff", "M3.27,2L2,3.27 7,8.27V13h3v9l3.58,-6.14L20.73,23 22,21.73 3.27,2zM17,10h-4l4,-8H7v1.18l8.45,8.45L17,10z") }
     val ArrowBack: ImageVector by lazy { icon("ArrowBack", "M20,11H7.83l5.59,-5.59L12,4l-8,8 8,8 1.41,-1.41L7.83,13H20v-2z", mirrored = true) }
     /** iPadOS's `sidebar.left`: a window with its leading column ruled off. */
     val Sidebar: ImageVector by lazy {
         icon("Sidebar", "M19,4H5C3.9,4 3,4.9 3,6v12c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2V6c0,-1.1 -0.9,-2 -2,-2zM5,18V6h3v12H5zM19,18h-9V6h9v12z", mirrored = true)
+    }
+    /** [Sidebar] at the end: the column beside a document or todo list. */
+    val SidebarEnd: ImageVector by lazy {
+        icon("SidebarEnd", "M19,4H5C3.9,4 3,4.9 3,6v12c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2V6c0,-1.1 -0.9,-2 -2,-2zM5,18V6h9v12H5zM19,18h-3V6h3v12z", mirrored = true)
     }
     /** The navigation drawer's button. */
     val Menu: ImageVector by lazy { icon("Menu", "M3,18h18v-2H3v2zM3,13h18v-2H3v2zM3,6v2h18V6H3z") }

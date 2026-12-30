@@ -162,7 +162,7 @@ final class HappyScanTests: XCTestCase {
         let name = try XCTUnwrap(controller.accountForComputer?.shownName)
         XCTAssertEqual(name, Strings.AccountKind.cli)
         XCTAssertEqual(HappyScan.confirmation(for: .connectComputer(publicKey: key), context: context), "Connect this terminal to Happy CLI?")
-        XCTAssertNil(HappyScan.confirmation(for: .newAccountForComputer(publicKey: key), context: context))
+        XCTAssertEqual(HappyScan.confirmation(for: .newAccountForComputer(publicKey: key), context: context), Strings.OnboardingScanSwitch.prompt(.newCLI).message)
         XCTAssertNil(HappyScan.confirmation(for: .linkDevice(publicKey: key), context: context))
         await controller.signOut()
     }

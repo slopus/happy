@@ -59,8 +59,9 @@ public enum BrowserNetwork: Equatable, Sendable {
 
     /// The artifact route's refusals that mean its page can't open: the
     /// artifact is missing or not live, or its network isn't served (404);
-    /// the network's machine opens no connections (501) or is away (503).
-    public static let unavailable: Set<Int> = [404, 501, 503]
+    /// the network's machine opens no connections (501). One that is away
+    /// (503) may be back any moment, so that stays the status it is.
+    public static let unavailable: Set<Int> = [404, 501]
 }
 
 /// Which destinations a network's tunnels carry, as the agent's network

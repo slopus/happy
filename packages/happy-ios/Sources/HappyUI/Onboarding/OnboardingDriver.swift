@@ -26,8 +26,7 @@ final class OnboardingDriver {
     var awaitsSetup: Bool { holds && setup?.wait() != nil }
     /// A locally paired computer's setup is separate from a Cloud grant.
     let holds: Bool
-    /// The server's onboarding as it last answered, before the phone's own
-    /// step is put in it.
+    /// The last answer before shaping it into the phone’s walk.
     private var answered: Onboarding?
     /// The server was set up in the onboarding chat, as the join's own
     /// snapshot or any read since says: the same answer for every try.
@@ -40,8 +39,7 @@ final class OnboardingDriver {
         guard let connections, server != nil else { return false }
         return connections.signInRevision(for: id) != revision || connections.server(for: id) != server || connections.signedOut(id)
     }
-    private enum GrantCheck { case reconcile, finishPair }
-    private var checkingGrant: GrantCheck?
+    private var checkingGrant = false
     private var lostApproval: (handoff: UUID, recovered: @MainActor () -> Void)?
     private var readRevision = 0
     private var binding: String? { answered?.desktopHandoff?.sessionBinding }
@@ -85,7 +83,7 @@ final class OnboardingDriver {
         self.connections = connections
         revision = connections?.signInRevision(for: id)
         // A server held by an older build (Set up AI on your computer):
-        // its own walk now, with Continue on your computer in it.
+        // the server’s own gates now decide when setup is complete.
         if server != nil, setup?.wait() != nil { setup?.end() }
         holds = setup != nil && server == nil
         flow = OnboardingFlow(onboarding: holds ? Onboarding.setup(setup?.wait()) : nil)
@@ -125,7 +123,8 @@ final class OnboardingDriver {
 
     /// The initial read from this join can only precede a live response.
     func seed(_ onboarding: Onboarding) {
-        if answered == nil { try? take(onboarding) }
+        // A join snapshot has no chat ownership. Wait for the live read before opening gates.
+        if answered == nil, !onboarding.hasOpenChat { try? take(onboarding) }
     }
 
     private func take(_ onboarding: Onboarding) throws {
@@ -138,23 +137,18 @@ final class OnboardingDriver {
             // previous binding may carry over to this session.
             resetWalk()
         }
-        if onboarding.desktopHandoff != nil, !onboarding.canFinishOnPhone { cancelCompletion() }
+        if onboarding.continueOnDesktop || (onboarding.desktopHandoff != nil && !onboarding.canFinishOnPhone) { cancelCompletion() }
         rechecking = false
         answered = onboarding
         if onboarding.finished, let chief = onboarding.chiefOfStaff { chiefIntro = chief.started ? nil : chief }
-        let check = checkingGrant
-        checkingGrant = nil
-        let signedIn = onboarding.desktopHandoff == nil && OnboardingCache.computerSignedIn(for: id)
-        send(.read(onboarding.notificationsInChat().paymentsOff(paymentsOff ?? false)
-            .computerStep(signedIn: signedIn, walking: flow.screen == .walking)))
+        checkingGrant = false
+        send(.read(onboarding.notificationsInChat().paymentsOff(paymentsOff ?? false).computerStep()))
         if paymentsOff == nil, onboarding.asksPayments { askPayments() }
         if let lostApproval, redeemed(lostApproval.handoff) {
             self.lostApproval = nil
             lostApproval.recovered()
         }
         if onboarding.desktopHandoff?.state == .complete { lostApproval = nil }
-        if onboarding.desktopHandoff?.waiting == true { followSetup() }
-        if check == .finishPair, flow.plan?.skippable == true { send(.leave(Onboarding.computerGate)) }
         if let retry, retry.after <= .now, onboarding.canFinishOnPhone {
             complete(retry.ticket, attempts: retry.attempts)
         }
@@ -168,11 +162,10 @@ final class OnboardingDriver {
         let login = binding
         try await read()
         guard login == binding, server != nil, !stopped, flow.screen == .walking, flow.pinned == Onboarding.computerGate,
-              let gate = flow.plan?.current else { throw ComputerSignIn.Failure.cancelled }
-        let intent: ComputerSignIn.Intent = gate.blocking ? .inference : .pair
+              answered?.desktopHandoff?.required == true else { throw ComputerSignIn.Failure.cancelled }
         let accepted: ComputerSignIn.Intent?
         do {
-            accepted = try await signIn.approve(request, bearer: bearer, onboarding: intent) { [client] id in
+            accepted = try await signIn.approve(request, bearer: bearer, onboarding: .inference) { [client] id in
                 try? await client.cancelDesktopHandoff(id)
             }
         } catch {
@@ -186,23 +179,12 @@ final class OnboardingDriver {
             throw error
         }
         guard !stopped, login == binding else { throw ComputerSignIn.Failure.cancelled }
-        if answered?.desktopHandoff == nil, accepted == nil {
-            // Only a server without either part of the new contract uses
-            // the old mark. It is ignored by every handoff-aware response.
-            OnboardingCache.keepComputerSignedIn(for: id)
-            if let answered { try take(answered) }
-            send(.leave(Onboarding.computerGate))
-        } else if accepted == .inference, var pending = answered, pending.desktopHandoff?.state == .some(.none) {
+        if accepted == .inference, var pending = answered, pending.desktopHandoff?.state == .some(.none) {
             // The cluster has confirmed a pending handoff. Hold even if
             // the first GET is lost. Never regress a redeemed grant.
             pending.desktopHandoff?.state = .pending
             pending.desktopHandoff?.required = true
             try take(pending)
-        } else if (accepted ?? intent) == .pair {
-            // No desktop work is required. A grant that changed modes
-            // first needs the fresh gate to replace the blocking one.
-            if flow.plan?.skippable == true { send(.leave(Onboarding.computerGate)) }
-            else { return refreshGrant(.finishPair) }
         }
         // The relay accepted a sealed grant. Only the server can say it was
         // redeemed or that the desktop has finished. Never leave inference.
@@ -215,20 +197,13 @@ final class OnboardingDriver {
         return UUID(uuidString: id) == grant
     }
 
-    private func refreshGrant(_ check: GrantCheck = .reconcile) {
+    private func refreshGrant() {
         guard !stopped else { return }
         // An SSE-triggered read from before the grant cannot reconcile it.
         readRevision += 1
-        checkingGrant = check
+        checkingGrant = true
         Task { try? await read() }
         followSetup()
-    }
-
-    /// Skip for now on Continue on your computer: made here, so only this
-    /// walk passes it.
-    func skipComputer() {
-        guard checkingGrant == nil, flow.plan?.skippable == true else { return }
-        send(.leave(Onboarding.computerGate))
     }
 
     func send(_ event: OnboardingFlow.Event) {
@@ -246,16 +221,21 @@ final class OnboardingDriver {
         // A Cloud walk is kept across launches, its Chief of Staff's page
         // too; a pairing's wait is its computer's.
         if server != nil, let walks = flow.walks { OnboardingCache.keepWalking(walks || chiefIntro != nil, for: id) }
+        if waitingForDesktop { followSetup() }
         if flow != before || chiefIntro != renderedIntro {
             renderedIntro = chiefIntro
             presenter?.render()
         }
     }
 
+    private var waitingForDesktop: Bool {
+        answered?.desktopHandoff?.waiting == true || flow.pinned == Onboarding.computerGate || flow.pinned == Onboarding.setupGate
+    }
+
     private var needsFollow: Bool {
         if awaitsSetup { return true }
         guard HappyCloud.isCloud(server) else { return false }
-        return answered == nil || checkingGrant != nil || retry != nil || rechecking || answered?.desktopHandoff?.waiting == true
+        return answered == nil || checkingGrant || retry != nil || rechecking || waitingForDesktop
     }
 
     /// SSE is a hint. While waiting, a short fallback poll covers missed
@@ -282,7 +262,7 @@ final class OnboardingDriver {
         cancelCompletion()
         lostApproval = nil
         readRevision += 1
-        checkingGrant = nil
+        checkingGrant = false
         let top = flow.top
         flow = OnboardingFlow()
         flow.step(.opened())
@@ -381,7 +361,7 @@ final class OnboardingDriver {
     private var queue: [CheckedContinuation<Void, Never>] = []
     private var reading = false
 
-    func read(skipping gate: OnboardingGate? = nil) async throws {
+    func read(skipping gate: OnboardingGate? = nil, initial: Onboarding? = nil) async throws {
         let requestedBinding = binding
         if reading { await withCheckedContinuation { queue.append($0) } }
         reading = true
@@ -426,16 +406,17 @@ final class OnboardingDriver {
             }
             send(.leave(gate.id))
         } else {
-            try await refresh()
+            try await refresh(initial: answered == nil ? initial : nil)
         }
     }
 
     /// Called inside the read queue, including when a skip lost its answer.
-    private func refresh() async throws {
+    private func refresh(initial: Onboarding? = nil) async throws {
         let revision = readRevision
         do {
             notifications = await Self.notificationPermission()
-            let answer = try await client.onboarding()
+            let answer: Onboarding
+            if let initial, !initial.hasOpenChat { answer = initial } else { answer = try await client.onboarding() }
             try Task.checkCancellation()
             guard !stopped else { throw CancellationError() }
             if revision == readRevision { try take(answer) }

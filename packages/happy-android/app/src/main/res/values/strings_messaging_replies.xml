@@ -16,7 +16,7 @@
     <string name="messaging_reply_gone">The message you\'re replying to was deleted.</string>
     <string name="messaging_reply_refused">You can\'t reply to that message.</string>
     <string name="messaging_reply_cancel">Cancel reply</string>
-    <string name="messaging_agent_name">Happy (for %1$s)</string>
+    <string name="messaging_agent_name">%2$s (for %1$s)</string>
     <string name="messaging_forwarded_from">Forwarded from %1$s</string>
     <string name="messaging_forwarded_from_in">Forwarded from %1$s in #%2$s</string>
     <string name="messaging_forwarded_from_task">Forwarded from a task</string>

@@ -29,6 +29,9 @@ class CallsStoreTest {
         val asked = mutableListOf<String>()
         var heartbeatRefusal: CallRefusal? = null
         var tokenRefusal: CallRefusal? = null
+        /** Calls the server has no more. */
+        val missing = mutableSetOf<String>()
+        var recording: CallRecording? = null
         fun session() = CallSession(CallRelay("https://relay/secret", null, listOf("moq-transport-18"), expiresAt), "calls/k1", "calls/k1/pme", "pme", "mp4a.40.2", "opus", ByteArray(32))
         override suspend fun start(channelId: String, mutationId: String): CallJoined { asked += "start $channelId"; return CallJoined(call, session()) }
         override suspend fun join(callId: String, mutationId: String): CallJoined { asked += "join $callId"; return CallJoined(call, session()) }
@@ -36,9 +39,9 @@ class CallsStoreTest {
         override suspend fun heartbeat(callId: String) { asked += "heartbeat"; heartbeatRefusal?.let { throw CallException(it) } }
         override suspend fun leave(callId: String, mutationId: String): Call { asked += "leave"; return call.copy(status = CallStatus.Ended) }
         override suspend fun decline(callId: String, mutationId: String): Call { asked += "decline"; return call }
-        override suspend fun call(callId: String): Call { asked += "get"; return call }
-        override suspend fun history(channelId: String, before: String?, limit: Int) = listOf(call) to null
-        override suspend fun recording(callId: String): CallRecording? = null
+        override suspend fun call(callId: String): Call? { asked += "get $callId"; return if (callId in missing) null else call.copy(id = callId) }
+        override suspend fun history(channelId: String, before: String?, limit: Int): Pair<List<Call>, String?> { asked += "list $channelId $limit"; return listOf(call) to null }
+        override suspend fun recording(callId: String): CallRecording? = recording
         override suspend fun track(callId: String, participantId: String, track: String, from: Long) = ByteArray(0)
     }
 
@@ -189,5 +192,93 @@ class CallsStoreTest {
         store.muted(true)
         assertTrue(media.muted)
         assertTrue(store.snapshot.value.active!!.muted)
+    }
+
+    private class Player : CallRecordingPlayer {
+        override val playback = kotlinx.coroutines.flow.MutableStateFlow<CallPlayback?>(null)
+        override suspend fun play(recording: CallRecording): Boolean { playback.value = CallPlayback(recording.callId, CallPlayback.Status.Playing, 0, 1000); return true }
+        override fun pause() {}
+        override fun stop() { playback.value = null }
+    }
+
+    private fun deleted(callId: String) = AgentEvent(null, CallEvents.CALL_DELETED, JsonObject(mapOf("callId" to JsonPrimitive(callId), "channelId" to JsonPrimitive("c1"))))
+
+    @Test
+    fun aCallDeletedWithItsMessageEndsItHere() = runTest {
+        val media = Media()
+        val store = store(Backend(call(), Long.MAX_VALUE / 2), media)
+        store.start("c1")
+        runCurrent()
+        events.emit(deleted("k1"))
+        runCurrent()
+        assertNull(store.snapshot.value.active)
+        assertTrue(media.closed)
+        assertEquals(emptyMap<String, Call>(), store.snapshot.value.live)
+    }
+
+    @Test
+    fun aChannelsCallsAreReadByIdAsTheirCardsShowAndNothingIsListed() = runTest {
+        val backend = Backend(call(CallStatus.Ended), Long.MAX_VALUE / 2)
+        backend.missing += "old"
+        val history = store(backend, Media()).history("c1", backgroundScope, null)
+        runCurrent()
+        assertEquals("nothing is read before a card asks", emptyList<String>(), backend.asked)
+        history.want("k1")
+        history.want("k1")
+        history.want("old")
+        runCurrent()
+        assertEquals(listOf("get k1", "get old"), backend.asked)
+        assertEquals(setOf("k1"), history.snapshot.value.calls.keys)
+        assertEquals(setOf("old"), history.snapshot.value.gone)
+        // Held or gone: never asked again.
+        history.want("k1")
+        history.want("old")
+        runCurrent()
+        assertEquals(2, backend.asked.size)
+        // An update to a call held reads it again.
+        events.emit(AgentEvent(null, CallEvents.CALL_UPDATED, JsonObject(mapOf("call" to JsonObject(mapOf("id" to JsonPrimitive("k1"), "channelId" to JsonPrimitive("c1")))))))
+        runCurrent()
+        assertEquals("get k1", backend.asked.last())
+    }
+
+    @Test
+    fun aDeletedCallIsGoneAndItsRecordingStops() = runTest {
+        val backend = Backend(call(CallStatus.Ended), Long.MAX_VALUE / 2)
+        backend.recording = CallRecording("k1", RecordingStatus.Ready, 1000, listOf(RecordingTrack("pme", "me", "audio", "mp4a.40.2", "audio/mp4", 0, 1000, 10, true)))
+        val player = Player()
+        val history = store(backend, Media()).history("c1", backgroundScope, player)
+        history.want("k1")
+        runCurrent()
+        history.play("k1")
+        runCurrent()
+        assertEquals("k1", history.snapshot.value.playback?.callId)
+        events.emit(deleted("k1"))
+        runCurrent()
+        assertNull(player.playback.value)
+        assertNull(history.snapshot.value.playback)
+        assertEquals(emptyMap<String, Call>(), history.snapshot.value.calls)
+        assertEquals(setOf("k1"), history.snapshot.value.gone)
+        assertNull(history.snapshot.value.recordings["k1"])
+    }
+
+    @Test
+    fun anOpenChannelsCallGoingOnIsHeldOnOpeningAndAfterAReconnect() = runTest {
+        val backend = Backend(call(CallStatus.Ended), Long.MAX_VALUE / 2)
+        val store = store(backend, Media())
+        val close = store.channelOpen("c1")
+        runCurrent()
+        assertEquals(listOf("list c1 1"), backend.asked)
+        assertEquals("an ended call is no channel's current one", emptyMap<String, Call>(), store.snapshot.value.live)
+        // One started while the phone was away is read on the reconnect.
+        backend.call = call(CallStatus.Active, startedBy = "them")
+        events.emit(AgentEvent(null, AgentEvent.HELLO, JsonObject(emptyMap())))
+        runCurrent()
+        assertEquals("k1", store.snapshot.value.live["c1"]?.id)
+        // Closed, it isn't read again.
+        close()
+        backend.asked.clear()
+        events.emit(AgentEvent(null, AgentEvent.HELLO, JsonObject(emptyMap())))
+        runCurrent()
+        assertTrue(backend.asked.none { it.startsWith("list") })
     }
 }

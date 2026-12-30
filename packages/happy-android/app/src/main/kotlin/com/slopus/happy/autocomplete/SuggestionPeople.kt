@@ -37,7 +37,7 @@ fun mentionMarkdown(user: TeamUser): String? {
     return if (label.isEmpty()) null else "[$label]($url)"
 }
 
-/** A person's (or, in the composer, an agent's, a Surface's or a channel's) mention in a draft: [start] to [end] of its Markdown, shown as [shown] ("@Name", "#name"). */
+/** A person's (or, in the composer, an agent's, a vault's or a channel's) mention in a draft: [start] to [end] of its Markdown, shown as [shown] ("@Name", "#name"). */
 data class DraftMention(val start: Int, val end: Int, val shown: String)
 
 /**
@@ -51,7 +51,7 @@ fun draftMentions(draft: String): List<DraftMention> = draftMentions(draft) { ur
 /**
  * What the composer shows as one token in [draft]: [draftMentions]' people,
  * and the agents (`happy://agents/…`, a bot named in a Chief of Staff ask)
- * and Surfaces it links as "@Name", as desktop's composer does, and the
+ * and vaults it links as "@Name", as desktop's composer does, and the
  * channels it links as "#name". Display only: what is sent stays the Markdown.
  */
 fun composerMentions(draft: String): List<DraftMention> = draftMentions(draft, HappyReferences::composerMention)

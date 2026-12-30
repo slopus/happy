@@ -29,8 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
-import com.slopus.happy.agent.Surface
-import com.slopus.happy.agent.SurfaceType
+import com.slopus.happy.agent.Vault
 import com.slopus.happy.agent.VaultAccess
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
@@ -43,8 +42,7 @@ import com.slopus.happy.ui.components.StatePage
 import com.slopus.happy.ui.components.hairline
 import com.slopus.happy.ui.connection.ActionMenu
 import com.slopus.happy.ui.connection.HoldAction
-import com.slopus.happy.ui.connection.RowTile
-import com.slopus.happy.ui.connection.TileMark
+import com.slopus.happy.ui.connection.VaultMark
 import com.slopus.happy.ui.theme.HappyTheme
 import kotlinx.serialization.Serializable
 
@@ -59,14 +57,14 @@ object FilesTags {
 
 /**
  * Every vault of the team the reader sees ([vaults], by name; null while
- * the Surfaces are read), one card of rows, each its vault's mark, its
+ * they are read), one card of rows, each its vault's mark, its
  * name and what the reader may do in it (View only, No access, the Policy
  * vault). A row opens the vault's own page, its folders and files with
  * their previews ([onOpen]); held, it offers Edit, its name ([onEdit]), greyed where it isn't the
  * reader's to change ([editable]).
  */
 @Composable
-fun FilesScreen(vaults: List<Surface>?, onBack: () -> Unit, onOpen: (Surface) -> Unit, onEdit: ((Surface) -> Unit)? = null, editable: (Surface) -> Boolean = { true }) {
+fun FilesScreen(vaults: List<Vault>?, onBack: () -> Unit, onOpen: (Vault) -> Unit, onEdit: ((Vault) -> Unit)? = null, editable: (Vault) -> Boolean = { true }) {
     Screen(header = { StackHeader(stringResource(R.string.vaults_files_title), onBack) }) {
         when {
             vaults == null -> ItemList(Modifier.testTag(FilesTags.LIST)) {
@@ -91,7 +89,7 @@ fun FilesScreen(vaults: List<Surface>?, onBack: () -> Unit, onOpen: (Surface) ->
 }
 
 @Composable
-private fun VaultRow(vault: Surface, onEdit: (() -> Unit)?, editable: Boolean, onClick: () -> Unit) {
+private fun VaultRow(vault: Vault, onEdit: (() -> Unit)?, editable: Boolean, onClick: () -> Unit) {
     val colors = HappyTheme.colors
     val haptics = LocalHapticFeedback.current
     var menu by remember { mutableStateOf(false) }
@@ -111,12 +109,11 @@ private fun VaultRow(vault: Surface, onEdit: (() -> Unit)?, editable: Boolean, o
             .testTag(FilesTags.vault(vault.id)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RowTile.surface(SurfaceType.VAULT).let { (glyph, tile) -> TileMark(if (vault.showsLock) Ionicon.LockClosedOutline else glyph, tile) }
+        VaultMark(vault.picture, vault.thumbhash, vault.showsLock)
         Spacer(Modifier.width(ItemSpec.iconGap))
         Column(Modifier.weight(1f)) {
             Text(vault.name.ifBlank { stringResource(R.string.vaults_files_untitled) }, style = ItemSpec.title, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val detail = when {
-                vault.policyVault -> stringResource(R.string.vaults_files_policy)
                 vault.access == VaultAccess.None -> stringResource(R.string.vaults_files_no_access)
                 vault.access == VaultAccess.Read -> stringResource(R.string.vaults_files_read_only)
                 else -> null
@@ -127,19 +124,19 @@ private fun VaultRow(vault: Surface, onEdit: (() -> Unit)?, editable: Boolean, o
     }
 }
 
-/** [FilesScreen] over the open connection's Surfaces, live; a vault opens as a link to it does. */
+/** [FilesScreen] over the open connection's vaults, live; a vault opens as a link to it does. */
 @Composable
-fun FilesPage(graph: AppGraph, connectionId: String, onBack: () -> Unit, onOpen: (Surface) -> Unit) {
+fun FilesPage(graph: AppGraph, connectionId: String, onBack: () -> Unit, onOpen: (Vault) -> Unit) {
     val session = remember(connectionId) { graph.agentSessions.session(connectionId) }
     if (session == null) {
         FilesScreen(emptyList(), onBack, onOpen)
         return
     }
-    val catalog by session.surfaces.collectAsStateWithLifecycle()
+    val vaults by session.vaultList.collectAsStateWithLifecycle()
     // Every vault the reader may see, not only those in their list: read once as the page opens.
     androidx.compose.runtime.LaunchedEffect(session) {
         try {
-            session.refreshSurfaces()
+            session.refreshVaults()
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -149,8 +146,8 @@ fun FilesPage(graph: AppGraph, connectionId: String, onBack: () -> Unit, onOpen:
     val writes = session.permissions.collectAsStateWithLifecycle().value.canWrite
     val edits = com.slopus.happy.ui.connection.rememberEntityAvatarEdits(session)
     FilesScreen(
-        if (catalog.loaded) catalog.of(SurfaceType.VAULT) else null, onBack, onOpen,
-        onEdit = { com.slopus.happy.ui.surfaces.editVault(session, edits, it) },
-        editable = { com.slopus.happy.ui.surfaces.vaultEditable(it, writes) },
+        if (vaults.loaded) vaults.vaults else null, onBack, onOpen,
+        onEdit = { editVault(session, edits, it) },
+        editable = { vaultEditable(it, writes) },
     )
 }

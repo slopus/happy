@@ -396,8 +396,10 @@ public struct PluginShelf: Equatable, Sendable, Identifiable {
     public var id: String
     public var title: String
     public var plugins: [Plugin]
+    /// Under them: those made on the server.
+    public var custom: [CustomPlugin]
 
-    public init(id: String, title: String, plugins: [Plugin]) { self.id = id; self.title = title; self.plugins = plugins }
+    public init(id: String, title: String, plugins: [Plugin], custom: [CustomPlugin] = []) { self.id = id; self.title = title; self.plugins = plugins; self.custom = custom }
 }
 
 /// One of the facts under a plugin's header: a small caption, a big value
@@ -465,7 +467,7 @@ extension PluginCatalog {
     ///   may be installed more than once: a shelf per category by its
     ///   order, then the plugins without a store page.
     /// - Installed: everything installed, what needs setup first.
-    /// - Made by your team: what isn't built in.
+    /// - Made by your team: what isn't built in, then the custom plugins.
     /// - Searching, any tab: one shelf of what matches there.
     public func shelves(_ segment: PluginStoreSegment, query: String = "", words: ShelfWords = ShelfWords()) -> [PluginShelf] {
         let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
@@ -480,7 +482,9 @@ extension PluginCatalog {
             return installed.isEmpty ? [] : [PluginShelf(id: "installed", title: words.installed, plugins: installed)]
         case .team:
             let team = kept.filter { !$0.publisher.builtIn }
-            return team.isEmpty ? [] : [PluginShelf(id: "team", title: words.team, plugins: team)]
+            let typed = query.trimmingCharacters(in: .whitespaces)
+            let made = custom.filter { !searching || $0.name.localizedCaseInsensitiveContains(typed) || $0.description.localizedCaseInsensitiveContains(typed) }
+            return team.isEmpty && made.isEmpty ? [] : [PluginShelf(id: "team", title: words.team, plugins: team, custom: made)]
         case .discover:
             if searching { return kept.isEmpty ? [] : [PluginShelf(id: "results", title: words.results, plugins: kept)] }
             var shelves: [PluginShelf] = []
@@ -503,7 +507,7 @@ extension PluginCatalog {
 
     /// How many each tab holds, beside its name.
     public var installedCount: Int { plugins.filter(isInstalled).count }
-    public var teamCount: Int { plugins.filter { !$0.publisher.builtIn }.count }
+    public var teamCount: Int { plugins.filter { !$0.publisher.builtIn }.count + custom.count }
 
     /// A plugin's facts row: abilities, its status once installed (else
     /// what setting it up takes), pricing, maker, then its own facts.

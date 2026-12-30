@@ -32,7 +32,7 @@ class CredentialStorageTest {
     /** Credentials and installation-bound registration state, by the names the stores use. */
     private val secretFiles = listOf(
         ExpoSecureStore.PREFS_NAME, AccountStore.CREDENTIALS_PREFS_NAME, AgentConnections.SECRETS_PREFS, KeystoreGuestStorage.PREFS_NAME,
-        CloudPushRuntime.PREFS,
+        CloudPushRuntime.PREFS, com.slopus.happy.connection.CloudSessions.PREFS,
     ).map { "$it.xml" }
 
     @Test

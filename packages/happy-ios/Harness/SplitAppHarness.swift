@@ -427,6 +427,8 @@ final class SplitAppHarness {
                 } else {
                     home.push(.settings, context: context)
                 }
+            } else if let show = option("-show"), let session = controller.session {
+                await SideInsetsScreens.openLegacy(show, home: home, session: session, context: context)
             } else if let id = option("-open") {
                 Self.open(id, from: home, context: context, agent: agent, animated: arguments.contains("-animated"))
                 try? await Task.sleep(for: .seconds(1))
@@ -451,7 +453,7 @@ final class SplitAppHarness {
                 shell.setSidebarHidden(true)
             }
             if arguments.contains("-attachPreviewTour") {
-                await AttachPreviewTour.run(window: window, caption: option("-caption") ?? "A caption long enough to wrap onto a second line here")
+                await AttachPreviewTour.run(window: window)
             }
             if arguments.contains("-resizeLoop") { await Self.resizeLoop(window) }
             if arguments.contains("-lowPowerTour") { await Self.lowPowerTour(window: window, home: home, context: context) }

@@ -249,6 +249,8 @@ enum ChatDrawItem {
     /// A running tool's timer: whole seconds since `since` (ms), as "12.0s",
     /// at the row's text size (nil: the designed size).
     case elapsed(since: Int64, frame: CGRect, text: TextEnvironment?)
+    /// A running call's clock at its line's far right (`ChatToolClockLabel`).
+    case clock(ChatToolClock, frame: CGRect)
     /// A ring whose opacity breathes while a reply is on its way
     /// (PermissionFooter's loading ring).
     case pulse(ChatBox)

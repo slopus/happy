@@ -828,6 +828,10 @@
     "onboarding.openStep": "打开 Happy 并选择 Link Mobile App",
     "onboarding.openBody": "这是电脑上设置的最后一步，二维码会显示在那里。",
     "onboarding.scanStep": "扫描二维码",
+    "onboarding.setUpServer": "设置服务器",
+    "onboarding.welcomeEmailBody": "我们会向你的邮箱发送验证码，输入后即可继续。",
+    "onboarding.continueWithoutAccount": "不使用账号继续",
+    "onboarding.scanHint": "从 happy.engineering 下载 Happy Desktop，选择“关联手机 App”。",
     "onboarding.scanButton": "扫描二维码",
     "onboarding.pasteLink": "无法扫描二维码？改为粘贴链接",
     "onboarding.pasteLinkTitle": "粘贴链接",
@@ -1115,10 +1119,6 @@
     },
     "newWork.botFailed": {
       "t": "无法启动机器人。${reason}你的文字和附件仍保留在这里。"
-    },
-    "computerStep.desktopButton": "继续手机端引导",
-    "computerStep.switch": {
-      "t": "在顶部切换到 ${cloud}，然后点击彩虹色的“${desktopButton}”按钮。"
     },
     "cloudInvites.revoke": "撤销",
     "cloudInvites.revokeTitle": "撤销此邀请？",

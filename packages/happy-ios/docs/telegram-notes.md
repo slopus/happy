@@ -216,16 +216,15 @@ selection counts and an inline caption panel. It can expand to full screen
 and sends selected assets straight from the sheet (`send(mode:…)`), with a
 preview/editing step before sending.
 
-**What we do.** The attachment flow belongs to the Composer workstream.
-happy-app has no sheet: it uses the system pickers (`useImagePicker`) and
-shows picked images in a strip above the text field
-(`AgentInputAttachmentStrip`). The port keeps that:
-`PHPickerViewController` for photos, `UIImagePickerController` for the
-camera and `UIDocumentPickerViewController` for files. Each pick is copied
-into the account's `files/` directory and becomes an `OutgoingAttachment`,
-previewed in the strip and sent with the text through `ChatSending`. The
-chat's part is only the container the composer lives in (section 4) and
-rendering the resulting `file` tool rows.
+**What we do.** The "+" opens Telegram's sheet (`AttachSheetViewController`)
+with two containers, the gallery and Files. Unlike Telegram's it has no
+caption and never sends: the count at its top right, or the check in the
+full-screen preview, adds the picks to the draft (`AttachMenuPresenter`), and
+the composer's own button sends them. What waits shows in a strip above the
+text field (`AgentInputAttachmentStrip`), a video as its first frame with a
+camera badge and its length. The system's picker is left for a library the
+app may not read. Every other place that takes a photo uses the same sheet
+without Files (`LibraryPicker`).
 
 ## 6. The scroll indicator, and insets under the finger
 

@@ -13,15 +13,16 @@ extension ChatPlanner {
     static func channelAgent(_ item: ChatItem, owner: String, key: Key, syntax: CodeSyntaxService) -> ChatRowPlan {
         let environment = key.environment
         let people = key.people
+        let agent = people?.agent ?? ChannelAgent()
         let ownerName = owner == people?.me ? Strings.Messaging.forYou : people?.name(owner) ?? ""
         // Its name on the first of a run, in Happy's colour, whom it is for after it.
         let name: MeasuredText? = item.continues ? nil : {
-            let line = NSMutableAttributedString(attributedString: ChatTextStyles.personName.string(Strings.Messaging.happy, color: Palette.agentName,
+            let line = NSMutableAttributedString(attributedString: ChatTextStyles.personName.string(agent.name, color: Palette.agentName,
                                                                                                     lineBreakMode: .byTruncatingTail, in: environment))
             line.append(ChatTextStyles.agentOwner.string(" " + Strings.Messaging.happyFor(ownerName), color: Palette.textSecondary, lineBreakMode: .byTruncatingTail, in: environment))
             return MeasuredText(line, maxLines: 1)
         }()
-        return channelMarkdown(item, own: false, fill: Palette.agentBubble, name: name, face: ChatPersonFace(userId: "happy:\(owner)", mark: .happy), said: Strings.Messaging.happyMessage(for: ownerName),
+        return channelMarkdown(item, own: false, fill: Palette.agentBubble, name: name, face: ChatPersonFace(userId: "happy:\(owner)", mark: agent.mark), said: Strings.Messaging.happyMessage(for: ownerName, agent: agent.name),
                                key: key, syntax: syntax)
     }
 

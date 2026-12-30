@@ -9,8 +9,8 @@ import Foundation
 public enum Drawer {
     /// The places' kinds, in the drawer's order (Android's too): a Happy
     /// Cloud server's Automations, Plugins, Pipelines and Widgets after the person's own,
-    /// then the team's Handbook, Memory and Files.
-    public static let placeKinds = ["inbox", "feed", "artifacts", "automations", "plugins", "pipelines", "widgets", "handbook", "memory", "files"]
+    /// then the team's Handbook, Memory, Files and Quests.
+    public static let placeKinds = ["inbox", "feed", "artifacts", "automations", "plugins", "pipelines", "widgets", "handbook", "memory", "files", Quest.pageKind]
     public static let homeId = "drawer:home"
     public static let settingsId = "drawer:settings"
     public static let surfacesId = "drawer:surfaces"
@@ -48,7 +48,7 @@ public enum Drawer {
         let top = rows.filter { $0.depth == 0 && $0.kind == .space }
         let places = placeKinds.compactMap { kind in top.first { $0.targetKind == kind } }
         let opened = top.filter { $0.openSpace != nil }
-        let surfaces = top.filter { $0.targetKind == "surface" }
+        let surfaces = top.filter { $0.isSurface }
         let divider = surfaces.isEmpty ? [] : [Row(id: surfacesId, nodeId: surfacesId, kind: .separator, label: "")]
         var items = [home] + places + divider + surfaces
         guard !opened.isEmpty else { return items }
@@ -66,9 +66,7 @@ public enum Drawer {
     /// on), each group parted from the one before. Search still finds what
     /// went.
     public static func home(_ rows: [Row]) -> [Row] {
-        // A server project's tab is the sidebar layout's alone; the
-        // Projects section stays.
-        let drawn = Set(placeKinds + ["surface", "openSpace", ServerProject.rowKind])
+        let drawn = Set(placeKinds + ["surface", "vault", "openSpace"])
         var kept: [Row] = []
         var keeping = true
         for row in rows where row.id != "open-spaces:heading" {

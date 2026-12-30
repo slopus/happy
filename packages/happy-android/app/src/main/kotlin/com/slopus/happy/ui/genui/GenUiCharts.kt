@@ -2,6 +2,8 @@ package com.slopus.happy.ui.genui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,12 +12,16 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -35,32 +41,46 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.slopus.happy.R
 import com.slopus.happy.genui.Element
 import com.slopus.happy.genui.PlotKind
 import com.slopus.happy.genui.TextRole
+import com.slopus.happy.ui.components.MaterialSymbols
+import com.slopus.happy.ui.components.hairline
 import com.slopus.happy.ui.theme.HappyTheme
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * A chart from what the daemon computed: line, area and bar at 16:9 under
  * their legend; a donut as a ring with the centre text and a legend of values
- * and shares under it.
+ * and shares under it. A `maxHeight` caps the plot with its axis labels, or
+ * the ring; where that takes a good deal off it, a control in its top corner
+ * expands it in place and folds it back.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun PlotView(e: Element.Plot, modifier: Modifier) {
+internal fun PlotView(key: String, e: Element.Plot, modifier: Modifier) {
+    val most = e.maxHeight?.let(GenUiSpec::maxHeight)
     val shared = LocalGenUiColors.current
     Column(modifier.fillMaxWidth().semantics { contentDescription = e.summary }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (e.kind == PlotKind.Donut) {
-            Donut(e)
+            Donut(key, e, most)
             return@Column
         }
         if (e.legend.isNotEmpty()) {
@@ -68,7 +88,57 @@ internal fun PlotView(e: Element.Plot, modifier: Modifier) {
                 e.legend.forEach { LegendKey(it.label, shared.plot(it.color)) }
             }
         }
-        Plot(e, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+        Capped(key, most, GenUiSpec.expandClear, { (it * 9f / 16f).roundToInt() }) { Plot(e, Modifier) }
+    }
+}
+
+/**
+ * [content] as wide as it is given and [full] of that tall, at most [most]
+ * until the person expands it (`GenUiState.expanded`). The control is only
+ * there where expanding shows [GenUiSpec.expandMin] more of the chart, which
+ * then ends [clear] short of the edge: the control covers none of it.
+ */
+@Composable
+private fun Capped(key: String, most: Dp?, clear: Dp, full: (width: Int) -> Int, content: @Composable () -> Unit) {
+    val expanded = LocalGenUi.current?.state?.expanded
+    val open = expanded?.get(key) == true
+    Layout(content = {
+        content()
+        if (most != null && expanded != null) ExpandControl(open) { if (open) expanded.remove(key) else expanded[key] = true }
+    }) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val natural = full(width)
+        val cap = most?.roundToPx() ?: natural
+        val height = if (open) natural else minOf(natural, cap)
+        val control = if (natural - cap >= GenUiSpec.expandMin.roundToPx()) measurables.getOrNull(1)?.measure(Constraints()) else null
+        val chart = measurables[0].measure(Constraints.fixed(if (control == null) width else maxOf(0, width - clear.roundToPx()), height))
+        layout(width, height) {
+            chart.placeRelative(0, 0)
+            control?.placeRelative(width - control.width, 0)
+        }
+    }
+}
+
+/** A capped chart's control: a glyph on a plate in the plot's top trailing corner. */
+@Composable
+private fun ExpandControl(open: Boolean, onClick: () -> Unit) {
+    val colors = HappyTheme.colors
+    val shape = RoundedCornerShape(8.dp)
+    val label = stringResource(if (open) R.string.genui_chart_collapse else R.string.genui_chart_expand)
+    Box(
+        Modifier.size(GenUiSpec.expandTouch).clip(shape).clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label }.testTag(GenUiTags.EXPAND),
+        contentAlignment = Alignment.TopEnd,
+    ) {
+        Box(
+            Modifier.size(GenUiSpec.expandPlate).background(colors.surface.copy(alpha = 0.92f), shape).border(hairline(), colors.divider, shape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                if (open) MaterialSymbols.CloseFullscreen else MaterialSymbols.OpenInFull, contentDescription = null,
+                modifier = Modifier.size(GenUiSpec.expandGlyph), tint = colors.textSecondary,
+            )
+        }
     }
 }
 
@@ -117,10 +187,9 @@ private fun Plot(e: Element.Plot, modifier: Modifier) {
                 val slot = plot.width / n
                 val inset = if (bar) 0f else 6.dp.toPx()
                 fun x(i: Int) = if (bar) plot.left + slot * (i + 0.5f) else plot.left + inset + if (n == 1) 0f else (plot.width - inset * 2) * i / (n - 1)
-                xLabels.forEachIndexed { i, label ->
-                    if (i >= n) return@forEachIndexed
-                    val lx = (x(i) - label.size.width / 2f).coerceIn(plot.left, size.width - label.size.width)
-                    drawText(label, topLeft = Offset(lx, plot.bottom + 6.dp.toPx()))
+                val named = xLabels.indices.filter { it < n && e.x[it].isNotBlank() }
+                for ((i, lx) in shownLabels(named.map { xLabels[it].size.width.toFloat() }, named.map(::x), size.width, 6.dp.toPx())) {
+                    drawText(xLabels[named[i]], topLeft = Offset(lx, plot.bottom + 6.dp.toPx()))
                 }
 
                 val zero = y(0.0.coerceIn(axis.min, axis.max))
@@ -130,6 +199,24 @@ private fun Plot(e: Element.Plot, modifier: Modifier) {
             onDrawBehind { drawLayer(layer) }
         },
     )
+}
+
+/**
+ * The category labels there is room for, by index, each with where it starts:
+ * all of them, or every nth from the first where the widest would come within
+ * [gap] of its neighbour (iOS's `GenUIPlotShape`). Each is centred on its
+ * category, or against the chart's edge where it would run over it.
+ */
+internal fun shownLabels(widths: List<Float>, centers: List<Float>, width: Float, gap: Float): List<Pair<Int, Float>> {
+    val starts = widths.mapIndexed { i, label -> (centers[i] - label / 2).coerceIn(0f, maxOf(0f, width - label)) }
+    val apart = centers.zipWithNext { a, b -> b - a }.minOrNull() ?: return starts.withIndex().map { it.index to it.value }
+    val widest = widths.max() + gap
+    return (1..widths.size).firstNotNullOf { every ->
+        val shown = starts.indices.step(every)
+        // One held at an edge is nearer its neighbour than its category is.
+        val clear = shown.zipWithNext().all { (a, b) -> starts[a] + widths[a] + gap <= starts[b] }
+        if (every == widths.size || widest <= apart * every && clear) shown.map { it to starts[it] } else null
+    }
 }
 
 private fun DrawScope.drawBars(e: Element.Plot, seriesColors: List<Color>, n: Int, slot: Float, x: (Int) -> Float, y: (Double) -> Float) {
@@ -231,9 +318,9 @@ private fun DrawScope.drawLines(e: Element.Plot, seriesColors: List<Color>, n: I
     }
 }
 
-/** A 26 thick ring with hairline gaps between slices, the centre text in it; the legend's values and shares under it. */
+/** A 26 thick ring, thinner when [most] makes it smaller, with hairline gaps between slices, the centre text in it; the legend's values and shares under it. */
 @Composable
-private fun Donut(e: Element.Plot) {
+private fun Donut(key: String, e: Element.Plot, most: Dp?) {
     val colors = HappyTheme.colors
     val values = e.slices.map { max(0.0, it.value) }
     val total = values.sum()
@@ -241,44 +328,49 @@ private fun Donut(e: Element.Plot) {
     val sliceColors = e.slices.map { shared.plot(it.color) }
     val gapColor = colors.surface
     val muted = shared.muted
-    Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.widthIn(max = 196.dp).fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.matchParentSize()) {
-                val thickness = 26.dp.toPx()
-                val inset = thickness / 2
-                val arc = Size(size.width - thickness, size.height - thickness)
-                if (total <= 0) {
-                    drawCircle(muted, radius = arc.width / 2, style = Stroke(thickness))
-                    return@Canvas
-                }
-                var start = -90f
-                values.forEachIndexed { i, v ->
-                    val sweep = (v / total * 360).toFloat()
-                    drawArc(sliceColors[i], start, sweep, false, Offset(inset, inset), arc, style = Stroke(thickness))
-                    start += sweep
-                }
-                // Hairline gaps: a line in the ground's colour across the ring at each boundary.
-                if (values.count { it > 0 } > 1) {
-                    start = -90f
-                    val c = Offset(size.width / 2, size.height / 2)
-                    val r0 = arc.width / 2 - thickness / 2 - 1
-                    val r1 = arc.width / 2 + thickness / 2 + 1
-                    values.forEach { v ->
-                        val angle = Math.toRadians(start.toDouble())
-                        drawLine(
-                            gapColor,
-                            Offset(c.x + (r0 * Math.cos(angle)).toFloat(), c.y + (r0 * Math.sin(angle)).toFloat()),
-                            Offset(c.x + (r1 * Math.cos(angle)).toFloat(), c.y + (r1 * Math.sin(angle)).toFloat()),
-                            2.dp.toPx(),
-                        )
-                        start += (v / total * 360).toFloat()
+    val ring = with(LocalDensity.current) { 196.dp.roundToPx() }
+    Box(Modifier.padding(top = 4.dp, bottom = 4.dp)) {
+        Capped(key, most, 0.dp, { minOf(ring, it) }) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.matchParentSize()) {
+                        val thickness = minOf(26.dp.toPx(), if (most == null) Float.MAX_VALUE else size.width * 26 / 196)
+                        val inset = thickness / 2
+                        val arc = Size(size.width - thickness, size.height - thickness)
+                        if (total <= 0) {
+                            drawCircle(muted, radius = arc.width / 2, style = Stroke(thickness))
+                            return@Canvas
+                        }
+                        var start = -90f
+                        values.forEachIndexed { i, v ->
+                            val sweep = (v / total * 360).toFloat()
+                            drawArc(sliceColors[i], start, sweep, false, Offset(inset, inset), arc, style = Stroke(thickness))
+                            start += sweep
+                        }
+                        // Hairline gaps: a line in the ground's colour across the ring at each boundary.
+                        if (values.count { it > 0 } > 1) {
+                            start = -90f
+                            val c = Offset(size.width / 2, size.height / 2)
+                            val r0 = arc.width / 2 - thickness / 2 - 1
+                            val r1 = arc.width / 2 + thickness / 2 + 1
+                            values.forEach { v ->
+                                val angle = Math.toRadians(start.toDouble())
+                                drawLine(
+                                    gapColor,
+                                    Offset(c.x + (r0 * Math.cos(angle)).toFloat(), c.y + (r0 * Math.sin(angle)).toFloat()),
+                                    Offset(c.x + (r1 * Math.cos(angle)).toFloat(), c.y + (r1 * Math.sin(angle)).toFloat()),
+                                    2.dp.toPx(),
+                                )
+                                start += (v / total * 360).toFloat()
+                            }
+                        }
                     }
-                }
-            }
-            e.center?.let { center ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(center.value, style = roleStyle(TextRole.Value, Surface.Card).style, color = colors.text)
-                    Text(center.label, style = roleStyle(TextRole.Detail, Surface.Card).style, color = colors.textSecondary)
+                    e.center?.let { center ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(center.value, style = roleStyle(TextRole.Value, Surface.Card).style, color = colors.text)
+                            Text(center.label, style = roleStyle(TextRole.Detail, Surface.Card).style, color = colors.textSecondary)
+                        }
+                    }
                 }
             }
         }

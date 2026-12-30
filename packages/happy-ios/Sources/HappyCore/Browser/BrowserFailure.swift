@@ -36,10 +36,13 @@ struct BrowserFailure {
         case BrowserError.tunnelsBlocked: self.init(503, "Service Unavailable", "tunnels_blocked")
         case BrowserError.liveUnavailable: self.init(503, "Service Unavailable", "live_unavailable")
         case BrowserError.computeGone: self.init(503, "Service Unavailable", "compute_gone")
+        case let refusal as ComputerRefusal: self.init(503, "Service Unavailable", refusal.code)
         case BrowserError.outsideNetwork: self.init(403, "Upstream Refused", "upstream_refused")
         case AgentClientError.revoked, is TunnelRefusal: self.init(401, "Unauthorized", "sign_in_required")
         case BrowserError.upstream(let status) where (400...599).contains(status):
             self.init(status, "Upstream Refused", "upstream_refused")
+        // The server, or the accounts service for a token to send it, wasn't reached.
+        case OAuthError.network, is URLError: self.init(502, "Bad Gateway", "upstream_transport")
         case let transport as TailcatTransportError:
             self.init(transport == .resourceLimit ? 503 : 502, transport == .resourceLimit ? "Service Unavailable" : "Bad Gateway", transport == .resourceLimit ? "upstream_capacity" : "upstream_transport")
         default:

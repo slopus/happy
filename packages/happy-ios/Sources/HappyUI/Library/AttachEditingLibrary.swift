@@ -107,6 +107,10 @@ final class AttachEditingLibrary: AttachLibrary {
     // MARK: AttachLibrary
 
     var access: AttachLibraryAccess { base.access }
+    var videos: Bool {
+        get { base.videos }
+        set { base.videos = newValue }
+    }
     func requestAccess(_ answer: @escaping @MainActor (AttachLibraryAccess) -> Void) { base.requestAccess(answer) }
     func load(_ done: @escaping @MainActor () -> Void) { base.load(done) }
     func manageLimited(from host: UIViewController) { base.manageLimited(from: host) }
@@ -175,16 +179,16 @@ final class AttachEditingLibrary: AttachLibrary {
         base.prepare(shifted, pixels: size)
     }
 
-    func preview(_ id: String) async -> (image: UIImage, pixels: CGSize)? {
+    func preview(_ id: String) async -> AttachLibraryPreview? {
         if let shot = shot(id) {
             let image = edited(shot.image, id)
-            return (image, CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale))
+            return AttachLibraryPreview(image: image, pixels: CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale))
         }
         guard let shown = await base.preview(id) else { return nil }
         guard let edit = edits[id] else { return shown }
-        let image = PhotoEditRenderer.render(shown.image, edit, maxPixels: 512)
+        let image = shown.image.map { PhotoEditRenderer.render($0, edit, maxPixels: 512) }
         let scale = shown.pixels.width / max(edit.canvas.width, 1)
-        return (image, CGSize(width: edit.crop.size.width * scale, height: edit.crop.size.height * scale))
+        return AttachLibraryPreview(image: image, pixels: CGSize(width: edit.crop.size.width * scale, height: edit.crop.size.height * scale))
     }
 
     /// The picks in full, an edited photo drawn as it was edited and
@@ -216,7 +220,8 @@ final class AttachEditingLibrary: AttachLibrary {
                 picks.append(pick)
                 continue
             }
-            picks.append(LibraryPick(media: .image(jpeg, .jpeg), thumbnail: thumbnail, pixelSize: pixels, duration: nil, assetIdentifier: id))
+            picks.append(LibraryPick(media: .image(jpeg, .jpeg), thumbnail: thumbnail, pixelSize: pixels, duration: nil, assetIdentifier: id,
+                                     name: pick.name.map { ($0 as NSString).deletingPathExtension + ".jpg" }))
         }
         return picks
     }

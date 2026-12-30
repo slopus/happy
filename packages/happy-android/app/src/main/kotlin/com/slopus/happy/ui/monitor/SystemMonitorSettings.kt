@@ -54,6 +54,7 @@ fun SystemMonitorSettingsScreen(session: AgentSession, onBack: () -> Unit) {
     val host by session.hostSystemMonitorAvailable.collectAsStateWithLifecycle()
     val catalog by session.surfaces.collectAsStateWithLifecycle()
     val title = stringResource(R.string.agent_search_kind_system_monitor)
+    // Happy Cloud's catalog holds no Surface, so there the monitor is the host route's or none.
     val source = SystemMonitorSource.of(host, catalog)
     when {
         source != null -> {

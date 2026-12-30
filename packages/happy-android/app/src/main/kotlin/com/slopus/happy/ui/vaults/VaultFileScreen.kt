@@ -55,7 +55,6 @@ import com.slopus.happy.vaults.VaultDownloads
 import com.slopus.happy.vaults.VaultItem
 import com.slopus.happy.vaults.VaultEvent
 import com.slopus.happy.vaults.VaultLocation
-import com.slopus.happy.vaults.VaultNames
 import com.slopus.happy.vaults.VaultPreview
 import com.slopus.happy.vaults.VaultPreviewKind
 import kotlinx.coroutines.CancellationException
@@ -76,7 +75,7 @@ object VaultFileTags {
 }
 
 /** What a shown entry is, and what of it is read: nothing yet, its text, its PDF on the phone. */
-internal class VaultFileModel(val session: AgentSession, val surfaceId: String, val itemId: String, val version: Int?, private val cache: File) : ViewModel() {
+internal class VaultFileModel(val session: AgentSession, val vaultId: String, val itemId: String, val version: Int?, private val cache: File) : ViewModel() {
     sealed interface Body {
         data object Reading : Body
         data class Text(val load: FileLoad, val bytes: ByteArray?) : Body
@@ -99,6 +98,11 @@ internal class VaultFileModel(val session: AgentSession, val surfaceId: String, 
             locate()
             session.vaults.events.collect { event ->
                 when {
+                    event is VaultEvent.AccessLost && event.vaultId == vaultId -> {
+                        reading?.cancel()
+                        shown = null
+                        stateFlow.value = State()
+                    }
                     event is VaultEvent.Resync -> locate()
                     event is VaultEvent.Updated && event.itemId == itemId -> locate()
                     event is VaultEvent.Known && event.item.id == itemId -> place(stateFlow.value.location?.copy(item = event.item))
@@ -115,7 +119,7 @@ internal class VaultFileModel(val session: AgentSession, val surfaceId: String, 
 
     private suspend fun locate() {
         try {
-            place(session.vaults.routes.location(surfaceId, itemId, folder = false))
+            place(session.vaults.routes.location(vaultId, itemId, folder = false))
         } catch (e: CancellationException) {
             throw e
         } catch (e: AgentApiException) {
@@ -143,16 +147,16 @@ internal class VaultFileModel(val session: AgentSession, val surfaceId: String, 
         val routes = session.vaults.routes
         when (VaultPreview.kind(entry, if (version == null) entry.size else 0L)) {
             VaultPreviewKind.Text, VaultPreviewKind.Picture, VaultPreviewKind.Model -> {
-                val bytes = routes.content(surfaceId, itemId, number).body
+                val bytes = routes.content(vaultId, itemId, number).body
                 Body.Text(withContext(Dispatchers.Default) { fileLoadOf(entry.name, bytes) }, bytes)
             }
             VaultPreviewKind.App -> if (entry.artifact?.type == "markdown") {
-                val bytes = routes.artifactFile(surfaceId, itemId, number ?: 1, entry.artifact.entry)
+                val bytes = routes.artifactFile(vaultId, itemId, number ?: 1, entry.artifact.entry)
                 Body.Text(withContext(Dispatchers.Default) { fileLoadOf("index.md", bytes) }, bytes)
             } else Body.Entry
             VaultPreviewKind.Pdf -> Body.Pdf(
                 withContext(Dispatchers.IO) {
-                    val directory = File(File(cache, MediaFiles.DIRECTORY), "vault-$itemId-$number").apply { mkdirs() }
+                    val directory = File(File(cache, MediaFiles.DIRECTORY), VaultDownloads.staged(vaultId, itemId, number)).apply { mkdirs() }
                     val file = File(directory, "document.pdf")
                     if (!file.exists()) {
                         val partial = File(directory, "document.pdf.part")
@@ -183,19 +187,18 @@ internal class VaultFileModel(val session: AgentSession, val surfaceId: String, 
  * has the rest of what can be done to it.
  */
 @Composable
-fun VaultFileScreen(session: AgentSession, surfaceId: String, itemId: String, version: Int?, name: String, computer: String, onBack: () -> Unit, open: (Any) -> Unit) {
+fun VaultFileScreen(session: AgentSession, vaultId: String, itemId: String, version: Int?, name: String, computer: String, onBack: () -> Unit, open: (Any) -> Unit) {
     val context = LocalContext.current
-    val model = viewModel(key = "vault-file:${session.connectionId}:$itemId:${version ?: "latest"}") { VaultFileModel(session, surfaceId, itemId, version, context.cacheDir) }
+    val model = viewModel(key = "vault-file:${session.connectionId}:$itemId:${version ?: "latest"}") { VaultFileModel(session, vaultId, itemId, version, context.cacheDir) }
     val state by model.state.collectAsStateWithLifecycle()
-    val actions = rememberVaultActions(session, surfaceId, open)
+    val actions = rememberVaultActions(session, vaultId, open)
     val entry = state.location?.item
-    actions.within = state.location?.ancestors?.lastOrNull()?.let { it.name to (state.location?.ancestors?.size == 1) }
-    val title = entry?.shownName ?: VaultNames.shown(name)
+    val title = entry?.shownName ?: session.vaults.routes.shown(name)
     val subtitle = version?.let { stringResource(R.string.vaults_version_number, it) }
     var viewing by remember { mutableStateOf(false) }
     val bar: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
         if (entry != null) {
-            if (version != null && entry.deletedAt == null && state.location?.inTrash != true && actions.writable) {
+            if (version != null && !entry.zipped && entry.deletedAt == null && state.location?.inTrash != true && actions.writable) {
                 IconButton(onClick = { actions.restoreVersion(entry, version) }) {
                     Icon(Ionicon.ArrowUndoOutline, 24.dp, HappyTheme.colors.text, contentDescription = stringResource(R.string.vaults_restore_version))
                 }
@@ -247,7 +250,7 @@ fun VaultFileScreen(session: AgentSession, surfaceId: String, itemId: String, ve
 private fun VaultApp(session: AgentSession, entry: VaultItem, number: Int, computer: String, open: (Any) -> Unit) {
     val browser = rememberBrowserState()
     val client = session.client
-    val base = session.vaults.routes.filePath(entry.surfaceId, entry.id)
+    val base = session.vaults.routes.filePath(entry.vaultId, entry.id)
     val status by session.status.collectAsStateWithLifecycle()
     BrowserView(
         browser,
@@ -260,6 +263,7 @@ private fun VaultApp(session: AgentSession, entry: VaultItem, number: Int, compu
         },
         computer = computer,
         agentStatus = status,
+        persistent = true,
         onOpenElsewhere = { url -> com.slopus.happy.ui.artifacts.browserRoute(session.connectionId, url)?.let(open) },
     )
 }

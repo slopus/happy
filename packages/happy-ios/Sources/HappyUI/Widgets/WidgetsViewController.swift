@@ -21,9 +21,12 @@ final class WidgetsViewController: UIViewController, WidgetActing {
     private let placeholderTitle = UILabel()
     private let placeholderDetail = UILabel()
     private var sections: [String: SectionViews] = [:]
+    /// Each widget's charts opened past their `maxHeight`.
+    private var expandedCharts: [String: Set<String>] = [:]
     private var widgets: [Widget] = []
     private var arrangement: SidebarArrangementStore.State?
     private var homeWatch: Watch?
+    private var scriptsWatch: Watch?
     private var laidOut: (width: CGFloat, widgets: [Widget], arrangement: SidebarArrangement.Space?)?
 
     var widgetSession: Session? { session }
@@ -83,7 +86,9 @@ final class WidgetsViewController: UIViewController, WidgetActing {
         }
         scroll.addSubview(placeholder)
 
+        scroll.delegate = self
         homeWatch = session.watchHome { [weak self] home in self?.follow(home) }
+        scriptsWatch = session.scripts.watch { [weak self] in self?.redraw($0) }
         registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self, UITraitDisplayScale.self, UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
             self.laidOut = nil
             self.view.setNeedsLayout()
@@ -91,17 +96,50 @@ final class WidgetsViewController: UIViewController, WidgetActing {
     }
 
     private func follow(_ home: HomeSnapshot) {
-        let next = home.widgets?.widgets ?? []
+        let next = (home.widgets?.widgets ?? []).map(session.scripts.showing)
         guard next != widgets || home.arrangement != arrangement else { return }
         widgets = next
         arrangement = home.arrangement
         view.setNeedsLayout()
     }
 
+    /// A widget's script drew another card: only that card is drawn again,
+    /// unless its height moves what is under it.
+    private func redraw(_ id: String) {
+        guard let index = widgets.firstIndex(where: { $0.id == id }) else { return }
+        let next = session.scripts.showing(widgets[index])
+        guard next != widgets[index] else { return }
+        widgets[index] = next
+        guard let laid = laidOut, laid.widgets.indices.contains(index), laid.widgets[index].id == id, let block = sections[id]?.block else { return view.setNeedsLayout() }
+        let embed = embed(next, width: block.frame.width)
+        guard embed.height == block.frame.height else { return view.setNeedsLayout() }
+        laidOut?.widgets[index] = next
+        show(embed, in: block)
+    }
+
+    private func embed(_ widget: Widget, width: CGFloat) -> WidgetEmbed {
+        let traits = GenUITraits(text: traitCollection.textEnvironment, displayScale: traitCollection.displayScale > 0 ? traitCollection.displayScale : 3)
+        return WidgetEmbed(widget: widget, width: width, traits: traits, served: session.snapshot.references.genUIServed, expanded: expandedCharts[widget.id] ?? [])
+    }
+
+    private func show(_ embed: WidgetEmbed, in block: GenUIBlockView) {
+        let id = embed.widget.id
+        block.apply(embed) { [weak self] expanded in
+            self?.expandedCharts[id] = expanded
+            self?.laidOut = nil
+            self?.view.setNeedsLayout()
+        }
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        view.setNeedsLayout()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         scroll.frame = view.bounds
-        let width = view.bounds.width
+        let width = scroll.readableColumn(width: view.bounds.width, maxWidth: .greatestFiniteMagnitude)
         guard width > 0 else { return }
         let space = arrangement?.space
         if let laidOut, laidOut.width == width, laidOut.widgets == widgets, laidOut.arrangement == space { return }
@@ -126,8 +164,6 @@ final class WidgetsViewController: UIViewController, WidgetActing {
             guard label.text?.isEmpty == false else { return 0 }
             return ceil(label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
         }
-        let traits = GenUITraits(text: traitCollection.textEnvironment, displayScale: traitCollection.displayScale > 0 ? traitCollection.displayScale : 3)
-        let plugins = session.snapshot.references.genUIServed.plugins
         let space = arrangement?.space
         // The sidebar's buttons only where the server lays the sidebar out.
         let arranges = arrangement?.loaded == true
@@ -174,7 +210,7 @@ final class WidgetsViewController: UIViewController, WidgetActing {
                 scroll.addSubview(button)
                 return button
             }
-            let embed = WidgetEmbed(widget: widget, width: column, traits: traits, plugins: plugins)
+            let embed = embed(widget, width: column)
             embeds.append(embed)
             measured.append(WidgetsPageLayout.Section(
                 title: height(views.title, column), description: height(views.detail, column), card: embed.height,
@@ -199,7 +235,7 @@ final class WidgetsViewController: UIViewController, WidgetActing {
             views.detail.frame = placed.description ?? .zero
             views.detail.isHidden = placed.description == nil
             views.block.frame = placed.card
-            views.block.apply(embed)
+            show(embed, in: views.block)
             for (button, frame) in zip(views.buttons, placed.buttons) { button.frame = frame }
         }
         scroll.contentSize = CGSize(width: width, height: result.contentHeight)
@@ -251,5 +287,9 @@ final class WidgetsViewController: UIViewController, WidgetActing {
             }
         }
     }
+}
+
+extension WidgetsViewController: UIScrollViewDelegate {
+    func scrollViewDidScroll(_ scrollView: UIScrollView) { session.scripts.look() }
 }
 #endif

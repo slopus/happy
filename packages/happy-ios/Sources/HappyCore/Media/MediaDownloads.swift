@@ -411,6 +411,26 @@ public actor MediaDownloads {
         store.removeAll()
     }
 
+    /// Stops the reads of one vault's or conversation's files and forgets
+    /// them, rings too: the person may no longer read it.
+    public func remove(_ owner: MediaStore.Owner) {
+        for (id, job) in jobs where MediaStore.Owner(id) == owner {
+            job.dropped = true
+            job.task?.cancel()
+            for reader in job.readers { reader.continuation.resume(throwing: MediaError.stopped) }
+            for waiter in job.finished { waiter.resume(throwing: MediaError.stopped) }
+            jobs[id] = nil
+        }
+        waiting.removeAll { MediaStore.Owner($0) == owner }
+        store.remove(owner)
+        let prefixes = switch owner {
+        case .vault(let id): ["vault/\(id)/"]
+        case .conversation(let id): ["attachment/\(id)/", "image/\(id)/", "tool/\(id)/"]
+        }
+        for prefix in prefixes { board.clear(prefix: boardKey(prefix)) }
+        startWaiting()
+    }
+
     /// Whether a read is going, for tests.
     public func isRunning(_ id: String) -> Bool { jobs[id]?.task != nil }
 }

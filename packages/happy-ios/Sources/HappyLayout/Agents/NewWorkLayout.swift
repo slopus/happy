@@ -6,9 +6,11 @@ import CoreGraphics
 /// New work's empty conversation, on both homes: what it will be, as one
 /// block centred between the bar and the composer. The composer moves with
 /// the keyboard, and the block, laid out against it, moves with it. With
-/// less room than it takes (the keyboard up, the composer grown) it stands
-/// on the composer and runs up under the bar, picture and all: it never
-/// shrinks or drops the picture.
+/// less room than it takes (the keyboard up, the composer grown, a folded
+/// iPhone Duo) Happy Agent's gives way inside the room, never over the
+/// bar's controls or the composer: the picture shrinks, then goes, then the
+/// note, and the controls last. A legacy account's never shrinks anything
+/// and runs up under the bar (`init(givingWay:)`).
 ///
 /// Happy Agent's asks Task or Bot over an optional name; a legacy account's
 /// asks the computer (when it has more than one), folder and harness. Either is
@@ -16,7 +18,7 @@ import CoreGraphics
 /// under the kind's picture when it is a bot or a task.
 ///
 ///     bar ─────────────────────────
-///                  (robot)              art, optional: always 128
+///                  (robot)              art, optional: 128, less when short
 ///               [ Task | Bot ]          kind, optional
 ///          |24| [ Name (optional) ] |24|   rows, at most 320 wide
 ///               what a task is          note, optional
@@ -34,9 +36,10 @@ public struct NewWorkLayout: Equatable, Sendable {
         /// doesn't fit, and stands this far over the composer.
         public static let margin: CGFloat = 12
         /// The kind's picture, an empty state's (`CardListMetrics.noteScene`),
-        /// and its gap, as a note's scene stands over its words. Its size
-        /// never changes with the room.
+        /// and its gap, as a note's scene stands over its words.
         public static let art: CGFloat = 128
+        /// Short of room the picture shrinks to this, and then goes.
+        public static let minArt: CGFloat = 40
         public static let artToKind: CGFloat = 16
         /// A legacy account's block, snugger than Happy Agent's (Kirill).
         public static let givingWayMaxWidth: CGFloat = 256
@@ -46,26 +49,38 @@ public struct NewWorkLayout: Equatable, Sendable {
 
     /// The block, in the screen.
     public var block: CGRect
-    /// In the block. `art` is nil when it was not asked for.
+    /// In the block; each nil (or none) when it was not asked for, or when
+    /// there is no room for it.
     public var art: CGRect?
     public var kind: CGRect?
     public var rows: [CGRect]
     public var note: CGRect?
-    /// There is room for the block between the bar and the composer. When
-    /// there isn't, it stands `margin` over the composer, its top under the
-    /// bar.
+    /// There is room for the whole block between the bar and the composer.
     public var fits: Bool
+    /// How far words shorter than their room may stand down in it (`words`).
+    private var lowers: CGFloat = 0
+    /// The bar's foot to the composer's top.
+    private var room: CGFloat = 0
 
     /// `top` is the bar's foot and `bottom` the composer's top, in the
     /// screen; `kindHeight` is the control's, nil for none; `note` wraps,
     /// centred, at the block's width. The block stands centred in what the
     /// safe area's `sides` leave of the screen's `width`. With `art`, the
     /// kind's picture stands over it.
-    public init(width: CGFloat, sides: LayoutInsets = .zero, top: CGFloat, bottom: CGFloat, kindHeight: CGFloat?, rows count: Int, note: Measurable?, art: Bool = false) {
+    ///
+    /// Short of room for all of it, `shortNote` (else `note`) is the note's
+    /// room, so none is kept for words this screen can't show, and the
+    /// picture has what the words leave, from `margin` under the bar. The
+    /// note and the controls never shrink: with no room for them even
+    /// alone, the note goes, then the controls.
+    public init(width: CGFloat, sides: LayoutInsets = .zero, top: CGFloat, bottom: CGFloat, kindHeight: CGFloat?, rows count: Int, note: Measurable?, shortNote: Measurable? = nil, art: Bool = false) {
         typealias M = Metrics
         let band = sides.sides(of: CGSize(width: width, height: 0))
         let blockWidth = max(0, min(M.maxWidth, band.width - 2 * M.side))
+        let room = max(0, bottom - top)
+        self.room = room
         var y: CGFloat = 0
+        var kind: CGRect?
         if let kindHeight {
             let kindWidth = min(M.kindWidth, blockWidth)
             kind = CGRect(x: (blockWidth - kindWidth) / 2, y: 0, width: kindWidth, height: kindHeight)
@@ -78,26 +93,66 @@ public struct NewWorkLayout: Equatable, Sendable {
             rows.append(CGRect(x: 0, y: y, width: blockWidth, height: M.rowHeight))
             y += M.rowHeight
         }
-        self.rows = rows
-        if let note {
-            y += M.rowsToNote
-            let height = note.size(fitting: blockWidth).height
-            self.note = CGRect(x: 0, y: y, width: blockWidth, height: height)
-            y += height
+        let controls = y
+        var noteFrame = note.map { Self.noteFrame($0, under: controls, width: blockWidth) }
+        var words = noteFrame?.maxY ?? controls
+        let whole = words + (art ? M.art + M.artToKind : 0)
+        fits = room >= whole + 2 * M.margin
+        var side: CGFloat? = art ? M.art : nil
+        var origin = top + (room - whole) / 2
+        var height = whole
+        if !fits {
+            if let shortNote, note != nil {
+                noteFrame = Self.noteFrame(shortNote, under: controls, width: blockWidth)
+                words = noteFrame?.maxY ?? controls
+            }
+            let left = room - 2 * M.margin - words - M.artToKind
+            side = art && left >= M.minArt ? min(M.art, left.rounded(.down)) : nil
+            if side != nil {
+                // The picture keeps its place under the bar as the room goes.
+                origin = top + M.margin
+                height = room - 2 * M.margin
+            } else {
+                if words > room {
+                    noteFrame = nil
+                    words = controls
+                }
+                if words > room {
+                    kind = nil
+                    rows = []
+                    words = 0
+                }
+                height = words
+                origin = top + (room - words) / 2
+            }
+            lowers = whole + 2 * M.margin - room
         }
-        let room = bottom - top
-        if art {
-            let shift = M.art + M.artToKind
-            self.art = CGRect(x: (blockWidth - M.art) / 2, y: 0, width: M.art, height: M.art)
-            kind = kind?.offsetBy(dx: 0, dy: shift)
-            self.rows = rows.map { $0.offsetBy(dx: 0, dy: shift) }
-            self.note = self.note?.offsetBy(dx: 0, dy: shift)
-            y += shift
-        }
-        fits = room >= y + 2 * M.margin
-        showsNote = note != nil
-        let origin = fits ? top + (room - y) / 2 : bottom - M.margin - y
-        block = CGRect(x: band.minX + (band.width - blockWidth) / 2, y: origin, width: blockWidth, height: y)
+        let shift = side.map { $0 + M.artToKind } ?? 0
+        self.art = side.map { CGRect(x: (blockWidth - $0) / 2, y: 0, width: $0, height: $0) }
+        self.kind = kind?.offsetBy(dx: 0, dy: shift)
+        self.rows = rows.map { $0.offsetBy(dx: 0, dy: shift) }
+        self.note = noteFrame?.offsetBy(dx: 0, dy: shift)
+        showsNote = noteFrame != nil
+        block = CGRect(x: band.minX + (band.width - blockWidth) / 2, y: origin, width: blockWidth, height: height)
+    }
+
+    private static func noteFrame(_ note: Measurable, under controls: CGFloat, width: CGFloat) -> CGRect {
+        CGRect(x: 0, y: controls + Metrics.rowsToNote, width: width, height: note.size(fitting: width).height)
+    }
+
+    /// Words alone, `height` tall, in the place of the rows and the note (a
+    /// shared task's, where a private one has its timer over its own), in
+    /// the block. With room for everything they start where the rows do.
+    /// Short of it they stand down towards the middle of what is under the
+    /// picture, no further than the room is short, so nothing hops as it
+    /// runs out. Nil where they don't fit.
+    public func words(_ height: CGFloat) -> CGRect? {
+        let start = art.map { $0.maxY + Metrics.artToKind } ?? 0
+        if fits { return CGRect(x: 0, y: rows.first?.minY ?? start, width: block.width, height: height) }
+        guard height <= room else { return nil }
+        // With no picture they may stand outside a block shorter than they are.
+        let middle = start + (block.height - start - height) / 2
+        return CGRect(x: 0, y: art == nil ? middle : start + min(lowers, max(0, middle - start)), width: block.width, height: height)
     }
 
     /// Whether `note` is laid out.
@@ -105,7 +160,7 @@ public struct NewWorkLayout: Equatable, Sendable {
 
     /// A legacy account's block, at most `givingWayMaxWidth` wide, top to
     /// bottom: the kind's picture, the kind, what the kind is, then the
-    /// rows. As Happy Agent's new work, it never shrinks or drops anything
+    /// rows. Unlike Happy Agent's new work, it never shrinks or drops anything
     /// (Kirill): centred while it fits, short of room (the keyboard up, the
     /// composer grown) it stands `margin` over the composer and slides up
     /// under the bar, picture first. Its first control (the kind, else the

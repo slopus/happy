@@ -6,13 +6,14 @@ import com.slopus.happy.cloudflow.Home
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import com.slopus.happy.auth.ExpoSecureStore
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerialName
@@ -82,10 +83,12 @@ data class CloudServerImage(val thumbhash: String? = null, val width: Int? = nul
 enum class CloudProvider(val id: String) { Apple("apple"), GitHub("github"), Google("google") }
 
 /** The account as the API names it (`GET /v1/me`). */
+@Serializable
 data class CloudMe(
     val id: String,
     val name: String?,
     val email: String?,
+    val username: String? = null,
 )
 
 /**
@@ -195,7 +198,7 @@ sealed interface CloudAccountState {
  * `/v2/auth` routes with no browser, for a five-minute identity token whose
  * `aud` names this app (`happy`). [api], the cluster's, turns that into the
  * account's session (`POST /v1/session`): an access token and a rotating
- * refresh token, held in memory only, for picking, creating or joining
+ * refresh token, sealed by Android Keystore, for picking, creating or joining
  * servers, each of which then gets a server token of its own
  * ([serverToken]), the long-lived session. The access token is refreshed at
  * [api]'s `/token` as it runs out and once on a 401; a refresh refused, or
@@ -217,6 +220,7 @@ class CloudAccount(
      * Nothing is ever read for it alone.
      */
     private val report: CloudSignInReport? = null,
+    private val store: ExpoSecureStore? = null,
 ) : CloudInviteService {
     private val http = http.newBuilder()
         .followRedirects(false)
@@ -232,9 +236,6 @@ class CloudAccount(
     /** [pending]'s number among the sign-ins begun ([signInMark]). */
     private var pendingAttempt = 0L
     @Volatile private var session: Session? = null
-    /** One refresh of the session at a time: the refresh token rotates, and a reused one ends it. */
-    private val refreshing = Mutex()
-
     /** Sign-ins begun so far, by any way in: each takes the next number as it starts. */
     private val attempts = java.util.concurrent.atomic.AtomicLong()
     private val mutableSignIn = MutableStateFlow<Long?>(null)
@@ -250,12 +251,51 @@ class CloudAccount(
     /** The number of the latest sign-in begun: one begun after this was read has a higher one, whenever it lands. */
     override fun signInMark(): Long = attempts.get()
 
-    /**
-     * The account's session at [api]; its refresh token is good until
-     * [liveUntil], 30 days from the sign-in. [signIn] is the sign-in it
-     * came from ([CloudAccount.signIn]), kept across refreshes.
-     */
-    private class Session(val access: AccessToken, val refreshToken: String?, val liveUntil: Long, val signIn: Long)
+    private class Session(val grant: CloudSession, val signIn: Long)
+
+    private val sessions = CloudSessions(scope, store, origin, api, now, rotate = { token ->
+        auth.refresh(OAuthCredential(method.id, CLIENT_ID, tokenUrl, token, "${api.value}/"), api, account = true)
+    }, expired = ::expired)
+    val profiles get() = sessions.profiles
+    val ready get() = sessions.ready
+    val locked get() = sessions.locked
+    val selected get() = session?.grant?.me
+
+    suspend fun restore(open: CloudMembership? = null) {
+        val mark = attempts.get()
+        sessions.restore()
+        // Restore only the account behind the open server, or an unambiguous sole account. Never count this
+        // as consent to an invite's sign-in, or replace a selection made while the Keystore was opening.
+        val id = if (open != null) open.takeIf(sessions::owns)?.accountId else profiles.value.singleOrNull()?.me?.id
+        if (mark == 0L && id != null && attempts.compareAndSet(mark, 1L)) sessions.session(id)?.let { choose(it, 1L) }
+    }
+
+    fun foregrounded() = sessions.foreground()
+    fun belongsTo(binding: CloudMembership?, id: String) = sessions.owns(binding) && binding?.accountId == id
+    fun membership(serverId: String) = selected?.let { CloudMembership(sessions.deployment, it.id, serverId) }
+
+    /** A tap on an old list must never transfer to a later sign-in, even for the same ID. */
+    internal fun choose(profile: CloudProfile): Long? {
+        val saved = sessions.session(profile) ?: return null
+        val attempt = attempts.incrementAndGet()
+        choose(saved, attempt)
+        return session?.takeIf { it.signIn == attempt && it.grant === saved }?.signIn
+    }
+
+    fun choose(id: String): Boolean {
+        val saved = sessions.session(id) ?: return false
+        choose(saved, attempts.incrementAndGet())
+        return true
+    }
+
+    @Synchronized
+    private fun choose(saved: CloudSession, attempt: Long) {
+        if (attempt != attempts.get() || (saved.me != null && sessions.session(saved.me.id) !== saved)) return
+        pending = null
+        signInMethod = saved.method
+        hold(Session(saved, attempt))
+        mutableState.value = CloudAccountState.SignedIn
+    }
 
     /** The way each sign-in begun was made, by its number, until it lands. */
     private val methods = java.util.concurrent.ConcurrentHashMap<Long, CloudLastSignIn.Method>()
@@ -279,6 +319,7 @@ class CloudAccount(
 
     /** The session, and with it [signIn], changes here only. */
     private fun hold(next: Session?) {
+        synchronized(images) { images.evictAll() }
         session = next
         if (next == null) signInMethod = null
         mutableSignIn.value = next?.signIn
@@ -339,7 +380,7 @@ class CloudAccount(
         val way = methods[attempt]
         mutableState.value = CloudAccountState.Finishing
         scope.launch {
-            mutableState.value = try {
+            val result = try {
                 startSession(auth.identity(pending, uri), attempt)
             } catch (e: CancellationException) {
                 throw e
@@ -347,7 +388,11 @@ class CloudAccount(
                 CloudAccountState.Failed(e.reason, e.failure)
             } catch (e: Exception) {
                 CloudAccountState.Failed(ServerAuthException.Reason.Unreachable, NetworkFailure.of(e))
-            }.also { told(it, way) }
+            }
+            if (attempts.get() == attempt) {
+                mutableState.value = result
+                told(result, way)
+            }
         }
     }
 
@@ -407,15 +452,18 @@ class CloudAccount(
             val nonce = nonce()
             val got = credential(nonce)
             if (got == GoogleCredential.Cancelled) report?.cancelled?.invoke(ended, CloudLastSignIn.Method.Google)
-            mutableState.value = when (got) {
+            val result = when (got) {
                 is GoogleCredential.Token -> signInNatively(CloudProvider.Google, got.idToken, nonce, attempt)
                 GoogleCredential.Cancelled, GoogleCredential.Unavailable -> CloudAccountState.SignedOut()
                 GoogleCredential.Failed -> CloudAccountState.Failed(ServerAuthException.Reason.Denied)
-            }.also { told(it, CloudLastSignIn.Method.Google) }
+            }
+            if (attempts.get() != attempt) return true
+            mutableState.value = result
+            told(result, CloudLastSignIn.Method.Google)
             return got != GoogleCredential.Unavailable
         } finally {
             // Left before an answer (the screen went): not waiting any more.
-            if (mutableState.value == CloudAccountState.Finishing) {
+            if (attempts.get() == attempt && mutableState.value == CloudAccountState.Finishing) {
                 report?.cancelled?.invoke(ended, CloudLastSignIn.Method.Google)
                 mutableState.value = CloudAccountState.SignedOut()
             }
@@ -461,11 +509,23 @@ class CloudAccount(
                 val token = field("access_token")?.takeIf { it.isNotEmpty() } ?: return CloudAccountState.Failed(ServerAuthException.Reason.InvalidToken)
                 if (!ServerAuthClient.audienceIs(token, api)) return CloudAccountState.Failed(ServerAuthException.Reason.WrongAudience)
                 val life = field("expires_in")?.toLongOrNull()?.takeIf { it > 0 }?.let { it * 1000 } ?: ACCESS_MILLIS
-                // The way first: the label is read as soon as the session is held.
-                signInMethod = methods.remove(attempt)
+                val access = AccessToken(token, now() + life)
+                val refresh = field("refresh_token")?.takeIf { it.isNotBlank() } ?: return CloudAccountState.Failed(ServerAuthException.Reason.InvalidToken)
+                val method = methods.remove(attempt)
+                val grant = try {
+                    if (store == null) CloudSession(null, method, access, refresh).also { it.renewedAt = now() } else {
+                        val me = send("GET", api, "/v1/me", null, token)
+                        if (me.status != 200) throw CloudException(CloudException.Reason.Unreachable)
+                        val identity = readMe(me.body)
+                        sessions.add(identity, method, access, refresh) { attempts.get() == attempt }
+                    }
+                } catch (e: CloudException) {
+                    revoke(refresh, CLIENT_ID)
+                    return CloudAccountState.Failed(if (e.reason == CloudException.Reason.Unreachable) ServerAuthException.Reason.Unreachable else ServerAuthException.Reason.Denied)
+                }
+                if (attempt != attempts.get()) return mutableState.value
                 methods.clear()
-                hold(Session(AccessToken(token, now() + life), field("refresh_token")?.takeIf { it.isNotEmpty() }, now() + SESSION_MILLIS, attempt))
-                pending = null
+                choose(grant, attempt)
                 completed(attempt)
                 CloudAccountState.SignedIn
             }
@@ -540,6 +600,7 @@ class CloudAccount(
         if (state is CloudAccountState.Failed) {
             return if (state.reason == ServerAuthException.Reason.Unreachable) CloudException.Reason.Unreachable else CloudException.Reason.Failed
         }
+        if (attempts.get() != attempt) return CloudException.Reason.SignInRequired
         mutableState.value = state
         return null
     }
@@ -597,58 +658,107 @@ class CloudAccount(
         if (mutableState.value != CloudAccountState.SignedIn) mutableState.value = CloudAccountState.SignedOut()
     }
 
-    /**
-     * Whether the session is still good: its access token, or a refresh
-     * token in its 30 days. One that is over signs the account out now, as
-     * the picker opens.
-     */
     fun signedIn(): Boolean {
+        val grant = session?.grant ?: return false
         if (mutableState.value != CloudAccountState.SignedIn) return false
-        if (session?.let { fresh(it.access) || (it.refreshToken != null && now() < it.liveUntil) } == true) return true
-        expire()
+        if (hasValidSession()) return true
+        expired(grant)
+        grant.me?.let { scope.launch { sessions.remove(it.id, refused = grant) } }
         return false
     }
 
-    /**
-     * "Sign out of Happy Cloud": the session is revoked at [api] (best
-     * effort) and forgotten; servers already on the phone stay signed in.
-     */
-    fun signOut() {
-        val ended = session
+    /** The welcome reads this without expiring a session while composing. A rotation starts a new idle window. */
+    internal fun hasValidSession(): Boolean = mutableState.value == CloudAccountState.SignedIn &&
+        session?.grant?.let { grant -> grant.renewedAt?.let { now() - it < 30L * 24 * 3_600_000 } ?: true } == true
+
+    /** Ends only the picker. The app continues rotating every saved account. */
+    @Synchronized
+    fun leavePicker() {
+        attempts.incrementAndGet()
         hold(null)
         pending = null
         mutableState.value = CloudAccountState.SignedOut()
-        ended?.refreshToken?.let { revoke(it, CLIENT_ID) }
     }
 
-    /** The session is over: its refresh was refused, or the API refused it twice. */
-    private fun expire() {
+    fun signOut() {
+        val grant = session?.grant
+        leavePicker()
+        if (grant?.me != null) scope.launch { signOut(grant.me.id) }
+        else grant?.refresh?.let { revoke(it, CLIENT_ID) }
+    }
+
+    suspend fun signOut(id: String) {
+        sessions.remove(id)?.let { revoke(it, CLIENT_ID) }
+        if (session == null && mutableState.value is CloudAccountState.SignedOut) mutableState.value = CloudAccountState.SignedOut()
+    }
+
+    @Synchronized
+    private fun expired(grant: CloudSession) {
+        if (session?.grant !== grant) return
         ended = true
         hold(null)
         pending = null
         mutableState.value = CloudAccountState.SignedOut(expired = true)
     }
 
-    /** [signIn]'s session is over; another's, signed in since, stands. */
-    private fun expire(signIn: Long) {
-        if (session?.signIn == signIn) expire()
-    }
+    suspend fun me(): CloudMe = readMe(call("GET", "/v1/me").second)
 
-    /** Who is signed in: `GET /v1/me`'s account, whose email the sign-in's label keeps ([CloudLastSignIn]) and Your servers names. */
-    suspend fun me(): CloudMe {
-        val account = call("GET", "/v1/me").second["account"] as? JsonObject ?: throw CloudException(CloudException.Reason.Failed)
+    private fun readMe(body: JsonObject?): CloudMe {
+        val account = body?.get("account") as? JsonObject ?: throw CloudException(CloudException.Reason.Failed)
         fun text(key: String) = (account[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
-        return CloudMe(text("id") ?: throw CloudException(CloudException.Reason.Failed), text("name"), text("email"))
+        return CloudMe(text("id") ?: throw CloudException(CloudException.Reason.Failed), text("name"), text("email"), text("username"))
     }
 
     /**
      * `GET /v1/servers` as the connect flow reads it: whether a server made now waits (`server_waitlist`, false when missing),
      * the servers, whether the onboarding chat is on (`onboarding_chat`, false when missing) and the servers whose chat is open.
      */
-    suspend fun home(): Home<CloudServer, Unit> {
-        val attempt = mutableSignIn.value
-        val body = call("GET", "/v1/servers").second
-        val servers = json.decodeFromJsonElement(ServerList.serializer(), body).servers
+    suspend fun home(): Home<CloudServer, Unit> = readHome(call("GET", "/v1/servers").second, mutableSignIn.value)
+
+    /** An independent read. No selected account is needed, changed, or consulted for authorization. */
+    internal suspend fun home(profile: CloudProfile): Home<CloudServer, Unit> {
+        val grant = saved(profile)
+        val answer = authenticated(grant, null) { send("GET", api, "/v1/servers", null, it).let { result -> result.status to result.body } }
+        val body = checked(answer.first, answer.second).second
+        if (readMe(body).id != profile.me.id) throw CloudException(CloudException.Reason.Failed)
+        val home = readHome(body, session?.takeIf { it.grant === grant }?.signIn)
+        saved(profile)
+        return home
+    }
+
+    /**
+     * [profile]'s list, or why there is none within [limit]. The request
+     * itself can't be cut short, so it is only waited for that long.
+     */
+    internal suspend fun list(profile: CloudProfile, limit: Long): CloudList {
+        if (!profile.signedIn) return CloudList.Unread(CloudException.Reason.SignInRequired)
+        val asked = scope.async {
+            try {
+                CloudList.Read(home(profile))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: CloudException) {
+                CloudList.Unread(e.reason)
+            } catch (_: Exception) {
+                CloudList.Unread(CloudException.Reason.Failed)
+            }
+        }
+        return try {
+            withTimeoutOrNull(limit) { asked.await() } ?: CloudList.Unread(CloudException.Reason.Unreachable)
+        } finally {
+            asked.cancel()
+        }
+    }
+
+    /** Every account's list, read at once, each within [limit]. */
+    internal suspend fun lists(limit: Long): CloudLists = coroutineScope {
+        CloudLists(profiles.value.map { it to async { list(it, limit) } }.associate { (profile, list) -> profile.me.id to list.await() })
+    }
+
+    private fun saved(profile: CloudProfile) = sessions.session(profile) ?: throw CloudException(CloudException.Reason.SignInRequired)
+
+    private fun readHome(body: JsonObject, attempt: Long?): Home<CloudServer, Unit> {
+        val servers = json.decodeFromJsonElement(ServerList.serializer(), body).servers.distinctBy { it.id }
         // The first list in a sign-in says whether its account was new ([completed]).
         if (attempt != null && listed.value?.first != attempt) listed.value = attempt to servers.isEmpty()
         fun flag(key: String) = (body[key] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull == true
@@ -657,8 +767,8 @@ class CloudAccount(
 
     suspend fun servers(): List<CloudServer> = home().servers
 
-    suspend fun availability(name: String): CloudName {
-        val body = call("GET", "/v1/servers/availability?name=${java.net.URLEncoder.encode(name, "UTF-8")}").second
+    suspend fun availability(name: String, signIn: Long? = null): CloudName {
+        val body = call("GET", "/v1/servers/availability?name=${java.net.URLEncoder.encode(name, "UTF-8")}", signIn = signIn).second
         if ((body["available"] as? JsonPrimitive)?.booleanOrNull == true) return CloudName.Available
         return when ((body["reason"] as? JsonPrimitive)?.contentOrNull) {
             "taken" -> CloudName.Taken
@@ -673,8 +783,8 @@ class CloudAccount(
      * [idempotencyKey] is the create's own ([newIdempotencyKey]), the same on every retry of it:
      * the API answers the server that key made rather than making another.
      */
-    suspend fun create(name: String, idempotencyKey: String): CloudServer =
-        server(call("POST", "/v1/servers", JsonObject(mapOf("name" to JsonPrimitive(name), "idempotency_key" to JsonPrimitive(idempotencyKey)))).second)
+    suspend fun create(name: String, idempotencyKey: String, signIn: Long? = null): CloudServer =
+        server(call("POST", "/v1/servers", JsonObject(mapOf("name" to JsonPrimitive(name), "idempotency_key" to JsonPrimitive(idempotencyKey))), signIn).second)
 
     /**
      * What [invite] opens (`POST /v1/invites/preview`, no session, so it
@@ -738,9 +848,13 @@ class CloudAccount(
      * Throws [ServerAuthException], as a browser sign-in would.
      */
     suspend fun serverToken(origin: AgentOrigin, id: String? = null, signIn: Long? = null): Pair<OAuthGrant, OAuthCredential> {
+        val pinned = signIn ?: this.signIn.value ?: throw ServerAuthException(ServerAuthException.Reason.SignInRequired)
+        val server: String
+        val owner: CloudMe?
         val body = try {
-            val server = id ?: servers().firstOrNull { it.origin == origin.value }?.id ?: throw CloudException(CloudException.Reason.NotFound)
-            call("POST", "/v1/servers/${java.net.URLEncoder.encode(server, "UTF-8")}/token", JsonObject(emptyMap()), signIn).second
+            owner = session(pinned).grant.me
+            server = id ?: servers().firstOrNull { it.origin == origin.value }?.id ?: throw CloudException(CloudException.Reason.NotFound)
+            call("POST", "/v1/servers/${java.net.URLEncoder.encode(server, "UTF-8")}/token", JsonObject(emptyMap()), pinned).second.also { session(pinned) }
         } catch (e: CloudException) {
             throw ServerAuthException(
                 when (e.reason) {
@@ -757,7 +871,8 @@ class CloudAccount(
         if (!ServerAuthClient.audienceIs(access, origin)) throw ServerAuthException(ServerAuthException.Reason.WrongAudience)
         val refresh = text("refresh_token")
         return OAuthGrant(AccessToken(access, expiresIn?.let { now() + it * 1000 }), refresh) to
-            OAuthCredential(methodId = method.id, clientId = method.clientId, refreshUrl = tokenUrl, refreshToken = refresh, resource = "${origin.value}/")
+            OAuthCredential(methodId = method.id, clientId = method.clientId, refreshUrl = tokenUrl, refreshToken = refresh, resource = "${origin.value}/",
+                membership = owner?.let { CloudMembership(sessions.deployment, it.id, server) })
     }
 
     /** A server session [api] issued for [origin] outside [serverToken] (a computer signing this phone in): refreshed as that one is. */
@@ -803,19 +918,27 @@ class CloudAccount(
      * it never changes. Null when it can't be had. The account's session goes
      * only to [api], so a URL anywhere else isn't asked.
      */
-    suspend fun image(url: String): ByteArray? {
-        synchronized(images) { images.get(url) }?.let { return it }
+    suspend fun image(url: String): ByteArray? = image(url, signIn.value)
+
+    internal suspend fun image(url: String, signIn: Long?): ByteArray? {
+        val current = session?.takeIf { signIn == it.signIn } ?: return null
+        return image(url, current.grant, current.signIn)
+    }
+
+    internal suspend fun image(profile: CloudProfile, url: String): ByteArray? =
+        sessions.session(profile)?.let { image(url, it, null) }
+
+    private suspend fun image(url: String, grant: CloudSession, signIn: Long?): ByteArray? {
+        val key = "${grant.revision}:$url"
+        synchronized(images) { images.get(key) }?.let { return it }
         val target = url.toHttpUrlOrNull()?.takeIf { it.scheme == "https" && it.host == api.host && it.port == api.port } ?: return null
         val bytes = try {
-            val (used, signIn) = bearer()
-            var answer = fetch(target.toString(), used)
-            if (answer.first == 401) answer = fetch(target.toString(), renew(used, signIn))
-            if (answer.first == 401) expire(signIn)
-            answer.second.takeIf { answer.first == 200 }
+            val (code, bytes) = authenticated(grant, signIn) { fetch(target.toString(), it) }
+            bytes.takeIf { code == 200 }
         } catch (_: CloudException) {
             null
         } ?: return null
-        synchronized(images) { images.put(url, bytes) }
+        synchronized(images) { images.put(key, bytes) }
         return bytes
     }
 
@@ -836,8 +959,8 @@ class CloudAccount(
      * ([CloudOnboardingChat]): the status and the JSON object, if it was one. A session that is over
      * is SignInRequired, offline Unreachable, as every call's.
      */
-    internal suspend fun request(verb: String, path: String, body: JsonObject? = null, headers: Map<String, String> = emptyMap()): Pair<Int, JsonObject?> =
-        authorized(verb, path, body, headers = headers).let { it.status to it.body }
+    internal suspend fun request(verb: String, path: String, body: JsonObject? = null, headers: Map<String, String> = emptyMap(), signIn: Long? = null): Pair<Int, JsonObject?> =
+        authorized(verb, path, body, signIn, headers).let { it.status to it.body }
 
     private fun server(body: JsonObject): CloudServer =
         json.decodeFromJsonElement(CloudServer.serializer(), body["server"]?.jsonObject ?: throw CloudException(CloudException.Reason.Failed))
@@ -845,6 +968,10 @@ class CloudAccount(
     /** One API request under the account's session ([authorized]), its body or why not. */
     private suspend fun call(verb: String, path: String, body: JsonObject? = null, signIn: Long? = null): Pair<Int, JsonObject> {
         val (status, root) = authorized(verb, path, body, signIn)
+        return checked(status, root)
+    }
+
+    private fun checked(status: Int, root: JsonObject?): Pair<Int, JsonObject> {
         if (status in 200..299) return status to (root ?: throw CloudException(CloudException.Reason.Failed))
         throw CloudException(
             when ((root?.get("code") as? JsonPrimitive)?.contentOrNull) {
@@ -868,12 +995,28 @@ class CloudAccount(
      * there by then is left alone.
      */
     private suspend fun authorized(verb: String, path: String, body: JsonObject?, signIn: Long? = null, headers: Map<String, String> = emptyMap()): Answer {
-        val (used, pinned) = bearer(signIn)
-        val answer = send(verb, api, path, body, used, headers = headers)
-        if (answer.status != 401) return answer
-        val again = send(verb, api, path, body, renew(used, pinned), headers = headers)
-        if (again.status == 401) {
-            expire(pinned)
+        val current = session(signIn)
+        return authenticated(current.grant, current.signIn) { token ->
+            send(verb, api, path, body, token, headers = headers).let { it.status to it }
+        }.second
+    }
+
+    /** Group reads pin just the saved login. Selected actions additionally pin their exact selection. */
+    private suspend fun <T> authenticated(grant: CloudSession, signIn: Long?, send: suspend (String) -> Pair<Int, T>): Pair<Int, T> {
+        fun checkLogin() {
+            if (signIn != null) session(signIn)
+            if (grant.me != null && sessions.session(grant.me.id) !== grant) throw CloudException(CloudException.Reason.SignInRequired)
+        }
+        suspend fun request(token: AccessToken): Pair<Int, T> {
+            checkLogin()
+            return send(token.value).also { checkLogin() }
+        }
+        val used = grant.access?.takeIf(sessions::fresh) ?: sessions.renew(grant, null)
+        val answer = request(used)
+        if (answer.first != 401) return answer
+        val again = request(sessions.renew(grant, used))
+        if (again.first == 401) {
+            if (grant.me != null) sessions.remove(grant.me.id, refused = grant) else expired(grant)
             throw CloudException(CloudException.Reason.SignInRequired)
         }
         return again
@@ -904,63 +1047,8 @@ class CloudAccount(
         }
     }
 
-    /**
-     * The session's access token, refreshed first when it is (nearly) up,
-     * and the sign-in it is of: [signIn]'s session when given, and
-     * SignInRequired when that is no longer the one signed in.
-     */
-    private suspend fun bearer(signIn: Long? = null): Pair<String, Long> {
-        val current = session(signIn)
-        return (current.access.takeIf(::fresh)?.value ?: renew(current.access.value, current.signIn)) to current.signIn
-    }
-
-    /**
-     * The session, when it is still [signIn]'s (any, when null). With none
-     * the account is signed out; with another account's by now, that one is
-     * left as it is and this call has nobody to be sent as.
-     */
-    private fun session(signIn: Long?): Session {
-        val current = session ?: run {
-            expire()
-            throw CloudException(CloudException.Reason.SignInRequired)
-        }
-        if (signIn != null && current.signIn != signIn) throw CloudException(CloudException.Reason.SignInRequired)
-        return current
-    }
-
-    /**
-     * A new access token after [stale] for [signIn]'s session, from its
-     * refresh token at [api]'s `/token` (rotating it), unless another call
-     * already got one. Refused (`invalid_grant`, a wrong token): the
-     * session is over and the account signed out. Couldn't ask (offline, a
-     * 5xx, a 429): Unreachable, the session kept for the next try. Never
-     * another sign-in's token: with the account signed out, or in again,
-     * by now or by the time the refresh answers, SignInRequired.
-     */
-    private suspend fun renew(stale: String, signIn: Long): String = refreshing.withLock {
-        val current = session(signIn)
-        if (current.access.value != stale && fresh(current.access)) return@withLock current.access.value
-        val refreshToken = current.refreshToken?.takeIf { now() < current.liveUntil } ?: run {
-            expire(signIn)
-            throw CloudException(CloudException.Reason.SignInRequired)
-        }
-        val credential = OAuthCredential(methodId = method.id, clientId = CLIENT_ID, refreshUrl = tokenUrl, refreshToken = refreshToken, resource = "${api.value}/")
-        val (access, next) = try {
-            auth.refresh(credential, api)
-        } catch (e: ServerAuthException) {
-            if (e.reason == ServerAuthException.Reason.Unreachable) throw CloudException(CloudException.Reason.Unreachable).initCause(e)
-            // Only this session ends; a sign-in that landed meanwhile stands.
-            if (session === current) expire()
-            throw CloudException(CloudException.Reason.SignInRequired).initCause(e)
-        }
-        // Signed out, or in again, while it was out: this token is dropped, and the call with it, never sent as whoever is in now.
-        if (session !== current) throw CloudException(CloudException.Reason.SignInRequired)
-        hold(Session(AccessToken(access.value, access.expiresAtMillis ?: (now() + ACCESS_MILLIS)), next.refreshToken, current.liveUntil, current.signIn))
-        access.value
-    }
-
-    /** Good for a while yet: an access token with under two minutes left won't see a create or join through. */
-    private fun fresh(token: AccessToken) = token.expiresAtMillis == null || token.expiresAtMillis - now() > EXPIRY_MARGIN_MILLIS
+    private fun session(signIn: Long?): Session = session?.takeIf { signIn == null || it.signIn == signIn }
+        ?: throw CloudException(CloudException.Reason.SignInRequired)
 
     @Serializable private class ServerList(val servers: List<CloudServer>)
 
@@ -977,13 +1065,10 @@ class CloudAccount(
         /** The longest refusal sentence shown as the service's own. */
         private const val MAX_SENTENCE = 240
         private const val MAX_IMAGE = 8 * 1024 * 1024
-        private const val EXPIRY_MARGIN_MILLIS = 120_000L
         /** The app's client id at the accounts service, and the `aud` its identity tokens name. */
         const val CLIENT_ID = "happy"
         /** The session's access token's life when [api] doesn't say (an hour). */
         private const val ACCESS_MILLIS = 3_600_000L
-        /** A session's refresh token's life: 30 days from the sign-in, rotations or not. */
-        private const val SESSION_MILLIS = 30L * 24 * 3_600_000
         /** A lockout's length when a 429 doesn't say (test accounts: 15 minutes). */
         private const val LOCKOUT_SECONDS = 900L
         /** How long a sign-in's `sign_in_completed` waits for the app's own list of servers before it goes without `is_new_account`. */

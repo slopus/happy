@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="content_kind_document">Document</string>
+    <string name="content_kind_todo_list">Liste de to-do</string>
+    <string name="content_untitled_document">Document sans titre</string>
+    <string name="content_untitled_todo_list">Liste sans titre</string>
+    <string name="content_title">Titre</string>
+    <string name="content_view_only">Lecture seule</string>
+    <string name="content_lost_title">« %1$s » n’est plus disponible</string>
+    <string name="content_lost_body">L’élément a été supprimé, ou vous n’y avez plus accès.</string>
+    <string name="content_create_failed">Création impossible</string>
+    <string name="content_unsaved_title">Modifications non enregistrées</string>
+    <string name="content_unsaved_body">Vos dernières modifications de « %1$s » n’ont pas été enregistrées. Le serveur ne les a pas acceptées.</string>
+    <string name="content_unsaved_copy">Copier mon texte</string>
+    <string name="content_title_failed">Impossible de modifier le titre</string>
+    <string name="content_sidebar_open">Ouvrir la barre latérale</string>
+    <string name="content_sidebar_close">Fermer la barre latérale</string>
+    <string name="content_chat_document">Posez une question sur ce document ou demandez à l’agent de le modifier.</string>
+    <string name="content_chat_document_reader">Posez une question à l’agent sur ce document.</string>
+    <string name="content_chat_todo_list">Posez une question sur cette liste ou demandez à l’agent de la modifier.</string>
+    <string name="content_chat_todo_list_reader">Posez une question à l’agent sur cette liste.</string>
+    <string name="content_ask_document_summary">Résume ce document</string>
+    <string name="content_ask_document_improve">Améliore la rédaction</string>
+    <string name="content_ask_document_continue">Continue d’écrire là où il s’arrête</string>
+    <string name="content_ask_document_points">Quels sont les points clés ?</string>
+    <string name="content_ask_document_open">Que reste-t-il en suspens ?</string>
+    <string name="content_ask_todo_next">Que faut-il faire en premier ?</string>
+    <string name="content_ask_todo_tidy">Mets de l’ordre dans cette liste</string>
+    <string name="content_ask_todo_split">Divise les grandes tâches en plus petites</string>
+    <string name="content_ask_todo_summary">Résume cette liste</string>
+    <string name="content_ask_todo_done">Qu’est-ce qui a déjà été fait ?</string>
+</resources>

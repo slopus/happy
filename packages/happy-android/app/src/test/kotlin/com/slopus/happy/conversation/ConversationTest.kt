@@ -1637,6 +1637,14 @@ class ConversationTest {
         assertNull(ConversationApi { _, _, _, _ -> FakeAgent.ok("""{"bots":[]}""") }.chiefOfStaffAgentId())
     }
 
+    @Test fun `cloud history catches up after a prolonged outage without a reconnect`() = runTest {
+        val agent = FakeAgent()
+        agent.beforeBootstrap = { if (testScheduler.currentTime < 15_000) throw java.io.IOException() }
+        val chat = conversation(agent, cloudFiles = true)
+        testScheduler.advanceTimeBy(16_000)
+        assertTrue(chat.state.value.synced)
+    }
+
     @Test fun `a chat that could not be read reads again on retry`() = runTest {
         val agent = FakeAgent()
         val good = agent.bootstrap
@@ -1740,6 +1748,29 @@ class ConversationTest {
         val ask = chat.state.value.rows.first() as ConversationRow.Ask
         assertTrue(ask.phase is AskPhase.Failed)
         assertEquals("q1", chat.state.value.question?.id)
+    }
+
+    @Test fun `a running call is timed from when it came, or from its message when it was already running`() = runTest {
+        val agent = FakeAgent()
+        fun call(id: String, status: String) = """{"type":"tool_call","id":"$id","name":"Bash","status":"$status","arguments":{}}"""
+        fun message(vararg calls: String) = """{"id":"m","role":"agent","createdAt":5,"content":[${calls.joinToString(",")}],"metadata":{}}"""
+        agent.page = """{"runs":[{"id":"r1","status":"running","startedAt":5,"messages":[${message(call("old", "running"))}]}],"hasMore":false}"""
+        val chat = conversation(agent)
+        advanceUntilIdle()
+        fun tool(id: String) = chat.state.value.rows.filterIsInstance<ConversationRow.Tool>().first { it.callId == id }.tool
+        assertEquals(5L, tool("old").startedAt)
+        signals.emit(event("message.updated", """{"agentId":"a1","runId":"r1","message":${message(call("old", "running"), call("new", "running"))}}"""))
+        advanceUntilIdle()
+        assertEquals("one already running keeps its time", 5L, tool("old").startedAt)
+        assertEquals("when it came, not its message's time", 1000L, tool("new").startedAt)
+        signals.emit(event("message.updated", """{"agentId":"a1","runId":"r1","message":${message(call("old", "completed"), call("new", "running"))}}"""))
+        advanceUntilIdle()
+        assertNull(tool("old").startedAt)
+        assertEquals("it never starts over", 1000L, tool("new").startedAt)
+        assertEquals(1000L, chat.toolCall("new")?.startedAt)
+        assertNull(chat.toolCall("new")?.tookMs)
+        assertNull(chat.toolCall("old")?.startedAt)
+        assertEquals("one seen to end keeps how long it took", 995L, chat.toolCall("old")?.tookMs)
     }
 
     @Test fun `working line follows the agent's status`() = runTest {
@@ -2106,7 +2137,7 @@ class ConversationTest {
             assertEquals("GET", method)
             assertEquals("/v0/agents/a%20b/messages/m%2F1/images/$digest", path)
             assertNull(body)
-            assertEquals(com.slopus.happy.connection.RequestCategory.File, category)
+            assertEquals(com.slopus.happy.connection.RequestCategory.Picture, category)
             TransportResponse(200, body = bytes)
         }
         assertTrue(bytes.contentEquals(api.media("a b", ref)))

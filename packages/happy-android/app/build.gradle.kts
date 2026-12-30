@@ -139,10 +139,10 @@ fun signingKey(variant: String): SigningKey? {
         keyPassword = requireNotNull(value("KEY_PASSWORD", "keyPassword")) { "$variant signing: keyPassword is missing" },
     )
 }
-// The ABIs the app ships, each with every native library, the calls core included
-// (build-android.sh, verify<Variant>CallsCoreAbis). Not x86, whose phones ended before API 26
+// The ABIs the app ships, each with every native library, the calls and widget
+// cores included (their build-android.sh, verify<Variant>CallsCoreAbis and WidgetCoreAbis). Not x86, whose phones ended before API 26
 // and for which ratex has no build; nor JNA's armeabi and mips, which no API 26 device runs.
-val shippedAbis = listOf("arm64-v8a")
+val shippedAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
 
 // The app's languages, as BCP 47 tags: Languages.supported, res/xml/locales_config.xml
 // and the values-* string resources say the same thirteen (checkTranslations).
@@ -165,7 +165,7 @@ val previewKey = signingKey("preview")
 android {
     namespace = "com.slopus.happy"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
-    // The NDK that builds the calls core (buildCallsCore) also strips every library and extracts
+    // The NDK that builds the Rust cores (buildCallsCore, buildWidgetCore) also strips every library and extracts
     // the bundle's native symbols: the SDK's ndk/<version>, else ANDROID_NDK_HOME's, which must
     // be that version.
     ndkVersion = libs.versions.android.ndk.get()
@@ -332,6 +332,11 @@ android {
     sourceSets.matching { it.name in setOf("testDebug", "testRelease", "testPreview", "testBench") }.configureEach {
         kotlin.srcDir("src/testPlay/kotlin")
     }
+    // Widgets' scripts run in the shared Rust widget core (packages/happy-widget-core, a copy never
+    // edited here): its bindings, which the copy lacks, are committed in widget-core/kotlin
+    // (widget-core/bindings.sh makes them), its libraries come from buildWidgetCore below.
+    sourceSets.getByName("main").kotlin.srcDir("../widget-core/kotlin")
+    sourceSets.getByName("main").jniLibs.srcDir("../../happy-widget-core/clients/widget-core/dist/android/jniLibs")
 
     testOptions {
         unitTests {
@@ -613,31 +618,115 @@ tasks.configureEach {
     }
 }
 
+// The widget core's libraries, built and cached as the calls core's are, from the copy of its
+// sources in packages/happy-widget-core. -Phappy.widgetCore=skip packages whatever its
+// dist/android/jniLibs holds (none: widgets show what their server drew and run no script);
+// a release or preview build refuses it, and has no other way to go without the core.
+val widgetCoreCopy: File = rootDir.resolve("../happy-widget-core")
+val widgetCore: File = widgetCoreCopy.resolve("clients/widget-core")
+val widgetCoreSkip = providers.gradleProperty("happy.widgetCore").orNull == "skip"
+
+/** The committed bindings are the ones of the core's interface as it is: a library refuses others as it loads. */
+abstract class CheckWidgetCoreBindings : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NONE) abstract val sources: ListProperty<File>
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val recorded: RegularFileProperty
+    @get:OutputFile abstract val report: RegularFileProperty
+
+    @TaskAction
+    fun check() {
+        val digest = MessageDigest.getInstance("SHA-256")
+        sources.get().forEach { digest.update(it.readBytes()) }
+        val actual = digest.digest().joinToString("") { "%02x".format(it) }
+        check(actual == recorded.get().asFile.readText().trim()) {
+            "The widget core's interface changed since widget-core/kotlin was generated: run packages/happy-android/widget-core/bindings.sh"
+        }
+        report.get().asFile.writeText("ok\n")
+    }
+}
+val checkWidgetCoreBindings = tasks.register<CheckWidgetCoreBindings>("checkWidgetCoreBindings") {
+    // The files bindings.sh hashes, in its order.
+    sources.set(listOf("src/native.rs", "uniffi.toml", "Cargo.toml").map(widgetCore::resolve))
+    recorded.set(rootDir.resolve("widget-core/kotlin.sha256"))
+    report.set(layout.buildDirectory.file("reports/checkWidgetCoreBindings.txt"))
+}
+val buildWidgetCore = tasks.register<Exec>("buildWidgetCore") {
+    description = "Builds the widget core for Android (packages/happy-widget-core/clients/widget-core/build-android.sh)"
+    dependsOn(checkWidgetCoreBindings)
+    workingDir = widgetCore
+    commandLine("bash", "build-android.sh")
+    environment("BINDINGS", "0")
+    environment("ABIS", shippedAbis.joinToString(" "))
+    environment("PATH", cargoPath)
+    val ndk = androidComponents.sdkComponents.ndkDirectory
+    doFirst { environment("ANDROID_NDK_HOME", ndk.get().asFile.path) }
+    // The core, hc-genui and the spec files it embeds; not what the builds leave there.
+    inputs.files(fileTree(widgetCoreCopy) {
+        include("Cargo.toml", "crates/**", "docs/**")
+        include("clients/widget-core/src/**", "clients/widget-core/Cargo.*", "clients/widget-core/build-android.sh")
+        exclude("**/target/**", "**/dist/**")
+    }).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.property("abis", shippedAbis)
+    inputs.property("ndk", libs.versions.android.ndk.get())
+    if (!widgetCoreSkip) {
+        inputs.property("rustc", providers.of(RustcVersion::class) { parameters.path.set(cargoPath) })
+    }
+    outputs.dir(widgetCore.resolve("dist/android/jniLibs"))
+    outputs.cacheIf { true }
+    val skip = widgetCoreSkip
+    onlyIf { !skip }
+}
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach { dependsOn(buildWidgetCore) }
+tasks.configureEach {
+    if (name == "preReleaseBuild" || name == "prePreviewBuild") {
+        val skipped = widgetCoreSkip
+        doFirst { check(!skipped) { "A store build carries the widget core: drop -Phappy.widgetCore=skip" } }
+    }
+}
+
+/** What a server gives widgets by hash, their preamble and their pages' base styles, for the fixtures, which have none to ask: debug assets, never a store build's. */
+abstract class WidgetTextAssets : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY) abstract val texts: ConfigurableFileCollection
+    @get:OutputDirectory abstract val assets: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        for (text in texts) text.copyTo(assets.get().file("widgets/${text.name}").asFile, overwrite = true)
+    }
+}
+val debugWidgetTexts = tasks.register<WidgetTextAssets>("debugWidgetTexts") {
+    texts.from(listOf("preamble.py", "page.css").map { widgetCoreCopy.resolve("crates/hc-genui/widget/$it") })
+}
+androidComponents.onVariants(androidComponents.selector().withBuildType("debug")) { variant ->
+    variant.sources.assets?.addGeneratedSourceDirectory(debugWidgetTexts, WidgetTextAssets::assets)
+}
+
 /**
  * A phone installs one ABI's libraries, the best it runs of those the app
- * ships, so the calls core must be in every shipped ABI: a phone with a
+ * ships, so a shared core must be in every shipped ABI: a phone with a
  * 32-bit userspace takes armeabi-v7a, and a core only for arm64-v8a there
- * leaves it without calls. Reads the variant's merged native libraries,
- * before abiFilters drops the rest.
+ * leaves it without calls or widget scripts. Reads the variant's merged native
+ * libraries, before abiFilters drops the rest.
  */
-abstract class VerifyCallsCoreAbis : DefaultTask() {
+abstract class VerifyCoreAbis : DefaultTask() {
     @get:InputFiles abstract val nativeLibs: ConfigurableFileCollection
+    @get:Input abstract val library: Property<String>
     @get:Input abstract val abis: ListProperty<String>
     @get:OutputFile abstract val report: RegularFileProperty
 
     @TaskAction
     fun verify() {
         val libs = nativeLibs.asFileTree.files.filter { it.extension == "so" }.groupBy({ it.parentFile.name }, { it.name })
-        val missing = abis.get().filter { "libhappy_calls_core.so" !in libs[it].orEmpty() }
-        check(missing.isEmpty()) { "The calls core is missing for ${missing.joinToString()}: build-android.sh must build every ABI in abiFilters" }
-        report.get().asFile.writeText("ok: libhappy_calls_core.so in ${abis.get().joinToString()}\n")
+        val missing = abis.get().filter { library.get() !in libs[it].orEmpty() }
+        check(missing.isEmpty()) { "${library.get()} is missing for ${missing.joinToString()}: its build-android.sh must build every ABI in abiFilters" }
+        report.get().asFile.writeText("ok: ${library.get()} in ${abis.get().joinToString()}\n")
     }
 }
-for (variant in listOf("Release", "Preview", "Nogms")) {
-    val verify = tasks.register<VerifyCallsCoreAbis>("verify${variant}CallsCoreAbis") {
+for (variant in listOf("Release", "Preview", "Nogms")) for ((core, so) in mapOf("CallsCore" to "libhappy_calls_core.so", "WidgetCore" to "libhappy_widget_core.so")) {
+    val verify = tasks.register<VerifyCoreAbis>("verify$variant${core}Abis") {
         nativeLibs.from(tasks.named("merge${variant}NativeLibs"))
+        library.set(so)
         abis.set(shippedAbis)
-        report.set(layout.buildDirectory.file("reports/verify${variant}CallsCoreAbis.txt"))
+        report.set(layout.buildDirectory.file("reports/verify$variant${core}Abis.txt"))
     }
     tasks.matching { it.name == "assemble$variant" || it.name == "bundle$variant" }.configureEach { dependsOn(verify) }
 }
@@ -826,7 +915,7 @@ dependencies {
     implementation(libs.camera.compose)
     implementation(libs.zxing.core)
     implementation(libs.tailcat)
-    // The calls core's UniFFI bindings (packages/happy-calls-core/kotlin).
+    // The calls core's and the widget core's UniFFI bindings (packages/happy-calls-core/kotlin, widget-core/kotlin).
     implementation(libs.jna) { artifact { type = "aar" } }
     implementation(libs.bouncycastle.prov)
 

@@ -67,9 +67,9 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     private var ticking: Task<Void, Never>?
     /// The handle is on its way.
     private(set) var busy = false
-    /// Happy Cloud's welcome, measured and never shown: the ticket and
-    /// title go where its art and title are, so nothing jumps between them.
-    private let welcome = CloudWelcomeViewController.Reference()
+    /// The first screen, measured and never shown: the ticket and title go
+    /// where its art and title are, so nothing jumps between them.
+    private let welcome = StartViewController.Reference()
     /// The Close it was presented with, in the X's place; nil: the X is Back.
     var close: UIBarButtonItem? {
         didSet { if isViewLoaded { navigationItem.leftBarButtonItem = close ?? back } }
@@ -319,10 +319,9 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         driver?.send(.submitted(name))
     }
 
-    /// Joined, the primary button's action: Start's Pair my computer,
-    /// over this screen, whose Back comes back here, still signed in.
+    /// Joined, the primary button's action: Connect your computer, over this screen, whose Back comes back here, still signed in.
     private func pairComputer() {
-        navigationController?.pushViewController(InstallDesktopViewController(context: context), animated: true)
+        navigationController?.pushViewController(ConnectViewController(context: context), animated: true)
     }
 
     /// Why a reserve didn't go through: the API's own words where it has
@@ -367,7 +366,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     }
 
     override var artSide: CGFloat { Self.ticketSide }
-    override var letterAnchors: (art: CGRect, title: CGFloat)? { welcome.anchors(in: view, bar: navigationController?.navigationBar) }
+    override var letterAnchors: (art: CGRect, title: CGFloat)? { welcome.hero(in: view, bar: navigationController?.navigationBar) }
     override func layoutArt(_ art: CGRect, caption: CGRect, shown: Bool) {
         ticket.alpha = shown ? 1 : 0
         ticket.setLayoutFrame(art)

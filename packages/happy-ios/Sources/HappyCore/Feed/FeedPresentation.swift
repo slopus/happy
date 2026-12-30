@@ -19,7 +19,7 @@ public enum FeedSubjectKind: String, Equatable, Hashable, Sendable {
             case "calendar": self = .calendar
             default: self = .artifact
             }
-        case "surface": self = .surface
+        case "surface", "vault": self = .surface
         default: self = .unknown
         }
     }

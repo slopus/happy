@@ -29,10 +29,10 @@ struct RecordBinSpot {
     /// A view of the host's: the bin travels to its middle, and it is
     /// hidden and grown back here.
     var icon: UIView?
-    /// Or an icon only the host can reach (search's magnifier, drawn by
-    /// the system): the bin plays where the dot was, under which it sits,
-    /// and this hides it (true) and shows it again (false).
-    var hide: ((Bool) -> Void)?
+    /// Or none, with nothing but a list under it (home): the bin plays
+    /// where the dot was, on a round of glass this wide of its own, which
+    /// goes with it.
+    var ground: CGFloat?
 }
 
 /// Telegram's recording screen over everything, the keyboard included, in
@@ -80,6 +80,7 @@ final class RecordOverlay {
     /// it stands in for, hidden till it shuts.
     private var bin: LottieAnimationView?
     private var binSpot: RecordBinSpot?
+    private var binGround: UIVisualEffectView?
 
     private var button: CGRect = .zero
     private var barShape = RecordBar(frame: .zero, cornerRadius: 0)
@@ -368,7 +369,7 @@ final class RecordOverlay {
     /// The dot, become the bin where it is: it travels to the spot's icon,
     /// if there is one on screen, plays once and shrinks away as the icon
     /// grows back. The spot is asked for a turn later, once the host has
-    /// laid itself out again (home's toolbar is morphing back to search).
+    /// laid itself out again (home's toolbar is morphing back to its microphone).
     private func throwDot(to spot: (() -> RecordBinSpot?)?, completion: @escaping () -> Void) {
         dot.layer.removeAllAnimations()
         let start = root.convert(dot.center, from: dot.superview)
@@ -390,7 +391,7 @@ final class RecordOverlay {
         DispatchQueue.main.async { [weak self, weak bin] in
             guard let self, let bin, self.bin === bin, let spot = spot?() else { return }
             self.binSpot = spot
-            spot.hide?(true)
+            if let side = spot.ground { self.showBinGround(side, under: bin) }
             guard let icon = spot.icon, icon.window != nil else { return }
             icon.isHidden = true
             let target = self.root.convert(CGPoint(x: icon.bounds.midX, y: icon.bounds.midY), from: icon)
@@ -404,14 +405,13 @@ final class RecordOverlay {
             typealias M = RecordMotion.Metrics
             let gone = CGAffineTransform(scaleX: M.binOutScale, y: M.binOutScale)
             let icon = self.binSpot?.icon
-            self.binSpot?.hide?(false)
-            self.binSpot?.hide = nil
             icon?.isHidden = false
             icon?.alpha = 0
             icon?.transform = gone
             UIView.animate(withDuration: M.binOut, delay: 0, options: [.curveEaseInOut]) {
                 bin.alpha = 0
                 bin.transform = gone
+                self.binGround?.effect = nil
                 icon?.alpha = 1
                 icon?.transform = .identity
             } completion: { _ in
@@ -422,12 +422,23 @@ final class RecordOverlay {
         }
     }
 
+    private func showBinGround(_ side: CGFloat, under bin: UIView) {
+        let ground = UIVisualEffectView(effect: nil)
+        ground.cornerConfiguration = .capsule()
+        ground.isUserInteractionEnabled = false
+        ground.frame = RecordOverlayLayout.bin(around: bin.center, side: side)
+        root.insertSubview(ground, belowSubview: bin)
+        binGround = ground
+        UIView.animate(withDuration: RecordMotion.Metrics.binOut) { ground.effect = UIGlassEffect(style: .regular) }
+    }
+
     /// A bin still playing goes at once, and its icon comes back.
     private func clearBin() {
         bin?.stop()
         bin?.removeFromSuperview()
         bin = nil
-        binSpot?.hide?(false)
+        binGround?.removeFromSuperview()
+        binGround = nil
         if let icon = binSpot?.icon {
             icon.layer.removeAllAnimations()
             icon.isHidden = false

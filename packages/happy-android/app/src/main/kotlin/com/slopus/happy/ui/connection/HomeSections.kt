@@ -51,6 +51,8 @@ class HomeSectionAdds(
     val onNewBot: (() -> Unit)? = null,
     val onNewThread: (() -> Unit)? = null,
     val messaging: MessagingRowActions? = null,
+    /** A new tab folder in the space shown, from Recent's + beside New task; null where the server keeps none. */
+    val onNewFolder: (() -> Unit)? = null,
 )
 
 /** A section title's metrics: it stands on the page, from the rows' marks' keyline ([AgentHomeSpec.markInset] in from the card's edge). */
@@ -75,7 +77,7 @@ internal fun HomeSectionTitle(section: AgentFeedSection, adds: HomeSectionAdds?,
         AgentFeedSection.Spaces -> stringResource(R.string.spaces_title)
         AgentFeedSection.Bots -> stringResource(R.string.sidebar_bots)
         AgentFeedSection.Tasks -> stringResource(R.string.pins_recent)
-        AgentFeedSection.Projects, AgentFeedSection.ServerProjects -> stringResource(R.string.sidebar_projects)
+        AgentFeedSection.Projects -> stringResource(R.string.sidebar_projects)
         AgentFeedSection.Channels -> stringResource(R.string.messaging_channels)
         AgentFeedSection.DirectMessages -> stringResource(R.string.messaging_direct_messages)
         AgentFeedSection.Places -> return
@@ -106,7 +108,7 @@ private fun SectionAdd(section: AgentFeedSection, adds: HomeSectionAdds?) {
     val messaging = adds?.messaging
     val (label, run) = when (section) {
         AgentFeedSection.Bots -> stringResource(R.string.sidebar_new_bot) to (adds?.onNewBot ?: return)
-        AgentFeedSection.Tasks -> stringResource(R.string.agent_search_new_task) to (adds?.onNewThread ?: return)
+        AgentFeedSection.Tasks -> stringResource(R.string.agent_search_new_task) to (adds?.onNewThread ?: adds?.onNewFolder ?: return)
         AgentFeedSection.DirectMessages -> stringResource(R.string.messaging_new_dm) to (messaging?.onNewDm ?: return)
         // Where the person may only join, the + is Browse: its glyph and name say so.
         AgentFeedSection.Channels -> stringResource(if (messaging?.canCreate == false) R.string.messaging_browse_channels else R.string.messaging_add_channels) to (messaging?.let { { } } ?: return)
@@ -118,6 +120,8 @@ private fun SectionAdd(section: AgentFeedSection, adds: HomeSectionAdds?) {
         IconButton(
             onClick = {
                 when {
+                    // With folders, Recent's + offers New task and New folder.
+                    section == AgentFeedSection.Tasks && adds?.onNewFolder != null && adds.onNewThread != null -> menu = true
                     section != AgentFeedSection.Channels -> run()
                     messaging!!.canCreate -> menu = true
                     else -> messaging.onBrowse()
@@ -127,6 +131,12 @@ private fun SectionAdd(section: AgentFeedSection, adds: HomeSectionAdds?) {
         ) {
             val browseOnly = section == AgentFeedSection.Channels && !messaging!!.canCreate
             Icon(if (browseOnly) Ionicon.SearchOutline else Ionicon.Add, 20.dp, colors.textSecondary, contentDescription = label)
+        }
+        if (section == AgentFeedSection.Tasks && adds?.onNewFolder != null && adds.onNewThread != null) {
+            HappyDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                HappyMenuItem(stringResource(R.string.agent_search_new_task), { menu = false; adds.onNewThread() }, leading = { Icon(Ionicon.CreateOutline, 20.dp, colors.text) })
+                HappyMenuItem(stringResource(R.string.sidebar_layout_new_folder), { menu = false; adds.onNewFolder() }, leading = { Icon(Ionicon.FolderOutline, 20.dp, colors.text) })
+            }
         }
         if (section == AgentFeedSection.Channels && messaging != null) {
             HappyDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -140,6 +150,14 @@ private fun SectionAdd(section: AgentFeedSection, adds: HomeSectionAdds?) {
 /** One thing a held row's menu does; shown greyed, and doing nothing, where the person may not ([enabled]). */
 @Immutable
 data class HoldAction(val title: String, val icon: Ionicon, val destructive: Boolean = false, val enabled: Boolean = true, val run: () -> Unit)
+
+/** What [actions] gives while [open], and what it gave last while the menu they are in fades out: emptied at once, it would shrink on its way. */
+@Composable
+internal fun menuActions(open: Boolean, actions: () -> List<HoldAction>): List<HoldAction> {
+    val last = remember { arrayOf(emptyList<HoldAction>()) }
+    if (open) last[0] = actions()
+    return last[0]
+}
 
 /** [actions] as a Material drop-down. */
 @Composable

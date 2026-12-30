@@ -51,6 +51,9 @@ public final class Analytics {
     public var flushInterval: Duration = .seconds(30)
 
     public private(set) var consent = AnalyticsConsent(storage: InMemoryKeyValueStore())
+    /// Nothing of an earlier launch was kept on the phone as this one
+    /// started: no install id, and no opt-out, which deletes that id.
+    public private(set) var isNewInstall = false
     /// The agent being looked at, read as each event is made.
     public var agent: () -> Agent? = { nil }
     /// Who an event's account is (`AnalyticsIdentity`), read as it is made.
@@ -147,6 +150,7 @@ public final class Analytics {
         let apiKey = Self.apiKey(bundle: bundle)
         let storage = UserDefaultsStore(suiteName: "happy-analytics")
         let consent = AnalyticsConsent(storage: storage)
+        isNewInstall = Self.isNewInstall(storage)
         let destination = Self.destination(apiKey: apiKey, debug: debug, automated: Self.isAutomated(),
                                            environment: ProcessInfo.processInfo.environment)
         let setup = destination.map {
@@ -155,6 +159,10 @@ public final class Analytics {
                   flagKey: debug ? nil : apiKey)
         }
         start(setup, consent: consent)
+    }
+
+    static func isNewInstall(_ storage: KeyValueStore) -> Bool {
+        storage.string(forKey: AnalyticsEngine.installKey) == nil && storage.string(forKey: AnalyticsConsent.deviceKey) == nil
     }
 
     /// `event`, as one of `account`'s: the account the action happened in,

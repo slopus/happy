@@ -17,6 +17,7 @@ import com.slopus.happy.ui.chat.isComposeChatId
 import com.slopus.happy.ui.chat.shownSessionId
 import com.slopus.happy.ui.conversation.ConversationRoute
 import com.slopus.happy.ui.conversation.openConversationInPlace
+import com.slopus.happy.ui.goBack
 import com.slopus.happy.ui.conversation.shownConversation
 import com.slopus.happy.ui.tablet.LocalMainPanel
 import com.slopus.happy.ui.tablet.MainPanel
@@ -93,7 +94,7 @@ internal fun legacyCallScreen(nav: NavHostController, panel: MainPanel?): CallSc
 private abstract class StackCallScreen(private val nav: NavHostController) : CallScreen {
     override fun back(): Boolean {
         if (nav.currentBackStackEntry?.destination?.hasRoute<HomeRoute>() != false) return false
-        return nav.popBackStack()
+        return nav.goBack()
     }
 
     override val atHome: Boolean

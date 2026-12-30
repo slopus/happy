@@ -8,7 +8,8 @@ import CoreGraphics
 /// message from another agent (`AgentMessageLayout`), 6 above and below and
 /// 20 tall, a 14 glyph lane, then 6 apart the verb at its width and the
 /// subject in what is left. A file edit's subject takes only its width,
-/// its counts 6 after it and 6 apart.
+/// its counts 6 after it and 6 apart. While the call runs, its clock keeps
+/// the line's far right.
 public struct ToolRowLayout: Equatable, Sendable {
     public typealias Metrics = AgentMessageLayout.Metrics
 
@@ -18,15 +19,19 @@ public struct ToolRowLayout: Equatable, Sendable {
     public var text: CGRect
     public var added: CGRect?
     public var deleted: CGRect?
+    public var clock: CGRect?
 
     /// `addedWidth` and `deletedWidth` are a file edit's counts, nil where
     /// there are none; with either, the subject is only as wide as it is.
-    public init(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, verbWidth: CGFloat, textWidth: CGFloat, addedWidth: CGFloat? = nil, deletedWidth: CGFloat? = nil) {
+    /// `clockWidth` is the room a running call's clock keeps, nil without one.
+    public init(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, verbWidth: CGFloat, textWidth: CGFloat, addedWidth: CGFloat? = nil, deletedWidth: CGFloat? = nil, clockWidth: CGFloat? = nil) {
         typealias M = Metrics
         let column = ChatColumn(rowWidth: width, maxContentWidth: maxContentWidth)
         let left = column.x + MessageLayout.Metrics.marginH
-        let right = column.x + column.width - MessageLayout.Metrics.marginH
+        let edge = column.x + column.width - MessageLayout.Metrics.marginH
+        let right = edge - (clockWidth.map { ceil($0) + M.gap } ?? 0)
         let top = M.paddingV
+        clock = clockWidth.map { CGRect(x: edge - ceil($0), y: top, width: ceil($0), height: M.lineHeight) }
         glyph = CGRect(x: left, y: top + (M.lineHeight - M.glyph) / 2, width: M.glyph, height: M.glyph)
         let verbX = glyph.maxX + M.gap
         verb = CGRect(x: verbX, y: top, width: min(ceil(verbWidth), max(0, right - verbX)), height: M.lineHeight)

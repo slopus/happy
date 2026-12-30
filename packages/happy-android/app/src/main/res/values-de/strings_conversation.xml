@@ -121,10 +121,5 @@
     <string name="conversation_failure_error_code">Fehlercode</string>
     <string name="conversation_failure_copy_details">Details kopieren</string>
     <string name="conversation_failure_copied">Kopiert</string>
-    <string name="conversation_preview_open">Vorschau öffnen · %1$s</string>
-    <string name="conversation_preview_offline">Der Computer ist offline.</string>
-    <string name="conversation_preview_upgrade">Aktualisiere Happy auf dem Computer, um diese Vorschau zu öffnen.</string>
-    <string name="conversation_preview_no_computer">Mit diesem Chat ist kein Computer verbunden.</string>
-    <string name="conversation_preview_unavailable">Die Vorschau konnte nicht geöffnet werden. Versuche es erneut.</string>
     <string name="send_unsupported_permission_mode">Die Happy CLI dieser Sitzung (v%2$s) unterstützt den Berechtigungsmodus „%1$s“ nicht. Wähle für diese Sitzung einen anderen Modus oder aktualisiere die Happy CLI auf dieser Maschine.</string>
 </resources>

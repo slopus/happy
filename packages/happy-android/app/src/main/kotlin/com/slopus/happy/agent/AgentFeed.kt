@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.longOrNull
 
 /** One row of an agent connection's home. [key] is stable for the row's whole life. */
@@ -72,6 +73,27 @@ sealed interface AgentFeedRow {
         val halves: List<AgentFeedRow> get() = listOf(leading, trailing)
     }
 
+    /**
+     * A tab folder in the new sidebar (`folder:<id>`): one row of its own,
+     * its name beside its own [icon], else [mark] (its first item's row, where that has a picture
+     * of its own), else the folder glyph, [expanded] showing its items under
+     * it, a level in. [count] is how many of its items the person sees. Home
+     * lists none on its own. Shared with the person and not yet opened, it is [new], with who shared it
+     * ([sharedBy], null for the person themselves).
+     */
+    data class TabFolder(
+        val id: String,
+        val name: String,
+        val mark: AgentFeedRow? = null,
+        val expanded: Boolean = false,
+        val count: Int = 0,
+        val new: Boolean = false,
+        val sharedBy: String? = null,
+        val icon: EntityIcon? = null,
+    ) : AgentFeedRow {
+        override val key get() = "tabfolder-$id"
+    }
+
     /** The person's inbox (§12), first among home's places: how many of its entries are unread. */
     data class Inbox(val unread: Int) : AgentFeedRow {
         override val key get() = "inbox"
@@ -82,7 +104,16 @@ sealed interface AgentFeedRow {
         override val key get() = "feed"
     }
     /**
-     * A Surface: a system monitor, a vault or a chat ([type]), as search
+     * A vault, standing in the new sidebar as any other tab (`vault:<id>`) or
+     * found by search; it opens on its own page. A [locked] one is listed for
+     * the team, but the person's role can't open it. [picture]: its own.
+     */
+    data class Vault(val id: String, val name: String, val locked: Boolean = false, val picture: String? = null, val thumbhash: String? = null) : AgentFeedRow {
+        override val key get() = "vault-$id"
+    }
+
+    /**
+     * A local daemon's Surface: a system monitor, a vault or a chat ([type]), as search
      * finds it; home lists none. It opens on its own page. A [locked] vault
      * is listed for the team, but the person's role can't open it.
      */
@@ -114,15 +145,16 @@ sealed interface AgentFeedRow {
     }
 
     /**
-     * A Happy Cloud server's project (prototype, `/v0/projects`), in two
-     * places (Steve): a [tab] where the new sidebar places its
-     * `project:<id>` item ([com.slopus.happy.ui.connection.HomeLayoutBlocks.of]),
-     * and a row of the Projects section, in the person's own order. Its avatar
-     * ([icon], else the placeholder its ID picks) and [name]; it opens its own
-     * page. Not Happy Agent's project, which is a [Folder].
+     * A link standing in the new sidebar (`link:<id>`): its title, which an agent
+     * wrote, over [place], where it opens, or that it doesn't here ([link] Unknown).
      */
-    data class ServerProject(val id: String, val name: String, val icon: EntityIcon? = null, val tab: Boolean = false) : AgentFeedRow {
-        override val key get() = if (tab) "server-project-tab-$id" else "server-project-$id"
+    data class Link(val id: String, val title: String, val link: com.slopus.happy.links.PlaceLink, val computerName: String? = null) : AgentFeedRow {
+        override val key get() = "link-$id"
+    }
+
+    /** The Quests page (`nav:quests`): every quest of a Happy Cloud server whose `quests` flag is on. Each is a task, its row a [Conversation]. */
+    data object Quests : AgentFeedRow {
+        override val key get() = "quests"
     }
 
     /**
@@ -132,7 +164,20 @@ sealed interface AgentFeedRow {
      * it and none waits on a question (desktop's project and workspace
      * `activity`).
      */
-    data class Folder(val id: String, val name: String, val depth: Int, val mark: FolderMark? = null, val running: Boolean = false, val lineChanges: WorkspaceLineChanges? = null) : AgentFeedRow {
+    data class Folder(
+        val id: String,
+        val name: String,
+        val depth: Int,
+        val mark: FolderMark? = null,
+        val running: Boolean = false,
+        val lineChanges: WorkspaceLineChanges? = null,
+        /**
+         * What archiving this row archives on the computer: a worktree's
+         * workspace, with its chats; null for a project, which the agent
+         * archives only as a whole project.
+         */
+        val archive: ArchiveTarget? = null,
+    ) : AgentFeedRow {
         override val key get() = "folder-$id"
     }
 
@@ -235,6 +280,10 @@ sealed interface AgentFeedRow {
         val mentions: Int = 0,
         /** The GenUI forms waiting here (the server's summary); its top label goes under the title. */
         val forms: com.slopus.happy.forms.PendingSummary? = null,
+        /** What the task has as its content, where this app shows it: its mark, and what it is called before it has a name. */
+        val content: com.slopus.happy.content.ContentKind? = null,
+        /** What swiping this row away does on the computer ([ArchiveTarget]); null where home offers nothing. */
+        val archive: ArchiveTarget? = null,
     ) : AgentFeedRow {
         override val key get() = "agent-$agentId"
 
@@ -256,16 +305,46 @@ sealed interface AgentFeedRow {
     }
 }
 
-/** One of home's fixed places, a page of the phone's own: Activity, Artifacts, Automations, Plugins, Pipelines, Widgets, Handbook, Memory or Files. */
+/** One of home's fixed places, a page of the phone's own: Activity, Artifacts, Automations, Plugins, Pipelines, Widgets, Quests, Handbook, Memory or Files. */
 val AgentFeedRow.homePage: Boolean
     get() = this is AgentFeedRow.Inbox || this is AgentFeedRow.Feed || this == AgentFeedRow.Artifacts || this is AgentFeedRow.OpenSpace || this == AgentFeedRow.Plugins ||
         this == AgentFeedRow.Pipelines || this == AgentFeedRow.Automations || this == AgentFeedRow.Widgets || this.teamPage
 
-/** Handbook, Memory or Files: the team's own pages, which open from a place row as the rest do. */
+/** Quests, Handbook, Memory or Files: the team's own pages, which open from a place row as the rest do. */
 val AgentFeedRow.teamPage: Boolean
-    get() = this == AgentFeedRow.Handbook || this == AgentFeedRow.Memory || this == AgentFeedRow.Files
+    get() = this == AgentFeedRow.Quests || this == AgentFeedRow.Handbook || this == AgentFeedRow.Memory || this == AgentFeedRow.Files
 
 enum class ConversationKind { Bot, Task, Project, Subtask }
+
+/**
+ * What swiping a home row away asks the computer. A task (`task`, its task
+ * ID) on Happy Cloud is left ([AgentSession.leave]), so a team's task is
+ * never archived for everyone by a swipe. On a person's own Happy Agent,
+ * which never cleans up a task everyone has left, it is archived
+ * ([AgentSession.archive]) where they may, else left ([task]). One
+ * conversation (`agent`, its agent ID: a project's chat) or a worktree's
+ * workspace (`workspace`, its workspace ID, with its chats) is archived. A
+ * subtask offers nothing, as on iOS: it is part of its task, so archiving
+ * it would archive it for everyone in the task. Nor does a bot.
+ */
+@Immutable
+data class ArchiveTarget(
+    val kind: String,
+    val id: String,
+    /** Left rather than archived: out of the person's list, the task itself untouched. */
+    val leaves: Boolean = false,
+) {
+    companion object {
+        /**
+         * [task]'s, on Happy Cloud ([cloud]) or a computer. One that doesn't say who may archive it
+         * (`canArchive`) is the person's to archive only where they are the computer's one person.
+         */
+        fun task(id: String, task: JsonObject, cloud: Boolean, onePerson: Boolean): ArchiveTarget {
+            val canArchive = (task["canArchive"] as? JsonPrimitive)?.booleanOrNull ?: onePerson
+            return ArchiveTarget("task", id, leaves = cloud || !canArchive)
+        }
+    }
+}
 
 /** What a project's folder wears (API.md "Projects", `avatar`). */
 @Immutable
@@ -301,8 +380,6 @@ sealed interface FolderMark {
 /** Home's sections; [Tasks] is Recent. */
 enum class AgentFeedSection(val key: String) {
     Spaces("spaces"), Places("places"), Bots("bots"), Tasks("tasks"), Projects("projects"),
-    /** A Happy Cloud server's projects ([AgentFeedRow.ServerProject]) in the person's order, where its config turns them on; not Happy Agent's [Projects]. */
-    ServerProjects("server-projects"),
     /** Happy Messaging's, each under its title: the person's channels, then their DMs. */
     Channels("channels"), DirectMessages("dms");
 
@@ -327,8 +404,10 @@ data class AgentFeed(
     val rows: List<AgentFeedRow> = emptyList(),
     /** Enables remote Space search results even when no Space is open. */
     val spaces: Boolean = false,
-    /** The server shows its projects (its `projects` flag): search shows the projects it finds. */
-    val serverProjects: Boolean = false,
+    /** The server shows its quests (its `quests` flag): their page, and the quests search finds. */
+    val quests: Boolean = false,
+    /** Those quests as last read, newest first, for search to find by name; home draws none of them. */
+    val questList: List<com.slopus.happy.quests.Quest> = emptyList(),
     /** The Chief of Staff's name as the server calls it ([AgentCatalog.chiefOfStaffName]), for when its row isn't here. */
     val chiefOfStaff: String? = null,
 ) {
@@ -347,6 +426,9 @@ data class AgentFeed(
 
     companion object {
         val Empty = AgentFeed()
+
+        /** The name of a task with content; null while it has none of its own yet, whatever the server calls it meanwhile. */
+        fun contentTitle(name: String?): String? = name?.takeIf { it.isNotBlank() && it != AgentCatalog.DRAFT_NAME }
 
         /** Home's row for a channel or direct message [me] is in, with [users]' names and faces. */
         fun channelRow(joined: com.slopus.happy.messaging.JoinedChannel, me: String?, users: Map<String, TeamUser>): AgentFeedRow {
@@ -410,6 +492,8 @@ data class AgentFeed(
             files: Boolean = false,
             /** Recent by last activity, as Happy Cloud orders it; the person's list order where false. */
             recent: Boolean = false,
+            /** A Happy Cloud server, where a task's swipe leaves it; a computer's archives it ([ArchiveTarget]). */
+            cloud: Boolean = false,
             /** Happy Messaging's channels and DMs, where the server has it: their sections after everything else. */
             messaging: com.slopus.happy.messaging.MessagingList? = null,
             spaces: Boolean = false,
@@ -421,8 +505,12 @@ data class AgentFeed(
             inboxUnread: Int? = null,
             /** What was shared with the person (`GET /v0/shares`), newest first: in Recent by when it was shared. */
             shared: List<com.slopus.happy.shares.SharedEntry> = emptyList(),
-            /** A Happy Cloud server's projects in the person's order: their section after Recent; null where the server shows none. */
-            serverProjects: List<com.slopus.happy.serverprojects.ServerProject>? = null,
+            /** A Happy Cloud server shows its quests (its `quests` flag): their page among the places. */
+            quests: Boolean = false,
+            /** Those quests as last read ([AgentFeed.questList]). */
+            questList: List<com.slopus.happy.quests.Quest> = emptyList(),
+            /** The kinds the server's tasks show as their content, each by its own flag; one with any other is the plain task it is. */
+            contents: Set<com.slopus.happy.content.ContentKind> = emptySet(),
         ): AgentFeed {
             if (!catalog.loaded) return Empty
             val removed = intents.removed
@@ -440,6 +528,8 @@ data class AgentFeed(
                 botId: String? = null, canRename: Boolean = false, mentions: Int? = null, ownIcon: Boolean = false, icon: EntityIcon? = null,
                 /** A bot muted on the desktop: listed, its subtasks too, without activity or unread (iOS SidebarRows' `muted`). */
                 muted: Boolean = false,
+                content: com.slopus.happy.content.ContentKind? = null,
+                archive: ArchiveTarget? = null,
             ): Boolean {
                 if (agentId in removed) return false
                 val agent = catalog.agents[agentId] ?: return false
@@ -448,7 +538,7 @@ data class AgentFeed(
                 val at = rows.size
                 rows += AgentFeedRow.Conversation(
                     agentId = agentId,
-                    title = title?.takeIf { it.isNotBlank() } ?: wire.title?.takeIf { it.isNotBlank() },
+                    title = if (content != null) contentTitle(title) else title?.takeIf { it.isNotBlank() } ?: wire.title?.takeIf { it.isNotBlank() },
                     kind = kind,
                     depth = depth,
                     picture = picture,
@@ -474,6 +564,8 @@ data class AgentFeed(
                     ownIcon = ownIcon,
                     icon = icon,
                     mentions = if (muted) 0 else mentions ?: reads[agentId]?.mentions ?: 0,
+                    content = content,
+                    archive = archive,
                 )
                 var delegating = false
                 if (hideSubtasks) {
@@ -484,6 +576,7 @@ data class AgentFeed(
                 } else if (nesting < 2) {
                     for (child in (agent["subtasks"] as? JsonArray).orEmpty()) {
                         val childId = (child as? JsonObject)?.string("id") ?: continue
+                        // A subtask has no swipe, as on iOS: it is part of its task, which is left as a whole.
                         if (agentRows(childId, null, ConversationKind.Subtask, depth + 1, parentId = agentId, nesting = nesting + 1, muted = muted)) delegating = true
                     }
                 }
@@ -542,6 +635,7 @@ data class AgentFeed(
                 val agentId = (task["agent"] as? JsonObject)?.string("id") ?: return
                 val id = task.string("id")
                 if (id != null && id in removed) return
+                val draft = (task["draft"] as? JsonPrimitive)?.content == "true"
                 // A task's own icon first (happy-cluster's `avatar`). Without one, in a team a task wears its
                 // author's face (iOS a2597f4d6): the person's own from the profile, another member's as read,
                 // else that member's placeholder.
@@ -557,14 +651,17 @@ data class AgentFeed(
                     picture = icon?.path ?: author?.takeIf { photo != null }?.let(TeamUser::photoPath), thumbhash = if (icon != null) icon.thumbhash else photo,
                     seed = author ?: id ?: agentId,
                     taskId = id, ownIcon = icon != null, icon = icon,
-                    draft = (task["draft"] as? JsonPrimitive)?.content == "true",
+                    draft = draft,
                     mentions = id?.let(taskMentions::get) ?: 0,
+                    content = catalog.contentOf(agentId, task)?.takeIf { it in contents },
+                    // A draft is thrown away from its menu instead.
+                    archive = id?.takeIf { !draft }?.let { ArchiveTarget.task(it, task, cloud, onePerson = catalog.userId == null) },
                 )
             }
             fun channelRow(joined: com.slopus.happy.messaging.JoinedChannel): AgentFeedRow = channelRow(joined, catalog.userId, users)
 
             // The drawer's order (Steve): the inbox, Activity, Artifacts, Automations, then Plugins, Pipelines and Widgets;
-            // then the team's Handbook, Memory and Files.
+            // then the team's Quests, Handbook, Memory and Files.
             section(AgentFeedSection.Places) {
                 inboxUnread?.let { rows += AgentFeedRow.Inbox(it) }
                 feedUnread?.let { rows += AgentFeedRow.Feed(it) }
@@ -573,6 +670,7 @@ data class AgentFeed(
                 if (plugins) rows += AgentFeedRow.Plugins
                 if (pipelines) rows += AgentFeedRow.Pipelines
                 if (widgets) rows += AgentFeedRow.Widgets
+                if (quests) rows += AgentFeedRow.Quests
                 if (handbook) rows += AgentFeedRow.Handbook
                 if (memory) rows += AgentFeedRow.Memory
                 if (files) rows += AgentFeedRow.Files
@@ -609,9 +707,6 @@ data class AgentFeed(
                 }
                 pending.forEach(::sharedRow)
             }
-            if (!serverProjects.isNullOrEmpty()) section(AgentFeedSection.ServerProjects) {
-                serverProjects.forEach { rows += AgentFeedRow.ServerProject(it.id, it.name, it.icon) }
-            }
             if (!catalog.projectsHidden) section(AgentFeedSection.Projects) {
                 catalog.projects.values.filter(::active).sortedWith(byOrderKey).forEach { project ->
                     val id = project.string("id") ?: return@forEach
@@ -622,23 +717,28 @@ data class AgentFeed(
                             val agentId = (embedded as? JsonObject)?.string("id") ?: return@forEach
                             // A workspace-bound subtask shows under the work that made it.
                             if (catalog.agents[agentId]?.get("subtask")?.toString() == "true") return@forEach
-                            agentRows(agentId, null, ConversationKind.Project, depth)
+                            agentRows(agentId, null, ConversationKind.Project, depth, archive = ArchiveTarget("agent", agentId))
                         }
                     }
                     series(project, 1)
                     catalog.workspaces.values
-                        .filter { it.string("projectId") == id && it.string("id") != id && active(it) && it.string("id") !in owned }
+                        // One archiving here is gone at once, with its chats.
+                        .filter { it.string("projectId") == id && it.string("id") != id && active(it) && it.string("id") !in owned && it.string("id") !in removed }
                         .sortedWith(byOrderKey)
                         .forEach { workspace ->
                             val workspaceAt = rows.size
-                            rows += AgentFeedRow.Folder(workspace.string("id").orEmpty(), workspace.string("name").orEmpty(), 1, lineChanges = git[workspace.string("id")]?.takeIf { it.visible })
+                            val workspaceId = workspace.string("id").orEmpty()
+                            rows += AgentFeedRow.Folder(
+                                workspaceId, workspace.string("name").orEmpty(), 1, lineChanges = git[workspaceId]?.takeIf { it.visible },
+                                archive = ArchiveTarget("workspace", workspaceId),
+                            )
                             series(workspace, 2)
                             folderActivity(workspaceAt)
                         }
                     folderActivity(projectAt)
                 }
             }
-            return AgentFeed(loaded = true, rows = rows, spaces = spaces, serverProjects = serverProjects != null, chiefOfStaff = catalog.chiefOfStaffName())
+            return AgentFeed(loaded = true, rows = rows, spaces = spaces, quests = quests, questList = if (quests) questList else emptyList(), chiefOfStaff = catalog.chiefOfStaffName())
         }
 
         /**

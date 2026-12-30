@@ -863,6 +863,10 @@
     <string name="onboarding_open_step">Abre Happy y elige Link Mobile App</string>
     <string name="onboarding_open_body">Es el último paso de la configuración en tu ordenador. Allí aparecerá un código QR.</string>
     <string name="onboarding_scan_step">Escanea el código QR</string>
+    <string name="onboarding_set_up_server">Configurar un servidor</string>
+    <string name="onboarding_welcome_email_body">Te enviaremos un código por correo para continuar.</string>
+    <string name="onboarding_continue_without_account">Continuar sin cuenta</string>
+    <string name="onboarding_scan_hint">Descarga Happy Desktop en happy.engineering y elige «Vincular la app móvil».</string>
     <string name="onboarding_scan_button">Escanear código QR</string>
     <string name="onboarding_paste_link">¿No puedes escanear el código QR? Pega el enlace</string>
     <string name="onboarding_paste_link_title">Pegar enlace</string>
@@ -1092,9 +1096,6 @@
     <string name="new_work_bot_note">Un bot es como alguien más del equipo: una conversación duradera con su propia carpeta. Dile qué hacer en tu primer mensaje.</string>
     <string name="new_work_task_failed">No se pudo iniciar la tarea. %1$s Tu texto y tus adjuntos siguen aquí.</string>
     <string name="new_work_bot_failed">No se pudo iniciar el bot. %1$s Tu texto y tus adjuntos siguen aquí.</string>
-
-    <string name="computer_step_desktop_button">Continuar la configuración en el móvil</string>
-    <string name="computer_step_switch">Cambia a %1$s en la parte superior y haz clic en el botón multicolor «%2$s».</string>
 
     <string name="cloud_invites_revoke">Revocar</string>
     <string name="cloud_invites_revoke_title">¿Revocar esta invitación?</string>

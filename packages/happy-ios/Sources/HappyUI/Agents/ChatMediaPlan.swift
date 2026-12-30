@@ -102,6 +102,8 @@ enum ChatMediaPlan {
         var action: ChatRowAction
         /// A file's: its chip and detail follow its download.
         var file: Media? = nil
+        /// On the wallpaper, in no bubble: its ground is the bubbles'.
+        var standsAlone = false
     }
 
     /// A Happy link's card in an agent's message: its kind's glyph, what
@@ -123,11 +125,11 @@ enum ChatMediaPlan {
         return Card(glyph: .ionicons(glyph), title: preview.title ?? "", detail: detail, action: .openURL(preview.url))
     }
 
-    static func card(file media: Media) -> Card {
+    static func card(file media: Media, standsAlone: Bool = false) -> Card {
         Card(
             glyph: .ionicons("document-outline"), title: media.item.name,
             detail: Strings.fileDetail(kind: media.item.kind, mimeType: media.item.mimeType, size: media.item.size),
-            action: .openMedia(media.key), file: media
+            action: .openMedia(media.key), file: media, standsAlone: standsAlone
         )
     }
 
@@ -140,14 +142,19 @@ enum ChatMediaPlan {
         var preview: References.Preview?
     }
 
-    static func draw(_ card: ArtifactCard, in frame: CGRect, environment: TextEnvironment?) -> (items: [ChatDrawItem], hit: ChatHit) {
+    /// `standsAlone`: on the wallpaper where the agent's bubbles start, so
+    /// its ground, corners and depth are theirs.
+    static func draw(_ card: ArtifactCard, in frame: CGRect, standsAlone: Bool = false, environment: TextEnvironment?) -> (items: [ChatDrawItem], hit: ChatHit) {
         typealias C = ArtifactCardLayout
         typealias M = CardListMetrics
-        let layout = ArtifactCardLayout(frame: frame)
+        let layout = ArtifactCardLayout(frame: frame, bordered: !standsAlone)
         let scale = environment?.scale.multiplier ?? 1
         let artifact = card.artifact
-        var items: [ChatDrawItem] = [.box(ChatBox(frame: frame, fill: Palette.cardFill, border: Palette.divider, borderWidth: C.border, radius: C.radius))]
-        let inner = C.radius - C.border
+        let radius = standsAlone ? MessageLayout.Metrics.messagingRadius : C.radius
+        var items: [ChatDrawItem] = [.box(standsAlone
+            ? ChatBox(frame: frame, fill: Palette.agentBubble, radius: radius, depth: Palette.bubbleDepth)
+            : ChatBox(frame: frame, fill: Palette.cardFill, border: Palette.divider, borderWidth: C.border, radius: radius))]
+        let inner = standsAlone ? radius : radius - C.border
         if let preview = card.preview {
             // As the Artifacts list's slot: a picture its shape or wider
             // fills it; a narrower one stands whole in the middle.
@@ -294,7 +301,8 @@ enum ChatMediaPlan {
             return .text(ChatTextLayout(NSAttributedString(string: text, attributes: attributes), width: frame.width, maxLines: 1), frame)
         }
         var items: [ChatDrawItem] = [
-            .box(ChatBox(frame: frame, fill: Palette.cardFill, border: Palette.divider, borderWidth: 1, radius: C.radius)),
+            .box(card.standsAlone ? ChatBox(frame: frame, fill: Palette.agentBubble, radius: C.radius, depth: Palette.bubbleDepth)
+                : ChatBox(frame: frame, fill: Palette.cardFill, border: Palette.divider, borderWidth: 1, radius: C.radius)),
             .box(ChatBox(frame: layout.chip, fill: Palette.cardChip, radius: C.chipRadius)),
             line(card.title, weight: .semiBold, size: 14, color: Palette.cardTitle, frame: layout.title),
         ]

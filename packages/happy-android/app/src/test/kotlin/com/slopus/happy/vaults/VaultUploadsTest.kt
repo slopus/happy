@@ -312,6 +312,35 @@ class VaultUploadsTest {
         assertEquals(2, daemon.requests.count { it.method == "POST" && it.path == "/v0/vault-uploads" })
     }
 
+    /** Refused before or after the vault is known lost, choosing or waiting its turn: kept, failed, and sent once it is back. */
+    @Test
+    fun uploadsIntoALostVaultStayFailedAndGoWhenItIsBack() = runBlocking {
+        val daemon = VaultDaemon()
+        daemon.taken["b.txt"] = "old"
+        var refuse = true
+        daemon.reply = { request ->
+            if (refuse && request.path.endsWith("/files") && request.json?.get("name")?.jsonPrimitive?.content == "a.txt") 403 to """{"error":"No","code":"forbidden"}""" else null
+        }
+        val placed = ArrayList<VaultItem>()
+        withTimeout(10_000) {
+            val uploads = VaultUploads(VaultClient(AgentClient(daemon, "t")), this, { placed += it }, retryMs = 0)
+            for (name in listOf("a.txt", "b.txt", "c.txt")) uploads.add("s1", null, Bytes(name, bytes(10)))
+            uploads.tasks.first { tasks -> tasks.any { it.status == VaultUploads.Status.NameTaken } }
+            assertTrue("one failed just now", uploads.access(setOf("other")))
+            assertEquals(listOf(true, true, true), uploads.tasks.value.map { it.lost && it.refused && it.status == VaultUploads.Status.Failed })
+            assertEquals(setOf(com.slopus.happy.conversation.Problem.Forbidden), uploads.tasks.value.map { it.problem }.toSet())
+            // The same word again says nothing new, and a tap sends nothing.
+            assertEquals(false, uploads.access(setOf("other")))
+            uploads.retry(uploads.tasks.value.first().id)
+            assertEquals(VaultUploads.Status.Failed, uploads.tasks.value.first().status)
+            refuse = false
+            daemon.taken.clear()
+            uploads.access(setOf("s1"))
+            uploads.tasks.first { it.isEmpty() }
+        }
+        assertEquals(setOf("a.txt", "b.txt", "c.txt"), placed.map { it.name }.toSet())
+    }
+
     @Test
     fun aRestoreSaysItsOperationAndNothingNewIsStillDone() = runBlocking {
         val daemon = VaultDaemon()

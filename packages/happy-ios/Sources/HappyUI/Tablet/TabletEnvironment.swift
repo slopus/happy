@@ -99,9 +99,10 @@ extension UIScrollView {
     /// margins either side are the scroll view's insets, so the page is
     /// still the window's to scroll. The whole width on a phone, less the
     /// safe area's sides, so a phone held sideways keeps the page off the
-    /// camera.
-    func readableColumn(width: CGFloat) -> CGFloat {
-        let column = ChatColumn(rowWidth: width, maxContentWidth: ContentWidth.maxWidth, sides: LayoutInsets(safeAreaInsets))
+    /// camera. A page that keeps its own column, or none, passes `maxWidth`
+    /// for the sides alone.
+    func readableColumn(width: CGFloat, maxWidth: CGFloat = ContentWidth.maxWidth) -> CGFloat {
+        let column = ChatColumn(rowWidth: width, maxContentWidth: maxWidth, sides: LayoutInsets(safeAreaInsets))
         let right = max(0, width - column.x - column.width)
         if contentInset.left != column.x || contentInset.right != right {
             contentInset.left = column.x

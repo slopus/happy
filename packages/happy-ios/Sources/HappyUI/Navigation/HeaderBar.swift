@@ -5,13 +5,13 @@ import UIKit
 
 /// Every screen's bar but Start's: UIKit's own navigation bar, clear over the
 /// screen's own background, with the content running under it and iOS 26's
-/// soft scroll edge as its shade. Home keeps account and settings here;
-/// search and compose live in its native bottom toolbar.
+/// soft scroll edge as its shade. Home keeps account and settings here,
+/// search at the head of its list and compose in its native bottom toolbar.
 @MainActor
 enum HeaderBar {
     /// The right group as it reads from the left, shared across screens.
     enum Trailing: CaseIterable {
-        case filter, search, share, canvas, compose, spaces, call, settings
+        case filter, share, canvas, compose, spaces, call, settings
     }
 
     /// Every bar's look, set once on the navigation bar
@@ -48,13 +48,6 @@ enum HeaderBar {
         Trailing.allCases.compactMap { items[$0] }.reversed()
     }
 
-    static func searchItem(_ action: @escaping () -> Void) -> UIBarButtonItem {
-        let item = UIBarButtonItem(image: .icon(.ionicons("search-outline"), size: 22), primaryAction: UIAction { _ in action() })
-        item.accessibilityLabel = Strings.search
-        item.accessibilityIdentifier = "search"
-        return item
-    }
-
     /// New work: a plus, home's alone (Steve); a conversation has none.
     static func composeItem(_ action: @escaping () -> Void) -> UIBarButtonItem {
         let item = UIBarButtonItem(image: .newWorkIcon(), primaryAction: UIAction { _ in action() })
@@ -76,6 +69,15 @@ enum HeaderBar {
         let item = UIBarButtonItem(image: UIImage(systemName: "line.3.horizontal"), primaryAction: UIAction { _ in open() })
         item.accessibilityLabel = Strings.Drawer.open
         item.accessibilityIdentifier = "drawer-menu"
+        return item
+    }
+
+    /// Home's search where it has no field in the list: up a folded iPhone
+    /// Duo's vertical bar.
+    static func searchItem(_ action: @escaping () -> Void) -> UIBarButtonItem {
+        let item = UIBarButtonItem(image: .icon(.ionicons("search-outline"), size: 22), primaryAction: UIAction { _ in action() })
+        item.accessibilityLabel = Strings.search
+        item.accessibilityIdentifier = "search"
         return item
     }
 

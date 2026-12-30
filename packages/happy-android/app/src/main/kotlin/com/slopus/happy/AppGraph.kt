@@ -11,6 +11,7 @@ import com.slopus.happy.accounts.CredentialLocation
 import com.slopus.happy.accounts.LockedAccount
 import com.slopus.happy.accounts.RnServerConfigImporter
 import com.slopus.happy.accounts.accountId
+import com.slopus.happy.analytics.FlagsNews
 import com.slopus.happy.call.CallController
 import com.slopus.happy.call.LegacyCallAccount
 import com.slopus.happy.call.LegacyCallAccounts
@@ -54,7 +55,6 @@ import com.slopus.happy.analytics.ConnectionIncidents
 import com.slopus.happy.analytics.LinkTransport
 import com.slopus.happy.analytics.Notifications
 import com.slopus.happy.connection.PairingStart
-import com.slopus.happy.agent.CompletionChime
 import com.slopus.happy.auth.AndroidKeyStoreKeys
 import com.slopus.happy.auth.AuthCredentials
 import com.slopus.happy.auth.CredentialStore
@@ -95,11 +95,16 @@ import com.slopus.happy.connection.withCloudDevice
 import com.slopus.happy.connection.ServerSignInFlow
 import com.slopus.happy.connection.ServerSignInState
 import com.slopus.happy.connection.CloudAccount
+import com.slopus.happy.connection.CloudLists
+import com.slopus.happy.connection.CloudSessions
 import com.slopus.happy.connection.HappyCloud
+import com.slopus.happy.connection.Landed
+import com.slopus.happy.connection.OnboardingPlace
 import com.slopus.happy.connection.TailcatTransport
 import com.slopus.happy.connection.agentTransport
 import com.slopus.happy.connection.networkPath
 import com.slopus.happy.connection.defaultNetwork
+import com.slopus.happy.connection.historyDownloadsAllowed
 import com.slopus.happy.connection.networkSnapshots
 import com.slopus.happy.connection.validations
 import com.slopus.happy.sync.AccountSync
@@ -113,6 +118,8 @@ import com.slopus.happy.chat.SyncChatMessagesSource
 import com.slopus.happy.chat.SyncChatPresenceSource
 import com.slopus.happy.ui.home.NewSessionDraftStore
 import com.slopus.happy.ui.home.PrefsReviewStamps
+import com.slopus.happy.ui.start.answersLink
+import com.slopus.happy.ui.start.landForLink
 import com.slopus.happy.chat.AgentState
 import com.slopus.happy.sync.SendOptions
 import com.slopus.happy.sync.SendResult
@@ -171,6 +178,8 @@ class AppGraph(
     cloudHttp: OkHttpClient? = null,
     /** Tests' way to every agent and server, in place of the network. */
     agentTransport: ((com.slopus.happy.connection.AgentConnectionCredentials) -> com.slopus.happy.connection.Transport)? = null,
+    /** HappyApplication supplies what this install was given. Fixtures are outside the experiment. */
+    val welcome: WelcomeAssignment = WelcomeAssignment.fixed(null),
 ) {
     private val appContext: Context = context.applicationContext ?: context
 
@@ -220,9 +229,6 @@ class AppGraph(
     val messageSound = com.slopus.happy.config.MessageSoundSetting(context.getSharedPreferences(com.slopus.happy.config.MessageSoundSetting.PREFS_NAME, Context.MODE_PRIVATE))
     private val humanSound by lazy { com.slopus.happy.messaging.HumanSound(appContext) }
     val thinkingShown = com.slopus.happy.config.ThinkingShownSetting(context.getSharedPreferences(com.slopus.happy.config.ThinkingShownSetting.PREFS_NAME, Context.MODE_PRIVATE))
-
-    /** The New Tab page's last Thread, Channel or DM, kept on this phone for every connection. */
-    val newTabStart = com.slopus.happy.config.NewTabStartSetting(context.getSharedPreferences(com.slopus.happy.config.NewTabStartSetting.PREFS_NAME, Context.MODE_PRIVATE))
 
     /** Whether a subtask's row on home wears the unread dot, kept on this phone for every connection. */
     val subtasksHighlighted = com.slopus.happy.config.SubtasksHighlightedSetting(context.getSharedPreferences(com.slopus.happy.config.SubtasksHighlightedSetting.PREFS_NAME, Context.MODE_PRIVATE))
@@ -549,22 +555,32 @@ class AppGraph(
             auth = serverAuth,
             http = signInHttp,
             report = cloudSignInReport(),
+            store = ExpoSecureStore(
+                prefs = context.getSharedPreferences(CloudSessions.PREFS, Context.MODE_PRIVATE),
+                keys = secureStoreKeys,
+                keychainService = CloudSessions.PREFS,
+            ),
         )
     }?.also { account ->
         // Cloud servers signed in by an earlier build refresh at the accounts service, which no longer does: ended now, signed in again from their home.
         scope.launch { agentConnections.endSessions { connection, credential -> HappyCloud.isServer(connection.server) && credential.refreshToken != null && !account.issued(credential) } }
-        // Each sign-in's label: its way, and its email from `GET /v1/me` (kept without one where that read fails).
         scope.launch {
+            val open = accountStore.registry.value.activeId
+            account.restore(agentConnections.accounts.value.firstOrNull { it.id == open }?.membership)
             account.signIn.filterNotNull().collect {
-                val email = try {
-                    account.me().email
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    null
-                }
-                cloudLastSignIn.remember(email, account.signInMethod)
+                cloudLastSignIn.remember(account.selected?.email, account.signInMethod)
             }
+        }
+    }
+
+    /** Complete the entire removal even if switching the active server takes the originating screen away. */
+    internal fun signOutCloud(id: String) = scope.async {
+        val account = cloudAccount ?: return@async
+        account.signOut(id)
+        whileSwitching {
+            agentConnections.accounts.value.filter { account.belongsTo(it.membership, id) }
+                .sortedBy { it.id == openAgentId.value }
+                .forEach { com.slopus.happy.ui.connection.removeAgentConnection(this@AppGraph, it.id) }
         }
     }
 
@@ -609,9 +625,84 @@ class AppGraph(
         return openAccountId()?.let { OpenAccount.Happy(it) } ?: OpenAccount.None
     }
 
-    private fun publishOpenAccount() = synchronized(openLock) {
-        if (switching == 0) openState.value = computeOpenAccount()
+    private fun publishOpenAccount(): Unit = synchronized(openLock) {
+        if (switching != 0) return
+        val next = computeOpenAccount()
+        val closes = next == OpenAccount.None && openState.value != OpenAccount.None
+        // The last account closes: what comes in its place is read first, its screens staying meanwhile ([land]).
+        if (closes && cloudAccount?.profiles?.value?.isNotEmpty() == true) {
+            if (closing?.isActive != true) {
+                closingState.value = true
+                closing = scope.launch {
+                    val links = landForLink()
+                    synchronized(openLock) {
+                        closing = null
+                        if (switching == 0) {
+                            val opens = computeOpenAccount()
+                            if (opens == OpenAccount.None) answersLink(links)
+                            openState.value = opens
+                        }
+                        // Last: whoever waits for it finds the account that is open now.
+                        closingState.value = false
+                    }
+                }
+            }
+            return
+        }
+        closing?.cancel()
+        closing = null
+        if (closes) landFirst()
+        openState.value = next
+        closingState.value = false
     }
+
+    private var closing: Job? = null
+    private val closingState = MutableStateFlow(false)
+
+    private val landedState = MutableStateFlow<Landed?>(null)
+
+    /** Where the phone stands, as [stand] last read it: what a stack of screens with nothing open starts on, and Your servers' first lists. */
+    val landed: StateFlow<Landed?> = landedState.asStateFlow()
+
+    /** The last open account is closed, its screens staying until it is known what comes in their place ([land]). */
+    internal val closes: StateFlow<Boolean> = closingState.asStateFlow()
+
+    /**
+     * Where the phone stands ([OnboardingPlace]), read before anything
+     * moves: every Happy account's servers, each for [limit] at most, or,
+     * with nobody signed in, a new install's first screen. Whatever shows
+     * meanwhile stays, and the answer is what comes next, filled in.
+     */
+    internal suspend fun stand(limit: Long): Landed {
+        val account = cloudAccount
+        account?.ready?.first { it }
+        val landed = if (account == null || !account.locked.value && account.profiles.value.isEmpty()) {
+            welcome.awaitDecision()
+            Landed(OnboardingPlace.First, CloudLists())
+        } else {
+            welcome.settle()
+            val lists = account.lists(limit)
+            // Saved accounts that can't be read are Your servers' to say, with its Retry.
+            Landed(if (account.locked.value) OnboardingPlace.Servers else OnboardingPlace.of(account.profiles.value, lists), lists)
+        }
+        com.slopus.happy.ui.start.LandingArt.read(appContext, landed)
+        landedState.value = landed
+        return landed
+    }
+
+    /** [stand] for a phone with nothing open: a launch, and the last account closing. */
+    suspend fun land() {
+        // A Happy account whose key can't be read: the first screen's place says so.
+        if (locked.value != null) landedState.value = Landed(OnboardingPlace.First, CloudLists()) else stand(LAND_MILLIS)
+    }
+
+    /** The screens go to [next], or were just given what it says: Your servers opens with its lists. */
+    internal fun landed(next: Landed) {
+        landedState.value = next
+    }
+
+    /** Nobody is signed in any more, or a test shows the first screen: [landed] says so with nothing to read. */
+    internal fun landFirst(): Landed = Landed(OnboardingPlace.First, CloudLists()).also { landedState.value = it }
 
     init {
         // Changes made outside a switch (sign-in, logout, an agent paired or forgotten) show as they come.
@@ -670,6 +761,10 @@ class AppGraph(
                 // A row tapped just before its removal must not reopen the forgotten account.
                 if (accountStore.registry.value.entry(id) == null && agentConnections.accounts.value.none { it.id == id }) return@withLock
                 withContext(Dispatchers.IO) { accountStore.select(id) }
+                agentConnections.accounts.value.firstOrNull { it.id == id }?.membership?.let { binding ->
+                    val account = cloudAccount ?: return@let
+                    if (account.belongsTo(binding, binding.accountId) && account.selected?.id != binding.accountId && !account.choose(binding.accountId)) account.leavePicker()
+                }
                 auth.reload()
             }
         }
@@ -806,7 +901,12 @@ class AppGraph(
                     resumeWaitlist && existing != null -> flow.resumeKept(address, existing.id)
                     onboarding != null -> flow.onboard(onboarding)
                     cloud != null -> {
-                        val token: suspend (com.slopus.happy.connection.AgentOrigin) -> Pair<com.slopus.happy.connection.OAuthGrant, com.slopus.happy.connection.OAuthCredential> = { origin -> cloud.serverToken(origin, cloudId, cloudSignIn) }
+                        val binding = existing?.membership
+                        if (binding != null && cloudSignIn == null && cloud.selected?.id != binding.accountId && !cloud.choose(binding.accountId)) cloud.leavePicker()
+                        val token: suspend (com.slopus.happy.connection.AgentOrigin) -> Pair<com.slopus.happy.connection.OAuthGrant, com.slopus.happy.connection.OAuthCredential> = { origin ->
+                            if (binding != null && cloud.membership(binding.serverId) != binding) throw com.slopus.happy.connection.ServerAuthException(com.slopus.happy.connection.ServerAuthException.Reason.SignInRequired)
+                            cloud.serverToken(origin, cloudId ?: binding?.serverId, cloudSignIn)
+                        }
                         if (cloud.signedIn()) flow.startWith(address, token) else flow.awaitAccount(address, token)
                     }
                     else -> flow.start(address)
@@ -925,6 +1025,7 @@ class AppGraph(
         foreground.value = started > 0
         if (!was && foreground.value) {
             Timing.foreground()
+            cloudAccount?.foregrounded()
             agentSessions.foregrounded()
         }
         if (was && !foreground.value) {
@@ -956,8 +1057,8 @@ class AppGraph(
         openId = openAgentId,
         foreground = isForeground,
         network = appContext.defaultNetwork(),
+        historyAllowed = appContext.historyDownloadsAllowed(),
         validated = appContext.networkSnapshots().validations(),
-        chime = CompletionChime(appContext)::play,
         // In the background its notification is what is heard.
         humanSound = { if (messageSound.enabled.value && isForeground.value) humanSound.play() },
         makeTransport = agentTransport ?: { startup?.take(it) ?: com.slopus.happy.connection.agentTransport(it.address, it.port, it.publicUrl, it.tailcatAvailable != false) },
@@ -1022,10 +1123,19 @@ class AppGraph(
         appContext, openAgentId, isForeground, { agentSessions.session(it)?.client }, installationId, scope,
     ).also { it.start() }
 
+    /** "Share device location": this phone's approximate location, to each server it is turned on for. */
+    val locationSharing = com.slopus.happy.location.LocationSharing(
+        context.getSharedPreferences(com.slopus.happy.location.LocationSharing.PREFS_NAME, Context.MODE_PRIVATE),
+        com.slopus.happy.location.AndroidDeviceLocation(appContext),
+        openAgentId, isForeground, { agentSessions.session(it)?.client }, installationId::getOrCreate, userEnvironment::reportAgain, scope,
+    ).also { it.start() }
+
     /** The theme: the open connection's (`ui.theme`, its overrides and library), else this phone's. */
     val theme = com.slopus.happy.config.ThemeSync(localSettings, openAgentId, { agentSessions.session(it) }, installationId::getOrCreate, scope)
 
     init {
+        // Only a build that asks PostHog keeps a first launch waiting for its first screen.
+        if (analyticsTarget?.asksFlags != true) welcome.notAsked()
         analyticsTarget?.let(::startAnalytics)
     }
 
@@ -1058,9 +1168,18 @@ class AppGraph(
             configuration = ::analyticsConfiguration,
             links = link,
             network = appContext.networkPath(),
-            flags = featureFlags::set,
+            flags = ::flagsHeard,
             launch = listOfNotNull(rnImportFailure),
         )
+    }
+
+    private fun flagsHeard(news: FlagsNews) {
+        when (news) {
+            is FlagsNews.Answer -> featureFlags.set(news.on.keys)
+            FlagsNews.Failed -> Unit
+            FlagsNews.Off -> featureFlags.set(emptySet())
+        }
+        welcome.heard(news)
     }
 
     /** The open account's side of every event: where its agent is, which Happy Agent, and the account itself. */
@@ -1446,6 +1565,9 @@ private const val TAG = "AppGraph"
 
 /** How long a switch may take to show before its `account_switched` is let go. */
 private const val SWITCH_SETTLE_MILLIS = 5_000L
+
+/** How long a Happy account's list of servers may take before the screens go on without it ([AppGraph.land]). */
+internal const val LAND_MILLIS = 3_000L
 
 /** How long a connection paired just now may take to open before its page stops spinning and offers Done. */
 private const val PAIRED_OPEN_MILLIS = 10_000L

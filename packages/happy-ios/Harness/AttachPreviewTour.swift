@@ -2,12 +2,12 @@
 import UIKit
 
 /// QA only (`-attachPreviewTour`, after `-open`): opens the chat's "+"
-/// menu, picture 2 whole, and types a caption in it, from inside the app,
+/// menu, picture 2 whole, and puts it in the message, from inside the app,
 /// for a device where UI automation can't start. Each step prints
 /// `[attach-tour] <step>` and holds for a screenshot.
 @MainActor
 enum AttachPreviewTour {
-    static func run(window: UIWindow, caption: String) async {
+    static func run(window: UIWindow) async {
         try? await Task.sleep(for: .seconds(1.5))
         guard let plus = find(window, { ($0 as? UIControl).map { ["Add photo", "Add a picture"].contains($0.accessibilityLabel ?? "") } ?? false }) as? UIControl else {
             return print("[attach-tour] no +")
@@ -21,13 +21,12 @@ enum AttachPreviewTour {
         try? await Task.sleep(for: .seconds(1.5))
         print("[attach-tour] rest")
         try? await Task.sleep(for: .seconds(4))
-        guard let field = find(window, { $0.accessibilityIdentifier == "attach-preview-caption" }) as? UITextView else {
-            return print("[attach-tour] no caption")
+        guard let attach = find(window, { $0.accessibilityIdentifier == "attach-preview-attach" }) as? UIControl else {
+            return print("[attach-tour] no check")
         }
-        field.becomeFirstResponder()
-        field.insertText(caption)
+        attach.sendActions(for: .touchUpInside)
         try? await Task.sleep(for: .seconds(1.5))
-        print("[attach-tour] typing")
+        print("[attach-tour] attached")
     }
 
     /// The first view under every window of `window`'s scene that `matches`.

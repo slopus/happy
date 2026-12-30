@@ -75,11 +75,6 @@
     <string name="turn_tool_workflow">ワークフロー</string>
     <!-- A person's long message, cut at its first lines (iOS Strings.showFull); Show less is machine_launcher_show_less. -->
     <string name="conversation_show_full">すべて表示</string>
-    <string name="agent_settings_completion_sound">完了サウンド</string>
-    <string name="agent_settings_completion_sound_always">常に</string>
-    <string name="agent_settings_completion_sound_focused">フォーカス時</string>
-    <string name="agent_settings_completion_sound_never">鳴らさない</string>
-    <string name="agent_settings_completion_sound_footer">会話が終わったときにチャイムを鳴らします。このスマートフォンではこの接続を開いている間に鳴るため、「フォーカス時」は「常に」と同じです。選択は接続ごとに保存され、その接続を使うすべてのデバイスに適用されます。</string>
     <string name="turn_kind_read">読み込み</string>
     <string name="turn_kind_edit">編集</string>
     <string name="turn_kind_explore">探索</string>
@@ -102,6 +97,6 @@
     <string name="agent_settings_always_bubbles">常に吹き出しを使用</string>
     <string name="agent_settings_always_bubbles_footer">エージェントのチャットで、返信とツール呼び出しも吹き出しで表示し、チャンネルやDMと同じ壁紙を使います。デフォルトでオンです。</string>
     <string name="agent_settings_message_sound">メッセージ音</string>
-    <string name="agent_settings_message_sound_footer">通知対象のチャンネルやダイレクトメッセージで人が書き込んだときの音です。エージェントのチャイムとは別で、開いている会話やサイレント時には鳴りません。</string>
+    <string name="agent_settings_message_sound_footer">通知対象のチャンネルやダイレクトメッセージで人が書き込んだときの音です。開いている会話やサイレント時には鳴りません。</string>
     <string name="notification_channel_humans">人からのメッセージ</string>
 </resources>

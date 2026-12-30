@@ -24,6 +24,7 @@ import com.slopus.happy.ui.artifacts.openArtifact
 import com.slopus.happy.ui.conversation.openConversation
 import com.slopus.happy.ui.page
 import com.slopus.happy.ui.surfaces.openSurface
+import com.slopus.happy.ui.vaults.openVault
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -70,6 +71,12 @@ private fun AgentFeed(graph: AppGraph, nav: NavHostController, route: AgentFeedR
         onDispose { library.leave() }
     }
     LaunchedEffect(state.items) { lookups.want(state.items) }
+    LaunchedEffect(session, state.items, catalog.sidebarOnly) {
+        if (catalog.sidebarOnly) {
+            val tasks = state.items.filter { it.subject.type == "task" }.map { it.subject.id }.distinct()
+            for (id in tasks) session.meetTask(id)
+        }
+    }
     val rows by produceState(emptyList<FeedRow>(), state, catalog, found, photo, users) {
         value = withContext(Dispatchers.Default) { FeedRows.make(state.items, state::isUnread, catalog, found, route.connectionId, photo, users) }
     }
@@ -104,12 +111,13 @@ private fun rememberProfilePhoto(session: AgentSession): String? {
 
 /**
  * Where a Feed row goes (iOS `FeedOpening`): a task's or bot's chat, a
- * Surface's screen, an artifact's viewer. Chats count themselves read;
- * Surfaces and artifacts tell the Feed they were opened.
+ * vault's page, an artifact's viewer. Chats count themselves read;
+ * Vaults and artifacts tell the Feed they were opened.
  */
 private fun NavHostController.openFeedTarget(graph: AppGraph, connectionId: String, target: FeedTarget?) {
     when (target) {
         is FeedTarget.Chat -> openConversation(connectionId, target.agentId)
+        is FeedTarget.Vault -> openVault(graph, connectionId, target.id, target.name)
         is FeedTarget.Surface -> openSurface(graph, connectionId, target.id)
         is FeedTarget.Artifact -> openArtifact(connectionId, target.ref)
         null -> Unit

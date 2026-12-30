@@ -1,0 +1,627 @@
+{
+  "kinds": [
+    {
+      "kind": "compute",
+      "label": "Computers",
+      "description": "Who joins, uses and manages computers, runs commands outside the sandbox, and rents sandboxes.",
+      "actions": [
+        "view",
+        "join",
+        "manage",
+        "system",
+        "sandbox",
+        "create_sandbox"
+      ],
+      "conditions": [
+        "os",
+        "arch",
+        "modes",
+        "personal",
+        "computers"
+      ],
+      "onlyId": null,
+      "example": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "join"
+            ],
+            "os": [
+              "linux"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "repository",
+      "label": "Repositories",
+      "description": "Who reads, pushes to and manages repositories.",
+      "actions": [
+        "view",
+        "read",
+        "push",
+        "manage",
+        "force_push",
+        "delete_ref"
+      ],
+      "conditions": [
+        "repos",
+        "branches"
+      ],
+      "onlyId": null,
+      "example": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "read",
+              "push"
+            ],
+            "branches": [
+              "feature/*"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "vault",
+      "label": "Vaults",
+      "description": "Who reads, writes, deletes, moves and manages vault files.",
+      "actions": [
+        "view",
+        "read",
+        "write",
+        "delete",
+        "move",
+        "manage"
+      ],
+      "conditions": [
+        "paths"
+      ],
+      "onlyId": null,
+      "example": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "read"
+            ],
+            "paths": [
+              "Handbook"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "plugin",
+      "label": "Plugins",
+      "description": "Who calls plugins' tools, connects them, manages them and receives their webhooks.",
+      "actions": [
+        "view",
+        "call",
+        "use_tool",
+        "connect",
+        "manage",
+        "webhook"
+      ],
+      "conditions": [
+        "plugins",
+        "tools",
+        "toolClasses"
+      ],
+      "onlyId": null,
+      "example": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "call"
+            ],
+            "plugins": [
+              "github"
+            ],
+            "toolClasses": [
+              "read"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "secret",
+      "label": "Secrets",
+      "description": "Who uses, attaches and manages secrets.",
+      "actions": [
+        "view",
+        "use",
+        "attach",
+        "manage"
+      ],
+      "conditions": [],
+      "onlyId": null,
+      "example": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "owners"
+            ],
+            "actions": [
+              "use"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "memory",
+      "label": "Memory",
+      "description": "Who reads and changes the server's memory and its schema.",
+      "actions": [
+        "view",
+        "read",
+        "create",
+        "assert",
+        "link",
+        "unlink",
+        "retract",
+        "disable",
+        "define_class",
+        "update_class",
+        "disable_class",
+        "define_predicate",
+        "update_predicate"
+      ],
+      "conditions": [
+        "classes",
+        "entities",
+        "predicates"
+      ],
+      "onlyId": "memory",
+      "example": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "view",
+              "read"
+            ],
+            "classes": [
+              "Person"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "tunnel",
+      "label": "Tunnels",
+      "description": "Who uses and manages Happy tunnels.",
+      "actions": [
+        "view",
+        "manage",
+        "use"
+      ],
+      "conditions": [],
+      "onlyId": null,
+      "example": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "owners"
+            ],
+            "actions": [
+              "use"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "agent",
+      "label": "Tasks and bots",
+      "description": "Who reads and writes tasks and bots, and creates shared bots.",
+      "actions": [
+        "read",
+        "write",
+        "create_shared",
+        "make_private"
+      ],
+      "conditions": [
+        "types",
+        "owner"
+      ],
+      "onlyId": null,
+      "example": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "read"
+            ],
+            "owner": [
+              "self"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "space",
+      "label": "Spaces",
+      "description": "Who creates, opens, joins, forks, manages and publishes Spaces.",
+      "actions": [
+        "view",
+        "create",
+        "read",
+        "preview",
+        "fork",
+        "join",
+        "leave",
+        "manage",
+        "publish"
+      ],
+      "conditions": [
+        "relations"
+      ],
+      "onlyId": null,
+      "example": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "view",
+              "read"
+            ],
+            "relations": [
+              "owner",
+              "recipient"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "oidc",
+      "label": "OIDC tokens",
+      "description": "Whose agents get OIDC tokens, for which audiences and subjects.",
+      "actions": [
+        "view",
+        "mint"
+      ],
+      "conditions": [],
+      "onlyId": "oidc",
+      "example": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "owners"
+            ],
+            "actions": [
+              "mint"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "notification",
+      "label": "Email and push",
+      "description": "Whose agents email them and send them push notifications.",
+      "actions": [
+        "view",
+        "email",
+        "push"
+      ],
+      "conditions": [],
+      "onlyId": "notification",
+      "example": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "push"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "handbook",
+      "label": "Handbook",
+      "description": "Who writes drafts of the handbook, organizes it, applies pages and changes security pages.",
+      "actions": [
+        "view",
+        "edit",
+        "organize",
+        "apply",
+        "security"
+      ],
+      "conditions": [],
+      "onlyId": "handbook",
+      "example": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "owners"
+            ],
+            "actions": [
+              "edit"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "handbook_read",
+      "label": "Handbook reading",
+      "description": "Which handbook folders and pages are hidden from whose agents. Every agent reads the whole handbook unless a deny policy refuses it.",
+      "actions": [
+        "read"
+      ],
+      "conditions": [
+        "folders",
+        "pages"
+      ],
+      "onlyId": "handbook_read",
+      "example": {
+        "mode": "deny",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "not": [
+              {
+                "teams": [
+                  "owners"
+                ]
+              }
+            ],
+            "actions": [
+              "read"
+            ],
+            "folders": [
+              "folder-id"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "handbook_context",
+      "label": "Handbook in context",
+      "description": "Which always-in-context handbook pages are kept out of whose agents' context. Every agent holds them in full unless a deny policy refuses it.",
+      "actions": [
+        "include"
+      ],
+      "conditions": [
+        "folders",
+        "pages"
+      ],
+      "onlyId": "handbook_context",
+      "example": {
+        "mode": "deny",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "not": [
+              {
+                "teams": [
+                  "owners"
+                ]
+              }
+            ],
+            "actions": [
+              "include"
+            ],
+            "folders": [
+              "folder-id"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "channel",
+      "label": "Channels",
+      "description": "Who creates channels and direct messages, joins, posts, manages channels, adds and removes people and deletes others' messages.",
+      "actions": [
+        "view",
+        "create",
+        "direct",
+        "join",
+        "leave",
+        "post",
+        "manage",
+        "add_members",
+        "remove_members",
+        "moderate"
+      ],
+      "conditions": [
+        "roles"
+      ],
+      "onlyId": null,
+      "example": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "actions": [
+              "post"
+            ],
+            "roles": [
+              "admin",
+              "member"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "inference",
+      "label": "Inference",
+      "description": "Which models, vendors and connections are refused to whom. Everyone may use every model unless a deny policy refuses it.",
+      "actions": [
+        "view",
+        "use"
+      ],
+      "conditions": [
+        "vendors",
+        "connections",
+        "models"
+      ],
+      "onlyId": "inference",
+      "example": {
+        "mode": "deny",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "members"
+            ],
+            "not": [
+              {
+                "teams": [
+                  "owners"
+                ]
+              }
+            ],
+            "actions": [
+              "use"
+            ],
+            "models": [
+              "openai/*"
+            ],
+            "message": "Only owners use these models."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "policy",
+      "label": "Policies",
+      "description": "Who changes the policies of each kind, in person and through their agents.",
+      "actions": [
+        "read",
+        "create",
+        "update",
+        "enable",
+        "disable",
+        "delete"
+      ],
+      "conditions": [
+        "kinds",
+        "subjects"
+      ],
+      "onlyId": "policies",
+      "example": {
+        "mode": "allow",
+        "targets": {
+          "all": true
+        },
+        "rules": [
+          {
+            "teams": [
+              "owners"
+            ],
+            "actions": [
+              "read"
+            ],
+            "kinds": [
+              "plugin"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "teams": [
+    "external_users",
+    "members",
+    "owners",
+    "shared_bots"
+  ]
+}

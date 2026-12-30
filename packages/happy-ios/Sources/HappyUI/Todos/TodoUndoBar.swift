@@ -82,11 +82,16 @@ final class TodoUndoBar: UIView {
 
     var isShowing: Bool { !isHidden && undo != nil }
 
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        setNeedsLayout()
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         let labelSize = label.sizeThatFits(CGSize(width: 10_000, height: 100))
         let buttonSize = button.sizeThatFits(CGSize(width: 200, height: 44))
-        let layout = TodoToastLayout(width: bounds.width, height: bounds.height, bottom: bottomInset, label: labelSize, button: buttonSize)
+        let layout = TodoToastLayout(width: bounds.width, height: bounds.height, bottom: bottomInset, label: labelSize, button: buttonSize, sides: LayoutInsets(safeAreaInsets))
         glass.frame = layout.frame
         glass.layer.cornerRadius = layout.frame.height / 2
         label.frame = layout.label

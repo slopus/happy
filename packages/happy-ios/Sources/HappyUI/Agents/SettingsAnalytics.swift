@@ -124,6 +124,7 @@ enum SettingsAnalytics {
         case I.notifications.id: open(.settingsNotifications)
         case I.instructions.id: open(.settingsInstructions)
         case I.securityPolicy.id: open(.settingsSecurityPolicy)
+        case I.policies.id: open(.settingsPolicies)
         case I.whatsNew.id: (.aboutWhatsNew, .screen(.settingsChangelog))
         case I.githubRepo.id: (.aboutGithub, nil)
         case I.reportIssue.id: (.aboutReportIssue, nil)

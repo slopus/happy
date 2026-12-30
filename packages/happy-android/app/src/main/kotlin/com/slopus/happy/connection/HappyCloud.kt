@@ -38,11 +38,11 @@ object HappyCloud {
     val webHost: String? = base?.let { web.lowercase() }
 
     /**
-     * [page] of [server]'s settings in the web app, for a settings link to
-     * a page the phone hasn't; null for a server that isn't Happy Cloud's.
+     * [page] of [server]'s settings in the web app, on [setting] when the
+     * link names one, for a settings link to a page the phone hasn't; null for a server that isn't Happy Cloud's.
      */
-    fun webSettings(server: String?, page: String, base: String? = this.base, web: String = this.web): String? =
-        handle(server, base)?.let { "https://${it.removePrefix("@")}.$web/settings/$page" }
+    fun webSettings(server: String?, page: String, base: String? = this.base, web: String = this.web, setting: String? = null): String? =
+        handle(server, base)?.let { "https://${it.removePrefix("@")}.$web/settings/$page" + setting?.let { id -> "?setting=$id" }.orEmpty() }
 
     /** [server] in the web app; null for a server that isn't Happy Cloud's. */
     fun webApp(server: String?, base: String? = this.base, web: String = this.web): String? =

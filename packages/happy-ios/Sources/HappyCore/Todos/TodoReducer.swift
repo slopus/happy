@@ -142,7 +142,7 @@ public enum TodoReducer {
         return true
     }
 
-    /// What one of the stream's `todo.*` events did.
+    /// What one of the stream's `todo.*` or `todoList.todo.*` events did.
     public enum EventResult: Equatable, Sendable {
         /// Nothing to do: another list's, or older than what is held.
         case ignored
@@ -155,11 +155,11 @@ public enum TodoReducer {
     public static func receive(_ event: JSONValue, artifactId: String, into confirmed: inout [String: TodoItem]) -> EventResult {
         let payload = event["payload"] ?? .null
         switch event["type"]?.stringValue {
-        case "todo.created":
+        case "todo.created", "todoList.todo.created":
             guard let todo = payload["todo"].flatMap(TodoItem.init(json:)), todo.artifactId == artifactId else { return .ignored }
             return accept(todo, into: &confirmed) ? .applied : .ignored
-        case "todo.updated":
-            guard payload["artifactId"]?.stringValue == artifactId, let id = payload["todoId"]?.stringValue,
+        case "todo.updated", "todoList.todo.updated":
+            guard TodoItem.list(payload) == artifactId, let id = payload["todoId"]?.stringValue,
                   let version = payload["version"]?.stringValue else { return .ignored }
             guard var held = confirmed[id] else { return .read(id) }
             guard TodoOrder.newer(version, than: held.version) else { return .ignored }

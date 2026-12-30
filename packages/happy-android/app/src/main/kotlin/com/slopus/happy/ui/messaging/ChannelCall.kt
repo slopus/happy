@@ -177,7 +177,7 @@ internal fun callClock(ms: Long): String {
 }
 
 @Composable
-private fun rememberNow(running: Boolean, clock: () -> Long): Long {
+internal fun rememberNow(running: Boolean, clock: () -> Long): Long {
     var now by remember { mutableLongStateOf(clock()) }
     LaunchedEffect(running) {
         while (running) {

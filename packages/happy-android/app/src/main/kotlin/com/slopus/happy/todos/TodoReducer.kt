@@ -24,13 +24,20 @@ data class TodoOp(val surfaceId: String, val todoId: String, val kind: Kind, val
         data class Move(val orderKey: String) : Kind
     }
 
-    /** The outbox kind it waits under: one per todo for each. */
-    val intentKind: String
+    /** The outbox kind it waits under in [home]: one per todo for each. */
+    fun intentKind(home: TodoHome): String = home.intents + when (kind) {
+        is Kind.Create -> CREATE
+        is Kind.Text -> TEXT
+        is Kind.Status -> STATUS
+        is Kind.Move -> MOVE
+    }
+
+    /** The words it carries; empty for a tick, a move or a deletion. */
+    val words: String
         get() = when (kind) {
-            is Kind.Create -> CREATE
-            is Kind.Text -> TEXT
-            is Kind.Status -> STATUS
-            is Kind.Move -> MOVE
+            is Kind.Create -> kind.text
+            is Kind.Text -> kind.text
+            is Kind.Status, is Kind.Move -> ""
         }
 
     val value: JsonObject
@@ -46,19 +53,22 @@ data class TodoOp(val surfaceId: String, val todoId: String, val kind: Kind, val
         }
 
     companion object {
-        const val CREATE = "todo.create"
-        const val TEXT = "todo.text"
-        const val STATUS = "todo.status"
-        const val MOVE = "todo.move"
-        val kinds = setOf(CREATE, TEXT, STATUS, MOVE)
+        private const val CREATE = "create"
+        private const val TEXT = "text"
+        private const val STATUS = "status"
+        private const val MOVE = "move"
 
-        /** The op an intent carries, null for one that isn't a todo's. */
-        fun of(intent: Intent): TodoOp? {
+        /** Every outbox kind of [home]'s todos. */
+        fun kinds(home: TodoHome): Set<String> = setOf(CREATE, TEXT, STATUS, MOVE).mapTo(HashSet()) { home.intents + it }
+
+        /** The op an intent carries, null for one that isn't of [home]'s todos. */
+        fun of(intent: Intent, home: TodoHome = TodoHome.Artifact): TodoOp? {
+            if (!intent.kind.startsWith(home.intents)) return null
             val value = intent.value
             val surfaceId = value["surfaceId"].str ?: return null
             val at = value["at"].num ?: intent.createdAt.toDouble()
             val key = value["orderKey"].str
-            val kind: Kind = when (intent.kind) {
+            val kind: Kind = when (intent.kind.removePrefix(home.intents)) {
                 CREATE -> Kind.Create(value["text"].str ?: return null, key.orEmpty())
                 TEXT -> Kind.Text(value["text"].str ?: return null)
                 STATUS -> Kind.Status(TodoItem.Status.of(value["status"].str) ?: return null, key)

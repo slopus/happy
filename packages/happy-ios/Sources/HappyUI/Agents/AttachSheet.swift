@@ -10,10 +10,17 @@ import UIKit
 /// and down to go. Its Gallery tab is the library newest first under a
 /// glass header, the camera live and two cells tall at the top left,
 /// picked in order with numbered circles; the glass tab bar at its foot
-/// turns into the caption with send while anything is picked, and the
-/// picked count at the top right takes them to the composer instead, to
-/// send from there. Its File
+/// goes while anything is picked, and the picked count at the top right
+/// puts them in the message. Its File
 /// tab offers Files and the system's photo picker.
+///
+/// It never sends (Steve): what is picked waits in the composer, whose
+/// draft it doesn't touch, and goes with the composer's own send.
+///
+/// Every other place that takes a photo opens it too (`LibraryPicker`,
+/// `ProfilePhotoPicker`), without the Files tab. Where one picture is all
+/// that is wanted (`single`) there are no circles: the picture tapped, or
+/// the camera's shot, is the answer.
 ///
 /// The gestures are Telegram's, number for number (`AttachSheetPan`,
 /// `AttachSelectionDrag`, `AttachTabLens`): the sheet and the grid share
@@ -37,12 +44,8 @@ final class AttachSheetViewController: UIViewController, UICollectionViewDelegat
         /// The system's photo picker, which needs no access.
         case photos
         case files
-        /// Picked in the grid, by the library's ids, in order, sent now
-        /// with the caption.
-        case send([String], caption: String)
-        /// The same, to wait in the composer with the caption as its text,
-        /// nothing sent.
-        case stage([String], caption: String)
+        /// Picked in the grid, by the library's ids, in order.
+        case attach([String])
     }
 
     enum Tab: Int {
@@ -53,8 +56,6 @@ final class AttachSheetViewController: UIViewController, UICollectionViewDelegat
     var onAction: ((Action) -> Void)?
     /// Closed, tapped outside or dragged away with nothing chosen.
     var onGone: (() -> Void)?
-    /// The caption as it is typed, for the composer's draft.
-    var onCaption: ((String) -> Void)?
     /// The "+" in this view's space, for the iPad's card.
     var source: (() -> CGRect?)?
     /// The "+" itself: the sheet grows out of it and goes back into it
@@ -65,6 +66,12 @@ final class AttachSheetViewController: UIViewController, UICollectionViewDelegat
     let library: AttachLibrary
     let edits: AttachEditingLibrary
     private let limit: Int
+    /// Videos are shown as well as photos.
+    private let videos: Bool
+    /// The Files tab is offered.
+    private let offersFiles: Bool
+    /// One picture is wanted: the first chosen is the answer.
+    private let single: Bool
     private let hasCamera: Bool
     private(set) var page: Tab = .gallery
     /// Picked, in order, by the library's ids.
@@ -76,8 +83,6 @@ final class AttachSheetViewController: UIViewController, UICollectionViewDelegat
     private(set) var drop: CGFloat = 0
     /// The dip a tab switch gives the sheet.
     private var dip: CGFloat = 0
-    /// The keyboard over the view, while the caption has it.
-    private(set) var keyboard: CGFloat = 0
     private var shown = false
     private(set) var closing = false
     private var asked = false
@@ -140,8 +145,13 @@ final class AttachSheetViewController: UIViewController, UICollectionViewDelegat
     private weak var preview: AttachPreviewViewController?
     private weak var camera: CameraViewController?
 
-    init(limit: Int, caption: String = "", library: AttachLibrary = AttachMenuEnvironment.library(), camera: Bool = AttachMenuEnvironment.camera()) {
+    init(limit: Int, videos: Bool = true, files: Bool = true, single: Bool = false,
+         library: AttachLibrary = AttachMenuEnvironment.library(), camera: Bool = AttachMenuEnvironment.camera()) {
         self.limit = limit
+        self.videos = videos
+        offersFiles = files
+        self.single = single
+        library.videos = videos
         let editing = AttachEditingLibrary(library)
         self.edits = editing
         self.library = editing
@@ -149,7 +159,6 @@ final class AttachSheetViewController: UIViewController, UICollectionViewDelegat
         access = library.access
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .overFullScreen
-        panel.caption = caption
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -200,6 +209,7 @@ final class AttachSheetViewController: UIViewController, UICollectionViewDelegat
         cameraTile.addAction(UIAction { [weak self] _ in self?.openCamera() }, for: .touchUpInside)
         grid.addSubview(cameraTile)
         feed.number = { [weak self] id in self?.number(id) }
+        feed.single = single
         feed.onCheck = { [weak self] index in self?.check(index) }
         feed.onOpen = { [weak self] index in self?.open(index) }
 
@@ -231,6 +241,7 @@ final class AttachSheetViewController: UIViewController, UICollectionViewDelegat
 
         placeholder.isHidden = true
         placeholder.camera = hasCamera
+        placeholder.videos = videos
         placeholder.onPhotos = { [weak self] in self?.finish(.photos) }
         placeholder.onSettings = { Self.openSettings() }
         placeholder.onCamera = { [weak self] in self?.openCamera() }
@@ -238,7 +249,12 @@ final class AttachSheetViewController: UIViewController, UICollectionViewDelegat
 
         files.isHidden = true
         files.onFiles = { [weak self] in self?.finish(.files) }
-        files.onPhotos = { [weak self] in self?.finish(.photos) }
+        files.onPhotos = { [weak self] in
+            guard let self else { return }
+            // The whole library is a tab away; the system's picker reaches
+            // what a limited one doesn't show.
+            if access == .authorized { switchTo(.gallery) } else { finish(.photos) }
+        }
 
         // Telegram's glass header: close at the top left, the picked count
         // at the top right, the title in the middle; the fade under them
@@ -261,7 +277,7 @@ final class AttachSheetViewController: UIViewController, UICollectionViewDelegat
         countButton.isAccessibilityElement = true
         countButton.accessibilityIdentifier = "attach-count"
         countButton.accessibilityHint = Strings.AttachMenu.confirmHint
-        countButton.addAction(UIAction { [weak self] _ in self?.stagePicked() }, for: .touchUpInside)
+        countButton.addAction(UIAction { [weak self] _ in self?.attachPicked() }, for: .touchUpInside)
         countGlass.contentView.addSubview(countButton)
         countGlass.alpha = 0
         countGlass.transform = CGAffineTransform(scaleX: 0.01, y: 0.01)
@@ -280,10 +296,7 @@ final class AttachSheetViewController: UIViewController, UICollectionViewDelegat
             (Strings.AttachMenu.files, AttachMenuPanel.glyph("doc.fill"), "attach-tab-files"),
         ])
         panel.onTab = { [weak self] index in self?.switchTo(Tab(rawValue: index) ?? .gallery) }
-        panel.onSend = { [weak self] in self?.sendPicked() }
-        panel.onCaption = { [weak self] text in self?.onCaption?(text) }
-        panel.onFocus = { [weak self] focused in self?.captionFocused(focused) }
-        panel.onResize = { [weak self] in self?.view.setNeedsLayout() }
+        panel.isHidden = !offersFiles
         edits.onEdited = { [weak self] id in self?.edited(id) }
         host.addSubview(panel)
 
@@ -292,10 +305,8 @@ final class AttachSheetViewController: UIViewController, UICollectionViewDelegat
         host.addGestureRecognizer(pan)
         picking.delegate = self
         picking.sheet = self
-        grid.addGestureRecognizer(picking)
+        if !single { grid.addGestureRecognizer(picking) }
 
-        NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillHideNotification, object: nil)
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self, UITraitHorizontalSizeClass.self, UITraitVerticalSizeClass.self]) { (self: Self, _) in
             self.view.setNeedsLayout()
         }
@@ -400,7 +411,7 @@ final class AttachSheetViewController: UIViewController, UICollectionViewDelegat
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         dim.frame = view.bounds
-        let next = AttachMenuSheetLayout(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets), regular: regular, source: source?())
+        let next = AttachMenuSheetLayout(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets), regular: regular, source: source?(), centered: source == nil)
         if next != sheet {
             sheet = next
             if drag == nil, settling == nil {
@@ -447,13 +458,11 @@ final class AttachSheetViewController: UIViewController, UICollectionViewDelegat
         host.bounds.origin.y = -(drop + dip)
     }
 
-    /// The panel at the sheet's foot, or on the keyboard while the caption has it.
+    /// The panel at the sheet's foot.
     private func placePanel() {
         guard let sheet else { return }
         let placement = sheet.placement(top: top)
-        let bottom = keyboard > 0 ? view.bounds.height - keyboard : placement.barBottom
-        let maxHeight = max(AttachMenuMetrics.captionHeight, floor((view.bounds.height - keyboard - sheet.expandedTop) / 3))
-        panel.place(minX: placement.clip.minX, width: placement.clip.width, bottom: bottom, sides: sheet.sides, pixel: view.hairline, maxHeight: maxHeight)
+        panel.place(minX: placement.clip.minX, width: placement.clip.width, bottom: placement.barBottom, sides: sheet.sides, pixel: view.hairline)
     }
 
     /// The top corners 38; the bottom ones the screen's, less 2, when the
@@ -494,7 +503,7 @@ final class AttachSheetViewController: UIViewController, UICollectionViewDelegat
             noteText.setLayoutFrame(layout.noteText ?? .zero)
             noteButton.setLayoutFrame(layout.noteButton ?? .zero)
         }
-        let inset = UIEdgeInsets(top: layout.topInset, left: 0, bottom: gridBottomInset(layout), right: 0)
+        let inset = UIEdgeInsets(top: layout.topInset, left: 0, bottom: layout.bottomInset, right: 0)
         if grid.contentInset != inset {
             let atTop = grid.contentOffset.y <= -grid.adjustedContentInset.top + AttachSheetPan.topSlop
             grid.contentInset = inset
@@ -506,15 +515,6 @@ final class AttachSheetViewController: UIViewController, UICollectionViewDelegat
         files.place(sides: sheet.sides, bottomInset: layout.bottomInset, pixel: view.hairline)
         layoutHeader()
         feed.scrolled()
-    }
-
-    /// Room under the grid's last row: the bar's, or what the caption and
-    /// the keyboard cover once they stand higher, so every picture can be
-    /// scrolled clear of them.
-    private func gridBottomInset(_ layout: AttachMenuContentLayout) -> CGFloat {
-        guard panel.picking, gallery.bounds.height > 0 else { return layout.bottomInset }
-        let caption = gallery.convert(panel.frame, from: host)
-        return max(layout.bottomInset, gallery.bounds.height - caption.minY + AttachMenuMetrics.captionFocusedBottom)
     }
 
     private func layoutHeader() {
@@ -550,7 +550,7 @@ final class AttachSheetViewController: UIViewController, UICollectionViewDelegat
 
     /// The picked count at the top right (`SelectedButtonNode`): it grows from
     /// nothing with the first pick and shrinks away with the last; the
-    /// panel turns into the caption with it.
+    /// tab bar goes with it.
     private func updateCount(animated: Bool) {
         let count = picked.count
         if count > 0 {
@@ -701,8 +701,9 @@ final class AttachSheetViewController: UIViewController, UICollectionViewDelegat
 
     /// The full camera over the menu, grown out of the tile and taking its
     /// running camera; closed, it goes back into the tile. Each shot lands
-    /// at the grid's start, picked; the first opens in the preview with
-    /// the caption and send, and back from there the camera shoots on.
+    /// at the grid's start, picked; the first opens in the preview, whose
+    /// check puts it in the message, and back from there the camera shoots
+    /// on. Where one picture is wanted, the first shot is it.
     private func openCamera() {
         guard limit > 0 else { return finish(.camera) }
         guard presentedViewController == nil, !closing else { return }
@@ -734,6 +735,14 @@ final class AttachSheetViewController: UIViewController, UICollectionViewDelegat
     private func shot(_ photo: CameraPhoto, from source: CameraViewController) {
         edits.add(shot: photo) { [weak self, weak source] id in
             guard let self, let id else { return }
+            if single {
+                guard let source, camera === source else { return }
+                source.presentingViewController?.dismiss(animated: false) { [weak self] in
+                    self?.cameraTile.takeBack()
+                    self?.choose(id)
+                }
+                return
+            }
             setPicked(id, true)
             showShots()
             if let source, camera === source, source.canOpenShotPreview, edits.shotsTaken.count == 1 {
@@ -763,37 +772,32 @@ final class AttachSheetViewController: UIViewController, UICollectionViewDelegat
             selectionNumber: { [weak self] id in self?.number(id) },
             toggle: { [weak self] id in self?.toggle(id) ?? false },
             sourceView: { [weak camera] index in camera?.shotView(index) },
-            composer: previewComposer()
+            foot: previewFoot()
         )
         self.preview = preview
         camera.present(preview, animated: true)
     }
 
-    /// The preview's foot speaking for the menu: its caption, its send,
-    /// its picks.
-    private func previewComposer() -> AttachPreviewComposer {
-        AttachPreviewComposer(
+    /// The preview's foot speaking for the menu: its edits and its picks.
+    private func previewFoot() -> AttachPreviewFoot {
+        AttachPreviewFoot(
             library: edits,
-            caption: { [weak self] in self?.panel.caption ?? "" },
-            setCaption: { [weak self] text in
-                self?.panel.caption = text
-                self?.onCaption?(text)
-            },
-            send: { [weak self] id in self?.sendFromPreview(id) },
+            attach: { [weak self] id in self?.attachFromPreview(id) },
             edited: { [weak self] id in self?.setPicked(id, true) }
         )
     }
 
-    /// Send in the preview: the picks, or the picture in view with none;
-    /// what is over the menu goes at once, then the menu as it does.
-    private func sendFromPreview(_ id: String) {
+    /// The preview's check: the picks, or the picture in view with none, go
+    /// into the message; what is over the menu goes at once, then the menu
+    /// as it does.
+    private func attachFromPreview(_ id: String) {
         guard !closing else { return }
         if picked.isEmpty, !setPicked(id, true) { return }
         let fromCamera = camera != nil
         dismiss(animated: false) { [weak self] in
             guard let self else { return }
             if fromCamera { cameraTile.takeBack() }
-            sendPicked()
+            attachPicked()
         }
     }
 
@@ -975,10 +979,9 @@ final class AttachSheetViewController: UIViewController, UICollectionViewDelegat
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         if gestureRecognizer === pan {
-            // Telegram's panel isn't in the container the drag is on, and
-            // the drag stops while the keyboard is up.
-            guard sheet?.style != .card, !closing, keyboard == 0, preview == nil else { return false }
-            return !panel.frame.contains(pan.location(in: host))
+            // Telegram's panel isn't in the container the drag is on.
+            guard sheet?.style != .card, !closing, preview == nil else { return false }
+            return panel.isHidden || panel.picking || !panel.frame.contains(pan.location(in: host))
         }
         return true
     }
@@ -1097,33 +1100,6 @@ final class AttachSheetViewController: UIViewController, UICollectionViewDelegat
         back.startAnimation()
     }
 
-    // MARK: Caption
-
-    /// `beganTextEditing`: the caption expands the sheet over 0.5 s.
-    private func captionFocused(_ focused: Bool) {
-        guard focused, let sheet, !expanded, sheet.canCollapse, !closing else { return }
-        expanded = true
-        settle(to: sheet.expandedTop, springVelocity: nil, duration: AttachMenuMotion.captionExpandDuration)
-    }
-
-    /// The panel rides the keyboard, with its own curve.
-    @objc private func keyboardChanged(_ note: Notification) {
-        guard let info = note.userInfo, let end = (info[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue, let window = view.window else { return }
-        let frame = view.convert(window.convert(end, from: window.screen.coordinateSpace), from: window)
-        let hiding = note.name == UIResponder.keyboardWillHideNotification
-        let overlap = hiding || !panel.field.isFirstResponder ? 0 : max(0, view.bounds.maxY - frame.minY)
-        guard overlap != keyboard else { return }
-        keyboard = overlap
-        let duration = (info[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0.25
-        let curve = (info[UIResponder.keyboardAnimationCurveUserInfoKey] as? Int).flatMap(UIView.AnimationCurve.init(rawValue:)) ?? .easeInOut
-        let animator = UIViewPropertyAnimator(duration: duration, curve: curve) {
-            self.placePanel()
-            self.layoutBody()
-        }
-        animator.isUserInteractionEnabled = true
-        animator.startAnimation()
-    }
-
     // MARK: Tabs
 
     /// Telegram's tab switch: the old page fades out over the new one while
@@ -1174,6 +1150,7 @@ final class AttachSheetViewController: UIViewController, UICollectionViewDelegat
     /// error buzz (`CheckNode`).
     private func check(_ index: Int) {
         guard let item = library.item(at: index) else { return }
+        if single { return choose(item.id) }
         if !toggle(item.id) { UINotificationFeedbackGenerator().notificationOccurred(.error) }
     }
 
@@ -1224,6 +1201,7 @@ final class AttachSheetViewController: UIViewController, UICollectionViewDelegat
 
     /// Telegram's preview over the grid, from the tapped picture.
     private func open(_ index: Int) {
+        if single { return check(index) }
         guard preview?.presentingViewController == nil, !closing, presentedViewController == nil else { return }
         view.endEditing(true)
         let preview = AttachPreviewViewController(
@@ -1231,7 +1209,7 @@ final class AttachSheetViewController: UIViewController, UICollectionViewDelegat
             selectionNumber: { [weak self] id in self?.number(id) },
             toggle: { [weak self] id in self?.toggle(id) ?? false },
             sourceView: { [weak self] index in self?.cell(index) },
-            composer: previewComposer()
+            foot: previewFoot()
         )
         preview.onHide = { [weak self] id in self?.feed.hidden = id }
         preview.onFocus = { [weak self] index in self?.reveal(index) }
@@ -1254,16 +1232,17 @@ final class AttachSheetViewController: UIViewController, UICollectionViewDelegat
         grid.layoutIfNeeded()
     }
 
-    private func sendPicked() {
-        guard !picked.isEmpty else { return }
-        finish(.send(picked, caption: panel.caption))
+    /// The count at the top right: the menu goes and the picks wait in
+    /// the composer. Nothing in the menu sends.
+    private func attachPicked() {
+        guard !picked.isEmpty, !closing else { return }
+        finish(.attach(picked))
     }
 
-    /// The count at the top right: the menu goes and the picks wait in
-    /// the composer, nothing sent yet.
-    private func stagePicked() {
-        guard !picked.isEmpty, !closing else { return }
-        finish(.stage(picked, caption: panel.caption))
+    /// The one picture wanted.
+    private func choose(_ id: String) {
+        guard !closing else { return }
+        finish(.attach([id]))
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
@@ -1417,6 +1396,9 @@ final class AttachMenuPlaceholderView: UIScrollView {
     var onSettings: (() -> Void)?
     var onCamera: (() -> Void)?
     var camera = false { didSet { cameraButton.isHidden = !camera } }
+    /// Photos alone: the button doesn't offer videos.
+    var videos = true { didSet { primary.configuration?.title = choose } }
+    private var choose: String { videos ? Strings.AttachMenu.choosePhotos : Strings.ImageUpload.chooseFromLibrary }
     private let image = IconView(.ionicons("image-outline"), size: AttachMenuPlaceholderLayout.Metrics.image, tint: Palette.attachMenuPlaceholderIcon)
     private let title = UILabel()
     private let text = UILabel()
@@ -1447,7 +1429,7 @@ final class AttachMenuPlaceholderView: UIScrollView {
 
         primary.configuration?.cornerStyle = .capsule
         primary.tintColor = UIColor(Palette.attachMenuAccent)
-        primary.configuration?.title = Strings.AttachMenu.choosePhotos
+        primary.configuration?.title = choose
         primary.configuration?.baseForegroundColor = UIColor(Palette.attachMenuOnAccent)
         primary.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var attributes = attributes
@@ -1488,7 +1470,7 @@ final class AttachMenuPlaceholderView: UIScrollView {
         let layout = AttachMenuPlaceholderLayout(
             width: bounds.width, height: visibleHeight, upright: upright,
             title: title.measurable, text: text.measurable,
-            primary: measure(Strings.AttachMenu.choosePhotos, Self.buttonFont, width: inner),
+            primary: measure(choose, Self.buttonFont, width: inner),
             settings: measure(Strings.AttachMenu.openSettings, Self.linkFont, width: inner),
             camera: camera ? measure(Strings.AttachMenu.openCamera, Self.linkFont, width: inner) : nil
         )

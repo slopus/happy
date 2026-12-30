@@ -43,7 +43,9 @@ import java.util.Base64
  * IDs, live frames to every subscribed stream (iOS's `DocumentSyncTests`).
  */
 class DocumentSyncTest {
-    private class Daemon(val surfaceId: String, base: ByteArray) : Transport {
+    private class Daemon(val surfaceId: String, base: ByteArray, private val home: DocumentHome = DocumentHome.Artifact) : Transport {
+        /** Writes are refused with this; at 404 everything is. */
+        @Volatile var refuses: Int? = null
         private val lock = Mutex()
         val doc = YDoc(1).also { it.applyUpdate(base) }
         @Volatile var seq = 0
@@ -71,7 +73,7 @@ class DocumentSyncTest {
             val streams = streams ?: return
             if (subscribed.isEmpty()) return
             val frame = buildJsonObject {
-                put("surfaceId", surfaceId); put("seq", seq); put("update", Base64.getEncoder().encodeToString(update))
+                put(if (home == DocumentHome.Own) "documentId" else "surfaceId", surfaceId); put("seq", seq); put("update", Base64.getEncoder().encodeToString(update))
                 put("mutationId", mutationId?.let(::JsonPrimitive) ?: JsonNull)
                 put("actor", buildJsonObject { put("userId", JsonNull); put("agentId", JsonNull) }); put("source", "api")
             }
@@ -80,7 +82,8 @@ class DocumentSyncTest {
 
         override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse = lock.withLock {
             if (!online) throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
-            val base = "/v0/artifacts/$surfaceId/document"
+            val base = if (home == DocumentHome.Own) "/v0/documents/$surfaceId" else "/v0/artifacts/$surfaceId/document"
+            refuses?.let { status -> if (status == 404 || path.endsWith("/updates") && method == "POST") return@withLock TransportResponse(status, body = "{\"error\":\"No.\",\"code\":\"refused\"}".toByteArray()) }
             val json = body?.let { AgentClient.json.parseToJsonElement(it.decodeToString()).jsonObject }
             fun answer(value: JsonObject) = TransportResponse(200, body = value.toString().toByteArray())
             val route = path.substringBefore('?')
@@ -342,5 +345,133 @@ class DocumentSyncTest {
         assertEquals("the computer's copy, without the refused change", daemon.inner.markdown(), DocumentMarkdown.markdown(reset.blocks))
         assertEquals("Not that.", events.first { (it as? DocumentSyncEvent.Notice)?.text })
         assertTrue("asked twice, then gave up", daemon.inner.posted.size >= 2)
+    }
+
+    private val unsaved = java.util.concurrent.CopyOnWriteArrayList<Pair<String, String>>()
+    @Volatile private var served = true
+    private val seal = com.slopus.happy.data.WriteSeal()
+    private fun ownLibrary(client: AgentClient) = DocumentLibrary(client, directory, scope, seal, DocumentHome.Own, { served }) { id, text -> unsaved += id to text }
+
+    /** A document of its own has the same sync over its own routes and frames, and takes no artifact's. */
+    @Test
+    fun aDocumentOfItsOwnIsKeptInStepOverItsOwnRoutes() = runBlocking {
+        val daemon = Daemon(surfaceId, base, DocumentHome.Own)
+        val library = ownLibrary(AgentClient(daemon, "t"))
+        daemon.streams = library.streams
+        library.opened(hello("s1"))
+        val sync = library.document(surfaceId)
+        sync.start()
+        val events = sync.events()
+        val editor = attach(sync)
+        eventually { "s1" in daemon.subscribed }
+        type(editor, " more")
+        assertTrue(eventually { sync.saveState() == DocumentSaveState.Saved && daemon.markdown() == DocumentMarkdown.markdown(editor.blocks) })
+        // The agent's edit comes in live.
+        val other = DocumentEditor(YDoc(77).also { it.applyUpdate(daemon.doc.encodeStateAsUpdate(emptyMap())) })
+        var sent = ByteArray(0)
+        other.onLocalUpdate = { sent = it }
+        other.setRuns(other.lines[1].id, listOf(DocumentRun("Written by the agent")))
+        daemon.remote(sent)
+        editor.applyRemote(events.first { (it as? DocumentSyncEvent.Remote)?.update?.takeIf { update -> update.contentEquals(sent) } })
+        assertEquals("Written by the agent", editor.lines[1].block.plainText)
+        assertTrue(unsaved.isEmpty())
+    }
+
+    /** An empty artifact's document still saves its first line and its first words, each once; a task's writes nothing until there are words. */
+    @Test
+    fun onlyATasksFirstLineWaits() = runBlocking {
+        for (home in DocumentHome.entries) {
+            val daemon = Daemon(surfaceId, YDoc(1).encodeStateAsUpdate(emptyMap()), home)
+            val library = DocumentLibrary(AgentClient(daemon, "t"), java.io.File(directory, home.name), scope, seal, home, { true })
+            daemon.streams = library.streams
+            library.opened(hello("s1"))
+            val sync = library.document(surfaceId)
+            sync.start()
+            val editor = attach(sync)
+            eventually { "s1" in daemon.subscribed }
+            editor.startLine(DocumentLine(DocumentBlock(DocumentEditor.newID(), "paragraph", content = DocumentBlock.Content.Inline(emptyList()))))
+            kotlinx.coroutines.delay(500)
+            val first = if (home == DocumentHome.Own) 0 else 1
+            assertEquals(home.name, first to first, sync.kept to sync.posts)
+            editor.setRuns(editor.lines[0].id, listOf(DocumentRun("Hello")))
+            assertTrue(eventually { sync.saveState() == DocumentSaveState.Saved && daemon.markdown().trim() == "Hello" })
+            // A task's line goes with its words, or right ahead of them where a request starts in between.
+            assertTrue("${home.name} ${sync.posts}", sync.posts in first + 1..2)
+        }
+    }
+
+    /** The right to write went while the phone was away: nothing more is sent, their words are handed over, and the server's copy stands. */
+    @Test
+    fun editsRefusedForGoodAreHandedOverAndLeaveTheServersCopy() = runBlocking {
+        val daemon = Daemon(surfaceId, base, DocumentHome.Own)
+        val library = ownLibrary(AgentClient(daemon, "t"))
+        daemon.streams = library.streams
+        library.opened(hello("s1"))
+        val sync = library.document(surfaceId)
+        sync.start()
+        val events = sync.events()
+        val editor = attach(sync)
+        eventually { "s1" in daemon.subscribed }
+        daemon.online = false
+        library.closed()
+        type(editor, " typed on the plane")
+        eventually { sync.saveState() == DocumentSaveState.Waiting }
+        daemon.refuses = 403
+        daemon.online = true
+        library.opened(hello("s2"))
+        val reset = events.first { (it as? DocumentSyncEvent.Reset)?.editor }
+        assertEquals(daemon.markdown(), DocumentMarkdown.markdown(reset.blocks))
+        assertEquals(1, unsaved.size)
+        assertTrue(unsaved.single().second, "typed on the plane" in unsaved.single().second)
+        val sent = daemon.posted.size
+        delay(300)
+        assertEquals("never sent again", sent, daemon.posted.size)
+        assertEquals(DocumentSaveState.Saved, sync.saveState())
+    }
+
+    /** Access lost entirely, open: what wasn't sent is handed over, and nothing of the document stays on the phone. */
+    @Test
+    fun aLostDocumentLeavesNothingToReadOffline() = runBlocking {
+        val daemon = Daemon(surfaceId, base, DocumentHome.Own)
+        val library = ownLibrary(AgentClient(daemon, "t"))
+        daemon.streams = library.streams
+        library.opened(hello("s1"))
+        val sync = library.document(surfaceId)
+        sync.start()
+        val events = sync.events()
+        val editor = attach(sync)
+        eventually { "s1" in daemon.subscribed }
+        daemon.online = false
+        library.closed()
+        type(editor, " unsent")
+        eventually { sync.kept > 0 }
+        assertTrue(directory.walk().any { it.isFile })
+        library.forget(surfaceId)
+        events.first { it as? DocumentSyncEvent.Gone }
+        assertEquals(listOf(surfaceId), unsaved.map { it.first })
+        assertTrue("unsent" in unsaved.single().second)
+        assertTrue(eventually { directory.walk().none { it.isFile } })
+    }
+
+    /** Kept with unsent edits and not open: forgotten all the same, its words handed over first. */
+    @Test
+    fun oneKeptButNotOpenIsForgottenToo() = runBlocking {
+        val daemon = Daemon(surfaceId, base, DocumentHome.Own)
+        val client = AgentClient(daemon, "t")
+        val before = ownLibrary(client)
+        daemon.streams = before.streams
+        before.opened(hello("s1"))
+        val sync = before.document(surfaceId)
+        sync.start()
+        val editor = attach(sync)
+        eventually { "s1" in daemon.subscribed }
+        daemon.online = false
+        before.closed()
+        type(editor, " unsent")
+        eventually { sync.kept > 0 }
+        delay(200)
+        ownLibrary(client).forget(surfaceId)
+        assertTrue(eventually { unsaved.any { "unsent" in it.second } })
+        assertTrue(eventually { directory.walk().none { it.isFile } })
     }
 }

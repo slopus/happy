@@ -24,6 +24,9 @@ public struct GenUIRenderDocument: Equatable, Sendable {
     public var viewers: [String: [GenUIViewerItem]]
     /// The elements as they arrived, read on demand by `tree()`.
     public var elements: [String: JSONValue]
+    /// The web pages an `html` may show: a widget's own (`Widget.pages`). No
+    /// other document has any, and its `html` elements are dropped.
+    public var pages: Set<String> = []
 
     public init(version: Int? = 1, compiler: String? = nil, fallback: String, root: String?, viewers: [String: [GenUIViewerItem]] = [:], elements: [String: JSONValue]) {
         self.version = version
@@ -43,7 +46,10 @@ public struct GenUIRenderDocument: Equatable, Sendable {
         guard case .object = json else { return nil }
         var viewers: [String: [GenUIViewerItem]] = [:]
         for (group, items) in json["viewers"]?.objectValue ?? [:] {
-            viewers[group] = (items.arrayValue ?? []).compactMap(GenUIViewerItem.parse)
+            // Dropping a malformed entry would point later indexes at other pictures.
+            guard let entries = items.arrayValue else { continue }
+            let parsed = entries.compactMap(GenUIViewerItem.parse)
+            if parsed.count == entries.count { viewers[group] = parsed }
         }
         return GenUIRenderDocument(
             version: json["genuiRender"].map { $0.numberValue.flatMap(Int.init(exactly:)) ?? -1 },
@@ -61,19 +67,21 @@ public struct GenUIRenderDocument: Equatable, Sendable {
     public func tree() -> GenUINode? {
         if let version, version != 1 { return nil }
         guard let root else { return nil }
-        var reader = Reader(elements: elements)
+        var reader = Reader(elements: elements, pages: pages)
         return reader.node(root, depth: 0)
     }
 
     private struct Reader {
         let elements: [String: JSONValue]
+        let pages: Set<String>
         /// Keys already placed: an element has one parent, and a key that
         /// comes back (a cycle or a second parent) is drawn once.
         var placed: Set<String> = []
         static let maxDepth = 64
 
-        init(elements: [String: JSONValue]) {
+        init(elements: [String: JSONValue], pages: Set<String>) {
             self.elements = elements
+            self.pages = pages
         }
 
         mutating func node(_ key: String, depth: Int) -> GenUINode? {
@@ -85,7 +93,7 @@ public struct GenUIRenderDocument: Equatable, Sendable {
             switch type {
             case "box": kind = .box(GenUIBox(props), children(element, depth))
             case "grid": kind = GenUIGrid(props).map { .grid($0, children(element, depth)) }
-            case "scroll": kind = .scroll(GenUIShape(props["shape"]), children(element, depth))
+            case "scroll": kind = .scroll(GenUIShape(props["shape"]), maxHeight: GenUIMaxHeight(props["maxHeight"]), children(element, depth))
             case "switch":
                 let compact = slot(element, "compact", depth)
                 let regular = slot(element, "regular", depth)
@@ -96,6 +104,7 @@ public struct GenUIRenderDocument: Equatable, Sendable {
             case "text": kind = GenUIText(props).map(GenUINode.Kind.text)
             case "icon": kind = GenUIIcon(props).map(GenUINode.Kind.icon)
             case "image": kind = GenUIImage(props).map(GenUINode.Kind.image)
+            case "html": kind = GenUIHTML(props).flatMap { pages.contains($0.file) ? .html($0) : nil }
             case "pill": kind = GenUIPill(props).map(GenUINode.Kind.pill)
             case "button": kind = GenUIButton(props).map(GenUINode.Kind.button)
             case "bar": kind = props["value"]?.numberValue.map { .bar(GenUIBar(value: $0, tone: GenUITone(props["tone"]) ?? .neutral)) }
@@ -181,12 +190,13 @@ public struct GenUINode: Equatable, Sendable {
     public indirect enum Kind: Equatable, Sendable {
         case box(GenUIBox, [GenUINode])
         case grid(GenUIGrid, [GenUINode])
-        case scroll(GenUIShape, [GenUINode])
+        case scroll(GenUIShape, maxHeight: GenUIMaxHeight?, [GenUINode])
         case switcher(compact: GenUINode?, regular: GenUINode?)
         case press(GenUIPress, [GenUINode])
         case text(GenUIText)
         case icon(GenUIIcon)
         case image(GenUIImage)
+        case html(GenUIHTML)
         case pill(GenUIPill)
         case button(GenUIButton)
         case bar(GenUIBar)
@@ -242,6 +252,10 @@ public enum GenUIShape: String, Equatable, Sendable {
     }
 }
 
+/// The most height an author gives a chart, a picture, a mosaic or a
+/// carousel's pictures. Each platform owns the numbers (`GenUIMetrics`).
+public enum GenUIMaxHeight: String, Equatable, Sendable, GenUIEnum { case short, medium, tall }
+
 // MARK: - Containers
 
 public struct GenUIBox: Equatable, Sendable {
@@ -264,10 +278,15 @@ public struct GenUIBox: Equatable, Sendable {
     public var divide: Divide
     public var leading: Leading
     public var grow: Bool
+    /// A mosaic's.
+    public var maxHeight: GenUIMaxHeight?
+    /// A card's whose one child is an `html`: no padding, the page fills it.
+    public var flush: Bool
 
     public init(
         direction: Direction = .column, role: Role = .plain, gap: Gap = .none, tone: GenUITone? = nil, align: Align = .stretch,
-        justify: Justify = .start, equal: Bool = false, wrap: Bool = false, divide: Divide = .none, leading: Leading = .none, grow: Bool = false
+        justify: Justify = .start, equal: Bool = false, wrap: Bool = false, divide: Divide = .none, leading: Leading = .none, grow: Bool = false,
+        maxHeight: GenUIMaxHeight? = nil, flush: Bool = false
     ) {
         self.direction = direction
         self.role = role
@@ -280,6 +299,8 @@ public struct GenUIBox: Equatable, Sendable {
         self.divide = divide
         self.leading = leading
         self.grow = grow
+        self.maxHeight = maxHeight
+        self.flush = flush
     }
 
     init(_ props: JSONValue) {
@@ -287,7 +308,8 @@ public struct GenUIBox: Equatable, Sendable {
             direction: Direction(props["direction"]) ?? .column, role: Role(props["role"]) ?? .plain, gap: Gap(props["gap"]) ?? .none,
             tone: GenUITone(props["tone"]), align: Align(props["align"]) ?? .stretch, justify: Justify(props["justify"]) ?? .start,
             equal: props["equal"]?.boolValue ?? false, wrap: props["wrap"]?.boolValue ?? false, divide: Divide(props["divide"]) ?? .none,
-            leading: Leading(props["leading"]) ?? .none, grow: props["grow"]?.boolValue ?? false
+            leading: Leading(props["leading"]) ?? .none, grow: props["grow"]?.boolValue ?? false,
+            maxHeight: GenUIMaxHeight(props["maxHeight"]), flush: props["flush"]?.boolValue ?? false
         )
     }
 }
@@ -428,6 +450,8 @@ public struct GenUIIcon: Equatable, Sendable {
 
 public struct GenUIImage: Equatable, Sendable {
     public enum Role: String, Equatable, Sendable, GenUIEnum { case figure, tile, thumb, cover }
+    /// When a picture of more than one frame plays (RENDER.md, Animated pictures).
+    public enum Animate: String, Equatable, Sendable, GenUIEnum { case always, once, hover, onceHover = "once-hover" }
 
     public var file: String
     public var width: Double
@@ -438,8 +462,13 @@ public struct GenUIImage: Equatable, Sendable {
     public var role: Role
     public var overlay: String?
     public var viewer: (group: String, index: Int)?
+    /// A figure's.
+    public var maxHeight: GenUIMaxHeight?
+    /// Nil draws it still.
+    public var animate: Animate?
 
-    public init(file: String, width: Double, height: Double, thumbhash: String, alt: String, shape: GenUIShape, role: Role = .figure, overlay: String? = nil, viewer: (group: String, index: Int)? = nil) {
+    public init(file: String, width: Double, height: Double, thumbhash: String, alt: String, shape: GenUIShape, role: Role = .figure, overlay: String? = nil, viewer: (group: String, index: Int)? = nil,
+                maxHeight: GenUIMaxHeight? = nil, animate: Animate? = nil) {
         self.file = file
         self.width = width
         self.height = height
@@ -449,6 +478,8 @@ public struct GenUIImage: Equatable, Sendable {
         self.role = role
         self.overlay = overlay
         self.viewer = viewer
+        self.maxHeight = maxHeight
+        self.animate = animate
     }
 
     init?(_ props: JSONValue) {
@@ -458,13 +489,33 @@ public struct GenUIImage: Equatable, Sendable {
         if let group = props["viewer"]?["group"]?.stringValue, let index = props["viewer"]?["index"]?.numberValue.flatMap(Int.init(exactly:)) { viewer = (group, index) }
         self.init(
             file: file, width: width, height: height, thumbhash: thumbhash, alt: alt, shape: GenUIShape(props["shape"]),
-            role: Role(props["role"]) ?? .figure, overlay: props["overlay"]?.stringValue, viewer: viewer
+            role: Role(props["role"]) ?? .figure, overlay: props["overlay"]?.stringValue, viewer: viewer,
+            maxHeight: GenUIMaxHeight(props["maxHeight"]), animate: Animate(props["animate"])
         )
     }
 
     public static func == (a: GenUIImage, b: GenUIImage) -> Bool {
         a.file == b.file && a.width == b.width && a.height == b.height && a.thumbhash == b.thumbhash && a.alt == b.alt
-            && a.shape == b.shape && a.role == b.role && a.overlay == b.overlay && a.viewer?.group == b.viewer?.group && a.viewer?.index == b.viewer?.index
+            && a.shape == b.shape && a.role == b.role && a.overlay == b.overlay && a.viewer?.group == b.viewer?.group && a.viewer?.index == b.viewer?.index && a.maxHeight == b.maxHeight && a.animate == b.animate
+    }
+}
+
+/// A widget's web page, in a box whose height its page never changes.
+public struct GenUIHTML: Equatable, Sendable {
+    public var file: String
+    /// Its label, and what is shown until it is drawn or where it can't be.
+    public var title: String
+    public var height: GenUIMaxHeight
+
+    public init(file: String, title: String, height: GenUIMaxHeight = .medium) {
+        self.file = file
+        self.title = title
+        self.height = height
+    }
+
+    init?(_ props: JSONValue) {
+        guard let file = props["file"]?.stringValue, let title = props["title"]?.stringValue else { return nil }
+        self.init(file: file, title: title, height: GenUIMaxHeight(props["height"]) ?? .medium)
     }
 }
 
@@ -650,10 +701,12 @@ public struct GenUIPlot: Equatable, Sendable {
     public var legend: [LegendRow]
     public var center: (value: String, label: String)?
     public var summary: String
+    /// The plot's, its axis labels included, or the donut's ring's.
+    public var maxHeight: GenUIMaxHeight?
 
     public init(
         kind: Kind, x: [String], y: Axis?, series: [Series], stacked: Bool = false, slices: [Slice] = [], legend: [LegendRow] = [],
-        center: (value: String, label: String)? = nil, summary: String
+        center: (value: String, label: String)? = nil, summary: String, maxHeight: GenUIMaxHeight? = nil
     ) {
         self.kind = kind
         self.x = x
@@ -664,6 +717,7 @@ public struct GenUIPlot: Equatable, Sendable {
         self.legend = legend
         self.center = center
         self.summary = summary
+        self.maxHeight = maxHeight
     }
 
     init?(_ props: JSONValue) {
@@ -699,13 +753,14 @@ public struct GenUIPlot: Equatable, Sendable {
                 guard let label = json["label"]?.stringValue else { return nil }
                 return LegendRow(label: label, color: Color(json["color"]), value: json["value"]?.stringValue, share: json["share"]?.stringValue)
             },
-            center: center, summary: summary
+            center: center, summary: summary, maxHeight: GenUIMaxHeight(props["maxHeight"])
         )
     }
 
     public static func == (a: GenUIPlot, b: GenUIPlot) -> Bool {
         a.kind == b.kind && a.x == b.x && a.y == b.y && a.series == b.series && a.stacked == b.stacked && a.slices == b.slices
             && a.legend == b.legend && a.center?.value == b.center?.value && a.center?.label == b.center?.label && a.summary == b.summary
+            && a.maxHeight == b.maxHeight
     }
 }
 

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="links_on">Em %1$s</string>
+    <string name="links_unavailable">Não pode ser aberto aqui</string>
+    <string name="links_gone">Computador não disponível</string>
+    <string name="links_gone_detail">Este computador não existe mais ou você não tem acesso a ele.</string>
+    <string name="links_forbidden">Você não pode usar este computador</string>
+    <string name="links_forbidden_detail">O servidor não permite que você abra páginas nele.</string>
+    <string name="links_offline">Computador offline</string>
+    <string name="links_offline_detail">Este computador está offline. Tente novamente quando ele voltar.</string>
+    <string name="links_no_agent">Nenhum agente neste computador</string>
+    <string name="links_no_agent_detail">As páginas dele abrem por meio de um agente que trabalha nele. Peça a um agente para entrar no computador e tente novamente.</string>
+    <string name="links_changed_detail">Algo mudou no computador enquanto a página abria. Tente novamente.</string>
+</resources>

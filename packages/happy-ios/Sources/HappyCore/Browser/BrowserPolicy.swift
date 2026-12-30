@@ -153,9 +153,12 @@ public enum BrowserPolicy {
             if path.hasPrefix("/api/v1/") { return base + (preview ? "/preview" : "") + target }
             guard path != "/", path != "/api", !path.hasPrefix("/api/") else { throw BrowserError.forbidden }
             return "\(base)/versions/\(version)/files\(target)"
-        case .vault(let surfaceId, let entryId, let version):
+        case .widget(let id):
+            guard path.hasPrefix("/api/v1/") else { throw BrowserError.forbidden }
+            return "/v0/widgets/\(id)\(target)"
+        case .vault(let base, let surfaceId, let entryId, let version):
             guard path != "/" else { throw BrowserError.forbidden }
-            return "/v0/surfaces/vault/\(surfaceId)/files/\(entryId)/versions/\(version)/artifact\(target)"
+            return "\(base.rawValue)\(surfaceId)/files/\(entryId)/versions/\(version)/artifact\(target)"
         }
     }
 
@@ -188,13 +191,24 @@ public enum BrowserFiles: Equatable, Sendable {
     /// have different stores, subscriptions and Memory grants.
     case space(id: String, version: Int, preview: Bool)
     /// One version of a vault's artifact entry: its files only.
-    case vault(surfaceId: String, entryId: String, version: Int)
+    case vault(VaultBase, surfaceId: String, entryId: String, version: Int)
+
+    /// A widget's web pages: only the page API, whose data is the widget's.
+    /// The page itself is this phone's to answer (`BrowserProxy.Scope.widget`).
+    case widget(id: String)
+
+    /// Where a server keeps its vaults' files: a cluster, or a Happy Agent.
+    public enum VaultBase: String, Equatable, Sendable {
+        case cluster = "/v0/vaults/"
+        case daemon = "/v0/surfaces/vault/"
+    }
 
     var valid: Bool {
         switch self {
         case .artifact(let id, let version): BrowserPolicy.validID(id) && version > 0
         case .space(let id, let version, _): HappyLink.isInstanceID(id) && version > 0
-        case .vault(let surfaceId, let entryId, let version): BrowserPolicy.validID(surfaceId) && BrowserPolicy.validID(entryId) && version > 0
+        case .widget(let id): BrowserPolicy.validID(id)
+        case .vault(_, let surfaceId, let entryId, let version): BrowserPolicy.validID(surfaceId) && BrowserPolicy.validID(entryId) && version > 0
         }
     }
 
@@ -207,7 +221,7 @@ public enum BrowserError: Error, Equatable, Sendable {
     /// The server's network carries neither CONNECT nor WebSocket tunnels.
     case tunnelsBlocked
     /// A live artifact's own proxy refused to open: the artifact is gone or
-    /// no longer live, or the network it was made on isn't served now.
+    /// no longer live, or the network it was made on isn't served.
     case liveUnavailable
     /// The agent's compute is gone (detached, offline or draining): a
     /// tunnel refused with one of `BrowserCompute.gone`'s codes.

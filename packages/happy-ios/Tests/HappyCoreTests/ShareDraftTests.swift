@@ -17,7 +17,9 @@ final class ShareDraftTests: XCTestCase {
             (["public.svg-image"], true, .file(.svg)),
             (["com.apple.quicktime-movie"], true, .video(.quickTimeMovie)),
             (["public.mpeg-4"], true, .video(.mpeg4Movie)),
-            (["com.apple.m4a-audio"], true, .file(UTType("com.apple.m4a-audio")!)),
+            (["public.mpeg-4-audio"], true, .file(.mpeg4Audio)),
+            // Hosts without the M4A declaration still receive a named file.
+            (["com.apple.m4a-audio"], true, .file(UTType("com.apple.m4a-audio") ?? .data)),
             (["public.vcard"], false, .file(.vCard)),
             (["com.adobe.pdf", "public.file-url"], true, .file(.pdf)),
             (["public.zip-archive"], true, .file(.zip)),

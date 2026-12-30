@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -85,6 +87,11 @@ class TodoLibrary(
     private val scope: CoroutineScope,
     private val now: () -> Double = { System.currentTimeMillis().toDouble() },
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val home: TodoHome = TodoHome.Artifact,
+    /** Whether the server serves these lists now; off, changes wait and a `404` says nothing. */
+    private val served: () -> Boolean = { true },
+    /** Told of changes refused for good, with their words ([TodoHome.Own] alone). */
+    private val onUnsaved: (listId: String, text: String) -> Unit = { _, _ -> },
 ) {
     private class ListState {
         val confirmed = HashMap<String, TodoItem>()
@@ -97,6 +104,8 @@ class TodoLibrary(
         var again = false
         /** Changed by events while a read was under way. */
         val touched = HashSet<String>()
+        /** Counts each [forget]: what was asked for or read before one is never shown or kept after it. */
+        var forgotten = 0
         val flow = MutableStateFlow(TodoListState())
     }
 
@@ -107,9 +116,11 @@ class TodoLibrary(
     private val names = HashMap<String, String>()
     private val asked = HashSet<String>()
     private var started = false
+    /** One list is written down at a time, as it stands then: an older copy never lands over a newer one, nor over one forgotten. */
+    private val keeping = Mutex()
 
     init {
-        outbox.handle(TodoOp.kinds) { intent -> withContext(confined) { deliver(intent) } }
+        outbox.handle(TodoOp.kinds(home)) { intent -> withContext(confined) { deliver(intent) } }
     }
 
     /** Follows the journal; [events] carries every `todo.*` event and each reconnect. */
@@ -139,7 +150,7 @@ class TodoLibrary(
         }
         scope.launch(confined) {
             outbox.rejections.collect { rejection ->
-                val op = TodoOp.of(rejection.intent) ?: return@collect
+                val op = TodoOp.of(rejection.intent, home) ?: return@collect
                 val list = lists[op.surfaceId] ?: return@collect
                 ops = todoOps(outbox.pending.value)
                 list.failure = rejection.reason
@@ -148,11 +159,11 @@ class TodoLibrary(
         }
     }
 
-    private fun todoOps(intents: List<Intent>) = intents.mapNotNull { intent -> TodoOp.of(intent)?.let { intent to it } }
+    private fun todoOps(intents: List<Intent>) = intents.mapNotNull { intent -> TodoOp.of(intent, home)?.let { intent to it } }
 
     private suspend fun receive(type: String, payload: JsonObject) {
         val surfaceId = payload["surfaceId"].str ?: payload["todo"].obj?.get("surfaceId").str ?: return
-        val list = lists[surfaceId]?.takeIf { it.opened } ?: return
+        val list = lists[surfaceId]?.takeIf { it.opened && !left(it) } ?: return
         when (val result = TodoReducer.receive(type, payload, surfaceId, list.confirmed)) {
             TodoReducer.EventResult.Ignored -> Unit
             TodoReducer.EventResult.Applied -> {
@@ -175,7 +186,7 @@ class TodoLibrary(
             open(surfaceId)
             val list = lists.getValue(surfaceId)
             publish(surfaceId)
-            if (!list.read) refresh(surfaceId)
+            if (!list.read || left(list)) refresh(surfaceId)
             list
         }
         emitAll(list.flow)
@@ -186,7 +197,9 @@ class TodoLibrary(
         val list = lists.getOrPut(surfaceId, ::ListState)
         if (list.opened) return
         list.opened = true
-        val value = kept(resource(surfaceId)) ?: return
+        val before = list.forgotten
+        val value = kept(resource(surfaceId, home)) ?: return
+        if (list.forgotten != before) return
         val todos = value["todos"].arr.orEmpty().mapNotNull(TodoItem::parse)
         value["names"].obj?.forEach { (id, name) -> name.str?.let { names.putIfAbsent(id, it) } }
         for (todo in todos) list.confirmed.putIfAbsent(todo.id, todo)
@@ -223,6 +236,7 @@ class TodoLibrary(
 
     private suspend fun readOnce(surfaceId: String) {
         val withDeleted = lists[surfaceId]?.deletedRead == true
+        val before = lists[surfaceId]?.forgotten
         val fetched = try {
             coroutineScope {
                 val active = async { routes.todos(surfaceId, TodoItem.Status.Active) }
@@ -233,17 +247,20 @@ class TodoLibrary(
         } catch (e: CancellationException) {
             throw e
         } catch (e: AgentApiException) {
-            if (e.status != 404) return
+            if (e.status != 404 || !served()) return
             val list = lists[surfaceId] ?: return
+            list.forgotten++
             list.confirmed.clear()
+            list.touched.clear()
             list.status = TodoListState.Status.Missing
             list.read = true
+            if (home == TodoHome.Own) keeping.withLock { keep(resource(surfaceId, home), JsonObject(emptyMap())) }
             publish(surfaceId)
             return
         } catch (_: Exception) {
             return
         }
-        val list = lists[surfaceId] ?: return
+        val list = lists[surfaceId]?.takeIf { it.forgotten == before } ?: return
         val next = LinkedHashMap<String, TodoItem>()
         for (todo in fetched) next.putIfAbsent(todo.id, todo)
         // What deleted reads haven't covered stays as it was known.
@@ -275,6 +292,22 @@ class TodoLibrary(
         }
     }
 
+    /** Takes list [surfaceId] off this phone: it is no longer the person's to read. Shown again, it is read again. */
+    suspend fun forget(surfaceId: String) = withContext(confined) {
+        lists[surfaceId]?.let { list ->
+            list.forgotten++
+            list.confirmed.clear()
+            list.touched.clear()
+            list.status = TodoListState.Status.Missing
+            list.read = false
+            publish(surfaceId)
+        }
+        keeping.withLock { keep(resource(surfaceId, home), JsonObject(emptyMap())) }
+    }
+
+    /** No longer the person's to read, as far as known: what comes late for it is not taken. */
+    private fun left(list: ListState) = home == TodoHome.Own && list.status == TodoListState.Status.Missing
+
     fun dismissFailure(surfaceId: String) {
         scope.launch(confined) {
             val list = lists[surfaceId] ?: return@launch
@@ -291,6 +324,7 @@ class TodoLibrary(
 
     private fun state(surfaceId: String): TodoListState {
         val list = lists[surfaceId] ?: return TodoListState()
+        if (home == TodoHome.Own && list.status == TodoListState.Status.Missing) return TodoListState(status = list.status, kept = !list.read)
         val split = TodoReducer.split(shown(surfaceId))
         val authors = (split.active + split.completed + split.deleted).mapNotNull { it.authorUserId }.toSet()
         // A todo made here is there at once, before the computer is read.
@@ -317,9 +351,13 @@ class TodoLibrary(
     private suspend fun changed(surfaceId: String) {
         publish(surfaceId)
         val list = lists[surfaceId] ?: return
+        keeping.withLock { keep(surfaceId, list) }
+    }
+
+    private suspend fun keep(surfaceId: String, list: ListState) {
         val todos = list.confirmed.values.sortedBy { it.id }
         val authors = todos.mapNotNull { it.authorUserId }.toSet()
-        keep(resource(surfaceId), buildJsonObject {
+        keep(resource(surfaceId, home), buildJsonObject {
             put("todos", JsonArray(todos.map { it.json() }))
             put("read", JsonPrimitive(list.read))
             put("deletedRead", JsonPrimitive(list.deletedRead))
@@ -328,7 +366,7 @@ class TodoLibrary(
     }
 
     private suspend fun take(todo: TodoItem) {
-        val list = lists[todo.surfaceId] ?: return
+        val list = lists[todo.surfaceId]?.takeUnless(::left) ?: return
         if (!TodoReducer.accept(todo, list.confirmed)) return
         if (list.reading != null) list.touched += todo.id
         changed(todo.surfaceId)
@@ -358,7 +396,7 @@ class TodoLibrary(
         start()
         open(op.surfaceId)
         lists[op.surfaceId]?.failure = null
-        outbox.enqueue(op.intentKind, op.todoId, op.value)
+        outbox.enqueue(op.intentKind(home), op.todoId, op.value)
         // The outbox publishes the change; this shows it without waiting.
         ops = todoOps(outbox.pending.value)
         publish(op.surfaceId)
@@ -456,7 +494,8 @@ class TodoLibrary(
      * again; anything else is tried again later.
      */
     private suspend fun deliver(intent: Intent) {
-        val op = TodoOp.of(intent) ?: throw IntentRefusal("")
+        val op = TodoOp.of(intent, home) ?: throw IntentRefusal("")
+        if (!served()) throw TodoWaiting()
         start()
         // A todo's changes go in the order they were made.
         val pending = outbox.pending.value
@@ -466,10 +505,16 @@ class TodoLibrary(
         open(op.surfaceId)
         var conflicts = 0
         while (true) {
-            val confirmed = lists[op.surfaceId]?.confirmed.orEmpty().toMap()
-            val shown = shown(op.surfaceId)
-            if (!TodoReducer.needed(op, confirmed, shown)) return
             try {
+                lists[op.surfaceId]?.takeIf(::left)?.let { list ->
+                    // It was gone when last heard of: the change goes only if it is back, and is handed over if not.
+                    routes.todos(op.surfaceId, TodoItem.Status.Active)
+                    if (left(list)) list.status = TodoListState.Status.Loading
+                    refresh(op.surfaceId)
+                }
+                val confirmed = lists[op.surfaceId]?.confirmed.orEmpty().toMap()
+                val shown = shown(op.surfaceId)
+                if (!TodoReducer.needed(op, confirmed, shown)) return
                 val kind = op.kind
                 if (kind is TodoOp.Kind.Create) {
                     take(routes.create(op.surfaceId, op.todoId, kind.text, intent.id))
@@ -479,6 +524,7 @@ class TodoLibrary(
                 if (held == null) {
                     // Not read on this phone yet: read it, then decide.
                     take(routes.todo(op.surfaceId, op.todoId))
+                    if (lists[op.surfaceId]?.let(::left) == true) continue
                     if (lists[op.surfaceId]?.confirmed?.containsKey(op.todoId) != true) return
                     continue
                 }
@@ -494,6 +540,13 @@ class TodoLibrary(
                 return
             } catch (e: AgentApiException) {
                 when {
+                    home == TodoHome.Own && (e.status == 403 || e.status == 404) -> {
+                        // No longer the person's to change: undone here, and its words handed over.
+                        if (!served()) throw e
+                        onUnsaved(op.surfaceId, op.words)
+                        refresh(op.surfaceId)
+                        return
+                    }
                     e.status == 409 -> {
                         // Someone changed it first: take theirs, and apply this to it again.
                         conflicts++
@@ -517,13 +570,13 @@ class TodoLibrary(
         }
     }
 
-    /** What a delivery throws while an earlier change to the same todo waits. */
+    /** What a delivery throws while an earlier change to the same todo waits, or the server serves no todo lists. */
     private class TodoWaiting : Exception()
 
     companion object {
         const val CONFLICT_RETRIES = 3
 
-        fun resource(surfaceId: String) = "todos:$surfaceId"
+        fun resource(surfaceId: String, home: TodoHome = TodoHome.Artifact) = home.resource + surfaceId
 
         private fun describe(e: AgentApiException): String = e.message?.takeIf { it.isNotBlank() } ?: e.code ?: "HTTP ${e.status}"
     }

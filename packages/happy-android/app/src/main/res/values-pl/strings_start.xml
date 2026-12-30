@@ -20,16 +20,10 @@
     <string name="start_install_settings">Albo otwórz Settings\u00A0›\u00A0Mobile\u00A0access.</string>
     <string name="start_install_download">Pobierz z %1$s</string>
     <string name="start_install_step_download">Pobierz Happy na komputer z\u00A0%1$s</string>
-    <string name="start_install_step_setup">Przejdź konfigurację, aż zobaczysz kod\u00A0QR.</string>
+    <string name="start_install_step_setup">Postępuj zgodnie z konfiguracją, aż zobaczysz kod QR parowania.</string>
     <string name="start_cloud">Użyj Happy Cloud</string>
-    <string name="start_toggle_self_hosted">Własny serwer</string>
-    <string name="start_toggle_beta">Beta</string>
-    <string name="start_toggle_beta_waitlist">Beta · Lista oczekujących</string>
-    <string name="start_computer_action">Sparuj mój komputer</string>
     <string name="start_close">Zamknij</string>
-    <string name="start_or">lub</string>
     <string name="phone_sign_in_gone">Ten kod wygasł lub został już użyty. Pobierz nowy kod na komputerze.</string>
-    <string name="start_no_computer">Nie masz komputera pod ręką?</string>
     <string name="scan_retired_sign_in">Ten kod pochodzi ze starszej wersji Happy. Zaktualizuj Happy na komputerze i zeskanuj nowy kod.</string>
     <string name="phone_sign_in_title">Potwierdź na komputerze</string>
     <string name="phone_sign_in_body">Sprawdź, czy komputer pokazuje te same cztery emoji.</string>

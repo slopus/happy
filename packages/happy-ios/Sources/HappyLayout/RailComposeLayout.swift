@@ -4,7 +4,7 @@ import CoreGraphics
 #endif
 
 /// Home's compose beside a vertical bar (an iPhone Duo): a round "+" of
-/// its own at the foot of the bar's column, under ☰, the call and search,
+/// its own at the foot of the bar's column, under ☰ and the call,
 /// not an item up the bar, where UIKit moved it to the top after a push
 /// and back.
 ///

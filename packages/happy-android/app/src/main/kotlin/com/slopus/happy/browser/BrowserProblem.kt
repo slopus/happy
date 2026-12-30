@@ -2,6 +2,9 @@ package com.slopus.happy.browser
 
 import android.webkit.WebViewClient
 import com.slopus.happy.agent.AgentLinkStatus
+import com.slopus.happy.connection.transientStatus
+import com.slopus.happy.links.ComputerRefusal
+import com.slopus.happy.links.ComputerRefusedException
 
 /**
  * How the way to the computer stands, as the browser reads it (iOS's
@@ -36,6 +39,8 @@ sealed interface BrowserProblem {
     data object ComputerUnreachable : BrowserProblem
     /** There is no agent connection or route to open the page through. */
     data object Unavailable : BrowserProblem
+    /** The app's own proxy isn't listening: it starts again by itself ([BrowserProxy]). */
+    data object ProxyStopped : BrowserProblem
     /** A live artifact's page: the computer it was made on isn't there for it now, or it is no longer live (its proxy refused). */
     data object LiveUnavailable : BrowserProblem
     /** The computer couldn't find the site's address. */
@@ -56,6 +61,8 @@ sealed interface BrowserProblem {
     data class Http(val status: Int, val reason: String? = null) : BrowserProblem
     /** The agent's compute went away (detached or offline): the page opens again by itself when it is back. */
     data object ComputeDisconnected : BrowserProblem
+    /** A computer link its server refused to open; [said] is the server's words, if it gave any. */
+    data class Computer(val refusal: ComputerRefusal, val said: String? = null) : BrowserProblem
     /** The page's renderer stopped again after being reloaded once. */
     data object Crashed : BrowserProblem
     /** A link to an app or scheme this phone has nothing to open with. */
@@ -63,7 +70,25 @@ sealed interface BrowserProblem {
     /** Anything else, in WebView's own words. */
     data class Other(val description: String) : BrowserProblem
 
+    /**
+     * Whether an artifact's page waits this out and tries again, for as long
+     * as it shows ([com.slopus.happy.connection.RetryPace]): the connection's
+     * failures and passing statuses. The rest are answers, which asking again
+     * won't change.
+     */
+    val waitsOut: Boolean get() = when (this) {
+        NoNetwork, ComputerUnreachable, ProxyStopped, ServerNotResponding, TimedOut, HostNotFound, ComputeDisconnected -> true
+        // 407 is the app's own proxy not knowing the page, not the page's answer.
+        is Http -> transientStatus(status) || status == 407
+        // Chromium's own words: a network that changed, a body cut short. Ours (an unsupported WebView) are an answer.
+        is Other -> description.startsWith("net::") && FINAL.none { description.startsWith("net::$it") }
+        Unavailable, LiveUnavailable, Insecure, Cleartext, Crashed, is Computer, is Unsupported -> false
+    }
+
     companion object {
+        /** Chromium's failures that are about the page or its address, not the way to it. */
+        private val FINAL = listOf("ERR_TOO_MANY_REDIRECTS", "ERR_BLOCKED_BY", "ERR_INVALID_URL", "ERR_INVALID_REDIRECT", "ERR_UNSAFE", "ERR_DISALLOWED_URL_SCHEME", "ERR_ACCESS_DENIED", "ERR_FILE_")
+
         /**
          * A main-frame load that failed (`onReceivedError`): WebView's
          * [code] (`WebViewClient.ERROR_*`) and [description] (Chromium's
@@ -88,7 +113,7 @@ sealed interface BrowserProblem {
             return when {
                 net == "ERR_INTERNET_DISCONNECTED" -> NoNetwork
                 // The loopback proxy itself is gone: nothing is there to open the page through.
-                net == "ERR_PROXY_CONNECTION_FAILED" -> Unavailable
+                net == "ERR_PROXY_CONNECTION_FAILED" -> ProxyStopped
                 // A tunnel the proxy refused without saying why it was kept: the way to the computer failed.
                 net == "ERR_TUNNEL_CONNECTION_FAILED" -> ComputerUnreachable
                 code == WebViewClient.ERROR_HOST_LOOKUP || net == "ERR_NAME_NOT_RESOLVED" -> HostNotFound
@@ -110,6 +135,7 @@ sealed interface BrowserProblem {
             if (status < 400) return null
             if (proxyError != null) {
                 BrowserProxyRefusal(status, proxyError).problem.takeIf { it == LiveUnavailable || it == ComputeDisconnected }?.let { return it }
+                if (proxyError == BrowserProxyRefusal.ACCESS_REFUSED) return Unavailable
                 if (link == BrowserLink.NoNetwork) return NoNetwork
                 // The proxy's own answer says which side failed (docs/browser-proxy.md: a failed tunnel to the computer is Can't Reach).
                 BrowserProxyRefusal(status, proxyError).problem.takeIf { it != Unavailable }?.let { return it }
@@ -121,6 +147,7 @@ sealed interface BrowserProblem {
         /** Opening the page failed before WebView had it: finding the workspace, or starting the proxy. */
         fun opening(error: Throwable, link: BrowserLink?): BrowserProblem = when {
             link == BrowserLink.NoNetwork -> NoNetwork
+            error is ComputerRefusedException -> Computer(error.refusal, error.said)
             error is BrowserException && error.kind == BrowserException.Kind.LiveUnavailable -> LiveUnavailable
             error is BrowserException && error.kind == BrowserException.Kind.ComputeGone -> ComputeDisconnected
             error is BrowserException || error is com.slopus.happy.agent.AgentApiException -> Unavailable
@@ -143,14 +170,18 @@ data class BrowserProxyRefusal(val status: Int, val code: String) {
         "browser_proxy_upstream_timeout" -> BrowserProblem.TimedOut
         "browser_proxy_upstream_response_invalid" -> BrowserProblem.ServerNotResponding
         "browser_proxy_upstream_refused" if status in 502..504 -> BrowserProblem.ServerNotResponding
+        // Asked too often: a passing refusal, as a page's own 429 is.
+        "browser_proxy_upstream_refused" if status == 429 -> BrowserProblem.Http(status)
         "browser_proxy_live_unavailable" -> BrowserProblem.LiveUnavailable
         COMPUTE_GONE -> BrowserProblem.ComputeDisconnected
-        else -> BrowserProblem.Unavailable
+        else -> ComputerRefusal.entries.firstOrNull { "browser_proxy_${it.code}" == code }?.let { BrowserProblem.Computer(it) } ?: BrowserProblem.Unavailable
     }
 
     companion object {
         /** The code of a tunnel refused because the agent's compute is gone. */
         const val COMPUTE_GONE = "browser_proxy_compute_gone"
+        /** The code of a request the computer refused this phone or its sign-in: signing in or pairing again is the way on. */
+        const val ACCESS_REFUSED = "browser_proxy_access_refused"
     }
 }
 

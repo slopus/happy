@@ -27,7 +27,9 @@ final class ServerSignInUITests: XCTestCase {
     /// Happy Desktop's code for the mock, its escapes in lowercase hex.
     private static let code = "happy://\(instance)/server?url=https%3a%2f%2flocalhost%3a\(port)%2f"
 
-    override func setUp() { continueAfterFailure = false }
+    override func setUp() {
+        continueAfterFailure = false
+    }
 
     private func element(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id] }
 
@@ -119,25 +121,16 @@ final class ServerSignInUITests: XCTestCase {
         }
     }
 
-    /// Desktop setup’s Scan QR code, whose scanner reads the launch's code.
-    private func scanFromStart(expectsSwitch: Bool = true) {
-        let start = app.buttons["start-button"]
-        XCTAssertTrue(start.waitForExistence(timeout: 30))
-        start.tap()
-        let scan = app.buttons["install-desktop-scan"]
-        XCTAssertTrue(scan.waitForExistence(timeout: 10))
+    /// Connect’s Scan QR code, whose scanner reads the launch's code.
+    private func scanFromStart() {
+        let next = app.buttons["intro-continue"]
+        XCTAssertTrue(next.waitForExistence(timeout: 30))
+        next.tap()
+        let scan = app.buttons["connect-scan"]
+        XCTAssertTrue(scan.waitForExistence(timeout: 5))
         scan.tap()
         Thread.sleep(forTimeInterval: 1)
         allowCamera()
-        if expectsSwitch { confirmTeamSwitch() }
-    }
-
-    /// A valid team code leaves desktop setup for the team's own sign-in checks.
-    private func confirmTeamSwitch() {
-        let prompt = app.alerts["Switch to a team server?"]
-        XCTAssertTrue(prompt.waitForExistence(timeout: 5), "no confirmation before switching to a team server")
-        XCTAssertTrue(prompt.buttons["Cancel"].exists)
-        prompt.buttons["Switch"].tap()
     }
 
     /// The sign-in screen a scanned code opened, showing its server and the
@@ -161,7 +154,7 @@ final class ServerSignInUITests: XCTestCase {
         XCTAssertNotEqual(Self.port, 0, "Launch with scripts/edge-sso-mock/run-ui-test.sh")
         // A server under a path can't be reached from a phone yet: nothing starts.
         launch(scanning: "happy://\(Self.instance)/server?url=https%3A%2F%2Flocalhost%3A\(Self.port)%2Fhappy%2F")
-        scanFromStart(expectsSwitch: false)
+        scanFromStart()
         XCTAssertTrue(alert(containing: "web address path").waitForExistence(timeout: 10), "a server under a path wasn't refused")
         capture("1-path-prefix")
         app.alerts.buttons.firstMatch.tap()
@@ -205,7 +198,7 @@ final class ServerSignInUITests: XCTestCase {
         capture("6-wrong-server")
 
         launch(scanning: Self.code)
-        XCTAssertTrue(app.buttons["start-button"].waitForExistence(timeout: 30), "a refused code kept the server")
+        XCTAssertTrue(app.buttons["intro-continue"].waitForExistence(timeout: 30), "a refused code kept the server")
         scanFromStart()
         continueToSignIn(shot: "7-scanned-server")
         signInInBrowser("8-identity-provider")
@@ -290,12 +283,11 @@ final class ServerSignInUITests: XCTestCase {
         let add = element("settings:connect-agent")
         XCTAssertTrue(add.waitForExistence(timeout: 10), "no Add Agent")
         add.tap()
-        // Add opens the account chooser. Start its scanner explicitly.
-        let scan = app.buttons["start-scan"]
+        // Add opens Connect, without the slides.
+        let scan = app.buttons["connect-scan"]
         XCTAssertTrue(scan.waitForExistence(timeout: 10), "no Scan QR code on Add Account")
         scan.tap()
         allowCamera()
-        confirmTeamSwitch()
         XCTAssertTrue(task.waitForExistence(timeout: 20), "the server's home didn't come forward")
         XCTAssertFalse(element("server-sign-in-url").exists, "a connected server's code started a sign-in")
         capture("18-already-connected")

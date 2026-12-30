@@ -220,9 +220,9 @@ extension AgentClient {
     }
 
     /// An attachment's bytes, whole or one range of them.
-    public func attachment(_ agentId: String, id: String, range: ClosedRange<Int>? = nil) async throws -> HTTP1Response {
+    public func attachment(_ agentId: String, id: String, range: ClosedRange<Int>? = nil, category: RequestCategory = .file) async throws -> HTTP1Response {
         let headers = range.map { ["Range": "bytes=\($0.lowerBound)-\($0.upperBound)"] } ?? [:]
-        return try await send("GET", "/v0/agents/\(Self.escape(agentId))/attachments/\(Self.escape(id))", headers: headers, category: .file)
+        return try await send("GET", "/v0/agents/\(Self.escape(agentId))/attachments/\(Self.escape(id))", headers: headers, category: category)
     }
 
     /// `deliverMessage` over attachments: each picture and file uploaded,

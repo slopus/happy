@@ -1,0 +1,192 @@
+{
+  "subject": {
+    "kind": "plugin",
+    "id": "vkzz1d64niipi5escedidgxn",
+    "plugin": "forge",
+    "label": "Forge",
+    "tool": "merge_pull_request",
+    "toolClass": "destructive"
+  },
+  "tools": [
+    {
+      "name": "list_issues",
+      "class": "read"
+    },
+    {
+      "name": "merge_pull_request",
+      "class": "destructive"
+    }
+  ],
+  "policies": [
+    {
+      "policy": {
+        "id": "default-plugin-destructive",
+        "category": "plugin",
+        "document": {
+          "mode": "allow",
+          "targets": {
+            "all": true
+          },
+          "rules": [
+            {
+              "teams": [
+                "members"
+              ],
+              "actions": [
+                "call"
+              ],
+              "toolClasses": [
+                "destructive"
+              ]
+            }
+          ]
+        },
+        "targets": {
+          "all": true,
+          "kind": "plugin"
+        },
+        "scope": "access",
+        "mode": "allow",
+        "format": "rules",
+        "description": "Default: everyone calls plugins' destructive tools.",
+        "code": null,
+        "rules": {
+          "rules": [
+            {
+              "teams": [
+                "members"
+              ],
+              "actions": [
+                "call"
+              ],
+              "toolClasses": [
+                "destructive"
+              ]
+            }
+          ]
+        },
+        "enabled": true,
+        "version": "01a2b419-1db6-7036-ac78-4bb3fc2f36bb",
+        "createdBy": {
+          "userId": null,
+          "agentId": null
+        },
+        "updatedBy": {
+          "userId": null,
+          "agentId": null
+        },
+        "createdAt": 1798317874602,
+        "updatedAt": 1798317874602
+      },
+      "effect": "allow",
+      "appliesToYou": true
+    },
+    {
+      "policy": {
+        "id": "ssel6b7zkgajvpko054kuihh",
+        "category": "plugin",
+        "document": {
+          "mode": "deny",
+          "targets": {
+            "all": true
+          },
+          "rules": [
+            {
+              "not": [
+                {
+                  "teams": [
+                    "owners"
+                  ],
+                  "actors": "chief_of_staff"
+                }
+              ],
+              "teams": [
+                "members"
+              ],
+              "tools": [
+                "merge*"
+              ],
+              "actions": [
+                "call"
+              ],
+              "message": "Ask an owner to merge.",
+              "plugins": [
+                "forge"
+              ]
+            }
+          ]
+        },
+        "targets": {
+          "all": true,
+          "kind": "plugin"
+        },
+        "scope": "access",
+        "mode": "deny",
+        "format": "rules",
+        "description": "Only an owner's own assistant merges.",
+        "code": null,
+        "rules": {
+          "rules": [
+            {
+              "not": [
+                {
+                  "teams": [
+                    "owners"
+                  ],
+                  "actors": "chief_of_staff"
+                }
+              ],
+              "teams": [
+                "members"
+              ],
+              "tools": [
+                "merge*"
+              ],
+              "actions": [
+                "call"
+              ],
+              "message": "Ask an owner to merge.",
+              "plugins": [
+                "forge"
+              ]
+            }
+          ]
+        },
+        "enabled": true,
+        "version": "01a2b419-1e29-7266-8ecd-e87664592bcd",
+        "createdBy": {
+          "userId": "s9se2c1n8o3e83h8ryr1papp",
+          "agentId": null
+        },
+        "updatedBy": {
+          "userId": "s9se2c1n8o3e83h8ryr1papp",
+          "agentId": null
+        },
+        "createdAt": 1798317874729,
+        "updatedAt": 1798317874729
+      },
+      "effect": "deny",
+      "appliesToYou": true
+    }
+  ],
+  "outcomes": [
+    {
+      "id": "agents",
+      "label": "Your agents",
+      "status": "denied",
+      "message": "Ask an owner to merge.",
+      "policyIds": [
+        "ssel6b7zkgajvpko054kuihh"
+      ]
+    },
+    {
+      "id": "chief_of_staff",
+      "label": "Chief of Staff, in your own conversation",
+      "status": "denied",
+      "message": "Ask an owner to merge.",
+      "policyIds": [
+        "ssel6b7zkgajvpko054kuihh"
+      ]
+    }
+  ]
+}

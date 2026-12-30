@@ -4,12 +4,9 @@ import UIKit
 
 /// Telegram's glass panel at the foot of the "+" menu (`AttachmentPanel`,
 /// glass): a capsule of tabs with a lens behind the chosen one that a
-/// finger can drag along the bar (`TabSelectionRecognizer`), which turns,
-/// while photos are picked, into the caption: the chat's own composer card
-/// (`AgentInputCardView`) with only its text and send, so the two look
-/// the same. One shape morphs from the bar's capsule to the card's frame
-/// and back; inside it the tabs' glass dematerializes as the card comes in,
-/// the tabs rising out and the text and send coming in where they rest.
+/// finger can drag along the bar (`TabSelectionRecognizer`). While photos
+/// are picked it goes, the tabs rising out as its glass dematerializes:
+/// the picks are the gallery's, and the header's count takes them.
 ///
 /// The lens is Telegram's own for systems without the private liquid lens
 /// (`LiquidLensView`'s legacy selection): a tinted capsule 3 in, the chosen
@@ -18,18 +15,9 @@ import UIKit
 @MainActor
 final class AttachMenuPanel: UIView, UIGestureRecognizerDelegate {
     var onTab: ((Int) -> Void)?
-    var onSend: (() -> Void)?
-    /// The caption took or gave up the keyboard.
-    var onFocus: ((Bool) -> Void)?
-    var onCaption: ((String) -> Void)?
-    /// The caption grew or shrank: the panel wants placing again.
-    var onResize: (() -> Void)?
     private(set) var selected = 0
     private(set) var picking = false
 
-    /// What morphs: it clips the glass and the card to one rounded shape,
-    /// the bar's or the card's, while it moves between them.
-    private let shape = UIView()
     private let glass = UIVisualEffectView(effect: AttachMenuPanel.glassEffect())
     private static func glassEffect() -> UIGlassEffect {
         let effect = UIGlassEffect(style: .regular)
@@ -48,26 +36,12 @@ final class AttachMenuPanel: UIView, UIGestureRecognizerDelegate {
     private let recognizer = AttachTabRecognizer()
     private var lensDrag: AttachTabLens?
 
-    /// The caption: the chat composer's card without "+" or the chips, in
-    /// one row (send beside the text, at its last line) that grows to the
-    /// full card's five lines and then scrolls.
-    let card = AgentInputCardView(configuration: AgentInputCardConfiguration(
-        placeholder: Strings.Composer.inputPlaceholder,
-        primaryAction: .send,
-        primaryAccessibilityLabel: Strings.AttachMenu.send,
-        compact: true,
-        compactLines: 5
-    ))
-    var field: UITextView { card.textView }
-
-    private var placed: (minX: CGFloat, width: CGFloat, bottom: CGFloat, sides: LayoutInsets, pixel: CGFloat, maxHeight: CGFloat)?
+    private var placed: (minX: CGFloat, width: CGFloat, bottom: CGFloat, sides: LayoutInsets, pixel: CGFloat)?
     private(set) var layout: AttachMenuPanelLayout?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        shape.layer.cornerCurve = .continuous
-        addSubview(shape)
-        shape.addSubview(glass)
+        addSubview(glass)
         tabsHost.clipsToBounds = true
         tabsHost.layer.cornerRadius = 28
         tabsHost.layer.cornerCurve = .continuous
@@ -84,13 +58,6 @@ final class AttachMenuPanel: UIView, UIGestureRecognizerDelegate {
         recognizer.addTarget(self, action: #selector(lensGesture(_:)))
         recognizer.delegate = self
         tabsHost.addGestureRecognizer(recognizer)
-
-        card.delegate = self
-        card.textView.accessibilityIdentifier = "attach-caption"
-        card.primaryControl.accessibilityIdentifier = "attach-send"
-        card.alpha = 0
-        card.isHidden = true
-        shape.addSubview(card)
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -101,7 +68,6 @@ final class AttachMenuPanel: UIView, UIGestureRecognizerDelegate {
     func setShown(_ shown: Bool) {
         glass.effect = shown && !picking ? Self.glassEffect() : nil
         glass.contentView.alpha = shown && !picking ? 1 : 0
-        card.alpha = shown && picking ? 1 : 0
     }
 
     /// The tabs: names, glyphs and accessibility ids.
@@ -124,11 +90,6 @@ final class AttachMenuPanel: UIView, UIGestureRecognizerDelegate {
             return element
         }
         relayout(animated: false)
-    }
-
-    var caption: String {
-        get { card.text }
-        set { card.setText(newValue, selection: NSRange(location: (newValue as NSString).length, length: 0), animatesHeight: false) }
     }
 
     // MARK: Tabs
@@ -179,34 +140,27 @@ final class AttachMenuPanel: UIView, UIGestureRecognizerDelegate {
         gestureRecognizer !== recognizer || !picking
     }
 
-    /// Picked or not: the shape morphs between the bar and the card, its
-    /// glass going as the card comes, or back; the same way both ways.
+    /// Picked or not: the bar goes, or comes back.
     func setPicking(_ value: Bool, animated: Bool) {
         guard value != picking else { return }
         picking = value
-        if !value { field.resignFirstResponder() }
-        card.isHidden = false
         glass.isHidden = false
-        // The card's shadow falls outside the shape: clipped while it moves.
-        shape.clipsToBounds = true
-        tabsHost.isUserInteractionEnabled = !value
+        // Under it is the grid, which has the touches while it is away.
+        isUserInteractionEnabled = !value
         let swap = {
             self.tabsHost.alpha = value ? 0 : 1
             self.glass.effect = value ? nil : Self.glassEffect()
-            self.card.alpha = value ? 1 : 0
         }
         let done = {
             guard self.picking == value else { return }
-            self.card.isHidden = !value
             self.glass.isHidden = value
-            self.shape.clipsToBounds = !value
         }
         guard animated, window != nil else {
             swap()
             relayout(animated: false)
             return done()
         }
-        let fade = UIViewPropertyAnimator(duration: AttachMenuMotion.captionSwap, curve: .easeInOut, animations: swap)
+        let fade = UIViewPropertyAnimator(duration: AttachMenuMotion.barFade, curve: .easeInOut, animations: swap)
         fade.isUserInteractionEnabled = true
         fade.startAnimation()
         relayout(animated: true) { done() }
@@ -214,52 +168,32 @@ final class AttachMenuPanel: UIView, UIGestureRecognizerDelegate {
 
     // MARK: Layout
 
-    /// `bottom` is the sheet's foot, or the keyboard's top while the caption has it.
-    func place(minX: CGFloat, width: CGFloat, bottom: CGFloat, sides: LayoutInsets, pixel: CGFloat, maxHeight: CGFloat) {
-        placed = (minX, width, bottom, sides, pixel, maxHeight)
+    /// `bottom` is the sheet's foot.
+    func place(minX: CGFloat, width: CGFloat, bottom: CGFloat, sides: LayoutInsets, pixel: CGFloat) {
+        placed = (minX, width, bottom, sides, pixel)
         relayout(animated: false)
     }
 
-    /// The tab bar, or the caption's card while picking.
+    /// The tab bar.
     var glassFrame: CGRect { frame }
-
-    /// The card where the chat's composer would stand: the composer's
-    /// inset from the sheet's sides, on the bar's foot or 8 over the
-    /// keyboard, as tall as its text asks (it caps and scrolls itself).
-    private func cardFrame(_ placed: (minX: CGFloat, width: CGFloat, bottom: CGFloat, sides: LayoutInsets, pixel: CGFloat, maxHeight: CGFloat)) -> CGRect {
-        let inset = MobileComposerMetrics.mobile.shellInset
-        let width = max(0, placed.width - placed.sides.left - placed.sides.right - 2 * inset)
-        let height = card.height(fitting: width)
-        let spacing = field.isFirstResponder ? AttachMenuMetrics.captionFocusedBottom : AttachMenuMetrics.barBottom
-        return CGRect(x: placed.minX + placed.sides.left + inset, y: placed.bottom - spacing - height, width: width, height: height)
-    }
 
     private func relayout(animated: Bool, completion: (() -> Void)? = nil) {
         guard let placed else { return }
         let layout = AttachMenuPanelLayout(.init(
             minX: placed.minX, width: placed.width, bottom: placed.bottom, sides: placed.sides,
-            titles: plainTabs.map(\.titleSize), selected: selected, picking: false, pixel: placed.pixel
+            titles: plainTabs.map(\.titleSize), selected: selected, pixel: placed.pixel
         ))
         self.layout = layout
-        let caption = cardFrame(placed)
-        let own = picking ? caption : layout.tabBar
         let inset = AttachMenuMetrics.barInset
         let lensRest = layout.lens.offsetBy(dx: -inset, dy: -inset)
         let lifted = lensDrag != nil
         let lensFrame = lensDrag.map { $0.lens(selection: layout.lens, width: layout.tabBar.width).offsetBy(dx: -inset, dy: -inset) }
             ?? (lifted ? lensRest.insetBy(dx: -AttachTabLens.lift, dy: -AttachTabLens.lift) : lensRest)
-        let radius = picking ? MobileComposerMetrics.mobile.shellRadius : layout.glassRadius
-        // The tabs keep the bar's place, and the card its own, in the shape.
-        let bar = layout.tabBar.offsetBy(dx: -own.minX, dy: -own.minY)
         let apply = {
-            self.frame = own
-            self.shape.frame = self.bounds
-            self.shape.layer.cornerRadius = min(radius, own.height / 2)
+            self.frame = layout.tabBar
             self.glass.frame = self.bounds
-            self.glass.cornerConfiguration = .capsule(maximumRadius: radius)
-            self.card.frame = caption.offsetBy(dx: -own.minX, dy: -own.minY)
-            self.card.layoutIfNeeded()
-            let tabsOrigin = CGPoint(x: bar.minX + inset, y: bar.minY + inset + (self.picking ? -AttachMenuMetrics.tabsRise : 0))
+            self.glass.cornerConfiguration = .capsule(maximumRadius: layout.glassRadius)
+            let tabsOrigin = CGPoint(x: inset, y: inset + (self.picking ? -AttachMenuMetrics.tabsRise : 0))
             self.tabsHost.frame = CGRect(origin: tabsOrigin, size: CGSize(width: layout.tabBar.width - 2 * inset, height: layout.tabBar.height - 2 * inset))
             self.tabsPlain.frame = self.tabsHost.bounds
             self.tabsChosen.frame = self.tabsHost.bounds
@@ -415,27 +349,6 @@ extension AttachMenuPanel {
         return UIGraphicsImageRenderer(size: box, format: format).image { _ in
             image.draw(in: CGRect(x: (box.width - size.width) / 2, y: (box.height - size.height) / 2, width: size.width, height: size.height))
         }.withRenderingMode(.alwaysTemplate)
-    }
-}
-extension AttachMenuPanel: AgentInputCardDelegate {
-    func agentInputCardDidChangeText(_ card: AgentInputCardView) {
-        onCaption?(card.text)
-    }
-
-    func agentInputCardDidChangeFocus(_ card: AgentInputCardView) {
-        onFocus?(card.textView.isFirstResponder)
-        relayout(animated: true)
-        onResize?()
-    }
-
-    func agentInputCardDidInvalidateHeight(_ card: AgentInputCardView) {
-        let before = frame.height
-        relayout(animated: false)
-        if frame.height != before { onResize?() }
-    }
-
-    func agentInputCardDidPressPrimary(_ card: AgentInputCardView) {
-        onSend?()
     }
 }
 #endif

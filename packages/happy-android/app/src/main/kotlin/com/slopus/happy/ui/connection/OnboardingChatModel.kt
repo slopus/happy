@@ -95,6 +95,7 @@ data class OnboardingChatState(
     val stalled: Boolean = false,
     /** The fixed subject the server put on what it asks now ([OnboardingChat.topic]): for analytics alone. */
     val topic: String? = null,
+    val continueOnDesktop: Boolean = false,
 )
 
 /** What goes under the transcript now: nothing while an answer is on its way, the chat is completing, or something failed for good that isn't the answer's. */
@@ -172,9 +173,14 @@ interface PendingAnswers {
 }
 
 /** [PendingAnswers] in prefs, one JSON object per server. */
-class PrefsPendingAnswers(private val prefs: SharedPreferences) : PendingAnswers {
+class PrefsPendingAnswers(
+    private val prefs: SharedPreferences,
+    private val membership: com.slopus.happy.connection.CloudMembership? = null,
+) : PendingAnswers {
+    private fun key(server: String) = membership?.let { Json.encodeToString(it) } ?: server
+
     override fun load(server: String): PendingChatMessage? {
-        val kept = prefs.getString(server, null) ?: return null
+        val kept = prefs.getString(key(server), null) ?: return null
         val json = runCatching { Json.parseToJsonElement(kept) as? JsonObject }.getOrNull() ?: return null
         fun text(key: String) = (json[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
         val replyTo = text("reply_to") ?: return null
@@ -193,11 +199,11 @@ class PrefsPendingAnswers(private val prefs: SharedPreferences) : PendingAnswers
             is ChatMessage.Option -> fields["option_id"] = JsonPrimitive(message.id)
             is ChatMessage.Options -> fields["option_ids"] = kotlinx.serialization.json.JsonArray(message.ids.map(::JsonPrimitive))
         }
-        prefs.edit().putString(server, JsonObject(fields).toString()).apply()
+        prefs.edit().putString(key(server), JsonObject(fields).toString()).apply()
     }
 
     override fun clear(server: String) {
-        prefs.edit().remove(server).apply()
+        prefs.edit().remove(key(server)).apply()
     }
 
     companion object {
@@ -270,7 +276,8 @@ class OnboardingChatModel(
         shown = true
         metrics?.opened()
         poll()
-        deliver()
+        // A restored reply must wait for the first ownership read.
+        if (read) deliver()
         if (state.value.completing && !over) completing = finish()
     }
 
@@ -340,7 +347,7 @@ class OnboardingChatModel(
                     return@launch
                 }
                 if (!isActive) return@launch
-                if (answer.status == ChatStatus.Waiting && answer.awaiting.isNullOrBlank()) {
+                if (!answer.continueOnDesktop && answer.status == ChatStatus.Waiting && answer.awaiting.isNullOrBlank()) {
                     // There is no safe reply target. Offer a fresh read instead of inventing an id.
                     cursor = null
                     read = false
@@ -348,8 +355,10 @@ class OnboardingChatModel(
                     mutableState.update { it.copy(problem = ChatProblem.Read) }
                     return@launch
                 }
+                val first = !read
                 read = true
                 apply(answer)
+                if (first) deliver()
                 // A server that answers at once with nothing new isn't asked again straight away.
                 if (state.value.items.size == before.items.size && state.value.status == before.status) delay(EMPTY_READ_PAUSE_MS)
             }
@@ -360,6 +369,8 @@ class OnboardingChatModel(
         cursor = answer.cursor ?: cursor
         val sending = state.value.pending != null
         mutableState.update { state ->
+            // Keep polling for desktop completion, without giving cards or saved replies a target.
+            if (answer.continueOnDesktop) return@update OnboardingChatState(status = answer.status, continueOnDesktop = true)
             val known = state.items.mapTo(HashSet()) { it.id }
             val items = state.items + (answer.items + listOfNotNull(accepted)).distinctBy { it.id }.filter { it.id !in known }
             // The answer on its way is in the transcript already, or the chat has moved past what it answers (a read saw
@@ -367,7 +378,7 @@ class OnboardingChatModel(
             // goes in the same update its item comes in, so the two never show together.
             val pending = state.pending?.takeUnless { p -> settled(p, answer, items, known, state.steady || answer.steady) }
             state.copy(
-                items = items, status = answer.status, input = answer.input, awaiting = answer.awaiting, pending = pending,
+                continueOnDesktop = false, items = items, status = answer.status, input = answer.input, awaiting = answer.awaiting, pending = pending,
                 textOpen = answer.textOpen, steady = state.steady || answer.steady, avatar = answer.avatar ?: state.avatar,
                 wokenByStep = answer.wokenByStep, topic = answer.topic,
                 completedServer = answer.server.takeIf { answer.status == ChatStatus.Completed },
@@ -440,7 +451,7 @@ class OnboardingChatModel(
 
     private fun send(message: ChatMessage, label: String, replyTo: String?) {
         val current = state.value
-        if (replyTo == null || current.pending != null) return
+        if (current.continueOnDesktop || replyTo == null || current.pending != null) return
         val pending = PendingChatMessage(replyTo, message, label)
         answers.save(server, pending)
         metrics?.answering(pending)
@@ -494,7 +505,7 @@ class OnboardingChatModel(
     /** Complete: [done] with the server under its real name, tried until the server answers or its time is up. */
     fun complete(done: (CloudServer) -> Unit) {
         this.done = done
-        if (state.value.completing || state.value.status == ChatStatus.Completed) return
+        if (state.value.continueOnDesktop || state.value.completing || state.value.status == ChatStatus.Completed) return
         polling?.cancel()
         mutableState.update { it.copy(completing = true, problem = null) }
         if (shown) completing = finish()

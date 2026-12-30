@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="genui_chart_expand">Diagramm vergrößern</string>
+    <string name="genui_chart_collapse">Diagramm verkleinern</string>
     <string name="genui_secret_new">Neues Secret</string>
     <string name="genui_secret_change">Secret ändern</string>
     <string name="genui_secret_checking">Suche nach einem Secret mit diesem Namen…</string>

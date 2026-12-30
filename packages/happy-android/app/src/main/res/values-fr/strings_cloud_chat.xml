@@ -81,14 +81,14 @@
     <string name="cloud_chat_found_where_yours">Sur votre ordinateur</string>
     <string name="cloud_chat_step_notifications_primary">Activer les notifications mobiles</string>
     <string name="cloud_chat_step_notifications_skipped">Vous pourrez les activer plus tard dans les Réglages.</string>
-    <string name="cloud_chat_handoff_card_title">Happy sur votre ordinateur</string>
-    <string name="cloud_chat_handoff_card_body">Vos projets sont sur votre ordinateur. Connectez-le et vos agents pourront les ouvrir, exécuter du code et vraiment travailler.</string>
-    <string name="cloud_chat_handoff_continue">Continuer sur l\'ordinateur</string>
-    <string name="cloud_chat_handoff_title">Continuez sur votre ordinateur</string>
-    <string name="cloud_chat_handoff_waiting_title">Suite sur votre ordinateur</string>
-    <string name="cloud_chat_handoff_waiting_body">Terminez la configuration sur votre ordinateur. Cet écran passera à la suite tout seul.</string>
-    <string name="cloud_chat_handoff_mobile">Continuer ici</string>
-    <string name="cloud_chat_handoff_mobile_result">Suite ici</string>
-    <string name="cloud_chat_handoff_done">Poursuivi sur votre ordinateur</string>
-    <string name="cloud_chat_handoff_done_named">Poursuivi sur %1$s</string>
+
+
+
+
+
+
+    <string name="cloud_chat_continue_here">Continuer ici</string>
+
+
+
 </resources>

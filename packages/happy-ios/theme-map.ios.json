@@ -535,7 +535,6 @@
     },
     "input-text": {
       "tokens": [
-        "Palette.attachMenuCaption",
         "Palette.inputText"
       ],
       "light": "#000000",

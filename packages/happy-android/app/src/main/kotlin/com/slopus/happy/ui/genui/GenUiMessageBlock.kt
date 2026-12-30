@@ -62,6 +62,7 @@ fun GenUiMessageBlock(
 ) {
     val context = LocalContext.current
     val hasPlugins = inline?.plugins?.collectAsState()?.value == true
+    val links = inline?.links?.collectAsState()?.value == true
     val card = if (recorded && callId != null && inline != null) GenUiCard.ToolCall(inline.agentId, callId) else null
     val reports = card != null || hasPlugins && document.elements.values.any {
         (it as? Element.Button)?.action is Action.Plugin || (it as? Element.Press)?.action is Action.Plugin
@@ -73,7 +74,7 @@ fun GenUiMessageBlock(
     val secrets = if (card != null) rememberGenUiSecretForm(inline?.secrets, card, state, results, ownerOnly) else null
     val load by rememberUpdatedState(loadMedia)
     val forms = rememberFormHost(document, inline, callId, form)
-    val host = remember(context, inline, plugins, card, results, secrets, callId, pictures, forms) {
+    val host = remember(context, inline, plugins, links, card, results, secrets, callId, pictures, forms) {
         GenUiHost(
             supports = { action ->
                 when (action) {
@@ -81,7 +82,7 @@ fun GenUiMessageBlock(
                         action, secrets.host, origin = true, GenUiCapabilities(secretActions = secrets.served, plugins = plugins),
                     )
                     is Action.Open -> inline != null && (GenUiMessage.safeHttps(action.url) || GenUiMessage.happyLink(action.url) && inline.opensLink(action.url))
-                    else -> GenUiMessage.enables(action, plugins) && (action !is Action.Message && action !is Action.Plugin || inline != null) &&
+                    else -> GenUiMessage.enables(action, plugins, links) && (action !is Action.Message && action !is Action.Plugin || inline != null) &&
                         (action !is Action.Billing || inline?.onOpenBilling != null)
                 }
             },
@@ -92,6 +93,7 @@ fun GenUiMessageBlock(
                         GenUiMessage.safeHttps(action.url) -> inline?.onOpenWeb?.invoke(action.url)
                         GenUiMessage.happyLink(action.url) -> inline?.onOpenLink?.invoke(action.url)
                     }
+                    is Action.OpenLink -> if (links) inline?.onOpenComputer?.invoke(action.link)
                     is Action.Message -> inline?.onMessage?.invoke(action.text)
                     is Action.Plugin -> if (plugins) inline?.onOpenPlugin?.invoke(action, results?.beginPlugin(key, action))
                     is Action.Billing -> inline?.onOpenBilling?.invoke()
@@ -105,7 +107,7 @@ fun GenUiMessageBlock(
                 val read = load
                 if (picture == null || callId == null || read == null) null else runCatching { read(mediaRef(callId, picture)) }.getOrNull()
             },
-            key = { file -> pictures[file]?.let { "$callId/${it.index}" } },
+            key = { file -> if (callId == null || load == null) null else pictures[file]?.let { "$callId/${it.index}" } },
             mark = { key -> results?.mark(key) },
             usesLocalSave = { action -> action is Action.ClusterSecret && results?.on != true },
             repeatChoice = { action -> results?.on == true && (action is Action.Plugin || action is Action.ClusterSecret) },

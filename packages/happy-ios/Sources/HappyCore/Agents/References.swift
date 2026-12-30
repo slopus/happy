@@ -123,6 +123,8 @@ public struct References: Equatable, Sendable {
     public var apps: [String: Int] = [:]
     /// What the server runs of their actions.
     public var genUIServed = GenUIServed()
+    /// The server's `links` flag: a link it keeps is drawn and opens (`PlaceLink`).
+    public var servesLinks: Bool { genUIServed.links }
     /// The conversation's own subagents, by ID, as titled ("" untitled):
     /// a hidden one reads as its title, and opens nothing.
     public var subagents: [String: String] = [:]
@@ -136,6 +138,9 @@ public struct References: Equatable, Sendable {
     public var missingUsers: Set<String> = []
     /// The Surfaces the person is in, by ID: a Surface link opens one.
     public var surfaces: [String: AgentWire.Surface] = [:]
+    /// Whether a vault is written `happy://vaults/<id>` where others read it
+    /// (`Vaults.linksCapability`), not `happy://surfaces/<id>`.
+    public var writesVaultLinks = false
     /// The channels the person can see, by ID, as named (never a DM): a
     /// channel link reads as "#" and the name, and opens it.
     public var channels: [String: String] = [:]
@@ -148,10 +153,10 @@ public struct References: Equatable, Sendable {
     /// Surface, so `happy://surfaces/<id>` names one too and opens it.
     public var chats: [String: Channel] = [:]
     public var servesSpaces = false
-    /// A Happy Cloud server's projects by ID, as named, while its
-    /// `projects` flag is on (`ServerProject`): `happy://projects/<id>`
+    /// A Happy Cloud server's quests by ID, as named, while its
+    /// `quests` flag is on (`Quest`): `happy://quests/<id>`
     /// opens one. Nil while it is off, where such a link is inert.
-    public var serverProjects: [String: String]?
+    public var quests: [String: String]?
     /// The server previews Happy links for the reader
     /// (`capabilities.happyLinkPreviews`): their cards are its, and the
     /// phone's own fill (`happyCard`) only stands in where it doesn't.
@@ -181,6 +186,8 @@ public struct References: Equatable, Sendable {
     /// The Happy Cloud server the conversation is on, by name: a server web
     /// link naming another one reads as its words.
     public var server: String?
+    /// Only the signed-in agent chat can resolve a task-relative `/context` link.
+    public var contextAgentId: String?
     /// File links (canonical URLs) found not to open here: their words.
     public var closedFiles: Set<String> = []
     /// The agents whose work runs now, by ID: a link to one shimmers.
@@ -383,7 +390,7 @@ public struct References: Equatable, Sendable {
 
     /// What `reference` reads as now.
     public func view(_ reference: HappyReferences.Reference) -> View {
-        let inert = View.text(HappyReferences.placeholder(reference))
+        let inert = View.text(HappyReferences.placeholder(reference, server: server))
         switch reference.kind {
         case "artifact":
             switch artifacts[reference.id] {
@@ -416,6 +423,10 @@ public struct References: Equatable, Sendable {
                 return missingUsers.contains(reference.id) ? inert : .mention("@…", me: reference.id == me)
             }
             return .mention("@" + name, me: reference.id == me)
+        case "vault":
+            guard let vault = surfaces[reference.id] else { return inert }
+            let name = vault.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            return .link(name.isEmpty ? L.native_happyCards_vault : name)
         case "surface":
             if surfaces[reference.id] == nil, let channel = chats[reference.id] {
                 let name = channel.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -432,11 +443,11 @@ public struct References: Equatable, Sendable {
             // Set apart as a person is, and it opens; one the reader can't see is its words.
             guard let name = channels[reference.id]?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return inert }
             return .mention("#" + name, me: false)
-        case "project" where serverProjects != nil:
-            // A Happy Cloud server's project (`ServerProject`), by its name;
+        case "quest" where quests != nil:
+            // A Happy Cloud server's quest (`Quest`), by its name;
             // one not read yet still opens, and reads itself.
-            let name = serverProjects?[reference.id]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return .link(name.isEmpty ? L.native_serverProjects_untitled : name)
+            let name = quests?[reference.id]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return .link(name.isEmpty ? L.native_quests_untitled : name)
         default:
             // Happy Agent's projects aren't on this phone; services open nowhere yet.
             return inert

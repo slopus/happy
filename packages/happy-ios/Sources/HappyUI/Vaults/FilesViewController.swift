@@ -5,10 +5,10 @@ import UIKit
 import UltraView
 
 /// Desktop's Files page on a phone: every vault of the team the reader can
-/// see (`Files.vaults`), by name, the Policy vault last. A row opens the
+/// see (`Files.vaults`), by name. A row opens the
 /// vault as its own row does (`SurfaceScreens`), where its folders and
-/// files are browsed and previewed. It follows the Surface catalog, read
-/// again on every `surface.` event.
+/// files are browsed and previewed. It follows the list of
+/// vaults (`SurfaceCatalogFeed`), read again whenever it may have changed.
 final class FilesViewController: UIViewController {
     private let session: Session
     private let catalog: SurfaceCatalogFeed
@@ -143,13 +143,12 @@ final class FilesViewController: UIViewController {
         return true
     }
 
-    /// A held vault's Rename, greyed where the person may not write to it
-    /// and for the Policy vault, which keeps its name.
+    /// A held vault's Rename, greyed where the person may not write to it.
     func menu(_ id: String) -> UIMenu? {
         guard let vault = vaults[id] else { return nil }
         let access = vault.access != nil ? vault.vaultAccess : session.vaultAccess(vault.id)
         return UIMenu(children: [UIAction(title: Strings.Vaults.rename, image: Glyphs.image("create-outline", size: 20), identifier: .init("vault-rename"),
-                                          attributes: access.canEditSettings(session.gate) ? [] : .disabled) { [weak self] _ in
+                                          attributes: access.canWrite(session.gate) ? [] : .disabled) { [weak self] _ in
             guard let self else { return }
             let actions = VaultActions(session: session, surfaceId: vault.id, vaultName: vault.name, host: self)
             renaming = actions
@@ -159,6 +158,9 @@ final class FilesViewController: UIViewController {
 
     /// Held while a new name is asked and sent.
     private var renaming: VaultActions?
+
+    /// Whether the row `id` is shown.
+    func lists(_ id: String) -> Bool { vaults[id] != nil }
 
     /// Opens the row `id`, as a tap on it does (and the harness).
     func open(_ id: String) {
@@ -180,16 +182,16 @@ struct FilesListInput: Sendable {
 }
 
 struct FilesWords: Equatable, Sendable {
-    var loading = "", empty = "", emptyDetail = "", readOnly = "", policy = "", untitled = ""
+    var loading = "", empty = "", emptyDetail = "", readOnly = "", untitled = ""
 
     @MainActor static var current: FilesWords {
         FilesWords(loading: Strings.Files.loading, empty: Strings.Files.empty, emptyDetail: Strings.Files.emptyDetail, readOnly: Strings.Files.readOnly,
-                   policy: Strings.Files.policy, untitled: Strings.Vaults.title)
+                   untitled: Strings.Vaults.title)
     }
 }
 
 /// The vaults in one card, each its folder tile, its name and, where it
-/// is so, that it is read only or holds the server's policies.
+/// is so, that it is read only.
 enum FilesListItems {
     static func rowId(_ vault: AgentWire.Surface) -> String { "vault:\(vault.id)" }
 
@@ -212,16 +214,15 @@ enum FilesListItems {
         let titleFont = CardFont(.regular, M.titleSize, scale: input.scale)
         let small = CardFont(.regular, M.subtitleSize, scale: input.scale)
         let name = vault.name.isEmpty ? words.untitled : vault.name
-        let detail = vault.policyVault == true ? words.policy : vault.access == "read" ? words.readOnly : nil
+        let detail = vault.access == "read" ? words.readOnly : nil
         let layout = CardRowLayout(width: input.width, maxWidth: input.maxWidth, place: place, leading: CGSize(width: M.tile, height: M.tile),
                                    title: CardText.measurable(name, font: titleFont, maxLines: 1, scale: input.displayScale),
                                    subtitle: detail.map { CardText.measurable($0, font: small, maxLines: 1, scale: input.displayScale) },
                                    hairline: 1 / max(1, input.displayScale), scale: input.displayScale)
         var drawing = CardDrawing(dark: input.dark, displayScale: input.displayScale)
         if let tile = layout.leading {
-            let tint = vault.policyVault == true ? (Palette.tileOrange, Palette.tileOrangeFill) : (Palette.tileIndigo, Palette.tileIndigoFill)
-            drawing.marks.append(.tile(tile, radius: M.tileRadius, tint.1))
-            drawing.icon(.ionicons(vault.policyVault == true ? "shield-checkmark-outline" : "folder-open-outline"), size: M.tileGlyph, tint.0, in: tile)
+            drawing.marks.append(.tile(tile, radius: M.tileRadius, Palette.tileIndigoFill))
+            drawing.icon(.ionicons("folder-open-outline"), size: M.tileGlyph, Palette.tileIndigo, in: tile)
         }
         drawing.text(name, titleFont, Palette.text, layout.title)
         if let detail, let frame = layout.subtitle { drawing.text(detail, small, Palette.settingsSecondary, frame) }

@@ -34,7 +34,7 @@ happy-desktop, whose licence requires the notice to travel.
 ## The first screens' art
 
 Three more files draw the first screen's slides and the screen after it
-(`StartGalleryView`, `InstallDesktopViewController`):
+(`StartGalleryView`, `ConnectViewController`):
 
 | File                 | SHA-256                                                            | Where from |
 | -------------------- | ------------------------------------------------------------------ | ---------- |
@@ -45,9 +45,8 @@ Three more files draw the first screen's slides and the screen after it
 
 ## Happy Cloud's welcome
 
-Three more of happy-desktop's files draw Happy Cloud's screens: two of its
-welcome's slides (`CloudWelcomeViewController`, desktop's `CLOUD_SLIDES` in
-`CloudConnectScreen.tsx`), and the cloud over Your servers, taken from
+Three more of happy-desktop's files, first for Happy Cloud's screens
+(desktop's `CLOUD_SLIDES` in `CloudConnectScreen.tsx`), taken from
 `packages/happy-desktop-ui/src/assets/animations` at happy-desktop's
 `dca9b205`, byte for byte (desktop's own copies are already compact). Desktop's
 `PROVENANCE.md` records them as supplied by the project owner on 22 and 26
@@ -98,6 +97,28 @@ while Private is on (`NewWorkPanel`, the `monkeyHearNoEvil` scene; Steve,
 18 December 2026).
 `packages/happy-android/app/src/main/res/raw/state_monkey_hear_no_evil.json`
 is the same bytes.
+
+## `memo.json` and `checkmark.json`, documents and todo lists
+
+Not desktop's, and not under `LICENSE` here. Supplied by Steve, the project
+owner, on 28 December 2026 for documents and todo lists, as Telegram sticker
+files (gzip of Lottie JSON 5.5.2, 512×512, 60 fps): `memo.tgs` ("Memo",
+frames 0–176; SHA-256
+`200176f939c3d075e9696d567fa579180cd4eabb5aa96c0ef3351dba3e6a47e1`) and
+`checkmark.tgs` ("✅", frames 0–180; SHA-256
+`4234e829565d50114f2a228cf69afe8d1d5f5497768933393e4794b645136b0b`), and
+committed as those files gunzipped, byte for byte. Their `"tgs":1` key stays,
+as the other stickers' do. The memo has a track matte, which Lottie draws
+(`StateSceneTests`). They replace desktop's 🐣 and 🎊 on New Tab's Document
+and Todo list rows (the `memo` and `checkmark` scenes), and a document's or
+todo list's row in home's list wears its kind's one, played once, where the
+task has no picture of its own. Their author and licence are **not
+verified**: confirm them before a release build ships them.
+
+| File             | SHA-256                                                            |
+| ---------------- | ------------------------------------------------------------------ |
+| `memo.json`      | `6d5ae79b258192b10b378ff8b1cd64164022ec107d2032ac38f7c07bb2454cee` |
+| `checkmark.json` | `f4b52290c81e62c6abc5679a597c9e615cae829e3056547be25f88da4e459284` |
 
 ## `podcast-mic.json`, voice's sheets
 

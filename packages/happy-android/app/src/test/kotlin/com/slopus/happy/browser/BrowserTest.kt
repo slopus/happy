@@ -272,7 +272,12 @@ class BrowserTest {
         val target = BrowserPolicy.Authority.of("http://localhost:4191")!!
         suspend fun refusal(network: BrowserNetwork, vararg answers: String) =
             runCatching { BrowserTunnel.open(AgentClient(Sockets(Bytes(*answers)), "token"), network, target) }.exceptionOrNull() as BrowserException
-        for (status in listOf(404, 501, 503)) {
+        // Its machine away for now is not an answer about the page: an artifact's page waits for it.
+        refusal(BrowserNetwork.artifact("away1"), "HTTP/1.1 503 Service Unavailable\r\n\r\n").let {
+            assertEquals(BrowserException.Kind.Upstream, it.kind)
+            assertEquals(BrowserProblem.ServerNotResponding, BrowserFailure.of(BrowserUpstreamException(it)).let { f -> BrowserProxyRefusal(f.status, f.code).problem })
+        }
+        for (status in listOf(404, 501)) {
             assertEquals(BrowserException.Kind.LiveUnavailable, refusal(BrowserNetwork.artifact("gone1"), "HTTP/1.1 $status Refused\r\n\r\n").kind)
         }
         // The same refusal from a workspace's proxy is only its status.

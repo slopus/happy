@@ -406,6 +406,10 @@ final class GenUIFormBinding: NSObject {
                     style.borderColor = Color(GenUITone.accent.ink)
                 }
             }
+            if let primary = submit.primary, chosen, !primary.chosen {
+                primary.chosen = true
+                changed = true
+            }
             if case .press(let ground) = submit.look {
                 ground.updateStyle { $0.backgroundColor = chosen ? Color(GenUITone.accent.fill) : nil }
             }

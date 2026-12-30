@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_scope_label">搜索范围</string>
+    <string name="search_scope_everything">全部</string>
+    <string name="search_scope_channels">频道</string>
+    <string name="search_scope_people">成员</string>
+    <string name="search_scope_agents">智能体</string>
+    <string name="search_scope_artifacts">制品</string>
+</resources>

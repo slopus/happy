@@ -110,6 +110,8 @@ internal fun SteadyChatPage(
     onRetry: () -> Unit,
     onBack: () -> Unit,
     canGoBack: Boolean,
+    /** Back's bar has its room, with Back in it or not yet. */
+    keepsBar: Boolean,
     steps: SetupStepHost?,
 ) {
     val dark = HappyTheme.colors.dark
@@ -183,7 +185,7 @@ internal fun SteadyChatPage(
                 val column = minOf(maxWidth, OnboardingChatSpec.columnMaxWidth) - OnboardingChatSpec.inset * 2
                 val bubbleMax = column * OnboardingChatSpec.WIDTH
                 val agentMax = minOf(bubbleMax, column - gutter)
-                val bar = if (canGoBack) CloudSpec.barHeight else 0.dp
+                val bar = if (keepsBar) CloudSpec.barHeight else 0.dp
                 // What the transcript scrolls under: the status bar (less what a call's bar took of it) and the chat's own bar.
                 val over = whole - maxHeight + bar
                 val viewport = with(density) { whole.roundToPx() - over.roundToPx() }

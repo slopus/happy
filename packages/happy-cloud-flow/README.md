@@ -27,6 +27,39 @@ screen or an account that had moved on. Here that cannot be written.
 - It runs the effects `step` returns, and draws `flow.screen`. Screens never navigate each other.
 - Its tests replay [`vectors/cloud_flow.json`](vectors/cloud_flow.json) against its `step`.
 
+## Browsing servers across accounts
+
+The welcome screen and **Add Server** show the same directory when accounts are saved. After
+regular sign-in, return to that directory with the new account included. With no saved accounts,
+show the usual welcome choices. Invites, scans and pairing requests keep their own destinations.
+
+Each saved account gets a section. Read `GET /v1/servers` with that account's session and show
+all its memberships, including servers this device has never opened. Load sections independently.
+One slow request, failed request or expired session should leave every other section usable.
+Discard an answer if the account was removed, its session replaced or its `account.id` differs
+from the caller's. Browsing alone must never create a server or start an onboarding chat.
+
+On a signed-in phone, an account with no servers has no creation action. If all accounts are
+empty, the only setup action is to scan the pairing QR shown by Happy Desktop. Keep recovery
+actions for failed or expired sessions. A pending or failed read cannot establish that a
+directory is empty. Desktop can create a server and show the code that links a phone to it.
+Pairing does not transfer an in-progress onboarding session between devices.
+
+A row identifies **deployment, directory account ID and server ID**. For example, if both Work
+and Personal belong to Studio, each section has a Studio row. Tapping Work's row opens Studio
+with the Work membership, even if Personal is currently connected. An account's name, username
+and email can change or be absent. None identifies the session or the row.
+
+The directory sits outside `Flow`. A tap selects the owner and the action together. The
+connection flow below handles one owner's server, creation or waitlist at a time. Back and
+Close leave the saved accounts available. The model's `signOut` effect clears its selection.
+An explicit **Sign out** removes that account's session and its own server connections from
+the device. Connections added independently, including QR-only profiles, stay in place.
+
+The app stores each account's refresh token securely, replaces it on rotation and renews the
+session independently of the picker. A network failure leaves that session saved for retry.
+An expired or revoked refresh grant requires signing in again.
+
 ## Screens
 
 | Screen | Shows | Waits for |
@@ -89,7 +122,8 @@ Complete (`chatCompleted`, with the server under its real name) connects to it a
 | `enter(server, pass, ticket)` | signs the device in with the pass, the profile if asked for, the connection saved | `ready`, `failed` |
 | `keep(server, pass, ticket)` | saves the server on the device, waitlisted, with the pass | `ready` once it is stored where a restart finds it, `failed` |
 | `open(server)` | opens the server and ends the flow | |
-| `signOut`, `close` | ends the account's session; takes the flow off screen | |
+| `signOut` | clears the picker selection | |
+| `close` | takes the flow off screen | |
 
 ## What is proved
 
@@ -109,7 +143,7 @@ All in [`CloudFlow/Proofs.lean`](CloudFlow/Proofs.lean), for every screen, event
 | `reserved_only_once_kept` | You're on the waitlist shows only after the awaited answer that the sign-in is stored on the device. A save that failed is Try again, never the waitlist. |
 | `keep_only_on_waitlisted_answer` | A server is saved as waitlisted only in the step that takes the server's awaited answer that it is: never by a late reply, never after it answered active. |
 | `enter_only_when_let_in`, `open_only_when_ready` | The device signs in only with the pass of the answer that let it in (no second token), and a server opens only on the awaited answer that the device is in. |
-| `signOut_only_when_asked` | Nobody is signed out except by Back, Use another account, or the session found ended. |
+| `signOut_only_when_asked` | Only Back, Use another account or an ended session can clear the picker selection. |
 
 ## What the model asks of the code around it
 
@@ -188,8 +222,8 @@ All in [`CloudFlow/Proofs.lean`](CloudFlow/Proofs.lean), for every screen, event
 
 **Of the server**
 
-- `GET /v1/servers` answers the account's servers, `server_waitlist` and the account's email in
-  one response. Today the last two come from `GET /v1/me`, a second request the clients raced.
+- `GET /v1/servers` answers the account's servers, `server_waitlist` and the `account` profile
+  together. Check the returned account ID against the selected account before using this list.
 - `POST /v1/servers` is safe to repeat: for a name the account already made, it answers that
   server. Today it answers "name taken".
 
@@ -198,7 +232,7 @@ All in [`CloudFlow/Proofs.lean`](CloudFlow/Proofs.lean), for every screen, event
 `vectors/cloud_flow.json` holds traces from `Flow.start`, each step with its event, its effects
 and the flow after it.
 
-- `scenarios`: 30 named traces, one for each way the flow went wrong before it had a model or
+- `scenarios`: 38 named traces, one for each way the flow went wrong before it had a model or
   in the first clients built on it (a late list, a previous account's answer, a first server
   made but not connected, a plain create that comes back waitlisted, a save that fails, a
   waitlist left before it answers, a ban, a session ending).
@@ -208,8 +242,8 @@ Servers, names and passes are numbers; a client maps them to its own values.
 
 ## Not in the model
 
-- The sign-in itself (providers, email and code), invites, and the scanner: they start or
-  leave this flow but have their own screens.
+- Provider sign-in, saved sessions, the grouped directory, invites and the scanner.
+  They start or leave this flow but have their own screens.
 - What a screen looks like, and the text typed into the name form, which belongs to the form:
   no late answer replaces the form, so it is never lost.
 - The name check as the person types.

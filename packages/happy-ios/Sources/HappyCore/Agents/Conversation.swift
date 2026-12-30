@@ -67,9 +67,12 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         /// centered, italic, faded line, its words the message's
         /// (`MessagingRules.serviceText`), with no bubble, name or face.
         case service(MessagingWire.Message)
-        /// A Happy Call in a channel, among its messages by when it started:
-        /// how it went, and joining it or playing its recording.
+        /// A Happy Call in a channel, where its call message is: how it
+        /// went, and joining it or playing its recording.
         case call(HappyCallEntry)
+        /// A call message whose call is gone or was never found: one
+        /// compact line saying so.
+        case callUnavailable
     }
 
     /// The message that failed and why, for its bug report.
@@ -597,6 +600,9 @@ public struct ChatSnapshot: Equatable, Sendable {
     /// The server said it has no such conversation (a 404 to its read):
     /// an agent since gone, or one a push or a link made up.
     public var notFound = false
+    /// The document or todo list its task is, where this app knows its kind:
+    /// the conversation is shown beside that, not on its own.
+    public var about: ServerDocument.Ref?
     /// The conversation's own title, once the daemon has written one: what
     /// the header reads while its row has no name of its own.
     public var title: String?
@@ -754,6 +760,7 @@ public actor Conversation {
     /// The agents this one spawns or retitles while it is open.
     private var children: Task<Void, Never>?
     private var reading: Task<Void, Never>?
+    private var readingAhead: Bool
     private var reloadSoon: Task<Void, Never>?
     /// History reads finished, read or failed.
     private var reads = 0
@@ -812,6 +819,13 @@ public actor Conversation {
     /// The runs, their messages, the pending ones and the runs' times,
     /// found by key (`Transcript`).
     private var transcript = Transcript()
+    /// When each call running now was first seen, by call ID, in this
+    /// phone's ms. The wire doesn't time a call, and its message is stamped
+    /// before the model thinks, so that time stands in only for a call
+    /// already running when its message was read.
+    private var callStarts: [String: Double] = [:]
+    /// How long each call seen to end here took, by call ID, in ms.
+    private var callTimes: [String: Double] = [:]
     /// When each run began and ended, and why it ended (`run.*` metadata).
     struct RunTime: Codable, Equatable, Sendable {
         var startedAt: Double?
@@ -937,8 +951,9 @@ public actor Conversation {
 
     /// `newTask` opens the conversation of a task its first message makes,
     /// under the ID named for it here.
-    public init(client: AgentClient, store: Store, agentId: String, newTask: NewTask? = nil, mode: AgentWire.Mode? = nil, persistence: SyncEngine? = nil, reviewProgress: ReviewProgress? = ReviewProgress.device) {
+    public init(client: AgentClient, store: Store, agentId: String, newTask: NewTask? = nil, mode: AgentWire.Mode? = nil, persistence: SyncEngine? = nil, reviewProgress: ReviewProgress? = ReviewProgress.device, readingAhead: Bool = false) {
         self.client = client
+        self.readingAhead = readingAhead && client.cluster
         self.reviewProgress = reviewProgress
         self.store = store
         self.persistence = persistence
@@ -955,7 +970,7 @@ public actor Conversation {
 
     public func start() async {
         guard following == nil else { return }
-        if creation == nil, !holdsHome { holdsHome = store.chatsFirst.opening() }
+        if creation == nil, !holdsHome, !readingAhead { holdsHome = store.chatsFirst.opening() }
         do { try await checkpointClaim(for: "conversation:\(agentId)").value }
         catch {
             checkpointClaims.removeValue(forKey: "conversation:\(agentId)")
@@ -999,12 +1014,26 @@ public actor Conversation {
         let sends = Array(delivering.values)
         sends.forEach { $0.cancel() }
         for send in sends { await send.value }
-        _ = await saveConversationNow()
+        if !readingAhead { _ = await saveConversationNow() }
         continuation.finish()
+    }
+
+    /// A touch or a screen took this conversation. Keep its live transcript,
+    /// but never leave a person waiting behind a stalled background request.
+    public func prioritize() {
+        guard readingAhead else { return }
+        readingAhead = false
+        if publishing != nil { publish() }
+        if reading != nil, !snapshot.synced { reload() }
+        if snapshot.synced {
+            keepConversation()
+            if mode == nil, defaultMode == nil { defaultMode = readDefaultMode() }
+        }
     }
 
     /// The conversation is on screen: what arrives is read.
     public func setVisible(_ visible: Bool) {
+        if visible { prioritize() }
         self.visible = visible
         if visible, publishing != nil { publish() }
         if visible, !transcript.runs.isEmpty { markRead() }
@@ -1250,33 +1279,45 @@ public actor Conversation {
         let agentId = agentId
         let anchors = anchoring
         anchoring = false
-        reading = Task {
+        let speculative = readingAhead
+        reading = Task(priority: speculative ? .background : nil) {
             var failures = 0
             var anchored = anchors && !refreshesInFull
             while true {
                 if heldEvents == nil { heldEvents = [] }
-                let after = anchored ? anchor() : nil
+                let after = anchored && !speculative ? anchor() : nil
                 let resets = await store.carrierResets
                 // Its engine stopped (signed out): nothing is asked, and the
                 // read fails as one on its closed client did.
                 guard await store.chatsFirst.wait() else { letHomeAsk(); failed(CancellationError()); return }
                 let opening = holdsHome ? openings : nil
-                client.chatReads.began()
+                if !speculative { client.chatReads.began() }
                 do {
-                    async let bootstrap = client.bootstrap(agentId)
-                    async let page = client.messages(agentId, after: after?.message)
-                    letHomeAsk()
-                    var (start, history) = try await (bootstrap, page)
+                    let chat: AgentClient.Chat
+                    if speculative {
+                        chat = try await client.chatReads.warm { [store] in
+                            try await client.chat(agentId, after: nil, store: store)
+                        }
+                    } else {
+                        async let page = client.chat(agentId, after: after?.message, store: store)
+                        letHomeAsk()
+                        chat = try await page
+                    }
+                    let start = chat.bootstrap
+                    var history = chat.history
                     var since = after?.run
                     if since != nil, history.hasMore { history = try await client.messages(agentId); since = nil }
-                    client.chatReads.ended()
+                    if !speculative { client.chatReads.ended() }
                     if Task.isCancelled { return }
                     if let opening { readAtOpening = opening }
                     adopt(start, history, since: since)
                     return
                 } catch {
-                    client.chatReads.ended()
+                    if !speculative { client.chatReads.ended() }
                     if Task.isCancelled { return }
+                    // Failed speculation is discarded by the warmer. No
+                    // retry loop, error banner or account failure report.
+                    if speculative { failed(error); return }
                     // A message the computer no longer holds: the newest runs instead, at once.
                     if after != nil, case AgentClientError.status = error { anchored = false; continue }
                     // Let go with its client (a network change): asked again, unsaid.
@@ -1294,7 +1335,7 @@ public actor Conversation {
         snapshot.synced = false
         snapshot.error = Store.describe(error)
         snapshot.notFound = (error as? AgentClientError)?.status == 404
-        if let account = persistence?.cloudConnection, !snapshot.notFound, !staleReported, !(error is CancellationError) {
+        if !readingAhead, let account = persistence?.cloudConnection, !snapshot.notFound, !staleReported, !(error is CancellationError) {
             Happenings.post(.cloudSyncFailed(account, .chat))
             staleReported = true
         }
@@ -1332,7 +1373,7 @@ public actor Conversation {
         mode = picked ?? agentMode ?? start.draft?.value?.mode ?? mode
         snapshot.mode = mode
         if let draft = start.draft { adoptDraft(draft, publishes: false) }
-        if mode == nil, defaultMode == nil { defaultMode = readDefaultMode() }
+        if !readingAhead, mode == nil, defaultMode == nil { defaultMode = readDefaultMode() }
         // A newest-page refresh is not a deletion of older pages already
         // downloaded. Retain them until a complete history says otherwise.
         let refreshed = Set(history.runs.map(\.id))
@@ -1452,16 +1493,46 @@ public actor Conversation {
     /// The newest read taken began after the stream that began at `from`.
     private func covered(_ from: String) -> Bool { readCursor.map { from <= $0 } == true }
 
-    /// Runs older than the first one shown.
-    /// A tool call's raw `arguments` and `result` as the computer holds
-    /// them, unbounded: read with its run, which the transcript's pages
-    /// read without tool data. Nil when it isn't in a run here or can't be read.
-    public func fullToolCall(_ callId: String) async -> (arguments: JSONValue?, result: JSONValue?)? {
-        guard let index = transcript.runIndex(holdingCall: callId) else { return nil }
-        let runs = transcript.runs
-        let before = index + 1 < runs.count ? runs[index + 1].id : nil
-        guard let block = try? await client.toolCall(agentId, id: callId, before: before) else { return nil }
-        return (block["arguments"], block["result"])
+    /// Build the detail off the main thread. A full presentation restores
+    /// command output and file hunks as well as a tool's raw fields. Never
+    /// show an answer that raced a replacement or removal of the message.
+    public func fullToolCall(_ tool: ChatItem.Tool) async -> ToolDetail? {
+        guard let location = transcript.location(holdingCall: tool.callId) else { return nil }
+        let revision = transcript.revision(ofMessage: location.messageId)
+        var whole = tool
+        let raw: (arguments: JSONValue?, result: JSONValue?)
+        if let expected = tool.summaryRevision {
+            guard revision == expected,
+                  let data = await expandedCall(tool.callId, in: location.messageId, revision: expected),
+                  data.name == tool.name, data.status == tool.status else { return nil }
+            whole.presentation = data.presentation ?? tool.presentation
+            raw = (data.arguments, data.result)
+        } else {
+            // A server without summaries supplies raw data with the run.
+            let next = location.run + 1
+            let before = transcript.runs.indices.contains(next) ? transcript.runs[next].id : nil
+            guard let block = try? await client.toolCall(agentId, id: tool.callId, before: before) else { return nil }
+            raw = (block["arguments"], block["result"])
+        }
+        guard !Task.isCancelled, revision == transcript.revision(ofMessage: location.messageId),
+              transcript.location(holdingCall: tool.callId)?.messageId == location.messageId else { return nil }
+        return ToolDetail(whole, full: raw)
+    }
+
+    /// One retry for a dropped request or temporarily unavailable server.
+    /// A removed call, permission error or malformed response is final.
+    private func expandedCall(_ id: String, in message: String, revision: UInt64) async -> AgentClient.ToolData? {
+        do {
+            return try await client.toolData(agentId, messageId: message, id: id)
+        } catch AgentClientError.status(let status, _, _) {
+            guard [500, 502, 503, 504].contains(status) else { return nil }
+        } catch let error as URLError {
+            guard [.timedOut, .networkConnectionLost, .cannotConnectToHost].contains(error.code) else { return nil }
+        } catch { return nil }
+        try? await Task.sleep(for: .milliseconds(400))
+        guard !Task.isCancelled, transcript.revision(ofMessage: message) == revision,
+              transcript.location(holdingCall: id)?.messageId == message else { return nil }
+        return try? await client.toolData(agentId, messageId: message, id: id)
     }
 
     /// The window around `messageId`: the runs holding it, whole, and about
@@ -1648,6 +1719,13 @@ public actor Conversation {
         reconcile()
     }
 
+    /// The calls of `message` still running, or every one it holds.
+    private static func runningCalls(_ message: AgentWire.Message?, all: Bool = false) -> Set<String> {
+        var calls: Set<String> = []
+        for case .toolCall(let id, _, let status, _, _, _, _, _) in message?.content ?? [] where all || status == "running" { calls.insert(id) }
+        return calls
+    }
+
     static func now() -> Double { Date().timeIntervalSince1970 * 1000 }
 
     // MARK: Reactions
@@ -1754,7 +1832,13 @@ public actor Conversation {
             let id = change.messageId
             let runId = payload["runId"]?.stringValue
             if let runId { streamRuns[id] = runId }
+            let calls = Self.runningCalls(transcript[message: id], all: true)
+            let running = Self.runningCalls(transcript[message: id])
             streams.apply(change, to: &transcript, now: Self.now())
+            for call in Self.runningCalls(transcript[message: id]).subtracting(calls) where callStarts[call] == nil { callStarts[call] = Self.now() }
+            if let message = transcript[message: id] {
+                for call in running.subtracting(Self.runningCalls(message)) { callTimes[call] = max(0, Self.now() - (callStarts[call] ?? message.createdAt)) }
+            }
             switch change {
             case .created, .updated:
                 attachmentCleanup.insert(id)
@@ -1824,6 +1908,8 @@ public actor Conversation {
             }
             if let running = changes["subagents"]?["running"]?.numberValue.flatMap(Int.init(exactly:)) { subagentsRunning = running }
             if let value = changes["title"] { snapshot.title = value.stringValue }
+            // It took content, while it is open here perhaps.
+            if parentAgentId == nil, let about = AgentWire.About(of: changes) { snapshot.about = about.document }
             if agentState == before { return }
         case "agent.draft.updated":
             guard let draft = payload["draft"].flatMap({ Self.decode(AgentWire.Draft.self, $0) }) else { return }
@@ -1841,9 +1927,9 @@ public actor Conversation {
             return
         }
         guard publishes else { return }
-        // Off screen, a word at a time is drawn by nobody: a warm
-        // conversation's streaming text arrives once a second.
-        if type == "message.delta", !visible { publishSoon() } else { publish() }
+        // Apply every event, but build rows in batches while speculative.
+        // Intent flushes the latest state before the chat is shown.
+        if readingAhead || (type == "message.delta" && !visible) { publishSoon() } else { publish() }
     }
 
     private func publishSoon() {
@@ -2331,6 +2417,9 @@ public actor Conversation {
     }
 
     private func keepConversation() {
+        // Speculation alone never puts a new transcript on disk. An open
+        // takes over this same conversation and its usual checkpointing.
+        guard !readingAhead else { return }
         conversationDirty = true
         // A window far back isn't the conversation to open on next time.
         guard persistence != nil, !detached else { return }
@@ -2632,7 +2721,12 @@ public actor Conversation {
             publish()
         }
         // A new task's is kept under the ID named for it here.
-        guard let kept = await drafts.draft(agentId), kept.updatedAt > draft.updatedAt else { return }
+        guard let kept = await drafts.draft(agentId), kept.updatedAt > draft.updatedAt else {
+            // Typed on the screen before this one, which kept its words to
+            // itself: they arrive for this one.
+            if !draft.text.isEmpty { snapshot.draftArrivals += 1 }
+            return
+        }
         draft = kept
         snapshot.draft = kept.text
         snapshot.draftUpdatedAt = kept.updatedAt
@@ -3116,13 +3210,14 @@ public actor Conversation {
         var asking: String?
         var subagentsRunning: Int
         var title: String?
+        var about: ServerDocument.Ref?
         var run: String?
         var startedAt: Double?
     }
 
     private var agentState: AgentState {
         AgentState(status: status, working: snapshot.working, wait: wait, retrying: retrying, question: question, asking: asking?.question.id,
-                   subagentsRunning: subagentsRunning, title: snapshot.title, run: activeRun?.id, startedAt: activeRun?.startedAt)
+                   subagentsRunning: subagentsRunning, title: snapshot.title, about: snapshot.about, run: activeRun?.id, startedAt: activeRun?.startedAt)
     }
 
     private func publish() {
@@ -3228,6 +3323,7 @@ public actor Conversation {
     /// The turn is over: nothing of it carries into the next one.
     private func settle() {
         activeRun = nil
+        callStarts = [:]
         status = "idle"
         wait = nil
         retrying = nil
@@ -3246,6 +3342,7 @@ public actor Conversation {
             parentAgentId = agent.parentAgentId
             snapshot.parentAgentId = agent.parentAgentId
             snapshot.title = agent.title
+            snapshot.about = agent.parentAgentId == nil ? agent.about?.document : nil
         }
     }
 
@@ -3294,7 +3391,7 @@ public actor Conversation {
                 guard case .compaction(let compaction) = block else { return nil }
                 return compaction
             }.enumerated().map { index, compaction in
-                ChatItem(id: index == 0 ? message.id : "\(message.id)/\(index)", role: .tool(Self.compactionTool(compaction)), pieces: [], delivery: .sent, turn: turn, madeAt: message.createdAt).stamped()
+                ChatItem(id: index == 0 ? message.id : "\(message.id)/\(index)", role: .tool(Self.compactionTool(compaction, startedAt: message.createdAt)), pieces: [], delivery: .sent, turn: turn, madeAt: message.createdAt).stamped()
             }
             if !compactions.isEmpty { made.items = compactions; return }
             // A configuration change is a line per setting that changed.
@@ -3488,6 +3585,11 @@ public actor Conversation {
                 appendMedia(Media(file: file))
             case .toolCall(let id, let name, let status, let presentation, let arguments, let output, let result, let review):
                 var call = kept ?? MadeBlock(revision: revision, streaming: false, context: itemContext, agentRole: agentRole, callId: id, pieces: [])
+                let summaryRevision = message.summarizedCalls?.contains(id) == true ? made.revision : nil
+                if case .tool(let prior) = call.row?.item.role, prior.summaryRevision != summaryRevision {
+                    call.row = nil
+                    call.decided = false
+                }
                 if kept == nil {
                     var added: [String: Media] = [:]
                     if let shows = presentation.flatMap({ Self.shows($0, toolCallId: id, name: name, arguments: arguments, shown: &added) }) {
@@ -3496,7 +3598,9 @@ public actor Conversation {
                     }
                 }
                 func tool() -> ChatItem.Tool {
-                    ChatItem.Tool(name: name, status: status, presentation: presentation, callId: id, arguments: arguments, result: result, review: review)
+                    var tool = ChatItem.Tool(name: name, status: status, presentation: presentation, callId: id, arguments: arguments, result: result, review: review, startedAt: callStarts[id] ?? message.createdAt, tookMs: callTimes[id])
+                    tool.summaryRevision = summaryRevision
+                    return tool
                 }
                 if let added = call.shows {
                     shown.merge(added) { _, new in new }
@@ -3556,11 +3660,11 @@ public actor Conversation {
         }
     }
 
-    static func compactionTool(_ compaction: AgentWire.Compaction) -> ChatItem.Tool {
+    static func compactionTool(_ compaction: AgentWire.Compaction, startedAt: Double? = nil) -> ChatItem.Tool {
         let status = ["running", "completed", "failed"].contains(compaction.status) ? compaction.status : "completed"
         return ChatItem.Tool(name: "compact", status: status, presentation: AgentWire.Presentation(
             type: "compaction", tokensBefore: compaction.tokensBefore, tokensAfter: compaction.tokensAfter
-        ))
+        ), startedAt: startedAt)
     }
 
     /// What a call showed the person, as pieces of the message: pictures

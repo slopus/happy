@@ -57,16 +57,27 @@ final class NewWorkLayoutTests: XCTestCase {
         XCTAssertEqual(layout.block.midY, (110 + 520) / 2, accuracy: 0.001)
     }
 
-    /// Too little room (a landscape phone with the keyboard up): it doesn't
-    /// fit, and stands on the composer, running up under the bar.
-    func testTooLittleRoomDoesNotFit() {
-        let height = 32 + M.kindToRows + M.rowHeight + M.rowsToNote + 40
+    /// Too little room and no picture to give any: the margins close up,
+    /// then the note goes, then the controls; never over the bar or the
+    /// composer.
+    func testTooLittleRoomDropsTheNoteAndThenTheControls() {
+        let controls = 32 + M.kindToRows + M.rowHeight
+        let height = controls + M.rowsToNote + 40
         let edge = work(top: 100, bottom: 100 + height + 2 * M.margin)
         XCTAssertTrue(edge.fits)
-        let short = work(top: 100, bottom: 100 + height + 2 * M.margin - 1)
+        let short = work(top: 100, bottom: 100 + height)
         XCTAssertFalse(short.fits)
-        XCTAssertEqual(short.block.maxY, short.block.minY + height)
-        XCTAssertEqual(short.block.maxY, 100 + height + M.margin - 1, "a margin over the composer")
+        XCTAssertEqual(short.block.minY, 100)
+        XCTAssertEqual(short.block.height, height, "nothing shrinks")
+        let bare = work(top: 100, bottom: 100 + height - 1)
+        XCTAssertNil(bare.note)
+        XCTAssertFalse(bare.showsNote)
+        XCTAssertEqual(bare.block.height, controls)
+        XCTAssertEqual(bare.block.midY, 100 + (height - 1) / 2, accuracy: 0.001)
+        XCTAssertEqual(work(top: 100, bottom: 100 + controls).rows.count, 1)
+        let none = work(top: 100, bottom: 100 + controls - 1)
+        XCTAssertNil(none.kind)
+        XCTAssertEqual(none.rows, [])
     }
 
     /// Legacy with one computer: folder and harness, no kind or note.
@@ -222,25 +233,87 @@ final class NewWorkLayoutTests: XCTestCase {
         XCTAssertEqual(layout.block.midY, (106 + 760) / 2, accuracy: 0.001)
     }
 
-    /// Short of room the picture keeps its size and place over the kind:
-    /// the block shifts up with the composer, its foot a margin over it,
-    /// and runs up under the bar, picture and all.
-    func testShortOfRoomThePictureStaysAndTheBlockShiftsUp() throws {
-        let height = 128 + M.artToKind + 32 + M.kindToRows + M.rowHeight + M.rowsToNote + 40
-        var last: CGFloat?
-        for bottom: CGFloat in [760, 100 + height + 2 * M.margin, 400, 300, 200] {
-            let layout = NewWorkLayout(width: 393, top: 100, bottom: bottom, kindHeight: 32, rows: 1, note: note, art: true)
-            XCTAssertEqual(layout.art, CGRect(x: (320 - 128) / 2, y: 0, width: 128, height: 128), "\(bottom)")
-            XCTAssertEqual(try XCTUnwrap(layout.kind).minY, 128 + M.artToKind, "\(bottom)")
-            XCTAssertNotNil(layout.note, "\(bottom): the note stays")
-            XCTAssertEqual(layout.block.height, height, "\(bottom)")
-            XCTAssertEqual(layout.fits, bottom >= 100 + height + 2 * M.margin, "\(bottom)")
-            if !layout.fits { XCTAssertEqual(layout.block.maxY, bottom - M.margin, "\(bottom): on the composer") }
-            if let last { XCTAssertLessThan(layout.block.minY, last, "\(bottom): shifted up with the composer") }
-            last = layout.block.minY
+    /// Short of room the picture gives what is missing and the words keep
+    /// theirs: from 128 down to 40, then it goes.
+    func testShortOfRoomThePictureGivesWay() throws {
+        let words = 32 + M.kindToRows + M.rowHeight + M.rowsToNote + 40
+        func layout(_ room: CGFloat) -> NewWorkLayout {
+            NewWorkLayout(width: 393, top: 100, bottom: 100 + room, kindHeight: 32, rows: 1, note: note, art: true)
         }
-        let under = NewWorkLayout(width: 393, top: 100, bottom: 200, kindHeight: 32, rows: 1, note: note, art: true)
-        XCTAssertLessThan(under.block.minY, 100, "under the bar rather than gone")
+        let whole = 128 + M.artToKind + words + 2 * M.margin
+        XCTAssertTrue(layout(whole).fits)
+        XCTAssertEqual(layout(whole).art?.width, 128)
+        XCTAssertEqual(layout(whole).block.minY, 100 + M.margin)
+        for less: CGFloat in [1, 30, 88] {
+            let short = layout(whole - less)
+            XCTAssertFalse(short.fits)
+            XCTAssertEqual(short.art, CGRect(x: (320 - 128 + less) / 2, y: 0, width: 128 - less, height: 128 - less), "\(less)")
+            XCTAssertEqual(try XCTUnwrap(short.kind).minY, 128 - less + M.artToKind)
+            XCTAssertEqual(short.block, CGRect(x: 36.5, y: 100 + M.margin, width: 320, height: whole - less - 2 * M.margin))
+            XCTAssertEqual(short.note?.maxY, short.block.height, "the words whole, a margin over the composer")
+        }
+        let gone = layout(whole - 89)
+        XCTAssertNil(gone.art, "39 is no picture")
+        XCTAssertEqual(try XCTUnwrap(gone.kind).minY, 0)
+        XCTAssertEqual(gone.block.height, words)
+        XCTAssertEqual(gone.block.midY, 100 + (whole - 89) / 2, accuracy: 0.001)
+    }
+
+    // MARK: Shared | Private
+
+    /// A private task's words (52, with its timer over them) and a shared
+    /// one's (two lines, 40), on one screen: the picture is the same.
+    private func task(top: CGFloat = 80, room: CGFloat, width: CGFloat = 466, sides: LayoutInsets = LayoutInsets(right: 86), short: CGFloat = 52) -> NewWorkLayout {
+        NewWorkLayout(width: width, sides: sides, top: top, bottom: top + room, kindHeight: nil, rows: 1, note: .fixed(width: 300, height: 72),
+                      shortNote: .fixed(width: 300, height: short), art: true)
+    }
+
+    /// The folded iPhone Duo, 466x678, its bar in the right 86, the
+    /// keyboard up: 197 between the bar and the composer.
+    func testAFoldedDuoWithTheKeyboardUp() throws {
+        let layout = task(room: 197)
+        XCTAssertFalse(layout.fits)
+        XCTAssertEqual(layout.block, CGRect(x: 30, y: 92, width: 320, height: 173))
+        // 197 - 24 - 16 - (44 + 10 + 52).
+        XCTAssertEqual(layout.art, CGRect(x: 134.5, y: 0, width: 51, height: 51))
+        XCTAssertEqual(layout.rows, [CGRect(x: 0, y: 67, width: 320, height: 44)])
+        XCTAssertEqual(layout.note, CGRect(x: 0, y: 121, width: 320, height: 52))
+        // A shared one's words in the middle of the rest.
+        XCTAssertEqual(layout.words(40), CGRect(x: 0, y: 100, width: 320, height: 40))
+    }
+
+    /// Where everything fits nothing is different: the longest words' room
+    /// is kept and a shared task's stand where the timer would.
+    func testWithRoomWordsStartWhereTheRowsDo() throws {
+        let layout = task(room: 500)
+        XCTAssertTrue(layout.fits)
+        XCTAssertEqual(layout.art, CGRect(x: 96, y: 0, width: 128, height: 128))
+        XCTAssertEqual(layout.note?.height, 72, "the longest words', not this screen's")
+        XCTAssertEqual(layout.words(40), CGRect(x: 0, y: 144, width: 320, height: 40))
+    }
+
+    /// Every room there can be: nothing over the bar's controls or the
+    /// composer, nothing over another, and no hop as the room runs out.
+    func testNothingIsEverOverTheBarTheComposerOrAnother() {
+        for (width, sides) in [(CGFloat(466), LayoutInsets(right: 86)), (375, .zero), (667, .zero), (402, .zero)] {
+            var last: NewWorkLayout?
+            for room in stride(from: CGFloat(420), through: 0, by: -1) {
+                let layout = task(room: room, width: width, sides: sides)
+                let words = layout.words(40)
+                for part in [layout.art, layout.note, words].compactMap({ $0 }) + layout.rows {
+                    XCTAssertGreaterThanOrEqual(layout.block.minY + part.minY, 80, "\(width) \(room)")
+                    XCTAssertLessThanOrEqual(layout.block.minY + part.maxY, 80 + room, "\(width) \(room)")
+                }
+                if let art = layout.art {
+                    XCTAssertLessThanOrEqual(art.maxY + M.artToKind, layout.rows[0].minY)
+                    if let words { XCTAssertLessThanOrEqual(art.maxY + M.artToKind, words.minY) }
+                }
+                if let last, last.fits == layout.fits, (last.art == nil) == (layout.art == nil), let was = last.words(40), let words {
+                    XCTAssertEqual(layout.block.minY + words.minY, last.block.minY + was.minY, accuracy: 2, "\(width) \(room): hopped")
+                }
+                last = layout
+            }
+        }
     }
 
     /// A legacy account's bot: the robot is always 77; short of room it

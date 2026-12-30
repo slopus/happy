@@ -34,6 +34,9 @@
     <string name="calls_card_declined">Llamada rechazada</string>
     <string name="calls_card_not_connected">La llamada no se conectó</string>
     <string name="calls_voice_call">Llamada de voz</string>
+    <string name="calls_unavailable_card">Llamada no disponible</string>
+    <string name="calls_delete_title">¿Eliminar esta llamada?</string>
+    <string name="calls_delete_body">La llamada y su grabación se eliminan para todos en la conversación. Si la llamada sigue en curso, termina.</string>
     <string name="calls_started_at">Empezó a las %1$s</string>
     <string name="calls_recording_saving">Guardando grabación…</string>
     <string name="calls_recording_preparing">Preparando grabación…</string>

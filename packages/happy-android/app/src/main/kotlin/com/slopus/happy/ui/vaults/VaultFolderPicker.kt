@@ -66,8 +66,8 @@ object VaultPickerTags {
  * already is.
  */
 @Composable
-fun VaultFolderPicker(session: AgentSession, surfaceId: String, moving: VaultItem, onDismiss: () -> Unit, onPick: (String?) -> Unit) {
-    val surface by remember(session, surfaceId) { session.surface(surfaceId) }.collectAsStateWithLifecycle(null)
+fun VaultFolderPicker(session: AgentSession, vaultId: String, moving: VaultItem, onDismiss: () -> Unit, onPick: (String?) -> Unit) {
+    val vault by remember(session, vaultId) { session.vault(vaultId) }.collectAsStateWithLifecycle(null)
     // The path from the root to the folder shown; empty is the root.
     val path = remember { mutableStateListOf<VaultAncestor>() }
     var started by remember { mutableStateOf(false) }
@@ -76,7 +76,7 @@ fun VaultFolderPicker(session: AgentSession, surfaceId: String, moving: VaultIte
         started = true
         val parent = moving.parentId ?: return@LaunchedEffect
         try {
-            val location = session.vaults.routes.location(surfaceId, parent, folder = true)
+            val location = session.vaults.routes.location(vaultId, parent, folder = true)
             path.clear()
             path.addAll(location.ancestors + VaultAncestor(location.item.id, location.item.name))
         } catch (e: CancellationException) {
@@ -94,7 +94,7 @@ fun VaultFolderPicker(session: AgentSession, surfaceId: String, moving: VaultIte
         try {
             var page: String? = null
             do {
-                val answer = session.vaults.routes.children(surfaceId, here, page)
+                val answer = session.vaults.routes.children(vaultId, here, page)
                 all += answer.items.filter { it.isFolder && it.id != moving.id }
                 // Folders come first: a page that ends in a file has them all.
                 if (answer.items.lastOrNull()?.isFolder == false) break
@@ -110,7 +110,7 @@ fun VaultFolderPicker(session: AgentSession, surfaceId: String, moving: VaultIte
     val up: () -> Unit = { if (path.isEmpty()) onDismiss() else path.removeAt(path.lastIndex) }
     PageDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         BackHandler { up() }
-        val title = path.lastOrNull()?.name ?: surface?.name.orEmpty()
+        val title = path.lastOrNull()?.name ?: vault?.name.orEmpty()
         Box(Modifier.fillMaxSize().background(HappyTheme.colors.surface).testTag(VaultPickerTags.PICKER)) {
             PlaceScaffold(title, onBack = up, tag = "vault.picker.screen", subtitle = stringResource(R.string.vaults_move_title, moving.shownName)) {
                 Column(Modifier.fillMaxSize()) {

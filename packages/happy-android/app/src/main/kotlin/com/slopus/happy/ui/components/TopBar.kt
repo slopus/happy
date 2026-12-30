@@ -77,7 +77,7 @@ fun TopBar(
     }
 }
 
-private object TopBarSpec {
+internal object TopBarSpec {
     val height = 64.dp
     val edge = 4.dp
     val titleStart = 16.dp - edge

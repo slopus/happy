@@ -14,19 +14,19 @@ import kotlinx.serialization.json.JsonObject
  * shows it before its event comes.
  */
 sealed interface VaultEvent {
-    val surfaceId: String?
+    val vaultId: String?
 
     data object Resync : VaultEvent {
-        override val surfaceId: String? get() = null
+        override val vaultId: String? get() = null
     }
 
     data class Created(val item: VaultItem) : VaultEvent {
-        override val surfaceId: String get() = item.surfaceId
+        override val vaultId: String get() = item.vaultId
     }
 
     /** A folder's ([folder]) or a file's fields changed, from [previousVersion] to [version]. */
     data class Updated(
-        override val surfaceId: String,
+        override val vaultId: String,
         val itemId: String,
         val previousVersion: String?,
         val version: String,
@@ -35,17 +35,23 @@ sealed interface VaultEvent {
     ) : VaultEvent
 
     /** A Trash item gone for good; a folder with everything inside it. */
-    data class Removed(override val surfaceId: String, val itemId: String, val folder: Boolean = false) : VaultEvent
+    data class Removed(override val vaultId: String, val itemId: String, val folder: Boolean = false) : VaultEvent
 
-    data class VersionPinned(override val surfaceId: String, val fileId: String, val number: Int, val pinned: Boolean) : VaultEvent
+    data class VersionPinned(override val vaultId: String, val fileId: String, val number: Int, val pinned: Boolean) : VaultEvent
 
-    data class SettingsUpdated(override val surfaceId: String) : VaultEvent
+    data class SettingsUpdated(override val vaultId: String) : VaultEvent
 
     data class Known(val item: VaultItem) : VaultEvent {
-        override val surfaceId: String get() = item.surfaceId
+        override val vaultId: String get() = item.vaultId
     }
 
+    /** The person may no longer read it (Happy Cloud, [com.slopus.happy.agent.AgentSession.refreshVaults]); back, it is a [Resync]. */
+    data class AccessLost(override val vaultId: String) : VaultEvent
+
     companion object {
+        /** The vault an event is about: `vaultId`, which only Happy Cloud says, else `surfaceId`. */
+        private fun vaultOf(data: JsonObject): String? = data["vaultId"].str ?: data["surfaceId"].str
+
         /** [event] as a vault event; null for any other kind and for one that doesn't read. */
         fun of(event: AgentEvent): VaultEvent? {
             val data = event.data
@@ -56,7 +62,7 @@ sealed interface VaultEvent {
                 "vault.folder.updated", "vault.file.updated" -> {
                     val folder = event.type == "vault.folder.updated"
                     Updated(
-                        surfaceId = data["surfaceId"].str ?: return null,
+                        vaultId = vaultOf(data) ?: return null,
                         itemId = data[if (folder) "folderId" else "fileId"].str ?: return null,
                         previousVersion = data["previousVersion"].str,
                         version = data["version"].str ?: return null,
@@ -64,15 +70,15 @@ sealed interface VaultEvent {
                         folder = folder,
                     )
                 }
-                "vault.folder.removed" -> Removed(data["surfaceId"].str ?: return null, data["folderId"].str ?: return null, folder = true)
-                "vault.file.removed" -> Removed(data["surfaceId"].str ?: return null, data["fileId"].str ?: return null)
+                "vault.folder.removed" -> Removed(vaultOf(data) ?: return null, data["folderId"].str ?: return null, folder = true)
+                "vault.file.removed" -> Removed(vaultOf(data) ?: return null, data["fileId"].str ?: return null)
                 "vault.version.updated" -> VersionPinned(
-                    data["surfaceId"].str ?: return null,
+                    vaultOf(data) ?: return null,
                     data["fileId"].str ?: return null,
                     data["number"].num?.toInt() ?: return null,
                     data["pinned"].bool ?: return null,
                 )
-                "vault.settings.updated" -> SettingsUpdated(data["surfaceId"].str ?: return null)
+                "vault.settings.updated" -> SettingsUpdated(vaultOf(data) ?: return null)
                 else -> null
             }
         }

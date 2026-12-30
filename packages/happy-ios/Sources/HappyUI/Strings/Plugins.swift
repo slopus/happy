@@ -89,6 +89,8 @@ extension Strings {
             case .teamOnly, nil: plugin.kind == .feature ? L.native_plugins_who : L.native_plugins_who_2
             }
         }
+        /// On the page of a plugin only the reader has.
+        static var justForYou: String { L.native_plugins_notePrivateOnly }
         /// The note beside the main button; `mine`: the one installation is the reader's own.
         static func note(_ plugin: Plugin, action: PluginStoreAction, mine: Bool = false) -> String {
             let who = who(plugin)

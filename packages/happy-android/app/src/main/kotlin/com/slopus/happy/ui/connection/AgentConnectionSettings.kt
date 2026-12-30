@@ -8,6 +8,8 @@ import com.slopus.happy.connection.HappyCloud
 import com.slopus.happy.ui.tablet.BackOrSidebarToggle
 import com.slopus.happy.ui.plugins.PluginsRoute
 import com.slopus.happy.ui.plugins.PluginsTags
+import com.slopus.happy.ui.policies.PoliciesRoute
+import com.slopus.happy.ui.policies.PolicyTags
 import com.slopus.happy.ui.monitor.SystemMonitorRoute
 import com.slopus.happy.ui.monitor.SystemMonitorTags
 import com.slopus.happy.ui.settings.SettingsTags
@@ -52,7 +54,6 @@ import com.slopus.happy.AppGraph
 import com.slopus.happy.R
 import com.slopus.happy.agent.AgentLinkStatus
 import com.slopus.happy.agent.AgentProfileState
-import com.slopus.happy.agent.CompletionSound
 import com.slopus.happy.payments.Offer
 import com.slopus.happy.ui.components.Avatar
 import com.slopus.happy.ui.components.Ionicon
@@ -122,7 +123,7 @@ data class AgentSettingsRow(val id: String, val title: String, val icon: Ionicon
  * connection away. The titles are the page's own (`AgentSettingsIndexTest`).
  */
 @Composable
-fun agentSettingsIndex(projectsAvailable: Boolean = true, notificationsAvailable: Boolean = false, providerAccountsAvailable: Boolean = false, cloud: Boolean = false, billingAvailable: Boolean = false, hideSubtasksAvailable: Boolean = false, receiptsAvailable: Boolean = false, serverAvailable: Boolean = false, clientToolsAvailable: Boolean = false): List<AgentSettingsRow> {
+fun agentSettingsIndex(projectsAvailable: Boolean = true, notificationsAvailable: Boolean = false, providerAccountsAvailable: Boolean = false, cloud: Boolean = false, billingAvailable: Boolean = false, hideSubtasksAvailable: Boolean = false, receiptsAvailable: Boolean = false, serverAvailable: Boolean = false, clientToolsAvailable: Boolean = false, locationAvailable: Boolean = false): List<AgentSettingsRow> {
     fun row(id: String, title: String, icon: Ionicon, place: AgentSettingsPlace = AgentSettingsPlace.Settings, ask: String? = null) =
         AgentSettingsRow(id, title, icon, place, ask)
     return listOfNotNull(
@@ -144,14 +145,16 @@ fun agentSettingsIndex(projectsAvailable: Boolean = true, notificationsAvailable
         row(AgentSharingTags.ROW, stringResource(R.string.cloud_push_title), Ionicon.NotificationsOutline),
         row(CloudPushTags.SERVER, stringResource(R.string.cloud_push_server), Ionicon.NotificationsOutline, AgentSettingsPlace.Notifications).takeIf { notificationsAvailable },
         row(AgentSharingTags.row(AutoJoinKind.Tasks), stringResource(R.string.sharing_tasks), Ionicon.PeopleOutline, AgentSettingsPlace.Notifications),
-        row(AgentSharingTags.row(AutoJoinKind.Surfaces), stringResource(R.string.sharing_surfaces), Ionicon.PeopleOutline, AgentSettingsPlace.Notifications),
+        row(AgentSharingTags.row(AutoJoinKind.Surfaces), stringResource(R.string.sharing_surfaces), Ionicon.PeopleOutline, AgentSettingsPlace.Notifications).takeIf { !cloud },
         row(AgentVoiceTags.SUPPORT, stringResource(R.string.agent_voice_support_title), Ionicon.Heart),
         row(AgentAgentsTags.ROW, stringResource(R.string.settings_agents), Ionicon.OptionsOutline),
         row(ProviderAccountsTags.ROW, stringResource(R.string.provider_accounts_title), Ionicon.KeyOutline).takeIf { providerAccountsAvailable },
         row(AgentSettingsTags.SECRETS, stringResource(R.string.cloud_settings_secrets), Ionicon.LockClosedOutline).takeIf { cloud },
         row(AgentUsageTags.ROW, stringResource(R.string.usage_title), Ionicon.AnalyticsOutline),
+        row(PolicyTags.ROW, stringResource(R.string.policies_title), Ionicon.ShieldOutline).takeIf { cloud },
         row(AgentBillingTags.ROW, stringResource(R.string.billing_title), Ionicon.CardOutline).takeIf { billingAvailable },
         row(PrivacyTags.ROW, stringResource(R.string.settings_account_privacy), Ionicon.LockClosedOutline),
+        row(LocationSettingsTags.ROW, stringResource(R.string.location_title), Ionicon.LocationOutline).takeIf { locationAvailable },
         row(ClientToolSettingsTags.ROW, stringResource(R.string.client_tools_title), Ionicon.PhonePortraitOutline).takeIf { clientToolsAvailable },
         row(SettingsPageTags.ADD_AGENT, stringResource(R.string.settings_add_agent), Ionicon.Add),
         row(SettingsTags.WHATS_NEW, stringResource(R.string.settings_whats_new), Ionicon.SparklesOutline),
@@ -221,6 +224,8 @@ class AgentSettingsActions(
     val onMembers: (() -> Unit)? = null,
     /** Teams: this Happy Cloud server's teams and who is in them; null for any other connection. */
     val onTeams: (() -> Unit)? = null,
+    /** Policies: what this Happy Cloud server allows and refuses, to read; null for any other connection. */
+    val onPolicies: (() -> Unit)? = null,
     /** Inference on a Happy Agent: where each Codex, Claude and Grok account's login comes from, and signing it in again; null where the agent doesn't offer it. */
     val onProviderAccounts: (() -> Unit)? = null,
     /** AI providers: the Happy Cloud server's connections, and adding ChatGPT, Claude and API keys; null for any other connection. */
@@ -246,6 +251,8 @@ class AgentSettingsActions(
     val onPrivacy: () -> Unit = {},
     /** What agents may always do in this app; null where the server's agents have no client tools. */
     val onClientTools: (() -> Unit)? = null,
+    /** Location: sharing this phone's, and showing one's own on the profile; null where the server keeps none. */
+    val onLocation: (() -> Unit)? = null,
     /** Disconnects this connection; asked for only after the person confirmed. */
     val onRemove: () -> Unit = {},
     /** Opens this connection's Chief of Staff with [prefix] typed, unsent; null where the person's role can't write to it. */
@@ -268,7 +275,7 @@ data class AgentPerson(val name: String = "", val photo: ImageBitmap? = null, va
  * Data and Storage; Notifications, which is Sharing and on a Cloud server
  * its push settings too), Support Happy's boba row under it, Agents
  * (Agents, Inference: a Happy Agent's accounts or Cloud's providers, Compute, Usage, Plugins), Server (Members,
- * Teams, on Cloud; System monitor where the agent serves one; Billing where
+ * Teams and Policies, on Cloud; System monitor where the agent serves one; Billing where
  * the server answers `GET /v0/payments`); Privacy;
  * the agent's version; About; Disconnect, after a
  * confirm. A device token can't reach
@@ -309,7 +316,7 @@ fun AgentConnectionSettingsScreen(
     // unheaded first group (General, here Appearance; Account, here Profile;
     // Voice; the phone's Data and Storage; and Notifications, Steve's
     // "Sharing is notifications"), then Agents (what new sessions start on, Inference,
-    // Compute, Secrets, Usage, Plugins) and Server (Members, Teams, System monitor; with none, no header). The phone's own cards keep their places: the accounts at the top,
+    // Compute, Secrets, Usage, Plugins) and Server (Members, Teams, Policies, System monitor; with none, no header). The phone's own cards keep their places: the accounts at the top,
     // Support Happy under the first group, Privacy and About at the end.
     val sections = listOf(
         SettingsSection(
@@ -479,6 +486,15 @@ fun AgentConnectionSettingsScreen(
                         onClick = open,
                     )
                 },
+                actions.onPolicies?.let { open ->
+                    SettingsEntry(
+                        id = PolicyTags.ROW,
+                        target = com.slopus.happy.analytics.Screen.SettingsPolicies,
+                        title = stringResource(R.string.policies_title),
+                        icon = { SettingsTile(Ionicon.ShieldOutline, SettingsTiles.blue) },
+                        onClick = open,
+                    )
+                },
                 // Desktop's Server group: the machine the agent runs on (ce24ec454), no Surface of its own.
                 actions.onSystemMonitor?.let { open ->
                     SettingsEntry(
@@ -502,7 +518,7 @@ fun AgentConnectionSettingsScreen(
             ),
             title = stringResource(R.string.settings_group_team),
         ),
-        privacySection(actions.onPrivacy, actions.onClientTools),
+        privacySection(actions.onPrivacy, actions.onClientTools, actions.onLocation),
         SettingsSection(
             listOfNotNull(
                 daemonVersion?.takeIf(String::isNotBlank)?.let { version ->
@@ -547,7 +563,7 @@ fun AgentConnectionSettingsScreen(
                 listOfNotNull(
                     entry(CloudPushTags.SERVER, stringResource(R.string.cloud_push_server), Ionicon.NotificationsOutline).takeIf { actions.onNotifications != null },
                     entry(AgentSharingTags.row(AutoJoinKind.Tasks), stringResource(R.string.sharing_tasks), Ionicon.PeopleOutline),
-                    entry(AgentSharingTags.row(AutoJoinKind.Surfaces), stringResource(R.string.sharing_surfaces), Ionicon.PeopleOutline),
+                    entry(AgentSharingTags.row(AutoJoinKind.Surfaces), stringResource(R.string.sharing_surfaces), Ionicon.PeopleOutline).takeIf { actions.onMembers == null },
                 )
             }.orEmpty()
             val support = if (com.slopus.happy.BuildConfig.PLAY_ENABLED) supportBobaEntry(aboutActions.onSupport) else null
@@ -608,6 +624,7 @@ internal suspend fun removeAgentConnection(graph: AppGraph, id: String) = graph.
     val open = graph.openAgentId.value == id
     val next = graph.usableAccount(excluding = id)
     // While the connection can still ask: a daemon keeps a phone it was never told to forget, and would go on notifying it.
+    graph.locationSharing.beforeRemoval(id)
     graph.cloudPush.beforeRemoval(id)
     if (HappyCloud.isServer(graph.agentConnections.accounts.value.firstOrNull { it.id == id }?.server)) {
         graph.agentConnections.credentials(id)?.oauth?.let { graph.cloudAccount?.revoke(it) }
@@ -666,7 +683,6 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
     val personPhoto = rememberPhoto(session?.profile?.photo?.collectAsStateWithLifecycle()?.value)
     val theme = graph.theme.resolution.collectAsStateWithLifecycle().value.preference
     val themeLibrary = rememberThemeLibraryRows(graph, connectionId)
-    val sound = session?.completionSound?.collectAsStateWithLifecycle()?.value ?: CompletionSound.Always
     val projectsHidden = session?.projectsHidden?.collectAsStateWithLifecycle()?.value ?: false
     val subtasksKept = session?.hideSubtasksAvailable?.collectAsStateWithLifecycle()?.value ?: false
     val subtasksHidden = session?.subtasksHidden?.collectAsStateWithLifecycle()?.value ?: false
@@ -703,12 +719,13 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
     // Asked of the server's health each time Settings shows: only a Cloud server that lists the account's devices has the row.
     val devices by produceState(false, session, cloud) { value = cloud && session?.client?.let(::AccountDevicesSource)?.offered() == true }
     val clientTools = clientToolsAvailable(graph, connectionId, session)
+    val location = session?.client?.conversationFeatures?.collectAsStateWithLifecycle()?.value?.userLocation == true
     // The server's own Edit, where it takes every avatar kind: greyed for whoever may not manage its configuration.
     val everywhere = session?.entityAvatarsEverywhereAvailable?.collectAsStateWithLifecycle()?.value == true
     val serverEdits = session?.let { rememberEntityAvatarEdits(it) }
     val (face, faceDark) = com.slopus.happy.ui.home.serverFace(agent)
     val serverEditable = agent.nodeCanEdit ?: (permissions?.allows(Permission.CONFIG_MANAGE) == true)
-    val actions = remember(graph, nav, connectionId, switcher, cloud, push, askChief, compute, policy, providerAccounts, plugins, monitor, billing, devices, server, clientTools) {
+    val actions = remember(graph, nav, connectionId, switcher, cloud, push, askChief, compute, policy, providerAccounts, plugins, monitor, billing, devices, server, clientTools, location) {
         AgentSettingsActions(
             onBack = { nav.popBackStack() },
             onProfile = { nav.navigate(AgentProfileRoute(connectionId)) },
@@ -722,6 +739,7 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
             onAgents = { nav.navigate(AgentAgentsRoute(connectionId)) },
             onMembers = if (cloud) ({ nav.navigate(CloudMembersRoute(connectionId)) }) else null,
             onTeams = if (cloud) ({ nav.navigate(CloudTeamsRoute(connectionId)) }) else null,
+            onPolicies = if (cloud) ({ nav.navigate(PoliciesRoute(connectionId)) }) else null,
             onProviderAccounts = if (providerAccounts) ({ nav.navigate(ProviderAccountsRoute(connectionId)) }) else null,
             onProviders = if (cloud) ({ nav.openCloudProviders(connectionId) }) else null,
             onPolicy = if (policy) ({ document -> nav.navigate(PolicyDocumentRoute(connectionId, document.id)) }) else null,
@@ -735,6 +753,7 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
             onNotificationsRow = { reveal -> nav.navigate(AgentSharingRoute(connectionId, reveal = reveal)) },
             onPrivacy = { nav.navigate(PrivacyRoute) },
             onClientTools = if (clientTools) ({ nav.navigate(ClientToolSettingsRoute(connectionId)) }) else null,
+            onLocation = if (location) ({ nav.navigate(LocationSettingsRoute(connectionId)) }) else null,
             onAskChief = if (askChief) ({ prefix -> nav.openChiefOfStaff(connectionId, prefix) }) else null,
             onRemove = {
                 if (switcher != null) switcher.removingFromSettings { removeAgentConnection(graph, connectionId) }
@@ -760,7 +779,7 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
         aboutActions = rememberAboutActions(graph, nav),
         person = AgentPerson(personState.name, personPhoto, rememberPersonSeed(graph, connectionId)),
         appearance = agentAppearanceSections(
-            theme, { graph.theme.pick(com.slopus.happy.ui.theme.ThemeChoice.of(it)) }, projectsHidden, { session?.setProjectsHidden(it) }, sound, { session?.setCompletionSound(it) },
+            theme, { graph.theme.pick(com.slopus.happy.ui.theme.ThemeChoice.of(it)) }, projectsHidden, { session?.setProjectsHidden(it) },
             projectsAvailable = !cloud, toolCallsGrouped = toolCallsGrouped, onToolCallsGrouped = graph.toolCallsGrouped::set,
             subtasksHighlighted = subtasksHighlighted, onSubtasksHighlighted = graph.subtasksHighlighted::set,
             thinkingShown = thinkingShown, onThinkingShown = graph.thinkingShown::set,

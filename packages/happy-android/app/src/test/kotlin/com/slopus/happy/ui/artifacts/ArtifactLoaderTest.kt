@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
@@ -254,8 +255,48 @@ class ArtifactLoaderTest {
         assertEquals(null, (settled(load(files(versions))) as ArtifactUi.Page).app)
     }
 
+    /** Every read on the way fails for the connection many times over: it waits, says nothing is wrong, and opens as if nothing had. */
+    @Test fun aConnectionThatFailsIsWaitedOutHoweverOften() {
+        fun opens(entry: String, type: String, body: String): Triple<ArtifactUi, Set<ArtifactUi>, Int> {
+            val failures = listOf<suspend () -> TransportResponse>(
+                { throw com.slopus.happy.connection.AgentConnectionException(com.slopus.happy.connection.AgentConnectionException.Reason.Unavailable) },
+                { json("""{"error":"draining"}""", 503) },
+                { throw java.io.IOException("reset") },
+                { json("""{"error":"slow down"}""", 429) },
+            )
+            val asks = HashMap<String, Int>()
+            val client = AgentClient(
+                object : Transport {
+                    override suspend fun request(method: String, path: String, credential: String, body_: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
+                        val n = (asks[path] ?: 0).also { asks[path] = it + 1 }
+                        if (n < 30) return failures[n % failures.size]()
+                        return if ("/files/" in path) TransportResponse(200, body = body.toByteArray()) else json("""{"version":${version(1, entry, entry to type)}}""")
+                    }
+
+                    override suspend fun close() {}
+                },
+                "t",
+            )
+            val loader = ArtifactLoader(ArtifactClient(client), null, scope, ArtifactRef("a1", 1, "", "Card", followsLatest = true))
+            val seen = HashSet<ArtifactUi>()
+            kotlinx.coroutines.test.runTest(timeout = kotlin.time.Duration.parse("60s")) {
+                val watching = backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { loader.state.collect { seen += it } }
+                loader.open()
+                watching.cancel()
+            }
+            return Triple(loader.state.value, seen - loader.state.value, asks.entries.first { "/files/" in it.key }.value)
+        }
+        val (document, before, asked) = opens("README.md", "text/markdown", "# Hello")
+        assertEquals("# Hello", (document as ArtifactUi.Document).text)
+        assertEquals(setOf(ArtifactUi.Loading, ArtifactUi.Waiting), before)
+        assertEquals(31, asked)
+        // An app's head that couldn't be read yet is no plain page.
+        val (app, _, _) = opens("index.html", "text/html", """<head><meta name="happy-page-mode" content="app"></head>""")
+        assertEquals(com.slopus.happy.artifacts.AppClose.TopStart, (app as ArtifactUi.Page).app)
+    }
+
     @Test fun aDeletedArtifactSaysSo() {
         assertEquals(ArtifactUi.Message(deleted = true), settled(load(files(emptyMap(), status = 404))))
-        assertEquals(ArtifactUi.Message(deleted = false), settled(load(files(emptyMap(), status = 500))))
+        assertEquals(ArtifactUi.Message(deleted = false), settled(load(files(emptyMap(), status = 403))))
     }
 }

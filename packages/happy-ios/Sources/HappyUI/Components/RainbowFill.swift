@@ -1,7 +1,7 @@
 #if canImport(UIKit)
 import UIKit
 
-/// Happy Desktop's rainbow pill (`.cloud-connect-mobile-onboarding` in
+/// The rainbow scan button (originally in
 /// happy-desktop-ui's cloud-connect.css): a 100° gradient through seven
 /// colours and back to the first, twice the pill's width, drifting along it
 /// once every six seconds, under a soft white sheen from above. Still

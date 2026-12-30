@@ -16,6 +16,8 @@ public struct MentionPlace: Equatable, Sendable {
         case space
         /// A Surface, of its `type` (`vault`, …).
         case surface(type: String)
+        /// A cluster's vault, where its other clients open `happy://vaults/<id>`.
+        case vault
         /// A channel; `private` when only its members see it.
         case channel(private: Bool)
     }
@@ -41,6 +43,7 @@ public struct MentionPlace: Equatable, Sendable {
         case .artifact: .artifact
         case .space: .space
         case .surface: .surface
+        case .vault: .vault
         case .channel: .channel
         }
     }
@@ -150,7 +153,7 @@ public enum Mentions {
                 return order == .orderedSame ? a.id < b.id : order == .orderedAscending
             }
             let surfaces = references.surfaces.values.filter { SurfaceKinds.shown($0.type) }.sorted { byName(($0.name, $0.id), ($1.name, $1.id)) }
-                .map { MentionPlace(kind: .surface(type: $0.type), id: $0.id, name: $0.name) }
+                .map { MentionPlace(kind: references.writesVaultLinks ? .vault : .surface(type: $0.type), id: $0.id, name: $0.name) }
             self.init(
                 tasks: tasks, bots: bots, chats: chats,
                 artifacts: artifacts.filter { !$0.deleted }.map { MentionPlace(kind: .artifact(type: $0.type), id: $0.id, name: $0.title) },
@@ -247,7 +250,7 @@ public enum Mentions {
         var links: [String: String] = [:]
         let text = HappyMarkdownLinks.replace(markdown) { match in
             guard !match.source.hasPrefix("!"), case .reference(let reference)? = match.link?.target,
-                  [.user, .agent, .artifact, .space, .surface, .channel].contains(reference.kind), reference.version == nil, !reference.preview, match.link?.instanceId == nil else { return nil }
+                  [.user, .agent, .artifact, .space, .surface, .vault, .channel].contains(reference.kind), reference.version == nil, !reference.preview, match.link?.instanceId == nil else { return nil }
             let mark = reference.kind == .channel ? "#" : "@"
             let name = HappyReferences.label(match.label).replacingOccurrences(of: "^[@#]", with: "", options: .regularExpression)
             guard !name.isEmpty else { return nil }
@@ -290,12 +293,13 @@ public enum Mentions {
     }
 
     /// The palette's rows for `activeWord`; in a channel (`happy`) the
-    /// writer's own agent first, while what follows the `@` starts "happy",
+    /// writer's own `agent` first, while what follows the `@` starts "happy"
+    /// or its name,
     /// and where it may (`channel`) everyone, while it starts "channel";
     /// then the people (`present` first), then the `places`. After a `#`,
     /// only the channels.
     public static func suggestions(_ activeWord: String, in teammates: [TeamUser], me: String?, present: Set<String> = [], places: Places = Places(),
-                                   happy: Bool = false, channel: Bool = false) -> [ComposerSuggestion] {
+                                   happy: Bool = false, agent: ChannelAgent = ChannelAgent(), channel: Bool = false) -> [ComposerSuggestion] {
         let named = Self.places(activeWord, in: places).compactMap { place in
             link(place).map { ComposerSuggestion(key: "\(place.linkKind.rawValue)-\(place.id)", text: $0, kind: .place(place)) }
         }
@@ -303,12 +307,15 @@ public enum Mentions {
         let people = people(activeWord, in: teammates, me: me, present: present).compactMap { teammate in
             link(teammate).map { ComposerSuggestion(key: "user-\(teammate.id)", text: $0, kind: .person(teammate)) }
         }
-        let lead = (happy && offersHappy(activeWord) ? [Self.happy] : []) + (channel && offersChannel(activeWord) ? [Self.channel] : [])
+        let lead = (happy && offersHappy(activeWord, named: agent.name) ? [Self.happy(agent)] : []) + (channel && offersChannel(activeWord) ? [Self.channel] : [])
         return lead + people + named
     }
 
-    /// The writer's own @happy agent, which a pick writes as `@happy`.
-    public static let happy = ComposerSuggestion(key: "happy", text: MessagingRules.happyToken, kind: .happy)
+    /// The writer's own @happy agent, which a pick writes as `@happy`
+    /// whatever it is called: the server reads no other word.
+    public static func happy(_ agent: ChannelAgent) -> ComposerSuggestion {
+        ComposerSuggestion(key: "happy", text: MessagingRules.happyToken, kind: .happy(agent))
+    }
 
     /// Everyone in the channel, which a pick writes as `@channel`.
     public static let channel = ComposerSuggestion(key: "channel", text: MessagingRules.channelToken, kind: .channel)
@@ -319,10 +326,11 @@ public enum Mentions {
         return needle.isEmpty || "channel".hasPrefix(needle.lowercased())
     }
 
-    /// Whether `activeWord` ("@ha") could still become `@happy`.
-    public static func offersHappy(_ activeWord: String) -> Bool {
+    /// Whether `activeWord` ("@ha") could still become `@happy`, or the name
+    /// the agent goes by.
+    public static func offersHappy(_ activeWord: String, named name: String = ChannelAgent.unnamed) -> Bool {
         let needle = (activeWord.hasPrefix("@") ? String(activeWord.dropFirst()) : activeWord).trimmingCharacters(in: .whitespaces)
-        return needle.isEmpty || "happy".hasPrefix(needle.lowercased())
+        return needle.isEmpty || "happy".hasPrefix(needle.lowercased()) || name.lowercased().hasPrefix(needle.lowercased())
     }
 
     /// The composer once `suggestion` is picked for the `@` or `#` word at

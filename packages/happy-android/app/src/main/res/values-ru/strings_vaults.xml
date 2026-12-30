@@ -157,5 +157,4 @@
     <string name="vaults_files_untitled">Хранилище без названия</string>
     <string name="vaults_files_read_only">Только просмотр</string>
     <string name="vaults_files_no_access">Нет доступа</string>
-    <string name="vaults_files_policy">Хранилище политик</string>
 </resources>

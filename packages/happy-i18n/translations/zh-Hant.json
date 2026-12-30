@@ -828,6 +828,10 @@
     "onboarding.openStep": "開啟 Happy 並選擇 Link Mobile App",
     "onboarding.openBody": "這是電腦上設定的最後一步，QR 碼會顯示在那裡。",
     "onboarding.scanStep": "掃描 QR 碼",
+    "onboarding.setUpServer": "設定伺服器",
+    "onboarding.welcomeEmailBody": "我們會傳送驗證碼到你的電子信箱，輸入後即可繼續。",
+    "onboarding.continueWithoutAccount": "不使用帳號繼續",
+    "onboarding.scanHint": "從 happy.engineering 下載 Happy Desktop，選擇「連結手機 App」。",
     "onboarding.scanButton": "掃描 QR 碼",
     "onboarding.pasteLink": "無法掃描 QR 碼？改為貼上連結",
     "onboarding.pasteLinkTitle": "貼上連結",
@@ -1115,10 +1119,6 @@
     },
     "newWork.botFailed": {
       "t": "無法啟動機器人。${reason}你的文字和附件仍保留在這裡。"
-    },
-    "computerStep.desktopButton": "繼續手機端初始設定",
-    "computerStep.switch": {
-      "t": "在頂端切換到 ${cloud}，然後按一下彩虹色的「${desktopButton}」按鈕。"
     },
     "cloudInvites.revoke": "撤銷",
     "cloudInvites.revokeTitle": "要撤銷此邀請嗎？",

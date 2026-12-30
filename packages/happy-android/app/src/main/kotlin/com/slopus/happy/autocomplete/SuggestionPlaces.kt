@@ -10,6 +10,8 @@ import com.slopus.happy.agent.HappyReferenceKind
 import com.slopus.happy.agent.HappyUrls
 import com.slopus.happy.agent.SurfaceType
 import com.slopus.happy.agent.TeamUser
+import com.slopus.happy.agent.VaultAccess
+import com.slopus.happy.agent.VaultList
 import com.slopus.happy.agent.isArchived
 import com.slopus.happy.chat.str
 import com.slopus.happy.messaging.Channel
@@ -17,9 +19,13 @@ import com.slopus.happy.references.HappyReferences
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
-/** One of the reader's Surfaces an `@` offers. */
+/** One of the reader's Surfaces on a local daemon an `@` offers. */
 @Immutable
 data class MentionSurface(val id: String, val name: String, val type: String)
+
+/** One of Happy Cloud's vaults an `@` offers. */
+@Immutable
+data class MentionVault(val id: String, val name: String)
 
 /**
  * One of the reader's conversations an `@` offers: a bot, a task, a
@@ -54,7 +60,7 @@ data class MentionChannel(val id: String, val name: String, val private: Boolean
  * Everything the composer's `@` and `#` name besides people, as the app
  * lists them (desktop's happyAgentMentionPlaces.ts, and Steve's: "just like
  * in tasks"): the reader's tasks, bots, project chats and automata, their
- * artifacts, Spaces and Surfaces, and the channels.
+ * artifacts, Spaces and vaults (a local daemon's Surfaces), and the channels.
  */
 @Immutable
 data class MentionPlaces(
@@ -63,12 +69,16 @@ data class MentionPlaces(
     val channels: List<MentionChannel> = emptyList(),
     val artifacts: List<MentionArtifact> = emptyList(),
     val spaces: List<MentionSpace> = emptyList(),
+    val vaults: List<MentionVault> = emptyList(),
+    /** Every app on the server opens `happy://vaults/<id>` (its `vaultLinks`); else a vault is linked as `happy://surfaces/<id>`. */
+    val vaultLinks: Boolean = false,
 ) {
     companion object {
         val Empty = MentionPlaces()
 
         /**
-         * From [catalog] (its Surfaces the reader joined, shown here, not
+         * From [catalog] (on [cloud], its vaults the reader may open; on a local
+         * daemon, its Surfaces the reader joined, shown here, not
          * archived, and not pointing at an artifact, bot or task, which is
          * mentioned as itself), home's [feed] (its bots, tasks, project
          * chats and the automata shared there, in its order), [automata]
@@ -83,8 +93,12 @@ data class MentionPlaces(
             artifacts: List<com.slopus.happy.artifacts.ArtifactSummary> = emptyList(),
             spaces: List<com.slopus.happy.spaces.Space> = emptyList(),
             automata: List<com.slopus.happy.shares.AutomatonInfo> = emptyList(),
+            cloud: Boolean = false,
+            vaultLinks: Boolean = false,
         ): MentionPlaces {
-            val surfaces = catalog.surfaces.values
+            val vaults = if (!cloud) emptyList() else VaultList.of(catalog, cloud = true).vaults
+                .filter { it.access != VaultAccess.None && it.name.isNotBlank() }.map { MentionVault(it.id, it.name) }
+            val surfaces = if (cloud) emptyList() else catalog.surfaces.values
                 .filter { surface ->
                     !surface.isArchived() && surface["target"] == null && SurfaceType.shown(surface["type"].str.orEmpty()) &&
                         (surface["members"] as? JsonArray).orEmpty().any { (it as? JsonObject)?.get("userId").str == catalog.userId }
@@ -129,6 +143,8 @@ data class MentionPlaces(
                 channels(channels),
                 artifacts.filter { it.title.isNotBlank() }.map { MentionArtifact(it.id, it.title.trim(), it.type) },
                 spaces.filter { it.title.isNotBlank() }.map { MentionSpace(it.id, it.title.trim(), it.icon) },
+                vaults,
+                vaultLinks,
             )
         }
 
@@ -201,7 +217,7 @@ fun channelWord(word: String): String? = word.takeUnless { it.startsWith('#') &&
  * holds [query], those [present] in this chat first and then everyone else,
  * [self] left out, at most [limit] together, so the places below them show;
  * then the reader's tasks, bots, project chats, automata, artifacts, Spaces
- * and Surfaces ([current] left out), at most [limit] of each, as desktop's
+ * and vaults or Surfaces ([current] left out), at most [limit] of each, as desktop's
  * happyAgentMentionPlaces.ts does. Each is the link that names it. A blank
  * query offers the first of each.
  */
@@ -233,8 +249,12 @@ fun searchMentions(
     val surfaces = places.surfaces.asSequence().filter { matches(it.name) }
         .mapNotNull { surface -> referenceMarkdown(HappyReferenceKind.Surface, surface.id, surface.name)?.let { Suggestion.SurfacePlace(surface, it) } }
         .take(limit).toList()
+    val vaultKind = if (places.vaultLinks) HappyReferenceKind.Vault else HappyReferenceKind.Surface
+    val vaults = places.vaults.asSequence().filter { matches(it.name) }
+        .mapNotNull { vault -> referenceMarkdown(vaultKind, vault.id, vault.name)?.let { Suggestion.VaultPlace(vault, it) } }
+        .take(limit).toList()
     return folks + agents(ConversationKind.Task) + agents(ConversationKind.Bot) + agents(ConversationKind.Project) +
-        agents(ConversationKind.Task, automaton = true) + artifacts + spaces + surfaces
+        agents(ConversationKind.Task, automaton = true) + artifacts + spaces + vaults + surfaces
 }
 
 /** `[title](happy://spaces/<id>)`, the published Space; null for an ID the grammar can't carry or a title that reads as nothing. */

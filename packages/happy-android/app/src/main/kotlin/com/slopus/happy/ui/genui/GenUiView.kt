@@ -42,6 +42,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.snapshots.SnapshotStateMap
@@ -98,6 +100,7 @@ import com.slopus.happy.genui.IconName
 import com.slopus.happy.genui.IconRole
 import com.slopus.happy.genui.Justify
 import com.slopus.happy.genui.Leading
+import com.slopus.happy.genui.MaxHeight
 import com.slopus.happy.genui.Overflow
 import com.slopus.happy.genui.PressRole
 import com.slopus.happy.genui.RenderDocument
@@ -167,6 +170,21 @@ object GenUiSpec {
         IconRole.Inline -> 14.dp
     }
 
+    /** The steps an author caps a chart, a picture or a mosaic at (RENDER.md, `maxHeight`), and a page's exact height. */
+    fun maxHeight(step: MaxHeight): Dp = when (step) {
+        MaxHeight.Short -> 120.dp
+        MaxHeight.Medium -> 200.dp
+        MaxHeight.Tall -> 360.dp
+    }
+
+    /** A capped chart's control, and the least the chart must gain for it to be shown. */
+    val expandTouch = 44.dp
+    val expandPlate = 28.dp
+    val expandGlyph = 16.dp
+    val expandMin = 24.dp
+    /** What a chart with the control leaves at its trailing edge for it. */
+    val expandClear = expandPlate + 8.dp
+
     /** Clamped text's line count. */
     const val clampLines = 2
 }
@@ -215,10 +233,11 @@ internal val LocalGenUiColors = staticCompositionLocalOf { GenUiColors.Light }
 @Immutable
 class GenUiHost(
     val onAction: (key: String, action: Action) -> Unit = { _, _ -> },
-    val onView: (key: String, viewer: ViewerRef) -> Unit = { _, _ -> },
+    /** An override for hosts with their own viewer, such as artifacts. Otherwise [key] and [load] supply the native viewer. */
+    val onView: ((key: String, viewer: ViewerRef) -> Unit)? = null,
     val supports: (Action) -> Boolean = { it !is Action.Unsupported },
     val cached: (path: String) -> Any? = { it },
-    val load: suspend (path: String) -> Any? = { it },
+    val load: suspend (path: String) -> ByteArray? = { null },
     /** The memory cache's name for [path]'s picture, when the model alone doesn't name it (bytes). */
     val key: (path: String) -> String? = { null },
     /** A secret or plugin element's result by its key, where the computer keeps them; read in composition. Null: none, or not kept. */
@@ -231,6 +250,10 @@ class GenUiHost(
     val repeatChoice: (Action) -> Boolean = { false },
     /** The document's form, where this host keeps one (a `gen_ui` tool call's); null draws inputs read-only and `submit` disabled. */
     val form: GenUiFormHost? = null,
+    /** Whether [path]'s picture holds more than one frame: the viewer plays it. */
+    val animated: (path: String) -> Boolean = { false },
+    /** Fills its box with the web page [file], [title] standing until it draws; null where no page may run. */
+    val page: (@Composable (file: String, title: String) -> Unit)? = null,
 )
 
 /**
@@ -239,7 +262,14 @@ class GenUiHost(
  * the version, so a row scrolled away and back keeps its choices.
  */
 @Stable
-class GenUiState {
+class GenUiState(
+    /**
+     * The charts the person expanded past their `maxHeight`, by key. A host
+     * whose card is updated in place, or scrolled away and back, passes the
+     * ones it kept ([rememberExpandedPlots]).
+     */
+    internal val expanded: SnapshotStateMap<String, Boolean> = mutableStateMapOf(),
+) {
     internal val chosen: SnapshotStateMap<String, String> = mutableStateMapOf()
 
     /** The form's local edits, kept with the document so a card scrolled away and back keeps them. */
@@ -290,7 +320,19 @@ class GenUiState {
     }
 }
 
+/** Which charts of the card [id] are expanded, kept through its updates and while a list has scrolled it away. */
+@Composable
+fun rememberExpandedPlots(id: Any): SnapshotStateMap<String, Boolean> = rememberSaveable(
+    id,
+    saver = listSaver(
+        save = { it.keys.toList() },
+        restore = { keys -> mutableStateMapOf<String, Boolean>().apply { keys.forEach { put(it, true) } } },
+    ),
+) { mutableStateMapOf() }
+
 object GenUiTags {
+    /** A capped chart's control. */
+    const val EXPAND = "genui.expand"
     const val VIEW = "genui"
     const val SCROLL = "genui.scroll"
     /** A button's leading glyph, by its [IconName]: `genui.glyph.Lock`, `genui.glyph.Check`. */
@@ -300,6 +342,7 @@ object GenUiTags {
 /** One document being drawn: its elements, the host, and what was done to it. */
 internal class GenUiScope(val document: RenderDocument, val host: GenUiHost, val state: GenUiState) {
     val chosen: SnapshotStateMap<String, String> get() = state.chosen
+    var preview by mutableStateOf<GenUiPreview?>(null)
 
     /** The form's inputs, in document order. */
     val inputs: List<Pair<String, Element.Input>> by lazy { com.slopus.happy.genui.GenUiForms.inputs(document) }
@@ -314,6 +357,9 @@ internal val LocalSurface = staticCompositionLocalOf { Surface.Root }
 
 /** Set by a press with an action on what it wraps. */
 internal val LocalTappable = staticCompositionLocalOf { false }
+
+/** Set by a card that is all its one page: the page has the card's corners, not its own. */
+internal val LocalFlush = staticCompositionLocalOf { false }
 
 /** Set by a grid on its cells: text aligns as its column does. */
 internal val LocalCellEnd = staticCompositionLocalOf<Boolean?> { null }
@@ -358,6 +404,7 @@ fun GenUiView(
             }
         }
     }
+    scope.preview?.let { it.Show { scope.preview = null } }
 }
 
 @Composable
@@ -378,13 +425,14 @@ internal fun Draw(key: String, modifier: Modifier = Modifier, first: Boolean = t
         is Element.Text -> TextView(key, e, modifier)
         is Element.Icon -> IconView(e, modifier)
         is Element.Image -> ImageView(key, e, modifier)
+        is Element.Html -> HtmlView(e, modifier)
         is Element.Pill -> PillView(e, modifier)
         is Element.Button -> ButtonView(key, e, modifier)
         is Element.Press -> PressView(key, e, modifier)
         is Element.Bar -> BarView(e, modifier)
         is Element.Marker -> MarkerView(e, modifier)
         is Element.Spark -> SparkView(e, modifier)
-        is Element.Plot -> PlotView(e, modifier)
+        is Element.Plot -> PlotView(key, e, modifier)
         is Element.Code -> CodeView(key, e, modifier)
         is Element.Input -> InputView(key, e, modifier)
     }
@@ -409,7 +457,12 @@ private fun BoxView(key: String, box: Element.Box, modifier: Modifier, first: Bo
     when (box.role) {
         BoxRole.Card -> {
             val shape = RoundedCornerShape(GenUiSpec.cardRadius)
-            m = m.fillMaxWidth().clip(shape).border(hairline(), colors.divider, shape).padding(GenUiSpec.cardPadding)
+            m = m.fillMaxWidth().clip(shape).border(hairline(), colors.divider, shape)
+            if (box.flush) {
+                CompositionLocalProvider(LocalFlush provides true) { BoxBody(box, m, scope) }
+                return
+            }
+            m = m.padding(GenUiSpec.cardPadding)
             surface = Surface.Card
             bleed = GenUiSpec.cardPadding
         }
@@ -425,7 +478,7 @@ private fun BoxView(key: String, box: Element.Box, modifier: Modifier, first: Bo
             return
         }
         BoxRole.Mosaic -> {
-            Mosaic(box.children, m)
+            Mosaic(box.children, m, box.maxHeight?.let(GenUiSpec::maxHeight))
             return
         }
         else -> Unit

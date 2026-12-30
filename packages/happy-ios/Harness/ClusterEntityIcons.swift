@@ -126,7 +126,7 @@ enum ClusterEntityIcons {
         if bootstrap.contains(#""capabilities":{"#) {
             return bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"entityAvatars":true,"entityIcons":true,"entityPictures":true,"entityArt":true,"entityEmoji":true,"#)
         }
-        return String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"entityAvatars":true,"entityIcons":true,"entityPictures":true,"entityArt":true,"entityEmoji":true}}}"#
+        return String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true,"entityAvatars":true,"entityIcons":true,"entityPictures":true,"entityArt":true,"entityEmoji":true}}}"#
     }
 
     /// What the helper bot wears (`-boticon rocket:9334e6`, with
@@ -150,7 +150,7 @@ enum ClusterEntityIcons {
         }
     }
 
-    private static func json(_ avatar: AgentWire.Avatar?) -> String {
+    static func json(_ avatar: AgentWire.Avatar?) -> String {
         avatar.flatMap { try? JSONEncoder().encode($0) }.map { String(decoding: $0, as: UTF8.self) } ?? "null"
     }
 
@@ -222,6 +222,13 @@ enum ClusterEntityIcons {
         return nil
     }
 
+    /// `pick` rendered as an avatar route serves it, at `path`'s size and theme.
+    static func picture(_ pick: EntityPick, path: String) -> Data? {
+        if case .icon(let icon) = pick { return render(icon.name, color: tone(icon.color, path), size: size(path)) }
+        if case .emoji = pick { return nil }
+        return render(pick, size: size(path))
+    }
+
     /// `-sloweicons S`: S seconds late.
     private static func late(_ response: HTTP1Response?) -> HTTP1Response? {
         guard let seconds = value("-sloweicons").flatMap(Double.init) else { return response }
@@ -230,7 +237,7 @@ enum ClusterEntityIcons {
     }
 
     /// A stand-in photo: a sunset over a sea.
-    private static let photo: Data = {
+    static let photo: Data = {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         return UIGraphicsImageRenderer(size: CGSize(width: 160, height: 160), format: format).pngData { context in

@@ -7,6 +7,36 @@ import XCTest
 /// plugin's store page and install state as the server sends them, and
 /// the buttons, shelves and facts the phone shows from them.
 final class PluginStoreTests: XCTestCase {
+    /// Those made on the server: known by their installation, listed with
+    /// the team's, one from before `installationId` left out.
+    func testCustomPluginsAreListedWithTheTeams() async throws {
+        let server = ProvidersServer()
+        await server.answer("GET /v0/plugins", 200, #"""
+        {"plugins":[{"id":"image","kind":"integration","name":"Image","store":{"tagline":"Pictures","category":{"id":"create","title":"Create","order":0},"publisher":{"name":"Happy","builtIn":true}}}],
+         "customPlugins":[
+          {"id":"image","installationId":"c2","name":"Office lights","description":"Turns the lights on and off.","owner":"team","image":{"digest":"d1","mime":"image/png","thumbhash":null}},
+          {"id":"image","installationId":"c1","name":"Coffee","description":"Makes a cup.","owner":"me","image":null},
+          {"id":"old","name":"Before IDs","owner":"team"},{"id":"blank","installationId":"","name":"Blank"}]}
+        """#)
+        await server.answer("GET /v0/plugins/installations", 200, #"{"installations":[],"canManage":false}"#)
+        let catalog = try await AgentClient(transport: server, token: "t").pluginCatalog()
+        XCTAssertEqual(catalog.custom, [
+            CustomPlugin(id: "c1", pluginId: "image", name: "Coffee", description: "Makes a cup.", isPrivate: true),
+            CustomPlugin(id: "c2", pluginId: "image", name: "Office lights", description: "Turns the lights on and off.", image: PluginImage(digest: "d1")),
+        ])
+        XCTAssertEqual(catalog.custom("c2")?.name, "Office lights")
+        XCTAssertNil(catalog.custom("image"))
+        XCTAssertEqual(catalog.plugin("image")?.name, "Image", "the catalog's own keeps its ID")
+        XCTAssertEqual(catalog.teamCount, 2)
+        XCTAssertEqual(catalog.shelves(.team).map { $0.custom.map(\.id) }, [["c1", "c2"]])
+        XCTAssertEqual(catalog.shelves(.team, query: " LIGHTS ").map { $0.custom.map(\.id) }, [["c2"]])
+        XCTAssertTrue(catalog.shelves(.team, query: "nothing").isEmpty)
+        XCTAssertTrue(catalog.shelves(.discover).allSatisfy(\.custom.isEmpty))
+        await server.answer("GET /v0/plugins", 200, #"{"plugins":[]}"#)
+        let older = try await AgentClient(transport: server, token: "t").pluginCatalog()
+        XCTAssertTrue(older.custom.isEmpty)
+    }
+
     static let catalog = #"""
     {"plugins":[
       {"id":"image","kind":"integration","name":"Image","description":"Generate and edit images with fal.","version":"1",

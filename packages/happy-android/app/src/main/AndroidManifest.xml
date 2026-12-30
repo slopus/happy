@@ -14,6 +14,11 @@
     <!-- The ElevenLabs module's Wi-Fi state permissions would otherwise imply a required Wi-Fi
          feature, hiding the app on devices without Wi-Fi. Nothing here needs Wi-Fi itself. -->
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
+    <!-- "Share device location" (location/), asked for only as it is turned on: approximate, one reading at a time,
+         while the app is open. Never the fine or background permission. A device without location still installs. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.location.network" android:required="false" />
     <!-- The attachment sheet's gallery of recent photos and videos (ui/attach/), asked for as it
          opens; Android 14 may give only some (READ_MEDIA_VISUAL_USER_SELECTED). -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
@@ -37,10 +42,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" tools:node="remove" />
 
     <queries>
-        <!-- Pin a preview's one-time link to a Custom Tabs provider. -->
-        <intent>
-            <action android:name="android.support.customtabs.action.CustomTabsService" />
-        </intent>
         <!-- Only offer an in-app review on devices with Google Play enabled. -->
         <package android:name="com.android.vending" />
         <!-- Whether anything on the phone can open a conversation's video or file. -->
@@ -125,6 +126,7 @@
                 <data android:pathPrefix="/agents/" />
                 <data android:pathPrefix="/workspaces/" />
                 <data android:pathPrefix="/projects/" />
+                <data android:pathPrefix="/quests/" />
                 <data android:pathPrefix="/surfaces/" />
                 <data android:pathPrefix="/users/" />
                 <data android:pathPrefix="/spaces/" />

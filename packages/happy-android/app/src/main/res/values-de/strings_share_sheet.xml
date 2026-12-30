@@ -28,10 +28,12 @@
     <string name="share_kind_settings">Einstellungen</string>
     <string name="share_kind_workspace">Arbeitsbereich</string>
     <string name="share_kind_project">Projekt</string>
+    <string name="share_kind_quest">Quest</string>
     <plurals name="share_preview_members">
         <item quantity="one">%d Mitglied</item>
         <item quantity="other">%d Mitglieder</item>
     </plurals>
     <string name="share_sheet_share_file">Datei teilen</string>
     <string name="share_sheet_title">%1$s teilen</string>
+    <string name="share_kind_folder">Ordner</string>
 </resources>

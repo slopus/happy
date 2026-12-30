@@ -145,9 +145,9 @@ internal fun uninstallAlert(plugin: Plugin, onUninstall: () -> Unit) = Alert(
 /**
  * One installation's page: its state, then for someone who may manage it
  * Set up (each method the plugin offers: a browser sign-in opens in a
- * Custom Tab, fields are typed here and saved), Signed in (the accounts it
- * holds, each disconnected alone) and Remove. A plugin the server no longer
- * offers can only be read.
+ * Custom Tab, fields are typed here and saved) and Signed in (the accounts
+ * it holds, each disconnected alone); the way to its policies; and Remove.
+ * A plugin the server no longer offers can only be read.
  */
 @Composable
 fun PluginInstallationScreen(
@@ -165,6 +165,8 @@ fun PluginInstallationScreen(
     /** The sign-in the saved form goes on with, once the server it named asks for one. */
     next: PluginSignInNext? = null,
     onCopyLink: (PluginInstallation, PluginAuthMethod.OAuth) -> Unit = { _, _ -> },
+    /** Opens the policies on it; null where the server has none. */
+    onPolicies: ((PluginInstallation) -> Unit)? = null,
 ) {
     val snapshot = (state as? PluginsState.Loaded)?.snapshot
     val installation = snapshot?.installations?.firstOrNull { it.id == installationId }
@@ -255,6 +257,7 @@ fun PluginInstallationScreen(
                     }
                 }
             }
+            if (onPolicies != null && !installation.feature) ItemGroup { PoliciesItem(installation, named = false, onPolicies) }
             if (manage) {
                 ItemGroup {
                     Item(

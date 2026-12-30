@@ -20,16 +20,34 @@ extension Search {
 
     /// The types a server with `capabilities.searchV2` adds (sidebar-
     /// folders-mentions-presence 4): tasks, bots and automata as
-    /// themselves, and channels and DMs.
+    /// themselves, channels and DMs. A quest comes as the task it is.
     public static let v2Types = ["task", "bot", "automaton", "channel"]
+
+    /// What a cluster is asked for (`request`'s `vaults`): its vaults as
+    /// themselves, and no Surfaces; none of either while it has no vaults.
+    static func types(v2: Bool, vaults: Bool?) -> [String] {
+        let types = resultTypes + (v2 ? v2Types : [])
+        guard let vaults else { return types }
+        return types.compactMap { type in
+            switch type {
+            case "surface": vaults ? "vault" : nil
+            case "vault_file", "vault_folder": vaults ? type : nil
+            default: type
+            }
+        }
+    }
 
     /// `POST /v0/search`'s body for `query`, as desktop's palette sends it:
     /// no `types`, so every type is searched; with `v2`, every type named,
     /// as the contract asks of clients that check `searchV2`, so a task
-    /// comes as a `task` and not as its conversation.
-    public static func request(_ query: String, limit: Int = remoteLimit, v2: Bool = false) -> JSONValue {
-        var body: [String: JSONValue] = ["q": .string(query), "limit": .number(Double(limit))]
-        if v2 { body["types"] = .array((resultTypes + v2Types).map(JSONValue.string)) }
+    /// comes as a `task` and not as its conversation. A cluster (`vaults`,
+    /// whether it serves them) is always told, so no Surface comes. A
+    /// narrowed `scope` names its own types with `v2`; a computer without it
+    /// is asked for every type all the same, and the phone keeps the
+    /// scope's (`scope(_:)`).
+    public static func request(_ query: String, v2: Bool = false, vaults: Bool? = nil, scope: Scope = .everything) -> JSONValue {
+        var body: [String: JSONValue] = ["q": .string(query), "limit": .number(Double(scope.remoteLimit))]
+        if v2 || vaults != nil { body["types"] = .array(((v2 ? scope.types : nil) ?? types(v2: v2, vaults: vaults)).map(JSONValue.string)) }
         return .object(body)
     }
 
@@ -41,9 +59,9 @@ extension Search {
     public static func fusionKey(_ result: Result) -> String {
         switch result.type {
         case "task", "bot", "automaton": result.agentId.map { "agent:\($0)" } ?? result.key
+        // A cluster's vault, however its result is typed.
+        case "vault", "surface": result.vaultId.map(Vaults.item) ?? result.key
         case "space": result.spaceId.map { "space:\($0)" } ?? result.key
-        // A Happy Cloud server's project, as its rows are keyed (`ServerProject.searchKey`).
-        case "project" where result.id != nil: ServerProject.searchKey(result.id!)
         default: result.key
         }
     }
@@ -55,13 +73,9 @@ extension Search {
         public var type: String
         public var key: String
         public var rank: Int
-        /// A Happy Cloud server's project's own ID, its avatar and owner
-        /// (`project`, `ServerProject`); Happy Agent's projects name theirs
-        /// `projectId`.
-        public var id: String?
-        public var avatar: AgentWire.Avatar?
-        public var ownerUserId: String?
         public var surfaceId: String?
+        /// A cluster's vault, or the one a file or folder is in.
+        public var vaultId: String?
         public var fileId: String?
         public var folderId: String?
         public var messageId: String?
@@ -83,6 +97,10 @@ extension Search {
         /// A task the reader left, and one of their own drafts.
         public var left: Bool?
         public var draft: Bool?
+        /// The content a task has (`ServerDocument`), where the server says,
+        /// and its picture.
+        public var about: AgentWire.About?
+        public var avatar: AgentWire.Avatar?
         /// A page's nearest listed ancestor, nil at the top.
         public var parentId: String?
         /// One of the app's own pages (`page`): which (`PlaceRows.pageIds`).
@@ -100,6 +118,8 @@ extension Search {
         public var kind: String?
         /// A message's `user` or `agent`.
         public var role: String?
+        /// Who wrote a channel's message (a `message` with a `channelId` and no `agentId`).
+        public var authorUserId: String?
         /// When a message was accepted, in epoch milliseconds.
         public var createdAt: Double?
         /// `name`, `content` or `path`.
@@ -119,6 +139,9 @@ extension Search {
             self.key = key
             self.rank = rank
         }
+
+        /// The Surface or vault it is, or is in.
+        public var vault: String? { vaultId ?? surfaceId }
 
         /// What its row is called.
         public var label: String { name ?? title ?? text ?? snippet ?? "" }
@@ -179,13 +202,16 @@ extension AgentClient {
     /// What the computer finds for `query`, best first, asked as desktop
     /// asks (`{q, limit}`, every type). Results of a type the phone doesn't
     /// know are left out. With `v2` (`capabilities.searchV2`), every type
-    /// is named, `Search.v2Types` with them.
-    public func search(_ query: String, limit: Int = Search.remoteLimit, v2: Bool = false) async throws -> Search.Answer {
-        let answer = try await decode(JSONValue.self, "POST", "/v0/search", json: Search.request(query, limit: limit, v2: v2))
-        let known = Set(Search.resultTypes + (v2 ? Search.v2Types : []))
+    /// is named, `Search.v2Types` with them. Only `scope`'s results come back.
+    public func search(_ query: String, v2: Bool = false, scope: Search.Scope = .everything) async throws -> Search.Answer {
+        let vaults = cluster ? servesVaults : nil
+        let answer = try await decode(JSONValue.self, "POST", "/v0/search", json: Search.request(query, v2: v2, vaults: vaults, scope: scope))
+        let known = Set(Search.types(v2: v2, vaults: vaults) + (vaults == true ? ["surface"] : []))
         let results = (answer["results"]?.arrayValue ?? []).compactMap { value -> Search.Result? in
             guard let data = try? JSONEncoder().encode(value), let result = try? JSONDecoder().decode(Search.Result.self, from: data) else { return nil }
-            return known.contains(result.type) ? result : nil
+            // A cluster's Surface that is no vault is something older apps shared.
+            guard known.contains(result.type), !(cluster && result.type == "surface" && result.vaultId == nil) else { return nil }
+            return scope.holds(Search.scope(result)) ? result : nil
         }
         return Search.Answer(results: results, truncated: answer["truncated"]?.boolValue ?? false, partial: answer["partial"]?.boolValue ?? false)
     }

@@ -15,12 +15,12 @@ from pathlib import Path
 # The slow ones, in seconds on an M-series Mac's simulator (CI's run 2-5x).
 SECONDS = {
     'HostedListResizeTests': 90,
-    'HostedHomeListPerfTests': 82,
-    'HostedHomeStaleRowsTests': 74,
+    'HostedHomeStaleRowsTests': 57,
     'HostedSupportVoiceSettingsTests': 45,
     'HostedChatNavigationTests': 41,
     'HostedSessionInfoTests': 40,
     'HostedOfferSheetsTests': 39,
+    'HostedHomeListPerfTests': 38,
     'HostedChatFollowTests': 36,
     'HostedComposeTargetTests': 36,
     'HostedHomeInsetsTests': 36,

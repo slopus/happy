@@ -52,6 +52,26 @@ object DocumentFixtures {
         return editor to box
     }
 
+    /** A document of paragraphs whose blocks have no ID, as another editor may write them. */
+    fun withoutIDs(vararg texts: String): ByteArray {
+        val doc = YDoc(9)
+        val fragment = doc.getXmlFragment(DocumentSchema.FRAGMENT)
+        doc.transact { tr ->
+            val group = YDoc.element("blockGroup")
+            fragment.insert(tr, 0, listOf(group))
+            texts.forEachIndexed { index, words ->
+                val container = YDoc.element("blockContainer")
+                group.insert(tr, index, listOf(container))
+                val paragraph = YDoc.element("paragraph")
+                container.insert(tr, 0, listOf(paragraph))
+                val text = YDoc.text()
+                paragraph.insert(tr, 0, listOf(text))
+                text.insertText(tr, 0, words, emptyList())
+            }
+        }
+        return doc.encodeStateAsUpdate(emptyMap())
+    }
+
     /** What another replica reads after receiving every update. */
     fun replay(base: ByteArray, updates: List<ByteArray>): List<DocumentBlock> {
         val doc = YDoc(5)

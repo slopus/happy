@@ -2,7 +2,6 @@
 import HappyCore
 import HappyLayout
 import LinkPresentation
-import PhotosUI
 import UIKit
 import UniformTypeIdentifiers
 
@@ -11,7 +10,7 @@ import UniformTypeIdentifiers
 /// pickers into uploads, downloads into the share sheet, and the words
 /// for what the computer refused.
 @MainActor
-final class VaultActions: NSObject, UIDocumentPickerDelegate, PHPickerViewControllerDelegate {
+final class VaultActions: NSObject, UIDocumentPickerDelegate {
     let session: Session
     let surfaceId: String
     let vaultName: String
@@ -39,7 +38,7 @@ final class VaultActions: NSObject, UIDocumentPickerDelegate, PHPickerViewContro
     static func message(_ error: Error, name: String? = nil) -> String {
         if let refusal = Strings.refusal(error) { return refusal }
         switch error {
-        case AgentClientError.status(409, "name_taken", _): return Strings.Vaults.nameTaken(VaultEntry.shownName(name ?? ""))
+        case AgentClientError.status(409, "name_taken", _): return Strings.Vaults.nameTaken(name ?? "")
         case AgentClientError.status(409, _, let message):
             return message?.localizedCaseInsensitiveContains("trash") == true ? Strings.Vaults.inTrashRefused : Strings.Vaults.changedElsewhere
         case AgentClientError.status(404, _, _): return Strings.Vaults.gone
@@ -49,6 +48,13 @@ final class VaultActions: NSObject, UIDocumentPickerDelegate, PHPickerViewContro
         }
     }
 
+    /// `name` as people see it: a Happy Agent's app goes without its
+    /// `.artifact`; a cluster has none, so every name is whole.
+    func shownName(_ name: String) -> String { session.isCloud ? name : VaultEntry.shownName(name) }
+
+    /// Whether `name` is one a Happy Agent keeps for apps. A cluster says itself what it refuses.
+    func isAppName(_ name: String) -> Bool { !session.isCloud && VaultEntry.kind(named: name) == .artifact }
+
     func refuse(_ text: String) {
         guard let host else { return }
         Alerts.show(Strings.Vaults.failedTitle, text, on: host.presentedViewController ?? host)
@@ -56,7 +62,7 @@ final class VaultActions: NSObject, UIDocumentPickerDelegate, PHPickerViewContro
 
     func show(_ error: Error, name: String? = nil) {
         guard let host, !(error is CancellationError) else { return }
-        Alerts.show(Strings.Vaults.failedTitle, Self.message(error, name: name), on: host.presentedViewController ?? host)
+        Alerts.show(Strings.Vaults.failedTitle, Self.message(error, name: name.map(shownName)), on: host.presentedViewController ?? host)
     }
 
     /// Runs a change and says so when it is refused; it already shows.
@@ -110,7 +116,7 @@ final class VaultActions: NSObject, UIDocumentPickerDelegate, PHPickerViewContro
     func newFolder(in parent: String?) {
         askName(title: Strings.Vaults.newFolderTitle, current: Strings.Vaults.untitledFolder, action: Strings.Vaults.create) { [weak self] name in
             guard let self else { return }
-            if VaultEntry.kind(named: name) == .artifact { return refuse(Strings.Vaults.artifactSuffixRefused) }
+            if isAppName(name) { return refuse(Strings.Vaults.artifactSuffixRefused) }
             let surfaceId = surfaceId
             perform(name: name) { try await $0.createFolder(surfaceId, parentId: parent, name: name) }
         }
@@ -120,7 +126,7 @@ final class VaultActions: NSObject, UIDocumentPickerDelegate, PHPickerViewContro
         askName(title: Strings.Vaults.renameTitle, current: entry.shownName, action: Strings.Vaults.save) { [weak self] typed in
             guard let self else { return }
             // An app is renamed without its `.artifact`, which it keeps; nothing else may take it.
-            if entry.kind != .artifact, VaultEntry.kind(named: typed) == .artifact { return self.refuse(Strings.Vaults.artifactSuffixRefused) }
+            if entry.kind != .artifact, isAppName(typed) { return refuse(Strings.Vaults.artifactSuffixRefused) }
             let name = entry.kind == .artifact ? VaultEntry.appName(typed) : typed
             guard name != entry.name else { return }
             let (surfaceId, chosen) = (surfaceId, name)
@@ -136,7 +142,7 @@ final class VaultActions: NSObject, UIDocumentPickerDelegate, PHPickerViewContro
             let (engine, surfaceId) = (session.engine, surfaceId)
             Task { [weak self] in
                 do {
-                    try await engine.renameSurface(surfaceId, name: name)
+                    try await engine.renameVault(surfaceId, name: name)
                     renamed?(name)
                 } catch { self?.show(error, name: name) }
             }
@@ -194,54 +200,40 @@ final class VaultActions: NSObject, UIDocumentPickerDelegate, PHPickerViewContro
         MainActor.assumeIsolated { picking = nil }
     }
 
-    private var photosParent: String??
-
+    /// Photos and videos in the app's picker, uploaded as the library keeps
+    /// them; one its editor changed goes as edited.
     func choosePhotos(into parent: String?) {
         guard let host else { return }
-        var configuration = PHPickerConfiguration(photoLibrary: .shared())
-        configuration.selectionLimit = 0
-        configuration.selection = .ordered
-        // The originals, as they are in the library.
-        configuration.preferredAssetRepresentationMode = .current
-        let picker = PHPickerViewController(configuration: configuration)
-        picker.delegate = self
-        photosParent = .some(parent)
-        host.present(picker, animated: true)
-    }
-
-    nonisolated func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
-        let providers = results.map { SendableProvider(provider: $0.itemProvider) }
-        MainActor.assumeIsolated {
-            picker.dismiss(animated: true)
-            guard case .some(let parent) = photosParent else { return }
-            photosParent = nil
+        LibraryPicker.present(from: host, options: .init(limit: .max)) { [weak self] choices in
             Task { [weak self] in
                 var staged: [(url: URL, name: String)] = []
-                for item in providers {
-                    if let file = await Self.load(item) { staged.append(file) }
+                for choice in choices {
+                    guard let pick = await choice() else { continue }
+                    if let file = await Self.stage(pick) { staged.append(file) }
+                    LibraryPicker.discard([pick])
                 }
-                self?.place(staged, into: parent)
+                guard let self else { return }
+                if staged.count < choices.count { refuse(Strings.Library.couldntRead) }
+                place(staged, into: parent)
             }
         }
     }
 
-    private struct SendableProvider: @unchecked Sendable { let provider: NSItemProvider }
-
-    /// The picked asset's original file, copied out of the callback it
-    /// only lives in: a video as a movie, anything else as its image.
-    private nonisolated static func load(_ item: SendableProvider) async -> (url: URL, name: String)? {
-        let provider = item.provider
-        let type = provider.hasItemConformingToTypeIdentifier(UTType.movie.identifier) ? UTType.movie : UTType.image
-        let identifier = provider.registeredTypeIdentifiers.first { UTType($0)?.conforms(to: type) == true } ?? type.identifier
-        let suggested = provider.suggestedName
-        return await withCheckedContinuation { continuation in
-            _ = provider.loadFileRepresentation(forTypeIdentifier: identifier) { url, _ in
-                guard let url else { return continuation.resume(returning: nil) }
-                let ext = url.pathExtension
-                let name = suggested.map { ext.isEmpty || $0.hasSuffix(".\(ext)") ? $0 : "\($0).\(ext)" } ?? url.lastPathComponent
-                continuation.resume(returning: stage(url, name: name, move: false).map { ($0.url, $0.name) })
+    /// A pick in a file of its own under the name it has in the library; a
+    /// camera's shot, which has none, is named for when it was uploaded.
+    private static func stage(_ pick: LibraryPick) async -> (url: URL, name: String)? {
+        let (media, own) = (pick.media, pick.name)
+        return await Task.detached(priority: .userInitiated) {
+            switch media {
+            case .image(let data, let type):
+                let name = own ?? LibraryPicker.named(ComposerAttachmentRules.jpegName(nil, now: Date()), type: type)
+                let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+                guard (try? data.write(to: file)) != nil else { return nil }
+                return stage(file, name: name, move: true)
+            case .video(let file), .file(let file, _):
+                return stage(file, name: own ?? file.lastPathComponent, move: true)
             }
-        }
+        }.value
     }
 
     /// Where uploads wait for the library, which removes each once sent.
@@ -259,15 +251,15 @@ final class VaultActions: NSObject, UIDocumentPickerDelegate, PHPickerViewContro
         }
     }
 
-    /// Uploads `files` into `parent`: one named `*.artifact` as an app,
-    /// anything else as a file. A name already there asks whether to make
+    /// Uploads `files` into `parent`: on a Happy Agent one named
+    /// `*.artifact` as an app, anything else as a file. A name already there asks whether to make
     /// a new version of it or keep both.
     private func place(_ files: [(url: URL, name: String)], into parent: String?) {
         let library = library, surfaceId = surfaceId
         Task { [weak self] in
             for file in files {
                 guard let self else { return }
-                let kind = VaultEntry.kind(named: file.name)
+                let kind: VaultEntry.Kind = isAppName(file.name) ? .artifact : .file
                 let existing = await library.sibling(surfaceId, parentId: parent, named: file.name)
                 if let existing, existing.kind == kind, await self.askReplace(existing.shownName) {
                     await library.upload(surfaceId, parentId: parent, file: file.url, name: existing.name, kind: kind, replacing: existing.id)
@@ -297,7 +289,7 @@ final class VaultActions: NSObject, UIDocumentPickerDelegate, PHPickerViewContro
     func share(_ entry: VaultEntry?, version: Int? = nil, from item: UIBarButtonItem? = nil, view: UIView? = nil) {
         let (path, name) = source(entry, version: version)
         // An app's file keeps `.artifact`, so it uploads back as one; people see its name without.
-        let shown = VaultEntry.shownName(name)
+        let shown = shownName(name)
         download(path, name: name, shown: shown) { [weak self] url in self?.present(share: url, title: shown, from: item, view: view) }
     }
 
@@ -307,7 +299,7 @@ final class VaultActions: NSObject, UIDocumentPickerDelegate, PHPickerViewContro
     func file(_ entry: VaultEntry, version: Int? = nil) async -> URL? {
         let (path, name) = source(entry, version: version)
         return await withCheckedContinuation { going in
-            download(path, name: name, shown: VaultEntry.shownName(name), failed: { going.resume(returning: nil) }) { going.resume(returning: $0) }
+            download(path, name: name, shown: shownName(name), failed: { going.resume(returning: nil) }) { going.resume(returning: $0) }
         }
     }
 
@@ -317,17 +309,20 @@ final class VaultActions: NSObject, UIDocumentPickerDelegate, PHPickerViewContro
         let name: String
         switch entry?.kind {
         case nil:
-            path = AgentClient.vaultZipPath(surfaceId, folderId: nil)
+            path = session.client.vaultZipPath(surfaceId, folderId: nil)
             name = "\(vaultName).zip"
         case .folder:
-            path = AgentClient.vaultZipPath(surfaceId, folderId: entry!.id)
+            path = session.client.vaultZipPath(surfaceId, folderId: entry!.id)
             name = "\(entry!.name).zip"
         case .artifact:
             // The `.artifact` bundle, which uploads back as it was.
-            path = AgentClient.vaultArtifactZipPath(surfaceId, entry!.id, version: version ?? entry!.latestVersion ?? 1)
+            path = session.client.vaultArtifactZipPath(surfaceId, entry!.id, version: version ?? entry!.latestVersion ?? 1)
             name = entry!.name
+        case .bundle:
+            path = session.client.vaultArtifactZipPath(surfaceId, entry!.id, version: version ?? entry!.latestVersion ?? 1)
+            name = entry!.fileName
         case .file:
-            path = AgentClient.vaultContentPath(surfaceId, entry!.id, version: version) + "?download=true"
+            path = session.client.vaultContentPath(surfaceId, entry!.id, version: version) + "?download=true"
             name = entry!.name
         }
         return (path, name)

@@ -82,7 +82,7 @@ fun AgentNotificationsScreen(
                     AutoJoinRow(AutoJoinKind.Tasks, sharing.tasks, onAutoJoin)
                     sharing.surfaces?.let { AutoJoinRow(AutoJoinKind.Surfaces, it, onAutoJoin) }
                 }
-                if (sharing.surfaces == null) ItemGroup {
+                if (sharing.outdated) ItemGroup {
                     Item(stringResource(R.string.sharing_update), titleLines = 0)
                 }
             }

@@ -7,17 +7,20 @@ import HappyWire
 /// a type it doesn't know.
 public enum ViewerTarget: Hashable, Sendable, Codable {
     case agent(String)
+    /// A cluster's vault; a Happy Agent's is a Surface.
+    case vault(String)
     case surface(String)
     case artifact(String)
     case space(String)
     case automaton(String)
 
-    private enum CodingKeys: String, CodingKey { case type, id }
+    private enum CodingKeys: String, CodingKey { case type, id, vaultId }
 
     /// The wire's `type` and `id`.
     public var type: String {
         switch self {
         case .agent: "agent"
+        case .vault: "vault"
         case .surface: "surface"
         case .artifact: "artifact"
         case .space: "space"
@@ -27,13 +30,14 @@ public enum ViewerTarget: Hashable, Sendable, Codable {
 
     public var id: String {
         switch self {
-        case .agent(let id), .surface(let id), .artifact(let id), .space(let id), .automaton(let id): id
+        case .agent(let id), .vault(let id), .surface(let id), .artifact(let id), .space(let id), .automaton(let id): id
         }
     }
 
     public init?(type: String, id: String) {
         switch type {
         case "agent": self = .agent(id)
+        case "vault": self = .vault(id)
         case "surface": self = .surface(id)
         case "artifact": self = .artifact(id)
         case "space": self = .space(id)
@@ -44,6 +48,8 @@ public enum ViewerTarget: Hashable, Sendable, Codable {
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        // A cluster answers a vault as a `surface` with its `vaultId`.
+        if let vault = try container.decodeIfPresent(String.self, forKey: .vaultId) { self = .vault(vault); return }
         let id = try container.decode(String.self, forKey: .id)
         let type = try container.decode(String.self, forKey: .type)
         guard let target = ViewerTarget(type: type, id: id) else {
@@ -171,10 +177,14 @@ struct ViewersAnswer: Decodable, Sendable {
 public struct ViewerActivity: Equatable, Sendable {
     public var active: Bool
     public var device: UserEnvironment.DeviceKind
+    /// This device's id, the environment report's own, for a server that
+    /// keeps the person's last active device (`userLocation`); else nil.
+    public var deviceId: String?
 
-    public init(active: Bool, device: UserEnvironment.DeviceKind) {
+    public init(active: Bool, device: UserEnvironment.DeviceKind, deviceId: String? = nil) {
         self.active = active
         self.device = device
+        self.deviceId = deviceId
     }
 }
 
@@ -186,6 +196,7 @@ extension AgentClient {
         if let activity {
             body["active"] = .bool(activity.active)
             body["deviceKind"] = .string(activity.device.rawValue)
+            if let deviceId = activity.deviceId { body["deviceId"] = .string(deviceId) }
         }
         return .object(body)
     }

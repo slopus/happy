@@ -30,8 +30,8 @@ fun agentTransport(address: String, port: Int, publicUrl: String?, tailcatAvaila
 }
 
 /**
- * Platform-verified TLS. Happy Cloud can multiplex ordinary reads, event streams and
- * plain sends. Other requests, files, WebSocket upgrades and CONNECT keep their own sockets.
+ * Platform-verified TLS. Happy Cloud can multiplex ordinary reads, pictures, event
+ * streams and plain sends. Other requests, files, WebSocket upgrades and CONNECT keep their own sockets.
  */
 class HttpsTransport internal constructor(
     private val origin: AgentOrigin,
@@ -41,8 +41,11 @@ class HttpsTransport internal constructor(
     private val webSockets: OkHttpClient = WebSocketTunnel.client,
     private val attachmentIdleMillis: Long = 30_000,
     cloudClient: OkHttpClient? = null,
+    private val pictureTimeoutMillis: Long = RequestCategory.PICTURE_MILLIS,
+    private val pictureSilenceMillis: Long = RequestCategory.PICTURE_SILENCE_MILLIS,
+    doubtAfterMillis: Long = 5_000,
 ) : Transport {
-    internal val cloud = cloudClient?.let { CloudHttp(origin, it, requestTimeoutMillis) }
+    internal val cloud = cloudClient?.let { CloudHttp(origin, it, requestTimeoutMillis, doubtAfterMillis) }
     private val lock = Any()
     private val sockets = mutableSetOf<TlsSocket>()
     private val tunnels = mutableSetOf<TransportSocket>()
@@ -114,17 +117,26 @@ class HttpsTransport internal constructor(
 
     override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
         try {
-            return withTimeout(if (category == RequestCategory.File) fileTimeoutMillis else requestTimeoutMillis) {
+            val deadline = when (category) {
+                RequestCategory.File -> fileTimeoutMillis
+                RequestCategory.Picture -> pictureTimeoutMillis
+                else -> requestTimeoutMillis
+            }
+            return withTimeout(deadline) {
                 val progress = currentCoroutineContext()[BodyProgress]
-                if (cloud != null && category == RequestCategory.Query && progress == null && cloud.accepts(method, path, body)) {
-                    return@withTimeout cloud.request(path, credential, body, headers)
+                val shared = category == RequestCategory.Query || (category == RequestCategory.Picture && method == "GET")
+                if (cloud != null && shared && progress == null && cloud.accepts(method, path, body)) {
+                    return@withTimeout cloud.request(path, credential, body, headers, category, pictureSilenceMillis.takeIf { category == RequestCategory.Picture })
                 }
                 val head = TailcatHttp.requestHead(method, path, origin.port, credential, body, headers, origin.authority, gzip = true)
                 // Retain the long overall file deadline. On an attachment request, a single
-                // stalled operation must not keep the queue stuck for all fifteen minutes.
+                // stalled operation must not keep the queue stuck for all fifteen minutes,
+                // nor an artifact's file its page.
                 val attachment = category == RequestCategory.File && path.startsWith("/v0/agents/") && "/attachments" in path
+                val artifact = category == RequestCategory.File && method == "GET" && path.startsWith("/v0/artifacts/")
+                val idle = if (attachment || artifact) attachmentIdleMillis else pictureSilenceMillis.takeIf { category == RequestCategory.Picture }
                 suspend fun <T> progressDeadline(block: suspend () -> T): T =
-                    if (attachment) withTimeout(attachmentIdleMillis) { block() } else block()
+                    if (idle != null) withTimeout(idle) { block() } else block()
                 val stream = socket(category)
                 try {
                     progressDeadline { stream.write(head) }
@@ -180,6 +192,15 @@ class HttpsTransport internal constructor(
         old.forEach { it.close() }
         // Tunnels are the browser's, as File sockets are.
         if (category == RequestCategory.File) synchronized(lock) { tunnels.toList().also { tunnels.clear() } }.forEach { it.close() }
+    }
+
+    /**
+     * The shared connections from before may be dead with nothing said: the
+     * server or the carrier forgot them while the phone slept, and OkHttp's
+     * idle clock stood still with it. The next request makes a new one.
+     */
+    override suspend fun resumed() {
+        cloud?.retire()
     }
 
     override suspend fun reset() {

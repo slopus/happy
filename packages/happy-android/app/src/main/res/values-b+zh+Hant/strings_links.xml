@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="links_on">在 %1$s 上</string>
+    <string name="links_unavailable">無法在此開啟</string>
+    <string name="links_gone">電腦無法使用</string>
+    <string name="links_gone_detail">這台電腦已不存在，或者你無權使用它。</string>
+    <string name="links_forbidden">你不能使用這台電腦</string>
+    <string name="links_forbidden_detail">伺服器不允許你開啟它上面的頁面。</string>
+    <string name="links_offline">電腦已離線</string>
+    <string name="links_offline_detail">這台電腦已離線。等它恢復後再試。</string>
+    <string name="links_no_agent">這台電腦上沒有代理</string>
+    <string name="links_no_agent_detail">它的頁面要透過在上面工作的代理開啟。請讓一個代理加入這台電腦，然後再試一次。</string>
+    <string name="links_changed_detail">開啟頁面時電腦的狀態發生了變化。請再試一次。</string>
+</resources>

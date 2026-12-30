@@ -174,8 +174,8 @@ public struct RecordOverlayLayout: Equatable, Sendable {
     /// the dot it grows out of, then centres on the icon it stands in for.
     public static let binSide: CGFloat = 40
 
-    public static func bin(around center: CGPoint) -> CGRect {
-        CGRect(x: center.x - binSide / 2, y: center.y - binSide / 2, width: binSide, height: binSide)
+    public static func bin(around center: CGPoint, side: CGFloat = binSide) -> CGRect {
+        CGRect(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side)
     }
 
     /// The bar a button in a toolbar records in: a capsule as tall as the

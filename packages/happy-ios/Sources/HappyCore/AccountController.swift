@@ -60,6 +60,7 @@ public final class AccountController {
             registry = registry.removing(removing)
         }
     }
+    public let cloudDirectory: CloudDirectory?
     public var cliShareAccess: KeychainShareAccessStore?
     private var registryLoaded = false
     /// Accounts signed out or disconnected whose cleanup hasn't finished:
@@ -106,6 +107,7 @@ public final class AccountController {
         localSettings: KeyValueStore = InMemoryKeyValueStore(),
         accountCredentialStore: AccountCredentialStore? = nil,
         agentConnectionCredentialStore: any AgentConnectionCredentialStore = InMemoryAgentConnectionCredentialStore(),
+        cloudDirectory: CloudDirectory? = nil,
         agentTransport: @escaping @Sendable (AgentConnectionCredentials) -> any AgentTransport = { AgentHTTPTransport(address: $0.address, port: $0.port, publicUrl: $0.publicUrl, tailcatAvailable: $0.tailcatAvailable != false) },
         rnServerImport: @escaping @Sendable () -> ImportedAccountServer = { RNServerConfigImporter.readFromDocuments() },
         localSettingsFactory: ((String) -> KeyValueStore)? = nil,
@@ -115,6 +117,7 @@ public final class AccountController {
         deliveryActivity: @escaping @Sendable (Bool) async -> Void = AccountSession.Dependencies.noDeliveryActivity,
         pushUnregisterStore: any PushUnregisterStore = InMemoryPushUnregisterStore()
     ) {
+        self.cloudDirectory = cloudDirectory
         self.serverConfig = serverConfig
         self.clientID = clientID
         self.accountCredentialStore = accountCredentialStore ?? InMemoryAccountCredentialStore(sharedStore: credentialStore)
@@ -381,7 +384,22 @@ public final class AccountController {
         await ServerProbe(transport: transport).check(url)
     }
 
-    /// `openingComputer`: a paired computer opens rather than the Happy
+    /// A directory membership can be saved just to drive an unfinished
+    /// setup chat. With no explicit selection, ask in Your servers. Older
+    /// pairings without a directory still need the automatic fallback.
+    private var fallbackConnections: [AgentConnection] {
+        agentConnections.usable.filter { connection in
+            guard let owner = agentConnections.membership(for: connection.id)?.accountID else { return true }
+            return cloudDirectory?.entries.contains { $0.id == owner } != true
+        }
+    }
+
+    private var fallbackConnection: AgentConnection? {
+        let candidates = fallbackConnections
+        return candidates.first(where: { !$0.revoked }) ?? candidates.first
+    }
+
+    /// `openingAgentConnection`: a paired computer opens rather than the Happy
     /// account chosen last, `preferred` if it is one (carrying over the
     /// filter that showed a computer's V2 over the account's home).
     public func restore(openingAgentConnection: Bool = false, preferred: String? = nil) async {
@@ -389,11 +407,12 @@ public final class AccountController {
         busy = true
         defer { finishOperation() }
         _ = await prepareStorageDirectory()
+        try? await cloudDirectory?.restore()
         do {
             try await agentConnections.restore()
             if openingAgentConnection, showsAgentConnections, agentConnections.active == nil {
-                let computers = agentConnections.usable.filter { !$0.revoked }
-                if let computer = computers.first(where: { $0.id == preferred }) ?? computers.first { try await agentConnections.select(computer.id) }
+                let chosen = agentConnections.usable.first { $0.id == preferred && !$0.revoked }
+                if let computer = chosen ?? fallbackConnections.first(where: { !$0.revoked }) { try await agentConnections.select(computer.id) }
             }
             if showsAgentConnections, let active = agentConnections.active {
                 _ = try await reconcile()
@@ -408,7 +427,7 @@ public final class AccountController {
         await restoreLegacy()
         // Nothing chosen opens: a paired computer does, unless the person
         // left them all.
-        if fallsBackToAgentConnection, showsAgentConnections, !agentConnections.left, case .signedOut = state, pendingServerConfirmation == nil, let computer = agentConnections.usable.first(where: { !$0.revoked }) ?? agentConnections.usable.first {
+        if fallsBackToAgentConnection, showsAgentConnections, !agentConnections.left, case .signedOut = state, pendingServerConfirmation == nil, let computer = fallbackConnection {
             try? await activateAgentConnection(computer.id)
         }
     }
@@ -616,7 +635,7 @@ public final class AccountController {
         let teardown = agentConnections.forget(id)
         var handOff: Task<AccountSession?, Never>?
         if wasActive, case .agentConnection = state {
-            if let next = agentConnections.usable.first {
+            if let next = fallbackConnections.first {
                 agentConnections.open(next.id)
                 localSettings = settings(for: next.id)
                 state = .agentConnection(next)
@@ -695,7 +714,7 @@ public final class AccountController {
     /// connection opens in its place, else what launch would open (a Happy
     /// account, or the first screen). It stays kept, waitlisted.
     private func closeWaitlisted(_ id: String) {
-        if let next = agentConnections.usable.first(where: { !$0.revoked }) ?? agentConnections.usable.first {
+        if let next = fallbackConnection {
             agentConnections.open(next.id)
             localSettings = settings(for: next.id)
             state = .agentConnection(next)
@@ -715,7 +734,7 @@ public final class AccountController {
     /// confirmed (`pendingServerConfirmation`).
     private func showWithoutHappyAccount() {
         if registry.entries.isEmpty, fallsBackToAgentConnection, showsAgentConnections,
-           let computer = agentConnections.usable.first(where: { !$0.revoked }) ?? agentConnections.usable.first {
+           let computer = fallbackConnection {
             agentConnections.open(computer.id)
             localSettings = settings(for: computer.id)
             state = .agentConnection(computer)
@@ -1123,19 +1142,40 @@ public final class AccountController {
     @discardableResult
     /// `waitlisted` keeps a server whose account is on Happy Cloud's
     /// waitlist, never opened (`AgentConnections.addServer`).
-    public func addServer(_ signedIn: ServerSignInFlow.SignedIn, open: Bool = true, waitlisted: Bool = false) async throws -> (id: String, added: Bool) {
+    public func addServer(_ signedIn: ServerSignInFlow.SignedIn, open: Bool = true, waitlisted: Bool = false,
+                          owner: CloudAccount? = nil, serverID: String? = nil) async throws -> (id: String, added: Bool) {
         guard !busy else { throw AccountSwitchError.operationInProgress }
         busy = true; defer { finishOperation() }
         _ = await prepareStorageDirectory()
         let name = HappyCloud.serverName(signedIn.origin.value) ?? URLComponents(string: signedIn.origin.value)?.host ?? signedIn.origin.value
         let known = Set(agentConnections.accounts.map(\.id))
-        let account = try await agentConnections.addServer(signedIn.origin, signIn: signedIn.record, access: signedIn.access, name: name, instanceId: signedIn.instanceId, select: open,
+        var record = signedIn.record
+        if let serverID, let directory = cloudDirectory {
+            guard let entry = directory.entry(for: owner), !serverID.isEmpty, HappyCloud.isCloud(signedIn.origin.value) else {
+                throw CloudAccountError.signInRequired
+            }
+            record.membership = CloudMembership(accountID: entry.id, serverID: serverID)
+        }
+        let account = try await agentConnections.addServer(signedIn.origin, signIn: record, access: signedIn.access, name: name, instanceId: signedIn.instanceId, select: open,
                                                            waitlisted: waitlisted)
         let added = !known.contains(account.id)
         guard open, !waitlisted else { return (account.id, added) }
         isAddingAccount = false
         try await activateAgentConnection(account.id)
         return (account.id, added)
+    }
+
+    /// Only connections explicitly bound to this directory account go.
+    /// Remove the open one last so handoff goes straight to a survivor.
+    public func signOutCloud(_ entry: CloudDirectory.Entry) async throws {
+        guard let cloudDirectory, !busy else { throw AccountSwitchError.operationInProgress }
+        busy = true
+        defer { finishOperation() }
+        try await cloudDirectory.remove(entry)
+        let owned = agentConnections.accounts.map(\.id).filter { agentConnections.membership(for: $0)?.accountID == entry.id }
+        let active = agentConnections.activeID
+        for id in owned where id != active { _ = disconnect(id) }
+        if let active, owned.contains(active) { _ = disconnect(active) }
     }
 
     /// Shows or hides the paired computers. Hidden while one is open, the
@@ -1152,7 +1192,7 @@ public final class AccountController {
         defer { finishOperation() }
         if showsAgentConnections {
             guard fallsBackToAgentConnection, case .signedOut = state, pendingServerConfirmation == nil,
-                  let computer = agentConnections.usable.first(where: { !$0.revoked }) ?? agentConnections.usable.first else { return }
+                  let computer = fallbackConnection else { return }
             try? await activateAgentConnection(computer.id)
             return
         }

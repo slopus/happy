@@ -145,5 +145,4 @@
     <string name="vaults_files_untitled">無題のボールト</string>
     <string name="vaults_files_read_only">閲覧のみ</string>
     <string name="vaults_files_no_access">アクセス権なし</string>
-    <string name="vaults_files_policy">ポリシーボールト</string>
 </resources>

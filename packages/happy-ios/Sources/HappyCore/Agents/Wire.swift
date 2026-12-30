@@ -125,6 +125,9 @@ extension AgentWire {
             public var sidebarAttachments: Bool?
             /// `PUT /v0/environment` and `deviceId` on sends (API.md, "User environment").
             public var userEnvironment: Bool?
+            /// The person's last active device and where it is
+            /// (`UserLocation`); missing is none, and nothing of it is sent.
+            public var userLocation: Bool?
             /// The plugin routes (`/v0/plugins`); missing is none.
             public var plugins: Bool?
             /// The pipeline routes (`/v0/pipelines`, `/v0/pipeline-runs`); missing is none.
@@ -194,6 +197,10 @@ extension AgentWire {
             /// previewed for the reader (`kind: "happy"`); missing is none,
             /// and the phone fills their cards from what it holds.
             public var happyLinkPreviews: Bool?
+            /// A cluster's vaults (`Vaults.capability`); missing is none.
+            public var vaultsApi: Bool?
+            /// Its clients open `happy://vaults/<id>` (`Vaults.linksCapability`).
+            public var vaultLinks: Bool?
         }
         public var ready: Bool
         public var capabilities: Capabilities?
@@ -245,6 +252,41 @@ extension AgentWire {
         public var running: Int?
     }
 
+    /// The content a task has, a document or a todo list:
+    /// `{ kind, id: <its agent's>, format }`. The kinds are an open set, and
+    /// this app meets ones made after it: whatever stands here, it never
+    /// fails the task it is in, which is then a plain task.
+    public struct About: Equatable, Sendable, Codable {
+        public var kind: String?
+        public var id: String?
+        /// The version its content is written in.
+        public var format: Int?
+
+        public init(kind: String?, id: String?, format: Int?) { self.kind = kind; self.id = id; self.format = format }
+
+        enum CodingKeys: String, CodingKey { case kind, id, format }
+
+        public init(from decoder: Decoder) throws {
+            let container = try? decoder.container(keyedBy: CodingKeys.self)
+            kind = (try? container?.decodeIfPresent(String.self, forKey: .kind)) ?? nil
+            id = (try? container?.decodeIfPresent(String.self, forKey: .id)) ?? nil
+            format = (try? container?.decodeIfPresent(Int.self, forKey: .format)) ?? nil
+        }
+
+        /// `json`'s `about`; nil where it has none.
+        public init?(of json: JSONValue?) {
+            guard let about = json?["about"], about != .null else { return nil }
+            self.init(kind: about["kind"]?.stringValue, id: about["id"]?.stringValue, format: about["format"]?.numberValue.flatMap(Int.init(exactly:)))
+        }
+
+        /// What this app can open of it: nil for a kind it doesn't know, or
+        /// a format newer than its own, which its editor could damage.
+        public var document: ServerDocument.Ref? {
+            guard let id, !id.isEmpty, let kind = ServerDocument.Kind(wire: kind, format: format) else { return nil }
+            return .init(kind, id)
+        }
+    }
+
     public final class Agent: Equatable, Sendable, Codable {
         public let id: String
         /// Nil from a Happy Cloud server, which has no workspaces.
@@ -273,9 +315,12 @@ extension AgentWire {
         /// about (current daemons); older ones send only `updatedAt`.
         public let lastActivityAt: Double?
         public let updatedAt: Double?
+        /// The content its task has; nil for any other.
+        public let about: About?
 
-        public init(id: String, workspaceId: String?, parentAgentId: String? = nil, title: String? = nil, status: String = "idle", wait: AgentWait? = nil, subtasks: [Agent]? = nil, pendingQuestionId: String? = nil, unread: AgentUnread? = nil, canSendMessages: Bool? = nil, archivedAt: Double? = nil, version: String? = nil, retrying: AgentRetrying? = nil, subagents: AgentSubagents? = nil, statusLine: AgentStatusLine? = nil, lastActivityAt: Double? = nil, updatedAt: Double? = nil, rootAgentId: String? = nil, archivingAt: Double? = nil) {
+        public init(id: String, workspaceId: String?, parentAgentId: String? = nil, title: String? = nil, status: String = "idle", wait: AgentWait? = nil, subtasks: [Agent]? = nil, pendingQuestionId: String? = nil, unread: AgentUnread? = nil, canSendMessages: Bool? = nil, archivedAt: Double? = nil, version: String? = nil, retrying: AgentRetrying? = nil, subagents: AgentSubagents? = nil, statusLine: AgentStatusLine? = nil, lastActivityAt: Double? = nil, updatedAt: Double? = nil, rootAgentId: String? = nil, archivingAt: Double? = nil, about: About? = nil) {
             self.id = id
+            self.about = about
             self.workspaceId = workspaceId
             self.rootAgentId = rootAgentId
             self.parentAgentId = parentAgentId
@@ -302,7 +347,7 @@ extension AgentWire {
                 && lhs.unread == rhs.unread && lhs.canSendMessages == rhs.canSendMessages && lhs.archivedAt == rhs.archivedAt
                 && lhs.archivingAt == rhs.archivingAt && lhs.parentAgentId == rhs.parentAgentId && lhs.version == rhs.version
                 && lhs.retrying == rhs.retrying && lhs.subagents == rhs.subagents && lhs.statusLine == rhs.statusLine
-                && lhs.lastActivityAt == rhs.lastActivityAt && lhs.updatedAt == rhs.updatedAt && lhs.rootAgentId == rhs.rootAgentId
+                && lhs.lastActivityAt == rhs.lastActivityAt && lhs.updatedAt == rhs.updatedAt && lhs.rootAgentId == rhs.rootAgentId && lhs.about == rhs.about
         }
 
         /// When its row's time counts from: the daemon's last activity, else
@@ -478,23 +523,21 @@ extension AgentWire {
         public var name: String
         public var version: String?
         /// A vault's on a Happy Cloud server: what the person may do in it
-        /// (`none`, `read`, `write`), and whether it is the Policy vault.
+        /// (`none`, `read`, `write`).
         public var access: String?
-        public var policyVault: Bool?
         /// When it last changed (ms since 1970): what breaks search's ties.
         public var updatedAt: Double?
 
-        public init(id: String, type: String, name: String, version: String? = nil, access: String? = nil, policyVault: Bool? = nil, updatedAt: Double? = nil) {
+        public init(id: String, type: String, name: String, version: String? = nil, access: String? = nil, updatedAt: Double? = nil) {
             self.id = id
             self.type = type
             self.name = name
             self.version = version
             self.access = access
-            self.policyVault = policyVault
             self.updatedAt = updatedAt
         }
 
-        public var vaultAccess: VaultAccess { VaultAccess(access: access, policyVault: policyVault) }
+        public var vaultAccess: VaultAccess { VaultAccess(access: access) }
     }
 
     public struct Mode: Equatable, Sendable, Codable {
@@ -625,9 +668,13 @@ extension AgentWire {
         /// which, and its name when presented. Where the server keeps
         /// widgets, it is drawn live; `document` is its snapshot.
         public var widget: PresentedWidget?
+        /// A `link`'s, kept as sent: `PlaceLink` reads it. `computerName`
+        /// is its computer's name when it was shown.
+        public var link: JSONValue?
+        public var computerName: String?
         private enum CodingKeys: String, CodingKey {
             case type, read, items, layout, document, images, artifactId, artifactType, title, version, shows, command, input, query, operations, files, model, output
-            case target, sources, omittedFiles, agentId, tokensBefore, tokensAfter, form, formRef, widget
+            case target, sources, omittedFiles, agentId, tokensBefore, tokensAfter, form, formRef, widget, link, computerName
         }
 
         /// A presentation's `widget`; one that can't be read is none, never
@@ -805,7 +852,7 @@ extension AgentWire {
                     presentation: presentation,
                     arguments: asks ? rawArguments : rawArguments.map { ToolRaw.bounded($0) },
                     output: (try? result?.decodeIfPresent(String.self, forKey: .output)) ?? nil,
-                    result: name == ServerPreview.toolName ? ServerPreview.keptResult(rawResult) : rawResult.map { ToolRaw.bounded($0) },
+                    result: rawResult.map { ToolRaw.bounded($0) },
                     review: review ?? nil
                 )
             case "compaction": self = .compaction(try Compaction(from: decoder))
@@ -979,6 +1026,9 @@ extension AgentWire {
         public var role: String
         public var createdAt: Double
         public var content: [Block]
+        /// Call IDs whose full presentation or raw fields are available
+        /// separately. Kept with this message, never across replacements.
+        var summarizedCalls: Set<String>?
         public var status: String?
         public var runId: String?
         public var metadata: MessageMetadata?
@@ -1007,7 +1057,7 @@ extension AgentWire {
             self.unreadable = unreadable
         }
 
-        enum CodingKeys: String, CodingKey { case id, role, createdAt, content, status, runId, metadata, error, failure, unreadable, reactions, myReactions, reactionsRevision }
+        enum CodingKeys: String, CodingKey { case id, role, createdAt, content, status, runId, metadata, error, failure, unreadable, reactions, myReactions, reactionsRevision, summarizedCalls }
 
         /// Its reactions as held, nil without any.
         public var heldReactions: MessageReactions? { MessageReactions(reactions: reactions, mine: myReactions, revision: reactionsRevision) }
@@ -1046,8 +1096,9 @@ extension AgentWire {
         public init(from decoder: Decoder) throws {
             let stored = decoder.userInfo[Self.stored] as? Bool == true
             do {
-                if !stored { try MessageSchema.check(decoder) }
+                if !stored { summarizedCalls = try MessageSchema.checkAndFindSummaries(decoder) }
                 let container = try decoder.container(keyedBy: CodingKeys.self)
+                if stored { summarizedCalls = try container.decodeIfPresent(Set<String>.self, forKey: .summarizedCalls) }
                 id = try container.decode(String.self, forKey: .id)
                 role = try container.decode(String.self, forKey: .role)
                 createdAt = try container.decode(Double.self, forKey: .createdAt)
@@ -1070,6 +1121,7 @@ extension AgentWire {
                 self.role = MessageSchema.roles.contains(role) ? role : "agent"
                 createdAt = ((try? container?.decodeIfPresent(Double.self, forKey: .createdAt)) ?? nil) ?? 0
                 content = []
+                summarizedCalls = nil
                 status = nil
                 runId = nil
                 metadata = nil

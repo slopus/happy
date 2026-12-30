@@ -26,6 +26,14 @@ final class LibraryPickerSourcesTests: XCTestCase {
         }.pngData()!
     }
 
+    /// A pick keeps its library name, ending as its bytes are.
+    func testAPickIsNamedAsItsBytesAre() {
+        XCTAssertEqual(LibraryPicker.named("IMG_1.HEIC", type: .heic), "IMG_1.HEIC")
+        XCTAssertEqual(LibraryPicker.named("IMG_1.HEIC", type: .jpeg), "IMG_1.jpeg")
+        XCTAssertEqual(LibraryPicker.named("IMG_2.MOV", type: .quickTimeMovie), "IMG_2.MOV")
+        XCTAssertEqual(LibraryPicker.named("Trip v1.2", type: .jpeg), "Trip v1.2.jpeg")
+    }
+
     func testAPictureFromFilesIsAPicture() throws {
         let url = try copy(png, named: "swatch.png")
         let pick = try XCTUnwrap(LibraryPicker.document(url, videos: false))

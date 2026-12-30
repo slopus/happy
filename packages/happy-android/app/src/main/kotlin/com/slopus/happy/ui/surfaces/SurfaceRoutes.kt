@@ -14,12 +14,15 @@ import com.slopus.happy.ui.artifacts.ArtifactRoute
 import com.slopus.happy.ui.conversation.ConversationRoute
 import com.slopus.happy.ui.documents.DocumentHistoryScreen
 import com.slopus.happy.ui.documents.DocumentVersionScreen
+import com.slopus.happy.ui.messaging.openChannel
 import com.slopus.happy.ui.page
+import com.slopus.happy.ui.vaults.VaultPage
+import com.slopus.happy.ui.vaults.VaultRoute
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
-/** One Surface of an agent connection; [name] titles the bar until the catalog has it. */
+/** One Surface of a local daemon; [name] titles the bar until the catalog has it. */
 @Serializable data class SurfaceRoute(val connectionId: String, val surfaceId: String, val name: String = "")
 
 /** A document's history, newest first. */
@@ -32,6 +35,14 @@ import kotlinx.serialization.json.JsonObject
 fun NavGraphBuilder.surfaceRoutes(graph: AppGraph, nav: NavHostController) {
     page<SurfaceRoute> { entry ->
         val route = entry.toRoute<SurfaceRoute>()
+        // Happy Cloud has none: whatever named one means a vault, or what else has its ID.
+        if (graph.agentSessions.session(route.connectionId)?.client?.cloud == true) {
+            VaultPage(
+                graph, VaultRoute(route.connectionId, route.surfaceId, route.name, link = true), onBack = { nav.popBackStack() }, open = { nav.navigate(it) },
+                channel = { id -> nav.popBackStack(); nav.openChannel(route.connectionId, id) }, artifact = { ArtifactEntry(graph, nav, it) },
+            )
+            return@page
+        }
         val named = graph.agentSessions.session(route.connectionId)?.surfaces?.collectAsStateWithLifecycle()?.value?.get(route.surfaceId)?.name
         val share = com.slopus.happy.ui.shares.Shareable(
             com.slopus.happy.agent.HappyLink.Reference(com.slopus.happy.agent.HappyReferenceKind.Surface, route.surfaceId),
@@ -60,7 +71,7 @@ fun NavGraphBuilder.surfaceRoutes(graph: AppGraph, nav: NavHostController) {
 }
 
 /**
- * Opens a Surface, from wherever it is named (search, a
+ * Opens a local daemon's Surface, from wherever it is named (search, a
  * `happy://surfaces/<id>` link): the screen at once, and a Surface the
  * person isn't in joined on the way (desktop de78af49's
  * `happyAgentRouterSurfaceOpen`), so it takes its place in their list. A

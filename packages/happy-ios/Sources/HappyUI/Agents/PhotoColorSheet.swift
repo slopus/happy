@@ -80,28 +80,35 @@ final class PhotoColorSheet: UIViewController {
         return 76 + 32 + 16 + square * CGFloat(PhotoTools.gridRows) + 24 + 16 + 8 + 36 + 24 + 1 + 22 + 82 + 16
     }
 
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        view.setNeedsLayout()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        let width = view.bounds.width, side: CGFloat = 16
-        close.frame = CGRect(x: side, y: 16, width: 44, height: 44)
-        eyedropper.frame = CGRect(x: width - side - 44, y: 16, width: 44, height: 44)
+        // Inside the system's controls at a side, which stand over the sheet too.
+        let column = ChatColumn(rowWidth: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets))
+        let width = column.width, left = column.x, side: CGFloat = 16
+        close.frame = CGRect(x: left + side, y: 16, width: 44, height: 44)
+        eyedropper.frame = CGRect(x: left + width - side - 44, y: 16, width: 44, height: 44)
         heading.sizeToFit()
-        heading.center = CGPoint(x: width / 2, y: 38)
-        modes.frame = CGRect(x: side, y: 76, width: width - side * 2, height: 32)
+        heading.center = CGPoint(x: left + width / 2, y: 38)
+        modes.frame = CGRect(x: left + side, y: 76, width: width - side * 2, height: 32)
         let square = floor((width - side * 2) / CGFloat(PhotoTools.gridColumns))
-        let field = CGRect(x: (width - square * CGFloat(PhotoTools.gridColumns)) / 2, y: modes.frame.maxY + 16, width: square * CGFloat(PhotoTools.gridColumns), height: square * CGFloat(PhotoTools.gridRows))
+        let field = CGRect(x: left + (width - square * CGFloat(PhotoTools.gridColumns)) / 2, y: modes.frame.maxY + 16, width: square * CGFloat(PhotoTools.gridColumns), height: square * CGFloat(PhotoTools.gridRows))
         grid.frame = field
         spectrum.frame = field
         var y = field.maxY + 24
         opacityTitle.sizeToFit()
-        opacityTitle.frame.origin = CGPoint(x: side + 5, y: y)
+        opacityTitle.frame.origin = CGPoint(x: left + side + 5, y: y)
         y = opacityTitle.frame.maxY + 8
-        opacity.frame = CGRect(x: side, y: y, width: width - side * 2 - 89, height: 36)
-        opacityField.frame = CGRect(x: width - side - 77, y: y, width: 77, height: 36)
+        opacity.frame = CGRect(x: left + side, y: y, width: width - side * 2 - 89, height: 36)
+        opacityField.frame = CGRect(x: left + width - side - 77, y: y, width: 77, height: 36)
         y += 36 + 24
-        rule.frame = CGRect(x: side, y: y, width: width - side * 2, height: 1)
+        rule.frame = CGRect(x: left + side, y: y, width: width - side * 2, height: 1)
         y += 1 + 22
-        preview.frame = CGRect(x: side, y: y, width: 82, height: 82)
+        preview.frame = CGRect(x: left + side, y: y, width: 82, height: 82)
         var x = preview.frame.maxX + 38
         for swatch in swatches {
             swatch.frame = CGRect(x: x - 6, y: y + 26 - 6, width: 42, height: 42)

@@ -15,6 +15,16 @@ final class SharesTests: XCTestCase {
         XCTAssertNil(Shares.Item("space:"))
         XCTAssertEqual(Shares.Item.automaton("a1").key, "automaton:a1")
         XCTAssertEqual(Shares.Item.space("s1").viewerTarget, .space("s1"))
+        XCTAssertEqual(Shares.Item("folder:f1"), .folder("f1"))
+        XCTAssertEqual(Shares.Item.folder("f1").key, "folder:f1")
+        XCTAssertNil(Shares.Item.folder("f1").viewerTarget, "a folder is never on a screen of its own")
+    }
+
+    func testAFolderIsSharedByItsItemAndNeverListedInTheOldSidebar() throws {
+        XCTAssertEqual(Shares.request(.folder("f1"), userIds: ["u1"], message: "Here", mutationId: "m1"),
+                       .object(["item": .string("folder:f1"), "userIds": .array([.string("u1")]), "message": .string("Here"), "mutationId": .string("m1")]))
+        let answer = try JSONValue.decode(Data(#"{"shares":[{"item":"folder:f1","title":"Launch","byUserId":"anna","at":1000,"new":true}]}"#.utf8))
+        XCTAssertEqual(Shares.entries(answer), [], "the new sidebar draws it where it stands")
     }
 
     func testTheListKeepsWhatOpensNewestFirstAndPassesOverTheRest() throws {

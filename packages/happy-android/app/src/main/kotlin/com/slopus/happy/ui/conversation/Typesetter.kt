@@ -341,4 +341,4 @@ class Typesetter internal constructor(private val context: Context) : RowTypeset
 }
 
 /** A person's words lie in their bubble: another person's, where faces show, the face's room further in. */
-internal val ConversationRow.User.proseKind: ProseKind get() = ProseKind.Peer
+internal val ConversationRow.User.proseKind: ProseKind get() = if (person?.faced == true) ProseKind.FacedPeer else ProseKind.Peer

@@ -298,6 +298,8 @@
   "native.genui.unavailable": "Unavailable here",
   "native.genui.saved": "Saved",
   "native.genui.setUp": "Set up",
+  "native.genui.expandChart": "Expand chart",
+  "native.genui.collapseChart": "Collapse chart",
   "native.genui.failed": "Failed",
   "native.genui.applied": "Applied",
   "native.genui.result.setUp": "${title} set up",
@@ -462,12 +464,6 @@
   "native.genuiClusterSecret.unavailable": "This artifact can’t save secrets anymore.",
   "native.lowPowerShimmer.title": "Shimmer in Low Power Mode",
   "native.lowPowerShimmer.description": "Running work keeps its shimmer while Low Power Mode is on. Uses more battery.",
-  "native.preview.open": "Open preview",
-  "native.preview.failed": "Couldn’t open preview",
-  "native.preview.offline": "The computer is offline. Try again when it reconnects.",
-  "native.preview.upgrade": "Update the computer’s software to open previews.",
-  "native.preview.noCompute": "This conversation has no computer attached.",
-  "native.preview.unavailable": "The preview is unavailable. Try again or ask the agent for a new preview.",
   "native.privateTasks.toggle": "Private",
   "native.privateTasks.title": "Create a private thread",
   "native.privateTasks.lede": "Only you can read it. It stays out of memory, and you can set it to delete itself.",
@@ -1816,10 +1812,6 @@
     "t": "Preview",
     "note": "The picked count over the grid, as VoiceOver reads it. A picture's other action: Telegram opens it, the circle picks it."
   },
-  "native.attachMenu.send": {
-    "t": "Send",
-    "note": "The picked count over the grid, as VoiceOver reads it. A picture's other action: Telegram opens it, the circle picks it."
-  },
   "native.attachMenu.confirmHint": {
     "t": "Adds them to the message",
     "note": "A picture's other action: Telegram opens it, the circle picks it. The picked count at the top right, which puts them in the message rather than sending them."
@@ -2084,6 +2076,20 @@
     "t": "Can’t Open This Page",
     "note": "The error page's title and the sentence under it. `computer` is the agent connection's name; `host` the page's host."
   },
+  "native.links.on": {
+    "t": "On ${computer}",
+    "note": "A link’s second line and its sidebar row’s: the computer it opens on, before \" · \" and its address. computer is a name people chose; don’t inflect it."
+  },
+  "native.links.unavailable": "Can’t be opened here",
+  "native.links.gone": "Computer Not Available",
+  "native.links.goneDetail": "This computer is gone, or it isn’t yours to use.",
+  "native.links.forbidden": "You Can’t Use This Computer",
+  "native.links.forbiddenDetail": "The server doesn’t let you open pages on it.",
+  "native.links.offline": "Computer Offline",
+  "native.links.offlineDetail": "This computer is offline. Try again when it’s back.",
+  "native.links.noAgent": "No Agent on This Computer",
+  "native.links.noAgentDetail": "Its pages open through an agent working on it. Ask an agent to join the computer, then try again.",
+  "native.links.changedDetail": "Something changed on the computer while the page was opening. Try again.",
   "native.call.start": {
     "t": "Start voice call",
     "note": "The agent connection's voice call (`CallBarView`). New with the native apps: happy-app has no such bar, so nothing here is in en.ts."
@@ -2351,45 +2357,16 @@
     "t": "[Command completed with no output]",
     "note": "CommandView.tsx (not in en.ts)"
   },
+  "native.cloudConnect.noServers": "No servers yet",
+  "native.cloudConnect.accounts": "Happy accounts",
+  "native.cloudConnect.addAccount": "Add account",
+  "native.cloudConnect.signOut": "Sign out",
+  "native.cloudConnect.signOutWarning": "This removes this account’s servers from this device. Other accounts won’t change.",
   "native.cloudConnect.appleFailed": "Couldn’t sign in with Apple. Try again or choose another sign-in method.",
   "native.cloudConnect.text": {
     "t": "A hardened, high-performance control plane for your agents, hosted by Happy.",
     "note": "Desktop's CLOUD_SLIDES: what Happy Cloud is, then what its plan promises."
   },
-  "native.cloudConnect.text_2": {
-    "t": "Built for teams",
-    "note": "Desktop's CLOUD_SLIDES: what Happy Cloud is, then what its plan promises."
-  },
-  "native.cloudConnect.text_3": {
-    "t": "Collaborate with your team on tasks and documents, and share a feed.",
-    "note": "Desktop's CLOUD_SLIDES: what Happy Cloud is, then what its plan promises."
-  },
-  "native.cloudConnect.text_4": {
-    "t": "Built for lots of agents",
-    "note": "Desktop's CLOUD_SLIDES: what Happy Cloud is, then what its plan promises."
-  },
-  "native.cloudConnect.text_5": {
-    "t": "Run any number of agents, unattended. They keep working even with your laptop closed.",
-    "note": "Desktop's CLOUD_SLIDES: what Happy Cloud is, then what its plan promises."
-  },
-  "native.cloudConnect.text_6": {
-    "t": "Programmable permissions",
-    "note": "Desktop's CLOUD_SLIDES: what Happy Cloud is, then what its plan promises."
-  },
-  "native.cloudConnect.text_7": {
-    "t": "Decide what every agent can see and do, and keep each one isolated.",
-    "note": "Desktop's CLOUD_SLIDES: what Happy Cloud is, then what its plan promises."
-  },
-  "native.cloudConnect.text_8": {
-    "t": "No lock-in",
-    "note": "promises."
-  },
-  "native.cloudConnect.text_9": {
-    "t": "Never locked into someone else's compute. Use ours or yours, and source tokens and RAM from anywhere.",
-    "note": "promises."
-  },
-  "native.cloudConnect.text_10": "Private open source",
-  "native.cloudConnect.text_11": "We share every line of Happy Cloud with select customers and security companies to review.",
   "native.cloudConnect.continueAction": "Continue",
   "native.cloudConnect.expired": {
     "t": "Your Happy Cloud sign-in has ended. Sign in again.",
@@ -2423,18 +2400,6 @@
     "t": "Open any server your account is on.",
     "note": "A test account's sign-in. The way the last sign-in on this phone was made. Your servers, desktop's: one list, the ones in the app first."
   },
-  "native.cloudConnect.pasteLinkMessage": {
-    "t": "Paste an invite link, or the link Happy Desktop shows.",
-    "note": "Your servers, desktop's: one list, the ones in the app first. The list's way to an invite on the phone: its code scanned, or its link pasted."
-  },
-  "native.cloudConnect.signedInAs": {
-    "t": "Signed in as ${email}",
-    "note": "The list's way to an invite on the phone: its code scanned, or its link pasted. The ⋯ menu's title over Use another account."
-  },
-  "native.cloudConnect.signedIn": {
-    "t": "Signed in to Happy Cloud",
-    "note": "The list's way to an invite on the phone: its code scanned, or its link pasted. The ⋯ menu's title over Use another account."
-  },
   "native.cloudConnect.privateServerTitle": {
     "t": "Personal",
     "note": "Your servers: the account's private server, its alone, when it has no name of its own."
@@ -2447,10 +2412,6 @@
     "t": "Continue setting up ${name}",
     "note": "Your servers: a server whose onboarding is still open, to VoiceOver; its button says Continue."
   },
-  "native.cloudConnect.useAnotherAccount": {
-    "t": "Use another account",
-    "note": "The list's way to an invite on the phone: its code scanned, or its link pasted. The ⋯ menu's title over Use another account."
-  },
   "native.cloudConnect.join": {
     "t": "Join",
     "note": "The list's way to an invite on the phone: its code scanned, or its link pasted. The ⋯ menu's title over Use another account."
@@ -2459,9 +2420,21 @@
     "t": "Joined",
     "note": "The list's way to an invite on the phone: its code scanned, or its link pasted. The ⋯ menu's title over Use another account."
   },
-  "native.cloudConnect.createServer": {
-    "t": "Create server",
-    "note": "its link pasted. The ⋯ menu's title over Use another account. The bar's +, to VoiceOver."
+  "native.cloudConnect.createOnDesktop": {
+    "t": "Create from computer",
+    "note": "Your servers' first button: a server made from the computer, not one running on it. Opens the screen Open Happy on your computer. Keep it short: 232 points at 17 semibold."
+  },
+  "native.cloudConnect.createHere": {
+    "t": "Create from this phone",
+    "note": "Your servers' second button: a server made from this phone, in the setup chat, not one running on it. As short as the first."
+  },
+  "native.cloudConnect.createHereTablet": {
+    "t": "Create from this device",
+    "note": "Create from this phone, on an iPad."
+  },
+  "native.cloudConnect.continueOnMobile": {
+    "t": "Continue on mobile",
+    "note": "Under Scan QR code on Open Happy on your computer, signed in: makes the server on this phone instead, in the setup chat."
   },
   "native.cloudConnect.createTitle": {
     "t": "Create your server",
@@ -2641,10 +2614,6 @@
   },
   "native.cloudEmail.emailTitle": {
     "t": "Sign in with email",
-    "note": "The welcome's third way in, under GitHub's."
-  },
-  "native.cloudEmail.emailMessage": {
-    "t": "We’ll email you a code to sign in or create your Happy Cloud account.",
     "note": "The welcome's third way in, under GitHub's."
   },
   "native.cloudEmail.send": {
@@ -3578,7 +3547,7 @@
   },
   "native.computerSignIn.text": {
     "t": "Download Happy from happy.engineering on your computer and open it.",
-    "note": "labels them (its welcome's Happy Cloud toggle and rainbow Continue mobile onboarding) and this step's own rainbow Scan QR code; each of `stepControls` is drawn bold where it appears."
+    "note": "Open Happy on the computer before scanning its code."
   },
   "native.computerSignIn.text_3": {
     "t": "Tap the rainbow ${scan} button below and scan the code your computer shows.",
@@ -4049,6 +4018,9 @@
   "native.happyCalls.saving": "Saving recording…",
   "native.happyCalls.preparing": "Preparing recording…",
   "native.happyCalls.recordingUnavailable": "Recording unavailable",
+  "native.happyCalls.callUnavailable": "Call unavailable",
+  "native.happyCalls.deleteCall": "Delete call?",
+  "native.happyCalls.deleteCallBody": "The call and its recording are deleted for everyone. If it’s still going on, it ends.",
   "native.happyCalls.play": "Play recording",
   "native.happyCalls.pause": "Pause recording",
   "native.happyCalls.position": "Recording position",
@@ -6132,6 +6104,142 @@
   "native.plugins.status.failed": "Couldn’t install",
   "native.plugins.status.notConfigured": "Needs setup",
   "native.plugins.status.methodUnavailable": "Needs setup again",
+  "native.policies.title": {
+    "t": "Policies",
+    "note": "Page and Settings row name: the server’s access policies, which say what people and agents may do. Not the security policy document."
+  },
+  "native.policies.loading": {
+    "t": "Loading policies…",
+    "note": "Placeholder while the policies load."
+  },
+  "native.policies.empty": {
+    "t": "No policies yet",
+    "note": "When the server has no policies."
+  },
+  "native.policies.failed": {
+    "t": "Couldn’t load policies",
+    "note": "When the policies could not be read."
+  },
+  "native.policies.forbidden": {
+    "t": "You don’t have permission to see policies",
+    "note": "When the person may not see the policies."
+  },
+  "native.policies.unavailable": {
+    "t": "This server has no policies",
+    "note": "When the server is too old to have policies."
+  },
+  "native.policies.hidden": {
+    "t": "This isn’t available to you",
+    "note": "When a plugin or its tool can’t be looked at: it is hidden from the person, or gone."
+  },
+  "native.policies.gone": {
+    "t": "This policy was deleted",
+    "note": "On a policy’s page, when the policy was deleted while it was open."
+  },
+  "native.policies.policy": {
+    "t": "Policy",
+    "note": "Title of one policy’s page."
+  },
+  "native.policies.allow": {
+    "t": "Allow",
+    "note": "Effect of a policy that allows something."
+  },
+  "native.policies.deny": {
+    "t": "Deny",
+    "note": "Small mark on a policy that forbids something."
+  },
+  "native.policies.onUse": {
+    "t": "Decided when used",
+    "note": "When a policy or an outcome isn’t known in advance: the server decides each time the tool is used."
+  },
+  "native.policies.allowed": {
+    "t": "Allowed",
+    "note": "What happens when an agent uses a tool: it may."
+  },
+  "native.policies.denied": {
+    "t": "Denied",
+    "note": "What happens when an agent uses a tool: it may not."
+  },
+  "native.policies.off": {
+    "t": "Off",
+    "note": "Small mark on a policy that is switched off."
+  },
+  "native.policies.on": {
+    "t": "On",
+    "note": "State of a policy that is switched on."
+  },
+  "native.policies.notYou": {
+    "t": "Not for your agents",
+    "note": "Small mark on a policy none of whose rules is for the reader’s own agents."
+  },
+  "native.policies.ignored": {
+    "t": "Ignored by the server",
+    "note": "Section of policies the server can’t read, which decide nothing."
+  },
+  "native.policies.ignoredWhy": {
+    "t": "Why it’s ignored",
+    "note": "Label on a policy’s page over why the server ignores it."
+  },
+  "native.policies.category": {
+    "t": "Category",
+    "note": "Label on a policy’s page over what kind of thing it is about."
+  },
+  "native.policies.state": {
+    "t": "State",
+    "note": "Label on a policy’s page over whether it allows or denies and is on or off."
+  },
+  "native.policies.changed": {
+    "t": "Last changed",
+    "note": "Label on a policy’s page over who changed it last and when."
+  },
+  "native.policies.agentFor": {
+    "t": "An agent for ${name}",
+    "note": "Who changed a policy: an agent, working for the person named."
+  },
+  "native.policies.anAgent": {
+    "t": "An agent",
+    "note": "Who changed a policy: an agent, for no one known."
+  },
+  "native.policies.showJSON": {
+    "t": "Show JSON",
+    "note": "Opens a policy’s technical contents, folded by default."
+  },
+  "native.policies.hideJSON": {
+    "t": "Hide JSON",
+    "note": "Folds a policy’s technical contents again."
+  },
+  "native.policies.copyJSON": {
+    "t": "Copy JSON",
+    "note": "Copies a policy’s technical contents."
+  },
+  "native.policies.applying": {
+    "t": "Policies that apply",
+    "note": "Heading over the policies that apply to a plugin or a tool."
+  },
+  "native.policies.noneApply": {
+    "t": "No policies apply",
+    "note": "In place of the policies that apply, when there are none."
+  },
+  "native.policies.outcomes": {
+    "t": "According to policies",
+    "note": "Heading over whether the policies let the reader’s agents use a tool. Not whether the tool works."
+  },
+  "native.policies.toolsUnavailable": {
+    "t": "This plugin’s tools can’t be listed right now",
+    "note": "When a plugin can’t say its tools for the moment, so one of them can’t be checked. It is tried again by itself."
+  },
+  "native.policies.tools": {
+    "t": "Tools",
+    "note": "Heading over a plugin’s tools, each opening what applies to it."
+  },
+  "native.policies.searchTools": {
+    "t": "Search tools",
+    "note": "Placeholder of the search field over a plugin’s tools."
+  },
+  "native.policies.noTools": {
+    "t": "No tools match",
+    "note": "When a search of a plugin’s tools finds none."
+  },
   "native.policyDocuments.title": "Instructions",
   "native.policyDocuments.title_2": "Security Policy",
   "native.policyDocuments.about": "Every agent on this server follows these instructions (AGENTS.md).",
@@ -7371,6 +7479,7 @@
   "native.sidebarArrangement.save": "Save",
   "native.sidebarArrangement.deleteConfirm": "Delete “${name}”?",
   "native.sidebarArrangement.deleteBody": "Its pins go. Nothing in it is deleted, and tasks stay as they are.",
+  "native.sidebarArrangement.deleteBodyLinks": "Its pins go, and links kept only here are deleted. Nothing else in it is deleted, and tasks stay as they are.",
   "native.sectionAdd.label.bot": {
     "t": "New Bot",
     "note": "What a sidebar heading's \"+\" says to VoiceOver (`Row.add`)."
@@ -7470,17 +7579,9 @@
   "native.spaces.sharing_3": "Private",
   "native.spaces.sharing_4": "Shared",
   "native.spaces.source": "Fork of v${version}",
-  "native.start.button": {
-    "t": "Start",
-    "note": "The first screen. Not in happy-app's catalogs; English only, as Android's are."
-  },
   "native.start.more": {
     "t": "More",
     "note": "The first screen. Not in happy-app's catalogs; English only, as Android's are."
-  },
-  "native.start.close": {
-    "t": "Close",
-    "note": "The first screen. Not in happy-app's catalogs; English only, as Android's are. Connect's way out, at the top left."
   },
   "native.start.enterLink": {
     "t": "Enter link manually",
@@ -7506,48 +7607,12 @@
     "t": "Download from ",
     "note": "The screen after Start (Kirill's words): where desktop offers this phone its code, during its onboarding or later in its settings, and where to get it. Desktop's own names for the two."
   },
-  "native.start.toggleSelfHosted": {
-    "t": "Self Hosted",
-    "note": "settings, and where to get it. Desktop's own names for the two. The toggle over Start: where the agents run, and Start's words for each (the next step it opens)."
-  },
-  "native.start.toggleCloud": {
-    "t": "Cloud",
-    "note": "settings, and where to get it. Desktop's own names for the two. The toggle over Start: where the agents run, and Start's words for each (the next step it opens)."
-  },
-  "native.start.cloudTag": {
-    "t": "Beta",
-    "note": "The toggle over Start: where the agents run, and Start's words for each (the next step it opens). The tag on the toggle's Cloud."
-  },
-  "native.start.cloudTagWaitlist": {
-    "t": "Beta · Waitlist",
-    "note": "for each (the next step it opens). The tag on the toggle's Cloud. Happy Cloud's tag while a server of this phone's waits on the waitlist."
-  },
-  "native.start.cloudAction": {
-    "t": "Continue",
-    "note": "for each (the next step it opens). The tag on the toggle's Cloud. Happy Cloud's tag while a server of this phone's waits on the waitlist."
-  },
-  "native.start.computerAction": {
-    "t": "Pair my computer",
-    "note": "for each (the next step it opens). The tag on the toggle's Cloud. Happy Cloud's tag while a server of this phone's waits on the waitlist."
-  },
-  "native.start.or": {
-    "t": "or",
-    "note": "The tag on the toggle's Cloud. Happy Cloud's tag while a server of this phone's waits on the waitlist. Between Start and Scan QR code, faint: either way in will do."
-  },
-  "native.start.noComputer": {
-    "t": "No computer handy?",
-    "note": "Happy Cloud's tag while a server of this phone's waits on the waitlist. Between Start and Scan QR code, faint: either way in will do. Open Happy on your computer's way on without one: Happy Cloud's sign-in."
-  },
-  "native.start.onThisPhone": {
-    "t": "Continue on this phone",
-    "note": "Happy Cloud's tag while a server of this phone's waits on the waitlist. Between Start and Scan QR code, faint: either way in will do. Open Happy on your computer's way on without one: Happy Cloud's sign-in."
-  },
   "native.start.stepDownloadPrefix": {
     "t": "Download Happy on your computer from ",
     "note": "Open Happy on your computer's two steps, for Local and Happy Cloud alike: both end in a code this phone scans. The first ends in the site, a link."
   },
   "native.start.stepFollow": {
-    "t": "Follow setup until you see a QR code.",
+    "t": "Follow setup until you see the pairing QR code.",
     "note": "Open Happy on your computer's two steps, for Local and Happy Cloud alike: both end in a code this phone scans. The first ends in the site, a link."
   },
   "native.start.text": {
@@ -8884,6 +8949,7 @@
   "native.toolTitle.archiveWorkspace": "Archive workspace",
   "native.toolTitle.readBranchMetadata": "Read branch metadata",
   "native.toolTitle.listProjects": "List projects",
+  "native.toolTitle.listQuests": "List quests",
   "native.toolTitle.setProjectAvatar": "Set project avatar",
   "native.toolTitle.runWorkflow": "Run workflow",
   "native.toolTitle.listWorkflows": "List workflows",
@@ -8959,6 +9025,12 @@
     "t": "an unavailable ${kind}",
     "note": "kind is a raw kind word such as artifact or vault"
   },
+  "native.search.scopeEverything": "Everything",
+  "native.search.scopeChannels": "Channels",
+  "native.search.scopePeople": "People",
+  "native.search.scopeAgents": "Agents",
+  "native.search.scopeArtifacts": "Artifacts",
+  "native.search.scopes": "Search in",
   "native.search.notJoined": "${kind} · not joined",
   "native.newSessionChoices.notSupportedBy": "Not supported by ${agent}",
   "native.newSessionScreenModel.ask": "Ask ${agent}",
@@ -9229,16 +9301,16 @@
     "note": "Under @channel in the @ mention picker in a channel: picking it mentions every member. Keep @channel untranslated elsewhere."
   },
   "native.messaging.openMyHappy": {
-    "t": "Open my Happy conversation",
-    "note": "Menu item and settings row in a channel: open the person's own conversation with their Happy agent. Happy is the product/agent name; keep it."
+    "t": "Open my ${agent} conversation",
+    "note": "Menu item and settings row in a channel: open the person's own conversation with their Happy agent. agent is its name on this server, such as Happy."
   },
   "native.messaging.noHappyYet": {
-    "t": "No Happy conversation yet",
-    "note": "Happy is the agent's name; keep it."
+    "t": "No ${agent} conversation yet",
+    "note": "agent is the agent's name on this server, such as Happy."
   },
   "native.messaging.noHappyYetBody": {
-    "t": "Mention @happy here to ask your Happy. Its conversation opens from here once it has started.",
-    "note": "Keep @happy exactly as written (what the person types). Happy is the agent's name."
+    "t": "Mention @happy here to ask your ${agent}. Its conversation opens from here once it has started.",
+    "note": "Keep @happy exactly as written (what the person types). agent is the agent's name on this server, such as Happy."
   },
   "native.messaging.forYou": {
     "t": "you",
@@ -9253,8 +9325,8 @@
     "note": "Beside the agent name Happy on its message in a channel: the member it acts for. name is a person's name, or the word for “you”. Names can't be inflected; choose a wording that works with any name in its base form."
   },
   "native.messaging.thinking": {
-    "t": "Happy (for ${names}) is thinking…",
-    "note": "Channel header while members' Happy agents work. names is a list of people's names already joined (“Olga and Sam”), or “you”. Names can't be inflected; choose a wording that works with them in their base form. Keep Happy."
+    "t": "${agent} (for ${names}) is thinking…",
+    "note": "Channel header while members' Happy agents work. names is a list of people's names already joined (“Olga and Sam”), or “you”. Names can't be inflected; choose a wording that works with them in their base form. agent is the agents' name on this server, such as Happy."
   },
   "native.sidebarArrangement.pinAsAvatar": {
     "t": "Pin as large avatar",
@@ -9268,10 +9340,6 @@
     "t": "Add large bot avatars",
     "note": "Menu item: add a row of large bot avatars to a sidebar space."
   },
-  "native.newTab.start": {
-    "t": "Start",
-    "note": "Section heading on the New Tab page: what to start (a thread, channel or DM)."
-  },
   "native.newTab.thread": {
     "t": "Thread",
     "note": "Card on the New Tab page: start a conversation with an agent."
@@ -9283,10 +9351,6 @@
   "native.newTab.dm": {
     "t": "DM",
     "note": "Card on the New Tab page: a direct message. Use the usual short form for direct message in the language."
-  },
-  "native.newTab.goTo": {
-    "t": "Go to",
-    "note": "Section heading on the New Tab page: places to go to (Spaces, Plugins, Automations)."
   },
   "native.newTab.spaces": {
     "t": "Spaces",
@@ -9341,8 +9405,8 @@
     "note": "Search field placeholder."
   },
   "native.newTab.newChannel": {
-    "t": "+ New channel",
-    "note": "List row; keep the leading “+ ”."
+    "t": "New channel",
+    "note": "List row, beside a plus."
   },
   "native.newTab.createChannel": {
     "t": "Create #${name}",
@@ -9353,8 +9417,8 @@
     "note": "Search field placeholder."
   },
   "native.newTab.newGroupDM": {
-    "t": "+ New group DM",
-    "note": "List row; keep the leading “+ ”. DM: direct message, the same short form as the DM card."
+    "t": "New group DM",
+    "note": "List row, beside a plus. DM: direct message, the same short form as the DM card."
   },
   "native.newTab.recent": {
     "t": "Recent",
@@ -9364,41 +9428,9 @@
     "t": "People",
     "note": "List section heading."
   },
-  "native.newTab.inLabel": {
-    "t": "In:",
-    "note": "Short label before the chosen channel, above the composer."
-  },
-  "native.newTab.toLabel": {
-    "t": "To:",
-    "note": "Short label before the chosen people, above the composer."
-  },
-  "native.newTab.createAndSend": {
-    "t": "Create & send",
-    "note": "Button: create the new channel and send the message."
-  },
-  "native.newTab.send": {
-    "t": "Send",
-    "note": "Button."
-  },
-  "native.newTab.pickChannel": {
-    "t": "Pick a channel",
-    "note": "Placeholder after “In:” when no channel is chosen yet."
-  },
-  "native.newTab.pickPeople": {
-    "t": "Pick someone",
-    "note": "Placeholder after “To:” when nobody is chosen yet."
-  },
   "native.newTab.notAvailable": {
     "t": "Not available on this server",
     "note": "Under a card the server doesn't offer."
-  },
-  "native.newTab.picturesInThreads": {
-    "t": "Pictures go in a thread for now. Remove them to send here, or pick Thread.",
-    "note": "Thread is the card's name; use the same word as for the Thread card."
-  },
-  "native.newTab.sendFailed": {
-    "t": "Couldn’t send",
-    "note": "Error notice."
   },
   "native.widgets.title": {
     "t": "Widgets",
@@ -9684,10 +9716,6 @@
     "t": "Read only",
     "note": "Under a vault’s name on the Files page: the reader may look but not change it."
   },
-  "native.files.policy": {
-    "t": "Policies",
-    "note": "Under the Policy vault’s name on the Files page: the vault holding the server’s policies."
-  },
   "native.newTab.handbookDetail": {
     "t": "Read how work is done here",
     "note": "Under the Handbook card on the New Tab page."
@@ -9696,32 +9724,18 @@
     "t": "See what your team remembers",
     "note": "Under the Memory card on the New Tab page."
   },
+  "native.newTab.questsDetail": {
+    "t": "See what your team is working toward",
+    "note": "Under the Quests card on the New Tab page."
+  },
   "native.newTab.filesDetail": {
     "t": "Browse your team’s vaults",
     "note": "Under the Files card on the New Tab page."
   },
-  "native.computerHandoff.cardTitle": "Get Happy on your computer",
-  "native.computerHandoff.cardBody": "Your projects live on your computer. Connect it, and your agents can open them, run code and do real work.",
-  "native.computerHandoff.continue": "Continue on desktop",
-  "native.computerHandoff.mobile": {
-    "t": "Continue here",
-    "note": "Second button on the chat's computer card, and on the screen it opens: set up on this phone instead. Under \"Continue on desktop\"; it may wrap."
-  },
-  "native.computerHandoff.mobileResult": {
-    "t": "Continuing here",
-    "note": "The computer card after \"Continue here\": the setup goes on here, on the phone."
-  },
-  "native.computerHandoff.done": {
-    "t": "Continued on your computer",
-    "note": "The computer card once the computer is connected and its name isn't known: the setup went on there."
-  },
-  "native.computerHandoff.doneNamed": {
-    "t": "Continued on ${computer}",
-    "note": "The computer card once the computer is connected; ${computer} is its name, such as Sam's MacBook Pro."
-  },
-  "native.computerHandoff.screenTitle": "Continue on your computer",
-  "native.computerHandoff.waitingTitle": "Continuing on your computer",
-  "native.computerHandoff.waitingBody": "Finish setup on your computer. This screen moves on by itself once it's done.",
+  "native.setupSteps.phoneTitle": "Set up Happy",
+  "native.setupSteps.phoneBody": "Finish setup on this phone.",
+  "native.setupSteps.stayHere": "Continue here",
+  "native.setupSteps.stayingHere": "Continuing here",
   "native.messaging.reply": {
     "t": "Reply",
     "note": "Message menu action, a verb: answer this message, quoting it."
@@ -10020,7 +10034,205 @@
     "t": "${name} (with AI)",
     "note": "Who a forwarded message came from, when their agent wrote it as them."
   },
-  "native.serverProjects.untitled": "Project",
-  "native.serverProjects.empty": "Nothing here yet.",
-  "native.serverProjects.owner": "Owned by ${name}"
+  "native.quests.untitled": "Quest",
+  "native.quests.title": "Quests",
+  "native.quests.loading": "Loading quests…",
+  "native.quests.none": {
+    "t": "No quests yet",
+    "note": "Over the empty Quests page."
+  },
+  "native.quests.noneDetail": {
+    "t": "Ask an agent to make one, and it shows up here.",
+    "note": "Under “No quests yet”: only agents make quests, the person asks one in a chat."
+  },
+  "native.quests.failed": {
+    "t": "Couldn’t load the quests",
+    "note": "On the Quests page when its list could not be read, over a Try Again row."
+  },
+  "native.quests.unavailable": {
+    "t": "This server has no quests",
+    "note": "On the Quests page when the server turned quests off while it was open."
+  },
+  "native.quests.tryAgain": "Try Again",
+  "native.quests.chat": {
+    "t": "Ask about this quest, or have it moved forward.",
+    "note": "The line in the empty agent chat of a quest, over a few suggestions."
+  },
+  "native.quests.chatRead": {
+    "t": "Ask anything about this quest.",
+    "note": "The same line for someone who may not change the quest."
+  },
+  "native.quests.askStatus": {
+    "t": "Where does this quest stand?",
+    "note": "A suggestion in the agent chat of a quest; a tap sends it to the agent as the person's own message."
+  },
+  "native.quests.askPlan": {
+    "t": "Plan the next steps",
+    "note": "A suggestion in the agent chat of a quest; a tap sends it to the agent as the person's own message."
+  },
+  "native.quests.owner": "Owned by ${name}",
+  "native.serverDocuments.untitledDocument": "Untitled document",
+  "native.serverDocuments.untitledList": "Untitled list",
+  "native.serverDocuments.document": "Document",
+  "native.serverDocuments.todoList": "Todo list",
+  "native.serverDocuments.newDocument": "New document",
+  "native.serverDocuments.newTodoList": "New todo list",
+  "native.serverDocuments.viewOnly": {
+    "t": "View only",
+    "note": "A small label under the title of a document the person may read but not edit. Short."
+  },
+  "native.serverDocuments.title": {
+    "t": "Title",
+    "note": "VoiceOver's name for the title field in a document's or todo list's header."
+  },
+  "native.serverDocuments.changePicture": "Change picture",
+  "native.serverDocuments.rename": "Rename",
+  "native.serverDocuments.renameFailed": "Couldn’t rename",
+  "native.serverDocuments.createFailed": "Couldn’t create it",
+  "native.serverDocuments.lost": "No longer available",
+  "native.serverDocuments.lostBody": "It was deleted, or you no longer have access to it.",
+  "native.serverDocuments.unsaved": "Changes to “${title}” were not saved",
+  "native.serverDocuments.unsavedBody": "You can no longer edit it. Copy what you wrote to keep it.",
+  "native.serverDocuments.copyText": "Copy text",
+  "native.serverDocuments.discard": {
+    "t": "Discard",
+    "note": "In an alert about text that could not be saved: let it go. The other button is Copy text."
+  },
+  "native.serverDocuments.chat": {
+    "t": "Ask the agent",
+    "note": "VoiceOver's hint on the sidebar icon in a document's or todo list's header, after \"Open sidebar\"."
+  },
+  "native.serverDocuments.documentDetail": {
+    "t": "Write a page together",
+    "note": "Under the Document row of the New Tab page, as native.newTab.dmDetail is under DM."
+  },
+  "native.serverDocuments.todoListDetail": {
+    "t": "Tick things off together",
+    "note": "Under the Todo list row of the New Tab page."
+  },
+  "native.serverDocuments.openSidebar": {
+    "t": "Open sidebar",
+    "note": "VoiceOver, on the sidebar icon in a document's or todo list's header: opens the right sidebar, which holds its agent. Its hint is \"Ask the agent\"."
+  },
+  "native.serverDocuments.closeSidebar": "Close sidebar",
+  "native.serverDocuments.chatDocument": {
+    "t": "Ask about this document, or have it changed for you.",
+    "note": "The line in the empty agent chat of a document, over a few suggestions."
+  },
+  "native.serverDocuments.chatList": {
+    "t": "Ask about this list, or have it changed for you.",
+    "note": "The line in the empty agent chat of a todo list, over a few suggestions."
+  },
+  "native.serverDocuments.chatDocumentRead": {
+    "t": "Ask anything about this document.",
+    "note": "The same line for someone who may not edit the document."
+  },
+  "native.serverDocuments.chatListRead": {
+    "t": "Ask anything about this list.",
+    "note": "The same line for someone who may not edit the todo list."
+  },
+  "native.serverDocuments.askSummarize": {
+    "t": "Summarize this document",
+    "note": "A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message."
+  },
+  "native.serverDocuments.askKeyPoints": {
+    "t": "What are the open questions here?",
+    "note": "A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message."
+  },
+  "native.serverDocuments.askProofread": {
+    "t": "Fix spelling and grammar",
+    "note": "A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message."
+  },
+  "native.serverDocuments.askContinue": {
+    "t": "Continue writing from the end",
+    "note": "A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message."
+  },
+  "native.serverDocuments.askFirst": {
+    "t": "What should be done first?",
+    "note": "A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message."
+  },
+  "native.serverDocuments.askLeft": {
+    "t": "Summarize what is left",
+    "note": "A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message."
+  },
+  "native.serverDocuments.askSplit": {
+    "t": "Break the biggest todo into steps",
+    "note": "A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message."
+  },
+  "native.serverDocuments.askGroup": {
+    "t": "Group the todos under headings",
+    "note": "A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message."
+  },
+  "native.sidebarArrangement.addToFolder": {
+    "t": "Add to folder",
+    "note": "Menu item on a sidebar row: opens a list of the space's folders (and New folder) to put the item in."
+  },
+  "native.sidebarArrangement.moveToFolder": {
+    "t": "Move to folder",
+    "note": "Menu item on a sidebar row inside a folder: opens a list of the space's other folders (and New folder) to move it to."
+  },
+  "native.sidebarArrangement.newFolder": {
+    "t": "New folder",
+    "note": "Menu item and dialog title: make a folder in the sidebar that groups tabs (conversations, pages) under one name."
+  },
+  "native.sidebarArrangement.renameFolder": {
+    "t": "Rename folder",
+    "note": "Menu item and dialog title on a sidebar folder."
+  },
+  "native.sidebarArrangement.ungroup": {
+    "t": "Ungroup",
+    "note": "Menu item on a sidebar folder: the folder goes, for everyone who has it, and its tabs stand on their own where it stood. Nothing is deleted."
+  },
+  "native.sidebarArrangement.removeFromFolder": {
+    "t": "Remove from folder",
+    "note": "Menu item on a sidebar row inside a folder: it leaves the folder (for everyone who has the folder) and stands right after it."
+  },
+  "native.sidebarArrangementRows.emptyFolder": {
+    "t": "Empty folder",
+    "note": "Muted placeholder row under an open sidebar folder that holds nothing yet; a tab can be dragged onto it."
+  },
+  "native.sidebarArrangementStore.notAList": {
+    "t": "Folders and split tabs can only be pinned in a list, not as icons.",
+    "note": "Error said for a moment when the server refuses to pin a folder or split tabs among the sidebar's pinned icons."
+  },
+  "native.sidebarArrangement.shareFolder": {
+    "t": "Share…",
+    "note": "Menu item on a sidebar folder: opens a list of people on the server to share the folder with (with an optional message). It then stands in their sidebar too, marked new."
+  },
+  "native.userLocation.title": "Location",
+  "native.userLocation.share": "Share device location",
+  "native.userLocation.shareFooter": "Happy sends this server your approximate location, only while the app is open. Agents aren’t told it. Artifacts and Spaces you open can read it. Applies to this device on this server; turning it off deletes the location from the server.",
+  "native.userLocation.onProfile": "Show my location on my profile",
+  "native.userLocation.onProfileFooter": "People on this server see your city, region and country on your profile, never coordinates. That includes the place estimated from your network.",
+  "native.userLocation.deniedTitle": "Location Access Is Off",
+  "native.userLocation.denied": "To share your approximate location, allow Happy to use it in the Settings app, then turn this on again.",
+  "native.userLocation.restricted": "Location access is restricted on this device, by Screen Time or a device profile.",
+  "native.userLocation.openSettings": "Open Settings",
+  "native.userLocation.loadFailed": "Couldn’t load your location settings.",
+  "native.userLocation.saveFailed": "Couldn’t save your location settings.",
+  "native.userLocation.timeAndPlace": "Time and location",
+  "native.userLocation.localTime": "Local time",
+  "native.userLocation.language": "Language",
+  "native.userLocation.lastDevice": "Last active device",
+  "native.userLocation.phone": "Phone",
+  "native.userLocation.tablet": "Tablet",
+  "native.userLocation.computer": "Computer",
+  "native.userLocation.place": "Location",
+  "native.userLocation.coordinates": "Coordinates",
+  "native.userLocation.fromNetwork": {
+    "t": "${place} (estimated from network)",
+    "note": "A profile's Location row: \"Berlin, Germany (estimated from network)\"."
+  },
+  "native.userLocation.fromDevice": {
+    "t": "Within ${distance} (from device)",
+    "note": "\"Within 40 m (from device)\"."
+  },
+  "native.userLocation.placeFromDevice": {
+    "t": "${place}, within ${distance} (from device)",
+    "note": "\"Berlin, Germany, within 40 m (from device)\"."
+  },
+  "native.userLocation.placeOnlyFromDevice": {
+    "t": "${place} (from device)",
+    "note": "The device's own reading, its radius unknown."
+  }
 }

@@ -399,6 +399,8 @@ class AboutActions(
     val onSupport: () -> Unit = {},
     /** Billing belongs to the phone's store/account, even with an agent's proxied browser open. */
     val onManageSubscriptions: () -> Unit = { onOpenUrl(SettingsSpec.SUBSCRIPTIONS_URL) },
+    /** Debug and preview builds: either of the experiment's first screens ([com.slopus.happy.ui.start.FirstScreenTest]). */
+    val onFirstScreen: (() -> Unit)? = null,
 )
 
 /** Support us (29 heart in a red tile; Pro gets the thanks and no action). */
@@ -442,7 +444,7 @@ fun supportSection(about: AboutInfo, actions: AboutActions) = SettingsSection(
  */
 @Composable
 fun aboutSection(about: AboutInfo, actions: AboutActions) = SettingsSection(
-    listOf(
+    listOfNotNull(
         SettingsEntry(
             id = SettingsTags.WHATS_NEW,
             control = com.slopus.happy.analytics.Control.AboutWhatsNew,
@@ -493,6 +495,14 @@ fun aboutSection(about: AboutInfo, actions: AboutActions) = SettingsSection(
             chevron = false,
             onClick = actions.onVersion,
         ),
+        actions.onFirstScreen?.let {
+            SettingsEntry(
+                id = SettingsTags.FIRST_SCREEN,
+                title = "First screen (test A/B)",
+                icon = { SettingsTile(Ionicon.BugOutline, SettingsTiles.gray) },
+                onClick = it,
+            )
+        },
     ),
     // In developer mode, first under the card: that it is on and how to turn it off.
     footer = listOfNotNull(

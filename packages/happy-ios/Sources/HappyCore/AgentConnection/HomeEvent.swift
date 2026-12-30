@@ -20,7 +20,11 @@ enum HomeEvent {
     static let types: Set<String> = ["task.created", "task.updated", "task.removed", "task.deleted", "task.joined", "task.reordered", "task.left", "task.membership.updated", "agent.created"]
 
     /// What of a task `task.updated` may change for it to be applied here.
-    static let ownFields: Set<String> = ["name", "shortName", "status", "archivedAt", "archivingAt", "updatedAt", "version", "draft", "private", "selfDestructAt", "avatar"]
+    static let ownFields: Set<String> = ["name", "shortName", "status", "archivedAt", "archivingAt", "updatedAt", "version", "draft", "private", "selfDestructAt", "avatar", "about"]
+
+    /// These edits cannot bring an unlisted task into the layout. A new
+    /// membership, archive transition or permission change still can.
+    static let presentationFields: Set<String> = ["name", "shortName", "updatedAt", "version", "avatar", "about"]
 
     static func apply(_ event: JSONValue, to desktop: inout DesktopSnapshot) -> Outcome {
         guard let type = event["type"]?.stringValue else { return .reread }
@@ -48,8 +52,10 @@ enum HomeEvent {
             if let index { tasks[index] = task } else { tasks.append(task) }
         case "task.updated":
             guard let id = payload["taskId"]?.stringValue, let changes = payload["changes"]?.objectValue,
-                  changes.keys.allSatisfy(ownFields.contains),
-                  let index = tasks.firstIndex(where: { $0.id == id }) else { return .reread }
+                  changes.keys.allSatisfy(ownFields.contains) else { return .reread }
+            guard let index = tasks.firstIndex(where: { $0.id == id }) else {
+                return desktop.sidebarOnly && changes.keys.allSatisfy(presentationFields.contains) ? .unchanged : .reread
+            }
             if let name = changes["name"] {
                 guard let name = name.stringValue else { return .reread }
                 tasks[index].name = name
@@ -75,6 +81,8 @@ enum HomeEvent {
                 guard let isPrivate = isPrivate.boolValue else { return .reread }
                 tasks[index].isPrivate = isPrivate
             }
+            // It took content: a document, a todo list, or a kind newer than this app.
+            if let about = AgentWire.About(of: .object(changes)) { tasks[index].about = about }
             // Its own icon, set or taken away (`capabilities.entityAvatars`).
             if let avatar = changes["avatar"] {
                 if avatar == .null { tasks[index].avatar = nil } else {
@@ -99,6 +107,9 @@ enum HomeEvent {
             memberships.removeAll { $0.taskId == id }
         case "task.joined", "task.reordered", "task.membership.updated":
             guard let membership = decode(DesktopSnapshot.Membership.self, payload["membership"]), let key = membership.orderKey else { return .reread }
+            // The sidebar can gain an existing, previously unlisted task
+            // through a mention. Its membership alone can't draw its row.
+            if desktop.sidebarOnly, !tasks.contains(where: { $0.id == membership.taskId }) { return .reread }
             memberships.removeAll { $0.taskId == membership.taskId }
             // The person's list is in its order keys' order.
             let index = memberships.firstIndex { ($0.orderKey ?? "") > key } ?? memberships.endIndex

@@ -6,6 +6,7 @@
 <resources>
     <string name="browser_stop">Atura</string>
     <string name="browser_try_again">Torna-ho a provar</string>
+    <string name="browser_waiting_for_network">Esperant la xarxa…</string>
     <string name="browser_problem_offline_title">No tens connexió</string>
     <string name="browser_problem_offline_message">Aquest telèfon no està connectat a internet. Les pàgines s’obriran quan ho estigui.</string>
     <string name="browser_problem_unreachable_title">No es pot contactar amb %1$s</string>

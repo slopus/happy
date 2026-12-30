@@ -44,6 +44,7 @@ internal fun NavGraphBuilder.dataStorageRoutes(graph: AppGraph, nav: NavHostCont
     connectionDiagnosticsRoutes(graph, nav)
     privacyRoutes(graph, nav)
     clientToolSettingsRoutes(graph, nav)
+    locationSettingsRoutes(graph, nav)
     page<LegacyDataStorageRoute> {
         val auth by graph.auth.state.collectAsStateWithLifecycle()
         val open by graph.openAccount.collectAsStateWithLifecycle()

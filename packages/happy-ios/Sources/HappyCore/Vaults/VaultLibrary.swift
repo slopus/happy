@@ -45,6 +45,9 @@ public struct VaultUploadState: Equatable, Sendable, Identifiable {
     public var sent: Int
     public var phase: Phase
 
+    /// The name people see (`VaultEntry.shownName`).
+    public var shownName: String { kind == .artifact ? VaultEntry.shownName(name) : name }
+
     public var fraction: Double { total > 0 ? min(1, Double(sent) / Double(total)) : 1 }
 }
 
@@ -194,9 +197,16 @@ public actor VaultLibrary {
         }
     }
 
+    /// The vault an event is about: `vaultId` from a cluster, `surfaceId`
+    /// from a Happy Agent, the event's own or its file's or folder's.
+    private static func vaultId(_ payload: JSONValue?) -> String? {
+        let entry = payload?["file"] ?? payload?["folder"]
+        return payload?["vaultId"]?.stringValue ?? payload?["surfaceId"]?.stringValue ?? entry?["vaultId"]?.stringValue ?? entry?["surfaceId"]?.stringValue
+    }
+
     private func receive(_ event: JSONValue) async {
         let payload = event["payload"]
-        guard let surfaceId = payload?["surfaceId"]?.stringValue ?? (payload?["file"] ?? payload?["folder"])?["surfaceId"]?.stringValue, var vault = vaults[surfaceId] else { return }
+        guard let surfaceId = Self.vaultId(payload), var vault = vaults[surfaceId] else { return }
         switch event["type"]?.stringValue {
         case "vault.settings.updated":
             guard let version = payload?["version"]?.stringValue, vault.settings?.version != version else { return }
@@ -230,6 +240,7 @@ public actor VaultLibrary {
         case .ignored:
             return
         case .applied(let id):
+            if routes.cluster, let entry = vault.entries[id] { vault.entries[id] = entry.onCluster }
             for key in vault.folders.keys where vault.folders[key]?.reading != nil { vault.folders[key]?.touched.insert(id) }
             vaults[surfaceId] = vault
             if let entry = vault.entries[id] { notify(surfaceId, id, .entry(entry)) }
@@ -256,6 +267,45 @@ public actor VaultLibrary {
         vaults[entry.surfaceId] = vault
         notify(entry.surfaceId, entry.id, .entry(entry))
         changed(entry.surfaceId)
+    }
+
+    // MARK: Access
+
+    /// The person can no longer read the `lost` vaults, or can read the
+    /// `gained` ones: an open screen says it isn't there, or reads it again.
+    /// What was being sent to a lost one is kept, failed, to try again.
+    func access(lost: Set<String>, gained: Set<String>) {
+        for id in lost {
+            guard let vault = vaults[id] else { continue }
+            for (key, folder) in vault.folders {
+                folder.reading?.cancel()
+                folder.keeping?.cancel()
+                vaults[id]?.folders[key]?.keeping = nil
+                vaults[id]?.folders[key]?.status = .missing
+                vaults[id]?.folders[key]?.read = true
+            }
+            vaults[id]?.entries = [:]
+            vaults[id]?.settings = nil
+            vaults[id]?.trash.items = []
+            for index in vault.uploads.indices {
+                uploadTasks[vault.uploads[index].id]?.cancel()
+                if case .failed = vault.uploads[index].phase { continue }
+                vaults[id]?.uploads[index].phase = .failed("not_found")
+            }
+            for entryId in vault.entryListeners.keys { notify(id, entryId, .removed) }
+            for key in vault.folders.keys { publish(id, folder: key) }
+            publishTrash(id)
+        }
+        for id in gained {
+            guard let vault = vaults[id] else { continue }
+            for (key, folder) in vault.folders where folder.status == .missing {
+                vaults[id]?.folders[key]?.status = .loading
+                publish(id, folder: key)
+                refresh(id, folder: key.isEmpty ? nil : key)
+            }
+            if !vault.trashListeners.isEmpty { refreshTrash(id) }
+            if !vault.settingsListeners.isEmpty { Task { await readSettings(id) } }
+        }
     }
 
     // MARK: Folders
@@ -286,7 +336,7 @@ public actor VaultLibrary {
         guard vaults[surfaceId]?.folders[key] == nil else { return }
         vaults[surfaceId]?.folders[key] = Folder()
         guard let kept = await keep.read(Self.resource(surfaceId, folder: folder)) else { return }
-        let entries = (kept["entries"]?.arrayValue ?? []).compactMap(VaultEntry.init(json:))
+        let entries = (kept["entries"]?.arrayValue ?? []).compactMap(VaultEntry.init(json:)).map { routes.cluster ? $0.onCluster : $0 }
         for entry in entries { VaultReducer.accept(entry, into: &vaults[surfaceId, default: Vault()].entries) }
         if vaults[surfaceId]?.folders[key]?.status == .loading { vaults[surfaceId]?.folders[key]?.status = .ready }
         publish(surfaceId, folder: key)
@@ -319,7 +369,8 @@ public actor VaultLibrary {
                 fetched += page.items
                 cursor = page.next
             } while cursor != nil && !Task.isCancelled
-        } catch AgentClientError.status(404, _, _) {
+        } catch AgentClientError.status(let status, _, _) where !Task.isCancelled && (status == 404 || (status == 403 && routes.cluster)) {
+            // Not there, or not the reader's: the same to them.
             vaults[surfaceId]?.folders[key]?.status = .missing
             vaults[surfaceId]?.folders[key]?.read = true
             publish(surfaceId, folder: key)
@@ -327,7 +378,8 @@ public actor VaultLibrary {
         } catch {
             return
         }
-        guard var vault = vaults[surfaceId] else { return }
+        // Lost while it was being read.
+        guard !Task.isCancelled, var vault = vaults[surfaceId] else { return }
         let touched = vault.folders[key]?.touched ?? []
         let read = Set(fetched.map(\.id))
         // What the read no longer lists left the folder, unless an event since says otherwise.
@@ -401,7 +453,7 @@ public actor VaultLibrary {
 
     private func write(_ surfaceId: String, folder key: String) async {
         vaults[surfaceId]?.folders[key]?.keeping = nil
-        guard let vault = vaults[surfaceId] else { return }
+        guard !Task.isCancelled, let vault = vaults[surfaceId], vault.folders[key]?.status == .ready else { return }
         let folder: String? = key.isEmpty ? nil : key
         let entries = VaultReducer.children(folder, in: vault.entries).filter { !$0.version.isEmpty }.sorted { $0.id < $1.id }
         await keep.write(Self.resource(surfaceId, folder: folder), .object(["entries": .array(entries.map(\.json))]))
@@ -779,6 +831,7 @@ public actor VaultLibrary {
             if let file = uploadFiles.removeValue(forKey: id) { try? FileManager.default.removeItem(at: file) }
             changed(surfaceId)
         } catch is CancellationError {
+        } catch where Task.isCancelled {
         } catch {
             if case AgentClientError.status(404, _, _) = error { staged[id] = nil }
             let reason = Self.reason(error)

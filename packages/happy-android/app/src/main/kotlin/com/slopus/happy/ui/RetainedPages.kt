@@ -66,6 +66,7 @@ import kotlin.math.roundToInt
 import androidx.savedstate.compose.LocalSavedStateRegistryOwner
 import com.slopus.happy.ui.components.LocalShimmerClock
 import com.slopus.happy.ui.components.LocalPageActive
+import com.slopus.happy.ui.components.LocalPageLeaving
 import com.slopus.happy.ui.components.ShimmerClock
 
 @PublishedApi
@@ -150,8 +151,9 @@ internal fun RetainedNavHost(
             )
         }
         RetainedBackHandler(nav, retention, direction, motion !== NavMotion.None)
-        for (entry in alive) {
-          val content = definition.second[entry.destination.id] ?: continue
+        for ((entry, content) in alive.mapNotNull { entry -> definition.second[entry.destination.id]?.let { entry to it } }) {
+          // The key is all the loop holds: anything beside it (a `continue`, a value) ties each page to its place
+          // in the list, and one whose whole stack is replaced is then made again as it leaves, its art starting over.
           key(entry.id) {
             val position = retention.position(entry.id)
             val active = entry.id == activeId
@@ -173,6 +175,7 @@ internal fun RetainedNavHost(
                     LocalSavedStateRegistryOwner provides entry,
                     LocalShimmerClock provides clock,
                     LocalPageActive provides active,
+                    LocalPageLeaving provides (!active && position.present),
                 ) {
                     saved.SaveableStateProvider(entry.id) {
                         RetainedPage(position, active) { content(entry) }
@@ -182,6 +185,25 @@ internal fun RetainedNavHost(
           }
         }
     }
+}
+
+private const val PASSED_ON_BACK = "back.passed"
+
+/** Back from the page over this one goes to what is under this one, which leaves the stack with it: a list whose pick is done. */
+internal fun NavBackStackEntry.passOnBack() { savedStateHandle[PASSED_ON_BACK] = true }
+
+private val NavBackStackEntry.passedOnBack: Boolean get() = savedStateHandle.get<Boolean>(PASSED_ON_BACK) == true
+
+/** Where Back goes from the page on top: the one under it, past any that [passOnBack]; null at the bottom. */
+private fun NavHostController.entryBehind(): NavBackStackEntry? {
+    val under = backStackEntries.value.filter { it.destination !is NavGraph }.dropLast(1)
+    return under.lastOrNull { !it.passedOnBack }
+}
+
+/** Back, by the toolbar, the system or its gesture: to [entryBehind]. */
+internal fun NavHostController.goBack(): Boolean {
+    val passed = previousBackStackEntry?.takeIf { it.destination !is NavGraph && it.passedOnBack } ?: return popBackStack()
+    return popBackStack(passed.destination.id, inclusive = true)
 }
 
 /** Back is enabled synchronously with the stack mutation, before a heavy new
@@ -197,7 +219,7 @@ private fun RetainedBackHandler(nav: NavHostController, retention: RetainedPages
         object : NavigationEventHandler<NavBackStackEntryInfo>(NavBackStackEntryInfo(), isBackEnabled = false) {
             override fun onBackStarted(event: NavigationEvent) {
                 if (!animate) return
-                val entries = nav.backStackEntries.value.filter { it.destination !is NavGraph }.takeLast(2)
+                val entries = listOfNotNull(nav.entryBehind(), nav.currentBackStackEntry)
                 if (entries.size != 2) return
                 val navigator = nav.navigatorProvider[ComposeNavigator::class]
                 entries.forEach(navigator::prepareForTransition)
@@ -208,13 +230,13 @@ private fun RetainedBackHandler(nav: NavHostController, retention: RetainedPages
             }
             override fun onBackProgressed(event: NavigationEvent) {
                 if (!animate) return
-                retention.seekGesture(nav.backStackEntries.value.filter { it.destination !is NavGraph }.map { it.id }, event.progress, direction)
+                retention.seekGesture(listOfNotNull(nav.entryBehind(), nav.currentBackStackEntry).map { it.id }, event.progress, direction)
             }
             override fun onBackCompleted() {
                 // System back or the edge swipe, on whatever place is on top: recorded only on a tracked one.
                 com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Back)
                 retention.beforePop()
-                nav.popBackStack()
+                nav.goBack()
             }
         }
     }

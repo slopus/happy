@@ -38,7 +38,9 @@ object Wire {
         if (thumbhash != null) put("avatar", buildJsonObject { put("kind", "image"); put("thumbhash", thumbhash) })
     }
 
-    fun task(id: String, name: String, agent: JsonObject, version: String = "01", archived: Boolean = false) = buildJsonObject {
+    /** [canArchive]: what an agent says of who asks, on every task it answers; null leaves it out, as an event may. */
+    fun task(id: String, name: String, agent: JsonObject, version: String = "01", archived: Boolean = false, canArchive: Boolean? = null) = buildJsonObject {
+        if (canArchive != null) put("canArchive", canArchive)
         put("id", id); put("name", name); put("version", version)
         put("status", if (archived) "archived" else "active"); put("archivedAt", if (archived) 9L else null)
         put("agent", agent)
@@ -65,15 +67,25 @@ object Wire {
         put("members", JsonArray(members.map { (userId, orderKey) -> buildJsonObject { put("userId", userId); put("orderKey", orderKey) } }))
     }
 
+    /** A Happy Cloud vault (`GET /v0/vaults`): no type, members or chat. */
+    fun vault(id: String, name: String, access: String = "write", policy: Boolean = false, archived: Boolean = false, version: String = "01") = buildJsonObject {
+        put("id", id); put("name", name); put("access", access); put("policyVault", policy); put("version", version)
+        put("status", if (archived) "archived" else "active"); put("archivedAt", if (archived) 9L else null)
+        put("createdAt", 1L); put("updatedAt", 2L)
+    }
+
+    /** What `GET /v0/vaults` answers. */
+    fun vaults(vararg vaults: JsonObject) = buildJsonObject { put("vaults", JsonArray(vaults.toList())); put("cursor", "c0") }
+
     /** The person the fixtures' bootstraps are for. */
     const val USER = "u1"
 
     fun bootstrap(
         projects: List<JsonObject> = emptyList(), workspaces: List<JsonObject> = emptyList(), bots: List<JsonObject> = emptyList(),
         tasks: List<JsonObject> = emptyList(), memberships: List<JsonObject> = emptyList(), cursor: String = "c0",
-        surfaces: List<JsonObject>? = null, userSettings: List<JsonObject>? = null,
+        surfaces: List<JsonObject>? = null, capabilities: Map<String, Boolean>? = null, userSettings: List<JsonObject>? = null,
     ) = buildJsonObject {
-        put("health", buildJsonObject { put("ready", true); put("version", buildJsonObject { put("protocol", 30); put("daemon", "1.0") }) })
+        put("health", buildJsonObject { put("ready", true); put("version", buildJsonObject { put("protocol", 30); put("daemon", "1.0") }); if (capabilities != null) put("capabilities", buildJsonObject { capabilities.forEach { (name, on) -> put(name, on) } }) })
         put("config", buildJsonObject { put("node", buildJsonObject { put("name", "Studio"); put("avatar", kotlinx.serialization.json.JsonNull) }) })
         put("projects", JsonArray(projects)); put("workspaces", JsonArray(workspaces)); put("bots", JsonArray(bots))
         put("tasks", JsonArray(tasks)); put("taskMemberships", JsonArray(memberships)); put("cursor", cursor)

@@ -24,8 +24,12 @@ final class AsyncDefaultArgumentTests: XCTestCase {
         for case let file as URL in files where file.pathExtension == "swift" {
             scanned += 1
             let text = try String(contentsOf: file, encoding: .utf8)
+            // Both branches require this literal. Avoid splitting generated catalogs
+            // and running the regex against every unrelated source line.
+            guard text.range(of: "@escaping", options: .literal) != nil else { continue }
             for (index, line) in text.components(separatedBy: "\n").enumerated()
-            where pattern.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil {
+            where line.range(of: "@escaping", options: .literal) != nil
+                && pattern.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil {
                 found.append("\(file.lastPathComponent):\(index + 1): \(line.trimmingCharacters(in: .whitespaces))")
             }
         }

@@ -390,6 +390,17 @@ class AgentPageTest {
         assertEquals(listOf("files:w1"), opened)
     }
 
+    @Test fun `a Cloud subtask exposes its files without a workspace or changes`() {
+        val opened = ArrayList<String>()
+        show(
+            AgentPageFixtures.page.copy(agentId = "child", kind = AgentKind.Subtask, workspaceId = null, contextFiles = true),
+            AgentPageActions(onOpenFiles = { opened += it }),
+        )
+        rule.onAllNodesWithTag(AgentPageTags.CHANGES, useUnmergedTree = true).assertCountEquals(0)
+        rule.node(AgentPageTags.FILES).performScrollTo().performClick()
+        assertEquals(listOf("child"), opened)
+    }
+
     @Test fun `without a workspace there are no changes or files`() {
         show(AgentPageFixtures.page.copy(workspaceId = null))
         rule.onAllNodesWithTag(AgentPageTags.CHANGES, useUnmergedTree = true).assertCountEquals(0)

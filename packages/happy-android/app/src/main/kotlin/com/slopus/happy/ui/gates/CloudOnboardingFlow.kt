@@ -420,15 +420,7 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
             name = profile.name.ifEmpty { saved.orEmpty() },
             actions = OnboardingActions(
                 skip = { id ->
-                    // The phone's own step: the server never hears of it, so its skip is kept here.
-                    if (id == OnboardingGate.CONTINUE_ON_COMPUTER) {
-                        if (driver.flow.value.plan?.skippable == true) {
-                            if (onboarding.desktopHandoff == null) session.onboardingKey?.let(graph.cloudOnboardingMarks::computerSkipped)
-                            driver.send(Event.Leave(id))
-                        }
-                    } else {
-                        driver.skip(id) { grant -> OnboardingApi.skip(session.onboardingClient(grant.generation), id, grant.binding) }
-                    }
+                    driver.skip(id) { grant -> OnboardingApi.skip(session.onboardingClient(grant.generation), id, grant.binding) }
                 },
                 check = driver::check,
                 saveName = { name ->
@@ -442,9 +434,6 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                 done = shown.currentDone && shown.stance == OnboardingPlan.Stance.Act,
                 skippable = shown.skippable,
                 leave = { current?.let { driver.send(Event.Leave(it.id)) } },
-                signInComputer = { code: com.slopus.happy.connection.ComputerCode? ->
-                    nav.openComputerSignIn(code, connectionId, onboarding = true)
-                }.takeUnless { finishing },
                 inference = current?.takeIf { it.kind is OnboardingGate.Kind.Inference }?.let {
                     // Only where what is added is kept, and whether Bedrock and a custom endpoint show: the step itself is the server's word.
                     val allowed = rememberDestinations(session)
@@ -639,12 +628,6 @@ class OnboardingActions(
     val card: CardHost? = null,
     /** The payment gate's top-up; null while it isn't shown. */
     val credit: CreditHost? = null,
-    /**
-     * Continue on your computer's scanned code: signs that computer in to
-     * this server ([com.slopus.happy.ui.connection.ComputerSignInRoute]);
-     * null while the walk finishes.
-     */
-    val signInComputer: ((com.slopus.happy.connection.ComputerCode?) -> Unit)? = null,
 )
 
 /** Continue on a step whose gate is done. */
@@ -892,7 +875,6 @@ private fun GateScreen(gate: OnboardingGate, onboarding: CloudOnboarding, server
         is OnboardingGate.Kind.Notifications -> NotificationsStep(actions)
         OnboardingGate.Kind.PaymentMethod -> CardStep(actions)
         is OnboardingGate.Kind.Payment -> CreditStep(gate.kind, actions, gate.id)
-        is OnboardingGate.Kind.ContinueOnComputer -> ContinueOnComputerStep(gate, server, actions)
         // Passed over on a phone, or one this app can't show: never the gate on screen while the person can act on it.
         else -> HeldScreen(gate, OnboardingPlan.Stance.Update, emptyList(), onboarding, actions)
     }
@@ -986,7 +968,7 @@ internal fun stepName(gate: OnboardingGate): String = stringResource(
         OnboardingGate.Kind.Profile -> R.string.cloud_onboarding_step_profile
         is OnboardingGate.Kind.Inference -> R.string.cloud_onboarding_step_inference
         is OnboardingGate.Kind.Plugins -> R.string.cloud_onboarding_step_plugins
-        is OnboardingGate.Kind.Computer, is OnboardingGate.Kind.ContinueOnComputer -> R.string.cloud_onboarding_step_computer
+        is OnboardingGate.Kind.Computer -> R.string.cloud_onboarding_step_computer
         is OnboardingGate.Kind.Teammates -> R.string.cloud_onboarding_step_teammates
         is OnboardingGate.Kind.MobileApp -> R.string.cloud_onboarding_step_mobile_app
         is OnboardingGate.Kind.Notifications -> R.string.cloud_onboarding_step_notifications

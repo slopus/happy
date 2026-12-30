@@ -33,7 +33,7 @@ object HappyReferences {
     }
 
     /** The kinds a reader resolves; any other well-formed kind reads as inert text. */
-    val knownKinds: Set<String> = setOf("artifact", "agent", "workspace", "project", "service", "surface", "user", "channel")
+    val knownKinds: Set<String> = setOf("artifact", "agent", "workspace", "project", "quest", "service", "surface", "vault", "user", "channel")
 
     internal const val MAX_TAG_LENGTH = 512
     internal const val MAX_VALUE_LENGTH = 256
@@ -93,12 +93,12 @@ object HappyReferences {
 
     /**
      * What a link to [url] shows as in the composer (desktop's
-     * composerDraftParse): "@" for a person, an agent, an artifact, a Space or a Surface, "#" for
+     * composerDraftParse): "@" for a person, an agent, an artifact, a Space or a vault, "#" for
      * a channel; null for any other link, which stays as written. Only what
      * the field shows; [mention] stays a person alone.
      */
     fun composerMention(url: String): Char? = when (reference(url)?.first?.kind) {
-        "user", "agent", "surface", "artifact" -> '@'
+        "user", "agent", "surface", "vault", "artifact" -> '@'
         "channel" -> '#'
         else -> if (target(url)?.link is HappyLink.Space) '@' else null
     }
@@ -163,8 +163,9 @@ object HappyReferences {
                 is HappyLink.Settings -> if (match.button) null else link(SETTINGS)
                 is HappyLink.File -> if (match.button) null else link(label(target.path))
                 is HappyLink.SurfaceFile -> if (match.button) null else link(label(target.path.substringAfterLast('/')))
-                // No URL names a channel; parsing never makes one.
-                is HappyLink.Channel, is HappyLink.Message -> null
+                is HappyLink.VaultFile -> if (match.button) null else link(label(target.path.substringAfterLast('/')))
+                // No URL names a channel; parsing never makes one. A folder's link keeps its words.
+                is HappyLink.Channel, is HappyLink.Message, is HappyLink.Folder -> null
                 // A Space the reader joined reads as its title now, a chip; any other keeps its words.
                 is HappyLink.Space -> references.spaces[target.id]?.let(::label)?.takeIf { it.isNotEmpty() && !(url.locked && here?.invoke(url) != true) }?.let(::chip)
                 is HappyLink.Reference -> {
@@ -340,8 +341,10 @@ object HappyReferences {
             HappyReferenceKind.Agent -> "agent"
             HappyReferenceKind.Workspace -> "workspace"
             HappyReferenceKind.Project -> "project"
+            HappyReferenceKind.Quest -> "quest"
             HappyReferenceKind.Service -> "service"
             HappyReferenceKind.Surface -> "surface"
+            HappyReferenceKind.Vault -> "vault"
             HappyReferenceKind.User -> "user"
             HappyReferenceKind.Channel -> "channel"
         }

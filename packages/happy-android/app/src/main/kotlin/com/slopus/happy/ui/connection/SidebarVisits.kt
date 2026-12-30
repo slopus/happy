@@ -39,15 +39,15 @@ object SidebarVisits {
             // The Spaces catalog is its own page, though Artifacts shows it.
             destination.hasRoute<com.slopus.happy.ui.artifacts.AgentArtifactsRoute>() ->
                 if (entry.toRoute<com.slopus.happy.ui.artifacts.AgentArtifactsRoute>().spaces) SidebarItem.SPACES else SidebarItem.ARTIFACTS
-            destination.hasRoute<com.slopus.happy.ui.vaults.VaultFolderRoute>() -> SidebarItem.surface(entry.toRoute<com.slopus.happy.ui.vaults.VaultFolderRoute>().surfaceId)
-            destination.hasRoute<com.slopus.happy.ui.vaults.VaultFileRoute>() -> SidebarItem.surface(entry.toRoute<com.slopus.happy.ui.vaults.VaultFileRoute>().surfaceId)
-            destination.hasRoute<com.slopus.happy.ui.vaults.VaultPathRoute>() -> SidebarItem.surface(entry.toRoute<com.slopus.happy.ui.vaults.VaultPathRoute>().surfaceId)
-            destination.hasRoute<com.slopus.happy.ui.vaults.VaultHistoryRoute>() -> SidebarItem.surface(entry.toRoute<com.slopus.happy.ui.vaults.VaultHistoryRoute>().surfaceId)
-            destination.hasRoute<com.slopus.happy.ui.vaults.VaultTrashRoute>() -> SidebarItem.surface(entry.toRoute<com.slopus.happy.ui.vaults.VaultTrashRoute>().surfaceId)
-            destination.hasRoute<com.slopus.happy.ui.surfaces.DocumentHistoryRoute>() -> SidebarItem.surface(entry.toRoute<com.slopus.happy.ui.surfaces.DocumentHistoryRoute>().surfaceId)
-            destination.hasRoute<com.slopus.happy.ui.surfaces.DocumentVersionRoute>() -> SidebarItem.surface(entry.toRoute<com.slopus.happy.ui.surfaces.DocumentVersionRoute>().surfaceId)
-            destination.hasRoute<com.slopus.happy.ui.todos.TodoDeletedRoute>() -> SidebarItem.surface(entry.toRoute<com.slopus.happy.ui.todos.TodoDeletedRoute>().surfaceId)
-            destination.hasRoute<com.slopus.happy.ui.todos.TodoHistoryRoute>() -> SidebarItem.surface(entry.toRoute<com.slopus.happy.ui.todos.TodoHistoryRoute>().surfaceId)
+            destination.hasRoute<com.slopus.happy.ui.vaults.VaultFolderRoute>() -> SidebarItem.vault(entry.toRoute<com.slopus.happy.ui.vaults.VaultFolderRoute>().vaultId)
+            destination.hasRoute<com.slopus.happy.ui.vaults.VaultFileRoute>() -> SidebarItem.vault(entry.toRoute<com.slopus.happy.ui.vaults.VaultFileRoute>().vaultId)
+            destination.hasRoute<com.slopus.happy.ui.vaults.VaultPathRoute>() -> SidebarItem.vault(entry.toRoute<com.slopus.happy.ui.vaults.VaultPathRoute>().vaultId)
+            destination.hasRoute<com.slopus.happy.ui.vaults.VaultHistoryRoute>() -> SidebarItem.vault(entry.toRoute<com.slopus.happy.ui.vaults.VaultHistoryRoute>().vaultId)
+            destination.hasRoute<com.slopus.happy.ui.vaults.VaultTrashRoute>() -> SidebarItem.vault(entry.toRoute<com.slopus.happy.ui.vaults.VaultTrashRoute>().vaultId)
+            destination.hasRoute<com.slopus.happy.ui.surfaces.DocumentHistoryRoute>() -> SidebarItem.artifact(entry.toRoute<com.slopus.happy.ui.surfaces.DocumentHistoryRoute>().surfaceId)
+            destination.hasRoute<com.slopus.happy.ui.surfaces.DocumentVersionRoute>() -> SidebarItem.artifact(entry.toRoute<com.slopus.happy.ui.surfaces.DocumentVersionRoute>().surfaceId)
+            destination.hasRoute<com.slopus.happy.ui.todos.TodoDeletedRoute>() -> SidebarItem.artifact(entry.toRoute<com.slopus.happy.ui.todos.TodoDeletedRoute>().surfaceId)
+            destination.hasRoute<com.slopus.happy.ui.todos.TodoHistoryRoute>() -> SidebarItem.artifact(entry.toRoute<com.slopus.happy.ui.todos.TodoHistoryRoute>().surfaceId)
             // A page within one of the app's pages (a pipeline, a plugin, a handbook page, a memory entity) is that page.
             destination.hasRoute<com.slopus.happy.ui.pipelines.PipelineRoute>() || destination.hasRoute<com.slopus.happy.ui.pipelines.PipelineRunRoute>() ||
                 destination.hasRoute<com.slopus.happy.ui.pipelines.PipelineNodeRoute>() || destination.hasRoute<com.slopus.happy.ui.pipelines.PipelineVersionRoute>() ||
@@ -71,13 +71,13 @@ object SidebarVisits {
             kind == "conversation" -> conversationItem(id, feed, kinds)
             kind == "space" -> SidebarItem.space(id)
             kind == "channel" -> SidebarItem.channel(id)
-            kind == "surface" -> SidebarItem.surface(id)
-            kind == "server-project" -> SidebarItem.project(id).takeIf { feed.serverProjects }
+            kind == "vault" -> SidebarItem.vault(id)
             key == MainPanelKey.ARTIFACTS -> SidebarItem.ARTIFACTS
             key == MainPanelKey.PLUGINS -> SidebarItem.PLUGINS
             key == MainPanelKey.PIPELINES -> SidebarItem.PIPELINES
             key == MainPanelKey.AUTOMATIONS -> SidebarItem.AUTOMATIONS
             key == MainPanelKey.WIDGETS -> SidebarItem.WIDGETS
+            key == MainPanelKey.QUESTS -> SidebarItem.QUESTS.takeIf { feed.quests }
             key == MainPanelKey.HANDBOOK -> SidebarItem.HANDBOOK
             key == MainPanelKey.MEMORY -> SidebarItem.MEMORY
             key == MainPanelKey.FILES -> SidebarItem.FILES

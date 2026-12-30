@@ -9,9 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * The label this phone keeps of the last Happy Cloud sign-in, as iOS's
  * CloudLastSignIn: the email and the way it was made (Apple, Google,
  * GitHub, email), so the welcome can say "Last used" on that way and fill
- * in the address. It is a label and nothing more: the account's session is
- * never stored (a security rule), so choosing it always starts a real
- * sign-in. Kept until the next sign-in replaces it.
+ * in the address. Account sessions live separately, sealed by Android Keystore.
  */
 class CloudLastSignIn(private val prefs: SharedPreferences) {
     /** The sign-in ways the phone knows, by the accounts service's names. */

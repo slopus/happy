@@ -146,6 +146,39 @@ public actor Store {
     /// A chat opened before its engine first asks for the stream is read
     /// after it, and home's read waits for it (`ChatsFirst`).
     public nonisolated let chatsFirst = ChatsFirst()
+
+    /// A single-use handoff from the first desktop read. A conversation
+    /// claims it *after* subscribing. News received before then, or a gap
+    /// beyond the page's cursor, requires a fresh page instead.
+    private struct Opening {
+        let agent: String
+        let stream: AsyncStream<AgentClient.Chat>
+        let continuation: AsyncStream<AgentClient.Chat>.Continuation
+        var missedBefore: String?
+    }
+    private var opening: Opening?
+
+    func expectOpening(_ agent: String?) -> AsyncStream<AgentClient.Chat>.Continuation? {
+        guard let agent else { return nil }
+        let (stream, continuation) = AsyncStream.makeStream(of: AgentClient.Chat.self)
+        opening = Opening(agent: agent, stream: stream, continuation: continuation)
+        return continuation
+    }
+
+    func takeOpening(_ agent: String) async -> AgentClient.Chat? {
+        guard let opening, opening.agent == agent else { return nil }
+        self.opening = nil
+        for await chat in opening.stream {
+            if let cursor = opening.missedBefore, (chat.bootstrap.cursor ?? "") < cursor { return nil }
+            return chat
+        }
+        return nil
+    }
+
+    private func discardOpening() {
+        opening?.continuation.finish()
+        opening = nil
+    }
     private var placesDirty = false
     /// When the bots and tasks were last read (~0.8 MB on a busy
     /// computer), and what came meanwhile that their read could not follow.
@@ -225,6 +258,7 @@ public actor Store {
     /// `missedBefore`; what came before it, those following read again.
     /// Nil: it picked up where it left off and replays what they missed.
     public func externalOpened(missedBefore cursor: String?) {
+        opening?.missedBefore = cursor
         if let cursor { resync(from: cursor) }
         else {
             // Some feeds also recheck access after a gapless resume.
@@ -259,8 +293,17 @@ public actor Store {
         publish()
     }
 
-    public func externalEvent(_ envelope: JSONValue) {
+    public func externalEvent(_ envelope: JSONValue, sidebarOnly: Bool = false) {
+        if let opening, let type = envelope["type"]?.stringValue,
+           envelope["payload"]?["agentId"]?.stringValue == opening.agent || type.hasPrefix("question.") ||
+           type == "agent.created" || type.hasPrefix("task.") || ServerDocument.movesAccess(type) { discardOpening() }
         hand(envelope)
+        // SyncEngine supplies references from the compact sidebar. A
+        // retitling outside this store's own places cannot change them.
+        if sidebarOnly, envelope["type"] == .string("task.updated"), let payload = envelope["payload"],
+           let id = payload["taskId"]?.stringValue, let changes = payload["changes"]?.objectValue,
+           changes.keys.allSatisfy(HomeEvent.presentationFields.contains), heldEvents == nil, placesHeld == nil,
+           !tasks.contains(where: { $0["id"]?.stringValue == id }) { return }
         receive(envelope)
     }
 
@@ -269,7 +312,7 @@ public actor Store {
     /// follower, for every word an agent writes.
     private func hand(_ envelope: JSONValue) {
         let payload = envelope["payload"]
-        if let key = payload?["agentId"]?.stringValue ?? payload?["surfaceId"]?.stringValue ?? payload?["todo"]?["surfaceId"]?.stringValue {
+        if let key = payload?["agentId"]?.stringValue ?? payload?["vaultId"]?.stringValue ?? payload?["surfaceId"]?.stringValue ?? payload?["todo"]?["surfaceId"]?.stringValue {
             for id in keyed[key] ?? [] { listeners[id]?.continuation.yield(.event(envelope)) }
         }
         guard let type = envelope["type"]?.stringValue, !prefixed.isEmpty else { return }
@@ -306,6 +349,7 @@ public actor Store {
     /// Closes the events stream while the app is in the background; what
     /// shows stays, and `start` resumes from the last cursor.
     public func pause() {
+        discardOpening()
         pausedSinceOpening = true
         following?.cancel(); following = nil
         // Kept now rather than after the app may have been closed.
@@ -322,6 +366,7 @@ public actor Store {
     }
 
     public func stop() async {
+        discardOpening()
         await flush()
         following?.cancel(); following = nil
         loading?.cancel(); loading = nil
@@ -424,6 +469,13 @@ public actor Store {
         return stream
     }
 
+    /// Subscribe and learn in the same actor turn whether the opening
+    /// hello will yield a resync. A later reconnect always needs a read.
+    public func accountEvents() -> (events: AsyncStream<ConversationEvent>, awaitingOpen: Bool) {
+        let changes = Onboarding.refreshEvents + Permissions.refreshEvents + [NotificationConsent.event]
+        return (events(matching: changes, onResume: true), !snapshot.live)
+    }
+
     /// Subscription ownership diagnostics: one listener may name several prefixes.
     func eventListenerCount(matching prefixes: [String]) -> Int {
         Set(prefixes.flatMap { prefixed[$0] ?? [] }).count
@@ -449,7 +501,7 @@ public actor Store {
             async let bots = client.bots()
             async let tasks = client.tasks()
             async let setting = client.userSetting(Self.settingKey)
-            async let surfaceList = client.surfaces()
+            async let surfaceList = client.catalog()
             async let profile = client.profileUser()
             let answer = try await sidebar
             let (botList, taskList) = try await (bots, tasks)
@@ -854,13 +906,14 @@ public actor Store {
             usersMissing = []
             readUsers(held)
             if let me, let id = payload["userId"]?.stringValue ?? payload["profile"]?["userId"]?.stringValue, id == me { readProfile() }
-        case "surface.created":
+        // A cluster's are for older apps: its vaults have their own (`SyncEngine`).
+        case "surface.created" where !client.cluster:
             if let surface = payload["surface"].flatMap(Self.decodeSurface) {
                 surfaces.removeAll { $0.id == surface.id }
                 surfaces.append(surface)
                 rebuildPlaces()
             }
-        case "surface.updated":
+        case "surface.updated" where !client.cluster:
             if let id = payload["surfaceId"]?.stringValue ?? payload["surface"]?["id"]?.stringValue,
                let name = payload["changes"]?["name"]?.stringValue ?? payload["name"]?.stringValue,
                let index = surfaces.firstIndex(where: { $0.id == id }) {
@@ -996,6 +1049,7 @@ public actor Store {
         references.me = me
         references.missingUsers = usersMissing
         references.agentsRead = agentsRead
+        references.writesVaultLinks = client.cluster && capabilities.vaultLinks == true
         references.surfaces = Dictionary((bootstrapped?.surfaces ?? surfaces).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         references.channels = channelNames
         references.bots = snapshot.botAgentIds.union(bootstrappedBots)
@@ -1166,6 +1220,7 @@ public actor Store {
     public func newTask(openingDraft taskId: String) async -> NewTask? {
         if let unsent, unsent.isDraft, unsent.identity.taskId == taskId, !(await unsent.isSent), !settled(unsent) { return unsent }
         guard let kept = tasks.first(where: { $0["id"]?.stringValue == taskId }), kept["draft"]?.boolValue == true,
+              kept["about"].map({ $0 == .null }) ?? true,
               kept["archivedAt"].map({ $0 == .null }) ?? true,
               let agentId = kept["agent"]?["id"]?.stringValue else { return nil }
         let workspaceId = kept["agent"]?["workspaceId"]?.stringValue ?? kept["workspaceId"]?.stringValue ?? ""
@@ -1181,7 +1236,8 @@ public actor Store {
     /// discarded elsewhere. Not read yet, it still is.
     private func settled(_ task: NewTask) -> Bool {
         guard let kept = tasks.first(where: { $0["id"]?.stringValue == task.identity.taskId }) else { return false }
-        return kept["draft"]?.boolValue != true || kept["archivedAt"].map { $0 != .null } == true
+        // One with content is a document now, or a kind made after this app: never new work.
+        return kept["draft"]?.boolValue != true || kept["about"].map { $0 != .null } == true || kept["archivedAt"].map { $0 != .null } == true
     }
 
     /// The draft compose would open again was archived: the next compose makes another.

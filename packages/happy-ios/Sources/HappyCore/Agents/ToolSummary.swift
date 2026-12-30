@@ -9,7 +9,7 @@ public enum ToolSummary {
         "BashInput", "TaskInput", "send_command_input", "write_stdin", "BashStop", "TaskStop",
         "kill_command_or_subagent", "kill_session", "archive_agent", "archive_subtask", "archive_task",
         "interrupt_agent", "delete_permanently", "preview_delete", "delete_artifact", "delete_calendar_event",
-        "delete_todo", "update_artifact", "update_calendar_event", "update_document", "update_surface",
+        "delete_todo", "update_artifact", "update_calendar_event", "update_document", "update_surface", "update_vault",
         "update_todo", "reorder_todo", "write_artifact_data", "restore_vault_file", "restore_vault_folder",
         "add_surface_user", "remove_surface_user", "attach_secret", "detach_secret", "reference_secret",
         "attach_compute", "detach_compute", "attach_repository", "add_mcp_server", "update_mcp_server",
@@ -23,7 +23,7 @@ public enum ToolSummary {
         switch name {
         case "send_agent_message", "send_bot_message", "send_task_message", "update_plan": fallback = ["explanation"]
         case "create_agent", "create_subtask", "create_artifact", "codex_imagegen", "create_calendar_event", "update_calendar_event", "update_artifact": fallback = ["title"]
-        case "create_calendar_surface", "create_chat_surface", "create_document_surface", "create_todo_surface", "set_bot_name", "set_node_name", "set_title", "remove_mcp_server", "create_task", "create_bot", "update_surface": fallback = ["name"]
+        case "create_calendar_surface", "create_chat_surface", "create_document_surface", "create_todo_surface", "set_bot_name", "set_node_name", "set_title", "remove_mcp_server", "create_task", "create_bot", "update_surface", "update_vault": fallback = ["name"]
         case "create_vault_folder", "delete_vault_file", "delete_vault_folder", "edit_artifact_file", "edit_vault_file", "list_vault_versions", "read_artifact_file", "read_vault_file", "view_image", "write_artifact_file", "write_vault_artifact", "write_vault_file", "list_vault": fallback = ["path"]
         case "copy_vault_file", "move_vault_file", "move_vault_folder": fallback = ["path", "toPath"]
         case "glob_vault", "grep_vault": fallback = ["pattern"]

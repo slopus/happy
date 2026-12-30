@@ -11,7 +11,7 @@
     <string name="messaging_reply_gone">답장하려는 메시지가 삭제되었습니다.</string>
     <string name="messaging_reply_refused">이 메시지에는 답장할 수 없습니다.</string>
     <string name="messaging_reply_cancel">답장 취소</string>
-    <string name="messaging_agent_name">Happy(%1$s 님의 에이전트)</string>
+    <string name="messaging_agent_name">%2$s(%1$s 님의 에이전트)</string>
     <string name="messaging_forwarded_from">%1$s에게서 전달됨</string>
     <string name="messaging_forwarded_from_in">%1$s에게서 전달됨(#%2$s)</string>
     <string name="messaging_forwarded_from_task">작업에서 전달됨</string>

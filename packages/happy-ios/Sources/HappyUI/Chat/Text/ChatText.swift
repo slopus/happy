@@ -128,7 +128,7 @@ enum ChatSpans {
             return everyLink || LegacyMarkdown.isHTTPLink(url) || ChatLinks.drawn(url) ? linked() : attributes
         }
         switch ChatLinks.kind(url, references: links) {
-        case .web, .elsewhere: return linked()
+        case .web, .elsewhere, .contextFile: return linked()
         case .here(let link, let busy):
             // What a `happy://` reference names (a task, bot, automaton,
             // chat, artifact, Space or Surface) reads as a mention does,

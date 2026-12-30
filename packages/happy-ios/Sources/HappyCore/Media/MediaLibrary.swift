@@ -64,6 +64,15 @@ public final class MediaLibrary: Sendable {
         DownloadBoard.shared.clear(prefix: namespace + "|")
     }
 
+    /// Forgets a vault's or a conversation's files in `store`'s folder,
+    /// through the library made there, whose reads of them stop.
+    static func forget(_ owner: MediaStore.Owner, in store: MediaStore) async {
+        for library in all where library.store.directory.standardizedFileURL.path == store.directory.standardizedFileURL.path {
+            await library.downloads.remove(owner)
+        }
+        store.remove(owner)
+    }
+
     /// The bytes kept, read off the main thread.
     public func usage() -> Int64 { store.usage() }
 }

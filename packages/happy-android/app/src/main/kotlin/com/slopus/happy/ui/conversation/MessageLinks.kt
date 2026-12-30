@@ -88,7 +88,8 @@ internal fun shareMessageAction(link: HappyLink.Message, tag: String): CopyMenuA
     return CopyMenuAction(stringResource(R.string.media_export_share), Ionicon.Share, tag) { sheet.open(com.slopus.happy.ui.shares.Shareable(link, title)) }
 }
 
-private const val FOCUS = "happy.focus"
+/** The saved state key of a message a conversation's page is handed to go to ([FocusRequests]). */
+internal const val FOCUS = "happy.focus"
 private const val ROUTED = "happy.focus.routed"
 
 /** What the open conversation's server keeps of its people side ([ConversationFeatures]); nothing where none is provided. */

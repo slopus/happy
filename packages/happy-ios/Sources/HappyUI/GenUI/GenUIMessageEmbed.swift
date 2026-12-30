@@ -25,8 +25,11 @@ struct GenUIMessageEmbed: Equatable, Sendable {
     var recorded: GenUIRecordedCard?
     /// A form's state as the server keeps it with the call (FORMS.md).
     var form: GenUIFormState?
-    /// A card an agent posted to a channel: drawn, nothing in it runs.
+    /// A card an agent posted to a channel: pictures can open, actions cannot run.
     var displayOnly = false
+    /// The conversation's row it is in, which keeps its expanded charts.
+    var row: String?
+    var expanded: Set<String> = []
 
     init(agentId: String?, toolCallId: String, document: GenUIRenderDocument, width: CGFloat, environment: TextEnvironment?,
          served: GenUIServed = GenUIServed(), pictures: [String: GenUIPicture] = [:], recorded: GenUIRecordedCard? = nil, form: GenUIFormState? = nil, standsAlone: Bool = false) {
@@ -46,7 +49,7 @@ struct GenUIMessageEmbed: Equatable, Sendable {
         self.init(agentId: agentId, toolCallId: toolCallId, document: document, width: width, environment: environment, served: GenUIServed(plugins: plugins))
     }
 
-    var height: CGFloat { planner.height(width: width) }
+    var height: CGFloat { planner.height(width: width, expanded: expanded) }
     var identity: String { "message/\(agentId ?? "")/\(toolCallId)" }
     var plugins: Bool { served.plugins }
 
@@ -67,10 +70,10 @@ struct GenUIMessageEmbed: Equatable, Sendable {
         }
         if card != nil {
             let host = GenUIHost(server: .cluster, origin: true, secretActions: served.inlineSecretActions, plugins: served.plugins,
-                                 actionResults: served.actionResults)
+                                 actionResults: served.actionResults, links: served.links)
             return GenUIRuns(host: host, sends: true, forms: true)
         }
-        let host = GenUIHost(server: .happyAgent, origin: agentId != nil, secretActions: false, plugins: served.plugins)
+        let host = GenUIHost(server: .happyAgent, origin: agentId != nil, secretActions: false, plugins: served.plugins, links: served.links)
         var runs = GenUIRuns(host: host, sends: agentId != nil, forms: false)
         runs.messageOnly = true
         runs.submits = sendsForm
@@ -83,6 +86,7 @@ struct GenUIMessageEmbed: Equatable, Sendable {
     static func == (a: Self, b: Self) -> Bool {
         a.agentId == b.agentId && a.toolCallId == b.toolCallId && a.document == b.document && a.width == b.width && a.served == b.served
             && a.pictures == b.pictures && a.recorded == b.recorded && a.form == b.form && a.displayOnly == b.displayOnly && a.planner === b.planner
+            && a.row == b.row && a.expanded == b.expanded
     }
 }
 
@@ -104,6 +108,14 @@ private enum GenUIMessagePlanners {
     }
 }
 
+/// The conversation that sizes its rows' Gen UI cards, found up the
+/// responder chain: it keeps which of their charts are expanded.
+@MainActor
+protocol GenUIRowsExpanding: AnyObject {
+    /// `row`'s card `card` has these charts expanded now, by key.
+    func genUIExpanded(_ expanded: Set<String>, card: String, row: String)
+}
+
 /// The conversation a Gen UI tool call sits in, found up the responder
 /// chain: the computer its answers are kept on, and what runs its actions.
 @MainActor
@@ -119,14 +131,15 @@ protocol GenUIMessageActing: AnyObject {
 /// A card's pictures, the call's media (`media/<n>` is its item `n`), read
 /// through the conversation's media source once the block is in it.
 @MainActor
-final class GenUIMessageFiles: GenUIFiles {
+final class GenUIMessageFiles: GenUIViewerFiles {
     private weak var block: GenUIBlockView?
-    private let keys: [String: String]
+    private let toolCallId: String
+    private let pictures: [String: GenUIPicture]
 
     init(block: GenUIBlockView, toolCallId: String, pictures: [String: GenUIPicture]) {
         self.block = block
-        // A channel's card names the channel's files, which its screen reads by digest.
-        keys = pictures.mapValues { picture in picture.digest.map { "attachment/\($0)" } ?? Self.media(toolCallId: toolCallId, picture).key }
+        self.toolCallId = toolCallId
+        self.pictures = pictures
     }
 
     /// The call's media item a picture is, as the conversation registers it.
@@ -139,8 +152,24 @@ final class GenUIMessageFiles: GenUIFiles {
         return media
     }
 
+    var viewerSource: ChatMediaSource? { block?.chatMediaSource }
+
+    func viewerPicture(_ path: String) -> Picture? {
+        guard let picture = pictures[path] else { return nil }
+        // The local placeholders in a forwarded draft have no channel file.
+        if let digest = picture.digest, digest.isEmpty || MessageForward.isPreviewDigest(digest) { return nil }
+        var shown = Picture(Self.media(toolCallId: toolCallId, picture))
+        shown.animated = picture.animated
+        return shown
+    }
+
+    func film(_ path: String) async -> (data: Data, name: String)? {
+        guard let key = viewerPicture(path)?.key, let data = await viewerSource?.fileBytes(key) else { return nil }
+        return (data, pictures[path]?.digest ?? key)
+    }
+
     func image(_ path: String, pixels: Int) async -> UIImage? {
-        guard let key = keys[path], let source = block?.chatMediaSource else { return nil }
+        guard let key = viewerPicture(path)?.key, let source = viewerSource else { return nil }
         if let cached = source.cachedImage(key, pixels: pixels) { return cached }
         return await source.image(key, pixels: pixels)
     }
@@ -150,7 +179,8 @@ extension GenUIBlockView {
     func apply(_ embed: GenUIMessageEmbed) {
         accessibilityIdentifier = "chat-gen-ui-message"
         conversationMessage = embed.identity
-        interaction.onViewer = nil
+        seat(nil)
+        expands(card: embed.identity, row: embed.row)
         let runs = embed.runs
         let card = embed.card
         let ownerOnly = embed.recorded?.ownerOnly ?? false
@@ -177,8 +207,20 @@ extension GenUIBlockView {
             host.genUIMessage(run: action, agentId: agentId)
         }
         let files = embed.pictures.isEmpty ? nil : GenUIMessageFiles(block: self, toolCallId: embed.toolCallId, pictures: embed.pictures)
-        show(embed.planner, width: embed.width, identity: embed.identity, files: files, runs: runs)
+        show(embed.planner, width: embed.width, identity: embed.identity, files: files, runs: runs, expanded: embed.expanded)
         sharesAnswers()
+    }
+
+    /// A conversation's card: its row keeps which charts are expanded.
+    func expands(card: String, row: String?) {
+        onExpand = { [weak self] expanded in
+            guard let row else { return }
+            var responder: UIResponder? = self
+            while let current = responder {
+                if let host = current as? GenUIRowsExpanding { return host.genUIExpanded(expanded, card: card, row: row) }
+                responder = current.next
+            }
+        }
     }
 
     /// A conversation's tool call's answers on its computer, once the view

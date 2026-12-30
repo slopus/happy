@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="content_kind_document">Document</string>
+    <string name="content_kind_todo_list">Llista de tasques</string>
+    <string name="content_untitled_document">Document sense títol</string>
+    <string name="content_untitled_todo_list">Llista sense títol</string>
+    <string name="content_title">Títol</string>
+    <string name="content_view_only">Només lectura</string>
+    <string name="content_lost_title">«%1$s» ja no està disponible</string>
+    <string name="content_lost_body">S\'ha suprimit o ja no hi tens accés.</string>
+    <string name="content_create_failed">No s\'ha pogut crear</string>
+    <string name="content_unsaved_title">Canvis no desats</string>
+    <string name="content_unsaved_body">Els teus últims canvis a «%1$s» no s\'han desat. El servidor no els ha acceptat.</string>
+    <string name="content_unsaved_copy">Copia el meu text</string>
+    <string name="content_title_failed">No s\'ha pogut canviar el títol</string>
+    <string name="content_sidebar_open">Obre la barra lateral</string>
+    <string name="content_sidebar_close">Tanca la barra lateral</string>
+    <string name="content_chat_document">Pregunta sobre aquest document o demana a l\'agent que el canviï.</string>
+    <string name="content_chat_document_reader">Pregunta a l\'agent sobre aquest document.</string>
+    <string name="content_chat_todo_list">Pregunta sobre aquesta llista o demana a l\'agent que la canviï.</string>
+    <string name="content_chat_todo_list_reader">Pregunta a l\'agent sobre aquesta llista.</string>
+    <string name="content_ask_document_summary">Resumeix aquest document</string>
+    <string name="content_ask_document_improve">Millora la redacció</string>
+    <string name="content_ask_document_continue">Continua escrivint on s\'acaba</string>
+    <string name="content_ask_document_points">Quins són els punts clau?</string>
+    <string name="content_ask_document_open">Què deixa sense resoldre?</string>
+    <string name="content_ask_todo_next">Què cal fer primer?</string>
+    <string name="content_ask_todo_tidy">Endreça aquesta llista</string>
+    <string name="content_ask_todo_split">Divideix les tasques grans en altres de més petites</string>
+    <string name="content_ask_todo_summary">Resumeix aquesta llista</string>
+    <string name="content_ask_todo_done">Què s\'ha fet fins ara?</string>
+</resources>

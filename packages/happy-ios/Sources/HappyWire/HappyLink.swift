@@ -15,10 +15,20 @@ import Foundation
 /// strict: anything else is malformed and never partly read.
 public struct HappyLink: Equatable, Sendable {
     public enum Kind: String, CaseIterable, Sendable {
-        case artifact, agent, workspace, project, service, surface, user, space
+        case artifact, agent, workspace, service, surface, user, space
+        /// A Happy Agent's own project: a folder or repository on its computer.
+        case project
+        /// A Happy Cloud server's quest, `happy://quests/<id>`.
+        case quest
+        /// A Happy Cloud server's vault, `happy://vaults/<id>`. Links written
+        /// before it name the same vault `happy://surfaces/<id>`.
+        case vault
         /// A channel, `happy://channels/<id>`: distinct from a link to one
         /// of its messages (`Message`). Never a DM.
         case channel
+        /// A sidebar folder, `happy://folders/<id>`: its unguessable ID is
+        /// all it takes to join it.
+        case folder
 
         var host: String { rawValue + "s" }
     }
@@ -41,9 +51,17 @@ public struct HappyLink: Equatable, Sendable {
     }
 
     public struct File: Equatable, Sendable {
-        /// An agent's workspace, a workspace, or a vault (`surfaces/<id>`),
-        /// whose files are its own.
-        public enum Target: Equatable, Sendable { case agent(String), workspace(String), surface(String) }
+        /// An agent's workspace, a workspace, or a vault (`vaults/<id>`, or
+        /// `surfaces/<id>` as older links and Happy Agent name one), whose
+        /// files are its own.
+        public enum Target: Equatable, Sendable {
+            case agent(String), workspace(String), surface(String), vault(String)
+
+            /// The vault it names, either way; nil for a workspace's.
+            public var vaultId: String? {
+                switch self { case .surface(let id), .vault(let id): id; case .agent, .workspace: nil }
+            }
+        }
         public var target: Target
         /// Decoded, relative to the workspace root.
         public var path: String
@@ -56,7 +74,10 @@ public struct HappyLink: Equatable, Sendable {
     }
 
     /// A page of the client's settings (API.md, "Settings links"): a
-    /// closed list, naming no entity.
+    /// closed list, naming no entity. They are the desktop's pages, by its
+    /// IDs, so a phone reads every one and says where it has none
+    /// (`SettingsLinkPlace`). `computes`, `roles`, `policy` and `mcp`
+    /// are older names of `compute`, `teams`, `policies` and `plugins`.
     public enum SettingsPage: String, CaseIterable, Sendable {
         case general, account, sharing, servers, instructions, secrets, providers
         case providersImport = "providers/import"
@@ -70,6 +91,15 @@ public struct HappyLink: Equatable, Sendable {
         case usage, voice
         case mobileAccess = "mobile-access"
         case members, roles, policy, mcp, computes, permissions
+        case devices, browser, teams, policies, compute, tunnels, repositories, plugins, skills
+        case administration, payments, danger
+        case systemMonitor = "system-monitor"
+        case fileTiers = "file-tiers"
+        case experimental, debug
+
+        /// Whether a link to it may name one setting there: any page but the
+        /// providers' own flows, whose queries are their own.
+        public var namesSettings: Bool { !rawValue.contains("/") }
     }
 
     /// One message in a conversation (sidebar-folders-mentions-presence
@@ -102,6 +132,9 @@ public struct HappyLink: Equatable, Sendable {
     public var server: String?
     /// An add-provider page's choices: navigation only, never a secret.
     public var providerOptions = ProviderOptions()
+    /// The setting a settings page's link names (`?setting=<id>`): the page
+    /// opens on it. Navigation only; a page without it just opens.
+    public var setting: String?
 
     public struct ProviderOptions: Equatable, Sendable {
         /// `openai` or `anthropic`, on the API key form.
@@ -111,8 +144,8 @@ public struct HappyLink: Equatable, Sendable {
         public init(vendor: String? = nil, destination: String? = nil) { self.vendor = vendor; self.destination = destination }
     }
 
-    public init(_ target: Target, instanceId: String? = nil, server: String? = nil, providerOptions: ProviderOptions = ProviderOptions()) {
-        self.target = target; self.instanceId = instanceId; self.server = server; self.providerOptions = providerOptions
+    public init(_ target: Target, instanceId: String? = nil, server: String? = nil, providerOptions: ProviderOptions = ProviderOptions(), setting: String? = nil) {
+        self.target = target; self.instanceId = instanceId; self.server = server; self.providerOptions = providerOptions; self.setting = setting
     }
 
     public static let maxLength = 4096
@@ -147,10 +180,19 @@ public struct HappyLink: Equatable, Sendable {
             let rest = text.dropFirst(prefix.count)
             if let slash = rest.firstIndex(of: "/"), Self.isInstanceID(String(rest[..<slash])) {
                 // Only the `happy://` forms follow an instance ID.
-                guard let target = Self.parse(prefix + rest[rest.index(after: slash)...]) else { return nil }
+                let inner = prefix + rest[rest.index(after: slash)...]
+                if let (page, setting) = Self.settingOnPage(inner) {
+                    self.init(.settings(page), instanceId: String(rest[..<slash]), setting: setting)
+                    return
+                }
+                guard let target = Self.parse(inner) else { return nil }
                 self.init(target, instanceId: String(rest[..<slash]))
                 return
             }
+        }
+        if let (page, setting) = Self.settingOnPage(text) {
+            self.init(.settings(page), setting: setting)
+            return
         }
         if let (page, options) = Self.addProvider(text) {
             self.init(.settings(page), providerOptions: options)
@@ -158,6 +200,23 @@ public struct HappyLink: Equatable, Sendable {
         }
         guard let target = Self.parse(text) else { return nil }
         self.init(target)
+    }
+
+    /// A settings page's link that names one setting on it,
+    /// `happy://settings/<page>?setting=<id>`, exactly: any other query
+    /// isn't a link. Whether the page has that setting is the page's to say.
+    private static func settingOnPage(_ text: String) -> (SettingsPage, String)? {
+        guard let parts = groups(setting, text), let page = parts[1].flatMap(SettingsPage.init(rawValue:)), page.namesSettings,
+              let id = parts[2], isSettingID(id) else { return nil }
+        return (page, id)
+    }
+
+    /// Whether `id` is spelled as a setting's ID: lowercase words joined by
+    /// `-`, such as `hide-subtasks`.
+    private static func isSettingID(_ id: String) -> Bool {
+        (1...64).contains(id.utf8.count) && id.split(separator: "-", omittingEmptySubsequences: false).allSatisfy { word in
+            !word.isEmpty && word.utf8.allSatisfy { (97...122).contains($0) || (48...57).contains($0) }
+        }
     }
 
     /// An add-provider link with its query: `to` on any of them, `vendor`
@@ -192,7 +251,8 @@ public struct HappyLink: Equatable, Sendable {
         case .file(let file): inner = Self.format(file)
         case .message(let message): inner = Self.format(message)
         case .settings(let page):
-            let query = [providerOptions.vendor.map { "vendor=\($0)" }, providerOptions.destination.map { "to=\($0)" }].compactMap { $0 }
+            if let setting, !page.namesSettings || !Self.isSettingID(setting) { return nil }
+            let query = [setting.map { "setting=\($0)" }, providerOptions.vendor.map { "vendor=\($0)" }, providerOptions.destination.map { "to=\($0)" }].compactMap { $0 }
             inner = "happy://settings/\(page.rawValue)" + (query.isEmpty ? "" : "?" + query.joined(separator: "&"))
         }
         guard let inner else { return nil }
@@ -208,14 +268,15 @@ public struct HappyLink: Equatable, Sendable {
     private static let number = "[1-9][0-9]{0,8}"
     private static let encodedPath = "[A-Za-z0-9\\-._~!$&'*+,;=:@%/]+"
     private static let lines = "#L(\(number))(?:-L(\(number)))?"
-    private static let entity = try! NSRegularExpression(pattern: "^happy://(artifacts|agents|workspaces|projects|surfaces|users|channels)/(\(id))(?:\\?version=(\(number)))?$")
+    private static let entity = try! NSRegularExpression(pattern: "^happy://(artifacts|agents|workspaces|projects|quests|surfaces|vaults|users|channels|folders)/(\(id))(?:\\?version=(\(number)))?$")
     private static let space = try! NSRegularExpression(pattern: #"^happy://spaces/([a-z][a-z0-9]{23})(\?preview=true)?\z"#)
     private static let service = try! NSRegularExpression(pattern: "^happy://workspaces/(\(id))/services/(\(id))$")
-    private static let file = try! NSRegularExpression(pattern: "^happy://(agents|workspaces|surfaces)/(\(id))/files/(\(encodedPath))(?:\(lines))?$")
+    private static let file = try! NSRegularExpression(pattern: "^happy://(agents|workspaces|surfaces|vaults)/(\(id))/files/(\(encodedPath))(?:\(lines))?$")
     private static let settings = try! NSRegularExpression(pattern: "^happy://settings/(.+)$")
+    private static let setting = try! NSRegularExpression(pattern: #"^happy://settings/([a-z-]+)\?setting=([a-z0-9-]+)\z"#)
     private static let message = try! NSRegularExpression(pattern: "^happy://(agents|channels)/(\(id))/messages/(\(id))$")
     private static let owned = try! NSRegularExpression(
-        pattern: "^happy://(artifacts|agents|workspaces|projects|services|surfaces|users|spaces|settings|channels|[a-z][a-z0-9]{23})(?:[/?#].*)?$",
+        pattern: "^happy://(artifacts|agents|workspaces|projects|quests|services|surfaces|vaults|users|spaces|settings|channels|folders|[a-z][a-z0-9]{23})(?:[/?#].*)?$",
         options: [.caseInsensitive, .dotMatchesLineSeparators]
     )
     private static let happyFile = try! NSRegularExpression(pattern: "^happy-file://(agents|workspaces)/(\(id))/(\(encodedPath))(?:\(lines))?$")
@@ -251,7 +312,7 @@ public struct HappyLink: Equatable, Sendable {
         guard let parts = groups(file, text) ?? groups(happyFile, text),
               let host = parts[1], let id = parts[2], let encoded = parts[3],
               let path = decode(encoded) else { return nil }
-        var link = File(target: host == "agents" ? .agent(id) : host == "surfaces" ? .surface(id) : .workspace(id), path: path)
+        var link = File(target: host == "agents" ? .agent(id) : host == "surfaces" ? .surface(id) : host == "vaults" ? .vault(id) : .workspace(id), path: path)
         if let start = parts[4].flatMap({ Int($0) }) {
             let end = parts[5].flatMap { Int($0) } ?? start
             guard end >= start else { return nil }
@@ -289,7 +350,7 @@ public struct HappyLink: Equatable, Sendable {
 
     private static func isValid(_ file: File) -> Bool {
         let targetID: String
-        switch file.target { case .agent(let id), .workspace(let id), .surface(let id): targetID = id }
+        switch file.target { case .agent(let id), .workspace(let id), .surface(let id), .vault(let id): targetID = id }
         guard isID(targetID), file.path.utf16.count <= maxLength else { return false }
         if let lines = file.lines, lines.lowerBound < 1 || lines.upperBound > 999_999_999 { return false }
         // Never `.` or `..`, and no `\` or control character.
@@ -332,6 +393,7 @@ public struct HappyLink: Equatable, Sendable {
         case .agent(let id): "agents/\(id)"
         case .workspace(let id): "workspaces/\(id)"
         case .surface(let id): "surfaces/\(id)"
+        case .vault(let id): "vaults/\(id)"
         }
         let path = file.path.split(separator: "/").map(encode).joined(separator: "/")
         let lines = file.lines.map { $0.lowerBound == $0.upperBound ? "#L\($0.lowerBound)" : "#L\($0.lowerBound)-L\($0.upperBound)" } ?? ""

@@ -21,6 +21,7 @@ import com.slopus.happy.ui.components.HappyDropdownMenu
 import com.slopus.happy.ui.components.HappyMenuItem
 import com.slopus.happy.ui.components.Item
 import com.slopus.happy.ui.components.ItemGroup
+import com.slopus.happy.ui.components.revealRow
 import com.slopus.happy.ui.conversation.permissionName
 import kotlinx.serialization.Serializable
 
@@ -150,7 +151,7 @@ fun AgentAgentsScreen(
 private fun ChoiceRow(tag: String, title: String, detail: String?, choices: List<Choice>, selected: String?, onSelect: (String) -> Unit) {
     var open by rememberSaveable(tag) { mutableStateOf(false) }
     Box {
-        Item(title = title, detail = detail, showChevron = false, onClick = { open = true }, modifier = Modifier.testTag(tag))
+        Item(title = title, detail = detail, showChevron = false, onClick = { open = true }, modifier = Modifier.revealRow(tag))
         HappyDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for (choice in choices) {
                 HappyMenuItem(

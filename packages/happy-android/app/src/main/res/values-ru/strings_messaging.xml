@@ -98,13 +98,13 @@
     <string name="messaging_mention_channel">Уведомить всех в этом канале</string>
     <string name="messaging_replying_to">Ответ %1$s</string>
     <string name="messaging_replying_to_message">Ответ на сообщение</string>
-    <string name="messaging_open_my_agent">Открыть мой разговор с Happy</string>
-    <string name="messaging_open_my_agent_short">Мой Happy</string>
-    <string name="messaging_agent_thinking">Happy (для %1$s) думает…</string>
+    <string name="messaging_open_my_agent">Открыть мой разговор с %1$s</string>
+    <string name="messaging_open_my_agent_short">Мой %1$s</string>
+    <string name="messaging_agent_thinking">%2$s (для %1$s) думает…</string>
     <plurals name="messaging_agents_thinking">
-        <item quantity="one">%1$d агент Happy думает…</item>
-        <item quantity="few">%1$d агента Happy думают…</item>
-        <item quantity="many">%1$d агентов Happy думают…</item>
-        <item quantity="other">%1$d агента Happy думают…</item>
+        <item quantity="one">%1$d агент %2$s думает…</item>
+        <item quantity="few">%1$d агента %2$s думают…</item>
+        <item quantity="many">%1$d агентов %2$s думают…</item>
+        <item quantity="other">%1$d агента %2$s думают…</item>
     </plurals>
 </resources>

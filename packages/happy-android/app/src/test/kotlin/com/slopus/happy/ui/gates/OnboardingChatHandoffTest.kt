@@ -25,7 +25,6 @@ import com.slopus.happy.connection.jwt
 import com.slopus.happy.testing.SoftwareKeys
 import com.slopus.happy.ui.HappyApp
 import com.slopus.happy.ui.PHONE
-import com.slopus.happy.ui.connection.CloudRoute
 import com.slopus.happy.ui.connection.OnboardingChatTags
 import com.slopus.happy.ui.connection.offlineTransport
 import com.slopus.happy.ui.connection.tenantOrigin
@@ -90,7 +89,8 @@ class OnboardingChatHandoffTest {
     }
 
     private fun server() = """{"id":"s1","name":"${if (over) "acme" else "tmp-1"}","url":"${tenantOrigin.value}/","onboarding_chat_open":${!over}}"""
-    private fun chat() = """{"status":"${if (over) "completed" else "completable"}","items":[
+    @Volatile private var desktop = false
+    private fun chat() = """{"continue_on_desktop":$desktop,"status":"${if (over) "completed" else "completable"}","items":[
         {"id":"a1","role":"agent","text":"Bring your team.","created_at":"2026-12-21T00:00:00Z","offers_step":"teammates"},
         {"id":"u1","role":"user","text":"","created_at":"2026-12-21T00:00:01Z","reply_to":"a1","step":{"id":"teammates","outcome":"skipped"}},
         {"id":"a2","role":"agent","text":"You're all set.","created_at":"2026-12-21T00:00:02Z"}],
@@ -104,7 +104,7 @@ class OnboardingChatHandoffTest {
             "/token" -> """{"id_token":"${jwt("happy", tag = "id1")}","expires_in":300}"""
             "/v1/session" -> """{"access_token":"${jwt(HappyCloud.api!!.value, tag = "a1")}","refresh_token":"r1","expires_in":3600}"""
             "/v1/me" -> """{"account":{"id":"sam","name":"Sam","email":"sam@example.com"}}"""
-            "/v1/servers" -> """{"servers":[${server()}],"onboarding_chat":true}"""
+            "/v1/servers" -> """{"account":{"id":"sam"},"servers":[${server()}],"onboarding_chat":true}"""
             "/v1/servers/s1/onboarding-chat" -> chat().also { if (over || request.url.queryParameter("wait") != "0") Thread.sleep(20) }
             "/v1/servers/s1/onboarding-chat/complete" -> if (down) "{}" else {
                 over = true
@@ -149,10 +149,19 @@ class OnboardingChatHandoffTest {
         val page = account.browserUrl(CloudProvider.GitHub).toHttpUrl()
         graph.oauthCallback("happy://oauth/callback?code=c1&state=${page.queryParameter("state")}")
         runBlocking { withTimeout(5_000) { account.state.first { it == CloudAccountState.SignedIn } } }
+        runBlocking { graph.land() }
         rule.mainClock.autoAdvance = false
         rule.setContent { HappyApp(graph, onNavigationReady = { nav = it }) }
-        rule.waitForIdle()
-        rule.runOnUiThread { nav!!.navigate(CloudRoute) }
+        val row = com.slopus.happy.ui.connection.CloudTags.server("tmp-1")
+        frames("the server with an open chat") { top?.destination?.hasRoute<com.slopus.happy.ui.start.ServersRoute>() == true && exists(row) }
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.onNode(hasTestTag(row), useUnmergedTree = true).performClick()
+        if (desktop) {
+            frames("Continue setup on your computer", each = {
+                assertFalse("the phone offered to complete computer setup", exists(OnboardingChatTags.COMPLETE))
+            }) { exists(com.slopus.happy.ui.connection.SetupWaitTags.WAITING) }
+            return
+        }
         frames("the chat's Complete") { exists(OnboardingChatTags.COMPLETE) }
         frames("signed in to its server behind the chat") { "GET /v0/onboarding" in calls }
     }
@@ -194,15 +203,15 @@ class OnboardingChatHandoffTest {
         fun back() = rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         back()
         rule.waitForIdle()
-        assertEquals("still completing: Back does nothing", true, top?.destination?.hasRoute<CloudRoute>())
+        assertEquals("still completing: Back does nothing", true, top?.destination?.hasRoute<com.slopus.happy.ui.connection.CloudSetupRoute>())
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(31))
         frames("Complete's failure") { exists(OnboardingChatTags.PROBLEM) }
         back()
-        frames("the chat left") { top?.destination?.hasRoute<CloudRoute>() == false && !exists(OnboardingChatTags.COMPLETE) }
+        frames("the chat left") { exists("cloud.row.sam.s1") && !exists(OnboardingChatTags.COMPLETE) }
         assertEquals(CloudAccountState.SignedIn, graph.cloudAccount!!.state.value)
 
         down = false
-        rule.runOnUiThread { nav!!.navigate(CloudRoute) }
+        rule.onNode(hasTestTag(com.slopus.happy.ui.connection.CloudTags.server("tmp-1")), useUnmergedTree = true).performClick()
         frames("the same chat again") { exists(OnboardingChatTags.COMPLETE) }
         assertFalse(exists(OnboardingChatTags.PROBLEM))
         rule.mainClock.advanceTimeBy(3_000)
@@ -218,6 +227,16 @@ class OnboardingChatHandoffTest {
         over = true
         theChiefOfStaffOpensAndStarts()
         assertFalse(asked.any { it.endsWith("onboarding-chat/complete") })
+    }
+
+    @Test
+    fun companionReadsUntilDesktopCompletesWithoutOfferingActions() {
+        desktop = true
+        atTheChatsEnd()
+        assertFalse(exists(com.slopus.happy.ui.connection.SetupWaitTags.OPEN))
+        over = true
+        theChiefOfStaffOpensAndStarts()
+        assertFalse(asked.any { it.startsWith("POST ") && "onboarding-chat" in it })
     }
 
     private companion object {

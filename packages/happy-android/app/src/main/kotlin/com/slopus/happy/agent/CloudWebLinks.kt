@@ -21,11 +21,11 @@ object CloudWebLinks {
     /** A Happy Cloud server's name, as the cluster allows one. */
     private val NAME = Regex("[a-z0-9][a-z0-9-]{1,30}[a-z0-9]")
 
-    /** [link] on the Happy Cloud server named [server]; null where the grammar has no URL for it (a channel), or the build no Happy Cloud. */
+    /** [link] on the Happy Cloud server named [server], a vault as `surfaces/<id>` ([HappyLink.shared]); null where the grammar has no URL for it (a channel), or the build no Happy Cloud. */
     fun format(link: HappyLink, server: String, web: String? = HappyCloud.webHost): String? {
         if (web == null || !NAME.matches(server)) return null
         val url = try {
-            HappyUrls.format(link)
+            HappyUrls.format(link.shared)
         } catch (_: IllegalArgumentException) {
             return null
         }

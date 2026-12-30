@@ -37,6 +37,9 @@ final class StateSceneTests: XCTestCase {
         .mirrorBall: "58f32f20c8ac9d81f1cc403f6a473e1ff4480cd6aff986d1327efcc95d060a81",
         // Desktop's 🙉, its matte made a mask (PROVENANCE.md).
         .monkeyHearNoEvil: "f5a3569121ec8dd22b939898032094a0e5543e0c092d8fb3f739c5db9392d617",
+        // The 📝 and ✅ stickers Steve supplied for documents and todo lists (PROVENANCE.md).
+        .memo: "6d5ae79b258192b10b378ff8b1cd64164022ec107d2032ac38f7c07bb2454cee",
+        .checkmark: "f4b52290c81e62c6abc5679a597c9e615cae829e3056547be25f88da4e459284",
     ]
 
     private func url(_ scene: StateScene) throws -> URL {
@@ -70,11 +73,11 @@ final class StateSceneTests: XCTestCase {
     /// shape animations, so nothing here should have an expression, an
     /// effect, a matte or a text layer.
     ///
-    /// The mic is the one with a track matte: voice's sheets drew it with
-    /// this same engine before it was a scene, and Lottie's Core Animation
-    /// engine draws mattes.
+    /// The mic and the memo have track mattes: voice's sheets drew the mic
+    /// with this same engine before it was a scene, and Lottie's Core
+    /// Animation engine draws mattes.
     func testNoSceneUsesSomethingLottieCannotDraw() throws {
-        let mattes: Set<StateScene> = [.podcastMic]
+        let mattes: Set<StateScene> = [.podcastMic, .memo]
         for scene in StateScene.allCases {
             let object = try JSONSerialization.jsonObject(with: Data(contentsOf: url(scene)))
             let json = try XCTUnwrap(object as? [String: Any])

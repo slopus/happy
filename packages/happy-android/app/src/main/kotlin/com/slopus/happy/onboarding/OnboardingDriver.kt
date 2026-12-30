@@ -79,7 +79,7 @@ class OnboardingDriver(
                 val handoff = answer?.desktopHandoff
                 when {
                     !front -> null
-                    answer == null -> 0L
+                    answer == null || answer.continueOnDesktop -> 0L
                     handoff?.waiting == true -> handoff.expiresAt ?: 0L
                     // Another device can finish any time during the walk, even without an event.
                     handoff != null && (flow.walking || retry != null) -> 0L
@@ -138,7 +138,7 @@ class OnboardingDriver(
                             if (live.value?.desktopHandoff != null) return@withLock null
                         }
                         val handoff = state.value.onboarding?.desktopHandoff
-                        if (current != currentGrant() || handoff != null && (handoff.state != DesktopHandoff.State.None || handoff.required ||
+                        if (live.value?.continueOnDesktop == true || current != currentGrant() || handoff != null && (handoff.state != DesktopHandoff.State.None || handoff.required ||
                             handoff.pairRedeemed && live.value?.canFinishPair != true)) null
                         else complete(current)
                     }
@@ -171,7 +171,7 @@ class OnboardingDriver(
         if (paymentsOff == null && onboarding.asksPayments) {
             paymentsOff = try { !paymentsEnabled() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { false }
         }
-        val answer = onboarding.withNotificationsInChat().withPaymentsOff(paymentsOff == true).withComputerStep(mark())
+        val answer = onboarding.withNotificationsInChat().withPaymentsOff(paymentsOff == true)
         synchronized(this) {
             grantChanged()
             if (current != grant) return

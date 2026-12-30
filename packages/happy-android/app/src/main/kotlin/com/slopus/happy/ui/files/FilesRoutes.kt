@@ -59,6 +59,16 @@ import kotlinx.serialization.Serializable
 /** One folder of an agent connection's workspace, [path] relative to its root ("" is the root). */
 @Serializable data class WorkspaceFilesRoute(val connectionId: String, val workspaceId: String, val path: String = "")
 
+/** A task folder or file has an absolute path and never supplies a workspace share link. */
+@Serializable data class ContextRoute(val connectionId: String, val agentId: String, val path: String, val directory: Boolean = false)
+
+/** Consume even a malformed Cloud context link here, so no browser or computer handles it. */
+internal fun openContextLink(url: String, cloud: Boolean, connectionId: String, agentId: String, open: (ContextRoute) -> Unit): Boolean {
+    if (!cloud || !url.startsWith("/context/")) return false
+    com.slopus.happy.agent.ContextFiles.link(url)?.let { open(ContextRoute(connectionId, agentId, it)) }
+    return true
+}
+
 /**
  * One file of an agent connection's workspace, at [line] when given: in
  * [workspaceId], or in the workspace [agentId] works in (a
@@ -112,6 +122,10 @@ fun NavGraphBuilder.filesRoutes(graph: AppGraph, nav: NavHostController) {
     page<WorkspaceFilesRoute> { entry ->
         val route = entry.toRoute<WorkspaceFilesRoute>()
         WorkspaceFilesEntry(graph, route, nav)
+    }
+    page<ContextRoute> { entry ->
+        val route = entry.toRoute<ContextRoute>()
+        ContextEntry(graph, route, nav)
     }
     page<WorkspaceFileRoute> { entry ->
         val route = entry.toRoute<WorkspaceFileRoute>()

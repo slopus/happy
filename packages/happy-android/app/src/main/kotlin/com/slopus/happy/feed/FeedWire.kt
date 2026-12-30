@@ -19,16 +19,18 @@ import kotlinx.serialization.json.put
 
 /**
  * What one Feed entry is about (API.md "Feed", iOS `FeedSubject`): a task,
- * bot, Surface or artifact by its ID. The set of types grows with the
+ * bot, vault or artifact by its ID (a local daemon's vault is a Surface). The set of types grows with the
  * product; one this phone doesn't know can't be shown, so its entry is left out.
  */
 @Immutable
 data class FeedSubject(val type: String, val id: String) {
-    /** One string per subject: an intent's target. */
-    val key: String get() = "$type:$id"
+    /** One string per subject: an intent's target. A vault's is as the Feed has always called it, so what an earlier build kept is still about it. */
+    val key: String get() = if (type == "vault") "surface:$id" else "$type:$id"
 
     companion object {
         fun surface(id: String) = FeedSubject("surface", id)
+        /** A Happy Cloud vault. */
+        fun vault(id: String) = FeedSubject("vault", id)
         fun artifact(id: String) = FeedSubject("artifact", id)
     }
 }
@@ -105,7 +107,8 @@ data class FeedItem(
             val type = subject["type"].str ?: return null
             val subjectId = subject["id"].str ?: return null
             val cursor = o["cursor"].str ?: return null
-            val s = FeedSubject(type, subjectId)
+            // A vault says so by its `vaultId`, whatever its type is called.
+            val s = subject["vaultId"].str?.let(FeedSubject::vault) ?: FeedSubject(type, subjectId)
             val actors = o["actors"].arr.orEmpty().mapNotNull { a -> a.obj?.let { FeedActor(it["userId"].str, it["agentId"].str) } }
             val firstAt = o["firstAt"].num?.toLong() ?: 0
             return FeedItem(

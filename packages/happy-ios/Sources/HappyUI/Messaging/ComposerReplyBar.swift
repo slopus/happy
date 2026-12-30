@@ -74,19 +74,20 @@ final class ComposerReplyBar: UIView {
         setNeedsLayout()
     }
 
-    /// Reads as `message` being answered, `name` naming a user ID.
-    func show(answering message: MessagingWire.Message, references: References, name: (String) -> String?) {
-        show(message, title: Strings.Messaging.replyingTo(Self.author(message.authorUserId, byAgent: message.isAgent, withAI: message.viaAgent != nil, name)), marked: message.viaAgent != nil, close: Strings.Messaging.cancelReply, references: references)
+    /// Reads as `message` being answered, `name` naming a user ID and `agent` what
+    /// members' own agents are called.
+    func show(answering message: MessagingWire.Message, references: References, agent: String = ChannelAgent.unnamed, name: (String) -> String?) {
+        show(message, title: Strings.Messaging.replyingTo(Self.author(message.authorUserId, byAgent: message.isAgent, withAI: message.viaAgent != nil, agent: agent, name)), marked: message.viaAgent != nil, close: Strings.Messaging.cancelReply, references: references)
     }
 
     /// Reads as `forward`, by whoever wrote it first, as it will once sent.
-    func show(forwarding forward: MessageForward, references: References, name: (String) -> String?) {
+    func show(forwarding forward: MessageForward, references: References, agent: String = ChannelAgent.unnamed, name: (String) -> String?) {
         let author = forward.author
-        show(forward.message, title: Strings.Messaging.forwardingFrom(author.agentName ?? Self.author(author.userId, byAgent: author.byAgent, withAI: forward.withAI, name)), marked: forward.withAI, close: Strings.Messaging.cancelForward, references: references)
+        show(forward.message, title: Strings.Messaging.forwardingFrom(author.agentName ?? Self.author(author.userId, byAgent: author.byAgent, withAI: forward.withAI, agent: agent, name)), marked: forward.withAI, close: Strings.Messaging.cancelForward, references: references)
     }
 
-    private static func author(_ id: String, byAgent: Bool, withAI: Bool, _ name: (String) -> String?) -> String {
-        let named = Strings.Messaging.quoted(name(id).flatMap { $0.isEmpty ? nil : $0 } ?? Strings.Messaging.someone, byAgent: byAgent)
+    private static func author(_ id: String, byAgent: Bool, withAI: Bool, agent: String, _ name: (String) -> String?) -> String {
+        let named = Strings.Messaging.quoted(name(id).flatMap { $0.isEmpty ? nil : $0 } ?? Strings.Messaging.someone, byAgent: byAgent, agent: agent)
         return withAI ? Strings.WithAI.name(named) : named
     }
 

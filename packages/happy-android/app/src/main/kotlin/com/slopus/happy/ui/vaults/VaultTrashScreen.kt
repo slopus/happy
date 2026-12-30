@@ -37,7 +37,6 @@ import com.slopus.happy.ui.surfaces.SeedlingEmpty
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
 import com.slopus.happy.vaults.VaultItem
-import com.slopus.happy.vaults.VaultNames
 import com.slopus.happy.vaults.VaultEvent
 import com.slopus.happy.vaults.VaultPreview
 import com.slopus.happy.vaults.VaultTrashItem
@@ -55,7 +54,7 @@ object VaultTrashTags {
     const val NOTE = "vault.trash.note"
 }
 
-internal class VaultTrashModel(val session: AgentSession, val surfaceId: String) : ViewModel() {
+internal class VaultTrashModel(val session: AgentSession, val vaultId: String) : ViewModel() {
     data class State(val items: List<VaultTrashItem>? = null, val trashDays: Int? = null, val known: Boolean = false, val error: Problem? = null)
 
     private val stateFlow = MutableStateFlow(State())
@@ -68,10 +67,10 @@ internal class VaultTrashModel(val session: AgentSession, val surfaceId: String)
             session.vaults.events.collect { event ->
                 val touched = when (event) {
                     VaultEvent.Resync -> true
-                    is VaultEvent.Updated -> event.surfaceId == surfaceId && (event.changes.containsKey("deletedAt") || stateFlow.value.items?.any { it.item.id == event.itemId } == true)
-                    is VaultEvent.Known -> event.item.surfaceId == surfaceId
-                    is VaultEvent.Removed -> event.surfaceId == surfaceId
-                    is VaultEvent.SettingsUpdated -> event.surfaceId == surfaceId
+                    is VaultEvent.Updated -> event.vaultId == vaultId && (event.changes.containsKey("deletedAt") || stateFlow.value.items?.any { it.item.id == event.itemId } == true)
+                    is VaultEvent.Known -> event.item.vaultId == vaultId
+                    is VaultEvent.Removed -> event.vaultId == vaultId
+                    is VaultEvent.SettingsUpdated -> event.vaultId == vaultId
                     else -> false
                 }
                 if (touched) read(BURST_MS)
@@ -89,11 +88,11 @@ internal class VaultTrashModel(val session: AgentSession, val surfaceId: String)
                 val items = ArrayList<VaultTrashItem>()
                 var page: String? = null
                 do {
-                    val answer = routes.trash(surfaceId, page)
+                    val answer = routes.trash(vaultId, page)
                     items += answer.items
                     page = answer.next
                 } while (page != null)
-                val days = runCatching { routes.settings(surfaceId).retention.trashDays }
+                val days = runCatching { routes.settings(vaultId).retention.trashDays }
                 stateFlow.update { it.copy(items = items, trashDays = days.getOrNull() ?: it.trashDays, known = days.isSuccess || it.known, error = null) }
             } catch (e: CancellationException) {
                 throw e
@@ -114,10 +113,10 @@ internal class VaultTrashModel(val session: AgentSession, val surfaceId: String)
  * where it was or the root when that folder is gone. Live.
  */
 @Composable
-fun VaultTrashScreen(session: AgentSession, surfaceId: String, onBack: () -> Unit, open: (Any) -> Unit) {
-    val model = viewModel(key = "vault-trash:${session.connectionId}:$surfaceId") { VaultTrashModel(session, surfaceId) }
+fun VaultTrashScreen(session: AgentSession, vaultId: String, onBack: () -> Unit, open: (Any) -> Unit) {
+    val model = viewModel(key = "vault-trash:${session.connectionId}:$vaultId") { VaultTrashModel(session, vaultId) }
     val state by model.state.collectAsStateWithLifecycle()
-    val actions = rememberVaultActions(session, surfaceId, open)
+    val actions = rememberVaultActions(session, vaultId, open)
     var viewing by remember { mutableStateOf<VaultItem?>(null) }
     PlaceScaffold(stringResource(R.string.vaults_trash), onBack, VaultTrashTags.SCREEN) {
         val items = state.items
@@ -128,13 +127,13 @@ fun VaultTrashScreen(session: AgentSession, surfaceId: String, onBack: () -> Uni
                 item(key = "note") { TrashNote(state.trashDays, state.known) }
                 items(items, key = { it.item.id }) { item ->
                     val entry = item.item
-                    val was = VaultNames.shownPath(item.path.substringBeforeLast('/')).ifEmpty { "/" }
+                    val was = session.vaults.routes.shownPath(item.path.substringBeforeLast('/')).ifEmpty { "/" }
                     val detail = stringResource(R.string.vaults_deleted_from, vaultTime(entry.deletedAt ?: 0), was)
                     VaultItemRow(entry, last = item === items.last(), actions = actions, detail = detail, inTrash = true, onClick = {
                         when {
-                            entry.isFolder -> open(VaultFolderRoute(session.connectionId, surfaceId, entry.id, entry.name))
+                            entry.isFolder -> open(VaultFolderRoute(session.connectionId, vaultId, entry.id, entry.name))
                             VaultPreview.inViewer(entry) -> viewing = entry
-                            else -> open(VaultFileRoute(session.connectionId, surfaceId, entry.id, name = entry.shownName))
+                            else -> open(VaultFileRoute(session.connectionId, vaultId, entry.id, name = entry.shownName))
                         }
                     })
                 }

@@ -135,9 +135,10 @@ extension AgentTransport {
 /// three for files and the browser, and `server.tailcat` is a logical
 /// authority, never a DNS lookup. A request over Tailcat goes on a flow its
 /// client kept open from an earlier one (`IdleFlows`), or a new one. Cloud
-/// pools API reads, message sends and events. Other HTTPS traffic owns a
+/// pools API reads, pictures, message sends and events. Other HTTPS traffic owns a
 /// fresh stream, closed once answered. A query
-/// must be answered within 35 seconds, a file within 15 minutes.
+/// must be answered within 35 seconds, a picture within 5 minutes, a file
+/// within 15.
 public final class AgentHTTPTransport: SelfMeteringTransport {
     let port: UInt16
     let publicUrl: String?
@@ -320,7 +321,13 @@ public final class AgentHTTPTransport: SelfMeteringTransport {
     }
 
     /// How long `category`'s request may take, written and answered.
-    static func deadline(_ category: RequestCategory) -> Duration { category == .file ? .seconds(15 * 60) : .seconds(35) }
+    static func deadline(_ category: RequestCategory) -> Duration {
+        switch category {
+        case .realtime, .query: .seconds(35)
+        case .picture: .seconds(5 * 60)
+        case .file: .seconds(15 * 60)
+        }
+    }
 
     public func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
         try await request(method: method, path: path, credential: credential, body: body, headers: headers, category: .query)
@@ -333,7 +340,8 @@ public final class AgentHTTPTransport: SelfMeteringTransport {
     private func perform(method: String, path: String, credential: String, body: Data?, headers: [String: String], category: RequestCategory, sent: (@Sendable (Int) -> Void)?) async throws -> HTTP1Response {
         guard ["GET", "POST", "PATCH", "PUT", "DELETE"].contains(method), Self.safe(path: path, credential: credential, headers: headers) else { throw PairingError.invalidResponse }
         if let cloudPool, CloudHTTPPool.eligible(method: method, path: path, category: category, body: body, progress: sent != nil) {
-            return try await cloudPool.request(method: method, path: path, credential: credential, body: body, headers: headers, metrics: meter.metrics)
+            return try await cloudPool.request(method: method, path: path, credential: credential, body: body, headers: headers, metrics: meter.metrics,
+                                               category: category, timeout: Self.deadline(category))
         }
         let lease = try await lease(category)
         defer { lease?.release() }

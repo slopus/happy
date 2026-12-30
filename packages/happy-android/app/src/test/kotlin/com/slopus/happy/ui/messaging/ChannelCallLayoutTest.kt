@@ -64,6 +64,8 @@ class ChannelCallLayoutTest {
         startedAt: Long = now - 60_000,
     ) = Call(id, "c-general", status, reason, startedBy, startedAt, answeredAt, endedAt, emptyList(), true, participants)
 
+    private fun row(key: String, call: Call, recording: RecordingState? = null) = ConversationRow.Call(key, key.substringAfter(':'), call.id, call, own = false, recording = recording)
+
     @Test
     fun aCallGoingOnIsJoinedFromItsPanelUnderTheBar() {
         val joins = mutableListOf<String>()
@@ -151,7 +153,7 @@ class ChannelCallLayoutTest {
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalChannelCallCards provides ChannelCallCards(MessagingFixtures.people, onPlay = { plays += it }),
             ) {
-                ChannelCallCard(ConversationRow.Call("call:call-1", ended, own = false, recording = RecordingState.Loaded(recording)))
+                ChannelCallCard(row("message:m-call", ended, recording = RecordingState.Loaded(recording)))
             }
         }
         val card = rule.node(ChannelCallCardTags.card("call-1")).bounds
@@ -171,8 +173,8 @@ class ChannelCallLayoutTest {
         val missed = call(id = "call-2", status = CallStatus.Ended, endedAt = now, reason = CallEndReason.Missed, answeredAt = null)
         rule.setHappyContent {
             androidx.compose.foundation.layout.Column {
-                ChannelCallCard(ConversationRow.Call("a", ended, false, RecordingState.Loaded(CallRecording("call-1", RecordingStatus.Processing, null, emptyList()))))
-                ChannelCallCard(ConversationRow.Call("b", missed, false, null))
+                ChannelCallCard(row("a", ended, recording = RecordingState.Loaded(CallRecording("call-1", RecordingStatus.Processing, null, emptyList()))))
+                ChannelCallCard(row("b", missed))
             }
         }
         rule.onNodeWithText("Preparing recording…").assertExists()
@@ -188,7 +190,7 @@ class ChannelCallLayoutTest {
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalChannelCallCards provides ChannelCallCards(playback = CallPlayback("call-1", CallPlayback.Status.Playing, 30_000, 120_000)),
             ) {
-                ChannelCallCard(ConversationRow.Call("c", ended, false, RecordingState.Loaded(recording)))
+                ChannelCallCard(row("c", ended, recording = RecordingState.Loaded(recording)))
             }
         }
         rule.onNodeWithText("0:30").assertExists()
@@ -196,17 +198,77 @@ class ChannelCallLayoutTest {
     }
 
     @Test
-    fun callsAreCardsAtTheirStartAmongTheMessages() {
-        val view = MessagingFixtures.general
-        // Between message 3 (60 min ago) and message 4 (30 min ago).
-        val c = call(startedAt = now - 45 * 60_000, status = CallStatus.Ended, endedAt = now - 40 * 60_000, reason = CallEndReason.Hangup)
-        val rows = channelRows(view, me, { it }, calls = listOf(c)).rows.asReversed()
+    fun aCallGoingOnRunsItsClockFromWhenItWasAnswered() {
+        rule.setHappyContent {
+            androidx.compose.runtime.CompositionLocalProvider(LocalChannelCallCards provides ChannelCallCards(clock = { now })) {
+                ChannelCallCard(row("message:m-call", call(answeredAt = now - 65_000)))
+            }
+        }
+        rule.onNodeWithText("Call in progress").assertExists()
+        rule.onNodeWithText("· 1:05", substring = true).assertExists()
+    }
+
+    @Test
+    fun aCallNotYetReadIsALineThatAsksForItAndAGoneOneSaysSo() {
+        val wanted = mutableListOf<String>()
+        rule.setHappyContent {
+            androidx.compose.runtime.CompositionLocalProvider(LocalChannelCallCards provides ChannelCallCards(onWant = { wanted += it })) {
+                androidx.compose.foundation.layout.Column {
+                    ChannelCallCard(ConversationRow.Call("message:a", "a", "call-new", null, own = false))
+                    ChannelCallCard(ConversationRow.Call("message:b", "b", "call-gone", null, own = false, gone = true))
+                }
+            }
+        }
+        rule.waitForIdle()
+        assertEquals("only the one not read is asked for", listOf("call-new"), wanted)
+        rule.onNodeWithText("Voice call").assertExists()
+        rule.onNodeWithText("Call unavailable").assertExists()
+        val line = rule.node(ChannelCallCardTags.line("call-gone")).bounds
+        assertDp("the line 16 in", 16, line.left)
+        rule.node(ChannelCallCardTags.card("call-gone")).assertDoesNotExist()
+    }
+
+    /** [MessagingFixtures.general] with a call's message as seq 4 (45 minutes ago), between Ada's at 60 and Linus's at 30. */
+    private fun withCall(deleted: Boolean = false, author: String = "u-grace") = MessagingFixtures.general.let { view ->
+        val placed = com.slopus.happy.messaging.ChannelMessage(
+            "m-call", "c-general", 4, author, "Voice call", createdAt = now - 45 * 60_000, deleted = deleted, version = "1",
+            call = com.slopus.happy.messaging.MessageCall("call-1"),
+        )
+        // The call message is seq 4's place; the rest move up one, so the order is the server's.
+        view.copy(messages = view.messages.map { if (it.seq >= 4) it.copy(seq = it.seq + 1) else it }.let { it.take(3) + placed + it.drop(3) })
+    }
+
+    @Test
+    fun aCallIsACardAtItsMessagesPlaceKeyedByTheMessage() {
+        // Started long before its message's time would put it: the message, not the call's time, places it.
+        val c = call(startedAt = now - 24 * 60 * 60_000L, status = CallStatus.Ended, endedAt = now - 40 * 60_000, reason = CallEndReason.Hangup)
+        val rows = channelRows(withCall(), me, { it }, calls = mapOf("call-1" to c)).rows.asReversed()
         val index = rows.indexOfFirst { it is ConversationRow.Call }
         assertTrue("a card", index > 0)
+        val card = rows[index] as ConversationRow.Call
+        assertEquals("message:m-call", card.key)
+        assertEquals("m-call", card.messageId)
+        assertEquals(c, card.call)
         assertEquals("message:m3", rows[index - 1].key)
         assertEquals("message:m4", rows[index + 1].key)
         val next = rows[index + 1] as ConversationRow.User
         assertTrue("the message after a card starts a run", next.person?.startsGroup == true)
+        // Updated, it stays where it is under the same key.
+        val later = channelRows(withCall(), me, { it }, calls = mapOf("call-1" to c.copy(participants = emptyList()))).rows.asReversed()
+        assertEquals(index, later.indexOfFirst { it.key == "message:m-call" })
+        // Nothing places a call that has no message.
+        val unplaced = channelRows(MessagingFixtures.general, me, { it }, calls = mapOf("call-1" to c)).rows
+        assertTrue(unplaced.none { it is ConversationRow.Call })
+    }
+
+    @Test
+    fun aCallMessageWhoseCallIsGoneOrDeletedSaysSoOrGoes() {
+        val gone = channelRows(withCall(), me, { it }, goneCalls = setOf("call-1")).rows.filterIsInstance<ConversationRow.Call>().single()
+        assertTrue(gone.gone)
+        assertEquals(null, gone.call)
+        assertTrue(channelRows(withCall(deleted = true), me, { it }).rows.none { it is ConversationRow.Call })
+        // The reader's own is theirs.
+        assertTrue(channelRows(withCall(author = me), me, { it }).rows.filterIsInstance<ConversationRow.Call>().single().own)
     }
 
     @Test

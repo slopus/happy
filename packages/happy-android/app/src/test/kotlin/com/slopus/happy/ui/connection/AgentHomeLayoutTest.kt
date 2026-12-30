@@ -6,9 +6,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -16,6 +19,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -23,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
@@ -30,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.AgentCatalog
@@ -56,6 +62,9 @@ import com.slopus.happy.ui.tablet.MainPanel
 import com.slopus.happy.ui.tablet.MainPanelTags
 import androidx.compose.runtime.remember
 import androidx.navigation.compose.rememberNavController
+import com.slopus.happy.ui.home.FlatRowSpec
+import com.slopus.happy.ui.home.CardSwipeSpec
+import com.slopus.happy.ui.home.FlatRowTags
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
 import kotlinx.serialization.json.JsonObject
@@ -114,9 +123,9 @@ class AgentHomeLayoutTest {
                 Wire.bot("b2", "Research", Wire.agent("ab2", updatedAt = NOW - 3 * 3_600_000), orderKey = "2"),
             ),
             tasks = listOf(
-                Wire.task("t1", "Fix login redirect", Wire.agent("at1", status = "running_tools", updatedAt = NOW - 60_000)),
-                Wire.task("t2", "Write release notes", Wire.agent("at2", unread = true)),
-                Wire.task("t3", "Plan the sprint", Wire.agent("at3", question = true)),
+                Wire.task("t1", "Fix login redirect", Wire.agent("at1", status = "running_tools", updatedAt = NOW - 60_000), canArchive = true),
+                Wire.task("t2", "Write release notes", Wire.agent("at2", unread = true), canArchive = true),
+                Wire.task("t3", "Plan the sprint", Wire.agent("at3", question = true), canArchive = true),
             ),
             memberships = listOf(Wire.membership("t1", "1"), Wire.membership("t2", "2"), Wire.membership("t3", "3")),
             projects = listOf(Wire.project("p1", "happy", listOf(Wire.agent("ap1", title = "Android home feed", updatedAt = NOW - 2 * 86_400_000)))),
@@ -234,21 +243,188 @@ class AgentHomeLayoutTest {
     }
 
     @Test
-    fun theTopBarHasTheMenuAndNameLeftAndSearchSettingsRightAndComposeFloatsBottomEnd() {
+    fun aChatSwipesToArchiveATaskToLeaveAndABotsRowStaysPut() {
+        val archived = mutableListOf<String>()
+        val acting = AgentHomeActions(
+            onOpenConversation = { opened += it }, onCompose = {}, onSettings = {}, onSettingsRow = {}, onSwitchAccount = {}, onAdd = {},
+            onArchive = { row -> row.archive?.let { archived += "${it.kind} ${it.id}" } },
+        )
+        // As on Happy Cloud, where a task is left.
+        rule.setHappyContent { AgentHomeScreen("Studio", AgentFeed.derive(catalog(sample), cloud = true), AgentLinkStatus.Connected, accounts, acting) }
+        val list = rule.onNode(hasTestTag(AgentHomeTags.LIST))
+        fun swipe(tag: String) {
+            list.performScrollToNode(hasTestTag(tag))
+            // From inside the card, as a finger would, across most of it.
+            rule.node(tag).performTouchInput { swipeLeft(startX = right - (AgentHomeSpec.cardInset * 2).toPx(), endX = left + AgentHomeSpec.cardInset.toPx()) }
+            rule.waitForIdle()
+        }
+        fun open(tag: String) = openCardSwipe(list, tag)
+        fun action(tag: String) = rule.onNode(hasTestTag(FlatRowTags.ARCHIVE_ACTION) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true)
+
+        // A short swipe stands a project's chat open on iOS's 84 Archive at the card's right edge: a pill inset 6 in it.
+        val chat = AgentHomeTags.row("agent-ap1")
+        open(chat)
+        rule.onNode(hasContentDescription("Archive") and hasAnyAncestor(hasTestTag(chat)), useUnmergedTree = true).assertExists()
+        val row = rule.node(chat).bounds
+        val inset = CardSwipeSpec.pillInset
+        assertBox(
+            "archive pill", action(chat).bounds,
+            row.right - AgentHomeSpec.cardInset - CardSwipeSpec.action + inset, row.top + inset, CardSwipeSpec.action - inset * 2, row.height - inset * 2,
+        )
+        assertEquals(emptyList<String>(), archived)
+        action(chat).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("agent ap1"), archived)
+
+        // A task's swipe leaves it (iOS's home), so nobody archives a team's task for everyone by a swipe.
+        val task = AgentHomeTags.row("agent-at2")
+        open(task)
+        rule.onNode(hasContentDescription("Leave task") and hasAnyAncestor(hasTestTag(task)), useUnmergedTree = true).assertExists()
+        rule.onAllNodes(hasContentDescription("Archive") and hasAnyAncestor(hasTestTag(task)), useUnmergedTree = true).assertCountEquals(0)
+        action(task).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("agent ap1", "task t2"), archived)
+
+        // A swipe across most of the card acts as it's let go.
+        swipe(AgentHomeTags.row("agent-at1"))
+        assertEquals(listOf("agent ap1", "task t2", "task t1"), archived)
+
+        // A bot is never archived from home: its row doesn't move under the finger.
+        val bot = AgentHomeTags.row("agent-ab1")
+        list.performScrollToNode(hasTestTag(bot))
+        val title = rule.onNode(hasTestTag(AgentHomeTags.ROW_TITLE) and hasAnyAncestor(hasTestTag(bot)), useUnmergedTree = true)
+        val before = title.bounds.left
+        swipe(bot)
+        assertDp("the bot's title after a swipe", before, title.bounds.left)
+        assertEquals(listOf("agent ap1", "task t2", "task t1"), archived)
+
+        // Nor is a subtask, as on iOS: it goes with its task.
+        val subtask = AgentHomeTags.row("agent-as1")
+        list.performScrollToNode(hasTestTag(subtask))
+        val subtaskTitle = rule.onNode(hasTestTag(AgentHomeTags.ROW_TITLE) and hasAnyAncestor(hasTestTag(subtask)), useUnmergedTree = true)
+        val subtaskBefore = subtaskTitle.bounds.left
+        swipe(subtask)
+        assertDp("the subtask's title after a swipe", subtaskBefore, subtaskTitle.bounds.left)
+        assertEquals(listOf("agent ap1", "task t2", "task t1"), archived)
+    }
+
+    @Test
+    fun onAComputerATaskSwipesToArchive() {
+        val archived = mutableListOf<Boolean>()
+        val acting = AgentHomeActions(
+            onOpenConversation = { opened += it }, onCompose = {}, onSettings = {}, onSettingsRow = {}, onSwitchAccount = {}, onAdd = {},
+            onArchive = { row -> archived += row.archive!!.leaves },
+        )
+        rule.setHappyContent { AgentHomeScreen("Studio", feed(sample), AgentLinkStatus.Connected, accounts, acting) }
+        val task = AgentHomeTags.row("agent-at2")
+        openCardSwipe(rule.onNode(hasTestTag(AgentHomeTags.LIST)), task)
+        val inRow = hasAnyAncestor(hasTestTag(task))
+        rule.onNode(hasContentDescription("Archive") and inRow, useUnmergedTree = true).assertExists()
+        rule.onAllNodes(hasContentDescription("Leave task") and inRow, useUnmergedTree = true).assertCountEquals(0)
+        rule.onNode(hasTestTag(FlatRowTags.ARCHIVE_ACTION) and inRow, useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf(false), archived)
+    }
+
+    /** TalkBack can't swipe a row: what its swipe does is an action of the row's own. */
+    @Test
+    fun talkBackLeavesATaskAndAsksToArchiveAWorkspaceWithoutASwipe() {
+        val acted = mutableListOf<String>()
+        val acting = AgentHomeActions(
+            onOpenConversation = { opened += it }, onCompose = {}, onSettings = {}, onSettingsRow = {}, onSwitchAccount = {}, onAdd = {},
+            onArchive = { row -> acted += row.agentId },
+            onArchiveWorkspace = { folder -> acted += folder.id },
+        )
+        rule.setHappyContent { AgentHomeScreen("Studio", AgentFeed.derive(catalog(sample), cloud = true), AgentLinkStatus.Connected, accounts, acting) }
+        val list = rule.onNode(hasTestTag(AgentHomeTags.LIST))
+        fun act(tag: String, label: String) {
+            list.performScrollToNode(hasTestTag(tag))
+            val named = SemanticsMatcher("has the action $label") { node -> node.config.getOrNull(SemanticsActions.CustomActions).orEmpty().any { it.label == label } }
+            val action = rule.onNode(named and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == label }
+            rule.runOnIdle { action.action() }
+            rule.waitForIdle()
+        }
+        act(AgentHomeTags.row("agent-at2"), "Leave task")
+        assertEquals(listOf("at2"), acted)
+        act(AgentHomeTags.row("folder-w1"), "Archive workspace")
+        // Asked first, as the swipe asks.
+        assertEquals(listOf("at2"), acted)
+        rule.onNodeWithText("Archive").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("at2", "w1"), acted)
+    }
+
+    /** A short swipe on [tag]'s row: past half the action, short of filling the row, so it stands open. */
+    private fun openCardSwipe(list: androidx.compose.ui.test.SemanticsNodeInteraction, tag: String) {
+        list.performScrollToNode(hasTestTag(tag))
+        rule.node(tag).performTouchInput {
+            val start = right - (AgentHomeSpec.cardInset * 2).toPx()
+            swipeLeft(startX = start, endX = start - (CardSwipeSpec.action * 0.9f).toPx(), durationMillis = 600)
+        }
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun aWorkspaceRowSwipesToArchiveWorkspaceWhichAsksFirstAndAProjectRowHasNoSwipe() {
+        val archived = mutableListOf<String>()
+        val acting = AgentHomeActions(
+            onOpenConversation = { opened += it }, onCompose = {}, onSettings = {}, onSettingsRow = {}, onSwitchAccount = {}, onAdd = {},
+            onArchiveWorkspace = { folder -> folder.archive?.let { archived += it.id } },
+        )
+        rule.setHappyContent { AgentHomeScreen("Studio", feed(sample), AgentLinkStatus.Connected, accounts, acting) }
+        val list = rule.onNode(hasTestTag(AgentHomeTags.LIST))
+        val workspaceTag = AgentHomeTags.row("folder-w1")
+        list.performScrollToNode(hasTestTag(workspaceTag))
+        val row = rule.node(workspaceTag)
+        val inRow = hasAnyAncestor(hasTestTag(workspaceTag))
+        fun swipe() {
+            // From inside the card, as a finger would, across most of it.
+            row.performTouchInput { swipeLeft(startX = right - (AgentHomeSpec.cardInset * 2).toPx(), endX = left + AgentHomeSpec.cardInset.toPx()) }
+            rule.waitForIdle()
+        }
+        openCardSwipe(list, workspaceTag)
+        rule.onNode(hasContentDescription("Archive workspace") and inRow, useUnmergedTree = true).assertExists()
+        rule.onNode(hasTestTag(FlatRowTags.ARCHIVE_ACTION) and inRow, useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        // Nothing archived yet: it asks first, naming the workspace and what goes with it.
+        assertEquals(emptyList<String>(), archived)
+        rule.onNodeWithText("Archive “fix-scroll”?").assertExists()
+        rule.onNodeWithText("Its chats are archived with it and anything running in it stops. Its folder is deleted, and an archived workspace can’t be brought back.").assertExists()
+        rule.onNodeWithText("Cancel").performClick()
+        rule.waitForIdle()
+        assertEquals(emptyList<String>(), archived)
+
+        // Swiped across, it still asks first.
+        swipe()
+        assertEquals(emptyList<String>(), archived)
+        rule.onNodeWithText("Archive").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("w1"), archived)
+
+        // A project's own row has no swipe: the agent archives a project only as a whole.
+        val projectTag = AgentHomeTags.row("folder-p1")
+        list.performScrollToNode(hasTestTag(projectTag))
+        rule.node(projectTag).performTouchInput { swipeLeft(startX = right - (AgentHomeSpec.cardInset * 2).toPx(), endX = left + AgentHomeSpec.cardInset.toPx()) }
+        rule.waitForIdle()
+        rule.onAllNodes(hasTestTag(FlatRowTags.ARCHIVE_ACTION) and hasAnyAncestor(hasTestTag(projectTag)), useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun theTopBarHasTheMenuAndNameLeftAndSettingsRightAndComposeFloatsBottomEnd() {
         show(feed())
         val bar = rule.node(AgentHomeTags.BAR).bounds
         val menu = rule.node(AccountMenuTags.BUTTON).bounds
         assertTrue(menu.left < 30.dp)
         rule.onNodeWithTag(AgentHomeTags.BAR, useUnmergedTree = true).assertExists()
-        val search = rule.node(AgentHomeTags.SEARCH).bounds
         val settingsButton = rule.node(AgentHomeTags.SETTINGS).bounds
-        assertTrue(search.right <= settingsButton.left + 0.5.dp)
+        // Search heads the list instead ([HomeSearchTest]).
+        assertTrue(rule.node(AgentHomeTags.SEARCH).bounds.top >= bar.bottom)
         // The bar's outer glyphs stand on the rows' content inside the cards, 32 in: the avatar's left, settings' 24 glyph's right.
         assertDp("the account avatar 32 in, on the rows' marks", 32, (menu.left + menu.right) / 2 - 16.dp)
         assertDp("the settings glyph ends 32 in, where the rows' content does", bar.right - 32.dp, (settingsButton.left + settingsButton.right) / 2 + 12.dp)
         // Every bar control takes a full 48 touch (Compose widens a smaller one's), and is drawn whole inside the bar.
-        val tags = mapOf("menu" to AccountMenuTags.BUTTON, "search" to AgentHomeTags.SEARCH, "settings" to AgentHomeTags.SETTINGS)
-        for ((label, rect) in listOf("menu" to menu, "search" to search, "settings" to settingsButton)) {
+        val tags = mapOf("menu" to AccountMenuTags.BUTTON, "settings" to AgentHomeTags.SETTINGS)
+        for ((label, rect) in listOf("menu" to menu, "settings" to settingsButton)) {
             val touch = rule.node(tags.getValue(label)).fetchSemanticsNode().touchBoundsInRoot
             val density = rule.density.density
             assertTrue("$label takes a 48 touch: $touch", touch.width / density >= 47.5f && touch.height / density >= 47.5f)
@@ -486,31 +662,24 @@ class AgentHomeLayoutTest {
     @Test
     fun searchLiesOverHomeAndLeavesItWhereItWas() {
         show(feed(big(40)))
-        rule.node(AgentHomeTags.LIST).performScrollToIndex(20)
-        rule.waitForIdle()
-        val row = rule.node(AgentHomeTags.row("agent-at20")).bounds
+        val row = rule.node(AgentHomeTags.row("agent-at5")).bounds
         val bar = rule.node(AgentHomeTags.BAR).bounds
 
         rule.node(AgentHomeTags.SEARCH).performClick()
         rule.waitForIdle()
-        assertEquals(bar, rule.node(AgentHomeTags.BAR).bounds)
-        assertEquals(row, rule.node(AgentHomeTags.row("agent-at20")).bounds)
-        val results = rule.node(AgentSearchTags.RESULTS).bounds
-        assertDp("the results start under the bar", bar.bottom, results.top)
+        // They start under what search looks in, a finger's 48 right under the bar.
+        val clear = bar.bottom + 48.dp
 
         rule.node(AgentSearchTags.FIELD).performTextInput("number 3")
         rule.waitForIdle()
-        // A found row, the grouped list's 8 under the bar, says what it is under its title, as desktop's palette does.
+        // A found row, the grouped list's 8 under them, says what it is under its title, as desktop's palette does.
         val found = rule.node(AgentSearchTags.result("agent:at3")).bounds
-        assertBox("a found row", found, 0.dp, results.top + 8.dp, 411.dp, 66.dp)
-        // Home stays composed under the results, rows and scroll as they were.
-        assertEquals(row, rule.node(AgentHomeTags.row("agent-at20")).bounds)
-
+        assertBox("a found row", found, 0.dp, clear + 8.dp, 411.dp, 66.dp)
         rule.node(AgentSearchTags.FIELD).performTextReplacement("zzzz")
         rule.waitForIdle()
         val none = rule.node(AgentSearchTags.NO_RESULTS)
         none.assertTextEquals("Nothing found")
-        assertDp("nothing found stands 32 under where the results start", results.top + 32.dp, none.bounds.top)
+        assertDp("nothing found stands 32 under where the results start", clear + 32.dp, none.bounds.top)
 
         // What a result opens leaves the search as it was, for coming back.
         rule.node(AgentSearchTags.FIELD).performTextReplacement("number 3")
@@ -519,7 +688,12 @@ class AgentHomeLayoutTest {
         assertEquals(listOf("at3"), opened)
         rule.node(AgentSearchTags.FIELD).assertTextEquals("number 3")
         rule.node(AgentSearchTags.result("agent:at3")).assertExists()
-        assertEquals(row, rule.node(AgentHomeTags.row("agent-at20")).bounds)
+
+        // Closed, home's rows and scroll are as they were.
+        rule.node(AgentSearchTags.CLOSE).performClick()
+        rule.waitForIdle()
+        assertEquals(row, rule.node(AgentHomeTags.row("agent-at5")).bounds)
+        assertEquals(bar, rule.node(AgentHomeTags.BAR).bounds)
     }
 
     /**
@@ -569,10 +743,12 @@ class AgentHomeLayoutTest {
         show(feed())
         rule.node(AgentHomeTags.SEARCH).performClick()
         rule.waitForIdle()
-        rule.node(AgentSearchTags.RESULTS).performTouchInput { swipeDown(startY = top + 20f, endY = top + 20f + 40.dp.toPx(), durationMillis = 1_000) }
+        // The bar and the scopes under it keep their touches: the pull starts below them.
+        val below = rule.node(SearchScopeTags.ROW).bounds.bottom + 8.dp
+        rule.node(AgentSearchTags.RESULTS).performTouchInput { swipeDown(startY = below.toPx(), endY = (below + 40.dp).toPx(), durationMillis = 1_000) }
         rule.waitForIdle()
         rule.node(AgentSearchTags.FIELD).assertExists()
-        rule.node(AgentSearchTags.RESULTS).performTouchInput { swipeDown(startY = top + 20f, endY = top + 20f + 160.dp.toPx()) }
+        rule.node(AgentSearchTags.RESULTS).performTouchInput { swipeDown(startY = below.toPx(), endY = (below + 160.dp).toPx()) }
         rule.waitForIdle()
         rule.onAllNodesWithTag(AgentSearchTags.FIELD, useUnmergedTree = true).assertCountEquals(0)
         rule.onAllNodesWithTag(AgentSearchTags.RESULTS, useUnmergedTree = true).assertCountEquals(0)
@@ -590,7 +766,7 @@ class AgentHomeLayoutTest {
         rule.node(AgentSearchTags.FIELD).performTextInput("jumps")
         rule.waitForIdle()
         val chat = rule.node(AgentSearchTags.result("agent:aw1")).bounds
-        assertBox("the chat, the card's only row", chat, 0.dp, rule.node(AgentSearchTags.RESULTS).bounds.top + 8.dp, 411.dp, 66.dp)
+        assertBox("the chat, the card's only row", chat, 0.dp, rule.node(com.slopus.happy.ui.components.GlassBarTags.BAR).bounds.bottom + 48.dp + 8.dp, 411.dp, 66.dp)
         rule.onNodeWithText("happy / fix-scroll").assertExists()
         rule.onAllNodesWithTag(AgentSearchTags.result("project:p1"), useUnmergedTree = true).assertCountEquals(0)
         rule.onAllNodesWithTag(AgentSearchTags.result("agent:ap1"), useUnmergedTree = true).assertCountEquals(0)
@@ -687,7 +863,7 @@ class AgentHomeLayoutTest {
         }
         // The daemon answers only when let.
         val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
-        val search: suspend (String) -> com.slopus.happy.search.SearchAnswer? = { query ->
+        val search: suspend (String, com.slopus.happy.search.SearchScope) -> com.slopus.happy.search.SearchAnswer? = { query, _ ->
             asked += query
             gate.await()
             answer(query)

@@ -54,7 +54,7 @@ final class AccountKindStringsTests: XCTestCase {
         let production = AppContext(account: account, variant: .production, version: "test")
         XCTAssertEqual(AccountAdding.otherWays(context: production, from: UIViewController()).map(\.title), [Strings.Start.enterLink, "Restore Happy CLI account", "Happy CLI server"])
         // The screen after Start's ⋯: the self-hosted ways in, then help.
-        let menu = StartMenu.items(context: context, from: UIViewController(), busy: false) { _ in }
+        let menu = StartMenu.items(context: production, from: UIViewController(), busy: false) { _ in }
         let menuTitles = menu.compactMap { $0 as? UIMenu }.flatMap(\.children).map(\.title)
         XCTAssertEqual(menuTitles, [Strings.Start.enterLink, "Restore Happy CLI account", "Happy CLI server", Strings.Onboarding.getHelp])
     }

@@ -13,6 +13,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -23,8 +24,14 @@ import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
 import com.slopus.happy.ui.components.GlassBarScreen
 import com.slopus.happy.ui.components.MaterialSymbols
+import com.slopus.happy.ui.cards.CardBlock
+import com.slopus.happy.ui.cards.LocalCardGround
+import com.slopus.happy.ui.chat.peerBubblePalette
 import com.slopus.happy.ui.connection.AgentTopBar
 import com.slopus.happy.ui.conversation.ConversationScreenTags
+import com.slopus.happy.ui.messaging.ChannelWallpaper
+import com.slopus.happy.ui.messaging.ChannelWallpaperSpec
+import com.slopus.happy.ui.messaging.rememberChannelWallpaper
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
 
@@ -43,7 +50,10 @@ object PlaceTags {
  * home's bar is, the content held below it. [bar] takes the bar's place
  * while given (a search field). [solid] for a web page: the bar is the
  * surface alone and the page is never drawn into glass, so the app costs
- * a page nothing past its own drawing.
+ * a page nothing past its own drawing. [heading] stands in the title's place where it is more than words.
+ * [wallpaper], it all lies on the wallpaper channels and DMs have
+ * ([ChannelWallpaperSpec]), which stays as the content scrolls, and its cards
+ * ([CardBlock]) are filled as the bubbles there are.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,17 +66,23 @@ internal fun PlaceScaffold(
     closes: Boolean = false,
     bar: (@Composable () -> Unit)? = null,
     solid: Boolean = false,
+    heading: (@Composable () -> Unit)? = null,
+    wallpaper: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val colors = HappyTheme.colors
+    val ground = if (wallpaper) ChannelWallpaperSpec.ground(colors) else colors.surface
+    val tile = if (wallpaper) rememberChannelWallpaper(colors) else null
     GlassBarScreen(
-        modifier = Modifier.fillMaxSize().background(colors.surface).testTag(tag),
-        ground = colors.surface,
+        modifier = Modifier.fillMaxSize().background(ground).testTag(tag),
+        ground = ground,
+        backdrop = tile?.let { { drawRect(it) } },
+        under = tile?.let { { ChannelWallpaper(it, Modifier.matchParentSize()) } },
         solid = solid,
         bar = bar ?: {
             AgentTopBar(
                 tag = PlaceTags.BAR,
-                container = colors.surface,
+                container = ground,
                 navigationIcon = {
                     BackOrSidebarToggle {
                         IconButton(onClick = onBack, modifier = Modifier.testTag(ConversationScreenTags.BACK)) {
@@ -75,7 +91,7 @@ internal fun PlaceScaffold(
                         }
                     }
                 },
-                title = {
+                title = heading ?: {
                     Column {
                         Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (subtitle != null) {
@@ -98,7 +114,9 @@ internal fun PlaceScaffold(
             )
         },
     ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) { content() }
+        CompositionLocalProvider(LocalCardGround provides if (wallpaper) peerBubblePalette(colors).background else LocalCardGround.current) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) { content() }
+        }
     }
 }
 

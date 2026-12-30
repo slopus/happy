@@ -94,7 +94,7 @@ class CallsCoreTests(unittest.TestCase):
 
     def test_missing_rust_or_targets_fail_before_anything_runs(self):
         with patch.object(export.shutil, 'which', return_value=None), \
-                self.assertRaisesRegex(SystemExit, 'needs Rust: brew install rustup'):
+                self.assertRaisesRegex(SystemExit, 'need Rust: brew install rustup'):
             export.rust_environment()
         with patch.object(export.shutil, 'which', return_value='/bin/cargo'), \
                 patch.object(export.subprocess, 'check_output', return_value=self.sysroot('aarch64-apple-ios')), \
@@ -117,12 +117,13 @@ class CallsCoreTests(unittest.TestCase):
         self.assertIn('/opt/homebrew/opt/rustup/bin', env['PATH'].split(os.pathsep))
         self.assertEqual(rustc.call_args.kwargs['env'], env)
 
-    def preflight(self, status_after_build, builds=True):
+    def preflight(self, status_after_build, missing=None):
         self.addCleanup(os.chdir, Path.cwd())
         os.chdir(self.root)
         (self.root / '.git').mkdir(exist_ok=True)
-        framework = self.root / export.CALLS_CORE / 'dist/HappyCallsCoreFFI.xcframework'
-        shutil.rmtree(framework, ignore_errors=True)
+        for _, framework in export.CORES:
+            shutil.rmtree(self.root / framework, ignore_errors=True)
+        built = []
         statuses = ['', status_after_build]
 
         def git(args, **_):
@@ -132,19 +133,23 @@ class CallsCoreTests(unittest.TestCase):
         def run(args, **kwargs):
             if args[0].endswith('build-ios.sh'):
                 self.assertEqual(kwargs['env'], dict(RUST='1'))
-                if builds:
-                    framework.mkdir(parents=True)
+                script, framework = next(core for core in export.CORES if args[0].endswith(str(core[0])))
+                built.append(str(script))
+                if framework.name != missing:
+                    (self.root / framework).mkdir(parents=True)
 
         with patch.object(export, 'rust_environment', return_value=dict(RUST='1')), \
                 patch.object(export.subprocess, 'check_output', side_effect=git), \
-                patch.object(export.subprocess, 'run', side_effect=run) as runs:
+                patch.object(export.subprocess, 'run', side_effect=run):
             commit = export.preflight()
-        self.assertTrue(runs.call_args.args[0][0].endswith('packages/happy-calls-core/build-ios.sh'))
+        self.assertEqual(built, ['packages/happy-calls-core/build-ios.sh',
+                                 'packages/happy-widget-core/clients/widget-core/build-ios.sh'])
         return commit
 
-    def test_preflight_builds_calls_core_and_keeps_the_tree_clean(self):
+    def test_preflight_builds_both_cores_and_keeps_the_tree_clean(self):
         self.assertEqual(self.preflight(''), 'abc')
         with self.assertRaisesRegex(SystemExit, 'differ from the committed ones'):
             self.preflight(' M packages/happy-calls-core/swift/Sources/HappyCallsCore/happy_calls_core.swift')
-        with self.assertRaisesRegex(SystemExit, 'left no HappyCallsCoreFFI.xcframework'):
-            self.preflight('', builds=False)
+        for name in ('HappyCallsCoreFFI.xcframework', 'HappyWidgetCoreFFI.xcframework'):
+            with self.assertRaisesRegex(SystemExit, f'left no {name}'):
+                self.preflight('', missing=name)

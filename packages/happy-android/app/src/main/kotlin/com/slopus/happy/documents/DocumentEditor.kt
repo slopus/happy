@@ -57,8 +57,36 @@ class DocumentEditor(val doc: YDoc) {
     private val fragment: YType get() = doc.getXmlFragment(DocumentSchema.FRAGMENT)
     private val rootGroup: YType? get() = fragment.children.firstOrNull { it.nodeName == "blockGroup" }
 
+    /** Whether [startLine]'s line waits for the person's first change; else it is a change as any, sent at once, as a `rich_document` artifact's is. */
+    var holdsFirstLine = false
+    private var starting = false
+    /** The line [startLine] made, until there is a change to send with it. */
+    private var unsaid: ByteArray? = null
+
+    /**
+     * Gives a document with no lines [line] to type in. In a task's document
+     * ([holdsFirstLine]) that is no change of the person's: it is sent ahead of
+     * the first one they make, or never, so a new one only opened stays the
+     * draft it is.
+     */
+    fun startLine(line: DocumentLine) {
+        starting = holdsFirstLine
+        try {
+            replaceLines(lines.indices, listOf(line))
+        } finally {
+            starting = false
+        }
+    }
+
     private fun transactionEnded(result: YTransactionResult) {
-        if (result.local) onLocalUpdate?.invoke(result.update)
+        if (result.local) {
+            if (starting) {
+                unsaid = result.update
+            } else {
+                unsaid?.let { first -> unsaid = null; onLocalUpdate?.invoke(first) }
+                onLocalUpdate?.invoke(result.update)
+            }
+        }
         val dirty = HashSet<YID>()
         for (type in result.changed) {
             var current: YType? = type
@@ -418,7 +446,7 @@ class DocumentEditor(val doc: YDoc) {
             node = node.parent
         }
         val container = element.parent?.takeIf { it.nodeName == "blockContainer" } ?: return null
-        val id = container.attribute("id")?.stringValue ?: return null
+        val id = DocumentReader.id(container)
         val line = line(id) ?: return null
         return DocumentCaret(id, minOf(offset, line.length))
     }

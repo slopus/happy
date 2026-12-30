@@ -11,7 +11,7 @@
     <string name="messaging_reply_gone">你要回复的消息已被删除。</string>
     <string name="messaging_reply_refused">无法回复该消息。</string>
     <string name="messaging_reply_cancel">取消回复</string>
-    <string name="messaging_agent_name">Happy（为 %1$s）</string>
+    <string name="messaging_agent_name">%2$s（为 %1$s）</string>
     <string name="messaging_forwarded_from">转发自 %1$s</string>
     <string name="messaging_forwarded_from_in">转发自 #%2$s 中的 %1$s</string>
     <string name="messaging_forwarded_from_task">转发自一个任务</string>

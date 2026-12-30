@@ -28,6 +28,7 @@
     <string name="share_kind_settings">Configurações</string>
     <string name="share_kind_workspace">Espaço de trabalho</string>
     <string name="share_kind_project">Projeto</string>
+    <string name="share_kind_quest">Missão</string>
     <plurals name="share_preview_members">
         <item quantity="one">%d membro</item>
         <item quantity="many">%d membros</item>
@@ -35,4 +36,5 @@
     </plurals>
     <string name="share_sheet_share_file">Compartilhar arquivo</string>
     <string name="share_sheet_title">Compartilhar %1$s</string>
+    <string name="share_kind_folder">Pasta</string>
 </resources>

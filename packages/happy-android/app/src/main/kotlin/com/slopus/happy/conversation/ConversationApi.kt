@@ -173,8 +173,37 @@ open class ConversationApi(
             .firstOrNull { it["systemKey"].str == "chief_of_staff" && it["status"].str == "active" }
             ?.get("agent").obj?.get("id").str
 
-    open suspend fun bootstrap(agentId: String): Bootstrap =
-        Bootstrap.parse(call("GET", "/v0/agents/${escape(agentId)}/bootstrap")) ?: throw invalid()
+    /** Chat needs no process history. The agent page shows only running terminals, even on old servers. */
+    private suspend fun readBootstrap(agentId: String): JsonObject {
+        val path = "/v0/agents/${escape(agentId)}/bootstrap"
+        if (cloud) {
+            try {
+                return call("GET", "$path?processView=running")
+            } catch (e: ConversationApiException) {
+                if (e.status != 400 && e.status != 404 && e.status != 422) throw e
+            }
+        }
+        return call("GET", path)
+    }
+
+    open suspend fun bootstrap(agentId: String): Bootstrap = Bootstrap.parse(readBootstrap(agentId)) ?: throw invalid()
+
+    internal suspend fun agentDetail(agentId: String): AgentDetail = AgentDetail.parse(readBootstrap(agentId)) ?: throw invalid()
+
+    /** Only advertised by the sidebar snapshot. A server ignoring the option still supplied the agent. */
+    internal suspend fun bootstrapWithHistory(agentId: String, requireBundled: Boolean = false): Pair<Bootstrap, MessagesPage>? {
+        if (!cloud) return null
+        val response = try {
+            call("GET", "/v0/agents/${escape(agentId)}/bootstrap?history=true&toolView=labels&processView=running")
+        } catch (e: ConversationApiException) {
+            if (e.status == 400 || e.status == 404 || e.status == 422) return null
+            throw e
+        }
+        val bootstrap = Bootstrap.parse(response) ?: throw invalid()
+        if (bootstrap.agent.id != agentId) throw invalid()
+        val page = MessagesPage.parse(response["history"]) ?: if (requireBundled) return null else messages(agentId)
+        return bootstrap to page
+    }
 
     /**
      * The newest runs, the runs before the run [before], or the messages
@@ -186,12 +215,33 @@ open class ConversationApi(
         val query = StringBuilder("limit=$limit&omitToolData=$omitToolData")
         before?.let { query.append("&before=").append(escape(it)) }
         after?.let { query.append("&after=").append(escape(it)) }
-        return MessagesPage.parse(call("GET", "/v0/agents/${escape(agentId)}/messages?$query")) ?: throw invalid()
+        return MessagesPage.parse(messagePage(agentId, query.toString(), omitToolData)) ?: throw invalid()
+    }
+
+    /** Older servers ignore the summary option and still honor omitToolData. A strict one gets the original query. */
+    private suspend fun messagePage(agentId: String, query: String, summaries: Boolean): JsonObject {
+        val path = "/v0/agents/${escape(agentId)}/messages?$query"
+        if (cloud && summaries) {
+            try {
+                return call("GET", "$path&toolData=summary&toolView=labels")
+            } catch (e: ConversationApiException) {
+                if (e.status != 400 && e.status != 404 && e.status != 422) throw e
+            }
+        }
+        return call("GET", path)
+    }
+
+    /** One current, visible call. An absent call is never looked up in another message. */
+    internal suspend fun tool(agentId: String, messageId: String, callId: String): Block.ToolCall {
+        val path = "/v0/agents/${escape(agentId)}/messages/${escape(messageId)}/tools/${escape(callId)}"
+        val tool = call("GET", path)["tool"].obj ?: throw invalid()
+        if (tool["type"].str != "tool_call" || tool["id"].str != callId) throw invalid()
+        return Block.toolCall(tool, whole = true).takeUnless { it.detailsOmitted } ?: throw invalid()
     }
 
     /** The runs around [messageId] ([MessageWindow]); 404 where it is no message of this conversation. */
     open suspend fun messagesAround(agentId: String, messageId: String, limit: Int = 60): MessageWindow =
-        MessageWindow.parse(call("GET", "/v0/agents/${escape(agentId)}/messages?around=${escape(messageId)}&limit=$limit&omitToolData=true")) ?: throw invalid()
+        MessageWindow.parse(messagePage(agentId, "around=${escape(messageId)}&limit=$limit&omitToolData=true", summaries = true)) ?: throw invalid()
 
     /** Adds ([on]) or takes back the caller's [emoji] on [messageId]: the message's reactions after, `{reactions, myReactions}`. */
     open suspend fun react(agentId: String, messageId: String, emoji: String, on: Boolean): JsonObject =
@@ -439,7 +489,7 @@ open class ConversationApi(
 
     /** The bytes of one item a tool call presented (`media` presentation), or of a message's attachment. */
     open suspend fun media(agentId: String, ref: MediaRef): ByteArray {
-        val response = request("GET", mediaPath(agentId, ref), null, RequestCategory.File)
+        val response = request("GET", mediaPath(agentId, ref), null, ref.category)
         if (response.status !in 200..299) decode(response)
         return response.body
     }

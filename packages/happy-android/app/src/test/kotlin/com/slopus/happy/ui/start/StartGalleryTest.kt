@@ -53,7 +53,7 @@ class StartGalleryTest {
 
     private fun show() {
         rule.setHappyContent {
-            StartScreen(connecting = false, onStart = {}, onScan = {})
+            IntroScreen(scanning = false, onContinue = {}, menu = StartMenuItems())
         }
     }
 
@@ -185,15 +185,15 @@ class StartGalleryTabletTest {
     @Test
     fun tabletLayout() {
         rule.setHappyContent {
-            StartScreen(connecting = false, onStart = {}, onScan = {})
+            IntroScreen(scanning = false, onContinue = {}, menu = StartMenuItems())
         }
         val art = rule.node(StartGalleryTags.art(0)).bounds
         assertBox("art", art, ((1280 - 128) / 2f).dp, art.top, 128.dp, 128.dp)
         val title = rule.node(StartGalleryTags.title(0)).bounds
         assertBox("title", title, ((1280 - 440) / 2f).dp, art.bottom + 24.dp, 440.dp, title.height)
-        val start = rule.node(StartTags.CONNECT).bounds
-        assertDp("start centred", 640.dp, (start.left + start.right) / 2)
-        // Under Start, "or" (44) and Scan QR code (50), 24 above the bottom.
-        assertDp("start over or and scan", (800 - 24 - 50 - 44).dp, start.bottom)
+        val go = rule.node(StartTags.CONTINUE).bounds
+        assertDp("continue centred", 640.dp, (go.left + go.right) / 2)
+        // Under it the next screens' second button's room: 12, 50, and 24 above the bottom.
+        assertDp("continue over a second button's room", (800 - 24 - 50 - 12).dp, go.bottom)
     }
 }

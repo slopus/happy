@@ -1,6 +1,7 @@
 package com.slopus.happy.conversation
 
 import com.slopus.happy.data.DiskThread
+import com.slopus.happy.data.WriteSeal
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -59,7 +60,11 @@ internal data class CloudSend(
  * outside the lock, so a large video in one chat cannot hold up another. A crash on either side
  * of a commit leaves at most unreferenced copies, swept on the next open.
  */
-class CloudOutbox internal constructor(private val directory: File) {
+class CloudOutbox internal constructor(
+    private val directory: File,
+    /** Closed with the connection, whose messages are deleted then: nothing is written after it. */
+    private val seal: WriteSeal = WriteSeal(),
+) {
     @Serializable
     private data class Journal(
         val sends: List<CloudSend> = emptyList(),
@@ -102,16 +107,18 @@ class CloudOutbox internal constructor(private val directory: File) {
             check(loaded)
             val next = change(journal.value)
             if (next == journal.value) return@withLock
-            directory.mkdirs()
-            val tmp = File(directory, "pending.tmp")
-            try {
-                tmp.outputStream().use {
-                    it.write(json.encodeToString(Journal.serializer(), next).toByteArray())
-                    it.fd.sync()
-                }
-                if (!tmp.renameTo(manifest)) throw IOException("Cannot save pending messages")
-                publish(next)
-            } finally { tmp.delete() }
+            seal.write {
+                directory.mkdirs()
+                val tmp = File(directory, "pending.tmp")
+                try {
+                    tmp.outputStream().use {
+                        it.write(json.encodeToString(Journal.serializer(), next).toByteArray())
+                        it.fd.sync()
+                    }
+                    if (!tmp.renameTo(manifest)) throw IOException("Cannot save pending messages")
+                    publish(next)
+                } finally { tmp.delete() }
+            } ?: throw IOException("The connection closed")
         }
     }
 

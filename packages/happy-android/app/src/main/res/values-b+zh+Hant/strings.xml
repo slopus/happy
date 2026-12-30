@@ -821,6 +821,10 @@
     <string name="onboarding_open_step">開啟 Happy 並選擇 Link Mobile App</string>
     <string name="onboarding_open_body">這是電腦上設定的最後一步，QR 碼會顯示在那裡。</string>
     <string name="onboarding_scan_step">掃描 QR 碼</string>
+    <string name="onboarding_set_up_server">設定伺服器</string>
+    <string name="onboarding_welcome_email_body">我們會傳送驗證碼到你的電子信箱，輸入後即可繼續。</string>
+    <string name="onboarding_continue_without_account">不使用帳號繼續</string>
+    <string name="onboarding_scan_hint">從 happy.engineering 下載 Happy Desktop，選擇「連結手機 App」。</string>
     <string name="onboarding_scan_button">掃描 QR 碼</string>
     <string name="onboarding_paste_link">無法掃描 QR 碼？改為貼上連結</string>
     <string name="onboarding_paste_link_title">貼上連結</string>
@@ -1048,9 +1052,6 @@
     <string name="new_work_bot_note">機器人就像一位同事：一段長期持續的對話，擁有自己的資料夾。在第一則訊息裡告訴它要做什麼。</string>
     <string name="new_work_task_failed">無法啟動任務。%1$s你的文字和附件仍保留在這裡。</string>
     <string name="new_work_bot_failed">無法啟動機器人。%1$s你的文字和附件仍保留在這裡。</string>
-
-    <string name="computer_step_desktop_button">繼續手機端初始設定</string>
-    <string name="computer_step_switch">在頂端切換到 %1$s，然後按一下彩虹色的「%2$s」按鈕。</string>
 
     <string name="cloud_invites_revoke">撤銷</string>
     <string name="cloud_invites_revoke_title">要撤銷此邀請嗎？</string>

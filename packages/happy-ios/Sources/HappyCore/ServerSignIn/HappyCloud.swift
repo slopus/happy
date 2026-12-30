@@ -1,7 +1,7 @@
 import Foundation
 import HappyWire
 
-/// Happy Cloud: one Happy Cloud account, signed in at
+/// Happy Cloud: Happy Cloud accounts, signed in at
 /// `auth.happy.engineering` and kept by the cluster at `api.<base>`, and
 /// the servers it belongs to, each a team server at `<name>.<base>`. All
 /// are compiled into the app. Cloud servers are the only ones added without
@@ -18,10 +18,10 @@ public enum HappyCloud {
     /// sign-in with Apple, Google, GitHub or an emailed code into a
     /// five-minute identity token for the cluster, and nothing else.
     /// Change it here only.
-    public static var accounts: String { stand(in: "HappyCloudAccounts") ?? "https://auth.happy.engineering" }
+    public static var accounts: String { origin("HappyCloudAccounts", fallback: "https://auth.happy.engineering") }
     /// The cluster's API: the account's session, its servers and invites,
     /// and every token after sign-in, refreshed and revoked here.
-    public static var api: String { stand(in: "HappyCloudAPI") ?? "https://api.\(base)" }
+    public static var api: String { origin("HappyCloudAPI", fallback: "https://api.\(base)") }
     /// The web app, where a server's settings the phone has no page for
     /// are: `acme`'s under `https://acme.<web>/settings/`, plain paths and
     /// never after a `#`. A server's
@@ -52,6 +52,12 @@ public enum HappyCloud {
             defaults.set(value.isEmpty ? nil : value, forKey: key)
         }
         #endif
+    }
+
+    private static func origin(_ key: String, fallback: String) -> String {
+        guard let raw = stand(in: key), let url = try? OAuthURL.secure(raw), url.query == nil,
+              url.path.isEmpty || url.path == "/" else { return fallback }
+        return raw.hasSuffix("/") ? String(raw.dropLast()) : raw
     }
 
     private static func stand(in key: String) -> String? {
@@ -90,10 +96,10 @@ public enum HappyCloud {
 
     public static func isCloud(_ server: String?) -> Bool { serverName(server) != nil }
 
-    /// `page` of the cloud server at `server`'s settings in the web app;
-    /// nil for a server that isn't a cloud server.
-    public static func webSettings(server: String?, page: HappyLink.SettingsPage) -> URL? {
-        serverName(server).flatMap { CloudWebLink.format(HappyLink(.settings(page)), server: $0) }.flatMap(URL.init(string:))
+    /// `page` of the cloud server at `server`'s settings in the web app,
+    /// on `setting` when a link names one; nil for a server that isn't a cloud server.
+    public static func webSettings(server: String?, page: HappyLink.SettingsPage, setting: String? = nil) -> URL? {
+        serverName(server).flatMap { CloudWebLink.format(HappyLink(.settings(page), setting: setting), server: $0) }.flatMap(URL.init(string:))
     }
 
     /// The connection already signed in to `server`, if there is one.

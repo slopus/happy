@@ -31,8 +31,11 @@ public struct CenteredStackLayout: Equatable, Sendable {
         public var size: CGSize
         public var padding: CGFloat
         public var items: [Item]
+        /// The safe area, between whose sides the items are centred.
+        public var sides: LayoutInsets
 
-        public init(size: CGSize, padding: CGFloat = 0, items: [Item]) {
+        public init(size: CGSize, padding: CGFloat = 0, items: [Item], sides: LayoutInsets = .zero) {
+            self.sides = sides
             self.size = size
             self.padding = padding
             self.items = items
@@ -43,7 +46,8 @@ public struct CenteredStackLayout: Equatable, Sendable {
     public var items: [CGRect]
 
     public init(_ input: Input) {
-        let width = max(0, input.size.width - input.padding * 2)
+        let band = ChatColumn(rowWidth: input.size.width, sides: input.sides)
+        let width = max(0, band.width - input.padding * 2)
         var sizes: [CGSize] = []
         var total: CGFloat = 0
         for (index, item) in input.items.enumerated() {
@@ -56,7 +60,7 @@ public struct CenteredStackLayout: Equatable, Sendable {
         for (index, item) in input.items.enumerated() {
             if index > 0 { y += item.spacingBefore }
             let size = sizes[index]
-            frames.append(CGRect(x: (input.size.width - size.width) / 2, y: y, width: size.width, height: size.height))
+            frames.append(CGRect(x: band.x + (band.width - size.width) / 2, y: y, width: size.width, height: size.height))
             y += size.height
         }
         items = frames

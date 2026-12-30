@@ -185,6 +185,7 @@ final class HomeDockController: NSObject {
             open(sessionId)
             return true
         }
+        await images.ready()
         let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let picked = images.images
         guard !text.isEmpty || !picked.isEmpty else { return false }
@@ -345,6 +346,14 @@ final class HomeDockFocusViewController: UIViewController {
     private let composerShell = UIView()
     private let composerClip = UIView()
     private let card: AgentInputCardView
+    /// The "+" menu and what it opens, as the chats have them.
+    private lazy var attach: AttachMenuPresenter = {
+        AttachMenuPresenter(pictures: controller!.images, composer: .init(
+            textView: { [weak self] in self?.card.textView },
+            focus: { [weak self] in self?.card.focus() },
+            addControl: { [weak self] in self?.card.addControl }
+        ))
+    }()
     /// Over the text while a session starts (`composerPressBlocker`): a
     /// press shakes the whole composer. The card refuses its own controls.
     private let textBlocker = UIControl()
@@ -669,7 +678,7 @@ final class HomeDockFocusViewController: UIViewController {
                 )
             )
         } : nil
-        let attachments = controller?.images.images.map { AgentInputAttachmentPreview(id: $0.id, fileURL: $0.attachment.fileURL) } ?? []
+        let attachments = controller?.images.images.map { AgentInputAttachmentPreview($0) } ?? []
         return AgentInputCardConfiguration(
             placeholder: choices.promptPlaceholder,
             showsAdd: true,
@@ -705,7 +714,7 @@ final class HomeDockFocusViewController: UIViewController {
     /// daemon names the task from. Happy Agent's own defaults run it, so
     /// no modes show (the session's picks stay for the next session).
     private func taskCardConfiguration(primary: NewSessionPrimaryAction, starting: Bool) -> AgentInputCardConfiguration {
-        let attachments = controller?.images.images.map { AgentInputAttachmentPreview(id: $0.id, fileURL: $0.attachment.fileURL) } ?? []
+        let attachments = controller?.images.images.map { AgentInputAttachmentPreview($0) } ?? []
         return AgentInputCardConfiguration(
             placeholder: Strings.Tasks.placeholder,
             showsAdd: true,
@@ -1068,7 +1077,7 @@ extension HomeDockFocusViewController: AgentInputCardDelegate {
 
     func agentInputCardDidPressAdd(_ card: AgentInputCardView) {
         guard let controller, !controller.starter.isStarting else { return }
-        controller.images.attach()
+        attach.present(from: self)
     }
 
     func agentInputCard(_ card: AgentInputCardView, didRemoveAttachment id: String) {

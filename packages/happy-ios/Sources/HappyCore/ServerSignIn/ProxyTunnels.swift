@@ -1,5 +1,8 @@
 import Foundation
 import HappyWire
+#if canImport(Network)
+import Network
+#endif
 
 /// How an HTTPS server's proxy tunnels open (edge SSO contract §4), learned
 /// once per origin for the app's lifetime so a blocked server isn't tried
@@ -8,7 +11,8 @@ import HappyWire
 /// - `webSocket` when health reports `capabilities.webSocketTunnels`;
 /// - otherwise CONNECT, until something in front of the daemon refuses it
 ///   (an answer that isn't Happy's JSON, or a dropped connection), which
-///   makes it `blocked`: previews say so instead of retrying.
+///   makes it `blocked`: previews say so instead of retrying. The phone's
+///   own network failing, or a gateway that is only busy, never does.
 final class TunnelSupport: @unchecked Sendable {
     enum Mode: Equatable, Sendable { case webSocket, connect, blocked }
 
@@ -82,6 +86,7 @@ extension AgentHTTPTransport {
             let head: BrowserHTTPHead, rest: Data
             do { (head, rest) = try await BrowserRelay.head(stream) }
             catch is CancellationError { throw CancellationError() }
+            catch let error where !Self.isDropped(error) { throw error }
             catch {
                 // Dropped without an answer: the edge doesn't carry CONNECT.
                 TunnelSupport.shared.set(.blocked, for: origin)
@@ -102,15 +107,27 @@ extension AgentHTTPTransport {
         }
     }
 
+    /// The other end let go of the connection, by its close or a reset, as
+    /// against the way there failing under it (a phone just awake, a
+    /// moved network) or no answer in time.
+    static func isDropped(_ error: any Error) -> Bool {
+        #if canImport(Network)
+        if case .posix(let code)? = error as? NWError { return code == .ECONNRESET || code == .EPIPE }
+        #endif
+        return error is BrowserError && error as? BrowserError != .timeout
+    }
+
     /// A refusal that needs signing in goes up as it is; the daemon's own
     /// is an ordinary upstream answer, or the agent's compute being gone;
-    /// anything else is the edge refusing tunnels.
+    /// a gateway's passing status is its own; anything else is the edge
+    /// refusing tunnels.
     static func classify(_ refusal: TunnelRefusal, origin: String) -> any Error {
         if refusal.requiresSignIn { return refusal }
         if refusal.isHappyError {
             if BrowserCompute.gone(status: refusal.status, body: refusal.body) { return BrowserError.computeGone }
             return BrowserError.upstream(refusal.status)
         }
+        if [429, 502, 503, 504].contains(refusal.status) { return BrowserError.upstream(refusal.status) }
         TunnelSupport.shared.set(.blocked, for: origin)
         return BrowserError.tunnelsBlocked
     }

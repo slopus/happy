@@ -16,6 +16,8 @@ final class AttachGridFeed: NSObject, UICollectionViewDataSource, UICollectionVi
     private weak var grid: UICollectionView?
     /// The picked number of a picture, from 1.
     var number: (String) -> Int? = { _ in nil }
+    /// One picture is wanted: no circles, a tap anywhere chooses it.
+    var single = false
     /// The circle tapped, and the picture.
     var onCheck: ((Int) -> Void)?
     var onOpen: ((Int) -> Void)?
@@ -154,6 +156,7 @@ final class AttachGridFeed: NSObject, UICollectionViewDataSource, UICollectionVi
         let cell = collectionView.dequeueReusableCell(withReuseIdentifier: AttachGridCell.id, for: indexPath) as! AttachGridCell
         guard let item = library.item(at: indexPath.item) else { return cell }
         let wasShowing = cell.itemID == item.id
+        cell.single = single
         cell.show(item, index: indexPath.item, library: library, pixels: pixels)
         cell.setNumber(number(item.id), animated: false)
         cell.hidesPicture = item.id == hidden
@@ -319,6 +322,14 @@ final class AttachGridCell: UICollectionViewCell, UIGestureRecognizerDelegate, A
     private let typeIcon = UIImageView(image: AttachGridCell.videoGlyph)
     private let duration = UILabel()
     let check = AttachCheckView()
+    /// One picture is wanted: a tap anywhere chooses it.
+    var single = false {
+        didSet {
+            guard single != oldValue else { return }
+            check.isHidden = single
+            accessibilityCustomActions = single ? nil : [previewAction]
+        }
+    }
     private weak var library: AttachLibrary?
     private var request: Int?
     private(set) var itemID: String?
@@ -357,11 +368,15 @@ final class AttachGridCell: UICollectionViewCell, UIGestureRecognizerDelegate, A
         contentView.addGestureRecognizer(tap)
         isAccessibilityElement = true
         accessibilityTraits = .button
-        accessibilityCustomActions = [UIAccessibilityCustomAction(name: Strings.AttachMenu.preview) { [weak self] _ in
+        accessibilityCustomActions = [previewAction]
+    }
+
+    private var previewAction: UIAccessibilityCustomAction {
+        UIAccessibilityCustomAction(name: Strings.AttachMenu.preview) { [weak self] _ in
             guard let self else { return false }
             onOpen?(index)
             return true
-        }]
+        }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }

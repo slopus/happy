@@ -315,6 +315,40 @@ public struct PluginMemberGroup: Equatable, Sendable {
     public var installations: [PluginMemberInstallation]
 }
 
+/// A plugin made on the server itself (happy-cluster's API.md, "Custom
+/// plugins"): the team's, or the reader's own. There is nothing to install
+/// or set up. Its plugin ID may be a catalog plugin's too, so it is known
+/// by its installation's, as the policies know it.
+public struct CustomPlugin: Decodable, Equatable, Sendable, Identifiable {
+    /// Its installation's ID.
+    public var id: String
+    public var pluginId: String
+    public var name: String
+    public var description: String
+    public var image: PluginImage?
+    /// The reader's own, rather than the team's.
+    public var isPrivate: Bool
+
+    public init(id: String, pluginId: String, name: String, description: String = "", image: PluginImage? = nil, isPrivate: Bool = false) {
+        self.id = id; self.pluginId = pluginId; self.name = name; self.description = description; self.image = image; self.isPrivate = isPrivate
+    }
+
+    enum CodingKeys: String, CodingKey { case id, installationId, name, description, image, owner }
+
+    /// One without an `installationId` (a server from before it) isn't
+    /// read: the list it is in leaves it out.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        pluginId = try c.decode(String.self, forKey: .id)
+        id = try c.decode(String.self, forKey: .installationId)
+        guard !id.isEmpty else { throw DecodingError.dataCorruptedError(forKey: .installationId, in: c, debugDescription: "Empty") }
+        name = (try? c.decodeIfPresent(String.self, forKey: .name)).flatMap { $0.isEmpty ? nil : $0 } ?? pluginId
+        description = (try? c.decodeIfPresent(String.self, forKey: .description)) ?? ""
+        image = try? c.decodeIfPresent(PluginImage.self, forKey: .image)
+        isPrivate = (try? c.decodeIfPresent(String.self, forKey: .owner)) == "me"
+    }
+}
+
 /// The plugins one server offers and the team's installations of them, as
 /// the Plugins page shows them.
 public struct PluginCatalog: Equatable, Sendable {
@@ -327,13 +361,19 @@ public struct PluginCatalog: Equatable, Sendable {
     public var canManage: Bool
     /// Who else installed one of their own; empty for a person who doesn't manage plugins.
     public var memberInstallations: [PluginMemberInstallation]
+    /// Those made on the server that the person sees, sorted by name.
+    public var custom: [CustomPlugin]
 
-    public init(plugins: [Plugin], installations: [PluginInstallation]?, canManage: Bool, memberInstallations: [PluginMemberInstallation] = []) {
+    public init(plugins: [Plugin], installations: [PluginInstallation]?, canManage: Bool, memberInstallations: [PluginMemberInstallation] = [], custom: [CustomPlugin] = []) {
+        self.custom = custom.sorted { ($0.name.lowercased(), $0.id) < ($1.name.lowercased(), $1.id) }
         self.memberInstallations = memberInstallations
         self.plugins = plugins.sorted { ($0.name.lowercased(), $0.id) < ($1.name.lowercased(), $1.id) }
         self.installations = installations
         self.canManage = canManage
     }
+
+    /// By its installation's ID.
+    public func custom(_ id: String) -> CustomPlugin? { custom.first { $0.id == id } }
 
     public func plugin(_ id: String) -> Plugin? { plugins.first { $0.id == id } }
 
@@ -446,7 +486,7 @@ extension AgentClient {
     /// before installations were open to every member refuses a member
     /// them (`403`): nil, and unable to manage.
     public func pluginCatalog() async throws -> PluginCatalog {
-        struct Catalog: Decodable { var plugins: [Lossy<Plugin>] }
+        struct Catalog: Decodable { var plugins: [Lossy<Plugin>]; var customPlugins: [Lossy<CustomPlugin>]? }
         struct Installed: Decodable { var installations: [Lossy<PluginInstallation>]; var canManage: Bool?; var memberInstallations: [Lossy<PluginMemberInstallation>]? }
         async let catalog = decode(Catalog.self, "GET", "/v0/plugins")
         let installed: Installed?
@@ -455,7 +495,8 @@ extension AgentClient {
         return PluginCatalog(plugins: try await catalog.plugins.compactMap(\.value),
                              installations: installed?.installations.compactMap(\.value),
                              canManage: installed.map { $0.canManage ?? true } ?? false,
-                             memberInstallations: (installed?.memberInstallations ?? []).compactMap(\.value))
+                             memberInstallations: (installed?.memberInstallations ?? []).compactMap(\.value),
+                             custom: (try await catalog.customPlugins ?? []).compactMap(\.value))
     }
 
     /// Installs `pluginId` once more and answers the new installation:

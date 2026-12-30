@@ -92,13 +92,15 @@ public struct ChatHeaderLayout: Equatable, Sendable {
     /// Who else has the conversation open floats under the capsule, not
     /// beside it, so the title keeps the bar's middle: the viewers' slot
     /// centred on a `width`-wide bar, its faces `viewersGap` past the bar's
-    /// foot, `barFoot` (the screen's top safe area).
+    /// foot, `barFoot` (the screen's top safe area). `sides` are the
+    /// transcript's (`ChatScreenLayout.sides`), whose middle the capsule has.
     public static let viewersGap: CGFloat = 4
 
-    public static func viewers(width: CGFloat, barFoot: CGFloat) -> CGRect {
+    public static func viewers(width: CGFloat, barFoot: CGFloat, sides: LayoutInsets = .zero) -> CGRect {
         typealias V = ViewersSlotLayout.Metrics
+        let band = ChatColumn(rowWidth: width, sides: sides)
         return CGRect(
-            x: ((width - V.width) / 2).rounded(), y: barFoot + viewersGap - (V.height - V.face) / 2,
+            x: (band.x + (band.width - V.width) / 2).rounded(), y: barFoot + viewersGap - (V.height - V.face) / 2,
             width: V.width, height: V.height
         )
     }

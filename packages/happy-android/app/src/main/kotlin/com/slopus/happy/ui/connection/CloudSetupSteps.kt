@@ -180,9 +180,7 @@ internal fun CloudOnboarding.setupLive(): Map<String, SetupStepLive> {
  * at once ([eachGateChange]).
  *
  * - Skip: the gate's own skip (`POST /v0/onboarding/gates/{gate}/skip`).
- * - Your computer: the scanner; a computer's QR goes through
- *   the app's own approval ([openComputerSignIn]) and comes back to the
- *   chat, where the card waits for the computer until the gate is done.
+
  * - AI account: ChatGPT's sheet, the walk's own ([AiProviderSheet]); Other,
  *   the providers the server offers.
  * - GitHub, GitLab: the plugin's own sign-in in the browser; Tools, the
@@ -199,7 +197,6 @@ internal class CloudSetupSteps(
 ) : SetupStepHost {
     /** What needs the page: the camera, the browser, the share sheet. Set while the chat is on screen. */
     class Page(
-        val scan: suspend () -> Unit,
         val browse: (String) -> Unit,
         /** Stripe's page over the chat ([StripePage]), closed by itself once [done] says so; false where none opened. */
         val pay: (url: String, done: suspend () -> Boolean) -> Boolean,
@@ -537,7 +534,7 @@ internal class CloudSetupSteps(
             }
             SetupStepAction.More -> if (card.kind == SetupStepCard.Kind.Inference) sheet = Sheet.Providers
             SetupStepAction.Primary -> when (card.kind) {
-                SetupStepCard.Kind.Computer -> run(card) { page?.scan?.invoke() }
+                SetupStepCard.Kind.Computer -> Unit
                 // The focused provider's find imported, else its sign-in; ChatGPT's where none is named.
                 SetupStepCard.Kind.Inference -> card.focusedFound?.let(::import)
                     ?: run { sheet = Sheet.Provider(if (card.aiFocus == "claude") AiProvider.Claude else AiProvider.ChatGpt) }
@@ -698,29 +695,9 @@ internal fun rememberCloudSetupSteps(graph: AppGraph, nav: NavHostController, se
     val host = keeper.host ?: CloudSetupSteps(graph, keeper.viewModelScope, join).also { keeper.host = it }
     val context = LocalContext.current
     val dark = HappyTheme.colors.dark
-    val scanner = rememberQrScanner()
     val add = LocalAddFlow.current
-    val notCode = context.getString(R.string.computer_step_not_code)
     DisposableEffect(host, dark, add) {
         host.page = CloudSetupSteps.Page(
-            scan = {
-                val overlay = Analytics.overlay(Screen.ComputerAdd, host.connection.value?.let(graph::analyticsAccount), OnboardingGateId.Computer)
-                try {
-                    when (val result = scanner.scan(ScanRequest())) {
-                        is ScanResult.Scanned -> when (val route = ScanRoute.of(result.value, ConnectKind.Add)) {
-                            // The app's own approval, for the chat's server; it comes back here when it is done.
-                            is ScanRoute.ComputerSignIn -> nav.openComputerSignIn(route.code, host.connection.value, chat = true)
-                            // The code for downloading this app: Add's alert says what to scan instead.
-                            else -> if (add != null && route == ScanRoute.Problem(ScanProblem.DownloadCode)) add.open(route, PairingStart.Scan)
-                            else Toast.makeText(context, notCode, Toast.LENGTH_LONG).show()
-                        }
-                        else -> Unit
-                    }
-                } finally {
-                    // Nothing where the approval opened over it.
-                    overlay.closed()
-                }
-            },
             browse = { url -> openCustomTab(context, url, dark) },
             pay = { url, done -> StripePage.open(context, url, dark, host.scope, done) },
             share = { link -> com.slopus.happy.ui.gates.shareLink(context, link) },

@@ -174,7 +174,7 @@ final class HostedComputeMonitoringTests: XCTestCase {
         let settings = SettingsViewController(context: context, computer: session.accountID)
         let navigation = try await host(settings)
         XCTAssertNotNil(settings.shownRow("computes"))
-        XCTAssertEqual(settings.shownRowIDs.first { $0.contains("computes") }, ["agents", "providers", "computes", "secrets", "usage", "system-monitor"], "Compute follows Inference in Agents, then Secrets; Usage and System Monitor close it: \(settings.shownRowIDs)")
+        XCTAssertEqual(settings.shownRowIDs.first { $0.contains("computes") }, ["agents", "providers", "policies", "computes", "secrets", "usage"])
         SettingsLinks.open(.computes, session: session, from: settings)
         try await until { navigation.topViewController is ComputeViewController && navigation.transitionCoordinator == nil }
         let page = try XCTUnwrap(navigation.topViewController as? ComputeViewController)

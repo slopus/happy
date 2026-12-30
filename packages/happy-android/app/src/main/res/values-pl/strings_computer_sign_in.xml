@@ -22,11 +22,5 @@
     <string name="computer_sign_in_error_forbidden">Nie możesz logować komputerów do tego serwera.</string>
     <string name="computer_sign_in_error_ineligible">Ten telefon został zalogowany z innego urządzenia, więc nie może logować innych urządzeń.</string>
     <string name="computer_sign_in_error_no_server">Najpierw zaloguj się na tym telefonie do serwera Happy Cloud, a potem zeskanuj kod ponownie.</string>
-    <string name="computer_step_title">Kontynuuj na komputerze</string>
-    <string name="computer_step_title_optional">Skonfiguruj komputer</string>
-    <string name="computer_step_body">Zaloguj się do %1$s na komputerze za pomocą tego telefonu.</string>
-    <string name="computer_step_body_ai">Zaloguj się do %1$s na komputerze za pomocą tego telefonu. AI skonfigurujesz na komputerze.</string>
-    <string name="computer_step_download">Pobierz Happy z %1$s na komputer i otwórz.</string>
-    <string name="computer_step_scan">Stuknij tęczowy przycisk %1$s poniżej i zeskanuj kod pokazany na komputerze.</string>
     <string name="computer_step_not_code">To nie jest kod logowania. Zeskanuj kod QR, który Happy pokazuje na komputerze.</string>
 </resources>

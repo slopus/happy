@@ -50,8 +50,9 @@ public struct SidebarBottomBarLayout: Equatable, Sendable {
 /// `chromeTop` is the bar's foot, `scrolled` how far the list is read
 /// down from its rest (negative under a pull). The field fades as it goes
 /// under the bar. While search is open (`pinned`) it stays at its rest,
-/// whatever the list did, and Cancel (`cancelWidth`, measured) takes room
-/// at its right.
+/// whatever the list did, Cancel (`cancelWidth`, measured) takes room
+/// at its right, and what search looks for (`SearchScopesLayout`) stands
+/// under both, over what it finds (`resultsTop`).
 public struct SidebarSearchLayout: Equatable, Sendable {
     public enum Metrics {
         public static let side: CGFloat = GroupedSidebarMetrics.side
@@ -69,11 +70,16 @@ public struct SidebarSearchLayout: Equatable, Sendable {
     public var cancel: CGRect?
     public var alpha: CGFloat
     public var listTop: CGFloat
+    /// What search looks for, from edge to edge.
+    public var scopes: CGRect
+    public var resultsTop: CGFloat
 
-    public init(width: CGFloat, chromeTop: CGFloat, scrolled: CGFloat, pinned: Bool, cancelWidth: CGFloat?) {
+    public init(width: CGFloat, chromeTop: CGFloat, scrolled: CGFloat, pinned: Bool, cancelWidth: CGFloat?, scopesHeight: CGFloat = SearchScopesLayout.Metrics.height) {
         typealias M = Metrics
         let rest = chromeTop + M.top
         listTop = rest + M.height + M.gap
+        scopes = CGRect(x: 0, y: rest + M.height + HomeSearchLayout.Metrics.scopesSpacing, width: width, height: scopesHeight)
+        resultsTop = scopes.maxY
         let y = pinned ? rest : rest - scrolled
         let cancelRoom = cancelWidth.map { $0.rounded(.up) + M.cancelSpacing } ?? 0
         field = CGRect(x: M.side, y: y, width: max(0, width - 2 * M.side - cancelRoom), height: M.height)

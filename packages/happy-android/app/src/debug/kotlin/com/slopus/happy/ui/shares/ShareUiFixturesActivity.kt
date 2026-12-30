@@ -182,7 +182,7 @@ class ShareUiFixturesActivity : ComponentActivity() {
                 "", PEOPLE, {}, { _, _ -> }, {}, {},
                 onShareLink = { space -> sheet?.open(Shareable(HappyLink.Space(space.id), space.title)) },
             ) }
-            "10-entry-vault" -> ProvidePageShare(Shareable(HappyLink.Reference(HappyReferenceKind.Surface, VAULT), "Files")) {
+            "10-entry-vault" -> ProvidePageShare(Shareable(HappyLink.Reference(HappyReferenceKind.Vault, VAULT), "Files")) {
                 com.slopus.happy.ui.artifacts.PlaceScaffold("Files", {}, "vault") { VaultList() }
             }
             "11-entry-vault-file" -> com.slopus.happy.ui.artifacts.PlaceScaffold("docs", {}, "vault", actions = {}) {
@@ -192,7 +192,7 @@ class ShareUiFixturesActivity : ComponentActivity() {
                     Box { HappyDropdownMenu(fixtureMenu, onDismissRequest = {}) {
                         HappyMenuItem(stringResource(R.string.vaults_open_in), onClick = {}, leading = { MenuGlyph(Ionicon.OpenOutline) })
                         val sheet = LocalShareSheet.current
-                        HappyMenuItem(stringResource(R.string.media_export_share), onClick = { shareFrom(sheet, Shareable(HappyLink.SurfaceFile(VAULT, "docs/plan.md"), "plan.md")) }, leading = { MenuGlyph(Ionicon.Share) })
+                        HappyMenuItem(stringResource(R.string.media_export_share), onClick = { shareFrom(sheet, Shareable(HappyLink.VaultFile(VAULT, "docs/plan.md"), "plan.md")) }, leading = { MenuGlyph(Ionicon.Share) })
                         HappyMenuItem(stringResource(R.string.share_sheet_share_file), onClick = {}, leading = { MenuGlyph(Ionicon.Share) })
                         HappyMenuItem(stringResource(R.string.vaults_save_to_device), onClick = {}, leading = { MenuGlyph(Ionicon.DownloadOutline) })
                         HappyMenuItem(stringResource(R.string.vaults_history), onClick = {}, leading = { MenuGlyph(Ionicon.TimeOutline) })

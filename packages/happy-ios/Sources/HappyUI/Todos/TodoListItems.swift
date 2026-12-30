@@ -29,6 +29,9 @@ struct TodoListInput: Sendable {
     var theme: CustomTheme? = nil
     /// The person's role may change the list: else no add row.
     var writable = true
+    /// It lies on the chats' wallpaper: its cards are filled as their
+    /// bubbles are, and the quiet words on the ground are their ink.
+    var wallpapered = false
 }
 
 /// Where a row's parts are, for a tap or a drag: by row ID.
@@ -74,12 +77,23 @@ enum TodoListItems {
         var small: CardFont { CardFont(.regular, CardListMetrics.subtitleSize, scale: input.scale) }
         func drawing() -> CardDrawing { CardDrawing(dark: input.dark, displayScale: input.displayScale) }
 
+        /// Quiet words on the page's ground, over no card.
+        var quiet: ColorToken { input.wallpapered ? Palette.quietBubbleInk : Palette.settingsSecondary }
+
         mutating func note(_ id: String, _ words: String) {
-            items.append(CardItems.note(id, words, width: input.width, maxWidth: input.maxWidth, scale: input.scale, dark: input.dark, displayScale: input.displayScale))
+            items.append(CardItems.note(id, words, ink: quiet, width: input.width, maxWidth: input.maxWidth, scale: input.scale, dark: input.dark, displayScale: input.displayScale))
         }
     }
 
     nonisolated static func items(_ input: TodoListInput) -> Output {
+        var output = made(input)
+        if input.wallpapered {
+            for index in output.items.indices where output.items[index].card != nil { output.items[index].fill = Palette.otherBubble }
+        }
+        return output
+    }
+
+    private nonisolated static func made(_ input: TodoListInput) -> Output {
         guard input.width > 0 else { return Output(items: [], geometry: [:], active: []) }
         var context = Context(input: input)
         let state = input.state
@@ -255,8 +269,8 @@ enum TodoListItems {
         let size = CardText.measure(words, font: font, width: 10_000, maxLines: 1, scale: input.displayScale)
         let layout = TodoToggleLayout(width: input.width, maxWidth: input.maxWidth, label: size, afterCard: true)
         var drawing = context.drawing()
-        drawing.icon(.ionicons(shown ? "chevron-down" : "chevron-forward"), size: TodoMetrics.toggleChevron, Palette.settingsSecondary, in: layout.chevron)
-        drawing.text(words, font, Palette.settingsSecondary, layout.label)
+        drawing.icon(.ionicons(shown ? "chevron-down" : "chevron-forward"), size: TodoMetrics.toggleChevron, context.quiet, in: layout.chevron)
+        drawing.text(words, font, context.quiet, layout.label)
         var item = CardItem(id: toggleID, kind: .heading, size: layout.size, drawing: drawing, opens: true)
         item.accessibilityLabel = words
         context.items.append(item)
