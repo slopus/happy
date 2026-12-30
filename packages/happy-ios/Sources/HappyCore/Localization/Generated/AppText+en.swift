@@ -1386,7 +1386,6 @@ extension EnglishText {
     public var native_genui_expandChart: String { "Expand chart" }
     public var native_genui_collapseChart: String { "Collapse chart" }
     public var native_genui_failed: String { "Failed" }
-    public var native_genui_applied: String { "Applied" }
     public func native_genui_result_setUp(title: String) -> String {
         "\(title) set up"
     }
@@ -6143,7 +6142,6 @@ extension EnglishText {
     public var native_networkPath_lowDataMode: String { "Low Data Mode" }
     public var native_formPresentation_actionBlockedJoinA: String { "Action blocked: join a private computer" }
     public var native_formPresentation_actionBlockedNeedsUnlock: String { "Action blocked: needs unlock" }
-    public var native_formPresentation_actionBlockedTheAgent: String { "Action blocked: the agent waits for the review" }
     public var native_formPresentation_actionBlockedTheAgent_2: String { "Action blocked: the agent waits for the secret" }
     public var native_formPresentation_theAgentIsWaiting: String { "The agent is waiting for your answer" }
     public var native_formPresentation_actionBlockedUntilYou: String { "Action blocked until you answer" }
@@ -6591,15 +6589,15 @@ extension EnglishText {
     public var native_handbook_private: String { "Private" }
     public var native_handbook_alwaysInContext: String { "Always in context" }
     public var native_handbook_security: String { "Security document" }
-    public var native_handbook_unapplied: String { "Unapplied changes" }
     public var native_handbook_loading: String { "Loading the handbook…" }
     public var native_handbook_empty: String { "The handbook is empty" }
     public var native_handbook_emptyDetail: String { "Pages your team writes about how work is done here show up here." }
     public var native_handbook_noResults: String { "No pages match" }
     public var native_handbook_failed: String { "Couldn’t load the handbook" }
     public var native_handbook_unavailable: String { "This server has no handbook" }
-    public var native_handbook_draft: String { "Not applied yet. This is its draft." }
-    public var native_handbook_pending: String { "Changes to this page aren’t applied yet." }
+    public var native_handbook_notFollowed: String { "Agents don’t follow the latest text of this page yet." }
+    public var native_handbook_notFollowed_handbookBudget: String { "Agents don’t follow the latest text of this page yet: the pages they always read would be too long." }
+    public var native_handbook_notFollowed_securityBudget: String { "Agents don’t follow the latest text of this page yet: the security documents would be too long." }
     public var native_handbook_pageEmpty: String { "Nothing is written on this page yet." }
     public var native_handbook_pageFailed: String { "Couldn’t load this page" }
     public var native_memory_title: String { "Memory" }

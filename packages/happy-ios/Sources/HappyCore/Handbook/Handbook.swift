@@ -4,7 +4,7 @@ import HappyWire
 /// The team's handbook (happy-cluster's `/v0/handbook`, where `GET
 /// /v0/health` says `capabilities.handbook`): pages filed in no folder or in
 /// the team's folders, and the reader's own private folder, which only they
-/// see. Every member reads it, drafts included; this app only reads it.
+/// see. An edit takes effect once made. This app only reads it.
 public struct Handbook: Equatable, Sendable {
     public var items: [HandbookItem]
     public var folders: [HandbookFolder]
@@ -43,38 +43,63 @@ public struct HandbookItem: Equatable, Sendable, Identifiable {
     public var order: String
     /// In the reader's private folder.
     public var isPrivate: Bool
-    /// Its draft differs from what was applied: unapplied changes, by these people and agents.
+    /// Its latest text isn't what agents follow; `publishError` says why, where the server does.
     public var pending: Bool
-    public var pendingUserIds: [String]
-    public var pendingAgentIds: [String]
-    /// Applied at least once; a page never applied is a draft alone.
+    public var publishError: HandbookPublishError?
+    /// Agents follow a revision of it; false for a page with none yet.
     public var applied: Bool
-    /// The draft's newest change, which a read of the draft names.
+    /// The newest change, which a read of the latest text names.
     public var draftSeq: Int
     public var updatedAt: Double
     public var removed: Bool
 
     public init(id: String, folderId: String? = nil, title: String, description: String = "", alwaysInContext: Bool = false, security: Bool = false,
-                order: String = "", isPrivate: Bool = false, pending: Bool = false, pendingUserIds: [String] = [], pendingAgentIds: [String] = [],
+                order: String = "", isPrivate: Bool = false, pending: Bool = false, publishError: HandbookPublishError? = nil,
                 applied: Bool = true, draftSeq: Int = 0, updatedAt: Double = 0, removed: Bool = false) {
         self.id = id; self.folderId = folderId; self.title = title; self.description = description
         self.alwaysInContext = alwaysInContext; self.security = security; self.order = order; self.isPrivate = isPrivate
-        self.pending = pending; self.pendingUserIds = pendingUserIds; self.pendingAgentIds = pendingAgentIds
+        self.pending = pending; self.publishError = publishError
         self.applied = applied; self.draftSeq = draftSeq; self.updatedAt = updatedAt; self.removed = removed
     }
 
     public static func read(_ value: JSONValue) -> HandbookItem? {
         guard let id = value["id"]?.stringValue, !id.isEmpty, let title = value["title"]?.stringValue else { return nil }
-        func strings(_ key: String) -> [String] { (value[key]?.arrayValue ?? []).compactMap(\.stringValue) }
         let applied = value["applied"].map { $0 != .null } ?? false
         return HandbookItem(
             id: id, folderId: value["folderId"]?.stringValue, title: title, description: value["description"]?.stringValue ?? "",
             alwaysInContext: value["alwaysInContext"]?.boolValue == true, security: value["security"]?.boolValue == true,
             order: value["order"]?.stringValue ?? "", isPrivate: value["private"]?.boolValue == true, pending: value["pending"]?.boolValue == true,
-            pendingUserIds: strings("pendingUserIds"), pendingAgentIds: strings("pendingAgentIds"), applied: applied,
+            publishError: value["publishError"].flatMap(HandbookPublishError.read), applied: applied,
             draftSeq: Int(value["draftSeq"]?.numberValue ?? 0), updatedAt: value["updatedAt"]?.numberValue ?? 0,
             removed: value["removedAt"].map { $0 != .null } ?? false
         )
+    }
+
+    /// Whether agents follow its latest text, as they do but for a moment
+    /// after an edit: false while the server couldn't put it into effect.
+    public var isFollowed: Bool { applied && !pending && publishError == nil }
+}
+
+/// Why the server couldn't put a page's latest text into effect
+/// (`publishError`): a limit it would pass.
+public struct HandbookPublishError: Equatable, Sendable {
+    /// The pages every agent reads would be too long together.
+    public static let handbookBudget = "handbook_budget"
+    /// The security pages would.
+    public static let securityBudget = "security_budget"
+
+    public var code: String
+    public var bytes: Int?
+    public var limit: Int?
+
+    public init(code: String, bytes: Int? = nil, limit: Int? = nil) {
+        self.code = code; self.bytes = bytes; self.limit = limit
+    }
+
+    public static func read(_ value: JSONValue) -> HandbookPublishError? {
+        guard let code = value["code"]?.stringValue else { return nil }
+        return HandbookPublishError(code: code, bytes: value["bytes"]?.numberValue.flatMap { Int(exactly: $0) },
+                                    limit: value["limit"]?.numberValue.flatMap { Int(exactly: $0) })
     }
 }
 
@@ -99,12 +124,12 @@ public struct HandbookFolder: Equatable, Sendable, Identifiable {
 }
 
 /// One page as `GET /v0/handbook/:id` reads it: the item and its Markdown,
-/// as applied, or as its draft stands when it was never applied.
+/// as agents follow it, or its latest text where they don't yet.
 public struct HandbookPage: Equatable, Sendable {
     public var item: HandbookItem
     /// Nil for a page with nothing written yet.
     public var markdown: String?
-    /// The applied revision read; nil for a draft.
+    /// The revision read; nil for a read of the latest text by its `seq`.
     public var revision: Int?
 
     public init(item: HandbookItem, markdown: String?, revision: Int?) {
@@ -183,7 +208,7 @@ extension AgentClient {
         catch AgentClientError.status(404, _, _), AgentClientError.status(501, _, _) { return nil }
     }
 
-    /// One page: as applied, or at its draft's `seq` (a page never applied).
+    /// One page: as agents follow it, or as it was at `seq`.
     public func handbookPage(_ id: String, seq: Int? = nil) async throws -> HandbookPage {
         let path = "/v0/handbook/\(Self.escape(id))" + (seq.map { "?seq=\($0)" } ?? "")
         guard let page = HandbookPage.read(try await decode(JSONValue.self, "GET", path)) else { throw AgentClientError.invalidResponse }

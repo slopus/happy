@@ -1386,7 +1386,6 @@ extension JapaneseText {
     public var native_genui_expandChart: String { "グラフを拡大" }
     public var native_genui_collapseChart: String { "グラフを縮小" }
     public var native_genui_failed: String { "失敗" }
-    public var native_genui_applied: String { "適用済み" }
     public func native_genui_result_setUp(title: String) -> String {
         "\(title) を設定しました"
     }
@@ -6143,7 +6142,6 @@ extension JapaneseText {
     public var native_networkPath_lowDataMode: String { "データ通信量を抑制" }
     public var native_formPresentation_actionBlockedJoinA: String { "操作はブロックされています: プライベートコンピューターに参加してください" }
     public var native_formPresentation_actionBlockedNeedsUnlock: String { "操作はブロックされています: ロック解除が必要です" }
-    public var native_formPresentation_actionBlockedTheAgent: String { "操作はブロックされています: エージェントがレビューを待っています" }
     public var native_formPresentation_actionBlockedTheAgent_2: String { "操作はブロックされています: エージェントがシークレットを待っています" }
     public var native_formPresentation_theAgentIsWaiting: String { "エージェントがあなたの回答を待っています" }
     public var native_formPresentation_actionBlockedUntilYou: String { "回答するまで操作はブロックされています" }
@@ -6591,15 +6589,15 @@ extension JapaneseText {
     public var native_handbook_private: String { "プライベート" }
     public var native_handbook_alwaysInContext: String { "常にコンテキスト内" }
     public var native_handbook_security: String { "セキュリティ文書" }
-    public var native_handbook_unapplied: String { "未適用の変更" }
     public var native_handbook_loading: String { "ハンドブックを読み込み中…" }
     public var native_handbook_empty: String { "ハンドブックは空です" }
     public var native_handbook_emptyDetail: String { "チームが仕事の進め方について書いたページがここに表示されます。" }
     public var native_handbook_noResults: String { "一致するページはありません" }
     public var native_handbook_failed: String { "ハンドブックを読み込めませんでした" }
     public var native_handbook_unavailable: String { "このサーバーにはハンドブックがありません" }
-    public var native_handbook_draft: String { "まだ適用されていません。これは下書きです。" }
-    public var native_handbook_pending: String { "このページの変更はまだ適用されていません。" }
+    public var native_handbook_notFollowed: String { "エージェントはまだこのページの最新の内容に従っていません。" }
+    public var native_handbook_notFollowed_handbookBudget: String { "エージェントはまだこのページの最新の内容に従っていません。常に読むページが長くなりすぎるためです。" }
+    public var native_handbook_notFollowed_securityBudget: String { "エージェントはまだこのページの最新の内容に従っていません。セキュリティ文書が長くなりすぎるためです。" }
     public var native_handbook_pageEmpty: String { "このページにはまだ何も書かれていません。" }
     public var native_handbook_pageFailed: String { "このページを読み込めませんでした" }
     public var native_memory_title: String { "メモリー" }

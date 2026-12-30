@@ -3,7 +3,7 @@ import HappyWire
 
 /// Forms as the server would send them (contract 4.1), for the harness,
 /// the tests and a build without the server's routes: a private computer
-/// to join, handbook pages to apply, an agent's multiple-choice question
+/// to join, an old handbook review, an agent's multiple-choice question
 /// and a secret to add, plus a few already resolved for the transcript.
 /// Written as wire JSON and read through `FormRequest(json:)`, so they go
 /// the way the server's will.
@@ -287,7 +287,7 @@ public final class FixtureFormTransport: FormTransport, @unchecked Sendable {
             guard forms[index].isPending else { return (.closed(forms[index]), nil) }
             var form = forms[index]
             form.status = .answered
-            form.outcome = form.kind == .question || form.kind == .form ? "answered" : form.denies(answer.action) ? "denied" : form.kind == .handbookApply ? "applied" : "approved"
+            form.outcome = form.kind == .question || form.kind == .form ? "answered" : form.denies(answer.action) ? "denied" : "approved"
             form.response = FormRequest.Response(action: answer.action, values: answer.values, by: .person, answeredBy: me,
                                                  answeredAt: Date().timeIntervalSince1970 * 1000, device: answer.device)
             forms[index] = form

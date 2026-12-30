@@ -3,7 +3,7 @@ import HappyWire
 
 // GenUI Forms (happy-cluster `docs/genui-forms.md`, contract v1): every
 // "ask a human" the server has, one shape. An agent's question, a sandbox
-// escalation, a private computer's join, a handbook page to apply, a
+// escalation, a private computer's join, an old handbook review, a
 // secret: each is a form on one agent's conversation, pending in the tray
 // above its composer until someone answers it, it times out, or it is
 // withdrawn. The phone never makes one; it shows them and answers them.
@@ -230,6 +230,13 @@ public struct FormRequest: Equatable, Sendable, Identifiable {
             guard let action = timeout["action"]?.stringValue.flatMap(Timeout.Action.init(rawValue:)) else { return nil }
             return Timeout(action: action, values: timeout["values"]?.objectValue)
         }
+        let document = json["document"].flatMap(GenUIRenderDocument.parse)
+        let actions = (json["actions"]?.arrayValue ?? []).compactMap { action -> Action? in
+            guard let id = action["id"]?.stringValue, let label = action["label"]?.stringValue else { return nil }
+            return Action(id: id, label: label, style: Action.Style(rawValue: action["style"]?.stringValue ?? "") ?? .secondary)
+        }
+        // An old handbook review: its pages are in effect already, so nothing in it applies them.
+        let applies = Kind(json["kind"]?.stringValue) == .handbookApply
         self.init(
             id: id, agentId: agentId, toolCallId: json["toolCallId"]?.stringValue, origin: origin,
             // The server sends it only with `system`; a stray one is dropped.
@@ -240,11 +247,8 @@ public struct FormRequest: Equatable, Sendable, Identifiable {
             urgency: Urgency(rawValue: json["urgency"]?.stringValue ?? "") ?? .normal,
             blocking: json["blocking"]?.boolValue ?? false,
             topLabel: json["topLabel"]?.stringValue ?? "", title: title, bodyMarkdown: json["bodyMarkdown"]?.stringValue,
-            document: json["document"].flatMap(GenUIRenderDocument.parse),
-            actions: (json["actions"]?.arrayValue ?? []).compactMap { action in
-                guard let id = action["id"]?.stringValue, let label = action["label"]?.stringValue else { return nil }
-                return Action(id: id, label: label, style: Action.Style(rawValue: action["style"]?.stringValue ?? "") ?? .secondary)
-            },
+            document: applies ? document?.removing("apply") : document,
+            actions: applies ? actions.filter { $0.id != "apply" } : actions,
             createdAt: createdAt, expiresAt: json["expiresAt"]?.numberValue, onTimeout: timeout,
             canAnswer: json["canAnswer"]?.boolValue ?? true,
             // A status this phone doesn't know is closed, never pending.

@@ -46,9 +46,9 @@ enum ClusterTeamPlaces {
     }
 
     private static func item(_ id: String, _ folder: String?, _ title: String, _ description: String, order: String, always: Bool = false,
-                             security: Bool = false, pending: [String] = [], applied: Bool = true, isPrivate: Bool = false) -> [String: Any] {
+                             security: Bool = false, pending: Bool = false, error: [String: Any]? = nil, applied: Bool = true, isPrivate: Bool = false) -> [String: Any] {
         ["id": id, "folderId": folder ?? NSNull(), "title": title, "description": description, "alwaysInContext": always, "security": security,
-         "order": order, "private": isPrivate, "draftSeq": 4, "pending": !pending.isEmpty, "pendingUserIds": pending, "pendingAgentIds": [],
+         "order": order, "private": isPrivate, "draftSeq": 4, "pending": pending, "pendingUserIds": [], "pendingAgentIds": [], "publishError": error ?? NSNull(),
          "applied": applied ? ["revision": 3, "appliedAt": 1_766_000_000_000] as [String: Any] : NSNull(), "removedAt": NSNull(),
          "updatedAt": 1_766_000_000_000]
     }
@@ -56,20 +56,21 @@ enum ClusterTeamPlaces {
     private static var items: [[String: Any]] {
         [
             item("core", nil, "Core rules", "Don’t open pull requests or issues unless someone asks.", order: "a", always: true),
-            item("talk", nil, "Talking to users", "Where users reach us, and how agents read those conversations through official APIs.", order: "b", pending: ["olga"]),
+            item("talk", nil, "Talking to users", "Where users reach us, and how agents read those conversations through official APIs.", order: "b", always: true, pending: true,
+                 error: ["code": "handbook_budget", "bytes": 70_120, "limit": 65_536]),
             item("macs", "eng", "Computers", "Macs only for iOS, core for Rust. Clean up and detach when you are done.", order: "a", always: true),
             item("policies", "eng", "Policies", "The engine denies by default; every server gets default allow policies.", order: "b", security: true),
-            item("prompt", "eng", "The prompt map", "How Happy Cluster assembles an agent’s context.", order: "c", pending: ["steve", "olga", "member2"]),
+            item("prompt", "eng", "The prompt map", "How Happy Cluster assembles an agent’s context.", order: "c"),
             item("ship", "rel", "Releasing & deploying", "What we ship, in priority order, and how each product is released.", order: "a"),
             item("mobile", "rel-ios", "Releasing Happy iOS & Android", "Secrets, Macs, version numbers, signed exports and store uploads.", order: "a"),
-            item("gke", "rel", "Deploying to GKE", "Build approval, set-image.sh and verification.", order: "b", security: true, applied: false),
-            item("draft", "mine", "Interview questions", "Questions I ask every candidate.", order: "a", applied: false, isPrivate: true),
+            item("gke", "rel", "Deploying to GKE", "Build approval, set-image.sh and verification.", order: "b", security: true, pending: true),
+            item("draft", "mine", "Interview questions", "Questions I ask every candidate.", order: "a", isPrivate: true),
         ]
     }
 
     private static var handbook: [String: Any] {
         [
-            "folders": folders, "items": items, "access": ["edit": true, "organize": false, "apply": false, "security": false],
+            "folders": folders, "items": items, "access": ["edit": true, "organize": false, "apply": true, "security": false],
         ]
     }
 

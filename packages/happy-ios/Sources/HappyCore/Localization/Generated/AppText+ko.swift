@@ -1386,7 +1386,6 @@ extension KoreanText {
     public var native_genui_expandChart: String { "차트 확대" }
     public var native_genui_collapseChart: String { "차트 축소" }
     public var native_genui_failed: String { "실패" }
-    public var native_genui_applied: String { "적용됨" }
     public func native_genui_result_setUp(title: String) -> String {
         "\(title) 설정됨"
     }
@@ -6143,7 +6142,6 @@ extension KoreanText {
     public var native_networkPath_lowDataMode: String { "저데이터 모드" }
     public var native_formPresentation_actionBlockedJoinA: String { "작업 차단됨: 비공개 컴퓨터에 참여하십시오" }
     public var native_formPresentation_actionBlockedNeedsUnlock: String { "작업 차단됨: 잠금 해제 필요" }
-    public var native_formPresentation_actionBlockedTheAgent: String { "작업 차단됨: 에이전트가 검토를 기다리는 중" }
     public var native_formPresentation_actionBlockedTheAgent_2: String { "작업 차단됨: 에이전트가 비밀 정보를 기다리는 중" }
     public var native_formPresentation_theAgentIsWaiting: String { "에이전트가 답변을 기다리고 있습니다" }
     public var native_formPresentation_actionBlockedUntilYou: String { "답변할 때까지 작업이 차단됨" }
@@ -6591,15 +6589,15 @@ extension KoreanText {
     public var native_handbook_private: String { "비공개" }
     public var native_handbook_alwaysInContext: String { "항상 컨텍스트에 포함" }
     public var native_handbook_security: String { "보안 문서" }
-    public var native_handbook_unapplied: String { "적용되지 않은 변경 사항" }
     public var native_handbook_loading: String { "핸드북 불러오는 중…" }
     public var native_handbook_empty: String { "핸드북이 비어 있습니다" }
     public var native_handbook_emptyDetail: String { "팀이 일하는 방식에 대해 작성한 페이지가 여기에 표시됩니다." }
     public var native_handbook_noResults: String { "일치하는 페이지가 없습니다" }
     public var native_handbook_failed: String { "핸드북을 불러올 수 없습니다" }
     public var native_handbook_unavailable: String { "이 서버에는 핸드북이 없습니다" }
-    public var native_handbook_draft: String { "아직 적용되지 않았습니다. 초안입니다." }
-    public var native_handbook_pending: String { "이 페이지의 변경 사항은 아직 적용되지 않았습니다." }
+    public var native_handbook_notFollowed: String { "에이전트가 아직 이 페이지의 최신 내용을 따르지 않습니다." }
+    public var native_handbook_notFollowed_handbookBudget: String { "에이전트가 아직 이 페이지의 최신 내용을 따르지 않습니다. 항상 읽는 페이지가 너무 길어지기 때문입니다." }
+    public var native_handbook_notFollowed_securityBudget: String { "에이전트가 아직 이 페이지의 최신 내용을 따르지 않습니다. 보안 문서가 너무 길어지기 때문입니다." }
     public var native_handbook_pageEmpty: String { "이 페이지에는 아직 내용이 없습니다." }
     public var native_handbook_pageFailed: String { "이 페이지를 불러올 수 없습니다" }
     public var native_memory_title: String { "메모리" }

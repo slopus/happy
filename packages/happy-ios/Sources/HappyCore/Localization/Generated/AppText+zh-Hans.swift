@@ -1386,7 +1386,6 @@ extension SimplifiedChineseText {
     public var native_genui_expandChart: String { "展开图表" }
     public var native_genui_collapseChart: String { "收起图表" }
     public var native_genui_failed: String { "失败" }
-    public var native_genui_applied: String { "已应用" }
     public func native_genui_result_setUp(title: String) -> String {
         "\(title) 已设置"
     }
@@ -6143,7 +6142,6 @@ extension SimplifiedChineseText {
     public var native_networkPath_lowDataMode: String { "低数据模式" }
     public var native_formPresentation_actionBlockedJoinA: String { "操作被阻止：请加入一台私有电脑" }
     public var native_formPresentation_actionBlockedNeedsUnlock: String { "操作被阻止：需要解锁" }
-    public var native_formPresentation_actionBlockedTheAgent: String { "操作被阻止：智能体正在等待审核" }
     public var native_formPresentation_actionBlockedTheAgent_2: String { "操作被阻止：智能体正在等待密钥" }
     public var native_formPresentation_theAgentIsWaiting: String { "智能体正在等待你的回答" }
     public var native_formPresentation_actionBlockedUntilYou: String { "操作被阻止，直到你作出回答" }
@@ -6591,15 +6589,15 @@ extension SimplifiedChineseText {
     public var native_handbook_private: String { "私人" }
     public var native_handbook_alwaysInContext: String { "始终在上下文中" }
     public var native_handbook_security: String { "安全文档" }
-    public var native_handbook_unapplied: String { "未应用的更改" }
     public var native_handbook_loading: String { "正在加载手册…" }
     public var native_handbook_empty: String { "手册是空的" }
     public var native_handbook_emptyDetail: String { "团队关于工作方式的页面会显示在这里。" }
     public var native_handbook_noResults: String { "没有匹配的页面" }
     public var native_handbook_failed: String { "无法加载手册" }
     public var native_handbook_unavailable: String { "此服务器没有手册" }
-    public var native_handbook_draft: String { "尚未应用。这是草稿。" }
-    public var native_handbook_pending: String { "此页面的更改尚未应用。" }
+    public var native_handbook_notFollowed: String { "智能体尚未遵循此页面的最新内容。" }
+    public var native_handbook_notFollowed_handbookBudget: String { "智能体尚未遵循此页面的最新内容：它们始终读取的页面会过长。" }
+    public var native_handbook_notFollowed_securityBudget: String { "智能体尚未遵循此页面的最新内容：安全文档会过长。" }
     public var native_handbook_pageEmpty: String { "此页面还没有内容。" }
     public var native_handbook_pageFailed: String { "无法加载此页面" }
     public var native_memory_title: String { "记忆" }

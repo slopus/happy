@@ -1386,7 +1386,6 @@ extension SpanishText {
     public var native_genui_expandChart: String { "Ampliar gráfico" }
     public var native_genui_collapseChart: String { "Reducir gráfico" }
     public var native_genui_failed: String { "Error" }
-    public var native_genui_applied: String { "Aplicado" }
     public func native_genui_result_setUp(title: String) -> String {
         "\(title): configurado"
     }
@@ -6143,7 +6142,6 @@ extension SpanishText {
     public var native_networkPath_lowDataMode: String { "Modo de datos reducidos" }
     public var native_formPresentation_actionBlockedJoinA: String { "Acción bloqueada: únete a un ordenador privado" }
     public var native_formPresentation_actionBlockedNeedsUnlock: String { "Acción bloqueada: requiere desbloqueo" }
-    public var native_formPresentation_actionBlockedTheAgent: String { "Acción bloqueada: el agente espera la revisión" }
     public var native_formPresentation_actionBlockedTheAgent_2: String { "Acción bloqueada: el agente espera el secreto" }
     public var native_formPresentation_theAgentIsWaiting: String { "El agente espera tu respuesta" }
     public var native_formPresentation_actionBlockedUntilYou: String { "Acción bloqueada hasta que respondas" }
@@ -6591,15 +6589,15 @@ extension SpanishText {
     public var native_handbook_private: String { "Privado" }
     public var native_handbook_alwaysInContext: String { "Siempre en contexto" }
     public var native_handbook_security: String { "Documento de seguridad" }
-    public var native_handbook_unapplied: String { "Cambios sin aplicar" }
     public var native_handbook_loading: String { "Cargando el manual…" }
     public var native_handbook_empty: String { "El manual está vacío" }
     public var native_handbook_emptyDetail: String { "Aquí aparecen las páginas que tu equipo escribe sobre cómo se trabaja." }
     public var native_handbook_noResults: String { "Ninguna página coincide" }
     public var native_handbook_failed: String { "No se pudo cargar el manual" }
     public var native_handbook_unavailable: String { "Este servidor no tiene manual" }
-    public var native_handbook_draft: String { "Aún no se ha aplicado. Este es su borrador." }
-    public var native_handbook_pending: String { "Los cambios de esta página aún no se han aplicado." }
+    public var native_handbook_notFollowed: String { "Los agentes aún no siguen el texto más reciente de esta página." }
+    public var native_handbook_notFollowed_handbookBudget: String { "Los agentes aún no siguen el texto más reciente de esta página: las páginas que siempre leen serían demasiado largas." }
+    public var native_handbook_notFollowed_securityBudget: String { "Los agentes aún no siguen el texto más reciente de esta página: los documentos de seguridad serían demasiado largos." }
     public var native_handbook_pageEmpty: String { "Esta página aún no tiene contenido." }
     public var native_handbook_pageFailed: String { "No se pudo cargar esta página" }
     public var native_memory_title: String { "Memoria" }

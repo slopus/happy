@@ -96,7 +96,7 @@ struct PolicyCards {
     static func rowId(_ tool: ApplicablePolicies.Tool) -> String { "tool:\(tool.name)" }
 
     /// The description whole, the start of why the server ignores it (its
-    /// page has it whole), then the marks (`HandbookRowLayout`, without its faces).
+    /// page has it whole), then the marks (`HandbookRowLayout`).
     private mutating func row(_ policy: AccessPolicy, badges: [Badge], place: CardPlace) {
         let titleFont = CardFont(.regular, M.titleSize, scale: scale)
         let small = CardFont(.regular, M.subtitleSize, scale: scale)
@@ -105,9 +105,9 @@ struct PolicyCards {
         let title = policy.description.isEmpty ? policy.id : policy.description
         let reason = policy.ignoredReason ?? ""
         let layout = HandbookRowLayout(
-            width: width, place: place, title: CardText.measurable(title, font: titleFont, maxLines: 0, scale: displayScale), titleLine: CardText.line(titleFont, scale: displayScale),
+            width: width, place: place, title: CardText.measurable(title, font: titleFont, maxLines: 0, scale: displayScale),
             description: reason.isEmpty ? nil : CardText.measurable(reason, font: small, maxLines: 2, scale: displayScale),
-            badges: badges.map { CardText.measure($0.text, font: badgeFont, width: width, maxLines: 1, scale: displayScale) }, faces: 0, pending: false,
+            badges: badges.map { CardText.measure($0.text, font: badgeFont, width: width, maxLines: 1, scale: displayScale) },
             hairline: 1 / max(1, displayScale), scale: displayScale
         )
         var drawing = CardDrawing(dark: dark, displayScale: displayScale)

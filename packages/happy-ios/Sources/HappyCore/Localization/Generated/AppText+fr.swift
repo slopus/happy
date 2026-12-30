@@ -1386,7 +1386,6 @@ extension FrenchText {
     public var native_genui_expandChart: String { "Agrandir le graphique" }
     public var native_genui_collapseChart: String { "Réduire le graphique" }
     public var native_genui_failed: String { "Échec" }
-    public var native_genui_applied: String { "Appliqué" }
     public func native_genui_result_setUp(title: String) -> String {
         "\(title) : configuration effectuée"
     }
@@ -6143,7 +6142,6 @@ extension FrenchText {
     public var native_networkPath_lowDataMode: String { "Mode économie de données" }
     public var native_formPresentation_actionBlockedJoinA: String { "Action bloquée : rejoignez un ordinateur privé" }
     public var native_formPresentation_actionBlockedNeedsUnlock: String { "Action bloquée : déverrouillage requis" }
-    public var native_formPresentation_actionBlockedTheAgent: String { "Action bloquée : l’agent attend la vérification" }
     public var native_formPresentation_actionBlockedTheAgent_2: String { "Action bloquée : l’agent attend le secret" }
     public var native_formPresentation_theAgentIsWaiting: String { "L’agent attend votre réponse" }
     public var native_formPresentation_actionBlockedUntilYou: String { "Action bloquée jusqu’à votre réponse" }
@@ -6591,15 +6589,15 @@ extension FrenchText {
     public var native_handbook_private: String { "Privé" }
     public var native_handbook_alwaysInContext: String { "Toujours en contexte" }
     public var native_handbook_security: String { "Document de sécurité" }
-    public var native_handbook_unapplied: String { "Modifications non appliquées" }
     public var native_handbook_loading: String { "Chargement du manuel…" }
     public var native_handbook_empty: String { "Le manuel est vide" }
     public var native_handbook_emptyDetail: String { "Les pages que votre équipe écrit sur la façon de travailler apparaissent ici." }
     public var native_handbook_noResults: String { "Aucune page ne correspond" }
     public var native_handbook_failed: String { "Impossible de charger le manuel" }
     public var native_handbook_unavailable: String { "Ce serveur n’a pas de manuel" }
-    public var native_handbook_draft: String { "Pas encore appliquée. Voici son brouillon." }
-    public var native_handbook_pending: String { "Les modifications de cette page ne sont pas encore appliquées." }
+    public var native_handbook_notFollowed: String { "Les agents ne suivent pas encore le dernier texte de cette page." }
+    public var native_handbook_notFollowed_handbookBudget: String { "Les agents ne suivent pas encore le dernier texte de cette page : les pages qu’ils lisent toujours seraient trop longues." }
+    public var native_handbook_notFollowed_securityBudget: String { "Les agents ne suivent pas encore le dernier texte de cette page : les documents de sécurité seraient trop longs." }
     public var native_handbook_pageEmpty: String { "Rien n’est encore écrit sur cette page." }
     public var native_handbook_pageFailed: String { "Impossible de charger cette page" }
     public var native_memory_title: String { "Mémoire" }

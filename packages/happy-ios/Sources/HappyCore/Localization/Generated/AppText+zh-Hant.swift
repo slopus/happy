@@ -1386,7 +1386,6 @@ extension TraditionalChineseText {
     public var native_genui_expandChart: String { "展開圖表" }
     public var native_genui_collapseChart: String { "收起圖表" }
     public var native_genui_failed: String { "失敗" }
-    public var native_genui_applied: String { "已套用" }
     public func native_genui_result_setUp(title: String) -> String {
         "\(title) 已設定"
     }
@@ -6143,7 +6142,6 @@ extension TraditionalChineseText {
     public var native_networkPath_lowDataMode: String { "低數據模式" }
     public var native_formPresentation_actionBlockedJoinA: String { "操作已封鎖：請加入一台私人電腦" }
     public var native_formPresentation_actionBlockedNeedsUnlock: String { "操作已封鎖：需要解鎖" }
-    public var native_formPresentation_actionBlockedTheAgent: String { "操作已封鎖：代理正在等待審核" }
     public var native_formPresentation_actionBlockedTheAgent_2: String { "操作已封鎖：代理正在等待密鑰" }
     public var native_formPresentation_theAgentIsWaiting: String { "代理正在等待你的回答" }
     public var native_formPresentation_actionBlockedUntilYou: String { "在你回答前，操作已封鎖" }
@@ -6591,15 +6589,15 @@ extension TraditionalChineseText {
     public var native_handbook_private: String { "私人" }
     public var native_handbook_alwaysInContext: String { "始終在上下文中" }
     public var native_handbook_security: String { "安全文件" }
-    public var native_handbook_unapplied: String { "未套用的變更" }
     public var native_handbook_loading: String { "正在載入手冊…" }
     public var native_handbook_empty: String { "手冊是空的" }
     public var native_handbook_emptyDetail: String { "團隊關於工作方式的頁面會顯示在這裡。" }
     public var native_handbook_noResults: String { "沒有符合的頁面" }
     public var native_handbook_failed: String { "無法載入手冊" }
     public var native_handbook_unavailable: String { "此伺服器沒有手冊" }
-    public var native_handbook_draft: String { "尚未套用。這是草稿。" }
-    public var native_handbook_pending: String { "此頁面的變更尚未套用。" }
+    public var native_handbook_notFollowed: String { "代理尚未遵循此頁面的最新內容。" }
+    public var native_handbook_notFollowed_handbookBudget: String { "代理尚未遵循此頁面的最新內容：它們一律讀取的頁面會過長。" }
+    public var native_handbook_notFollowed_securityBudget: String { "代理尚未遵循此頁面的最新內容：安全文件會過長。" }
     public var native_handbook_pageEmpty: String { "此頁面還沒有內容。" }
     public var native_handbook_pageFailed: String { "無法載入此頁面" }
     public var native_memory_title: String { "記憶" }
