@@ -20,6 +20,9 @@ extension TextStyles {
     /// A slide's line: grown no further than keeps its title the larger
     /// (`CloudStageLayout.Metrics.bodyMaxScale`).
     public static let startSlideBody = TextStyle(.regular, size: 17, lineHeight: 24, maxScale: CloudStageLayout.Metrics.bodyMaxScale)
+    /// The onboarding chat's words: a bubble's, and what is typed in its field
+    /// (`OnboardingChatLayout.Metrics.line`), the same on Android.
+    public static let onboardingChat = TextStyle(.regular, size: 16, lineHeight: OnboardingChatLayout.Metrics.line)
     /// A small line on the gradient: a hint, a picture's name.
     public static let startSeparator = TextStyle(.regular, size: 15, lineHeight: 20)
     /// A Happy Cloud step's lines: a slide's, and what the step asks for
