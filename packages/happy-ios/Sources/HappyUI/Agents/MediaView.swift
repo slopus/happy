@@ -74,6 +74,12 @@ final class ChatMediaView: UIView, UploadRingTile, DownloadShowing {
     private(set) var download: ChatDownload?
     private(set) var downloadPhase: DownloadPhase?
 
+    /// Rounded by whoever shows it (the onboarding chat's run), its hairline with it.
+    func round(_ corners: UICornerConfiguration) {
+        cornerConfiguration = corners
+        outline.cornerConfiguration = corners
+    }
+
     /// The thumbhash shown under the picture, for tests.
     var placeholderImage: UIImage? { placeholder.image }
     var pictureImage: UIImage? { picture.image }

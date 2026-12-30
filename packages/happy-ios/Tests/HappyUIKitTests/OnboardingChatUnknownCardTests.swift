@@ -63,7 +63,7 @@ final class OnboardingChatUnknownCardTests: XCTestCase {
             }
             try await until("the text box") { bar.alpha == 1 }
             screen.text.text = " I'm stuck "
-            _ = screen.textFieldShouldReturn(screen.text)
+            _ = screen.textView(screen.text, shouldChangeTextIn: NSRange(), replacementText: "\n")
             try await until("the words sent") { await api.sent == [.init(replyTo: "a", reply: .text("I'm stuck"))] }
             try await until("the box gone, the agent at work") { screen.state.status == .working && screen.state.textReplyTo == nil }
         }

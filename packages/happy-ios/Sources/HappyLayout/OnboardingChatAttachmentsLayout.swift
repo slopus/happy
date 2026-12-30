@@ -8,10 +8,10 @@ import CoreGraphics
 /// several at a time or carry a picture.
 ///
 ///     agent bubble
-///      6
+///      4
 ///     ┌ picture ┐ ┌ picture ┐     pictures, recordings and YouTube's players in one flow, as a message's photos (`MediaFlow.message`)
-///      8
-///     [🔗 Terms of use      ]     a row for each link or file, 6 apart
+///      4
+///     [🔗 Terms of use      ]     a row for each link or file, 4 apart: all of it one run
 ///     [   happy.engineering ]
 ///
 ///     ┌───────── glass ─────────┐ options with a picture: square tiles, the label under each
@@ -21,19 +21,13 @@ import CoreGraphics
 ///      8
 ///     (Try again) (Skip)          the plain ones, pills as always
 ///      12
-///     (        Continue       )   where several are ticked
+///     ( Continue )                where several are ticked
 extension OnboardingChatLayout {
     public enum Attachment {
-        /// Between the pictures' flow and the rows under it.
-        public static let gap: CGFloat = 8
-        /// A link's or file's row: its chip, its title over its host.
-        public static let row: CGFloat = 56
-        public static let rowGap: CGFloat = 6
-        public static let chip: CGFloat = 32
-        public static let inset: CGFloat = 12
-        public static let chipGap: CGFloat = 10
-        public static let title: CGFloat = 20
-        public static let host: CGFloat = 16
+        /// Between the pictures' flow, the rows under it and one another: a run's.
+        public static let gap: CGFloat = Metrics.sameGap
+        /// A link's or file's row, a card's own (`SetupStepCardLayout.row`): its chip, its title over its host.
+        public static let row: CGFloat = SetupStepCardLayout.Metrics.row
         /// A recording's shape before its first frame says otherwise.
         public static let videoRatio: CGFloat = 16 / 9
         /// YouTube's embedded player: 16:9 whatever the video (it letterboxes
@@ -58,7 +52,7 @@ extension OnboardingChatLayout {
         }
         var rows: [CGRect] = []
         for index in 0..<max(0, links) {
-            y += index == 0 ? (visuals.isEmpty ? 0 : A.gap) : A.rowGap
+            if y > 0 { y += A.gap }
             rows.append(CGRect(x: 0, y: y, width: width, height: A.row))
             y += A.row
         }
@@ -67,12 +61,8 @@ extension OnboardingChatLayout {
 
     /// Inside a link's row of `size`: its chip, its title and its host.
     public static func linkRow(_ size: CGSize) -> (chip: CGRect, title: CGRect, host: CGRect) {
-        typealias A = Attachment
-        let chip = CGRect(x: A.inset, y: ((size.height - A.chip) / 2).rounded(), width: A.chip, height: A.chip)
-        let x = chip.maxX + A.chipGap
-        let w = max(0, size.width - x - A.inset)
-        let top = ((size.height - A.title - A.host) / 2).rounded()
-        return (chip, CGRect(x: x, y: top, width: w, height: A.title), CGRect(x: x, y: top + A.title, width: w, height: A.host))
+        let row = SetupStepCardLayout.row(width: size.width, end: Metrics.cardPadding)
+        return (row.mark, row.title, row.detail)
     }
 
     static func pixelled(_ rect: CGRect) -> CGRect {
@@ -83,9 +73,9 @@ extension OnboardingChatLayout {
         /// The widest a picture's tile is drawn.
         public static let tile: CGFloat = 96
         /// Between tiles, across and down.
-        public static let gap: CGFloat = 10
-        /// Under the tiles' glass, before the pills; before Continue.
-        public static let pillsGap: CGFloat = 8
+        public static let gap: CGFloat = 12
+        /// Under the tiles' glass, before the pills.
+        public static let pillsGap: CGFloat = Metrics.optionGap
         /// A ticked tile's tick, in its picture's corner.
         public static let tick: CGFloat = 24
         public static let tickInset: CGFloat = 6
@@ -96,8 +86,8 @@ extension OnboardingChatLayout {
     /// glass ground, at most three across (four go two by two), each the
     /// picture with its label under it, as the theme picker's looks are;
     /// then the plain ones (`pills`, their labels' sizes) as pills that wrap;
-    /// then, where several are ticked (`multiple`), Continue across the block.
-    public static func choices(tiles: Int, pills: [CGSize], multiple: Bool, width: CGFloat)
+    /// then, where several are ticked, Continue, `confirm` its words' width (nil: one is picked at a tap).
+    public static func choices(tiles: Int, pills: [CGSize], confirm label: CGFloat?, width: CGFloat)
         -> (size: CGSize, ground: CGRect?, cells: [CGRect], pictures: [CGRect], names: [CGRect], pills: [CGRect], confirm: CGRect?) {
         typealias T = Metrics.Theme
         typealias C = Choice
@@ -134,10 +124,11 @@ extension OnboardingChatLayout {
             y += placed.size.height
         }
         var confirm: CGRect?
-        if multiple {
+        if let label {
             if y > 0 { y += T.pickGap }
-            confirm = CGRect(x: 0, y: y, width: width, height: Metrics.optionHeight)
-            y += Metrics.optionHeight
+            let frame = CGRect(origin: CGPoint(x: 0, y: y), size: action(label: label, width: width))
+            confirm = frame
+            y += frame.height
         }
         return (CGSize(width: width, height: y), ground, cells, pictures, names, pillFrames, confirm)
     }
