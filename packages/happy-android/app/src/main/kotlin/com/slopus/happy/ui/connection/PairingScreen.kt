@@ -24,17 +24,17 @@ import androidx.compose.runtime.Composable
 import com.slopus.happy.ui.components.RoundButtonSize
 import com.slopus.happy.ui.start.StartSpec
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
@@ -61,9 +61,9 @@ object PairingTags {
  * where they stood on the screen the code was scanned from: "Link your
  * computer" in its title type, the computer's name right under it, then
  * by [state]: a spinner while the keys are exchanged; "Check that … shows
- * the same four emoji" and the four emoji at 40, with "They match" where
- * Scan QR code was and "They don't match" under it, both the same neutral
- * pill ([NeutralAction]), neither a default; the emoji with a
+ * the same four emoji" and the four emoji at 40, with "They don't match"
+ * and "They match" side by side on the bottom line ([NeutralPair]), both the
+ * same neutral pill ([NeutralAction]), neither a default; the emoji with a
  * spinner under them while the agent confirms; "Connected to …" over a
  * spinner while it opens (by itself: there is no Done to press, and Back,
  * the bar's and the system's, does nothing until it has, so the person is
@@ -144,8 +144,8 @@ fun PairingScreen(
             actions = {
                 // Neither is the default (Kirill): the same neutral pill, width and weight, so the emoji decide, not the button.
                 NeutralPair(
-                    { NeutralAction(stringResource(R.string.pairing_mismatch), { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.PairEmojiMismatch); onReject() }, it.testTag(PairingTags.MISMATCH), paddingHorizontal = PAIR_PADDING) },
-                    { NeutralAction(stringResource(R.string.pairing_match), { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.PairEmojiMatch); onConfirm() }, it.testTag(PairingTags.MATCH), paddingHorizontal = PAIR_PADDING) },
+                    { NeutralAction(stringResource(R.string.pairing_mismatch), { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.PairEmojiMismatch); onReject() }, Modifier.testTag(PairingTags.MISMATCH), paddingHorizontal = PAIR_PADDING) },
+                    { NeutralAction(stringResource(R.string.pairing_match), { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.PairEmojiMatch); onConfirm() }, Modifier.testTag(PairingTags.MATCH), paddingHorizontal = PAIR_PADDING) },
                 )
             }
         }
@@ -159,9 +159,11 @@ fun PairingScreen(
                 Emoji(state.emoji)
             }
             actions = {
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(CloudSpec.pillGap)) {
-                    Spinner()
-                    Line(stringResource(R.string.pairing_confirming, state.agentName))
+                NeutralWait {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(CloudSpec.pillGap)) {
+                        Spinner()
+                        Line(stringResource(R.string.pairing_confirming, state.agentName))
+                    }
                 }
             }
         }
@@ -207,19 +209,52 @@ fun PairingScreen(
 
 /**
  * Two equal answers side by side, across the words' column on the bottom line ([HeroStep]'s `oneRow`): [first],
- * the one that stops, then [last]. One as tall as the other, whichever's words wrap.
+ * the one that stops, then [last]. Where either's words don't fit on one line in its half (large text, a longer
+ * language), one over the other, [last] on top, as wide as the longer needs and at least a step's button's 280.
+ * One as tall as the other either way.
  */
 @Composable
-internal fun NeutralPair(first: @Composable (Modifier) -> Unit, last: @Composable (Modifier) -> Unit) {
+internal fun NeutralPair(first: @Composable () -> Unit, last: @Composable () -> Unit) {
     // The column, in the group's own narrower margins.
     val margin = CloudSpec.sidePadding - StartSpec.groupMargin
-    Row(
-        Modifier.width(CloudSpec.columnMaxWidth + margin * 2).padding(horizontal = margin).height(IntrinsicSize.Min),
-        horizontalArrangement = Arrangement.spacedBy(CloudSpec.pillGap),
-    ) {
-        first(Modifier.weight(1f).fillMaxHeight())
-        last(Modifier.weight(1f).fillMaxHeight())
+    Layout(
+        contents = listOf(first, last),
+        modifier = Modifier.width(CloudSpec.columnMaxWidth + margin * 2).padding(horizontal = margin),
+    ) { (stops, goes), constraints ->
+        val answers = listOf(stops.single(), goes.single())
+        val gap = CloudSpec.pillGap.roundToPx()
+        val longest = answers.maxOf { it.maxIntrinsicWidth(Constraints.Infinity) }
+        // Unbounded where the group asks how wide it would be.
+        val whole = if (constraints.hasBoundedWidth) constraints.maxWidth else longest * 2 + gap
+        val half = (whole - gap) / 2
+        val stacked = longest > half
+        val width = if (stacked) longest.coerceIn(minOf(StartSpec.connectMinWidth.roundToPx(), whole), whole) else half
+        val height = answers.maxOf { it.minIntrinsicHeight(width) }
+        val (no, yes) = answers.map { it.measure(Constraints.fixed(width, height)) }
+        if (stacked) {
+            layout(whole, height * 2 + gap) {
+                yes.placeRelative((whole - width) / 2, 0)
+                no.placeRelative((whole - width) / 2, height + gap)
+            }
+        } else {
+            layout(whole, height) {
+                no.placeRelative(0, 0)
+                yes.placeRelative(whole - width, 0)
+            }
+        }
     }
+}
+
+/** What stands in the pairing's [NeutralPair]'s place once it is answered, in the room that had, so the words stay where they are. */
+@Composable
+internal fun NeutralWait(content: @Composable () -> Unit) = Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+    Unseen {
+        NeutralPair(
+            { NeutralAction(stringResource(R.string.pairing_mismatch), {}, paddingHorizontal = PAIR_PADDING) },
+            { NeutralAction(stringResource(R.string.pairing_match), {}, paddingHorizontal = PAIR_PADDING) },
+        )
+    }
+    content()
 }
 
 /** At an answer's sides in a [NeutralPair]: "They don't match" is one line on a small phone. */

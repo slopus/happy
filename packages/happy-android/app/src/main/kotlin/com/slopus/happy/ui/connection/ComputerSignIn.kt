@@ -728,15 +728,15 @@ internal fun ComputerSignInScreen(
             actions = {
                 // Neither is the default: the emoji decide, not the button.
                 NeutralPair(
-                    { NeutralAction(stringResource(R.string.pairing_mismatch), onReject, it.testTag(ComputerSignInTags.MISMATCH), paddingHorizontal = PAIR_PADDING) },
-                    { NeutralAction(stringResource(R.string.pairing_match), onConfirm, it.testTag(ComputerSignInTags.MATCH), enabled = server != null || servers.isEmpty(), paddingHorizontal = PAIR_PADDING) },
+                    { NeutralAction(stringResource(R.string.pairing_mismatch), onReject, Modifier.testTag(ComputerSignInTags.MISMATCH), paddingHorizontal = PAIR_PADDING) },
+                    { NeutralAction(stringResource(R.string.pairing_match), onConfirm, Modifier.testTag(ComputerSignInTags.MATCH), enabled = server != null || servers.isEmpty(), paddingHorizontal = PAIR_PADDING) },
                 )
             }
         }
         is ComputerStep.Granting -> {
             // The words and emoji stay, so nothing moves from Compare.
             words = { Request(step.request) }
-            actions = { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Spinner() } }
+            actions = { NeutralWait { Spinner() } }
         }
         ComputerStep.Finished -> {
             words = {

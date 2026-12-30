@@ -398,7 +398,8 @@ win:
   The steps after it stand in its frame (`HeroStep`, Kirill's visual
   continuity): the pairing ("Link your computer" in its title type, the
   computer's name right under it, the guidance, the four emoji, They don't
-  match and They match side by side on the bottom line (`NeutralPair`), the same neutral
+  match and They match side by side on the bottom line, stacked with They match on top only
+  where the words don't fit (`NeutralPair`), the same neutral
   pill, width and weight, neither a default: Kirill) and "Continue setup on your computer", Local and
   Cloud (the same still TV, not a monitor glyph; home's bar clear over it
   for the account menu; Open anyway or Continue on this phone where Scan
@@ -1865,7 +1866,8 @@ id that is the key's SHA-256, the signature over
 pairing's `HeroStep` frame) shows the computer's name, platform, the four
 emoji (SHA-256 of the emoji context, the key and the document, each of the
 first four bytes mod 64 into `SIGN_IN_EMOJI`) and the server it joins, with
-They match and They don't match (cancel). They match asks the API's
+They don't match (cancel) and They match side by side, the pairing's own
+`NeutralPair`. They match asks the API's
 `/v1/device-grants` with the server's access token (refreshed once on a
 401), posts the sealed result to the relay and shows "Finish on your
 computer". The server is onboarding's; for a code scanned anywhere else, the
