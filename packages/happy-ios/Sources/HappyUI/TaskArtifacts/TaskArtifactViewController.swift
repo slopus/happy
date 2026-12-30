@@ -21,6 +21,9 @@ final class TaskArtifactViewController: UIViewController {
     private var following: Task<Void, Never>?
     private var reading: Task<Void, Never>?
     private var patience: Task<Void, Never>?
+    /// Its conversation, read while a card of it shows: what was done with
+    /// the card's buttons is said there, open or not.
+    private var chat: Watch?
     private let retrier: PageRetrier
     private let waiting = ConnectionWaitView()
     private let spinner = UIActivityIndicatorView(style: .medium)
@@ -104,6 +107,7 @@ final class TaskArtifactViewController: UIViewController {
         remove(coming)
         viewer = nil
         coming = nil
+        chat = nil
         GenUIAnswers.forget(session.client, .task(ref.id))
     }
 
@@ -154,6 +158,10 @@ final class TaskArtifactViewController: UIViewController {
         // Versions only grow: an answer that overtook a newer one says nothing.
         guard version > (coming ?? viewer)?.artifact.version ?? .min else { return }
         contentUnavailableConfiguration = nil
+        if type == "gen_ui", chat == nil {
+            let held = session.warm.hold(ref.id)
+            chat = Watch { [session] in session.warm.release(held.chat, token: held.token, opened: false) }
+        }
         remove(coming)
         let made = ArtifactViewController(session: session, taskArtifact: ref.id, type: type, version: version, title: server?.shownTitle ?? name)
         made.refused = { [weak self] in self?.server?.check() }
