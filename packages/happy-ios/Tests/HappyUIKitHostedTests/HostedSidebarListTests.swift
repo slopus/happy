@@ -135,6 +135,42 @@ final class HostedSidebarListTests: XCTestCase {
         XCTAssertNotNil(try XCTUnwrap(list.view(for: "task:busy")).titleBand)
     }
 
+    /// UltraList keeps the next few rows in the window for scrolling. Only
+    /// the working rows currently in the viewport should run animations.
+    func testWorkingAnimationsFollowTheViewport() async throws {
+        let (window, root) = try await host(.light)
+        var rows = (0..<40).map {
+            Row(id: "task:\($0)", nodeId: "\($0)", kind: .space, label: "Task \($0)", status: .working, agentId: "a-\($0)")
+        }
+        let list = await list(in: root, rows: rows, frame: window.bounds)
+        list.setInsets(UIEdgeInsets(top: 80, left: 0, bottom: 60, right: 0), indicator: .zero, keepsTop: true)
+        await list.settle()
+        let index = try XCTUnwrap(list.visibleRange).upperBound + 1
+        let id = rows[index].id
+        func check(_ visible: Bool, line: UInt = #line) throws {
+            let view = try XCTUnwrap(list.view(for: id))
+            XCTAssertNotNil(view.window, line: line)
+            XCTAssertEqual(list.visibleRows.contains { $0.id == id }, visible, line: line)
+            XCTAssertEqual(try XCTUnwrap(view.titleBand).sweepBegan != nil, visible, "title shimmer", line: line)
+            XCTAssertEqual(view.workingSignalRunning, visible, "working dots", line: line)
+        }
+        try check(false)
+        rows[index].label = "Renamed while offscreen"
+        list.apply(rows)
+        await list.settle()
+        try check(false)
+        let top = list.contentOffsetY
+        for offset in [top + 100, top] {
+            list.setContentOffsetY(offset)
+            let deadline = CACurrentMediaTime() + TestTime.budget(1)
+            while abs(list.contentOffsetY - offset) > 0.5, CACurrentMediaTime() < deadline {
+                try await Task.sleep(for: .milliseconds(16))
+            }
+            await list.settle()
+            try check(offset > top)
+        }
+    }
+
     /// The same rows, grouped, side by side: the list on UltraList draws what
     /// `SidebarView` drew, to the pixel but for the working signal's frame.
     func testTheListDrawsWhatTheSidebarDrew() async throws {
