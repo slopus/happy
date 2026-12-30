@@ -513,9 +513,11 @@ class TaskArtifactDeviceTest {
         assertTrue("an ended stream closes nothing by itself", device.hasObject(By.res(ContentTags.SIDEBAR)))
         if (closed) tell("task.left", """{"membership":{"taskId":"task-board","orderKey":"1"}}""") else tell("policies.changed", "{}")
         sees(text("no longer available"), "why it closed")
+        shot("lost-2-closed", dark)
+        // The alert is a window of its own: what is under it is found once it is gone.
+        device.findObject(By.text(app.getString(R.string.common_ok))).click()
         sees(By.text("home"), "the page before")
         assertFalse(device.hasObject(text("Team board")))
-        shot("lost-2-closed", dark)
         nothingOfTheCatalog()
     }
     @Test fun losingItWithALastWordLight() = loses(false, closed = true)
