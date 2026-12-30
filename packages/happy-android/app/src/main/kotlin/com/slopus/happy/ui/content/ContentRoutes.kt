@@ -3,6 +3,7 @@ package com.slopus.happy.ui.content
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -108,6 +109,8 @@ private fun rememberPageAgent(entry: NavBackStackEntry, route: ConversationRoute
 internal fun ContentPageEntry(session: AgentSession?, nav: NavHostController, entry: NavBackStackEntry, route: ConversationRoute, chat: @Composable (ConversationPlace) -> Unit) {
     val sidebar = rememberContentSidebar()
     val back: () -> Unit = remember(nav) { { nav.goBack() } }
+    // How often the content has sent the conversation something: each time that goes to its newest end.
+    var sent by remember(entry) { mutableIntStateOf(0) }
     val agentId = if (session?.contents == null) null else rememberPageAgent(entry, route)
     val shows = remember(session, agentId) { if (session == null || agentId == null) flowOf(ContentShown.Plain) else session.contentShown(agentId) }
         .collectAsStateWithLifecycle(remember(session, agentId) { if (session == null || agentId == null) ContentShown.Plain else session.contentShownNow(agentId) })
@@ -129,13 +132,13 @@ internal fun ContentPageEntry(session: AgentSession?, nav: NavHostController, en
     ContentWithSidebar(
         sidebar,
         content = when {
-            content != null && session != null -> ({ TaskContent(session, content, nav, entry, route, sidebar) })
+            content != null && session != null -> ({ TaskContent(session, content, nav, entry, route, sidebar) { sent++; sidebar.open() } })
             waits -> ({ PlaceScaffold("", back, ContentTags.SCREEN) { if (last == null) LoadingIndicator() } })
             else -> null
         },
         chat = {
             // Of a task that went, nothing is drawn or read again.
-            if (!waits) chat(if (content == null) ConversationPlace(back) else ConversationPlace(sidebar::close, content, sidebar.fits))
+            if (!waits) chat(if (content == null) ConversationPlace(back) else ConversationPlace(sidebar::close, content, sidebar.fits, sent))
         },
     )
 }
@@ -160,7 +163,7 @@ private fun SidebarRequests(session: AgentSession, entry: NavBackStackEntry, rou
 
 /** [content]'s page, and where it goes from there. Its task is opened as any is: one the person left is joined again, one archived that is theirs to restore comes back. */
 @Composable
-private fun TaskContent(session: AgentSession, content: ContentTask, nav: NavHostController, entry: NavBackStackEntry, route: ConversationRoute, sidebar: ContentSidebar) {
+private fun TaskContent(session: AgentSession, content: ContentTask, nav: NavHostController, entry: NavBackStackEntry, route: ConversationRoute, sidebar: ContentSidebar, converse: () -> Unit) {
     LaunchedEffect(session, content.agentId) {
         var opened: TaskAccess? = null
         session.taskAccess(content.agentId).filterNotNull().collect { access ->
@@ -174,6 +177,7 @@ private fun TaskContent(session: AgentSession, content: ContentTask, nav: NavHos
         ContentPlaces(
             route.connectionId, onBack = { nav.goBack() }, open = { if (nav.currentBackStackEntry === entry) nav.navigate(it) },
             opener = ReferenceOpener(nav, route.connectionId, session.references, happyLinks, session::isHere),
+            converse = converse,
         )
     }
     ContentScreen(session, content, fresh = route.keyboard, places, sidebar)

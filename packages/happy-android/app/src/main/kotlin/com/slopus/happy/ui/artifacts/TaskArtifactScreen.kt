@@ -43,6 +43,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -147,12 +149,21 @@ internal class TaskArtifact(
     fun close() = shownState.value.close()
 }
 
-private class TaskArtifactHolder(session: AgentSession, agentId: String, resources: Resources) : ViewModel() {
+private class TaskArtifactHolder(private val session: AgentSession, private val agentId: String, resources: Resources) : ViewModel() {
     val artifact = TaskArtifact(
         agentId, session.events, viewModelScope,
         unknown = { session.contents?.plain(agentId) },
         gone = { viewModelScope.launch { session.contents?.check(agentId) } },
     ) { ref -> artifactLoader(session, viewModelScope, resources, ArtifactSource.Task(agentId), ref) }
+
+    /**
+     * Sends [text] as the person's next message, as a card in the chat does:
+     * through the conversation itself, which the sidebar the caller opened
+     * holds from its first frame.
+     */
+    fun say(text: String) {
+        viewModelScope.launch { session.conversations.loadedConversations.mapNotNull { it[agentId] }.first().send(text) }
+    }
 
     override fun onCleared() = artifact.close()
 }
@@ -176,12 +187,12 @@ private class TaskArtifactFileHolder(session: AgentSession?, route: TaskArtifact
  * given a picture: its link, name and picture are the task's.
  */
 @Composable
-private fun rememberTaskArtifactActions(session: AgentSession, connectionId: String, loader: ArtifactLoader, opener: ReferenceOpener, onBack: () -> Unit, open: (Any) -> Unit): ArtifactActions {
+private fun rememberTaskArtifactActions(session: AgentSession, connectionId: String, loader: ArtifactLoader, opener: ReferenceOpener, onBack: () -> Unit, open: (Any) -> Unit, onMessage: ((String) -> Unit)? = null): ArtifactActions {
     val context = LocalContext.current
     val happyLinks = LocalHappyLinks.current
     val plugins by session.pluginsAvailable.collectAsStateWithLifecycle()
     val links = session.links?.on?.collectAsStateWithLifecycle()?.value == true
-    return remember(session, loader, opener, happyLinks, plugins, links) {
+    return remember(session, loader, opener, happyLinks, plugins, links, onMessage) {
         val inApp = { url: String -> happyLinks?.open(url, connectionId) == true }
         ArtifactActions(
             onBack = onBack,
@@ -200,6 +211,7 @@ private fun rememberTaskArtifactActions(session: AgentSession, connectionId: Str
             genUiSecrets = GenUiSecretApi(session.client),
             onOpenPlugin = if (plugins) ({ plugin, submit -> open(PluginRoute(connectionId, plugin.id, submit, plugin.installationId)) }) else null,
             onOpenComputer = if (links) ({ link, agentId -> browserRoute(connectionId, link.url, agentId, link.computerId)?.let(open) }) else null,
+            onMessage = onMessage,
             onOpenBilling = { inApp(BILLING) },
             genUiActions = GenUiActionApi(session.client, session.conversations),
         )
@@ -219,7 +231,8 @@ internal fun ArtifactContent(page: ContentPage) {
     val session = page.session
     val agentId = page.content.agentId
     val resources = LocalResources.current
-    val artifact = viewModel(key = "task-artifact:$agentId") { TaskArtifactHolder(session, agentId, resources) }.artifact
+    val holder = viewModel(key = "task-artifact:$agentId") { TaskArtifactHolder(session, agentId, resources) }
+    val artifact = holder.artifact
     val status by session.status.collectAsStateWithLifecycle()
     val returns = rememberLinkReturns(BrowserLink.of(status, rememberNetworkAvailable()))
     StartedEffect(artifact) { artifact.follow(returns) }
@@ -228,7 +241,12 @@ internal fun ArtifactContent(page: ContentPage) {
     val version by loader.shown.collectAsStateWithLifecycle()
     val latest by loader.latest.collectAsStateWithLifecycle()
     val opener = page.places.opener
-    val actions = rememberTaskArtifactActions(session, page.places.connectionId, loader, opener, page.places.onBack, page.places.open)
+    val places = page.places
+    val writes = page.content.writes
+    val say: ((String) -> Unit)? = remember(holder, places, writes) {
+        if (!writes) null else { words -> places.converse(); holder.say(words) }
+    }
+    val actions = rememberTaskArtifactActions(session, places.connectionId, loader, opener, places.onBack, places.open, say)
     val history = remember(version, latest) {
         version?.let { shown ->
             ArtifactHistory(

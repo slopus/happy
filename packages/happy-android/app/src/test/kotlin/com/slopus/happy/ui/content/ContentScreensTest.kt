@@ -5,17 +5,24 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -66,6 +73,7 @@ import com.slopus.happy.ui.conversation.ConversationScreenActions
 import com.slopus.happy.ui.conversation.ConversationComposerTags
 import com.slopus.happy.ui.conversation.ConversationScreenTags
 import com.slopus.happy.ui.conversation.ConversationRoute
+import com.slopus.happy.ui.conversation.makeConversation
 import com.slopus.happy.ui.documents.DocumentScreenTags
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.quests.QuestTags
@@ -216,6 +224,7 @@ class ContentScreensTest {
     /** The conversation's own screen, which keeps the words in its composer itself. */
     @Composable
     private fun Chat(agentId: String, place: com.slopus.happy.ui.conversation.ConversationPlace) = Box(Modifier.testTag("chat $agentId")) {
+        if (server.talks) return@Box RealChat(agentId, place)
         ConversationScreen(
             ConversationState(created = true, loaded = true, rows = rows, agent = AgentInfo(agentId, "w1", null, "Trip", "idle", null, null, 1, 1, 0, 2)),
             ConversationScreenActions(onBack = place.onBack),
@@ -223,6 +232,15 @@ class ContentScreensTest {
             beside = place.beside,
             bubbles = rows.isNotEmpty(),
         )
+    }
+
+    /** The one the session holds, as the app's page has it. */
+    @Composable
+    private fun RealChat(agentId: String, place: com.slopus.happy.ui.conversation.ConversationPlace) {
+        val hold = androidx.compose.runtime.remember(agentId) { session.conversations.hold(agentId) { session.makeConversation(agentId, null) } }
+        androidx.compose.runtime.DisposableEffect(hold) { onDispose { hold.release() } }
+        val state by hold.conversation.state.collectAsState()
+        ConversationScreen(state, ConversationScreenActions(onBack = place.onBack), about = place.content?.let { contentAbout(it) }, beside = place.beside, sent = place.sent)
     }
 
     private fun sidebarSays(words: String) = rule.onNode(hasTestTag(ContentTags.SIDEBAR)).assertContentDescriptionEquals(words)
@@ -688,6 +706,94 @@ class ContentScreensTest {
     }
     @Test fun aChatTurnsIntoAnArtifactInPlace() = turnsIntoAnArtifact(listOf("task", "agent"))
     @Test @Config(qualifiers = TABLET) fun aChatTurnsIntoAnArtifactInPlaceOnATablet() = turnsIntoAnArtifact(listOf("agent"), beside = true)
+
+    private fun card() = FakeContentServer.Version(
+        "gen_ui", "index.genui.json" to "{}".toByteArray(), ".genui/render.json" to File("src/debug/assets/genui/fixtures/01-stats.json").readBytes(),
+    )
+    private val button = hasText("Compare to Q2") and hasClickAction()
+    private fun inChat() = rule.onAllNodes(hasText("Compare to Q2", substring = true) and hasAnyAncestor(hasTestTag("chat p")), useUnmergedTree = true).fetchSemanticsNodes().count { it.layoutInfo.isPlaced }
+    private fun said() = server.sent.map { it["text"] }
+
+    private fun cardOnScreen(writes: Boolean) {
+        artifactsAlone()
+        server.talks = true
+        server.put(artifact, "p", "Third quarter", owner = "u2", writes = writes)
+        server.publish("p", card())
+        connect()
+        host(open("p"))
+        until("the card") { rule.onAllNodes(button).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** A button of its card speaks as one in the chat does: once for each tap, under an ID that a lost answer's retry keeps, and the conversation comes to show it. */
+    private fun aButtonSpeaks(beside: Boolean) {
+        cardOnScreen(writes = true)
+        assertFalse(shows("chat p"))
+        server.losesSends = 1
+        rule.onNode(button).assertIsEnabled().performClick()
+        until("the conversation, with its words") { shows("chat p") && inChat() == 1 }
+        assertEquals("the card stays beside it", beside, rule.onNode(button).fetchSemanticsNode().layoutInfo.isPlaced && shows(ContentTags.SIDEBAR))
+        until("its retry") { server.sent.size == 2 }
+        aWhile()
+        val text = JsonPrimitive("Compare to Q2")
+        assertEquals(listOf(text, text), said())
+        assertEquals("one message", 1, server.sent.map { it["id"] }.distinct().size)
+        assertEquals(1, inChat())
+        assertEquals("on the same page", listOf("home", "p"), stack())
+        shot(if (beside) "artifact-button-tablet" else "artifact-button-phone")
+        if (beside) return
+        rule.node(ConversationScreenTags.BACK).performClick()
+        until("the card again") { !shows("chat p") }
+        rule.onNode(button).performClick()
+        until("a second message") { shows("chat p") && server.sent.map { it["id"] }.distinct().size == 2 && inChat() == 2 }
+    }
+    @Test fun aButtonOfItsCardSpeaksInItsConversation() = aButtonSpeaks(beside = false)
+    @Test @Config(qualifiers = TABLET) fun aButtonOfItsCardSpeaksInTheConversationBesideIt() = aButtonSpeaks(beside = true)
+
+    /** Offline its words wait in the conversation, and go once when the server is there again. */
+    @Test fun aButtonTappedOfflineIsSentOnceLater() {
+        cardOnScreen(writes = true)
+        rule.node(ContentTags.SIDEBAR).performClick()
+        until("its conversation, read") { shows("chat p") && session.conversations.peek("p")?.state?.value?.synced == true }
+        rule.node(ConversationScreenTags.BACK).performClick()
+        until("the card again") { !shows("chat p") }
+        server.offline = true
+        rule.onNode(button).performClick()
+        until("its words, waiting") { inChat() == 1 }
+        assertEquals(emptyList<Any>(), said())
+        server.offline = false
+        until("it went") { server.sent.isNotEmpty() }
+        aWhile()
+        assertEquals(1, server.sent.map { it["id"] }.distinct().size)
+        assertEquals(1, inChat())
+    }
+
+    /** Who only reads has the button, off, and it turns on and off with their right to write. */
+    @Test fun aReadersButtonIsOff() {
+        cardOnScreen(writes = false)
+        rule.onNode(button).assertIsNotEnabled().performClick()
+        aWhile()
+        assertFalse(shows("chat p"))
+        assertEquals(emptyList<Any>(), said())
+        fun on() = rule.onAllNodes(button and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        server.change("p", writes = true)
+        until("on") { on() }
+        server.change("p", writes = false)
+        until("off") { !on() }
+    }
+
+    /** A policy says nothing of what it takes: the page's streams end, and the snapshot read again finds it gone. */
+    @Test fun anArtifactAPolicyTakesCloses() {
+        artifactsAlone()
+        server.put(artifact, "p", "Launch plan", owner = "u2")
+        server.publish("p", md("# First draft"))
+        connect()
+        host(open("p"))
+        until("the artifact") { says("First draft") }
+        server.hide("p")
+        server.tell("policies.changed", JsonObject(emptyMap()))
+        until("it closed") { stack() == listOf("home") && says("“Launch plan” is no longer available") }
+        assertFalse("p" in session.catalog.value.agents)
+    }
 
     /** Lost, it closes with the page of a file of it, and what was staged of it for other apps goes; a catalog artifact's of the same ID stays. */
     @Test fun aLostArtifactClosesAndLeavesNothing() {
