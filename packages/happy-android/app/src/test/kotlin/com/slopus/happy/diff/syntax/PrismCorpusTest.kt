@@ -51,4 +51,15 @@ class PrismCorpusTest {
         }
         assertEquals(failures.joinToString("\n"), 0, failures.size)
     }
+
+    @Test
+    fun grammarTableAcceptsCrLf() {
+        val tableType = Prism::class.java.declaredClasses.single { it.simpleName == "Table" }
+        val constructor = tableType.getDeclaredConstructor(String::class.java).apply { isAccessible = true }
+        val parsed = constructor.newInstance("#languages:\nplain 0\r\n#macros:\n#grammars:\n#patterns:\n")
+        val languagesField = tableType.getDeclaredField("languages").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        val languages = languagesField.get(parsed) as Map<String, Int>
+        assertEquals(0, languages["plain"])
+    }
 }

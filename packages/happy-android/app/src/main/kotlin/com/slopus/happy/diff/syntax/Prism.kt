@@ -33,7 +33,7 @@ object Prism {
             val tokens = ArrayList<MutableList<TokenSpec>>()
             var section = ""
             var pendingMacro: String? = null
-            for (line in text.split('\n')) {
+            for (line in text.split('\n').map { it.trimEnd('\r') }) {
                 if (line.startsWith("#")) {
                     if (line.startsWith("#languages") || line.startsWith("#macros") || line.startsWith("#grammars") || line.startsWith("#patterns")) {
                         section = line.substringBefore(':')
