@@ -20,6 +20,9 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.slopus.happy.HappyApplication
 import com.slopus.happy.R
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * Happy Calls' notifications: a ringing call's, full screen over the lock
@@ -153,6 +156,9 @@ internal object CallNotifications {
  * microphone types, started as the call starts and stopped as it ends.
  */
 class CallService : Service() {
+    private val scope = MainScope()
+    private var following = false
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -168,6 +174,26 @@ class CallService : Service() {
         } else 0
         try {
             ServiceCompat.startForeground(this, CallNotifications.ONGOING_ID, notification, types)
+            // Android rejects CallStyle updates before a foreground service owns the notification.
+            // Observe here, after promotion, so a fast connection cannot outrun service startup.
+            if (!following) {
+                following = true
+                scope.launch {
+                    var shown = call
+                    system.ongoing.collect { next ->
+                        if (next == null || next == shown) return@collect
+                        shown = next
+                        try {
+                            NotificationManagerCompat.from(this@CallService).notify(
+                                CallNotifications.ONGOING_ID, CallNotifications.ongoing(this@CallService, next),
+                            )
+                        } catch (_: SecurityException) {
+                        } catch (_: IllegalArgumentException) {
+                            // Android can have removed the foreground notification during teardown.
+                        }
+                    }
+                }
+            }
         } catch (e: RuntimeException) {
             // Started from the background without a call the system knows of: the call goes on while the app is up.
             android.util.Log.w("HappyCalls", "The call's foreground service was refused", e)
@@ -176,22 +202,17 @@ class CallService : Service() {
         return START_NOT_STICKY
     }
 
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+
     companion object {
         fun start(context: Context) {
             try {
                 ContextCompat.startForegroundService(context, Intent(context, CallService::class.java))
             } catch (e: RuntimeException) {
                 android.util.Log.w("HappyCalls", "The call's foreground service didn't start", e)
-            }
-        }
-
-        /** The call changed: its notification says so. */
-        fun update(context: Context) {
-            val system = (context.applicationContext as HappyApplication).graph.callSystem
-            val call = system.ongoing.value ?: return
-            try {
-                NotificationManagerCompat.from(context).notify(CallNotifications.ONGOING_ID, CallNotifications.ongoing(context, call))
-            } catch (_: SecurityException) {
             }
         }
 

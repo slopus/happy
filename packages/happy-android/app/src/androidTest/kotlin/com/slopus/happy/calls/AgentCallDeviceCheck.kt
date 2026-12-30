@@ -211,8 +211,9 @@ class AgentCallDeviceCheck {
             capture("$kind-live")
             rule.onNodeWithTag(ChannelCallTags.MUTE, useUnmergedTree = true).performClick()
             until("mute") { store.snapshot.value.active?.muted == true }
+            val speaker = checkNotNull(store.snapshot.value.active).speaker
             rule.onNodeWithTag(ChannelCallTags.SPEAKER, useUnmergedTree = true).performClick()
-            until("speaker") { store.snapshot.value.active?.speaker == true }
+            until("speaker") { store.snapshot.value.active?.speaker == !speaker && graph.callSystem.ongoing.value?.speaker == !speaker }
             capture("$kind-muted")
             rule.onNodeWithTag(ChannelCallTags.MUTE, useUnmergedTree = true).performClick()
             until("unmute") { store.snapshot.value.active?.muted == false }
