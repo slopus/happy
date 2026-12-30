@@ -1,0 +1,22 @@
+{
+ "request": {
+  "as": "alex",
+  "method": "POST",
+  "path": "/v0/task-artifacts/h5wqay2se39ut9fxr62b3t1s/api/v1/chat/messages",
+  "body": {
+   "text": "Hello"
+  }
+ },
+ "response": {
+  "status": 409,
+  "headers": {
+   "cache-control": "no-store",
+   "content-length": "99",
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "error": "Only a widget sends messages: an artifact is in no conversation.",
+   "code": "not_supported"
+  }
+ }
+}
