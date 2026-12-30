@@ -48,7 +48,8 @@ actor ClusterServer: AgentTransport {
     /// going on to join, each read by its ID. The recording's tracks are
     /// the files in `HAPPY_CALLS_FIXTURES` (`ios.mp4`, AAC, and `p1.mp4`, Opus), as the recorder
     /// wrote them in the interop check.
-    private let servesCalls = ProcessInfo.processInfo.arguments.contains("-calls")
+    private let servesCalls = ProcessInfo.processInfo.arguments.contains("-calls") || ClusterAgentCalls.enabled
+    private var callFocus: String?
     /// `-homecards`: the server's home cards (`GET /v0/home-cards`), three of
     /// them, the second's icon an uploaded picture (transparent, with its
     /// ThumbHash; `-slowcardimage` holds it back three seconds to see the
@@ -1016,6 +1017,7 @@ actor ClusterServer: AgentTransport {
         }
         if let answer = await ClusterSearch.answer(method, path, sent: sent) { return answer }
         if ClusterShares.served, let answer = ClusterShares.answer(method, path) { return answer }
+        if ClusterAgentCalls.enabled, let answer = ClusterAgentCalls.answer(method, path, sent: sent, focus: &callFocus) { return answer }
         if servesCalls, let answer = callsPreview(method, path) { return answer }
         if let answer = ClusterPresence.answer(method, path, sent: sent) { return answer }
         if let answer = ClusterPins.answer(method, path) { return answer }
@@ -1205,6 +1207,9 @@ actor ClusterServer: AgentTransport {
             bootstrap = ClusterReactions.capable(bootstrap)
             bootstrap = ClusterEntityIcons.capable(bootstrap)
             bootstrap = ClusterSidebarFolders.capable(bootstrap)
+            if ClusterAgentCalls.enabled {
+                bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"agentCalls":true,"#)
+            }
             guard servesHomeCards else { return ok(bootstrap) }
             // Health says the server offers home cards, as one with them does.
             if bootstrap.contains(#""capabilities":{"#) { return ok(bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"homeCards":true,"#)) }
@@ -1220,7 +1225,7 @@ actor ClusterServer: AgentTransport {
             helperVersion += 1
             return ok(helperJSON)
         case ("GET", "/v0/health"):
-            let served = ["\"vaults\":true,\"vaultsApi\":true"] + (servesCalls ? ["\"calls\":true"] : []) + (botKinds ? ["\"feed\":true"] : []) + (servesPlugins ? ["\"plugins\":true"] : []) + (servesPipelines ? ["\"pipelines\":true"] : []) + (servesHomeCards ? ["\"homeCards\":true"] : []) + (servesAutomata ? ["\"forms\":true"] : [])
+            let served = (ClusterAgentCalls.enabled ? ["\"agentCalls\":true"] : []) + ["\"vaults\":true,\"vaultsApi\":true"] + (servesCalls ? ["\"calls\":true"] : []) + (botKinds ? ["\"feed\":true"] : []) + (servesPlugins ? ["\"plugins\":true"] : []) + (servesPipelines ? ["\"pipelines\":true"] : []) + (servesHomeCards ? ["\"homeCards\":true"] : []) + (servesAutomata ? ["\"forms\":true"] : [])
                 + (ClusterAutomata.servesEntries ? [ClusterAutomata.entryCapabilities] : [])
                 + (ProcessInfo.processInfo.arguments.contains("-spaces") ? ["\"spaces\":true", "\"privateTasks\":true"] : [])
                 + (ClusterTeamPlaces.served ? ["\"handbook\":true"] : [])
@@ -1582,6 +1587,7 @@ final class ClusterHarness {
     }
 
     private func open(window: HarnessWindow, arguments: [String]) async {
+        if ClusterAgentCalls.enabled { ClusterAgentCalls.install() }
         let server = ClusterServer(manager: !arguments.contains("-member"), installed: !arguments.contains("-fresh"), nameless: arguments.contains("-nameless"),
                                    gates: arguments.firstIndex(of: "-gates").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil },
                                    servesPlugins: !arguments.contains("-noplugins"), servesPipelines: !arguments.contains("-nopipelines"),
