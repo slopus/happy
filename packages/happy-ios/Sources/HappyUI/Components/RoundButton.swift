@@ -84,6 +84,11 @@ public final class RoundButton: UIControl {
         }
     }
 
+    /// Its one line keeps every word where they are a little too long: into
+    /// the pill's padding first, then a little smaller.
+    var keepsWords = false { didSet { setNeedsLayout() } }
+    private static let tightPadding: CGFloat = 12
+
     /// Liquid glass instead of the fill: prominent, tinted the fill's
     /// colour, for the main action; regular for the others.
     public enum Glass: Sendable {
@@ -244,12 +249,14 @@ public final class RoundButton: UIControl {
     private func placeLabel(_ frame: CGRect) {
         label.transform = .identity
         label.setLayoutFrame(frame)
-        guard label.numberOfLines == 1, label.renderedStyle.size > label.style.size, frame.width > 0 else { return }
+        guard label.numberOfLines == 1, keepsWords || label.renderedStyle.size > label.style.size, frame.width > 0 else { return }
         let whole = label.intrinsicContentSize.width
         guard whole > frame.width else { return }
+        let room = keepsWords && !isLoading ? max(frame.width, bounds.width - 2 * Self.tightPadding) : frame.width
+        let scale = min(1, room / whole)
         label.bounds.size.width = whole
         label.center = CGPoint(x: frame.midX, y: frame.midY)
-        label.transform = CGAffineTransform(scaleX: frame.width / whole, y: frame.width / whole)
+        label.transform = CGAffineTransform(scaleX: scale, y: scale)
     }
 
     public override var isHighlighted: Bool {

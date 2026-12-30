@@ -706,6 +706,9 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
 
     // MARK: Drawing
 
+    /// The chat's first page has been drawn.
+    private var opened = false
+
     /// From `old` to `state`: views made and dropped, then one motion for
     /// all of it.
     private func update(from old: OnboardingChatState, animated: Bool) {
@@ -713,7 +716,8 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         view.layoutIfNeeded()
         let reduce = UIAccessibility.isReduceMotionEnabled
         // A chat gone back to opens where it rests, all of it there: nothing of it arrives.
-        let returning = old.status == nil && state.items.contains { $0.role == .user }
+        let returning = !opened && state.items.contains { $0.role == .user }
+        if state.status != nil { opened = true }
         let animated = animated && !returning
         let typingFrame: CGRect? = shows.typing && typing.alpha > 0 ? typing.frame : nil
         // The agent's words that came, first to last, and every bubble and card that did.
@@ -1070,7 +1074,8 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         let size = view.bounds.size
         let safe = LayoutInsets(view.safeAreaInsets)
         let column = OnboardingChatLayout.column(width: size.width, safeArea: safe)
-        let gutter = OnboardingChatLayout.gutter(face: state.avatar != nil)
+        // Before the first page the dots stand where the first words will: beside a face.
+        let gutter = OnboardingChatLayout.gutter(face: state.avatar != nil || state.status == nil)
         textWidth = OnboardingChatLayout.textWidth(column: column.width)
         let side = max(0, column.width - gutter)
         let (rows, turns) = rows(textWidth: textWidth, column: column.width, card: OnboardingChatLayout.cardWidth(column: column.width, gutter: gutter), side: side)
@@ -1101,6 +1106,11 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         let anchor = rows.first { !$0.1.bounds.isEmpty && $0.1.alpha > 0 }?.1
         let onScreen = { [scroll] in anchor.map { $0.center.y - $0.bounds.height / 2 - scroll.contentOffset.y + scroll.frame.minY } }
         let stood = onScreen()
+        // Where it is scrolled to, never past its end (a finger's pull), and that place kept while its frame and insets change under it.
+        let end = scroll.contentSize.height + scroll.contentInset.bottom - scroll.bounds.height
+        let atTop = scroll.contentOffset.y <= -scroll.contentInset.top
+        let offset = atTop ? -barBottom : min(scroll.contentOffset.y, max(-scroll.contentInset.top, end))
+        if scroll.contentSize.height < offset + floor - bottom { scroll.contentSize.height = offset + floor - bottom }
         transcript.setLayoutFrame(CGRect(x: 0, y: 0, width: size.width, height: floor))
         scroll.setLayoutFrame(transcript.bounds)
         placeFade(height: floor, from: screen.footer.minY + barLayout.field.midY)
@@ -1115,7 +1125,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
                 (view as? OnboardingThemePicker)?.layout(width: place.frame.width)
             }
         }
-        place(faces: gutter > 0 ? OnboardingChatLayout.faces(rows.map(\.0), placed: placed.rows, column: column, turns: turns) : [])
+        place(faces: state.avatar != nil ? OnboardingChatLayout.faces(rows.map(\.0), placed: placed.rows, column: column, turns: turns) : [])
         scroll.contentInset = UIEdgeInsets(top: barBottom, left: 0, bottom: bottom, right: 0)
         scroll.verticalScrollIndicatorInsets = scroll.contentInset
 
@@ -1134,7 +1144,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         laidFoot = foot
         let followed = OnboardingChatLayout.follow(content: placed.height, kept: kept, batch: batchTop, arrives: newBatch,
                                                    last: moved && !scroll.isTracking && !rows.isEmpty ? foot : nil, answered: answered,
-                                                   offset: scroll.contentOffset.y, frame: floor, top: barBottom, bottom: bottom)
+                                                   offset: offset, frame: floor, top: barBottom, bottom: bottom)
         kept = followed.height
         scroll.contentSize = CGSize(width: size.width, height: followed.height)
         if abs(scroll.contentOffset.y - followed.offset) > 0.5 {
@@ -1147,7 +1157,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
             }
         }
         // Dots or words coming in with a face: it follows them.
-        if moving > 0, !arriving.isEmpty { movingUntil = max(movingUntil, CACurrentMediaTime() + moving) }
+        if moving > 0 { movingUntil = max(movingUntil, CACurrentMediaTime() + moving) }
         // In motion, and until when: a face that comes meanwhile fades in once the transcript is where it stays.
         let duration = max(moving, UIView.inheritedAnimationDuration)
         if duration > 0, let stood, let stands = onScreen(), abs(stands - stood) > 0.5 {
@@ -1204,8 +1214,12 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
     private func show(_ faces: [UIView], animated: Bool) {
         guard !faces.isEmpty else { return }
         guard animated else { return UIView.performWithoutAnimation { faces.forEach { $0.alpha = 1 } } }
-        let wait = max(0, movingUntil - CACurrentMediaTime())
-        OnboardingChatMotion.fade(OnboardingChatLayout.Motion.reveal, delay: wait) { faces.forEach { $0.alpha = 1 } }
+        // Out of the motion this pass is part of, which would end the fade with itself.
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            let wait = max(0, movingUntil - CACurrentMediaTime())
+            OnboardingChatMotion.fade(OnboardingChatLayout.Motion.reveal, delay: wait) { faces.forEach { $0.alpha = 1 } }
+        }
     }
 
     /// Moves `view` to `frame` by its centre and size, so a transform
@@ -1328,6 +1342,8 @@ final class OnboardingChatField: UITextView {
         }
     }
 
+    private var laid = CGSize.zero
+
     @objc private func changed() {
         typingAttributes = type
         hint.isHidden = !text.isEmpty
@@ -1345,6 +1361,9 @@ final class OnboardingChatField: UITextView {
         let line = OnboardingChatLayout.Metrics.line
         let scrolls = words > line * CGFloat(OnboardingChatLayout.Metrics.fieldLines) + 0.5
         if isScrollEnabled != scrolls { isScrollEnabled = scrolls }
+        // Past its last line the cursor stays in sight as the field stops growing.
+        if scrolls, bounds.size != laid { scrollRangeToVisible(selectedRange) }
+        laid = bounds.size
         hint.frame = CGRect(x: 0, y: textContainerInset.top, width: bounds.width, height: line)
     }
 }

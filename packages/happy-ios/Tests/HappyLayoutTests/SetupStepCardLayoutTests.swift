@@ -8,14 +8,14 @@ final class SetupStepCardLayoutTests: XCTestCase {
         // Other (37 wide) and Skip (30): each word in its own room, level with the card's words; the pill takes the rest, to the end.
         let layout = SetupStepCardLayout(width: 334, body: 54, secondary: 37, tertiary: 30)
         XCTAssertEqual(layout.foot, CGRect(x: 16, y: 134, width: 302, height: 44))
-        XCTAssertEqual(layout.secondary, CGRect(x: -4, y: 134, width: 77, height: 44))
-        XCTAssertEqual(layout.tertiary, CGRect(x: 73, y: 134, width: 70, height: 44))
-        XCTAssertEqual(layout.primary, CGRect(x: 143, y: 134, width: 175, height: 44))
+        XCTAssertEqual(layout.secondary, CGRect(x: 4, y: 134, width: 61, height: 44))
+        XCTAssertEqual(layout.tertiary, CGRect(x: 65, y: 134, width: 54, height: 44))
+        XCTAssertEqual(layout.primary, CGRect(x: 119, y: 134, width: 199, height: 44))
         // Two words share less of the foot: each at most 30% of it.
         let long = SetupStepCardLayout(width: 334, body: 54, secondary: 400, tertiary: 400)
         XCTAssertEqual(long.secondary?.width, 90)
         XCTAssertEqual(long.tertiary?.width, 90)
-        XCTAssertEqual(long.primary.width, 142)
+        XCTAssertEqual(long.primary.width, 134)
         XCTAssertNil(SetupStepCardLayout(width: 334, body: 54, secondary: 37).tertiary)
     }
 
@@ -27,8 +27,8 @@ final class SetupStepCardLayoutTests: XCTestCase {
         XCTAssertEqual(layout.status, CGRect(x: 68, y: 38, width: 250, height: 18))
         XCTAssertEqual(layout.body, CGRect(x: 16, y: 68, width: 302, height: 54))
         XCTAssertEqual(layout.foot, CGRect(x: 16, y: 134, width: 302, height: 44))
-        XCTAssertEqual(layout.secondary, CGRect(x: -4, y: 134, width: 77, height: 44))
-        XCTAssertEqual(layout.primary, CGRect(x: 73, y: 134, width: 245, height: 44))
+        XCTAssertEqual(layout.secondary, CGRect(x: 4, y: 134, width: 61, height: 44))
+        XCTAssertEqual(layout.primary, CGRect(x: 65, y: 134, width: 253, height: 44))
         XCTAssertEqual(layout.size, CGSize(width: 334, height: 194))
         // The result, in the foot's own coordinates.
         XCTAssertEqual(layout.resultGlyph, CGRect(x: 16, y: 13, width: 18, height: 18))
@@ -103,8 +103,8 @@ final class SetupStepCardLayoutTests: XCTestCase {
         let open = SetupStepCardLayout.foot(width: 300, secondary: 37)
         XCTAssertEqual(open.size, CGSize(width: 300, height: 44))
         XCTAssertEqual(open.foot, CGRect(x: 0, y: 0, width: 300, height: 44))
-        XCTAssertEqual(open.primary, CGRect(x: 77, y: 0, width: 223, height: 44))
-        XCTAssertEqual(open.secondary, CGRect(x: 0, y: 0, width: 77, height: 44))
+        XCTAssertEqual(open.primary, CGRect(x: 61, y: 0, width: 239, height: 44))
+        XCTAssertEqual(open.secondary, CGRect(x: 0, y: 0, width: 61, height: 44))
         for rect in [open.tile, open.title, open.status, open.body] { XCTAssertEqual(rect, .zero) }
         // Its result, in the foot's own coordinates, as a card's.
         XCTAssertEqual(open.resultGlyph, CGRect(x: 16, y: 13, width: 18, height: 18))
@@ -121,7 +121,7 @@ final class SetupStepCardLayoutTests: XCTestCase {
         let layout = SetupStepCardLayout(width: 259, body: 40, secondary: 400)
         // 40% of the 227 inside.
         XCTAssertEqual(layout.secondary?.width, 90)
-        XCTAssertEqual(layout.primary.width, 157)
+        XCTAssertEqual(layout.primary.width, 149)
     }
 
     /// The AI step's finds are a row each between the body and the foot,

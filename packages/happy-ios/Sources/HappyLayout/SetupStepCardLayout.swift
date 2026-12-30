@@ -41,8 +41,9 @@ public struct SetupStepCardLayout: Equatable, Sendable {
         /// Between one band of the card and the next: the header, the body, the rows, the foot.
         public static let band: CGFloat = 12
         public static let foot: CGFloat = 44
-        /// The second action is a word: it keeps this much around it.
-        public static let secondaryPadding: CGFloat = RoundButtonMetrics.of(.normal).paddingHorizontal
+        /// The second action is a word: it keeps this much around it, so
+        /// the main one has the room for its own.
+        public static let secondaryPadding: CGFloat = 12
         /// Between the two actions of a foot that stacks them.
         public static let stackGap: CGFloat = 2
         /// The result's glyph, and its inset in the foot.
