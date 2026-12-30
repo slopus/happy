@@ -31,7 +31,7 @@ class AgentCallWireTest {
             override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
                 assertEquals("POST", method)
                 asked += Triple(path, checkNotNull(body).decodeToString(), headers["X-Happy-Client-Id"])
-                if (error) return TransportResponse(503, body = """{"error":{"code":"calls_unavailable","message":"Please try later"}}""".toByteArray())
+                if (error) return TransportResponse(503, body = """{"code":"calls_unavailable","error":"Please try later"}""".toByteArray())
                 return TransportResponse(200, body = response.toByteArray())
             }
             override suspend fun close() = Unit
