@@ -6,7 +6,6 @@
     <string name="forms_kind_question">質問</string>
     <string name="forms_kind_permission">許可が必要</string>
     <string name="forms_kind_join_computer">承認が必要</string>
-    <string name="forms_kind_handbook_apply">レビューが必要</string>
     <string name="forms_kind_secret">シークレットの依頼</string>
     <string name="forms_kind_other">対応が必要</string>
     <string name="forms_time_left">回答期限まで残り %1$s</string>

@@ -88,8 +88,6 @@
     <string name="genui_saved">저장됨</string>
     <string name="genui_plugin_set_up">설정 완료</string>
     <string name="genui_failed">실패</string>
-    <string name="genui_handbook_applied">적용됨</string>
-    <string name="genui_handbook_refused">변경 사항을 적용하지 못했습니다.</string>
     <string name="genui_action_set_up">%1$s 설정됨</string>
     <string name="genui_action_saved">%1$s 저장됨</string>
     <string name="genui_action_failed">%1$s 실패</string>

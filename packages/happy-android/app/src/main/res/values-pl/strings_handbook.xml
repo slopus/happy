@@ -8,9 +8,9 @@
     <string name="handbook_untitled_folder">Folder bez nazwy</string>
     <string name="handbook_always_in_context">Zawsze w kontekście</string>
     <string name="handbook_security">Dokument bezpieczeństwa</string>
-    <string name="handbook_unapplied">Niezastosowane zmiany</string>
-    <string name="handbook_unapplied_note">Ta strona ma zmiany, które nie zostały jeszcze zastosowane. Tu widać to, co już zastosowano.</string>
-    <string name="handbook_draft_only">Ta strona nie została jeszcze zastosowana. To jej wersja robocza.</string>
+    <string name="handbook_behind">Agenci nie stosują się jeszcze do najnowszego tekstu tej strony.</string>
+    <string name="handbook_behind_context_limit">Agenci nie stosują się jeszcze do najnowszego tekstu tej strony. Strony, które są zawsze w kontekście, łącznie przekraczają limit rozmiaru.</string>
+    <string name="handbook_behind_security_limit">Agenci nie stosują się jeszcze do najnowszego tekstu tej strony. Dokumenty bezpieczeństwa łącznie przekraczają limit rozmiaru.</string>
     <string name="handbook_empty_title">Podręcznik jest pusty</string>
     <string name="handbook_empty_body">Tutaj pojawią się strony pisane przez zespół i jego agentów.</string>
     <string name="handbook_no_results">Brak stron pasujących do „%1$s”</string>

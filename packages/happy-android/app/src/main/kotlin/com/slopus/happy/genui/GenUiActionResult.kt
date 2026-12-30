@@ -49,7 +49,7 @@ sealed interface GenUiCard {
 data class GenUiActionResult(
     val card: GenUiCard,
     val element: String,
-    /** The action's type: `plugin`, `cluster_secret` or `handbook_apply`. */
+    /** The action's type: `plugin`, `cluster_secret` or, in old conversations, `handbook_apply`. */
     val kind: String,
     /** The plugin's or the secret's name. */
     val title: String,
@@ -72,7 +72,6 @@ data class GenUiActionResult(
     companion object {
         const val PLUGIN = "plugin"
         const val CLUSTER_SECRET = "cluster_secret"
-        const val HANDBOOK_APPLY = "handbook_apply"
 
         /** What names a card, one of them each time. */
         private val CARDS = listOf("artifactId", "taskArtifactId", "toolCall")

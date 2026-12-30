@@ -18,6 +18,7 @@ import com.slopus.happy.agent.AgentFeedSection
 import com.slopus.happy.agent.TeamUser
 import com.slopus.happy.agent.Vault
 import com.slopus.happy.agent.VaultAccess
+import com.slopus.happy.handbook.HandbookItem
 import com.slopus.happy.memory.Memory
 import com.slopus.happy.ui.memory.MemoryPage
 import com.slopus.happy.ui.backdrop
@@ -50,8 +51,8 @@ import kotlinx.serialization.json.putJsonObject
  * memory ([KnowledgeFixtures]), reached from a home card with their three
  * place rows. Start it with
  * `adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.knowledge.KnowledgeFixturesActivity`;
- * `--es knowledge.open handbook|page|draft|memory|table|entity|files` opens one at once
- * (`page` the pending Releasing page, `draft` a page never applied, `entity` a person).
+ * `--es knowledge.open handbook|page|behind|memory|table|entity|files` opens one at once
+ * (`page` the Releasing page, `behind` one over a limit, whose latest text agents don't follow yet, `entity` a person).
  * `--ez knowledge.offline true` answers every read with an error, so the pages say why;
  * `--ez knowledge.memoryOff true` refuses memory as a plugin not installed.
  */
@@ -83,7 +84,7 @@ class KnowledgeFixturesActivity : ComponentActivity() {
                 val start: Any = when (open) {
                     "handbook" -> HandbookRoute(FIXTURE)
                     "page" -> HandbookPageRoute(FIXTURE, "hb-release", "Releasing & deploying")
-                    "draft" -> HandbookPageRoute(FIXTURE, "hb-draft", "On-call")
+                    "behind" -> HandbookPageRoute(FIXTURE, "hb-macs", "Computers: Macs only for iOS, core for Rust")
                     "memory" -> MemoryRoute(FIXTURE)
                     "table" -> MemoryTableRoute
                     "entity" -> MemoryEntityRoute(FIXTURE, "e-ana", "Ana Ruiz")
@@ -159,10 +160,10 @@ object KnowledgeFixtures {
     )
 
     fun answer(path: String): JsonObject? {
-        val (route, query) = path.split('?', limit = 2).let { it[0] to it.getOrNull(1) }
+        val route = path.substringBefore('?')
         return when {
             route == "/v0/handbook" -> handbook()
-            route.startsWith("/v0/handbook/") -> handbookPage(route.removePrefix("/v0/handbook/"), query)
+            route.startsWith("/v0/handbook/") -> handbookPage(route.removePrefix("/v0/handbook/"))
             route == Memory.GRAPH -> graph()
             route.startsWith("/v0/memory/entities/") -> entity(route.removePrefix("/v0/memory/entities/"))
             else -> null
@@ -174,7 +175,7 @@ object KnowledgeFixtures {
     private class Page(
         val id: String, val folder: String?, val title: String, val description: String,
         val always: Boolean = false, val security: Boolean = false, val private: Boolean = false,
-        val pendingUsers: List<String> = emptyList(), val pendingAgents: List<String> = emptyList(), val applied: Boolean = true,
+        val publishError: String? = null,
     )
 
     private val folders = listOf(
@@ -188,11 +189,11 @@ object KnowledgeFixtures {
         Page("hb-core", null, "Core rules", "Don’t open PRs or issues unless a human explicitly asks.", always = true), // i18n-ignore: fixture data
         Page("hb-customers", null, "Customers in memory", "Everything we learn about a customer goes into the server’s memory.", always = true), // i18n-ignore: fixture data
         Page("hb-users", null, "Talking to Users", "Where users reach us, and how agents read those conversations."), // i18n-ignore: fixture data
-        Page("hb-macs", "f-eng", "Computers: Macs only for iOS, core for Rust", "Which computer to use for which work, and cleaning up after.", always = true), // i18n-ignore: fixture data
+        Page("hb-macs", "f-eng", "Computers: Macs only for iOS, core for Rust", "Which computer to use for which work, and cleaning up after.", always = true, publishError = HandbookItem.CONTEXT_LIMIT), // i18n-ignore: fixture data
         Page("hb-policies", "f-eng", "Policies in Happy Cluster", "The engine denies by default; read before adding a permission check.", security = true), // i18n-ignore: fixture data
-        Page("hb-release", "f-ship", "Releasing & deploying", "Our products in priority order and how each is released.", pendingUsers = listOf("u-kirill", "u-steve"), pendingAgents = listOf("a-release")), // i18n-ignore: fixture data
+        Page("hb-release", "f-ship", "Releasing & deploying", "Our products in priority order and how each is released."), // i18n-ignore: fixture data
         Page("hb-mobile", "f-mobile", "Releasing Happy iOS & Android", "Secrets, Macs, build numbers, store uploads and verification."), // i18n-ignore: fixture data
-        Page("hb-draft", "f-ship", "On-call", "Who answers alerts, and how.", pendingUsers = listOf("u-dana"), applied = false), // i18n-ignore: fixture data
+        Page("hb-oncall", "f-ship", "On-call", "Who answers alerts, and how."), // i18n-ignore: fixture data
         Page("hb-mine", "f-private", "My review checklist", "What I look at before approving a change.", private = true), // i18n-ignore: fixture data
     )
 
@@ -207,10 +208,9 @@ object KnowledgeFixtures {
         put("private", p.private)
         put("updatedAt", now - DAY)
         put("draftSeq", 12)
-        put("pending", p.pendingUsers.isNotEmpty() || p.pendingAgents.isNotEmpty())
-        putJsonArray("pendingUserIds") { p.pendingUsers.forEach { add(JsonPrimitive(it)) } }
-        putJsonArray("pendingAgentIds") { p.pendingAgents.forEach { add(JsonPrimitive(it)) } }
-        if (p.applied) putJsonObject("applied") { put("revision", 3); put("seq", 10) } else put("applied", null as String?)
+        put("pending", p.publishError != null)
+        if (p.publishError != null) putJsonObject("publishError") { put("code", p.publishError); put("bytes", 270_000); put("limit", 262_144) }
+        putJsonObject("applied") { put("revision", 3); put("seq", 10) }
     }
 
     private fun handbook() = buildJsonObject {
@@ -222,9 +222,9 @@ object KnowledgeFixtures {
         putJsonArray("items") { pages.forEach { add(pageJson(it)) } }
     }
 
-    private fun handbookPage(id: String, query: String?): JsonObject? {
+    private fun handbookPage(id: String): JsonObject? {
         val page = pages.firstOrNull { it.id == id } ?: return null
-        val markdown = if (!page.applied && query == null) null else """
+        val markdown = """
             |## Before you start
             |
             |- Release from a local `main` that is exactly `origin/main`, with a clean tree.
@@ -248,7 +248,7 @@ object KnowledgeFixtures {
         return buildJsonObject {
             put("item", pageJson(page))
             put("markdown", markdown)
-            put("revision", if (page.applied) 3 else null)
+            put("revision", 3)
             put("seq", 10)
         }
     }

@@ -14,7 +14,6 @@
     <string name="forms_kind_question">Question</string>
     <string name="forms_kind_permission">Permission needed</string>
     <string name="forms_kind_join_computer">Approval needed</string>
-    <string name="forms_kind_handbook_apply">Review needed</string>
     <string name="forms_kind_secret">Secret requested</string>
     <string name="forms_kind_other">Needs you</string>
     <!-- %1$s is the time left, e.g. "1:42". -->

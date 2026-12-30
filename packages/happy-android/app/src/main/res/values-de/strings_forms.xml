@@ -10,7 +10,6 @@
     <string name="forms_kind_question">Frage</string>
     <string name="forms_kind_permission">Berechtigung nötig</string>
     <string name="forms_kind_join_computer">Freigabe nötig</string>
-    <string name="forms_kind_handbook_apply">Prüfung nötig</string>
     <string name="forms_kind_secret">Secret angefordert</string>
     <string name="forms_kind_other">Wartet auf dich</string>
     <string name="forms_time_left">Noch %1$s zum Antworten</string>

@@ -12,9 +12,9 @@
     <string name="handbook_untitled_folder">Untitled folder</string>
     <string name="handbook_always_in_context">Always in context</string>
     <string name="handbook_security">Security document</string>
-    <string name="handbook_unapplied">Unapplied changes</string>
-    <string name="handbook_unapplied_note">This page has changes that aren’t applied yet. This is what’s applied.</string>
-    <string name="handbook_draft_only">This page isn’t applied yet. This is its draft.</string>
+    <string name="handbook_behind">Agents don’t follow the latest text of this page yet.</string>
+    <string name="handbook_behind_context_limit">Agents don’t follow the latest text of this page yet. The pages that are always in context are together over their size limit.</string>
+    <string name="handbook_behind_security_limit">Agents don’t follow the latest text of this page yet. The security documents are together over their size limit.</string>
     <string name="handbook_empty_title">The handbook is empty</string>
     <string name="handbook_empty_body">Pages your team and its agents write show up here.</string>
     <string name="handbook_no_results">No pages match “%1$s”</string>

@@ -3825,19 +3825,13 @@ Without that ID the row goes. A refusal removes the row and marks the
 element failed; `409 not_set_up` removes the row and leaves the plugin tap
 armed. An unreachable server or a 5xx is retried under the same IDs.
 
-`handbook_apply` (a `request_handbook_review` card, desktop's port) is
-`Action.HandbookApply`, its pages parsed as desktop's `handbookPage`.
-It is origin-bound, and enabled only for a reader who may apply every
-page (`GenUiActions.mayApply`): private pages always; team pages need
-`apply`, and security pages `security` too. Those rights come from `GET
-/v0/handbook`'s `access`, never `/v0/permissions`. The button is disabled
-until they are read. For a reader who may not apply it,
-`genUiArtifactDocument` drops the button and the footer it empties, unless
-the card was already applied. A press (`GenUiHandbookApprovals`) posts `{id,
-element, messageId}` to the card's actions route, with no optimistic
-message. It holds the button while pending, marks it applied on 2xx, and on
-a refusal shows the server's `error` under the button. A 5xx or a lost
-connection is retried on the next press under the same IDs.
+`handbook_apply` (an old `request_handbook_review` card's approval) stays on
+the wire, but handbook edits take effect by themselves: it reads as
+`Action.HandbookApply`, which no host runs, and `GenUiView` draws every
+document without it (`GenUiActions.withoutHandbookApproval`): the button and
+the footer it empties go, a press keeps what it wraps. The rest of the card
+stays readable. A form of kind `handbook_apply` in the tray likewise offers
+only its other buttons (Dismiss), never the one that applies.
 
 A recorded inline card, a `request_secret` call's `gen_ui` presentation
 (`ConversationRow.GenUi.recorded`), is named by its call
@@ -5104,8 +5098,8 @@ through `HomeRowOpeners.onOpenTeamPage` / `LocalTeamPageOpener` and
   feature isn't known off; a `403 feature_not_installed` from its routes
   notes it off (`features.note`). Files: `capabilities.vaults`.
 - **Data.** `handbook/Handbook.kt` reads `GET /v0/handbook` and
-  `/v0/handbook/{id}` (a page with no applied text reads `?seq=draftSeq`
-  and says it is a draft); `memory/Memory.kt` reads `GET /v0/memory/graph`
+  `/v0/handbook/{id}` (a page agents don't follow the latest text of,
+  `HandbookItem.behind`, reads that by `?seq=draftSeq`); `memory/Memory.kt` reads `GET /v0/memory/graph`
   and `/v0/memory/entities/{id}`. `ui/knowledge/KnowledgeSource.kt`'s
   `rememberLive` shows the kept copy first, reads on HELLO and on its event
   (`handbook.*`, `memory.changed`), and keeps what it shows through a
@@ -5114,8 +5108,10 @@ through `HomeRowOpeners.onOpenTeamPage` / `LocalTeamPageOpener` and
   predicate's hint label first).
 - **Handbook** (`ui/handbook/`): search, then loose pages, each top-level
   category (its subfolders' pages in it), the reader's private folder last,
-  each an `ItemGroup`. Badges are pills; unapplied changes are faces then
-  an orange dot. Read-only.
+  each an `ItemGroup`. Badges are pills. Read-only. An edit takes effect by
+  itself, so nothing here says draft or offers to apply; only a page still
+  `pending`, or with a `publishError` (a size limit), has one quiet line that
+  agents don't follow its latest text yet, and why.
 - **Memory** (`ui/memory/`): Graph and Table. `MemoryLayout` is a
   deterministic force layout (classes held apart, turned to run down a
   phone); classes take home's tile tones by their rank in the graph
@@ -5126,9 +5122,10 @@ through `HomeRowOpeners.onOpenTeamPage` / `LocalTeamPageOpener` and
 - **Files** (`ui/vaults/FilesScreen.kt`): every vault the reader
   sees; a row opens the vault (`openVault`).
 - **Fixtures.** `KnowledgeFixturesActivity` (debug):
-  `--es knowledge.open handbook|page|draft|memory|table|entity|files`,
+  `--es knowledge.open handbook|page|behind|memory|table|entity|files`,
   `--ez knowledge.offline true`, `--ez knowledge.memoryOff true`.
-  Tests: `HandbookTest`, `MemoryTest`, `KnowledgeScreensTest`.
+  Tests: `HandbookTest`, `MemoryTest`, `KnowledgeScreensTest`; `HandbookShots`
+  (with `HAPPY_SHOTS_DIR`) writes the Handbook's pictures.
 
 ### Sidebar visits (unified visit)
 

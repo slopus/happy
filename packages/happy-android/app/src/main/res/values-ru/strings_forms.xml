@@ -6,7 +6,6 @@
     <string name="forms_kind_question">Вопрос</string>
     <string name="forms_kind_permission">Нужно разрешение</string>
     <string name="forms_kind_join_computer">Нужно одобрение</string>
-    <string name="forms_kind_handbook_apply">Нужна проверка</string>
     <string name="forms_kind_secret">Запрошен секрет</string>
     <string name="forms_kind_other">Нужен ваш ответ</string>
     <string name="forms_time_left">Осталось %1$s на ответ</string>
