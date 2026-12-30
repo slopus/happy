@@ -14,6 +14,31 @@ Code:
 - Android: `packages/happy-android/app/src/main/kotlin/com/slopus/happy/call/`
   and `ui/call/`.
 
+## Principle: behave like a phone call
+
+A voice call behaves as a regular phone call does, in every situation.
+When something happens to the phone's audio, do what the phone's own
+call would do; where a platform can't match it without a system call
+integration (CallKit, Android's telecom), say so here and in the code.
+
+- **It runs until someone hangs up.** Going to the background, locking the
+  screen or switching apps never ends it.
+- **Music pauses and comes back.** Other audio playing when a call starts
+  is paused, not mixed or ducked under it, and resumes on its own when the
+  call ends.
+- **A lost route falls back.** Headphones, AirPods or a Bluetooth headset
+  that go leave the call on the phone's speaker; a headset that comes
+  takes the call.
+- **Interruptions hold, they don't end.** Another call, Siri, an alarm or
+  another app taking the audio holds the call for as long as it lasts, and
+  the call carries on after, made again with the conversation carried over
+  if its connection went meanwhile. Silence on hold isn't counted.
+- **The audio system resetting reconnects.** The call is made again,
+  carried over, rather than ended.
+- **What ends a call** is the person or the agent hanging up, a dropped
+  connection, the voice time or the one-hour limit, the provider's silence
+  timeout, and starting another call or switching connection.
+
 ## Connecting: a public agent ID, for now
 
 Calls connect to a **public** ElevenLabs agent by its ID. No Happy service
@@ -801,8 +826,9 @@ contextual updates, tool calls, tool results or cues, and the agent's
 greeting is skipped. It is a rolling list of the latest 30 slots, each a
 person line, an agent line or an ending, each with its time; an ending
 counts as a slot. A call nobody said anything in leaves nothing behind when
-it ends plainly (the person's End, the agent's `end_call`, the app going to
-the background); any other ending is kept. It is written after every slot.
+it ends plainly (the person's End, the agent's `end_call`; earlier builds
+also ended a call when the app went to the background, still read as
+plain); any other ending is kept. It is written after every slot.
 iOS keeps it in the connection's own folder as `private/call-history.json`
 (`OfflineCallHistoryStore`, complete file protection, excluded from
 backup); Android beside the connection's cache, under `noBackupFilesDir`
@@ -824,7 +850,7 @@ the call`, `you ended the call`, `the call restarted, carried over`, `the
 call dropped (connection lost)`, `the call reached its one-hour limit and
 ended`, `the call ended: the person's voice time ran out`, `the call ended
 after a long silence`, `the call was cut off: the phone took the audio
-(another call, or the audio route went)` and `the call ended when the app
+(another call)` and `the call ended when the app
 left the screen`. The recap has its own budget of 8 KB within the first
 context's 32 KB, each line cut at 1 KB, the oldest lines first to go
 (`Older lines aren't shown.` says so). When the first context is still too
@@ -889,8 +915,47 @@ ends as cued.
 **A call that ends unasked.** A dropped connection, the one-call limit,
 used-up voice time, silence or an error plays a short "call dropped"
 sound, with no speech, and leaves an ending slot. The person's End, the
-agent's `end_call` (its goodbye was heard), a restart, a phone
-interruption and the app leaving the foreground play none.
+agent's `end_call` (its goodbye was heard), a restart and a phone
+interruption play none.
+
+**In the background, and beside music (iOS).** A call goes on with the
+app in the background, the screen locked or another app in front, until
+it is ended: the `audio` background mode keeps it running, and iOS shows
+its microphone indicator; no CallKit. The agent connection keeps
+following its computer while a call is live, so the call still hears its
+conversations and acts in them. Music playing when the call starts is
+paused, never mixed or ducked, and resumes when the call ends: the call's
+audio session (`CallAudioSession`) is one non-mixable `.playAndRecord` for
+the whole call, activated once before the room connects and deactivated
+once, with `.notifyOthersOnDeactivation`, after its engine stops.
+LiveKit's own session follows the engine, which starts and stops several
+times while a conversation connects: each stop told the music to resume,
+the next start interrupted it again, and the music was left paused after
+the call.
+
+An interruption holds the call with no limit (`CallSession.hold`): the
+cues don't count its silence, and when it ends the call carries on, with
+or without `.shouldResume`. If the engine hasn't started again 3 s later,
+or the connection went during the hold or within 15 s after it, the call
+is made again with this one carried over (`reconnect`, an `interrupted`
+slot, no drop sound). A media services reset reconnects the same way. A
+headset that goes leaves the call on the speaker (`.defaultToSpeaker`).
+
+Where iOS's Phone app does better, without CallKit:
+
+- Another call, an alarm, Siri or a music app started in front can take
+  the call's audio at all; a phone call keeps it (an alarm only chimes
+  over it). CallKit gives the call a phone call's priority.
+- Held in the background, the app is suspended after about 30 s (the
+  audio that kept it running is gone), so the provider's connection drops
+  and the call is made again afterwards: the agent recaps instead of
+  picking up mid-sentence. CallKit keeps a held call's app running.
+- An incoming call rings over it with Accept and Decline only, not Hold
+  & Accept, and the call isn't on the lock screen or in the call list;
+  the microphone indicator is all the system shows. CallKit adds those.
+- The provider ends a call after 120 s of silence
+  (`silence_end_call_timeout`), and the app 20 s earlier; a phone call
+  never does.
 
 - iOS: `CallDropSound`, a two-note falling tone, the app's completion
   chime turned down, played as a system sound

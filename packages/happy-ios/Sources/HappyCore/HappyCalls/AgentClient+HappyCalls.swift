@@ -7,6 +7,8 @@ public protocol HappyCallRoutes: Sendable {
     /// Whether the server offers calls: `capabilities.calls` and
     /// `voice_calls` among `GET /v0/config`'s `featureFlags`.
     func callsOffered() async throws -> Bool
+    func callFeatures() async throws -> HappyCallFeatures
+    func callAgent(_ agentId: String?, sidebarSpaceId: String?) async throws -> (HappyCallWire.Call, HappyCallWire.Session)
     /// Starts the channel's call, or joins the one going on there.
     func callStart(channelId: String) async throws -> (HappyCallWire.Call, HappyCallWire.Session)
     func callJoin(_ callId: String) async throws -> (HappyCallWire.Call, HappyCallWire.Session)
@@ -22,18 +24,48 @@ public protocol HappyCallRoutes: Sendable {
     func callRecordingTrack(_ callId: String, participantId: String, track: String) async throws -> Data
 }
 
+public struct HappyCallFeatures: Equatable, Sendable {
+    public let messaging: Bool
+    public let agent: Bool
+
+    public init(messaging: Bool = false, agent: Bool = false) {
+        self.messaging = messaging
+        self.agent = messaging && agent
+    }
+}
+
+extension HappyCallRoutes {
+    public func callFeatures() async throws -> HappyCallFeatures { HappyCallFeatures(messaging: try await callsOffered()) }
+    public func callAgent(_ agentId: String?, sidebarSpaceId: String?) async throws -> (HappyCallWire.Call, HappyCallWire.Session) { throw HappyCallsError.off }
+}
+
 extension AgentClient: HappyCallRoutes {
     private static func callPath(_ callId: String) -> String { "/v0/calls/" + escape(callId) }
 
-    private func callAnswer(_ method: String, _ path: String) async throws -> (HappyCallWire.Call, HappyCallWire.Session) {
-        let body = try JSONValue.decode(try await send(method, path, json: .object(["mutationId": .string(UUID().uuidString.lowercased())])).body)
+    private func callAnswer(_ method: String, _ path: String, sidebarSpaceId: String? = nil) async throws -> (HappyCallWire.Call, HappyCallWire.Session) {
+        var parameters: [String: JSONValue] = ["mutationId": .string(UUID().uuidString.lowercased())]
+        if let sidebarSpaceId, !sidebarSpaceId.isEmpty { parameters["sidebarSpaceId"] = .string(sidebarSpaceId) }
+        let body = try JSONValue.decode(try await send(method, path, json: .object(parameters)).body)
         guard let call = HappyCallWire.call(body["call"]), let session = HappyCallWire.session(body["session"]) else { throw AgentClientError.invalidResponse }
         return (call, session)
     }
 
     public func callsOffered() async throws -> Bool {
-        guard try await served()["capabilities"]?["calls"]?.boolValue == true else { return false }
-        return HappyCallWire.flagOn(config: try await decode(JSONValue.self, "GET", "/v0/config"))
+        try await callFeatures().messaging
+    }
+
+    public func callFeatures() async throws -> HappyCallFeatures {
+        let capabilities = try await served()["capabilities"]
+        guard capabilities?["calls"]?.boolValue == true else { return HappyCallFeatures() }
+        let config = try await decode(JSONValue.self, "GET", "/v0/config")
+        return HappyCallFeatures(messaging: HappyCallWire.flagOn(config: config),
+                                 agent: capabilities?["agentCalls"]?.boolValue == true && HappyCallWire.flagOn(config: config, flag: "agent_calls"))
+    }
+
+    public func callAgent(_ agentId: String?, sidebarSpaceId: String?) async throws -> (HappyCallWire.Call, HappyCallWire.Session) {
+        // ClientIdTransport adds the ID this process registered for client tools.
+        let path = agentId.map { "/v0/agents/" + Self.escape($0) + "/call" } ?? "/v0/calls/agent"
+        return try await callAnswer("POST", path, sidebarSpaceId: sidebarSpaceId)
     }
 
     public func callStart(channelId: String) async throws -> (HappyCallWire.Call, HappyCallWire.Session) {

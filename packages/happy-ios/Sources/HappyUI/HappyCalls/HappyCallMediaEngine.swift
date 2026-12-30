@@ -51,6 +51,7 @@ public final class HappyCallMediaEngine: HappyCallMedia, @unchecked Sendable {
     private var microphoneWanted = true
     private var peers: [String: Peer] = [:]
     private var closed = false
+    private var audioLease: VoiceConnectionLifetime.Lease?
     private var observers: [NSObjectProtocol] = []
     private var heardTimer: DispatchSourceTimer?
     #if DEBUG
@@ -83,6 +84,12 @@ public final class HappyCallMediaEngine: HappyCallMedia, @unchecked Sendable {
         let microphone = await AVAudioApplication.requestRecordPermission()
         #endif
         let engine = try HappyCallMediaEngine(session: session, events: events)
+        do {
+            engine.audioLease = try await CallController.shared.takeAudioForHappyCall()
+        } catch {
+            engine.relay.close()
+            throw error
+        }
         engine.queue.async { engine.begin(microphone: microphone) }
         return engine
     }
@@ -183,6 +190,13 @@ public final class HappyCallMediaEngine: HappyCallMedia, @unchecked Sendable {
             peers = [:]
             mixer.removeAll()
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            if let lease = audioLease {
+                audioLease = nil
+                Task { @MainActor in
+                    lease.finish()
+                    CallController.shared.happyCallEnded()
+                }
+            }
         }
     }
 

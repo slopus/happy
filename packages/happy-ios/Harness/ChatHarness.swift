@@ -94,6 +94,9 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
     private var splitApp: SplitAppHarness?
     private var genUI: GenUIHarness?
     private var fileExport: FileExportHarness?
+    #if DEBUG
+    private var fakeMusic: FakeMusic?
+    #endif
     #endif
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
@@ -157,6 +160,12 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
             GenUIHarness.fixtures(window: window, open: arguments.indices.contains(index + 1) ? arguments[index + 1] : nil)
             return
         }
+        #if DEBUG
+        if arguments.contains("-fakeMusic") {
+            fakeMusic = FakeMusic(arguments: arguments)
+            return
+        }
+        #endif
         if arguments.contains("-homeScrollDiagnostic") {
             homeScrollDiagnostic = HomeScrollDiagnosticHarness(window: window, arguments: arguments)
             return

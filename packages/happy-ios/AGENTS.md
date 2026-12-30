@@ -227,7 +227,21 @@ and up, on an iPhone 17 Pro and an iPhone SE, to the change.
   (`conversation_update`, or a line that nothing is new or it didn't come
   current). Nothing another conversation says is ever a cue: the agent
   speaks of it when the person asks, or when it bears on what it is saying.
-  It ends on background, interruption, lost route and account change. For launch it connects to a public agent by its
+  It behaves as a phone call in every situation (the rule:
+  `docs/agent-voice-call.md`, "Principle: behave like a phone call").
+  It goes on in the background (the `audio` background mode, the
+  system's microphone indicator) until it is ended, and the connection
+  keeps following its computer meanwhile (`AppCoordinator.appStateChanged`).
+  Its audio session is one `.playAndRecord` (LiveKit's speaker preset,
+  never mixable) held from before the room connects until the engine has
+  stopped (`CallAudioSession`, in place of LiveKit's own): music playing
+  is paused once when the call starts, and the session is let go with
+  `.notifyOthersOnDeactivation` when it ends, so the music plays on. An
+  interruption holds the call however long it lasts and it carries on
+  after, made again, carried over, if its connection went meanwhile
+  (`CallSession.hold`, `reconnect`); a media services reset reconnects
+  it; a headset that goes leaves it on the speaker. It ends on an
+  account change and when the relay's voice starts. For launch it connects to a public agent by its
   ID (`PublicAgentCallGrants`): a connection mechanism, not authentication.
   The ID is injected at build time (`HAPPY_CALL_AGENT_V3_ID`, from the ignored
   `Config/Call.local.xcconfig`, the command line or the environment) and is

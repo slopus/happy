@@ -92,7 +92,8 @@ public actor HappyCallsStore {
     }
 
     public struct Active: Sendable, Equatable {
-        public var channelId: String
+        public var destination: HappyCallWire.Destination
+        public var channelId: String? { destination.channelId }
         /// Nil while starting a new call, whose ID the server has not said.
         public var callId: String?
         public var phase: Phase
@@ -112,6 +113,7 @@ public actor HappyCallsStore {
         /// Whether the server offers calls (`voice_calls` and `capabilities.calls`).
         /// Off, every entry point hides; a call going on still finishes.
         public var available = false
+        public var agentCalls = false
         public var active: Active?
         /// DM calls ringing for the person, the newest first.
         public var incoming: [HappyCallWire.Call] = []
@@ -230,9 +232,9 @@ public actor HappyCallsStore {
         offeredRead?.cancel()
         let routes = routes
         offeredRead = Task { [weak self] in
-            let offered = (try? await routes.callsOffered()) ?? false
+            let offered = (try? await routes.callFeatures()) ?? HappyCallFeatures()
             guard !Task.isCancelled else { return }
-            await self?.availableUpdate(offered)
+            await self?.featuresUpdate(offered)
         }
         reconcile()
     }
@@ -240,8 +242,13 @@ public actor HappyCallsStore {
     /// Off, nothing rings and nothing new starts or joins; a call going on
     /// finishes. On, the calls held are read again.
     public func availableUpdate(_ available: Bool) {
-        guard state.available != available else { return }
-        update { $0.available = available }
+        featuresUpdate(HappyCallFeatures(messaging: available))
+    }
+
+    public func featuresUpdate(_ features: HappyCallFeatures) {
+        let available = features.messaging
+        guard state.available != available || state.agentCalls != features.agent else { return }
+        update { $0.available = available; $0.agentCalls = features.agent }
         incomingUpdate()
         if available { reconcile() }
     }
@@ -260,6 +267,7 @@ public actor HappyCallsStore {
     public func receive(_ event: JSONValue) {
         guard let type = event["type"]?.stringValue, type.hasPrefix(HappyCallWire.eventPrefix),
               let target = HappyCallWire.eventTarget(event["payload"]) else { return }
+        if event["payload"]?["call"]?["kind"]?.stringValue == "agent", target.callId != attempt?.callId { return }
         if type == HappyCallWire.recordingUpdated {
             recordingRead(target.callId)
             return
@@ -297,7 +305,7 @@ public actor HappyCallsStore {
             do {
                 let call = try await routes.call(callId)
                 self.callReadDone(callId, call, missing: false)
-            } catch AgentClientError.status(404, _, _) {
+            } catch AgentClientError.status(404, _, _), AgentClientError.status(403, _, _) {
                 self.callReadDone(callId, nil, missing: true)
             } catch {
                 self.callReadDone(callId, nil, missing: false)
@@ -328,18 +336,22 @@ public actor HappyCallsStore {
 
     /// Takes a call as the server answered it.
     private func take(_ call: HappyCallWire.Call) {
-        if call.status == .ended { calls[call.id] = nil } else { calls[call.id] = call }
+        if call.destination.isAgent {
+            // No channel listing, ringing, recordings, or join-by-ID for agents.
+            guard attempt?.callId == call.id, state.active?.destination.isAgent == true else { return }
+        } else if call.status == .ended { calls[call.id] = nil } else { calls[call.id] = call }
         heldTake(call)
         if let current = attempt, current.callId == call.id, let active = state.active {
+            guard active.destination.isAgent == call.destination.isAgent else { return }
             let selfLeft = call.participants.first { $0.participantId == active.selfParticipantId }?.leftAt != nil
             // Ended, or left from somewhere else: the call is over here too.
             if call.status == .ended || selfLeft {
-                end(current)
+                end(current, failure: call.endReason == .failed ? L.native_happyCallsStore_theCallCouldntBe : nil)
                 return
             }
             // An answered DM call is over for the person once everyone else
             // hung up; the server keeps it until they do.
-            if call.answeredAt != nil, dms.contains(call.channelId), !call.participants.contains(where: { $0.leftAt == nil && $0.userId != me }) {
+            if let channel = call.channelId, call.answeredAt != nil, dms.contains(channel), !call.participants.contains(where: { $0.leftAt == nil && $0.userId != me }) {
                 end(current)
                 leaveSend(call.id)
                 return
@@ -354,7 +366,7 @@ public actor HappyCallsStore {
 
     /// Until when the call rings for the person, or nil.
     private func ringsUntil(_ call: HappyCallWire.Call) -> Double? {
-        guard state.available, call.status == .ringing, let me, call.startedBy != me, !declined.contains(call.id),
+        guard call.channelId != nil, state.available, call.status == .ringing, let me, call.startedBy != me, !declined.contains(call.id),
               !call.declinedBy.contains(me), call.id != attempt?.callId, !call.isIn(me) else { return nil }
         let until = call.startedAt + HappyCallWire.ringSeconds * 1000
         return until > now() ? until : nil
@@ -403,7 +415,18 @@ public actor HappyCallsStore {
     /// any other first. Returns once joined and the media is opening.
     public func start(channelId: String) async throws {
         let routes = routes
-        try await join(channelId: channelId, callId: nil, outgoing: true) { try await routes.callStart(channelId: channelId) }
+        try await join(destination: .channel(channelId), callId: nil, outgoing: true) { try await routes.callStart(channelId: channelId) }
+    }
+
+    /// Outgoing only. Home leaves the focus open for the server to select
+    /// this member's Happy. A conversation always names its own agent.
+    public func startAgent(_ agentId: String?, title: String?, sidebarSpaceId: String?) async throws {
+        guard state.agentCalls else { throw HappyCallsError.off }
+        guard attempt == nil else { throw HappyCallsError.refused(L.native_happyCalls_inProgress) }
+        let routes = routes
+        try await join(destination: .agent(id: agentId, title: title), callId: nil, outgoing: true) {
+            try await routes.callAgent(agentId, sidebarSpaceId: sidebarSpaceId)
+        }
     }
 
     /// Joins a call by its ID, such as one ringing.
@@ -411,7 +434,7 @@ public actor HappyCallsStore {
         let channelId = calls[callId]?.channelId ?? state.held[callId]?.channelId
         guard let channelId else { throw HappyCallsError.gone }
         let routes = routes
-        try await join(channelId: channelId, callId: callId, outgoing: false) { try await routes.callJoin(callId) }
+        try await join(destination: .channel(channelId), callId: callId, outgoing: false) { try await routes.callJoin(callId) }
     }
 
     /// Answers a call that rang through a push, maybe before this store has
@@ -420,10 +443,10 @@ public actor HappyCallsStore {
     public func answer(callId: String, channelId: String) async throws {
         if !state.available { availableUpdate((try? await routes.callsOffered()) ?? false) }
         let routes = routes
-        try await join(channelId: channelId, callId: callId, outgoing: false) { try await routes.callJoin(callId) }
+        try await join(destination: .channel(channelId), callId: callId, outgoing: false) { try await routes.callJoin(callId) }
     }
 
-    private func join(channelId: String, callId: String?, outgoing: Bool, send: @Sendable () async throws -> (HappyCallWire.Call, HappyCallWire.Session)) async throws {
+    private func join(destination: HappyCallWire.Destination, callId: String?, outgoing: Bool, send: @Sendable () async throws -> (HappyCallWire.Call, HappyCallWire.Session)) async throws {
         guard state.available else { throw HappyCallsError.off }
         if attempt != nil { leave() }
         let current = Attempt()
@@ -431,14 +454,17 @@ public actor HappyCallsStore {
         if let callId { declined.remove(callId) }
         update {
             $0.failure = nil
-            $0.active = Active(channelId: channelId, callId: callId, phase: .starting, outgoing: outgoing)
+            $0.active = Active(destination: destination, callId: callId, phase: .starting, outgoing: outgoing)
         }
         let call: HappyCallWire.Call
         let session: HappyCallWire.Session
         do {
             (call, session) = try await send()
         } catch {
-            let words = Self.words(error)
+            let words: String
+            if destination.isAgent, case AgentClientError.status(_, _, let message?) = error, !message.isEmpty {
+                words = message
+            } else { words = Self.words(error) }
             end(current, failure: words)
             throw HappyCallsError.refused(words)
         }
@@ -446,6 +472,12 @@ public actor HappyCallsStore {
         guard attempt === current else {
             leaveSend(call.id)
             return
+        }
+        guard call.channelId == destination.channelId, callId == nil || callId == call.id,
+              !destination.isAgent || Self.validAgentCall(call, requested: destination, session: session) else {
+            end(current, failure: Self.words(AgentClientError.invalidResponse))
+            leaveSend(call.id)
+            throw AgentClientError.invalidResponse
         }
         current.callId = call.id
         current.session = session
@@ -456,8 +488,21 @@ public actor HappyCallsStore {
             $0.phase = .connecting
         }
         take(call)
+        guard attempt === current else { return }
+        if destination.isAgent {
+            heartbeatStart(current)
+            // Catch a ready/end event that raced the start response.
+            callRead(call.id)
+        }
         renewSchedule(current)
         current.mediaOpening = Task { await self.mediaStart(current, session: session, callId: call.id) }
+    }
+
+    private static func validAgentCall(_ call: HappyCallWire.Call, requested: HappyCallWire.Destination, session: HappyCallWire.Session) -> Bool {
+        guard case .agent(let wanted, _) = requested, case .agent(let id?, _) = call.destination,
+              wanted == nil || wanted == id, !call.recording, call.status != .ringing,
+              call.participants.contains(where: { $0.participantId == session.participantId && $0.userId == call.startedBy }) else { return false }
+        return call.participants.contains { if case .agent(let peer, _) = $0.role { return peer == id }; return false }
     }
 
     private func mediaStart(_ current: Attempt, session: HappyCallWire.Session, callId: String) async {
@@ -490,6 +535,7 @@ public actor HappyCallsStore {
         guard attempt === current else { return }
         attempt = nil
         current.closed = true
+        if let id = current.callId, state.active?.destination.isAgent == true { calls[id] = nil }
         current.heartbeat?.cancel()
         current.renew?.cancel()
         current.mediaOpening?.cancel()
@@ -546,9 +592,10 @@ public actor HappyCallsStore {
                 do {
                     try await routes.callHeartbeat(callId)
                 } catch where HappyCallRefusal.moot(error) {
-                    await self?.endIfCurrent(current, failure: HappyCallsStore.words(error))
+                    await self?.refused(current, error)
                     return
-                } catch AgentClientError.status(404, _, _) {
+                } catch let error as AgentClientError where Self.inaccessible(error) {
+                    await self?.inaccessible(current, error)
                     // A server without heartbeats stops being told.
                     return
                 } catch {}
@@ -562,8 +609,26 @@ public actor HappyCallsStore {
         current.heartbeat = nil
     }
 
-    private func endIfCurrent(_ current: Attempt, failure: String?) {
-        end(current, failure: failure)
+    private static func inaccessible(_ error: AgentClientError) -> Bool {
+        if case .status(let code, _, _) = error { return code == 403 || code == 404 }
+        return false
+    }
+
+    private func inaccessible(_ current: Attempt, _ error: AgentClientError) {
+        guard attempt === current, state.active?.destination.isAgent == true else { return }
+        end(current, failure: Self.words(error))
+    }
+
+    private func refused(_ current: Attempt, _ error: any Error) async {
+        guard attempt === current else { return }
+        guard state.active?.destination.isAgent == true, let id = current.callId else {
+            end(current, failure: Self.words(error))
+            return
+        }
+        // Stop audio immediately. A normal spoken goodbye is not a failure.
+        end(current)
+        guard let call = try? await routes.call(id), call.endReason == .failed, attempt == nil else { return }
+        update { $0.failure = L.native_happyCallsStore_theCallCouldntBe }
     }
 
     private func renewSchedule(_ current: Attempt) {
@@ -590,7 +655,9 @@ public actor HappyCallsStore {
                 let session = try await routes.callToken(callId)
                 await self?.renewed(current, session)
             } catch where HappyCallRefusal.moot(error) {
-                await self?.endIfCurrent(current, failure: HappyCallsStore.words(error))
+                await self?.refused(current, error)
+            } catch let error as AgentClientError where Self.inaccessible(error) {
+                await self?.inaccessible(current, error)
             } catch {
                 await self?.renewFailed(current)
             }
@@ -599,6 +666,12 @@ public actor HappyCallsStore {
 
     private func renewed(_ current: Attempt, _ session: HappyCallWire.Session) {
         guard attempt === current else { return }
+        if state.active?.destination.isAgent == true, let previous = current.session,
+           previous.key != session.key || previous.participantId != session.participantId || previous.namespace != session.namespace {
+            end(current, failure: Self.words(AgentClientError.invalidResponse))
+            if let id = current.callId { leaveSend(id) }
+            return
+        }
         current.session = session
         current.media?.relayUpdate(session.relay)
         renewSchedule(current)
@@ -630,14 +703,19 @@ public actor HappyCallsStore {
                 if $0.since == nil { $0.since = at }
             }
         } else {
-            heartbeatStop(current)
+            if state.active?.destination.isAgent == true {
+                if state.active?.phase == .live {
+                    if let id = current.callId { callRead(id) }
+                    renewRetry(current)
+                }
+            } else { heartbeatStop(current) }
             activeUpdate { $0.phase = status == .connecting && $0.since == nil ? .connecting : .reconnecting }
         }
     }
 
     private func mediaRefused(_ current: Attempt) {
         guard attempt === current else { return }
-        heartbeatStop(current)
+        if state.active?.destination.isAgent != true { heartbeatStop(current) }
         // The call goes on: a fresh credential, or the server's end, decides what's next.
         activeUpdate { $0.phase = $0.since == nil ? .connecting : .reconnecting }
         renewRetry(current)
@@ -710,7 +788,7 @@ public actor HappyCallsStore {
     }
 
     private func heldTake(_ call: HappyCallWire.Call) {
-        guard state.held[call.id] != nil || watching.contains(call.channelId) || state.active?.callId == call.id else { return }
+        guard let channel = call.channelId, state.held[call.id] != nil || watching.contains(channel) || state.active?.callId == call.id else { return }
         update {
             $0.held[call.id] = call
             $0.gone.remove(call.id)
