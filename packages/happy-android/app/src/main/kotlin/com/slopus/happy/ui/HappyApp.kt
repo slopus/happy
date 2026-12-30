@@ -347,6 +347,8 @@ fun HappyApp(
                 // A server whose home waits for a computer's setup (AgentSession.awaitComputerSetup) has no onboarding here
                 // meanwhile: no steps over home, no cover, and nothing completed from this phone. It comes with home.
                 val onboarding = com.slopus.happy.ui.gates.rememberCloudOnboarding(graph, agent.takeUnless { needsProfile || opened?.awaitsSetup == true })
+                val widths = remember(graph) { com.slopus.happy.ui.layout.PanelWidths(graph.localSettings.values, graph.localSettings::change) }
+                CompositionLocalProvider(com.slopus.happy.ui.layout.LocalPanelWidths provides widths) {
                 TabletShell(graph, nav, hasHome = open != OpenAccount.None, sidebar = home, drawer = drawer) {
                     // Inside the shell: on the split, what the call opens is the main panel's new root.
                     CallScreenEffect(graph.calls, nav, open)
@@ -419,6 +421,7 @@ fun HappyApp(
                         conversationRoutes(graph, nav)
                         shareRoutes(graph, nav)
                     }
+                }
                 }
                 com.slopus.happy.ui.home.ReviewOnReturn(graph, nav, open)
                 // Over the shell, drawer and all: home never shows before its onboarding.

@@ -21,5 +21,8 @@
     <string name="account_kind_restore_another_footer">Войдите в другой аккаунт Happy CLI с помощью его секретного ключа или телефона, на котором он есть. Этот аккаунт останется здесь.</string>
     <string name="tablet_hide_sidebar">Скрыть боковую панель</string>
     <string name="tablet_show_sidebar">Показать боковую панель</string>
+    <string name="panel_resize_sidebar">Изменить ширину боковой панели</string>
+    <string name="panel_resize_conversation">Изменить ширину беседы</string>
+    <string name="panel_reset">Сбросить ширину</string>
     <string name="drawer_open">Открыть меню</string>
 </resources>

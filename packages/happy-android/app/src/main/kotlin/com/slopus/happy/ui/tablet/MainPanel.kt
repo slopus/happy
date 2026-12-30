@@ -110,6 +110,12 @@ class MainPanel internal constructor(internal val nav: NavHostController) {
         internal set
     var sidebarHidden by mutableStateOf(false)
         internal set
+
+    /** How wide the sidebar is to be beside this panel, before [pair] has its say; null where there is none, or the person hid it. */
+    internal var home by mutableStateOf<androidx.compose.ui.unit.Dp?>(null)
+
+    /** The conversation of the content on screen: open, the two of them may need the sidebar's room ([com.slopus.happy.ui.layout.PanelRules.home]). */
+    internal var pair by mutableStateOf<com.slopus.happy.ui.content.ContentSidebar?>(null)
     internal var onToggleSidebar: () -> Unit = {}
 
     /** The last open's change of top page, which [NavMotion] makes at once. */

@@ -161,6 +161,7 @@ object ContentTags {
     /** The sidebar's button, and the sidebar itself, beside the content or over it. */
     const val SIDEBAR = "content.sidebar"
     const val SIDEBAR_COLUMN = "content.sidebar.column"
+    const val DIVIDER = "content.sidebar.divider"
     /** A draft's Shared or Private, and a private one's lock. */
     const val PRIVACY = "content.privacy"
     const val LOCK = "content.lock"

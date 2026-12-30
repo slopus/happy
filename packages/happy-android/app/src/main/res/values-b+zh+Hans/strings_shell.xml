@@ -21,5 +21,8 @@
     <string name="account_kind_restore_another_footer">用另一个 Happy CLI 账户的密钥，或用已登录该账户的手机登录它。此账户会保留在这里。</string>
     <string name="tablet_hide_sidebar">隐藏边栏</string>
     <string name="tablet_show_sidebar">显示边栏</string>
+    <string name="panel_resize_sidebar">调整边栏宽度</string>
+    <string name="panel_resize_conversation">调整对话宽度</string>
+    <string name="panel_reset">重置宽度</string>
     <string name="drawer_open">打开菜单</string>
 </resources>

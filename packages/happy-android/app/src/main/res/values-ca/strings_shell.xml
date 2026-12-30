@@ -21,5 +21,8 @@
     <string name="account_kind_restore_another_footer">Inicia la sessió en un altre compte de Happy CLI amb la seva clau secreta o amb un telèfon que el tingui. Aquest compte es queda aquí.</string>
     <string name="tablet_hide_sidebar">Amaga la barra lateral</string>
     <string name="tablet_show_sidebar">Mostra la barra lateral</string>
+    <string name="panel_resize_sidebar">Canvia l’amplada de la barra lateral</string>
+    <string name="panel_resize_conversation">Canvia l’amplada de la conversa</string>
+    <string name="panel_reset">Restableix l’amplada</string>
     <string name="drawer_open">Obre el menú</string>
 </resources>
