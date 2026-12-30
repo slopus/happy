@@ -1040,11 +1040,11 @@ private fun PerkList(perks: List<Promotion.Perk>) {
     val ink = if (dark) StartSpec.darkText else StartSpec.lightText
     Column(
         Modifier
+            .testTag(OnboardingStepTags.PERKS)
             .fillMaxWidth()
             .clip(RoundedCornerShape(CloudSpec.rowRadius))
             .background(HappyTheme.colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA))
-            .padding(vertical = CardBonusSpec.listPadding)
-            .testTag(OnboardingStepTags.PERKS),
+            .padding(vertical = CardBonusSpec.listPadding),
     ) {
         perks.forEachIndexed { index, perk ->
             Row(

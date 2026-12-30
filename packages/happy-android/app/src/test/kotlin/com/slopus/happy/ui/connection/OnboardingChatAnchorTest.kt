@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.connection.ChatAvatar
 import com.slopus.happy.connection.ChatInput
@@ -91,5 +92,22 @@ class OnboardingChatAnchorTest {
         rule.mainClock.advanceTimeBy(2_000)
         rule.waitForIdle()
         assertDp("the words where the dots were", dots.top, rule.node(OnboardingChatTags.bubble("agent-0")).bounds.top)
+    }
+
+    /** With large text too the dots' bubble is one line of words tall: a one-line message grows out of it without the row changing height. */
+    @Test fun theDotsAreAsTallAsOneLineOfLargeText() {
+        val short = asked.copy(text = "Which AI?")
+        var state by mutableStateOf(OnboardingChatState())
+        rule.setHappyContent {
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(androidx.compose.ui.platform.LocalDensity.current.density, 1.6f)) {
+                OnboardingChatScreen(state, onSend = {}, onPick = {}, onComplete = {}, onRetry = {}, onBack = {})
+            }
+        }
+        rule.waitForIdle()
+        val dots = rule.node(OnboardingChatTags.TYPING).bounds.height
+        state = OnboardingChatState(items = listOf(short), status = ChatStatus.Waiting, input = options, awaiting = "q", steady = true, avatar = ChatAvatar.Founder)
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.waitForIdle()
+        assertDp("one line", dots, rule.node(OnboardingChatTags.bubble("agent-0")).bounds.height)
     }
 }

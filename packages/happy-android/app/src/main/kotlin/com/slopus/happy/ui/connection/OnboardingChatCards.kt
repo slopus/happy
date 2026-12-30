@@ -133,7 +133,7 @@ internal object SetupStepCardSpec {
 /** [least], or what [lines] tall words need with 4 over and under them, at the reader's text size. */
 @Composable
 internal fun tallEnough(least: Dp, vararg lines: TextStyle): Dp =
-    maxOf(least, with(LocalDensity.current) { lines.fold(0.dp) { sum, style -> sum + style.lineHeight.toDp() } } + 8.dp)
+    maxOf(least, with(LocalDensity.current) { lines.fold(0.dp) { sum, style -> sum + oneLine(style) } } + 8.dp)
 
 object SetupStepCardTags {
     fun card(item: String) = "onboarding-chat-card-$item"

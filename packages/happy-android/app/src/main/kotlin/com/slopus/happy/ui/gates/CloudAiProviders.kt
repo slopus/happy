@@ -151,7 +151,7 @@ object AiProviderTags {
 /** The AI step's sizes (desktop's rows, a little shorter than the tools' so more of the five show). */
 object AiProviderSpec {
     val rowMinHeight = 68.dp
-    val rowGap = 8.dp
+    val rowGap = CloudSpec.gap
     val rowPadding = 12.dp
     val mark = 44.dp
     val markRadius = 12.dp
