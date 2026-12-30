@@ -65,6 +65,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.slopus.happy.R
 import com.slopus.happy.ui.components.SceneAnimation
 import com.slopus.happy.ui.components.rememberReduceMotion
+import com.slopus.happy.ui.connection.CloudSpec
 import com.slopus.happy.ui.onboarding.OnboardingContentSpec
 import com.slopus.happy.ui.onboarding.cappedScale
 import com.slopus.happy.ui.theme.happyTextStyle
@@ -109,17 +110,17 @@ val StartSlides = listOf(
 
 /** iOS's StartLayout.Metrics, in dp. */
 object StartGallerySpec {
-    /** The art's square: a phone's, a tablet's, and a short window's. */
-    val art = 96.dp
-    val artRegular = 128.dp
+    /** The art, in its slot; and a short window's, its slot its own size. */
+    val art = CloudSpec.heroArt
+    val artSlot = CloudSpec.heroArtSlot
     val artCompact = 56.dp
     /** The Happy mark fills this much of its square; a scene fills all of it. */
     const val ART_FILL = 0.8f
     /** Happy Cloud's Liquid Metal mark is drawn this much larger than the art's square (iOS StartLayout.Metrics.cloudScale). */
     const val CLOUD_SCALE = 1.3f
-    val artGap = 24.dp
+    val artGap = CloudSpec.artGap
     val artGapCompact = 16.dp
-    val titleGap = 8.dp
+    val titleGap = CloudSpec.titleGap
     val dotsGap = 24.dp
     val dotsGapCompact = 12.dp
     /** Kept clear above and below the slides. */
@@ -138,11 +139,9 @@ object StartGallerySpec {
     val dotsGapTight = 0.dp
     val marginTight = 4.dp
     val waysGapTight = 8.dp
-    val sidePadding = 24.dp
-    val columnMaxWidth = 440.dp
+    val sidePadding = CloudSpec.sidePadding
+    val columnMaxWidth = CloudSpec.columnMaxWidth
     val compactHeight = 600.dp
-    val regularWidth = 600.dp
-    val regularHeight = 700.dp
     val dot = 8.dp
     /** Each dot's target: 24 across, as tall as the row. */
     val dotTarget = 24.dp
@@ -157,13 +156,6 @@ object StartGallerySpec {
     /** Desktop holds a slide 15 s for its longer words; a phone's are one line. */
     const val ADVANCE_MILLIS = 8_000L
     const val CROSSFADE_MILLIS = 175
-
-    /** The art's square for a window of this size. */
-    fun artFor(width: Dp, height: Dp): Dp = when {
-        height < compactHeight -> artCompact
-        width >= regularWidth && height >= regularHeight -> artRegular
-        else -> art
-    }
 }
 
 /**
@@ -247,6 +239,7 @@ internal fun StartGallery(
                 SlideArt(
                     art = slides[page].art,
                     side = frame.art,
+                    slot = frame.slot,
                     tint = textColor,
                     plays = arrivals[page],
                     showing = page == pager.settledPage,
@@ -286,8 +279,8 @@ internal fun StartGallery(
 }
 
 @Composable
-private fun SlideArt(art: StartSlide.Art, side: Dp, tint: Color, plays: Int, showing: Boolean, onReplay: (Int) -> Unit, modifier: Modifier) {
-    Box(modifier.size(side), contentAlignment = Alignment.Center) {
+private fun SlideArt(art: StartSlide.Art, side: Dp, slot: Dp, tint: Color, plays: Int, showing: Boolean, onReplay: (Int) -> Unit, modifier: Modifier) {
+    Box(modifier.size(slot), contentAlignment = Alignment.Center) {
         when (art) {
             StartSlide.Art.Logo -> Image(
                 painter = painterResource(R.drawable.logo_black),
@@ -308,7 +301,7 @@ private fun SlideArt(art: StartSlide.Art, side: Dp, tint: Color, plays: Int, sho
 
 /**
  * Every slide's words, one over another in two rooms: every title in the
- * tallest title's, then 8, then every line in the tallest line's. So
+ * tallest title's, then [StartGallerySpec.titleGap], then every line in the tallest line's. So
  * nothing moves as the slides change: each title starts where the others
  * do, and each line too, under a short title as under a long one. Only
  * slide [own]'s are seen or read; with none, it is the room alone, which

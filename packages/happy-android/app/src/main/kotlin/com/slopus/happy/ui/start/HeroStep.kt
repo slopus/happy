@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
@@ -31,6 +32,8 @@ import com.slopus.happy.ui.components.RoundButtonSize
 import com.slopus.happy.ui.components.SceneAnimation
 import com.slopus.happy.ui.onboarding.OnboardingContentSpec
 import com.slopus.happy.ui.onboarding.cappedScale
+import com.slopus.happy.ui.connection.CloudSpec
+import androidx.compose.ui.unit.Dp
 import com.slopus.happy.ui.theme.HappyTheme
 
 object HeroStepTags {
@@ -46,9 +49,9 @@ object HeroStepTags {
  * ([HeroColumn]), whatever the [words], and the [actions] where that
  * screen's two buttons are, in its group ([StartGroup]), their room kept.
  * The actions stay while words too long for the window scroll over them. The window's bars are left clear; the step draws
- * its own bar over the top row ([StartSpec.control]). [after] comes last in
+ * its own bar over the top row ([CloudSpec.barHeight]). [after] comes last in
  * the column, for what takes no room of its own. The TV is still: it never
- * plays, on arrival or on a tap.
+ * plays, on arrival or on a tap; migration has its own [art].
  */
 @Composable
 internal fun HeroStep(
@@ -57,6 +60,8 @@ internal fun HeroStep(
     modifier: Modifier = Modifier,
     contentModifier: Modifier = Modifier,
     artModifier: Modifier = Modifier,
+    /** The still TV, or another step's own art, at the window's size. */
+    art: @Composable (Dp) -> Unit = { SceneAnimation(R.raw.state_tv, requested = 0, onReplay = null, size = it) },
     after: @Composable (HeroFrame) -> Unit = {},
 ) {
     Box(modifier.fillMaxSize()) {
@@ -67,7 +72,7 @@ internal fun HeroStep(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)),
         ) {
-            val frame = HeroFrame.of(maxWidth, maxHeight)
+            val frame = HeroFrame.of(maxHeight)
             HeroColumn(
                 frame,
                 constraints.maxHeight,
@@ -76,9 +81,7 @@ internal fun HeroStep(
                 hero = {
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(artModifier) {
-                            Box(Modifier.testTag(HeroStepTags.ART)) {
-                                SceneAnimation(R.raw.state_tv, requested = 0, onReplay = null, size = frame.art)
-                            }
+                            Box(Modifier.testTag(HeroStepTags.ART).size(frame.slot), contentAlignment = Alignment.Center) { art(frame.art) }
                         }
                         Spacer(Modifier.height(frame.artGap))
                         Column(
@@ -93,7 +96,7 @@ internal fun HeroStep(
                 },
                 actions = {
                     // Two buttons' room, whatever the step has: its first action falls where Scan QR code is.
-                    StartGroup(Modifier.padding(bottom = StartSpec.cloudBottomPadding)) {
+                    StartGroup(Modifier.padding(bottom = CloudSpec.bottomLine)) {
                         Column(Modifier.fillMaxWidth().heightIn(min = RoundButtonSize.Large.height * 2 + StartSpec.buttonGap), content = actions)
                     }
                 },
@@ -111,9 +114,11 @@ internal fun HeroTitle(title: String, modifier: Modifier = Modifier) {
         style = cappedScale(StartGallerySpec.title.copy(lineBreak = LineBreak.Heading), OnboardingContentSpec.TITLE_MAX_SCALE),
         color = heroText(),
         textAlign = TextAlign.Center,
-        modifier = modifier
-            .fillMaxWidth()
+        // The gap is outside: the title's box is its words.
+        modifier = Modifier
             .padding(bottom = StartGallerySpec.titleGap)
+            .then(modifier)
+            .fillMaxWidth()
             .semantics { heading() }
             .testTag(HeroStepTags.TITLE),
     )

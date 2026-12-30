@@ -96,7 +96,7 @@ class StartGalleryTest {
         rule.node(StartGalleryTags.dot(1)).performClick()
         rule.waitForIdle()
         val art = rule.node(StartGalleryTags.art(1)).bounds
-        assertDp("art square", 96, art.width)
+        assertDp("art slot", 136, art.width)
         rule.mainClock.advanceTimeBy(1_500)
         assertEquals(art, rule.node(StartGalleryTags.art(1)).bounds)
         rule.onNodeWithContentDescription("Play again").assertHasClickAction()
@@ -174,7 +174,7 @@ class StartGalleryTest {
     }
 }
 
-/** On a tablet the art grows to 128 and the words keep to a 440 column. */
+/** On a tablet the art is in its 136 slot and the words keep to a 440 column. */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "w1280dp-h800dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -188,7 +188,7 @@ class StartGalleryTabletTest {
             IntroScreen(scanning = false, onContinue = {}, menu = StartMenuItems())
         }
         val art = rule.node(StartGalleryTags.art(0)).bounds
-        assertBox("art", art, ((1280 - 128) / 2f).dp, art.top, 128.dp, 128.dp)
+        assertBox("art", art, ((1280 - 136) / 2f).dp, art.top, 136.dp, 136.dp)
         val title = rule.node(StartGalleryTags.title(0)).bounds
         assertBox("title", title, ((1280 - 440) / 2f).dp, art.bottom + 24.dp, 440.dp, title.height)
         val go = rule.node(StartTags.CONTINUE).bounds

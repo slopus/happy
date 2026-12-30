@@ -69,7 +69,7 @@ private const val PHONE_HEIGHT = 891
  * The Happy CLI home's migration card and its screen (iOS ea1a0902f): the
  * card leads the list in its group in place of What's new, by path; × hides
  * that path's card on this phone, an agent connection hides it; the screen
- * lays out as iOS's MigrationScreenLayout on the first screens' column.
+ * is a Hero step, its art, title and buttons where the first screens' are.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = PHONE)
@@ -219,11 +219,12 @@ class DesktopMigrationTest {
         val scan = rule.node(DesktopMigrationTags.SCAN).bounds
         val learn = rule.node(DesktopMigrationTags.LEARN_MORE).bounds
 
-        assertDp("art under the bar", 64, art.top)
-        assertDp("art 72", 72, art.width)
-        assertDp("title 16 under the art", art.bottom + 16.dp, title.top)
-        assertDp("line 8 under the title", title.bottom + 8.dp, body.top)
-        assertDp("steps 20 under the line", body.bottom + 20.dp, step0.top)
+        assertTrue("art under the bar", art.top >= 64.dp)
+        assertDp("art 128", 128, art.width)
+        // The art is centred in its 136 slot: 4 of it under the art.
+        assertDp("title 24 under the art's slot", art.bottom + (4 + 24).dp, title.top)
+        assertDp("line 12 under the title", title.bottom + 12.dp, body.top)
+        assertDp("steps 24 under the line", body.bottom + 24.dp, step0.top)
         assertDp("the dot 1 down, level with the first line", step0.top + 1.dp, number0.top)
         assertDp("dot 22", 22, number0.width)
         assertDp("the column 24 in", 24, number0.left)
@@ -241,10 +242,10 @@ class DesktopMigrationTest {
         assertDp("its detail 10 under its words", step2.bottom + 10.dp, detail.top)
         assertDp("the detail on the words' edge", step2.left, detail.left)
         rule.onNodeWithText("Select it in Happy Desktop and scan its code.\nTo set up a new remote server, just ask the Chief of Staff bot in Happy Desktop.").assertExists()
-        assertTrue("scan at least 20 under the detail", scan.top >= detail.bottom + 20.dp - 0.34.dp)
-        assertDp("learn more 4 under scan", scan.bottom + 4.dp, learn.top)
+        assertTrue("scan at least 16 under the detail", scan.top >= detail.bottom + 16.dp - 0.34.dp)
+        assertDp("scan where the first screen's first button is", (PHONE_HEIGHT - 24 - 50 - 12).dp, scan.bottom)
+        assertDp("learn more in the middle of the second button's room", scan.bottom + (4 + 29).dp, (learn.top + learn.bottom) / 2)
         assertDp("learn more a 40 target", 40, learn.height)
-        assertDp("learn more's foot on the window's", PHONE_HEIGHT.dp, learn.bottom)
         for ((name, box) in listOf("art" to art, "title" to title, "scan" to scan, "learn more" to learn)) {
             assertDp("$name centred", (PHONE_WIDTH / 2f).dp, (box.left + box.right) / 2)
         }
@@ -271,7 +272,7 @@ class DesktopMigrationTest {
         val step1 = rule.node("${DesktopMigrationTags.STEP}.1").bounds
         val step2 = rule.node("${DesktopMigrationTags.STEP}.2").bounds
         val detail = rule.node("${DesktopMigrationTags.DETAIL}.2").bounds
-        assertDp("steps 20 under the line", body.bottom + 20.dp, step0.top)
+        assertDp("steps 24 under the line", body.bottom + 24.dp, step0.top)
         assertDp("up to date 10 under the first step", step0.bottom + 10.dp, upToDate.top)
         rule.onNodeWithText("Make sure Happy Desktop is up to date.").assertExists()
         assertDp("no site on this path, 22 from up to date to the next step", upToDate.bottom + 22.dp, step1.top)
@@ -296,19 +297,19 @@ class DesktopMigrationTest {
         shot("w25-screen-direct-tablet-light")
     }
 
-    /** Words taller than the window push the button 20 under the detail, and the page scrolls to Learn more. */
+    /** Words taller than the window scroll over the buttons, which stay where they are. */
     @Test
     @Config(qualifiers = "w411dp-h500dp-xxhdpi")
     fun tooTallItScrolls() {
         screen(MigrationPath.Desktop)
         val detail = rule.node("${DesktopMigrationTags.DETAIL}.2").bounds
-        rule.node(DesktopMigrationTags.LEARN_MORE).performScrollTo()
         val scan = rule.node(DesktopMigrationTags.SCAN).bounds
-        val learn = rule.node(DesktopMigrationTags.LEARN_MORE).bounds
+        rule.node("${DesktopMigrationTags.DETAIL}.2").performScrollTo()
         val after = rule.node("${DesktopMigrationTags.DETAIL}.2").bounds
-        assertDp("scan 20 under the detail", after.bottom + 20.dp, scan.top)
-        assertTrue("the page scrolled", after.top < detail.top)
-        assertTrue("learn more on the screen", learn.bottom <= 500.dp + 0.34.dp)
+        assertTrue("the words scrolled", after.top < detail.top)
+        assertTrue("the last of them clears the button", after.bottom <= scan.top + 0.34.dp)
+        assertEquals("the button stayed", scan, rule.node(DesktopMigrationTags.SCAN).bounds)
+        assertDp("where it always is", (500 - 24 - 50 - 12).dp, scan.bottom)
     }
 
     private val scans = ArrayDeque<String>()

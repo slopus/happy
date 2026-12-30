@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import com.slopus.happy.ui.components.RoundButtonSize
+import com.slopus.happy.ui.connection.CloudSpec
 import com.slopus.happy.ui.connection.LoginActionsRoom
 import com.slopus.happy.ui.connection.fadedEdges
 
@@ -23,8 +24,9 @@ import com.slopus.happy.ui.connection.fadedEdges
  * they decide: in a window short of it every screen has the smaller art.
  */
 internal data class HeroFrame(
-    /** The art's square. */
+    /** The art, and the square it is centred in. */
     val art: Dp,
+    val slot: Dp,
     val artGap: Dp,
     val dotsGap: Dp,
     /** The least kept over the art, and between the words and the buttons. */
@@ -34,11 +36,11 @@ internal data class HeroFrame(
 ) {
     companion object {
         /** For what is left of the window inside its bars. */
-        fun of(width: Dp, height: Dp): HeroFrame = with(StartGallerySpec) {
+        fun of(height: Dp): HeroFrame = with(StartGallerySpec) {
             when {
-                height < compactHeight -> HeroFrame(artTight, artGapTight, dotsGapTight, marginTight, waysGapTight)
-                height < tightHeight -> HeroFrame(artCompact, artGapCompact, dotsGapCompact, marginTight, waysGapTight)
-                else -> HeroFrame(artFor(width, height), artGap, dotsGap, margin, StartSpec.buttonGap)
+                height < compactHeight -> HeroFrame(artTight, artTight, artGapTight, dotsGapTight, marginTight, waysGapTight)
+                height < tightHeight -> HeroFrame(artCompact, artCompact, artGapCompact, dotsGapCompact, marginTight, waysGapTight)
+                else -> HeroFrame(art, artSlot, artGap, dotsGap, margin, StartSpec.buttonGap)
             }
         }
     }
@@ -63,12 +65,12 @@ internal fun HeroLead(frame: HeroFrame, viewport: Int) {
         modifier = Modifier.clearAndSetSemantics {},
     ) { (words, ways), constraints ->
         val loose = Constraints(maxWidth = constraints.maxWidth)
-        val slides = listOf(frame.art, frame.artGap, frame.dotsGap, StartGallerySpec.dotTarget).sumOf { it.roundToPx() } +
+        val slides = listOf(frame.slot, frame.artGap, frame.dotsGap, StartGallerySpec.dotTarget).sumOf { it.roundToPx() } +
             words.single().measure(loose).height
         val margin = frame.margin.roundToPx()
         // Under the ⋮'s row, kept clear (no logotype, Steve).
-        val top = (StartSpec.controlsPadding + StartSpec.control).roundToPx() + margin
-        val two = (RoundButtonSize.Large.height * 2 + StartSpec.buttonGap + StartSpec.cloudBottomPadding).roundToPx()
+        val top = CloudSpec.barHeight.roundToPx() + margin
+        val two = (RoundButtonSize.Large.height * 2 + StartSpec.buttonGap + CloudSpec.bottomLine).roundToPx()
         val room = viewport - margin - slides
         val lowest = room - ways.single().measure(loose).height
         layout(constraints.maxWidth, if (lowest >= top) minOf(top + (room - two - top) / 2, lowest) else maxOf(lowest, margin)) {}
@@ -105,7 +107,7 @@ internal fun HeroColumn(
                     val aligned = lead.single().measure(loose).height
                     // The window's room over the actions, their margin already taken: it is this scroll's own height.
                     val lowest = constraints.minHeight - words.height
-                    val bar = (StartSpec.controlsPadding + StartSpec.control).roundToPx() + margin
+                    val bar = CloudSpec.barHeight.roundToPx() + margin
                     val y = if (lowest >= margin) minOf(aligned, lowest) else minOf(aligned, bar)
                     layout(width, maxOf(constraints.minHeight, y + words.height + if (lowest >= margin) 0 else margin)) {
                         words.place(Alignment.CenterHorizontally.align(words.width, width, layoutDirection), y)

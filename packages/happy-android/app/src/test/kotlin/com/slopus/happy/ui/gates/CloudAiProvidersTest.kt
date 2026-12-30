@@ -389,11 +389,11 @@ class CloudAiProvidersTest {
     }
 
     @Test
-    fun theHeaderSits8UnderTheBarWithA128Scene() {
+    fun theHeaderSits8UnderTheBarWithA96Scene() {
         rule.setHappyContent { step(inference)() }
-        // The bar 64, the scene 8 under it, 128, then the title at the frame's usual gap (its spacer between two of the column's).
+        // The bar 64, the scene 8 under it, 96, then the title 24 under that.
         val title = rule.node(CloudTags.TITLE).bounds
-        assertDp("title top", CloudSpec.barHeight + CloudSpec.raisedLead + CloudSpec.raisedArt + CloudSpec.artGap - CloudSpec.gap + CloudSpec.gap * 2, title.top)
+        assertDp("title top", (64 + 8 + 96 + 24).dp, title.top)
         rule.assertNoOnboardingExit()
         // The rows start under the body, never over it.
         assertTrue(rule.node(AiProviderTags.row(AiProvider.ChatGpt)).bounds.top >= rule.onNodeWithText("Use a plan you already pay for, or an API key.").bounds.bottom)

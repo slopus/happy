@@ -12,11 +12,8 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.background
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
@@ -49,16 +46,6 @@ object PairingTags {
     const val MATCH = "agentPairing.match"
     const val MISMATCH = "agentPairing.mismatch"
     const val DONE = "agentPairing.done"
-}
-
-/** Sizes of [PairingScreen]. */
-internal object PairingSpec {
-    /** The computer's name, right under the title. */
-    val nameGap = 2.dp
-    /** Between the parts under the name: the guidance, the emoji, a spinner. */
-    val gap = 16.dp
-    /** "They match" over "They don't match". */
-    val actionGap = 8.dp
 }
 
 /**
@@ -121,7 +108,7 @@ fun PairingScreen(
     @Composable
     fun Heading(title: String, name: String?) {
         HeroTitle(title)
-        if (name != null) Line(name, StartGallerySpec.body.copy(fontWeight = FontWeight.SemiBold), secondary = false, modifier = Modifier.padding(top = PairingSpec.nameGap))
+        if (name != null) Line(name, StartGallerySpec.body.copy(fontWeight = FontWeight.SemiBold), secondary = false)
     }
 
     var words: @Composable ColumnScope.() -> Unit = {}
@@ -129,42 +116,42 @@ fun PairingScreen(
     when (state) {
         null -> words = {
             Heading(stringResource(R.string.pairing_link_title), null)
-            Spacer(Modifier.height(PairingSpec.gap))
+            Spacer(Modifier.height(CloudSpec.contentGap))
             Spinner()
         }
         is PairingState.Connecting -> words = {
             Heading(stringResource(R.string.pairing_link_title), state.agentName)
-            Spacer(Modifier.height(PairingSpec.gap))
+            Spacer(Modifier.height(CloudSpec.contentGap))
             Spinner()
-            Spacer(Modifier.height(PairingSpec.gap))
+            Spacer(Modifier.height(CloudSpec.contentGap))
             Line(stringResource(R.string.pairing_unverified), note)
         }
         is PairingState.Compare -> {
             words = {
                 Heading(stringResource(R.string.pairing_link_title), state.agentName)
-                Spacer(Modifier.height(PairingSpec.gap))
+                Spacer(Modifier.height(CloudSpec.contentGap))
                 Line(stringResource(R.string.pairing_compare, state.agentName))
-                Spacer(Modifier.height(PairingSpec.gap))
+                Spacer(Modifier.height(CloudSpec.contentGap))
                 Emoji(state.emoji)
             }
             actions = {
                 // Neither is the default (Kirill): the same neutral pill, width and weight, so the emoji decide, not the button.
-                NeutralAction(stringResource(R.string.pairing_match), { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.PairEmojiMatch); onConfirm() }, ink, Modifier.testTag(PairingTags.MATCH))
-                Spacer(Modifier.height(PairingSpec.actionGap))
-                NeutralAction(stringResource(R.string.pairing_mismatch), { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.PairEmojiMismatch); onReject() }, ink, Modifier.testTag(PairingTags.MISMATCH))
+                NeutralAction(stringResource(R.string.pairing_match), { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.PairEmojiMatch); onConfirm() }, Modifier.testTag(PairingTags.MATCH))
+                Spacer(Modifier.height(CloudSpec.pillGap))
+                NeutralAction(stringResource(R.string.pairing_mismatch), { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.PairEmojiMismatch); onReject() }, Modifier.testTag(PairingTags.MISMATCH))
             }
         }
         is PairingState.Confirming -> {
             // The question and the emoji stay, so nothing moves from Compare.
             words = {
                 Heading(stringResource(R.string.pairing_link_title), state.agentName)
-                Spacer(Modifier.height(PairingSpec.gap))
+                Spacer(Modifier.height(CloudSpec.contentGap))
                 Line(stringResource(R.string.pairing_compare, state.agentName))
-                Spacer(Modifier.height(PairingSpec.gap))
+                Spacer(Modifier.height(CloudSpec.contentGap))
                 Emoji(state.emoji)
             }
             actions = {
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(PairingSpec.actionGap)) {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(CloudSpec.pillGap)) {
                     Spinner()
                     Line(stringResource(R.string.pairing_confirming, state.agentName))
                 }
@@ -210,18 +197,7 @@ fun PairingScreen(
     }
 }
 
-/** One of two equal answers: the first screen's secondary pill (the surface under the ink), as wide as the column, its label regular. */
+/** One of two equal answers: the steps' second pill, as wide as the other. */
 @Composable
-internal fun NeutralAction(title: String, onClick: () -> Unit, ink: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    RoundButton(
-        title = title,
-        onClick = onClick,
-        display = RoundButtonDisplay.Inverted,
-        contentColor = ink,
-        enabled = enabled,
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(percent = 50))
-            .background(com.slopus.happy.ui.theme.HappyTheme.colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA)),
-    )
-}
+internal fun NeutralAction(title: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) =
+    RoundButton(title, onClick, modifier.fillMaxWidth(), enabled = enabled, display = RoundButtonDisplay.Ghost, wraps = true)

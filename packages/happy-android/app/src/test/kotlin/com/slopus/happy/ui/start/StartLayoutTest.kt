@@ -76,11 +76,11 @@ class StartLayoutTest {
     /**
      * Continue over the room the next screens' second button has (12, 50),
      * 24 above [bottom]; the slides where every onboarding screen has them,
-     * centred between ⋮'s row (52 under [top]) and the buttons.
+     * centred between the bar (64 under [top]) and the buttons.
      */
     private fun assertMiddle(gallery: DpRect, go: DpRect, bottom: Dp, top: Dp = 0.dp) {
         assertDp("continue over a second button's room", bottom - (24 + 50 + 12).dp, go.bottom)
-        assertDp("slides centred over the buttons", gallery.top - (top + 52.dp), go.top - gallery.bottom)
+        assertDp("slides centred over the buttons", gallery.top - (top + 64.dp), go.top - gallery.bottom)
     }
 
     private val gallery get() = rule.node(StartGalleryTags.GALLERY).bounds
@@ -88,13 +88,14 @@ class StartLayoutTest {
     @Test
     fun phoneLayout() {
         show()
-        // No header: the gradient fills the window, and so does the content with no insets.
-        rule.node(HeaderTags.BAR).assertDoesNotExist()
+        // The gradient fills the window, and so does the content with no insets.
         assertBox("background", rule.node(StartTags.BACKGROUND).bounds, 0.dp, 0.dp, PHONE_WIDTH.dp, PHONE_HEIGHT.dp)
         assertBox("content", rule.node(StartTags.CONTENT).bounds, 0.dp, 0.dp, PHONE_WIDTH.dp, PHONE_HEIGHT.dp)
 
-        // ⋮ top right, a 48 target in the bar every screen has.
-        assertBox("more", rule.node(StartTags.MORE).bounds, (PHONE_WIDTH - 4 - 48).dp, 8.dp, 48.dp, 48.dp)
+        // The bar every step has, 64 tall: ⋮ in its 44 glass control, 16 in, and nothing before it.
+        assertDp("bar", 64, rule.node(HeaderTags.BAR).bounds.height)
+        rule.node(HeaderTags.LEFT).assertDoesNotExist()
+        assertBox("more", rule.node(StartTags.MORE).bounds, (PHONE_WIDTH - 16 - 44).dp, 10.dp, 44.dp, 44.dp)
 
         // Continue: centred across, as wide as the longest of the buttons it takes turns with, at least 280 (iOS).
         val go = rule.node(StartTags.CONTINUE).bounds
@@ -106,13 +107,13 @@ class StartLayoutTest {
         rule.onNodeWithContentDescription("Happy").assertDoesNotExist()
 
         assertMiddle(gallery, go, PHONE_HEIGHT.dp)
-        // The art's 96 square, then the title 24 under it and its line 8 under that, in a 24-inset column.
+        // The art's 136 slot, then the title 24 under it and its line 12 under that, in a 24-inset column.
         val art = rule.node(StartGalleryTags.art(0)).bounds
-        assertBox("art", art, ((PHONE_WIDTH - 96) / 2f).dp, gallery.top, 96.dp, 96.dp)
+        assertBox("art", art, ((PHONE_WIDTH - 136) / 2f).dp, gallery.top, 136.dp, 136.dp)
         val title = rule.node(StartGalleryTags.title(0)).bounds
         assertBox("title", title, 24.dp, art.bottom + 24.dp, (PHONE_WIDTH - 48).dp, title.height)
         val body = rule.node(StartGalleryTags.body(0)).bounds
-        assertDp("body 8 under the title", title.bottom + 8.dp, body.top)
+        assertDp("body 12 under the title", title.bottom + 12.dp, body.top)
         // Four dots, 24 targets, centred 24 under the tallest slide's words.
         val dots = rule.node(StartGalleryTags.DOTS).bounds
         assertBox("dots", dots, ((PHONE_WIDTH - 96) / 2f).dp, dots.top, 96.dp, 24.dp)
@@ -156,7 +157,7 @@ class StartLayoutTest {
         rule.waitForIdle()
         assertBox("background", rule.node(StartTags.BACKGROUND).bounds, 0.dp, 0.dp, PHONE_WIDTH.dp, PHONE_HEIGHT.dp)
         assertBox("content", rule.node(StartTags.CONTENT).bounds, 0.dp, 24.dp, PHONE_WIDTH.dp, (PHONE_HEIGHT - 24 - 48).dp)
-        assertDp("more under the status bar", 24 + 8, rule.node(StartTags.MORE).bounds.top)
+        assertDp("more under the status bar", 24 + 10, rule.node(StartTags.MORE).bounds.top)
         assertMiddle(gallery, rule.node(StartTags.CONTINUE).bounds, (PHONE_HEIGHT - 48).dp, top = 24.dp)
     }
 
@@ -185,8 +186,8 @@ class StartLayoutTest {
         val go = rule.node(StartTags.CONTINUE).bounds
         assertTrue("continue holds its 2x line", go.height >= with(LARGE_TEXT) { 22.sp.toDp() })
         assertDp("continue centred", (PHONE_WIDTH / 2f).dp, (go.left + go.right) / 2)
-        assertDp("art keeps its size", 96, rule.node(StartGalleryTags.art(0)).bounds.width)
-        assertDp("more keeps its size", 48, rule.node(StartTags.MORE).bounds.width)
+        assertDp("art keeps its size", 136, rule.node(StartGalleryTags.art(0)).bounds.width)
+        assertDp("more keeps its size", 44, rule.node(StartTags.MORE).bounds.width)
         // The slides rise beside more, no word under it, and 16 is kept between them and the button.
         assertTrue("16 under the top", gallery.top >= 16.dp - 0.34.dp)
         assertTrue("the title under more's row", rule.node(StartGalleryTags.title(0)).bounds.top >= rule.node(StartTags.MORE).bounds.bottom)
@@ -208,6 +209,6 @@ class StartLayoutTest {
     fun darkModeLaysOutTheSame() {
         show(dark = true)
         assertMiddle(gallery, rule.node(StartTags.CONTINUE).bounds, PHONE_HEIGHT.dp)
-        assertDp("more top right", (PHONE_WIDTH - 4 - 48).dp, rule.node(StartTags.MORE).bounds.left)
+        assertDp("more top right", (PHONE_WIDTH - 16 - 44).dp, rule.node(StartTags.MORE).bounds.left)
     }
 }

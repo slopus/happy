@@ -268,7 +268,7 @@ class IntroScreenTest {
     @Test fun addKeepsCloseAndTheSameGalleryAsFirstLaunch() {
         var adding by mutableStateOf(true)
         rule.setHappyContent(dark = true) { IntroScreen(false, {}, StartMenuItems(), onClose = if (adding) ({ adding = false }) else null) }
-        assertBox("close", rule.node(StartTags.CLOSE).bounds, 4.dp, 8.dp, 48.dp, 48.dp)
+        assertBox("close", rule.node(StartTags.CLOSE).bounds, 16.dp, 10.dp, 44.dp, 44.dp)
         val still = listOf(StartTags.MORE, StartGalleryTags.GALLERY, StartTags.CONTINUE).associateWith { rule.node(it).bounds }
         rule.node(StartTags.CLOSE).performClick()
         rule.node(StartTags.CLOSE).assertDoesNotExist()
