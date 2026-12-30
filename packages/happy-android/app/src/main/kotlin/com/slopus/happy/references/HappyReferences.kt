@@ -93,15 +93,21 @@ object HappyReferences {
 
     /**
      * What a link to [url] shows as in the composer (desktop's
-     * composerDraftParse): "@" for a person, an agent, an artifact, a Space or a vault, "#" for
-     * a channel; null for any other link, which stays as written. Only what
-     * the field shows; [mention] stays a person alone.
+     * composerDraftParse): "#" for a channel, "@" for everything else the
+     * grammar names and for a handbook page; null for any other address and
+     * for one locked to a server that isn't this one ([here]), which stay as
+     * written. Only what the field shows; [mention] stays a person alone.
      */
-    fun composerMention(url: String): Char? = when (reference(url)?.first?.kind) {
-        "user", "agent", "surface", "vault", "artifact" -> '@'
-        "channel" -> '#'
-        else -> if (target(url)?.link is HappyLink.Space) '@' else null
+    fun composerMention(url: String, here: (HappyUrl) -> Boolean): Char? {
+        if (HANDBOOK.matches(url)) return '@'
+        val target = target(url) ?: return null
+        if (target.locked && !here(target)) return null
+        val link = target.link
+        return if (link is HappyLink.Channel || (link as? HappyLink.Reference)?.kind == HappyReferenceKind.Channel) '#' else '@'
     }
+
+    /** A handbook page's link, as the cluster's handbook tools write it (desktop's handbookLink.ts): this app opens none, so the grammar has no kind for it. */
+    private val HANDBOOK = Regex("happy://handbook/[A-Za-z0-9_-]{1,128}")
 
     /** The channel [url] names (`happy://channels/<id>`, or a share or web app link to one), by ID; null for anything else. */
     fun channel(url: String): String? = reference(url)?.first?.takeIf { it.kind == "channel" }?.id

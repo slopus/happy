@@ -108,14 +108,17 @@ class SidebarFixturesActivity : ComponentActivity() {
                 val blocks = remember { HomeLayoutBlocks.of(feed) }
                 var sharing by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<SidebarFolder?>(null) }
                 val layout = rememberHomeLayout(
-                    store, true, list, blocks, separates = true, folders = true, folderLink = { Log.i(TAG, "copy link happy://folders/$it") },
+                    store, true, list, blocks, separates = true, folders = true,
                     folderShare = { sharing = it }, folderSeen = { Log.i(TAG, "seen folder:$it") },
                 )
                 sharing?.let { folder ->
-                    com.slopus.happy.ui.shares.SharePeopleDialog(folder.name, PEOPLE, me = null, onShare = { userIds, message ->
-                        com.slopus.happy.shares.SharesClient(server::call).share(com.slopus.happy.shares.ShareItem.Folder(folder.id), userIds, message, "share-${System.nanoTime()}")
-                            .also { Log.i(TAG, "share folder:${folder.id} -> $it") }
-                    }) { sharing = null }
+                    val shares = remember { com.slopus.happy.shares.SharesClient(server::call) }
+                    val item = com.slopus.happy.shares.ShareItem.Folder(folder.id)
+                    com.slopus.happy.ui.shares.SharePeopleSheet(
+                        item, folder.name, PEOPLE, me = null, read = { shares.people(item) },
+                        onShare = { userIds -> shares.share(item, userIds, null, "share-${System.nanoTime()}").also { Log.i(TAG, "share folder:${folder.id} -> $it") } },
+                        onRemove = {},
+                    ) { sharing = null }
                 }
                 LaunchedEffect(Unit) { Log.i(TAG, "ready") }
                 AgentHomeScreen(

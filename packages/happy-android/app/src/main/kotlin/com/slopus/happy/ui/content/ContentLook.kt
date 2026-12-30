@@ -165,10 +165,13 @@ object ContentTags {
     /** A draft's Shared or Private, and a private one's lock. */
     const val PRIVACY = "content.privacy"
     const val LOCK = "content.lock"
+    /** In the lock's place, once other people have a private one too. */
+    const val SHARED = "content.shared"
     fun privacy(private: Boolean) = "content.privacy.$private"
     const val MORE = "content.more"
     const val EDIT = "content.menu.edit"
     const val LINK = "content.menu.link"
+    const val SHARE = "content.menu.share"
     const val PAST = "content.menu.past"
     const val DETAILS = "content.menu.details"
     /** On a row's or tile's picture, the mark that it is one of this kind. */

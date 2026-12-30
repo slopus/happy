@@ -6,9 +6,7 @@
 <resources>
     <string name="shares_share">Teilen</string>
     <string name="shares_share_link">Link teilen</string>
-    <string name="shares_title">„%1$s“ teilen</string>
     <string name="shares_search_people">Personen suchen</string>
-    <string name="shares_message_hint">Nachricht hinzufügen (optional)</string>
     <string name="shares_send">Teilen</string>
     <string name="shares_no_people">Noch niemand sonst ist auf diesem Server.</string>
     <string name="shares_done">Geteilt</string>
@@ -19,4 +17,10 @@
     <string name="shares_error_failed">Happy konnte keine Verbindung zum Teilen herstellen. Versuche es erneut.</string>
     <string name="shares_new">Neu</string>
     <string name="shares_shared_by">Geteilt von %1$s</string>
+    <string name="share_people_folder">Ordner teilen</string>
+    <string name="share_people_document">Dokument teilen</string>
+    <string name="share_people_conversation">Hinzugefügte Personen können auch die Unterhaltung daneben lesen.</string>
+    <string name="share_people_has">Wer Zugriff hat</string>
+    <string name="share_people_unread">Konnte nicht laden, wer Zugriff hat.</string>
+    <string name="share_people_everyone">Alle hier haben bereits Zugriff.</string>
 </resources>

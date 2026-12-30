@@ -49,6 +49,8 @@ class SidebarFixtureServer(
     var members: Set<String> = emptySet()
     /** Every share made here: the item, the people and the message. */
     val sharedOut = ArrayList<Triple<String, List<String>, String?>>()
+    /** Who has a folder besides its maker, by its item key. */
+    val havers = HashMap<String, List<String>>()
     /** What was shared with this member, as `GET /v0/shares` answers it. */
     private val sharedIn = ArrayList<JsonObject>()
 
@@ -282,6 +284,7 @@ class SidebarFixtureServer(
             if (users.isEmpty() || (members.isNotEmpty() && users.any { it !in members })) refuse(400, "invalid_request")
             if (users.size > com.slopus.happy.shares.SharesClient.MAX_PEOPLE) refuse(409, "conflict")
             sharedOut += Triple(item, users, o["message"]?.str)
+            havers[item] = (havers[item].orEmpty() + users).distinct()
             layout = layout.copy(folders = layout.folders.map { if (it.id == folder.id) it.copy(shared = true) else it }, revision = layout.revision + 1)
             events.tryEmit(AgentEvent(null, SidebarLayoutStore.UPDATED, buildJsonObject { put("revision", layout.revision) }))
             buildJsonObject {
@@ -293,6 +296,17 @@ class SidebarFixtureServer(
             val item = o?.get("item")?.str
             sharedIn.replaceAll { if (it["item"]?.str == item) JsonObject(it + ("new" to JsonPrimitive(false))) else it }
             buildJsonObject { }
+        }
+        // A folder's people: its maker and who has it; nobody is taken out of one.
+        method == "GET" && path.startsWith("$SHARES/people?item=") -> {
+            val item = java.net.URLDecoder.decode(path.substringAfter("item="), "UTF-8")
+            val folder = SidebarItem.folderId(item)?.let { id -> layout.folders.firstOrNull { it.id == id } } ?: refuse(404, "not_found")
+            buildJsonObject {
+                put("item", item)
+                put("ownerUserId", folder.createdBy ?: "me")
+                put("people", JsonArray(havers[item].orEmpty().map { buildJsonObject { put("userId", it); put("sharedAt", 1); put("byUserId", "me") } }))
+                put("canShare", true); put("canRemove", false)
+            }
         }
         else -> refuse(404, "not_found")
     }

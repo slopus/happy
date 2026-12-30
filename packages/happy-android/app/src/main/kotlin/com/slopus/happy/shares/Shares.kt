@@ -31,14 +31,24 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+/** What people are added to by `POST /v0/shares`, as the wire names it. */
+@Immutable
+sealed interface PeopleItem {
+    val wire: String
+
+    /** A private document, by its task (`capabilities.privateDocumentShares`): those added read and write it and its conversation. */
+    data class Document(val taskId: String) : PeopleItem {
+        override val wire get() = "task:$taskId"
+    }
+}
+
 /**
  * What can be shared with people on the server (`capabilities.shares`): a Space or an automaton, `<type>:<id>` on the
  * wire; a sidebar's tab folder too where health says `capabilities.sidebarFolderShares`.
  */
 @Immutable
-sealed interface ShareItem {
+sealed interface ShareItem : PeopleItem {
     val id: String
-    val wire: String
 
     data class Space(override val id: String) : ShareItem {
         override val wire get() = "space:$id"
@@ -200,6 +210,28 @@ data class AutomatonStatus(
     }
 }
 
+/**
+ * Who has a folder or a private document (`GET /v0/shares/people`, `capabilities.sharePeople`): its [owner] (a folder's
+ * maker) and the [people] it was shared with, in the server's order; whether the reader may add someone ([canShare]) and
+ * take someone out ([canRemove], never of a folder, whose ID is its access).
+ */
+@Immutable
+data class SharePeople(val owner: String?, val people: List<String>, val canShare: Boolean, val canRemove: Boolean) {
+    /** Everyone who has it, the owner first, each once. */
+    val everyone: List<String> get() = (listOfNotNull(owner) + people).distinct()
+
+    fun without(userId: String) = copy(people = people - userId)
+
+    companion object {
+        fun parse(o: JsonObject): SharePeople = SharePeople(
+            o["ownerUserId"].str,
+            o["people"].arr.orEmpty().mapNotNull { it.obj?.get("userId").str },
+            canShare = o["canShare"].bool == true,
+            canRemove = o["canRemove"].bool == true,
+        )
+    }
+}
+
 /** Why `POST /v0/shares` didn't share: the server's 403, 404, 400 and 409, or anything else ([Failed]). */
 enum class ShareRefusal { Forbidden, NotVisible, BadUsers, TooMany, Failed }
 
@@ -227,7 +259,7 @@ class SharesClient(private val call: suspend (method: String, path: String, body
     }
 
     /** Shares [item] with [userIds] (1 to [MAX_PEOPLE]), with [message] where there is one. */
-    suspend fun share(item: ShareItem, userIds: List<String>, message: String?, mutationId: String): ShareOutcome = try {
+    suspend fun share(item: PeopleItem, userIds: List<String>, message: String?, mutationId: String): ShareOutcome = try {
         val answer = call("POST", PATH, body(item, userIds, message, mutationId))
         ShareOutcome.Shared(
             answer["shared"].arr.orEmpty().mapNotNull { it.obj?.get("userId").str },
@@ -236,9 +268,21 @@ class SharesClient(private val call: suspend (method: String, path: String, body
     } catch (e: CancellationException) {
         throw e
     } catch (e: AgentApiException) {
-        ShareOutcome.Refused(refusal(e.status))
+        ShareOutcome.Refused(refusal(e.status, e.code))
     } catch (_: Exception) {
         ShareOutcome.Refused(ShareRefusal.Failed)
+    }
+
+    /** Who has [item]. Throws where it can't be read. */
+    suspend fun people(item: PeopleItem): SharePeople = SharePeople.parse(call("GET", "$PEOPLE?item=${AgentClient.escape(item.wire)}", null))
+
+    /** Takes [userId] out of a document: what they could open of it ends at once. Throws where it is refused. */
+    suspend fun remove(item: PeopleItem.Document, userId: String, mutationId: String) {
+        call("DELETE", PEOPLE, buildJsonObject {
+            put("item", item.wire)
+            put("userId", userId)
+            put("mutationId", mutationId)
+        })
     }
 
     suspend fun seen(item: ShareItem, mutationId: String) {
@@ -250,19 +294,21 @@ class SharesClient(private val call: suspend (method: String, path: String, body
 
     companion object {
         const val PATH = "/v0/shares"
+        const val PEOPLE = "$PATH/people"
         const val MAX_PEOPLE = 64
         const val MAX_MESSAGE = 500
         private const val MAX_PAGES = 20
 
-        fun refusal(status: Int): ShareRefusal = when (status) {
+        fun refusal(status: Int, code: String? = null): ShareRefusal = when (status) {
             403 -> ShareRefusal.Forbidden
             404 -> ShareRefusal.NotVisible
             400 -> ShareRefusal.BadUsers
-            409 -> ShareRefusal.TooMany
+            // The document was made everyone's, or archived, since: nobody is too many.
+            409 -> if (code == "not_private_document") ShareRefusal.Failed else ShareRefusal.TooMany
             else -> ShareRefusal.Failed
         }
 
-        fun body(item: ShareItem, userIds: List<String>, message: String?, mutationId: String): JsonObject = buildJsonObject {
+        fun body(item: PeopleItem, userIds: List<String>, message: String?, mutationId: String): JsonObject = buildJsonObject {
             put("item", item.wire)
             put("userIds", JsonArray(userIds.distinct().take(MAX_PEOPLE).map(::JsonPrimitive)))
             message?.trim()?.take(MAX_MESSAGE)?.takeIf { it.isNotEmpty() }?.let { put("message", it) }
@@ -348,8 +394,14 @@ class SharesStore(
     }
 
     /** Shares [item] with [userIds], with [message] where there is one; what was shared is read again. */
-    suspend fun share(item: ShareItem, userIds: List<String>, message: String?): ShareOutcome =
+    suspend fun share(item: PeopleItem, userIds: List<String>, message: String? = null): ShareOutcome =
         client.share(item, userIds, message, newId()).also { if (it is ShareOutcome.Shared) refresh() }
+
+    /** Who has [item] ([SharesClient.people]). */
+    suspend fun people(item: PeopleItem): SharePeople = client.people(item)
+
+    /** Takes [userId] out of a document ([SharesClient.remove]). */
+    suspend fun remove(item: PeopleItem.Document, userId: String) = client.remove(item, userId, newId())
 
     /** [item] opened: no longer new here at once, and told to the server where it was new. */
     fun seen(item: ShareItem) {

@@ -640,7 +640,8 @@ fun editFolder(edits: EntityAvatarEdits, store: SidebarLayoutStore, folder: Side
 /**
  * A tab folder in one of home's cards: its mark and name, how many items it
  * holds while it is closed, and a chevron that turns down while it is open,
- * its items under it a level in. A tap opens or closes it; a hold offers its
+ * its items under it a level in; people, small, before those while another
+ * member has it too. A tap opens or closes it; a hold offers its
  * menu ([HomeLayout.holdActions]).
  */
 @Composable
@@ -681,6 +682,7 @@ internal fun TabFolderRow(row: AgentFeedRow.TabFolder, onToggle: () -> Unit, onH
             }
         }
         if (row.new) NewPill(Modifier.padding(start = AgentHomeSpec.markGap).testTag(AgentHomeTags.ROW_NEW))
+        if (row.shared) com.slopus.happy.ui.shares.SharedGlyph(Modifier.padding(start = AgentHomeSpec.markGap).testTag(AgentHomeTags.ROW_SHARED))
         if (!row.expanded && row.count > 0) {
             Text(row.count.toString(), style = AgentHomeSpec.title, color = colors.textSecondary, maxLines = 1, modifier = Modifier.padding(start = AgentHomeSpec.markGap))
         }

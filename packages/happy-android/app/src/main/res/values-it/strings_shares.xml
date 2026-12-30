@@ -2,9 +2,7 @@
 <resources>
     <string name="shares_share">Condividi</string>
     <string name="shares_share_link">Condividi link</string>
-    <string name="shares_title">Condividi «%1$s»</string>
     <string name="shares_search_people">Cerca persone</string>
-    <string name="shares_message_hint">Aggiungi un messaggio (facoltativo)</string>
     <string name="shares_send">Condividi</string>
     <string name="shares_no_people">Non c’è ancora nessun altro su questo server.</string>
     <string name="shares_done">Condiviso</string>
@@ -15,4 +13,10 @@
     <string name="shares_error_failed">Happy non è riuscito a connettersi per condividerlo. Riprova.</string>
     <string name="shares_new">Nuovo</string>
     <string name="shares_shared_by">Condiviso da %1$s</string>
+    <string name="share_people_folder">Condividi cartella</string>
+    <string name="share_people_document">Condividi documento</string>
+    <string name="share_people_conversation">Le persone che aggiungi potranno leggere anche la conversazione accanto.</string>
+    <string name="share_people_has">Chi ha accesso</string>
+    <string name="share_people_unread">Impossibile caricare chi ha accesso.</string>
+    <string name="share_people_everyone">Qui tutti hanno già accesso.</string>
 </resources>

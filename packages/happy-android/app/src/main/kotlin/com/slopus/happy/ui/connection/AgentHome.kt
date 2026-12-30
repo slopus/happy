@@ -1386,35 +1386,23 @@ private fun SignedInAgentHome(
     val blocks = remember(feed, widgets, entryRows) { HomeLayoutBlocks.of(feed, widgets?.widgets.orEmpty(), entryRows) }
     val splitsAvailable by session.sidebarSplitsAvailable.collectAsStateWithLifecycle()
     val foldersAvailable by session.sidebarFoldersAvailable.collectAsStateWithLifecycle()
-    // A folder's Copy link: its share link, which anyone on the server opens to add it to their sidebar.
-    val linkContext = LocalContext.current
-    val folderLink: (String) -> Unit = remember(graph, id, linkContext) {
-        { folderId -> shareLink(graph, id, com.slopus.happy.agent.HappyLink.Folder(folderId))?.let { com.slopus.happy.ui.home.copyToClipboard(linkContext, it) } }
-    }
-    // A folder's Share…: people picked on the server, where it shares folders (`capabilities.sidebarFolderShares`).
+    // A folder's Share…: the people sheet, where the server shares folders (`capabilities.sidebarFolderShares`).
     val folderSharesAvailable = session.sidebarFolderSharesAvailable.collectAsStateWithLifecycle().value && session.sharesAvailable.collectAsStateWithLifecycle().value
-    var sharingFolder by remember { mutableStateOf<com.slopus.happy.sidebar.SidebarFolder?>(null) }
+    val shareSheet = com.slopus.happy.ui.shares.LocalShareSheet.current
     // The picker a folder's and home's other entries' Edit opens.
     val avatarEdits = com.slopus.happy.ui.connection.rememberEntityAvatarEdits(session)
     // A folder's Edit, name and picture, where the server keeps one (`capabilities.sidebarFolderAvatars`).
     val folderAvatarsAvailable by session.sidebarFolderAvatarsAvailable.collectAsStateWithLifecycle()
     val layout = rememberHomeLayout(
-        session.sidebarLayout, layoutAvailable, listState, blocks, separates = splitsAvailable, folders = foldersAvailable, folderLink = folderLink,
-        folderShare = remember(folderSharesAvailable) { if (folderSharesAvailable) { folder -> sharingFolder = folder } else null },
+        session.sidebarLayout, layoutAvailable, listState, blocks, separates = splitsAvailable, folders = foldersAvailable,
+        folderShare = remember(folderSharesAvailable, shareSheet) {
+            if (folderSharesAvailable && shareSheet != null) { folder -> shareSheet.open(com.slopus.happy.ui.shares.Shareable(com.slopus.happy.agent.HappyLink.Folder(folder.id), folder.name)) } else null
+        },
         folderSeen = remember(session) { { folderId -> session.shares.seen(com.slopus.happy.shares.ShareItem.Folder(folderId)) } },
         folderEdit = remember(session, avatarEdits, folderAvatarsAvailable) {
             if (folderAvatarsAvailable) { folder, row -> editFolder(avatarEdits, session.sidebarLayout, folder, row) } else null
         },
     )
-    sharingFolder?.let { folder ->
-        val people by session.people.collectAsStateWithLifecycle()
-        com.slopus.happy.ui.shares.SharePeopleDialog(
-            title = folder.name,
-            people = people.values.toList(),
-            me = session.catalog.collectAsStateWithLifecycle().value.userId,
-            onShare = { userIds, message -> session.shares.share(com.slopus.happy.shares.ShareItem.Folder(folder.id), userIds, message) },
-        ) { sharingFolder = null }
-    }
     // A widget's creator or a server owner deletes it from its sidebar menu, asked first.
     val me = session.catalog.collectAsStateWithLifecycle().value.userId
     var deleting by remember { mutableStateOf<com.slopus.happy.widgets.Widget?>(null) }
@@ -1468,16 +1456,14 @@ private fun SignedInAgentHome(
             else -> emptyList()
         }
     }
-    // Every conversation's hold shares it: the share sheet on its link, saying what it is.
-    val shareSheet = com.slopus.happy.ui.shares.LocalShareSheet.current
+    // Every conversation's hold shares it: the share sheet on its link, saying what it is; a private document only where it is shared with people.
     val shareWord = stringResource(R.string.media_export_share)
     val shareHold: (AgentFeedRow.Conversation) -> HoldAction? = remember(shareSheet, shareWord) {
         { row ->
             shareSheet?.let { sheet ->
-                HoldAction(shareWord, Ionicon.Share) {
-                    val role = com.slopus.happy.ui.conversation.agentKind(row, null, null)?.shareRole()
-                    sheet.open(com.slopus.happy.ui.shares.Shareable(com.slopus.happy.agent.HappyLink.Reference(com.slopus.happy.agent.HappyReferenceKind.Agent, row.agentId), row.title.orEmpty(), role))
-                }
+                val role = com.slopus.happy.ui.conversation.agentKind(row, null, null)?.shareRole()
+                val shareable = com.slopus.happy.ui.shares.Shareable(com.slopus.happy.agent.HappyLink.Reference(com.slopus.happy.agent.HappyReferenceKind.Agent, row.agentId), row.title.orEmpty(), role)
+                if (sheet.way(shareable) == com.slopus.happy.shares.ShareWay.Nowhere) null else HoldAction(shareWord, Ionicon.Share) { sheet.open(shareable) }
             }
         }
     }
@@ -1548,7 +1534,7 @@ private fun SignedInAgentHome(
         if (sharesAvailable) session.shares.refresh()
         onPauseOrDispose {}
     }
-    val sharedRows = remember(session, graph, id, sharesAvailable, entryEdits, onOpenSpace, onOpenConversation, shareLauncher, context) {
+    val sharedRows = remember(session, graph, id, sharesAvailable, folderSharesAvailable, entryEdits, onOpenSpace, onOpenConversation, shareLauncher, context) {
         SharedRowActions(
             onOpen = { row ->
                 session.shares.seen(row.item)
@@ -1560,7 +1546,9 @@ private fun SignedInAgentHome(
                 }
             },
             onShare = { row: AgentFeedRow.Shared -> shareLauncher.open(com.slopus.happy.ui.shares.ShareTarget(row.item, row.title, sharedTarget(row.item, row.agentId))) }.takeIf { sharesAvailable },
-            link = { row -> sharedLink(graph, id, row.item, row.agentId) },
+            shares = { row -> row.item !is com.slopus.happy.shares.ShareItem.Folder || folderSharesAvailable },
+            // A folder is shared with people alone: no link of it is offered, though one still opens.
+            link = { row -> if (row.item is com.slopus.happy.shares.ShareItem.Folder) null else sharedLink(graph, id, row.item, row.agentId) },
             onShareLink = { link -> com.slopus.happy.ui.shares.shareLinkSheet(context, link) },
             icon = { row -> entryEdits.icon(row.item) },
             onHeld = { row -> entryEdits.held(sharedKey(row.item)) },

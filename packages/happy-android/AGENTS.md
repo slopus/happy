@@ -5042,8 +5042,7 @@ above. With it, home and the phone's drawer draw the server's layout.
   its name, the count while closed, and a chevron. A tap opens or closes it
   (the phone's own, kept with the layout as `expanded`); open, its items are
   drawn under it a level in (`HomeLayoutSection.nested`), and they stand
-  nowhere else in the space. Its hold: Rename folder, Copy link (its share
-  link), Pin or Unpin, Ungroup (`DELETE`), Remove from sidebar. Any other
+  nowhere else in the space. Its hold: Rename folder, Pin or Unpin, Ungroup (`DELETE`), Remove from sidebar. Any other
   entry's hold adds Add to folder (the space's folders, then New folder, a
   prompt) and, in a folder, Remove from folder; Recent's + offers New task
   and New folder. Carrying: a folder takes its open items along and lands only
@@ -5057,10 +5056,10 @@ above. With it, home and the phone's drawer draw the server's layout.
   as its items. Where health also says `capabilities.sidebarFolderShares`
   (`AgentSession.sidebarFolderSharesAvailable`, with `capabilities.shares`),
   the folder's hold offers Share… after Rename (Steve, 2026-12-25: "allow
-  share and pick a user to share with"): `ui/shares/SharePeopleDialog`, the
-  members but the reader (`PeoplePickerScreen` with its `extra` slot) and an
-  optional message, posting `POST /v0/shares` with `item: "folder:<id>"`
-  (`ShareItem.Folder`, `SharesStore.share`); refused, it stays up and says why.
+  share and pick a user to share with"): Share folder, the people sheet
+  ("Shared with people" below). A folder's link is offered nowhere, though
+  one still opens. While another member has it too (`SidebarFolder.shared`)
+  its row wears small people before the count (`SharedGlyph`).
   A folder shared with the person comes in as its share's `Shared` row under
   the same key, which `withFolders` folds into the folder's row: New, and
   "Shared by <name>", until it is first opened (`folderSeen`, `POST
@@ -5447,6 +5446,24 @@ desktop's and link.happy.page's), and `HappyUrls` reads `happy://surfaces/<id>/f
 (`HappyLink.SurfaceFile`; `vaults/…`, `HappyLink.VaultFile`), opened by `VaultPathRoute`, which finds the entry folder by folder.
 A `surfaces/<id>` link naming a channel or DM the person is in opens the channel, and reads as
 its name (`ReferenceReader`'s `channels`); a `users/<id>` link opens the profile.
+
+**Shared with people** (Steve, 2026-12-30: "make folder sharing not forwarding but turning folder
+into a shared folder", "same with private docs"). `ShareWay.of` (`shares/ShareWay.kt`) decides
+what Share does, wherever it is pressed (`ShareSheet.way`, `ShareSheet.ways` as it changes,
+`rememberShareWay`): a tab folder (`HappyLink.Folder`, `capabilities.sidebarFolderShares`) and a
+private document its owner published (`AgentCatalog.privateDocument`,
+`capabilities.privateDocumentShares`) open the **people sheet**; a private document that can't be
+shared so (no capability, not the reader's, a draft, archived) offers no Share at all; everything
+else keeps the sheet above. `SharePeopleSheet` (`ui/shares/SharePeople.kt`), "Share folder" or
+"Share document": the members, searched, who has it first (`GET /v0/shares/people`, only with
+`capabilities.sharePeople`), Remove where the server allows it (`DELETE /v0/shares/people`, a
+document's owner), a check on those picked, and Share (`POST /v0/shares`, `folder:<id>` or
+`task:<id>`, `PeopleItem`). No draft, DM, message or link. The document's says that people added
+also read the conversation beside it. Neither a folder nor a private document has a Copy link
+(the content page's menu has Share in its place, the agent page's bar no link button). A document
+others have (`sharedWith` of its task) wears people in place of its header's lock and at its home
+row's end. The private task card (self-destruct, Delete) is its owner's alone. Tests:
+`ShareWayTest`, `SharePeopleSheetTest`.
 
 **Preview cards** (`ui/shares/HappyLinkCard.kt`): a person's message (conversation, channel,
 DM) that shares a Happy link (`HappyReferences.firstLink`: Markdown or bare, not a mention or a
@@ -6359,11 +6376,20 @@ mode and Happy Cloud send it, standalone doesn't, so nobody is offered there),
 the reader left out, those whose name holds the word, five at most
 (`searchPeople`). A pick writes `[Name](happy://users/<id>)` (`mentionMarkdown`),
 which is what is sent and saved; in a task's chat the computer brings the
-person in (API.md "Mentioning from a message"). The field shows each such
-link as "@Name" in the strong face through an `OutputTransformation`
-(`ui/autocomplete/ComposerMentions`, desktop's composer mention): the caret
-steps over it and a delete into it takes it whole, keyboard or IME. Debug
+person in (API.md "Mentioning from a message"). Debug
 builds' `ViewersFixturesActivity` chat offers its people.
+
+**Chips.** Every labelled Happy link in a draft shows as a chip, in the card and the full-screen
+editor of agent chats and channels alike (`composerMentions`, desktop's composerDraftParse): "@Name"
+("#name" for a channel) in the strong face on a message mention's tint, 6 round, 3 past its words.
+It is read from the Markdown, however the link is addressed (`happy://`, link.happy.page, a Happy
+Cloud server's web link, which is what Share writes), so old, synced and pasted drafts have them
+too; the Markdown itself is what is saved and sent. A link locked to a server is one only on that
+server (`LocalLinksHere`, provided by both chat routes from `AgentSession.isHere`); another
+server's, an ordinary web link, one with no words, a picture and code stay as written.
+`ComposerMentions` is an `OutputTransformation`, so the caret steps over a chip, a delete into it
+takes it whole, keyboard or IME, and undo brings it back; `composerChips` draws the grounds behind
+the words from the field's layout. Tests: `ComposerChipsTest`, `ComposerChipsLayoutTest`.
 
 `@` and `#` are one list in every composer (`autocomplete/Mentions`, over
 `searchMentions` and `searchChannels` in `autocomplete/SuggestionPlaces.kt`):
