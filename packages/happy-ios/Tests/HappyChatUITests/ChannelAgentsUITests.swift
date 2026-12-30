@@ -66,7 +66,7 @@ final class ChannelAgentsUITests: XCTestCase {
         keep("ios-channel-agents-picker")
         happy.tap()
         sleep(1)
-        XCTAssertEqual(composer.value as? String, "@happy ")
+        XCTAssertEqual(composer.value as? String, "\u{202F}@happy\u{202F}\u{2060} ", "a chip")
         keep("ios-channel-agents-picked")
         app.terminate()
     }
