@@ -56,8 +56,7 @@ public final class AppCoordinator {
     private var switchingForChannel = false
     private var accountRestored = false
     private var backgrounded = false
-    /// What the agent connections were last told (`appStateChanged`).
-    private var connectionsForeground = false
+    private var followingCall = false
     private var callObservation: NSObjectProtocol?
     private var switchingForNotification = false
     private var lookingUpNotification = false
@@ -299,27 +298,33 @@ public final class AppCoordinator {
     /// background while a call is live, which hears its conversations and
     /// acts in them through them; they pause when it ends.
     public func appStateChanged(active: Bool) {
-        let foreground = active || CallController.shared.state.isLive
-        // Into the background with a call on: they carry on as they are.
-        if active || !foreground || !connectionsForeground { setConnectionsForeground(foreground) }
+        context.account.cloudDirectory?.setForeground(active)
+        if active, accountRestored { HomeAnnouncements.recheck(context: context) }
         // Back from the background: what the store and RevenueCat say now (launch asks on its own).
         if active, backgrounded { Offers.shared.foreground() }
         backgrounded = !active
         if callObservation == nil {
             callObservation = NotificationCenter.default.addObserver(forName: CallController.stateDidChange, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    guard let self, self.backgrounded, self.connectionsForeground, !CallController.shared.state.isLive else { return }
-                    self.setConnectionsForeground(false)
+                    guard let self, self.backgrounded, self.followingCall, !CallController.shared.holdsMicrophone else { return }
+                    self.updateCallConnections()
                 }
             }
         }
-        guard let session = context.account.session else { return }
-        Task { await session.sendAppState(active ? "active" : "background") }
+        updateCallConnections()
     }
 
-    private func setConnectionsForeground(_ foreground: Bool) {
-        connectionsForeground = foreground
-        Task { await context.account.agentConnections.setForeground(foreground) }
+    private func updateCallConnections() {
+        let active = !backgrounded
+        let call = !active && CallController.shared.holdsMicrophone
+        followingCall = call
+        let cli = context.account.session
+        Task { await context.account.agentConnections.setForeground(active, forCall: call && cli == nil) }
+        guard let cli else { return }
+        Task {
+            if call { await cli.sendPresence("background") }
+            else { await cli.sendAppState(active ? "active" : "background") }
+        }
     }
 
     /// Opens a Happy link from outside the app, routed as a scanned code

@@ -66,6 +66,22 @@ final class ForegroundProbeTests: XCTestCase {
         return Array(log.drop { $0 != mark }.dropFirst())
     }
 
+    func testV13BackgroundCallKeepsTheEngineUntilEnd() async throws {
+        let computer = Computer()
+        let manager = AgentConnections(credentials: InMemoryAgentConnectionCredentialStore(), directory: nil, makeTransport: { _ in computer })
+        let account = try await manager.add(credentials("mac"), name: "Mac")
+        let engine = try XCTUnwrap(manager.syncEngine(for: account.id))
+        defer { Task { await engine.stop() } }
+        try await wait { manager.accounts.first?.status == .connected }
+
+        await manager.setForeground(false, forCall: true)
+        let running = await engine.running
+        XCTAssertTrue(running)
+        XCTAssertNotEqual(manager.accounts.first?.status, .paused)
+        await manager.setForeground(false)
+        XCTAssertEqual(manager.accounts.first?.status, .paused)
+    }
+
     func testReturningProbesTheOpenComputerAsItsStreamAsks() async throws {
         let computer = Computer()
         let manager = AgentConnections(credentials: InMemoryAgentConnectionCredentialStore(), directory: nil, makeTransport: { _ in computer })

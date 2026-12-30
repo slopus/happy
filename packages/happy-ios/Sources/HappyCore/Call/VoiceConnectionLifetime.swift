@@ -7,7 +7,7 @@ import Foundation
 public final class VoiceConnectionLifetime {
     private var tail: Task<Void, Never>?
     public init() {}
-    public final class Lease {
+    @MainActor public final class Lease {
         private var continuation: AsyncStream<Void>.Continuation?
         fileprivate init(_ continuation: AsyncStream<Void>.Continuation) { self.continuation = continuation }
         public func finish() { continuation?.finish(); continuation = nil }

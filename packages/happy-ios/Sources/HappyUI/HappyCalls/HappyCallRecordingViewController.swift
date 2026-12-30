@@ -142,7 +142,7 @@ final class HappyCallRecordingViewController: UIViewController {
     }
 
     private func play() {
-        guard !players.isEmpty else { return }
+        guard !players.isEmpty, !CallController.shared.holdsMicrophone else { return }
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
         try? AVAudioSession.sharedInstance().setActive(true)
         if position >= lengthSeconds - 0.05 { position = 0 }

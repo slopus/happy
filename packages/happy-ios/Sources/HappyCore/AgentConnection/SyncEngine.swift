@@ -609,6 +609,14 @@ public actor SyncEngine {
         }
     }
 
+    private var screenIsAway = false
+
+    func screenAway() async {
+        screenIsAway = true
+        await viewers.setForeground(false)
+        await clientTools.setForeground(false)
+    }
+
     /// Keep only a short app switch warm. The lease's expiration closes
     /// before iOS freezes us; a sleeping Swift timer alone is not a bound.
     public func background() async {
@@ -645,6 +653,7 @@ public actor SyncEngine {
 
     public func foreground() async {
         guard !stopped else { return }
+        screenIsAway = false
         let wasBackgrounded = backgrounded
         // Past its deadline, or ended while away, the held run is over.
         // It winds down behind the new run, which never waits on it.
@@ -2961,7 +2970,7 @@ public actor SyncEngine {
     /// read of the computer that still calls it unread, until the computer
     /// has heard.
     public func markRead(_ agentId: String) async {
-        guard !stopped, !waiting.contains(where: { $0.kind == .read && $0.target == agentId }) else { return }
+        guard !screenIsAway, !stopped, !waiting.contains(where: { $0.kind == .read && $0.target == agentId }) else { return }
         _ = try? await intents.enqueue(.read, target: agentId)
     }
 

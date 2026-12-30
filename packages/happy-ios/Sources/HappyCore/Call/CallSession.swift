@@ -250,12 +250,18 @@ public final class CallSession {
                     acquired.finish()
                     return
                 }
+                // An interruption can replace the connection. Keep the
+                // person's mute choice, including through a Happy Call.
+                if muted {
+                    do { try await opened.setMuted(true) }
+                    catch { await opened.end(); acquired.finish(); throw error }
+                    guard current == generation else { await opened.end(); acquired.finish(); return }
+                }
                 connection = opened
                 lease = acquired
-                muted = false
                 since = now()
                 cues = CallCues(timing: timing, since: since)
-                state = .active(activity, muted: false, since: since)
+                state = .active(activity, muted: muted, since: since)
                 count(current)
                 cue(current)
                 flushContext()
@@ -421,7 +427,7 @@ public final class CallSession {
         pendingContext.removeAll()
         activity = .listening
         lastVoice = -.infinity
-        muted = false
+        if ending != .interrupted { muted = false }
         changingMute = false
         onLevel?(0)
         // Only a call that went live ended; a plain end is worth a line only after words.

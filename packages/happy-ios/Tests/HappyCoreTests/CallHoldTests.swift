@@ -130,6 +130,22 @@ final class CallHoldTests: XCTestCase {
         session.stop()
     }
 
+    func testV14MuteSurvivesInterruptionAndNewConnection() async {
+        let session = call()
+        session.start(language: nil, context: { "" }, tool: { _ in CallToolResult(text: "") })
+        await live(session)
+        await session.toggleMute()
+        session.hold()
+        session.reconnect()
+        await waitUntil { connections.first?.ended == true }
+        XCTAssertEqual(connects, 1)
+        session.resume()
+        await live(session)
+        XCTAssertEqual(connects, 2)
+        XCTAssertTrue(connections.last?.muted == true)
+        session.stop()
+    }
+
     func testHangingUpOnHoldEndsPlainly() async {
         let session = call()
         var ended: [CallEnding] = []

@@ -824,7 +824,13 @@ public final class AgentConnections {
         }
     }
 
-    public func setForeground(_ active: Bool) async {
+    public func setForeground(_ active: Bool, forCall: Bool = false) async {
+        // Keep the open connection following the call, without advertising a
+        // screen to agents or suppressing notifications on the locked phone.
+        if !active, forCall, let id = activeID, let engine = engines[id] {
+            await engine.screenAway()
+            return
+        }
         foreground = active; generation &+= 1
         // Away, every engine pauses now; back, none of them lingers on.
         stopLingering()

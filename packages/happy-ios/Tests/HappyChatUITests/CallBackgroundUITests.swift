@@ -32,6 +32,26 @@ final class CallBackgroundUITests: XCTestCase {
     }
 
     @MainActor
+    func testV13CallSurvivesHomeAndCanStillBeEnded() {
+        // Same app/scene notifications as a live call. The drawn fixture
+        // exercises the controller's lifetime without a provider or audio.
+        let app = XCUIApplication()
+        app.launchArguments = ["-screen", "split", "-agent"]
+        app.launchEnvironment = ["HAPPY_CALL_FIXTURE": "listening", "HAPPY_CALL_DELAY": "0.3"]
+        app.launch()
+        let end = app.buttons["call-end"]
+        XCTAssertTrue(end.waitForExistence(timeout: 15))
+        keep("hosted-before-background")
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 5) || app.state == .runningBackgroundSuspended)
+        app.activate()
+        XCTAssertTrue(end.waitForExistence(timeout: 5))
+        keep("hosted-after-background")
+        end.tap()
+        XCTAssertTrue(end.waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor
     func testACallGoesOnInTheBackgroundAndHandsTheMusicBack() throws {
         let environment = ProcessInfo.processInfo.environment
         try XCTSkipUnless(environment["HAPPY_CALL_DEVICE_CHECK"] == "1", "a live call on a device")

@@ -44,7 +44,10 @@ final class CallController {
     private var clock: Timer?
     private(set) var state: CallState = .idle
     /// A call has the microphone: dictation waits for it to end.
-    var holdsMicrophone: Bool { state.isLive }
+    var holdsMicrophone: Bool { state.isLive || regularCalls > 0 }
+    private let audio = VoiceConnectionLifetime()
+    private var regularCalls = 0
+    private var systemInterrupted = false
     private var focus: String?
     private var observers: [NSObjectProtocol] = []
     #if DEBUG
@@ -134,6 +137,12 @@ final class CallController {
     /// there is no welcome. True when the tap went to the welcome, or an
     /// offer sheet already shows.
     private func welcomes(over shell: ShellViewController, then start: @escaping @MainActor () -> Void) -> Bool {
+        if regularCalls > 0 {
+            let alert = UIAlertController(title: Strings.HappyCalls.inProgress, message: nil, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: Strings.Call.ok, style: .default))
+            Self.top(of: shell).present(alert, animated: true)
+            return true
+        }
         guard !offers.isShowing else { return true }
         guard offers.welcomes() else { return false }
         // Only its "Start Voice Session" calls; closing it, or buying there, starts nothing.
@@ -157,7 +166,7 @@ final class CallController {
         connectionID = binding
         let call = CallSession(grants: Self.grants, allowance: allowance, permission: {
             await AVAudioApplication.requestRecordPermission()
-        }, history: history) { grant, request, events in
+        }, lifetime: audio, history: history) { grant, request, events in
             try await ElevenLabsCallConnection.connect(grant: grant, request: request, events: events)
         }
         // Not the person's own end, nor the agent's goodbye: those were heard coming.
@@ -312,8 +321,29 @@ final class CallController {
     }
 
     private var onHold: (call: CallSession, task: UIBackgroundTaskIdentifier)?
-    /// The phone's own calls, only read: no call of this app is CallKit's.
+    /// Calls reported to the system, including Happy Calls.
     private let phoneCalls = CXCallObserver()
+
+    /// Both engines use the process's single AVAudioSession. A Happy Call
+    /// takes precedence, including when CallKit never posts an interruption.
+    /// Wait for the SDK's actual teardown before opening the other engine.
+    func takeAudioForHappyCall() async throws -> VoiceConnectionLifetime.Lease {
+        regularCalls += 1
+        if regularCalls == 1 {
+            hold()
+            session?.reconnect()
+            NotificationCenter.default.post(name: Self.stateDidChange, object: self)
+        }
+        do { return try await audio.acquire() }
+        catch { happyCallEnded(); throw error }
+    }
+
+    func happyCallEnded() {
+        regularCalls -= 1
+        guard regularCalls == 0 else { return }
+        resumeIfPossible()
+        NotificationCenter.default.post(name: Self.stateDidChange, object: self)
+    }
 
     /// The system took the call's audio, or gave it back: the call is held
     /// meanwhile, however long, as a phone call is. In the background a task
@@ -323,26 +353,34 @@ final class CallController {
     private func interrupted(_ interruption: CallInterruption) {
         switch interruption {
         case .began:
-            guard state.isLive, onHold == nil, let call = session else { return }
-            call.hold()
-            let task = UIApplication.shared.beginBackgroundTask(withName: "happy.call.hold") { [weak self] in
-                MainActor.assumeIsolated { self?.endHoldTask() }
-            }
-            onHold = (call, task)
+            guard state.isLive else { return }
+            systemInterrupted = true
+            hold()
         case .ended:
-            // Ended without `.shouldResume` too: a phone call carries on
-            // whatever the interruption asks of music.
-            guard let held = onHold?.call else { return }
-            letGoOfHold()
-            guard session === held else { return }
-            held.resume()
-            // Its engine starts again on its own (`CallAudioSession`); one
-            // that doesn't leaves a call nobody hears: a new connection.
-            Task { [weak self] in
-                try? await Task.sleep(for: .seconds(3))
-                guard let self, self.session === held, case .active = self.state, !CallAudioSession.isEngineRunning else { return }
-                held.reconnect()
-            }
+            systemInterrupted = false
+            resumeIfPossible()
+        }
+    }
+
+    private func hold() {
+        guard state.isLive, onHold == nil, let call = session else { return }
+        call.hold()
+        let task = UIApplication.shared.beginBackgroundTask(withName: "happy.call.hold") { [weak self] in
+            MainActor.assumeIsolated { self?.endHoldTask() }
+        }
+        onHold = (call, task)
+    }
+
+    private func resumeIfPossible() {
+        guard regularCalls == 0, !systemInterrupted, let held = onHold?.call else { return }
+        letGoOfHold()
+        guard session === held else { return }
+        held.resume()
+        // Its engine starts again on its own. If it doesn't, reconnect.
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard let self, self.session === held, !held.isHeld, case .active = self.state, !CallAudioSession.isEngineRunning else { return }
+            held.reconnect()
         }
     }
 
@@ -355,6 +393,7 @@ final class CallController {
     private func letGoOfHold() {
         endHoldTask()
         onHold = nil
+        systemInterrupted = false
     }
 
     private func show(_ state: CallState) {
