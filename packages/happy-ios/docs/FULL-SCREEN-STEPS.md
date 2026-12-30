@@ -55,7 +55,7 @@ Every card has the chat's card's corners (`SetupStepCardLayout.Metrics.radius`, 
 | # | Problem | Cause | Rule |
 |---|---|---|---|
 | 1 | A Hero's art is 96 (128 on a tablet), not 128 in a 136 slot | The slides, the steps after them and the Forms share one art and title place, so the mark never moves through onboarding (Kirill, 2026-12-13) | §9 |
-| 2 | On an iPhone SE the waitlist's button and footnote, and desktop migration's Scan QR code, start below the fold; the page scrolls to them | Their words exceed 667 pt | §4.4 |
+| 2 | On an iPhone SE desktop migration's Scan QR code starts below the fold, its art risen to the bar; the page scrolls to it | Its words exceed 667 pt | §4.4 |
 | 3 | The invalid-invite toast covers the art on an SE | Toasts sit over the content by design | §10 (acceptable for art only) |
 | 4 | Profile copy: "on **Acme**" (Cloud) vs "on **acme**" (onboarding) | Title vs handle | §8 |
 
