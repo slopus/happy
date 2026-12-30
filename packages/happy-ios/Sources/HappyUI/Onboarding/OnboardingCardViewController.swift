@@ -281,7 +281,7 @@ final class OnboardingPerksView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         glass.clipsToBounds = true
-        glass.layer.cornerRadius = 22
+        glass.layer.cornerRadius = SetupStepCardLayout.Metrics.radius
         glass.layer.cornerCurve = .continuous
         glass.isUserInteractionEnabled = false
         addSubview(glass)

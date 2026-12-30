@@ -496,7 +496,8 @@ public enum CloudColumnLayout {
 ///     padding 20
 public struct OnboardingGitHubCardLayout: Equatable, Sendable {
     public enum Metrics {
-        public static let radius: CGFloat = 28
+        /// Every card of the onboarding, the chat's and the steps'.
+        public static let radius: CGFloat = SetupStepCardLayout.Metrics.radius
         public static let padding: CGFloat = 20
         public static let picture: CGFloat = 56
         public static let pictureRadius: CGFloat = 14
@@ -575,7 +576,8 @@ public struct OnboardingGitHubCardLayout: Equatable, Sendable {
 ///     padding 20
 public struct OnboardingToolCardLayout: Equatable, Sendable {
     public enum Metrics {
-        public static let radius: CGFloat = 28
+        /// Every card of the onboarding, the chat's and the steps'.
+        public static let radius: CGFloat = SetupStepCardLayout.Metrics.radius
         /// Between two cards, and over the first.
         public static let gap: CGFloat = 16
         public static let padding: CGFloat = 20
@@ -860,6 +862,7 @@ public struct OnboardingAmountsLayout: Equatable, Sendable {
     public enum Metrics {
         public static let height: CGFloat = 56
         public static let gap: CGFloat = 12
+        /// A step's fields' own too.
         public static let radius: CGFloat = 18
     }
 

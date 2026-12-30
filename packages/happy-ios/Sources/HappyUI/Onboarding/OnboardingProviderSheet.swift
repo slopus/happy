@@ -361,7 +361,7 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
             commandRow.isLayoutMarginsRelativeArrangement = true
             commandRow.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 6)
             commandRow.backgroundColor = UIColor(Palette.onboardingField)
-            commandRow.layer.cornerRadius = 10
+            commandRow.layer.cornerRadius = SheetField.radius
             let token = field("token", placeholder: Text.tokenPlaceholder, secret: true)
             return [
                 Self.step(1, Text.runCommand, [commandRow]),
@@ -737,10 +737,12 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
 
 /// A field in the sheet: a rounded box, its text inset.
 private final class SheetField: UITextField {
+    static let radius: CGFloat = 14
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = UIColor(Palette.onboardingField)
-        layer.cornerRadius = 14
+        layer.cornerRadius = Self.radius
         layer.cornerCurve = .continuous
         layer.borderWidth = 1
         layer.borderColor = UIColor(Palette.startText).withAlphaComponent(0.1).cgColor
