@@ -122,7 +122,7 @@ final class PanelDivider: NSObject, UIGestureRecognizerDelegate, UIPointerIntera
     /// The finger still down, and still.
     private func rest() {
         resting?.invalidate()
-        let timer = Timer(timeInterval: 0.08, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.settled() } }
+        let timer = Timer(timeInterval: 0.12, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.settled() } }
         RunLoop.main.add(timer, forMode: .common)
         resting = timer
     }
@@ -175,7 +175,7 @@ final class PanelDivider: NSObject, UIGestureRecognizerDelegate, UIPointerIntera
     func pointerInteraction(_ interaction: UIPointerInteraction, willEnter region: UIPointerRegion, animator: any UIPointerInteractionAnimating) { handle.isHovered = true }
     func pointerInteraction(_ interaction: UIPointerInteraction, willExit region: UIPointerRegion, animator: any UIPointerInteractionAnimating) { handle.isHovered = false }
 
-    /// Its touch target: a grip on the line while it is held or hovered.
+    /// Its touch target: the line, thicker while it is held or hovered.
     private final class Handle: UIView {
         private let grip = UIView()
         var stepped: (CGFloat) -> Void = { _ in }
@@ -187,7 +187,6 @@ final class PanelDivider: NSObject, UIGestureRecognizerDelegate, UIPointerIntera
             super.init(frame: .zero)
             grip.alpha = 0
             grip.backgroundColor = UIColor(Palette.textSecondary)
-            grip.layer.cornerRadius = PanelDividerLayout.Metrics.grip.width / 2
             grip.isUserInteractionEnabled = false
             addSubview(grip)
             isAccessibilityElement = true
@@ -202,9 +201,8 @@ final class PanelDivider: NSObject, UIGestureRecognizerDelegate, UIPointerIntera
 
         override func layoutSubviews() {
             super.layoutSubviews()
-            let size = PanelDividerLayout.Metrics.grip
-            let x = min(max(0, line - size.width / 2), bounds.width - size.width)
-            grip.setLayoutFrame(CGRect(x: x, y: (bounds.height - size.height) / 2, width: size.width, height: size.height))
+            let width = PanelDividerLayout.Metrics.held
+            grip.setLayoutFrame(CGRect(x: min(max(0, line - width / 2), bounds.width - width), y: 0, width: width, height: bounds.height))
         }
 
         override func accessibilityIncrement() { stepped(PanelDividerLayout.Metrics.step) }

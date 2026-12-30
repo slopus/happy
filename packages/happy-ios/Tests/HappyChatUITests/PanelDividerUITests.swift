@@ -64,11 +64,11 @@ final class PanelDividerUITests: XCTestCase {
 
         // Never past what either side needs.
         drag(app, from: drawn.minX + 4, by: -2000)
-        XCTAssertGreaterThanOrEqual(panel.frame.minX - (pad ? any(app, "home-divider").frame.maxX : 0), pad ? 370 : 400, "the content keeps its least")
+        XCTAssertGreaterThanOrEqual(panel.frame.minX - (pad ? any(app, "home-divider").frame.maxX : 0), pad ? 330 : 360, "the content keeps its least")
         let widest = panel.frame
         shot(app, "divider-widest")
         drag(app, from: widest.minX + 4, by: 2000)
-        XCTAssertGreaterThanOrEqual(panel.frame.width, 319, "the conversation keeps a phone's width")
+        XCTAssertGreaterThanOrEqual(panel.frame.width, 339, "the conversation keeps a phone's width")
         shot(app, "divider-narrowest")
         drag(app, from: panel.frame.minX + 4, by: -50)
         let kept = panel.frame
@@ -142,28 +142,46 @@ final class PanelDividerUITests: XCTestCase {
         XCTAssertEqual(line.frame.midX, start, accuracy: 1, "reset")
     }
 
-    /// The window turned: held again to what it has, and back as it was drawn.
-    func testAWidthIsHeldAgainAsTheWindowTurns() throws {
+    /// Upright there is no room for all three: home gives way, comes back
+    /// with the room, and what is typed goes on.
+    func testHomeGivesWayUprightAndComesBack() throws {
         try XCTSkipUnless(pad, "a tablet turns")
         let app = launch(["-open", "document:docplan", "-panel", "chat"])
-        let conversation = try panel(app), line = any(app, "home-divider")
-        drag(app, from: line.frame.minX + 20, by: 2000)
+        let conversation = try panel(app), line = any(app, "home-divider"), home = any(app, "sidebar-toggle")
+        drag(app, from: line.frame.minX + 20, by: 40)
         let wide = line.frame.midX
         app.textViews["composer"].tap()
         app.typeText("Still here")
         XCUIDevice.shared.orientation = .portrait
         sleep(3)
-        XCTAssertFalse(conversation.exists, "over the document upright")
-        XCTAssertLessThan(line.frame.midX, wide)
-        XCTAssertLessThanOrEqual(line.frame.midX, app.windows.firstMatch.frame.width - 420)
-        shot(app, "turned-upright")
+        XCTAssertTrue(conversation.exists, "still beside the document")
+        XCTAssertFalse(line.exists, "home gave way")
+        XCTAssertGreaterThanOrEqual(any(app, "document.text").frame.width, 359)
+        app.typeText(", upright")
+        shot(app, "upright-both")
         XCUIDevice.shared.orientation = .landscapeLeft
         sleep(3)
-        XCTAssertTrue(conversation.waitForExistence(timeout: 5))
-        XCTAssertEqual(line.frame.midX, wide, accuracy: 1)
+        XCTAssertTrue(line.exists, "home is back")
+        XCTAssertEqual(line.frame.midX, wide, accuracy: 1, "as it was drawn")
         app.typeText(", still typing")
-        XCTAssertEqual(app.textViews["composer"].value as? String, "Still here, still typing")
+        XCTAssertEqual(app.textViews["composer"].value as? String, "Still here, upright, still typing")
         shot(app, "turned-back")
+
+        // Its button brings it back upright too, for the conversation.
+        XCUIDevice.shared.orientation = .portrait
+        sleep(3)
+        home.tap()
+        XCTAssertTrue(conversation.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(line.waitForExistence(timeout: 5))
+        shot(app, "upright-home")
+        // Opened again, home goes again; closed, it comes back by itself.
+        any(app, "server-document-sidebar").tap()
+        XCTAssertTrue(conversation.waitForExistence(timeout: 5))
+        XCTAssertTrue(line.waitForNonExistence(timeout: 5))
+        sleep(1)
+        any(app, "server-document-sidebar").tap()
+        XCTAssertTrue(conversation.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(line.waitForExistence(timeout: 5))
     }
 
     func testRightToLeftTheConversationIsAtTheLeft() throws {
