@@ -6776,7 +6776,10 @@ extension SimplifiedChineseText {
     public var native_quests_failed: String { "无法加载征程" }
     public var native_quests_unavailable: String { "此服务器没有征程" }
     public var native_quests_tryAgain: String { "重试" }
-    public var native_quests_empty: String { "这里还没有内容。" }
+    public var native_quests_chat: String { "询问有关此征程的问题，或让智能体继续推进。" }
+    public var native_quests_chatRead: String { "询问有关此征程的任何问题。" }
+    public var native_quests_askStatus: String { "这个征程进展到哪一步了？" }
+    public var native_quests_askPlan: String { "规划接下来的步骤" }
     public func native_quests_owner(name: String) -> String {
         "所有者：\(name)"
     }

@@ -549,9 +549,9 @@ public final class AppCoordinator {
         case .channel:
             navigation.pushViewController(ChannelViewController(session: session, channelId: reference.id), animated: true)
         case .quest:
-            // Not from `references`: just switched to, the server's quests may not be read yet; the screen reads its own.
-            guard session.isCloud else { break }
-            navigation.pushViewController(QuestViewController(session: session, questId: reference.id, title: session.snapshot.references.quests?[reference.id] ?? ""), animated: true)
+            // Not from `references`: just switched to, the server's quests may not be read yet; its conversation finds out.
+            guard session.isCloud, let top = shell.topViewController else { break }
+            ServerDocumentScreens.openQuest(reference.id, session: session, from: top)
         case .folder:
             FolderLinks.open(reference.id, session: session, shell: shell)
         case .surface, .vault:

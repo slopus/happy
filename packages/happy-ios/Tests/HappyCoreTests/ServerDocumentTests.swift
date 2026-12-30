@@ -193,14 +193,14 @@ final class ServerDocumentTests: XCTestCase {
             let bootstrap = #"{"cursor":"c1","projects":[],"workspaces":[],"bots":[],"tasks":[{"id":"t1","name":"Plan","status":"active","about":\#(odd),"agent":{"id":"a1","status":"idle","about":\#(odd)}},{"id":"t2","name":"Mine","status":"active","agent":{"id":"a2","status":"idle"}}],"taskMemberships":[{"taskId":"t1","orderKey":"a"},{"taskId":"t2","orderKey":"b"}]}"#
             var desktop = try JSONDecoder().decode(DesktopSnapshot.self, from: Data(bootstrap.utf8))
             XCTAssertEqual(desktop.tasks?.map(\.id), ["t1", "t2"], odd)
-            let row = try XCTUnwrap(SidebarRows.make(desktop, settings: [:], documents: true).first { $0.agentId == "a1" }, odd)
+            let row = try XCTUnwrap(SidebarRows.make(desktop, settings: [:], shown: Set(ServerDocument.Kind.allCases)).first { $0.agentId == "a1" }, odd)
             XCTAssertNil(row.about, odd)
             XCTAssertEqual(row.label, "Plan", odd)
-            let plain = try XCTUnwrap(SidebarRows.make(desktop, settings: [:], documents: true).first { $0.agentId == "a2" })
+            let plain = try XCTUnwrap(SidebarRows.make(desktop, settings: [:], shown: Set(ServerDocument.Kind.allCases)).first { $0.agentId == "a2" })
             XCTAssertEqual(row.targetKind, plain.targetKind, odd)
             // Not joined, and found by its name.
             desktop.taskMemberships = []
-            let unjoined = SidebarRows.unjoinedTasks(desktop, documents: true)
+            let unjoined = SidebarRows.unjoinedTasks(desktop, shown: Set(ServerDocument.Kind.allCases))
             XCTAssertEqual(Set(unjoined.compactMap(\.agentId)), ["a1", "a2"], odd)
             XCTAssertTrue(unjoined.allSatisfy { $0.about == nil }, odd)
             // Kept on the phone and read again, it is still there.
@@ -208,7 +208,7 @@ final class ServerDocumentTests: XCTestCase {
             XCTAssertEqual(kept.tasks?.count, 2, odd)
             // As search answers it.
             let result = try JSONDecoder().decode(Search.Result.self, from: Data(#"{"type":"task","key":"task:t1","rank":1,"id":"t1","agentId":"a1","title":"Plan","about":\#(odd)}"#.utf8))
-            let shown = try XCTUnwrap(Search.shown(result, names: .init(v2: true, documents: true)), odd)
+            let shown = try XCTUnwrap(Search.shown(result, names: .init(v2: true, kinds: Set(ServerDocument.Kind.allCases))), odd)
             XCTAssertEqual(shown.opens, .conversation(agentId: "a1", title: "Plan"), odd)
             XCTAssertEqual(shown.glyph, "agents", odd)
         }
@@ -221,13 +221,13 @@ final class ServerDocumentTests: XCTestCase {
             _ = HomeEvent.apply(event, to: &desktop)
             let known = odd.contains(#""document","id":"a1","format":1"#)
             XCTAssertEqual(desktop.tasks?.first?.document, known ? .init(.document, "a1") : nil, odd)
-            XCTAssertEqual(SidebarRows.make(desktop, settings: [:], documents: true).first { $0.agentId == "a1" }?.label, "Plan", odd)
+            XCTAssertEqual(SidebarRows.make(desktop, settings: [:], shown: Set(ServerDocument.Kind.allCases)).first { $0.agentId == "a1" }?.label, "Plan", odd)
         }
     }
 
     func testASearchResultSaysWhatItIsOnlyWithTheFlag() throws {
         let result = try JSONDecoder().decode(Search.Result.self, from: Data(#"{"type":"task","key":"task:t1","rank":1,"id":"t1","agentId":"list1","title":"New Task","about":{"kind":"todo_list","id":"list1","format":1}}"#.utf8))
-        let shown = try XCTUnwrap(Search.shown(result, names: .init(v2: true, documents: true)))
+        let shown = try XCTUnwrap(Search.shown(result, names: .init(v2: true, kinds: Set(ServerDocument.Kind.allCases))))
         XCTAssertEqual(shown.title, ServerDocument.Kind.todoList.untitled)
         XCTAssertEqual(shown.detail, ServerDocument.Kind.todoList.label)
         XCTAssertEqual(shown.glyph, ServerDocument.Kind.todoList.glyph)
@@ -239,10 +239,10 @@ final class ServerDocumentTests: XCTestCase {
     func testOfferedAreTheKindsBothKnowInTheServersOrder() throws {
         func offer(_ json: String) throws -> ServerDocument.Offer { ServerDocument.Offer(config: try JSONValue.decode(Data(json.utf8))) }
         let kinds = #""taskContentKinds":[{"kind":"keynote","format":1},{"kind":"todo_list","format":1},{"kind":"document","format":2},{"kind":"document","format":1},{"kind":"todo_list","format":1},"odd",null]"#
-        XCTAssertEqual(try offer("{\"featureFlags\":[\"documents\"],\(kinds)}"), .init(on: true, kinds: [.todoList, .document]))
-        XCTAssertEqual(try offer("{\"featureFlags\":[\"projects\"],\(kinds)}"), .init(on: false), "off, none is made")
-        XCTAssertEqual(try offer(#"{"featureFlags":["documents"]}"#), .init(on: true), "on, and none named: they open, and none is made")
-        XCTAssertEqual(ServerDocument.Offer(config: nil), .init(on: false))
+        XCTAssertEqual(try offer("{\"featureFlags\":[\"documents\"],\(kinds)}"), .init(shown: [.document, .todoList], kinds: [.todoList, .document]))
+        XCTAssertEqual(try offer("{\"featureFlags\":[\"projects\"],\(kinds)}"), .init(shown: []), "off, none is made")
+        XCTAssertEqual(try offer(#"{"featureFlags":["documents"]}"#), .init(shown: [.document, .todoList]), "on, and none named: they open, and none is made")
+        XCTAssertEqual(ServerDocument.Offer(config: nil), .init(shown: []))
         let kept = try offer("{\"featureFlags\":[\"documents\"],\(kinds)}")
         XCTAssertEqual(ServerDocument.Offer(config: kept.kept), kept, "as the phone keeps it")
     }
@@ -300,7 +300,7 @@ final class ServerDocumentTests: XCTestCase {
     private func home(_ row: Row?, on: Bool = true, lost: Set<String> = []) -> HomeSnapshot {
         var home = HomeSnapshot()
         home.loaded = true
-        home.documents = .init(on: on, kinds: ServerDocument.Kind.allCases)
+        home.documents = .init(shown: on ? Set(ServerDocument.Kind.allCases) : [])
         home.unjoinedTasks = row.map { [$0] } ?? []
         home.lostContent = lost
         return home
@@ -396,7 +396,7 @@ final class ServerDocumentTests: XCTestCase {
             let engine = await running(cloud)
             await soon("the task") {
                 guard let home = await self.home(of: engine) else { return false }
-                return home.documents?.on == on && home.allRows.contains { $0.agentId == "doc1" }
+                return home.documents?.shown.isEmpty == !on && home.allRows.contains { $0.agentId == "doc1" }
             }
             let before = await home(of: engine)?.content("doc1")
             XCTAssertNil(before)

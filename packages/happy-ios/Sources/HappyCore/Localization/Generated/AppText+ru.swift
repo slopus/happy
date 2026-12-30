@@ -6776,7 +6776,10 @@ extension RussianText {
     public var native_quests_failed: String { "Не удалось загрузить квесты" }
     public var native_quests_unavailable: String { "На этом сервере нет квестов" }
     public var native_quests_tryAgain: String { "Повторить" }
-    public var native_quests_empty: String { "Здесь пока ничего нет." }
+    public var native_quests_chat: String { "Спросите об этом квесте или попросите продвинуть его дальше." }
+    public var native_quests_chatRead: String { "Спросите что угодно об этом квесте." }
+    public var native_quests_askStatus: String { "На каком этапе этот квест?" }
+    public var native_quests_askPlan: String { "Составь план следующих шагов" }
     public func native_quests_owner(name: String) -> String {
         "Владелец: \(name)"
     }

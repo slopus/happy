@@ -20,8 +20,8 @@ extension Search {
 
     /// The types a server with `capabilities.searchV2` adds (sidebar-
     /// folders-mentions-presence 4): tasks, bots and automata as
-    /// themselves, channels and DMs, and quests (`Quest`).
-    public static let v2Types = ["task", "bot", "automaton", "channel", "quest"]
+    /// themselves, channels and DMs. A quest comes as the task it is.
+    public static let v2Types = ["task", "bot", "automaton", "channel"]
 
     /// What a cluster is asked for (`request`'s `vaults`): its vaults as
     /// themselves, and no Surfaces; none of either while it has no vaults.
@@ -62,8 +62,6 @@ extension Search {
         // A cluster's vault, however its result is typed.
         case "vault", "surface": result.vaultId.map(Vaults.item) ?? result.key
         case "space": result.spaceId.map { "space:\($0)" } ?? result.key
-        // A Happy Cloud server's quest, as its rows are keyed (`Quest.searchKey`).
-        case "quest": result.questId.map(Quest.searchKey) ?? result.key
         default: result.key
         }
     }
@@ -75,10 +73,6 @@ extension Search {
         public var type: String
         public var key: String
         public var rank: Int
-        /// A Happy Cloud server's quest (`quest`, `Quest`), its avatar and owner.
-        public var questId: String?
-        public var avatar: AgentWire.Avatar?
-        public var ownerUserId: String?
         public var surfaceId: String?
         /// A cluster's vault, or the one a file or folder is in.
         public var vaultId: String?
@@ -103,8 +97,10 @@ extension Search {
         /// A task the reader left, and one of their own drafts.
         public var left: Bool?
         public var draft: Bool?
-        /// The content a task has (`ServerDocument`), where the server says.
+        /// The content a task has (`ServerDocument`), where the server says,
+        /// and its picture.
         public var about: AgentWire.About?
+        public var avatar: AgentWire.Avatar?
         /// A page's nearest listed ancestor, nil at the top.
         public var parentId: String?
         /// One of the app's own pages (`page`): which (`PlaceRows.pageIds`).

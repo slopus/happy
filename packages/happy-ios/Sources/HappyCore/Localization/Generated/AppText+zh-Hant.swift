@@ -6776,7 +6776,10 @@ extension TraditionalChineseText {
     public var native_quests_failed: String { "無法載入征程" }
     public var native_quests_unavailable: String { "此伺服器沒有征程" }
     public var native_quests_tryAgain: String { "再試一次" }
-    public var native_quests_empty: String { "這裡還沒有內容。" }
+    public var native_quests_chat: String { "詢問這個征程的問題，或請代理繼續推進。" }
+    public var native_quests_chatRead: String { "詢問這個征程的任何問題。" }
+    public var native_quests_askStatus: String { "這個征程進展到哪一步了？" }
+    public var native_quests_askPlan: String { "規劃接下來的步驟" }
     public func native_quests_owner(name: String) -> String {
         "擁有者：\(name)"
     }

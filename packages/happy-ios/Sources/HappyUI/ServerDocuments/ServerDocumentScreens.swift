@@ -13,6 +13,7 @@ protocol ServerDocumentShowing: UIViewController {
 
 extension DocumentViewController: ServerDocumentShowing {}
 extension TodoListViewController: ServerDocumentShowing {}
+extension QuestViewController: ServerDocumentShowing {}
 
 /// What the app shows of a kind beyond its words and icon
 /// (`ServerDocument.Kind`): its row on the New Tab page and the screen of
@@ -21,10 +22,10 @@ extension TodoListViewController: ServerDocumentShowing {}
 struct KindScreen {
     /// Its animated emoji on the New Tab page.
     var scene: StateScene
-    /// What it is for, under its name there.
-    var detail: String
-    /// "New document".
-    var new: String
+    /// What it is for, under its name there; empty for a kind nobody makes in the app.
+    var detail = ""
+    /// "New document"; empty for the same.
+    var new = ""
     /// The content's ground, under the bar.
     var ground: UIColor
     var make: (Session, ServerDocument.Ref, String, ServerDocumentPage) -> any ServerDocumentShowing
@@ -37,6 +38,7 @@ extension ServerDocument.Kind {
         switch self {
         case .document: .memo
         case .todoList: .checkmark
+        case .quest: .tv
         }
     }
 
@@ -49,6 +51,10 @@ extension ServerDocument.Kind {
         case .todoList:
             KindScreen(scene: scene, detail: Strings.ServerDocuments.todoListDetail, new: Strings.ServerDocuments.newTodoList, ground: UIColor(Palette.channelGround)) { session, ref, name, page in
                 TodoListViewController(session: session, artifactId: ref.key, title: name, server: page, wallpapered: true)
+            }
+        case .quest:
+            KindScreen(scene: scene, ground: UIColor(Palette.settingsGround)) { session, ref, _, page in
+                QuestViewController(session: session, id: ref.id, page: page)
             }
         }
     }
@@ -110,7 +116,7 @@ final class ContentSceneMark: UIView {
     }
 }
 
-/// Tasks with content (`ServerDocument`): the screen of one, a new one,
+/// Tasks that are something (`ServerDocument`): the screen of one, a new one,
 /// and a conversation's screen turning into one's and back.
 @MainActor
 enum ServerDocumentScreens {
@@ -118,7 +124,7 @@ enum ServerDocumentScreens {
     /// `madeTask`: its task, made just now, its title typed first.
     /// `opening`: with its sidebar open.
     static func make(session: Session, ref: ServerDocument.Ref, name: String?, madeTask: String? = nil, opening: ServerDocumentPage.Opening? = nil) -> UIViewController {
-        let name = session.home.content(ref.id).map { $0.isPlaceholder ? "" : $0.label } ?? name ?? ""
+        let name = session.home.content(ref.id).map { $0.isPlaceholder ? "" : $0.label } ?? name ?? session.home.quest(ref.id)?.name ?? ""
         let screen = ref.kind.screen
         return screen.make(session, ref, name, ServerDocumentPage(session: session, ref: ref, name: name, madeTask: madeTask, opening: opening, ground: screen.ground))
     }
@@ -137,10 +143,12 @@ enum ServerDocumentScreens {
     }
 
     /// The screen `agentId`'s conversation opens as, on `messageId`, where
-    /// home knows its task has content; nil for any other. One home doesn't
-    /// know opens as a conversation, which finds out (`replace`).
+    /// home knows its task has content, or lists it as a quest; nil for any
+    /// other. One home doesn't know opens as a conversation, which finds
+    /// out (`replace`).
     static func conversation(_ agentId: String, messageId: String? = nil, session: Session) -> UIViewController? {
-        guard let row = session.home.content(agentId), let ref = session.home.shows(row.about) else { return nil }
+        let home = session.home
+        guard let ref = home.shows(home.content(agentId)?.about ?? home.quest(agentId)?.ref) else { return nil }
         return make(session: session, ref: ref, name: nil, opening: messageId.map { .init(messageId: $0) })
     }
 
@@ -156,6 +164,16 @@ enum ServerDocumentScreens {
             navigation.pushViewController(next, animated: true)
         }
         return true
+    }
+
+    /// The quest `id`, opened over `screen` by its row on the Quests page or
+    /// a link: its task's screen. One home doesn't know opens as its
+    /// conversation, which finds out; one the server lists without a task
+    /// opens nothing.
+    static func openQuest(_ id: String, session: Session, from screen: UIViewController) {
+        if let quest = session.home.quest(id), quest.ref == nil { return }
+        guard !open(id, session: session, from: screen) else { return }
+        screen.navigationController?.pushViewController(ChatViewController(session: session, agentId: id, title: session.home.quest(id)?.name ?? "", spaceId: nil, intro: nil), animated: true)
     }
 
     /// The content `chat` turned out to be the conversation of, or became
@@ -184,11 +202,14 @@ enum ServerDocumentScreens {
     }
 
     /// The content `chat` became the conversation of while it was open, put
-    /// under it where a sidebar has no room: the same screen stays, and
-    /// Back goes to the content. False where it goes into the sidebar, or
-    /// is over that content already (`replace`).
+    /// under it: the same screen stays, what is written in it and where it
+    /// was scrolled to included. Where a sidebar has no room, Back goes to
+    /// the content; where it has, this screen goes beside it. False where
+    /// something is over it, or it is over that content already (`replace`).
     static func put(_ ref: ServerDocument.Ref, under chat: ChatViewController, session: Session) -> Bool {
-        guard let navigation = chat.navigationController, let index = navigation.viewControllers.firstIndex(of: chat), !ServerDocumentPage.fitsSidebar(navigation) else { return false }
+        guard let navigation = chat.navigationController, let index = navigation.viewControllers.firstIndex(of: chat) else { return false }
+        let beside = ServerDocumentPage.fitsSidebar(navigation)
+        guard !beside || chat.presentedViewController == nil else { return false }
         if index > 0 {
             let under = navigation.viewControllers[index - 1]
             if (under as? any ServerDocumentShowing)?.server?.ref == ref || (under as? ChatViewController)?.shownAgentId == ref.id { return false }
@@ -203,6 +224,7 @@ enum ServerDocumentScreens {
         // whether it may still be read.
         content.loadViewIfNeeded()
         told(navigation)
+        if beside { page.chatPlaced() }
         return true
     }
 

@@ -150,8 +150,6 @@ public enum SidebarArrangementRows {
         case "space": return row.targetId.map { "space:\($0)" }
         case folderKind: return row.targetId.map(SidebarArrangement.folderItem)
         case "automaton": return row.targetId.map { "automaton:\($0)" }
-        // A quest's tab (`Quest`).
-        case Quest.rowKind: return row.targetId.map { "quest:\($0)" }
         case "feed": return "nav:activity"
         case "artifacts": return "nav:artifacts"
         case "automations": return "nav:automations"
@@ -178,9 +176,7 @@ public enum SidebarArrangementRows {
     }
 
     /// The items the server keeps in the recents on its own: bots, tasks,
-    /// channels and direct messages. A quest's tab
-    /// (`quest:<id>`) isn't one: it stands where the layout placed it,
-    /// its owner's recents on its making, anyone else's once they place it.
+    /// channels and direct messages.
     public static func listed(_ item: String) -> Bool {
         item.hasPrefix("bot:") || item.hasPrefix("task:") || item.hasPrefix("channel:")
     }

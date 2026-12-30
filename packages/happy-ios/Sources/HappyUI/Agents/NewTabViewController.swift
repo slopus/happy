@@ -196,7 +196,7 @@ final class NewTabViewController: UIViewController, ComposeStep {
 
 extension NewTabViewController {
     /// Every row's animated emoji, read ahead at launch (`AnimatedSceneView.preloadNewWork`).
-    nonisolated static var scenes: [StateScene] { Option.all(ServerDocument.Kind.allCases, quests: true).map(\.scene) }
+    nonisolated static var scenes: [StateScene] { Option.all(ServerDocument.Kind.allCases.filter(\.isMade), quests: true).map(\.scene) }
 }
 
 extension NewTabViewController.Option {

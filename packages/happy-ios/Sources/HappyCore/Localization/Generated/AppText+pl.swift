@@ -6776,7 +6776,10 @@ extension PolishText {
     public var native_quests_failed: String { "Nie udało się wczytać misji" }
     public var native_quests_unavailable: String { "Ten serwer nie ma misji" }
     public var native_quests_tryAgain: String { "Spróbuj ponownie" }
-    public var native_quests_empty: String { "Nic tu jeszcze nie ma." }
+    public var native_quests_chat: String { "Zapytaj o tę misję albo poproś o jej kontynuację." }
+    public var native_quests_chatRead: String { "Zapytaj o cokolwiek w tej misji." }
+    public var native_quests_askStatus: String { "Na jakim etapie jest ta misja?" }
+    public var native_quests_askPlan: String { "Zaplanuj kolejne kroki" }
     public func native_quests_owner(name: String) -> String {
         "Właściciel: \(name)"
     }

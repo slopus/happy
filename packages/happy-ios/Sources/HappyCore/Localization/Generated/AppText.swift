@@ -12289,8 +12289,18 @@ public protocol AppText: Sendable {
     var native_quests_unavailable: String { get }
     /// native.quests.tryAgain: Try Again
     var native_quests_tryAgain: String { get }
-    /// native.quests.empty: Nothing here yet.
-    var native_quests_empty: String { get }
+    /// native.quests.chat: Ask about this quest, or have it moved forward.
+    /// - Note: The line in the empty agent chat of a quest, over a few suggestions.
+    var native_quests_chat: String { get }
+    /// native.quests.chatRead: Ask anything about this quest.
+    /// - Note: The same line for someone who may not change the quest.
+    var native_quests_chatRead: String { get }
+    /// native.quests.askStatus: Where does this quest stand?
+    /// - Note: A suggestion in the agent chat of a quest; a tap sends it to the agent as the person's own message.
+    var native_quests_askStatus: String { get }
+    /// native.quests.askPlan: Plan the next steps
+    /// - Note: A suggestion in the agent chat of a quest; a tap sends it to the agent as the person's own message.
+    var native_quests_askPlan: String { get }
     /// native.quests.owner: Owned by ${name}
     func native_quests_owner(name: String) -> String
     /// native.serverDocuments.untitledDocument: Untitled document
@@ -12491,7 +12501,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5431)
+        index.reserveCapacity(5434)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -18632,7 +18642,10 @@ extension TranslationCatalog {
         index["native.quests.failed"] = { text, _ in text.native_quests_failed }
         index["native.quests.unavailable"] = { text, _ in text.native_quests_unavailable }
         index["native.quests.tryAgain"] = { text, _ in text.native_quests_tryAgain }
-        index["native.quests.empty"] = { text, _ in text.native_quests_empty }
+        index["native.quests.chat"] = { text, _ in text.native_quests_chat }
+        index["native.quests.chatRead"] = { text, _ in text.native_quests_chatRead }
+        index["native.quests.askStatus"] = { text, _ in text.native_quests_askStatus }
+        index["native.quests.askPlan"] = { text, _ in text.native_quests_askPlan }
         index["native.quests.owner"] = { text, values in text.native_quests_owner(name: values.text("name")) }
         index["native.serverDocuments.untitledDocument"] = { text, _ in text.native_serverDocuments_untitledDocument }
         index["native.serverDocuments.untitledList"] = { text, _ in text.native_serverDocuments_untitledList }
@@ -18668,12 +18681,12 @@ extension TranslationCatalog {
         index["native.serverDocuments.askFirst"] = { text, _ in text.native_serverDocuments_askFirst }
         index["native.serverDocuments.askLeft"] = { text, _ in text.native_serverDocuments_askLeft }
         index["native.serverDocuments.askSplit"] = { text, _ in text.native_serverDocuments_askSplit }
-        index["native.serverDocuments.askGroup"] = { text, _ in text.native_serverDocuments_askGroup }
-        index["native.sidebarArrangement.addToFolder"] = { text, _ in text.native_sidebarArrangement_addToFolder }
-        index["native.sidebarArrangement.moveToFolder"] = { text, _ in text.native_sidebarArrangement_moveToFolder }
     }
 
     private static func fill27(_ index: inout [String: Lookup]) {
+        index["native.serverDocuments.askGroup"] = { text, _ in text.native_serverDocuments_askGroup }
+        index["native.sidebarArrangement.addToFolder"] = { text, _ in text.native_sidebarArrangement_addToFolder }
+        index["native.sidebarArrangement.moveToFolder"] = { text, _ in text.native_sidebarArrangement_moveToFolder }
         index["native.sidebarArrangement.newFolder"] = { text, _ in text.native_sidebarArrangement_newFolder }
         index["native.sidebarArrangement.renameFolder"] = { text, _ in text.native_sidebarArrangement_renameFolder }
         index["native.sidebarArrangement.ungroup"] = { text, _ in text.native_sidebarArrangement_ungroup }

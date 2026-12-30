@@ -1,77 +1,49 @@
 import Foundation
 import HappyWire
 
-/// A Happy Cloud server's quest (prototype): a name and an avatar, owned
-/// by the member whose agent made it, listed for everyone on the server
-/// while its `quests` feature flag is on (`GET /v0/config`'s
-/// `featureFlags`). Agents make them; the app only lists and opens them.
+/// A Happy Cloud server's quest as the Quests page lists it (`GET
+/// /v0/quests`), while its `quests` feature flag is on. A quest is a task
+/// whose `about` says so (`ServerDocument.Kind.quest`): its name, picture,
+/// members, conversation, tab and everything one does with it are its
+/// task's, and it opens as one. Agents make them.
 ///
 /// Unrelated to Happy Agent's projects (a local folder or a cloned
 /// repository, `DesktopSnapshot.Project`, home's "project" rows), whose
 /// links are `happy://projects/<id>`.
 public struct Quest: Equatable, Sendable, Identifiable, Decodable {
+    /// Its task's agent's.
     public var id: String
+    /// Nil from a server whose quests are no tasks yet: listed, it opens nothing.
+    public var taskId: String?
     public var name: String
-    /// The shared entity avatar, as tasks, Spaces and channels wear it;
-    /// its bytes at `avatarPath`.
     public var avatar: AgentWire.Avatar?
+    /// Nil where nobody's.
     public var ownerUserId: String?
-    public var creatorAgentId: String?
-    public var createdAt: Double?
-    public var updatedAt: Double?
-    public var version: Int?
 
-    public init(id: String, name: String, avatar: AgentWire.Avatar? = nil, ownerUserId: String? = nil, creatorAgentId: String? = nil,
-                createdAt: Double? = nil, updatedAt: Double? = nil, version: Int? = nil) {
+    public init(id: String, taskId: String? = nil, name: String, avatar: AgentWire.Avatar? = nil, ownerUserId: String? = nil) {
         self.id = id
+        self.taskId = taskId
         self.name = name
         self.avatar = avatar
         self.ownerUserId = ownerUserId
-        self.creatorAgentId = creatorAgentId
-        self.createdAt = createdAt
-        self.updatedAt = updatedAt
-        self.version = version
     }
 
     /// The `GET /v0/config` feature flag that turns quests on.
     public static let featureFlag = "quests"
-    /// Said after a quest is made or its avatar changes: the list is read again.
+    /// Said after a quest is made or changes, or when some may have joined
+    /// or left the reader's list, naming none: the list is read again.
     public static let event = "quests.changed"
-    /// A quest's tab's `targetKind`: a `quest:<id>` item of the server's
-    /// sidebar layout.
-    public static let rowKind = "quest"
     /// The Quests page's row's `targetKind` (`PlaceRows.quests`).
     public static let pageKind = "quests"
     /// The sidebar's item for the Quests page.
     public static let navItem = "nav:quests"
 
-    /// What search keys a quest under, its tab's and the server's result
-    /// alike, so they are found once.
-    public static func searchKey(_ id: String) -> String { "quest:" + id }
+    /// What its task opens as; nil for one without a task.
+    public var ref: ServerDocument.Ref? { taskId == nil ? nil : .init(.quest, id) }
 
-    /// The quest a tab's row opens.
-    public static func opened(_ row: Row) -> String? {
-        row.targetKind == rowKind ? row.targetId : nil
-    }
-
-    public var avatarPath: String { EntityIconTarget.quest(id).path }
-
-    /// Whether `userId` owns it: only the owner renames it or changes its icon.
-    public func owned(by userId: String?) -> Bool { userId != nil && ownerUserId == userId }
-
-    /// Its avatar as rows draw it: a picture, an icon, art or an emoji,
-    /// else the placeholder its ID picks, as a task's.
+    /// Its picture as its task's row wears it, else the placeholder its ID picks.
     public var mark: Row.Mark {
-        AgentWire.Avatar.icon(avatar, path: avatarPath) ?? .placeholder(seed: id)
-    }
-
-    /// Its tab, which only the sidebar layout draws.
-    func row() -> Row {
-        let key = "quest:" + id
-        var row = Row(id: key, nodeId: key, kind: .space, label: name, mark: mark, targetKind: Self.rowKind)
-        row.titled = !name.isEmpty
-        row.targetId = id
-        return row
+        taskId.flatMap { AgentWire.Avatar.icon(avatar, path: EntityIconTarget.task($0).path) } ?? ServerDocument.Kind.quest.unpictured(id)
     }
 
     /// Whether `GET /v0/config`'s answer turns quests on: its
@@ -84,7 +56,6 @@ public struct Quest: Equatable, Sendable, Identifiable, Decodable {
 
 extension AgentClient {
     private struct QuestList: Decodable { let quests: [Quest] }
-    private struct QuestOne: Decodable { let quest: Quest }
 
     /// Whether the server has quests on for this account (`quests`
     /// among `GET /v0/config`'s `featureFlags`).
@@ -92,22 +63,8 @@ extension AgentClient {
         Quest.flagOn(config: try await decode(JSONValue.self, "GET", "/v0/config"))
     }
 
-    /// Every quest on the server, newest first (`GET /v0/quests`).
+    /// Those the person may read, newest first (`GET /v0/quests`).
     public func quests() async throws -> [Quest] {
         try await decode(QuestList.self, "GET", "/v0/quests").quests
-    }
-
-    /// Renames a quest, its owner only (`PATCH /v0/quests/:id`): the quest as saved.
-    @discardableResult
-    public func renameQuest(_ id: String, name: String) async throws -> Quest {
-        let response = try await send("PATCH", "/v0/quests/\(Self.escape(id))", json: .object(["name": .string(name)]))
-        guard let value = try? JSONValue.decode(response.body), let quest = value["quest"],
-              let decoded = try? JSONDecoder().decode(Quest.self, from: JSONEncoder().encode(quest)) else { throw AgentClientError.invalidResponse }
-        return decoded
-    }
-
-    /// One quest (`GET /v0/quests/:id`).
-    public func quest(_ id: String) async throws -> Quest {
-        try await decode(QuestOne.self, "GET", "/v0/quests/\(Self.escape(id))").quest
     }
 }

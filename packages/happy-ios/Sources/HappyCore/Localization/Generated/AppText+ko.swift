@@ -6776,7 +6776,10 @@ extension KoreanText {
     public var native_quests_failed: String { "퀘스트를 불러올 수 없습니다" }
     public var native_quests_unavailable: String { "이 서버에는 퀘스트가 없습니다" }
     public var native_quests_tryAgain: String { "다시 시도" }
-    public var native_quests_empty: String { "아직 아무것도 없습니다." }
+    public var native_quests_chat: String { "이 퀘스트에 대해 묻거나 진행을 요청하세요." }
+    public var native_quests_chatRead: String { "이 퀘스트에 대해 무엇이든 물어보세요." }
+    public var native_quests_askStatus: String { "이 퀘스트는 어디까지 진행됐어?" }
+    public var native_quests_askPlan: String { "다음 단계를 계획해 줘" }
     public func native_quests_owner(name: String) -> String {
         "소유자: \(name)"
     }

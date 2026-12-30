@@ -460,15 +460,13 @@ final class SidebarArrangementRowsTests: XCTestCase {
 
     /// `nav:quests` is the Quests page's row, as any page's: in a list, as
     /// an icon and in the recents, it moves and hides, and no quest is
-    /// listed for it. A quest's own tab stands where it was placed.
+    /// listed for it.
     func testTheQuestsPageIsARowOfItsOwn() {
-        let quests = [Quest(id: "p2", name: "Q1 launch"), Quest(id: "p1", name: "Hiring")]
         let rows = [row("direct:feed", "feed"), row("task:crash", "task"), row("task:landing", "task"), row("direct:files", "files"), PlaceRows.quests(label: "Quests")]
-            + quests.map { $0.row() }
         func ids(_ space: SidebarArrangement.Space) -> [String] { SidebarArrangementRows.make(rows, space: space).map(\.id) }
         let space = SidebarArrangement.Space(id: "home", name: "Home", widgets: [.init(id: "pages", kind: .list, items: ["nav:activity", "nav:quests", "nav:files"])],
-                                             recents: ["task:crash", "quest:p1", "task:landing"])
-        XCTAssertEqual(ids(space), ["direct:feed", "direct:quests", "direct:files", "arrangement:gap:recents", "task:crash", "quest:p1", "task:landing"])
+                                             recents: ["task:crash", "task:landing"])
+        XCTAssertEqual(ids(space), ["direct:feed", "direct:quests", "direct:files", "arrangement:gap:recents", "task:crash", "task:landing"])
         XCTAssertEqual(ids(.init(id: "home", name: "Home", recents: ["nav:quests", "task:crash", "task:landing"])), ["direct:quests", "task:crash", "task:landing"])
         let tiles = SidebarArrangementRows.make(rows, space: .init(id: "home", name: "Home", widgets: [.init(id: "w", kind: .icons, items: ["nav:quests", "nav:activity"])]))
         XCTAssertEqual(tiles[0].tiles.map(\.id), ["direct:quests", "direct:feed"])

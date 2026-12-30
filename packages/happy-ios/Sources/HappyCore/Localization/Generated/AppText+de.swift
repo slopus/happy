@@ -6776,7 +6776,10 @@ extension GermanText {
     public var native_quests_failed: String { "Quests konnten nicht geladen werden" }
     public var native_quests_unavailable: String { "Dieser Server hat keine Quests" }
     public var native_quests_tryAgain: String { "Erneut versuchen" }
-    public var native_quests_empty: String { "Hier ist noch nichts." }
+    public var native_quests_chat: String { "Frag etwas zu dieser Quest oder lass sie voranbringen." }
+    public var native_quests_chatRead: String { "Frag alles zu dieser Quest." }
+    public var native_quests_askStatus: String { "Wie steht es um diese Quest?" }
+    public var native_quests_askPlan: String { "Plane die nächsten Schritte" }
     public func native_quests_owner(name: String) -> String {
         "Inhaber: \(name)"
     }

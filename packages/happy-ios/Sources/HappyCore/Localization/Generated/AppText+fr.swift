@@ -6776,7 +6776,10 @@ extension FrenchText {
     public var native_quests_failed: String { "Impossible de charger les quêtes" }
     public var native_quests_unavailable: String { "Ce serveur n’a pas de quêtes" }
     public var native_quests_tryAgain: String { "Réessayer" }
-    public var native_quests_empty: String { "Rien ici pour l’instant." }
+    public var native_quests_chat: String { "Posez une question sur cette quête ou faites-la avancer." }
+    public var native_quests_chatRead: String { "Posez toute question sur cette quête." }
+    public var native_quests_askStatus: String { "Où en est cette quête ?" }
+    public var native_quests_askPlan: String { "Planifie les prochaines étapes" }
     public func native_quests_owner(name: String) -> String {
         "Propriétaire : \(name)"
     }

@@ -7,8 +7,8 @@ import UltraView
 
 /// The Quests page of a Happy Cloud server with its `quests` flag on
 /// (Steve, 2026-12-30): every quest (`Quest`) in the server's order, newest
-/// first, each its picture, its name and whose it is, opening its own page
-/// (`QuestViewController`). Agents make them, so nothing here does. It
+/// first, each its picture, its name and whose it is, opening it with its
+/// conversation (`ServerDocumentScreens`). Agents make them, so nothing here does. It
 /// follows the quests home holds (`HomeSnapshot.quests`, read again on
 /// every `quests.changed`), so it is never refreshed by hand; Try Again
 /// stands where none could be read.
@@ -165,13 +165,13 @@ final class QuestsViewController: UIViewController {
         return FeedFaceView(face: .mark(mark, round: false), radius: overlay.radius, ringed: false, side: overlay.frame.width, images: session.images)
     }
 
-    /// A held quest's Edit, its owner's alone, as its tab's.
+    /// A held quest's Edit, its task's, for whoever may change that.
     private func menu(_ id: String) -> UIMenu? {
         // As home has it now: the rows are told of a change to what they draw alone.
-        guard let row = quests[id], let quest = session.home.quests?.first(where: { $0.id == row.id }),
-              EntityIconActions.questSubject(quest, session: session) != nil else { return nil }
+        guard let quest = quests[id], let row = session.home.content(quest.id),
+              let subject = EntityIconActions.subject(row, session: session), EntityIconActions.opens(subject) else { return nil }
         return UIMenu(children: [UIAction(title: Strings.EntityIcons.edit, image: Glyphs.image("create-outline", size: 20), identifier: .init("entity-edit")) { [weak self] _ in
-            self?.edits.editQuest(quest)
+            self?.edits.choose(subject)
         }])
     }
 
@@ -185,7 +185,7 @@ final class QuestsViewController: UIViewController {
             return
         }
         guard let quest = quests[id] else { return }
-        navigationController?.pushViewController(QuestViewController(session: session, questId: quest.id, title: quest.name), animated: true)
+        ServerDocumentScreens.openQuest(quest.id, session: session, from: self)
     }
 }
 

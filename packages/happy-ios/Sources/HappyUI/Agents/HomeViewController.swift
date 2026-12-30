@@ -705,8 +705,7 @@ final class HomeViewController: UIViewController {
                 var row: Row
                 switch found {
                 case .row(let held):
-                    // A quest wears its own avatar, as its tab does.
-                    row = Row(id: id, nodeId: id, kind: .result, label: held.label, mark: Quest.opened(held) != nil || held.about != nil ? held.mark : .glyph(Self.glyph(held)))
+                    row = Row(id: id, nodeId: id, kind: .result, label: held.label, mark: held.about != nil ? held.mark : .glyph(Self.glyph(held)))
                     row.isPlaceholder = held.isPlaceholder
                     runs[id] = { [weak self] in self?.open(held) }
                 case .surface(let surface):
@@ -825,7 +824,7 @@ final class HomeViewController: UIViewController {
         }
         let names = Dictionary(teammates.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         return HappyCore.Search.Names(surfaces: named, artifacts: titles, conversations: conversations, channels: channels, people: names, v2: session?.home.serves("searchV2") == true,
-                                      quests: session?.home.questsOn == true, cluster: session?.isCloud == true, documents: session?.home.documents?.on == true)
+                                      quests: session?.home.questsOn == true, cluster: session?.isCloud == true, kinds: session?.home.documents?.shown ?? [])
     }
 
     /// A sidebar row's glyph among the results, as the computer's result
@@ -864,8 +863,6 @@ final class HomeViewController: UIViewController {
             show(ChannelViewController(session: session, channelId: channelId, title: title, focusing: messageId), for: row)
         case .channel(let id, let title):
             show(ChannelViewController(session: session, channelId: id, title: title), for: row)
-        case .quest(let id, let title):
-            show(QuestViewController(session: session, questId: id, title: title), for: row)
         case .surface(let id, let type, let name):
             openSurface(AgentWire.Surface(id: id, type: type, name: name), row: row)
         case .space(let id, let preview, let title):
@@ -1061,7 +1058,6 @@ final class HomeViewController: UIViewController {
         if shown is QuestsViewController { return rows.first { $0.targetKind == Quest.pageKind }?.id }
         if let channel = shown as? ChannelViewController { return MessagingRows.rowId(channel.channelId) }
         if let ref = (shown as? any ServerDocumentShowing)?.server?.ref { return rows.first { $0.about == ref }?.id }
-        if let quest = shown as? QuestViewController { return rows.first { Quest.opened($0) == quest.questId }?.id }
         return nil
     }
 
@@ -1099,10 +1095,6 @@ final class HomeViewController: UIViewController {
         case .space where row.targetKind == MessagingRows.channelKind:
             guard let id = row.targetId else { return }
             show(ChannelViewController(session: session, channelId: id, title: MessagingRows.screenTitle(row), focusing: row.mentionAt?.messageId), for: row, animated: animated)
-        case .space where Quest.opened(row) != nil:
-            guard let controller = place(row) else { return }
-            sidebar.selectedRowId = row.id
-            show(controller, for: row, animated: animated)
         case .space where row.targetKind == "project" || row.targetKind == "workspace":
             // A folder opens nothing: its sessions are listed under it.
             break
@@ -1143,7 +1135,7 @@ final class HomeViewController: UIViewController {
         case .create:
             compose()
         case .space where session.home.shows(row.about) != nil:
-            // A document or todo list, a draft too: its content, over its conversation.
+            // A document, todo list or quest, a draft too: its content, over its conversation.
             guard let screen = ServerDocumentScreens.make(session: session, row: row) else { return openConversation(row, animated: animated) }
             sidebar.selectedRowId = row.id
             if let agentId = row.agentId { session.warm.tap(agentId) }
@@ -1559,8 +1551,7 @@ final class HomeViewController: UIViewController {
         case "memory": return MemoryViewController(session: session)
         case "files": return FilesViewController(session: session)
         case Quest.pageKind: return QuestsViewController(session: session)
-        default:
-            return Quest.opened(row).map { QuestViewController(session: session, questId: $0, title: row.label) }
+        default: return nil
         }
     }
 
