@@ -161,7 +161,7 @@ class RealServerTest {
             val artifact = TaskArtifact(id, MutableSharedFlow(), scope, gone = { gone.incrementAndGet() }) { loader(wire, id) }
             scope.launch { artifact.follow() }
             eventually { gone.get() == 1 }
-            assertEquals(name, ArtifactUi.Message(deleted = true), artifact.shown.value.state.value)
+            assertEquals("$name: not that it was deleted, which nobody said", ArtifactUi.Message(deleted = false), artifact.shown.value.state.value)
         }
         val catalog = ArtifactSource.Catalog(idOf("html"))
         assertTrue(runCatching { ArtifactClient(client(RealServer.Wire("404-catalog-route.json"))).version(catalog, null) }.exceptionOrNull() is ArtifactGoneException)

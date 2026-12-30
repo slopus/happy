@@ -143,8 +143,8 @@ class TaskArtifactDeviceTest {
         var put=function(id,t){document.getElementById(id).textContent=t};
         fetch('/api/v1/kv/entry?key=a',{method:'PUT',body:'{}'}).then(r=>put('w','Write answered '+r.status));
         fetch('/api/v1/kv/entry?key=a',{cache:'no-store',headers:{'If-None-Match':'"1"'}}).then(r=>put('e','Read again answered '+r.status));
-        var es=new EventSource('/api/v1/topics/stream');
-        es.onmessage=function(m){put('s','Stream says '+m.data)};
+        var es=new EventSource('/api/v1/topics/events');
+        es.onmessage=function(m){put('s','Stream says '+JSON.parse(m.data).data)};
         </script></body></html>
     """.trimIndent().toByteArray()
 
@@ -180,12 +180,13 @@ class TaskArtifactDeviceTest {
         val all = synchronized(versions) { versions[id]?.toList() } ?: return null
         fun json(text: String) = "application/json" to text.toByteArray()
         fun manifest(number: Int): String {
-            val files = all[number - 1].second.map { (name, bytes) -> """{"path":"$name","mimeType":"${mime(name)}","size":${bytes.size}}""" }
-            return """{"artifactId":"$id","number":$number,"major":1,"minor":${number - 1},"title":"${TITLES[id]}","createdAt":${System.currentTimeMillis()},"source":null,"createdBy":{"kind":"agent","agentId":"${if (id == "stats") "stranger" else id}","botId":null},"entry":${files.first()},"files":[${files.joinToString(",")}]}"""
+            // What a card was compiled to is served and never listed.
+            val files = all[number - 1].second.filter { !it.first.startsWith(".genui/") }.map { (name, bytes) -> """{"path":"$name","mimeType":"${mime(name)}","size":${bytes.size}}""" }
+            return """{"artifactId":"$id","number":$number,"major":1,"minor":${number - 1},"title":"${TITLES[id]}","createdAt":${System.currentTimeMillis()},"source":null,"background":null,"display":null,"live":null,"cover":null,"summary":null,"createdBy":{"kind":"agent","agentId":"${if (id == "stats") "stranger" else id}","botId":null},"entry":${files.first()},"files":[${files.joinToString(",")}]}"""
         }
         return when {
-            parts.size == 1 -> json("""{"artifact":{"id":"$id","type":"${all.last().first}","title":"${TITLES[id]}","status":"active","latestVersion":${all.size},"version":"0${all.size}","canEdit":${id !in READ}}}""")
-            parts[1] == "api" -> json("""{"value":"hello from the task"}""")
+            parts.size == 1 -> json("""{"artifact":{"id":"$id","type":"${all.last().first}","title":"${TITLES[id]}","status":"active","latestVersion":${all.size},"latestMajor":1,"latestMinor":${all.size - 1},"live":null,"source":null,"updatedSource":null,"deletedAt":null,"image":null,"avatar":null,"cover":null,"summary":null,"version":"0${all.size}","canEdit":${id !in READ}}}""")
+            parts[1] == "api" -> json("""{"entry":{"key":"a","value":"hello from the task","deleted":false,"version":"01","updatedBy":"u1","updatedAt":1,"writeId":null},"cursor":"01"}""")
             parts[1] != "versions" -> null
             parts.size == 2 -> json("""{"versions":[${all.indices.reversed().joinToString(",") { manifest(it + 1) }}],"nextPageCursor":null}""")
             else -> {
@@ -211,10 +212,12 @@ class TaskArtifactDeviceTest {
             val id = target.removePrefix("/v0/task-artifacts/").substringBefore('/')
             fun answer(status: String, headers: String = "") = socket.getOutputStream().apply { write("HTTP/1.1 $status\r\nCache-Control: private, no-store\r\n$headers\r\n".toByteArray()); flush() }
             if ("/api/" in target && id !in gone) {
-                if (target.substringBefore('?').endsWith("/topics/stream")) return stream(socket, id)
+                if (target.substringBefore('?').endsWith("/topics/events")) return stream(socket, id)
                 if (!head.startsWith("GET ")) {
                     // Its body, which is one buffer here, goes unread with the connection.
-                    answer(if (id in READ) "403 Forbidden" else "200 OK", "Content-Length: 0\r\nConnection: close\r\n")
+                    val said = if (id in READ) """{"error":"The server's policies let you read this agent but not change it.","code":"forbidden"}""" else """{"entry":{"key":"a","value":{},"deleted":false,"version":"02","updatedBy":"u1","updatedAt":2,"writeId":null},"replayed":false}"""
+                    answer(if (id in READ) "403 Forbidden" else "200 OK", "Content-Type: application/json; charset=utf-8\r\nContent-Length: ${said.length}\r\nConnection: close\r\n")
+                    socket.getOutputStream().apply { write(said.toByteArray()); flush() }
                     return
                 }
                 if ("if-none-match" in head.toString().lowercase()) {
@@ -237,7 +240,9 @@ class TaskArtifactDeviceTest {
     private fun stream(socket: Socket, id: String) = socket.getOutputStream().run {
         fun chunk(text: String) { write("${text.length.toString(16)}\r\n$text\r\n".toByteArray()); flush() }
         write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: private, no-store\r\nTransfer-Encoding: chunked\r\n\r\n".toByteArray())
-        chunk("data: hello\n\n")
+        chunk("event: snapshot\ndata: {\"messages\":[]}\n\n")
+        chunk("event: ready\ndata: {\"session\":\"s1\"}\n\n")
+        chunk("event: message\ndata: {\"topic\":\"move\",\"data\":\"hello\",\"from\":{\"userId\":\"u1\",\"instance\":null},\"at\":1}\n\n")
         while (id !in gone) Thread.sleep(50)
         if (saysClosed) chunk("event: closed\ndata: {\"reason\":\"artifact_deleted\"}\n\n")
         ended += id
@@ -304,7 +309,7 @@ class TaskArtifactDeviceTest {
 
     private fun publish(id: String, type: String, vararg files: Pair<String, ByteArray>) {
         val number = synchronized(versions) { versions.getOrPut(id) { ArrayList() }.also { it += type to files.toList() }.size }
-        if (number > 1) tell("taskArtifact.updated", """{"taskArtifactId":"$id","previousVersion":"0${number - 1}","version":"0$number","changes":{"latestVersion":$number}}""")
+        if (number > 1) tell("taskArtifact.updated", """{"taskArtifactId":"$id","agentId":"$id","previousVersion":"0${number - 1}","version":"0$number","changes":{"latestVersion":$number,"latestMajor":1,"latestMinor":${number - 1},"title":"${TITLES[id]}","live":null,"updatedSource":null,"summary":null}}""")
     }
 
     @Before fun setUp() {

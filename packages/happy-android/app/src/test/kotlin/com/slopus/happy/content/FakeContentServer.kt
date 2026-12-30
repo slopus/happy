@@ -155,7 +155,10 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
         all += next
         if (all.size > 1 && told) tell("taskArtifact.updated", buildJsonObject {
             put("taskArtifactId", id); put("agentId", id); put("previousVersion", version(all.size - 1)); put("version", version(all.size))
-            put("changes", buildJsonObject { put("latestVersion", all.size); put("source", JsonNull); put("updatedSource", JsonNull) })
+            put("changes", JsonObject(latest(id, all) + buildJsonObject {
+                for (none in listOf("updatedSource", "image", "avatar")) put(none, JsonNull)
+                put("title", held[id]?.title ?: "New Task"); put("updatedBy", writer(id, next)); put("updatedAt", System.currentTimeMillis())
+            }))
         })
     }
 
@@ -163,24 +166,44 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
         "html" -> "text/html"; "md" -> "text/markdown"; "png" -> "image/png"; "pdf" -> "application/pdf"; "mp4" -> "video/mp4"; "json" -> "application/json"; else -> "application/octet-stream"
     }
 
+    /** The files a version lists: what a card was compiled to is served and never listed. */
+    private fun listed(version: Version) = version.files.filter { !it.first.startsWith(".genui/") }.map { (path, bytes) ->
+        buildJsonObject { put("path", path); put("mimeType", mime(path)); put("size", bytes.size); put("sha256", sha256(bytes)) }
+    }
+
+    private fun sha256(bytes: ByteArray) = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    /** Never whose task or bot that agent is: this one's readers may not see it. */
+    private fun writer(id: String, version: Version) = buildJsonObject { put("kind", "agent"); put("agentId", version.writer ?: id); put("botId", JsonNull) }
+
+    /** What the artifact, and the event of a new version, say of the latest. */
+    private fun latest(id: String, all: List<Version>) = buildJsonObject {
+        val files = listed(all.last())
+        put("latestVersion", all.size); put("latestMajor", 1); put("latestMinor", all.size - 1); put("entry", files.first())
+        put("fileCount", files.size); put("size", all.last().files.sumOf { it.second.size })
+        for (none in listOf("background", "display", "live", "cover", "summary")) put(none, JsonNull)
+    }
+
     private fun manifest(id: String, number: Int, version: Version) = buildJsonObject {
         // The agent's ID, as the contract has it, and never what says whose it is.
         put("artifactId", id); put("number", number); put("major", 1); put("minor", number - 1); put("title", "Not the task's name"); put("createdAt", System.currentTimeMillis())
-        // Never whose task or bot that agent is: this one's readers may not see it.
-        put("createdBy", buildJsonObject { put("kind", "agent"); put("agentId", version.writer ?: id); put("botId", JsonNull) }); put("source", JsonNull)
-        val files = version.files.map { (path, bytes) -> buildJsonObject { put("path", path); put("mimeType", mime(path)); put("size", bytes.size) } }
+        put("createdBy", writer(id, version)); put("source", JsonNull)
+        for (none in listOf("background", "display", "live", "cover", "summary")) put(none, JsonNull)
+        val files = listed(version)
         put("entry", files.first()); put("files", JsonArray(files))
     }
 
     /** `/v0/task-artifacts/{agentId}` and what is under it. */
-    private fun artifact(method: String, parts: List<String>, one: Held, range: String?): TransportResponse {
-        val all = versions[one.id]?.takeIf { ContentKind.Artifact.flag in flags && one.kind == ContentKind.Artifact.wire } ?: return refuse(404)
+    private fun artifact(method: String, parts: List<String>, one: Held, headers: Map<String, String>): TransportResponse {
+        val all = versions[one.id]?.takeIf { ContentKind.Artifact.flag in flags && one.kind == ContentKind.Artifact.wire } ?: return refuse(404, said = "No such agent.")
         if (method != "GET") return refuse(if (one.writes) 400 else 403)
         if (parts.isEmpty()) return ok(buildJsonObject {
-            put("artifact", buildJsonObject {
+            put("artifact", JsonObject(latest(one.id, all) + buildJsonObject {
                 put("id", one.id); put("type", all.last().type); put("title", one.title ?: "New Task"); put("status", "active")
-                put("latestVersion", all.size); put("version", version(all.size)); put("canEdit", one.writes); put("source", JsonNull); put("updatedSource", JsonNull)
-            })
+                put("version", version(all.size)); put("canEdit", one.writes)
+                put("createdBy", writer(one.id, all.first())); put("createdAt", 1); put("updatedBy", writer(one.id, all.last())); put("updatedAt", all.size)
+                for (none in listOf("source", "updatedSource", "deletedBy", "deletedSource", "deletedAt", "image", "avatar")) put(none, JsonNull)
+            }))
         })
         if (parts[0] != "versions") return refuse(404)
         if (parts.size == 1) return ok(buildJsonObject { put("versions", JsonArray(all.indices.reversed().map { manifest(one.id, it + 1, all[it]) })); put("nextPageCursor", JsonNull) })
@@ -188,10 +211,14 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
         val version = all.getOrNull(number - 1) ?: return refuse(404)
         if (parts.size == 2) return ok(buildJsonObject { put("version", manifest(one.id, number, version)) })
         val body = version.files.firstOrNull { it.first == parts.drop(3).joinToString("/") }?.second?.takeIf { parts[2] == "files" } ?: return refuse(404)
-        val headers = mapOf("cache-control" to "private, no-store")
-        val (from, to) = range?.removePrefix("bytes=")?.split('-')?.map { it.toInt() } ?: return TransportResponse(200, headers, body)
+        val type = mime(parts.last()).let { if (it.startsWith("text/")) "$it; charset=utf-8" else it }
+        val etag = "\"${sha256(body)}\""
+        val said = mapOf("cache-control" to "private, no-store", "etag" to etag, "x-content-type-options" to "nosniff", "accept-ranges" to "bytes", "content-security-policy" to "sandbox allow-scripts")
+        if (headers["If-None-Match"] == etag) return TransportResponse(304, said, ByteArray(0))
+        val sent = said + ("content-type" to type)
+        val (from, to) = headers["Range"]?.removePrefix("bytes=")?.split('-')?.map { it.toInt() } ?: return TransportResponse(200, sent, body)
         val end = minOf(to, body.size - 1)
-        return TransportResponse(206, headers + ("content-range" to "bytes $from-$end/${body.size}"), body.copyOfRange(from, end + 1))
+        return TransportResponse(206, sent + ("content-range" to "bytes $from-$end/${body.size}"), body.copyOfRange(from, end + 1))
     }
     private fun flagOf(kind: String?) = ContentKind.entries.firstOrNull { it.wire == kind }?.flag ?: DOCUMENTS_FEATURE_FLAG
 
@@ -257,7 +284,7 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
         }
         val given = body?.let { runCatching { AgentClient.json.parseToJsonElement(it.decodeToString()).obj }.getOrNull() }
         if (talks) synchronized(this) { conversation(method, route, given) }?.let { if (method == "GET") slow?.await(); return it }
-        val answer = synchronized(this) { own(method, route, given, headers["Range"]) } ?: return rest?.request(method, path, credential, body, headers, category) ?: refuse(404)
+        val answer = synchronized(this) { own(method, route, given, headers) } ?: return rest?.request(method, path, credential, body, headers, category) ?: refuse(404)
         if (method == "GET") slow?.await()
         if (method != "GET" && loseNextAnswer) {
             loseNextAnswer = false
@@ -295,7 +322,7 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
     }
 
     /** The answer of one of its own routes; null for any other. */
-    private fun own(method: String, route: String, body: JsonObject?, range: String?): TransportResponse? {
+    private fun own(method: String, route: String, body: JsonObject?, headers: Map<String, String>): TransportResponse? {
         val parts = route.removePrefix("/v0/").split('/')
         val one = when (parts[0]) {
             "tasks" -> if (parts.size == 1) null else held[parts[1].removePrefix("task-")] ?: return null
@@ -325,7 +352,7 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
                     answer(one)
                 }
             }
-            "task-artifacts" -> artifact(method, parts.drop(2), one, range)
+            "task-artifacts" -> artifact(method, parts.drop(2), one, headers)
             else -> {
                 val kind = if (parts[0] == "documents") ContentKind.Document else ContentKind.TodoList
                 if (DOCUMENTS_FEATURE_FLAG !in flags || one.kind != kind.wire) refuse(404) else content(method, parts.drop(2), one)
@@ -368,7 +395,7 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
     }
 
     private fun ok(body: JsonObject, status: Int = 200) = TransportResponse(status, mapOf("content-type" to "application/json"), body.toString().toByteArray())
-    private fun refuse(status: Int, code: String? = null) = TransportResponse(status, mapOf("content-type" to "application/json"), body = """{"error":"${if (status == 404) "Not found." else "No."}","code":"${code ?: when (status) { 404 -> "not_found"; 403 -> "forbidden"; 409 -> "conflict"; else -> "invalid_request" }}"}""".toByteArray())
+    private fun refuse(status: Int, code: String? = null, said: String = if (status == 404) "Not found." else "No.") = TransportResponse(status, mapOf("content-type" to "application/json"), body = """{"error":"$said","code":"${code ?: when (status) { 404 -> "not_found"; 403 -> "forbidden"; 409 -> "conflict"; else -> "invalid_request" }}"}""".toByteArray())
 
     override suspend fun stream(path: String, credential: String, headers: Map<String, String>, silenceMillis: Long) =
         (rest ?: throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)).stream(path, credential, headers, silenceMillis)
