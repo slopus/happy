@@ -386,6 +386,7 @@ public final class ShellViewController: UIViewController {
 
     /// The sidebar's selection follows the main panel's root.
     private func followMainPanel() {
+        pairChanged()
         placeToggle()
         updateTopEdges()
         placeDivider()
@@ -407,6 +408,49 @@ public final class ShellViewController: UIViewController {
         topEdges.hide(in: showsSidebar ? main.viewControllers.map(\.viewIfLoaded) : [])
     }
 
+    // MARK: A document and its conversation side by side
+
+    /// The shell `screen` is in.
+    static func over(_ screen: UIViewController) -> ShellViewController? {
+        var next: UIViewController? = screen
+        while let current = next {
+            if let shell = current as? ShellViewController { return shell }
+            next = current.parent
+        }
+        return nil
+    }
+
+    private var besides: [ServerDocumentPage] {
+        isExpanded ? main.viewControllers.compactMap { ($0 as? any ServerDocumentShowing)?.server }.filter(\.isBeside) : []
+    }
+    private var pair: Bool { !besides.isEmpty }
+    /// Home went to make room for them, by itself: it comes back with the room.
+    private var gaveWay = false
+
+    /// What the main panel has for the two, home narrowed or gone for them;
+    /// nil where there is no home beside it.
+    var pairRoom: CGFloat? { isExpanded ? SplitRule.pairRoom(window: view.bounds.size) : nil }
+
+    /// They came, went, or the window changed under them.
+    func pairChanged(window: CGSize? = nil) {
+        guard let split, isExpanded else { return gaveWay = false }
+        let gives = !sidebarHidden && SplitRule.givesWay(window: window ?? view.bounds.size, pair: pair)
+        guard gives != gaveWay else { return updateMode(width: window?.width) }
+        gaveWay = gives
+        updateMode(width: window?.width)
+        split.preferredDisplayMode = preferredMode
+        if gives { split.hide(.primary) } else { split.show(.primary) }
+        DispatchQueue.main.async { [weak self] in self?.placeToggle() }
+    }
+
+    /// The person brought home back where there is no room for all three:
+    /// the conversation makes it.
+    private func homeWanted() {
+        guard SplitRule.givesWay(window: view.bounds.size, pair: pair) else { return }
+        gaveWay = false
+        for page in besides { page.closeBeside() }
+    }
+
     // MARK: The line between home and the main panel
 
     /// Home's width while the line is dragged, and where the line is.
@@ -425,7 +469,7 @@ public final class ShellViewController: UIViewController {
         }
         divider.moved = { [weak self] by in
             guard let self else { return }
-            dragged = SplitRule.sidebarWidth(windowWidth: view.bounds.width, wanted: draggedFrom + (rightToLeft ? -by : by))
+            dragged = SplitRule.sidebarWidth(windowWidth: view.bounds.width, wanted: draggedFrom + (rightToLeft ? -by : by), pair: pair)
             placeDivider()
         }
         divider.settled = { [weak self] in
@@ -445,13 +489,13 @@ public final class ShellViewController: UIViewController {
         }
         divider.stepped = { [weak self] by in
             guard let self else { return }
-            PanelWidth.home.wanted = SplitRule.sidebarWidth(windowWidth: view.bounds.width, wanted: homeWidth(view.bounds.width) + by)
+            PanelWidth.home.wanted = SplitRule.sidebarWidth(windowWidth: view.bounds.width, wanted: homeWidth(view.bounds.width) + by, pair: pair)
             applyHomeWidth()
         }
         return divider
     }()
 
-    private func homeWidth(_ window: CGFloat) -> CGFloat { SplitRule.sidebarWidth(windowWidth: window, wanted: held ?? PanelWidth.home.wanted) }
+    private func homeWidth(_ window: CGFloat) -> CGFloat { SplitRule.sidebarWidth(windowWidth: window, wanted: held ?? PanelWidth.home.wanted, pair: pair) }
 
     private func applyHomeWidth() {
         let changes = {
@@ -469,7 +513,7 @@ public final class ShellViewController: UIViewController {
     /// somewhere to go back to.
     private func placeDivider() {
         guard split != nil else { return }
-        let width = view.bounds.width, widths = SplitRule.sidebarWidths(windowWidth: width)
+        let width = view.bounds.width, widths = SplitRule.sidebarWidths(windowWidth: width, pair: pair)
         guard showsSidebar, widths.lowerBound < widths.upperBound, let panel = main.viewIfLoaded, panel.window != nil else { return divider.place(nil) }
         let frame = panel.convert(panel.bounds, to: view)
         let wide = homeWidth(width)
@@ -487,6 +531,7 @@ public final class ShellViewController: UIViewController {
         // Split View, Slide Over and Stage Manager resizes, and rotation.
         resizing = true
         updateMode(width: size.width)
+        pairChanged(window: size)
         coordinator.animate(alongsideTransition: nil) { [weak self] _ in self?.settle() }
     }
 
@@ -584,7 +629,7 @@ public final class ShellViewController: UIViewController {
         // The window's choice: the split comes back as it was left, the
         // sidebar hidden if the person hid it.
         DispatchQueue.main.async { [weak self] in
-            guard let self, let split, isExpanded, sidebarHidden, split.displayMode != .secondaryOnly else { return }
+            guard let self, let split, isExpanded, preferredMode == .secondaryOnly, split.displayMode != .secondaryOnly else { return }
             UIView.performWithoutAnimation { split.hide(.primary) }
         }
     }
@@ -617,7 +662,7 @@ public final class ShellViewController: UIViewController {
     }
 
     private var preferredMode: UISplitViewController.DisplayMode {
-        sidebarHidden ? .secondaryOnly : .oneBesideSecondary
+        sidebarHidden || gaveWay ? .secondaryOnly : .oneBesideSecondary
     }
 
     public override func viewIsAppearing(_ animated: Bool) {
@@ -645,11 +690,13 @@ extension ShellViewController: UISplitViewControllerDelegate {
             self?.updateTopEdges()
             self?.placeDivider()
         }
-        guard isExpanded, !rewriting, !resizing, !svc.isCollapsed else { return }
+        guard isExpanded, !rewriting, !resizing, !svc.isCollapsed, displayMode != preferredMode else { return }
         // The sidebar's button, ⌃⌘S or the swipe: the person's choice.
         switch displayMode {
         case .secondaryOnly: sidebarHidden = true
-        case .oneBesideSecondary: sidebarHidden = false
+        case .oneBesideSecondary:
+            sidebarHidden = false
+            homeWanted()
         default: return
         }
         // Kept through rotation and resizing, which go back to the

@@ -11,9 +11,11 @@ import CoreGraphics
 public struct SidePanelLayout: Equatable, Sendable {
     public enum Metrics {
         /// The least the content keeps beside the panel.
-        public static let content: CGFloat = 400
-        /// The least the panel keeps: the smallest iPhone's width.
-        public static let panel: CGFloat = 320
+        public static let content: CGFloat = 360
+        /// The least the panel keeps. Both are Android's too.
+        public static let panel: CGFloat = 340
+        /// The least the two take side by side.
+        public static let both = content + panel
         public static let hairline: CGFloat = 1
     }
 
@@ -66,9 +68,10 @@ public struct SidePanelLayout: Equatable, Sendable {
         min(400, max(340, (width / 3).rounded()))
     }
 
-    /// Whether a screen has room for both.
+    /// Whether a screen has room for both. Room alone decides, whichever way
+    /// up the screen is held.
     public static func fits(_ room: Room, isRegularWidth: Bool) -> Bool {
-        isRegularWidth && room.usable - panelWidth(room.usable) >= Metrics.content
+        isRegularWidth && room.usable >= Metrics.both
     }
 
     /// How narrow and how wide the panel may be drawn.
@@ -129,7 +132,8 @@ public struct PanelDividerLayout: Equatable, Sendable {
         public static let touch: CGFloat = 44
         /// Tapped twice; narrower, so words beside the line are still selected.
         public static let tap: CGFloat = 24
-        public static let grip = CGSize(width: 5, height: 40)
+        /// The line, while it is held or hovered.
+        public static let held: CGFloat = 3
         /// What VoiceOver and the keyboard move it by.
         public static let step: CGFloat = 40
     }

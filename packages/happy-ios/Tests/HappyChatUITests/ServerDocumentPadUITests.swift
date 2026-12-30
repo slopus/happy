@@ -88,7 +88,7 @@ final class ServerDocumentPadUITests: XCTestCase {
         says(composer, "Half a thought n1 w1 n2 w2")
     }
 
-    /// What is typed in the content stays in sight, the sidebar closing;
+    /// What is typed in the content stays in sight, the sidebar gone until there is room;
     /// and the document goes on being saved after it changed stacks.
     func testADocumentTypedInStaysAndIsSavedAsTheWindowChanges() {
         let app = launch(["-open", "document:docplan", "-panel", "chat", "-resize", "600", "20", "0", "34"])
@@ -104,7 +104,7 @@ final class ServerDocumentPadUITests: XCTestCase {
         let updates = any(app, "harness-document-updates")
         for (step, place) in ["narrow", "wide"].enumerated() {
             if step == 1 {
-                wait(for: [expectation(for: NSPredicate { page, _ in ((page as? XCUIElement)?.frame.width ?? 0) > 640 }, evaluatedWith: page)], timeout: 30)
+                wait(for: [expectation(for: NSPredicate { page, _ in panel.exists }, evaluatedWith: page)], timeout: 30)
                 sleep(1)
             }
             let before = Int(updates.value as? String ?? "") ?? 0

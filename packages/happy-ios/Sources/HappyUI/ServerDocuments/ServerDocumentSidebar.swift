@@ -16,6 +16,10 @@ final class ServerDocumentSidebar: NSObject, UINavigationControllerDelegate {
     private let edges = TopEdges()
     private let fold = FoldWatch()
     private(set) var isOpen = false
+    /// Out of sight while the window has no room for it and the content is
+    /// in front, as it was, to come back when there is.
+    private(set) var isTucked = false
+    private var isRemoved = false
     /// The width both sides are laid out for while the line is dragged, and where the line is.
     private var held: CGFloat?
     private var dragged: CGFloat?
@@ -68,7 +72,10 @@ final class ServerDocumentSidebar: NSObject, UINavigationControllerDelegate {
     }
 
     static func fits(_ screen: UIViewController) -> Bool {
-        SidePanelLayout.fits(room(of: screen), isRegularWidth: screen.traitCollection.horizontalSizeClass == .regular)
+        var room = room(of: screen)
+        // Beside home, with what home would leave them.
+        if let window = ShellViewController.over(screen)?.pairRoom { room.size.width = max(room.size.width, window) }
+        return SidePanelLayout.fits(room, isRegularWidth: screen.traitCollection.horizontalSizeClass == .regular)
     }
 
     private func layout(_ room: SidePanelLayout.Room, wanted: CGFloat?) -> SidePanelLayout {
@@ -153,8 +160,29 @@ final class ServerDocumentSidebar: NSObject, UINavigationControllerDelegate {
 
     func open(animated: Bool) {
         isOpen = true
+        if let host { ShellViewController.over(host)?.pairChanged() }
         move(animated: animated) {}
         UIAccessibility.post(notification: .screenChanged, argument: content.view)
+    }
+
+    func tuck() {
+        guard !isTucked, content.parent != nil else { return }
+        (isOpen, isTucked) = (false, true)
+        divider.place(nil)
+        content.willMove(toParent: nil)
+        content.view.removeFromSuperview()
+        content.removeFromParent()
+        relayout()
+    }
+
+    func untuck(animated: Bool) {
+        guard isTucked, let host else { return }
+        isTucked = false
+        host.addChild(content)
+        panel.insertSubview(content.view, at: 0)
+        content.didMove(toParent: host)
+        place()
+        open(animated: animated)
     }
 
     func close(animated: Bool) {
@@ -164,7 +192,9 @@ final class ServerDocumentSidebar: NSObject, UINavigationControllerDelegate {
     }
 
     func remove() {
-        guard content.parent != nil else { return }
+        guard !isRemoved else { return }
+        isRemoved = true
+        isOpen = false
         divider.remove()
         edges.hide(in: [])
         content.delegate = nil
