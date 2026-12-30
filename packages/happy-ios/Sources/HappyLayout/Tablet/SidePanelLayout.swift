@@ -150,6 +150,8 @@ public struct PanelDividerLayout: Equatable, Sendable {
             if line >= hinge.upperBound { left = max(left, hinge.upperBound) } else { left = min(left, hinge.lowerBound - M.touch) }
         }
         touch = CGRect(x: left, y: 0, width: M.touch, height: height)
-        tap = CGRect(x: line - M.tap / 2, y: 0, width: M.tap, height: height).intersection(touch)
+        // Beside a hinge, all of it is on the free side.
+        let tapLeft = min(max(line - M.tap / 2, left), left + M.touch - M.tap)
+        tap = CGRect(x: tapLeft, y: 0, width: M.tap, height: height)
     }
 }
