@@ -259,6 +259,32 @@ class PanelsTest {
         assertTrue("flat, its target is off the crease: $line", line.right <= 420.dp || line.left >= 420.dp)
     }
 
+    /** The list giving way and the pair standing up are each other's cause: a posture settles, in a layout or two. */
+    @Test fun aPostureSettlesAtOnce() {
+        start(841, 701)
+        chat()
+        val postures = listOf<Triple<Int, Int, Hinge?>>(
+            Triple(411, 960, null),
+            Triple(841, 701, Hinge(420.dp, 420.dp, separating = true)),
+            Triple(841, 701, Hinge(420.dp, 420.dp, separating = false)),
+            Triple(701, 841, null),
+            Triple(1280, 800, null),
+        )
+        repeat(3) {
+            for ((width, height, fold) in postures) {
+                sizes.clear()
+                rule.runOnIdle { size = DpSize(width.dp, height.dp); hinge = fold }
+                rule.waitForIdle()
+                assertTrue("$width x $height $fold: $sizes", sizes.values.all { it <= 2 })
+                assertTrue("$width", shows("chat"))
+                sizes.clear()
+                rule.mainClock.advanceTimeBy(1_000)
+                rule.waitForIdle()
+                assertTrue("still at $width x $height: $sizes", sizes.isEmpty())
+            }
+        }
+    }
+
     // The dividers.
 
     @Test fun draggingTheConversationsDividerResizesBothOnce() {
