@@ -105,7 +105,10 @@ class CloudPushSync(
                         val nativeChange = trigger.native && trigger.sequence > handledNative
                         accepted.keys.retainAll(current.toSet())
                         if ((!front && !nativeChange) || current.isEmpty()) return@collectLatest
-                        if (nativeChange) handledNative = trigger.sequence
+                        if (nativeChange) {
+                            handledNative = trigger.sequence
+                            accepted.clear()
+                        }
                         // Authenticated cleanup does not depend on OS notification permission.
                         for (account in current) client(account)?.let { client -> attempt { registrations.cleanup(account, client, ::renewal) } }
                         val allowed = notificationsAllowed()

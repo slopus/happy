@@ -156,9 +156,19 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 fun PushRegistrationEffect(graph: AppGraph) {
     val context = LocalContext.current
     val afterStart = LocalAfterStart.current
-    LaunchedEffect(graph) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(graph, lifecycle) {
         afterStart.await()
         withContext(Dispatchers.IO) { graph.cloudPush.start() }
+        // A permission dialog or settings in multi-window can pause us without a stop.
+        // A full stop/start already refreshes through the app foreground flow.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var first = true
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                if (!first) graph.cloudPush.refresh()
+                first = false
+            }
+        }
     }
     val services = remember(context) { PushServices.get(context) }
     val auth by graph.auth.state.collectAsStateWithLifecycle()
