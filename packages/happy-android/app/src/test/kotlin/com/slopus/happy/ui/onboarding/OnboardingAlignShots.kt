@@ -50,7 +50,15 @@ import com.slopus.happy.connection.ChatStatus
 import com.slopus.happy.connection.CloudInviter
 import com.slopus.happy.connection.CloudInvitePreview
 import com.slopus.happy.connection.CloudInviteRefusal
+import com.slopus.happy.connection.CloudException
 import com.slopus.happy.connection.CloudMe
+import com.slopus.happy.connection.ComputerCode
+import com.slopus.happy.connection.ComputerIssue
+import com.slopus.happy.connection.ComputerPlatform
+import com.slopus.happy.connection.ComputerRequest
+import com.slopus.happy.connection.EmailSignIn
+import com.slopus.happy.agent.Money
+import com.slopus.happy.agent.Promotion
 import com.slopus.happy.connection.CloudName
 import com.slopus.happy.connection.CloudProfile
 import com.slopus.happy.connection.CloudServer
@@ -68,6 +76,8 @@ import com.slopus.happy.onboarding.OnboardingPlan
 import com.slopus.happy.ui.components.StateCompositions
 import com.slopus.happy.ui.connection.*
 import com.slopus.happy.ui.gates.*
+import com.slopus.happy.ui.migration.MigrationPath
+import com.slopus.happy.ui.migration.DesktopMigrationScreen
 import com.slopus.happy.ui.start.InstallDesktopScreen
 import com.slopus.happy.ui.start.IntroScreen
 import com.slopus.happy.ui.start.StartMenuItems
@@ -183,7 +193,12 @@ abstract class OnboardingAlignShots {
     )
     private val invite = CloudInvitePreview(servers[0], "Member", CloudInviter("Olga", null), 1_800_000_000_000L)
 
-    private fun gate(name: String, gate: OnboardingGate, keyboard: Boolean = false) = Shot("step-$name", keyboard) {
+    private val bonus = Promotion(
+        Promotion.CARD_BONUS, "Card bonus", "", "", Promotion.Reward(Money(1000, "usd"), 30), Promotion.Status.Available, headline = "$10 to try everything",
+        perks = listOf(Promotion.Perk("🎨", "Image generation", "Nano Banana Pro, Seedream and more"), Promotion.Perk("📦", "Sandboxes", "Run code safely in the cloud")),
+    )
+
+    private fun gate(name: String, gate: OnboardingGate, keyboard: Boolean = false, promotion: Promotion? = null) = Shot("step-$name", keyboard) {
         val done = OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Done, kind = Kind.Profile)
         val onboarding = CloudOnboarding(false, gates = if (gate.id == "profile") listOf(gate) else listOf(done, gate))
         val plan = OnboardingPlan.of(onboarding, emptySet(), null)
@@ -198,7 +213,7 @@ abstract class OnboardingAlignShots {
                 ),
                 teammates = TeammatesHost(invite = { error("not sent") }, share = {}),
                 notifications = NotificationsHost(turnOn = { error("unused") }, openSettings = {}, store = {}),
-                card = CardHost(promotion = null, start = { error("unused") }, open = {}, sync = {}),
+                card = CardHost(promotion = promotion, start = { error("unused") }, open = {}, sync = {}),
                 credit = CreditHost(start = { error("unused") }, open = {}, sync = {}),
             ),
         )
@@ -212,6 +227,13 @@ abstract class OnboardingAlignShots {
         Shot("start-sign-in") { CloudWelcome(CloudAccountState.SignedOut(), {}, {}, {}, { _, _ -> error("unused") }, onBack = {}) },
         Shot("start-computer") { InstallDesktopScreen(false, {}, {}, StartWay("Sign in", {}), menu, onBack = {}) },
         Shot("start-pairing") { PairingScreen(PairingState.Compare("Sam's MacBook", listOf("🐙", "🚲", "🌵", "🎈")), {}, {}, {}, {}) },
+        Shot("start-migration") { DesktopMigrationScreen(MigrationPath.Desktop, false, {}, {}, {}, {}) },
+        Shot("start-computer-compare") {
+            val code = ComputerCode.parse(ComputerCode.PREFIX + "A".repeat(43))!!
+            ComputerSignInScreen(ComputerStep.Compare(ComputerRequest("r", code, "", "", "Sam's MacBook", ComputerPlatform.entries.first(), listOf("🐙", "🚲", "🌵", "🎈"), Long.MAX_VALUE)), "Acme", {}, {}, {}, {}, onboarding = false)
+        },
+        Shot("start-computer-done") { ComputerSignInScreen(ComputerStep.Finished, "Acme", {}, {}, {}, {}, onboarding = false) },
+        Shot("start-computer-failed") { ComputerSignInScreen(ComputerStep.Failed(ComputerIssue.Unavailable, retry = true), "Acme", {}, {}, {}, {}, onboarding = false) },
         Shot("start-companion") { CompanionWait({}) },
         Shot("servers") {
             ServersScreen(
@@ -222,10 +244,15 @@ abstract class OnboardingAlignShots {
         Shot("accounts") { CloudAccounts(listOf(ada), false, false, {}, {}, {}, {}) },
         Shot("form-email") { CloudEmailScreen("", false, null, 0, {}, {}, {}) },
         Shot("form-email-keyboard", true) { CloudEmailScreen("sam@example.org", false, null, 0, {}, {}, {}) },
+        Shot("form-email-invalid") { CloudEmailScreen("sam@example", false, EmailSignIn.InvalidEmail, 0, {}, {}, {}) },
+        Shot("form-email-offline") { CloudEmailScreen("sam@example.org", false, EmailSignIn.Failed(CloudException.Reason.Unreachable), 0, {}, {}, {}) },
+        Shot("form-email-sending") { CloudEmailScreen("sam@example.org", true, null, 0, {}, {}, {}) },
+        Shot("form-code-wrong") { CloudEmailCodeScreen("sam@example.org", "493021", false, EmailSignIn.InvalidCode, 0, 0, {}, {}, {}, {}, {}) },
         Shot("form-code") { CloudEmailCodeScreen("sam@example.org", "", false, null, 0, 42, {}, {}, {}, {}, {}) },
         Shot("form-code-keyboard", true) { CloudEmailCodeScreen("sam@example.org", "493", false, null, 0, 42, {}, {}, {}, {}, {}) },
         Shot("form-server") { CloudCreateScreen("", null, false, null, {}, {}, {}, first = true) },
         Shot("form-server-keyboard", true) { CloudCreateScreen("acme", CloudName.Available, false, null, {}, {}, {}, first = true) },
+        Shot("form-server-taken") { CloudCreateScreen("acme", CloudName.Taken, false, null, {}, {}, {}, first = true) },
         Shot("form-profile") { CloudProfileScreen("Acme", "acme", "Olga", null, false, false, {}, {}, {}) },
         Shot("form-profile-keyboard", true) { CloudProfileScreen("Acme", "acme", "Olga", null, false, false, {}, {}, {}) },
         Shot("form-waitlist") { CloudWaitlistScreen(CloudWaitlist.Pending, "sam@example.org", "acme", onOpen = {}, onBack = {}, onPair = {}) },
@@ -235,7 +262,9 @@ abstract class OnboardingAlignShots {
         gate("teammates-keyboard", open("teammates", Kind.Teammates(invited = false, members = 1)), keyboard = true),
         gate("ai", open("inference", Kind.Inference(emptyList(), freeModel = true))),
         gate("tools", open("plugins", Kind.Plugins(emptyList(), listOf(Kind.Plugins.Plugin("github", "GitHub", required = false, active = false))))),
+        gate("tools-connected", open("plugins", Kind.Plugins(emptyList(), listOf(Kind.Plugins.Plugin("github", "GitHub", required = false, active = true))))),
         gate("card", open("paymentMethod", Kind.PaymentMethod)),
+        gate("card-bonus", open("paymentMethod", Kind.PaymentMethod), promotion = bonus),
         gate("credit", open("payment", Kind.Payment())),
         gate("notifications", open("notifications", Kind.Notifications(false))),
         gate("held", OnboardingGate("sso", Scope.Member, Requirement.Required, Status.Open, canComplete = true, kind = Kind.Unknown)),
@@ -256,7 +285,7 @@ abstract class OnboardingAlignShots {
         assumeTrue(dir != null)
         dir!!.mkdirs()
         val only = System.getenv("HAPPY_SHOTS_ONLY")?.split(",")
-        listOf(R.raw.state_tv, R.raw.state_llama, R.raw.state_wand, R.raw.state_owl, R.raw.state_open_hands, R.raw.state_closed_lock, R.raw.state_tickets, R.raw.state_boba, R.raw.state_robot, R.raw.state_sparkles)
+        listOf(R.raw.state_tv, R.raw.state_llama, R.raw.state_wand, R.raw.state_owl, R.raw.state_open_hands, R.raw.state_closed_lock, R.raw.state_tickets, R.raw.state_snail, R.raw.state_robot, R.raw.state_sparkles)
             .forEach { StateCompositions.get(rule.activity, it) }
         var shown by mutableStateOf<Shot?>(null)
         rule.runOnUiThread { WindowCompat.setDecorFitsSystemWindows(rule.activity.window, false) }
