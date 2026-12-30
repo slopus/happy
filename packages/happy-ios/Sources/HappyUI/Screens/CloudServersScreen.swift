@@ -2237,7 +2237,7 @@ final class CloudServerRow: UIView {
         join.label.style.maxScale = CloudStageLayout.Metrics.pillTextMaxScale
         super.init(frame: .zero)
         glass.clipsToBounds = true
-        glass.layer.cornerRadius = 22
+        glass.layer.cornerRadius = SetupStepCardLayout.Metrics.radius
         glass.layer.cornerCurve = .continuous
         glass.isUserInteractionEnabled = false
         picture.contentMode = .scaleAspectFill
@@ -2402,7 +2402,7 @@ final class CloudField: UIView {
     init(prefix: String?, placeholder: String) {
         super.init(frame: .zero)
         glass.clipsToBounds = true
-        glass.layer.cornerRadius = 18
+        glass.layer.cornerRadius = OnboardingAmountsLayout.Metrics.radius
         glass.layer.cornerCurve = .continuous
         glass.isUserInteractionEnabled = false
         let font = UIFont(name: FontFace.regular.rawValue, size: 20) ?? .systemFont(ofSize: 20)
