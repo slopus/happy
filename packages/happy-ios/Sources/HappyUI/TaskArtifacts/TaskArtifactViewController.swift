@@ -17,7 +17,7 @@ final class TaskArtifactViewController: UIViewController {
     let server: ServerDocumentPage?
     /// The version shown, and the one being drawn behind it.
     private(set) var viewer: ArtifactViewController?
-    private(set) var next: ArtifactViewController?
+    private(set) var coming: ArtifactViewController?
     private var following: Task<Void, Never>?
     private var reading: Task<Void, Never>?
     private var patience: Task<Void, Never>?
@@ -44,7 +44,7 @@ final class TaskArtifactViewController: UIViewController {
         following?.cancel()
         reading?.cancel()
         patience?.cancel()
-        let retrier = retrier, viewers = [viewer, next].compactMap { $0 }
+        let retrier = retrier, viewers = [viewer, coming].compactMap { $0 }
         Task { @MainActor in
             retrier.close()
             for viewer in viewers { viewer.end() }
@@ -98,9 +98,9 @@ final class TaskArtifactViewController: UIViewController {
         // that changes were not saved.
         if let over = viewer?.presentedViewController, !(over is UIAlertController) { over.dismiss(animated: true) }
         remove(viewer)
-        remove(next)
+        remove(coming)
         viewer = nil
-        next = nil
+        coming = nil
         GenUIAnswers.forget(session.client, .task(ref.id))
     }
 
@@ -149,12 +149,12 @@ final class TaskArtifactViewController: UIViewController {
             return
         }
         // Versions only grow: an answer that overtook a newer one says nothing.
-        guard version > (next ?? viewer)?.artifact.version ?? .min else { return }
+        guard version > (coming ?? viewer)?.artifact.version ?? .min else { return }
         contentUnavailableConfiguration = nil
-        remove(next)
+        remove(coming)
         let made = ArtifactViewController(session: session, taskArtifact: ref.id, type: type, version: version, title: server?.shownTitle ?? name)
         made.refused = { [weak self] in self?.server?.check() }
-        next = made
+        coming = made
         if let viewer {
             // An app open over everything gives way to its new version; one the person closed stays closed.
             made.opensApp = !viewer.offersApp
@@ -162,7 +162,7 @@ final class TaskArtifactViewController: UIViewController {
             made.startOffset = viewer.readOffset
         }
         made.drawn = { [weak self, weak made] in
-            guard let self, let made, next === made else { return }
+            guard let self, let made, coming === made else { return }
             settle()
         }
         addChild(made)
@@ -179,17 +179,17 @@ final class TaskArtifactViewController: UIViewController {
         }
     }
 
-    /// `next` is the one shown from now on.
+    /// `coming` is the one shown from now on.
     private func settle() {
-        guard let next else { return }
+        guard let coming else { return }
         patience?.cancel()
-        self.next = nil
+        self.coming = nil
         let before = viewer
-        viewer = next
+        viewer = coming
         remove(before)
         spinner.stopAnimating()
         updateWaiting()
-        if let scroll = next.contentScrollView(for: .top) { setContentScrollView(scroll, for: .top) }
+        if let scroll = coming.contentScrollView(for: .top) { setContentScrollView(scroll, for: .top) }
         view.setNeedsLayout()
     }
 
@@ -215,7 +215,7 @@ final class TaskArtifactViewController: UIViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let room = contentFrame
-        for shown in [viewer, next].compactMap({ $0?.viewIfLoaded }) where shown.frame != room { shown.frame = room }
+        for shown in [viewer, coming].compactMap({ $0?.viewIfLoaded }) where shown.frame != room { shown.frame = room }
         waiting.frame = room
         let spot = ArtifactMediaLayout.spinner(size: room.size, safeArea: LayoutInsets(view.safeAreaInsets))
         spinner.setLayoutFrame(spot.offsetBy(dx: room.minX, dy: room.minY))

@@ -35,7 +35,7 @@ enum ClusterTaskArtifacts {
     }
 
     static func answer(_ method: String, _ parts: [String], name: String, type: String, version: Int, writes: Bool) -> HTTP1Response? {
-        let id = parts[2], rest = parts.dropFirst(3).map(String.init)
+        let id = parts[2], rest = Array(parts[3...])
         func ok(_ value: JSONValue) -> HTTP1Response { HTTP1Response(status: 200, headers: ["content-type": "application/json"], body: (try? JSONEncoder().encode(value)) ?? Data()) }
         guard method == "GET" else { return nil }
         if rest.isEmpty {
