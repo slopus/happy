@@ -87,6 +87,9 @@ final class TaskArtifactViewController: UIViewController {
 
     /// Its task said something: out of reach, nothing of it stays.
     private func changed() {
+        let writes = server?.edits == true
+        viewer?.writes = writes
+        coming?.writes = writes
         guard server?.closed == true else { return }
         following?.cancel()
         reading?.cancel()
@@ -154,6 +157,8 @@ final class TaskArtifactViewController: UIViewController {
         remove(coming)
         let made = ArtifactViewController(session: session, taskArtifact: ref.id, type: type, version: version, title: server?.shownTitle ?? name)
         made.refused = { [weak self] in self?.server?.check() }
+        made.writes = server?.edits == true
+        made.says = { [weak self] in self?.server?.say($0) }
         coming = made
         if let viewer {
             // An app open over everything gives way to its new version; one the person closed stays closed.
