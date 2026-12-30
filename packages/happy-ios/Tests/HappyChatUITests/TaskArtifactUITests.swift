@@ -10,6 +10,9 @@ final class TaskArtifactUITests: XCTestCase {
         super.setUp()
         continueAfterFailure = false
         _ = skipsQuiescence
+        // Wide enough there for the artifact and its conversation, side by side.
+        XCUIDevice.shared.orientation = pad ? .landscapeLeft : .portrait
+        addTeardownBlock { @MainActor in XCUIDevice.shared.orientation = .portrait }
     }
 
     private var pad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
@@ -68,21 +71,50 @@ final class TaskArtifactUITests: XCTestCase {
     /// Nobody asks for it: the page, the Markdown, the card and the picture are the new version's.
     func testAVersionMadeWhileItIsOpenShowsByItself() {
         for (id, before, after) in [("arthtml", "Version 1", "Version 2"), ("artmarkdown", "This is the first draft", "The agent just changed this"), ("artgenui", "Q3 at a glance", "Q3, final numbers")] {
-            let app = launch(["-open", "task-artifact:\(id)", "-newversion", id, "20"])
+            let app = launch(["-open", "task-artifact:\(id)", "-newversion", id, "40"])
             XCTAssertTrue(any(app, "task-artifact").waitForExistence(timeout: 60), id)
-            XCTAssertTrue(saying(app, before).waitForExistence(timeout: 15), id)
-            sleep(1)
+            XCTAssertTrue(saying(app, before).waitForExistence(timeout: 30), id)
             shot("live-\(id)-before")
-            XCTAssertTrue(saying(app, after).waitForExistence(timeout: 40), id)
+            XCTAssertTrue(saying(app, after).waitForExistence(timeout: 60), id)
             sleep(1)
             shot("live-\(id)-after")
             app.terminate()
         }
     }
 
+    /// The same for a picture and a PDF, whose words nothing reads out: seen in the screenshots.
+    func testANewPictureAndANewPDFShowByThemselves() {
+        for (id, element) in [("artimage", "artifact-tile-0"), ("artpdf", "browser-web")] {
+            let app = launch(["-open", "task-artifact:\(id)", "-newversion", id, "30"])
+            XCTAssertTrue(any(app, element).waitForExistence(timeout: 60), id)
+            shot("live-\(id)-before")
+            sleep(35)
+            XCTAssertTrue(any(app, element).exists, id)
+            shot("live-\(id)-after")
+            app.terminate()
+        }
+    }
+
+    /// A page that asks to run as an app is over everything, its new version
+    /// too; closed, its task's screen is there and offers it again.
+    func testAnAppOpensOverItsTaskAndItsNewVersionTakesItsPlace() {
+        let app = launch(["-open", "task-artifact:artapp", "-newversion", "artapp", "40"])
+        XCTAssertTrue(any(app, "artifact-app").waitForExistence(timeout: 60))
+        XCTAssertTrue(saying(app, "Version 1").waitForExistence(timeout: 30))
+        shot("app-before")
+        XCTAssertTrue(saying(app, "Version 2").waitForExistence(timeout: 60))
+        shot("app-after")
+        any(app, "artifact-app-close").tap()
+        XCTAssertTrue(any(app, "artifact-app-open").waitForExistence(timeout: 10))
+        XCTAssertEqual(app.textFields["server-document-title"].value as? String, "Dot Chase")
+        shot("app-closed")
+        any(app, "artifact-app-open").tap()
+        XCTAssertTrue(saying(app, "Version 2").waitForExistence(timeout: 20))
+    }
+
     /// The same screen stays, and Back is the artifact now; beside it where there is room.
     func testAnOpenConversationBecomesOne() {
-        let app = launch(["-open", "agentlink:offsite", "-becomes", "artifact", "20"])
+        let app = launch(["-open", "agentlink:offsite", "-becomes", "artifact", "30"])
         let field = app.textViews["composer"]
         XCTAssertTrue(field.waitForExistence(timeout: 60), "the plain conversation")
         XCTAssertFalse(any(app, "server-document-title").exists)
@@ -102,10 +134,37 @@ final class TaskArtifactUITests: XCTestCase {
         shot("becomes-artifact")
     }
 
+    /// A card's button says its words in the task's conversation, once, and
+    /// the conversation comes into view; not for someone who may only read.
+    func testACardsButtonIsSentToTheTasksConversation() {
+        let app = launch(["-open", "task-artifact:artgenui"])
+        let button = app.buttons["Break down by plan"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 60))
+        XCTAssertTrue(button.isEnabled)
+        shot("message-before")
+        button.tap()
+        XCTAssertTrue(app.textViews["composer"].waitForExistence(timeout: 15), "its conversation")
+        let sent = any(app, "harness-document-updates")
+        let once = expectation(for: NSPredicate(format: "value == '1'"), evaluatedWith: sent)
+        wait(for: [once], timeout: 20)
+        sleep(2)
+        XCTAssertEqual(sent.value as? String, "1")
+        XCTAssertTrue(saying(app, "Break down by plan").exists)
+        shot("message-after")
+        app.terminate()
+
+        let reader = launch(["-open", "task-artifact:artgenui", "-access", "read"])
+        let off = reader.buttons["Break down by plan"].firstMatch
+        XCTAssertTrue(off.waitForExistence(timeout: 60))
+        XCTAssertFalse(off.isEnabled)
+        shot("message-reader")
+    }
+
     func testLosingTheTaskLeavesNothingOfIt() {
-        let app = launch(["-open", "task-artifact:arthtml", "-accessto", "none", "16"])
-        XCTAssertTrue(saying(app, "Version 1").waitForExistence(timeout: 60))
-        XCTAssertTrue(app.staticTexts["No longer available"].waitForExistence(timeout: 30))
+        let app = launch(["-open", "task-artifact:arthtml", "-accessto", "none", "40"])
+        // Not its words: with a page's to look through, one look can take half a minute on an iPad.
+        XCTAssertTrue(any(app, "browser-web").waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["No longer available"].waitForExistence(timeout: 60))
         XCTAssertTrue(any(app, "browser-web").waitForNonExistence(timeout: 5))
         XCTAssertFalse(saying(app, "days to go").exists)
         shot("lost")

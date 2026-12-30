@@ -9,7 +9,7 @@ import UIKit
 /// one of each type, their files under `/v0/task-artifacts/<agent>`,
 /// followed by `ClusterServerDocuments` as every task with content is.
 /// `-open task-artifact:<id>` opens one: `arthtml`, `artmarkdown`,
-/// `artgenui`, `artimage`, `artpdf`, or `artodd`, of a type made after this
+/// `artgenui`, `artimage`, `artpdf`, `artapp` (a page that runs as an app), or `artodd`, of a type made after this
 /// app. `-becomes artifact <seconds>` turns "Offsite" into one.
 /// `-newversion <id> <seconds>`: its agent makes the next version that long
 /// after the stream opened, and nobody asks for it.
@@ -18,14 +18,15 @@ enum ClusterTaskArtifacts {
     static let served = ProcessInfo.processInfo.arguments.contains("-taskartifacts")
     static let made: [(id: String, name: String, type: String, emoji: String?)] = [
         ("arthtml", "Launch countdown", "html", "🚀"), ("artmarkdown", "Launch brief", "markdown", nil), ("artgenui", "Q3 at a glance", "gen_ui", "📈"),
-        ("artimage", "Poster", "image", nil), ("artpdf", "Launch one-pager", "document", nil), ("artodd", "Made later", "hologram", nil),
+        ("artimage", "Poster", "image", nil), ("artpdf", "Launch one-pager", "document", nil), ("artodd", "Made later", "hologram", nil), ("artapp", "Dot Chase", "html", "🎯"),
     ]
 
     struct File { var path: String, mime: String, data: Data }
 
     /// The version's files, its entry first.
-    static func files(_ type: String, version: Int) -> [File] {
+    static func files(_ id: String, _ type: String, version: Int) -> [File] {
         switch type {
+        case "html" where id == "artapp": [File(path: "index.html", mime: "text/html; charset=utf-8", data: Data(html(version).replacingOccurrences(of: "<head>", with: #"<head><meta name="happy-page-mode" content="app">"#).utf8)), File(path: "page.css", mime: "text/css", data: Data(css.utf8))]
         case "markdown": [File(path: "index.md", mime: "text/markdown", data: Data(markdown(version).utf8))]
         case "gen_ui": [File(path: "render.json", mime: "application/json", data: genUI(version))]
         case "image": [File(path: "poster.png", mime: "image/png", data: poster(version))]
@@ -46,7 +47,7 @@ enum ClusterTaskArtifacts {
             return HTTP1Response(status: 200, headers: ["content-type": rest.last?.hasSuffix(".css") == true ? "text/css" : "text/javascript"], body: Data())
         }
         guard rest.first == "versions", rest.count >= 2, let number = rest[1] == "latest" ? version : Int(rest[1]), (1...version).contains(number) else { return nil }
-        let files = files(type, version: number)
+        let files = files(id, type, version: number)
         if rest.count == 2 {
             let listed = files.map { JSONValue.object(["path": .string($0.path), "mimeType": .string($0.mime), "size": .number(Double($0.data.count))]) }
             // A Happy Cloud server leaves the render document out of the list and serves it by its path.
