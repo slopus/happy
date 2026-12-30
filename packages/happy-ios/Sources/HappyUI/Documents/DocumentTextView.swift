@@ -103,7 +103,7 @@ final class DocumentObjectAttachment: NSTextAttachment, @unchecked Sendable {
             UIColor(Palette.documentCodeFill).setFill()
             UIBezierPath(roundedRect: rect, cornerRadius: DocumentObjectLayout.Metrics.corner).fill()
             let label = Strings.Documents.unsupported as NSString
-            label.draw(at: DocumentObjectLayout.note(label.size(withAttributes: secondary), in: rect.size).origin, withAttributes: secondary)
+            label.draw(at: DocumentObjectLayout.note(label.size(withAttributes: secondary), in: rect.size, rightToLeft: style.traits.layoutDirection == .rightToLeft).origin, withAttributes: secondary)
         }
     }
 
@@ -126,14 +126,16 @@ final class DocumentLayoutFragment: NSTextLayoutFragment, @unchecked Sendable {
     private func marker() -> DocumentMarkerLayout? {
         guard let info, let first = textLineFragments.first, let last = textLineFragments.last else { return nil }
         return DocumentMarkerLayout(kind: info.kind, depth: info.line.depth, firstLine: first.typographicBounds, lastLine: last.typographicBounds,
-                                    origin: layoutFragmentFrame.minX, width: textLayoutManager?.textContainer?.size.width ?? layoutFragmentFrame.maxX)
+                                    origin: layoutFragmentFrame.minX, width: textLayoutManager?.textContainer?.size.width ?? layoutFragmentFrame.maxX, rightToLeft: info.rightToLeft)
     }
+
+    var markerForTesting: DocumentMarkerLayout? { marker() }
 
     /// Where a tap toggles this task, in the fragment's coordinates.
     var checkTarget: CGRect? { marker()?.target }
 
     override var renderingSurfaceBounds: CGRect {
-        // The marker column, left of the text, and a code block's fill past it.
+        // The marker column beside the text, and a code block's fill past it.
         let whole = super.renderingSurfaceBounds.union(CGRect(origin: .zero, size: layoutFragmentFrame.size))
         guard let layout = marker() else { return whole }
         return [layout.marker, layout.decoration].compactMap { $0 }.reduce(whole) { $0.union($1.insetBy(dx: -1, dy: -1)) }
@@ -158,7 +160,9 @@ final class DocumentLayoutFragment: NSTextLayoutFragment, @unchecked Sendable {
                 }
             case .numbered:
                 if let rect = layout.marker, let number = info.number {
-                    let attributes: [NSAttributedString.Key: Any] = [.font: numberFont, .foregroundColor: UIColor(Palette.documentSecondary)]
+                    let attributes: [NSAttributedString.Key: Any] = [.font: numberFont, .foregroundColor: UIColor(Palette.documentSecondary),
+                                                                     // Its full stop on the side away from the text.
+                                                                     .writingDirection: [(info.rightToLeft ? NSWritingDirection.rightToLeft : .leftToRight).rawValue | NSWritingDirectionFormatType.embedding.rawValue]]
                     let place = DocumentMarkerLayout.number((number as NSString).size(withAttributes: attributes), in: rect.offsetBy(dx: point.x, dy: point.y))
                     (number as NSString).draw(at: place.origin, withAttributes: attributes)
                 }

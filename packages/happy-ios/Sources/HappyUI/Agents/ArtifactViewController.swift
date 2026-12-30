@@ -702,15 +702,22 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         try Task.checkCancellation()
         let document = await Task.detached(priority: .userInitiated) { GenUIRenderDocument.parse(body) }.value
         guard let document else { return show(message: Strings.artifactUnavailable) }
-        spinner.stopAnimating()
-        showsContent = true
         // Its own presses take its taps.
         documentTap?.isEnabled = false
         let block = GenUIBlockView()
         block.accessibilityIdentifier = "artifact-gen-ui"
         // The chat's card of this version shares its answers: a secret saved there is marked here.
         if vault == nil { block.interaction.use(.of(session.client, source, version: version.number)) }
-        block.onHeight = { [weak self] _ in self?.view.setNeedsLayout() }
+        block.onHeight = { [weak self] _ in
+            guard let self else { return }
+            // Its card is planned and built off the main thread: until it is
+            // there, this still loads, and a version before it still shows.
+            if !showsContent {
+                spinner.stopAnimating()
+                showsContent = true
+            }
+            view.setNeedsLayout()
+        }
         let card = GenUICard.version(source, version: version.number)
         let fromVault = vault != nil
         // A task's is its own agent's, whoever the version names.

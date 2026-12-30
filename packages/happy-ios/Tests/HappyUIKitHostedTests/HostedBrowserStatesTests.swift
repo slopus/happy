@@ -282,7 +282,7 @@ final class HostedBrowserStatesTests: XCTestCase {
         XCTAssertEqual(web.frame, browser.view.bounds, "The page runs under the header and the home indicator")
         XCTAssertEqual(web.scrollView.adjustedContentInset.top, browser.view.safeAreaInsets.top)
         XCTAssertEqual(web.obscuredContentInsets, UIEdgeInsets(top: browser.view.safeAreaInsets.top, left: 0, bottom: 0, right: 0), "The page is told the header covers its top")
-        XCTAssertEqual(web.isOpaque, false)
+        XCTAssertEqual(web.isOpaque, true, "Once it is there the page's ground is its own")
         XCTAssertEqual(browser.navigationItem.title, "Remote preview")
         XCTAssertEqual(browser.navigationItem.subtitle, "localhost")
         XCTAssertNil(browser.view.subviews.first { $0.accessibilityIdentifier == "browser-route" }, "No “via <computer>” line")
@@ -385,6 +385,47 @@ final class HostedBrowserStatesTests: XCTestCase {
         try await until("the app's page") { appWeb.isLoading == false && appWeb.url != nil }
         XCTAssertEqual(appWeb.obscuredContentInsets, .zero, "An app's page runs under nothing")
         XCTAssertEqual(appWeb.scrollView.contentInsetAdjustmentBehavior, .never)
+    }
+
+    /// A page laid out above the home indicator has its own background
+    /// down to the edge; one with none has what WebKit gives it.
+    func testAPagesBackgroundReachesTheScreensFoot() async throws {
+        let daemon = BrowserStateDaemon()
+        func page(_ style: String, _ rows: Int, scheme: String = "light dark") -> BrowserStateDaemon.Page {
+            .init(body: """
+            <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="\(scheme)"><title>Foot</title></head>
+            <body style="margin:0;font:17px -apple-system;\(style)">\((0..<rows).map { "<p>Row \($0)</p>" }.joined())<p id="last">Last</p></body></html>
+            """)
+        }
+        await daemon.set("/short", page("background:#0a7f3f", 2))
+        await daemon.set("/long", page("background:#0a7f3f", 60))
+        await daemon.set("/plain", page("", 2))
+        await daemon.set("/light", page("", 2, scheme: "light"))
+        let green = [10, 127, 63]
+        for (path, dark, expected) in [("/short", false, green), ("/long", false, green), ("/short", true, green), ("/plain", false, nil), ("/plain", true, nil), ("/light", true, [255, 255, 255])] as [(String, Bool, [Int]?)] {
+            let (window, browser) = try await open(daemon, url: "http://localhost:5173\(path)")
+            defer { window.isHidden = true }
+            window.overrideUserInterfaceStyle = dark ? .dark : .light
+            try await loaded(browser)
+            let web = try XCTUnwrap(browser.web)
+            if path == "/long" { _ = try await web.evaluateJavaScript("window.scrollTo(0, document.body.scrollHeight)") }
+            try await Task.sleep(for: .milliseconds(400))
+            let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+            let foot = try pixel(image, CGPoint(x: 40, y: window.bounds.maxY - 3)), above = try pixel(image, CGPoint(x: 40, y: window.bounds.maxY - browser.view.safeAreaInsets.bottom - 12))
+            print("PAGE_FOOT \(path) dark=\(dark) foot=\(foot) above=\(above)")
+            for (a, b) in zip(foot, expected ?? above) { XCTAssertEqual(a, b, accuracy: 3, "\(path), dark \(dark): foot \(foot), the page above it \(above)") }
+            // What there is to read stays clear of the home indicator.
+            let last = try await web.evaluateJavaScript("document.getElementById('last').getBoundingClientRect().bottom") as? Double
+            XCTAssertLessThanOrEqual(try XCTUnwrap(last) + browser.view.safeAreaInsets.top, window.bounds.height - browser.view.safeAreaInsets.bottom + 0.5, path)
+        }
+    }
+
+    private func pixel(_ image: UIImage, _ point: CGPoint) throws -> [Int] {
+        let cg = try XCTUnwrap(image.cgImage), scale = CGFloat(cg.width) / image.size.width
+        var rgba = [UInt8](repeating: 0, count: 4)
+        let context = try XCTUnwrap(CGContext(data: &rgba, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(cg, in: CGRect(x: -point.x * scale, y: point.y * scale - CGFloat(cg.height) + 1, width: CGFloat(cg.width), height: CGFloat(cg.height)))
+        return rgba.prefix(3).map(Int.init)
     }
 
     func testButtonsFollowHistoryAndTheBackSwipeIsThePagesUntilTheFirstPage() async throws {

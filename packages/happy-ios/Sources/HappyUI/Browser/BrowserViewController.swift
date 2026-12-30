@@ -291,6 +291,17 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         if page?.isSpace != true { HeaderBar.edge(web.scrollView, in: header) }
     }
 
+    /// The page is there: its ground is its own from here. WebKit lays a
+    /// page that doesn't ask for the whole screen out above the home
+    /// indicator, and gives the band under it the page's background only in
+    /// a web view that is opaque. A Space and an app fill the screen.
+    private func takeGround() {
+        guard let web, showsDocument, !web.isOpaque, !isApp, page?.isSpace != true else { return }
+        web.isOpaque = true
+        // One of ours stays; without one WebKit keeps it the page's.
+        web.scrollView.backgroundColor = nil
+    }
+
     /// Only the main frame of this private Space gets numeric offsets. No
     /// script message handler or grant channel is exposed to the page.
     /// A new document needs the current values before its first script.
@@ -365,6 +376,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     private func loadingChanged(_ isLoading: Bool) {
         updateHeader()
         if isLoading { setProgress { $0.begin() }; return }
+        takeGround()
         // A failure says so in its own callback, which may come just after:
         // only a load that ended without one fills the bar.
         DispatchQueue.main.async { [weak self] in
@@ -720,6 +732,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         crashReload = nil
         if isApp, !webView.scrollView.isScrollEnabled { webView.scrollView.pinchGestureRecognizer?.isEnabled = false }
         if isApp { appLoaded?() }
+        takeGround()
         finished?()
         if waits, !retrier.isWaiting { retrier.end(); counted = false }
         updateHeader()

@@ -55,6 +55,32 @@ final class DocumentLayoutTests: XCTestCase {
         assertFrame(code.decoration, rect(-12, -4, 335, 68))
     }
 
+    func testARightToLeftParagraphHasItsMarkersAtTheRight() {
+        // A fragment starts at its text, which here ends 26 short of the right edge.
+        let first = rect(0, 4, 200, 26), origin: CGFloat = 335 - 26 - 200
+        func layout(_ kind: DocumentLineKind, depth: Int = 0, origin: CGFloat = 335 - 26 - 200) -> DocumentMarkerLayout {
+            DocumentMarkerLayout(kind: kind, depth: depth, firstLine: first, lastLine: rect(0, 30, 200, 26), origin: origin, width: 335, rightToLeft: true)
+        }
+        let bullet = layout(.bullet)
+        assertFrame(bullet.marker, rect(335 - 6 - 6 - origin, 14, 6, 6))
+        XCTAssertGreaterThan(bullet.marker!.minX, first.maxX, "clear of the text")
+        XCTAssertEqual(layout(.bullet, depth: 1).marker!.minX, bullet.marker!.minX - 24, "nested further from the right")
+        assertFrame(layout(.numbered(width: 10)).marker, rect(200 + 6, 4, 10, 26))
+        let check = layout(.check)
+        assertFrame(check.marker, rect(335 - 18 - origin, 8, 18, 18))
+        assertFrame(check.target, check.marker!.insetBy(dx: -13, dy: -13))
+        assertFrame(layout(.quote, origin: 335 - 16 - 200).decoration, rect(200 + 13, 4, 3, 52))
+    }
+
+    func testAParagraphStartsWhereItsFirstLetterDoes() {
+        XCTAssertEqual(DocumentDirection.isRightToLeft("Hello שלום"), false)
+        XCTAssertEqual(DocumentDirection.isRightToLeft("12. שלום hello"), true)
+        XCTAssertEqual(DocumentDirection.isRightToLeft("«مرحبا» iOS"), true)
+        XCTAssertEqual(DocumentDirection.isRightToLeft("日本 שלום"), false)
+        XCTAssertNil(DocumentDirection.isRightToLeft("12 + 7 …"))
+        XCTAssertNil(DocumentDirection.isRightToLeft(""))
+    }
+
     func testObjectsTakeTheLineLessItsIndent() {
         assertSize(DocumentObjectLayout.size(.divider(line: 26), width: 353, depth: 0), CGSize(width: 352, height: 26))
         assertSize(DocumentObjectLayout.size(.picture(nil), width: 353, depth: 1), CGSize(width: 328, height: 185))
