@@ -8,6 +8,7 @@ import UIKit
 @MainActor
 final class AgentCallPresentation {
     private weak var shell: ShellViewController?
+    private weak var source: Session?
     private var store: HappyCallsStore?
     private var server: String?
     private var active: HappyCallsStore.Active?
@@ -26,6 +27,7 @@ final class AgentCallPresentation {
         let layout = session.home.arrangement
         let space = layout?.loaded == true ? layout?.spaceId : nil
         server = session.accountID
+        source = session
         store = calls
         observing = Task { [weak self] in
             let current = await calls.current
@@ -60,6 +62,18 @@ final class AgentCallPresentation {
         guard let store, server != id else { return }
         HappyCallKit.shared.hangUp(store: store)
         finish()
+    }
+
+    /// A committed navigation only. Going to the lock screen or away from
+    /// Happy must never be mistaken for the user returning to Home.
+    func topDidChange() {
+        guard let shell, let source, let store, let callId = active?.callId, source.accountID == server,
+              shell.viewIfLoaded?.window?.windowScene?.activationState == .foregroundActive,
+              let top = shell.topViewController else { return }
+        let agent = (top as? ChatViewController)?.voiceFocus(in: source)
+        let layout = source.home.arrangement
+        let space = layout?.loaded == true ? layout?.spaceId : nil
+        Task { await store.focusUpdate(callId: callId, agentId: agent, sidebarSpaceId: space) }
     }
 
     private func tap(_ action: HappyCallStripView.Action) {
@@ -113,6 +127,7 @@ final class AgentCallPresentation {
         observing?.cancel()
         observing = nil
         hideStrip()
+        source = nil
         server = nil
         if let store, message != nil { Task { await store.failureDismiss() } }
         store = nil

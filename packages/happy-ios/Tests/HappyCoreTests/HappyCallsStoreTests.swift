@@ -12,6 +12,7 @@ final class HappyCallsStoreTests: XCTestCase {
         var offered = true
         var offersAgent = false
         var agentAnswer = "a1"
+        var focusHeld = false
         var calls: [String: HappyCallWire.Call] = [:]
         var sent: [String] = []
         var heartbeatError: (any Error)?
@@ -30,6 +31,11 @@ final class HappyCallsStoreTests: XCTestCase {
         func callsOffered() async throws -> Bool { lock.withLock { offered } }
         func callFeatures() async throws -> HappyCallFeatures {
             lock.withLock { HappyCallFeatures(messaging: offered, agent: offersAgent) }
+        }
+        func callFocus(_ callId: String, agentId: String?, sidebarSpaceId: String?) async throws {
+            record("focus \(callId) \(agentId ?? "home") \(sidebarSpaceId ?? "none")")
+            while lock.withLock({ focusHeld }) { try await Task.sleep(for: .milliseconds(5)) }
+            throw AgentClientError.status(404, code: "not_found", message: nil)
         }
         func callAgent(_ agentId: String?, sidebarSpaceId: String?) async throws -> (HappyCallWire.Call, HappyCallWire.Session) {
             record("agent \(agentId ?? "home") \(sidebarSpaceId ?? "none")")
@@ -170,6 +176,30 @@ final class HappyCallsStoreTests: XCTestCase {
         }
         XCTAssertEqual(server.log.filter { $0.hasPrefix("agent") || $0.hasPrefix("join") }, ["agent a1 none"])
         await store.leave()
+    }
+
+    func testFocusIsSerialBestEffortAndChangesNeitherParticipantNorCall() async throws {
+        let (store, server, _) = await make(agent: true)
+        server.lock.withLock { server.focusHeld = true }
+        try await store.startAgent("a1", title: nil, sidebarSpaceId: "one")
+        await store.focusUpdate(callId: "c1", agentId: "a1", sidebarSpaceId: "one")
+        await store.focusUpdate(callId: "other", agentId: "elsewhere", sidebarSpaceId: nil)
+        await store.focusUpdate(callId: "c1", agentId: "a2", sidebarSpaceId: "one")
+        try await eventually { server.log.contains("focus c1 a2 one") }
+        await store.focusUpdate(callId: "c1", agentId: "a3", sidebarSpaceId: nil)
+        await store.focusUpdate(callId: "c1", agentId: nil, sidebarSpaceId: "two")
+        XCTAssertEqual(server.log.filter { $0.hasPrefix("focus") }, ["focus c1 a2 one"])
+        server.lock.withLock { server.focusHeld = false }
+        try await eventually { server.log.contains("focus c1 home two") }
+        let state = await store.current
+        XCTAssertEqual(state.active?.call?.destination, .agent(id: "a1", title: "Launch"))
+        XCTAssertNil(state.failure)
+        await store.leave()
+        await store.focusUpdate(callId: "c1", agentId: "later", sidebarSpaceId: nil)
+        try await store.start(channelId: "humans")
+        await store.focusUpdate(callId: "c1", agentId: "human", sidebarSpaceId: nil)
+        await store.leave()
+        XCTAssertEqual(server.log.filter { $0.hasPrefix("focus") }, ["focus c1 a2 one", "focus c1 home two"])
     }
 
     func testOnlyTheCurrentAgentsEndEventClosesMediaAndFailureIsVisible() async throws {

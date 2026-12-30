@@ -1113,6 +1113,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// The conversation shown: empty for new work until the daemon made it.
     var shownAgentId: String { media.agentId }
 
+    func voiceFocus(in source: Session) -> String? {
+        guard session === source, !previewing, !isReduced, mayWrite == true, !shownAgentId.isEmpty else { return nil }
+        return shownAgentId
+    }
+
     /// The conversation's detail, over it: its numbers, its family and its
     /// activity, and its rename. New work has none until the daemon made it.
     private func openDetail() {

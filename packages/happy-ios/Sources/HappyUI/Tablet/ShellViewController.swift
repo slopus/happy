@@ -615,6 +615,7 @@ extension ShellViewController: UINavigationControllerDelegate {
         // started from.
         if navigationController === main { followMainPanel() }
         CallController.shared.topDidChange()
+        if navigationController === (isExpanded ? main : phone) { agentCall.topDidChange() }
     }
 
     /// Every screen in the stack, legacy and agent alike, is gone back to

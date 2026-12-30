@@ -175,6 +175,9 @@ public actor HappyCallsStore {
         var heartbeat: Task<Void, Never>?
         var renew: Task<Void, Never>?
         var mediaOpening: Task<Void, Never>?
+        var focus: Focus?
+        var pendingFocus: Focus?
+        var focusSender: Task<Void, Never>?
         /// Credentials asked for in a row without the relay taking one.
         var retries = 0
         var closed = false
@@ -420,6 +423,29 @@ public actor HappyCallsStore {
 
     // MARK: Joining
 
+    private struct Focus: Equatable {
+        var agentId: String?
+        var spaceId: String?
+    }
+
+    /// The caller changed screens. No conversation content, channel or
+    /// participant changes travel here. One request at a time, latest wins.
+    public func focusUpdate(callId: String, agentId: String?, sidebarSpaceId: String?) {
+        guard let current = attempt, current.callId == callId, current.focus != nil,
+              state.active?.destination.isAgent == true else { return }
+        let focus = Focus(agentId: agentId, spaceId: sidebarSpaceId)
+        current.pendingFocus = focus == current.focus ? nil : focus
+        guard current.pendingFocus != nil, current.focusSender == nil else { return }
+        current.focusSender = Task {
+            defer { current.focusSender = nil }
+            while attempt === current, !Task.isCancelled, let next = current.pendingFocus {
+                current.pendingFocus = nil
+                current.focus = next
+                try? await routes.callFocus(callId, agentId: next.agentId, sidebarSpaceId: next.spaceId)
+            }
+        }
+    }
+
     /// Starts the channel's call, or joins the one going on there, leaving
     /// any other first. Returns once joined and the media is opening.
     public func start(channelId: String) async throws {
@@ -433,7 +459,8 @@ public actor HappyCallsStore {
         guard state.agentCalls else { throw HappyCallsError.off }
         guard attempt == nil else { throw HappyCallsError.refused(L.native_happyCalls_inProgress) }
         let routes = routes
-        try await join(destination: .agent(id: agentId, title: title), callId: nil, outgoing: true) {
+        try await join(destination: .agent(id: agentId, title: title), callId: nil, outgoing: true,
+                       focus: Focus(agentId: agentId, spaceId: sidebarSpaceId)) {
             try await routes.callAgent(agentId, sidebarSpaceId: sidebarSpaceId)
         }
     }
@@ -455,10 +482,11 @@ public actor HappyCallsStore {
         try await join(destination: .channel(channelId), callId: callId, outgoing: false) { try await routes.callJoin(callId) }
     }
 
-    private func join(destination: HappyCallWire.Destination, callId: String?, outgoing: Bool, send: @Sendable () async throws -> (HappyCallWire.Call, HappyCallWire.Session)) async throws {
+    private func join(destination: HappyCallWire.Destination, callId: String?, outgoing: Bool, focus: Focus? = nil, send: @Sendable () async throws -> (HappyCallWire.Call, HappyCallWire.Session)) async throws {
         guard state.available else { throw HappyCallsError.off }
         if attempt != nil { leave() }
         let current = Attempt()
+        current.focus = focus
         attempt = current
         if let callId { declined.remove(callId) }
         update {
@@ -549,6 +577,7 @@ public actor HappyCallsStore {
         current.heartbeat?.cancel()
         current.renew?.cancel()
         current.mediaOpening?.cancel()
+        current.focusSender?.cancel()
         current.media?.close()
         update {
             $0.active = nil

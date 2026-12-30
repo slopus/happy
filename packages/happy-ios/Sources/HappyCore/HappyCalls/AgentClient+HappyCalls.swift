@@ -9,6 +9,7 @@ public protocol HappyCallRoutes: Sendable {
     func callsOffered() async throws -> Bool
     func callFeatures() async throws -> HappyCallFeatures
     func callAgent(_ agentId: String?, sidebarSpaceId: String?) async throws -> (HappyCallWire.Call, HappyCallWire.Session)
+    func callFocus(_ callId: String, agentId: String?, sidebarSpaceId: String?) async throws
     /// Starts the channel's call, or joins the one going on there.
     func callStart(channelId: String) async throws -> (HappyCallWire.Call, HappyCallWire.Session)
     func callJoin(_ callId: String) async throws -> (HappyCallWire.Call, HappyCallWire.Session)
@@ -37,6 +38,7 @@ public struct HappyCallFeatures: Equatable, Sendable {
 extension HappyCallRoutes {
     public func callFeatures() async throws -> HappyCallFeatures { HappyCallFeatures(messaging: try await callsOffered()) }
     public func callAgent(_ agentId: String?, sidebarSpaceId: String?) async throws -> (HappyCallWire.Call, HappyCallWire.Session) { throw HappyCallsError.off }
+    public func callFocus(_ callId: String, agentId: String?, sidebarSpaceId: String?) async throws {}
 }
 
 extension AgentClient: HappyCallRoutes {
@@ -66,6 +68,12 @@ extension AgentClient: HappyCallRoutes {
         // ClientIdTransport adds the ID this process registered for client tools.
         let path = agentId.map { "/v0/agents/" + Self.escape($0) + "/call" } ?? "/v0/calls/agent"
         return try await callAnswer("POST", path, sidebarSpaceId: sidebarSpaceId)
+    }
+
+    public func callFocus(_ callId: String, agentId: String?, sidebarSpaceId: String?) async throws {
+        var body: [String: JSONValue] = ["agentId": agentId.map(JSONValue.string) ?? .null]
+        if let sidebarSpaceId, !sidebarSpaceId.isEmpty { body["sidebarSpaceId"] = .string(sidebarSpaceId) }
+        _ = try await send("POST", Self.callPath(callId) + "/focus", json: .object(body))
     }
 
     public func callStart(channelId: String) async throws -> (HappyCallWire.Call, HappyCallWire.Session) {
