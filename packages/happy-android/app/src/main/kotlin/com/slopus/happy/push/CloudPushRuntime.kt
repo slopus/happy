@@ -54,6 +54,7 @@ class CloudPushRuntime(
         exchange = { native -> relay.exchange(native, installation.getOrCreate(), context.packageName, locale()) },
         notificationsAllowed = { NotificationManagerCompat.from(context).areNotificationsEnabled() },
         appId = context.packageName, locale = ::locale,
+        status = { CloudPushStatus.read(context) },
         registered = { registeredOn.tryEmit(it.connectionId) },
         farewell = ::farewell,
     )

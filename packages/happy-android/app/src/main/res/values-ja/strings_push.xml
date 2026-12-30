@@ -50,4 +50,5 @@
     <string name="push_delete_failed">プッシュトークンを削除できませんでした。</string>
     <string name="notification_channel_default">デフォルト</string>
     <string name="notification_channel_messages">メッセージ</string>
+    <string name="notification_channel_urgent">緊急通知</string>
 </resources>

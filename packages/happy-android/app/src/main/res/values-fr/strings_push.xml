@@ -51,4 +51,5 @@
     <string name="push_delete_failed">Impossible de supprimer le jeton push.</string>
     <string name="notification_channel_default">Par défaut</string>
     <string name="notification_channel_messages">Messages</string>
+    <string name="notification_channel_urgent">Alertes urgentes</string>
 </resources>

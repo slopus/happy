@@ -50,4 +50,5 @@
     <string name="push_delete_failed">Impossibile eliminare il token push.</string>
     <string name="notification_channel_default">Predefinito</string>
     <string name="notification_channel_messages">Messaggi</string>
+    <string name="notification_channel_urgent">Avvisi urgenti</string>
 </resources>

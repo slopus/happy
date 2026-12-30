@@ -132,7 +132,7 @@ object HappyUrls {
      * `teams`, `policies` and `plugins`, still written and read.
      */
     val SETTINGS_PAGES = listOf(
-        "general", "account", "sharing", "servers", "instructions", "secrets", "providers", "providers/import",
+        "general", "account", "notifications", "sharing", "servers", "instructions", "secrets", "providers", "providers/import",
         "providers/add", "providers/add/openai", "providers/add/anthropic", "providers/add/api-key",
         "usage", "voice", "mobile-access", "members", "roles", "policy", "mcp", "computes", "permissions",
         "devices", "browser", "teams", "policies", "compute", "tunnels", "repositories", "plugins", "skills",
