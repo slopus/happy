@@ -47,7 +47,6 @@ import com.slopus.happy.connection.ChatMessage
 import com.slopus.happy.connection.ChatOption
 import com.slopus.happy.connection.ChatRole
 import com.slopus.happy.connection.ChatStatus
-import com.slopus.happy.connection.CloudHome
 import com.slopus.happy.connection.CloudInviter
 import com.slopus.happy.connection.CloudInvitePreview
 import com.slopus.happy.connection.CloudInviteRefusal
