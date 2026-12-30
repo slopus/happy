@@ -31,7 +31,7 @@ final class NavigationTitleTextSizeTests: XCTestCase {
         let navigation = UINavigationController(rootViewController: controller)
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
         window.traitOverrides.preferredContentSizeCategory = category
-        window.traitOverrides.displayScale = 3
+        window.traitOverrides.displayScale = deviceScale
         window.rootViewController = navigation
         window.isHidden = false
         settle(window, navigation, controller)

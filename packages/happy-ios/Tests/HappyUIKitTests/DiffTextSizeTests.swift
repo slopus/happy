@@ -73,8 +73,9 @@ final class DiffTextSizeTests: XCTestCase {
     /// label, fit the frames the plan gave them, at every size.
     func testRowsFitTheirTextAtEverySize() throws {
         let render = RenderServices.isolated()
+        let scale = deviceScale
         for category in categories {
-            let text = environment(category)
+            let text = environment(category, scale: scale)
             let plan = DiffChunkPlan(source: Self.source, width: 393, render: render, syntaxDeadline: nil, text: text)
             let file = try XCTUnwrap(plan.files.first)
             let metrics = file.metrics
@@ -83,7 +84,7 @@ final class DiffTextSizeTests: XCTestCase {
                 switch row {
                 case .line(let line):
                     let size = labelSize(DiffStyle.lineText(line.spans, metrics: metrics))
-                    XCTAssertEqual(pixel(size.height, 3), layout.lineHeight, accuracy: 0.001, "row height, \(category.rawValue)")
+                    XCTAssertEqual(pixel(size.height, scale), layout.lineHeight, accuracy: 0.001, "row height, \(category.rawValue)")
                     // The code canvas holds the line past its 6pt inset.
                     XCTAssertLessThanOrEqual(DiffFileLayout.Metrics.codePaddingLeft + size.width, layout.contentWidth + 0.5, category.rawValue)
                     if let number = line.newNo ?? line.oldNo, let frame = layout.lineNumber {
@@ -94,7 +95,7 @@ final class DiffTextSizeTests: XCTestCase {
                     XCTAssertLessThanOrEqual(marker.width, layout.marker.width + 0.001, "marker, \(category.rawValue)")
                 case .hunk(let hunk):
                     let size = labelSize(DiffStyle.hunkText(hunk, canExpand: false, metrics: metrics))
-                    XCTAssertEqual(pixel(size.height, 3), layout.lineHeight, accuracy: 0.001, "hunk, \(category.rawValue)")
+                    XCTAssertEqual(pixel(size.height, scale), layout.lineHeight, accuracy: 0.001, "hunk, \(category.rawValue)")
                 case .message:
                     break
                 }
