@@ -127,6 +127,8 @@ extension TraditionalChineseText {
         "給 \(email) 的邀請將失效。你之後可以重新傳送邀請。"
     }
     public var cloudInvites_revokeTitle: String { "要撤銷此邀請嗎？" }
+    public var cloudSettings_general: String { "一般" }
+    public var cloudSettings_happyMcpFooter: String { "成員可以連接外部應用程式來讀取任務。經授權後，應用程式還可以建立任務和傳送訊息。關閉此選項會中斷這些應用程式的連線。安裝 MCP 伺服器需另行設定。" }
     public var cloudSettings_loadFailed: String { "無法載入清單" }
     public var cloudSettings_noSecrets: String { "沒有可顯示的機密" }
     public var cloudSettings_ownerAgent: String { "代理" }

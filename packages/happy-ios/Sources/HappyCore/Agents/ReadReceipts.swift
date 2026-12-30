@@ -459,15 +459,3 @@ public struct ServerReceiptSettings: Equatable, Sendable {
                   smallGroupMaxMembers: whole(Self.smallGroupKey) ?? 100)
     }
 }
-
-extension AgentClient {
-    public func serverReceiptSettings() async throws -> ServerReceiptSettings {
-        ServerReceiptSettings(config: try await decode(JSONValue.self, "GET", "/v0/config"))
-    }
-
-    /// One of `ServerReceiptSettings`' keys, as the owner set it; the
-    /// settings as the server then holds them.
-    public func setServerReceiptSetting(_ key: String, _ value: JSONValue) async throws -> ServerReceiptSettings {
-        ServerReceiptSettings(config: try await decode(JSONValue.self, "PATCH", "/v0/config", json: .object(["settings": .object([key: value])])))
-    }
-}

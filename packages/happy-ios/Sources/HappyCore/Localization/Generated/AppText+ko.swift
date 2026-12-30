@@ -127,6 +127,8 @@ extension KoreanText {
         "\(email)에 대한 초대가 무효가 됩니다. 나중에 다시 초대할 수 있습니다."
     }
     public var cloudInvites_revokeTitle: String { "이 초대를 철회하시겠습니까?" }
+    public var cloudSettings_general: String { "일반" }
+    public var cloudSettings_happyMcpFooter: String { "멤버는 외부 앱을 연결해 작업을 읽을 수 있습니다. 권한을 부여하면 앱에서 작업을 만들고 메시지를 보낼 수도 있습니다. 이 설정을 끄면 해당 앱의 연결이 해제됩니다. MCP 서버 설치는 별도입니다." }
     public var cloudSettings_loadFailed: String { "목록을 불러올 수 없습니다" }
     public var cloudSettings_noSecrets: String { "표시할 시크릿이 없습니다" }
     public var cloudSettings_ownerAgent: String { "에이전트" }

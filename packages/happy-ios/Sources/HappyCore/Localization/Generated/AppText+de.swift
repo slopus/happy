@@ -127,6 +127,8 @@ extension GermanText {
         "Die Einladung für \(email) wird ungültig. Du kannst später eine neue Einladung senden."
     }
     public var cloudInvites_revokeTitle: String { "Diese Einladung widerrufen?" }
+    public var cloudSettings_general: String { "Allgemein" }
+    public var cloudSettings_happyMcpFooter: String { "Mitglieder können externe Apps verbinden, um Aufgaben zu lesen und mit Erlaubnis Aufgaben zu erstellen und Nachrichten zu senden. Beim Ausschalten werden diese Apps getrennt. Die Installation von MCP-Servern ist davon unabhängig." }
     public var cloudSettings_loadFailed: String { "Liste konnte nicht geladen werden" }
     public var cloudSettings_noSecrets: String { "Keine Secrets vorhanden" }
     public var cloudSettings_ownerAgent: String { "Agent" }

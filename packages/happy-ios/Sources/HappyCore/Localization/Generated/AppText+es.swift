@@ -127,6 +127,8 @@ extension SpanishText {
         "La invitación para \(email) dejará de ser válida. Podrás enviar otra más adelante."
     }
     public var cloudInvites_revokeTitle: String { "¿Revocar esta invitación?" }
+    public var cloudSettings_general: String { "General" }
+    public var cloudSettings_happyMcpFooter: String { "Los miembros pueden conectar aplicaciones externas para leer tareas y, con permiso, crear tareas y enviar mensajes. Si desactivas esta opción, esas aplicaciones se desconectarán. La instalación de servidores MCP es independiente." }
     public var cloudSettings_loadFailed: String { "No se pudo cargar la lista" }
     public var cloudSettings_noSecrets: String { "No hay secretos que mostrar" }
     public var cloudSettings_ownerAgent: String { "Agente" }

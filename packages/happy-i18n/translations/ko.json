@@ -8,6 +8,8 @@
     "cloudSettings.ownerTeam": "서버",
     "cloudSettings.ownerMine": "내 항목",
     "cloudSettings.ownerAgent": "에이전트",
+    "cloudSettings.general": "일반",
+    "cloudSettings.happyMcpFooter": "멤버는 외부 앱을 연결해 작업을 읽을 수 있습니다. 권한을 부여하면 앱에서 작업을 만들고 메시지를 보낼 수도 있습니다. 이 설정을 끄면 해당 앱의 연결이 해제됩니다. MCP 서버 설치는 별도입니다.",
     "voiceStatusBar.tapToEnd": "탭하여 종료",
     "voiceStatusBar.connecting": "연결 중…",
     "voiceStatusBar.error": "연결 오류",

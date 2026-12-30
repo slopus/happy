@@ -127,6 +127,8 @@ extension CatalanText {
         "La invitació per a \(email) deixarà de ser vàlida. Més endavant en podràs enviar una altra."
     }
     public var cloudInvites_revokeTitle: String { "Vols revocar aquesta invitació?" }
+    public var cloudSettings_general: String { "General" }
+    public var cloudSettings_happyMcpFooter: String { "Els membres poden connectar aplicacions externes per llegir tasques i, amb permís, crear tasques i enviar missatges. Si desactives aquesta opció, les aplicacions es desconnectaran. La instal·lació de servidors MCP és independent." }
     public var cloudSettings_loadFailed: String { "No s’ha pogut carregar la llista" }
     public var cloudSettings_noSecrets: String { "No hi ha secrets per mostrar" }
     public var cloudSettings_ownerAgent: String { "Agent" }

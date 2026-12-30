@@ -8,6 +8,8 @@
     "cloudSettings.ownerTeam": "伺服器",
     "cloudSettings.ownerMine": "我的",
     "cloudSettings.ownerAgent": "代理",
+    "cloudSettings.general": "一般",
+    "cloudSettings.happyMcpFooter": "成員可以連接外部應用程式來讀取任務。經授權後，應用程式還可以建立任務和傳送訊息。關閉此選項會中斷這些應用程式的連線。安裝 MCP 伺服器需另行設定。",
     "voiceStatusBar.tapToEnd": "點按結束",
     "voiceStatusBar.connecting": "連接中…",
     "voiceStatusBar.error": "連接錯誤",

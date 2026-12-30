@@ -10,6 +10,8 @@
     <string name="cloud_settings_owner_team">Server</string>
     <string name="cloud_settings_owner_mine">I miei segreti</string>
     <string name="cloud_settings_owner_agent">Agente</string>
+    <string name="cloud_settings_general">Generali</string>
+    <string name="cloud_settings_happy_mcp_footer">I membri possono collegare app esterne per leggere le attività e, con il loro consenso, crearne di nuove e inviare messaggi. Disattivando questa opzione, le app vengono scollegate. L’installazione di server MCP è separata.</string>
 
     <string name="voice_status_bar_tap_to_end">tocca per terminare</string>
     <string name="voice_status_bar_connecting">Connessione…</string>

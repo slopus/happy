@@ -8,6 +8,8 @@
     "cloudSettings.ownerTeam": "Сервер",
     "cloudSettings.ownerMine": "Мои секреты",
     "cloudSettings.ownerAgent": "Агент",
+    "cloudSettings.general": "Основные",
+    "cloudSettings.happyMcpFooter": "Участники могут подключать внешние приложения для чтения задач. С разрешения участника приложение также может создавать задачи и отправлять сообщения. Если выключить эту настройку, приложения отключатся. Установка MCP-серверов настраивается отдельно.",
     "voiceStatusBar.tapToEnd": "нажмите, чтобы завершить",
     "voiceStatusBar.connecting": "Подключение…",
     "voiceStatusBar.error": "Ошибка соединения",

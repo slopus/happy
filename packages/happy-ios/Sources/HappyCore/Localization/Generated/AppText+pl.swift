@@ -127,6 +127,8 @@ extension PolishText {
         "Zaproszenie dla \(email) straci ważność. Później możesz wysłać nowe zaproszenie."
     }
     public var cloudInvites_revokeTitle: String { "Unieważnić to zaproszenie?" }
+    public var cloudSettings_general: String { "Ogólne" }
+    public var cloudSettings_happyMcpFooter: String { "Osoby na serwerze mogą łączyć zewnętrzne aplikacje, aby czytać zadania, a za zgodą także tworzyć zadania i wysyłać wiadomości. Wyłączenie tej opcji rozłącza te aplikacje. Instalacja serwerów MCP jest niezależna od tej opcji." }
     public var cloudSettings_loadFailed: String { "Nie udało się wczytać listy" }
     public var cloudSettings_noSecrets: String { "Brak sekretów do wyświetlenia" }
     public var cloudSettings_ownerAgent: String { "Agent" }

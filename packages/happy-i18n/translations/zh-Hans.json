@@ -8,6 +8,8 @@
     "cloudSettings.ownerTeam": "服务器",
     "cloudSettings.ownerMine": "我的",
     "cloudSettings.ownerAgent": "代理",
+    "cloudSettings.general": "通用",
+    "cloudSettings.happyMcpFooter": "成员可以连接外部应用来读取任务。经授权后，应用还可以创建任务和发送消息。关闭此选项会断开这些应用的连接。安装 MCP 服务器需另行设置。",
     "voiceStatusBar.tapToEnd": "点按结束",
     "voiceStatusBar.connecting": "连接中…",
     "voiceStatusBar.error": "连接错误",

@@ -4,9 +4,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -21,7 +21,8 @@ import androidx.navigation.NavHostController
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
 import com.slopus.happy.agent.ServerReceipts
-import com.slopus.happy.agent.ServerReceiptsEditor
+import com.slopus.happy.agent.ServerSettings
+import com.slopus.happy.agent.ServerSettingsEditor
 import com.slopus.happy.ui.components.Item
 import com.slopus.happy.ui.components.ItemGroup
 import com.slopus.happy.ui.components.LoadingIndicator
@@ -41,6 +42,8 @@ object ServerSettingsTags {
     const val ROW = "agentSettings.server"
     const val LOADING = "serverSettings.loading"
     const val FAILED = "serverSettings.failed"
+    const val HAPPY_MCP = "serverSettings.happyMcp"
+    const val HAPPY_MCP_ROW = "serverSettings.happyMcpRow"
     const val RECEIPTS = "serverSettings.receipts"
     const val RECEIPTS_ROW = "serverSettings.receiptsRow"
     fun days(days: Int) = "serverSettings.days.$days"
@@ -50,24 +53,46 @@ object ServerSettingsTags {
 class ServerSettingsActions(
     val onBack: () -> Unit = {},
     val onRetry: () -> Unit = {},
+    val onHappyMcp: (Boolean) -> Unit = {},
     val onEnabled: (Boolean) -> Unit = {},
     val onReadTimesDays: (Int) -> Unit = {},
     val onSmallGroup: (Int) -> Unit = {},
 )
 
 /**
- * Settings › Server, for the server's owner only (members are refused, `403`): its Read
- * receipts in desktop's Administration words. The switch (off, every message shows one tick),
+ * Settings › Server, for the server's owner only. Supported servers have a General card
+ * with Happy MCP above Read receipts. The switch (off, every message shows one tick),
  * Keep read times (Don't keep, 7 days, 30 days, 90 days, 1 year), and Read times in
  * conversations up to (10 to 1,000 members), each a choice with a check, idle while receipts
  * are off. A value set some other way is listed after the choices.
  */
 @Composable
-fun ServerSettingsScreen(state: ServerReceiptsEditor.State, actions: ServerSettingsActions) {
+fun ServerSettingsScreen(state: ServerSettingsEditor.State, actions: ServerSettingsActions) {
     AgentPage(stringResource(R.string.server_settings_title), actions.onBack) {
-        val receipts = state.receipts
+        val settings = state.settings
         when {
-            receipts != null -> for (section in serverReceiptsSections(receipts, state.saving, actions)) SettingsCard(section)
+            settings != null -> {
+                settings.happyMcpEnabled?.let { enabled ->
+                    SettingsCard(
+                        SettingsSection(
+                            listOf(
+                                SettingsEntry(
+                                    id = ServerSettingsTags.HAPPY_MCP_ROW,
+                                    title = stringResource(R.string.server_happy_mcp),
+                                    toggle = enabled,
+                                    onToggle = actions.onHappyMcp,
+                                    toggleTag = ServerSettingsTags.HAPPY_MCP,
+                                    chevron = false,
+                                    loading = state.savingHappyMcp,
+                                ),
+                            ),
+                            title = stringResource(R.string.cloud_settings_general),
+                            footer = stringResource(R.string.cloud_settings_happy_mcp_footer),
+                        ),
+                    )
+                }
+                for (section in serverReceiptsSections(settings.receipts, state.savingReceipts, actions)) SettingsCard(section)
+            }
             state.failed -> ItemGroup(footer = stringResource(R.string.server_settings_failed), modifier = Modifier.testTag(ServerSettingsTags.FAILED)) {
                 Item(title = stringResource(R.string.common_retry), titleColor = HappyTheme.colors.textLink, showChevron = false, onClick = actions.onRetry)
             }
@@ -152,11 +177,16 @@ private fun membersLabel(members: Int): String {
     return if (members == ServerReceipts.MEMBERS_DEFAULT) stringResource(R.string.server_default, label) else label
 }
 
-/** The Server page over [connectionId]'s [ServerReceiptsEditor], followed while it shows. */
+/** The Server page over [connectionId]'s [ServerSettingsEditor], followed while it shows. */
 @Composable
 internal fun ServerSettingsPage(graph: AppGraph, nav: NavHostController, connectionId: String) {
     val session = remember(connectionId) { graph.agentSessions.session(connectionId) } ?: return
-    val editor = session.serverReceipts
+    val permissions by session.permissions.collectAsStateWithLifecycle()
+    if (!permissions.owner) {
+        LaunchedEffect(session) { nav.popBackStack() }
+        return
+    }
+    val editor = session.serverSettings
     DisposableEffect(editor) {
         val following = editor.follow()
         onDispose { following.close() }
@@ -166,6 +196,7 @@ internal fun ServerSettingsPage(graph: AppGraph, nav: NavHostController, connect
         ServerSettingsActions(
             onBack = { nav.popBackStack() },
             onRetry = { editor.refresh() },
+            onHappyMcp = { editor.change(ServerSettings.HAPPY_MCP, JsonPrimitive(it)) },
             onEnabled = { editor.change(ServerReceipts.ENABLED, JsonPrimitive(it)) },
             onReadTimesDays = { editor.change(ServerReceipts.READ_TIMES_DAYS, JsonPrimitive(it)) },
             onSmallGroup = { editor.change(ServerReceipts.SMALL_GROUP, JsonPrimitive(it)) },

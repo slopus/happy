@@ -127,6 +127,8 @@ extension PortugueseText {
         "O convite para \(email) deixará de ser válido. Você poderá enviar outro mais tarde."
     }
     public var cloudInvites_revokeTitle: String { "Revogar este convite?" }
+    public var cloudSettings_general: String { "Geral" }
+    public var cloudSettings_happyMcpFooter: String { "Os membros podem conectar aplicativos externos para ler tarefas e, com permissão, criar tarefas e enviar mensagens. Desativar esta opção desconecta esses aplicativos. A instalação de servidores MCP é independente." }
     public var cloudSettings_loadFailed: String { "Não foi possível carregar a lista" }
     public var cloudSettings_noSecrets: String { "Nenhum segredo para exibir" }
     public var cloudSettings_ownerAgent: String { "Agente" }

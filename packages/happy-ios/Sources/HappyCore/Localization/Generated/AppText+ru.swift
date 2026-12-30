@@ -127,6 +127,8 @@ extension RussianText {
         "Приглашение для \(email) перестанет действовать. Позже можно будет отправить новое приглашение."
     }
     public var cloudInvites_revokeTitle: String { "Отозвать это приглашение?" }
+    public var cloudSettings_general: String { "Основные" }
+    public var cloudSettings_happyMcpFooter: String { "Участники могут подключать внешние приложения для чтения задач. С разрешения участника приложение также может создавать задачи и отправлять сообщения. Если выключить эту настройку, приложения отключатся. Установка MCP-серверов настраивается отдельно." }
     public var cloudSettings_loadFailed: String { "Не удалось загрузить список" }
     public var cloudSettings_noSecrets: String { "Нет секретов для отображения" }
     public var cloudSettings_ownerAgent: String { "Агент" }

@@ -127,6 +127,8 @@ extension EnglishText {
         "The invitation for \(email) will no longer work. You can send a new invitation later."
     }
     public var cloudInvites_revokeTitle: String { "Revoke this invite?" }
+    public var cloudSettings_general: String { "General" }
+    public var cloudSettings_happyMcpFooter: String { "Members can connect external apps to read tasks and, with permission, create tasks and send messages. Turning this off disconnects those apps. Installing MCP servers is separate." }
     public var cloudSettings_loadFailed: String { "Couldn’t load this list" }
     public var cloudSettings_noSecrets: String { "No secrets to show" }
     public var cloudSettings_ownerAgent: String { "Agent" }

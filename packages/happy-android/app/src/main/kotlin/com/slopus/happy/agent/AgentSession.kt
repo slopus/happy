@@ -1619,10 +1619,10 @@ class AgentSession internal constructor(
         settingsQueued.trySend(Unit)
     }
 
-    /** The server's read receipts as the owner's Settings › Server shows and changes them, on the main thread ([ServerReceiptsEditor]). */
-    val serverReceipts: ServerReceiptsEditor by lazy {
-        val source = ServerReceiptsSource { method, path, body -> client.decode<JsonObject>(method, path, body) }
-        ServerReceiptsEditor(source, events, CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]) + Dispatchers.Main.immediate))
+    /** The settings on the owner's Settings › Server page, on the main thread ([ServerSettingsEditor]). */
+    val serverSettings: ServerSettingsEditor by lazy {
+        val source = ServerSettingsSource { method, path, body -> client.decode<JsonObject>(method, path, body) }
+        ServerSettingsEditor(source, events, CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]) + Dispatchers.Main.immediate))
     }
 
     /** The person's own profile on this agent, as Settings' Profile row and page show it. */

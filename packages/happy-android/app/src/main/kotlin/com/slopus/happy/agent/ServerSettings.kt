@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.slopus.happy.chat.bool
 import com.slopus.happy.chat.long
 import com.slopus.happy.chat.obj
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -69,22 +70,44 @@ data class ServerReceipts(val enabled: Boolean, val readTimesDays: Int, val smal
     }
 }
 
-/** Reads and changes [ServerReceipts] through `/v0/config`; a member's change is refused (`403`), so only owners are offered it. */
-class ServerReceiptsSource(private val call: suspend (method: String, path: String, body: JsonElement?) -> JsonObject) {
-    suspend fun read(): ServerReceipts = call("GET", "/v0/config", null).let { ServerReceipts.of(it["config"].obj ?: it) }
+/** Owner settings from one configuration. Only supporting servers return a Boolean for Happy MCP. */
+@Immutable
+data class ServerSettings(val receipts: ServerReceipts, val happyMcpEnabled: Boolean? = null) {
+    fun with(key: String, value: JsonPrimitive): ServerSettings = when (key) {
+        HAPPY_MCP -> if (happyMcpEnabled != null) copy(happyMcpEnabled = value.bool) else this
+        else -> copy(receipts = receipts.with(key, value))
+    }
 
-    /** Sets one of [ServerReceipts]' keys to [value]; answers what the server then holds. */
-    suspend fun save(key: String, value: JsonPrimitive): ServerReceipts {
+    companion object {
+        const val HAPPY_MCP = "happyMcp"
+
+        fun of(answer: JsonObject): ServerSettings {
+            val config = answer["config"].obj ?: answer
+            return ServerSettings(ServerReceipts.of(config), config[HAPPY_MCP].obj?.get("enabled").bool)
+        }
+    }
+}
+
+class ServerSettingsSource(private val call: suspend (method: String, path: String, body: JsonElement?) -> JsonObject) {
+    suspend fun read(): ServerSettings = ServerSettings.of(call("GET", "/v0/config", null))
+
+    /** Happy MCP is a top-level section. Receipt keys remain in `settings`. */
+    suspend fun save(key: String, value: JsonPrimitive): ServerSettings {
         val answer = call("PATCH", "/v0/config", buildJsonObject {
-            put("settings", buildJsonObject { put(key, value) })
-            put("mutationId", AgentClient.newId())
+            if (key == ServerSettings.HAPPY_MCP) {
+                put(key, buildJsonObject { put("enabled", value) })
+                put("mutationId", UUID.randomUUID().toString())
+            } else {
+                put("settings", buildJsonObject { put(key, value) })
+                put("mutationId", AgentClient.newId())
+            }
         })
-        return ServerReceipts.of(answer["config"].obj ?: answer)
+        return ServerSettings.of(answer)
     }
 }
 
 /**
- * One connection's [ServerReceipts] as the Server page shows and changes them, kept for as long as
+ * One connection's [ServerSettings] as the Server page shows and changes them, kept for as long as
  * the session so leaving the page never drops a change it showed. Read while the page follows them
  * ([follow]): at once, on `config.updated` and on every reconnect. Each change shows at once, laid
  * over what the server last answered, and every read and change goes to the server one at a time
@@ -92,13 +115,18 @@ class ServerReceiptsSource(private val call: suspend (method: String, path: Stri
  * the server holds again, unless a later change of the same key still waits, and is followed by a
  * read, as desktop does. Not thread-safe: run it on one thread ([scope] on the main dispatcher).
  */
-class ServerReceiptsEditor(private val source: ServerReceiptsSource, events: SharedFlow<AgentEvent>, private val scope: CoroutineScope) {
-    /** The receipts shown ([receipts], null until read), whether reading them [failed], whether a change waits ([saving]) and whether one was refused ([saveFailed]). */
+class ServerSettingsEditor(private val source: ServerSettingsSource, events: SharedFlow<AgentEvent>, private val scope: CoroutineScope) {
     @Immutable
-    data class State(val receipts: ServerReceipts? = null, val failed: Boolean = false, val saving: Boolean = false, val saveFailed: Boolean = false)
+    data class State(
+        val settings: ServerSettings? = null,
+        val failed: Boolean = false,
+        val savingReceipts: Boolean = false,
+        val savingHappyMcp: Boolean = false,
+        val saveFailed: Boolean = false,
+    )
 
     /** What the server last answered. */
-    private var held: ServerReceipts? = null
+    private var held: ServerSettings? = null
 
     /** The last value of each key sent and not yet answered. */
     private val pending = LinkedHashMap<String, JsonPrimitive>()
@@ -142,7 +170,7 @@ class ServerReceiptsEditor(private val source: ServerReceiptsSource, events: Sha
 
     /** Shows [key] as [value] at once and sends it after what was asked before; nothing until read. */
     fun change(key: String, value: JsonPrimitive) {
-        if (held == null) return
+        if (held == null || (key == ServerSettings.HAPPY_MCP && held?.happyMcpEnabled == null)) return
         pending[key] = value
         publish { it.copy(saveFailed = false) }
         asks.trySend(key to value)
@@ -175,7 +203,13 @@ class ServerReceiptsEditor(private val source: ServerReceiptsSource, events: Sha
     }
 
     private fun publish(change: (State) -> State) {
-        val shown = held?.let { pending.entries.fold(it) { receipts, (key, value) -> receipts.with(key, value) } }
-        state.update { change(it).copy(receipts = shown, saving = pending.isNotEmpty()) }
+        val shown = held?.let { pending.entries.fold(it) { settings, (key, value) -> settings.with(key, value) } }
+        state.update {
+            change(it).copy(
+                settings = shown,
+                savingReceipts = pending.keys.any { key -> key != ServerSettings.HAPPY_MCP },
+                savingHappyMcp = ServerSettings.HAPPY_MCP in pending,
+            )
+        }
     }
 }

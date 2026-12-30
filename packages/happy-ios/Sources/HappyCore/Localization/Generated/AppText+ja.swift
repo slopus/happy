@@ -127,6 +127,8 @@ extension JapaneseText {
         "\(email) 宛ての招待が無効になります。後でもう一度招待できます。"
     }
     public var cloudInvites_revokeTitle: String { "この招待を取り消しますか？" }
+    public var cloudSettings_general: String { "一般" }
+    public var cloudSettings_happyMcpFooter: String { "メンバーは外部アプリを接続してタスクを閲覧できます。許可を与えると、アプリはタスクの作成やメッセージの送信もできます。オフにすると、これらのアプリとの接続が解除されます。MCP サーバーのインストールは別の設定です。" }
     public var cloudSettings_loadFailed: String { "一覧を読み込めませんでした" }
     public var cloudSettings_noSecrets: String { "表示できるシークレットはありません" }
     public var cloudSettings_ownerAgent: String { "エージェント" }
