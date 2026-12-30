@@ -43,6 +43,21 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.slopus.happy.AppGraph
+import com.slopus.happy.agent.AgentFeed
+import com.slopus.happy.agent.AgentFeedRow
+import com.slopus.happy.agent.AgentFeedSection
+import com.slopus.happy.agent.AgentLinkStatus
+import com.slopus.happy.agent.ConversationKind
+import com.slopus.happy.ui.HomeRoute
+import com.slopus.happy.ui.connection.AgentHomeActions
+import com.slopus.happy.ui.connection.AgentHomeScreen
+import com.slopus.happy.ui.home.AccountMenu
+import com.slopus.happy.ui.home.AccountMenuEntry
+import com.slopus.happy.ui.tablet.MainPanelPlaceholder
+import com.slopus.happy.ui.tablet.MainPanelTags
+import com.slopus.happy.ui.tablet.SidebarTags
+import com.slopus.happy.ui.tablet.TabletShell
 import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.agent.FakeAgent
 import com.slopus.happy.agent.Wire
@@ -196,11 +211,13 @@ class ContentScreensTest {
     }
 
     /** The app's stack over the session, every conversation's page through [ContentPageEntry] as the app has it. */
-    private fun host(vararg open: Any, dark: Boolean = false, custom: CustomTheme? = null) {
+    private fun host(vararg open: Any, dark: Boolean = false, custom: CustomTheme? = null, shell: Boolean = false) {
+        val graph = if (shell) AppGraph(context, clientId = "android/test", defaultServerUrl = "http://127.0.0.1:1", secureStoreKeys = SoftwareKeys(), databaseName = null) else null
         val stack: @Composable () -> Unit = {
             nav = rememberNavController()
-            com.slopus.happy.ui.layout.ProvideWindowLayout {
-                NavHost(nav, startDestination = ContentTestHome) {
+            Window(graph) {
+                NavHost(nav, startDestination = if (shell) HomeRoute else ContentTestHome) {
+                    composable<HomeRoute> { MainPanelPlaceholder() }
                     composable<ContentTestHome> { Text("home") }
                     composable<ConversationRoute> { entry ->
                         val route = entry.toRoute<ConversationRoute>()
@@ -217,6 +234,18 @@ class ContentScreensTest {
         if (custom != null) rule.setContent { HappyTheme(custom = custom, content = stack) } else rule.setHappyContent(dark, content = stack)
         rule.waitForIdle()
         open.forEach { route -> rule.runOnIdle { nav.navigate(route) } }
+    }
+
+    /** The window: the app's shell with the server's list beside the page, or, with no [graph], the page alone. */
+    @Composable
+    private fun Window(graph: AppGraph?, page: @Composable () -> Unit) {
+        if (graph == null) return com.slopus.happy.ui.layout.ProvideWindowLayout { page() }
+        val feed = AgentFeed(loaded = true, rows = listOf<AgentFeedRow>(AgentFeedRow.Section(AgentFeedSection.Tasks)) + listOf("x" to "Offsite", "y" to "Launch plan", "z" to "Website relaunch").map { (id, title) ->
+            AgentFeedRow.Conversation(id, title, ConversationKind.Task, 0, taskId = "task-$id", seed = "task-$id", ownIcon = false, icon = null, content = when (id) { "x" -> list; "y" -> doc; else -> quest })
+        })
+        TabletShell(graph, nav, hasHome = true, sidebar = {
+            AgentHomeScreen("Acme", feed, AgentLinkStatus.Connected, AccountMenu(listOf(AccountMenuEntry("cloud", "Acme", agent = true, active = true))), AgentHomeActions({}, {}, {}, {}, {}, {}))
+        }, content = page)
     }
 
     private fun open(id: String, message: String? = null, fresh: Boolean = false) = ConversationRoute("c", id, messageId = message, keyboard = fresh)
@@ -1232,6 +1261,25 @@ class ContentScreensTest {
     @Test @Config(qualifiers = SMALL_PHONE) fun todoListSmallPhoneLongTitle() = picture(list, "todo-list-small-phone-long-title", title = long)
     @Test @Config(qualifiers = FOLD7_UP, fontScale = 2f) fun todoListFold7LargestText() = picture(list, "todo-list-fold7-largest-text", chat = true, title = long)
     @Test @Config(qualifiers = PIXEL_FOLD_SIDE) fun questPixelFold() = questPicture("quest-pixelfold-841x701", chat = true)
+
+    /** What the home list's button does on an open foldable, where the list gave way to a page and its chat. */
+    @Test @Config(qualifiers = PIXEL_FOLD_SIDE) fun theHomeButtonBringsTheListBack() {
+        server.put(list, "x", "Offsite", owner = "u1", writes = true)
+        server.todos = listOf("Book the venue", "Send the invitations", "# Food", "Oat milk", "Bread and butter", "# Travel", "Trains for the team")
+        connect()
+        host(open("x"), shell = true)
+        until("the page") { shows("todo.row.todo0") && shows(SidebarTags.SIDEBAR) }
+        shot("choice-home-button-1-list-and-page")
+        rule.node(ContentTags.SIDEBAR).performClick()
+        until("its conversation") { shows("chat x") }
+        assertFalse("the list gave way", shows(SidebarTags.SIDEBAR))
+        assertTrue(shows("todo.row.todo0"))
+        shot("choice-home-button-2-page-and-conversation")
+        rule.node(MainPanelTags.TOGGLE).performClick()
+        until("the list again") { shows(SidebarTags.SIDEBAR) && !shows("chat x") }
+        assertTrue(shows("todo.row.todo0"))
+        shot("choice-home-button-3-after-the-home-button")
+    }
 
     private fun questPicture(name: String, chat: Boolean = false, dark: Boolean = false, own: Boolean = true) {
         org.junit.Assume.assumeTrue(dir != null)
