@@ -843,6 +843,9 @@ class AgentSession internal constructor(
         ask = { path -> client.send("GET", path, category = RequestCategory.Picture).body }, reread = widgets::reread,
     )
 
+    /** The widgets' web pages that run, wherever they stand; ended as the session closes. */
+    val widgetPages = com.slopus.happy.ui.widgets.WidgetPages(client, widgetPageStyles, widgets.state, widgetFiles::read)
+
     /** Stickers' pictures by digest, read once and drawn by every chat of the connection. */
     val stickerArt = com.slopus.happy.stickers.StickerArt(
         com.slopus.happy.stickers.StickerImages(cacheFile?.let { File(it.parentFile, it.nameWithoutExtension + ".stickers") }, pictureQueue) { path -> client.send("GET", path, category = RequestCategory.Picture).body },
@@ -2614,6 +2617,8 @@ class AgentSession internal constructor(
         scope.launch { stickersAvailability.available.collectLatest { if (it) stickers.follow() } }
         followOnConnect { widgetsAvailability.available.collectLatest { if (it) widgets.follow() } }
         scope.launch { widgetScripts.follow() }
+        scope.coroutineContext[Job]!!.invokeOnCompletion { widgetPages.close() }
+        scope.launch { widgetPages.follow() }
         followOnConnect { genuiFormsAvailability.available.collectLatest { if (it) genuiForms.follow(events) } }
         scope.launch {
             intents.rejections.collectLatest { rejection ->
@@ -2787,6 +2792,8 @@ class AgentSession internal constructor(
 
     /** Stops the link and lets go of the tunnel. */
     suspend fun close() {
+        // First: no page asks its server anything while the rest closes.
+        widgetPages.close()
         stopHealth(closing = true)
         conversationJob.cancel()
         withContext(kotlinx.coroutines.NonCancellable) { conversationJob.join() }

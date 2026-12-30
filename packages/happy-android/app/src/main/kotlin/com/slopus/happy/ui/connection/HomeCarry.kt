@@ -278,7 +278,10 @@ private fun Lifted(carry: HomeLayout.Carry, selected: String?, render: @Composab
     }) {
         for (item in carry.drawn) when (item) {
             is AgentHomeItem.Row -> render(item, false)
-            is AgentHomeItem.Card -> com.slopus.happy.ui.widgets.WidgetCard(item.row.widget, Modifier, place = com.slopus.happy.widgets.Widget.Place.Sidebar)
+            // Its page runs on in the list, under this, so that neither lifting it nor letting it go shows it leave.
+            is AgentHomeItem.Card -> CompositionLocalProvider(com.slopus.happy.ui.widgets.LocalPageStills provides true) {
+                com.slopus.happy.ui.widgets.WidgetCard(item.row.widget, Modifier, place = com.slopus.happy.widgets.Widget.Place.Sidebar)
+            }
             is AgentHomeItem.Tiles -> TilesPicture(item)
             is AgentHomeItem.LayoutEmpty -> Box(Modifier.height(HomeLayoutSpec.emptyHeight)) { LayoutEmptyFace(item.kind) }
             is AgentHomeItem.LayoutGap -> Box(Modifier.height(gapHeight(item.first, item.tight)))
