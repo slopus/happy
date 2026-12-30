@@ -2768,6 +2768,19 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         view.setNeedsLayout()
     }
 
+    /// `change` gives the screen another width by hand: the newest row, where
+    /// it is what is read, still stands on the composer once its words wrap anew.
+    func keepingNewest(_ change: () -> Void) {
+        let newest = isViewLoaded && ultra.followsNewest
+        change()
+        guard newest else { return }
+        ultra.scrollToNewest(animated: false)
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !ultra.list.isTracking else { return }
+            ultra.scrollToNewest(animated: false)
+        }
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         if wallpaper.frame != view.bounds { wallpaper.frame = view.bounds }

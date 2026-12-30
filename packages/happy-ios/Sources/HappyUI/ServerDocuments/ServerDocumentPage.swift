@@ -379,12 +379,20 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
         ServerDocumentSidebar.fits(screen)
     }
 
+    /// The title keeps to its content, beside a sidebar whose own bar is in the same row.
+    private func titleReach(_ host: UIViewController) -> ClosedRange<CGFloat>? {
+        guard let sidebar, sidebar.isOpen, ServerDocumentSidebar.hasVerticalBar(host) else { return nil }
+        let frame = host.view.convert(sidebar.contentFrame, to: nil)
+        return frame.minX ... max(frame.minX, frame.maxX - DocumentScreenLayout.Metrics.padding)
+    }
+
     /// The host was laid out. Grown too narrow for both, the sidebar
     /// becomes a screen over the content.
     func laidOut() {
         guard let host else { return }
         guard let sidebar, !Self.fitsSidebar(host) else {
             sidebar?.place()
+            titleView.reach = titleReach(host)
             resumeTyping()
             return
         }
@@ -421,6 +429,7 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
             navigation.view.layoutIfNeeded()
             putBeside([chat], in: host, animated: false)
         }
+        ServerDocumentScreens.told(navigation)
         showItems()
         resumeTyping()
     }

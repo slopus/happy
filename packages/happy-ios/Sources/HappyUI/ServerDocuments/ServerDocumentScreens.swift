@@ -247,7 +247,7 @@ enum ServerDocumentScreens {
     }
 
     /// A main panel's root may have changed with no push or pop to say so.
-    private static func told(_ navigation: UINavigationController) {
+    static func told(_ navigation: UINavigationController) {
         if let top = navigation.topViewController { navigation.delegate?.navigationController?(navigation, didShow: top, animated: false) }
     }
 
