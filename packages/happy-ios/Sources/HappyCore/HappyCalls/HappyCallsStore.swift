@@ -174,6 +174,7 @@ public actor HappyCallsStore {
         var media: (any HappyCallMedia)?
         var heartbeat: Task<Void, Never>?
         var renew: Task<Void, Never>?
+        var requestingToken = false
         var mediaOpening: Task<Void, Never>?
         var focus: Focus?
         var pendingFocus: Focus?
@@ -243,6 +244,9 @@ public actor HappyCallsStore {
             await self?.featuresUpdate(offered)
         }
         reconcile()
+        if let attempt, state.active?.destination.isAgent == true, attempt.media != nil {
+            renewRetry(attempt)
+        }
     }
 
     /// Off, nothing rings and nothing new starts or joins; a call going on
@@ -685,6 +689,7 @@ public actor HappyCallsStore {
     }
 
     private func renewRetry(_ current: Attempt) {
+        guard !current.requestingToken else { return }
         let delay = current.retries == 0 ? 0 : min(Self.renewRetryMax, Self.renewRetryMin * pow(2, Double(current.retries - 1)))
         current.retries += 1
         renewAfter(current, seconds: delay)
@@ -698,7 +703,7 @@ public actor HappyCallsStore {
         let routes = routes
         current.renew = Task { [weak self] in
             try? await Task.sleep(for: .seconds(seconds))
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, await self?.requestToken(current) == true else { return }
             do {
                 let session = try await routes.callToken(callId)
                 await self?.renewed(current, session)
@@ -712,8 +717,15 @@ public actor HappyCallsStore {
         }
     }
 
+    private func requestToken(_ current: Attempt) -> Bool {
+        guard attempt === current, !current.requestingToken, !Task.isCancelled else { return false }
+        current.requestingToken = state.active?.destination.isAgent == true
+        return true
+    }
+
     private func renewed(_ current: Attempt, _ session: HappyCallWire.Session) {
         guard attempt === current else { return }
+        current.requestingToken = false
         if state.active?.destination.isAgent == true, let previous = current.session,
            previous.key != session.key || previous.participantId != session.participantId || previous.namespace != session.namespace {
             end(current, failure: Self.words(AgentClientError.invalidResponse))
@@ -727,6 +739,7 @@ public actor HappyCallsStore {
 
     private func renewFailed(_ current: Attempt) {
         guard attempt === current else { return }
+        current.requestingToken = false
         renewRetry(current)
     }
 
