@@ -42,6 +42,7 @@ final class ClusterAgentCalls: HappyCallMedia, Sendable {
         case ("POST", "/v0/agents/t1-agent/call"): focus = "t1-agent"
         case ("POST", "/v0/calls/call-live/join"): focus = "channel"
         case ("POST", "/v0/calls/voice/heartbeat"), ("POST", "/v0/calls/call-live/heartbeat"), ("POST", "/v0/calls/voice/focus"): return json("", code: 204)
+        case ("POST", "/v0/calls/voice/token") where focus != "channel": break
         case ("GET", "/v0/calls/voice"), ("POST", "/v0/calls/voice/leave"), ("POST", "/v0/calls/call-live/leave"): break
         default: return nil
         }
@@ -57,7 +58,15 @@ final class ClusterAgentCalls: HappyCallMedia, Sendable {
          "participants":[{"participantId":"other",\#(peer),"broadcast":"calls/\#(callId)/other","joinedAt":\#(now),"connected":true},
                          {"participantId":"phone","role":"user","userId":"steve","broadcast":"calls/\#(callId)/phone","joinedAt":\#(now),"connected":true}]}
         """#
+        if leaving { focus = nil }
         if method == "GET" || leaving { return json(#"{"call":\#(call)}"#) }
+        let session = #"""
+        {"relay":{"url":"https://relay.invalid","protocols":["moq-transport-18"],"expiresAt":\#(now + 3600000)},
+          "namespace":"calls/\#(callId)","publish":"calls/\#(callId)/phone","participantId":"phone","codecs":{"preferred":"mp4a.40.2","fallback":"opus"},
+          "media":{"scheme":"happy-calls-frame-v1","key":"\#(Data(repeating: 7, count: 32).base64EncodedString())"}}
+        """#
+        // Resync renews an existing session without starting or billing a new call.
+        if path == "/v0/calls/voice/token" { return json(#"{"session":\#(session)}"#) }
         guard sent?["mutationId"]?.stringValue != nil else { return json("{}", code: 400) }
         if !human {
             guard sent?["pluginId"] == .string("elevenlabs_voice"), sent?["pricePerMinuteMicros"] == .number(120000) else {
@@ -76,11 +85,7 @@ final class ClusterAgentCalls: HappyCallMedia, Sendable {
         if ProcessInfo.processInfo.arguments.contains("-agentcallfailure") {
             return json(#"{"code":"calls_unavailable","error":"Voice is temporarily unavailable."}"#, code: 503)
         }
-        return json(#"""
-        {"call":\#(call),"session":{"relay":{"url":"https://relay.invalid","protocols":["moq-transport-18"],"expiresAt":\#(now + 3600000)},
-          "namespace":"calls/\#(callId)","publish":"calls/\#(callId)/phone","participantId":"phone","codecs":{"preferred":"mp4a.40.2","fallback":"opus"},
-          "media":{"scheme":"happy-calls-frame-v1","key":"\#(Data(repeating: 7, count: 32).base64EncodedString())"}}}
-        """#)
+        return json(#"{"call":\#(call),"session":\#(session)}"#)
     }
 }
 #endif
