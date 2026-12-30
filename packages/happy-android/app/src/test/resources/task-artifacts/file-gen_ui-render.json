@@ -1,0 +1,132 @@
+{
+ "request": {
+  "as": "the task's owner",
+  "method": "GET",
+  "path": "/v0/task-artifacts/zck8ko5e2e7qz0pno1ae4yj6/versions/2/files/.genui/render.json"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "cache-control": "private, no-store",
+   "content-disposition": "inline; filename=\"render.json\"",
+   "content-length": "1127",
+   "content-security-policy": "sandbox allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads allow-pointer-lock",
+   "content-type": "application/json",
+   "etag": "\"30eb55455ae3529004ff6d8733fe3028f3ec296610e94b88960784910ae52c71\"",
+   "x-content-type-options": "nosniff"
+  },
+  "body": {
+   "genuiRender": 1,
+   "compiler": "1.2.0",
+   "fallback": "Launch card 2",
+   "root": "card",
+   "elements": {
+    "card": {
+     "type": "box",
+     "props": {
+      "role": "card",
+      "gap": "blocks"
+     },
+     "children": [
+      "card.header",
+      "text",
+      "card.actions"
+     ]
+    },
+    "card.header": {
+     "type": "box",
+     "props": {
+      "role": "header",
+      "direction": "row",
+      "gap": "inline",
+      "align": "start",
+      "justify": "between"
+     },
+     "children": [
+      "card.title"
+     ]
+    },
+    "card.title": {
+     "type": "text",
+     "props": {
+      "spans": [
+       {
+        "text": "Launch card 2"
+       }
+      ],
+      "role": "title"
+     }
+    },
+    "text": {
+     "type": "text",
+     "props": {
+      "spans": [
+       {
+        "text": "Signups are at 200."
+       }
+      ],
+      "role": "body"
+     }
+    },
+    "card.actions": {
+     "type": "box",
+     "props": {
+      "role": "actions",
+      "direction": "row",
+      "gap": "inline",
+      "wrap": true
+     },
+     "children": [
+      "ask",
+      "add"
+     ]
+    },
+    "ask": {
+     "type": "button",
+     "props": {
+      "label": "Ask about it",
+      "action": {
+       "type": "message",
+       "text": "Tell me more about version 2"
+      },
+      "variant": "primary"
+     }
+    },
+    "add": {
+     "type": "button",
+     "props": {
+      "label": "Add key",
+      "action": {
+       "type": "cluster_secret",
+       "secret": {
+        "type": "endpoint",
+        "name": "Example API",
+        "owner": "team",
+        "uses": [
+         "egress"
+        ],
+        "public": {
+         "targets": [
+          {
+           "host": "api.example.com"
+          }
+         ],
+         "algorithm": {
+          "kind": "headers",
+          "headers": [
+           {
+            "name": "Authorization",
+            "prefix": "Bearer "
+           }
+          ]
+         }
+        }
+       }
+      },
+      "variant": "secondary"
+     }
+    }
+   }
+  }
+ }
+}

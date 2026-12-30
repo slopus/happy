@@ -1,0 +1,19 @@
+{
+ "request": {
+  "as": "the task's owner",
+  "method": "GET",
+  "path": "/v0/artifacts/h5wqay2se39ut9fxr62b3t1s"
+ },
+ "response": {
+  "status": 404,
+  "headers": {
+   "cache-control": "no-store",
+   "content-length": "48",
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "error": "No such artifact.",
+   "code": "not_found"
+  }
+ }
+}

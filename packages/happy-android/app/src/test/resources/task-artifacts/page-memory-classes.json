@@ -1,0 +1,232 @@
+{
+ "request": {
+  "as": "alex",
+  "method": "GET",
+  "path": "/v0/task-artifacts/h5wqay2se39ut9fxr62b3t1s/api/v1/memory/classes"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "cache-control": "no-store",
+   "content-length": "4616",
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "classes": [
+    {
+     "id": "class:session",
+     "name": "Session",
+     "description": "A conversation of an agent on this server. The system keeps its records.",
+     "fields": [
+      {
+       "predicateId": "core:name",
+       "name": "core/name",
+       "valueType": "text",
+       "cardinality": "one",
+       "required": false,
+       "description": "What the entity is called."
+      },
+      {
+       "predicateId": "core:status",
+       "name": "core/status",
+       "valueType": "text",
+       "cardinality": "one",
+       "required": false,
+       "description": "The entity's state. Reflected: a session is active or archived; a computer is enrolling, active, draining or revoked."
+      },
+      {
+       "predicateId": "core:owner",
+       "name": "core/owner",
+       "valueType": "entity",
+       "cardinality": "one",
+       "required": false,
+       "description": "Who the entity belongs to. Reflected: the member who started a session, and a private computer's owner."
+      },
+      {
+       "predicateId": "core:parent",
+       "name": "core/parent",
+       "valueType": "entity",
+       "cardinality": "one",
+       "required": false,
+       "description": "What the entity is part of. Reflected: the session that created a subtask or helper."
+      },
+      {
+       "predicateId": "core:computer",
+       "name": "core/computer",
+       "valueType": "entity",
+       "cardinality": "one",
+       "required": false,
+       "description": "The computer a session has joined."
+      },
+      {
+       "predicateId": "core:repository",
+       "name": "core/repository",
+       "valueType": "entity",
+       "cardinality": "many",
+       "required": false,
+       "description": "A repository a session was created in or checked out."
+      }
+     ],
+     "builtIn": true,
+     "disabled": false,
+     "createdBy": {
+      "kind": "system",
+      "id": null
+     }
+    },
+    {
+     "id": "class:user",
+     "name": "User",
+     "description": "A member of the team. The system keeps its records.",
+     "fields": [
+      {
+       "predicateId": "core:name",
+       "name": "core/name",
+       "valueType": "text",
+       "cardinality": "one",
+       "required": false,
+       "description": "What the entity is called."
+      },
+      {
+       "predicateId": "core:role",
+       "name": "core/role",
+       "valueType": "text",
+       "cardinality": "one",
+       "required": false,
+       "description": "The part someone or something plays, such as billing contact. Reflected: a member is an owner or a member."
+      }
+     ],
+     "builtIn": true,
+     "disabled": false,
+     "createdBy": {
+      "kind": "system",
+      "id": null
+     }
+    },
+    {
+     "id": "class:computer",
+     "name": "Computer",
+     "description": "A computer the team's agents work on. The system keeps its records.",
+     "fields": [
+      {
+       "predicateId": "core:name",
+       "name": "core/name",
+       "valueType": "text",
+       "cardinality": "one",
+       "required": false,
+       "description": "What the entity is called."
+      },
+      {
+       "predicateId": "core:status",
+       "name": "core/status",
+       "valueType": "text",
+       "cardinality": "one",
+       "required": false,
+       "description": "The entity's state. Reflected: a session is active or archived; a computer is enrolling, active, draining or revoked."
+      },
+      {
+       "predicateId": "core:owner",
+       "name": "core/owner",
+       "valueType": "entity",
+       "cardinality": "one",
+       "required": false,
+       "description": "Who the entity belongs to. Reflected: the member who started a session, and a private computer's owner."
+      }
+     ],
+     "builtIn": true,
+     "disabled": false,
+     "createdBy": {
+      "kind": "system",
+      "id": null
+     }
+    },
+    {
+     "id": "class:repository",
+     "name": "Repository",
+     "description": "A git repository of the team. The system keeps its records.",
+     "fields": [
+      {
+       "predicateId": "core:name",
+       "name": "core/name",
+       "valueType": "text",
+       "cardinality": "one",
+       "required": false,
+       "description": "What the entity is called."
+      },
+      {
+       "predicateId": "core:url",
+       "name": "core/url",
+       "valueType": "text",
+       "cardinality": "one",
+       "required": false,
+       "description": "Where the entity is found on the web. Reflected: a repository's remote."
+      }
+     ],
+     "builtIn": true,
+     "disabled": false,
+     "createdBy": {
+      "kind": "system",
+      "id": null
+     }
+    },
+    {
+     "id": "class:predicate",
+     "name": "Predicate",
+     "description": "A predicate's definition: a named, typed field entities hold.",
+     "fields": [],
+     "builtIn": true,
+     "disabled": false,
+     "createdBy": {
+      "kind": "system",
+      "id": null
+     }
+    },
+    {
+     "id": "class:class",
+     "name": "Class",
+     "description": "A class's definition: what its records are, and the fields they hold.",
+     "fields": [
+      {
+       "predicateId": "core:name",
+       "name": "core/name",
+       "valueType": "text",
+       "cardinality": "one",
+       "required": false,
+       "description": "What the entity is called."
+      },
+      {
+       "predicateId": "core:description",
+       "name": "core/description",
+       "valueType": "text",
+       "cardinality": "one",
+       "required": false,
+       "description": "What the entity is or means. A class's says what its records are and when to use it."
+      },
+      {
+       "predicateId": "core:field",
+       "name": "core/field",
+       "valueType": "entity",
+       "cardinality": "many",
+       "required": false,
+       "description": "A field a class declares: the predicate its records use for it. Changed with memory_define_class and memory_update_class."
+      },
+      {
+       "predicateId": "core:required",
+       "name": "core/required",
+       "valueType": "entity",
+       "cardinality": "many",
+       "required": false,
+       "description": "A field a class requires: every record of the class holds a value for this predicate. Changed with memory_define_class and memory_update_class."
+      }
+     ],
+     "builtIn": true,
+     "disabled": false,
+     "createdBy": {
+      "kind": "system",
+      "id": null
+     }
+    }
+   ]
+  }
+ }
+}

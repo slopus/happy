@@ -1,0 +1,50 @@
+{
+ "cursor": "01a2c730-8478-7000-8000-0001ed000000",
+ "type": "message.created",
+ "occurredAt": 1798638175352,
+ "payload": {
+  "agentId": "zck8ko5e2e7qz0pno1ae4yj6",
+  "runId": null,
+  "message": {
+   "id": "smya6pdyk002n3ild1y30fp1",
+   "role": "user",
+   "createdAt": 1798638175344,
+   "content": [
+    {
+     "type": "text",
+     "text": "I added the secret \"Example API\" (endpoint, ID o2z02y13lnhb62q5sg1xswj9). Its fields: Authorization. It is granted to you. It is applied only to a command on a computer that names its ID in `secrets`, to api.example.com:443."
+    }
+   ],
+   "metadata": {
+    "userId": "yyoun4226jo0r4h87lwqoxpj",
+    "genUiAction": {
+     "outcome": {
+      "type": "success",
+      "secret": {
+       "id": "o2z02y13lnhb62q5sg1xswj9"
+      }
+     },
+     "version": 2,
+     "element": "add",
+     "kind": "cluster_secret",
+     "title": "Example API",
+     "userId": "yyoun4226jo0r4h87lwqoxpj",
+     "at": 1798638175344,
+     "messageId": "smya6pdyk002n3ild1y30fp1",
+     "taskArtifactId": "zck8ko5e2e7qz0pno1ae4yj6"
+    }
+   },
+   "mode": {
+    "providerId": "openai",
+    "modelId": "openai/gpt-6.3-astra",
+    "effort": "high",
+    "serviceTier": null,
+    "permissionMode": "auto"
+   },
+   "profile": null,
+   "delivery": "queue",
+   "status": "pending",
+   "runId": null
+  }
+ }
+}
