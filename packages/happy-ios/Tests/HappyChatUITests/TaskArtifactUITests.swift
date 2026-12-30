@@ -125,7 +125,8 @@ final class TaskArtifactUITests: XCTestCase {
         } else {
             XCTAssertTrue(any(app, "chat-about-0").waitForExistence(timeout: 40), "the artifact's conversation")
             shot("becomes-after")
-            app.navigationBars.buttons["BackButton"].firstMatch.tap()
+            // An open Duo has the artifact beside it already.
+            if !any(app, "server-document-sidebar-panel").exists { app.navigationBars.buttons["BackButton"].firstMatch.tap() }
         }
         XCTAssertEqual(app.textFields["server-document-title"].value as? String, "Offsite")
         XCTAssertTrue(saying(app, "Version 1").waitForExistence(timeout: 20))
