@@ -552,9 +552,9 @@ private fun localSearch(
             AgentSearchResult.Home(AgentHomeItem.Row(row, place.first, place.last))
         }
     }
-    // A Happy Cloud server's quests, by name, as its Quests section lists them (each also a sidebar tab); keyed as the server finds them.
-    for (row in feed.rows) {
-        if (row !is AgentFeedRow.Quest || row.tab) continue
+    // A Happy Cloud server's quests, by name; keyed as the server finds them.
+    for (quest in feed.questList) {
+        val row = AgentFeedRow.Quest(quest.id, quest.name, quest.icon)
         candidates += Local("quest:${row.id}", label(row) ?: row.name, listOf(words.quest), 0, words.quest) { place ->
             AgentSearchResult.Home(AgentHomeItem.Row(row, place.first, place.last))
         }

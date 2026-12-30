@@ -1,11 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  A Happy Cloud server's quests (prototype, `/v0/quests`): their section's and
-  page's Android-only words. Not in happy-app's catalogs. Translated in values-*/
+  A Happy Cloud server's quests (prototype, `/v0/quests`): the Android-only words of
+  their page and of a quest's own. Not in happy-app's catalogs. Translated in values-*/
   (AndroidStringsTranslatedTest); keep every language in step.
 -->
 <resources>
     <string name="quests_title">Quests</string>
+    <string name="quests_loading">Loading quests…</string>
+    <string name="quests_none_title">No quests yet</string>
+    <string name="quests_none_body">Ask an agent to make one and it appears here.</string>
+    <string name="quests_failed_title">Couldn\'t load quests</string>
+    <string name="quests_failed_body">Check your connection and try again.</string>
     <string name="quest_untitled">Untitled quest</string>
     <string name="quest_owner">Owned by %1$s</string>
     <string name="quest_empty_title">Nothing here yet</string>

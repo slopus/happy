@@ -4679,7 +4679,7 @@ one (`HomeSectionAdds`): Bots asks the Chief of Staff for a new bot (desktop's
 Cloud `botCreate` words in its composer, wherever a Chief of Staff is listed
 and the person has `bots.manage`), Recent is New Tab, Channels makes or
 browses channels (a search glyph named Browse where the person may only
-join), Direct messages starts one. Projects, Quests and Spaces have none. Channels
+join), Direct messages starts one. Projects and Spaces have none. Channels
 and Direct messages are listed empty too, so a home with nothing else is
 no empty page: their + is the way in.
 A held bot row whose bot says `canRename` (docs/sidebar-folders-mentions-presence.md
@@ -4701,7 +4701,8 @@ field, composer, checkmark or keyboard, nothing remembered, and opening it
 makes no draft and asks the server for nothing. Rows: Thread, Channel and DM,
 then Document and Todo list where the server has them (below), then nine
 places (Spaces, Plugins, Automations, Widgets, Artifacts on its own tab,
-Activity, the `AgentFeedRoute`, Handbook, Memory, Files).
+Activity, the `AgentFeedRoute`, Handbook, Memory, Files), and Quests before
+Handbook where the server shows them.
 
 A row (`NewTabRow`) is edge to edge, at least 56 and growing with the font: a
 32 picture 16 in, 12 on the name (16/21) over one truncated line of what it is
@@ -5138,7 +5139,7 @@ out. It is the one place; never add a per-tap or per-screen open call.
   and the pages `nav:activity` (the Feed), `nav:inbox`, `nav:artifacts`,
   `nav:spaces` (Artifacts opened on Spaces), `nav:automations`, `nav:files`,
   `nav:handbook`, `nav:memory`, `nav:pipelines`, `nav:plugins`,
-  `nav:widgets`. Settings and Happy Agent's sessions send nothing.
+  `nav:quests` (flag `quests`), `nav:widgets`. Settings and Happy Agent's sessions send nothing.
 - Visits wait (10 s) for `sidebarLayoutAvailable`, so a push or link that
   opens the app is still visited. Locally a visit lays the item over every
   space at once; a refused one shows no failure.
@@ -5160,10 +5161,8 @@ out. It is the one place; never add a per-tap or per-screen open call.
   server places `nav:inbox`, `nav:plugins` and `nav:spaces` (it places them by
   default, with every vault as `vault:<id>`). Only bots, tasks and
   channels the server keeps in the recents on its own show before their
-  placement arrives. A server's Quests section is the entry `nav:quests`
-  (flag `quests`): its title and its quests in the person's order (Move
-  up / Move down), drawn where placed as a card of its own, never as a tile;
-  the first quest's hold also offers the layout's actions for the section.
+  placement arrives. The Quests page is the entry `nav:quests` (flag
+  `quests`), one row or tile as any other page's, with no quest under it.
   Happy Agent's projects stay under the recents. The drawer and the old
   sidebar are unchanged.
 - **Pages within pages** are visited as their page: a pipeline, run or node
@@ -5253,34 +5252,39 @@ is theirs alone (a Happy Cloud server's settings don't show it).
 - **When shown.** Only on a Happy Cloud server whose `GET /v0/config`
   `featureFlags` hold `quests` (`questsOffered`); the config is read
   on every connect and `config.updated` (`AgentSession.cloudConfig`, shared
-  with calls' `voice_calls`). Off: no section, no page, links inert.
+  with calls' `voice_calls`). Off: no page and no entry
+  to it, links inert. `QuestsStore.shown` says so (a kept list counts until
+  the config is read).
 - **Data.** `QuestsStore` (`AgentSession.quests`, null off Happy
   Cloud) reads `GET /v0/quests` when the flag turns on, on HELLO and on
   `quests.changed` (a hint), keeps the list as the `quests` resource,
-  and drops it when the flag goes off.
-- **Two places** (Steve, of what were projects: "project is tab", then "keep projects as
-  separate section as well ... reorderable by client").
+  and drops it when the flag goes off. The order is the server's (newest
+  first); one an older build kept is ignored.
+- **No list of quests on home** (Steve, 2026-12-30): neither the old home nor
+  the new sidebar has a section of them. They are listed on one page, and an
+  opened one is a tab.
+  - **Quests page** (`QuestsRoute`, `QuestsScreen`): every quest in one card
+    (`CardRow`): avatar (`QuestMark`), name, its owner's name. A row opens the
+    quest; its owner's hold is Edit. Loading, a failed first read
+    with Retry (`QuestsStore.failed`), and "No quests yet". No create, search
+    or order. It leaves the stack where the server shows none
+    (`QuestsOffEffect`), a restored one too.
+  - **Ways to it.** `AgentFeedRow.Quests` is one of home's places
+    (`teamPage`): `nav:quests` in the new sidebar, the phone's drawer, the old
+    home's places card, New Tab's Go to (no row at all without the flag, where
+    the others are dimmed) and search.
   - **Tabs.** In the new sidebar a quest is the item `quest:<id>`
     (`SidebarItem.quest`), which the server places in its owner's sidebar.
     `HomeLayoutBlocks.of` makes each quest's block from the store's list
-    (`AgentFeedRow.Quest(tab = true)`), not listed on its own, so it
+    (`AgentFeedRow.Quest`), not listed on its own, so it
     is drawn only where the layout puts it, as a row or a tile. Its hold is
-    the sidebar's (pin, pin as icon, remove from sidebar). Its page is
-    visited as every page is (below). A quest the layout places before
-    the list holds it (an agent made it a moment ago) reads the list again
-    (`QuestsStore.want`).
-  - **Quests section.** `AgentFeedSection.Quests` ("Quests", no
-    +) after Recent on the old home, and in the new sidebar wherever the
-    server places `nav:quests`: every quest in the person's
-    order (`QuestsStore.ordered`), kept on the phone with the list
-    (no server API): quests it doesn't name yet first, newest first, gone
-    ones dropped. A row's hold is Move up / Move down
-    (`LocalQuestActions`).
-  - Either draws its avatar (`QuestMark`: `EntityIconMark`, else its
-    ID's placeholder) and name, opens through `LocalTeamPageOpener` /
+    the sidebar's (pin, pin as icon, remove from sidebar) and its owner's
+    Edit. Its page is visited as every page is (below). A quest the layout
+    places before the list holds it (an agent made it a moment ago) reads the
+    list again (`QuestsStore.want`). It opens through `LocalTeamPageOpener` /
     `agentPlaceRoute`, and is selected while its page is open
     (`MainPanelKey.quest`).
-- **Page** (`QuestRoute`, `QuestScreen`): the bar's back and
+- **A quest's page** (`QuestRoute`, `QuestScreen`): the bar's back and
   name; its 72 avatar, name (22 semibold) and owner ("Owned by …", from the
   team directory) centred; an empty body. One the list lacks is read by
   `GET /v0/quests/:id`; a 404 is "Quest not available". Words are
@@ -5288,8 +5292,7 @@ is theirs alone (a Happy Cloud server's settings don't show it).
 - **Rename and icon** (Steve: "implement in all clients renaming and changing
   icons"): the quest's owner alone (`QuestsStore.editable`:
   `ownerUserId` is the reader) gets Edit name and icon… (`entity_icon_edit`)
-  in the quest page bar's menu, a Quests row's hold (after Move up / Move
-  down, `QuestActions`) and its tab's hold (`HomeLayout.entryActions`).
+  in the quest page bar's menu, its row's hold on the Quests page and its tab's hold (`HomeLayout.entryActions`).
   It opens the picker tasks, Spaces and channels use (`rememberEntityAvatarEdits`,
   `editQuest`): photo, built-in icon and colour, art, emoji, remove,
   and the name; a name is `PATCH /v0/quests/:id` `{name}`, an icon
@@ -5301,8 +5304,8 @@ is theirs alone (a Happy Cloud server's settings don't show it).
   (`SearchHit.Project`); a cloud server is asked for `quest` where a computer
   is asked for `project` (`SearchClient.request`). It is
   dropped while the flag is off (`AgentFeed.quests`). The phone's own
-  search finds the Quests section's rows by name under the same key, so
-  the two fuse. Either draws the quest's avatar and name, "Quest" under
+  search finds the listed quests (`AgentFeed.questList`) by name under the
+  same key, so the two fuse; the Quests page is found as `home:quests`. Either draws the quest's avatar and name, "Quest" under
   it, and opens its page.
 - **Links.** `happy://quests/<id>` on such a server reads as the quest's
   name (`References.quests`) and opens its page (`ReferenceOpener`,

@@ -105,6 +105,7 @@ class NewTabFixturesActivity : ComponentActivity() {
                 goTo("Widgets", "Glance at live info", NewTabAnimation.Widgets),
                 goTo("Artifacts", "Docs, pages and files", NewTabAnimation.Artifacts),
                 goTo("Activity", "What your agents are doing", NewTabAnimation.Activity),
+                goTo("Quests", "See every quest here", NewTabAnimation.Quests),
                 goTo("Handbook", "How work is done here", NewTabAnimation.Handbook),
                 goTo("Memory", "What your team remembers", NewTabAnimation.Memory),
                 goTo("Files", "Your team’s vaults", NewTabAnimation.Files),

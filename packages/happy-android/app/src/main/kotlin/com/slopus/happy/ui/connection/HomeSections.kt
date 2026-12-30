@@ -78,7 +78,6 @@ internal fun HomeSectionTitle(section: AgentFeedSection, adds: HomeSectionAdds?,
         AgentFeedSection.Bots -> stringResource(R.string.sidebar_bots)
         AgentFeedSection.Tasks -> stringResource(R.string.pins_recent)
         AgentFeedSection.Projects -> stringResource(R.string.sidebar_projects)
-        AgentFeedSection.Quests -> stringResource(R.string.quests_title)
         AgentFeedSection.Channels -> stringResource(R.string.messaging_channels)
         AgentFeedSection.DirectMessages -> stringResource(R.string.messaging_direct_messages)
         AgentFeedSection.Places -> return

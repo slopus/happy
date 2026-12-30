@@ -213,7 +213,7 @@ class AgentHomeActions(
     val onOpenAutomations: () -> Unit = {},
     /** The Widgets page, on one widget or at its top. */
     val onOpenWidgets: (String?) -> Unit = {},
-    /** The team's own pages: Handbook, Memory or Files ([AgentFeedRow.teamPage]). */
+    /** The team's own pages: Quests, Handbook, Memory or Files ([AgentFeedRow.teamPage]). */
     val onOpenTeamPage: (AgentFeedRow) -> Unit = {},
     /** Starts a voice call on this connection ([com.slopus.happy.call.CallController]); null shows no voice button. */
     val onVoice: (() -> Unit)? = null,
@@ -405,6 +405,7 @@ fun AgentHomeScreen(
     val pipelines = stringResource(R.string.pipelines_title)
     val automations = stringResource(R.string.automations_title)
     val widgetsTitle = stringResource(R.string.widgets_title)
+    val questsTitle = stringResource(R.string.quests_title)
     val handbookTitle = stringResource(R.string.handbook_title)
     val memoryTitle = stringResource(R.string.memory_title)
     val filesTitle = stringResource(R.string.vaults_files_title)
@@ -454,6 +455,7 @@ fun AgentHomeScreen(
                 AgentFeedRow.Pipelines -> pipelines
                 AgentFeedRow.Automations -> automations
                 AgentFeedRow.Widgets -> widgetsTitle
+                AgentFeedRow.Quests -> questsTitle
                 AgentFeedRow.Handbook -> handbookTitle
                 AgentFeedRow.Memory -> memoryTitle
                 AgentFeedRow.Files -> filesTitle
@@ -1424,7 +1426,7 @@ private fun SignedInAgentHome(
     // A widget's creator or a server owner deletes it from its sidebar menu, asked first.
     val me = session.catalog.collectAsStateWithLifecycle().value.userId
     var deleting by remember { mutableStateOf<com.slopus.happy.widgets.Widget?>(null) }
-    // A Happy Cloud server's quests: moved in their section, and renamed or given an icon by their owner (the picker's own flow).
+    // A quest's tab offers its owner Edit name and icon (the picker's own flow).
     val editQuestWords = stringResource(R.string.entity_icon_edit)
     val openedSpaces = com.slopus.happy.ui.spaces.LocalOpenedSpaces.current
     val sharedSpaces = remember(feed) { feed.rows.mapNotNull { ((it as? AgentFeedRow.Shared)?.item as? com.slopus.happy.shares.ShareItem.Space)?.id } }
@@ -1432,13 +1434,6 @@ private fun SignedInAgentHome(
     val entryEdits = rememberEntryEdits(session, questEdits, artifactsById, sharedSpaces) {
         session.shares.refresh()
         openedSpaces?.let { opened -> entryScope.launch { opened.refresh(read = com.slopus.happy.spaces.SpacesClient(session.client)::read) } }
-    }
-    val questActions = session.quests?.let { store ->
-        remember(store, questEdits) {
-            QuestActions(store::move, store::editable) { id ->
-                store.quests.value?.firstOrNull { it.id == id }?.let { quest -> com.slopus.happy.ui.quests.editQuest(questEdits, store, quest) }
-            }
-        }
     }
     var deleteFailure by remember { mutableStateOf<String?>(null) }
     val deleteScope = rememberCoroutineScope()
@@ -1451,10 +1446,12 @@ private fun SignedInAgentHome(
         layout.onHeld = entryEdits::held
         layout.entryActions = entryActions@{ key ->
             entryEdits.actions(key).takeIf { it.isNotEmpty() }?.let { return@entryActions it }
-            val actions = questActions ?: return@entryActions emptyList()
+            val store = session.quests ?: return@entryActions emptyList()
             val questId = key.removePrefix(com.slopus.happy.sidebar.SidebarItem.quest(""))
-            if (key == questId || !actions.editable(questId)) emptyList()
-            else listOf(HoldAction(editQuestWords, Ionicon.CreateOutline) { actions.edit(questId) })
+            if (key == questId || !store.editable(questId)) emptyList()
+            else listOf(HoldAction(editQuestWords, Ionicon.CreateOutline) {
+                store.quests.value?.firstOrNull { it.id == questId }?.let { quest -> com.slopus.happy.ui.quests.editQuest(questEdits, store, quest) }
+            })
         }
     }
     deleting?.let { widget ->
@@ -1592,7 +1589,7 @@ private fun SignedInAgentHome(
     val searchExtras by rememberUpdatedState(searchExtras(feed, shareState, sharesAvailable))
     // A widget's card on home: its own buttons open their links; a tap elsewhere opens it on the Widgets page.
     val widgetHost = widgetHostOf(session)
-    CompositionLocalProvider(LocalAgentPictures provides session.pictures, LocalSharedRowActions provides sharedRows, com.slopus.happy.ui.widgets.LocalWidgetHost provides widgetHost, LocalTeamPageOpener provides actions.onOpenTeamPage, LocalQuestActions provides questActions) {
+    CompositionLocalProvider(LocalAgentPictures provides session.pictures, LocalSharedRowActions provides sharedRows, com.slopus.happy.ui.widgets.LocalWidgetHost provides widgetHost, LocalTeamPageOpener provides actions.onOpenTeamPage) {
         AgentHomeScreen(
             name = agents.firstOrNull { it.id == id }?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.account_kind_agent),
             feed = feed,

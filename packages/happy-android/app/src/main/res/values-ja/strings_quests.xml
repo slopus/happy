@@ -5,6 +5,11 @@
 -->
 <resources>
     <string name="quests_title">クエスト</string>
+    <string name="quests_loading">クエストを読み込み中…</string>
+    <string name="quests_none_title">クエストはまだありません</string>
+    <string name="quests_none_body">エージェントに作成を頼むと、ここに表示されます。</string>
+    <string name="quests_failed_title">クエストを読み込めませんでした</string>
+    <string name="quests_failed_body">接続を確認して、もう一度お試しください。</string>
     <string name="quest_untitled">無題のクエスト</string>
     <string name="quest_owner">オーナー: %1$s</string>
     <string name="quest_empty_title">まだ何もありません</string>

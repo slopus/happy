@@ -48,8 +48,8 @@ import kotlinx.serialization.Serializable
 
 /**
  * A Happy Cloud server's quest's page (prototype, `happy://quests/<id>`
- * on a Happy Cloud server): its own tab type, opened from home's Quests
- * and from links. [name] titles it until it is read.
+ * on a Happy Cloud server): its own tab type, opened from the Quests
+ * page ([QuestsRoute]), its tab, search and links. [name] titles it until it is read.
  */
 @Serializable data class QuestRoute(val connectionId: String, val id: String, val name: String = "")
 
@@ -101,6 +101,7 @@ sealed interface QuestState {
 }
 
 fun NavGraphBuilder.questRoutes(graph: AppGraph, nav: NavHostController) {
+    page<QuestsRoute> { entry -> QuestsPage(graph, nav, entry) }
     page<QuestRoute> { entry ->
         val route = entry.toRoute<QuestRoute>()
         QuestPage(graph, route) { nav.popBackStack() }
@@ -109,7 +110,7 @@ fun NavGraphBuilder.questRoutes(graph: AppGraph, nav: NavHostController) {
 }
 
 /**
- * The quest over the open connection, live: as home's list has it (read
+ * The quest over the open connection, live: as the Quests page's list has it (read
  * again on `quests.changed`), else read on its own; none where the server
  * shows no quests (its flag off: `404`) or has none by this ID.
  */

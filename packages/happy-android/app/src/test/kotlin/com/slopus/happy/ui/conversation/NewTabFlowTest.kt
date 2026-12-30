@@ -43,6 +43,7 @@ import com.slopus.happy.content.ContentKind
 import com.slopus.happy.content.ContentOffer
 import com.slopus.happy.content.DOCUMENTS_FEATURE_FLAG
 import com.slopus.happy.content.FakeContentServer
+import com.slopus.happy.quests.QUESTS_FEATURE_FLAG
 import com.slopus.happy.share.ShareTeam
 import com.slopus.happy.testing.SoftwareKeys
 import com.slopus.happy.ui.HappyApp
@@ -60,6 +61,9 @@ import com.slopus.happy.ui.isOnActivePage
 import com.slopus.happy.ui.messaging.ChannelPagesTags
 import com.slopus.happy.ui.messaging.ChannelRoute
 import com.slopus.happy.ui.node
+import com.slopus.happy.ui.quests.QuestRoute
+import com.slopus.happy.ui.quests.QuestsRoute
+import com.slopus.happy.ui.quests.QuestsTags
 import com.slopus.happy.ui.tablet.MainPanelTags
 import com.slopus.happy.ui.tablet.SidebarTags
 import java.util.concurrent.CopyOnWriteArrayList
@@ -79,6 +83,8 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
+private const val BRIDGE = """{"id":"q1","name":"Bridge","ownerUserId":"sam","createdAt":1,"updatedAt":1,"version":1}"""
+private const val TOWER = """{"id":"q2","name":"Tower","ownerUserId":"bo","createdAt":2,"updatedAt":2,"version":1}"""
 private const val TABLET = "w1280dp-h800dp-xhdpi"
 
 /** [team], which also makes the tasks, channels and DMs asked of it; [made] holds each ask, a channel's or DM's answered once [answers] is. */
@@ -96,6 +102,10 @@ private class MakingTeam(val team: ShareTeam) : Transport by team {
     /** Its live events, for a test that sends some; else [team]'s, which sends none. */
     var events: FakeAgent? = null
     var refuses = false
+    /** Its quests as the wire has them (its `quests` flag on); null where it shows none. */
+    @Volatile var quests: String? = null
+    /** It refuses to list them. */
+    @Volatile var questsFail = false
     /** The IDs they were asked to be made under. */
     val ids = CopyOnWriteArrayList<String>()
     var permissions = """{"owner":false,"granted":["content.write","messaging.channels.create"]}"""
@@ -105,6 +115,7 @@ private class MakingTeam(val team: ShareTeam) : Transport by team {
     override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
         fun ok(answer: String) = TransportResponse(200, mapOf("content-type" to "application/json"), answer.toByteArray())
         if (path == "/v0/permissions") return ok(permissions)
+        if (method == "GET" && path == "/v0/quests") quests?.let { return if (questsFail) TransportResponse(500, body = "{}".toByteArray()) else ok("{\"quests\":$it}") }
         contents?.let { server ->
             val about = if (method == "POST" && path == "/v0/tasks") Json.parseToJsonElement(body!!.decodeToString()).jsonObject.let { it["about"]?.jsonObject?.to(it) } else null
             if (about != null) {
@@ -164,8 +175,9 @@ private class MakingTeam(val team: ShareTeam) : Transport by team {
 
     private suspend fun config(credential: String, headers: Map<String, String>, category: RequestCategory): JsonObject {
         val answer = Json.parseToJsonElement(team.request("GET", "/v0/config", credential, null, headers, category).text).jsonObject
-        if (contents == null) return answer
-        return JsonObject(answer + ("config" to JsonObject(answer["config"]!!.jsonObject + ("featureFlags" to JsonArray(listOf(JsonPrimitive(DOCUMENTS_FEATURE_FLAG)))) + (kinds?.let { mapOf(ContentOffer.KINDS to Json.parseToJsonElement(it)) } ?: emptyMap()))))
+        val flags = listOfNotNull(DOCUMENTS_FEATURE_FLAG.takeIf { contents != null }, QUESTS_FEATURE_FLAG.takeIf { quests != null })
+        if (flags.isEmpty()) return answer
+        return JsonObject(answer + ("config" to JsonObject(answer["config"]!!.jsonObject + ("featureFlags" to JsonArray(flags.map(::JsonPrimitive))) + (kinds?.takeIf { contents != null }?.let { mapOf(ContentOffer.KINDS to Json.parseToJsonElement(it)) } ?: emptyMap()))))
     }
 
     private fun task(id: String, agent: String, draft: Boolean) =
@@ -206,6 +218,8 @@ class NewTabFlowTest {
                 at.hasRoute<NewTabChannelRoute>() -> "channels"
                 at.hasRoute<NewTabDmRoute>() -> "dms"
                 at.hasRoute<ConversationRoute>() -> "thread"
+                at.hasRoute<QuestsRoute>() -> "quests"
+                at.hasRoute<QuestRoute>() -> entry.toRoute<QuestRoute>().id
                 at.hasRoute<ChannelRoute>() -> entry.toRoute<ChannelRoute>().channelId
                 else -> at.route.orEmpty()
             }
@@ -423,6 +437,46 @@ class NewTabFlowTest {
         waitForNode(ContentTags.SIDEBAR)
         back()
         assertStack("home")
+    }
+
+    /** The page follows `quests.changed`, a row opens its quest, and the page leaves with the server's flag. */
+    @Test fun `Quests lists the server's quests, opens one, and goes when the server turns them off`() {
+        val events = FakeAgent().also { team.events = it }
+        team.quests = "[$BRIDGE]"
+        events.frames.trySend(Wire.hello("c0"))
+        compose()
+        rule.node(NewTabTags.goTo("quests")).performClick()
+        waitForNode(QuestsTags.quest("q1"))
+        assertStack("home", "quests")
+        team.quests = "[$TOWER,$BRIDGE]"
+        events.frames.trySend(Wire.frame("c1", "quests.changed", Json.parseToJsonElement("""{"questId":"q2"}""").jsonObject))
+        waitForNode(QuestsTags.quest("q2"))
+        assertTrue("the server's order", rule.node(QuestsTags.quest("q2")).bounds.top < rule.node(QuestsTags.quest("q1")).bounds.top)
+        rule.node(QuestsTags.quest("q2")).performClick()
+        assertStack("home", "quests", "q2")
+        back()
+        assertStack("home", "quests")
+        team.quests = null
+        events.frames.trySend(Wire.frame("c2", "config.updated", JsonObject(emptyMap())))
+        assertStack("home")
+    }
+
+    @Test fun `Quests that can't be read say so, and Retry reads them`() {
+        team.quests = "[$BRIDGE]"
+        team.questsFail = true
+        FakeAgent().also { team.events = it }.frames.trySend(Wire.hello("c0"))
+        compose()
+        rule.node(NewTabTags.goTo("quests")).performClick()
+        waitForNode(QuestsTags.FAILED, hasTestTag(QuestsTags.FAILED))
+        team.questsFail = false
+        rule.onNodeWithText("Retry").performClick()
+        waitForNode(QuestsTags.quest("q1"))
+    }
+
+    @Test fun `a server without quests has no Quests row`() {
+        compose()
+        rule.node(NewTabTags.goTo("handbook")).assertExists()
+        rule.node(NewTabTags.goTo("quests")).assertDoesNotExist()
     }
 
     @Test fun `someone who may not write has them dimmed`() {

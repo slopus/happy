@@ -153,15 +153,20 @@ sealed interface AgentFeedRow {
     }
 
     /**
-     * A Happy Cloud server's quest (prototype, `/v0/quests`), in two
-     * places (Steve): a [tab] where the new sidebar places its
-     * `quest:<id>` item ([com.slopus.happy.ui.connection.HomeLayoutBlocks.of]),
-     * and a row of the Quests section, in the person's own order. Its avatar
-     * ([icon], else the placeholder its ID picks) and [name]; it opens its own
+     * A Happy Cloud server's quest (prototype, `/v0/quests`) as a tab,
+     * where the new sidebar places its `quest:<id>` item
+     * ([com.slopus.happy.ui.connection.HomeLayoutBlocks.of]), and as search
+     * finds it. Its avatar ([icon], else the placeholder its ID picks) and
+     * [name]; it opens its own page. Home lists none: [Quests] is their
      * page. Not Happy Agent's project, which is a [Folder].
      */
-    data class Quest(val id: String, val name: String, val icon: EntityIcon? = null, val tab: Boolean = false) : AgentFeedRow {
-        override val key get() = if (tab) "quest-tab-$id" else "quest-$id"
+    data class Quest(val id: String, val name: String, val icon: EntityIcon? = null) : AgentFeedRow {
+        override val key get() = "quest-$id"
+    }
+
+    /** The Quests page (`nav:quests`): every quest of a Happy Cloud server whose `quests` flag is on. */
+    data object Quests : AgentFeedRow {
+        override val key get() = "quests"
     }
 
     /**
@@ -312,14 +317,14 @@ sealed interface AgentFeedRow {
     }
 }
 
-/** One of home's fixed places, a page of the phone's own: Activity, Artifacts, Automations, Plugins, Pipelines, Widgets, Handbook, Memory or Files. */
+/** One of home's fixed places, a page of the phone's own: Activity, Artifacts, Automations, Plugins, Pipelines, Widgets, Quests, Handbook, Memory or Files. */
 val AgentFeedRow.homePage: Boolean
     get() = this is AgentFeedRow.Inbox || this is AgentFeedRow.Feed || this == AgentFeedRow.Artifacts || this is AgentFeedRow.OpenSpace || this == AgentFeedRow.Plugins ||
         this == AgentFeedRow.Pipelines || this == AgentFeedRow.Automations || this == AgentFeedRow.Widgets || this.teamPage
 
-/** Handbook, Memory or Files: the team's own pages, which open from a place row as the rest do. */
+/** Quests, Handbook, Memory or Files: the team's own pages, which open from a place row as the rest do. */
 val AgentFeedRow.teamPage: Boolean
-    get() = this == AgentFeedRow.Handbook || this == AgentFeedRow.Memory || this == AgentFeedRow.Files
+    get() = this == AgentFeedRow.Quests || this == AgentFeedRow.Handbook || this == AgentFeedRow.Memory || this == AgentFeedRow.Files
 
 enum class ConversationKind { Bot, Task, Project, Subtask }
 
@@ -387,8 +392,6 @@ sealed interface FolderMark {
 /** Home's sections; [Tasks] is Recent. */
 enum class AgentFeedSection(val key: String) {
     Spaces("spaces"), Places("places"), Bots("bots"), Tasks("tasks"), Projects("projects"),
-    /** A Happy Cloud server's quests ([AgentFeedRow.Quest]) in the person's order, where its config turns them on; not Happy Agent's [Projects]. */
-    Quests("quests"),
     /** Happy Messaging's, each under its title: the person's channels, then their DMs. */
     Channels("channels"), DirectMessages("dms");
 
@@ -413,8 +416,10 @@ data class AgentFeed(
     val rows: List<AgentFeedRow> = emptyList(),
     /** Enables remote Space search results even when no Space is open. */
     val spaces: Boolean = false,
-    /** The server shows its quests (its `quests` flag): search shows the quests it finds. */
+    /** The server shows its quests (its `quests` flag): their page, and the quests search finds. */
     val quests: Boolean = false,
+    /** Those quests as last read, newest first, for search to find by name; home draws none of them. */
+    val questList: List<com.slopus.happy.quests.Quest> = emptyList(),
     /** The Chief of Staff's name as the server calls it ([AgentCatalog.chiefOfStaffName]), for when its row isn't here. */
     val chiefOfStaff: String? = null,
 ) {
@@ -512,8 +517,10 @@ data class AgentFeed(
             inboxUnread: Int? = null,
             /** What was shared with the person (`GET /v0/shares`), newest first: in Recent by when it was shared. */
             shared: List<com.slopus.happy.shares.SharedEntry> = emptyList(),
-            /** A Happy Cloud server's quests in the person's order: their section after Recent; null where the server shows none. */
-            quests: List<com.slopus.happy.quests.Quest>? = null,
+            /** A Happy Cloud server shows its quests (its `quests` flag): their page among the places. */
+            quests: Boolean = false,
+            /** Those quests as last read ([AgentFeed.questList]). */
+            questList: List<com.slopus.happy.quests.Quest> = emptyList(),
             /** The server's tasks have content (its `documents` flag); off, one that does is the plain task it is. */
             contents: Boolean = false,
         ): AgentFeed {
@@ -666,7 +673,7 @@ data class AgentFeed(
             fun channelRow(joined: com.slopus.happy.messaging.JoinedChannel): AgentFeedRow = channelRow(joined, catalog.userId, users)
 
             // The drawer's order (Steve): the inbox, Activity, Artifacts, Automations, then Plugins, Pipelines and Widgets;
-            // then the team's Handbook, Memory and Files.
+            // then the team's Quests, Handbook, Memory and Files.
             section(AgentFeedSection.Places) {
                 inboxUnread?.let { rows += AgentFeedRow.Inbox(it) }
                 feedUnread?.let { rows += AgentFeedRow.Feed(it) }
@@ -675,6 +682,7 @@ data class AgentFeed(
                 if (plugins) rows += AgentFeedRow.Plugins
                 if (pipelines) rows += AgentFeedRow.Pipelines
                 if (widgets) rows += AgentFeedRow.Widgets
+                if (quests) rows += AgentFeedRow.Quests
                 if (handbook) rows += AgentFeedRow.Handbook
                 if (memory) rows += AgentFeedRow.Memory
                 if (files) rows += AgentFeedRow.Files
@@ -711,9 +719,6 @@ data class AgentFeed(
                 }
                 pending.forEach(::sharedRow)
             }
-            if (!quests.isNullOrEmpty()) section(AgentFeedSection.Quests) {
-                quests.forEach { rows += AgentFeedRow.Quest(it.id, it.name, it.icon) }
-            }
             if (!catalog.projectsHidden) section(AgentFeedSection.Projects) {
                 catalog.projects.values.filter(::active).sortedWith(byOrderKey).forEach { project ->
                     val id = project.string("id") ?: return@forEach
@@ -745,7 +750,7 @@ data class AgentFeed(
                     folderActivity(projectAt)
                 }
             }
-            return AgentFeed(loaded = true, rows = rows, spaces = spaces, quests = quests != null, chiefOfStaff = catalog.chiefOfStaffName())
+            return AgentFeed(loaded = true, rows = rows, spaces = spaces, quests = quests, questList = if (quests) questList else emptyList(), chiefOfStaff = catalog.chiefOfStaffName())
         }
 
         /**

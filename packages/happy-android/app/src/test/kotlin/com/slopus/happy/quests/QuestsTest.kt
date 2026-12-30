@@ -58,36 +58,80 @@ class QuestsTest {
         assertEquals("/v0/quests/q1/avatar", Quest.path("q1"))
     }
 
-    /** Read as the flag comes on and again on `quests.changed`; what an old build kept under `projects` is nothing to it. */
-    @Test
-    fun theListFollowsQuestsChanged() {
+    private val events = MutableSharedFlow<AgentEvent>(extraBufferCapacity = 8)
+    private val config = MutableStateFlow<JsonObject?>(null)
+    private var served: List<Quest>? = listOf(Quest("q1", "One", ownerUserId = "u1"))
+    private var kept: JsonObject? = null
+
+    private fun withStore(was: JsonObject? = null, block: (QuestsStore) -> Unit) {
         val scope = CoroutineScope(Dispatchers.Unconfined)
         try {
-            val events = MutableSharedFlow<AgentEvent>(extraBufferCapacity = 8)
-            val config = MutableStateFlow<JsonObject?>(null)
-            var served = listOf(Quest("q1", "One", ownerUserId = "u1"))
-            var kept: JsonObject? = null
-            val store = QuestsStore(
-                read = { served }, readOne = { null }, renameOne = { _, _ -> null }, avatarOne = { _, _ -> null }, me = { "u1" },
-                events = events, config = config, scope = scope,
-                kept = { json("""{"projects":[{"id":"old","name":"Old"}],"order":["old"]}""") }, keep = { kept = it },
+            block(
+                QuestsStore(
+                    read = { served ?: error("offline") }, readOne = { null }, renameOne = { _, _ -> null }, avatarOne = { _, _ -> null }, me = { "u1" },
+                    events = events, config = config, scope = scope, kept = { was }, keep = { kept = it },
+                ),
             )
-            assertNull(store.quests.value)
-            config.value = json("""{"featureFlags":["quests"]}""")
-            assertEquals(listOf("q1"), store.ordered.value?.map { it.id })
-            assertTrue(store.editable("q1"))
-            served = listOf(Quest("q2", "Two")) + served
-            events.tryEmit(AgentEvent("c1", "projects.changed", json("""{"projectId":"q2"}""")))
-            assertEquals(1, store.quests.value?.size)
-            events.tryEmit(AgentEvent("c2", "quests.changed", json("""{"questId":"q2"}""")))
-            assertEquals(listOf("q2", "q1"), store.ordered.value?.map { it.id })
-            store.move("q1", -1)
-            assertEquals(listOf("q1", "q2"), store.ordered.value?.map { it.id })
-            assertEquals(setOf("quests", "order"), kept?.keys)
-            config.value = json("""{"featureFlags":[]}""")
-            assertNull(store.quests.value)
         } finally {
             scope.cancel()
         }
+    }
+
+    private val on = json("""{"featureFlags":["quests"]}""")
+    private val off = json("""{"featureFlags":[]}""")
+
+    /** Read as the flag comes on and again on `quests.changed`, in the server's order; what an old build kept under `projects` is nothing to it. */
+    @Test
+    fun theListFollowsQuestsChanged() = withStore(json("""{"projects":[{"id":"old","name":"Old"}],"order":["old"]}""")) { store ->
+        assertNull(store.quests.value)
+        assertNull(store.shown.value)
+        config.value = on
+        assertEquals(true, store.shown.value)
+        assertEquals(listOf("q1"), store.quests.value?.map { it.id })
+        assertTrue(store.editable("q1"))
+        served = listOf(Quest("q2", "Two")) + served!!
+        events.tryEmit(AgentEvent("c1", "projects.changed", json("""{"projectId":"q2"}""")))
+        assertEquals(1, store.quests.value?.size)
+        events.tryEmit(AgentEvent("c2", "quests.changed", json("""{"questId":"q2"}""")))
+        assertEquals(listOf("q2", "q1"), store.quests.value?.map { it.id })
+        assertEquals(setOf("quests"), kept?.keys)
+        config.value = off
+        assertNull(store.quests.value)
+        assertEquals(false, store.shown.value)
+        assertEquals(emptySet<String>(), kept?.keys)
+    }
+
+    /** The order an older build let the person make is ignored, whatever it holds, and gone at the next read. */
+    @Test
+    fun anOrderKeptByAnOlderBuildIsIgnored() {
+        for (order in listOf("[\"q1\",\"q2\"]", "7", "{\"q1\":1}")) {
+            config.value = null
+            served = listOf(Quest("q2", "Two"), Quest("q1", "One"))
+            withStore(json("""{"quests":[{"id":"q2","name":"Two"},{"id":"q1","name":"One"}],"order":$order}""")) { store ->
+                assertEquals(listOf("q2", "q1"), store.quests.value?.map { it.id })
+                assertEquals(true, store.shown.value)
+                config.value = on
+                assertEquals(listOf("q2", "q1"), store.quests.value?.map { it.id })
+                assertEquals(setOf("quests"), kept?.keys)
+            }
+        }
+    }
+
+    /** A read that fails says so, keeps what was read, and is over once a read answers. */
+    @Test
+    fun aFailedReadSaysSoUntilOneAnswers() = withStore { store ->
+        served = null
+        config.value = on
+        assertEquals(true to true, store.shown.value to store.failed.value)
+        assertNull(store.quests.value)
+        served = emptyList()
+        runBlocking { store.refresh() }
+        assertFalse(store.failed.value)
+        assertEquals(emptyList<Quest>(), store.quests.value)
+        served = null
+        runBlocking { store.refresh() }
+        assertEquals(emptyList<Quest>(), store.quests.value)
+        config.value = off
+        assertFalse(store.failed.value)
     }
 }

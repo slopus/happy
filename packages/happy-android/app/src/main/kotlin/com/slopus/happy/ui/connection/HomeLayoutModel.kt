@@ -21,10 +21,9 @@ import com.slopus.happy.sidebar.SidebarWidgetKind
  * is drawn outside what the server places (Steve, "Close this gaps"): home's
  * pages, Inbox and Plugins included, stand only where the layout puts them.
  * [projects] (Happy Agent's) stay their own section
- * under the recents; a Happy Cloud server's Quests section is the entry
- * `nav:quests`, its rows in the person's order, drawn where placed. Its
- * [quests] are also tabs (`quest:<id>`), drawn where the server
- * placed them: none is listed on its own.
+ * under the recents. A Happy Cloud server's quests are tabs (`quest:<id>`),
+ * drawn where the server placed them: none is listed on its own, and their
+ * page is one entry (`nav:quests`) as the other pages are.
  */
 @Immutable
 data class HomeLayoutBlocks(
@@ -108,11 +107,6 @@ data class HomeLayoutBlocks(
                     projects += row
                     continue
                 }
-                // A server's Quests section is one entry (`nav:quests`), drawn where the server places it.
-                if (section == AgentFeedSection.Quests) {
-                    blocks.getOrPut(SidebarItem.QUESTS) { mutableListOf() } += row
-                    continue
-                }
                 when (row) {
                     is AgentFeedRow.Inbox -> start(SidebarItem.INBOX, row, false)
                     is AgentFeedRow.Feed -> start(SidebarItem.ACTIVITY, row, false)
@@ -121,6 +115,7 @@ data class HomeLayoutBlocks(
                     AgentFeedRow.Pipelines -> start(SidebarItem.PIPELINES, row, false)
                     AgentFeedRow.Automations -> start(SidebarItem.AUTOMATIONS, row, false)
                     AgentFeedRow.Widgets -> start(SidebarItem.WIDGETS, row, false)
+                    AgentFeedRow.Quests -> start(SidebarItem.QUESTS, row, false)
                     AgentFeedRow.Handbook -> start(SidebarItem.HANDBOOK, row, false)
                     AgentFeedRow.Memory -> start(SidebarItem.MEMORY, row, false)
                     AgentFeedRow.Files -> start(SidebarItem.FILES, row, false)
@@ -143,7 +138,7 @@ data class HomeLayoutBlocks(
             if (feed.spaces) blocks.getOrPut(SidebarItem.SPACES) { mutableListOf(AgentFeedRow.SpacesCatalog) }
             for ((key, row) in entries) blocks.getOrPut(key) { mutableListOf(row) }
             for (quest in quests) {
-                blocks.getOrPut(SidebarItem.quest(quest.id)) { mutableListOf(AgentFeedRow.Quest(quest.id, quest.name, quest.icon, tab = true)) }
+                blocks.getOrPut(SidebarItem.quest(quest.id)) { mutableListOf(AgentFeedRow.Quest(quest.id, quest.name, quest.icon)) }
             }
             return HomeLayoutBlocks(blocks, listed, projects)
         }
@@ -448,13 +443,6 @@ fun homeLayoutItems(sections: List<HomeLayoutSection>, blocks: HomeLayoutBlocks)
     fun rows(section: HomeLayoutSection) {
         for (key in section.keys) {
             val block = blocks.blocks[key] ?: continue
-            // The server's Quests section: its title, then its quests in a card of their own.
-            if (key == SidebarItem.QUESTS) {
-                title(AgentFeedSection.Quests)
-                block.forEach { out += AgentHomeItem.Row(it, first = false, last = false) }
-                if (key != section.keys.last()) out += AgentHomeItem.LayoutGap("${SidebarItem.QUESTS}-after", first = false)
-                continue
-            }
             val card = block.first() as? AgentFeedRow.Widget
             val alone = card != null && key !in section.nested
             val above = out.lastOrNull()
@@ -481,7 +469,7 @@ fun homeLayoutItems(sections: List<HomeLayoutSection>, blocks: HomeLayoutBlocks)
         out += AgentHomeItem.LayoutGap(section.id, first = out.isEmpty(), handle = handles)
         when {
             section.keys.isEmpty() -> out += AgentHomeItem.LayoutEmpty(widget.id, widget.kind, section.id)
-            section.tiles -> out += AgentHomeItem.Tiles(section.id, section.keys.filter { it != SidebarItem.QUESTS }.mapNotNull { blocks.blocks[it]?.first() }, widget.kind)
+            section.tiles -> out += AgentHomeItem.Tiles(section.id, section.keys.mapNotNull { blocks.blocks[it]?.first() }, widget.kind)
             else -> rows(section)
         }
     }

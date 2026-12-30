@@ -300,6 +300,7 @@ internal fun PlaceMark(row: AgentFeedRow) {
         AgentFeedRow.Pipelines -> TileMark(Ionicon.GitNetworkOutline, RowTile.Teal)
         AgentFeedRow.Automations -> TileMark(Ionicon.FlashOutline, RowTile.Orange)
         AgentFeedRow.Widgets, is AgentFeedRow.Widget -> TileMark(Ionicon.GridOutline, RowTile.Purple)
+        AgentFeedRow.Quests -> TileMark(Ionicon.FlagOutline, RowTile.Red)
         AgentFeedRow.Handbook -> TileMark(Ionicon.BookOutline, RowTile.Green)
         AgentFeedRow.Memory -> TileMark(Ionicon.ShareSocialOutline, RowTile.Indigo)
         AgentFeedRow.Files -> TileMark(Ionicon.FolderOpenOutline, RowTile.Blue)
@@ -363,20 +364,12 @@ private fun TileBox(tile: RowTile, size: Dp, radius: Dp = AgentHomeSpec.tileRadi
 /** Reads bots' and repos' pictures for the rows; null where nothing serves them (tests, fixtures). */
 val LocalAgentPictures = staticCompositionLocalOf<AgentPictures?> { null }
 
-/**
- * What a Happy Cloud server's quest's held row offers: [move] it up (-1) or down (1) in its
- * Quests section, the person's order on this phone, and, to its owner alone ([editable]), Edit
- * name and icon… ([edit]). Null where nothing is offered (tests, fixtures).
- */
-class QuestActions(val move: (String, Int) -> Unit, val editable: (String) -> Boolean, val edit: (String) -> Unit)
-
-val LocalQuestActions = staticCompositionLocalOf<QuestActions?> { null }
-
-/** Opens Handbook, Memory, Files or a server's quest by its row, wherever home draws one; null opens nothing (tests, fixtures). */
+/** Opens Quests, Handbook, Memory, Files or a server's quest by its row, wherever home draws one; null opens nothing (tests, fixtures). */
 val LocalTeamPageOpener = staticCompositionLocalOf<((AgentFeedRow) -> Unit)?> { null }
 
 /** The sidebar item of one of the team's pages ([AgentFeedRow.teamPage]); null for any other row. */
 fun AgentFeedRow.teamItem(): String? = when (this) {
+    AgentFeedRow.Quests -> com.slopus.happy.sidebar.SidebarItem.QUESTS
     AgentFeedRow.Handbook -> com.slopus.happy.sidebar.SidebarItem.HANDBOOK
     AgentFeedRow.Memory -> com.slopus.happy.sidebar.SidebarItem.MEMORY
     AgentFeedRow.Files -> com.slopus.happy.sidebar.SidebarItem.FILES
@@ -386,6 +379,7 @@ fun AgentFeedRow.teamItem(): String? = when (this) {
 /** One of the team's pages' names, as its row, the drawer and search say it; empty for any other row. */
 @Composable
 internal fun teamPageTitle(row: AgentFeedRow): String = when (row) {
+    AgentFeedRow.Quests -> stringResource(R.string.quests_title)
     AgentFeedRow.Handbook -> stringResource(R.string.handbook_title)
     AgentFeedRow.Memory -> stringResource(R.string.memory_title)
     AgentFeedRow.Files -> stringResource(R.string.vaults_files_title)
@@ -836,7 +830,7 @@ internal fun AgentHomeCardRow(
             AgentFeedRow.Pipelines -> PlaceRow(stringResource(R.string.pipelines_title), { PlaceMark(row) }, onOpenPipelines, onLongClick = hold)
             AgentFeedRow.Automations -> PlaceRow(stringResource(R.string.automations_title), { PlaceMark(row) }, onOpenAutomations, onLongClick = hold)
             AgentFeedRow.Widgets -> PlaceRow(stringResource(R.string.widgets_title), { PlaceMark(row) }, { onOpenWidgets(null) }, onLongClick = hold)
-            AgentFeedRow.Handbook, AgentFeedRow.Memory, AgentFeedRow.Files -> {
+            AgentFeedRow.Quests, AgentFeedRow.Handbook, AgentFeedRow.Memory, AgentFeedRow.Files -> {
                 val open = LocalTeamPageOpener.current
                 PlaceRow(teamPageTitle(row), { PlaceMark(row) }, { open?.invoke(row) }, onLongClick = hold)
             }
@@ -864,27 +858,7 @@ internal fun AgentHomeCardRow(
             is AgentFeedRow.AgentEntry -> PlaceRow(row.title.ifBlank { stringResource(R.string.session_new_chat) }, { PlaceMark(row) }, { onOpen(row.agentId) }, onLongClick = hold)
             is AgentFeedRow.Quest -> {
                 val open = LocalTeamPageOpener.current
-                val name = row.name.ifBlank { stringResource(R.string.quest_untitled) }
-                // The sidebar's tab holds as its other tabs do; a row of the Quests section moves up or down in the person's order.
-                val quests = LocalQuestActions.current?.takeIf { !row.tab }
-                if (quests == null) PlaceRow(name, { PlaceMark(row) }, { open?.invoke(row) }, onLongClick = hold)
-                else {
-                    var moving by remember { mutableStateOf(false) }
-                    PlaceRow(name, { PlaceMark(row) }, { open?.invoke(row) }, onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); moving = true })
-                    val up = stringResource(R.string.todo_move_up)
-                    val down = stringResource(R.string.todo_move_down)
-                    val editWords = stringResource(R.string.entity_icon_edit)
-                    ActionMenu(
-                        moving,
-                        menuActions(moving) {
-                            listOfNotNull(
-                                HoldAction(up, Ionicon.ArrowUp, enabled = !item.first) { quests.move(row.id, -1) },
-                                HoldAction(down, Ionicon.ArrowDown, enabled = !item.last) { quests.move(row.id, 1) },
-                                HoldAction(editWords, Ionicon.CreateOutline) { quests.edit(row.id) }.takeIf { quests.editable(row.id) },
-                            ) + (if (layout != null && !row.tab) layout.holdActions(row.key) else emptyList())
-                        },
-                    ) { moving = false }
-                }
+                PlaceRow(row.name.ifBlank { stringResource(R.string.quest_untitled) }, { PlaceMark(row) }, { open?.invoke(row) }, onLongClick = hold)
             }
             is AgentFeedRow.Channel -> ChannelHomeRow(row, messaging)
             is AgentFeedRow.DirectMessage -> DirectMessageHomeRow(row, messaging)
@@ -1121,6 +1095,7 @@ internal fun AgentFeedRow.panelKey(): String? = when (val row = this) {
     AgentFeedRow.Pipelines -> MainPanelKey.PIPELINES
     AgentFeedRow.Automations -> MainPanelKey.AUTOMATIONS
     AgentFeedRow.Widgets -> MainPanelKey.WIDGETS
+    AgentFeedRow.Quests -> MainPanelKey.QUESTS
     AgentFeedRow.Handbook -> MainPanelKey.HANDBOOK
     AgentFeedRow.Memory -> MainPanelKey.MEMORY
     AgentFeedRow.Files -> MainPanelKey.FILES
@@ -1141,7 +1116,7 @@ private fun titleStart(row: AgentFeedRow): Dp {
     val (depth, marked) = when (row) {
         is AgentFeedRow.Conversation -> row.depth to AgentHomeSpec.hasMark(row.kind)
         is AgentFeedRow.Folder -> row.depth to (row.mark != null)
-        AgentFeedRow.Artifacts, is AgentFeedRow.OpenSpace, AgentFeedRow.Plugins, AgentFeedRow.Pipelines, AgentFeedRow.Automations, AgentFeedRow.Widgets, AgentFeedRow.Handbook, AgentFeedRow.Memory, AgentFeedRow.Files, is AgentFeedRow.Widget, is AgentFeedRow.Feed, is AgentFeedRow.Inbox, is AgentFeedRow.Surface, is AgentFeedRow.Vault,
+        AgentFeedRow.Artifacts, is AgentFeedRow.OpenSpace, AgentFeedRow.Plugins, AgentFeedRow.Pipelines, AgentFeedRow.Automations, AgentFeedRow.Widgets, AgentFeedRow.Quests, AgentFeedRow.Handbook, AgentFeedRow.Memory, AgentFeedRow.Files, is AgentFeedRow.Widget, is AgentFeedRow.Feed, is AgentFeedRow.Inbox, is AgentFeedRow.Surface, is AgentFeedRow.Vault,
         is AgentFeedRow.Quest, is AgentFeedRow.Artifact, AgentFeedRow.SpacesCatalog, is AgentFeedRow.AgentEntry, is AgentFeedRow.Link, is AgentFeedRow.Channel, is AgentFeedRow.DirectMessage, is AgentFeedRow.Shared, is AgentFeedRow.Split, is AgentFeedRow.TabFolder -> 0 to true
         is AgentFeedRow.Section -> return 0.dp
     }

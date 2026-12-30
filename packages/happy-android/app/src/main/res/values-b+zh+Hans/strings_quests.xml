@@ -5,6 +5,11 @@
 -->
 <resources>
     <string name="quests_title">征程</string>
+    <string name="quests_loading">正在加载征程…</string>
+    <string name="quests_none_title">还没有征程</string>
+    <string name="quests_none_body">请智能体创建一个，它就会出现在这里。</string>
+    <string name="quests_failed_title">无法加载征程</string>
+    <string name="quests_failed_body">请检查网络连接后重试。</string>
     <string name="quest_untitled">未命名征程</string>
     <string name="quest_owner">所有者：%1$s</string>
     <string name="quest_empty_title">这里还没有内容</string>

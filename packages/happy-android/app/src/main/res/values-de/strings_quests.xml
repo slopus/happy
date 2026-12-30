@@ -5,6 +5,11 @@
 -->
 <resources>
     <string name="quests_title">Quests</string>
+    <string name="quests_loading">Quests werden geladen…</string>
+    <string name="quests_none_title">Noch keine Quests</string>
+    <string name="quests_none_body">Bitte einen Agenten, eine zu erstellen, dann erscheint sie hier.</string>
+    <string name="quests_failed_title">Quests konnten nicht geladen werden</string>
+    <string name="quests_failed_body">Prüfe deine Verbindung und versuche es erneut.</string>
     <string name="quest_untitled">Unbenannte Quest</string>
     <string name="quest_owner">Inhaber: %1$s</string>
     <string name="quest_empty_title">Hier ist noch nichts</string>

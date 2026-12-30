@@ -17,10 +17,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -29,7 +26,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -131,10 +127,7 @@ class QuestsClient(private val client: AgentClient) {
  * newest first. The list is kept on the phone ([kept], [keep]) so home draws it
  * offline; it is read again on every connect, on `config.updated`, and on
  * `quests.changed`, a hint that says only which quest changed. A failed
- * read keeps what is shown. [ordered] is the Quests section's order, the
- * person's own (Steve: "reorderable by client"), kept on this phone alone:
- * quests not in it yet first, newest first, then the saved order without
- * those that are gone.
+ * read keeps what is shown, and with nothing to show the page says so ([failed]).
  */
 class QuestsStore(
     private val read: suspend () -> List<Quest>,
@@ -152,10 +145,15 @@ class QuestsStore(
 ) {
     private val questsState = MutableStateFlow<List<Quest>?>(null)
     val quests: StateFlow<List<Quest>?> = questsState.asStateFlow()
-    private val orderState = MutableStateFlow<List<String>>(emptyList())
-    /** [quests] in the person's order for the Quests section; null while they are off. */
-    val ordered: StateFlow<List<Quest>?> = combine(questsState, orderState) { list, order -> list?.let { inOrder(it, order) } }
-        .stateIn(scope, SharingStarted.Eagerly, null)
+    private val shownState = MutableStateFlow<Boolean?>(null)
+    /**
+     * Whether the server shows its quests, so their page and its entries stand: what its config
+     * says, and until that is read on this run, true where a list was kept; null until known.
+     */
+    val shown: StateFlow<Boolean?> = shownState.asStateFlow()
+    private val failedState = MutableStateFlow(false)
+    /** The last read failed; the page says so where it has no list ([refresh] is its Retry). */
+    val failed: StateFlow<Boolean> = failedState.asStateFlow()
 
     /** Whether the server's config turns quests on; null until read on this run. */
     @Volatile private var offered: Boolean? = null
@@ -164,20 +162,23 @@ class QuestsStore(
     init {
         scope.launch {
             // What was kept, until the first read: kept only while the server had them on.
-            val kept = kept()
-            val list = kept?.let { it[QUESTS] as? JsonArray }?.let(Quest::list)
+            // An older build kept the person's order beside it, which nothing reads now.
+            val list = kept()?.let { it[QUESTS] as? JsonArray }?.let(Quest::list)
             lock.withLock {
-                if (questsState.value == null && offered != false) questsState.value = list
-                if (orderState.value.isEmpty()) orderState.value = kept?.get(ORDER).strings.orEmpty()
+                if (list != null && offered != false) {
+                    if (questsState.value == null) questsState.value = list
+                    shownState.value = true
+                }
             }
         }
         scope.launch {
             config.map { it?.let(::questsOffered) }.distinctUntilChanged().collect { on ->
                 if (on == null) return@collect
                 offered = on
+                shownState.value = on
                 if (on) refresh() else lock.withLock {
                     questsState.value = null
-                    orderState.value = emptyList()
+                    failedState.value = false
                     keep(JsonObject(emptyMap()))
                 }
             }
@@ -191,6 +192,7 @@ class QuestsStore(
 
     /** Reads the list again; a failure keeps what is shown. */
     suspend fun refresh() = lock.withLock {
+        failedState.value = false
         try {
             val list = read()
             if (offered == false) return@withLock
@@ -200,34 +202,13 @@ class QuestsStore(
             throw e
         } catch (_: Exception) {
             // Offline or refused: what was read last stays.
+            failedState.value = offered != false
         }
     }
 
     private suspend fun keepAll() {
         val list = questsState.value ?: return
-        keep(buildJsonObject {
-            put(QUESTS, JsonArray(list.map { it.toJson() }))
-            put(ORDER, JsonArray(orderState.value.map(::JsonPrimitive)))
-        })
-    }
-
-    /**
-     * Moves [id] [by] places in the Quests section (-1 up, 1 down), as the
-     * person orders it on this phone; the order is kept with the list. Gone
-     * quests leave the saved order.
-     */
-    fun move(id: String, by: Int) {
-        scope.launch {
-            lock.withLock {
-                val ids = inOrder(questsState.value ?: return@withLock, orderState.value).map { it.id }.toMutableList()
-                val at = ids.indexOf(id)
-                val to = at + by
-                if (at < 0 || to !in ids.indices) return@withLock
-                ids.add(to, ids.removeAt(at))
-                orderState.value = ids
-                keepAll()
-            }
-        }
+        keep(buildJsonObject { put(QUESTS, JsonArray(list.map { it.toJson() })) })
     }
 
     /** Whether the person reading owns [id], and so may rename it and change its icon (the server refuses anyone else). */
@@ -270,14 +251,6 @@ class QuestsStore(
         /** Where the list is kept beside the catalog. */
         const val RESOURCE = "quests"
         private const val QUESTS = "quests"
-        private const val ORDER = "order"
-
-        /** [list] (newest first) in [order]: those it doesn't name yet first, as the server sends them, then the rest as ordered. */
-        fun inOrder(list: List<Quest>, order: List<String>): List<Quest> {
-            val known = order.toHashSet()
-            val byId = list.associateBy { it.id }
-            return list.filter { it.id !in known } + order.mapNotNull(byId::get)
-        }
 
         /** The names [quests] read as in a message's links, by ID. */
         fun names(quests: Flow<List<Quest>?>): Flow<Map<String, String>> =

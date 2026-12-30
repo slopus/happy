@@ -78,6 +78,7 @@ object SidebarVisits {
             key == MainPanelKey.PIPELINES -> SidebarItem.PIPELINES
             key == MainPanelKey.AUTOMATIONS -> SidebarItem.AUTOMATIONS
             key == MainPanelKey.WIDGETS -> SidebarItem.WIDGETS
+            key == MainPanelKey.QUESTS -> SidebarItem.QUESTS.takeIf { feed.quests }
             key == MainPanelKey.HANDBOOK -> SidebarItem.HANDBOOK
             key == MainPanelKey.MEMORY -> SidebarItem.MEMORY
             key == MainPanelKey.FILES -> SidebarItem.FILES

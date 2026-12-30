@@ -52,6 +52,7 @@ class AgentSearchTest {
             AgentFeedRow.Pipelines -> "Pipelines"
             AgentFeedRow.Automations -> "Automations"
             AgentFeedRow.Widgets -> "Widgets"
+            AgentFeedRow.Quests -> "Quests"
             AgentFeedRow.Handbook -> "Handbook"
             AgentFeedRow.Memory -> "Memory"
             AgentFeedRow.Files -> "Files"
@@ -210,6 +211,19 @@ class AgentSearchTest {
             AgentSearchSources.Artifact(com.slopus.happy.artifacts.ArtifactRef("c1", 1, "calendar", "Week", followsLatest = true)),
         ),
     )
+
+    /** Home lists no quest, so search finds them from the list the feed carries, under the server's own key; and their page. */
+    @Test
+    fun aServersQuestsAndTheirPageAreFoundByName() {
+        val quests = listOf(com.slopus.happy.quests.Quest("q1", "Bridge"), com.slopus.happy.quests.Quest("q2", "Tower"))
+        val shown = AgentFeed.derive(catalog(sample), quests = true, questList = quests)
+        assertTrue(shown.rows.none { it is AgentFeedRow.Quest })
+        fun found(feed: AgentFeed, query: String) = agentSearchResults(feed, query, label, words, emptyList(), emptyList()).map { it.key }
+        assertEquals(listOf("quest:q2"), found(shown, "tower"))
+        assertEquals("home:quests", found(shown, "quests").first())
+        val off = AgentFeed.derive(catalog(sample), quests = false, questList = quests)
+        assertEquals(emptyList<String>(), found(off, "tower") + found(off, "quests"))
+    }
 
     @Test
     fun aQueryFindsArtifactsAndSurfacesRankedAsDesktopRanksThem() {

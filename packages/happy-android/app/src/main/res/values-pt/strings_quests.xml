@@ -5,6 +5,11 @@
 -->
 <resources>
     <string name="quests_title">Missões</string>
+    <string name="quests_loading">Carregando missões…</string>
+    <string name="quests_none_title">Ainda não há missões</string>
+    <string name="quests_none_body">Peça a um agente para criar uma e ela aparecerá aqui.</string>
+    <string name="quests_failed_title">Não foi possível carregar as missões</string>
+    <string name="quests_failed_body">Verifique sua conexão e tente novamente.</string>
     <string name="quest_untitled">Missão sem título</string>
     <string name="quest_owner">Proprietário: %1$s</string>
     <string name="quest_empty_title">Ainda não há nada aqui</string>

@@ -37,7 +37,7 @@ object SidebarItem {
     const val INBOX = "nav:inbox"
     /** The Spaces catalog: Artifacts opened on Spaces. */
     const val SPACES = "nav:spaces"
-    /** A Happy Cloud server's Quests section (flag `quests`), drawn where the server places it. */
+    /** A Happy Cloud server's Quests page (flag `quests`), one entry as the other pages'. */
     const val QUESTS = "nav:quests"
     /** The Widgets page: no space pins it by default. */
     const val WIDGETS = com.slopus.happy.widgets.Widget.NAV_ITEM

@@ -121,7 +121,7 @@ internal class HomeListContent(val items: List<AgentHomeItem>, private val colum
             val id = section.widget?.id ?: continue
             val at = items.indexOfFirst { it is AgentHomeItem.LayoutGap && it.sectionId == section.id }
             if (at < 0) continue
-            val drawn = items.drop(at + 1).takeWhile { it !is AgentHomeItem.LayoutGap || it.within || it.sectionId.endsWith("-after") || it.sectionId == QUESTS_GAP }
+            val drawn = items.drop(at + 1).takeWhile { it !is AgentHomeItem.LayoutGap || it.within }
             if (drawn.isEmpty()) continue
             add(Widget(id, box(at + 1).union(box(at + drawn.size)), drawn, items[at] as AgentHomeItem.LayoutGap))
         }
@@ -146,12 +146,10 @@ internal class HomeListContent(val items: List<AgentHomeItem>, private val colum
         get() = items.indexOfFirst { it is AgentHomeItem.Gap && it.key == RECENTS_TITLE }.takeIf { it >= 0 }?.let { tops[it] / density.density }
 
     companion object {
-        /** The room before the server's quests, which a widget can hold among its rows. */
-        private const val QUESTS_GAP = "quests"
         private const val RECENTS_TITLE = "section-tasks"
 
-        /** [key] stands as a whole row wherever it is: a split, a folder or the server's quests. */
-        fun isRow(key: String) = SidebarItem.isGroup(key) || key == SidebarItem.QUESTS
+        /** [key] stands as a whole row wherever it is: a split or a folder. */
+        fun isRow(key: String) = SidebarItem.isGroup(key)
     }
 }
 

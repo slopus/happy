@@ -62,6 +62,21 @@ class AgentDrawerTest {
         )
     }
 
+    /** Its page, and a sidebar visit to it, only where the server shows quests; home itself lists none. */
+    @Test
+    fun aServersQuestsAreOnePlaceWhereItShowsThem() {
+        val shown = AgentFeed.derive(AgentHomeLayoutTest.catalog(bootstrap), plugins = true, pipelines = true, handbook = true, quests = true, questList = listOf(com.slopus.happy.quests.Quest("q1", "Bridge")))
+        assertEquals(
+            listOf(MainPanelKey.ARTIFACTS, MainPanelKey.PLUGINS, MainPanelKey.PIPELINES, MainPanelKey.QUESTS, MainPanelKey.HANDBOOK),
+            AgentDrawerItems.of(shown).places.map { it.panelKey() },
+        )
+        assertEquals(feed.withoutPlaces().rows, shown.withoutPlaces().rows)
+        assertEquals("nav:quests", SidebarVisits.itemOf(MainPanelKey.QUESTS, shown))
+        assertEquals("quest:q1", SidebarVisits.itemOf(MainPanelKey.quest("q1"), shown))
+        assertTrue(AgentDrawerItems.of(feed).places.none { it.panelKey() == MainPanelKey.QUESTS })
+        assertEquals(null, SidebarVisits.itemOf(MainPanelKey.QUESTS, feed))
+    }
+
     @Test
     fun theStacksRootLightsItsItemAndAnythingFromHomeLightsHome() {
         fun selected(root: String?) = AgentDrawerItems.selected(root, feed)

@@ -1466,6 +1466,11 @@ class AgentSession internal constructor(
         catalogState.value to pending
     }
 
+    /** Whether the server shows its quests, and those last read; none on any other server. */
+    private val questsShown: Flow<Pair<Boolean, List<com.slopus.happy.quests.Quest>>> =
+        quests?.let { store -> combine(store.shown, store.quests) { shown, list -> (shown == true) to list.orEmpty() }.distinctUntilChanged() }
+            ?: kotlinx.coroutines.flow.flowOf(false to emptyList())
+
     /** Home's rows, derived off the main thread; equal rows keep their instances. */
     val feed: StateFlow<AgentFeed> = combine(
         catalogWithIntents, combine(gitSnapshots, taskChanges, ::Pair),
@@ -1473,9 +1478,9 @@ class AgentSession internal constructor(
         combine(
             combine(people, widgets.state.map { it != null }.distinctUntilChanged(), combine(handbookAvailable, memoryAvailable, vaultsAvailability.available, ::Triple), ::Triple),
             combine(pluginsAvailable, pipelinesAvailable, automataAvailable, ::Triple), combine(messaging?.list ?: MutableStateFlow(null), spacesAvailable, inboxUnread, ::Triple),
-            combine(sharedEntries, quests?.ordered ?: MutableStateFlow(null), contentsOn, ::Triple),
+            combine(sharedEntries, questsShown, contentsOn, ::Triple),
         ) { (users, widgets, team), (plugins, pipelines, automations), (channels, spaces, inbox), (shared, quests, contents) ->
-            FeedExtras(users, plugins, pipelines, automations, channels, spaces, inbox, shared, widgets, team.first, team.second, team.third, quests, contents)
+            FeedExtras(users, plugins, pipelines, automations, channels, spaces, inbox, shared, widgets, team.first, team.second, team.third, quests.first, quests.second, contents)
         },
     ) { (catalog, pending), (git, tasks), feedUnread, extras ->
         AgentFeed.derive(
@@ -1488,6 +1493,7 @@ class AgentSession internal constructor(
             inboxUnread = extras.inbox,
             shared = extras.shared,
             quests = extras.quests,
+            questList = extras.questList,
             contents = extras.contents,
         )
     }
@@ -3650,7 +3656,8 @@ private data class FeedExtras(
     val handbook: Boolean = false,
     val memory: Boolean = false,
     val files: Boolean = false,
-    val quests: List<com.slopus.happy.quests.Quest>? = null,
+    val quests: Boolean = false,
+    val questList: List<com.slopus.happy.quests.Quest> = emptyList(),
     val contents: Boolean = false,
 )
 

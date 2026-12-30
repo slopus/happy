@@ -266,6 +266,7 @@ object MainPanelKey {
     const val PIPELINES = "pipelines"
     const val AUTOMATIONS = "automations"
     const val WIDGETS = "widgets"
+    const val QUESTS = "quests"
     const val HANDBOOK = "handbook"
     const val MEMORY = "memory"
     const val FILES = "files"
@@ -305,6 +306,7 @@ object MainPanelKey {
             destination.hasRoute<com.slopus.happy.ui.pipelines.PipelinesRoute>() -> PIPELINES
             destination.hasRoute<com.slopus.happy.ui.automations.AutomationsRoute>() -> AUTOMATIONS
             destination.hasRoute<com.slopus.happy.ui.widgets.WidgetsRoute>() -> WIDGETS
+            destination.hasRoute<com.slopus.happy.ui.quests.QuestsRoute>() -> QUESTS
             destination.hasRoute<com.slopus.happy.ui.knowledge.HandbookRoute>() -> HANDBOOK
             destination.hasRoute<com.slopus.happy.ui.knowledge.MemoryRoute>() -> MEMORY
             destination.hasRoute<com.slopus.happy.ui.vaults.FilesRoute>() -> FILES

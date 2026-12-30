@@ -158,20 +158,23 @@ class SidebarLayoutTest {
         assertEquals("agent-entry-ag-a1", blocks.blocks["agent:ag-a1"]!!.single().key)
     }
 
-    @Test fun theServersQuestsSectionStandsWhereNavQuestsIsPlaced() {
-        val rows = feed().rows + listOf(
-            AgentFeedRow.Section(AgentFeedSection.Quests),
-            AgentFeedRow.Quest("p1", "One"),
-            AgentFeedRow.Quest("p2", "Two"),
-        )
-        val blocks = HomeLayoutBlocks.of(feed().copy(rows = rows))
-        assertEquals(listOf("quest-p1", "quest-p2"), blocks.blocks["nav:quests"]!!.map { it.key })
-        assertTrue(blocks.projects.none { it is AgentFeedRow.Quest })
-        val keys = homeLayoutItems(homeLayoutSections(space(recents = listOf("nav:quests", "task:1")), blocks), blocks).map { it.key }
-        val at = keys.indexOf("layout-quests")
-        assertEquals(listOf("layout-quests", "section-quests", "quest-p1", "quest-p2", "layout-nav:quests-after", "agent-ag-1"), keys.subList(at, at + 6))
-        // Nowhere placed, nowhere drawn.
-        assertTrue("section-quests" !in homeLayoutItems(homeLayoutSections(space(), blocks), blocks).map { it.key })
+    @Test fun theQuestsPageIsOneEntryAndAQuestItsOwnTab() {
+        val places = feed().let { it.copy(rows = listOf(AgentFeedRow.Section(AgentFeedSection.Places), AgentFeedRow.Quests) + it.rows, quests = true) }
+        val quests = listOf(com.slopus.happy.quests.Quest("p1", "One"), com.slopus.happy.quests.Quest("p2", "Two"))
+        val blocks = HomeLayoutBlocks.of(places, quests = quests)
+        assertEquals(listOf(AgentFeedRow.Quests), blocks.blocks["nav:quests"])
+        assertTrue("nav:quests" !in blocks.listed && "quest:p1" !in blocks.listed)
+        fun keys(space: SidebarSpace) = homeLayoutItems(homeLayoutSections(space, blocks), blocks).map { it.key }
+        // One row, no quest under it; a quest placed is a tab of its own.
+        val drawn = keys(space(recents = listOf("nav:quests", "task:1", "quest:p2")))
+        assertEquals(listOf("quests", "agent-ag-1", "quest-p2"), drawn.takeLast(3))
+        assertTrue("quest-p1" !in drawn)
+        // Pinned as an icon as any other page.
+        val tiles = homeLayoutItems(homeLayoutSections(space(widgets = listOf(SidebarWidget("w1", SidebarWidgetKind.Icons, listOf("nav:quests")))), blocks), blocks)
+        assertEquals(listOf(AgentFeedRow.Quests), tiles.filterIsInstance<AgentHomeItem.Tiles>().single().rows)
+        // Nowhere placed, nowhere drawn; and nowhere where the server shows none.
+        assertTrue("quests" !in keys(space()))
+        assertNull(HomeLayoutBlocks.of(feed()).blocks["nav:quests"])
     }
 
     @Test fun aWidgetGoneGivesItsItemsToTheTopOfTheRecents() {
