@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Settings › Location and a profile's Time and location (ui/connection/LocationSettings.kt,
+  PersonEnvironmentRows.kt). Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="location_title">Location</string>
+    <string name="location_share">Share device location</string>
+    <string name="location_share_footer">Sends this phone\'s approximate location to this server, only while the app is open. Agents aren\'t told it. Artifacts and Spaces you open can read it.</string>
+    <string name="location_denied">Happy isn\'t allowed to use this phone\'s location.</string>
+    <string name="location_profile">Show my location on my profile</string>
+    <string name="location_profile_footer">People on this server see your city, region or country, never your coordinates. It comes from your device, or is estimated from your network.</string>
+    <string name="location_section">Time and location</string>
+    <string name="location_row_time">Local time</string>
+    <string name="location_row_device">Last active device</string>
+    <string name="location_row_coordinates">Coordinates</string>
+    <string name="location_from_network">%1$s (estimated from network)</string>
+    <string name="location_from_device">%1$s (from device)</string>
+    <string name="location_within">Within %1$s</string>
+</resources>

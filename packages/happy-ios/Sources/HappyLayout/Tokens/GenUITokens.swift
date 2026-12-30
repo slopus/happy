@@ -14,6 +14,11 @@ import CoreGraphics
 extension Palette {
     /// Metadata and axis ticks (`--color-text-tertiary`).
     public static let genuiTertiary = ColorToken("#807d84", "#97939c")
+    /// The main button's fill and label: the app's own round button's, black
+    /// in light and light in dark. A theme that sets only one of the two
+    /// still gets a pair that reads.
+    public static let genuiPrimary = roundButtonFill.paired(with: .buttonPrimaryTint)
+    public static let genuiPrimaryInk = roundButtonText.paired(with: .buttonPrimaryBackground)
     /// A code block's well (`--happy-code-background`).
     public static let genuiCode = ColorToken("#f6f8fa", "#161b22", role: .surfaceHigh)
 }

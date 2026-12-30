@@ -16,13 +16,21 @@ final class HTTPSBrowserStream: BrowserStream, @unchecked Sendable {
     private var readiness: [CheckedContinuation<Void, any Error>] = []
     private var pending: [UUID: @Sendable (any Error) -> Void] = [:]
     private var readinessDeadline: DispatchWorkItem?
+    private var waitingDeadline: DispatchWorkItem?
 
-    init(connection: NWConnection, authority: String, handshakeTimeout: TimeInterval = 35, onClose: @escaping @Sendable () -> Void) {
+    /// How long a connection the network can't carry yet has to find its
+    /// way. A phone just awake says "no route" or "no such host" for a
+    /// moment before its cellular is up, and Network.framework goes on by
+    /// itself once it is.
+    static let waitingGrace: TimeInterval = 3
+
+    init(connection: NWConnection, authority: String, handshakeTimeout: TimeInterval = 35, waitingGrace: TimeInterval = HTTPSBrowserStream.waitingGrace, onClose: @escaping @Sendable () -> Void) {
         self.connection = connection
         self.authority = authority; self.onClose = onClose
         connection.stateUpdateHandler = { [weak self] state in
             switch state {
             case .ready: self?.becameReady()
+            case .waiting(let error) where Self.mayRecover(error): self?.wait(waitingGrace, else: error)
             case .failed(let error), .waiting(let error): self?.finish(error)
             case .cancelled: self?.finish(CancellationError())
             default: break
@@ -42,6 +50,29 @@ final class HTTPSBrowserStream: BrowserStream, @unchecked Sendable {
         let stream = HTTPSBrowserStream(connection: connection, authority: origin.authority, handshakeTimeout: handshakeTimeout, onClose: onClose)
         connection.start(queue: DispatchQueue(label: "happy.agent.https"))
         return stream
+    }
+
+    /// The way there is missing, as against a server that refused or a
+    /// certificate that doesn't check: those are answers, said at once.
+    static func mayRecover(_ error: NWError) -> Bool {
+        switch error {
+        case .posix(let code):
+            [.ENETDOWN, .ENETUNREACH, .EHOSTDOWN, .EHOSTUNREACH, .ENETRESET, .ECONNABORTED, .EADDRNOTAVAIL, .ENOTCONN, .ETIMEDOUT].contains(code)
+        case .dns: true
+        default: false
+        }
+    }
+
+    /// Fails with `error` unless it is ready `grace` after it first had to
+    /// wait. The handshake's own deadline still holds.
+    private func wait(_ grace: TimeInterval, else error: NWError) {
+        let deadline = DispatchWorkItem { [weak self] in self?.finish(error, beforeReadyOnly: true) }
+        let first = lock.withLock { () -> Bool in
+            guard failure == nil, !ready, waitingDeadline == nil else { return false }
+            waitingDeadline = deadline
+            return true
+        }
+        if first { DispatchQueue.global().asyncAfter(deadline: .now() + grace, execute: deadline) }
     }
 
     func read(maximumBytes: Int) async throws -> Data {
@@ -69,6 +100,7 @@ final class HTTPSBrowserStream: BrowserStream, @unchecked Sendable {
             guard failure == nil else { return [CheckedContinuation<Void, any Error>]() }
             ready = true
             readinessDeadline?.cancel(); readinessDeadline = nil
+            waitingDeadline?.cancel(); waitingDeadline = nil
             defer { readiness.removeAll() }
             return readiness
         }
@@ -83,6 +115,7 @@ final class HTTPSBrowserStream: BrowserStream, @unchecked Sendable {
             guard failure == nil, !beforeReadyOnly || !ready else { return nil }
             failure = error
             readinessDeadline?.cancel(); readinessDeadline = nil
+            waitingDeadline?.cancel(); waitingDeadline = nil
             defer { readiness.removeAll(); pending.removeAll() }
             return (readiness, Array(pending.values))
         }

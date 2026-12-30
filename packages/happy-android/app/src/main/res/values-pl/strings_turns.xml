@@ -81,11 +81,6 @@
     <string name="turn_tool_workflow">Przepływ pracy</string>
     <!-- A person's long message, cut at its first lines (iOS Strings.showFull); Show less is machine_launcher_show_less. -->
     <string name="conversation_show_full">Pokaż całość</string>
-    <string name="agent_settings_completion_sound">Dźwięk zakończenia</string>
-    <string name="agent_settings_completion_sound_always">Zawsze</string>
-    <string name="agent_settings_completion_sound_focused">Gdy na pierwszym planie</string>
-    <string name="agent_settings_completion_sound_never">Nigdy</string>
-    <string name="agent_settings_completion_sound_footer">Sygnał, gdy rozmowa się kończy. Na tym telefonie gra, gdy to połączenie jest otwarte, więc „Gdy na pierwszym planie” działa jak „Zawsze”. Każde połączenie pamięta Twój wybór na każdym urządzeniu, na którym go używasz.</string>
     <string name="turn_kind_read">Odczyt</string>
     <string name="turn_kind_edit">Edycja</string>
     <string name="turn_kind_explore">Przegląd</string>
@@ -111,6 +106,6 @@
     <string name="agent_settings_always_bubbles">Zawsze używaj dymków</string>
     <string name="agent_settings_always_bubbles_footer">W czacie agenta jego odpowiedzi i wywołania narzędzi też są dymkami, na tle kanałów i wiadomości bezpośrednich. Domyślnie włączone.</string>
     <string name="agent_settings_message_sound">Dźwięk wiadomości</string>
-    <string name="agent_settings_message_sound_footer">Dźwięk, gdy ktoś pisze na kanale lub w wiadomości bezpośredniej, o których dostajesz powiadomienia. To nie sygnał agenta; milczy dla otwartej rozmowy i przy wyciszonym telefonie.</string>
+    <string name="agent_settings_message_sound_footer">Dźwięk, gdy ktoś pisze na kanale lub w wiadomości bezpośredniej, o których dostajesz powiadomienia. Milczy dla otwartej rozmowy i przy wyciszonym telefonie.</string>
     <string name="notification_channel_humans">Wiadomości od ludzi</string>
 </resources>

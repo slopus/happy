@@ -159,58 +159,31 @@ final class StartLayoutTests: XCTestCase {
         XCTAssertEqual(layout.pager.height, 96 + 24)
         XCTAssertEqual(layout.dots.size, .zero)
     }
-}
 
-final class StartLayoutToggleTests: XCTestCase {
-    private let phone = CGSize(width: 393, height: 852)
-    private let safe = LayoutInsets(top: 59, left: 0, bottom: 34, right: 0)
-    private let dots = CGSize(width: 120, height: 26)
-
-    private func slides(_ titleLines: Int, _ bodyLines: Int, count: Int = 4) -> [StartLayout.Slide] {
-        (0..<count).map { _ in
-            StartLayout.Slide(title: Measurable { CGSize(width: $0, height: CGFloat(titleLines) * 34) },
-                              body: Measurable { CGSize(width: $0, height: CGFloat(bodyLines) * 24) })
+    /// Slides asked to a place go there as far as they fit: never over
+    /// the top row, never nearer the button than 16, and where there is
+    /// room for them centred, no lower than that needs.
+    func testSlidesGoWhereTheyAreAskedAsFarAsTheyFit() {
+        func layout(_ top: CGFloat?) -> StartLayout {
+            StartLayout(size: phone, safeArea: safe, button: CGSize(width: 120, height: 56), cloud: CGSize(width: 260, height: 56),
+                        slides: slides(), dots: dots, galleryTop: top)
+        }
+        let centred = layout(nil)
+        XCTAssertEqual(centred.gallery.minY, 243.5)
+        XCTAssertEqual(layout(200).gallery, CGRect(x: 0, y: 200, width: 393, height: 294))
+        XCTAssertEqual(layout(0).gallery.minY, 59 + 52)
+        XCTAssertEqual(layout(800).gallery.maxY, centred.button.minY - 16)
+        for top in [0, 200, 800] as [CGFloat] {
+            XCTAssertEqual(layout(top).button, centred.button)
+            XCTAssertEqual(layout(top).cloud, centred.cloud)
+            XCTAssertEqual(layout(top).contentHeight, centred.contentHeight)
         }
     }
 
-    /// The toggle sits 16 over Start, as wide as it; Start keeps its place
-    /// and the slides centre in what is left over the toggle.
-    func testTheToggleSitsSixteenOverStartAsWideAsIt() {
-        let plain = StartLayout(size: phone, safeArea: safe, button: CGSize(width: 120, height: 56), slides: slides(1, 2), dots: dots)
-        let layout = StartLayout(size: phone, safeArea: safe, button: CGSize(width: 120, height: 56), slides: slides(1, 2), dots: dots, toggle: 48)
-        XCTAssertEqual(layout.button, plain.button)
-        XCTAssertEqual(layout.toggle, CGRect(x: 56.5, y: 650, width: 280, height: 48))
-        XCTAssertEqual(layout.button.minY - layout.toggle.maxY, 16)
-        XCTAssertEqual(layout.gallery.minY - layout.more.maxY, layout.toggle.minY - layout.gallery.maxY, accuracy: 0.001)
-        XCTAssertEqual(plain.toggle, .zero)
-    }
-
-    /// The first screen's faint "or" sits 4 under Start and 4 over Scan QR
-    /// code, centred at its own width; Scan keeps 24 above the bottom
-    /// inset, and Start and the toggle rise to make room.
-    func testTheOrSitsBetweenStartAndTheScan() {
-        let layout = StartLayout(size: phone, safeArea: safe, button: CGSize(width: 120, height: 56), cloud: CGSize(width: 140, height: 56),
-                                 separator: CGSize(width: 19.5, height: 20), slides: slides(1, 2), dots: dots, toggle: 48)
-        XCTAssertEqual(layout.button, CGRect(x: 56.5, y: 638, width: 280, height: 56))
-        XCTAssertEqual(layout.separator, CGRect(x: 186.5, y: 706, width: 20, height: 20))
-        XCTAssertEqual(layout.cloud, CGRect(x: 56.5, y: 738, width: 280, height: 56))
-        // The "or" is 12 from each, centred between the two.
-        XCTAssertEqual(layout.separator.minY - layout.button.maxY, 12)
-        XCTAssertEqual(layout.cloud.minY - layout.separator.maxY, 12)
-        XCTAssertEqual(layout.cloud.maxY, 852 - 34 - 24)
-        XCTAssertEqual(layout.bottomPadding, 124)
-        XCTAssertEqual(layout.toggle, CGRect(x: 56.5, y: 574, width: 280, height: 48))
-        XCTAssertEqual(layout.gallery.minY - layout.more.maxY, layout.toggle.minY - layout.gallery.maxY, accuracy: 0.001)
-        XCTAssertEqual(layout.contentHeight, 759)
-        // Without a second action there is nothing for the "or" to stand between.
-        let alone = StartLayout(size: phone, safeArea: safe, button: CGSize(width: 120, height: 56), separator: CGSize(width: 20, height: 20))
-        XCTAssertEqual(alone.separator, .zero)
-        XCTAssertEqual(alone.bottomPadding, 48)
-    }
-
-    func testCloseMirrorsHelpAtTheTopLeft() {
-        let layout = StartLayout(size: phone, safeArea: LayoutInsets(top: 59, left: 10, bottom: 34, right: 10), button: CGSize(width: 120, height: 56))
-        XCTAssertEqual(layout.close, CGRect(x: 14, y: 63, width: 48, height: 48))
-        XCTAssertEqual(layout.close.midY, layout.more.midY)
+    /// Where the screens after the slides put their art and title.
+    func testTheHeroIsTheArtAndTheTitlesTopInTheContent() {
+        let layout = layout()
+        XCTAssertEqual(layout.hero.art, CGRect(x: 148.5, y: layout.gallery.minY, width: 96, height: 96))
+        XCTAssertEqual(layout.hero.title, layout.gallery.minY + layout.titles[0].minY)
     }
 }

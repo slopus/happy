@@ -5,7 +5,7 @@ import HappyLayout
 import UIKit
 import XCTest
 
-/// Open Happy on your computer, the pairing's Link your computer, and
+/// Connect's computer steps, the pairing's Link your computer, and
 /// Continue setup on your computer (a pairing's and a server's) read as
 /// one: the same still TV in the same square, and the title starting at
 /// the same place in the same type.
@@ -49,7 +49,7 @@ final class TVAlignmentTests: XCTestCase {
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil), variant: .development, version: "test")
         for size in [CGSize(width: 402, height: 874), CGSize(width: 375, height: 667)] {
-            let install = InstallDesktopViewController(context: context)
+            let install = ConnectViewController(context: context)
             let installStack = UINavigationController(rootViewController: UIViewController())
             installStack.pushViewController(install, animated: false)
             _ = show(installStack, size: size)

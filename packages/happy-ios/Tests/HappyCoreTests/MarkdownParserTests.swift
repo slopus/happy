@@ -259,16 +259,39 @@ final class MarkdownParserTests: XCTestCase {
         XCTAssertEqual(SettingsLinkPlace.place(.providersImport, server: cloud), .providers(.providersAdd))
         XCTAssertEqual(SettingsLinkPlace.place(.members, server: cloud), .members)
         XCTAssertEqual(SettingsLinkPlace.place(.roles, server: cloud), .teams)
-        XCTAssertEqual(SettingsLinkPlace.place(.mcp, server: cloud), .web(URL(string: "https://acme.happybases.com/settings/mcp")!))
         XCTAssertEqual(SettingsLinkPlace.place(.permissions, server: cloud), .web(URL(string: "https://acme.happybases.com/settings/permissions")!))
         XCTAssertEqual(SettingsLinkPlace.place(.secrets, server: cloud), .secrets)
         XCTAssertEqual(SettingsLinkPlace.place(.policy, server: cloud), .policies)
         for page in [HappyLink.SettingsPage.permissions, .secrets, .policy] {
             XCTAssertNil(SettingsLinkPlace.place(page, server: "https://team.example"))
         }
+        // The desktop's IDs open the pages their older names do.
+        XCTAssertEqual(SettingsLinkPlace.place(.teams, server: cloud), .teams)
+        XCTAssertEqual(SettingsLinkPlace.place(.policies, server: cloud), .policies)
+        XCTAssertEqual(SettingsLinkPlace.place(.compute, server: cloud), .computes)
+        XCTAssertEqual(SettingsLinkPlace.place(.devices, server: cloud), .devices)
+        for page in [HappyLink.SettingsPage.teams, .policies, .compute, .devices] {
+            XCTAssertNil(SettingsLinkPlace.place(page, server: "https://team.example"), page.rawValue)
+        }
+        // Pages any server may have: opening one asks this one.
+        for server in [cloud, "https://team.example", nil] {
+            XCTAssertEqual(SettingsLinkPlace.place(.usage, server: server), .usage)
+            XCTAssertEqual(SettingsLinkPlace.place(.plugins, server: server), .plugins)
+            XCTAssertEqual(SettingsLinkPlace.place(.mcp, server: server), .plugins)
+            XCTAssertEqual(SettingsLinkPlace.place(.systemMonitor, server: server), .systemMonitor)
+            XCTAssertEqual(SettingsLinkPlace.place(.administration, server: server), .administration)
+            XCTAssertEqual(SettingsLinkPlace.place(.payments, server: server), .billing)
+        }
+        // No page of the app's: the web app's on Happy Cloud, on the setting named, and nothing elsewhere.
+        for page in [HappyLink.SettingsPage.browser, .tunnels, .repositories, .skills, .danger, .sharing, .instructions] {
+            XCTAssertEqual(SettingsLinkPlace.place(page, server: cloud, setting: "a-setting"),
+                           .web(URL(string: "https://acme.happybases.com/settings/\(page.rawValue)?setting=a-setting")!))
+            XCTAssertNil(SettingsLinkPlace.place(page, server: "https://team.example"), page.rawValue)
+        }
         XCTAssertNil(SettingsLinkPlace.place(.providers, server: nil))
         XCTAssertNil(SettingsLinkPlace.place(.providers, server: "https://team.example"))
         XCTAssertTrue(SettingsLinkPlace.opens("happy://settings/providers", server: cloud))
+        XCTAssertTrue(SettingsLinkPlace.opens("happy://settings/general?setting=hide-subtasks", server: nil))
         XCTAssertFalse(SettingsLinkPlace.opens("happy://settings/providers", server: nil))
         XCTAssertFalse(SettingsLinkPlace.opens("happy://k3x9q2m7p0a4b8c1d5e6f7g2/settings/general", server: cloud))
         XCTAssertFalse(SettingsLinkPlace.opens("happy://agents/a1", server: cloud))

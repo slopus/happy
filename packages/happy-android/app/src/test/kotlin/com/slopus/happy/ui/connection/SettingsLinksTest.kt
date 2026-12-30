@@ -31,9 +31,41 @@ class SettingsLinksTest {
         for (page in listOf("permissions", "secrets", "policy")) assertNull(SettingsLinks.place(page, desktop, cloud = false))
     }
 
+    /** The desktop's IDs whose pages the app has. */
+    private val NAMED = setOf("teams", "roles", "policies", "compute", "devices", "usage", "plugins", "mcp", "system-monitor", "administration", "payments")
+
+    @Test
+    fun theDesktopsPagesOpenByItsIds() {
+        val onCloud = mapOf(
+            "teams" to SettingsPlace.Teams, "roles" to SettingsPlace.Teams, "policies" to SettingsPlace.Policies,
+            "compute" to SettingsPlace.Compute, "devices" to SettingsPlace.Devices,
+        )
+        for ((page, place) in onCloud) {
+            assertEquals(place, SettingsLinks.place(page, cloud, cloud = true))
+            assertNull(page, SettingsLinks.place(page, desktop, cloud = false))
+        }
+        // Pages any server may have: opening one asks this one.
+        val anywhere = mapOf(
+            "usage" to SettingsPlace.Usage, "plugins" to SettingsPlace.Plugins, "mcp" to SettingsPlace.Plugins,
+            "system-monitor" to SettingsPlace.SystemMonitor,
+            "administration" to SettingsPlace.Administration, "payments" to SettingsPlace.Billing,
+        )
+        for ((page, place) in anywhere) {
+            assertEquals(place, SettingsLinks.place(page, cloud, cloud = true))
+            assertEquals(place, SettingsLinks.place(page, desktop, cloud = false))
+        }
+        for (page in listOf("browser", "tunnels", "repositories", "skills", "danger")) {
+            assertEquals(
+                SettingsPlace.Web("https://acme.${BuildConfig.HAPPY_CLOUD_WEB}/settings/$page?setting=a-setting"),
+                SettingsLinks.place(page, cloud, cloud = true, setting = "a-setting"),
+            )
+            assertNull(page, SettingsLinks.place(page, desktop, cloud = false))
+        }
+    }
+
     @Test
     fun theRestAreTheServersWebSettingsOnHappyCloudAndNothingElsewhere() {
-        val web = HappyUrls.SETTINGS_PAGES - setOf("general", "account", "sharing", "voice", "servers", "members", "instructions", "mobile-access", "computes", "secrets", "policy") - PROVIDERS
+        val web = HappyUrls.SETTINGS_PAGES - setOf("general", "account", "sharing", "voice", "servers", "members", "instructions", "mobile-access", "computes", "secrets", "policy") - NAMED - PROVIDERS
         for (page in web) {
             assertEquals(page, SettingsPlace.Web(HappyCloud.webSettings(cloud, page)!!), SettingsLinks.place(page, cloud, cloud = true))
             assertEquals("https://acme.${BuildConfig.HAPPY_CLOUD_WEB}/settings/$page", HappyCloud.webSettings(cloud, page))
@@ -46,7 +78,7 @@ class SettingsLinksTest {
     fun cloudInstructionsOpenDocumentsAndRemovedPagesNeverOpenTheWeb() {
         assertEquals(SettingsPlace.Instructions, SettingsLinks.place("instructions", cloud, cloud = true))
         assertNull(SettingsLinks.place("instructions", desktop, cloud = false))
-        for (page in listOf("mobile-access", "experimental", "dev", "server")) {
+        for (page in listOf("mobile-access")) {
             assertNull(page, SettingsLinks.place(page, cloud, cloud = true))
             assertNull(page, SettingsLinks.place(page, desktop, cloud = false))
         }

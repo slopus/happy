@@ -125,6 +125,9 @@ extension AgentWire {
             public var sidebarAttachments: Bool?
             /// `PUT /v0/environment` and `deviceId` on sends (API.md, "User environment").
             public var userEnvironment: Bool?
+            /// The person's last active device and where it is
+            /// (`UserLocation`); missing is none, and nothing of it is sent.
+            public var userLocation: Bool?
             /// The plugin routes (`/v0/plugins`); missing is none.
             public var plugins: Bool?
             /// The pipeline routes (`/v0/pipelines`, `/v0/pipeline-runs`); missing is none.
@@ -665,9 +668,13 @@ extension AgentWire {
         /// which, and its name when presented. Where the server keeps
         /// widgets, it is drawn live; `document` is its snapshot.
         public var widget: PresentedWidget?
+        /// A `link`'s, kept as sent: `PlaceLink` reads it. `computerName`
+        /// is its computer's name when it was shown.
+        public var link: JSONValue?
+        public var computerName: String?
         private enum CodingKeys: String, CodingKey {
             case type, read, items, layout, document, images, artifactId, artifactType, title, version, shows, command, input, query, operations, files, model, output
-            case target, sources, omittedFiles, agentId, tokensBefore, tokensAfter, form, formRef, widget
+            case target, sources, omittedFiles, agentId, tokensBefore, tokensAfter, form, formRef, widget, link, computerName
         }
 
         /// A presentation's `widget`; one that can't be read is none, never
@@ -845,7 +852,7 @@ extension AgentWire {
                     presentation: presentation,
                     arguments: asks ? rawArguments : rawArguments.map { ToolRaw.bounded($0) },
                     output: (try? result?.decodeIfPresent(String.self, forKey: .output)) ?? nil,
-                    result: name == ServerPreview.toolName ? ServerPreview.keptResult(rawResult) : rawResult.map { ToolRaw.bounded($0) },
+                    result: rawResult.map { ToolRaw.bounded($0) },
                     review: review ?? nil
                 )
             case "compaction": self = .compaction(try Compaction(from: decoder))
@@ -1019,6 +1026,9 @@ extension AgentWire {
         public var role: String
         public var createdAt: Double
         public var content: [Block]
+        /// Call IDs whose full presentation or raw fields are available
+        /// separately. Kept with this message, never across replacements.
+        var summarizedCalls: Set<String>?
         public var status: String?
         public var runId: String?
         public var metadata: MessageMetadata?
@@ -1047,7 +1057,7 @@ extension AgentWire {
             self.unreadable = unreadable
         }
 
-        enum CodingKeys: String, CodingKey { case id, role, createdAt, content, status, runId, metadata, error, failure, unreadable, reactions, myReactions, reactionsRevision }
+        enum CodingKeys: String, CodingKey { case id, role, createdAt, content, status, runId, metadata, error, failure, unreadable, reactions, myReactions, reactionsRevision, summarizedCalls }
 
         /// Its reactions as held, nil without any.
         public var heldReactions: MessageReactions? { MessageReactions(reactions: reactions, mine: myReactions, revision: reactionsRevision) }
@@ -1086,8 +1096,9 @@ extension AgentWire {
         public init(from decoder: Decoder) throws {
             let stored = decoder.userInfo[Self.stored] as? Bool == true
             do {
-                if !stored { try MessageSchema.check(decoder) }
+                if !stored { summarizedCalls = try MessageSchema.checkAndFindSummaries(decoder) }
                 let container = try decoder.container(keyedBy: CodingKeys.self)
+                if stored { summarizedCalls = try container.decodeIfPresent(Set<String>.self, forKey: .summarizedCalls) }
                 id = try container.decode(String.self, forKey: .id)
                 role = try container.decode(String.self, forKey: .role)
                 createdAt = try container.decode(Double.self, forKey: .createdAt)
@@ -1110,6 +1121,7 @@ extension AgentWire {
                 self.role = MessageSchema.roles.contains(role) ? role : "agent"
                 createdAt = ((try? container?.decodeIfPresent(Double.self, forKey: .createdAt)) ?? nil) ?? 0
                 content = []
+                summarizedCalls = nil
                 status = nil
                 runId = nil
                 metadata = nil

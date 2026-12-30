@@ -19,6 +19,8 @@ public enum GenUIAction: Equatable, Sendable {
     case plugin(id: String, installationId: String? = nil)
     /// Open the connection's Billing page; the tap changes nothing.
     case billing
+    /// Open a page on a computer, through that computer.
+    case openLink(ComputerLink)
     /// Apply every page of a handbook review together, or none; the server
     /// reads the pages from the stored document.
     case handbookApply([GenUIHandbookPage])
@@ -54,6 +56,7 @@ public enum GenUIAction: Equatable, Sendable {
             guard let installationId = named.stringValue, !installationId.isEmpty else { return nil }
             return .plugin(id: id, installationId: installationId)
         case "billing": return json.closed("type") ? .billing : nil
+        case "open_link": return ComputerLink(json["link"]).map(GenUIAction.openLink)
         case "handbook_apply":
             // A card from before reviews names its one page in `handbook`.
             if json["pages"] == nil, let page = GenUIHandbookPage(json["handbook"]) { return .handbookApply([page]) }
@@ -274,20 +277,23 @@ public struct GenUIHost: Equatable, Sendable {
     public var plugins: Bool
     /// Health's `capabilities.artifactActionResults`.
     public var actionResults: Bool
+    /// The server's `links` flag (`PlaceLink`).
+    public var links: Bool
 
     /// Health's `secretActions` for this card: `artifactSecretActions` for an
     /// artifact version, `inlineSecretActions` for an inline card a tool call
     /// showed and the server recorded.
-    public init(server: Server, origin: Bool, secretActions: Bool, plugins: Bool, actionResults: Bool = false) {
+    public init(server: Server, origin: Bool, secretActions: Bool, plugins: Bool, actionResults: Bool = false, links: Bool = false) {
         self.server = server
         self.origin = origin
         self.secretActions = secretActions
         self.plugins = plugins
         self.actionResults = actionResults
+        self.links = links
     }
 
     public init(server: Server, origin: Bool, served: GenUIServed) {
-        self.init(server: server, origin: origin, secretActions: served.secretActions, plugins: served.plugins, actionResults: served.actionResults)
+        self.init(server: server, origin: origin, secretActions: served.secretActions, plugins: served.plugins, actionResults: served.actionResults, links: served.links)
     }
 
     /// Whether a `plugin` element of this version is submitted once its
@@ -304,6 +310,7 @@ public struct GenUIHost: Equatable, Sendable {
         case .plugin: plugins
         // Only navigates; where Billing isn't offered it opens Settings.
         case .billing: true
+        case .openLink: links
         case .secret: origin && server == .happyAgent && secretActions
         case .clusterSecret: origin && server == .cluster && secretActions
         // Told to the origin agent; who may apply it is the reader's rights' to say (`GenUIHandbookRights`).
@@ -325,6 +332,9 @@ public struct GenUIServed: Equatable, Sendable {
     public var inlineSecretActions: Bool
     /// Takes a `gen_ui` form's answer through its tool call (FORMS.md).
     public var forms: Bool
+    /// The server's `links` flag, which its config says and its health
+    /// doesn't: `Session` adds it.
+    public var links = false
 
     public init(secretActions: Bool = false, plugins: Bool = false, actionResults: Bool = false, inlineSecretActions: Bool = false, forms: Bool = false) {
         self.secretActions = secretActions

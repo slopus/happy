@@ -97,11 +97,12 @@ fun interface ViewersBackend {
     suspend fun put(streamId: String, targets: List<ViewerTarget>, active: Boolean?): Map<ViewerTarget, List<Viewer>>?
 }
 
-/** What a send says. A server without `viewersPresence` refuses the last two, so they are only there where they are said. */
-internal fun viewersBody(targets: List<ViewerTarget>, active: Boolean?, deviceKind: String?): JsonObject = buildJsonObject {
+/** What a send says. A server without `viewersPresence` refuses all but the targets, and one without `userLocation` the [deviceId], so they are only there where they are said. */
+internal fun viewersBody(targets: List<ViewerTarget>, active: Boolean?, deviceKind: String?, deviceId: String? = null): JsonObject = buildJsonObject {
     put("targets", AgentClient.json.encodeToJsonElement(ListSerializer(ViewerTarget.serializer()), targets))
     if (active != null) put("active", active)
     if (active != null && deviceKind != null) put("deviceKind", deviceKind)
+    if (active != null && deviceId != null) put("deviceId", deviceId)
 }
 
 /**
@@ -145,9 +146,11 @@ class AgentViewersBackend(
     private val client: AgentClient,
     /** What this device is, `phone` or `tablet`: never `desktop`, the one kind that holds pushes back. */
     private val deviceKind: suspend () -> String = { "phone" },
+    /** The ID this device reports its environment under, which makes it the person's last active one; null where the server doesn't take it. */
+    private val deviceId: () -> String? = { null },
 ) : ViewersBackend {
     override suspend fun put(streamId: String, targets: List<ViewerTarget>, active: Boolean?): Map<ViewerTarget, List<Viewer>>? = try {
-        val body = viewersBody(targets, active, if (active == null) null else deviceKind())
+        val body = viewersBody(targets, active, if (active == null) null else deviceKind(), deviceId())
         ViewersWire.answer(client.decode<JsonObject>("PUT", "/v0/viewers/streams/${AgentClient.escape(streamId)}", body))
     } catch (e: AgentApiException) {
         if (e.status == 404) null else throw e

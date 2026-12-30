@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(Network)
+import Network
+#endif
 import XCTest
 import HappyCrypto
 import HappyWire
@@ -52,7 +55,7 @@ private let server = OAuthAudience("https://happy.acme.example/")!
 /// An access token as an authorization server issues one: a JWT whose
 /// `aud` names `audience` (a string or an array), unsigned.
 func jwt(_ name: String, aud: Any = "https://happy.acme.example/") -> String {
-    func encode(_ object: Any) -> String { CanonicalBase64URL.encode(try! JSONSerialization.data(withJSONObject: object)) }
+    func encode(_ object: Any) -> String { CanonicalBase64URL.encode(try! JSONSerialization.data(withJSONObject: object, options: .sortedKeys)) }
     return encode(["alg": "RS256", "typ": "JWT"]) + "." + encode(["aud": aud, "sub": "steve", "jti": name]) + ".c2lnbmF0dXJl"
 }
 private let a1 = jwt("a1"), a2 = jwt("a2")
@@ -912,6 +915,34 @@ final class SignedInTransportTests: XCTestCase {
                             access: access, tokens: OAuthTokenClient(http: http)) { await saved.add($0) }
     }
 
+    /// A page's request takes its token from here (`BrowserProxy`): what a
+    /// refresh couldn't reach may pass, what it was refused is final, for
+    /// the request that asked too.
+    func testABearerSaysWhetherItsRefreshWasUnansweredOrRefused() async throws {
+        let http = ScriptedHTTP()
+        http.on(acme.refreshUrl!) { _ in throw URLError(.networkConnectionLost) }
+        let transport = signed(Daemon(), authorization(http, access: nil), cloud: true)
+        for _ in 0..<3 {
+            await XCTAssertThrowsAsync(try await transport.bearer("")) {
+                XCTAssertEqual(BrowserFailure($0).code, "browser_proxy_upstream_transport")
+                XCTAssertTrue(PageAnswer.passes($0))
+            }
+        }
+        http.json(acme.refreshUrl!, #"{"access_token":"\#(a2)","token_type":"Bearer"}"#)
+        let token = try await transport.bearer("")
+        XCTAssertEqual(token, a2, "Nothing of the failures is left")
+
+        let refused = ScriptedHTTP()
+        refused.json(acme.refreshUrl!, status: 400, #"{"error":"invalid_grant"}"#)
+        let ended = signed(Daemon(), authorization(refused, access: nil), cloud: true)
+        for _ in 0..<2 {
+            await XCTAssertThrowsAsync(try await ended.bearer("")) {
+                XCTAssertEqual(BrowserFailure($0).code, "browser_proxy_sign_in_required")
+                XCTAssertFalse(PageAnswer.passes($0))
+            }
+        }
+    }
+
     func testCredentialIsTheAccessTokenAndA401RefreshesOnceAndRepeats() async throws {
         let http = ScriptedHTTP()
         http.json(acme.refreshUrl!, #"{"access_token":"\#(a2)","token_type":"Bearer","refresh_token":"r2"}"#)
@@ -1281,6 +1312,21 @@ final class WebSocketTunnelTests: XCTestCase {
         XCTAssertNil(TunnelSupport.shared.mode(origin))
         let signIn = AgentHTTPTransport.classify(TunnelRefusal(status: 401, contentType: nil, body: Data()), origin: origin)
         XCTAssertNotNil(signIn as? TunnelRefusal)
+        // A gateway that is only busy says nothing about tunnels.
+        for status in [429, 502, 503, 504] {
+            let busy = AgentHTTPTransport.classify(TunnelRefusal(status: status, contentType: "text/html", body: Data()), origin: origin)
+            XCTAssertEqual(busy as? BrowserError, .upstream(status))
+        }
+        // Nor does the phone's own network failing, or no answer in time.
+        XCTAssertFalse(AgentHTTPTransport.isDropped(URLError(.networkConnectionLost)))
+        XCTAssertFalse(AgentHTTPTransport.isDropped(BrowserError.timeout))
+        XCTAssertTrue(AgentHTTPTransport.isDropped(BrowserError.unavailable))
+        #if canImport(Network)
+        XCTAssertFalse(AgentHTTPTransport.isDropped(NWError.posix(.ENETDOWN)))
+        XCTAssertFalse(AgentHTTPTransport.isDropped(NWError.posix(.ECONNABORTED)))
+        XCTAssertTrue(AgentHTTPTransport.isDropped(NWError.posix(.ECONNRESET)))
+        #endif
+        XCTAssertNil(TunnelSupport.shared.mode(origin))
         let edge = AgentHTTPTransport.classify(TunnelRefusal(status: 405, contentType: "text/html", body: Data()), origin: origin)
         XCTAssertEqual(edge as? BrowserError, .tunnelsBlocked)
         XCTAssertEqual(TunnelSupport.shared.mode(origin), .blocked)
@@ -1660,4 +1706,40 @@ private final class Told: @unchecked Sendable {
     private var values: [CloudServer.Access] = []
     func add(_ value: CloudServer.Access) { lock.withLock { values.append(value) } }
     var all: [CloudServer.Access] { lock.withLock { values } }
+}
+
+/// Answers everything but `/lost`, which times out.
+private final class SessionProtocol: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        guard let url = request.url, let client else { return }
+        if url.path == "/lost" { client.urlProtocol(self, didFailWithError: URLError(.timedOut)); return }
+        client.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: [:])!, cacheStoragePolicy: .notAllowed)
+        client.urlProtocolDidFinishLoading(self)
+    }
+}
+
+/// What a token is refreshed over.
+final class NoRedirectTransportTests: XCTestCase {
+    private func ask(_ http: NoRedirectURLSessionTransport, _ path: String) async throws {
+        _ = try await http.send(HTTPRequest(method: "GET", url: URL(string: "https://accounts.test\(path)")!, headers: [:], body: nil))
+    }
+
+    func testAConnectionThatDidNotAnswerOrWentQuietIsNotUsedAgain() async throws {
+        let http = NoRedirectURLSessionTransport(quiet: .milliseconds(300), protocols: [SessionProtocol.self])
+        try await ask(http, "/a")
+        let first = http.kept
+        try await ask(http, "/a")
+        XCTAssertEqual(http.kept, first, "One that answers is kept")
+        await XCTAssertThrowsAsync(try await self.ask(http, "/lost"))
+        XCTAssertNil(http.kept)
+        try await ask(http, "/a")
+        let second = http.kept
+        XCTAssertNotNil(second)
+        try await Task.sleep(for: .milliseconds(500))
+        try await ask(http, "/a")
+        XCTAssertNotEqual(http.kept, second, "Quiet as long as a sleep")
+    }
 }

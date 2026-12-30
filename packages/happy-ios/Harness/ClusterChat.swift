@@ -13,11 +13,13 @@ enum ClusterChat {
 
     static func answer(_ method: String, _ path: String) -> String? {
         guard method == "GET" else { return nil }
-        if path == "/v0/agents/\(agentId)/bootstrap" {
+        // Whatever it asks to come with it (`?history=true`), as an older server answers.
+        if path.prefix(while: { $0 != "?" }) == "/v0/agents/\(agentId)/bootstrap" {
             return #"{"agent":{"id":"\#(agentId)","workspaceId":"cos-w","status":"idle"},"pending":[],"slashCommands":[]}"#
         }
         guard path.hasPrefix("/v0/agents/\(agentId)/messages?") else { return nil }
         if ClusterReactions.served { return ClusterPipelines.encode(["hasMore": false, "runs": ClusterReactions.runs]) }
+        if ClusterWidgets.served { return ClusterPipelines.encode(["hasMore": false, "runs": ClusterWidgets.runs]) }
         if ClusterStickers.served { return ClusterPipelines.encode(["hasMore": false, "runs": ClusterStickers.runs]) }
         // `-earlier`: its first turns alone, to see them without scrolling.
         let earlier = ProcessInfo.processInfo.arguments.contains("-earlier")

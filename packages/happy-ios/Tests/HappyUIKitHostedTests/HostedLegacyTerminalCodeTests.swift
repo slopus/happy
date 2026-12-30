@@ -124,7 +124,6 @@ final class HostedLegacyTerminalCodeTests: XCTestCase {
         }
         let before = account.accounts
         let context = AppContext(account: account, variant: .preview, version: "test")
-        context.welcomeVariant = .computerFirst
 
         let scene = try await hostedActiveScene()
         let hostWindow = scene.keyWindow

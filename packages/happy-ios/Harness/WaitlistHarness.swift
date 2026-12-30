@@ -15,9 +15,9 @@ import UserNotifications
 ///
 /// First launch (nothing kept): the waitlist, a handle typed and Reserve
 /// tapped with the keyboard up; once the server is kept it says `KEPT`.
-/// A launch with it kept: the app itself (`AppCoordinator`), on the first
-/// screen with Happy Cloud's tag, then Sign up, which is Happy Cloud's
-/// sign-in and never the waitlist (`SIGN IN`), then the kept server's
+/// A launch with it kept: the app itself (`AppCoordinator`), on the
+/// slides, then Connect's Sign in, which is never the waitlist
+/// (`SIGN IN`), then the kept server's
 /// waitlist as the switcher's row opens it (`WAITLIST`); with `-letIn` the
 /// server says active, the app is brought back to the front, and the
 /// server opens (`OPENED`). `-reset` forgets everything first.
@@ -64,6 +64,7 @@ final class WaitlistHarness {
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/waitlist-harness",
             credentialStore: InMemoryCredentialStore(), storeDirectory: Self.directory,
             agentConnectionCredentialStore: FileAgentCredentialStore(file: Self.directory.appendingPathComponent("credentials.json")),
+            cloudDirectory: CloudDirectory(backend: NamespacedKeychainBackend(base: SecurityKeychainBackend(), namespace: "waitlist-harness-" + UUID().uuidString), http: cloud),
             agentTransport: { $0.publicUrl == otherOrigin ? other : daemon }, rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }
         )
         self.account = account
@@ -126,12 +127,10 @@ final class WaitlistHarness {
             coordinator.start()
             try? await Task.sleep(for: .seconds(3))
             say("start \(String(describing: type(of: top() ?? UIViewController())))")
-            (top() as? StartViewController)?.setUpServer()
+            (top() as? StartViewController)?.goOn()
             try? await Task.sleep(for: .seconds(1))
-            (find("start-toggle-cloud", in: window) as? UIControl)?.sendActions(for: .touchUpInside)
-            try? await Task.sleep(for: .seconds(1))
-            say("cloud")
-            (find("start-button", in: window) as? UIControl)?.sendActions(for: .touchUpInside)
+            say("connect")
+            (top() as? ConnectViewController)?.secondary.onTap?()
             try? await Task.sleep(for: .seconds(3))
             say("SIGN IN waitlistShown=\(top() is CloudWaitlistViewController) top=\(String(describing: type(of: top() ?? UIViewController())))")
             if let phone = (window.rootViewController as? ShellViewController)?.phone, let id = kept.first?.id {
@@ -160,17 +159,19 @@ final class WaitlistHarness {
             try? await Task.sleep(for: .seconds(2))
             return say("done")
         }
-        let cloudAccount = CloudAccount.preview(token: "harness", http: cloud)
-        CloudScreens.account = cloudAccount
-        // The connect flow itself, signed in: its list says servers start
-        // on the waitlist and has none, so the handle's form is its screen.
+        // Your servers: the list says servers start on the waitlist
+        // and has none, so Create a server is the handle's form.
         let driver = CloudScreens.driver(for: context)
         driver.makeFlow = { try ServerSignInFlow.cloud($0, http: cloud, makeTransport: { _ in daemon }) }
         let navigation = UINavigationController(rootViewController: StartViewController(context: context))
-        navigation.pushViewController(driver.begin(), animated: false)
+        let servers = ServersViewController(context: context)
+        navigation.pushViewController(servers, animated: false)
         AppCoordinator.applyAppearance(to: navigation.navigationBar)
         window.rootViewController = navigation
         window.makeKeyAndVisible()
+        _ = try? await account.cloudDirectory?.keep(CloudAccount.preview(token: "harness", refreshToken: "harness", http: cloud))
+        for _ in 0..<40 where !servers.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
+        servers.sections.first?.open(nil)
         for _ in 0..<40 where !(navigation.topViewController is CloudWaitlistViewController) { try? await Task.sleep(for: .milliseconds(250)) }
         guard let waitlist = navigation.topViewController as? CloudWaitlistViewController else { return say("no waitlist") }
         try? await Task.sleep(for: .seconds(1.5))

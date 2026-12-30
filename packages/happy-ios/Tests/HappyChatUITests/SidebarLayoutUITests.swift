@@ -183,6 +183,68 @@ final class SidebarLayoutUITests: XCTestCase {
         XCTAssertTrue(wait { abs(field.frame.minY - pill.minY) < 0.5 }, "search came back to \(field.frame), not \(pill)")
     }
 
+    /// The whole of it under one finger, slowly, as a recording shows it: a
+    /// line near the pins, the forms at its right, a widget of small icons
+    /// of its own, a large avatar made small, one dragged down and out, and
+    /// a whole section moved by its handle.
+    func testPinsAreAimedAtALineAndSectionsMoveByTheirHandles() throws {
+        let app = launch(["-avatars", "-showFinger"])
+        let crash = any(app, "row:space:Fix login crash"), landing = any(app, "row:space:Landing page copy")
+        XCTAssertTrue(landing.waitForExistence(timeout: 30))
+        Thread.sleep(forTimeInterval: 1.5)
+        func point(_ element: XCUIElement, _ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: element.frame.minX + element.frame.width * x, y: element.frame.minY + element.frame.height * y) }
+        let width = app.frame.width
+
+        // Along the line, over each form and back: a normal row.
+        var line = point(crash, 0.3, 0.05)
+        try Finger.play(from: point(landing, 0.3, 0.5), holds: 0.8, legs: [
+            .init(to: line, takes: 1.2), .init(to: line, takes: 0.5),
+            .init(to: CGPoint(x: width - 45, y: line.y), takes: 1.4), .init(to: CGPoint(x: width - 45, y: line.y), takes: 0.5),
+            .init(to: CGPoint(x: width - 45, y: line.y + 48), takes: 0.8), .init(to: CGPoint(x: width - 45, y: line.y), takes: 0.8),
+            .init(to: line, takes: 1.0), .init(to: line, takes: 0.5),
+        ])
+        XCTAssertTrue(wait { landing.exists && landing.frame.minY < crash.frame.minY }, "it wasn't pinned at the line")
+        Thread.sleep(forTimeInterval: 1.5)
+        shot("line-1-pinned")
+
+        // The "+", at the far right: small icons of its own.
+        line = point(crash, 0.3, 0.95)
+        try Finger.play(from: point(landing, 0.3, 0.5), holds: 0.8, legs: [
+            .init(to: line, takes: 0.8), .init(to: line, takes: 0.4), .init(to: CGPoint(x: width - 45, y: line.y), takes: 1.0), .init(to: CGPoint(x: width - 45, y: line.y), takes: 0.6),
+        ])
+        let tile = any(app, "tile:Landing page copy"), report = any(app, "tile:Quarterly report")
+        XCTAssertTrue(wait { tile.exists }, "it didn't become an icon")
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertGreaterThan(abs(tile.frame.minY - report.frame.minY), 20, "it joined the other icons")
+        shot("line-2-section-of-its-own")
+
+        // A large avatar among the small icons, across sections.
+        try Finger.play(from: point(any(app, "tile:Release Bot"), 0.5, 0.5), holds: 0.8, legs: [
+            .init(to: point(tile, 1.4, 0.5), takes: 1.4), .init(to: point(tile, 1.4, 0.5), takes: 0.6),
+        ])
+        XCTAssertTrue(wait { abs(self.any(app, "tile:Release Bot").frame.minY - tile.frame.minY) < 1 }, "the large avatar didn't join the icons")
+        Thread.sleep(forTimeInterval: 1.5)
+        shot("line-3-large-to-small")
+
+        // A whole section to the top by its handle.
+        let handles = app.descendants(matching: .any).matching(identifier: "home-widget-handle")
+        let top = any(app, "tile:Happy").frame.minY
+        let from = CGPoint(x: width / 2, y: tile.frame.minY - 5)
+        try Finger.play(from: from, holds: 0.5, legs: [.init(to: CGPoint(x: from.x, y: top - 24), takes: 1.4), .init(to: CGPoint(x: from.x, y: top - 24), takes: 0.5)])
+        XCTAssertTrue(wait { tile.frame.minY < self.any(app, "tile:Happy").frame.minY }, "the section didn't move (\(handles.count) handles)")
+        Thread.sleep(forTimeInterval: 1.5)
+        shot("line-4-section-first")
+
+        // Down into the list: unpinned, with no target for it.
+        let low = CGPoint(x: width * 0.35, y: app.frame.height * 0.8)
+        try Finger.play(from: point(tile, 0.5, 0.5), holds: 0.8, legs: [.init(to: low, takes: 1.6), .init(to: low, takes: 0.5)])
+        XCTAssertTrue(wait { landing.exists && !tile.exists }, "it wasn't unpinned")
+        let settled = landing.frame.minY
+        Thread.sleep(forTimeInterval: 2.5)
+        XCTAssertEqual(landing.frame.minY, settled, accuracy: 0.5, "it moved after it landed")
+        shot("line-5-unpinned")
+    }
+
     func testTheSpacesMenuShowsMakesAndDeletesSpaces() throws {
         try XCTSkipIf(true, "The spaces menu is put away for now, as on desktop.")
         let app = launch()

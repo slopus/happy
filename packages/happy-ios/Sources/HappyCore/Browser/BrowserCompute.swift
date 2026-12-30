@@ -107,8 +107,8 @@ public struct BrowserComputeGate: Equatable, Sendable {
 
 /// A page opened again for its compute whose server isn't responding yet
 /// (a dev server still starting) loads again after 2, 4, 8 and 15 s, then
-/// leaves it to Try Again. Only that reopen: an ordinary load never tries
-/// again by itself, and a page that loaded, another failure, or anything
+/// leaves it to Try Again. Only that reopen: another of a dev server's
+/// loads never tries again by itself (an artifact's does, `PageRetry`), and a page that loaded, another failure, or anything
 /// the person does ends it.
 public struct BrowserReopenRetry: Equatable, Sendable {
     public static let delays: [Duration] = [.seconds(2), .seconds(4), .seconds(8), .seconds(15)]

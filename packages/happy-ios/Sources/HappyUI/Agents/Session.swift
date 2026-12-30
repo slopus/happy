@@ -53,6 +53,10 @@ final class Session {
     private var accessWatchers: [UUID: () -> Void] = [:]
     /// What the controls permissions decide follow: a computer gates nothing.
     var gate: RoleGate { isCloud ? .cloud(permissions) : .open }
+    /// The widgets' scripts running for this server.
+    let scripts: WidgetScripts
+    /// What their pictures are read and their web pages drawn with.
+    let widgetPages: WidgetPages
     let engine: SyncEngine
     let client: AgentClient
     let store: Store
@@ -114,6 +118,8 @@ final class Session {
     private var connectionObservation: AccountsObservation?
     /// `AgentConnections.registersForPush`, as last seen.
     private var registersForPush = false
+    /// Whether its account was among the phone's, as last seen.
+    private var wasListed = false
     private var connectionFollowing: Task<Void, Never>?
     /// What home lists for this computer (`SidebarRows`), as it last came.
     private(set) var home = HomeSnapshot()
@@ -122,6 +128,7 @@ final class Session {
     /// The server's projects home lists, by ID, as named (`ServerProject`);
     /// nil while its `projects` flag is off.
     private var serverProjects: [String: String]?
+    private var links = false
     /// Automata named by what was opened from (the inbox, a search), by
     /// agent, for a chat opened before home has read them.
     var namedAutomata: [String: Automaton] = [:]
@@ -213,6 +220,8 @@ final class Session {
     /// notifications `WarmChats` watches. Twice does nothing the second
     /// time, and a screen still holding the session simply stops hearing.
     func stop() {
+        scripts.stop()
+        widgetPages.running.stop()
         following?.cancel()
         following = nil
         // An isolated app might still be on screen during the transition
@@ -263,6 +272,17 @@ final class Session {
         let offline = engine.offline
         self.offline = offline
         Task.detached(priority: .utility) { OfflineFile.removeLegacy(accountID) }
+        let reread: @Sendable () async -> Void = { [widgets = engine.widgets] in await widgets.resync() }
+        widgetPages = WidgetPages(
+            client: client,
+            files: WidgetBytes(offline: offline) { try await client.widgetMedia($0, index: $1, digest: $2) },
+            styles: WidgetPageStyles(WidgetTexts(offline: offline, in: .pageStyles, download: { try await client.widgetPageStyles($0) }, reread: reread))
+        )
+        scripts = WidgetScripts(preambles: WidgetTexts(
+            offline: offline, in: .preambles,
+            download: { try await client.widgetPreamble($0) },
+            reread: reread
+        ))
         store = engine.spaces
         images = Images(client: client, offline: offline, cloud: isCloud)
         warm = WarmChats(client: client, store: store, syntax: syntax, persistence: engine)
@@ -283,11 +303,12 @@ final class Session {
             for await snapshot in updates {
                 guard let self else { return }
                 // Back after a gap: the pictures it couldn't read then.
-                if snapshot.live, !self.snapshot.live { images.retryFailed(); reconnected() }
+                if snapshot.live, !self.snapshot.live { images.retryFailed() }
                 var snapshot = snapshot
                 // Its links name the person's channels and DMs too, as home lists them.
                 snapshot.references.chats = self.channels
                 snapshot.references.serverProjects = self.serverProjects
+                snapshot.references.genUIServed.links = self.links
                 self.snapshot = snapshot
                 for watcher in self.watchers.values { watcher(snapshot) }
             }
@@ -316,6 +337,11 @@ final class Session {
         registersForPush = account.agentConnections.registersForPush(accountID)
         connectionObservation = account.observeAccounts { [weak self, weak account] _ in
             guard let self, let account else { return }
+            // Signed out or removed, with nobody on its screens to say so:
+            // no widget's page goes on for whoever that was.
+            let listed = account.agentConnections.accounts.contains { $0.id == accountID }
+            if (wasListed && !listed) || account.agentConnections.signedOut(accountID) { widgetPages.running.endAll() }
+            wasListed = listed
             // Signing in again to the same server as the same person can
             // replace the grant without replacing the engine or home.
             if isCloud, onboarding.revision != account.agentConnections.signInRevision(for: accountID) {
@@ -364,10 +390,29 @@ final class Session {
             }
         }
         cloudFollowing = Task { [weak self] in
-            let events = await store.events(matching: Onboarding.refreshEvents + Permissions.refreshEvents + [NotificationConsent.event], onResume: true)
-            self?.read([.onboarding, .permissions])
+            let (events, awaitingOpen) = await store.accountEvents()
+            var covered: String?
+            if let self {
+                let user = connections?.userId(for: accountID)
+                let revision = onboarding.revision
+                let first = await engine.takeOpeningAccount(for: user)
+                guard !Task.isCancelled else { return }
+                // The grant set is authoritative. The settings catalog and
+                // teams are only in the dedicated permissions response.
+                if revision == onboarding.revision, let first {
+                    if awaitingOpen { covered = first.cursor }
+                    if let grants = first.permissions, permissions == nil { adopt(grants) }
+                    read([.permissions, .onboarding], initial: first.onboarding)
+                } else {
+                    read([.permissions, .onboarding])
+                }
+            }
             for await event in events {
                 guard !Task.isCancelled, let self else { return }
+                if let first = covered {
+                    covered = nil
+                    if case .resync(from: first, stale: false, replays: false) = event { continue }
+                }
                 guard case .event(let envelope) = event, let type = envelope["type"]?.stringValue else {
                     read([.onboarding, .permissions])
                     continue
@@ -444,6 +489,7 @@ final class Session {
     /// once more when that lands.
     private var reading: Set<CloudPart> = []
     private var readAgain: Set<CloudPart> = []
+    private var wasLive = false
 
     private func reconnected() {
         renewPush()
@@ -452,7 +498,8 @@ final class Session {
         if registersForPush { NotificationConsentFollow.follow(connection: accountID, client: client) }
         // Back in the foreground, too: a sign-in on another phone moves
         // onboarding (`mobileApp`, `notifications`) without an event.
-        read([.onboarding, .permissions])
+        if wasLive { read([.onboarding, .permissions]) }
+        wasLive = true
     }
 
     /// This phone's push registration on the server, where it takes one
@@ -467,7 +514,7 @@ final class Session {
         Task { _ = try? await push.register(connection: connection, client: client, ask: false, cloud: cloud) }
     }
 
-    private func read(_ parts: Set<CloudPart>) {
+    private func read(_ parts: Set<CloudPart>, initial: Onboarding? = nil) {
         let client = client
         for part in parts {
             guard !reading.contains(part) else { readAgain.insert(part); continue }
@@ -475,12 +522,13 @@ final class Session {
             Task { [weak self] in
                 switch part {
                 case .onboarding:
-                    try? await self?.onboarding.read()
+                    try? await self?.onboarding.read(initial: initial)
                 case .permissions:
                     // A failed read keeps what was read: a dropped link
                     // isn't a permission taken away, and nothing is shown it
                     // never had.
-                    if let read = try? await client.permissions(), read != self?.permissions { self?.adopt(read) }
+                    if let read = try? await client.permissions(), let self, cloudFollowing != nil,
+                       !readAgain.contains(.permissions), read != permissions { adopt(read) }
                 }
                 guard let self else { return }
                 reading.remove(part)
@@ -613,17 +661,22 @@ final class Session {
         let automata = snapshot.automata != home.automata || snapshot.automataArchived != home.automataArchived
         let lost = snapshot.lostContent.subtracting(home.lostContent)
         home = snapshot
+        scripts.follow(snapshot.widgets)
+        widgetPages.running.follow(snapshot.widgets)
         // Out of the person's reach: no event ends a run they no longer
         // see, so what was read of its conversation is dropped.
+        warm.home(snapshot)
         for agentId in lost { warm.forget(agentId) }
         if automata { warm.automataChanged() }
         let channels = References.Channel.all(in: snapshot.allRows)
         let serverProjects = snapshot.serverProjects.map { Dictionary($0.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }) }
-        if channels != self.channels || serverProjects != self.serverProjects {
+        if channels != self.channels || serverProjects != self.serverProjects || snapshot.links != links {
             self.channels = channels
             self.serverProjects = serverProjects
+            links = snapshot.links
             self.snapshot.references.chats = channels
             self.snapshot.references.serverProjects = serverProjects
+            self.snapshot.references.genUIServed.links = links
             for watcher in watchers.values { watcher(self.snapshot) }
         }
         ChiefOfStaffName.keep(snapshot.chiefOfStaffName, for: accountID)

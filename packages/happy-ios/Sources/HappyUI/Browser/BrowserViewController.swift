@@ -7,12 +7,26 @@ import SafariServices
 import UIKit
 import WebKit
 
+/// The computer a link opens on, by the server's ID and name for it.
+/// `agentID`: the conversation the link is in, whose agent it prefers to go through.
+struct BrowserComputer {
+    var id: String
+    /// As a chat's card names it; else the server's list does.
+    var name: String?
+    var agentID: String?
+}
+
 /// A page from the person's computer, opened through the agent connection
 /// (docs/browser-proxy.md). The page runs the full height of the screen
 /// under the standard header, which holds back, forward, reload or stop and
 /// share; a thin bar under the header shows loading (`BrowserProgress`),
 /// and a page that doesn't open is replaced by the error page
 /// (`BrowserFailureView`), whose Try Again loads the address that failed.
+///
+/// An artifact's page never ends on the error page for its connection: it
+/// waits and loads again by itself for as long as it is on screen
+/// (`PageRetry`), saying so once that takes a while (`ConnectionWaitView`).
+/// A page that already shows stays as it is.
 ///
 /// Embedded in another screen (an artifact), the buttons go in that
 /// screen's header and its title stays.
@@ -27,7 +41,9 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     private let session: Session?
     private let agentID: String?
     private let artifactID: String?
-    private var page: BrowserPage?
+    /// The computer a link names: its page opens through it, and the header says which it is.
+    private let computer: BrowserComputer?
+    private(set) var page: BrowserPage?
     private(set) var web: WKWebView?
     private var spaceInsets: LayoutInsets?
     private var loading: Task<Void, Never>?
@@ -60,6 +76,16 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     /// Back with its compute, the page's server may still be starting.
     private var reopenRetry = BrowserReopenRetry()
     private var reopenRetrying: Task<Void, Never>?
+    /// An artifact's page: when to load it again.
+    private let retrier: PageRetrier
+    var retryState: PageRetry { retrier.state }
+    private lazy var waiting = ConnectionWaitView(dark: isApp)
+    /// The document in the web view arrived and hasn't broken off: what
+    /// fails after it leaves it there.
+    private var showsDocument = false
+    /// The first failure of this opening was counted.
+    private var counted = false
+    private var sceneWatches: [NSObjectProtocol] = []
     private let isApp: Bool
     /// Where an app's close button is, as its page is told.
     var appClose = AppPageScripts.Close(corner: .topStart, box: 0, rightToLeft: false)
@@ -78,14 +104,19 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     var linkActions: (@MainActor () -> [UIMenuElement])?
     lazy var shareItem = UIBarButtonItem(image: .icon(.ionicons("share-outline"), size: 22), menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.shareActions() ?? []) }]))
 
-    init(url: URL, session: Session? = nil, agentID: String? = nil, artifactID: String? = nil, page: BrowserPage? = nil, app: Bool = false) {
-        originalURL = url; self.session = session; self.agentID = agentID; self.artifactID = artifactID; self.page = page
+    init(url: URL, session: Session? = nil, agentID: String? = nil, artifactID: String? = nil, computer: BrowserComputer? = nil, page: BrowserPage? = nil, app: Bool = false) {
+        originalURL = url; self.session = session; self.agentID = agentID; self.artifactID = artifactID; self.computer = computer; self.page = page
         isApp = app
+        retrier = PageRetrier()
         super.init(nibName: nil, bundle: nil)
         title = Self.isSynthetic(url) ? nil : BrowserPolicy.Loopback.shown(url).host
         navigationItem.largeTitleDisplayMode = .never
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    /// An artifact's page, which waits out its connection. An agent's dev
+    /// server and a Space have their own ways.
+    private var waits: Bool { artifactID != nil || page?.isArtifact == true }
 
     private var computerName: String { session?.computerName ?? Strings.agentConnection }
     /// A bundled artifact's made-up origin, which means nothing outside.
@@ -115,7 +146,9 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         reloadItem.accessibilityIdentifier = "browser-reload"
         shareItem.accessibilityLabel = Strings.Browser.share
         shareItem.accessibilityIdentifier = "browser-share"
-        for child in [failureView, progressView] { view.addSubview(child) }
+        for child in [waiting, failureView, progressView] { view.addSubview(child) }
+        retrier.retry = { [weak self] in self?.loadAgain() }
+        retrier.changed = { [weak self] in self?.updateWaiting() }
         progressView.isHidden = isApp || page?.isSpace == true
         installHeader()
         if let session {
@@ -131,6 +164,24 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
                 }
             }
         }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        retrier.appeared(in: view)
+        guard sceneWatches.isEmpty, let scene = view.window?.windowScene else { return }
+        // Back in front, the proxy may have lost its listener: what the page
+        // asks for next, itself still showing, needs it.
+        sceneWatches = [NotificationCenter.default.addObserver(forName: UIScene.willEnterForegroundNotification, object: scene, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let page = self?.page else { return }
+                Task { try? await page.revive() }
+            }
+        }, NotificationCenter.default.addObserver(forName: UIScene.didEnterBackgroundNotification, object: scene, queue: .main) { [weak self] _ in
+            // The system may take the web process each time the app is
+            // away: that is never the page stopping again and again.
+            MainActor.assumeIsolated { self?.reloadedAfterCrash = false }
+        }]
     }
 
     override func didMove(toParent parent: UIViewController?) {
@@ -152,6 +203,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     /// Connects (when no page was handed in) and loads the page.
     private func open() {
         loading?.cancel()
+        if waits { retrier.start() }
         setProgress { $0.begin() }
         loading = Task { [weak self] in await self?.load() }
     }
@@ -163,6 +215,14 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
                 if let artifactID {
                     // A live artifact opens where it was made, never in a workspace guessed for it.
                     page = try await BrowserPage.live(client: session.client, url: originalURL, artifactID: artifactID)
+                } else if let computer {
+                    // Asked for on every open: it goes through an agent on the computer now.
+                    let network = BrowserAgentNetwork(client: session.client, computerID: computer.id, agentID: computer.agentID)
+                    computeWatch?.cancel()
+                    computeWatch = Task { [store = session.store] in await network.follow(store) }
+                    _ = try await network.current()
+                    try Task.checkCancellation()
+                    page = try await BrowserPage.agent(client: session.client, url: originalURL, network: network)
                 } else if let agentID, !agentID.isEmpty {
                     // The agent's own network, which is where it ran the server.
                     let network = BrowserAgentNetwork(client: session.client, agentID: agentID)
@@ -182,8 +242,8 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
             let web = web ?? makeWeb(page)
             load(failedURL ?? page.url, in: web)
         } catch {
-            guard !Task.isCancelled, !(error is CancellationError) else { return }
-            fail(BrowserProblem.opening(error, link: link), url: failedURL ?? originalURL, beforeCommit: false)
+            guard !Task.isCancelled, waits || !(error is CancellationError) else { return }
+            fail(BrowserProblem.opening(error, link: link), url: failedURL ?? originalURL, beforeCommit: false, passes: session?.mayPass(error) ?? PageAnswer.passes(error))
         }
     }
 
@@ -233,6 +293,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         let script = Self.spaceInsetScript(insets)
         let controller = page.configuration.userContentController
         controller.removeAllUserScripts()
+        PageGeolocation.deny(in: controller)
         controller.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         web?.evaluateJavaScript(script, completionHandler: nil)
     }
@@ -288,6 +349,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     }
 
     private func load(_ url: URL, in web: WKWebView) {
+        if waits, !retrier.isTrying { retrier.start() }
         setProgress { $0.begin() }
         pendingURL = url
         web.load(URLRequest(url: url))
@@ -299,7 +361,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         // A failure says so in its own callback, which may come just after:
         // only a load that ended without one fills the bar.
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.web?.isLoading == false, self.problem == nil else { return }
+            guard let self, self.web?.isLoading == false, self.problem == nil, !self.retrier.isWaiting else { return }
             self.setProgress { $0.finish() }
         }
     }
@@ -325,7 +387,15 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
 
     // MARK: Failing
 
-    private func fail(_ problem: BrowserProblem, url: URL?, beforeCommit: Bool) {
+    /// `passes`: it may pass on its own, so an artifact's page waits
+    /// instead of showing the error page.
+    private func fail(_ problem: BrowserProblem, url: URL?, beforeCommit: Bool, passes: Bool = false) {
+        // A computer's page follows no agent: only trying again finds another way to it.
+        let problem = computer != nil && problem == .computeDisconnected ? .computer(.changed) : problem
+        if waits {
+            if passes { return wait(for: problem, url: url) }
+            retrier.end()
+        }
         // Gone for its compute: the page closes until the compute is back.
         if problem == .computeDisconnected, computeWatch != nil, !compute.closed {
             computeGone(at: url)
@@ -356,7 +426,56 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         }
     }
 
+    /// The address is loaded again when it is time (`retrier`), what the
+    /// page shows left alone; the bar goes on meanwhile.
+    private func wait(for problem: BrowserProblem, url: URL?) {
+        if !counted { Analytics.shared.browserLoadFailed(problem); counted = true }
+        failedURL = url ?? failedURL ?? originalURL
+        // Its web process going meanwhile is no crash of the page's.
+        reloadedAfterCrash = false
+        setProgress { $0.begin() }
+        retrier.failed()
+        updateHeader()
+    }
+
+    /// The next try, in place of any still on its way. The proxy may have
+    /// lost its listener while the app was away, so that is seen to first.
+    /// Every third time in a row an artifact's page that never showed gets
+    /// a new listener and web view, whatever may be wrong with the old.
+    private func loadAgain() {
+        loading?.cancel()
+        let anew = waits && !showsDocument && retrier.state.rebuilds
+        if anew, let web, web.backForwardList.currentItem == nil {
+            observations = []
+            web.navigationDelegate = nil
+            web.stopLoading()
+            web.removeFromSuperview()
+            self.web = nil
+        }
+        loading = Task { [weak self] in
+            if let page = self?.page {
+                do { try await page.revive(anew: anew) } catch {
+                    guard !Task.isCancelled else { return }
+                    guard let self else { return }
+                    if waits { retrier.failed() } else { fail(BrowserProblem.opening(error, link: link), url: failedURL, beforeCommit: false) }
+                    return
+                }
+            }
+            guard !Task.isCancelled, let self else { return }
+            guard let web, let page else { return await load() }
+            page.refusals.clear()
+            load(failedURL ?? pendingURL ?? page.url, in: web)
+        }
+    }
+
+    private func updateWaiting() {
+        let text = waits && !showsDocument ? retrier.text : nil
+        waiting.show(text)
+        progressView.isHidden = isApp || page?.isSpace == true || text != nil
+    }
+
     private func clearFailure() {
+        retrier.end()
         // Tried again by hand: the compute closes it again if still gone.
         if compute.closed { compute = BrowserComputeGate(); computeProbe?.cancel() }
         reopenRetry.end(); reopenRetrying?.cancel()
@@ -371,13 +490,16 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         let url = failedURL
         clearFailure()
         reloadedAfterCrash = false
-        guard let web, let page else { open(); return }
-        load(url ?? web.url ?? page.url, in: web)
+        guard web != nil, page != nil else { open(); return }
+        failedURL = url ?? web?.url
+        if waits { retrier.start() }
+        loadAgain()
     }
 
     func linkChanged(_ state: LinkState) {
         let before = link
         link = state
+        retrier.linkChanged(state)
         // The computer is back: what failed for want of it opens by itself.
         if state == .online, before != .online, problem == .computerUnreachable || problem == .noNetwork { retry() }
     }
@@ -450,7 +572,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     private func updateHeader() {
         backItem.isEnabled = canGoBack
         forwardItem.isEnabled = problem == nil && web?.canGoForward == true
-        let stops = problem == nil && web?.isLoading == true
+        let stops = problem == nil && (web?.isLoading == true || retrier.isWaiting && showsDocument)
         reloadItem.image = .icon(.ionicons(stops ? "close" : "refresh"), size: 22)
         reloadItem.accessibilityLabel = stops ? Strings.Browser.stop : Strings.Browser.reload
         guard !isEmbedded else { return }
@@ -459,6 +581,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         let pageTitle = problem == nil ? web?.title.flatMap { $0.isEmpty ? nil : $0 } : nil
         navigationItem.title = pageTitle ?? host ?? title
         navigationItem.subtitle = pageTitle != nil && host != pageTitle ? host : nil
+        if let computer { navigationItem.subtitle = [computer.name ?? session?.home.computers?[computer.id], url.flatMap(Self.address)].compactMap { $0 }.joined(separator: " · ") }
     }
 
     func goBack() {
@@ -474,9 +597,14 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
 
     func reloadOrStop() {
         guard let web else { retry(); return }
-        if problem != nil { retry(); return }
-        if web.isLoading {
+        // Covered by the wait, the button tries now; over a page, it gives up.
+        if problem != nil || retrier.isWaiting && !showsDocument { retry(); return }
+        if web.isLoading || retrier.isWaiting {
+            retrier.end()
+            loading?.cancel()
+            failedURL = nil
             web.stopLoading()
+            updateHeader()
             setProgress { $0.hide() }
             return
         }
@@ -526,10 +654,12 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         }
         // A page only this phone serves has no address to give anyone.
         guard !Self.isSynthetic(shareURL) else { return files }
-        var actions: [UIMenuElement] = [UIAction(title: Strings.Browser.shareLink, image: .icon(.ionicons("share-outline"), size: 20)) { [weak self] _ in self?.presentShare() }]
+        // A computer's own address opens nothing outside: there it is that device's.
+        let outside = computer == nil || BrowserPolicy.opensLocally(shareURL)
+        var actions: [UIMenuElement] = !outside ? [] : [UIAction(title: Strings.Browser.shareLink, image: .icon(.ionicons("share-outline"), size: 20)) { [weak self] _ in self?.presentShare() }]
         let url = shareURL
         actions.append(UIAction(title: Strings.Browser.copyLink, image: .icon(.ionicons("copy-outline"), size: 20)) { _ in UIPasteboard.general.url = url })
-        actions.append(UIAction(title: Strings.Browser.openInSafari, image: .icon(.ionicons("globe-outline"), size: 20)) { _ in UIApplication.shared.open(url) })
+        if outside { actions.append(UIAction(title: Strings.Browser.openInSafari, image: .icon(.ionicons("globe-outline"), size: 20)) { _ in UIApplication.shared.open(url) }) }
         if !files.isEmpty { actions.append(UIMenu(options: .displayInline, children: files)) }
         return actions
     }
@@ -549,6 +679,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        waiting.frame = view.bounds
         let layout = BrowserLayout(size: view.bounds.size, top: view.safeAreaInsets.top, sides: LayoutInsets(view.safeAreaInsets))
         web?.frame = layout.web
         // An app has no header: its page runs under nothing.
@@ -563,9 +694,13 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        retrier.disappeared()
+        for watch in sceneWatches { NotificationCenter.default.removeObserver(watch) }
+        sceneWatches = []
         if isMovingFromParent || isBeingDismissed || navigationController?.isBeingDismissed == true || parent?.isMovingFromParent == true || parent?.isBeingDismissed == true {
             loading?.cancel(); trickling?.cancel(); linkWatch = nil
             computeWatch?.cancel(); computeProbe?.cancel(); reopenRetrying?.cancel()
+            retrier.close()
             web?.stopLoading(); web?.removeFromSuperview(); web = nil; page = nil; observations = []
         }
     }
@@ -577,6 +712,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         crashReload = nil
         if isApp, !webView.scrollView.isScrollEnabled { webView.scrollView.pinchGestureRecognizer?.isEnabled = false }
         if isApp { appLoaded?() }
+        if waits, !retrier.isWaiting { retrier.end(); counted = false }
         updateHeader()
     }
 
@@ -584,6 +720,8 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         // A navigation can start while WebKit still counts the last one as
         // loading, so `isLoading` never changes: the bar starts here too.
         setProgress { $0.begin() }
+        // The page's own (a link in it) takes a waiting try's place.
+        if waits, !retrier.isTrying { failedURL = nil; retrier.start() }
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
@@ -591,6 +729,8 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         if let spaceInsets { webView.evaluateJavaScript(Self.spaceInsetScript(spaceInsets), completionHandler: nil) }
         // A page arrived: whatever failed before it is behind it now.
         if problem != nil { clearFailure() }
+        showsDocument = true
+        if waits { retrier.arrived() }
         reopenRetry.end()
         failedURL = nil
     }
@@ -600,6 +740,8 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        // Broke off part way: what came of it isn't the page.
+        if !BrowserProblem.isCancellation(error) { showsDocument = false }
         failed(error, beforeCommit: false)
     }
 
@@ -607,18 +749,34 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         let url = (error as NSError).userInfo[NSURLErrorFailingURLErrorKey] as? URL ?? pendingURL
         let refusal = url.flatMap { page?.refusals.last(for: $0) }
         guard let problem = BrowserProblem.navigation(error, refusal: refusal, link: link) else {
-            if web?.isLoading != true { setProgress { $0.hide() } }
+            // Stopped, or a download: over, unless the next try is to come.
+            if web?.isLoading != true, !retrier.isWaiting {
+                setProgress { $0.hide() }
+                if waits, retrier.isTrying { retrier.end() }
+            }
             return
         }
-        fail(problem, url: url, beforeCommit: beforeCommit && web?.url != nil)
+        fail(problem, url: url, beforeCommit: beforeCommit && web?.url != nil, passes: PageAnswer.passes(problem, error: error, refusal: refusal))
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         let url = webView.url ?? pendingURL ?? page?.url
+        showsDocument = false
         guard !reloadedAfterCrash else { fail(.crashed, url: url, beforeCommit: false); return }
         reloadedAfterCrash = true
+        if waits { retrier.start() }
         setProgress { $0.begin() }
-        crashReload = webView.reload() ?? url.map { webView.load(URLRequest(url: $0)) } ?? nil
+        // What took the process while the app was away took the proxy's
+        // listener as well, as a rule: a reload before it listens fails.
+        loading?.cancel()
+        loading = Task { [weak self] in
+            do { try await self?.page?.revive() } catch {
+                guard !Task.isCancelled, let self else { return }
+                return fail(BrowserProblem.opening(error, link: link), url: url, beforeCommit: false, passes: PageAnswer.passes(error))
+            }
+            guard !Task.isCancelled, let self, let web else { return }
+            crashReload = web.reload() ?? url.map { web.load(URLRequest(url: $0)) } ?? nil
+        }
     }
 
     // The completion-handler forms, not the async ones: a load stopped while
@@ -635,8 +793,17 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
             hasBody: http.expectedContentLength != 0,
             link: link
         )
-        guard let problem else { return .allow }
-        fail(problem, url: http.url, beforeCommit: webView.url != nil)
+        guard let problem else {
+            // Whatever a gateway says of being busy, an artifact's page isn't it.
+            // A bundled page's files come from Happy alone, so its 500 is
+            // Happy's; a live page's may be the site's own words.
+            let live = page.map { !Self.isSynthetic($0.url) } ?? true
+            let busy = live ? [408, 429, 502, 503, 504].contains(http.statusCode) : PageAnswer.passes(status: http.statusCode)
+            guard waits, busy else { return .allow }
+            fail(.http(status: http.statusCode), url: http.url, beforeCommit: webView.url != nil, passes: true)
+            return .cancel
+        }
+        fail(problem, url: http.url, beforeCommit: webView.url != nil, passes: PageAnswer.passes(problem))
         return .cancel
     }
 
@@ -697,7 +864,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     }
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if action.targetFrame == nil, let url = action.request.url { openBrowser(url, session: session, agentID: agentID, proxied: true) }
+        if action.targetFrame == nil, let url = action.request.url { openBrowser(url, session: session, agentID: agentID, computer: computer, proxied: true) }
         return nil
     }
 }
@@ -705,7 +872,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
 extension UIViewController {
     /// `proxied`: a window a page in the in-app browser opened, which stays
     /// on that page's network wherever it goes.
-    func openBrowser(_ url: URL, session: Session? = nil, agentID: String? = nil, proxied: Bool = false) {
+    func openBrowser(_ url: URL, session: Session? = nil, agentID: String? = nil, computer: BrowserComputer? = nil, proxied: Bool = false) {
         // A Happy Cloud invite opens on its invite, in the app, before any
         // browser is made for it: its token is in no web view, no history
         // and no other app.
@@ -721,13 +888,25 @@ extension UIViewController {
         if !proxied, BrowserPolicy.opensLocally(url) { return present(SFSafariViewController(url: url), animated: true) }
         let session = session ?? browserConnection()
         guard BrowserPolicy.route(url, connected: session != nil) != .system else { UIApplication.shared.open(url); return }
-        let browser = BrowserViewController(url: url, session: session, agentID: agentID)
+        let browser = BrowserViewController(url: url, session: session, agentID: agentID, computer: computer)
         if let navigationController { navigationController.pushViewController(browser, animated: true) }
         else {
             let navigation = UINavigationController(rootViewController: browser)
             HeaderBar.apply(to: navigation.navigationBar)
             browser.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak navigation] _ in navigation?.dismiss(animated: true) })
             present(navigation, animated: true)
+        }
+    }
+
+    /// Opens a link the server keeps, on the person's tap: a web page as any
+    /// is, a computer's through that computer, never on the phone. `agentID`:
+    /// the conversation it is in.
+    func open(_ link: PlaceLink, computerName: String? = nil, session: Session, agentID: String? = nil) {
+        switch link {
+        case .web(let url): openBrowser(url, session: session)
+        case .computer(let page):
+            openBrowser(page.url, session: session, computer: BrowserComputer(id: page.computerId, name: computerName, agentID: agentID))
+        case .unknown: break
         }
     }
 

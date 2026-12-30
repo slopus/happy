@@ -1,0 +1,2560 @@
+{
+  "genui": 1,
+  "limits": {
+    "maxElements": 200,
+    "maxDepth": 6,
+    "maxDocumentBytes": 262144
+  },
+  "tones": [
+    "neutral",
+    "accent",
+    "success",
+    "warning",
+    "danger"
+  ],
+  "colors": [
+    "red",
+    "orange",
+    "yellow",
+    "green",
+    "teal",
+    "cyan",
+    "blue",
+    "indigo",
+    "purple",
+    "pink",
+    "brown",
+    "gray"
+  ],
+  "icons": [
+    "check",
+    "x",
+    "alert",
+    "info",
+    "clock",
+    "calendar",
+    "user",
+    "users",
+    "file",
+    "folder",
+    "code",
+    "terminal",
+    "git-branch",
+    "git-commit",
+    "git-pull-request",
+    "link",
+    "search",
+    "star",
+    "heart",
+    "download",
+    "upload",
+    "play",
+    "pause",
+    "image",
+    "chart",
+    "globe",
+    "bolt",
+    "bug",
+    "lock",
+    "sparkles",
+    "arrow-right",
+    "arrow-up-right",
+    "arrow-up",
+    "arrow-down",
+    "arrow-down-right",
+    "chevron-right",
+    "copy",
+    "dollar",
+    "map-pin"
+  ],
+  "definitions": {
+    "tone": {
+      "enum": [
+        "neutral",
+        "accent",
+        "success",
+        "warning",
+        "danger",
+        "red",
+        "orange",
+        "yellow",
+        "green",
+        "teal",
+        "cyan",
+        "blue",
+        "indigo",
+        "purple",
+        "pink",
+        "brown",
+        "gray"
+      ],
+      "description": "A semantic tone for meaning (`success` good, `warning` needs attention, `danger` bad or destructive, `accent` highlighted, `neutral`), or a colour name for telling categories apart. The shared theme owns every hue."
+    },
+    "color": {
+      "enum": [
+        "red",
+        "orange",
+        "yellow",
+        "green",
+        "teal",
+        "cyan",
+        "blue",
+        "indigo",
+        "purple",
+        "pink",
+        "brown",
+        "gray"
+      ],
+      "description": "A colour name. The shared theme owns the exact hue, in light and dark; a document never names one."
+    },
+    "icon": {
+      "enum": [
+        "check",
+        "x",
+        "alert",
+        "info",
+        "clock",
+        "calendar",
+        "user",
+        "users",
+        "file",
+        "folder",
+        "code",
+        "terminal",
+        "git-branch",
+        "git-commit",
+        "git-pull-request",
+        "link",
+        "search",
+        "star",
+        "heart",
+        "download",
+        "upload",
+        "play",
+        "pause",
+        "image",
+        "chart",
+        "globe",
+        "bolt",
+        "bug",
+        "lock",
+        "sparkles",
+        "arrow-right",
+        "arrow-up-right",
+        "arrow-up",
+        "arrow-down",
+        "arrow-down-right",
+        "chevron-right",
+        "copy",
+        "dollar",
+        "map-pin"
+      ],
+      "description": "Icon name, drawn from the shared icon set in `icons/`. An unknown name draws no icon."
+    },
+    "image": {
+      "object": {
+        "src": {
+          "type": "string",
+          "description": "The picture's file. In a stored document, a path relative to it (for example `assets/coast.jpg`). In a card the `gen_ui` tool shows, a file you can read: a path in your files (`/local/…`, `/vault/<slug>/…`, `/computer/<id>/…`) or relative to your working directory. Remote URLs are refused: save the picture as a file first.",
+          "required": true
+        },
+        "alt": {
+          "type": "string",
+          "description": "Text alternative. Shown if the image fails to load and read by screen readers.",
+          "required": true
+        },
+        "preview": {
+          "type": "boolean",
+          "description": "Open the image viewer on tap.",
+          "default": true
+        },
+        "animate": {
+          "type": {
+            "enum": [
+              "always",
+              "once",
+              "hover",
+              "once-hover"
+            ]
+          },
+          "description": "When an animated picture plays: `always`, over and over; `once`, one time when it is first shown; `hover`, while the pointer is over it; `once-hover`, both of the last two. No effect on a still picture.",
+          "default": "always"
+        }
+      }
+    },
+    "optionImage": {
+      "object": {
+        "src": {
+          "type": "string",
+          "description": "The picture's file. In a stored document, a path relative to it (for example `assets/coast.jpg`). In a card the `gen_ui` tool shows, a file you can read: a path in your files (`/local/…`, `/vault/<slug>/…`, `/computer/<id>/…`) or relative to your working directory. Remote URLs are refused: save the picture as a file first.",
+          "required": true
+        },
+        "alt": {
+          "type": "string",
+          "description": "Text alternative. Shown if the image fails to load and read by screen readers.",
+          "required": true
+        }
+      }
+    },
+    "badge": {
+      "object": {
+        "text": {
+          "type": "string",
+          "description": "Short label, shown exactly as written (no case change). Keep under 16 characters.",
+          "required": true
+        },
+        "tone": {
+          "type": "tone",
+          "description": "Colour of the label.",
+          "default": "neutral"
+        },
+        "icon": {
+          "type": "icon",
+          "description": "Small leading icon."
+        }
+      }
+    },
+    "action": {
+      "oneOf": [
+        {
+          "object": {
+            "type": {
+              "type": {
+                "const": "message"
+              },
+              "description": "",
+              "required": true
+            },
+            "text": {
+              "type": "string",
+              "description": "Sent as the user's next message in the conversation.",
+              "required": true
+            }
+          }
+        },
+        {
+          "object": {
+            "type": {
+              "type": {
+                "const": "open"
+              },
+              "description": "",
+              "required": true
+            },
+            "url": {
+              "type": "string",
+              "description": "https URL, or a path the host knows how to open.",
+              "required": true
+            }
+          }
+        },
+        {
+          "object": {
+            "type": {
+              "type": {
+                "const": "copy"
+              },
+              "description": "",
+              "required": true
+            },
+            "text": {
+              "type": "string",
+              "description": "Copied to the clipboard.",
+              "required": true
+            }
+          }
+        },
+        {
+          "object": {
+            "type": {
+              "type": {
+                "const": "tool"
+              },
+              "description": "",
+              "required": true
+            },
+            "name": {
+              "type": "string",
+              "description": "Tool the host is asked to run.",
+              "required": true
+            },
+            "input": {
+              "type": {
+                "map": "any"
+              },
+              "description": "Tool input."
+            }
+          }
+        },
+        {
+          "object": {
+            "type": {
+              "type": {
+                "const": "secret"
+              },
+              "description": "",
+              "required": true
+            },
+            "secret": {
+              "type": {
+                "object": {
+                  "id": {
+                    "type": "string",
+                    "description": "Suggested secret name: 2–32 characters, a lowercase letter followed by lowercase letters, digits, `_` or `-`. When it names an existing secret, the form changes that secret instead of creating one."
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "Suggested description of the secret, at most 2,000 characters."
+                  },
+                  "variables": {
+                    "type": {
+                      "array": {
+                        "object": {
+                          "name": {
+                            "type": "string",
+                            "description": "Environment variable name, `[A-Za-z_][A-Za-z0-9_]*`, unique ignoring case.",
+                            "required": true
+                          },
+                          "description": {
+                            "type": "string",
+                            "description": "What the value is or where to find it, at most 2,000 characters."
+                          },
+                          "file": {
+                            "type": "boolean",
+                            "description": "True when the value is the contents of a file, such as a service account JSON key, a PEM certificate or a kubeconfig: the form invites the person to drop the file onto the field, and its text becomes the value."
+                          }
+                        }
+                      },
+                      "min": 1,
+                      "max": 64
+                    },
+                    "description": "The variables the agent needs, in order.",
+                    "required": true
+                  }
+                }
+              },
+              "description": "What the Happy Agent secret form starts with. The person may change every field before saving. It never holds a value: values are typed by the person.",
+              "required": true
+            }
+          }
+        },
+        {
+          "object": {
+            "type": {
+              "type": {
+                "const": "cluster_secret"
+              },
+              "description": "",
+              "required": true
+            },
+            "secret": {
+              "type": {
+                "oneOf": [
+                  {
+                    "object": {
+                      "type": {
+                        "type": {
+                          "const": "endpoint"
+                        },
+                        "description": "",
+                        "required": true
+                      },
+                      "id": {
+                        "type": "string",
+                        "description": "An existing cluster secret to change: 24 characters, a lowercase letter then lowercase letters and digits. Its type must match; the server checks at submit. Absent: the form creates one."
+                      },
+                      "name": {
+                        "type": "string",
+                        "description": "Suggested name: 1–100 characters, no control characters, no leading or trailing whitespace.",
+                        "required": true
+                      },
+                      "description": {
+                        "type": "string",
+                        "description": "Suggested description, at most 2,000 characters."
+                      },
+                      "owner": {
+                        "type": {
+                          "enum": [
+                            "me",
+                            "team"
+                          ]
+                        },
+                        "description": "Suggested owner: `me` for the person's own secret, `team` for the organization's. The form starts at `me` when absent."
+                      },
+                      "uses": {
+                        "type": {
+                          "array": {
+                            "enum": [
+                              "egress",
+                              "mcp"
+                            ]
+                          },
+                          "min": 1,
+                          "max": 2
+                        },
+                        "description": "Suggested parts of the system that may open the value, each at most once."
+                      },
+                      "public": {
+                        "type": {
+                          "object": {
+                            "targets": {
+                              "type": {
+                                "array": {
+                                  "object": {
+                                    "host": {
+                                      "type": "string",
+                                      "description": "A host name or address, 1–253 characters. Or `*.` and a name, matching its subdomains.",
+                                      "required": true
+                                    },
+                                    "ports": {
+                                      "type": {
+                                        "array": "number",
+                                        "min": 0,
+                                        "max": 16
+                                      },
+                                      "description": "Integer ports 1–65535. Absent: 443."
+                                    },
+                                    "pathPrefixes": {
+                                      "type": {
+                                        "array": "string",
+                                        "min": 0,
+                                        "max": 16
+                                      },
+                                      "description": "Paths starting with `/`, each at most 256 characters. `/v1` admits `/v1` and `/v1/…`. Absent: any path."
+                                    },
+                                    "methods": {
+                                      "type": {
+                                        "array": {
+                                          "enum": [
+                                            "GET",
+                                            "HEAD",
+                                            "POST",
+                                            "PUT",
+                                            "PATCH",
+                                            "DELETE",
+                                            "OPTIONS"
+                                          ]
+                                        },
+                                        "min": 0,
+                                        "max": 16
+                                      },
+                                      "description": "Absent: any method."
+                                    }
+                                  }
+                                },
+                                "min": 1,
+                                "max": 16
+                              },
+                              "description": "Requests the egress proxy applies the value to."
+                            },
+                            "algorithm": {
+                              "type": {
+                                "object": {
+                                  "kind": {
+                                    "type": {
+                                      "const": "headers"
+                                    },
+                                    "description": "",
+                                    "required": true
+                                  },
+                                  "headers": {
+                                    "type": {
+                                      "array": {
+                                        "object": {
+                                          "name": {
+                                            "type": "string",
+                                            "description": "1–64 characters of `A–Z a–z 0–9 - _ .`.",
+                                            "required": true
+                                          },
+                                          "prefix": {
+                                            "type": "string",
+                                            "description": "At most 32 printable ASCII characters sent before the value, such as `Bearer `."
+                                          }
+                                        }
+                                      },
+                                      "min": 1,
+                                      "max": 8
+                                    },
+                                    "description": "The headers the proxy sets, each to its prefix followed by the value. The form asks one value per header.",
+                                    "required": true
+                                  }
+                                }
+                              },
+                              "description": "How the proxy sends the value."
+                            }
+                          }
+                        },
+                        "description": "Suggested public metadata of an endpoint secret."
+                      }
+                    }
+                  },
+                  {
+                    "object": {
+                      "type": {
+                        "type": {
+                          "const": "ssh_key"
+                        },
+                        "description": "",
+                        "required": true
+                      },
+                      "id": {
+                        "type": "string",
+                        "description": "An existing cluster secret to change: 24 characters, a lowercase letter then lowercase letters and digits. Its type must match; the server checks at submit. Absent: the form creates one."
+                      },
+                      "name": {
+                        "type": "string",
+                        "description": "Suggested name: 1–100 characters, no control characters, no leading or trailing whitespace.",
+                        "required": true
+                      },
+                      "description": {
+                        "type": "string",
+                        "description": "Suggested description, at most 2,000 characters."
+                      },
+                      "owner": {
+                        "type": {
+                          "enum": [
+                            "me",
+                            "team"
+                          ]
+                        },
+                        "description": "Suggested owner: `me` for the person's own secret, `team` for the organization's. The form starts at `me` when absent."
+                      },
+                      "uses": {
+                        "type": {
+                          "array": {
+                            "enum": [
+                              "ssh"
+                            ]
+                          },
+                          "min": 1,
+                          "max": 1
+                        },
+                        "description": "Suggested parts of the system that may open the value, each at most once."
+                      },
+                      "public": {
+                        "type": {
+                          "object": {
+                            "hosts": {
+                              "type": {
+                                "array": "string",
+                                "min": 1,
+                                "max": 16
+                              },
+                              "description": "Hosts the key signs for: names, addresses, or `*.name` patterns, each 1–253 characters."
+                            },
+                            "ports": {
+                              "type": {
+                                "array": "number",
+                                "min": 0,
+                                "max": 8
+                              },
+                              "description": "Integer ports 1–65535 besides 22."
+                            },
+                            "knownHosts": {
+                              "type": {
+                                "array": "string",
+                                "min": 0,
+                                "max": 32
+                              },
+                              "description": "Plain `known_hosts` lines, each at most 8,192 characters."
+                            }
+                          }
+                        },
+                        "description": "Suggested public metadata of an SSH key secret. The public key and fingerprint come from the key the person enters."
+                      }
+                    }
+                  },
+                  {
+                    "object": {
+                      "type": {
+                        "type": {
+                          "const": "git_credential"
+                        },
+                        "description": "",
+                        "required": true
+                      },
+                      "id": {
+                        "type": "string",
+                        "description": "An existing cluster secret to change: 24 characters, a lowercase letter then lowercase letters and digits. Its type must match; the server checks at submit. Absent: the form creates one."
+                      },
+                      "name": {
+                        "type": "string",
+                        "description": "Suggested name: 1–100 characters, no control characters, no leading or trailing whitespace.",
+                        "required": true
+                      },
+                      "description": {
+                        "type": "string",
+                        "description": "Suggested description, at most 2,000 characters."
+                      },
+                      "owner": {
+                        "type": {
+                          "enum": [
+                            "me",
+                            "team"
+                          ]
+                        },
+                        "description": "Suggested owner: `me` for the person's own secret, `team` for the organization's. The form starts at `me` when absent."
+                      },
+                      "uses": {
+                        "type": {
+                          "array": {
+                            "enum": [
+                              "git"
+                            ]
+                          },
+                          "min": 1,
+                          "max": 1
+                        },
+                        "description": "Suggested parts of the system that may open the value, each at most once."
+                      },
+                      "public": {
+                        "type": {
+                          "object": {
+                            "server": {
+                              "type": "string",
+                              "description": "One host name or address, 1–253 characters, never a pattern."
+                            },
+                            "port": {
+                              "type": "number",
+                              "description": "Integer port 1–65535, only when the server is not on 22 (SSH) or 443 (HTTPS)."
+                            },
+                            "method": {
+                              "type": {
+                                "oneOf": [
+                                  {
+                                    "object": {
+                                      "kind": {
+                                        "type": {
+                                          "const": "ssh_key"
+                                        },
+                                        "description": "",
+                                        "required": true
+                                      },
+                                      "knownHosts": {
+                                        "type": {
+                                          "array": "string",
+                                          "min": 0,
+                                          "max": 32
+                                        },
+                                        "description": "Plain `known_hosts` lines, each at most 8,192 characters."
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "object": {
+                                      "kind": {
+                                        "type": {
+                                          "const": "password"
+                                        },
+                                        "description": "",
+                                        "required": true
+                                      },
+                                      "username": {
+                                        "type": "string",
+                                        "description": "1–128 characters."
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "object": {
+                                      "kind": {
+                                        "type": {
+                                          "const": "token"
+                                        },
+                                        "description": "",
+                                        "required": true
+                                      },
+                                      "username": {
+                                        "type": "string",
+                                        "description": "1–128 characters. Absent: the token is sent as a bearer token."
+                                      }
+                                    }
+                                  }
+                                ]
+                              },
+                              "description": "How git authenticates. The form asks the key, password or token."
+                            },
+                            "repos": {
+                              "type": {
+                                "array": "string",
+                                "min": 0,
+                                "max": 64
+                              },
+                              "description": "Patterns such as `owner/repo` or `owner/*`, each at most 256 characters. Absent: every repository on the server."
+                            },
+                            "operations": {
+                              "type": {
+                                "array": {
+                                  "enum": [
+                                    "read",
+                                    "write",
+                                    "sign"
+                                  ]
+                                },
+                                "min": 1,
+                                "max": 3
+                              },
+                              "description": "What the credential may do, each at most once. Only the `ssh_key` method may `sign`."
+                            }
+                          }
+                        },
+                        "description": "Suggested public metadata of a git credential."
+                      }
+                    }
+                  },
+                  {
+                    "object": {
+                      "type": {
+                        "type": {
+                          "const": "environment"
+                        },
+                        "description": "",
+                        "required": true
+                      },
+                      "id": {
+                        "type": "string",
+                        "description": "An existing cluster secret to change: 24 characters, a lowercase letter then lowercase letters and digits. Its type must match; the server checks at submit. Absent: the form creates one."
+                      },
+                      "name": {
+                        "type": "string",
+                        "description": "Suggested name: 1–100 characters, no control characters, no leading or trailing whitespace.",
+                        "required": true
+                      },
+                      "description": {
+                        "type": "string",
+                        "description": "Suggested description, at most 2,000 characters."
+                      },
+                      "owner": {
+                        "type": {
+                          "enum": [
+                            "me",
+                            "team"
+                          ]
+                        },
+                        "description": "Suggested owner: `me` for the person's own secret, `team` for the organization's. The form starts at `me` when absent."
+                      },
+                      "uses": {
+                        "type": {
+                          "array": {
+                            "enum": [
+                              "environment",
+                              "mcp"
+                            ]
+                          },
+                          "min": 1,
+                          "max": 2
+                        },
+                        "description": "Suggested parts of the system that may open the value, each at most once."
+                      },
+                      "public": {
+                        "type": {
+                          "object": {
+                            "variables": {
+                              "type": {
+                                "array": "string",
+                                "min": 1,
+                                "max": 256
+                              },
+                              "description": "Variable names, each `[A-Za-z_][A-Za-z0-9_]*`, at most 128 characters and unique. The form asks one value per name."
+                            }
+                          }
+                        },
+                        "description": "Suggested public metadata of an environment secret."
+                      },
+                      "files": {
+                        "type": {
+                          "array": "string",
+                          "min": 1,
+                          "max": 256
+                        },
+                        "description": "Names from `public.variables` whose value is the contents of a file, such as a service account JSON key, a PEM certificate or a kubeconfig: the form invites the person to drop the file onto that field, and its text becomes the value."
+                      }
+                    }
+                  }
+                ]
+              },
+              "description": "What the Happy Cloud secret form starts with, by secret type. It never holds a value: the form asks for each. Every field is a suggestion the person may change. A valid prefill is not necessarily a secret the cluster accepts; the cluster checks the saved form by its own rules.",
+              "required": true
+            }
+          }
+        },
+        {
+          "object": {
+            "type": {
+              "type": {
+                "const": "plugin"
+              },
+              "description": "",
+              "required": true
+            },
+            "plugin": {
+              "type": {
+                "object": {
+                  "id": {
+                    "type": "string",
+                    "description": "The plugin's ID.",
+                    "required": true
+                  },
+                  "installationId": {
+                    "type": "string",
+                    "description": "The one installation to set up, by its ID, for a plugin installed more than once. Without it the host opens the plugin's page. An app from before this field may show the button disabled."
+                  }
+                }
+              },
+              "description": "The plugin whose page the host opens. Installing happens there; the tap installs nothing.",
+              "required": true
+            }
+          }
+        },
+        {
+          "object": {
+            "type": {
+              "type": {
+                "const": "billing"
+              },
+              "description": "Opens the host's Billing settings page, where a person who may manage payments adds credit. It takes no other fields.",
+              "required": true
+            }
+          }
+        },
+        {
+          "object": {
+            "type": {
+              "type": {
+                "const": "team_computers"
+              },
+              "description": "Shows the host's explanation of private and team computers, and a way to ask for a team computer. It takes no other fields.",
+              "required": true
+            }
+          }
+        },
+        {
+          "object": {
+            "type": {
+              "type": {
+                "const": "compute_approval"
+              },
+              "description": "Approves or denies the agent's request to join a private computer. Only a computer approval card a tool call recorded carries it; the computer and the agent are the card's, never the document's.",
+              "required": true
+            },
+            "approve": {
+              "type": "boolean",
+              "description": "`true` approves, `false` denies.",
+              "required": true
+            }
+          }
+        },
+        {
+          "object": {
+            "type": {
+              "type": {
+                "const": "submit"
+              },
+              "description": "Sends every input of the form, once, after checking them. Only in a card the `gen_ui` tool shows.",
+              "required": true
+            },
+            "values": {
+              "type": {
+                "map": {
+                  "oneOf": [
+                    "string",
+                    "number",
+                    "boolean",
+                    {
+                      "array": "string"
+                    }
+                  ]
+                }
+              },
+              "description": "Fixed answers this element adds, by name, such as `{\"decision\": \"approve\"}`. A name here is not also an input's name. A value is a string, number, boolean or array of strings."
+            }
+          }
+        },
+        {
+          "object": {
+            "type": {
+              "type": {
+                "const": "handbook_apply"
+              },
+              "required": true
+            },
+            "pages": {
+              "type": {
+                "array": {
+                  "object": {
+                  "itemId": {
+                    "type": "string",
+                    "required": true
+                  },
+                  "seq": {
+                    "type": "number",
+                    "required": true
+                  },
+                  "baseRevision": {
+                    "type": "number",
+                    "description": "The applied revision the card's diff was made against; absent for a page never applied."
+                  },
+                  "title": {
+                    "type": "string",
+                    "required": true
+                  },
+                  "description": {
+                    "type": "string",
+                    "required": true
+                  },
+                  "alwaysInContext": {
+                    "type": "boolean",
+                    "required": true
+                  },
+                  "private": {
+                    "type": "boolean",
+                    "description": "The page is in a member's private handbook: only that member may apply it."
+                  },
+                  "security": {
+                    "type": "boolean",
+                    "description": "A security page: applying it also needs policy.edit."
+                  }
+                  }
+                },
+                "min": 1,
+                "max": 50
+              },
+              "description": "Server-minted handbook review: every page the card shows, each bound to its reviewed draft and metadata. One press publishes them all together, or none; only someone who may apply every page can.",
+              "required": true
+            }
+          }
+        }
+      ],
+      "description": "What happens when the user activates an interactive element. The renderer reports it; the host decides whether and how to run it, and may ask for confirmation or refuse. An action a host cannot run leaves its element disabled."
+    }
+  },
+  "components": {
+    "card": {
+      "group": "container",
+      "summary": "The standard root: a bordered surface with a header, content and a footer of actions.",
+      "props": {
+        "title": {
+          "type": "string",
+          "description": "Header title."
+        },
+        "subtitle": {
+          "type": "string",
+          "description": "Muted line under the title."
+        },
+        "icon": {
+          "type": "icon",
+          "description": "Leading header icon."
+        },
+        "badge": {
+          "type": "badge",
+          "description": "Status label at the trailing edge of the header."
+        }
+      },
+      "children": "any",
+      "slots": {
+        "actions": {
+          "allowed": [
+            "button"
+          ],
+          "max": 3,
+          "description": "Footer buttons."
+        }
+      },
+      "behavior": "- A hairline border on the chat surface, no fill tint, platform corner radius. Children stack vertically with the standard gap.\n- The header is omitted when `title`, `subtitle`, `icon` and `badge` are all absent.\n- `actions` render as a footer row. A button with no `variant` is `primary` if it is first and `secondary` otherwise.\n- When the buttons do not fit on one line (typical on phones) they stack, each full width, in document order.\n- A card must not contain another card. A nested card renders its children without its own border or header.",
+      "example": {
+        "type": "card",
+        "title": "Q3 at a glance",
+        "subtitle": "Jul 1 – Sep 30",
+        "icon": "chart",
+        "badge": {
+          "text": "On track",
+          "tone": "success",
+          "icon": "check"
+        },
+        "children": [
+          {
+            "type": "stat",
+            "label": "Revenue",
+            "value": "$1.24M",
+            "delta": "+18%",
+            "deltaLabel": "vs Q2",
+            "trend": "up",
+            "spark": [
+              62,
+              64,
+              70,
+              68,
+              75,
+              81,
+              88,
+              96,
+              104
+            ]
+          }
+        ],
+        "actions": [
+          {
+            "type": "button",
+            "label": "Break down by plan",
+            "action": {
+              "type": "message",
+              "text": "Break down by plan"
+            }
+          }
+        ]
+      },
+      "doc": "components/card.md"
+    },
+    "stack": {
+      "group": "container",
+      "summary": "A vertical group of children with standard spacing. Use as the root when no card frame is wanted.",
+      "props": {},
+      "children": "any",
+      "slots": {},
+      "behavior": "- Children are laid out top to bottom at full width. No border, background or padding of its own.\n- As the root it sits directly on the chat surface, aligned with message text.",
+      "example": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "text",
+            "text": "Three stays that fit your dates:"
+          },
+          {
+            "type": "gallery",
+            "layout": "carousel",
+            "items": [
+              {
+                "image": {
+                  "src": "assets/coast.jpg",
+                  "alt": "Cabin on a cliff"
+                },
+                "title": "Cliffside Cabin",
+                "subtitle": "$240 / night · 2 guests",
+                "badge": {
+                  "text": "4.9",
+                  "icon": "star",
+                  "tone": "accent"
+                },
+                "action": {
+                  "type": "message",
+                  "text": "Tell me more about Cliffside Cabin"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "doc": "components/stack.md"
+    },
+    "row": {
+      "group": "container",
+      "summary": "A horizontal group whose children share the width equally.",
+      "props": {},
+      "children": "any",
+      "slots": {},
+      "behavior": "- 2–4 children, equal widths, top aligned, standard gap. Intended for `stat`, `button` and `badge`.\n- When the children do not fit at their minimum width the row wraps to a vertical stack. Three `stat`s must fit side by side at 390pt.\n- A row with one child behaves like that child alone. Children beyond the fourth wrap to a second line.",
+      "example": {
+        "type": "row",
+        "children": [
+          {
+            "type": "stat",
+            "label": "Revenue",
+            "value": "$1.24M",
+            "delta": "+18%",
+            "deltaLabel": "vs Q2",
+            "trend": "up",
+            "spark": [
+              62,
+              64,
+              70,
+              68,
+              75,
+              81,
+              88,
+              96,
+              104
+            ]
+          },
+          {
+            "type": "stat",
+            "label": "Revenue",
+            "value": "$1.24M",
+            "delta": "+18%",
+            "deltaLabel": "vs Q2",
+            "trend": "up",
+            "spark": [
+              62,
+              64,
+              70,
+              68,
+              75,
+              81,
+              88,
+              96,
+              104
+            ]
+          }
+        ]
+      },
+      "doc": "components/row.md"
+    },
+    "section": {
+      "group": "container",
+      "summary": "A titled group inside a card.",
+      "props": {
+        "title": {
+          "type": "string",
+          "description": "Small heading above the group.",
+          "required": true
+        }
+      },
+      "children": "any",
+      "slots": {},
+      "behavior": "- A hairline divider, then the title in the small-heading style, then the children.\n- The divider is omitted when the section is the first child of its parent.\n- Sections do not nest; a section inside a section renders as plain children under its title.",
+      "example": {
+        "type": "section",
+        "title": "Checks",
+        "children": [
+          {
+            "type": "steps",
+            "items": [
+              {
+                "title": "Build image",
+                "status": "done",
+                "time": "1m 08s"
+              },
+              {
+                "title": "Migrate database",
+                "detail": "Applying 2 of 3 migrations",
+                "status": "active"
+              },
+              {
+                "title": "Roll out",
+                "status": "pending"
+              }
+            ]
+          }
+        ]
+      },
+      "doc": "components/section.md"
+    },
+    "text": {
+      "group": "content",
+      "summary": "A paragraph of text with inline Markdown.",
+      "props": {
+        "text": {
+          "type": "markdown",
+          "description": "Inline Markdown: bold, italic, inline code and links. No headings, lists, images or HTML.",
+          "required": true
+        },
+        "variant": {
+          "type": {
+            "enum": [
+              "body",
+              "title",
+              "caption"
+            ]
+          },
+          "description": "`title` is a heading, `caption` is small and muted.",
+          "default": "body"
+        },
+        "tone": {
+          "type": "tone",
+          "description": "Text colour.",
+          "default": "neutral"
+        }
+      },
+      "children": null,
+      "slots": {},
+      "behavior": "- Wraps to the available width; never truncated.\n- Links open through the host as an `open` action. Block-level Markdown is shown as literal text.",
+      "example": {
+        "type": "text",
+        "text": "Three stays that fit your dates:"
+      },
+      "doc": "components/text.md"
+    },
+    "badge": {
+      "group": "content",
+      "summary": "A short status label.",
+      "props": {
+        "text": {
+          "type": "string",
+          "description": "Short label, shown exactly as written (no case change). Keep under 16 characters.",
+          "required": true
+        },
+        "tone": {
+          "type": "tone",
+          "description": "Colour of the label.",
+          "default": "neutral"
+        },
+        "icon": {
+          "type": "icon",
+          "description": "Small leading icon."
+        }
+      },
+      "children": null,
+      "slots": {},
+      "behavior": "- A compact pill: tinted background and text in the tone colour, sentence case exactly as written, one line.\n- Text longer than the available width is truncated with an ellipsis.\n- The same look is used wherever a `badge` value appears as a prop (card header, list item, gallery item). A `badge` table column draws its `{ text, tone }` cells the same way.",
+      "example": {
+        "type": "badge",
+        "text": "Draft"
+      },
+      "doc": "components/badge.md"
+    },
+    "stat": {
+      "group": "content",
+      "summary": "One headline number with an optional change and sparkline.",
+      "props": {
+        "label": {
+          "type": "string",
+          "description": "What the number is.",
+          "required": true
+        },
+        "value": {
+          "type": "string",
+          "description": "The number, already formatted by the author (`$1.24M`, `8,412`, `2.1%`).",
+          "required": true
+        },
+        "delta": {
+          "type": "string",
+          "description": "Change, already formatted (`+18%`, `-0.4pt`)."
+        },
+        "deltaLabel": {
+          "type": "string",
+          "description": "What the change is measured against (`vs Q2`)."
+        },
+        "trend": {
+          "type": {
+            "enum": [
+              "up",
+              "down",
+              "flat"
+            ]
+          },
+          "description": "Direction arrow next to the delta."
+        },
+        "tone": {
+          "type": "tone",
+          "description": "Colour of the delta and sparkline. Defaults from `trend`: up = success, down = danger, flat = neutral. Set it when down is good."
+        },
+        "spark": {
+          "type": {
+            "array": "number",
+            "min": 2,
+            "max": 60
+          },
+          "description": "Values for a small sparkline, oldest first."
+        }
+      },
+      "children": null,
+      "slots": {},
+      "behavior": "- Label (muted, small), then the value in the large numeric style with tabular figures, then the delta with its trend arrow.\n- On wide layouts the delta sits beside the value; in narrow columns it sits under it. `deltaLabel` follows the delta in muted text.\n- The sparkline is a thin line with a faint fill in the tone colour, no axes, scaled to its own minimum and maximum, about 28pt tall.\n- Stats in a `row` are top aligned.",
+      "example": {
+        "type": "stat",
+        "label": "Revenue",
+        "value": "$1.24M",
+        "delta": "+18%",
+        "deltaLabel": "vs Q2",
+        "trend": "up",
+        "spark": [
+          62,
+          64,
+          70,
+          68,
+          75,
+          81,
+          88,
+          96,
+          104
+        ]
+      },
+      "doc": "components/stat.md"
+    },
+    "keyvalue": {
+      "group": "content",
+      "summary": "A definition list of label/value pairs.",
+      "props": {
+        "items": {
+          "type": {
+            "array": {
+              "object": {
+                "label": {
+                  "type": "string",
+                  "description": "",
+                  "required": true
+                },
+                "value": {
+                  "type": "string",
+                  "description": "Already formatted.",
+                  "required": true
+                },
+                "icon": {
+                  "type": "icon",
+                  "description": "Describes the label; drawn before it."
+                },
+                "tone": {
+                  "type": "tone",
+                  "description": "Colours the value."
+                },
+                "action": {
+                  "type": "action",
+                  "description": "Makes the value tappable."
+                }
+              }
+            },
+            "min": 1,
+            "max": 12
+          },
+          "description": "The pairs, in order.",
+          "required": true
+        }
+      },
+      "children": null,
+      "slots": {},
+      "behavior": "- Phones: one pair per line, label leading and muted, value trailing, hairline between pairs.\n- Wide layouts: labels in one fixed-width muted column, values start right after it, no hairlines.\n- Every row reserves the icon column when any item has an icon, so labels share one left edge.\n- Values wrap rather than truncate.",
+      "example": {
+        "type": "keyvalue",
+        "items": [
+          {
+            "label": "Failure rate",
+            "value": "7 of 50 runs",
+            "tone": "danger"
+          },
+          {
+            "label": "First seen",
+            "value": "Nov 9",
+            "icon": "calendar"
+          }
+        ]
+      },
+      "doc": "components/keyvalue.md"
+    },
+    "callout": {
+      "group": "content",
+      "summary": "An inline notice.",
+      "props": {
+        "text": {
+          "type": "markdown",
+          "description": "The message. Inline Markdown.",
+          "required": true
+        },
+        "title": {
+          "type": "string",
+          "description": "Bold lead-in."
+        },
+        "tone": {
+          "type": "tone",
+          "description": "Kind of notice. A colour name tints it and behaves as `neutral`.",
+          "default": "neutral"
+        },
+        "icon": {
+          "type": "icon",
+          "description": "Overrides the default icon for the tone (neutral, accent and colour names = info, success = check, warning and danger = alert)."
+        }
+      },
+      "children": null,
+      "slots": {},
+      "behavior": "- A faintly tinted block in the tone colour with the platform corner radius: icon leading, optional title, then the text.\n- Never a coloured stripe on one edge. At most one callout per card reads well.",
+      "example": {
+        "type": "callout",
+        "tone": "warning",
+        "title": "Long migration",
+        "text": "`add_index_sessions_updated_at` locks writes for about 40 seconds."
+      },
+      "doc": "components/callout.md"
+    },
+    "code": {
+      "group": "content",
+      "summary": "A block of code with a copy control.",
+      "props": {
+        "text": {
+          "type": "string",
+          "description": "The code. Newlines and indentation are preserved.",
+          "required": true
+        },
+        "language": {
+          "type": "string",
+          "description": "Language id for highlighting (`ts`, `sql`, `json`, `bash`...). Unknown values render unhighlighted."
+        },
+        "title": {
+          "type": "string",
+          "description": "File name or caption in the header."
+        }
+      },
+      "children": null,
+      "slots": {},
+      "behavior": "- Monospace, no wrapping; long lines scroll horizontally inside the block.\n- A copy control copies `text` exactly. Blocks taller than about 20 lines are capped and scroll or expand, as the platform's code block does.",
+      "example": {
+        "type": "code",
+        "language": "sql",
+        "title": "spend.sql",
+        "text": "SELECT category, SUM(amount) AS total\nFROM expenses\nGROUP BY category;"
+      },
+      "doc": "components/code.md"
+    },
+    "diff": {
+      "group": "content",
+      "summary": "A change to a text file: a unified diff, or the text before and after.",
+      "props": {
+        "diff": {
+          "type": "string",
+          "description": "A unified diff (`@@ -1,3 +1,4 @@` hunks, lines starting with ` `, `-` or `+`), shown as written. Give either this or `before` and `after`."
+        },
+        "before": {
+          "type": "string",
+          "description": "The text before the change. With `after`, the diff is computed for you."
+        },
+        "after": {
+          "type": "string",
+          "description": "The text after the change."
+        },
+        "file": {
+          "type": "string",
+          "description": "File name or path, shown in the header (`src/app.ts`)."
+        },
+        "context": {
+          "type": "number",
+          "description": "With `before` and `after`: unchanged lines kept around each change, 0–20.",
+          "default": 3
+        }
+      },
+      "children": null,
+      "slots": {},
+      "behavior": "- Drawn as a code block in the `diff` language: removed lines in the danger colour, added lines in the success colour, with a copy control that copies the diff text.\n- With `before` and `after`, the diff is computed line by line and only the changed lines and `context` lines around them are shown, in `@@` hunks. Identical texts show a muted \"No changes\".\n- `before` and `after` take at most 2,000 lines each; give a larger change as `diff`.\n- Give either `diff` or both `before` and `after`, never both kinds.",
+      "example": {
+        "type": "diff",
+        "file": "src/config.ts",
+        "before": "export const retries = 3;\nexport const timeout = 30;\n",
+        "after": "export const retries = 5;\nexport const timeout = 30;\n"
+      },
+      "doc": "components/diff.md"
+    },
+    "chart": {
+      "group": "data",
+      "summary": "A line, area, bar, horizontal bar or donut chart.",
+      "props": {
+        "kind": {
+          "type": {
+            "enum": [
+              "line",
+              "area",
+              "bar",
+              "hbar",
+              "donut"
+            ]
+          },
+          "description": "Chart type. `hbar` is a bar chart with horizontal bars, one row per label.",
+          "required": true
+        },
+        "labels": {
+          "type": {
+            "array": "string",
+            "min": 1,
+            "max": 120
+          },
+          "description": "X categories in order, or slice or row names for a donut or `hbar`. Line and area take up to 120, bar 36, `hbar` and donut 24.",
+          "required": true
+        },
+        "series": {
+          "type": {
+            "array": {
+              "object": {
+                "name": {
+                  "type": "string",
+                  "description": "Legend name.",
+                  "required": true
+                },
+                "values": {
+                  "type": {
+                    "array": "number",
+                    "min": 1,
+                    "max": 120
+                  },
+                  "description": "One value per label.",
+                  "required": true
+                },
+                "color": {
+                  "type": "color",
+                  "description": "Colour of this series, for telling series apart. Without it the series takes the shared chart palette in order. A donut ignores it; an `hbar` draws its bars in it, or in the accent colour without it."
+                },
+                "emphasis": {
+                  "type": "boolean",
+                  "description": "Highlight this series; series without it are drawn muted."
+                }
+              }
+            },
+            "min": 1,
+            "max": 6
+          },
+          "description": "One or more series. A donut and an `hbar` use only the first.",
+          "required": true
+        },
+        "format": {
+          "type": {
+            "object": {
+              "prefix": {
+                "type": "string",
+                "description": "Put before every number (`$`)."
+              },
+              "suffix": {
+                "type": "string",
+                "description": "Put after every number, including any space (` ms`, `%`)."
+              },
+              "style": {
+                "type": {
+                  "enum": [
+                    "compact",
+                    "full",
+                    "percent"
+                  ]
+                },
+                "description": "`compact` abbreviates with k, M and B (`1.2M`); `full` writes every digit with thousands separators (`1,240,000`); `percent` takes values as fractions and writes them as percentages (0.253 is `25.3%`).",
+                "default": "compact"
+              },
+              "decimals": {
+                "type": "number",
+                "description": "The most digits after the decimal point, 0–4. Trailing zeros are dropped. Default 1 for `compact` and `percent`, 0 for `full`."
+              },
+              "currency": {
+                "type": {
+                  "enum": [
+                    "USD",
+                    "EUR",
+                    "GBP",
+                    "JPY",
+                    "CNY",
+                    "INR",
+                    "KRW",
+                    "BRL",
+                    "CAD",
+                    "AUD",
+                    "CHF"
+                  ]
+                },
+                "description": "Writes the currency's symbol before every number, after any `prefix` (`$`, `€`, `£`, `¥`, `₹`, `₩`, `R$`, `CA$`, `A$`, `CHF `)."
+              }
+            }
+          },
+          "description": "How axis and value labels are written."
+        },
+        "stacked": {
+          "type": "boolean",
+          "description": "Stack series (bar and area only).",
+          "default": false
+        },
+        "yMin": {
+          "type": "number",
+          "description": "Bottom of the value axis. Values below it still widen the axis, so nothing is cut off. Line, area and bar."
+        },
+        "yMax": {
+          "type": "number",
+          "description": "Top of the value axis, or for an `hbar` the value of a full-width bar. Values above it still widen the axis. Line, area, bar and `hbar`."
+        },
+        "xTitle": {
+          "type": "string",
+          "description": "Title of the category axis, under the chart (`Week`). Line, area and bar."
+        },
+        "yTitle": {
+          "type": "string",
+          "description": "Title of the value axis, above the chart (`Requests per second`). Line, area and bar."
+        },
+        "totalLabel": {
+          "type": "string",
+          "description": "Donut only: caption under the total in the centre.",
+          "default": "Total"
+        },
+        "maxHeight": {
+          "type": {
+            "enum": [
+              "short",
+              "medium",
+              "tall"
+            ]
+          },
+          "description": "The tallest the chart is drawn: about 120, 200 or 360pt. It draws every value in less height, and a person can expand it. Without it the height follows the width. Line, area, bar and donut."
+        },
+        "caption": {
+          "type": "string",
+          "description": "Muted note under the chart."
+        }
+      },
+      "children": null,
+      "slots": {},
+      "behavior": "- **Size.** Line, area and bar: 2:1 where the chart is 560pt or wider, 16:10 below that. Donut: the ring is at most 220pt; its legend sits beside it on wide layouts and under it on phones.\n- **Capped height.** `maxHeight` caps the plot with its axis labels, or the donut's ring; the legend, titles and caption keep their size. Nothing is left out: every value is drawn, closer together. Where the cap makes the chart noticeably shorter, a control on it expands it to its full height in place and back. An `hbar` is as tall as its rows and takes no `maxHeight`.\n- **Y axis.** About four ticks at round values, light horizontal gridlines, no vertical ones. Bar and area always start at zero. A line chart starts at zero unless its smallest value is more than half of its largest; then the axis starts at a round value below the smallest. `yMin` and `yMax` replace the bottom and top, rounded out to a tick, but never cut off a value. `yTitle` sits above the chart and `xTitle` under it, both muted.\n- **Numbers.** By `format.style`: `compact` abbreviates with `k`, `M`, `B` and at most one decimal (`format.decimals` changes it), `full` writes every digit with thousands separators, and `percent` multiplies by 100 and adds `%`. Then the currency symbol, `format.prefix` and `format.suffix` wrap it as written, with a minus sign before the prefix (`-$1.2k`). Units are never converted.\n- **Colours.** Series take the shared chart palette in order (chart-1, chart-2, ...), unless a series names its `color`. If any series has `emphasis`, the others are drawn in the muted neutral, named colour or not. Donut slices always take the palette in order.\n- **Legend.** Shown above the plot when there are two or more series; always shown for a donut, where each row is name, value and percentage.\n- **Donut.** Slices follow `labels` order, clockwise from 12 o'clock; the centre shows the sum and `totalLabel`. Zero and negative values are skipped.\n- **Area.** Unstacked areas fade to transparent toward the baseline so overlaps stay readable; stacked areas fill only their own band.\n- **Bad data.** A series shorter than `labels` leaves gaps; extra values are ignored; a chart with no drawable value shows an empty plot with its axes.\n- **Many points.** Line and area take up to 120 labels, bar 36. Past 24, only about 8 evenly spaced category labels are drawn under the axis; every point keeps its value label, and the text summary names them all.\n- **Horizontal bars.** `hbar` draws one row per label: the label and its formatted value on a line, and under it a bar whose length is the value's share of the largest value, or of `yMax`. It draws the first series only, takes no negative values, and has no legend or axis.",
+      "example": {
+        "type": "chart",
+        "kind": "line",
+        "format": {
+          "prefix": "$"
+        },
+        "labels": [
+          "Apr",
+          "May",
+          "Jun"
+        ],
+        "series": [
+          {
+            "name": "Enterprise",
+            "values": [
+              120000,
+              138000,
+              156000
+            ]
+          },
+          {
+            "name": "Self-serve",
+            "values": [
+              190000,
+              186000,
+              192000
+            ]
+          }
+        ]
+      },
+      "doc": "components/chart.md"
+    },
+    "table": {
+      "group": "data",
+      "summary": "A small table of text, numbers and badges.",
+      "props": {
+        "columns": {
+          "type": {
+            "array": {
+              "object": {
+                "key": {
+                  "type": "string",
+                  "description": "Property name of this column in each row.",
+                  "required": true
+                },
+                "label": {
+                  "type": "string",
+                  "description": "Header text.",
+                  "required": true
+                },
+                "kind": {
+                  "type": {
+                    "enum": [
+                      "text",
+                      "number",
+                      "badge",
+                      "code"
+                    ]
+                  },
+                  "description": "How cells are drawn.",
+                  "default": "text"
+                },
+                "align": {
+                  "type": {
+                    "enum": [
+                      "start",
+                      "end"
+                    ]
+                  },
+                  "description": "Defaults to `end` for `number`, `start` otherwise."
+                }
+              }
+            },
+            "min": 1,
+            "max": 6
+          },
+          "description": "Columns in order. The first column names the row.",
+          "required": true
+        },
+        "rows": {
+          "type": {
+            "array": {
+              "map": {
+                "oneOf": [
+                  "string",
+                  {
+                    "object": {
+                      "text": {
+                        "type": "string",
+                        "description": "",
+                        "required": true
+                      },
+                      "tone": {
+                        "type": "tone",
+                        "description": ""
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "min": 0,
+            "max": 100
+          },
+          "description": "One object per row, keyed by column `key`. A cell is a string, or `{ text, tone }` for a badge or a tinted value.",
+          "required": true
+        },
+        "caption": {
+          "type": "string",
+          "description": "Muted note under the table."
+        }
+      },
+      "children": null,
+      "slots": {},
+      "behavior": "- Wide layouts: a plain grid with a muted header row and hairlines between rows, no vertical rules and no zebra striping. `number` cells use tabular figures.\n- Phones, more than 3 columns: each row becomes a block. The first column is the block title, a `badge` column sits at the trailing edge of the title line, and the remaining columns form a small label/value grid under it.\n- Phones, 3 columns or fewer: a normal grid.\n- A missing cell is empty. Keys not named in `columns` are ignored. An empty `rows` shows the header and a muted \"No rows\".\n- Up to 100 rows. A long table makes a long card: show about 8 rows and summarise the rest in text unless the person asked for the whole list.",
+      "example": {
+        "type": "table",
+        "columns": [
+          {
+            "key": "model",
+            "label": "Model"
+          },
+          {
+            "key": "pass",
+            "label": "Pass rate",
+            "kind": "number"
+          },
+          {
+            "key": "status",
+            "label": "Verdict",
+            "kind": "badge"
+          }
+        ],
+        "rows": [
+          {
+            "model": "Fable 5.2",
+            "pass": "81.5%",
+            "status": {
+              "text": "Best",
+              "tone": "success"
+            }
+          }
+        ]
+      },
+      "doc": "components/table.md"
+    },
+    "list": {
+      "group": "data",
+      "summary": "Rows of rich items, optionally tappable.",
+      "props": {
+        "items": {
+          "type": {
+            "array": {
+              "object": {
+                "title": {
+                  "type": "string",
+                  "description": "",
+                  "required": true
+                },
+                "subtitle": {
+                  "type": "string",
+                  "description": "Muted second line."
+                },
+                "icon": {
+                  "type": "icon",
+                  "description": "Leading icon. Ignored when `image` is set or the list is `ordered`."
+                },
+                "image": {
+                  "type": "image",
+                  "description": "Leading square thumbnail with `src`, `alt` and optional `preview` (default `true`)."
+                },
+                "tone": {
+                  "type": "tone",
+                  "description": "Tints the leading icon."
+                },
+                "badge": {
+                  "type": "badge",
+                  "description": "Status label."
+                },
+                "trailing": {
+                  "type": "string",
+                  "description": "Short trailing text (`2h`, `$48`). Keep under 8 characters."
+                },
+                "action": {
+                  "type": "action",
+                  "description": "Makes the row tappable and adds a chevron."
+                }
+              }
+            },
+            "min": 1,
+            "max": 20
+          },
+          "description": "The rows, in order.",
+          "required": true
+        },
+        "ordered": {
+          "type": "boolean",
+          "description": "Number the rows instead of showing icons.",
+          "default": false
+        }
+      },
+      "children": null,
+      "slots": {},
+      "behavior": "- One leading column for the whole list, as wide as its widest leading element (thumbnail, icon, number or nothing), so titles share a left edge.\n- Wide layouts: badge, trailing text and chevron sit at the trailing edge, vertically centred.\n- Phones: trailing text sits on the title line; the badge sits on the subtitle line, or on the title line when there is no subtitle.\n- Hairlines between rows, inset to the title edge. Titles wrap to two lines, subtitles truncate at one.\n- Tapping a thumbnail opens the viewer with the row title as its caption. It pages through the list's pictures in order, skipping rows with an `action` and pictures with `items[].image.preview` set to `false`. A row action owns the whole row, including its picture.",
+      "example": {
+        "type": "list",
+        "items": [
+          {
+            "title": "Fix reconnect loop after sleep",
+            "subtitle": "happy-agent · #2314",
+            "icon": "git-pull-request",
+            "tone": "success",
+            "badge": {
+              "text": "Checks pass",
+              "tone": "success"
+            },
+            "trailing": "2h",
+            "action": {
+              "type": "open",
+              "url": "https://github.com/slopus/happy-agent/pull/2314"
+            }
+          }
+        ]
+      },
+      "doc": "components/list.md"
+    },
+    "steps": {
+      "group": "data",
+      "summary": "A vertical timeline of steps with their status.",
+      "props": {
+        "items": {
+          "type": {
+            "array": {
+              "object": {
+                "title": {
+                  "type": "string",
+                  "description": "",
+                  "required": true
+                },
+                "detail": {
+                  "type": "string",
+                  "description": "Muted second line."
+                },
+                "status": {
+                  "type": {
+                    "enum": [
+                      "done",
+                      "active",
+                      "pending",
+                      "failed"
+                    ]
+                  },
+                  "description": "",
+                  "required": true
+                },
+                "time": {
+                  "type": "string",
+                  "description": "Short trailing text, already formatted (`1m 08s`). Shown only when given."
+                }
+              }
+            },
+            "min": 1,
+            "max": 12
+          },
+          "description": "Steps in order.",
+          "required": true
+        }
+      },
+      "children": null,
+      "slots": {},
+      "behavior": "- A marker per step joined by a thin neutral rail: done = filled check in the success colour, active = accent ring with a dot (it may pulse; hosts can freeze motion), failed = filled x in the danger colour, pending = hollow circle.\n- Pending titles are muted; a failed title takes the danger colour. The rail does not change colour.\n- `time` is trailing and muted, on the title line.",
+      "example": {
+        "type": "steps",
+        "items": [
+          {
+            "title": "Build image",
+            "status": "done",
+            "time": "1m 08s"
+          },
+          {
+            "title": "Migrate database",
+            "detail": "Applying 2 of 3 migrations",
+            "status": "active"
+          },
+          {
+            "title": "Roll out",
+            "status": "pending"
+          }
+        ]
+      },
+      "doc": "components/steps.md"
+    },
+    "progress": {
+      "group": "data",
+      "summary": "A progress bar.",
+      "props": {
+        "value": {
+          "type": "number",
+          "description": "Fraction complete, 0 to 1. Values outside the range are clamped.",
+          "required": true
+        },
+        "label": {
+          "type": "string",
+          "description": "What is progressing."
+        },
+        "detail": {
+          "type": "string",
+          "description": "Trailing text (`42 of 60`)."
+        },
+        "tone": {
+          "type": "tone",
+          "description": "Fill colour. `neutral` uses the platform's primary ink.",
+          "default": "neutral"
+        }
+      },
+      "children": null,
+      "slots": {},
+      "behavior": "- Label leading and detail trailing on one line, then a thin rounded bar on a faint track.\n- The percentage is not printed by the renderer; put it in `detail` if it should be shown.",
+      "example": {
+        "type": "progress",
+        "label": "Annual target",
+        "value": 0.72,
+        "detail": "$3.6M of $5M"
+      },
+      "doc": "components/progress.md"
+    },
+    "gallery": {
+      "group": "media",
+      "summary": "A set of images as a mosaic grid or a carousel of cards.",
+      "props": {
+        "items": {
+          "type": {
+            "array": {
+              "object": {
+                "image": {
+                  "type": "image",
+                  "description": "Picture with `src`, `alt` and optional `preview` (default `true`).",
+                  "required": true
+                },
+                "title": {
+                  "type": "string",
+                  "description": "Viewer caption in both layouts and card title in a carousel."
+                },
+                "subtitle": {
+                  "type": "string",
+                  "description": "Muted line under the title (carousel)."
+                },
+                "badge": {
+                  "type": "badge",
+                  "description": "Label beside the title (carousel)."
+                },
+                "action": {
+                  "type": "action",
+                  "description": "Carousel only: makes the card tappable."
+                }
+              }
+            },
+            "min": 1,
+            "max": 24
+          },
+          "description": "The images, in order.",
+          "required": true
+        },
+        "layout": {
+          "type": {
+            "enum": [
+              "grid",
+              "carousel"
+            ]
+          },
+          "description": "",
+          "default": "grid"
+        },
+        "aspect": {
+          "type": {
+            "enum": [
+              "landscape",
+              "square",
+              "portrait"
+            ]
+          },
+          "description": "Tile shape: 3:2, 1:1 or 3:4. Images are cropped to fill, centred.",
+          "default": "landscape"
+        },
+        "maxHeight": {
+          "type": {
+            "enum": [
+              "short",
+              "medium",
+              "tall"
+            ]
+          },
+          "description": "The tallest the pictures are drawn: about 120, 200 or 360pt, for a whole mosaic of a grid or the picture of each carousel card. They narrow to keep their shape."
+        },
+        "preview": {
+          "type": "boolean",
+          "description": "Allow previews in either layout. Set to `false` to disable them for every item.",
+          "default": true
+        }
+      },
+      "children": null,
+      "slots": {},
+      "behavior": "- In either layout, tapping a picture opens the viewer at that picture. It pages in order, skipping pictures with `items[].image.preview` set to `false` and carousel cards with an `action`. A card action owns the whole card. Gallery `preview: false` disables all previews, even when an item sets `preview: true`.\n- **Grid.** A tight mosaic with 2pt gutters and rounded outer corners: 1 image = full width; 2 = side by side; 3 = one large and two stacked; 4 = 2×2; 5 or more = two over three, with `+N` over the fifth tile for the rest. Titles are not drawn. If the fifth or any later picture has previews disabled, the grid shows all pictures in successive mosaics of up to five, without a `+N` overlay.\n- **Carousel.** Horizontally scrolling cards: image on top, then title with the badge at its trailing edge, then subtitle. Phones: the row runs to the screen edge, snaps per card, and the next card peeks; card width is 72% of the column for landscape, 60% for square and 48% for portrait. Wide layouts: three cards visible, arrow buttons centred on the images, shown only when there is more to scroll.\n- **Capped height.** `maxHeight` caps each mosaic of a grid, which narrows and stays leading-aligned, or the pictures of a carousel, whose cards narrow with them. Tiles keep their shape, and the viewer still opens at full size.\n- On narrow cards the badge moves under the subtitle so the title keeps its line.\n- An image that fails to load shows a tinted placeholder with an image glyph, same size.",
+      "example": {
+        "type": "gallery",
+        "layout": "carousel",
+        "items": [
+          {
+            "image": {
+              "src": "assets/coast.jpg",
+              "alt": "Cabin on a cliff"
+            },
+            "title": "Cliffside Cabin",
+            "subtitle": "$240 / night · 2 guests",
+            "badge": {
+              "text": "4.9",
+              "icon": "star",
+              "tone": "accent"
+            },
+            "action": {
+              "type": "message",
+              "text": "Tell me more about Cliffside Cabin"
+            }
+          }
+        ]
+      },
+      "doc": "components/gallery.md"
+    },
+    "image": {
+      "group": "media",
+      "summary": "A single image.",
+      "props": {
+        "src": {
+          "type": "string",
+          "description": "Path of an image file stored with the document, relative to it (for example `assets/coast.jpg`). Remote URLs are refused in v1: add the image as a file first.",
+          "required": true
+        },
+        "alt": {
+          "type": "string",
+          "description": "Text alternative. Shown if the image fails to load and read by screen readers.",
+          "required": true
+        },
+        "caption": {
+          "type": "string",
+          "description": "Muted text under the image."
+        },
+        "aspect": {
+          "type": {
+            "enum": [
+              "landscape",
+              "square",
+              "portrait"
+            ]
+          },
+          "description": "3:2, 1:1 or 3:4; cropped to fill, centred.",
+          "default": "landscape"
+        },
+        "maxHeight": {
+          "type": {
+            "enum": [
+              "short",
+              "medium",
+              "tall"
+            ]
+          },
+          "description": "The tallest the picture is drawn: about 120, 200 or 360pt. It narrows to keep its shape, and is never cropped further."
+        },
+        "preview": {
+          "type": "boolean",
+          "description": "Open the image viewer on tap.",
+          "default": true
+        },
+        "animate": {
+          "type": {
+            "enum": [
+              "always",
+              "once",
+              "hover",
+              "once-hover"
+            ]
+          },
+          "description": "When an animated picture plays: `always`, over and over; `once`, one time when it is first shown; `hover`, while the pointer is over it; `once-hover`, both of the last two. No effect on a still picture.",
+          "default": "always"
+        }
+      },
+      "children": null,
+      "slots": {},
+      "behavior": "- Full width of its container, rounded corners, never taller than 360pt; on wide layouts the image narrows to respect that cap and stays leading-aligned.\n- `maxHeight` lowers that cap; the picture narrows with it and keeps its shape. Tapping it still opens the viewer at full size.\n- Tapping opens the image viewer unless `preview` is `false`. Loading and failure show the tinted placeholder at the final size, so the layout never jumps.\n- An animated WebP, GIF or PNG plays as `animate` says, from its first frame, and rests on its last frame after a play. `hover` finishes the play it is in when the pointer leaves. On a touch screen a touch plays it one time. It pauses off screen, ignores the file's own loop count, and in the image viewer always plays.\n- With reduced motion it never plays outside the viewer: `once` and `once-hover` show the last frame, the others the first.",
+      "example": {
+        "type": "image",
+        "src": "assets/lake.jpg",
+        "alt": "Alpine lake",
+        "caption": "Taken this morning."
+      },
+      "doc": "components/image.md"
+    },
+    "html": {
+      "group": "media",
+      "summary": "A small web page of your own, drawn in a box of a known size. Only in a widget's card.",
+      "props": {
+        "src": {
+          "type": "string",
+          "description": "The page: a self-contained `.html` file you can read, or a file attached to the widget by its name. At most 2 MiB.",
+          "required": true
+        },
+        "title": {
+          "type": "string",
+          "description": "What the page shows, in a few words. Read by screen readers, and shown when it cannot be drawn.",
+          "required": true
+        },
+        "height": {
+          "type": {
+            "enum": [
+              "short",
+              "medium",
+              "tall"
+            ]
+          },
+          "description": "How tall the page is: exactly 120, 200 or 360 CSS pixels.",
+          "default": "medium"
+        }
+      },
+      "children": null,
+      "slots": {},
+      "behavior": "- **Size.** As wide as its container and exactly as tall as `height`, whatever the page holds. Width varies, from about 240px in a sidebar, so lay the page out to fit any width. What does not fit is cut off; to scroll, set `overflow: auto` on an element of your own.\n- **Fills a card alone.** When it is all a card shows, with no title, subtitle, icon, badge, other child or action, it fills the card edge to edge and is clipped to its corners. Beside anything else it is a block with rounded corners.\n- **One offline file.** Everything is inside the file: styles in `<style>`, scripts in `<script>`, pictures and fonts as `data:` URLs. There is no network but Happy's own page API below. A page that loads any other file by URL is refused when you write it, and any other request a script makes fails.\n- **The page API of HTML artifacts** is there, at the same absolute paths: `<script src=\"/api/v1/client.js\"></script>` for `happy.kv`, `happy.topics`, `happy.memory`, `happy.users` and `happy.debug`, `/api/v1/style.css` and `/api/v1/components.js`. The data is the widget's, shared by all its pages and versions and everyone who sees it.\n- **Otherwise sealed.** No cookies or storage of its own, and no access to the rest of the app or the card. A link the person taps, `https://` or `happy://`, opens in the app; forms are not sent.\n- **Base styles** come first, and any rule of yours wins over them whatever its specificity: no margin or padding on `html` and `body`, which are as tall as the box and do not scroll; `box-sizing: border-box` everywhere; the system's own font at 14px on a 20px line, for form fields too; no margins on headings, paragraphs, lists, figures, quotes and `pre`; pictures, video and canvas as blocks no wider than their container; a transparent background and the system's text colour, light or dark with the app.\n- `var(--happy-font)` and `var(--happy-mono)` are the system's interface and monospaced fonts. Use `prefers-color-scheme` or `light-dark()` for your own colours.",
+      "example": {
+        "type": "html",
+        "src": "assets/clock.html",
+        "title": "World clock",
+        "height": "short"
+      },
+      "doc": "components/html.md"
+    },
+    "button": {
+      "group": "input",
+      "summary": "A button that runs an action.",
+      "props": {
+        "label": {
+          "type": "string",
+          "description": "Verb phrase, under 24 characters.",
+          "required": true
+        },
+        "action": {
+          "type": "action",
+          "description": "What it does.",
+          "required": true
+        },
+        "icon": {
+          "type": "icon",
+          "description": "Leading icon."
+        },
+        "variant": {
+          "type": {
+            "enum": [
+              "primary",
+              "secondary",
+              "plain"
+            ]
+          },
+          "description": "Visual weight. In a card's `actions` slot the default is `primary` for the first button and `secondary` for the rest; elsewhere `secondary`."
+        },
+        "tone": {
+          "type": "tone",
+          "description": "`danger` marks a destructive action. A colour name only tints the button.",
+          "default": "neutral"
+        }
+      },
+      "children": null,
+      "slots": {},
+      "behavior": "- The platform's standard medium button. One line; the label truncates rather than wraps.\n- After activation the button shows a pressed or done state and cannot be triggered twice while the host is handling the action.\n- A button whose action the host cannot run, because it does not know the action or does not serve it, is drawn disabled with its label.",
+      "example": {
+        "type": "button",
+        "label": "Break down by plan",
+        "action": {
+          "type": "message",
+          "text": "Break down by plan"
+        }
+      },
+      "doc": "components/button.md"
+    },
+    "choices": {
+      "group": "input",
+      "summary": "A question with tappable answers; picking one runs its action.",
+      "props": {
+        "options": {
+          "type": {
+            "array": {
+              "object": {
+                "label": {
+                  "type": "string",
+                  "description": "",
+                  "required": true
+                },
+                "description": {
+                  "type": "string",
+                  "description": "Second line (`list` layout only)."
+                },
+                "icon": {
+                  "type": "icon",
+                  "description": ""
+                },
+                "action": {
+                  "type": "action",
+                  "description": "",
+                  "required": true
+                }
+              }
+            },
+            "min": 2,
+            "max": 8
+          },
+          "description": "The answers.",
+          "required": true
+        },
+        "prompt": {
+          "type": "string",
+          "description": "The question, shown above the options."
+        },
+        "layout": {
+          "type": {
+            "enum": [
+              "list",
+              "chips"
+            ]
+          },
+          "description": "`list`: full-width rows with descriptions. `chips`: compact buttons that wrap.",
+          "default": "list"
+        }
+      },
+      "children": null,
+      "slots": {},
+      "behavior": "- `list`: rows with icon, label, description and a chevron, hairlines between them.\n- `chips`: outlined pill buttons in document order, wrapping to more lines; descriptions are not shown.\n- Picking an option runs its action once. The picked option stays marked and the others are disabled, so the transcript shows what was chosen.",
+      "example": {
+        "type": "choices",
+        "prompt": "How do you want to handle it?",
+        "options": [
+          {
+            "label": "Fix the race",
+            "description": "About 30 lines.",
+            "icon": "code",
+            "action": {
+              "type": "message",
+              "text": "Fix the race"
+            }
+          },
+          {
+            "label": "Quarantine it",
+            "icon": "lock",
+            "action": {
+              "type": "message",
+              "text": "Quarantine it"
+            }
+          }
+        ]
+      },
+      "doc": "components/choices.md"
+    },
+    "textfield": {
+      "group": "input",
+      "summary": "A text answer in a form.",
+      "props": {
+        "name": {
+          "type": "string",
+          "description": "The answer's key: a lowercase letter, then up to 63 lowercase letters, digits or `_`. Unique in the card.",
+          "required": true
+        },
+        "label": {
+          "type": "string",
+          "description": "What the field asks, at most 200 characters.",
+          "required": true
+        },
+        "help": {
+          "type": "string",
+          "description": "A muted line under the field, at most 500 characters."
+        },
+        "required": {
+          "type": "boolean",
+          "description": "",
+          "default": false
+        },
+        "kind": {
+          "type": {
+            "enum": [
+              "text",
+              "multiline",
+              "email",
+              "url",
+              "number",
+              "date"
+            ]
+          },
+          "description": "The keyboard and the check.",
+          "default": "text"
+        },
+        "placeholder": {
+          "type": "string",
+          "description": "At most 200 characters."
+        },
+        "default": {
+          "type": "string",
+          "description": "Prefilled value. For `number` a decimal string, for `date` `YYYY-MM-DD`."
+        },
+        "minLength": {
+          "type": "number",
+          "description": "Fewest characters. Not for `number` or `date`."
+        },
+        "maxLength": {
+          "type": "number",
+          "description": "Most characters, at most 20,000 (the default). Not for `number` or `date`."
+        },
+        "min": {
+          "type": "number",
+          "description": "Smallest number. Only for `number`."
+        },
+        "max": {
+          "type": "number",
+          "description": "Largest number. Only for `number`."
+        }
+      },
+      "children": null,
+      "slots": {},
+      "behavior": "- A labelled field with the platform's own text input. `kind` sets the keyboard and the check: `multiline` grows to a few lines, `email` and `url` take an address, `number` a decimal number, `date` opens a date picker and gives `YYYY-MM-DD`.\n- `required` marks the label and refuses an empty field. Lengths count characters.\n- The answer is a string, the number as typed too; an empty optional field is `null`.\n- Only in a card the `gen_ui` tool shows, with a `submit` action (see `FORMS.md`). Once submitted, it shows the submitted value, read-only, on every device.",
+      "example": {
+        "type": "textfield",
+        "name": "email",
+        "kind": "email",
+        "label": "Where should the invoice go?",
+        "placeholder": "name@example.com",
+        "required": true
+      },
+      "doc": "components/textfield.md"
+    },
+    "toggle": {
+      "group": "input",
+      "summary": "A yes or no answer in a form.",
+      "props": {
+        "name": {
+          "type": "string",
+          "description": "The answer's key: a lowercase letter, then up to 63 lowercase letters, digits or `_`. Unique in the card.",
+          "required": true
+        },
+        "label": {
+          "type": "string",
+          "description": "What the field asks, at most 200 characters.",
+          "required": true
+        },
+        "help": {
+          "type": "string",
+          "description": "A muted line under the field, at most 500 characters."
+        },
+        "required": {
+          "type": "boolean",
+          "description": "",
+          "default": false
+        },
+        "default": {
+          "type": "boolean",
+          "description": "",
+          "default": false
+        },
+        "description": {
+          "type": "string",
+          "description": "A second line beside the control."
+        }
+      },
+      "children": null,
+      "slots": {},
+      "behavior": "- A checkbox on Desktop, a switch on iOS and Android, with its label and `description` beside it.\n- `required: true` means it must be on, as an \"I agree\" box.\n- The answer is `true` or `false`.\n- Only in a card the `gen_ui` tool shows, with a `submit` action (see `FORMS.md`).",
+      "example": {
+        "type": "toggle",
+        "name": "notify",
+        "label": "Tell the team when it ships",
+        "description": "Posts in #releases."
+      },
+      "doc": "components/toggle.md"
+    },
+    "select": {
+      "group": "input",
+      "summary": "Pick from options in a form, with an optional free-form answer.",
+      "props": {
+        "name": {
+          "type": "string",
+          "description": "The answer's key: a lowercase letter, then up to 63 lowercase letters, digits or `_`. Unique in the card.",
+          "required": true
+        },
+        "label": {
+          "type": "string",
+          "description": "What the field asks, at most 200 characters.",
+          "required": true
+        },
+        "help": {
+          "type": "string",
+          "description": "A muted line under the field, at most 500 characters."
+        },
+        "required": {
+          "type": "boolean",
+          "description": "",
+          "default": false
+        },
+        "options": {
+          "type": {
+            "array": {
+              "object": {
+                "value": {
+                  "type": "string",
+                  "description": "The answer: 1–64 letters, digits, `_`, `.`, `:` or `-`, unique in the select.",
+                  "required": true
+                },
+                "label": {
+                  "type": "string",
+                  "description": "At most 200 characters.",
+                  "required": true
+                },
+                "description": {
+                  "type": "string",
+                  "description": "Second line (`list` and `cards`)."
+                },
+                "icon": {
+                  "type": "icon",
+                  "description": ""
+                },
+                "image": {
+                  "type": "optionImage",
+                  "description": "Picture of a `cards` tile. Tapping it selects the option. Counts toward the card's 10 pictures."
+                }
+              }
+            },
+            "min": 1,
+            "max": 50
+          },
+          "description": "The options, in order.",
+          "required": true
+        },
+        "multiple": {
+          "type": "boolean",
+          "description": "More than one may be picked.",
+          "default": false
+        },
+        "min": {
+          "type": "number",
+          "description": "Only with `multiple`: fewest answers."
+        },
+        "max": {
+          "type": "number",
+          "description": "Only with `multiple`: most answers."
+        },
+        "layout": {
+          "type": {
+            "enum": [
+              "list",
+              "chips",
+              "dropdown",
+              "cards"
+            ]
+          },
+          "description": "`list` up to 8 options, `dropdown` above, unless set. `dropdown` is single-choice only; `cards` takes at most 12 options."
+        },
+        "other": {
+          "type": {
+            "object": {
+              "label": {
+                "type": "string",
+                "description": "The extra option's label.",
+                "default": "Other"
+              },
+              "placeholder": {
+                "type": "string",
+                "description": "Placeholder of its text field."
+              }
+            }
+          },
+          "description": "Adds a free-form answer."
+        },
+        "default": {
+          "type": {
+            "oneOf": [
+              "string",
+              {
+                "array": "string"
+              }
+            ]
+          },
+          "description": "Option values picked at first."
+        },
+        "submitOnPick": {
+          "type": "boolean",
+          "description": "Picking an option submits the form at once. Single choice, no `other`, the card's only input."
+        }
+      },
+      "children": null,
+      "slots": {},
+      "behavior": "- `list`: rows with a radio or checkbox, label, description and icon. `chips`: compact toggles that wrap. `dropdown`: one menu, single choice only. `cards`: tiles with their picture above the label, at most 12 options.\n- Without `layout` a select is a `list` up to 8 options and a `dropdown` above (a `list` when `multiple`).\n- `other` adds a last option (`Other` unless labelled) that opens a text field for a free-form answer.\n- `min` and `max` bound how many answers a `multiple` select takes, a free-form answer counting as one; `required` asks for at least one.\n- The answer is always `{ \"selected\": [values…], \"other\": string or null }`, so a free-form answer is never confused with an option.\n- `submitOnPick`: picking an option sends the form at once, and the card needs no submit button. Only for a single-choice select without `other` that is the card's only input: the \"pick a picture, once\" case.\n- Only in a card the `gen_ui` tool shows (see `FORMS.md`). Once submitted, the picked options stay marked and the others are disabled, on every device.",
+      "example": {
+        "type": "select",
+        "name": "plan",
+        "label": "Which plan?",
+        "options": [
+          {
+            "value": "team",
+            "label": "Team",
+            "description": "Up to 20 seats."
+          },
+          {
+            "value": "business",
+            "label": "Business",
+            "description": "SSO and audit log."
+          }
+        ],
+        "other": {
+          "placeholder": "Something else"
+        }
+      },
+      "doc": "components/select.md"
+    },
+    "raw": {
+      "group": "advanced",
+      "summary": "Render primitives written directly, for what no other component can show.",
+      "props": {
+        "root": {
+          "type": "any",
+          "description": "One render element, nested: `{ \"type\": <primitive>, \"props\": { … }, \"children\": [ … ], \"slots\": { \"compact\": [ … ], \"regular\": [ … ] } }`. Its primitives, props and values are those of the render catalog (`render/catalog.json`, `RENDER.md`).",
+          "required": true
+        }
+      },
+      "children": null,
+      "slots": {},
+      "behavior": "- Use it only when no component fits: a custom layout, a chart option `chart` does not have (your own ticks or tick labels, a constant reference series), or an arrangement of pills, bars and text. Everything else reads better, and stays correct on every client, as a component.\n- `root` is one render element, written as a tree: `children` and each slot hold element objects nested inline, not keys. The compiler checks every element against the render catalog (types, props, values, which take children and slots), keys it below the node (`raw`, `raw.1`, …) and passes it through after resolving images.\n- The 15 primitives are `box`, `grid`, `scroll`, `switch`, `text`, `icon`, `image`, `pill`, `button`, `press`, `bar`, `marker`, `spark`, `plot` and `code`. Text takes `spans`, never Markdown. A `plot` takes its scale, ticks, tick labels and colours computed: nothing is worked out for you.\n- An `image` names its picture in `file` as an `image` component's `src` does, with `alt`; the server fills in its size and placeholder, so do not write `width`, `height` or `thumbhash`. Tapping opens the picture on its own by default. Set `props.preview` to `false` to disable this. An enclosing `press` always takes precedence. Only the compiler writes `viewer`.\n- Actions and links follow the same rules as everywhere else in the document.\n- At most 400 elements, nested at most 16 deep.",
+      "example": {
+        "type": "raw",
+        "root": {
+          "type": "box",
+          "props": {
+            "gap": "items"
+          },
+          "children": [
+            {
+              "type": "box",
+              "props": {
+                "direction": "row",
+                "justify": "between",
+                "gap": "inline"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "props": {
+                    "spans": [
+                      {
+                        "text": "Storage"
+                      }
+                    ],
+                    "role": "label"
+                  }
+                },
+                {
+                  "type": "pill",
+                  "props": {
+                    "text": "82% used",
+                    "tone": "warning"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "bar",
+              "props": {
+                "value": 0.82,
+                "tone": "warning"
+              }
+            }
+          ]
+        }
+      },
+      "doc": "components/raw.md"
+    }
+  }
+}

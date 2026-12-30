@@ -6,37 +6,47 @@ import UIKit
 /// A widget's card as it is drawn wherever it shows (its page, the sidebar,
 /// a chat): its render document in one card frame, measured with the same
 /// planner as any Gen UI, its pictures the widget's own. A widget runs no
-/// form and acts for nobody: only `open`, `copy`, `plugin` and `billing`.
+/// form and acts for nobody: only `open`, `copy`, `plugin`, `billing` and,
+/// while its own script runs, the script's buttons (`WidgetScripts`).
 struct WidgetEmbed: Equatable, Sendable {
     var widget: Widget
     var width: CGFloat
     var planner: GenUIPlanner
-    /// The server serves plugins: a `plugin` element opens its page.
-    var plugins: Bool
+    /// What the server runs: a `plugin` element opens its page, an `open_link` its link.
+    var served: GenUIServed
     /// The charts its screen has expanded past their `maxHeight`, by key.
     var expanded: Set<String>
     /// The conversation's row it is in, where that keeps them.
     var row: String?
+    /// Where it stands, for a card drawn differently there.
+    var place: Widget.Place?
+    /// How many cards of the same widget its row has before it.
+    var turn: Int
 
     /// `place`: where it stands, for a card drawn differently there.
-    init(widget: Widget, in place: Widget.Place? = nil, width: CGFloat, traits: GenUITraits, plugins: Bool, expanded: Set<String> = [], row: String? = nil) {
+    init(widget: Widget, in place: Widget.Place? = nil, width: CGFloat, traits: GenUITraits, served: GenUIServed, expanded: Set<String> = [], row: String? = nil, turn: Int = 0) {
+        self.place = place
+        self.turn = turn
         self.expanded = expanded
         self.row = row
         self.widget = widget
         self.width = width
-        self.plugins = plugins
+        self.served = served
         planner = WidgetPlanners.planner(widget, in: place, traits: traits)
     }
 
     var height: CGFloat { planner.height(width: width, expanded: expanded) }
+    /// What tells its place from the widget's others on this server: its web pages are kept by it (`WidgetRunningPages`).
+    var spot: String { place?.rawValue ?? row.map { "\($0)/\(turn)" } ?? "" }
     /// Another version is another document: it starts with no answers.
     var identity: String { "widget/\(widget.id)/\(widget.version)" }
     /// What its expanded charts are kept by: the same through its versions.
     static func card(_ widgetId: String) -> String { "widget/\(widgetId)" }
 
     var runs: GenUIRuns {
-        var runs = GenUIRuns(host: GenUIHost(server: .cluster, origin: false, secretActions: false, plugins: plugins), sends: false, forms: false)
+        var runs = GenUIRuns(host: GenUIHost(server: .cluster, origin: false, secretActions: false, plugins: served.plugins, links: served.links), sends: false, forms: false)
         runs.messageOnly = true
+        runs.scriptTaps = widget.live?.running == true && widget.live?.document != nil
         return runs
     }
 
@@ -46,7 +56,7 @@ struct WidgetEmbed: Equatable, Sendable {
     }
 
     static func == (a: Self, b: Self) -> Bool {
-        a.widget == b.widget && a.width == b.width && a.plugins == b.plugins && a.planner === b.planner && a.expanded == b.expanded && a.row == b.row
+        a.widget == b.widget && a.width == b.width && a.served == b.served && a.planner === b.planner && a.expanded == b.expanded && a.row == b.row && a.place == b.place && a.turn == b.turn
     }
 }
 
@@ -58,8 +68,9 @@ enum WidgetPlanners {
     nonisolated(unsafe) private static var cached: [Key: (GenUIRenderDocument, GenUIPlanner)] = [:]
 
     static func planner(_ widget: Widget, in place: Widget.Place? = nil, traits: GenUITraits) -> GenUIPlanner {
+        // A script's card takes the place of the one before it, measured anew.
         let document = widget.document(in: place)
-        let key = Key(id: widget.id, version: widget.version, place: place.flatMap { widget.renders[$0] == nil ? nil : $0 }, traits: traits)
+        let key = Key(id: widget.id, version: widget.version, place: widget.ownCard(in: place)?.place, traits: traits)
         return lock.withLock {
             if let held = cached[key], held.0 == document { return held.1 }
             if cached.count >= 64 { cached.removeAll() }
@@ -75,6 +86,18 @@ enum WidgetPlanners {
 @MainActor
 protocol WidgetActing: AnyObject {
     var widgetSession: Session? { get }
+    /// What runs its widgets' scripts: its session's, unless it says otherwise.
+    var widgetScripts: WidgetScripts? { get }
+    /// What reads its widgets' files and draws their web pages: its session's too.
+    var widgetPages: WidgetPages? { get }
+    /// The conversation it stands in, whose agent a computer link opens through first.
+    var widgetAgentId: String? { get }
+}
+
+extension WidgetActing {
+    var widgetScripts: WidgetScripts? { widgetSession?.scripts }
+    var widgetPages: WidgetPages? { widgetSession?.widgetPages }
+    var widgetAgentId: String? { nil }
 }
 
 extension WidgetActing where Self: UIViewController {
@@ -82,7 +105,8 @@ extension WidgetActing where Self: UIViewController {
     func runWidget(_ action: GenUIAction) {
         guard let session = widgetSession, GenUIMessage.enables(action) else { return }
         if case .plugin = action, !session.snapshot.references.genUIServed.plugins { return }
-        if GenUIActionRunner.run(action, session: session, from: self) { return }
+        if case .openLink = action, !session.snapshot.references.servesLinks { return }
+        if GenUIActionRunner.run(action, session: session, from: self, agentId: widgetAgentId) { return }
         if case .open(let link) = action { openWidgetLink(link, session: session) }
     }
 
@@ -120,38 +144,52 @@ extension WidgetActing where Self: UIViewController {
     }
 }
 
-/// A widget's pictures (`media/<n>`), read at their digest and kept for the
-/// app's life by widget, index and digest: a new version with the same
-/// picture reads nothing again.
+/// A widget's files (`media/<n>`), kept on this phone by digest
+/// (`WidgetBytes`): a new version, or another widget, with the same picture
+/// reads nothing again.
 @MainActor
 final class WidgetFiles: GenUIViewerFiles, ChatMediaSource {
     private weak var block: UIView?
     private let widget: Widget
+    private let spot: String
 
-    init(block: UIView, widget: Widget) {
+    init(block: UIView, widget: Widget, spot: String) {
+        self.spot = spot
         self.block = block
         self.widget = widget
     }
 
-    private static let bytes = NSCache<NSString, NSData>()
+    /// A file's bytes, from this phone or else the server.
+    func data(_ path: String) async -> Data? {
+        guard let picture = widget.pictures[path], let digest = widget.digests[path], let bytes = block?.widgetActing?.widgetPages?.files else { return nil }
+        return await bytes.read(widget.id, index: picture.index, digest: digest)
+    }
+
+    /// What tells the file at `path` from any other.
+    func digest(_ path: String) -> String? { widget.digests[path] }
+
+    /// The web page an `html` shows; nil for one the widget doesn't hold.
+    func page(_ page: GenUIHTML) -> WidgetPageSource? {
+        guard let index = widget.pages[page.file], let digest = widget.digests[page.file] else { return nil }
+        return WidgetPageSource(widgetId: widget.id, index: index, digest: digest, title: page.title, style: widget.pageStyle, spot: spot)
+    }
 
     func viewerPicture(_ path: String) -> Picture? {
-        guard let picture = widget.pictures[path], block?.widgetActing?.widgetSession != nil else { return nil }
-        return Picture(key: path, thumbhash: picture.thumbhash, label: Strings.picture)
+        guard let picture = widget.pictures[path], block?.widgetActing?.widgetPages != nil else { return nil }
+        var shown = Picture(key: path, thumbhash: picture.thumbhash, label: Strings.picture)
+        shown.animated = picture.animated
+        return shown
+    }
+
+    func fileBytes(_ key: String) async -> Data? { await data(key) }
+
+    func film(_ path: String) async -> (data: Data, name: String)? {
+        guard let digest = widget.digests[path], let data = await data(path) else { return nil }
+        return (data, digest)
     }
 
     func image(_ path: String, pixels: Int) async -> UIImage? {
-        guard let picture = widget.pictures[path], let session = block?.widgetActing?.widgetSession else { return nil }
-        let digest = widget.digests[path]
-        let key = "\(widget.id)/\(picture.index)/\(digest ?? "")" as NSString
-        let data: Data
-        if let held = Self.bytes.object(forKey: key) {
-            data = held as Data
-        } else {
-            guard let read = try? await session.client.widgetMedia(widget.id, index: picture.index, digest: digest) else { return nil }
-            Self.bytes.setObject(read as NSData, forKey: key)
-            data = read
-        }
+        guard let data = await data(path) else { return nil }
         return await Task.detached(priority: .userInitiated) { Images.decode(data, maxPixels: pixels) }.value
     }
 }
@@ -178,10 +216,15 @@ extension GenUIBlockView {
         let runs = embed.runs
         interaction.onAction = { [weak self] _, action in
             guard let self, runs(action), let acting = self.widgetActing as? (UIViewController & WidgetActing) else { return }
-            acting.runWidget(action)
+            if let handler = WidgetScript.tap(action) {
+                acting.widgetScripts?.tap(handler, of: embed.widget)
+            } else {
+                acting.runWidget(action)
+            }
         }
-        let files = embed.widget.pictures.isEmpty ? nil : WidgetFiles(block: self, widget: embed.widget)
+        let files = embed.widget.pictures.isEmpty && embed.widget.pages.isEmpty ? nil : WidgetFiles(block: self, widget: embed.widget, spot: embed.spot)
         show(embed.planner, width: embed.width, identity: embed.identity, files: files, runs: runs, expanded: embed.expanded)
+        seat(embed.widget)
     }
 }
 #endif

@@ -225,6 +225,10 @@ object Computers {
         )
     }
 
+    /** The names of the computers the person can see, by ID. */
+    suspend fun names(client: AgentClient): Map<String, String> = list(client.decode<JsonObject>("GET", ROOT), "computers")
+        .mapNotNull { node -> node["id"].text?.let { it to (node["name"].text ?: node["hostname"].text ?: it.take(8)) } }.toMap()
+
     /** Mints the computer's single-use join token and its install commands; concurrency only where the person picked one. */
     suspend fun create(client: AgentClient, draft: ComputeDraft): ComputeInstall? {
         require(client.cloud)

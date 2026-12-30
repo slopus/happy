@@ -133,6 +133,116 @@ final class CloudDirectoryTests: XCTestCase {
         XCTFail("Expected session operation did not finish")
     }
 
+    /// Two accounts, `one` and `two`, that have each joined the server "same".
+    private func joined() async throws -> (controller: AccountController, one: CloudDirectory.Entry, a: String, b: String) {
+        let directory = directory()
+        let one = try await signIn("one", on: directory)
+        let two = try await signIn("two", on: directory)
+        let controller = AccountController(serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
+            credentialStore: SecureStoreCredentialStore(backend: keychain), storeDirectory: nil, cloudDirectory: directory,
+            transport: http, connector: FakeConnector())
+        controller.agentConnections.tokens = OAuthTokenClient(http: http)
+        await controller.agentConnections.setForeground(false)
+        http.onRaw("POST /revoke", "")
+        let a = try await join(controller, one, user: "maya", grant: "maya")
+        let b = try await join(controller, two, user: "river", grant: "river")
+        XCTAssertTrue(a.added && b.added)
+        return (controller, one, a.id, b.id)
+    }
+
+    /// Signs in to "same" through `account`, or, with none, by a scan.
+    private func join(_ controller: AccountController, _ account: CloudDirectory.Entry?, user: String, grant refresh: String,
+                      waitlisted: Bool = false) async throws -> (id: String, added: Bool) {
+        let origin = try AgentOrigin(HappyCloud.server(named: "same"))
+        let method = HappyCloud.method(server: origin.value)
+        let grant = OAuthGrant(refreshToken: refresh, refreshUrl: method.refreshUrl, clientId: "happy", resource: method.resource, audience: method.resource)
+        let access = OAuthAccess(token: jwt(refresh, aud: origin.value + "/"), expiresAt: .distantFuture)
+        return try await controller.addServer(.init(origin: origin, record: .init(method: method, grant: grant, userId: user), access: access),
+                                              open: false, waitlisted: waitlisted, owner: account?.session, serverID: account == nil ? nil : "same")
+    }
+
+    /// The refresh tokens ended at Happy Cloud's API, in order.
+    private var revoked: [String] {
+        http.requests("POST /revoke").compactMap { request in
+            String(decoding: request.body ?? Data(), as: UTF8.self).split(separator: "&").first { $0.hasPrefix("token=") }.map { String($0.dropFirst(6)) }
+        }
+    }
+
+    private func bearer(_ id: String, in connections: AgentConnections) async throws -> String {
+        try await connections.authorization(XCTUnwrap(connections.credential(for: id)), for: id).bearer()
+    }
+
+    /// Desktop's code names a server and its member, never an account. The
+    /// same member's connection, joined through an account, opens as it is:
+    /// a paired session can't sign a computer in, so it never replaces the
+    /// account's, and is ended.
+    func testAScannedServerKeepsTheSignInItsAccountAlreadyHas() async throws {
+        let (controller, one, a, b) = try await joined()
+        let connections = controller.agentConnections
+        let before = connections.credential(for: a), token = try await bearer(a, in: connections)
+        let scanned = try await join(controller, nil, user: "maya", grant: "scanned")
+        XCTAssertEqual(scanned.id, a)
+        XCTAssertFalse(scanned.added)
+        XCTAssertEqual(connections.accounts.map(\.id).sorted(), [a, b].sorted(), "no second row")
+        XCTAssertEqual(before?.signIn?.grant.refreshToken, "maya")
+        XCTAssertEqual(connections.credential(for: a), before)
+        XCTAssertEqual(connections.membership(for: a), CloudMembership(accountID: one.id, serverID: "same"))
+        let kept = try await bearer(a, in: connections)
+        XCTAssertEqual(kept, token)
+        try await wait { self.revoked == ["scanned"] }
+        try await controller.switchAccount(to: a)
+        XCTAssertEqual(connections.activeID, a)
+        // Its account's own tap still finds it, and another person's scan is their own.
+        let tapped = try await join(controller, one, user: "maya", grant: "again")
+        XCTAssertEqual(tapped.id, a)
+        XCTAssertEqual(connections.credential(for: a)?.signIn?.grant.refreshToken, "again")
+        let guest = try await join(controller, nil, user: "guest", grant: "guest")
+        XCTAssertTrue(guest.added)
+        XCTAssertNil(connections.membership(for: guest.id))
+        XCTAssertEqual(connections.credential(for: b)?.signIn?.grant.refreshToken, "river", "the other member's is untouched")
+        XCTAssertEqual(controller.cloudDirectory?.entries.count, 2)
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(revoked, ["scanned"])
+    }
+
+    /// Its sign-in ended: the scan signs it in again, still its account's.
+    func testAScanRepairsItsAccountsConnectionWhoseSignInEnded() async throws {
+        let (controller, one, a, b) = try await joined()
+        let connections = controller.agentConnections
+        await connections.sessionEnded(a)
+        XCTAssertTrue(connections.signedOut(a))
+        let scanned = try await join(controller, nil, user: "maya", grant: "scanned")
+        XCTAssertEqual(scanned.id, a)
+        XCTAssertFalse(scanned.added)
+        XCTAssertFalse(connections.signedOut(a))
+        XCTAssertEqual(connections.credential(for: a)?.signIn?.grant.refreshToken, "scanned")
+        XCTAssertEqual(connections.membership(for: a), CloudMembership(accountID: one.id, serverID: "same"), "still the account's")
+        let token = try await bearer(a, in: connections)
+        XCTAssertEqual(token, jwt("scanned", aud: HappyCloud.server(named: "same") + "/"))
+        XCTAssertEqual(connections.accounts.map(\.id).sorted(), [a, b].sorted())
+        try await controller.switchAccount(to: a)
+        XCTAssertEqual(connections.activeID, a)
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(revoked, [], "the scanned session is the one in use")
+    }
+
+    /// Kept on the waitlist, a connection can't be opened. A scan lets it
+    /// open, on the sign-in it has.
+    func testAScanOpensItsAccountsWaitlistedConnection() async throws {
+        let (controller, one, a, _) = try await joined()
+        let connections = controller.agentConnections
+        _ = try await join(controller, one, user: "maya", grant: "waiting", waitlisted: true)
+        XCTAssertTrue(connections.isWaitlisted(a))
+        let scanned = try await join(controller, nil, user: "maya", grant: "scanned")
+        XCTAssertEqual(scanned.id, a)
+        XCTAssertFalse(connections.isWaitlisted(a))
+        XCTAssertNil(connections.refusals[a])
+        XCTAssertEqual(connections.credential(for: a)?.signIn?.grant.refreshToken, "waiting")
+        try await controller.switchAccount(to: a)
+        XCTAssertEqual(connections.activeID, a)
+        try await wait { self.revoked == ["scanned"] }
+    }
+
     func testSameServerIsolatedByAccountEvenBeforeProfileAndLogoutLeavesTheOtherOpen() async throws {
         let directory = directory()
         let one = try await signIn("one", on: directory)

@@ -1569,12 +1569,6 @@ extension RussianText {
     public var native_genuiClusterSecret_unavailable: String { "Этот артефакт больше не может сохранять секреты." }
     public var native_lowPowerShimmer_title: String { "Блики в режиме энергосбережения" }
     public var native_lowPowerShimmer_description: String { "Блики на идущей работе остаются в режиме энергосбережения. Расходует больше заряда." }
-    public var native_preview_open: String { "Открыть предпросмотр" }
-    public var native_preview_failed: String { "Не удалось открыть предпросмотр" }
-    public var native_preview_offline: String { "Компьютер не в сети. Повторите попытку, когда он подключится." }
-    public var native_preview_upgrade: String { "Обновите ПО на компьютере, чтобы открывать предпросмотр." }
-    public var native_preview_noCompute: String { "К этому чату не подключён компьютер." }
-    public var native_preview_unavailable: String { "Предпросмотр недоступен. Повторите попытку или попросите агента создать новый." }
     public var native_privateTasks_toggle: String { "Приватно" }
     public var native_privateTasks_title: String { "Создать приватную ветку" }
     public var native_privateTasks_lede: String { "Читать её можете только вы. Она не попадает в память, и её можно настроить на самоудаление." }
@@ -2467,6 +2461,19 @@ extension RussianText {
         "Ваш вход в \(computer) завершён. Войдите снова в настройках, чтобы открывать страницы через него."
     }
     public var native_browser_failure_29: String { "Не удаётся открыть страницу" }
+    public func native_links_on(computer: String) -> String {
+        "На компьютере \(computer)"
+    }
+    public var native_links_unavailable: String { "Здесь открыть нельзя" }
+    public var native_links_gone: String { "Компьютер недоступен" }
+    public var native_links_goneDetail: String { "Этого компьютера больше нет, или у вас нет к нему доступа." }
+    public var native_links_forbidden: String { "Этот компьютер вам недоступен" }
+    public var native_links_forbiddenDetail: String { "Сервер не разрешает вам открывать на нём страницы." }
+    public var native_links_offline: String { "Компьютер не в сети" }
+    public var native_links_offlineDetail: String { "Этот компьютер не в сети. Попробуйте снова, когда он вернётся." }
+    public var native_links_noAgent: String { "На этом компьютере нет агента" }
+    public var native_links_noAgentDetail: String { "Его страницы открываются через агента, который на нём работает. Попросите агента подключиться к компьютеру и попробуйте снова." }
+    public var native_links_changedDetail: String { "Пока страница открывалась, на компьютере что-то изменилось. Попробуйте снова." }
     public var native_call_start: String { "Начать голосовой звонок" }
     public var native_call_connecting: String { "Подключение…" }
     public var native_call_muted: String { "Заглушено" }
@@ -2616,24 +2623,13 @@ extension RussianText {
     public var native_chat_label_processes: String { "процессов" }
     public var native_chat_label_tasks: String { "задач" }
     public var native_tools_commandNoOutput: String { "[Команда выполнена без вывода]" }
-    public var native_cloudConnect_noServers: String { "Нет серверов" }
-    public var native_cloudConnect_scanDesktop: String { "Откройте Happy Desktop и отсканируйте QR-код на экране." }
+    public var native_cloudConnect_noServers: String { "Серверов пока нет" }
     public var native_cloudConnect_accounts: String { "Аккаунты Happy" }
     public var native_cloudConnect_addAccount: String { "Добавить аккаунт" }
     public var native_cloudConnect_signOut: String { "Выйти" }
     public var native_cloudConnect_signOutWarning: String { "Серверы этого аккаунта будут удалены с устройства. Другие аккаунты не изменятся." }
     public var native_cloudConnect_appleFailed: String { "Не удалось войти через Apple. Повторите попытку или выберите другой способ входа." }
     public var native_cloudConnect_text: String { "Защищённая высокопроизводительная панель управления вашими агентами, размещённая в Happy." }
-    public var native_cloudConnect_text_2: String { "Для команд" }
-    public var native_cloudConnect_text_3: String { "Работайте с командой над задачами и документами и делитесь общей лентой." }
-    public var native_cloudConnect_text_4: String { "Для множества агентов" }
-    public var native_cloudConnect_text_5: String { "Запускайте любое число агентов без присмотра. Они продолжают работать, даже когда ноутбук закрыт." }
-    public var native_cloudConnect_text_6: String { "Программируемые права" }
-    public var native_cloudConnect_text_7: String { "Решайте, что может видеть и делать каждый агент, и держите их изолированными." }
-    public var native_cloudConnect_text_8: String { "Без привязки" }
-    public var native_cloudConnect_text_9: String { "Никакой привязки к чужим вычислениям. Используйте наши или свои, а токены и память берите откуда угодно." }
-    public var native_cloudConnect_text_10: String { "Открытый код для избранных" }
-    public var native_cloudConnect_text_11: String { "Мы показываем весь код Happy Cloud избранным клиентам и компаниям по безопасности для проверки." }
     public var native_cloudConnect_continueAction: String { "Продолжить" }
     public var native_cloudConnect_expired: String { "Вход в Happy Cloud завершён. Войдите снова." }
     public var native_cloudConnect_apple: String { "Войти с Apple" }
@@ -2643,20 +2639,17 @@ extension RussianText {
     public var native_cloudConnect_lastUsed: String { "Использовано в прошлый раз" }
     public var native_cloudConnect_serversTitle: String { "Ваши серверы" }
     public var native_cloudConnect_serversMessage: String { "Откройте любой сервер, к которому привязана ваша учётная запись." }
-    public var native_cloudConnect_pasteLinkMessage: String { "Вставьте ссылку-приглашение или ссылку, которую показывает Happy Desktop." }
-    public func native_cloudConnect_signedInAs(email: String) -> String {
-        "Вы вошли как \(email)"
-    }
-    public var native_cloudConnect_signedIn: String { "Вход в Happy Cloud выполнен" }
     public var native_cloudConnect_privateServerTitle: String { "Личный" }
     public var native_cloudConnect_privateServerSubtitle: String { "Приватный · только вы" }
     public func native_cloudConnect_continueSetup(name: String) -> String {
         "Продолжить настройку \(name)"
     }
-    public var native_cloudConnect_useAnotherAccount: String { "Использовать другую учётную запись" }
     public var native_cloudConnect_join: String { "Присоединиться" }
     public var native_cloudConnect_joined: String { "Присоединено" }
-    public var native_cloudConnect_createServer: String { "Создать сервер" }
+    public var native_cloudConnect_createOnDesktop: String { "Создать с компьютера" }
+    public var native_cloudConnect_createHere: String { "Создать с этого телефона" }
+    public var native_cloudConnect_createHereTablet: String { "Создать с этого устройства" }
+    public var native_cloudConnect_continueOnMobile: String { "Продолжить на телефоне" }
     public var native_cloudConnect_createTitle: String { "Создайте свой сервер" }
     public func native_cloudConnect_createMessage(changeLater: String) -> String {
         "Назовите новый сервер вашей команды. \(changeLater)"
@@ -2727,7 +2720,6 @@ extension RussianText {
     public var native_cloudConnect_photoFailed: String { "Ваше фото не загрузилось. Добавить его можно позже в разделе «Настройки» › «Профиль»." }
     public var native_cloudEmail_action: String { "Продолжить с почтой" }
     public var native_cloudEmail_emailTitle: String { "Вход по почте" }
-    public var native_cloudEmail_emailMessage: String { "Мы отправим вам код для входа или создания учётной записи Happy Cloud." }
     public var native_cloudEmail_send: String { "Отправить код" }
     public var native_cloudEmail_emailMissing: String { "Введите адрес электронной почты." }
     public var native_cloudEmail_codeTitle: String { "Проверьте почту" }
@@ -5163,6 +5155,7 @@ extension RussianText {
         "Удалить «\(name)»?"
     }
     public var native_sidebarArrangement_deleteBody: String { "Его закрепления исчезнут. Ничего из содержимого не удаляется, задачи остаются как есть." }
+    public var native_sidebarArrangement_deleteBodyLinks: String { "Его закрепления исчезнут, а ссылки, которые есть только здесь, будут удалены. Больше ничего не удаляется, задачи остаются как есть." }
     public var native_sectionAdd_label_bot: String { "Новый бот" }
     public var native_sectionAdd_label_task: String { "Новая задача" }
     public var native_sectionAdd_label_channel: String { "Добавить каналы" }
@@ -5252,9 +5245,7 @@ extension RussianText {
     public func native_spaces_source(version: String) -> String {
         "Форк v\(version)"
     }
-    public var native_start_button: String { "Начать" }
     public var native_start_more: String { "Ещё" }
-    public var native_start_close: String { "Закрыть" }
     public var native_start_enterLink: String { "Ввести ссылку вручную" }
     public var native_start_enterLinkTitle: String { "Ввод ссылки" }
     public func native_start_replay(title: String) -> String {
@@ -5263,18 +5254,8 @@ extension RussianText {
     public var native_start_installChoose: String { "Выберите Link Mobile App во время настройки." }
     public var native_start_installSettings: String { "Или откройте Settings › Mobile access." }
     public var native_start_installDownloadPrefix: String { "Скачайте с " }
-    public var native_start_toggleSelfHosted: String { "Self Hosted" }
-    public var native_start_toggleCloud: String { "Cloud" }
-    public var native_start_cloudTag: String { "Бета" }
-    public var native_start_cloudTagWaitlist: String { "Бета · Лист ожидания" }
-    public var native_start_cloudAction: String { "Продолжить" }
-    public var native_start_computerAction: String { "Связать мой компьютер" }
-    public var native_start_or: String { "или" }
-    public var native_start_noComputer: String { "Нет доступа к компьютеру?" }
-    public var native_start_signUpTitle: String { "Создайте аккаунт" }
-    public var native_start_signUpBody: String { "Войдите или зарегистрируйтесь. Затем вы подключите компьютер." }
     public var native_start_stepDownloadPrefix: String { "Скачайте Happy на компьютер с " }
-    public var native_start_stepFollow: String { "Следуйте настройке, пока не появится QR-код." }
+    public var native_start_stepFollow: String { "Следуйте настройке, пока не появится QR-код сопряжения." }
     public var native_start_text: String { "Любая модель. Ваша команда. Одно приложение." }
     public var native_start_text_2: String { "Happy объединяет модели, команды и вычисления в одном приложении с открытым кодом." }
     public var native_start_text_3: String { "Изначально многопользовательский" }
@@ -6836,4 +6817,36 @@ extension RussianText {
     public var native_sidebarArrangementRows_emptyFolder: String { "Пустая папка" }
     public var native_sidebarArrangementStore_notAList: String { "Папки и разделённые вкладки можно закрепить только в списке, не значками." }
     public var native_sidebarArrangement_shareFolder: String { "Поделиться…" }
+    public var native_userLocation_title: String { "Геопозиция" }
+    public var native_userLocation_share: String { "Делиться геопозицией устройства" }
+    public var native_userLocation_shareFooter: String { "Happy отправляет этому серверу вашу приблизительную геопозицию, только пока приложение открыто. Агентам она не сообщается. Артефакты и пространства, которые вы открываете, могут её прочитать. Действует для этого устройства на этом сервере; при выключении геопозиция удаляется с сервера." }
+    public var native_userLocation_onProfile: String { "Показывать мою геопозицию в профиле" }
+    public var native_userLocation_onProfileFooter: String { "Люди на этом сервере видят в вашем профиле город, регион и страну, но не координаты. Это относится и к месту, определённому по вашей сети." }
+    public var native_userLocation_deniedTitle: String { "Доступ к геопозиции выключен" }
+    public var native_userLocation_denied: String { "Чтобы делиться приблизительной геопозицией, разрешите Happy доступ к ней в Настройках, а затем снова включите этот переключатель." }
+    public var native_userLocation_restricted: String { "Доступ к геопозиции на этом устройстве ограничен Экранным временем или профилем устройства." }
+    public var native_userLocation_openSettings: String { "Открыть настройки" }
+    public var native_userLocation_loadFailed: String { "Не удалось загрузить настройки геопозиции." }
+    public var native_userLocation_saveFailed: String { "Не удалось сохранить настройки геопозиции." }
+    public var native_userLocation_timeAndPlace: String { "Время и геопозиция" }
+    public var native_userLocation_localTime: String { "Местное время" }
+    public var native_userLocation_language: String { "Язык" }
+    public var native_userLocation_lastDevice: String { "Последнее активное устройство" }
+    public var native_userLocation_phone: String { "Телефон" }
+    public var native_userLocation_tablet: String { "Планшет" }
+    public var native_userLocation_computer: String { "Компьютер" }
+    public var native_userLocation_place: String { "Геопозиция" }
+    public var native_userLocation_coordinates: String { "Координаты" }
+    public func native_userLocation_fromNetwork(place: String) -> String {
+        "\(place) (приблизительно, по сети)"
+    }
+    public func native_userLocation_fromDevice(distance: String) -> String {
+        "В радиусе \(distance) (с устройства)"
+    }
+    public func native_userLocation_placeFromDevice(place: String, distance: String) -> String {
+        "\(place), в радиусе \(distance) (с устройства)"
+    }
+    public func native_userLocation_placeOnlyFromDevice(place: String) -> String {
+        "\(place) (с устройства)"
+    }
 }

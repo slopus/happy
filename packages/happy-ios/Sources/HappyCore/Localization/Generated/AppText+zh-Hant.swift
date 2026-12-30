@@ -1569,12 +1569,6 @@ extension TraditionalChineseText {
     public var native_genuiClusterSecret_unavailable: String { "此成品已無法儲存密鑰。" }
     public var native_lowPowerShimmer_title: String { "低耗電模式下的閃光" }
     public var native_lowPowerShimmer_description: String { "開啟低耗電模式時，進行中的工作仍顯示閃光效果。耗電較多。" }
-    public var native_preview_open: String { "開啟預覽" }
-    public var native_preview_failed: String { "無法開啟預覽" }
-    public var native_preview_offline: String { "電腦已離線。請在重新連線後再試一次。" }
-    public var native_preview_upgrade: String { "請更新電腦上的軟體以開啟預覽。" }
-    public var native_preview_noCompute: String { "此對話未連接電腦。" }
-    public var native_preview_unavailable: String { "預覽無法使用。請再試一次或請代理程式建立新的預覽。" }
     public var native_privateTasks_toggle: String { "私密" }
     public var native_privateTasks_title: String { "建立私密對話" }
     public var native_privateTasks_lede: String { "只有你能讀取。它不會進入記憶，你還可以設定讓它自動刪除。" }
@@ -2467,6 +2461,19 @@ extension TraditionalChineseText {
         "你在 \(computer) 的登入已失效。請從「設定」重新登入，才能透過它開啟頁面。"
     }
     public var native_browser_failure_29: String { "無法開啟此頁面" }
+    public func native_links_on(computer: String) -> String {
+        "在 \(computer) 上"
+    }
+    public var native_links_unavailable: String { "無法在此開啟" }
+    public var native_links_gone: String { "電腦無法使用" }
+    public var native_links_goneDetail: String { "這台電腦已不存在，或者你無權使用它。" }
+    public var native_links_forbidden: String { "你不能使用這台電腦" }
+    public var native_links_forbiddenDetail: String { "伺服器不允許你開啟它上面的頁面。" }
+    public var native_links_offline: String { "電腦已離線" }
+    public var native_links_offlineDetail: String { "這台電腦已離線。等它恢復後再試。" }
+    public var native_links_noAgent: String { "這台電腦上沒有代理" }
+    public var native_links_noAgentDetail: String { "它的頁面要透過在上面工作的代理開啟。請讓一個代理加入這台電腦，然後再試一次。" }
+    public var native_links_changedDetail: String { "開啟頁面時電腦的狀態發生了變化。請再試一次。" }
     public var native_call_start: String { "開始語音通話" }
     public var native_call_connecting: String { "正在連線…" }
     public var native_call_muted: String { "已靜音" }
@@ -2616,24 +2623,13 @@ extension TraditionalChineseText {
     public var native_chat_label_processes: String { "個處理程序" }
     public var native_chat_label_tasks: String { "個任務" }
     public var native_tools_commandNoOutput: String { "［指令已完成，沒有輸出］" }
-    public var native_cloudConnect_noServers: String { "沒有伺服器" }
-    public var native_cloudConnect_scanDesktop: String { "開啟 Happy Desktop，掃描畫面上的 QR 碼。" }
+    public var native_cloudConnect_noServers: String { "還沒有伺服器" }
     public var native_cloudConnect_accounts: String { "Happy 帳號" }
     public var native_cloudConnect_addAccount: String { "新增帳號" }
     public var native_cloudConnect_signOut: String { "登出" }
     public var native_cloudConnect_signOutWarning: String { "此帳號的伺服器將從此裝置移除。其他帳號不受影響。" }
     public var native_cloudConnect_appleFailed: String { "無法使用 Apple 登入。請再試一次，或選擇其他登入方式。" }
     public var native_cloudConnect_text: String { "由 Happy 代管、強化安全且高效能的代理控制平台。" }
-    public var native_cloudConnect_text_2: String { "為團隊打造" }
-    public var native_cloudConnect_text_3: String { "與團隊一起處理任務和文件，並共享動態。" }
-    public var native_cloudConnect_text_4: String { "為大量代理打造" }
-    public var native_cloudConnect_text_5: String { "可同時執行任意數量的代理，無需看管。即使筆電闔上，它們也持續工作。" }
-    public var native_cloudConnect_text_6: String { "可程式化的權限" }
-    public var native_cloudConnect_text_7: String { "決定每個代理可以查看和執行的內容，並讓每個代理彼此隔離。" }
-    public var native_cloudConnect_text_8: String { "沒有綁定" }
-    public var native_cloudConnect_text_9: String { "不被他人的運算資源綁定。可使用我們的或你自己的，並從任何地方取得 token 和記憶體。" }
-    public var native_cloudConnect_text_10: String { "私有開源" }
-    public var native_cloudConnect_text_11: String { "我們會與特定客戶和資安公司分享 Happy Cloud 的每一行程式碼，供其審查。" }
     public var native_cloudConnect_continueAction: String { "繼續" }
     public var native_cloudConnect_expired: String { "你的 Happy Cloud 登入已失效。請重新登入。" }
     public var native_cloudConnect_apple: String { "使用 Apple 登入" }
@@ -2643,20 +2639,17 @@ extension TraditionalChineseText {
     public var native_cloudConnect_lastUsed: String { "上次使用" }
     public var native_cloudConnect_serversTitle: String { "你的伺服器" }
     public var native_cloudConnect_serversMessage: String { "開啟你的帳戶所在的任何伺服器。" }
-    public var native_cloudConnect_pasteLinkMessage: String { "貼上邀請連結，或 Happy Desktop 顯示的連結。" }
-    public func native_cloudConnect_signedInAs(email: String) -> String {
-        "已登入：\(email)"
-    }
-    public var native_cloudConnect_signedIn: String { "已登入 Happy Cloud" }
     public var native_cloudConnect_privateServerTitle: String { "個人" }
     public var native_cloudConnect_privateServerSubtitle: String { "私人 · 僅限你" }
     public func native_cloudConnect_continueSetup(name: String) -> String {
         "繼續設定 \(name)"
     }
-    public var native_cloudConnect_useAnotherAccount: String { "使用其他帳戶" }
     public var native_cloudConnect_join: String { "加入" }
     public var native_cloudConnect_joined: String { "已加入" }
-    public var native_cloudConnect_createServer: String { "建立伺服器" }
+    public var native_cloudConnect_createOnDesktop: String { "從電腦建立" }
+    public var native_cloudConnect_createHere: String { "從這支手機建立" }
+    public var native_cloudConnect_createHereTablet: String { "從此裝置建立" }
+    public var native_cloudConnect_continueOnMobile: String { "在手機上繼續" }
     public var native_cloudConnect_createTitle: String { "建立你的伺服器" }
     public func native_cloudConnect_createMessage(changeLater: String) -> String {
         "為你團隊的新伺服器命名。\(changeLater)"
@@ -2727,7 +2720,6 @@ extension TraditionalChineseText {
     public var native_cloudConnect_photoFailed: String { "你的相片未能上傳。你可以稍後在「設定」›「個人檔案」中新增。" }
     public var native_cloudEmail_action: String { "使用電子郵件繼續" }
     public var native_cloudEmail_emailTitle: String { "使用電子郵件登入" }
-    public var native_cloudEmail_emailMessage: String { "我們會寄一組驗證碼給你，用於登入或建立 Happy Cloud 帳戶。" }
     public var native_cloudEmail_send: String { "傳送驗證碼" }
     public var native_cloudEmail_emailMissing: String { "請輸入你的電子郵件地址。" }
     public var native_cloudEmail_codeTitle: String { "查看你的電子郵件" }
@@ -5163,6 +5155,7 @@ extension TraditionalChineseText {
         "要刪除「\(name)」嗎？"
     }
     public var native_sidebarArrangement_deleteBody: String { "它的釘選項目會消失。其中的內容不會被刪除，任務也維持不變。" }
+    public var native_sidebarArrangement_deleteBodyLinks: String { "它的釘選項目會消失，只存在於此處的連結會被刪除。其他內容不會被刪除，任務也維持不變。" }
     public var native_sectionAdd_label_bot: String { "新增機器人" }
     public var native_sectionAdd_label_task: String { "新增任務" }
     public var native_sectionAdd_label_channel: String { "新增頻道" }
@@ -5252,9 +5245,7 @@ extension TraditionalChineseText {
     public func native_spaces_source(version: String) -> String {
         "v\(version) 的分叉"
     }
-    public var native_start_button: String { "開始" }
     public var native_start_more: String { "更多" }
-    public var native_start_close: String { "關閉" }
     public var native_start_enterLink: String { "手動輸入連結" }
     public var native_start_enterLinkTitle: String { "輸入連結" }
     public func native_start_replay(title: String) -> String {
@@ -5263,18 +5254,8 @@ extension TraditionalChineseText {
     public var native_start_installChoose: String { "在導覽過程中選擇「連結行動 App」。" }
     public var native_start_installSettings: String { "或前往 Settings › Mobile access。" }
     public var native_start_installDownloadPrefix: String { "下載網址： " }
-    public var native_start_toggleSelfHosted: String { "自行代管" }
-    public var native_start_toggleCloud: String { "雲端" }
-    public var native_start_cloudTag: String { "Beta" }
-    public var native_start_cloudTagWaitlist: String { "Beta · 候補名單" }
-    public var native_start_cloudAction: String { "繼續" }
-    public var native_start_computerAction: String { "配對我的電腦" }
-    public var native_start_or: String { "或" }
-    public var native_start_noComputer: String { "無法使用電腦？" }
-    public var native_start_signUpTitle: String { "建立帳號" }
-    public var native_start_signUpBody: String { "登入或註冊。接著將連結你的電腦。" }
     public var native_start_stepDownloadPrefix: String { "在電腦上下載 Happy，網址： " }
-    public var native_start_stepFollow: String { "依照設定步驟操作，直到看見 QR 碼。" }
+    public var native_start_stepFollow: String { "依照設定步驟操作，直到看見配對 QR 碼。" }
     public var native_start_text: String { "任何模型。你的團隊。一個 App。" }
     public var native_start_text_2: String { "Happy 將模型、團隊和運算整合到一個開源 App 中。" }
     public var native_start_text_3: String { "原生多人協作" }
@@ -6836,4 +6817,36 @@ extension TraditionalChineseText {
     public var native_sidebarArrangementRows_emptyFolder: String { "空資料夾" }
     public var native_sidebarArrangementStore_notAList: String { "資料夾和分割分頁只能釘選在清單中，不能以圖示釘選。" }
     public var native_sidebarArrangement_shareFolder: String { "共享…" }
+    public var native_userLocation_title: String { "位置" }
+    public var native_userLocation_share: String { "分享裝置位置" }
+    public var native_userLocation_shareFooter: String { "只有在 App 開啟時，Happy 才會將你的大概位置傳送到此伺服器。代理不會得知你的位置。你開啟的成品和空間可以讀取它。此設定適用於此伺服器上的這部裝置；關閉後，伺服器上的位置會被刪除。" }
+    public var native_userLocation_onProfile: String { "在我的個人檔案中顯示我的位置" }
+    public var native_userLocation_onProfileFooter: String { "此伺服器上的人可以在你的個人檔案中看到城市、地區和國家/地區，但看不到座標。其中也包括根據你的網路估算的位置。" }
+    public var native_userLocation_deniedTitle: String { "位置取用權已關閉" }
+    public var native_userLocation_denied: String { "若要分享你的大概位置，請在「設定」中允許 Happy 使用位置，然後重新開啟此開關。" }
+    public var native_userLocation_restricted: String { "螢幕使用時間或裝置描述檔限制了此裝置的位置取用權。" }
+    public var native_userLocation_openSettings: String { "開啟設定" }
+    public var native_userLocation_loadFailed: String { "無法載入位置設定。" }
+    public var native_userLocation_saveFailed: String { "無法儲存位置設定。" }
+    public var native_userLocation_timeAndPlace: String { "時間與位置" }
+    public var native_userLocation_localTime: String { "當地時間" }
+    public var native_userLocation_language: String { "語言" }
+    public var native_userLocation_lastDevice: String { "上次活躍的裝置" }
+    public var native_userLocation_phone: String { "手機" }
+    public var native_userLocation_tablet: String { "平板電腦" }
+    public var native_userLocation_computer: String { "電腦" }
+    public var native_userLocation_place: String { "位置" }
+    public var native_userLocation_coordinates: String { "座標" }
+    public func native_userLocation_fromNetwork(place: String) -> String {
+        "\(place)（根據網路估算）"
+    }
+    public func native_userLocation_fromDevice(distance: String) -> String {
+        "\(distance)以內（來自裝置）"
+    }
+    public func native_userLocation_placeFromDevice(place: String, distance: String) -> String {
+        "\(place)，\(distance)以內（來自裝置）"
+    }
+    public func native_userLocation_placeOnlyFromDevice(place: String) -> String {
+        "\(place)（來自裝置）"
+    }
 }

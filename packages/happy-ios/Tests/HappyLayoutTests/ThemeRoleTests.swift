@@ -122,6 +122,28 @@ final class ThemeRoleTests: XCTestCase {
         XCTAssertEqual(Palette.composeInk.resolve(dark: false, theme: own), .white)
     }
 
+    /// Gen UI's main button is the app's own; a theme that sets one half of
+    /// the pair gets black or white for the other, never one that vanishes.
+    func testGenUIsMainButtonReadsUnderAnyTheme() {
+        func pair(_ dark: Bool, _ theme: CustomTheme?) -> [String] {
+            [Palette.genuiPrimary, Palette.genuiPrimaryInk].map { $0.resolve(dark: dark, theme: theme).hexString }
+        }
+        XCTAssertEqual(pair(false, nil), ["#000000", "#ffffff"])
+        XCTAssertEqual(pair(true, nil), ["#f5f5f5", "#111111"])
+        for base in [ThemeBase.light, .dark] {
+            let dark = base == .dark
+            XCTAssertEqual(pair(dark, theme(base, [.surface: "#211c12"])), pair(dark, nil), "a theme that says nothing of it")
+            XCTAssertEqual(pair(dark, theme(base, [.buttonPrimaryBackground: "#fabd2f", .buttonPrimaryTint: "#1d2021"])), ["#fabd2f", "#1d2021"])
+            for color in ["#000000", "#ffffff", "#4b2e83", "#ffd0e0", "#777777", "#fabd2f"] {
+                for role in [ThemeRole.buttonPrimaryBackground, .buttonPrimaryTint] {
+                    let half = theme(base, [role: color])
+                    let (fill, ink) = (Palette.genuiPrimary.resolve(dark: dark, theme: half), Palette.genuiPrimaryInk.resolve(dark: dark, theme: half))
+                    XCTAssertGreaterThanOrEqual(fill.contrast(with: ink), 4.5, "\(base) \(role) \(color)")
+                }
+            }
+        }
+    }
+
     func testNamesReadOnARecolouredBubble() {
         let mint = theme(.dark, [.text: "#ffffff", .agentMessageText: "#ffffff", .surfaceHighest: "#146656"])
         for name in Palette.personNames + [Palette.agentName] {

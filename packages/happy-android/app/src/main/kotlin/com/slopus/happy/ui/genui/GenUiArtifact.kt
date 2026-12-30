@@ -21,8 +21,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.slopus.happy.artifacts.ArtifactMedia
 import com.slopus.happy.artifacts.ArtifactMediaItem
+import com.slopus.happy.connection.whileStarted
 import com.slopus.happy.genui.Action
 import com.slopus.happy.genui.GenUiActions
 import com.slopus.happy.genui.GenUiCapabilities
@@ -31,6 +33,7 @@ import com.slopus.happy.genui.Element
 import com.slopus.happy.genui.GenUiMessage
 import com.slopus.happy.genui.RenderDocument
 import com.slopus.happy.ui.artifacts.ArtifactUi
+import com.slopus.happy.ui.components.LocalLinkReturns
 import com.slopus.happy.ui.home.copyToClipboard
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
@@ -75,22 +78,29 @@ fun rememberGenUiArtifactHost(
     results: GenUiResults? = null,
     /** Opens the connection's Billing (or Settings, where it isn't offered); null where there is no connection. */
     onBilling: (() -> Unit)? = null,
+    /** Opens a computer link through its computer, preferring the agent given; null where the server's links are off. */
+    onOpenComputer: ((link: com.slopus.happy.links.PlaceLink.Computer, agentId: String?) -> Unit)? = null,
 ): GenUiHost {
     val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val returns = LocalLinkReturns.current
     val open by rememberUpdatedState(onOpenWeb)
     val view by rememberUpdatedState(onView)
     val message by rememberUpdatedState(onMessage)
     val plugin by rememberUpdatedState(onPlugin)
     val billing by rememberUpdatedState(onBilling)
+    val openComputer by rememberUpdatedState(onOpenComputer)
+    val links = onOpenComputer != null
     val sends = onMessage != null
     val plugins = onPlugin != null
     val bills = onBilling != null
-    return remember(ui, media, sends, secrets, plugins, results, bills) {
+    return remember(ui, media, sends, secrets, plugins, links, results, bills, lifecycle, returns) {
         GenUiHost(
             onAction = { key, action ->
                 when (action) {
                     // A Happy link goes where the screen's links go ([onOpenWeb] tries the app's own first).
                     is Action.Open -> if (isHttps(action.url) || GenUiMessage.happyLink(action.url)) open(action.url)
+                    is Action.OpenLink -> openComputer?.invoke(action.link, ui.origin)
                     is Action.Copy -> copyToClipboard(context, action.text)
                     is Action.Message -> message?.invoke(action.text)
                     is Action.Secret -> secrets?.open(key, action)
@@ -106,7 +116,7 @@ fun rememberGenUiArtifactHost(
             },
             supports = { action ->
                 // Read in composition, so the button enables once the computer's health has said.
-                val capabilities = GenUiCapabilities(secretActions = secrets?.served == true, plugins = plugins)
+                val capabilities = GenUiCapabilities(secretActions = secrets?.served == true, plugins = plugins, links = links)
                 GenUiActions.enabled(action, secrets?.host ?: GenUiHostKind.HappyAgent, origin = ui.origin != null, capabilities) && when (action) {
                     is Action.Open -> isHttps(action.url) || GenUiMessage.happyLink(action.url)
                     is Action.Message -> sends
@@ -118,7 +128,7 @@ fun rememberGenUiArtifactHost(
                 }
             },
             cached = { path -> ui.pictures[path]?.let { media.cached(it.key) } },
-            load = { path -> ui.pictures[path]?.let { media.data(it.key) } },
+            load = { path -> ui.pictures[path]?.let { lifecycle.whileStarted { media.await(it.key, returns) } } },
             key = { path -> ui.pictures[path]?.key },
             mark = { key -> results?.mark(key) },
             handbook = { key -> results?.handbook(key) },

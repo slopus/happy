@@ -96,10 +96,10 @@ public enum HappyCloud {
 
     public static func isCloud(_ server: String?) -> Bool { serverName(server) != nil }
 
-    /// `page` of the cloud server at `server`'s settings in the web app;
-    /// nil for a server that isn't a cloud server.
-    public static func webSettings(server: String?, page: HappyLink.SettingsPage) -> URL? {
-        serverName(server).flatMap { CloudWebLink.format(HappyLink(.settings(page)), server: $0) }.flatMap(URL.init(string:))
+    /// `page` of the cloud server at `server`'s settings in the web app,
+    /// on `setting` when a link names one; nil for a server that isn't a cloud server.
+    public static func webSettings(server: String?, page: HappyLink.SettingsPage, setting: String? = nil) -> URL? {
+        serverName(server).flatMap { CloudWebLink.format(HappyLink(.settings(page), setting: setting), server: $0) }.flatMap(URL.init(string:))
     }
 
     /// The connection already signed in to `server`, if there is one.

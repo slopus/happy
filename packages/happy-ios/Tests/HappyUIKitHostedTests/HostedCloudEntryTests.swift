@@ -15,9 +15,10 @@ private actor Listing: HTTPTransport {
     private(set) var asked = 0
 
     func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+        if request.url.path == "/v1/me" { return HTTPResponse(status: 200, body: Data(#"{"account":{"id":"a1"}}"#.utf8)) }
         guard request.method == "GET", request.url.path == "/v1/servers" else { throw URLError(.notConnectedToInternet) }
         asked += 1
-        return HTTPResponse(status: 200, body: Data(#"{"servers":[{"id":"s1","name":"acme","url":"","role":"owner"}]}"#.utf8))
+        return HTTPResponse(status: 200, body: Data(#"{"account":{"id":"a1"},"servers":[{"id":"s1","name":"acme","url":"","role":"owner"}]}"#.utf8))
     }
 }
 
@@ -54,7 +55,7 @@ final class HostedCloudEntryTests: XCTestCase {
     private func controller(agentTransport: @escaping @Sendable (AgentConnectionCredentials) -> any AgentTransport = { _ in Unreachable() }) -> AccountController {
         AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
-            credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
+            credentialStore: InMemoryCredentialStore(), storeDirectory: nil, cloudDirectory: .hosted(),
             agentTransport: agentTransport,
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) },
             transport: NoNetwork(), connector: NoSockets()
@@ -144,7 +145,7 @@ final class HostedCloudEntryTests: XCTestCase {
         let opened = try await until { home.presentedViewController is CloudNavigationController }
         XCTAssertTrue(opened, "Sign In did nothing: \(String(describing: home.presentedViewController))")
         let flow = try XCTUnwrap(home.presentedViewController as? CloudNavigationController)
-        XCTAssertTrue(flow.viewControllers.first is CloudWelcomeViewController, "\(flow.viewControllers)")
+        XCTAssertTrue(flow.viewControllers.first is CloudWelcomeViewController, "signed out: the sign-in its servers follow, not \(flow.viewControllers)")
     }
 
     func testAnInviteLinkThatReachesTheAppOpens() async throws {
@@ -223,10 +224,9 @@ final class HostedCloudEntryTests: XCTestCase {
     }
 
     /// `happy://cloud/servers`, what the web's join page opens after
-    /// someone joins in a phone's browser: the Happy Cloud flow as the
-    /// account menu opens it. Signed out it is
-    /// the welcome; signed in, the account's servers, asked for then, so
-    /// the one just joined is among them.
+    /// someone joins in a phone's browser: Connect, as the account menu's
+    /// Add opens it. Signed in, it has the account's servers, asked for
+    /// then, so the one just joined is among them.
     func testTheServersLinkOpensTheAccountsServers() async throws {
         let account = controller()
         await account.agentConnections.setForeground(false)
@@ -252,40 +252,44 @@ final class HostedCloudEntryTests: XCTestCase {
             return flow.flatMap { $0.isBeingDismissed ? nil : $0.viewControllers.first }
         }
 
-        // Signed out: the welcome.
+        // Signed out: the sign-in, then the servers.
         XCTAssertTrue(coordinator.open(try XCUnwrapURL("happy://cloud/servers")), "happy://cloud/servers isn't the app's")
         let welcomed = try await until { first()?.viewIfLoaded?.window != nil }
         XCTAssertTrue(welcomed, "the link opened nothing")
-        let welcome = try XCTUnwrap(first())
-        XCTAssertTrue(welcome is CloudWelcomeViewController, "\(welcome)")
+        let welcome = try XCTUnwrap(first() as? CloudWelcomeViewController, "\(String(describing: first()))")
         XCTAssertEqual(welcome.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "cloud-close")
-
-        // Signed in: the servers, in the welcome's place, loaded then.
         let listing = Listing()
-        CloudScreens.account = CloudAccount.preview(token: "account", http: listing)
+        await welcome.signIn(with: .github) { CloudAccount.preview(token: "account", refreshToken: "r1", http: listing) }
+        let entry = try XCTUnwrap(account.cloudDirectory?.entries.first)
+        addTeardownBlock { @MainActor in try? await account.signOutCloud(entry) }
+        let came = try await until { (first() as? ServersViewController)?.sections.first?.rows.count == 1 }
+        XCTAssertTrue(came, "signed in, the servers take the sign-in's place")
+        let signedInto = try XCTUnwrap(first())
+        XCTAssertEqual(signedInto.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "cloud-close")
+        let before = await listing.asked
         XCTAssertTrue(coordinator.open(try XCUnwrapURL("HAPPY://Cloud/servers?from=join#joined")))
-        let listed = try await until { first().map { $0 !== welcome && $0.viewIfLoaded?.window != nil } ?? false }
+        let listed = try await until { first().map { $0 !== signedInto && $0.viewIfLoaded?.window != nil } ?? false }
         XCTAssertTrue(listed, "the second link didn't take the first's place")
-        let servers = try XCTUnwrap(first() as? CloudServersViewController, "\(String(describing: first()))")
+        let servers = try XCTUnwrap(first() as? ServersViewController, "\(String(describing: first()))")
         XCTAssertEqual(servers.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "cloud-close")
-        var asked = 0
-        for _ in 0..<250 where asked == 0 {
+        var asked = before
+        for _ in 0..<250 where asked == before {
             try await Task.sleep(for: .milliseconds(20))
             asked = await listing.asked
         }
-        XCTAssertEqual(asked, 1, "the list is asked for as the link opens")
-        XCTAssertNotNil(CloudScreens.account, "opening it signs nobody out")
+        XCTAssertEqual(asked, before + 1, "the list is asked for as the link opens")
+        XCTAssertNotNil(account.cloudDirectory?.entries.first?.session, "opening it signs nobody out")
         XCTAssertNil(CloudScreens.pendingJoin)
 
         // Again (another server joined in the browser): asked again.
         XCTAssertTrue(coordinator.open(try XCUnwrapURL("happy://cloud/servers")))
-        let again = try await until { first().map { $0 !== servers && $0 is CloudServersViewController && $0.viewIfLoaded?.window != nil } ?? false }
+        let again = try await until { first().map { $0 !== servers && $0 is ServersViewController && $0.viewIfLoaded?.window != nil } ?? false }
         XCTAssertTrue(again, "a newer link didn't open a fresh list")
-        for _ in 0..<250 where asked < 2 {
+        for _ in 0..<250 where asked < before + 2 {
             try await Task.sleep(for: .milliseconds(20))
             asked = await listing.asked
         }
-        XCTAssertEqual(asked, 2, "freshly loaded each time")
+        XCTAssertEqual(asked, before + 2, "freshly loaded each time")
 
         // Other happy://cloud links aren't it.
         for other in ["happy://cloud/servers/", "happy://cloud/", "https://\(HappyCloud.web)/servers"] {
@@ -313,7 +317,8 @@ final class HostedCloudEntryTests: XCTestCase {
             hostWindow?.makeKey()
         }
         window.layoutIfNeeded()
-        CloudScreens.account = CloudAccount.preview(token: "account", http: NoNetwork())
+        let entry = try await XCTUnwrap(account.cloudDirectory).keep(CloudAccount.preview(token: "account", refreshToken: "r1", http: Listing()))
+        addTeardownBlock { @MainActor in try? await account.signOutCloud(entry) }
 
         // A link without a token: refused at once, signed in.
         AccountAdding.connectToCloud(context: context, from: home, invite: .invalid)
@@ -327,9 +332,9 @@ final class HostedCloudEntryTests: XCTestCase {
         XCTAssertEqual(screen.primary.title, Strings.CloudConnect.inviteShowServers)
 
         screen.primary.tapped()
-        let listed = try await until { flow.topViewController is CloudServersViewController && flow.transitionCoordinator == nil }
+        let listed = try await until { flow.topViewController is ServersViewController && flow.transitionCoordinator == nil }
         XCTAssertTrue(listed, "Show My Servers showed no list: \(flow.viewControllers)")
-        let list = try XCTUnwrap(flow.topViewController as? CloudServersViewController)
+        let list = try XCTUnwrap(flow.topViewController as? ServersViewController)
         XCTAssertEqual(flow.viewControllers.count, 1, "in the invite's place: no Back to an invite that is over")
         let close = try XCTUnwrap(list.navigationItem.leftBarButtonItem, "the list is a first screen with no way out")
         XCTAssertEqual(close.accessibilityIdentifier, "cloud-close")
@@ -352,8 +357,8 @@ final class HostedCloudEntryTests: XCTestCase {
         let switcher = AccountSwitcher(context: context, controller: UIViewController())
         func ways() -> [UIMenuElement] { (switcher.menuElements().last as? UIMenu)?.children ?? [] }
 
-        // One Add, which asks Self Hosted or Happy Cloud or scans; nothing
-        // of Happy Cloud's own, signed in to it or not.
+        // One Add, which opens Connect; nothing of Happy Cloud's own,
+        // signed in to it or not.
         for live in [false, true] {
             CloudScreens.account = live ? CloudAccount.preview(token: "account", http: NoNetwork()) : nil
             let add = try XCTUnwrap(ways().first as? UIAction)

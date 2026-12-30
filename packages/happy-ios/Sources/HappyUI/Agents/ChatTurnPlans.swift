@@ -94,7 +94,7 @@ struct ToolWords: Equatable {
         if name.hasPrefix("mcp__") {
             subject = Self.humanize(name)
             mono = false
-        } else if let summary = ToolSummary.text(name: name, arguments: tool.arguments) {
+        } else if let summary = tool.label {
             verb = ""
             mono = false
             // A plan keeps its progress as well as why it changed.
@@ -327,29 +327,23 @@ extension ChatPlanner {
     /// it runs, the verb, and its subject; a failed call says so in its ink.
     static func tool(_ tool: ChatItem.Tool, id: String, key: Key) -> ChatRowPlan {
         if key.references.servesSpaces, let space = tool.spaceResult {
-            let layout = MessageLayout.agent(width: key.width, maxContentWidth: key.maxContentWidth, parts: [.card])
-            if case .card(let frame)? = layout.parts.first {
-                let title = space.title ?? Strings.Spaces.memberResult(space.joined == true)
-                let detail = Strings.Spaces.card(space)
-                let card = ChatMediaPlan.Card(glyph: .ionicons("layers-outline"), title: title, detail: detail, action: .openMessage(id))
-                let drawn = ChatMediaPlan.draw(card, in: frame, environment: key.environment)
-                return ChatRowPlan(id: id, size: layout.size, items: drawn.items, hits: [drawn.hit], accessibilityLabel: title + ", " + detail)
-            }
+            return card("layers-outline", title: space.title ?? Strings.Spaces.memberResult(space.joined == true), detail: Strings.Spaces.card(space), id: id, key: key)
         }
-        if let preview = tool.serverPreview {
-            let title = "\(Strings.ServerPreview.open) · \(preview.port)"
-            let text = ChatTextStyles.questionButton.string(title, color: Palette.textLink, lineBreakMode: .byTruncatingTail, in: key.environment)
-            let layout = ServerPreviewLayout(width: key.width, maxContentWidth: key.maxContentWidth, text: ChatTextLayout(unwrapped: text).size)
-            let button = ChatBox(frame: layout.button, fill: Palette.questionButton, border: Palette.questionButtonBorder, borderWidth: 1, radius: layout.button.height / 2)
-            let items: [ChatDrawItem] = [
-                .box(button), .icon(.ionicons("globe-outline"), size: 16, frame: layout.glyph, tint: Palette.textLink),
-                .text(ChatTextLayout(text, width: layout.label.width, maxLines: 1), layout.label),
-            ]
-            return ChatRowPlan(id: id, size: layout.size, items: items, hits: [ChatHit(frame: layout.button, action: .openMessage(id))], accessibilityLabel: title)
+        if key.references.servesLinks, let shown = tool.shownLink {
+            return card("link-outline", title: shown.title, detail: shown.detail, opens: shown.link != .unknown, id: id, key: key)
         }
         let line = ToolLine(tool, environment: key.environment, base: key.workInk)
         let layout = line.layout(key)
         return ChatRowPlan(id: id, size: layout.size, items: line.draw(layout), hits: line.hits(layout, id: id), accessibilityLabel: line.spoken)
+    }
+
+    /// A call drawn as a card of its own; a tap opens what it names, if it `opens`.
+    private static func card(_ glyph: String, title: String, detail: String, opens: Bool = true, id: String, key: Key) -> ChatRowPlan {
+        let layout = MessageLayout.agent(width: key.width, maxContentWidth: key.maxContentWidth, parts: [.card])
+        guard case .card(let frame)? = layout.parts.first else { return ChatRowPlan(id: id, size: layout.size, items: []) }
+        let card = ChatMediaPlan.Card(glyph: .ionicons(glyph), title: title, detail: detail, action: .openMessage(id))
+        let drawn = ChatMediaPlan.draw(card, in: frame, environment: key.environment)
+        return ChatRowPlan(id: id, size: layout.size, items: drawn.items, hits: opens ? [drawn.hit] : [], accessibilityLabel: title + ", " + detail)
     }
 
     /// A run of tool calls as one grey line (Group tool calls,

@@ -75,8 +75,9 @@ data class ToolUse(
     val hint: ToolHint? = null,
     /** Short builtin label, projected before raw arguments leave the row state; never MCP input. */
     val summary: String? = null,
-    val preview: DevPreview? = null,
     val space: com.slopus.happy.spaces.SpaceResult? = null,
+    /** The link it showed, only while the server's `links` flag is on ([References.links]). */
+    val link: com.slopus.happy.links.ShownLink? = null,
     /** The GenUI form the call raised ([com.slopus.happy.forms.FormRows]); null for none. */
     val formRef: com.slopus.happy.forms.FormRef? = null,
     /** While it runs, when it began (ms since 1970): what its line's clock counts from ([Conversation]'s `callStarts`). */
@@ -85,8 +86,11 @@ data class ToolUse(
     val running: Boolean get() = status == "running"
     val failed: Boolean get() = status == "failed"
 
+    /** It is drawn as a card of its own, never a line among others. */
+    val isCard: Boolean get() = space != null || link != null
+
     /** A file edit, presented media or an artifact is a result to open: it stays when its turn folds. */
-    val isResult: Boolean get() = preview != null || space != null || presentation is Presentation.FileDiff || presentation is Presentation.Media || presentation is Presentation.GenUi
+    val isResult: Boolean get() = isCard || presentation is Presentation.FileDiff || presentation is Presentation.Media || presentation is Presentation.GenUi
 }
 
 /** Where a message's reactions stand: under the agent's words, the reader's own bubble, or another person's, with or without a face's lane. */
@@ -769,7 +773,7 @@ class ConversationRowBuilder(
             if (display == TranscriptDisplay.AutomatonReplies) {
                 val sender = message.senderAgentId
                 if (message.role == "agent" && (sender == null || sender == agentId)) {
-                    return AutomatonTranscript.rows(message, { key, call -> toolRows(key, call, references, agentId) }, hasPage)
+                    return AutomatonTranscript.rows(message, { key, call -> toolRows(key, call, references) }, hasPage)
                 }
                 if (message.role != "user" || sender != null) return emptyList()
             }
@@ -868,7 +872,7 @@ class ConversationRowBuilder(
                     }
                     is Block.Image -> rows += ConversationRow.Picture(key, block)
                     is Block.ImageBlob -> rows += ConversationRow.Media(key, listOf(block.ref(id, index)))
-                    is Block.ToolCall -> rows += toolRows(key, block, references, agentId)
+                    is Block.ToolCall -> rows += toolRows(key, block, references)
                     is Block.Compaction, is Block.Configuration, is Block.File, is Block.Unknown -> Unit
                 }
             }
@@ -885,7 +889,7 @@ class ConversationRowBuilder(
             return rows
         }
 
-        private fun toolRows(key: String, call: Block.ToolCall, references: References?, agentId: String): List<ConversationRow> {
+        private fun toolRows(key: String, call: Block.ToolCall, references: References?): List<ConversationRow> {
             if (call.name == Question.TOOL_NAME && call.id != null) {
                 // Answered, as the card the call keeps says, or else its result: it settles here.
                 // Otherwise the conversation decides (Conversation.derive).
@@ -900,7 +904,8 @@ class ConversationRowBuilder(
             val skill = if (call.name == Conversation.READ_SKILL) (call.arguments as? JsonObject)?.get("name").str else null
             val tool = ToolUse(
                 call.name, call.status, call.presentation, skill, call.id, ToolHint.of(call), ToolSummary.of(call.name, call.arguments),
-                DevPreview.of(call, agentId), com.slopus.happy.spaces.SpaceResult.of(call),
+                com.slopus.happy.spaces.SpaceResult.of(call),
+                if (references?.links == true) com.slopus.happy.links.ShownLink.of(call) else null,
                 com.slopus.happy.forms.FormWire.ref(call.formRef),
             )
             return when (val p = call.presentation) {

@@ -85,7 +85,6 @@ internal class JournalReader(
                                 original.cancel()
                                 stream = checkNotNull(candidate)
                                 parser = replacement
-                                current.close()
                                 frames
                             }
                         }
@@ -93,6 +92,9 @@ internal class JournalReader(
                 } finally {
                     probe.cancel()
                     original.cancel()
+                    // The deadline decides which stream responded. Closing the loser may
+                    // suspend on IO, but cannot turn a greeting already received into a timeout.
+                    if (stream !== current) current.close()
                 }
             }
         } finally {

@@ -24,6 +24,8 @@ import com.slopus.happy.browser.browserNetwork
 import com.slopus.happy.chat.markdown.MarkdownBlock
 import com.slopus.happy.chat.num
 import com.slopus.happy.chat.markdown.parseMarkdownDocument
+import com.slopus.happy.connection.NoReturns
+import com.slopus.happy.connection.untilAnswered
 import com.slopus.happy.media.MediaLibrary
 import com.slopus.happy.ui.browser.BrowserPage
 import kotlinx.coroutines.CancellationException
@@ -43,6 +45,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 @Immutable
 sealed interface ArtifactUi {
     data object Loading : ArtifactUi
+
+    /** Still being read, the connection in the way: asked again until it is answered ([ArtifactLoader.open]). */
+    data object Waiting : ArtifactUi
 
     /** Deleted, or not to be had; said in place, as iOS does. */
     data class Message(val deleted: Boolean) : ArtifactUi
@@ -116,6 +121,7 @@ sealed interface ArtifactLink {
  * names), then shown by what its file is. Markdown waits up to a second for
  * its pictures' sizes before it shows, so it doesn't jump as they arrive;
  * a gallery waits the same for its items'. A 404 is a deleted artifact.
+ * A connection that fails is no answer: it is asked again ([untilAnswered]).
  */
 class ArtifactLoader(
     private val files: ArtifactClient,
@@ -154,12 +160,31 @@ class ArtifactLoader(
         private set
     private var loading: Job? = null
 
+    /** [open] in the loader's own scope, for a caller with no screen to run it while it shows. */
     fun load() {
         if (loading != null) return
-        loading = scope.launch { stateFlow.value = read() }
+        loading = scope.launch { open() }
     }
 
-    private suspend fun read(): ArtifactUi = try {
+    /**
+     * Reads the artifact unless it was read, for as long as that takes; a
+     * screen runs it while it shows, and cancels it when it doesn't.
+     * [returns] is [untilAnswered]'s: the link is back.
+     */
+    suspend fun open(returns: StateFlow<Int> = NoReturns) {
+        if (stateFlow.value != ArtifactUi.Loading && stateFlow.value != ArtifactUi.Waiting) return
+        stateFlow.value = try {
+            untilAnswered(returns, onWaiting = { stateFlow.value = ArtifactUi.Waiting }) { read() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: ArtifactGoneException) {
+            ArtifactUi.Message(deleted = true)
+        } catch (_: Exception) {
+            ArtifactUi.Message(deleted = false)
+        }
+    }
+
+    private suspend fun read(): ArtifactUi {
         val version = files.version(ref.id, opened?.first ?: if (ref.opensLatest) null else ref.version)
         if (opened == null && version.title.isNotEmpty()) titleFlow.value = version.title
         this.version = version
@@ -174,13 +199,7 @@ class ArtifactLoader(
                 }
             }
         }
-        show(version, ArtifactShow.of(version, opened?.second, ref.type))
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: ArtifactGoneException) {
-        ArtifactUi.Message(deleted = true)
-    } catch (_: Exception) {
-        ArtifactUi.Message(deleted = false)
+        return show(version, ArtifactShow.of(version, opened?.second, ref.type))
     }
 
     private suspend fun show(version: ArtifactVersion, show: ArtifactShow): ArtifactUi {
@@ -226,7 +245,7 @@ class ArtifactLoader(
     private suspend fun document(version: ArtifactVersion, file: ArtifactFile): ArtifactUi {
         val media = media(version)
         val self = media.media(file, labels(false, file.name))
-        val body = media.data(self.key) ?: throw IllegalStateException("unreadable")
+        val body = media.require(self.key)
         val (text, raws, blocks) = withContext(Dispatchers.Default) {
             val text = ArtifactMarkdown.prepare(String(body, Charsets.UTF_8))
             Triple(text, ArtifactMarkdown.pictures(text), parseMarkdownDocument(resolve(text)))

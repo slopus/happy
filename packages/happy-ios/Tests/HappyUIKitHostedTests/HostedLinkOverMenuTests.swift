@@ -40,7 +40,7 @@ private final class Cover: UIViewController {
 }
 
 /// A computer's `happy://direct?` link opened from outside while something
-/// is shown over Open Happy on your computer (its ⋯ menu, in the crash the
+/// is shown over Connect (its ⋯ menu, in the crash the
 /// matrix found): what is over the screen goes away, animated, and only
 /// then does the pairing screen come in. Pushed under a menu still
 /// dismissing, UIKit stopped the app.
@@ -94,15 +94,15 @@ final class HostedLinkOverMenuTests: XCTestCase {
         XCTAssertTrue(home, "\(navigation.viewControllers)")
         try await Task.sleep(for: .milliseconds(500))
 
-        let install = InstallDesktopViewController(context: context)
-        navigation.pushViewController(install, animated: false)
+        let connect = ConnectViewController(context: context)
+        navigation.pushViewController(connect, animated: false)
         let cover = Cover()
-        install.present(cover, animated: false)
+        connect.present(cover, animated: false)
         XCTAssertTrue(cover.presentingViewController != nil)
 
         XCTAssertTrue(coordinator.open(try XCTUnwrap(URL(string: try directLink()))))
         // Nothing is pushed while it is still over the screen.
-        XCTAssertTrue(navigation.topViewController === install)
+        XCTAssertTrue(navigation.topViewController === connect)
         var pushedUnderIt = false
         let paired = try await until {
             let pushed = navigation.topViewController is AgentPairingViewController

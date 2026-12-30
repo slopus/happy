@@ -19,7 +19,11 @@ class CloudOnboardingMarks(private val prefs: SharedPreferences) {
 
     fun onboarding(key: String): CloudOnboarding? {
         val kept = prefs.getString(ONBOARDING + key, null) ?: return null
-        return runCatching { CloudOnboarding.parse(AgentClient.json.parseToJsonElement(kept) as JsonObject) }.getOrNull()?.takeIf { it.desktopHandoff == null }
+        return runCatching {
+            val json = AgentClient.json.parseToJsonElement(kept) as JsonObject
+            if (OnboardingApi.hasOpenChat(json)) return null
+            CloudOnboarding.parse(json)
+        }.getOrNull()?.takeIf { it.desktopHandoff == null }
     }
 
     fun keepOnboarding(key: String, answer: JsonObject) {

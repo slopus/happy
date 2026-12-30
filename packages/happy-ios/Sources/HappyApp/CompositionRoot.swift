@@ -76,7 +76,7 @@ enum CompositionRoot {
         }
         startAnalytics(bundle: bundle, variant: variant, version: version)
         let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String
-        let context = AppContext(account: account, variant: variant, version: version, build: build)
+        let context = AppContext(account: account, variant: variant, version: version, build: build, isNewInstall: Analytics.shared.isNewInstall)
         #if HAPPY_SHARE
         // Built with the share extension (Share/FullApp.yml).
         if let app = bundle.bundleIdentifier { ShareExtensionFeed.start(context, group: ShareGroup(app: app)) }

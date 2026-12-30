@@ -204,7 +204,6 @@ final class HostedComputerSignInTests: XCTestCase {
         await account.agentConnections.setForeground(false)
         await account.restore()
         let context = AppContext(account: account, variant: .preview, version: "test")
-        context.welcomeVariant = .computerFirst
         let scene = try await hostedActiveScene()
         let hostWindow = scene.keyWindow
         let window = UIWindow(windowScene: scene)

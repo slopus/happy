@@ -517,5 +517,7 @@ class ViewersTest {
         assertEquals("""{"targets":[{"type":"agent","id":"a1"}]}""", viewersBody(listOf(chat), null, "phone").toString())
         assertEquals("""{"targets":[],"active":true,"deviceKind":"phone"}""", viewersBody(emptyList(), true, "phone").toString())
         assertEquals("""{"targets":[],"active":false,"deviceKind":"tablet"}""", viewersBody(emptyList(), false, "tablet").toString())
+        assertEquals("""{"targets":[],"active":true,"deviceKind":"phone","deviceId":"d1"}""", viewersBody(emptyList(), true, "phone", "d1").toString())
+        assertEquals("""{"targets":[]}""", viewersBody(emptyList(), null, "phone", "d1").toString())
     }
 }

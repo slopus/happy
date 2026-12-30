@@ -25,16 +25,16 @@ final class WidgetCardTests: XCTestCase {
     func testTheSidebarMeasuresAndDrawsItsOwnCard() async throws {
         let traits = GenUITraits(text: nil, displayScale: 3)
         let widget = try widget(version: "1", hides: true)
-        let whole = WidgetEmbed(widget: widget, width: 300, traits: traits, plugins: false)
-        let sidebar = WidgetEmbed(widget: widget, in: .sidebar, width: 300, traits: traits, plugins: false)
+        let whole = WidgetEmbed(widget: widget, width: 300, traits: traits, served: GenUIServed())
+        let sidebar = WidgetEmbed(widget: widget, in: .sidebar, width: 300, traits: traits, served: GenUIServed())
         XCTAssertLessThan(sidebar.height, whole.height)
         // The row is as tall as the card drawn in it.
         var row = WidgetRows.row(widget)
         row.kind = .card
         XCTAssertEqual(SidebarView.layoutRows([row], cardWidth: 300).first?.cardHeight, sidebar.height)
         // Both cards keep their planner while the other is drawn.
-        XCTAssertTrue(WidgetEmbed(widget: widget, width: 300, traits: traits, plugins: false).planner === whole.planner)
-        XCTAssertTrue(WidgetEmbed(widget: widget, in: .sidebar, width: 300, traits: traits, plugins: false).planner === sidebar.planner)
+        XCTAssertTrue(WidgetEmbed(widget: widget, width: 300, traits: traits, served: GenUIServed()).planner === whole.planner)
+        XCTAssertTrue(WidgetEmbed(widget: widget, in: .sidebar, width: 300, traits: traits, served: GenUIServed()).planner === sidebar.planner)
 
         let block = GenUIBlockView()
         block.frame = CGRect(x: 0, y: 0, width: 300, height: sidebar.height)
@@ -47,8 +47,8 @@ final class WidgetCardTests: XCTestCase {
     func testAWidgetWithOneCardMeasuresItOnce() throws {
         let traits = GenUITraits(text: nil, displayScale: 3)
         let widget = try widget(version: "2", hides: false)
-        let whole = WidgetEmbed(widget: widget, width: 300, traits: traits, plugins: false)
-        XCTAssertTrue(WidgetEmbed(widget: widget, in: .sidebar, width: 300, traits: traits, plugins: false).planner === whole.planner)
+        let whole = WidgetEmbed(widget: widget, width: 300, traits: traits, served: GenUIServed())
+        XCTAssertTrue(WidgetEmbed(widget: widget, in: .sidebar, width: 300, traits: traits, served: GenUIServed()).planner === whole.planner)
     }
 }
 #endif

@@ -307,13 +307,13 @@ actor ClusterServer: AgentTransport {
         // With `-iconavatars`, #media (in its custom icon) stands in for #seven.
         let fourth = ProcessInfo.processInfo.arguments.contains("-iconavatars") ? "channel:jump" : "channel:seven"
         let pinned = icons ? ["channel:general", "channel:launch", "channel:humans", fourth, "bot:helper", "channel:olga"] : ["channel:general", "bot:helper", "channel:olga"]
-        let made = (ClusterServerProjects.served ? ["project:prjrelaunch"] : []) + (ClusterServerDocuments.served ? ClusterServerDocuments.items : []) + (placesItems ? placedItems : [])
+        let made = (ClusterWidgets.served ? ClusterWidgets.items : []) + (ClusterServerProjects.served ? ["project:prjrelaunch"] : []) + (ClusterServerDocuments.served ? ClusterServerDocuments.items : []) + (placesItems ? placedItems : [])
         // With projects, the server places `nav:projects` too, which the new sidebar draws nowhere.
         // `-folders`: the folders under #release, what they hold standing nowhere else.
         let folders = ClusterSidebarFolders.served ? ClusterSidebarFolders.items : []
         let folded = ClusterSidebarFolders.served ? ClusterSidebarFolders.held : []
         let listed = ["channel:release"] + folders + (ClusterServerProjects.served ? ["nav:projects"] : []) + made + ["task:t1", "channel:launch", "bot:cos", "channel:spec", "channel:humans", "channel:trio", "channel:seven", "channel:design"].filter { !folded.contains($0) }
-        let recent = (visited.reversed().filter { !listed.contains($0) && !pinned.contains($0) } + listed).filter { !pinned.contains($0) }
+        let recent = ClusterWidgetLife.moved((visited.reversed().filter { !listed.contains($0) && !pinned.contains($0) } + listed).filter { !pinned.contains($0) })
         // `-pinsavatars`: the bots as large avatars, above the pins.
         let avatars = ProcessInfo.processInfo.arguments.contains("-pinsavatars")
         let large = avatars ? ["bot:helper", "bot:cos"] : []
@@ -322,7 +322,7 @@ actor ClusterServer: AgentTransport {
             + recent.filter { !large.contains($0) }.enumerated().map { entry($1, nil, String(format: "r%03d", $0)) }
         let hidden = ["channel:specn", "channel:mine", "channel:jump", "channel:twin", "bot:notes"].filter { !pinned.contains($0) && !visited.contains($0) }.map { #"{"spaceId":"home","item":"\#($0)"}"# }
         let widgets = (avatars ? [#"{"id":"bots","kind":"avatars","orderKey":"0"}"#] : []) + [#"{"id":"pins","kind":"\#(icons ? "icons" : "list")","orderKey":"a"}"#]
-        return #"{"revision":\#(1 + visited.count + ClusterSidebarFolders.changes),"spaces":[{"id":"home","name":"Home","orderKey":"a","widgets":[\#(widgets.joined(separator: ","))]}],"entries":[\#(entries.joined(separator: ","))],"hidden":[\#(hidden.joined(separator: ","))],"splits":[],"folders":\#(ClusterSidebarFolders.served ? ClusterSidebarFolders.json : "[]")}"#
+        return #"{"revision":\#(1 + visited.count + ClusterSidebarFolders.changes + ClusterWidgetLife.moves.count),"spaces":[{"id":"home","name":"Home","orderKey":"a","widgets":[\#(widgets.joined(separator: ","))]}],"entries":[\#(entries.joined(separator: ","))],"hidden":[\#(hidden.joined(separator: ","))],"splits":[],"folders":\#(ClusterSidebarFolders.served ? ClusterSidebarFolders.json : "[]")}"#
     }
     /// Agent conversations take forwards too (`-agentforwards`, `ClusterAgentForwards`).
     private nonisolated var servesAgentForwards: Bool { ProcessInfo.processInfo.arguments.contains("-agentforwards") }
@@ -1050,6 +1050,11 @@ actor ClusterServer: AgentTransport {
             return ok(#"{"vault":{"id":"files","name":"Files","access":"write","defaultVault":true}}"#)
         }
         if Self.placesItems, method == "GET", path == "/v0/artifacts/gone" { return ok(#"{"code":"not_found","error":"Not found"}"#, status: 404) }
+        // `-widgetlife`: a row moved in the recents.
+        if servesSidebar, ClusterWidgetLife.served, method == "POST", path == "/v0/sidebar/entries/move", let item = sent?["item"]?.stringValue {
+            ClusterWidgetLife.moves.append((item, sent?["afterItem"]?.stringValue))
+            return ok(Self.sidebar(visited: visits))
+        }
         // A visit: every space, so no `spaceId`; answered with the sidebar after it.
         if servesSidebar, method == "POST", path == "/v0/sidebar/entries/open", sent?["spaceId"] == nil, let item = sent?["item"]?.stringValue {
             visits.append(item)
@@ -1131,6 +1136,7 @@ actor ClusterServer: AgentTransport {
             return ok(String(decoding: (try? JSONEncoder().encode(JSONValue.object(["form": taken.form]))) ?? Data(), as: UTF8.self))
         }
         if servesAutomata, let answer = await ClusterAutomata.answer(method, path, body: body) { return answer }
+        if let widgets = await ClusterWidgets.answer(method, path) { return ok(widgets.json, status: widgets.status) }
         switch (method, path) {
         case ("GET", "/v0/bootstrap/desktop"):
             var bootstrap = botKinds ? botsBootstrap : servesCalls ? Self.callsBootstrap : Self.bootstrap
@@ -1193,6 +1199,7 @@ actor ClusterServer: AgentTransport {
                 bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"forms":true,"#)
             }
             bootstrap = ClusterStickers.capable(bootstrap)
+            bootstrap = ClusterWidgets.capable(bootstrap)
             bootstrap = ClusterPresence.capable(bootstrap)
             bootstrap = ClusterPins.capable(bootstrap)
             bootstrap = ClusterSearch.capable(bootstrap)
@@ -1223,6 +1230,7 @@ actor ClusterServer: AgentTransport {
                 + (servesReplies ? ["\"channelReplies\":true", "\"channelForwards\":true"] : [])
                 + (servesSidebar ? ["\"sidebarLayout\":true"] : []) + (ClusterSidebarFolders.served ? ClusterSidebarFolders.capabilities : []) + (servesAgentForwards ? ["\"agentForwards\":true", "\"agentMessageForwards\":true", "\"agentReplies\":true"] : [])
                 + (ClusterStickers.offered ? ["\"stickers\":true"] : [])
+                + (ClusterWidgets.served ? ["\"widgets\":true"] : [])
                 + (ClusterPresence.served ? [ClusterPresence.capabilities] : [])
                 + (ClusterPins.served ? ["\"messagePins\":true"] : [])
                 + (ClusterReactions.served ? ["\"reactions\":true"] : [])
@@ -1581,10 +1589,18 @@ final class ClusterHarness {
                                    livePipelines: arguments.contains("-livepipelines"), refusesAbort: arguments.contains("-abortrefused"), policyVault: arguments.contains("-policyvault"),
                                    production: arguments.contains("-production"), invites: value("-invites", in: arguments), botKinds: arguments.contains("-botkinds"),
                                    store: arguments.contains("-store"))
+        let signedIn = InMemoryAgentConnectionCredentialStore()
+        if arguments.contains("-keepserver") {
+            // `-keepserver`: the same signed-in server at every launch, as a phone's keychain keeps it, so what is kept of it is found again.
+            let origin = HappyCloud.server(named: "acme")
+            if let address = try? AgentOrigin(origin) {
+                try? signedIn.save(.server(address, signIn: ServerSignInRecord(method: HappyCloud.method(server: origin), grant: OAuthGrant(clientId: "harness"), userId: "steve")), id: "server-kept")
+            }
+        }
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/cluster",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
-            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in server },
+            agentConnectionCredentialStore: signedIn, agentTransport: { _ in server },
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }, transport: ClusterOffline(), connector: ClusterNoSocket()
         )
         self.account = account
@@ -1595,6 +1611,10 @@ final class ClusterHarness {
             permission: { await permission.current() }, requestPermission: { await permission.request() },
             apnsToken: { Data([0xab, 0xcd, 0xef]) }
         ))
+        #if DEBUG
+        // `-online` stays so: the check of this Mac's network ten seconds in finds nothing to blame.
+        if arguments.contains("-online") { HappyCore.Connectivity.shared.stub(.failed(nil)) }
+        #endif
         do {
             // `-waitlisted`: a Happy Cloud server on the waitlist besides
             // (the switcher's Waitlist row); `-waitlistOnly`: that one alone,
@@ -1704,6 +1724,8 @@ final class ClusterHarness {
                 try? await Task.sleep(for: .seconds(2))
                 await session.engine.moveServerProject(id, by: -1)
             }
+            ClusterWidgets.measureIfAsked()
+            if ClusterWidgetLife.served { return await ClusterWidgetLife.run(home: home, session: session, navigation: navigation, window: window) }
             switch open {
             // `-places -open handbook|handbook:<page>|memory|memory:<entity>|files|files:<vault>`: the team's places,
             // `-table` Memory's table, `-select <entity>` one picked on its graph (`-zoom <factor>` in on it).
@@ -1753,6 +1775,9 @@ final class ClusterHarness {
             case let open? where ClusterServerDocuments.served:
                 try? await Task.sleep(for: .seconds(1))
                 _ = await ClusterServerDocuments.open(open, session: session, home: home, window: window) { navigation.pushViewController($0, animated: false) }
+            case "widgets":
+                // `-widgetscripts`: the Widgets page, one of each shape.
+                navigation.pushViewController(WidgetsViewController(session: session), animated: false)
             case "drawer":
                 // The phone's drawer open over home, its places listed.
                 PhoneDrawer.of(navigation)?.open(animated: false)
@@ -2062,8 +2087,8 @@ final class ClusterHarness {
     /// stdout (`TOUR <step>`) for screenshots between them. Beside a
     /// connection: the switcher's menu with @hello's Waitlist row, the row
     /// tapped (its waitlist full screen, Close, no Set up), Close. Alone:
-    /// the first screen (Beta · Waitlist), Happy Cloud's Sign up (its
-    /// sign-in, never the waitlist), Back to the first screen.
+    /// the slides, Connect, its Sign in (never the waitlist), Back to
+    /// Connect.
     private func waitlistTour(window: UIWindow, context: AppContext, alone: Bool) async {
         func pause(_ seconds: Double = 3) async { try? await Task.sleep(for: .seconds(seconds)) }
         func say(_ step: String) { print("TOUR \(step)"); fflush(stdout) }
@@ -2082,12 +2107,10 @@ final class ClusterHarness {
             say("start")
             await pause()
             let shell = window.rootViewController as? ShellViewController
-            (shell?.phone.topViewController as? StartViewController)?.setUpServer()
+            (shell?.phone.topViewController as? StartViewController)?.goOn()
             await pause(1)
-            (find("start-toggle-cloud", in: window) as? UIControl)?.sendActions(for: .touchUpInside)
-            await pause(1)
-            say("sign up")
-            (find("start-button", in: window) as? UIControl)?.sendActions(for: .touchUpInside)
+            say("connect")
+            (shell?.phone.topViewController as? ConnectViewController)?.secondary.onTap?()
             await pause(4)
             say("sign in")
             await pause()

@@ -44,10 +44,10 @@ enum class GenUiHostKind { HappyAgent, Cluster }
 
 /**
  * What the computer says it runs, in its health's `capabilities`
- * (`artifactSecretActions`, `plugins`); a flag it doesn't report is false.
+ * (`artifactSecretActions`, `plugins`), and its `links` flag; one it doesn't report is false.
  */
 @Immutable
-data class GenUiCapabilities(val secretActions: Boolean = false, val plugins: Boolean = false)
+data class GenUiCapabilities(val secretActions: Boolean = false, val plugins: Boolean = false, val links: Boolean = false)
 
 /**
  * The secret and plugin actions' shapes (render catalog `action`), and which
@@ -82,6 +82,7 @@ object GenUiActions {
     fun enabled(action: Action, host: GenUiHostKind, origin: Boolean, capabilities: GenUiCapabilities): Boolean = when (action) {
         is Action.Message -> origin
         is Action.Open, is Action.Copy -> true
+        is Action.OpenLink -> capabilities.links
         is Action.Plugin -> capabilities.plugins
         // Only navigates; where Billing isn't offered it opens Settings.
         is Action.Billing -> true

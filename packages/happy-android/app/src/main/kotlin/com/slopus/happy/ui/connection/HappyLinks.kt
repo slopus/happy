@@ -53,6 +53,8 @@ class HappyLinks internal constructor(
     private val nav: NavHostController,
     /** The agent connection whose stack this is, if one is open. */
     private val openConnection: String?,
+    /** Where a page that asks the server first (Billing) asks. */
+    private val scope: kotlinx.coroutines.CoroutineScope = kotlinx.coroutines.MainScope(),
     /** Opens a web page outside the app: a settings link's page in Happy Cloud's web app. */
     private val openWeb: (String) -> Unit = {},
 ) {
@@ -143,7 +145,7 @@ class HappyLinks internal constructor(
 
     private fun go(connectionId: String, link: HappyLink) {
         if (link is HappyLink.Space && graph.agentSessions.session(connectionId)?.spacesAvailable?.value != true) return
-        if (link is HappyLink.Settings) return nav.openSettingsLink(graph, connectionId, link.page, openWeb, link.query)
+        if (link is HappyLink.Settings) return nav.openSettingsLink(graph, connectionId, link, scope, openWeb)
         // A folder joins the space shown on home, open there.
         if (link is HappyLink.Folder) {
             val session = graph.agentSessions.session(connectionId) ?: return
@@ -196,17 +198,17 @@ val LocalHappyLinks = staticCompositionLocalOf<HappyLinks?> { null }
 fun rememberHappyLinks(graph: AppGraph, nav: NavHostController, openConnection: String?): HappyLinks {
     val context = androidx.compose.ui.platform.LocalContext.current
     val dark by androidx.compose.runtime.rememberUpdatedState(com.slopus.happy.ui.theme.HappyTheme.colors.dark)
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val links = remember(graph, nav, openConnection, context) {
-        HappyLinks(graph, nav, openConnection) { url -> com.slopus.happy.ui.browser.openCustomTab(context, url, dark) }
+        HappyLinks(graph, nav, openConnection, scope) { url -> com.slopus.happy.ui.browser.openCustomTab(context, url, dark) }
     }
     links.unknownCloudServer?.let { server ->
-        val account = graph.cloudAccount
         HappyAlert(
             Alert(
                 title = stringResource(R.string.happy_link_unknown_title),
                 message = stringResource(R.string.happy_link_unknown_cloud_server, server),
                 buttons = listOfNotNull(
-                    account?.let { AlertButton(stringResource(R.string.cloud_title)) { nav.openCloudServers(it) } },
+                    graph.cloudAccount?.let { AlertButton(stringResource(R.string.cloud_title)) { DeepLinks.offer(DeepLink.CloudServers) } },
                     AlertButton(stringResource(R.string.common_ok)),
                 ),
             ),

@@ -480,6 +480,7 @@ final class AutomatonHTMLContent: UIView, AutomatonWidgetContent, WKNavigationDe
         configuration.websiteDataStore = .nonPersistent()
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         configuration.mediaTypesRequiringUserActionForPlayback = .all
+        PageGeolocation.deny(in: configuration.userContentController)
         web = WKWebView(frame: .zero, configuration: configuration)
         super.init(frame: .zero)
         web.isOpaque = false

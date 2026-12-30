@@ -18,6 +18,7 @@ import com.slopus.happy.ui.components.Alert
 import com.slopus.happy.ui.components.AlertButton
 import com.slopus.happy.ui.components.HappyAlert
 import com.slopus.happy.ui.components.Ionicon
+import com.slopus.happy.ui.components.ProvideRowReveal
 import com.slopus.happy.ui.browser.rememberLinkMenu
 import com.slopus.happy.ui.page
 import com.slopus.happy.ui.settings.SettingsCard
@@ -40,12 +41,12 @@ object PrivacyTags {
 }
 
 internal fun NavGraphBuilder.privacyRoutes(graph: AppGraph, nav: NavHostController) {
-    page<PrivacyRoute> { PrivacyPage(graph, nav) }
+    page<PrivacyRoute> { entry -> ProvideRowReveal(entry.savedStateHandle[REVEAL_ROW]) { PrivacyPage(graph, nav) } }
 }
 
-/** Settings' Privacy row, a card of its own; with it, on an agent connection, what its agents may do in this app. */
+/** Settings' Privacy row, a card of its own; with it, on an agent connection, its Location and what its agents may do in this app. */
 @Composable
-fun privacySection(onPrivacy: () -> Unit, onClientTools: (() -> Unit)? = null) = SettingsSection(
+fun privacySection(onPrivacy: () -> Unit, onClientTools: (() -> Unit)? = null, onLocation: (() -> Unit)? = null) = SettingsSection(
     listOfNotNull(
         SettingsEntry(
             id = PrivacyTags.ROW,
@@ -54,6 +55,14 @@ fun privacySection(onPrivacy: () -> Unit, onClientTools: (() -> Unit)? = null) =
             icon = { SettingsTile(Ionicon.LockClosedOutline, SettingsTiles.blue) },
             onClick = onPrivacy,
         ),
+        onLocation?.let { open ->
+            SettingsEntry(
+                id = LocationSettingsTags.ROW,
+                title = stringResource(R.string.location_title),
+                icon = { SettingsTile(Ionicon.LocationOutline, SettingsTiles.blue) },
+                onClick = open,
+            )
+        },
         onClientTools?.let { open ->
             SettingsEntry(
                 id = ClientToolSettingsTags.ROW,

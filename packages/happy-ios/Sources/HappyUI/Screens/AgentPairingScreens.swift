@@ -45,7 +45,7 @@ final class AgentPairingView: UIView {
     }()
     let titleLabel = StartGalleryView.titleLabel(AgentPairingView.title)
     /// Where Open Happy on your computer has its TV and title.
-    private let anchor = InstallDesktopViewController.Anchor()
+    private let anchor = StartViewController.Reference()
     /// The bar over this screen, as over that one.
     var bar: () -> UINavigationBar? = { nil }
     /// The computer's name.
@@ -78,7 +78,7 @@ final class AgentPairingView: UIView {
         statusRoom.string = L.native_pairing_waitingShort
         for room in [questionRoom, emojiRoom, statusRoom] as [UIView] { room.isHidden = true; addSubview(room) }
         for button in [decline, accept] { button.glass = .regular }
-        anchor.attach(to: self)
+        anchor.install(in: self)
         titleLabel.decoration = StartGalleryView.noOrphan
         for child in [art, titleLabel, heading, question, emoji, decline, accept] as [UIView] { scrollView.addSubview(child) }
         for _ in 0..<2 {
@@ -158,7 +158,7 @@ final class AgentPairingView: UIView {
             status: statusLabels.prefix(shownStatus.count).map(\.measurable), statusRoom: statusRoom.measurable,
             statusMarked: shownStatus.contains { $0.done != nil }, asks: !accept.isHidden || ended,
             hero: { () -> AgentPairingLayout.Hero in
-                let place = anchor.place(in: self, bar: bar())
+                let place = anchor.hero(in: self, bar: bar())
                 return .init(art: place.art, titleTop: place.title, title: titleLabel.measurable)
             }()
         ))

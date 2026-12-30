@@ -16,11 +16,22 @@ class OnboardingIncomplete(val blocking: List<String>) : Exception("onboarding_i
 
 /** A Happy Cloud server's onboarding routes (T09's contract v6). */
 object OnboardingApi {
-    suspend fun read(client: AgentClient): CloudOnboarding = CloudOnboarding.parse(client.decode<JsonObject>("GET", "/v0/onboarding"))
+    suspend fun read(client: AgentClient): CloudOnboarding = resolve(client, client.decode<JsonObject>("GET", "/v0/onboarding"))
+
+    // Only an open chat can own the walk. Reading it also reports this phone's presence.
+    internal suspend fun resolve(client: AgentClient, json: JsonObject): CloudOnboarding {
+        val answer = CloudOnboarding.parse(json)
+        if (!hasOpenChat(json)) return answer
+        val chat = client.decode<JsonObject>("GET", "/v0/onboarding/chat?wait=0")
+        if (chat["status"].str == "completed") return CloudOnboarding.parse(client.decode<JsonObject>("GET", "/v0/onboarding"))
+        return answer.copy(continueOnDesktop = chat["continue_on_desktop"].bool == true)
+    }
+
+    internal fun hasOpenChat(json: JsonObject) = json["chat"].obj?.get("status").str == "open"
 
     /** Skips an optional gate, for the person alone (a member gate) or the whole team (a server gate); answers onboarding as it is now. */
     suspend fun skip(client: AgentClient, gateId: String, sessionBinding: String? = null): CloudOnboarding =
-        CloudOnboarding.parse(client.decode<JsonObject>("POST", "/v0/onboarding/gates/${AgentClient.escape(gateId)}/skip", body(sessionBinding)))
+        resolve(client, client.decode<JsonObject>("POST", "/v0/onboarding/gates/${AgentClient.escape(gateId)}/skip", body(sessionBinding)))
 
     /** The person's consent to notifications on this server, shared by all their devices. */
     suspend fun consent(client: AgentClient): NotificationConsent =
@@ -39,7 +50,7 @@ object OnboardingApi {
      */
     suspend fun awaitedStep(client: AgentClient): Pair<String, String>? {
         val read = client.decode<JsonObject>("GET", "/v0/onboarding/chat")
-        if (read["status"].str != "waiting") return null
+        if (read["continue_on_desktop"].bool == true || read["status"].str != "waiting") return null
         val item = read["awaiting"].str ?: return null
         val input = read["input"].obj ?: return null
         if (input["kind"].str != "step") return null

@@ -24,6 +24,9 @@ class Overlays {
 
     val isEmpty: Boolean get() = shown.isEmpty()
 
+    /** What is up now, to tell what comes up after. */
+    internal val up: Set<Any> get() = shown.toSet()
+
     internal fun add(dismiss: () -> Unit): Any = Shown(dismiss).also { shown += it }
 
     internal fun remove(entry: Any) {

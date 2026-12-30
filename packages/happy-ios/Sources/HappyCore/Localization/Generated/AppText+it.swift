@@ -1569,12 +1569,6 @@ extension ItalianText {
     public var native_genuiClusterSecret_unavailable: String { "Questo artefatto non può più salvare segreti." }
     public var native_lowPowerShimmer_title: String { "Riflesso in modalità risparmio energetico" }
     public var native_lowPowerShimmer_description: String { "Il lavoro in corso mantiene il riflesso con la modalità risparmio energetico attiva. Consuma più batteria." }
-    public var native_preview_open: String { "Apri anteprima" }
-    public var native_preview_failed: String { "Impossibile aprire l’anteprima" }
-    public var native_preview_offline: String { "Il computer è offline. Riprova quando si riconnette." }
-    public var native_preview_upgrade: String { "Aggiorna il software del computer per aprire le anteprime." }
-    public var native_preview_noCompute: String { "Nessun computer è collegato a questa conversazione." }
-    public var native_preview_unavailable: String { "L’anteprima non è disponibile. Riprova o chiedi all’agente una nuova anteprima." }
     public var native_privateTasks_toggle: String { "Privato" }
     public var native_privateTasks_title: String { "Crea un thread privato" }
     public var native_privateTasks_lede: String { "Solo tu puoi leggerlo. Resta fuori dalla memoria e puoi impostarne l’autodistruzione." }
@@ -2467,6 +2461,19 @@ extension ItalianText {
         "L’accesso a \(computer) è terminato. Accedi di nuovo dalle Impostazioni per aprire le pagine tramite questo computer."
     }
     public var native_browser_failure_29: String { "Impossibile aprire questa pagina" }
+    public func native_links_on(computer: String) -> String {
+        "Su \(computer)"
+    }
+    public var native_links_unavailable: String { "Non si può aprire qui" }
+    public var native_links_gone: String { "Computer non disponibile" }
+    public var native_links_goneDetail: String { "Questo computer non c’è più o non hai accesso." }
+    public var native_links_forbidden: String { "Non puoi usare questo computer" }
+    public var native_links_forbiddenDetail: String { "Il server non ti permette di aprirvi pagine." }
+    public var native_links_offline: String { "Computer offline" }
+    public var native_links_offlineDetail: String { "Questo computer è offline. Riprova quando torna online." }
+    public var native_links_noAgent: String { "Nessun agente su questo computer" }
+    public var native_links_noAgentDetail: String { "Le sue pagine si aprono tramite un agente che ci lavora. Chiedi a un agente di unirsi al computer, poi riprova." }
+    public var native_links_changedDetail: String { "Qualcosa è cambiato sul computer mentre la pagina si apriva. Riprova." }
     public var native_call_start: String { "Avvia chiamata vocale" }
     public var native_call_connecting: String { "Connessione…" }
     public var native_call_muted: String { "Microfono disattivato" }
@@ -2616,24 +2623,13 @@ extension ItalianText {
     public var native_chat_label_processes: String { "processi" }
     public var native_chat_label_tasks: String { "attività" }
     public var native_tools_commandNoOutput: String { "[Comando completato senza output]" }
-    public var native_cloudConnect_noServers: String { "Nessun server" }
-    public var native_cloudConnect_scanDesktop: String { "Apri Happy Desktop e scansiona il codice QR visualizzato." }
+    public var native_cloudConnect_noServers: String { "Ancora nessun server" }
     public var native_cloudConnect_accounts: String { "Account Happy" }
     public var native_cloudConnect_addAccount: String { "Aggiungi account" }
     public var native_cloudConnect_signOut: String { "Esci" }
     public var native_cloudConnect_signOutWarning: String { "I server di questo account verranno rimossi da questo dispositivo. Gli altri account resteranno invariati." }
     public var native_cloudConnect_appleFailed: String { "Impossibile accedere con Apple. Riprova o scegli un altro metodo di accesso." }
     public var native_cloudConnect_text: String { "Un piano di controllo robusto e ad alte prestazioni per i tuoi agenti, ospitato da Happy." }
-    public var native_cloudConnect_text_2: String { "Pensato per i team" }
-    public var native_cloudConnect_text_3: String { "Collabora con il tuo team su attività e documenti e condividi un feed." }
-    public var native_cloudConnect_text_4: String { "Pensato per tanti agenti" }
-    public var native_cloudConnect_text_5: String { "Esegui un numero qualsiasi di agenti, senza supervisione. Continuano a lavorare anche con il portatile chiuso." }
-    public var native_cloudConnect_text_6: String { "Permessi programmabili" }
-    public var native_cloudConnect_text_7: String { "Decidi cosa ogni agente può vedere e fare e tieni ciascuno isolato." }
-    public var native_cloudConnect_text_8: String { "Nessun vincolo" }
-    public var native_cloudConnect_text_9: String { "Mai legato al calcolo di altri. Usa il nostro o il tuo e procurati token e RAM ovunque." }
-    public var native_cloudConnect_text_10: String { "Open source privato" }
-    public var native_cloudConnect_text_11: String { "Condividiamo ogni riga di Happy Cloud con clienti selezionati e società di sicurezza per la revisione." }
     public var native_cloudConnect_continueAction: String { "Continua" }
     public var native_cloudConnect_expired: String { "L’accesso a Happy Cloud è terminato. Accedi di nuovo." }
     public var native_cloudConnect_apple: String { "Accedi con Apple" }
@@ -2643,20 +2639,17 @@ extension ItalianText {
     public var native_cloudConnect_lastUsed: String { "Ultimo usato" }
     public var native_cloudConnect_serversTitle: String { "I tuoi server" }
     public var native_cloudConnect_serversMessage: String { "Apri uno qualsiasi dei server a cui appartiene il tuo account." }
-    public var native_cloudConnect_pasteLinkMessage: String { "Incolla un link d’invito, oppure il link che mostra Happy Desktop." }
-    public func native_cloudConnect_signedInAs(email: String) -> String {
-        "Accesso come \(email)"
-    }
-    public var native_cloudConnect_signedIn: String { "Accesso a Happy Cloud effettuato" }
     public var native_cloudConnect_privateServerTitle: String { "Personale" }
     public var native_cloudConnect_privateServerSubtitle: String { "Privato · solo tu" }
     public func native_cloudConnect_continueSetup(name: String) -> String {
         "Continua a configurare \(name)"
     }
-    public var native_cloudConnect_useAnotherAccount: String { "Usa un altro account" }
     public var native_cloudConnect_join: String { "Unisciti" }
     public var native_cloudConnect_joined: String { "Unito" }
-    public var native_cloudConnect_createServer: String { "Crea server" }
+    public var native_cloudConnect_createOnDesktop: String { "Crea dal computer" }
+    public var native_cloudConnect_createHere: String { "Crea da questo telefono" }
+    public var native_cloudConnect_createHereTablet: String { "Crea da questo dispositivo" }
+    public var native_cloudConnect_continueOnMobile: String { "Continua sul cellulare" }
     public var native_cloudConnect_createTitle: String { "Crea il tuo server" }
     public func native_cloudConnect_createMessage(changeLater: String) -> String {
         "Dai un nome al nuovo server del tuo team. \(changeLater)"
@@ -2727,7 +2720,6 @@ extension ItalianText {
     public var native_cloudConnect_photoFailed: String { "Impossibile caricare la tua foto. Puoi aggiungerla più tardi in Impostazioni › Profilo." }
     public var native_cloudEmail_action: String { "Continua con l’email" }
     public var native_cloudEmail_emailTitle: String { "Accedi con l’email" }
-    public var native_cloudEmail_emailMessage: String { "Ti invieremo un codice via email per accedere o creare il tuo account Happy Cloud." }
     public var native_cloudEmail_send: String { "Invia codice" }
     public var native_cloudEmail_emailMissing: String { "Inserisci il tuo indirizzo email." }
     public var native_cloudEmail_codeTitle: String { "Controlla la tua email" }
@@ -5163,6 +5155,7 @@ extension ItalianText {
         "Eliminare “\(name)”?"
     }
     public var native_sidebarArrangement_deleteBody: String { "I suoi elementi fissati vengono tolti. Non viene eliminato nulla al suo interno e le attività restano come sono." }
+    public var native_sidebarArrangement_deleteBodyLinks: String { "I suoi elementi fissati vengono tolti e i link presenti solo qui vengono eliminati. Non viene eliminato altro e le attività restano come sono." }
     public var native_sectionAdd_label_bot: String { "Nuovo bot" }
     public var native_sectionAdd_label_task: String { "Nuova attività" }
     public var native_sectionAdd_label_channel: String { "Aggiungi canali" }
@@ -5252,9 +5245,7 @@ extension ItalianText {
     public func native_spaces_source(version: String) -> String {
         "Fork della v\(version)"
     }
-    public var native_start_button: String { "Inizia" }
     public var native_start_more: String { "Altro" }
-    public var native_start_close: String { "Chiudi" }
     public var native_start_enterLink: String { "Inserisci il link manualmente" }
     public var native_start_enterLinkTitle: String { "Inserisci link" }
     public func native_start_replay(title: String) -> String {
@@ -5263,18 +5254,8 @@ extension ItalianText {
     public var native_start_installChoose: String { "Scegli Link Mobile App durante la configurazione iniziale." }
     public var native_start_installSettings: String { "Oppure vai in Settings › Mobile access." }
     public var native_start_installDownloadPrefix: String { "Scaricalo da " }
-    public var native_start_toggleSelfHosted: String { "Self Hosted" }
-    public var native_start_toggleCloud: String { "Cloud" }
-    public var native_start_cloudTag: String { "Beta" }
-    public var native_start_cloudTagWaitlist: String { "Beta · Lista d’attesa" }
-    public var native_start_cloudAction: String { "Continua" }
-    public var native_start_computerAction: String { "Associa il mio computer" }
-    public var native_start_or: String { "oppure" }
-    public var native_start_noComputer: String { "Non hai accesso a un computer?" }
-    public var native_start_signUpTitle: String { "Crea il tuo account" }
-    public var native_start_signUpBody: String { "Accedi o registrati. Poi collegherai il tuo computer." }
     public var native_start_stepDownloadPrefix: String { "Scarica Happy sul tuo computer da " }
-    public var native_start_stepFollow: String { "Segui la configurazione finché non vedi un codice QR." }
+    public var native_start_stepFollow: String { "Segui la configurazione finché non vedi il codice QR di abbinamento." }
     public var native_start_text: String { "Qualsiasi modello. Il tuo team. Una sola app." }
     public var native_start_text_2: String { "Happy integra modelli, team e calcolo in un’unica app open source." }
     public var native_start_text_3: String { "Multiplayer per natura" }
@@ -6836,4 +6817,36 @@ extension ItalianText {
     public var native_sidebarArrangementRows_emptyFolder: String { "Cartella vuota" }
     public var native_sidebarArrangementStore_notAList: String { "Cartelle e schede divise si possono fissare solo in un elenco, non come icone." }
     public var native_sidebarArrangement_shareFolder: String { "Condividi…" }
+    public var native_userLocation_title: String { "Posizione" }
+    public var native_userLocation_share: String { "Condividi la posizione del dispositivo" }
+    public var native_userLocation_shareFooter: String { "Happy invia a questo server la tua posizione approssimativa, solo mentre l’app è aperta. Gli agenti non la ricevono. Gli artefatti e gli spazi che apri possono leggerla. Vale per questo dispositivo su questo server; se la disattivi, la posizione viene eliminata dal server." }
+    public var native_userLocation_onProfile: String { "Mostra la mia posizione sul mio profilo" }
+    public var native_userLocation_onProfileFooter: String { "Le persone su questo server vedono città, regione e Paese sul tuo profilo, mai le coordinate. Vale anche per il luogo stimato dalla tua rete." }
+    public var native_userLocation_deniedTitle: String { "L’accesso alla posizione è disattivato" }
+    public var native_userLocation_denied: String { "Per condividere la tua posizione approssimativa, consenti a Happy di usarla in Impostazioni, poi riattiva questa opzione." }
+    public var native_userLocation_restricted: String { "L’accesso alla posizione è limitato su questo dispositivo da Tempo di utilizzo o da un profilo del dispositivo." }
+    public var native_userLocation_openSettings: String { "Apri Impostazioni" }
+    public var native_userLocation_loadFailed: String { "Impossibile caricare le impostazioni della posizione." }
+    public var native_userLocation_saveFailed: String { "Impossibile salvare le impostazioni della posizione." }
+    public var native_userLocation_timeAndPlace: String { "Ora e posizione" }
+    public var native_userLocation_localTime: String { "Ora locale" }
+    public var native_userLocation_language: String { "Lingua" }
+    public var native_userLocation_lastDevice: String { "Ultimo dispositivo attivo" }
+    public var native_userLocation_phone: String { "Telefono" }
+    public var native_userLocation_tablet: String { "Tablet" }
+    public var native_userLocation_computer: String { "Computer" }
+    public var native_userLocation_place: String { "Posizione" }
+    public var native_userLocation_coordinates: String { "Coordinate" }
+    public func native_userLocation_fromNetwork(place: String) -> String {
+        "\(place) (stimata dalla rete)"
+    }
+    public func native_userLocation_fromDevice(distance: String) -> String {
+        "Entro \(distance) (dal dispositivo)"
+    }
+    public func native_userLocation_placeFromDevice(place: String, distance: String) -> String {
+        "\(place), entro \(distance) (dal dispositivo)"
+    }
+    public func native_userLocation_placeOnlyFromDevice(place: String) -> String {
+        "\(place) (dal dispositivo)"
+    }
 }

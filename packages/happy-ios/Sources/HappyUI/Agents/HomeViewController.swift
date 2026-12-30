@@ -78,6 +78,7 @@ final class HomeViewController: UIViewController {
     /// The Surfaces and artifacts the phone keeps, searched as it types.
     private var surfaceCatalog: SurfaceCatalogFeed?
     private var catalogWatches: [Task<Void, Never>] = []
+    private var unjoinedForSearch: [Row]?
     private var surfaces: [AgentWire.Surface] = []
     private var artifacts: [ArtifactSummary] = []
     /// The people search found on a Happy Cloud server, by user ID, read
@@ -124,6 +125,7 @@ final class HomeViewController: UIViewController {
     /// The rows home's list draws: the new sidebar's while the server
     /// keeps a layout (`HomeSnapshot.arranged`), else home's own.
     private var shownRows: [Row] = []
+    private var waitingForViewport = false
 
     /// The rows home's list draws; with the drawer beside it, without the
     /// places the drawer lists. A Space or an automaton shared with the
@@ -262,6 +264,11 @@ final class HomeViewController: UIViewController {
         keepPlace()
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if session?.isCloud == true { warmUp() }
+    }
+
     /// No ground as the iPad's sidebar: the system's sidebar shows there.
     private func applyGround() {
         view.backgroundColor = traitCollection.isSidebarColumn ? .clear : UIColor(Palette.groupedGround)
@@ -301,6 +308,7 @@ final class HomeViewController: UIViewController {
             sidebar.apply(listed(shownRows))
         }
         sidebar.images = session?.images
+        sidebar.scripts = session?.scripts
         resultsView.list.images = session?.images
         sidebar.apply([])
         shownRows = []
@@ -355,16 +363,26 @@ final class HomeViewController: UIViewController {
         // old list's bots and tasks move among their peers and leave the
         // person's list.
         if (agentHome.arranged != nil) != (sidebar.onArrange != nil) {
-            sidebar.onArrange = agentHome.arranged == nil ? nil : { [weak self] item, place, after in
+            sidebar.onArrange = agentHome.arranged == nil ? nil : { [weak self] change in
                 guard let store = self?.session?.engine.arrangement else { return }
-                // Into a folder or within it; anywhere else takes it out of one.
-                if let folderId = place.flatMap(SidebarArrangement.folderId) {
-                    Task { await store.folderItemMove(folderId, item: item, after: after) }
-                } else {
-                    Task { await store.itemMove(item, widgetId: place, after: after) }
+                Task {
+                    switch change {
+                    case .item(let item, let place, let after):
+                        // Into a folder or within it; anywhere else takes it out of one.
+                        if let folderId = place.flatMap(SidebarArrangement.folderId) {
+                            await store.folderItemMove(folderId, item: item, after: after)
+                        } else {
+                            await store.itemMove(item, widgetId: place, after: after)
+                        }
+                    case .apart(let item, let kind, let after, let widgetId):
+                        await store.itemPinApart(item, kind: kind, after: after, widgetId: widgetId)
+                    case .widget(let widgetId, let after):
+                        await store.widgetMove(widgetId, after: after)
+                    }
                 }
             }
         }
+        sidebar.admitsWidget = (arrangement?.space.widgets.count ?? 0) < SidebarArrangement.Limits.widgets
         if previousShown != shownRows {
             sidebar.apply(listed(shownRows))
             if shownBeside != nil { updateSelection() }
@@ -521,6 +539,13 @@ final class HomeViewController: UIViewController {
         surfaceCatalog = feed
         let artifacts = session.engine.artifacts
         catalogWatches = [
+            Task { [weak self, engine = session.engine] in
+                for await rows in await engine.taskCatalogUpdates() {
+                    guard let self, !Task.isCancelled, search != nil else { return }
+                    unjoinedForSearch = rows
+                    showResults()
+                }
+            },
             Task { [weak self] in
                 await feed.start()
                 for await state in await feed.states() {
@@ -543,6 +568,7 @@ final class HomeViewController: UIViewController {
     private func stopCatalogs() {
         catalogWatches.forEach { $0.cancel() }
         catalogWatches = []
+        unjoinedForSearch = nil
         if let feed = surfaceCatalog { Task { await feed.stop() } }
         surfaceCatalog = nil
     }
@@ -658,7 +684,7 @@ final class HomeViewController: UIViewController {
     /// it. A sidebar row opens as the sidebar opens it. `best` is where the
     /// list stands among the other sections (`Search.foundBest`).
     private func foundResults(for query: String, remote answer: [HappyCore.Search.Result]?, scope: HappyCore.Search.Scope = .everything) -> (rows: [Row], runs: [String: () -> Void], best: Int) {
-        let local = Array(HappyCore.Search.local(rows: searchRows + (scope == .channels ? hiddenChannels : []), unjoined: agentHome.unjoinedTasks, surfaces: surfaces, artifacts: artifacts, spaces: servesSpacesNow ? spaceApps : [],
+        let local = Array(HappyCore.Search.local(rows: searchRows + (scope == .channels ? hiddenChannels : []), unjoined: unjoinedForSearch ?? agentHome.unjoinedTasks, surfaces: surfaces, artifacts: artifacts, spaces: servesSpacesNow ? spaceApps : [],
                                                  automata: agentHome.automata.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }, cluster: session?.isCloud == true, query: query, scope: scope).prefix(scope.foundLimit))
         let names = searchNames()
         // A Space found, or the Spaces catalog, opens only where the computer serves Spaces.
@@ -1093,6 +1119,9 @@ final class HomeViewController: UIViewController {
             guard let id = row.targetId else { return }
             sidebar.selectedRowId = row.id
             openArtifact(id: id, type: row.surfaceType ?? "", title: row.label, row: row.id)
+        case .space where row.targetKind == SidebarPlacedItems.linkKind:
+            guard let link = row.link else { return }
+            open(link, session: session)
         case .space where row.targetKind == "space":
             // A Space shared with the person: its published version.
             guard let id = row.targetId, session.snapshot.references.servesSpaces else { return }
@@ -1231,10 +1260,10 @@ final class HomeViewController: UIViewController {
                 place.append(MenuItem(title: S.pinAsIcon, icon: "apps-outline") { Task { await store.itemPin(item, kind: .icons) } })
             }
         }
-        // A bot goes large where the space has no avatars widget yet, or
-        // its one has room for it.
+        // Anything but a split goes large where the space has no avatars
+        // widget yet, or its one has room for it.
         let avatars = arrangement?.space.widgets.first { $0.kind == .avatars }
-        if item.hasPrefix("bot:"), avatars.map({ !$0.items.contains(item) && $0.admits(item) }) ?? true {
+        if !SidebarArrangement.isSplit(item), avatars.map({ !$0.items.contains(item) && $0.admits(item) }) ?? true {
             place.append(MenuItem(title: S.pinAsAvatar, icon: "person-circle-outline") { Task { await store.itemPin(item, kind: .avatars) } })
         }
         // A split's own first: its two items stand on their own again.
@@ -1441,9 +1470,13 @@ final class HomeViewController: UIViewController {
     }
 
     private func deleteSpace(_ space: SidebarArrangement.Space) {
-        guard let store = session?.engine.arrangement, let host = parent ?? navigationController?.topViewController else { return }
+        guard let session, let host = parent ?? navigationController?.topViewController else { return }
+        let store = session.engine.arrangement
+        // The server deletes the links that stand only in it.
+        let links = session.snapshot.references.servesLinks && (space.widgets.flatMap(\.items) + space.recents).contains { $0.hasPrefix("link:") }
         Task { @MainActor in
-            guard await Alerts.confirm(Strings.SidebarArrangement.deleteConfirm(space.name), Strings.SidebarArrangement.deleteBody,
+            guard await Alerts.confirm(Strings.SidebarArrangement.deleteConfirm(space.name),
+                                       links ? Strings.SidebarArrangement.deleteBodyLinks : Strings.SidebarArrangement.deleteBody,
                                        confirmTitle: Strings.SidebarArrangement.delete, destructive: true, on: host) else { return }
             await store.spaceRemove(space.id)
         }
@@ -1801,7 +1834,24 @@ extension HomeViewController {
     private func warmUp() {
         guard let session, !snapshot.allRows.isEmpty else { return }
         let shown = sidebar.shownRows
-        session.warm.update(rows: shown.isEmpty ? snapshot.rows : shown, visible: shown.isEmpty ? nil : sidebar.visibleRange, references: snapshot.references, verified: agentHome.live && !agentHome.syncing)
+        let visible = shown.isEmpty ? nil : sidebar.visibleRange
+        if session.isCloud, sidebar.window != nil {
+            if visible != nil { session.warm.didDisplay() }
+            else if !shown.isEmpty, !waitingForViewport {
+                // A list can have applied the rows before their views exist.
+                // Don't depend on a later home event to measure the viewport.
+                waitingForViewport = true
+                Task { [weak self, weak session] in
+                    await self?.sidebar.settle()
+                    guard let self else { return }
+                    defer { waitingForViewport = false }
+                    guard let session, self.session === session, sidebar.window != nil else { return }
+                    session.warm.didDisplay()
+                    warmUp()
+                }
+            }
+        }
+        session.warm.update(rows: shown.isEmpty ? snapshot.rows : shown, visible: visible, references: snapshot.references, verified: agentHome.live && !agentHome.syncing)
     }
 }
 

@@ -37,7 +37,6 @@ import com.slopus.happy.R
 import com.slopus.happy.connection.PairingState
 import com.slopus.happy.ui.components.RoundButton
 import com.slopus.happy.ui.components.RoundButtonDisplay
-import com.slopus.happy.ui.start.HeroActionsTop
 import com.slopus.happy.ui.start.HeroStep
 import com.slopus.happy.ui.start.HeroTitle
 import com.slopus.happy.ui.start.StartGallerySpec
@@ -149,7 +148,6 @@ fun PairingScreen(
                 Emoji(state.emoji)
             }
             actions = {
-                HeroActionsTop()
                 // Neither is the default (Kirill): the same neutral pill, width and weight, so the emoji decide, not the button.
                 NeutralAction(stringResource(R.string.pairing_match), { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.PairEmojiMatch); onConfirm() }, ink, Modifier.testTag(PairingTags.MATCH))
                 Spacer(Modifier.height(PairingSpec.actionGap))
@@ -166,7 +164,6 @@ fun PairingScreen(
                 Emoji(state.emoji)
             }
             actions = {
-                HeroActionsTop()
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(PairingSpec.actionGap)) {
                     Spinner()
                     Line(stringResource(R.string.pairing_confirming, state.agentName))
@@ -180,10 +177,10 @@ fun PairingScreen(
             }
             actions = if (state.opening) {
                 // Nothing to press: confirmed on both sides, the connection opens by itself (PairingFlow's open).
-                { HeroActionsTop(); Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Spinner() } }
+                { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Spinner() } }
             } else {
                 // It didn't open by itself: Done opens it.
-                { HeroActionsTop(); RoundButton(stringResource(R.string.pairing_done), onDone, Modifier.testTag(PairingTags.DONE)) }
+                { RoundButton(stringResource(R.string.pairing_done), onDone, Modifier.testTag(PairingTags.DONE)) }
             }
         }
         is PairingState.Failed -> {
@@ -196,7 +193,7 @@ fun PairingScreen(
                     } ?: state.message,
                 )
             }
-            actions = { HeroActionsTop(); RoundButton(stringResource(R.string.pairing_done), onDone, Modifier.testTag(PairingTags.DONE)) }
+            actions = { RoundButton(stringResource(R.string.pairing_done), onDone, Modifier.testTag(PairingTags.DONE)) }
         }
     }
 

@@ -123,7 +123,8 @@ final class OnboardingDriver {
 
     /// The initial read from this join can only precede a live response.
     func seed(_ onboarding: Onboarding) {
-        if answered == nil { try? take(onboarding) }
+        // A join snapshot has no chat ownership. Wait for the live read before opening gates.
+        if answered == nil, !onboarding.hasOpenChat { try? take(onboarding) }
     }
 
     private func take(_ onboarding: Onboarding) throws {
@@ -136,7 +137,7 @@ final class OnboardingDriver {
             // previous binding may carry over to this session.
             resetWalk()
         }
-        if onboarding.desktopHandoff != nil, !onboarding.canFinishOnPhone { cancelCompletion() }
+        if onboarding.continueOnDesktop || (onboarding.desktopHandoff != nil && !onboarding.canFinishOnPhone) { cancelCompletion() }
         rechecking = false
         answered = onboarding
         if onboarding.finished, let chief = onboarding.chiefOfStaff { chiefIntro = chief.started ? nil : chief }
@@ -360,7 +361,7 @@ final class OnboardingDriver {
     private var queue: [CheckedContinuation<Void, Never>] = []
     private var reading = false
 
-    func read(skipping gate: OnboardingGate? = nil) async throws {
+    func read(skipping gate: OnboardingGate? = nil, initial: Onboarding? = nil) async throws {
         let requestedBinding = binding
         if reading { await withCheckedContinuation { queue.append($0) } }
         reading = true
@@ -405,16 +406,17 @@ final class OnboardingDriver {
             }
             send(.leave(gate.id))
         } else {
-            try await refresh()
+            try await refresh(initial: answered == nil ? initial : nil)
         }
     }
 
     /// Called inside the read queue, including when a skip lost its answer.
-    private func refresh() async throws {
+    private func refresh(initial: Onboarding? = nil) async throws {
         let revision = readRevision
         do {
             notifications = await Self.notificationPermission()
-            let answer = try await client.onboarding()
+            let answer: Onboarding
+            if let initial, !initial.hasOpenChat { answer = initial } else { answer = try await client.onboarding() }
             try Task.checkCancellation()
             guard !stopped else { throw CancellationError() }
             if revision == readRevision { try take(answer) }

@@ -1,0 +1,1 @@
+{"genuiRender":1,"compiler":"1.2.0","fallback":"flight","root":"card","elements":{"card":{"type":"box","props":{"role":"card","gap":"blocks","flush":true},"children":["flight"]},"flight":{"type":"html","props":{"file":"media/0","title":"SU543, Dubai to Moscow, 45 min late","height":"tall"}}}}

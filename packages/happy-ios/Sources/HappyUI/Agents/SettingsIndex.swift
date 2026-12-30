@@ -96,6 +96,9 @@ enum SettingsIndex {
     /// server without asking (`ClientToolPermissions`). Not in `computer`:
     /// search would find it where the server has no client tools.
     static var agentActions: Entry { Entry(id: "agent-actions", title: Strings.ClientTools.settingsTitle, glyph: "hand-left-outline", tile: .teal) }
+    /// On Privacy: who is told where this device is. Not in `computer`:
+    /// search would find it where the server keeps no locations.
+    static var location: Entry { Entry(id: "location", title: Strings.UserLocation.title, glyph: "location-outline", tile: .green) }
     static var appearance: Entry { Entry(id: "appearance", title: Strings.Settings.appearance, glyph: "color-palette-outline", tile: .purple) }
     static var about: Entry { Entry(id: "about", title: Strings.Settings.about, glyph: "information-circle-outline", tile: .gray) }
     static var connectAgent: Entry { Entry(id: "connect-agent", title: Strings.SettingsActions.addAgent, glyph: "add-outline", tile: .action) }

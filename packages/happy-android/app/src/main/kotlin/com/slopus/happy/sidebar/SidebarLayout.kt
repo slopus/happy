@@ -7,6 +7,7 @@ import com.slopus.happy.chat.arr
 import com.slopus.happy.chat.long
 import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
+import com.slopus.happy.links.PlaceLink
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -21,7 +22,7 @@ import kotlinx.serialization.json.put
  * What one sidebar entry stands for, by the server's own ID for it
  * (happy-cluster docs/sidebar-layout.md, "Items"): a bot, a task, a channel or
  * direct message, an automaton, a Happy Space, a widget, one of the app's own
- * pages, two of them split ([SidebarSplit]), or a folder of them ([SidebarFolder]).
+ * pages, a link ([SidebarLink]), two of them split ([SidebarSplit]), or a folder of them ([SidebarFolder]).
  * Keys are plain strings (`bot:<id>`); these read and make them.
  */
 object SidebarItem {
@@ -42,7 +43,7 @@ object SidebarItem {
     const val WIDGETS = com.slopus.happy.widgets.Widget.NAV_ITEM
 
     private val NAV = setOf(ACTIVITY, ARTIFACTS, AUTOMATIONS, PIPELINES, WIDGETS, HANDBOOK, MEMORY, FILES, PLUGINS, INBOX, SPACES, PROJECTS)
-    private val KINDS = setOf("nav", "bot", "task", "channel", "automaton", "space", "widget", "split", "project", "artifact", "vault", "agent", "folder")
+    private val KINDS = setOf("nav", "bot", "task", "channel", "automaton", "space", "widget", "split", "project", "artifact", "vault", "agent", "folder", "link")
     private const val OLD_VAULT = "surface"
     private const val SPLIT = "split:"
     private const val FOLDER = "folder:"
@@ -59,6 +60,7 @@ object SidebarItem {
     fun agent(id: String) = "agent:$id"
     /** A Happy Cloud server's project's tab (prototype), not Happy Agent's projects. */
     fun project(id: String) = "project:$id"
+    fun link(id: String) = "link:$id"
     fun widget(id: String) = com.slopus.happy.widgets.Widget.item(id)
     fun split(id: String) = SPLIT + id
     fun folder(id: String) = FOLDER + id
@@ -98,27 +100,23 @@ object SidebarItem {
         return value
     }
 
-    /** A bot: the one kind an avatars widget holds. */
-    fun isBot(key: String) = key.startsWith("bot:")
-
     /** The server keeps it in every space's recents on its own: a bot, a task, a channel or direct message. */
     fun implicit(key: String) = key.startsWith("bot:") || key.startsWith("task:") || key.startsWith("channel:")
 }
 
 /**
  * A widget is one block of pinned items: [List] draws them as rows, [Icons] as
- * a grid of tiles, [Avatars] as large tiles of bots alone, at most
- * [SidebarLayout.LIMIT_AVATARS].
+ * a grid of tiles, [Avatars] as large tiles, at most [SidebarLayout.LIMIT_AVATARS].
  */
 enum class SidebarWidgetKind(val wire: String) { List("list"), Icons("icons"), Avatars("avatars") }
 
 @Immutable
 data class SidebarWidget(val id: String, val kind: SidebarWidgetKind, val items: List<String>) {
-    /** [item] may come in: an avatars widget takes bots alone, and no more once full; icons anything but a split or a folder; a list all. */
+    /** [item] may come in: a list takes all; icons and avatars anything but a split or a folder, and avatars no more once full. */
     fun admits(item: String): Boolean = when (kind) {
         SidebarWidgetKind.List -> true
         SidebarWidgetKind.Icons -> !SidebarItem.isGroup(item)
-        SidebarWidgetKind.Avatars -> SidebarItem.isBot(item) && (item in items || items.size < SidebarLayout.LIMIT_AVATARS)
+        SidebarWidgetKind.Avatars -> !SidebarItem.isGroup(item) && (item in items || items.size < SidebarLayout.LIMIT_AVATARS)
     }
 }
 
@@ -199,9 +197,9 @@ data class SidebarSpace(
     /** The widget that pins [item], if one does. */
     fun widgetOf(item: String): SidebarWidget? = widgets.firstOrNull { item in it.items }
 
-    /** [item] can be pinned as a large avatar here: a bot, and the space has no avatars widget or its first has room. */
+    /** [item] can be pinned as a large avatar here: no split or folder, and the space has no avatars widget or its first has room. */
     fun pinsAsAvatar(item: String): Boolean =
-        SidebarItem.isBot(item) && widgets.firstOrNull { it.kind == SidebarWidgetKind.Avatars }?.admits(item) != false
+        !SidebarItem.isGroup(item) && widgets.firstOrNull { it.kind == SidebarWidgetKind.Avatars }?.admits(item) != false
 
     /** The split [item] is one half of, if any. */
     fun splitOf(item: String): SidebarSplit? = splits.firstOrNull { item in it.items }
@@ -211,6 +209,17 @@ data class SidebarSpace(
 
     /** [key] has an entry of its own here, pinned or in the recents. */
     fun stands(key: String) = key in recents || widgetOf(key) != null
+}
+
+/** A link the person has in their layout (`links`): `link:<id>` stands as any item, but in no split. */
+@Immutable
+data class SidebarLink(val id: String, val title: String, val link: PlaceLink) {
+    companion object {
+        fun of(value: JsonElement?): SidebarLink? {
+            val o = value.obj ?: return null
+            return SidebarLink(o["id"].str ?: return null, o["title"].str ?: return null, PlaceLink.of(o["link"]))
+        }
+    }
 }
 
 /**
@@ -226,6 +235,8 @@ data class SidebarLayout(
     val revision: Long,
     /** Every folder that stands in one of the spaces, by ID. */
     val folders: List<SidebarFolder> = emptyList(),
+    /** Every link the person has in one of the spaces. */
+    val links: List<SidebarLink> = emptyList(),
 ) {
     /** The folders standing in [space], in no order. */
     fun foldersIn(space: SidebarSpace): List<SidebarFolder> = folders.filter { space.stands(it.key) }
@@ -258,7 +269,7 @@ data class SidebarLayout(
             is SidebarOp.CreateSpace -> if (spaces.size >= LIMIT_SPACES) this else copy(
                 spaces = spaces + SidebarSpace(
                     op.spaceId, op.name,
-                    listOf(SidebarWidget("${op.spaceId}:pinned", SidebarWidgetKind.List, DEFAULT_PINS)),
+                    listOf(SidebarWidget(startingWidget(op.spaceId), SidebarWidgetKind.List, DEFAULT_PINS)),
                     // Its implicit items come with the server's answer.
                     recents = emptyList(),
                 ),
@@ -296,7 +307,7 @@ data class SidebarLayout(
                 val there = op.item in list
                 if (!op.placed && there && op.item !in space.hidden) return@change null
                 if (target != null && !there && target.items.size >= LIMIT_PINNED) return@change null
-                // The server's `not_a_bot` and `too_many_avatars`.
+                // The server's `not_a_list` and `too_many_avatars`.
                 if (target != null && !target.admits(op.item)) return@change null
                 val placed = if (!op.placed) {
                     if (target != null) list + op.item else listOf(op.item) + list
@@ -412,6 +423,9 @@ data class SidebarLayout(
         /** What every new space starts with pinned, in one list. */
         val DEFAULT_PINS = listOf(SidebarItem.ACTIVITY, SidebarItem.ARTIFACTS, SidebarItem.AUTOMATIONS)
 
+        /** The ID of the widget the space made here as [spaceId] starts with, until the server names both. */
+        internal fun startingWidget(spaceId: String) = "$spaceId:pinned"
+
         /** What is drawn before the server has answered: the Home every member starts with. */
         val Starting = SidebarLayout(
             listOf(SidebarSpace("home", "Home", listOf(SidebarWidget("home-pinned", SidebarWidgetKind.List, DEFAULT_PINS)), emptyList())),
@@ -492,6 +506,7 @@ data class SidebarLayout(
                 },
                 revision = revision,
                 folders = folders,
+                links = o["links"].arr.orEmpty().mapNotNull(SidebarLink::of),
             )
         }
 
@@ -539,8 +554,8 @@ sealed interface SidebarOp {
     data class RenameSpace(override val spaceId: String, val name: String) : SidebarOp
     data class MoveSpace(override val spaceId: String, val afterSpaceId: String?) : SidebarOp
     data class RemoveSpace(override val spaceId: String) : SidebarOp
-    /** A new widget after [afterWidgetId], or first for null: one made here goes first. */
-    data class CreateWidget(override val spaceId: String, val widgetId: String, val kind: SidebarWidgetKind, val afterWidgetId: String? = null) : SidebarOp
+    /** A new widget after [afterWidgetId], or first for null. */
+    data class CreateWidget(override val spaceId: String, val widgetId: String, val kind: SidebarWidgetKind, val afterWidgetId: String?) : SidebarOp
     data class MoveWidget(override val spaceId: String, val widgetId: String, val afterWidgetId: String?) : SidebarOp
     data class RemoveWidget(override val spaceId: String, val widgetId: String) : SidebarOp
 
@@ -674,7 +689,7 @@ sealed interface SidebarOp {
         get() = when (this) {
             is CreateSpace -> false
             is CreateWidget -> spaceId.startsWith(LOCAL) || afterWidgetId?.startsWith(LOCAL) == true
-            is MoveWidget -> spaceId.startsWith(LOCAL) || widgetId.startsWith(LOCAL)
+            is MoveWidget -> spaceId.startsWith(LOCAL) || widgetId.startsWith(LOCAL) || afterWidgetId?.startsWith(LOCAL) == true
             is RemoveWidget -> spaceId.startsWith(LOCAL) || widgetId.startsWith(LOCAL)
             is MoveItem -> spaceId.startsWith(LOCAL) || widgetId?.startsWith(LOCAL) == true || local(item) || afterItem?.let(::local) == true
             is RemoveItem -> spaceId.startsWith(LOCAL) || local(item)

@@ -145,6 +145,7 @@ data class KeptConversation(
                 put("name", block.name)
                 put("status", block.status)
                 block.presentation?.let { put("presentation", presentationJson(it)) }
+                if (block.detailsOmitted) put("detailsOmitted", true)
                 block.form?.let { put("form", it) }
                 block.formRef?.let { put("formRef", it) }
                 block.arguments?.let { put("arguments", it) }
@@ -225,6 +226,12 @@ data class KeptConversation(
                 presentation.title?.let { put("title", it) }
                 presentation.version?.let { put("version", it) }
                 presentation.shows?.let { put("shows", it) }
+            }
+            is Presentation.Link -> buildJsonObject {
+                put("type", "link")
+                presentation.link?.let { put("link", it) }
+                put("title", presentation.title)
+                presentation.computerName?.let { put("computerName", it) }
             }
             is Presentation.UserInput -> buildJsonObject {
                 put("type", "user_input")

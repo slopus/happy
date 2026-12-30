@@ -25,8 +25,66 @@ struct GenUIBuilt: @unchecked Sendable {
     /// Each picture's node and file, and how long its longer side is drawn
     /// in points once it covers its box.
     let images: [(node: UltraNode, file: String, side: CGFloat)]
+    /// Those that play, in place of a still: each one's place in the document, too.
+    let films: [GenUIFilmNode]
+    /// A widget's web pages.
+    let pages: [GenUIPageNode]
     /// A form's parts drawn from its state (`GenUIForm`).
     let form: GenUIFormNodes
+
+    /// This card carried onto the nodes `shown` has on screen, where the
+    /// two are the same shape: a script's next card, in which only words
+    /// and numbers moved. The views stay, so VoiceOver keeps its place and
+    /// nothing is mounted again. Nil where the shapes differ, the card is
+    /// large, or it has answers, carousels or fields, which hold on to
+    /// their own nodes.
+    func carried(onto shown: GenUIBuilt) -> GenUIBuilt? {
+        for card in [self, shown] where !(card.choices.isEmpty && card.secrets.isEmpty && card.snaps.isEmpty && card.form.isEmpty) { return nil }
+        var pairs: [(from: UltraNode, to: UltraNode)] = [(root, shown.root)]
+        var next = 0
+        while next < pairs.count {
+            let (from, to) = pairs[next]
+            next += 1
+            let new = from.children, old = to.children
+            guard type(of: from) == type(of: to), new.count == old.count, pairs.count + new.count <= 400,
+                  (from.onPress == nil) == (to.onPress == nil), (from.onPressIn == nil) == (to.onPressIn == nil), (from.drawing == nil) == (to.drawing == nil) else { return nil }
+            pairs += zip(new, old).map { ($0, $1) }
+        }
+        var places: [ObjectIdentifier: UltraNode] = [:]
+        for (from, to) in pairs {
+            places[ObjectIdentifier(from)] = to
+            to.style = from.style
+            to.accessibility = from.accessibility
+            to.pressedOpacity = from.pressedOpacity
+            // Not its press-in and -out, which light the ground beside them: the shown node's own.
+            to.onPress = from.onPress
+            if let drawing = from.drawing { to.drawing = drawing }
+        }
+        func place(_ node: UltraNode) -> UltraNode { places[ObjectIdentifier(node)] ?? node }
+        return GenUIBuilt(plan: plan, root: shown.root, dark: dark, drawn: drawn.map { (place($0.node), $0.make) }, choices: [:], secrets: [:], snaps: [],
+                          images: images.map { (place($0.node), $0.file, $0.side) }, films: films.map { $0.on(place($0.node)) },
+                          pages: pages.map { GenUIPageNode(node: place($0.node), key: $0.key, page: $0.page, title: $0.title) }, form: form)
+    }
+}
+
+/// A web page (`WidgetPageView`), over its node.
+struct GenUIPageNode: @unchecked Sendable {
+    let node: UltraNode
+    let key: String
+    let page: GenUIHTML
+    let title: NSAttributedString
+}
+
+/// A picture that plays (`GenUIMotionView`), over its node.
+struct GenUIFilmNode: @unchecked Sendable {
+    let node: UltraNode
+    /// The element's own, the same from one card of a script to the next.
+    let key: String
+    let file: String
+    let side: CGFloat
+    let animate: GenUIImage.Animate
+
+    func on(_ node: UltraNode) -> GenUIFilmNode { GenUIFilmNode(node: node, key: key, file: file, side: side, animate: animate) }
 }
 
 /// A choice's nodes: what its group's answer changes.
@@ -43,6 +101,8 @@ struct GenUIChoiceNodes: @unchecked Sendable {
     let group: String
     let node: UltraNode
     let look: Look
+    /// A main button's: whether it was chosen, which its fill and label follow.
+    var primary: GenUIPrimaryCell?
     /// A `plugin` element: "Set up" rather than "Saved" when done.
     var plugin = false
     /// A `handbook_apply` element: "Applied", and no longer pressable, when done.
@@ -104,6 +164,8 @@ struct GenUIRuns: Equatable, Sendable {
     var handbook: GenUIHandbookRights?
     /// Drawn only (a card in a channel): nothing in it runs.
     var displayOnly = false
+    /// A widget whose script is running: its own buttons (`WidgetScript.tap`), and no other `tool`.
+    var scriptTaps = false
 
     init(host: GenUIHost, sends: Bool, forms: Bool = false) {
         self.host = host
@@ -117,6 +179,7 @@ struct GenUIRuns: Equatable, Sendable {
     func callAsFunction(_ action: GenUIAction) -> Bool {
         if displayOnly { return false }
         if case .submit = action { return submits }
+        if WidgetScript.tap(action) != nil { return scriptTaps }
         if messageOnly && !GenUIMessage.enables(action) { return false }
         guard host.enables(action) else { return false }
         switch action {
@@ -176,6 +239,8 @@ final class GenUINodeBuilder {
     private var secrets: [String: GenUIChoiceNodes] = [:]
     private var snaps: [(node: UltraScrollNode, stops: [CGFloat])] = []
     private var images: [(node: UltraNode, file: String, side: CGFloat)] = []
+    private var films: [GenUIFilmNode] = []
+    private var pages: [GenUIPageNode] = []
     private var form = GenUIFormNodes()
 
     private init(interaction: GenUIInteraction, dark: Bool, runs: GenUIRuns, words: GenUIWords) {
@@ -192,7 +257,7 @@ final class GenUINodeBuilder {
         let builder = GenUINodeBuilder(interaction: interaction, dark: dark, runs: runs, words: words)
         let root = builder.node(plan.root, absolute: false)
         return GenUIBuilt(plan: plan, root: root, dark: dark, drawn: builder.drawn, choices: builder.choices, secrets: builder.secrets, snaps: builder.snaps,
-                          images: builder.images, form: builder.form)
+                          images: builder.images, films: builder.films, pages: builder.pages, form: builder.form)
     }
 
     /// The longer side, in points, of `image` scaled to cover `box`; the
@@ -238,6 +303,7 @@ final class GenUINodeBuilder {
         case .spark(let values, let ink): return spark(values, ink, style)
         case .plot(let shape): return plot(shape, style)
         case .image(let image, let radius): return self.image(placed, image, radius, style)
+        case .html(let page, let title, let radius): return html(placed, page, title, radius, style)
         case .scroll(let scroll): return self.scroll(placed, scroll, style)
         case .press(let press): return self.press(placed, press, style)
         case .button(let button): return self.button(placed, button, style)
@@ -505,7 +571,12 @@ final class GenUINodeBuilder {
         // An overlay's shade and words are planned over the picture.
         let node = holding(UltraNode(style: style), placed.children)
         if let placeholder = ThumbHashImages.image(image.thumbhash) { node.drawing = GenUIPictureDrawing(image: placeholder) }
-        images.append((node, image.file, GenUINodeBuilder.coveringSide(image, in: placed.frame.size)))
+        let side = GenUINodeBuilder.coveringSide(image, in: placed.frame.size)
+        if let animate = image.animate {
+            films.append(GenUIFilmNode(node: node, key: placed.key, file: image.file, side: side, animate: animate))
+        } else {
+            images.append((node, image.file, side))
+        }
         node.accessibility = Accessibility(label: image.alt, role: .image)
         if let viewer = image.viewer {
             let key = placed.key
@@ -513,6 +584,16 @@ final class GenUINodeBuilder {
             node.pressedOpacity = 0.85
             node.accessibility.role = .button
         }
+        return node
+    }
+
+    /// The page's box, which `WidgetPageView` fills.
+    private func html(_ placed: GenUIPlaced, _ page: GenUIHTML, _ title: NSAttributedString, _ radius: CGFloat, _ style: Style) -> UltraNode {
+        var style = style
+        style.borderRadius = radius
+        style.overflow = .hidden
+        let node = UltraNode(style: style)
+        pages.append(GenUIPageNode(node: node, key: placed.key, page: page, title: title))
         return node
     }
 
@@ -561,7 +642,9 @@ final class GenUINodeBuilder {
 
     private func button(_ placed: GenUIPlaced, _ button: GenUIButtonMark, _ style: Style) -> UltraNode {
         var style = style
-        if let fill = button.surface.fill { style.backgroundColor = Color(fill) }
+        let primary = button.chosen.map { _ in GenUIPrimaryCell() }
+        // The main button's is drawn, so it follows the person's theme as its label does.
+        if primary == nil, let fill = button.surface.fill { style.backgroundColor = Color(fill) }
         if let border = button.surface.border {
             style.borderColor = Color(border)
             style.borderWidth = button.surface.borderWidth
@@ -570,6 +653,21 @@ final class GenUINodeBuilder {
         let enabled = runs(button.action)
         if !enabled { style.opacity = 0.4 }
         let node = UltraNode(style: style)
+        let submits = if case .submit = button.action { true } else { false }
+        let draws = submits ? formDraws : self.draws
+        if let primary, let fill = button.surface.fill {
+            let radius = button.surface.radius
+            var under = self.style(CGRect(origin: .zero, size: placed.frame.size))
+            under.pointerEvents = .none
+            let ground = UltraNode(style: under)
+            draws(ground) { bounds in
+                guard !primary.chosen else { return }
+                UIColor(fill).setFill()
+                UIBezierPath(cgPath: CGPath(roundedRect: bounds, cornerWidth: min(radius, bounds.height / 2), cornerHeight: min(radius, bounds.height / 2), transform: nil)).fill()
+            }
+            ground.accessibility.hidden = true
+            node.addChild(ground)
+        }
         // The label and icon are planned from the button's outer edge;
         // its border's room is taken back.
         let inset = button.surface.border == nil ? 0 : button.surface.borderWidth
@@ -587,8 +685,17 @@ final class GenUINodeBuilder {
                     switch glyph.state {
                     case .done: GenUIIcons.draw("check", in: rect, ink: UIColor(ink))
                     case .failed: GenUIIcons.draw("x", in: rect, ink: UIColor(GenUITone.danger.ink))
-                    case .none: GenUIIcons.draw(name, in: rect, ink: UIColor(ink))
+                    case .none: GenUIIcons.draw(name, in: rect, ink: UIColor(primary?.ink(ink) ?? ink))
                     }
+                }
+            } else if let primary, case .glyph(let name, let ink, let rect) = shifted.mark {
+                content = UltraNode(style: self.style(shifted.frame))
+                draws(content) { _ in GenUIIcons.draw(name, in: rect, ink: UIColor(primary.ink(ink))) }
+            } else if let primary, let chosen = button.chosen, case .text(let label) = shifted.mark {
+                content = UltraNode(style: self.style(shifted.frame))
+                draws(content) { bounds in
+                    let layout = primary.isOnAccent ? chosen.layout : label.layout
+                    layout.draw(at: CGPoint(x: 0, y: max(0, (bounds.height - layout.size.height) / 2)))
                 }
             } else {
                 content = self.node(shifted)
@@ -606,10 +713,10 @@ final class GenUINodeBuilder {
         let group = button.group
         node.onPress = { [weak interaction = self.interaction] in interaction?.activate(key, action, group: group) }
         node.pressedOpacity = 0.6
-        if case .submit = action { form.submits[key] = GenUIChoiceNodes(group: "", node: node, look: .button(saved: nil)) }
-        else if let group { choices[key] = GenUIChoiceNodes(group: group, node: node, look: .button(saved: nil)) }
+        if case .submit = action { form.submits[key] = GenUIChoiceNodes(group: "", node: node, look: .button(saved: nil), primary: primary) }
+        else if let group { choices[key] = GenUIChoiceNodes(group: group, node: node, look: .button(saved: nil), primary: primary) }
         if action.marksDone {
-            secrets[key] = GenUIChoiceNodes(group: group ?? "", node: node, look: .button(saved: saved), plugin: action.opensPlugin, applies: action.appliesHandbook)
+            secrets[key] = GenUIChoiceNodes(group: group ?? "", node: node, look: .button(saved: saved), primary: primary, plugin: action.opensPlugin, applies: action.appliesHandbook)
         }
         return node
     }
@@ -640,6 +747,22 @@ final class GenUINodeBuilder {
 
 /// What an element's action came to, as it is drawn.
 enum GenUIElementState: Equatable, Sendable { case none, done, failed }
+
+/// Whether a main button was chosen or sent: its own fill goes, for the
+/// accent's soft one behind it, and in dark its label takes the card's ink.
+final class GenUIPrimaryCell: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+
+    var chosen: Bool {
+        get { lock.withLock { value } }
+        set { lock.withLock { value = newValue } }
+    }
+
+    /// Read while drawing, under the traits drawn for. Light keeps its own label.
+    var isOnAccent: Bool { chosen && UITraitCollection.current.userInterfaceStyle == .dark }
+    func ink(_ own: ColorToken) -> ColorToken { isOnAccent ? Palette.cardTitle : own }
+}
 
 /// A secret or plugin button's state: its glyph draws a check when done,
 /// an `x` when failed.

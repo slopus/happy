@@ -14,7 +14,7 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import com.slopus.happy.connection.CloudAccountState
 import com.slopus.happy.connection.PasswordSignIn
-import com.slopus.happy.ui.connection.CloudScreen
+import com.slopus.happy.ui.connection.CloudWelcome
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.ThemePreference
 import org.junit.Rule
@@ -23,7 +23,7 @@ import org.junit.runner.RunWith
 import java.io.File
 
 /**
- * Happy Cloud's welcome, signed out, in the light theme and the dark, with
+ * A Happy account's sign-in in the light theme and the dark, with
  * the device's own fonts: its four ways to sign in at the bottom. Captured
  * to the app's files under `device-evidence/cloud-welcome/`.
  */
@@ -41,23 +41,7 @@ class CloudWelcomeDeviceShots {
         var theme by mutableStateOf(ThemePreference.Light)
         rule.setContent {
             HappyTheme(preference = theme) {
-                CloudScreen(
-                    state = CloudAccountState.SignedOut(),
-                    servers = null,
-                    failure = null,
-                    here = emptySet(),
-                    joins = emptyMap(),
-                    image = { null },
-                    onOpenBrowser = {},
-                    onSignInWithGoogle = {},
-                    onEmail = {},
-                    signInWithPassword = { _, _ -> PasswordSignIn.Wrong },
-                    onReload = {},
-                    onJoinServer = {},
-                    onSignOut = {},
-                    onCreate = {},
-                    onBack = {},
-                )
+                CloudWelcome(CloudAccountState.SignedOut(), {}, {}, {}, { _, _ -> PasswordSignIn.Wrong }, onBack = {})
             }
         }
         for ((name, preference) in listOf("welcome-light" to ThemePreference.Light, "welcome-dark" to ThemePreference.Dark)) {
@@ -89,23 +73,7 @@ class CloudWelcomeBusyDeviceShots {
             scenario.onActivity { activity ->
                 activity.setContent {
                     HappyTheme(preference = theme) {
-                        CloudScreen(
-                            state = state,
-                            servers = null,
-                            failure = null,
-                            here = emptySet(),
-                            joins = emptyMap(),
-                            image = { null },
-                            onOpenBrowser = { state = CloudAccountState.InBrowser },
-                            onSignInWithGoogle = {},
-                            onEmail = {},
-                            signInWithPassword = { _, _ -> PasswordSignIn.Wrong },
-                            onReload = {},
-                            onJoinServer = {},
-                                    onSignOut = {},
-                                    onCreate = {},
-                            onBack = {},
-                        )
+                        CloudWelcome(state, { state = CloudAccountState.InBrowser }, {}, {}, { _, _ -> PasswordSignIn.Wrong }, onBack = {})
                     }
                 }
             }

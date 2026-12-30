@@ -50,6 +50,9 @@ public actor ViewersStore {
     private var device: UserEnvironment.DeviceKind?
     /// The server takes `active` and `deviceKind` (`viewersPresence`).
     private var takesActivity = false
+    /// Its id, and whether the server takes that too (`userLocation`).
+    private var deviceId: String?
+    private var takesDeviceId = false
     /// Oldest first; a target shown twice is said once.
     private var viewings: [Viewing] = []
     private var lists: [ViewerTarget: (viewers: [Viewer], live: Bool)] = [:]
@@ -122,18 +125,20 @@ public actor ViewersStore {
 
     private var activity: ViewerActivity? {
         guard takesActivity, let device else { return nil }
-        return ViewerActivity(active: foreground, device: device)
+        return ViewerActivity(active: foreground, device: device, deviceId: takesDeviceId ? deviceId : nil)
     }
 
-    public func setDevice(_ kind: UserEnvironment.DeviceKind?) {
-        guard device != kind else { return }
+    public func setDevice(_ kind: UserEnvironment.DeviceKind?, id: String? = nil) {
+        guard device != kind || deviceId != id else { return }
         device = kind
+        deviceId = id
         wake()
     }
 
-    public func setTakesActivity(_ takes: Bool) {
-        guard takesActivity != takes else { return }
+    public func setTakesActivity(_ takes: Bool, deviceId takesId: Bool = false) {
+        guard takesActivity != takes || takesDeviceId != takesId else { return }
         takesActivity = takes
+        takesDeviceId = takesId
         wake()
     }
 

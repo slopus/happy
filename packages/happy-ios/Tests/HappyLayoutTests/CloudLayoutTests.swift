@@ -8,18 +8,6 @@ final class CloudLayoutTests: XCTestCase {
 
     // MARK: The welcome
 
-    func testFifthActionFitsOnCompactPhoneWithoutMovingTheOtherWelcomes() {
-        let size = CGSize(width: 375, height: 667)
-        let action = CGSize(width: 280, height: 50)
-        let safe = LayoutInsets(top: 20, left: 0, bottom: 0, right: 0)
-        let welcome = CloudWelcomeLayout(size: size, safeArea: safe, button: action, google: action, secondary: action,
-                                        tertiary: action, slides: slides(), dots: CGSize(width: 150, height: 26), skip: CGSize(width: 220, height: 40))
-        XCTAssertEqual(welcome.skip.maxY, size.height - 24)
-        XCTAssertEqual(welcome.skip.minY, welcome.tertiary.maxY + 12)
-        XCTAssertLessThan(welcome.start.gallery.maxY, welcome.button.minY)
-        XCTAssertEqual(welcome.skip.width, welcome.button.width)
-    }
-
     private func slides() -> [StartLayout.Slide] {
         [(1, 2), (1, 3), (1, 2), (1, 3), (1, 2)].map { lines in
             StartLayout.Slide(
@@ -82,72 +70,54 @@ final class CloudLayoutTests: XCTestCase {
         XCTAssertEqual(wide.google.minY, welcome.google.minY)
     }
 
-    /// The welcome over the first screen, as Steve flips between them: its
-    /// last button where Scan QR code is, all as wide as Start and Scan QR
-    /// code, and the slides' top where the first screen's is while they fit
-    /// (on a short phone they rise only as far as they must).
-    func testTheWelcomeLinesUpWithTheFirstScreen() {
-        let safe = LayoutInsets(top: 62, left: 0, bottom: 34, right: 0)
-        let large = CGSize(width: 430, height: 932)
+    /// The sign-in over the slides: its last button where theirs is, all as
+    /// wide, and its slide's top where the slides' is while it fits; on a
+    /// short phone it rises only as far as it must.
+    func testTheWelcomeLinesUpWithTheSlides() {
         let button = CGSize(width: 220, height: 50), dots = CGSize(width: 150, height: 26)
-        let first = StartLayout(size: large, safeArea: safe, button: button, cloud: button, separator: CGSize(width: 14, height: 20),
-                                slides: slides(), dots: dots, toggle: 36)
-        let welcome = CloudWelcomeLayout(size: large, safeArea: safe, button: button, google: button, secondary: button, tertiary: button,
-                                         slides: slides(), dots: dots, place: first.place)
-        XCTAssertEqual(welcome.tertiary, first.cloud, "email where Scan QR code is")
-        XCTAssertEqual(welcome.tertiary.maxY, 932 - 34 - 24)
-        XCTAssertEqual(welcome.button.width, first.button.width)
-        XCTAssertEqual(welcome.button.minX, first.button.minX)
-        XCTAssertEqual(welcome.start.gallery.minY, first.gallery.minY, "the slides where the first screen's are")
-        XCTAssertLessThanOrEqual(welcome.start.gallery.maxY + StartLayout.Metrics.galleryMargin, welcome.button.minY)
+        func screens(_ size: CGSize, _ safe: LayoutInsets) -> (slides: StartLayout, welcome: CloudWelcomeLayout) {
+            let slides = StartLayout(size: size, safeArea: safe, button: button, cloud: button, slides: self.slides(), dots: dots)
+            return (slides, CloudWelcomeLayout(size: size, safeArea: safe, button: button, google: button, secondary: button, tertiary: button,
+                                               slides: self.slides(), dots: dots, galleryTop: slides.gallery.minY))
+        }
+        let large = screens(CGSize(width: 430, height: 932), LayoutInsets(top: 62, left: 0, bottom: 34, right: 0))
+        XCTAssertEqual(large.welcome.tertiary, large.slides.cloud)
+        XCTAssertEqual(large.welcome.tertiary, CGRect(x: 75, y: 932 - 34 - 24 - 50, width: 280, height: 50))
+        XCTAssertEqual(large.welcome.button, CGRect(x: 75, y: 638, width: 280, height: 50))
+        XCTAssertEqual(large.welcome.start.gallery.minY, large.slides.gallery.minY, "the slide where theirs is")
+        XCTAssertLessThanOrEqual(large.welcome.start.gallery.maxY + StartLayout.Metrics.galleryMargin, large.welcome.button.minY)
 
-        let small = CGSize(width: 375, height: 667), smallSafe = LayoutInsets(top: 20, left: 0, bottom: 0, right: 0)
-        let smallFirst = StartLayout(size: small, safeArea: smallSafe, button: button, cloud: button, separator: CGSize(width: 14, height: 20),
-                                     slides: slides(), dots: dots, toggle: 36)
-        // `login-first`: the "or" in, all of it still fits an iPhone SE.
-        let se = CGSize(width: 375, height: 667), seSafe = LayoutInsets(top: 20, left: 0, bottom: 0, right: 0)
-        let login = CloudWelcomeLayout(size: se, safeArea: seSafe, button: button, google: button, secondary: button, tertiary: button,
-                                       slides: slides(), dots: CGSize(width: 150, height: 26), skip: button, separator: CGSize(width: 16, height: 21))
-        XCTAssertEqual(login.start.contentHeight, 647)
-        XCTAssertEqual(login.skip.maxY, 667 - 24)
-        XCTAssertEqual(login.skip.minY - login.separator.maxY, 12)
-        XCTAssertEqual(login.separator.minY - login.tertiary.maxY, 12)
-        XCTAssertGreaterThanOrEqual(login.start.gallery.minY, 20)
-        XCTAssertLessThanOrEqual(login.start.gallery.maxY, login.button.minY)
-        let squeezed = CloudWelcomeLayout(size: small, safeArea: smallSafe, button: button, google: button, secondary: button, tertiary: button,
-                                          slides: slides(), dots: dots, place: smallFirst.place)
-        XCTAssertLessThan(squeezed.start.gallery.minY, smallFirst.gallery.minY, "too tall to line up: they rise")
-        XCTAssertGreaterThanOrEqual(squeezed.start.gallery.minY, 20 + StartLayout.Metrics.controlsPadding + StartLayout.Metrics.control - 0.5, "never over the top row")
+        let small = screens(CGSize(width: 375, height: 667), LayoutInsets(top: 20, left: 0, bottom: 0, right: 0))
+        XCTAssertLessThan(small.welcome.start.gallery.minY, small.slides.gallery.minY, "too tall to line up: it rises")
+        XCTAssertEqual(small.welcome.start.gallery.maxY, small.welcome.button.minY - 16, "and no further than it must")
+        XCTAssertEqual(small.welcome.start.gallery.minY, 107)
     }
 
-    /// Every onboarding screen takes the place `login-first`, whose
-    /// buttons are the tallest, has room for: the art's square and the
-    /// title are the same on each, their buttons where they were, and
-    /// none scrolls for it.
-    func testEveryScreenPutsItsSlidesWhereLoginFirstsAre() {
-        let button = CGSize(width: 220, height: 50), dots = CGSize(width: 150, height: 26), or = CGSize(width: 14, height: 21)
+    /// Every onboarding screen takes the place the sign-in, whose buttons
+    /// are the tallest, has room for: the art's square and the title are
+    /// the same on each, and the slides' buttons stay where they were.
+    func testEveryScreenPutsItsSlidesWhereTheSignInHasRoom() {
+        let button = CGSize(width: 220, height: 50), dots = CGSize(width: 150, height: 26)
         for (size, safe) in [(CGSize(width: 430, height: 932), LayoutInsets(top: 62, left: 0, bottom: 34, right: 0)),
                              (phone, LayoutInsets(top: 59, left: 0, bottom: 34, right: 0)),
                              (CGSize(width: 375, height: 812), LayoutInsets(top: 50, left: 0, bottom: 34, right: 0)),
                              (CGSize(width: 375, height: 667), LayoutInsets(top: 20, left: 0, bottom: 0, right: 0))] {
-            func toggle(_ place: StartLayout.Place?) -> StartLayout {
-                StartLayout(size: size, safeArea: safe, button: button, cloud: button, separator: or, slides: slides(), dots: dots, toggle: 36, place: place)
+            func intro(_ top: CGFloat?) -> StartLayout {
+                StartLayout(size: size, safeArea: safe, button: button, cloud: button, slides: slides(), dots: dots, galleryTop: top)
             }
-            func welcome(_ place: StartLayout.Place, skip: CGSize = .zero, separator: CGSize = .zero) -> CloudWelcomeLayout {
+            func welcome(_ top: CGFloat) -> CloudWelcomeLayout {
                 CloudWelcomeLayout(size: size, safeArea: safe, button: button, google: button, secondary: button, tertiary: button, slides: slides(),
-                                   dots: dots, place: place, skip: skip, separator: separator)
+                                   dots: dots, galleryTop: top)
             }
-            let centred = toggle(nil)
-            let login = welcome(centred.place, skip: button, separator: or)
-            let place = login.start.place
-            XCTAssertEqual(welcome(place, skip: button, separator: or), login, "login-first at its own place is itself, \(size)")
-            XCTAssertEqual(toggle(place).button, centred.button, "the buttons don't move, \(size)")
-            let intro = StartLayout(size: size, safeArea: safe, button: button, cloud: button, separator: or, slides: slides(), dots: dots, place: place)
-            for other in [toggle(place), intro, welcome(place, skip: button).start, welcome(place).start] {
-                XCTAssertEqual(InstallDesktopLayout.hero(other).art, InstallDesktopLayout.hero(login.start).art, "\(size)")
-                XCTAssertEqual(InstallDesktopLayout.hero(other).title, InstallDesktopLayout.hero(login.start).title, "\(size)")
-                XCTAssertEqual(other.contentHeight, size.height - safe.top - safe.bottom, "\(size)")
-            }
+            let signIn = welcome(intro(nil).gallery.minY)
+            let top = signIn.start.gallery.minY
+            XCTAssertEqual(welcome(top), signIn, "the sign-in at its own place is itself, \(size)")
+            let first = intro(top)
+            XCTAssertEqual(first.button, intro(nil).button, "the buttons don't move, \(size)")
+            XCTAssertEqual(first.cloud, intro(nil).cloud, "\(size)")
+            XCTAssertEqual(first.hero.art, signIn.start.hero.art, "\(size)")
+            XCTAssertEqual(first.hero.title, signIn.start.hero.title, "\(size)")
+            XCTAssertEqual(first.contentHeight, size.height - safe.top - safe.bottom, "\(size)")
         }
     }
 
@@ -244,17 +214,6 @@ final class CloudLayoutTests: XCTestCase {
         }
         XCTAssertNil(CloudStageLayout.keyboardAnchor(current: baseTop, reported: nil))
         XCTAssertEqual(CloudStageLayout.keyboardAnchor(current: baseTop, reported: 380), 380)
-    }
-
-    func testCompactServerHeaderLeavesRoomForRows() {
-        let layout = CloudStageLayout(size: phone, safeArea: barred,
-                                      title: .fixed(width: 300, height: 34), body: .fixed(width: 300, height: 48),
-                                      content: .fixed(width: 345, height: 840), pinsActions: true, header: .compact, actions: [.init(height: 50)])
-        XCTAssertEqual(layout.art, .zero)
-        XCTAssertEqual(layout.title, CGRect(x: 24, y: 111, width: 345, height: 34))
-        XCTAssertEqual(layout.body, CGRect(x: 24, y: 151, width: 345, height: 48))
-        XCTAssertEqual(layout.content, CGRect(x: 24, y: 211, width: 345, height: 840))
-        XCTAssertGreaterThan(layout.actions[0].minY - layout.content.minY, 500)
     }
 
     /// A tablet: the column keeps to 440, and a step with no action is

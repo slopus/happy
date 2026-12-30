@@ -26,6 +26,8 @@ enum GenUIActionRunner {
             PluginScreens.open(pluginId: id, session: session, from: controller, installationId: installationId)
         case .billing:
             BillingViewController.open(session: session, from: controller)
+        case .openLink(let link):
+            controller.open(.computer(link), session: session, agentID: agentId)
         case .message, .secret, .clusterSecret, .handbookApply, .tool, .submit, .unsupported:
             return false
         }

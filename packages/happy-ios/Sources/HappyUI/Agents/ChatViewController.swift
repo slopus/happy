@@ -5,7 +5,6 @@ import HappyCore
 import HappyLayout
 import HappyWire
 import QuickLook
-import SafariServices
 import UIKit
 import UniformTypeIdentifiers
 
@@ -236,8 +235,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private var linkedAgents: Set<String> = []
     /// File links found not to open here, read as their words.
     private var closedFiles: Set<String> = []
-    /// Only one launch may reach Safari while this chat is visible.
-    private var openingPreview: Task<Void, Never>?
     /// File links being read, so a second tap waits for the first.
     private var openingFiles: Set<String> = []
     private var watch: Watch?
@@ -462,7 +459,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         super.viewDidLoad()
         // However it was opened, its bot or task is in the sidebar (`SidebarVisits`).
         sidebarVisited(previewing || newTask != nil ? nil : .conversation(agentId: shownAgentId), session: session)
-        NotificationCenter.default.addObserver(self, selector: #selector(cancelOpeningPreview), name: UIApplication.willResignActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(reportFailures), name: UIApplication.didBecomeActiveNotification, object: nil)
         view.insertSubview(wallpaper, at: 0)
         showGround()
@@ -685,6 +681,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         // The note is in place before the first watch can show it.
         watch = session.watch { [weak self] snapshot in self?.follow(snapshot); self?.applyGate() }
         homeWatch = session.watchHome { [weak self] home in self?.follow(home) }
+        scriptsWatch = session.scripts.watch { [weak self] id in
+            // A widget's script drew another card, and this conversation shows it.
+            if self?.planned?.widgets[id] != nil { self?.replan() }
+        }
         if !previewing {
             accessWatch = session.watchAccess { [weak self] in self?.applyGate() }
             homeGateWatch = session.watchHome { [weak self] _ in self?.applyGate(); self?.followTask() }
@@ -786,6 +786,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        session.warm.didDisplay()
         appeared = true
         if belongsBeside(chat) { return }
         placed()
@@ -828,7 +829,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        cancelOpeningPreview()
         if !previewing, ReviewRequests.isComplete(chat) {
             ReviewRequests.shared.leaving(self)
         }
@@ -1714,6 +1714,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// The row's name as the sidebar has it, and whether it is one of its own.
     private var rowName: (label: String, titled: Bool, placeholder: Bool)?
     private var homeWatch: Watch?
+    private var scriptsWatch: Watch?
     /// The server's widgets as last heard, which presented ones are drawn from.
     private var widgetsHeld: WidgetLibrary.State?
 
@@ -2224,7 +2225,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             }
         }
         if !previewing, session.forms.isOn { items = Self.recording(items, forms: session.forms, agentId: media.agentId) }
-        var shown = TurnFold.shown(items, working: chat.working, queued: chat.queued, grouped: groupsToolCalls, expanded: expandedTurns, memory: &sections, spaces: references.servesSpaces)
+        var shown = TurnFold.shown(items, working: chat.working, queued: chat.queued, grouped: groupsToolCalls, expanded: expandedTurns, memory: &sections, spaces: references.servesSpaces, links: references.servesLinks)
         if let receipts {
             let me = session.home.userId
             for index in shown.indices {
@@ -2563,7 +2564,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let copiedId = copied?.id
         let shown = proposals.shown
         let widgetsHeld = widgetsHeld
-        let shownWidgets = Dictionary(items.flatMap(\.widgetIds).map { ($0, WidgetShown.of($0, in: widgetsHeld)) }, uniquingKeysWith: { first, _ in first })
+        let shownWidgets = Dictionary(items.flatMap(\.widgetIds).map { ($0, session.scripts.showing(WidgetShown.of($0, in: widgetsHeld))) }, uniquingKeysWith: { first, _ in first })
         let opened = opened
         let queued = Set(items.suffix(chat.queued).map(\.id))
         if let planned, planned.items == items, planned.key == key, planned.copied == copiedId, planned.opened == opened, planned.proposals == shown, planned.widgets == shownWidgets, planned.charts == expandedCharts {
@@ -2859,7 +2860,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         else if ultra.frame != view.bounds { ultra.frame = view.bounds }
         ultra.followBudget = ChatFollow.budget(body: ChatTextStyles.text, scale: traitCollection.textEnvironment?.scale ?? .standard)
         ultra.setViewport(frame: screen.list, insets: UIEdgeInsets(top: view.safeAreaInsets.top + pinsRoom, left: 0, bottom: listBottom, right: 0),
-                          keyboard: insetMotion)
+                          keyboard: insetMotion, visibleTop: session.isCloud && automaton == nil && chat.display == .full)
         // Centred in what the transcript shows of itself.
         missing?.frame = screen.list.inset(by: UIEdgeInsets(top: view.safeAreaInsets.top, left: 0, bottom: listBottom, right: 0))
         aboutView?.frame = screen.list.inset(by: UIEdgeInsets(top: view.safeAreaInsets.top, left: 0, bottom: listBottom, right: 0))
@@ -3964,8 +3965,14 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func updateToolScreens() {
         guard toolScreens.count > 0 else { return }
         for screen in toolScreens.allObjects {
-            for item in chat.items {
-                if case .tool(let tool) = item.role, tool.callId == screen.callId { screen.update(tool) }
+            if let item = chat.items.last(where: {
+                if case .tool(let tool) = $0.role { return tool.callId == screen.callId }
+                return false
+            }), case .tool(let tool) = item.role {
+                screen.update(tool)
+            } else if chat.loaded {
+                toolScreens.remove(screen)
+                screen.callRemoved()
             }
         }
     }
@@ -4038,40 +4045,15 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             present(SpaceViewController(session: session, id: space.id, preview: space.preview, title: space.title), animated: true)
             return
         }
-        if let preview = tool.serverPreview {
-            openPreview(preview, itemId: itemId)
+        if references.servesLinks, let shown = tool.shownLink {
+            card.blur()
+            open(shown.link, computerName: shown.computerName, session: session, agentID: media.agentId)
             return
         }
         card.blur()
         let screen = AgentToolViewController(session: session, conversation: conversation, agentId: media.agentId, tool: tool)
         toolScreens.add(screen)
         navigationController?.pushViewController(screen, animated: true)
-    }
-
-    @objc private func cancelOpeningPreview() {
-        openingPreview?.cancel()
-        openingPreview = nil
-    }
-
-    private func openPreview(_ preview: ServerPreview, itemId: String) {
-        guard openingPreview == nil else { return }
-        card.blur()
-        openingPreview = Task { [weak self, client = session.client] in
-            let result: Result<URL, ServerPreview.Failure>
-            do { result = .success(try await client.launchPreview(preview)) }
-            catch { result = .failure(error as? ServerPreview.Failure ?? .unavailable) }
-            guard !Task.isCancelled, let self else { return }
-            openingPreview = nil
-            guard viewIfLoaded?.window?.windowScene?.activationState == .foregroundActive,
-                  navigationController?.topViewController === self, presentedViewController == nil,
-                  navigationController?.presentedViewController == nil,
-                  case .tool(let tool)? = chat.items.first(where: { $0.id == itemId })?.role,
-                  tool.serverPreview == preview else { return }
-            switch result {
-            case .success(let url): present(SFSafariViewController(url: url), animated: true)
-            case .failure(let failure): Alerts.show(Strings.ServerPreview.failed, Strings.ServerPreview.message(failure), on: self)
-            }
-        }
     }
 
     /// What a long press on a row does, from either transcript.
@@ -4374,6 +4356,7 @@ extension ChatViewController: GenUIMessageActing {
         guard agentId == media.agentId, !previewing, GenUIMessage.enables(action) else { return }
         // Direct Gen UI opens a plugin's page where the server serves plugins; it reports nothing.
         if case .plugin = action, !session.snapshot.references.genUIServed.plugins { return }
+        if case .openLink = action, !references.servesLinks { return }
         if GenUIActionRunner.run(action, session: session, from: self, agentId: agentId) { return }
         // A Happy link opens what it names, as one in a message does.
         if case .open(let link) = action { return open(link: link) }
@@ -4605,6 +4588,7 @@ extension ChatViewController: AgentChatTranscriptHost {
     }
 
     func transcriptScrolled() {
+        session.scripts.look()
         #if DEBUG || HAPPY_FIXTURES
         GymFrameMeter.noteScroll()
         #endif
@@ -4697,5 +4681,6 @@ extension ChatViewController: AgentChatTranscriptHost {
 extension ChatViewController: WidgetActing {
     /// A widget an agent presented runs its links here; a preview runs none.
     var widgetSession: Session? { previewing ? nil : session }
+    var widgetAgentId: String? { media.agentId }
 }
 #endif

@@ -179,15 +179,19 @@ object OnboardingChatTags {
  * The onboarding chat of [server] (`chatting`): its model ([OnboardingChatModel])
  * reads it while the page is resumed, keeps the answer on its way in prefs
  * ([PrefsPendingAnswers]), and Complete hands the server, under its real
- * name, to [onCompleted]. Back is [onBack], as system back.
+ * name, to [onCompleted]. Back is [onBack], as system back. The same page
+ * is there while the server is still made, with nothing to read yet.
  */
 @Composable
 internal fun OnboardingChatPage(
     api: OnboardingChatApi,
-    server: CloudServer,
+    /** Null while it is made: the same page, the agent about to speak, so nothing on it starts over as the chat begins. */
+    server: CloudServer?,
     onCompleted: (CloudServer) -> Unit,
     onBack: () -> Unit,
     canGoBack: Boolean,
+    /** Back comes and goes on this page (it has none while its server is made or opens), and its rows never move for it. */
+    keepsBar: Boolean = false,
     /** Leaves the page with the account still signed in and the chat as it is: Back once Complete failed, where [canGoBack] has no servers to go to. */
     onLeave: () -> Unit = {},
     /** The setup steps' and the theme input's doing ([SetupStepHost]); null, the cards show with nothing to do them. */
@@ -199,53 +203,58 @@ internal fun OnboardingChatPage(
     membership: com.slopus.happy.connection.CloudMembership? = null,
 ) {
     val context = LocalContext.current.applicationContext
-    val model = viewModel(key = "onboarding-chat-${server.id}") {
+    val model = if (server == null) null else viewModel(key = "onboarding-chat-${server.id}") {
         OnboardingChatModel(api, server.id, PrefsPendingAnswers(context.getSharedPreferences(PrefsPendingAnswers.PREFS, android.content.Context.MODE_PRIVATE), membership), metrics = OnboardingChatMetrics())
     }
-    model.metrics?.surface = { surface }
+    model?.metrics?.surface = { surface }
     LifecycleResumeEffect(model) {
-        model.show()
-        onPauseOrDispose { model.hide() }
+        model?.show()
+        onPauseOrDispose { model?.hide() }
     }
     // Gone from a page still in front, the chat was left: opened again, it is told anew. Covered by another page,
     // recreated or in the background, it wasn't.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val activity = LocalActivity.current
     DisposableEffect(model) {
-        onDispose { if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && activity?.isChangingConfigurations != true) model.metrics?.left() }
+        onDispose { if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && activity?.isChangingConfigurations != true) model?.metrics?.left() }
     }
-    if (steps != null) LaunchedEffect(model, steps) { steps.answeredHere.collect { model.metrics?.stepAnswered(it.item, it.done, it.at) } }
+    if (steps != null && model != null) LaunchedEffect(model, steps) { steps.answeredHere.collect { model.metrics?.stepAnswered(it.item, it.done, it.at) } }
     // A step's gate turned, as the server said: the chat reads again at once, and its own item for the step comes.
-    if (steps != null) LaunchedEffect(model, steps) { steps.eachGateChange(model::gateChanged) }
-    val state by model.state.collectAsStateWithLifecycle()
+    if (steps != null && model != null) LaunchedEffect(model, steps) { steps.eachGateChange(model::gateChanged) }
+    val state = model?.state?.collectAsStateWithLifecycle()?.value ?: remember { OnboardingChatState() }
     // Another device may finish from any turn, including while Complete is on screen.
     state.completedServer?.let { named -> LaunchedEffect(model, named) { onCompleted(named) } }
+    if (state.continueOnDesktop && state.problem == null) {
+        CompanionWait(onBack.takeIf { canGoBack })
+        return
+    }
     if (state.items.isNotEmpty()) onRead(state.avatar)
     // Complete failed: never a page with no way out.
     val stopped = state.status == ChatStatus.Completable && state.problem != null
     // The chat's own media is read as the chat is, at its own route.
-    val media = remember(api, server.id) { ChatMedia(load = { image -> image.media?.let { api.media(server.id, it) } }) }
+    val media = remember(api, server?.id) { ChatMedia(load = { image -> image.media?.let { id -> server?.let { api.media(it.id, id) } } }) }
     OnboardingChatScreen(
         state = state,
-        onSend = model::send,
-        onInstalled = model::installed,
-        onSkip = model::skip,
-        onPick = { model.pick(it.id, it.label) },
-        onPickAll = model::pickAll,
+        onSend = { model?.send(it) },
+        onInstalled = { model?.installed(it) },
+        onSkip = { model?.skip(it) },
+        onPick = { model?.pick(it.id, it.label) },
+        onPickAll = { model?.pickAll(it) },
         media = media,
-        onComplete = { model.complete(onCompleted) },
+        onComplete = { model?.complete(onCompleted) },
         onRetry = {
             // Before the first read the chat hasn't arrived: no place to tell it on.
             if (state.items.isNotEmpty()) Analytics.control(Control.Retry, step = state.awaitedStep?.let { ChatStep.of(it.step) })
-            model.retry(onCompleted)
+            model?.retry(onCompleted)
         },
         onBack = {
             if ((canGoBack || stopped) && state.items.isNotEmpty()) Analytics.control(Control.Back)
             if (canGoBack) onBack() else onLeave()
         },
         canGoBack = canGoBack || stopped,
+        keepsBar = keepsBar || canGoBack || stopped,
         steps = steps,
-        metrics = model.metrics,
+        metrics = model?.metrics,
     )
 }
 
@@ -317,6 +326,8 @@ internal fun OnboardingChatScreen(
     onBack: () -> Unit,
     /** The account has other servers to go back to, or Complete failed: a round glass back at the top. Without, there is no way back (Steve). */
     canGoBack: Boolean = false,
+    /** Back's bar has its room, with Back in it or not yet. */
+    keepsBar: Boolean = canGoBack,
     steps: SetupStepHost? = null,
     /** Several options ticked together, by id in the options' order: a `multiple` input's Continue. */
     onPickAll: (List<String>) -> Unit = {},
@@ -372,7 +383,7 @@ internal fun OnboardingChatScreen(
         ThemeFade {
             // One page for every chat, as iOS has: laid out from the top, its first row reading from a third down, so the
             // dots before the first read and the words after it stand in one place (Kirill, 2026-12-21).
-            SteadyChatPage(state, cards, look, draft, seen, steadyRoom, onSend, onPick, onPickAll, onSkip, onComplete, onRetry, onBack, canGoBack, steps)
+            SteadyChatPage(state, cards, look, draft, seen, steadyRoom, onSend, onPick, onPickAll, onSkip, onComplete, onRetry, onBack, canGoBack, keepsBar, steps)
         }
         // The chat's pictures and recordings whole, and a document in the app's preview, over the page.
         ChatViewerHost(chatMedia)

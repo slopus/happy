@@ -170,13 +170,13 @@ val AccountDevice.icon: Ionicon
         null -> Ionicon.KeyOutline
     }
 
-/** Active now inside the server's 15 minutes, then minutes, hours, Yesterday, days within a week, then a short date. */
-fun lastUsed(resources: Resources, at: Long, now: Long): String {
+/** Active now inside [precision], the server's 15 minutes for account devices, then minutes, hours, Yesterday, days within a week, then a short date. */
+fun lastUsed(resources: Resources, at: Long, now: Long, precision: Long = AccountDevice.PRECISION_MILLIS): String {
     val minutes = (now - at) / 60_000
     val hours = minutes / 60
     val days = hours / 24
     return when {
-        now - at < AccountDevice.PRECISION_MILLIS -> resources.getString(R.string.status_active_now)
+        now - at < precision -> resources.getString(R.string.status_active_now)
         minutes < 60 -> resources.getString(R.string.conversation_usage_minutes_ago, minutes.toInt())
         hours < 24 -> resources.getString(R.string.devices_hours_ago, hours.toInt())
         days < 2 -> resources.getString(R.string.session_history_yesterday)

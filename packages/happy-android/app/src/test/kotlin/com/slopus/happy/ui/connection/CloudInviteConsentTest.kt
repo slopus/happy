@@ -26,7 +26,6 @@ import com.slopus.happy.ui.ServerRoute
 import com.slopus.happy.ui.connect.DeepLink
 import com.slopus.happy.ui.connect.DeepLinkEffect
 import com.slopus.happy.ui.connect.DeepLinks
-import com.slopus.happy.ui.connect.parseDeepLink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -175,7 +174,7 @@ class CloudInviteConsentTest {
                 composable<CloudEmailCodeRoute> { Text("code") }
             }
             // The app's root: links from outside, and the back stack told to the invite screen as it changes.
-            DeepLinkEffect(nav, signedIn = true, cloudInvites = true, onCloudServers = { nav.openCloudServers(account) })
+            DeepLinkEffect(nav, signedIn = true, cloudInvites = true, onCloudServers = {})
         }
         rule.waitForIdle()
     }
@@ -238,68 +237,6 @@ class CloudInviteConsentTest {
     private fun comeBack(page: String) = account.callback("happy://oauth/callback?code=c1&state=${page.toHttpUrl().queryParameter("state")}")
 
     private val offered get() = (flow.step as? CloudInviteStep.Ready)?.takeIf { !it.joining && it.failure == null } != null
-
-    /**
-     * `happy://cloud/servers`, from the web join page: Happy Cloud, as the
-     * account menu's Connect opens it. Signed out, that is its sign-in,
-     * and signing in there stays there, on the account's servers. It is
-     * always a screen made then, the only one of its kind on the stack,
-     * whatever was open: the list it shows is loaded now.
-     */
-    @Test
-    fun theServersLinkOpensHappyCloudSignedOutOrIn() {
-        app()
-        DeepLinks.offer(parseDeepLink("happy://cloud/servers?from=join#anything")!!)
-        assertAt<CloudRoute>()
-        assertEquals(listOf("HomeRoute", "CloudRoute"), stack())
-        assertEquals("signed out: the sign-in", null, account.signIn.value)
-        assertEquals(null, DeepLinks.pending.value)
-
-        comeBack(openProvider())
-        await("signed in") { account.state.value == CloudAccountState.SignedIn }
-        assertAt<CloudRoute>()
-
-        // Signed in, with something opened over the servers since.
-        val earlier = nav.currentBackStackEntry!!.id
-        rule.runOnUiThread { nav.navigate(CloudEmailRoute) }
-        assertAt<CloudEmailRoute>()
-        DeepLinks.offer(parseDeepLink("happy://cloud/servers")!!)
-        assertAt<CloudRoute>()
-        assertEquals(listOf("HomeRoute", "CloudRoute"), stack())
-        assertTrue("a screen made now, which loads its list now", nav.currentBackStackEntry!!.id != earlier)
-        assertEquals("still signed in", CloudAccountState.SignedIn, account.state.value)
-
-        // The servers already on top: made anew all the same.
-        val top = nav.currentBackStackEntry!!.id
-        DeepLinks.offer(parseDeepLink("HAPPY://Cloud/servers")!!)
-        assertAt<CloudRoute>()
-        assertEquals(listOf("HomeRoute", "CloudRoute"), stack())
-        assertTrue(nav.currentBackStackEntry!!.id != top)
-        assertNothingMoreAsked(listOf("session 1"))
-    }
-
-    /**
-     * The servers link while an invite waits on its sign-in: the invite's
-     * screen goes with its sign-in step, and its consent with it, there
-     * and then. The sign-in begun for it lands on the servers and accepts
-     * nothing.
-     */
-    @Test
-    fun theServersLinkLeavesAnInviteAndItsConsent() {
-        app()
-        open(first)
-        pressJoin()
-        assertAt<CloudRoute>()
-        val page = openProvider()
-        DeepLinks.offer(parseDeepLink("happy://cloud/servers")!!)
-        assertAt<CloudRoute>()
-        assertEquals(listOf("HomeRoute", "CloudRoute"), stack())
-        assertTrue("the invite ended with its screen", holder!!.closed)
-        comeBack(page)
-        await("signed in") { account.state.value == CloudAccountState.SignedIn }
-        assertAt<CloudRoute>()
-        assertNothingMoreAsked(listOf("preview AbCd", "session 1"))
-    }
 
     @Test
     fun theSignInBegunFromTheInviteAcceptsIt() {

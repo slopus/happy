@@ -306,6 +306,10 @@ object DeepLinks {
 
     val pending: StateFlow<DeepLink?> = inbox.asStateFlow()
 
+    /** How many links have come: whether one came after a moment, even one equal to that already waiting. */
+    @Volatile internal var arrivals = 0
+        private set
+
     /** Takes a VIEW intent's link or a notification tap's session. True if it was one the app handles. */
     fun offer(intent: Intent?): Boolean {
         if (intent?.action == ACTION_OPEN_PUSH) {
@@ -342,6 +346,8 @@ object DeepLinks {
     }
 
     fun offer(link: DeepLink) {
+        // Before the link shows: whoever finds it waiting counts it.
+        arrivals++
         inbox.value = link
     }
 

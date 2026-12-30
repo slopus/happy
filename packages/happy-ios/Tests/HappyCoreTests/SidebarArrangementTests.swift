@@ -298,8 +298,13 @@ final class SidebarArrangementTests: XCTestCase {
     }
 
     func testWidgetsAndSpaces() {
-        let widget = home.applying(.widgetCreate(spaceId: "home", widgetId: "local-w", kind: .icons))
-        XCTAssertEqual(widget.spaces[0].widgets.map(\.id), ["local-w", "pins", "tiles"], "a new widget goes first")
+        func made(after: String?) -> [String] {
+            home.applying(.widgetCreate(spaceId: "home", widgetId: "local-w", kind: .icons, afterWidgetId: after)).spaces[0].widgets.map(\.id)
+        }
+        XCTAssertEqual(made(after: "tiles"), ["pins", "tiles", "local-w"])
+        XCTAssertEqual(made(after: "pins"), ["pins", "local-w", "tiles"])
+        XCTAssertEqual(made(after: nil), ["local-w", "pins", "tiles"], "first after nothing")
+        XCTAssertEqual(made(after: "gone"), ["pins", "tiles"], "after one that isn't there: refused")
         let gone = home.applying(.widgetRemove(spaceId: "home", widgetId: "pins"))
         XCTAssertEqual(gone.spaces[0].widgets.map(\.id), ["tiles"])
         XCTAssertEqual(gone.spaces[0].recents, ["nav:activity", "nav:artifacts", "task:landing", "task:crash"], "its items to the top of the recents, in order")
@@ -325,14 +330,15 @@ final class SidebarArrangementTests: XCTestCase {
         XCTAssertEqual(sent(.spaceRename(spaceId: "s1", name: "Ideas")), .init(method: "PATCH", path: "/v0/sidebar/spaces/s1", body: ["name": "Ideas", "mutationId": "m1"]))
         XCTAssertEqual(sent(.spaceMove(spaceId: "s1", afterSpaceId: nil)).body, ["afterSpaceId": .null, "mutationId": "m1"])
         XCTAssertEqual(sent(.spaceRemove(spaceId: "s1")), .init(method: "DELETE", path: "/v0/sidebar/spaces/s1", body: ["mutationId": "m1"]))
-        XCTAssertEqual(sent(.widgetCreate(spaceId: "s1", widgetId: "local-w", kind: .icons)), .init(method: "POST", path: "/v0/sidebar/spaces/s1/widgets", body: ["kind": "icons", "afterWidgetId": .null, "mutationId": "m1"]))
+        XCTAssertEqual(sent(.widgetCreate(spaceId: "s1", widgetId: "local-w", kind: .icons, afterWidgetId: "w1")), .init(method: "POST", path: "/v0/sidebar/spaces/s1/widgets", body: ["kind": "icons", "afterWidgetId": "w1", "mutationId": "m1"]))
+        XCTAssertEqual(sent(.widgetCreate(spaceId: "s1", widgetId: "local-w", kind: .icons, afterWidgetId: nil)).body["afterWidgetId"], .null)
         XCTAssertEqual(sent(.widgetMove(spaceId: "s1", widgetId: "w1", afterWidgetId: "w2")), .init(method: "PATCH", path: "/v0/sidebar/widgets/w1", body: ["afterWidgetId": "w2", "mutationId": "m1"]))
         XCTAssertEqual(sent(.widgetRemove(spaceId: "s1", widgetId: "w1")), .init(method: "DELETE", path: "/v0/sidebar/widgets/w1", body: ["mutationId": "m1"]))
     }
 
-    /// An avatars widget (migration 0415) holds bots only, three at most;
-    /// one already in it moves within it when full.
-    func testAnAvatarsWidgetIsReadAndTakesOnlyThreeBots() throws {
+    /// An avatars widget holds any item but a split or a folder, three at
+    /// most; one already in it moves within it when full.
+    func testAnAvatarsWidgetIsReadAndTakesOnlyThree() throws {
         func entry(_ item: String, _ key: String) -> JSONValue {
             .object(["spaceId": "home", "item": .string(item), "widgetId": "large", "orderKey": .string(key)])
         }
@@ -351,10 +357,11 @@ final class SidebarArrangementTests: XCTestCase {
         func into(_ layout: SidebarArrangement, _ item: String, after: SidebarArrangement.Op.Place = .stays) -> SidebarArrangement {
             layout.applying(.itemMove(spaceId: "home", item: item, widgetId: "large", after: after))
         }
-        XCTAssertEqual(into(read, "task:crash"), read, "not a bot: refused")
-        XCTAssertEqual(into(read, "nav:activity"), read, "not a bot: refused")
+        XCTAssertEqual(into(read, "task:crash").spaces[0].widgets[0].items, ["bot:a", "bot:b", "task:crash"], "a task goes large too")
+        XCTAssertFalse(large.admits("split:x"))
+        XCTAssertFalse(large.admits("folder:f"))
         let full = into(read, "bot:happy")
-        XCTAssertEqual(full.spaces[0].widgets[0].items, ["bot:a", "bot:b", "bot:happy"], "a third bot fits")
+        XCTAssertEqual(full.spaces[0].widgets[0].items, ["bot:a", "bot:b", "bot:happy"], "a third fits")
         XCTAssertEqual(full.spaces[0].widgets.first { $0.id == "tiles" }?.items, [], "and leaves where it stood")
         let fourth = full.applying(.itemOpen(spaceId: "home", item: "bot:research"))
         XCTAssertEqual(into(fourth, "bot:research"), fourth, "a fourth: refused")
@@ -365,15 +372,18 @@ final class SidebarArrangementTests: XCTestCase {
         let listed = full.applying(.itemMove(spaceId: "home", item: "bot:a", widgetId: "pins", after: .stays))
         XCTAssertEqual(listed.spaces[0].widgets[0].items, ["bot:b", "bot:happy"], "out of it to elsewhere is fine")
 
-        let made = read.applying(.widgetCreate(spaceId: "home", widgetId: "local-a", kind: .avatars))
-        XCTAssertEqual(made.spaces[0].widgets.map(\.id), ["local-a", "large", "pins", "tiles"])
-        XCTAssertEqual(SidebarArrangement.Op.widgetCreate(spaceId: "home", widgetId: "local-a", kind: .avatars).request(mutationId: "m1").body,
-                       ["kind": "avatars", "afterWidgetId": .null, "mutationId": "m1"])
+        let made = read.applying(.widgetCreate(spaceId: "home", widgetId: "local-a", kind: .avatars, afterWidgetId: "tiles"))
+        XCTAssertEqual(made.spaces[0].widgets.map(\.id), ["large", "pins", "tiles", "local-a"])
+        XCTAssertEqual(SidebarArrangement.Op.widgetCreate(spaceId: "home", widgetId: "local-a", kind: .avatars, afterWidgetId: "tiles").request(mutationId: "m1").body,
+                       ["kind": "avatars", "afterWidgetId": "tiles", "mutationId": "m1"])
     }
 
     func testAChangeQueuedBeforeACreationWasAnsweredNamesWhatTheServerMade() {
         let op = SidebarArrangement.Op.itemMove(spaceId: "local-s", item: "task:a", widgetId: "local-w", after: .stays)
         XCTAssertEqual(op.names, ["local-s", "local-w"])
+        let create = SidebarArrangement.Op.widgetCreate(spaceId: "local-s", widgetId: "local-x", kind: .icons, afterWidgetId: "local-w")
+        XCTAssertEqual(create.names, ["local-s", "local-w"], "its own new ID aside")
+        XCTAssertEqual(create.renamed { ["local-s": "s9", "local-w": "w9", "local-x": "w10"][$0] ?? $0 }, .widgetCreate(spaceId: "s9", widgetId: "local-x", kind: .icons, afterWidgetId: "w9"))
         let named = ["local-s": "s9", "local-w": "w9"]
         XCTAssertEqual(op.renamed { named[$0] ?? $0 }, .itemMove(spaceId: "s9", item: "task:a", widgetId: "w9", after: .stays))
     }

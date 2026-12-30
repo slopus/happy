@@ -464,12 +464,6 @@
   "native.genuiClusterSecret.unavailable": "This artifact can’t save secrets anymore.",
   "native.lowPowerShimmer.title": "Shimmer in Low Power Mode",
   "native.lowPowerShimmer.description": "Running work keeps its shimmer while Low Power Mode is on. Uses more battery.",
-  "native.preview.open": "Open preview",
-  "native.preview.failed": "Couldn’t open preview",
-  "native.preview.offline": "The computer is offline. Try again when it reconnects.",
-  "native.preview.upgrade": "Update the computer’s software to open previews.",
-  "native.preview.noCompute": "This conversation has no computer attached.",
-  "native.preview.unavailable": "The preview is unavailable. Try again or ask the agent for a new preview.",
   "native.privateTasks.toggle": "Private",
   "native.privateTasks.title": "Create a private thread",
   "native.privateTasks.lede": "Only you can read it. It stays out of memory, and you can set it to delete itself.",
@@ -2082,6 +2076,20 @@
     "t": "Can’t Open This Page",
     "note": "The error page's title and the sentence under it. `computer` is the agent connection's name; `host` the page's host."
   },
+  "native.links.on": {
+    "t": "On ${computer}",
+    "note": "A link’s second line and its sidebar row’s: the computer it opens on, before \" · \" and its address. computer is a name people chose; don’t inflect it."
+  },
+  "native.links.unavailable": "Can’t be opened here",
+  "native.links.gone": "Computer Not Available",
+  "native.links.goneDetail": "This computer is gone, or it isn’t yours to use.",
+  "native.links.forbidden": "You Can’t Use This Computer",
+  "native.links.forbiddenDetail": "The server doesn’t let you open pages on it.",
+  "native.links.offline": "Computer Offline",
+  "native.links.offlineDetail": "This computer is offline. Try again when it’s back.",
+  "native.links.noAgent": "No Agent on This Computer",
+  "native.links.noAgentDetail": "Its pages open through an agent working on it. Ask an agent to join the computer, then try again.",
+  "native.links.changedDetail": "Something changed on the computer while the page was opening. Try again.",
   "native.call.start": {
     "t": "Start voice call",
     "note": "The agent connection's voice call (`CallBarView`). New with the native apps: happy-app has no such bar, so nothing here is in en.ts."
@@ -2349,8 +2357,7 @@
     "t": "[Command completed with no output]",
     "note": "CommandView.tsx (not in en.ts)"
   },
-  "native.cloudConnect.noServers": "No servers",
-  "native.cloudConnect.scanDesktop": "Open Happy Desktop and scan the QR code it shows.",
+  "native.cloudConnect.noServers": "No servers yet",
   "native.cloudConnect.accounts": "Happy accounts",
   "native.cloudConnect.addAccount": "Add account",
   "native.cloudConnect.signOut": "Sign out",
@@ -2360,40 +2367,6 @@
     "t": "A hardened, high-performance control plane for your agents, hosted by Happy.",
     "note": "Desktop's CLOUD_SLIDES: what Happy Cloud is, then what its plan promises."
   },
-  "native.cloudConnect.text_2": {
-    "t": "Built for teams",
-    "note": "Desktop's CLOUD_SLIDES: what Happy Cloud is, then what its plan promises."
-  },
-  "native.cloudConnect.text_3": {
-    "t": "Collaborate with your team on tasks and documents, and share a feed.",
-    "note": "Desktop's CLOUD_SLIDES: what Happy Cloud is, then what its plan promises."
-  },
-  "native.cloudConnect.text_4": {
-    "t": "Built for lots of agents",
-    "note": "Desktop's CLOUD_SLIDES: what Happy Cloud is, then what its plan promises."
-  },
-  "native.cloudConnect.text_5": {
-    "t": "Run any number of agents, unattended. They keep working even with your laptop closed.",
-    "note": "Desktop's CLOUD_SLIDES: what Happy Cloud is, then what its plan promises."
-  },
-  "native.cloudConnect.text_6": {
-    "t": "Programmable permissions",
-    "note": "Desktop's CLOUD_SLIDES: what Happy Cloud is, then what its plan promises."
-  },
-  "native.cloudConnect.text_7": {
-    "t": "Decide what every agent can see and do, and keep each one isolated.",
-    "note": "Desktop's CLOUD_SLIDES: what Happy Cloud is, then what its plan promises."
-  },
-  "native.cloudConnect.text_8": {
-    "t": "No lock-in",
-    "note": "promises."
-  },
-  "native.cloudConnect.text_9": {
-    "t": "Never locked into someone else's compute. Use ours or yours, and source tokens and RAM from anywhere.",
-    "note": "promises."
-  },
-  "native.cloudConnect.text_10": "Private open source",
-  "native.cloudConnect.text_11": "We share every line of Happy Cloud with select customers and security companies to review.",
   "native.cloudConnect.continueAction": "Continue",
   "native.cloudConnect.expired": {
     "t": "Your Happy Cloud sign-in has ended. Sign in again.",
@@ -2427,18 +2400,6 @@
     "t": "Open any server your account is on.",
     "note": "A test account's sign-in. The way the last sign-in on this phone was made. Your servers, desktop's: one list, the ones in the app first."
   },
-  "native.cloudConnect.pasteLinkMessage": {
-    "t": "Paste an invite link, or the link Happy Desktop shows.",
-    "note": "Your servers, desktop's: one list, the ones in the app first. The list's way to an invite on the phone: its code scanned, or its link pasted."
-  },
-  "native.cloudConnect.signedInAs": {
-    "t": "Signed in as ${email}",
-    "note": "The list's way to an invite on the phone: its code scanned, or its link pasted. The ⋯ menu's title over Use another account."
-  },
-  "native.cloudConnect.signedIn": {
-    "t": "Signed in to Happy Cloud",
-    "note": "The list's way to an invite on the phone: its code scanned, or its link pasted. The ⋯ menu's title over Use another account."
-  },
   "native.cloudConnect.privateServerTitle": {
     "t": "Personal",
     "note": "Your servers: the account's private server, its alone, when it has no name of its own."
@@ -2451,10 +2412,6 @@
     "t": "Continue setting up ${name}",
     "note": "Your servers: a server whose onboarding is still open, to VoiceOver; its button says Continue."
   },
-  "native.cloudConnect.useAnotherAccount": {
-    "t": "Use another account",
-    "note": "The list's way to an invite on the phone: its code scanned, or its link pasted. The ⋯ menu's title over Use another account."
-  },
   "native.cloudConnect.join": {
     "t": "Join",
     "note": "The list's way to an invite on the phone: its code scanned, or its link pasted. The ⋯ menu's title over Use another account."
@@ -2463,9 +2420,21 @@
     "t": "Joined",
     "note": "The list's way to an invite on the phone: its code scanned, or its link pasted. The ⋯ menu's title over Use another account."
   },
-  "native.cloudConnect.createServer": {
-    "t": "Create server",
-    "note": "its link pasted. The ⋯ menu's title over Use another account. The bar's +, to VoiceOver."
+  "native.cloudConnect.createOnDesktop": {
+    "t": "Create from computer",
+    "note": "Your servers' first button: a server made from the computer, not one running on it. Opens the screen Open Happy on your computer. Keep it short: 232 points at 17 semibold."
+  },
+  "native.cloudConnect.createHere": {
+    "t": "Create from this phone",
+    "note": "Your servers' second button: a server made from this phone, in the setup chat, not one running on it. As short as the first."
+  },
+  "native.cloudConnect.createHereTablet": {
+    "t": "Create from this device",
+    "note": "Create from this phone, on an iPad."
+  },
+  "native.cloudConnect.continueOnMobile": {
+    "t": "Continue on mobile",
+    "note": "Under Scan QR code on Open Happy on your computer, signed in: makes the server on this phone instead, in the setup chat."
   },
   "native.cloudConnect.createTitle": {
     "t": "Create your server",
@@ -2645,10 +2614,6 @@
   },
   "native.cloudEmail.emailTitle": {
     "t": "Sign in with email",
-    "note": "The welcome's third way in, under GitHub's."
-  },
-  "native.cloudEmail.emailMessage": {
-    "t": "We’ll email you a code to sign in or create your Happy Cloud account.",
     "note": "The welcome's third way in, under GitHub's."
   },
   "native.cloudEmail.send": {
@@ -7514,6 +7479,7 @@
   "native.sidebarArrangement.save": "Save",
   "native.sidebarArrangement.deleteConfirm": "Delete “${name}”?",
   "native.sidebarArrangement.deleteBody": "Its pins go. Nothing in it is deleted, and tasks stay as they are.",
+  "native.sidebarArrangement.deleteBodyLinks": "Its pins go, and links kept only here are deleted. Nothing else in it is deleted, and tasks stay as they are.",
   "native.sectionAdd.label.bot": {
     "t": "New Bot",
     "note": "What a sidebar heading's \"+\" says to VoiceOver (`Row.add`)."
@@ -7613,17 +7579,9 @@
   "native.spaces.sharing_3": "Private",
   "native.spaces.sharing_4": "Shared",
   "native.spaces.source": "Fork of v${version}",
-  "native.start.button": {
-    "t": "Start",
-    "note": "The first screen. Not in happy-app's catalogs; English only, as Android's are."
-  },
   "native.start.more": {
     "t": "More",
     "note": "The first screen. Not in happy-app's catalogs; English only, as Android's are."
-  },
-  "native.start.close": {
-    "t": "Close",
-    "note": "The first screen. Not in happy-app's catalogs; English only, as Android's are. Connect's way out, at the top left."
   },
   "native.start.enterLink": {
     "t": "Enter link manually",
@@ -7649,52 +7607,12 @@
     "t": "Download from ",
     "note": "The screen after Start (Kirill's words): where desktop offers this phone its code, during its onboarding or later in its settings, and where to get it. Desktop's own names for the two."
   },
-  "native.start.toggleSelfHosted": {
-    "t": "Self Hosted",
-    "note": "settings, and where to get it. Desktop's own names for the two. The toggle over Start: where the agents run, and Start's words for each (the next step it opens)."
-  },
-  "native.start.toggleCloud": {
-    "t": "Cloud",
-    "note": "settings, and where to get it. Desktop's own names for the two. The toggle over Start: where the agents run, and Start's words for each (the next step it opens)."
-  },
-  "native.start.cloudTag": {
-    "t": "Beta",
-    "note": "The toggle over Start: where the agents run, and Start's words for each (the next step it opens). The tag on the toggle's Cloud."
-  },
-  "native.start.cloudTagWaitlist": {
-    "t": "Beta · Waitlist",
-    "note": "for each (the next step it opens). The tag on the toggle's Cloud. Happy Cloud's tag while a server of this phone's waits on the waitlist."
-  },
-  "native.start.cloudAction": {
-    "t": "Continue",
-    "note": "for each (the next step it opens). The tag on the toggle's Cloud. Happy Cloud's tag while a server of this phone's waits on the waitlist."
-  },
-  "native.start.computerAction": {
-    "t": "Pair my computer",
-    "note": "for each (the next step it opens). The tag on the toggle's Cloud. Happy Cloud's tag while a server of this phone's waits on the waitlist."
-  },
-  "native.start.or": {
-    "t": "or",
-    "note": "The tag on the toggle's Cloud. Happy Cloud's tag while a server of this phone's waits on the waitlist. Between Start and Scan QR code, faint: either way in will do."
-  },
-  "native.start.noComputer": {
-    "t": "Can’t access a computer?",
-    "note": "A quiet text button under Scan QR code on Open Happy on your computer: sets Happy up on this phone instead."
-  },
-  "native.start.signUpTitle": {
-    "t": "Create your account",
-    "note": "The sign-in screen between the intro and Open Happy on your computer."
-  },
-  "native.start.signUpBody": {
-    "t": "Sign in or sign up. Next, you’ll link your computer.",
-    "note": "Under Create your account. The next screen links the computer by QR code."
-  },
   "native.start.stepDownloadPrefix": {
     "t": "Download Happy on your computer from ",
     "note": "Open Happy on your computer's two steps, for Local and Happy Cloud alike: both end in a code this phone scans. The first ends in the site, a link."
   },
   "native.start.stepFollow": {
-    "t": "Follow setup until you see a QR code.",
+    "t": "Follow setup until you see the pairing QR code.",
     "note": "Open Happy on your computer's two steps, for Local and Happy Cloud alike: both end in a code this phone scans. The first ends in the site, a link."
   },
   "native.start.text": {
@@ -10241,5 +10159,41 @@
   "native.sidebarArrangement.shareFolder": {
     "t": "Share…",
     "note": "Menu item on a sidebar folder: opens a list of people on the server to share the folder with (with an optional message). It then stands in their sidebar too, marked new."
+  },
+  "native.userLocation.title": "Location",
+  "native.userLocation.share": "Share device location",
+  "native.userLocation.shareFooter": "Happy sends this server your approximate location, only while the app is open. Agents aren’t told it. Artifacts and Spaces you open can read it. Applies to this device on this server; turning it off deletes the location from the server.",
+  "native.userLocation.onProfile": "Show my location on my profile",
+  "native.userLocation.onProfileFooter": "People on this server see your city, region and country on your profile, never coordinates. That includes the place estimated from your network.",
+  "native.userLocation.deniedTitle": "Location Access Is Off",
+  "native.userLocation.denied": "To share your approximate location, allow Happy to use it in the Settings app, then turn this on again.",
+  "native.userLocation.restricted": "Location access is restricted on this device, by Screen Time or a device profile.",
+  "native.userLocation.openSettings": "Open Settings",
+  "native.userLocation.loadFailed": "Couldn’t load your location settings.",
+  "native.userLocation.saveFailed": "Couldn’t save your location settings.",
+  "native.userLocation.timeAndPlace": "Time and location",
+  "native.userLocation.localTime": "Local time",
+  "native.userLocation.language": "Language",
+  "native.userLocation.lastDevice": "Last active device",
+  "native.userLocation.phone": "Phone",
+  "native.userLocation.tablet": "Tablet",
+  "native.userLocation.computer": "Computer",
+  "native.userLocation.place": "Location",
+  "native.userLocation.coordinates": "Coordinates",
+  "native.userLocation.fromNetwork": {
+    "t": "${place} (estimated from network)",
+    "note": "A profile's Location row: \"Berlin, Germany (estimated from network)\"."
+  },
+  "native.userLocation.fromDevice": {
+    "t": "Within ${distance} (from device)",
+    "note": "\"Within 40 m (from device)\"."
+  },
+  "native.userLocation.placeFromDevice": {
+    "t": "${place}, within ${distance} (from device)",
+    "note": "\"Berlin, Germany, within 40 m (from device)\"."
+  },
+  "native.userLocation.placeOnlyFromDevice": {
+    "t": "${place} (from device)",
+    "note": "The device's own reading, its radius unknown."
   }
 }

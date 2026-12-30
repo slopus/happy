@@ -34,6 +34,10 @@ public final class AppCoordinator {
     private var pendingInstanceLink: String?
     /// A Happy Cloud link (an invite, the servers), waiting for the stored accounts.
     private var pendingCloudLink: CloudLink?
+    /// How many Happy Cloud links have come, and how many of them `lists`
+    /// were read after, so answer.
+    private var cloudLinks = 0
+    private var answeredCloudLinks = 0
     /// Links a screen hands over to open as links from outside open (`openHappyLink`).
     private var linkRequests: NSObjectProtocol?
     /// What an instance link opens once its connection is home.
@@ -59,6 +63,8 @@ public final class AppCoordinator {
     /// Decides the language of the screens about to be built, holding the
     /// window's touches meanwhile; a newer root replaces a pending one.
     private let language: ScreensLanguage
+    /// The accounts' lists the root with no server open was decided by.
+    private var lists = Landing.Lists()
 
     public init(window: UIWindow, context: AppContext) {
         self.window = window
@@ -79,6 +85,7 @@ public final class AppCoordinator {
             let invite = note.userInfo?["invite"] as? CloudInviteLink
             let text = note.userInfo?["link"] as? String
             MainActor.assumeIsolated {
+                Landing.superseded()
                 if let invite { self?.open(.invite(invite)) }
                 else if let text {
                     self?.pendingInstanceLink = text
@@ -97,6 +104,7 @@ public final class AppCoordinator {
         // opens; with none, a paired computer rather than Welcome.
         let v2 = Preference(variant: context.variant)
         context.account.fallsBackToAgentConnection = true
+        context.account.agentConnections.openingAgent = { [weak self] id in self?.openingAgent(on: id) }
         Analytics.shared.follow(context.account)
         Task { @MainActor [weak self] in
             guard let account = self?.context.account else { return }
@@ -248,6 +256,23 @@ public final class AppCoordinator {
         openNotificationAgent()
     }
 
+    /// An optional hint for the first Cloud read. Navigation still uses
+    /// the routes below, including all of their usual checks.
+    private func openingAgent(on id: String) -> String? {
+        let connections = context.account.agentConnections
+        guard !connections.isWaitlisted(id) else { return nil }
+        if let push = notificationPush,
+           push.connection(in: connections.accounts, member: { connections.pushMember(for: $0) }, open: connections.activeID) == id {
+            return push.agentId
+        }
+        if let target = instanceTarget, target.connection == id,
+           case .reference(let reference) = target.link.target, reference.kind == .agent { return reference.id }
+        if let text = pendingInstanceLink,
+           case .open(let target, let link) = InstanceLinkRoute.route(text, connections: connections.accounts, active: connections.activeID),
+           target == id, case .reference(let reference) = link.target, reference.kind == .agent { return reference.id }
+        return nil
+    }
+
     private func openNotificationAgent() {
         guard accountRestored, let push = notificationPush, shell.topViewController != nil else { return }
         let connections = context.account.agentConnections
@@ -321,11 +346,12 @@ public final class AppCoordinator {
     /// A cold launch has no chosen flow yet. On a warm launch, ask over
     /// the actual step, including a walk presented over an existing home.
     private func routeExternal(_ destination: OnboardingScan?, perform: @escaping @MainActor () -> Void) {
+        Landing.superseded()
         if let scanner = HappyScan.topmost(in: window) as? QRScannerViewController {
             scanner.closeForLink { [weak self] in self?.routeExternal(destination, perform: perform) }
             return
         }
-        guard accountRestored, let destination, let screen = onboardingHost,
+        guard accountRestored, !context.isRootPending, let destination, let screen = onboardingHost,
               let source = OnboardingScan.source(screen, context: context), source.requiresSwitch(to: destination) else { return perform() }
         // Clear a menu over this step without dismissing the step itself.
         if let overlay = screen.presentedViewController, !overlay.isBeingDismissed {
@@ -355,7 +381,7 @@ public final class AppCoordinator {
         if let navigation = shell.presentedViewController as? UINavigationController,
            !navigation.isBeingDismissed, let host = navigation.topViewController,
            !(host is PhonePairingViewController), !(host is ComputerSignInViewController),
-           host is StartViewController || host is CloudGroupsViewController || WelcomeEntry.isNeutral(host) || OnboardingScan.source(host, context: context) != nil {
+           OnboardingScan.isNeutral(host) || OnboardingScan.source(host, context: context) != nil {
             if navigation.presentedViewController != nil {
                 navigation.dismiss(animated: true, completion: retry)
                 return nil
@@ -372,16 +398,17 @@ public final class AppCoordinator {
     private func open(_ link: CloudLink) {
         CloudScreens.pendingJoin = nil
         pendingCloudLink = link
+        cloudLinks += 1
         openPendingCloudLink()
     }
 
     /// The Cloud flow over whatever is shown, as the account menu's
     /// Connect opens it: on the invite, which is shown before any sign-in;
-    /// or, for `happy://cloud/servers`, on the account's servers, loaded
-    /// then (the one just joined in a browser among them), the welcome
-    /// while the account is signed out.
+    /// or, for `happy://cloud/servers`, where the accounts belong, their
+    /// lists read then (the server just joined in a browser among them),
+    /// or the sign-in.
     private func openPendingCloudLink() {
-        guard accountRestored, pendingCloudLink != nil, shell.topViewController != nil else { return }
+        guard accountRestored, !context.isRootPending, pendingCloudLink != nil, shell.topViewController != nil else { return }
         guard clearedForLink(then: { [weak self] in self?.openPendingCloudLink() }),
               let link = pendingCloudLink, let top = linkHost else { return }
         pendingCloudLink = nil
@@ -396,9 +423,7 @@ public final class AppCoordinator {
     /// flow opens on the account's servers.
     private func openCloudServer(_ name: String, from top: UIViewController) {
         let connections = context.account.agentConnections
-        let origin = HappyCloud.server(named: name)
-        let here = connections.accounts.filter { $0.server == origin && !connections.signedOut($0.id) }
-        guard let id = (here.first { $0.id == connections.activeID } ?? here.first)?.id else {
+        guard let id = connection(toCloudServer: name) else {
             return AccountAdding.connectToCloud(context: context, from: top)
         }
         let context = context
@@ -411,11 +436,30 @@ public final class AppCoordinator {
         }
     }
 
+    private func connection(toCloudServer name: String) -> String? {
+        let connections = context.account.agentConnections
+        let origin = HappyCloud.server(named: name)
+        let here = connections.accounts.filter { $0.server == origin && !connections.signedOut($0.id) }
+        return (here.first { $0.id == connections.activeID } ?? here.first)?.id
+    }
+
+    /// Whether `pendingCloudLink` only asks for where the accounts belong,
+    /// which a root just decided by their lists already is. Signed out, it
+    /// is the sign-in it asks for.
+    private var isLandingLink: Bool {
+        guard context.account.isSignedInToCloud else { return false }
+        return switch pendingCloudLink {
+        case .servers: true
+        case .server(let name): connection(toCloudServer: name) == nil
+        case .invite, nil: false
+        }
+    }
+
     /// An entity or file link from outside: on the connection whose
     /// installation it names (`InstanceLinkRoute`), switched to first, and
     /// on no other.
     private func openPendingInstanceLink() {
-        guard accountRestored, pendingInstanceLink != nil, shell.topViewController != nil else { return }
+        guard accountRestored, !context.isRootPending, pendingInstanceLink != nil, shell.topViewController != nil else { return }
         guard clearedForLink(then: { [weak self] in self?.openPendingInstanceLink() }),
               let text = pendingInstanceLink, let top = linkHost else { return }
         pendingInstanceLink = nil
@@ -481,7 +525,7 @@ public final class AppCoordinator {
     /// `link`'s screen over the connection on screen, nothing presented over it.
     private func show(_ link: HappyLink, session: Session) {
         if case .settings(let page) = link.target, let top = shell.topViewController {
-            return SettingsLinks.open(page, options: link.providerOptions, session: session, from: top)
+            return SettingsLinks.open(page, options: link.providerOptions, setting: link.setting, session: session, from: top)
         }
         if case .message(let message) = link.target, let top = shell.topViewController {
             return top.openMessage(message, rows: session.snapshot.allRows, session: session)
@@ -520,7 +564,7 @@ public final class AppCoordinator {
     }
 
     private func openPendingLink() {
-        guard accountRestored, pendingLink != nil, shell.topViewController != nil else { return }
+        guard accountRestored, !context.isRootPending, pendingLink != nil, shell.topViewController != nil else { return }
         guard let top = hostForCode(then: { [weak self] in self?.openPendingLink() }), let text = pendingLink else { return }
         pendingLink = nil
         Task { @MainActor in
@@ -610,17 +654,40 @@ public final class AppCoordinator {
         // Read here, on main; the account's settings are read off it.
         let deviceLanguages = Locale.preferredLanguages
         let deviceChoice = AppLanguage.deviceChoice()
-        // A first launch's welcome is PostHog's to choose: the launch
-        // screen's plain colour stays while it answers, briefly.
-        let choosesWelcome = session == nil && pending == nil && context.account.agentConnections.active == nil && context.welcome.kept == nil
+        let opensNothing = session == nil && pending == nil && context.account.agentConnections.active == nil
+        // A link waits for the root (`install`), as at launch.
+        context.isRootPending = true
+        // Somebody is here already: the first screen's experiment is only for who starts on it.
+        if !opensNothing || context.account.isSignedInToCloud { context.welcome.settle(asked: false) }
         language.request(
             for: session,
-            resolve: {
-                if choosesWelcome { await Analytics.shared.flagsAnswered(within: WelcomeAssignment.wait) }
+            resolve: { [weak self] in
+                if opensNothing { await self?.decideLanding() }
                 return await Self.resolvedLanguage(for: session, deviceChoice: deviceChoice, deviceLanguages: deviceLanguages)
             },
             install: { [weak self] in self?.install(session: session, pending: pending, animated: animated) }
         )
+    }
+
+    /// With no server open, what the root waits for while the launch screen
+    /// (or the home that is going) stays: the accounts' lists, or a new
+    /// install's first screen, each for a short time.
+    private func decideLanding() async {
+        GrainGradientView.prepare()
+        ConnectViewController.prepare()
+        if context.account.isSignedInToCloud {
+            answeredCloudLinks = cloudLinks
+            lists = await Landing.read(context, within: Landing.still)
+            // A servers link that came meanwhile may be for a server joined
+            // after its account answered: once more. One that comes during
+            // that stays pending, and opens over the root.
+            guard answeredCloudLinks != cloudLinks, isLandingLink else { return }
+            answeredCloudLinks = cloudLinks
+            lists = await Landing.read(context, within: Landing.still)
+        } else if context.welcome.isOpen {
+            await Analytics.shared.flagsAnswered(within: WelcomeAssignment.wait)
+            context.welcome.settle()
+        }
     }
 
     /// The window's screens again, from the root, in the language the
@@ -668,6 +735,8 @@ public final class AppCoordinator {
             transition.animate(alongsideTransition: nil) { [weak self] _ in self?.install(session: session, pending: pending, animated: animated) }
             return
         }
+        // Another may have been asked for while this one waited.
+        context.isRootPending = language.isDeciding
         let root: UIViewController
         if let direct = context.account.agentConnections.active {
             root = AgentHomeViewController(context: context, id: direct.id)
@@ -676,8 +745,12 @@ public final class AppCoordinator {
         } else if let session {
             root = LegacyHomeViewController(context: context, session: session)
         } else {
-            // A queued link immediately opens over the signed-out root.
-            root = WelcomeEntry.first(context: context, bypassedByLink: pendingCloudLink != nil || pendingInstanceLink != nil || pendingLink != nil)
+            // No server open. A queued link opens over it.
+            root = Landing.screen(Landing.place(context, lists), context: context, lists: lists)
+            if isLandingLink, answeredCloudLinks == cloudLinks { pendingCloudLink = nil }
+            let isUnderLink = pendingCloudLink != nil || pendingInstanceLink != nil || pendingLink != nil
+            (root as? StartViewController)?.isUnderLink = isUnderLink
+            (root as? CloudWelcomeViewController)?.isUnderLink = isUnderLink
         }
         // V2' settings stays on top while the profile it chose
         // takes over underneath. Anything presented goes with the old root,

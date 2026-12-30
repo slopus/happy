@@ -1,5 +1,6 @@
 package com.slopus.happy.artifacts
 
+import com.slopus.happy.connection.mayPass
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -63,14 +64,16 @@ object ArtifactPageMode {
     /** Whether [html] declares `happy-page-mode: app`. */
     fun declaresApp(html: String): Boolean = read(html) != null
 
-    /** Where [path] of [artifactId]'s [version] puts its close button if it is an app; null for a page, or a file that can't be read. */
+    /** Where [path] of [artifactId]'s [version] puts its close button if it is an app; null for a page, or a file that can't be read. A failure that [mayPass] is thrown. */
     suspend fun of(files: ArtifactClient, artifactId: String, version: Int, path: String): AppClose? = try {
         val response = files.file(artifactId, version, path, "bytes=0-${HEAD_BYTES - 1}")
         // A server that ignores the range answers with the whole file.
         if (response.status in 200..299) read(String(response.body, 0, minOf(response.body.size, HEAD_BYTES), Charsets.UTF_8)) else null
     } catch (e: CancellationException) {
         throw e
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        // One the connection kept from being read is asked for again, never taken for a page.
+        if (e.mayPass()) throw e
         null
     }
 }
