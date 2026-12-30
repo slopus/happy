@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import com.slopus.happy.R
 import com.slopus.happy.content.ContentKind
+import com.slopus.happy.ui.artifacts.ArtifactContent
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.SceneAnimation
 import com.slopus.happy.ui.components.StateCompositions
@@ -100,11 +101,25 @@ private val quest = ContentLook(
     page = { QuestContent(it) },
 )
 
+/** Agents make it, as a quest, so no list offers a new one. Its versions are in its page's own menu. */
+private val artifact = ContentLook(
+    word = R.string.share_kind_artifact,
+    untitled = R.string.artifact_untitled,
+    glyph = Ionicon.LayersOutline,
+    art = null,
+    description = null,
+    writerAsks = ContentAsks(R.string.content_chat_artifact, R.string.content_ask_artifact_summary, R.string.content_ask_artifact_improve, R.string.content_ask_artifact_made),
+    readerAsks = ContentAsks(R.string.content_chat_artifact_reader, R.string.content_ask_artifact_summary, R.string.content_ask_artifact_made),
+    past = null,
+    page = { ArtifactContent(it) },
+)
+
 internal val ContentKind.look: ContentLook
     get() = when (this) {
         ContentKind.Document -> document
         ContentKind.TodoList -> todoList
         ContentKind.Quest -> quest
+        ContentKind.Artifact -> artifact
     }
 
 /** [title], or what one of this kind without a name is called. */

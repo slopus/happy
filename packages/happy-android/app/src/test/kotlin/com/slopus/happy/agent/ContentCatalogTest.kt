@@ -36,7 +36,7 @@ class ContentCatalogTest {
     )
 
     @Test fun itIsItsTasksRowMarkedWithItsKind() {
-        for ((wire, kind) in listOf("document" to ContentKind.Document, "todo_list" to ContentKind.TodoList, "quest" to ContentKind.Quest)) {
+        for ((wire, kind) in listOf("document" to ContentKind.Document, "todo_list" to ContentKind.TodoList, "quest" to ContentKind.Quest, "artifact" to ContentKind.Artifact)) {
             for (catalog in brought(FakeContentServer.wire("a", "Launch plan", wire))) {
                 val row = rows(catalog).single()
                 assertEquals(listOf("Launch plan", "task-a", kind), listOf(row.title, row.taskId, row.content))
@@ -157,7 +157,10 @@ class ContentCatalogTest {
         // Each flag its own kinds: quests alone, both, and one listed though its flag is off.
         val all = """"taskContentKinds":[{"kind":"document","format":1},{"kind":"todo_list","format":1},{"kind":"quest","format":1}]"""
         assertEquals(ContentOffer(setOf(ContentKind.Quest), listOf(ContentKind.Quest)), offer("""{"featureFlags":["quests"],$all}"""))
-        assertEquals(ContentOffer(ContentKind.entries.toSet(), ContentKind.entries), offer("""{"featureFlags":["quests","documents"],$all}"""))
+        val both = listOf(ContentKind.Document, ContentKind.TodoList, ContentKind.Quest)
+        assertEquals(ContentOffer(both.toSet(), both), offer("""{"featureFlags":["quests","documents"],$all}"""))
+        // An artifact is shown by its flag alone, and nobody is offered to make one.
+        assertEquals(ContentOffer(setOf(ContentKind.Artifact)), offer("""{"featureFlags":["task_artifacts"],$all}"""))
         assertEquals(ContentOffer(shown, listOf(ContentKind.Document, ContentKind.TodoList)), offer("""{$on,$all}"""))
     }
 }

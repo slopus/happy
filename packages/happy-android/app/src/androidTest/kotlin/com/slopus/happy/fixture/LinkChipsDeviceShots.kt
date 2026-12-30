@@ -26,6 +26,7 @@ import com.slopus.happy.agent.AgentCatalog
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.artifacts.ArtifactClient
 import com.slopus.happy.artifacts.ArtifactRef
+import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.connection.AgentConnectionCredentials
 import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.Transport
@@ -136,7 +137,7 @@ class LinkChipsDeviceShots {
         val files = ArtifactClient(client)
         val reader = ReferenceReader(
             scope, catalog, emptyFlow(),
-            readArtifact = { files.artifact(it) }, readUsers = { emptyMap() }, readAgent = client::fixtureAgent,
+            readArtifact = { files.artifact(ArtifactSource.Catalog(it)) }, readUsers = { emptyMap() }, readAgent = client::fixtureAgent,
         )
         val conversation = Conversation(
             api = ConversationApi(request),

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.artifacts.ArtifactClient
+import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.auth.ExpoSecureStore
 import com.slopus.happy.connection.AgentConnectionCredentials
 import com.slopus.happy.connection.AgentConnections
@@ -652,10 +653,10 @@ class AgentSessionTest {
                 }
             }
         }
-        ArtifactClient(sessions.session(other)!!.client).file("r1", 2, "images/plot #1.png")
+        ArtifactClient(sessions.session(other)!!.client).file(ArtifactSource.Catalog("r1"), 2, "images/plot #1.png")
         assertEquals(listOf(Triple("other-addr", "other-token", "/v0/artifacts/r1/versions/2/files/images/plot%20%231.png")), seen)
         seen.clear()
-        ArtifactClient(sessions.session(id)!!.client).file("r1", 2, "report.md")
+        ArtifactClient(sessions.session(id)!!.client).file(ArtifactSource.Catalog("r1"), 2, "report.md")
         assertEquals(listOf(Triple("addr", "token", "/v0/artifacts/r1/versions/2/files/report.md")), seen)
     }
 

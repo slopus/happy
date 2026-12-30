@@ -31,11 +31,14 @@ import com.slopus.happy.documents.DocumentHome
 import com.slopus.happy.messaging.MessagingSource
 import com.slopus.happy.share.SharedInbox
 import com.slopus.happy.ui.artifacts.PlaceScaffold
+import com.slopus.happy.ui.artifacts.TaskArtifactFileEntry
+import com.slopus.happy.ui.artifacts.TaskArtifactFileRoute
 import com.slopus.happy.ui.backStackEntries
 import com.slopus.happy.ui.components.Alert
 import com.slopus.happy.ui.components.AlertButton
 import com.slopus.happy.ui.components.HappyAlert
 import com.slopus.happy.ui.components.LoadingIndicator
+import com.slopus.happy.ui.connection.LocalHappyLinks
 import com.slopus.happy.ui.conversation.ConversationDetailsRoute
 import com.slopus.happy.ui.conversation.ConversationHolder
 import com.slopus.happy.ui.conversation.ConversationPlace
@@ -49,6 +52,7 @@ import com.slopus.happy.ui.documents.DocumentVersionScreen
 import com.slopus.happy.ui.goBack
 import com.slopus.happy.ui.home.copyToClipboard
 import com.slopus.happy.ui.page
+import com.slopus.happy.ui.references.ReferenceOpener
 import com.slopus.happy.ui.todos.TodoDeletedScreen
 import com.slopus.happy.ui.todos.TodoHistoryScreen
 import com.slopus.happy.ui.todos.rememberTodoActions
@@ -78,6 +82,7 @@ internal fun agentOf(entry: NavBackStackEntry): String? = with(entry.destination
         hasRoute<TaskDocumentVersionRoute>() -> entry.toRoute<TaskDocumentVersionRoute>().agentId
         hasRoute<TaskDeletedTodosRoute>() -> entry.toRoute<TaskDeletedTodosRoute>().agentId
         hasRoute<TaskTodoRoute>() -> entry.toRoute<TaskTodoRoute>().agentId
+        hasRoute<TaskArtifactFileRoute>() -> entry.toRoute<TaskArtifactFileRoute>().agentId
         else -> null
     }
 }
@@ -164,7 +169,13 @@ private fun TaskContent(session: AgentSession, content: ContentTask, nav: NavHos
             session.bringIn(access)
         }
     }
-    val places = remember(nav, entry) { ContentPlaces(route.connectionId, onBack = { nav.goBack() }, open = { if (nav.currentBackStackEntry === entry) nav.navigate(it) }) }
+    val happyLinks = LocalHappyLinks.current
+    val places = remember(nav, entry, session, happyLinks) {
+        ContentPlaces(
+            route.connectionId, onBack = { nav.goBack() }, open = { if (nav.currentBackStackEntry === entry) nav.navigate(it) },
+            opener = ReferenceOpener(nav, route.connectionId, session.references, happyLinks, session::isHere),
+        )
+    }
     ContentScreen(session, content, fresh = route.keyboard, places, sidebar)
 }
 
@@ -192,6 +203,7 @@ fun NavGraphBuilder.contentRoutes(graph: AppGraph, nav: NavHostController) {
             editable = (shown as? ContentShown.Content)?.task?.writes == true,
         )
     }
+    page<TaskArtifactFileRoute> { entry -> TaskArtifactFileEntry(graph, nav, entry.toRoute()) }
     page<TaskTodoRoute> { entry ->
         val route = entry.toRoute<TaskTodoRoute>()
         val session = remember(route.connectionId) { graph.agentSessions.session(route.connectionId) } ?: return@page

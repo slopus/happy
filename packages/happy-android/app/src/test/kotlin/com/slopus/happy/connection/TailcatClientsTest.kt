@@ -2,6 +2,7 @@ package com.slopus.happy.connection
 
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.artifacts.ArtifactClient
+import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.conversation.Block
 import com.slopus.happy.conversation.ConversationApi
 import com.slopus.happy.conversation.Mode
@@ -328,7 +329,7 @@ class TailcatClientsTest {
         val client = AgentClient(agent, "token")
         client.send("GET", "/v0/bootstrap/desktop")
         client.sendBytes("PUT", "/v0/profile/photo", byteArrayOf(1), mapOf("Content-Type" to "image/jpeg"))
-        ArtifactClient(client).file("r1", 2, "report.md")
+        ArtifactClient(client).file(ArtifactSource.Catalog("r1"), 2, "report.md")
         val api = ConversationApi { method, path, body: JsonElement?, category -> client.send(method, path, body, category = category) }
         api.uploadFile("w1", "a.png", byteArrayOf(1))
         api.media("a1", com.slopus.happy.conversation.MediaRef("t1", 0, com.slopus.happy.conversation.MediaItem("image", "", "")))

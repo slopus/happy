@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_task_artifacts.xml in zh-Hans: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="content_chat_artifact">询问此工件的内容，或让代理修改它。</string>
+    <string name="content_chat_artifact_reader">向代理询问此工件的内容。</string>
+    <string name="content_ask_artifact_summary">总结这个工件</string>
+    <string name="content_ask_artifact_improve">改进这个工件</string>
+    <string name="content_ask_artifact_made">这是怎么做出来的？</string>
+</resources>

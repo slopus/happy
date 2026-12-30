@@ -33,7 +33,7 @@ suspend fun readGenUi(
     media: ArtifactMedia,
     label: (path: String) -> String,
 ): ArtifactUi.GenUi {
-    val body = files.bytes(media.artifactId, version.number, render.path, limit = RENDER_LIMIT)
+    val body = files.bytes(media.source, version.number, render.path, limit = RENDER_LIMIT)
     val document = withContext(Dispatchers.Default) { GenUi.parse(String(body, Charsets.UTF_8)) }
     val named = document.elements.values.filterIsInstance<Element.Image>().map { Triple(it.file, it.alt, Extent(it.width.toDouble(), it.height.toDouble())) } +
         document.viewers.values.flatten().map { Triple(it.file, it.caption ?: it.alt, Extent(it.width.toDouble(), it.height.toDouble())) }

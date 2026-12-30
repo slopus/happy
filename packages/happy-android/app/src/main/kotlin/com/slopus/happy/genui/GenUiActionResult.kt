@@ -1,10 +1,12 @@
 package com.slopus.happy.genui
 
 import androidx.compose.runtime.Immutable
+import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.chat.num
 import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -22,18 +24,18 @@ enum class GenUiMark { Done, Failed }
 
 /**
  * The card an action sits in (happy-cluster API.md "Gen UI action
- * results"): a stored artifact version, or the inline card a tool call
+ * results"): a stored artifact version, the catalog's or a task's, or the inline card a tool call
  * showed and the server recorded (`request_secret`'s). Results, local
  * marks and submissions are keyed by it.
  */
 @Immutable
 sealed interface GenUiCard {
-    data class Version(val artifactId: String, val version: Int) : GenUiCard
+    data class Version(val source: ArtifactSource, val version: Int) : GenUiCard
     data class ToolCall(val agentId: String, val callId: String) : GenUiCard
 
     /** Where the card's elements are submitted. */
     fun actionsPath(escape: (String) -> String): String = when (this) {
-        is Version -> "/v0/artifacts/${escape(artifactId)}/versions/$version/actions"
+        is Version -> "${source.route}/versions/$version/actions"
         is ToolCall -> "/v0/agents/${escape(agentId)}/tool-calls/${escape(callId)}/actions"
     }
 }
@@ -72,20 +74,26 @@ data class GenUiActionResult(
         const val CLUSTER_SECRET = "cluster_secret"
         const val HANDBOOK_APPLY = "handbook_apply"
 
+        /** What names a card, one of them each time. */
+        private val CARDS = listOf("artifactId", "taskArtifactId", "toolCall")
+
         /**
          * The one decoder: null where it isn't one (no card or element); an
-         * outcome of an unknown type is [ActionOutcome.Unknown]. A card is an
-         * artifact's `artifactId` and `version`, or an inline card's
-         * `toolCall: {agentId, callId}`.
+         * outcome of an unknown type is [ActionOutcome.Unknown]. It names
+         * exactly one card: a catalog artifact's `artifactId` and `version`, a
+         * task's own `taskArtifactId` and `version`, or an inline card's
+         * `toolCall: {agentId, callId}`. One that names more is nobody's.
          */
         fun parse(json: JsonElement?): GenUiActionResult? {
             val o = json.obj ?: return null
             val outcome = o["outcome"].obj
-            val call = o["toolCall"].obj
-            val card = if (call != null) {
-                GenUiCard.ToolCall(call["agentId"].str?.takeIf { it.isNotEmpty() } ?: return null, call["callId"].str?.takeIf { it.isNotEmpty() } ?: return null)
-            } else {
-                GenUiCard.Version(o["artifactId"].str?.takeIf { it.isNotEmpty() } ?: return null, o["version"].num?.toInt() ?: return null)
+            val card = when (CARDS.singleOrNull { key -> o[key].let { it != null && it != JsonNull } }) {
+                "toolCall" -> o["toolCall"].obj.let { call ->
+                    GenUiCard.ToolCall(call?.get("agentId").str?.takeIf { it.isNotEmpty() } ?: return null, call?.get("callId").str?.takeIf { it.isNotEmpty() } ?: return null)
+                }
+                "artifactId" -> GenUiCard.Version(ArtifactSource.Catalog(o["artifactId"].str?.takeIf { it.isNotEmpty() } ?: return null), o["version"].num?.toInt() ?: return null)
+                "taskArtifactId" -> GenUiCard.Version(ArtifactSource.Task(o["taskArtifactId"].str?.takeIf { it.isNotEmpty() } ?: return null), o["version"].num?.toInt() ?: return null)
+                else -> return null
             }
             return GenUiActionResult(
                 card = card,

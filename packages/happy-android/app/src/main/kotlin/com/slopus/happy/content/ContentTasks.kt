@@ -133,6 +133,10 @@ class ContentTasks(
     /** Those whose changes the server refused, though the task said the person may write; until it is read anew. */
     val readOnly: StateFlow<Set<String>> = readOnlyState.asStateFlow()
 
+    private val plainState = MutableStateFlow<Set<String>>(emptySet())
+    /** Those whose content turned out to be of a sort this app doesn't know, which their `about` doesn't say: plain tasks here. */
+    val plain: StateFlow<Set<String>> = plainState.asStateFlow()
+
     private val refusedState = MutableStateFlow<TitleRefused?>(null)
     /** The last name that didn't take, until the person was told. */
     val titleRefused: StateFlow<TitleRefused?> = refusedState.asStateFlow()
@@ -273,6 +277,9 @@ class ContentTasks(
         scope.launch { check(agentId) }
     }
 
+    /** Whether [agentId]'s content is one this app can't show ([plain]); no longer so once it changed, until it is read again. */
+    fun plain(agentId: String, plain: Boolean) = plainState.update { if (plain) it + agentId else it - agentId }
+
     private suspend fun lose(agentId: String, quiet: Boolean = false) {
         loading.join()
         // The page may go as it is forgotten, which must not leave it half done; a kill between is asked again.
@@ -285,6 +292,7 @@ class ContentTasks(
                 val gone = forget(agentId, kind)
                 if (kind != null) lostState.update { list -> list.filter { it.agentId != agentId } + LostContent(agentId, kind, title, gone + agentId, quiet) }
                 readOnlyState.update { it - agentId }
+                plainState.update { it - agentId }
                 if (agentId in held) {
                     held = held - agentId
                     keepAll()

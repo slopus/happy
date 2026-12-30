@@ -47,6 +47,7 @@ import com.slopus.happy.content.ContentShown
 import com.slopus.happy.content.FakeContentServer
 import com.slopus.happy.testing.SoftwareKeys
 import com.slopus.happy.ui.PHONE
+import com.slopus.happy.ui.artifacts.ArtifactHistoryTags
 import com.slopus.happy.ui.assertDp
 import com.slopus.happy.ui.bounds
 import com.slopus.happy.ui.layout.WindowLayout
@@ -126,6 +127,7 @@ class ContentScreensTest {
     )
     private val server = FakeContentServer(rest = agent)
     private val files = File(context.cacheDir, "content-${System.nanoTime()}")
+    private val staging = File(files, "staged")
     private lateinit var session: AgentSession
     private lateinit var nav: NavHostController
     private val dir = System.getenv("HAPPY_SHOTS_DIR")?.let(::File)
@@ -142,7 +144,7 @@ class ContentScreensTest {
         val connections = AgentConnections(ExpoSecureStore(secrets, SoftwareKeys(), keychainService = AgentConnections.KEYCHAIN_SERVICE), registry, makeTransport = { server })
         val origin = AgentOrigin.parse("https://acme.happy-clusters.com")
         val id = connections.addServer(origin, OAuthCredential("jwt", "happy", "https://acme.happy-clusters.com/refresh", "refresh-1", origin.value, userId = Wire.USER), AccessToken("access-1", null), fallbackName = "acme").id
-        session = AgentSession(id, connections, File(files, "catalog.json"), MutableStateFlow(true), scope, { server })
+        session = AgentSession(id, connections, File(files, "catalog.json"), MutableStateFlow(true), scope, { server }, stagedFiles = staging)
     }
 
     @After fun tearDown() = scope.cancel()
@@ -197,6 +199,7 @@ class ContentScreensTest {
                     }
                     composable<TaskDocumentHistoryRoute> { Text("history") }
                     composable<TaskDeletedTodosRoute> { Text("deleted") }
+                    composable<com.slopus.happy.ui.artifacts.TaskArtifactFileRoute> { Text("file") }
                     composable<com.slopus.happy.ui.conversation.ConversationDetailsRoute> { Text("details") }
                 }
                 ContentEffects(nav, session)
@@ -231,6 +234,7 @@ class ContentScreensTest {
             entry.destination.hasRoute<ConversationRoute>() -> entry.toRoute<ConversationRoute>().agentId
             entry.destination.hasRoute<TaskDocumentHistoryRoute>() -> "history"
             entry.destination.hasRoute<TaskDeletedTodosRoute>() -> "deleted"
+            entry.destination.hasRoute<com.slopus.happy.ui.artifacts.TaskArtifactFileRoute>() -> "file"
             else -> null
         }
     }
@@ -601,6 +605,105 @@ class ContentScreensTest {
     }
     @Test fun aQuestMadePrivateCloses() = privateClosesAQuest(listed = false)
     @Test fun aQuestOnlyTheListSaysIsGoneCloses() = privateClosesAQuest(listed = true)
+
+    // Artifacts.
+
+    private val artifact = ContentKind.Artifact
+    private fun md(text: String) = FakeContentServer.Version("markdown", "index.md" to text.toByteArray(), "notes.md" to "# Notes".toByteArray())
+    private fun artifactsAlone() { server.flags = listOf(artifact.flag) }
+
+    /** With its flag alone on, the artifact is its task's page: the task's name, controls and conversation, its versions in the menu, live, and nothing of the catalog's. */
+    @Test fun anArtifactIsItsTasksPageAndLive() {
+        artifactsAlone()
+        server.put(artifact, "p", "Launch plan", owner = "u2", writes = false)
+        server.publish("p", md("# First draft"))
+        connect()
+        host(open("p"))
+        until("the artifact") { says("First draft") && says("View only") }
+        assertTrue(titled("Launch plan"))
+        assertFalse("the version's own title is no name", says("Not the task"))
+        assertFalse("one version has no history", rule.run { menu(ContentTags.LINK, ContentTags.DETAILS); shows(ArtifactHistoryTags.ACTION) })
+        assertTrue(shows(com.slopus.happy.ui.artifacts.ArtifactFilesTags.ACTION))
+        for (tag in listOf(com.slopus.happy.ui.artifacts.ArtifactTags.DELETE, com.slopus.happy.ui.artifacts.ArtifactTags.COPY_LINK, com.slopus.happy.ui.artifacts.ArtifactMenuTags.SHARE, com.slopus.happy.ui.browser.BrowserTags.RELOAD)) assertFalse(tag, shows(tag))
+        androidx.test.espresso.Espresso.pressBack()
+        shot("artifact-markdown")
+
+        server.publish("p", md("# Second draft"))
+        until("the new version, by itself") { says("Second draft") && !says("First draft") }
+        menu(ContentTags.LINK, ContentTags.DETAILS)
+        rule.node(ArtifactHistoryTags.ACTION).performClick()
+        until("its versions") { rule.onAllNodes(hasTestTag(ArtifactHistoryTags.ROW), useUnmergedTree = true).fetchSemanticsNodes().size == 2 }
+        rule.onAllNodes(hasTestTag(ArtifactHistoryTags.ROW), useUnmergedTree = true)[1].performClick()
+        until("the older one") { says("First draft") && shows(ArtifactHistoryTags.BANNER) }
+        server.publish("p", md("# Third draft"))
+        aWhile()
+        assertTrue("it stays", says("First draft"))
+        rule.node(ArtifactHistoryTags.LATEST).performClick()
+        until("the latest") { says("Third draft") && !shows(ArtifactHistoryTags.BANNER) }
+        assertEquals(listOf("home", "p"), stack())
+        assertTrue("${server.calls}", server.calls.none { "/v0/artifacts" in it })
+    }
+
+    @Test fun itsFlagOffAnArtifactIsAConversation() {
+        server.flags = listOf(doc.flag, quest.flag)
+        server.put(artifact, "p", "Launch plan")
+        server.publish("p", md("# First draft"))
+        connect()
+        host(open("p"))
+        until("its conversation") { shows("chat p") }
+        assertFalse(shows(ContentTags.SIDEBAR) || server.calls.any { "/task-artifacts" in it })
+    }
+
+    /** A type made after this app leaves the page to the conversation, until a version it knows comes. */
+    @Test fun anArtifactOfAnUnknownTypeIsItsConversation() {
+        artifactsAlone()
+        server.put(artifact, "p", "Hologram")
+        server.publish("p", FakeContentServer.Version("hologram", "index.holo" to ByteArray(3)))
+        connect()
+        host(open("p"))
+        until("its conversation") { shows("chat p") && !shows(ContentTags.SIDEBAR) }
+        aWhile()
+        assertTrue("and it stays", shows("chat p") && !shows(ContentTags.SIDEBAR))
+        server.publish("p", md("# Known after all"))
+        until("the artifact") { shows(ContentTags.SIDEBAR_COLUMN) }
+        rule.node(ConversationScreenTags.BACK).performClick()
+        until("its page") { says("Known after all") }
+    }
+
+    /** An open chat turns into an artifact where it is, its unsent words kept. */
+    private fun turnsIntoAnArtifact(by: List<String>, beside: Boolean = false) {
+        artifactsAlone()
+        server.put(null, "t", "Trip")
+        connect()
+        host(open("t"))
+        until("the conversation") { shows("chat t") }
+        rule.node(ConversationComposerTags.INPUT).performTextInput("Add sun cream")
+        server.publish("t", md("# Packing list"))
+        server.become("t", artifact, by)
+        until("it turned") { shows(ContentTags.SIDEBAR_COLUMN) && (!beside || says("Packing list")) }
+        assertEquals("the same page", listOf("home", "t"), stack())
+        rule.node(ConversationComposerTags.INPUT).assertTextContains("Add sun cream").assertIsFocused()
+        shot(if (beside) "artifact-turned-tablet" else "artifact-turned-phone")
+        rule.node(if (beside) ContentTags.SIDEBAR else ConversationScreenTags.BACK).performClick()
+        until("the artifact") { !shows("chat t") && says("Packing list") }
+    }
+    @Test fun aChatTurnsIntoAnArtifactInPlace() = turnsIntoAnArtifact(listOf("task", "agent"))
+    @Test @Config(qualifiers = TABLET) fun aChatTurnsIntoAnArtifactInPlaceOnATablet() = turnsIntoAnArtifact(listOf("agent"), beside = true)
+
+    /** Lost, it closes with the page of a file of it, and what was staged of it for other apps goes; a catalog artifact's of the same ID stays. */
+    @Test fun aLostArtifactClosesAndLeavesNothing() {
+        artifactsAlone()
+        server.put(artifact, "p", "Launch plan", owner = "u2")
+        server.publish("p", md("# First draft"))
+        connect()
+        host(open("p"), com.slopus.happy.ui.artifacts.TaskArtifactFileRoute("c", "p", 1, "notes.md"))
+        until("a file of it") { stack() == listOf("home", "p", "file") }
+        val staged = listOf("task-artifact-p-1", "task-artifact-pq-1", "artifact-p-1").map { File(staging, it).apply { mkdirs(); File(this, "a.md").writeText("x") } }
+        server.change("p", private = true)
+        until("it closed") { stack() == listOf("home") && says("“Launch plan” is no longer available") }
+        until("nothing of it is left") { staged.map(File::exists) == listOf(false, true, true) }
+        assertFalse("p" in session.catalog.value.agents)
+    }
 
     // The sidebar.
 

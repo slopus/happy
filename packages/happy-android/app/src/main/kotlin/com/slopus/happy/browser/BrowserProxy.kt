@@ -4,6 +4,7 @@ import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
 import com.slopus.happy.agent.AgentClient
+import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.connection.TransportSocket
 import com.slopus.happy.connection.mayPass
@@ -81,7 +82,7 @@ class BrowserProxy(parent: CoroutineScope) {
          */
         class Artifact(
             override val client: AgentClient,
-            val id: String,
+            val source: ArtifactSource,
             val version: Int,
             override val authority: BrowserPolicy.Authority,
             val vault: String? = null,
@@ -476,7 +477,7 @@ class BrowserProxy(parent: CoroutineScope) {
         val api = (scope as? Scope.Artifact)?.vault == null && parts.getOrNull(1)?.startsWith("/api/") == true && request.value("upgrade") == null
         // Checked before a connection is taken: a refused path costs nothing upstream.
         fun translate(token: String, host: String): HttpHead = when (scope) {
-            is Scope.Artifact -> request.artifactRequest(scope.id, scope.version, token, keepAlive = api, authority = host, vault = scope.vault)
+            is Scope.Artifact -> request.artifactRequest(scope.source, scope.version, token, keepAlive = api, authority = host, vault = scope.vault)
             is Scope.Space -> SpaceBridge.request(request, scope.page, token, host, api)
             is Scope.Widget -> SpaceBridge.request(request, token, host, api) { WidgetBridge.path(it, scope.id) }
         }

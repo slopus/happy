@@ -50,7 +50,7 @@ data class ArtifactMediaItem(val key: String, val isVideo: Boolean, val label: S
  */
 class ArtifactMedia(
     private val files: ArtifactClient,
-    val artifactId: String,
+    val source: ArtifactSource,
     val version: Int,
     private val library: MediaLibrary? = null,
     private val fetcher: () -> BrowserFetcher?,
@@ -140,7 +140,7 @@ class ArtifactMedia(
     private suspend fun read(source: Source?): ByteArray? = when (source) {
         null -> null
         is Source.FileItem -> library?.downloads?.data(resourceId(source.file), fileSource(source.file), MediaDownloads.Priority.User)
-            ?: files.bytes(artifactId, version, source.file.path)
+            ?: files.bytes(this.source, version, source.file.path)
         is Source.Web -> (openedFetcher ?: fetcher()?.also { openedFetcher = it })?.data(source.url)
         is Source.Data -> decodeDataUrl(source.url)
     }
@@ -182,20 +182,21 @@ class ArtifactMedia(
     fun videoSource(key: String): MediaDataSource? {
         val file = (sources[key] as? Source.FileItem)?.file?.takeIf { it.isVideo } ?: return null
         library?.let { return MediaStream(it.downloads, resourceId(file), fileSource(file)) }
-        return RangedSource(file.size) { start, end -> runBlocking { files.file(artifactId, version, file.path, "bytes=$start-$end") } }
+        return RangedSource(file.size) { start, end -> runBlocking { files.file(source, version, file.path, "bytes=$start-$end") } }
     }
 
     /**
      * Where a version's file is kept, and its key everywhere else (the
      * memory cache's, the viewer's): a numbered version never changes, and
-     * two artifacts' "one.png" are not the same picture.
+     * two artifacts' "one.png" are not the same picture, nor a task's and a
+     * catalog's under one ID.
      */
-    fun resourceId(file: ArtifactFile): String = "artifact/$artifactId/$version/${file.path}"
+    fun resourceId(file: ArtifactFile): String = "${source.key}/$version/${file.path}"
 
     /** Its bytes from the file route, a range at a time. */
     private fun fileSource(file: ArtifactFile): MediaSource = MediaSource(file.size.takeIf { it > 0 }) { span ->
         val response = try {
-            files.file(artifactId, version, file.path, MediaPiece.header(span))
+            files.file(source, version, file.path, MediaPiece.header(span))
         } catch (e: AgentApiException) {
             // A refusal won't change by asking again; anything else might.
             if (e.status in 400..499 && e.status != 408 && e.status != 429) throw MediaError.Status(e.status)
@@ -250,7 +251,7 @@ class ArtifactMedia(
         }
         val safe = name.replace(Regex("[^A-Za-z0-9._ -]"), "_").trim('.', ' ').ifEmpty { "file" }.take(96)
         return withContext(Dispatchers.IO) {
-            val folder = File(directory, "artifact-${artifactId.filter(Char::isLetterOrDigit)}-$version").apply { mkdirs() }
+            val folder = File(directory, "${this@ArtifactMedia.source.fileKey.filter { it.isLetterOrDigit() || it == '-' }}-$version").apply { mkdirs() }
             val target = File(folder, safe)
             if (!target.canonicalPath.startsWith(directory.canonicalPath)) return@withContext null
             if (target.exists() && target.length() > 0) return@withContext target
@@ -263,7 +264,7 @@ class ArtifactMedia(
                     library.store.completeFile(id).copyTo(target, overwrite = true)
                 } else if (source is Source.FileItem) {
                     target.outputStream().use { out ->
-                        ArtifactClient.read({ range -> files.file(artifactId, version, source.file.path, range?.let { "bytes=${it.first}-${it.last}" }) }) { piece, _ -> out.write(piece) }
+                        ArtifactClient.read({ range -> files.file(this@ArtifactMedia.source, version, source.file.path, range?.let { "bytes=${it.first}-${it.last}" }) }) { piece, _ -> out.write(piece) }
                     }
                 } else {
                     target.writeBytes(data(key) ?: return@withContext null)

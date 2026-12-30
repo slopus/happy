@@ -242,7 +242,8 @@ class ContentLiveTest {
     /** Its conversation is its task's own: a first message publishes it, both write there, and losing the task takes it all away. */
     @Test fun itsConversationIsItsTasks() = runBlocking {
         assumeTrue("no fake model", System.getenv("HAPPY_LIVE_MODEL") != null)
-        for (kind in ContentKind.entries) {
+        // Agents alone make an artifact.
+        for (kind in ContentKind.entries - ContentKind.Artifact) {
             val id = ann.session.createContent(kind, ids())
             val taskId = ann.shown(id)!!.taskId!!
             val annChat = holdChat(ann, id)

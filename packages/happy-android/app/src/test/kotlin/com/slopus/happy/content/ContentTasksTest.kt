@@ -231,6 +231,20 @@ class ContentTasksTest {
         assertEquals(1, forgotten.size)
     }
 
+    /** What its content turned out to be is this phone's to know, until it changes or goes. */
+    @Test fun oneThisAppCantShowIsPlainUntilItChanges() = runBlocking {
+        has("a", "Plan", "artifact")
+        val tasks = tasks()
+        tasks.plain("a", true)
+        assertEquals(setOf("a"), tasks.plain.value)
+        tasks.plain("a", false)
+        assertTrue(tasks.plain.value.isEmpty())
+        tasks.plain("a", true)
+        theirs["a"] = false
+        left("a")
+        eventually { forgotten == listOf("a" to ContentKind.Artifact) && tasks.plain.value.isEmpty() }
+    }
+
     /** A refused change turns editing off until its task is read anew, and asks whether it is still theirs. */
     @Test fun aRefusalOnlyReadsUntilItIsReadAnew() = runBlocking {
         has("a")

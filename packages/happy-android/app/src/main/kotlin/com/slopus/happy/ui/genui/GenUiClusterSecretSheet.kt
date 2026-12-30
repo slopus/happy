@@ -169,7 +169,7 @@ fun GenUiClusterSecretSheet(
                 // A card that asks only for a new owner says so in its version's terms; unread, it is the ordinary change.
                 val card = ask.card
                 val moving = ask.prefill.containsKey("owner") && (ask.ownerOnly ?: (card is GenUiCard.Version && try {
-                    api.ownerChangeOnly(card.artifactId, card.version)
+                    api.ownerChangeOnly(card.source, card.version)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {

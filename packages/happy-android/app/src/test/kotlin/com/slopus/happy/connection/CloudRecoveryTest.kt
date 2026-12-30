@@ -5,6 +5,7 @@ import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.AgentClient
+import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.auth.ExpoSecureStore
 import com.slopus.happy.browser.BrowserPolicy
 import com.slopus.happy.browser.BrowserProxy
@@ -267,7 +268,7 @@ class CloudRecoveryTest {
         }
         val proxy = BrowserProxy(scope)
         val host = "http://acloud.happy-artifact.invalid"
-        val page = proxy.open(BrowserProxy.Scope.Artifact(client, "a1", 1, BrowserPolicy.Authority.of(host)!!, network = null), isolated = true)
+        val page = proxy.open(BrowserProxy.Scope.Artifact(client, ArtifactSource.Catalog("a1"), 1, BrowserPolicy.Authority.of(host)!!, network = null), isolated = true)
         // The page's own port and credentials throughout, as WebView's.
         val port = proxy.port
         val web = OkHttpClient.Builder().proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress(BrowserProxy.LOOPBACK, port)))

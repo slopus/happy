@@ -25,17 +25,18 @@ class ArtifactUnreadableException : Exception("artifact unreadable")
 /**
  * The artifact routes a device token may use (API.md "Artifacts"), as iOS's
  * `AgentClient` reads them: a version's manifest, one file whole or a range
- * of it, and the catalog's pages.
+ * of it, and the catalog's pages. What is read is of an [ArtifactSource];
+ * what is made, renamed or deleted is the catalog's alone.
  */
 open class ArtifactClient(private val client: AgentClient) {
     /** One version, null for the latest. A 404 is [ArtifactGoneException]. */
-    open suspend fun version(artifactId: String, number: Int?): ArtifactVersion {
+    open suspend fun version(source: ArtifactSource, number: Int?): ArtifactVersion {
         val answer = try {
-            client.decode<JsonObject>("GET", "/v0/artifacts/${AgentClient.escape(artifactId)}/versions/${number?.toString() ?: "latest"}")
+            client.decode<JsonObject>("GET", "${source.route}/versions/${number?.toString() ?: "latest"}")
         } catch (e: AgentApiException) {
             if (e.status == 404 || e.status == 410) throw ArtifactGoneException()
             // A tombstone's versions may be refused another way: its entry says it was deleted.
-            if (e.status in 400..499 && runCatching { isDeleted(artifact(artifactId)) }.getOrDefault(false)) throw ArtifactGoneException()
+            if (e.status in 400..499 && runCatching { isDeleted(artifact(source)) }.getOrDefault(false)) throw ArtifactGoneException()
             throw e
         }
         return ArtifactVersion.parse(answer["version"].obj) ?: throw ArtifactUnreadableException()
@@ -45,10 +46,10 @@ open class ArtifactClient(private val client: AgentClient) {
     open suspend fun catalog(pageCursor: String? = null, limit: Int = ArtifactCatalogFeed.PAGE_SIZE): JsonObject =
         client.decode("GET", "/v0/artifacts?limit=$limit" + (pageCursor?.let { "&pageCursor=${AgentClient.escape(it)}" } ?: ""))
 
-    /** One page of an artifact's versions, newest first, and the next page's cursor (`GET /v0/artifacts/:id/versions`). */
-    open suspend fun versions(artifactId: String, pageCursor: String? = null, limit: Int = 50): Pair<List<ArtifactVersion>, String?> {
+    /** One page of an artifact's versions, newest first, and the next page's cursor (`GET .../versions`). */
+    open suspend fun versions(source: ArtifactSource, pageCursor: String? = null, limit: Int = 50): Pair<List<ArtifactVersion>, String?> {
         val answer = try {
-            client.decode<JsonObject>("GET", "/v0/artifacts/${AgentClient.escape(artifactId)}/versions?limit=$limit" + (pageCursor?.let { "&pageCursor=${AgentClient.escape(it)}" } ?: ""))
+            client.decode<JsonObject>("GET", "${source.route}/versions?limit=$limit" + (pageCursor?.let { "&pageCursor=${AgentClient.escape(it)}" } ?: ""))
         } catch (e: AgentApiException) {
             if (e.status == 404) throw ArtifactGoneException()
             throw e
@@ -64,7 +65,7 @@ open class ArtifactClient(private val client: AgentClient) {
     open suspend fun delete(artifactId: String) {
         val path = "/v0/artifacts/${AgentClient.escape(artifactId)}"
         repeat(2) { attempt ->
-            val version = artifact(artifactId)["version"].str ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
+            val version = artifact(ArtifactSource.Catalog(artifactId))["version"].str ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
             try {
                 client.send("POST", "$path/delete", JsonObject(emptyMap()), headers = mapOf("If-Match" to version))
                 return
@@ -136,45 +137,45 @@ open class ArtifactClient(private val client: AgentClient) {
      * lost a race (`409`) goes once more with the version the refusal names.
      */
     private suspend fun matching(artifactId: String, call: suspend (version: String) -> JsonObject): JsonObject {
-        var version = artifact(artifactId)["version"].str ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
+        var version = artifact(ArtifactSource.Catalog(artifactId))["version"].str ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
         repeat(2) { attempt ->
             try {
                 return call(version)["artifact"].obj ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
             } catch (e: AgentApiException) {
                 if (e.status != 409 || attempt == 1) throw e
-                version = e.body.obj?.get("currentVersion").str ?: artifact(artifactId)["version"].str ?: throw e
+                version = e.body.obj?.get("currentVersion").str ?: artifact(ArtifactSource.Catalog(artifactId))["version"].str ?: throw e
             }
         }
         throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
     }
 
-    /** One artifact's catalog entry (`GET /v0/artifacts/:id`). */
-    open suspend fun artifact(artifactId: String): JsonObject =
-        client.decode<JsonObject>("GET", "/v0/artifacts/${AgentClient.escape(artifactId)}")["artifact"].obj
+    /** One artifact as its route has it (`GET /v0/artifacts/:id`): a catalog entry, or what a task's says of itself. */
+    open suspend fun artifact(source: ArtifactSource): JsonObject =
+        client.decode<JsonObject>("GET", source.route)["artifact"].obj
             ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
 
     /** One file of a numbered version, whole or one [range] of it (a `Range` header). Each segment of [path] is escaped on its own. */
-    open suspend fun file(artifactId: String, version: Int, path: String, range: String? = null): TransportResponse {
+    open suspend fun file(source: ArtifactSource, version: Int, path: String, range: String? = null): TransportResponse {
         val escaped = path.split('/').joinToString("/") { AgentClient.escape(it) }
         return client.send(
             "GET",
-            "/v0/artifacts/${AgentClient.escape(artifactId)}/versions/$version/files/$escaped",
+            "${source.route}/versions/$version/files/$escaped",
             headers = range?.let { mapOf("Range" to it) } ?: emptyMap(),
             category = RequestCategory.File,
         )
     }
 
     /** A file's still preview (`GET .../previews/<path>`), a picture's first frame or a recording's poster within 640: whole, being small. */
-    open suspend fun preview(artifactId: String, version: Int, path: String): ByteArray {
+    open suspend fun preview(source: ArtifactSource, version: Int, path: String): ByteArray {
         val escaped = path.split('/').joinToString("/") { AgentClient.escape(it) }
-        val response = client.send("GET", "/v0/artifacts/${AgentClient.escape(artifactId)}/versions/$version/previews/$escaped", category = RequestCategory.Picture)
+        val response = client.send("GET", "${source.route}/versions/$version/previews/$escaped", category = RequestCategory.Picture)
         if (response.status !in 200..299) throw AgentApiException(response.status, "not_found", "No preview")
         return response.body
     }
 
     /** The whole file, read a range of [chunk] at a time; [progress] hears how much of how much is here after each. */
     suspend fun bytes(
-        artifactId: String,
+        source: ArtifactSource,
         version: Int,
         path: String,
         limit: Long = Long.MAX_VALUE,
@@ -182,7 +183,7 @@ open class ArtifactClient(private val client: AgentClient) {
         progress: ((done: Long, total: Long) -> Unit)? = null,
     ): ByteArray {
         val out = java.io.ByteArrayOutputStream()
-        read({ range -> file(artifactId, version, path, range?.let { "bytes=${it.first}-${it.last}" }) }, chunk) { piece, total ->
+        read({ range -> file(source, version, path, range?.let { "bytes=${it.first}-${it.last}" }) }, chunk) { piece, total ->
             if (total > limit) throw ArtifactUnreadableException()
             out.write(piece)
             progress?.invoke(out.size().toLong(), total)

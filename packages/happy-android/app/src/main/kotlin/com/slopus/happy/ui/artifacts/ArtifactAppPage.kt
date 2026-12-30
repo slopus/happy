@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
@@ -69,6 +71,7 @@ import com.slopus.happy.ui.browser.BrowserView
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.PageDialog
+import com.slopus.happy.ui.layout.LocalWindowLayout
 import kotlinx.coroutines.delay
 
 object ArtifactAppPageTags {
@@ -235,6 +238,29 @@ fun ArtifactAppPage(
             )
         }
     }
+}
+
+/**
+ * An app ([ArtifactAppPage]) where the artifact is its task's page: under
+ * that page's bar, which has its name, its conversation and the way back,
+ * so nothing goes full screen and no button lies over it. All else is as
+ * there: it never scrolls or zooms, and `happyApp.close()` leaves, as back does.
+ */
+@Composable
+internal fun ArtifactAppInPlace(
+    state: BrowserState,
+    prepare: suspend () -> BrowserPage,
+    computer: String,
+    onClose: () -> Unit,
+    onOpenElsewhere: (String) -> Unit,
+    agentStatus: AgentLinkStatus?,
+) {
+    val leave by rememberUpdatedState(onClose)
+    val app = remember { BrowserAppMode(AppClose.None) { leave() } }
+    val window = LocalWindowLayout.current
+    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    SideEffect { app.layout(Sides(0f, window.safeRight.value, bottom.value, window.safeLeft.value), null) }
+    BrowserView(state, prepare = prepare, computer = computer, onOpenElsewhere = onOpenElsewhere, app = app, agentStatus = agentStatus, persistent = true)
 }
 
 /**
