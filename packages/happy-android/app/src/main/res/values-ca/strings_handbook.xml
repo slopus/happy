@@ -8,9 +8,9 @@
     <string name="handbook_untitled_folder">Carpeta sense títol</string>
     <string name="handbook_always_in_context">Sempre en context</string>
     <string name="handbook_security">Document de seguretat</string>
-    <string name="handbook_unapplied">Canvis sense aplicar</string>
-    <string name="handbook_unapplied_note">Aquesta pàgina té canvis que encara no s’han aplicat. Això és el que hi ha aplicat.</string>
-    <string name="handbook_draft_only">Aquesta pàgina encara no s’ha aplicat. Aquest és l’esborrany.</string>
+    <string name="handbook_behind">Els agents encara no segueixen el text més recent d’aquesta pàgina.</string>
+    <string name="handbook_behind_context_limit">Els agents encara no segueixen el text més recent d’aquesta pàgina. Les pàgines que són sempre en context superen juntes el límit de mida.</string>
+    <string name="handbook_behind_security_limit">Els agents encara no segueixen el text més recent d’aquesta pàgina. Els documents de seguretat superen junts el límit de mida.</string>
     <string name="handbook_empty_title">El manual és buit</string>
     <string name="handbook_empty_body">Aquí apareixen les pàgines que escriuen l’equip i els seus agents.</string>
     <string name="handbook_no_results">Cap pàgina coincideix amb «%1$s»</string>

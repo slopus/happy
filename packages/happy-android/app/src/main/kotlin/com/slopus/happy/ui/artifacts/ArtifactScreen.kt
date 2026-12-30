@@ -87,7 +87,6 @@ import com.slopus.happy.ui.genui.GenUiState
 import com.slopus.happy.ui.genui.rememberGenUiResults
 import com.slopus.happy.ui.genui.rememberGenUiSecretForm
 import com.slopus.happy.ui.genui.rememberGenUiArtifactHost
-import com.slopus.happy.ui.genui.genUiArtifactDocument
 import com.slopus.happy.ui.components.Alert
 import com.slopus.happy.ui.connection.BarIconButton
 import com.slopus.happy.ui.components.AlertButton
@@ -320,7 +319,7 @@ fun ArtifactScreen(
                             ui, media, actions.onOpenWeb, onView = { items, index -> viewing = items to index }, secrets = secrets, onPlugin = actions.onOpenPlugin, onOpenComputer = actions.onOpenComputer, results = results,
                             onBilling = actions.onOpenBilling,
                         )
-                        GenUiArtifactView(ui, host, state, document = genUiArtifactDocument(ui, results))
+                        GenUiArtifactView(ui, host, state)
                         secrets?.Sheet()
                     }
                 } }

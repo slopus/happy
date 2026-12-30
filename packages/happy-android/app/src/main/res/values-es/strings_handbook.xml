@@ -8,9 +8,9 @@
     <string name="handbook_untitled_folder">Carpeta sin título</string>
     <string name="handbook_always_in_context">Siempre en contexto</string>
     <string name="handbook_security">Documento de seguridad</string>
-    <string name="handbook_unapplied">Cambios sin aplicar</string>
-    <string name="handbook_unapplied_note">Esta página tiene cambios que aún no se han aplicado. Esto es lo aplicado.</string>
-    <string name="handbook_draft_only">Esta página aún no se ha aplicado. Este es su borrador.</string>
+    <string name="handbook_behind">Los agentes aún no siguen el texto más reciente de esta página.</string>
+    <string name="handbook_behind_context_limit">Los agentes aún no siguen el texto más reciente de esta página. Las páginas que están siempre en contexto superan juntas su límite de tamaño.</string>
+    <string name="handbook_behind_security_limit">Los agentes aún no siguen el texto más reciente de esta página. Los documentos de seguridad superan juntos su límite de tamaño.</string>
     <string name="handbook_empty_title">El manual está vacío</string>
     <string name="handbook_empty_body">Aquí aparecen las páginas que escriben tu equipo y sus agentes.</string>
     <string name="handbook_no_results">Ninguna página coincide con «%1$s»</string>

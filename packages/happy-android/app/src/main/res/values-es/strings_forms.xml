@@ -6,7 +6,6 @@
     <string name="forms_kind_question">Pregunta</string>
     <string name="forms_kind_permission">Se necesita permiso</string>
     <string name="forms_kind_join_computer">Se necesita aprobación</string>
-    <string name="forms_kind_handbook_apply">Se necesita revisión</string>
     <string name="forms_kind_secret">Secreto solicitado</string>
     <string name="forms_kind_other">Te necesita</string>
     <string name="forms_time_left">Quedan %1$s para responder</string>

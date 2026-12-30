@@ -8,9 +8,9 @@
     <string name="handbook_untitled_folder">Cartella senza titolo</string>
     <string name="handbook_always_in_context">Sempre nel contesto</string>
     <string name="handbook_security">Documento di sicurezza</string>
-    <string name="handbook_unapplied">Modifiche non applicate</string>
-    <string name="handbook_unapplied_note">Questa pagina ha modifiche non ancora applicate. Questo è ciò che è applicato.</string>
-    <string name="handbook_draft_only">Questa pagina non è ancora applicata. Questa è la sua bozza.</string>
+    <string name="handbook_behind">Gli agenti non seguono ancora il testo più recente di questa pagina.</string>
+    <string name="handbook_behind_context_limit">Gli agenti non seguono ancora il testo più recente di questa pagina. Le pagine sempre nel contesto superano insieme il limite di dimensioni.</string>
+    <string name="handbook_behind_security_limit">Gli agenti non seguono ancora il testo più recente di questa pagina. I documenti di sicurezza superano insieme il limite di dimensioni.</string>
     <string name="handbook_empty_title">Il manuale è vuoto</string>
     <string name="handbook_empty_body">Qui compaiono le pagine scritte dal team e dai suoi agenti.</string>
     <string name="handbook_no_results">Nessuna pagina corrisponde a “%1$s”</string>

@@ -8,9 +8,9 @@
     <string name="handbook_untitled_folder">未命名資料夾</string>
     <string name="handbook_always_in_context">一律在上下文中</string>
     <string name="handbook_security">安全文件</string>
-    <string name="handbook_unapplied">未套用的變更</string>
-    <string name="handbook_unapplied_note">此頁面有尚未套用的變更。這裡顯示的是已套用的內容。</string>
-    <string name="handbook_draft_only">此頁面尚未套用。這是它的草稿。</string>
+    <string name="handbook_behind">代理尚未遵循此頁面的最新內容。</string>
+    <string name="handbook_behind_context_limit">代理尚未遵循此頁面的最新內容。一律在上下文中的頁面總大小超出上限。</string>
+    <string name="handbook_behind_security_limit">代理尚未遵循此頁面的最新內容。安全文件的總大小超出上限。</string>
     <string name="handbook_empty_title">手冊是空的</string>
     <string name="handbook_empty_body">你的團隊及其代理撰寫的頁面會顯示在這裡。</string>
     <string name="handbook_no_results">沒有符合「%1$s」的頁面</string>

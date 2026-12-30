@@ -10,7 +10,6 @@
     <string name="forms_kind_question">Question</string>
     <string name="forms_kind_permission">Autorisation requise</string>
     <string name="forms_kind_join_computer">Approbation requise</string>
-    <string name="forms_kind_handbook_apply">Relecture requise</string>
     <string name="forms_kind_secret">Secret demandé</string>
     <string name="forms_kind_other">Action requise</string>
     <string name="forms_time_left">%1$s pour répondre</string>
