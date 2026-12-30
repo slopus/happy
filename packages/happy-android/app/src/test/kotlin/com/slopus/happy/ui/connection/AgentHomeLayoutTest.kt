@@ -78,6 +78,7 @@ import com.slopus.happy.agent.SurfaceType
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** An agent connection's home: strict rows, subtasks, live updates, search over home. */
 @RunWith(AndroidJUnit4::class)
@@ -593,7 +594,7 @@ class AgentHomeLayoutTest {
 
     @Test
     fun aBotsPictureIsReadFromTheAgentOnce() {
-        val read = mutableListOf<String>()
+        val read = CopyOnWriteArrayList<String>()
         val pictures = AgentPictures("agent-connection-1") { path -> read += path; ByteArray(0) }
         val bootstrap = Wire.bootstrap(
             bots = listOf(
@@ -606,9 +607,11 @@ class AgentHomeLayoutTest {
                 AgentHomeScreen("Studio", feed(bootstrap), AgentLinkStatus.Connected, accounts, actions)
             }
         }
+        // The image loader asks on its own thread, which waitForIdle does not wait for.
+        rule.waitUntil(5_000) { read.isNotEmpty() }
         rule.waitForIdle()
         // At the rendition its mark is drawn at (`?size=`), as every entity's picture.
-        assertEquals(listOf("/v0/bots/b1/avatar?size=128"), read)
+        assertEquals(listOf("/v0/bots/b1/avatar?size=128"), read.toList())
         // Artifacts and the two bots.
         rule.onAllNodesWithTag(AgentHomeTags.ROW_MARK, useUnmergedTree = true).assertCountEquals(3)
     }
@@ -628,7 +631,7 @@ class AgentHomeLayoutTest {
 
     @Test
     fun aProjectsPictureIsReadToo() {
-        val read = mutableListOf<String>()
+        val read = CopyOnWriteArrayList<String>()
         val pictures = AgentPictures("agent-connection-1") { path -> read += path; ByteArray(0) }
         val bootstrap = Wire.bootstrap(projects = listOf(Wire.project("p1", "happy", emptyList(), avatar = "image", thumbhash = "3OcRJYB4d3h3iIeHeEh3eIhw+j2w")))
         rule.setHappyContent {
@@ -636,8 +639,10 @@ class AgentHomeLayoutTest {
                 AgentHomeScreen("Studio", feed(bootstrap), AgentLinkStatus.Connected, accounts, actions)
             }
         }
+        // The image loader asks on its own thread, which waitForIdle does not wait for.
+        rule.waitUntil(5_000) { read.isNotEmpty() }
         rule.waitForIdle()
-        assertEquals(listOf("/v0/projects/p1/avatar"), read)
+        assertEquals(listOf("/v0/projects/p1/avatar"), read.toList())
     }
 
     @Test
