@@ -172,6 +172,8 @@ public struct CloudStageLayout: Equatable, Sendable {
         public static let keyboardAccessoryRoom: CGFloat = 48
         /// Over pinned actions, what scrolls fades out from this far above them.
         public static let pinnedFade: CGFloat = 44
+        /// From a list's end to its pinned actions, scrolled all the way.
+        public static let pinnedGap: CGFloat = 16
         /// How much of a step that scrolls whole is gone at the screen's
         /// foot (home's dock: 0.55).
         public static let footFadePeak: Double = 0.9
@@ -203,9 +205,11 @@ public struct CloudStageLayout: Equatable, Sendable {
         public static let scene: CGFloat = StartLayout.Metrics.art
         /// The reference step's content: a field (58) and its status line (8 + 24).
         public static let referenceContent: CGFloat = 90
-        /// Between the art and a caption under it (Create your profile's
-        /// Add photo), which reaches down to the title.
+        /// Between the art and a caption under it (Create your profile's Add photo).
         public static let captionGap: CGFloat = 4
+        /// From a caption's box to the title: its words' foot, as far in
+        /// from the box's as its room for a finger, is `artGap` over it.
+        public static let captionTitleGap: CGFloat = artGap - (CloudProfileLayout.Metrics.captionHeight - CloudProfileLayout.Metrics.captionLine) / 2
         public static let titleGap: CGFloat = 12
         public static let bodyGap: CGFloat = 32
         public static let actionsGap: CGFloat = 24
@@ -319,8 +323,8 @@ public struct CloudStageLayout: Equatable, Sendable {
         let captioned = side > 0 && captionSize.height > 0
         let letter = header == .letter
         let artSlot = side > 0 ? letter ? side : max(M.artSlot, side + (captioned ? M.captionGap + captionSize.height : 0)) : 0
-        // A caption's own room for a finger is the gap to the title.
-        let artGap = letter ? M.letterArtGap : captioned ? 0 : M.artGap
+        // The title keeps its line whatever is over it: a picture with a caption reaches up.
+        let artGap = letter ? M.letterArtGap : captioned ? M.captionTitleGap : M.artGap
         let raised = header == .raised || letter
         let form = header == .form
         let titleGap = M.titleGap
@@ -397,11 +401,11 @@ public struct CloudStageLayout: Equatable, Sendable {
         if letter, !pinsActions, let first = frames.first {
             self.content.size.height = max(contentHeight, first.minY - M.actionsGap - self.content.minY)
         }
-        if raised, pinsActions, scrollsHeader || (frames.first?.minY ?? bottom) - M.actionsGap - self.content.minY < M.raisedListRoom {
+        if raised, pinsActions, scrollsHeader || (frames.first?.minY ?? bottom) - M.pinnedGap - self.content.minY < M.raisedListRoom {
             headerScrolls = true
             listTop = safeArea.top
         }
-        pinnedInset = pinsActions ? edge + M.bottomPadding + actionsHeight + (actions.isEmpty ? 0 : M.actionsGap) : 0
+        pinnedInset = pinsActions ? edge + M.bottomPadding + actionsHeight + (actions.isEmpty ? 0 : M.pinnedGap) : 0
         let viewport = keyboardViewportTop ?? keyboardTop
         keyboardInset = viewport.map { max(0, size.height - $0 - edge) } ?? 0
         // The last action rests over the room the form keeps for the
@@ -425,7 +429,7 @@ public struct CloudStageLayout: Equatable, Sendable {
             // the keyboard has put them: with the keyboard's inset the list
             // scrolls just far enough to show its end over them (or to
             // `keyboardOffset`), and not at all while it fits.
-            let covered = size.height - (frames.first?.minY ?? bottom) + (actions.isEmpty ? 0 : M.actionsGap)
+            let covered = size.height - (frames.first?.minY ?? bottom) + (actions.isEmpty ? 0 : M.pinnedGap)
             self.contentHeight = max(size.height + keyboardOffset, y + covered) - keyboardInset
         } else if viewport != nil {
             // With the keyboard up it scrolls exactly as far as
@@ -730,6 +734,8 @@ public enum CloudProfileLayout {
         public static let badgeBorder: CGFloat = 3
         /// "Add photo": its text, and room around it for a thumb.
         public static let captionHeight: CGFloat = 32
+        /// Its words' line, in the middle of that.
+        public static let captionLine: CGFloat = 20
         public static let captionPadding: CGFloat = 12
     }
 
