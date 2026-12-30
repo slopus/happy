@@ -65,17 +65,39 @@ final class QuestListTests: XCTestCase {
         try await server.cloud.emit(Quest.event, ["questId": .string("newest")])
         await home(engine, "read again") { $0.quests?.map(\.id) == ["newest", "new", "old"] }
 
+        // Said with no quest named: some may have joined or left the reader's list.
+        await server.set(["newest", "old"])
+        try await server.cloud.emit(Quest.event)
+        await home(engine, "one that is gone leaves the page and its tab") {
+            $0.quests?.map(\.id) == ["newest", "old"] && !$0.questsMissed && !$0.allRows.contains { $0.id == "quest:new" }
+        }
+
         // A read that fails later keeps what was read.
         await server.set(nil)
         await engine.retryQuests()
         try await Task.sleep(for: .milliseconds(300))
         let kept = await Self.now(engine)
-        XCTAssertEqual(kept.quests?.count, 3)
+        XCTAssertEqual(kept.quests?.count, 2)
         XCTAssertFalse(kept.questsMissed)
 
         await server.set(on: false)
         try await server.cloud.emit(AccountFeatures.updated)
         await home(engine, "gone with the flag") { !$0.questsOn && $0.quests == nil && !Self.listed($0) }
         await engine.stop()
+    }
+
+    /// A server with quest chats sends more of each, and may name no owner;
+    /// one before it sends neither. One list holds both.
+    func testAQuestIsReadWithOrWithoutWhatNewerServersSend() throws {
+        let quests = try JSONDecoder().decode([Quest].self, from: Data(#"""
+        [{"id":"q1","name":"Relaunch","avatar":null,"ownerUserId":null,"creatorAgentId":null,"createdAt":1,"updatedAt":2,"version":1798000000123,
+          "taskId":"t1","agentId":"q1","private":true,"taskVersion":"0000abc"},
+         {"id":"q2","name":"Hiring","avatar":null,"ownerUserId":"me","creatorAgentId":"a1","createdAt":1,"updatedAt":2,"version":3}]
+        """#.utf8))
+        XCTAssertEqual(quests.map(\.id), ["q1", "q2"])
+        XCTAssertEqual(quests.map(\.ownerUserId), [nil, "me"])
+        XCTAssertEqual(quests.map(\.version), [1_798_000_000_123, 3])
+        XCTAssertFalse(quests[0].owned(by: "me"))
+        XCTAssertFalse(quests[0].owned(by: nil), "nobody's is nobody's to change")
     }
 }

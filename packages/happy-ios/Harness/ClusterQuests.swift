@@ -5,7 +5,7 @@ import HappyWire
 
 /// A Happy Cloud server's quests on `ClusterServer` (`-quests`):
 /// the `quests` flag on in `GET /v0/config`, and three quests, one in
-/// a picture, one in an emoji and one with none, as happy-cluster lists
+/// a picture, one in an emoji and one with none and no owner, as happy-cluster lists
 /// them. `-open quests` opens the Quests page (`-questsnone`: there are
 /// none; `-questsfail`: the list can't be read), `-open quest:<id>` one's
 /// screen. Search is served (`POST
@@ -25,7 +25,7 @@ enum ClusterQuests {
         {"quests":[
           {"id":"qstrelaunch","name":"Website relaunch","avatar":{"kind":"image","thumbhash":"\#(ClusterServer.cardImage.thumbhash)","source":"user"},"ownerUserId":"steve","creatorAgentId":"cos-agent","createdAt":\#(now),"updatedAt":\#(now),"version":1},
           {"id":"qstlaunch","name":"Q1 launch","avatar":{"kind":"emoji","emoji":"🚀"},"ownerUserId":"olga","creatorAgentId":null,"createdAt":\#(now - 60_000),"updatedAt":\#(now - 60_000),"version":1},
-          {"id":"qsthiring","name":"Hiring","avatar":null,"ownerUserId":"steve","creatorAgentId":null,"createdAt":\#(now - 120_000),"updatedAt":\#(now - 120_000),"version":1}]}
+          {"id":"qsthiring","name":"Hiring","avatar":null,"ownerUserId":null,"taskId":"tskhiring","agentId":"qsthiring","private":false,"taskVersion":"1","creatorAgentId":null,"createdAt":\#(now - 120_000),"updatedAt":\#(now - 120_000),"version":1}]}
         """#
     }
 
