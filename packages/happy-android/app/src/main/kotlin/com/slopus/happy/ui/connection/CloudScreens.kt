@@ -532,7 +532,7 @@ internal fun CloudFrame(
             if (top != null) {
                 if (deck != null) {
                     // The welcome's art square, the gap under it the welcome's: its title where the welcome's is.
-                    Box(Modifier.padding(bottom = deck.artGap - CloudSpec.gap).size(deck.art), contentAlignment = Alignment.Center) { top() }
+                    Box(Modifier.padding(bottom = (deck.artGap - CloudSpec.gap).coerceAtLeast(0.dp)).size(deck.art), contentAlignment = Alignment.Center) { top() }
                 } else {
                     // A raised step's picture takes its scene's room.
                     val slot = when { spread -> 0.dp; raised -> CloudSpec.raisedArt; else -> CloudSpec.artSlot }
