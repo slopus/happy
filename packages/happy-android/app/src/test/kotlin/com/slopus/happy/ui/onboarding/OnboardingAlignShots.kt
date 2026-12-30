@@ -91,7 +91,7 @@ import java.io.File
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-class OnboardingAlignShots {
+abstract class OnboardingAlignShots {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val dir = System.getenv("HAPPY_SHOTS_DIR")?.let(::File)
 
@@ -252,7 +252,7 @@ class OnboardingAlignShots {
         Shot("cli-restore-key") { RestoreManualScreen("", {}, false, {}, {}, autoFocus = false) },
     )
 
-    private fun run(device: String, keyboardHeight: Int, theme: ThemePreference, look: String, scale: Float = 1f) {
+    protected fun run(device: String, keyboardHeight: Int, theme: ThemePreference, look: String, scale: Float = 1f) {
         assumeTrue(dir != null)
         dir!!.mkdirs()
         val only = System.getenv("HAPPY_SHOTS_ONLY")?.split(",")
@@ -274,6 +274,8 @@ class OnboardingAlignShots {
         insets(0)
         for (shot in chats() + steps()) {
             if (only != null && only.none { it in shot.name }) continue
+            shown = null
+            rule.waitForIdle()
             insets(0)
             shown = shot
             settle(2_000)
@@ -318,16 +320,32 @@ class OnboardingAlignShots {
         rule.waitForIdle()
     }
 
-    @Test @Config(qualifiers = PHONE_SHOT) fun phoneLight() = run("phone", 300, ThemePreference.Light, "light")
-    @Test @Config(qualifiers = PHONE_SHOT) fun phoneDark() = run("phone", 300, ThemePreference.Dark, "dark")
-    @Test @Config(qualifiers = SMALL_SHOT) fun smallLight() = run("small", 280, ThemePreference.Light, "light")
-    @Test @Config(qualifiers = SMALL_SHOT) fun smallDark() = run("small", 280, ThemePreference.Dark, "dark")
-    @Test @Config(qualifiers = PHONE_SHOT) fun largeText() = run("large-text", 300, ThemePreference.Light, "light", scale = 1.6f)
-
-    private companion object {
+    protected companion object {
         const val PHONE_SHOT = "w411dp-h891dp-xxhdpi"
         const val SMALL_SHOT = "w360dp-h640dp-xhdpi"
         const val STATUS = 24
         const val NAVIGATION = 24
     }
+}
+
+// A class each, so they run beside one another.
+
+class OnboardingAlignPhoneLightShots : OnboardingAlignShots() {
+    @Test @Config(qualifiers = PHONE_SHOT) fun shots() = run("phone", 300, ThemePreference.Light, "light")
+}
+
+class OnboardingAlignPhoneDarkShots : OnboardingAlignShots() {
+    @Test @Config(qualifiers = PHONE_SHOT) fun shots() = run("phone", 300, ThemePreference.Dark, "dark")
+}
+
+class OnboardingAlignSmallLightShots : OnboardingAlignShots() {
+    @Test @Config(qualifiers = SMALL_SHOT) fun shots() = run("small", 280, ThemePreference.Light, "light")
+}
+
+class OnboardingAlignSmallDarkShots : OnboardingAlignShots() {
+    @Test @Config(qualifiers = SMALL_SHOT) fun shots() = run("small", 280, ThemePreference.Dark, "dark")
+}
+
+class OnboardingAlignLargeTextShots : OnboardingAlignShots() {
+    @Test @Config(qualifiers = PHONE_SHOT) fun shots() = run("large-text", 300, ThemePreference.Light, "light", scale = 1.6f)
 }
