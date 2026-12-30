@@ -39,6 +39,8 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
     private let seedling = MarkView()
     private let picture = UIImageView()
     private let signal = WorkingSignalView()
+    /// UltraList keeps extra rows in the window on both sides of the viewport.
+    private var inViewport = false
     private let placeholder = AvatarPlaceholderSlot()
     private let markPicture = MarkPicture()
     /// A document's or todo list's animated emoji (`Row.contentScene`).
@@ -130,6 +132,7 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
                 scale: drawing.displayScale, draw: { drawing.drawShimmerCopy(in: $0) }
             )
             band.accessibilityIdentifier = "shimmer"
+            band.onScreen = inViewport
             titleBand?.removeFromSuperview()
             content.insertSubview(band, aboveSubview: drawingView)
             band.alpha = isCarried ? 0 : 1
@@ -143,6 +146,7 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
         entry = item.entry
         drawingView = item.node.makeView()
         super.init(frame: .zero)
+        signal.onScreen = inViewport
         fill.isUserInteractionEnabled = false
         fill.layer.cornerCurve = .continuous
         drawingView.isUserInteractionEnabled = false
@@ -227,6 +231,7 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
             // Under the bitmap, which draws their names over their fills.
             halves = rows.map { _ in
                 let half = SidebarTileView()
+                half.onScreen = inViewport
                 half.alpha = isCarried ? 0 : 1
                 content.insertSubview(half, belowSubview: drawingView)
                 return half
@@ -451,12 +456,17 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
     override func visibleRectUpdated(_ rect: CGRect?) {
         super.visibleRectUpdated(rect)
         drawingView.visibleRectUpdated(rect)
+        // The slot includes the gap above the card. A gap alone has no work to show.
+        let visible = !box.intersection(rect ?? .null).isEmpty
+        guard visible != inViewport else { return }
+        inViewport = visible
+        titleBand?.onScreen = visible
+        signal.onScreen = visible
+        for half in halves { half.onScreen = visible }
     }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        signal.onScreen = window != nil
-        for half in halves { half.onScreen = window != nil }
         if window == nil {
             pressed = false
             pressHalf(at: nil)
