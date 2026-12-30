@@ -1,8 +1,10 @@
 package com.slopus.happy.ui.quests
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -16,6 +18,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.quests.Quest
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.bounds
+import com.slopus.happy.ui.layout.ProvideWindowLayout
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
 import org.junit.Assert.assertEquals
@@ -40,10 +43,12 @@ class QuestsLayoutTest {
 
     private fun show() {
         rule.setHappyContent {
-            QuestsScreen(
-                state, onBack = {}, onOpen = { asked += "open ${it.id}" }, onRetry = { asked += "retry" },
-                owner = { mapOf("sam" to "Sam Lee", "bo" to "Bo Hall")[it.ownerUserId] }, editable = { it.ownerUserId == "sam" }, onEdit = { asked += "edit ${it.id}" },
-            )
+            ProvideWindowLayout(Modifier.fillMaxSize()) {
+                QuestsScreen(
+                    state, onBack = {}, onOpen = { asked += "open ${it.id}" }, onRetry = { asked += "retry" },
+                    owner = { mapOf("sam" to "Sam Lee", "bo" to "Bo Hall")[it.ownerUserId] }, editable = { it.ownerUserId == "sam" }, onEdit = { asked += "edit ${it.id}" },
+                )
+            }
         }
         rule.waitForIdle()
     }

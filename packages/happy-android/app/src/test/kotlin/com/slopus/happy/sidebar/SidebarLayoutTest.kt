@@ -167,7 +167,7 @@ class SidebarLayoutTest {
         fun keys(space: SidebarSpace) = homeLayoutItems(homeLayoutSections(space, blocks), blocks).map { it.key }
         // One row, no quest under it; a quest placed is a tab of its own.
         val drawn = keys(space(recents = listOf("nav:quests", "task:1", "quest:p2")))
-        assertEquals(listOf("quests", "agent-ag-1", "quest-p2"), drawn.takeLast(3))
+        assertEquals(listOf("quests", "agent-ag-1", "quest-p2"), drawn.subList(drawn.indexOf("quests"), drawn.indexOf("layout-projects")))
         assertTrue("quest-p1" !in drawn)
         // Pinned as an icon as any other page.
         val tiles = homeLayoutItems(homeLayoutSections(space(widgets = listOf(SidebarWidget("w1", SidebarWidgetKind.Icons, listOf("nav:quests")))), blocks), blocks)
