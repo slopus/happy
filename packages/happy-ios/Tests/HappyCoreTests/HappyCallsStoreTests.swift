@@ -17,6 +17,8 @@ final class HappyCallsStoreTests: XCTestCase {
         var sent: [String] = []
         var heartbeatError: (any Error)?
         var tokenCount = 0
+        var holdToken = false
+        var tokenError: (any Error)?
         var startError: (any Error)?
 
         func record(_ line: String) { lock.withLock { sent.append(line) } }
@@ -67,6 +69,8 @@ final class HappyCallsStoreTests: XCTestCase {
         func callToken(_ callId: String) async throws -> HappyCallWire.Session {
             record("token \(callId)")
             let count = lock.withLock { tokenCount += 1; return tokenCount }
+            while lock.withLock({ holdToken }) { try await Task.sleep(for: .milliseconds(5)) }
+            if let tokenError = lock.withLock({ tokenError }) { throw tokenError }
             return Self.session("pme", url: "https://relay/\(count + 1)")
         }
         func callHeartbeat(_ callId: String) async throws {
@@ -176,6 +180,46 @@ final class HappyCallsStoreTests: XCTestCase {
         }
         XCTAssertEqual(server.log.filter { $0.hasPrefix("agent") || $0.hasPrefix("join") }, ["agent a1 none"])
         await store.leave()
+    }
+
+    func testEventStreamAndMediaReconnectShareOneTokenRequest() async throws {
+        let (store, server, media) = await make(agent: true)
+        try await store.startAgent(nil, title: nil, sidebarSpaceId: nil)
+        try await eventually { media.lock.withLock { media.peers.last != nil } }
+        media.events?.connection(.connected)
+        try await eventually { await store.current.active?.phase == .live }
+        server.lock.withLock { server.holdToken = true }
+        await store.resync()
+        try await eventually { server.log.contains("token c1") }
+        media.events?.connection(.reconnecting)
+        try await eventually { await store.current.active?.phase == .reconnecting }
+        await store.resync()
+        server.lock.withLock { server.holdToken = false }
+        try await eventually { media.lock.withLock { media.relays.last == "https://relay/2" } }
+        XCTAssertEqual(server.log.filter { $0.hasPrefix("token") }, ["token c1"])
+        XCTAssertEqual(server.log.filter { $0.hasPrefix("agent") || $0.hasPrefix("join") }, ["agent home none"])
+        await store.leave()
+    }
+
+    func testAgentTokenRefusalStopsMediaAndRecoversEndReason() async throws {
+        for reason in [HappyCallWire.EndReason.hangup, .failed] {
+            let (store, server, media) = await make(agent: true)
+            try await store.startAgent("a1", title: nil, sidebarSpaceId: nil)
+            try await eventually { media.lock.withLock { media.peers.last != nil } }
+            server.lock.withLock {
+                server.calls["c1"]?.endReason = reason
+                server.tokenError = AgentClientError.status(409, code: "call_ended", message: nil)
+            }
+            media.events?.relayRefused("ended")
+            try await eventually {
+                let state = await store.current
+                return state.active == nil && state.resolvingAgentEnd == nil
+            }
+            let state = await store.current
+            XCTAssertEqual(state.failure != nil, reason == .failed)
+            XCTAssertTrue(media.lock.withLock { media.closed })
+            XCTAssertFalse(server.log.contains("leave c1"))
+        }
     }
 
     func testFocusIsSerialBestEffortAndChangesNeitherParticipantNorCall() async throws {
