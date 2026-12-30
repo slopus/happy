@@ -27,6 +27,12 @@
         <activity
             android:name=".ui.conversation.ToolSectionsFixturesActivity"
             android:exported="true" />
+        <!-- A task's page and its chat held for adb to fold and drag (ContentPanelsDeviceTest); it folds and turns as MainActivity does. -->
+        <activity
+            android:name=".ui.content.ContentPanelsActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:windowSoftInputMode="adjustResize" />
         <!-- Stickers: the panel, a chat, a channel and a pack over a server in memory (ui/stickers/StickerFixturesActivity). -->
         <activity
             android:name=".ui.stickers.StickerFixturesActivity"
