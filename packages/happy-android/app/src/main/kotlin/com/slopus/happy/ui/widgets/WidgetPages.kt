@@ -323,6 +323,8 @@ private class PageContext(base: Context) : MutableContextWrapper(base) {
     private val application = base.applicationContext
     override fun registerComponentCallbacks(callback: ComponentCallbacks) = application.registerComponentCallbacks(callback)
     override fun unregisterComponentCallbacks(callback: ComponentCallbacks) = application.unregisterComponentCallbacks(callback)
+    /** A WebView keeps the autofill manager of the context it is made in, and that keeps its activity: these pages, untrusted, go without autofill. */
+    override fun getSystemService(name: String): Any? = if (name == "autofill") application.getSystemService(name) else super.getSystemService(name)
 }
 
 /**
