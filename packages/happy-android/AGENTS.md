@@ -5284,6 +5284,11 @@ catalog, the Feed, search or `happy://artifacts` links. Its link is the task's.
   would send the server's default model for the agent's own) (`ContentPlaces.converse`, `ConversationPlace.sent`). Off for
   who may not write, on a linked file's page and in the catalog, which has no
   conversation.
+- **Who wrote it.** An agent of another task may, which this task's readers
+  may not see: the server says its ID alone (`source`, `updatedSource` and
+  `botId` are null). Never read or ask for that agent. A card's origin is the
+  task's own agent (`readGenUi`), where its results and computer links go.
+  History names no author; were it to, one that can't be named is "An agent".
 - **Live.** `TaskArtifact` follows `taskArtifact.updated` and reads again on
   each connection: a newer version takes the shown one's place once it is read,
   with no Refresh; one picked in History stays, under its banner.
