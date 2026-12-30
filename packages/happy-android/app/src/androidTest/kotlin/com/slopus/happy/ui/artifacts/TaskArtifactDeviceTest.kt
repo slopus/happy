@@ -1,0 +1,394 @@
+package com.slopus.happy.ui.artifacts
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
+import android.graphics.pdf.PdfDocument
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Text
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import com.slopus.happy.agent.AgentSession
+import com.slopus.happy.auth.AndroidKeyStoreKeys
+import com.slopus.happy.auth.ExpoSecureStore
+import com.slopus.happy.browser.LocalSocket
+import com.slopus.happy.connection.AccessToken
+import com.slopus.happy.connection.AgentConnections
+import com.slopus.happy.connection.AgentOrigin
+import com.slopus.happy.connection.ByteSource
+import com.slopus.happy.connection.HappyCloud
+import com.slopus.happy.connection.OAuthCredential
+import com.slopus.happy.connection.RequestCategory
+import com.slopus.happy.connection.Transport
+import com.slopus.happy.connection.TransportResponse
+import com.slopus.happy.connection.TransportSocket
+import com.slopus.happy.connection.TransportStream
+import com.slopus.happy.conversation.AgentInfo
+import com.slopus.happy.conversation.Block
+import com.slopus.happy.conversation.ConversationRowBuilder
+import com.slopus.happy.conversation.ConversationState
+import com.slopus.happy.conversation.Message
+import com.slopus.happy.ui.content.ContentEffects
+import com.slopus.happy.ui.content.ContentPageEntry
+import com.slopus.happy.ui.content.ContentTags
+import com.slopus.happy.ui.content.contentAbout
+import com.slopus.happy.ui.conversation.ConversationRoute
+import com.slopus.happy.ui.conversation.ConversationScreen
+import com.slopus.happy.ui.conversation.ConversationScreenActions
+import com.slopus.happy.ui.conversation.ConversationScreenTags
+import com.slopus.happy.ui.layout.ProvideWindowLayout
+import com.slopus.happy.ui.theme.HappyTheme
+import com.slopus.happy.ui.theme.ThemePreference
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.concurrent.thread
+
+/**
+ * Tasks that hold artifacts, on a device: the app's own page and connection
+ * over a server that answers `/v0/task-artifacts/{agentId}` as the contract
+ * has it, in this test's memory, its web pages by the real WebView and
+ * BrowserProxy. Each type light and dark, a plain chat that turns while it is
+ * open, and a version that arrives live. Screenshots go to the app's files,
+ * `task-artifacts/` (`-e shots tablet` names a device in them).
+ */
+@RunWith(AndroidJUnit4::class)
+class TaskArtifactDeviceTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val app = instrumentation.targetContext
+    private val device = UiDevice.getInstance(instrumentation)
+    private val prefix = InstrumentationRegistry.getArguments().getString("shots") ?: "phone"
+    private val dir = File(app.getExternalFilesDir(null), "task-artifacts").apply { mkdirs() }
+    private lateinit var scope: CoroutineScope
+    private lateinit var daemon: ServerSocket
+    private lateinit var session: AgentSession
+    private lateinit var nav: NavHostController
+    private var scenario: ActivityScenario<ComponentActivity>? = null
+
+    /** What the fake server was asked, by either way. */
+    private val asked = CopyOnWriteArrayList<String>()
+    private val frames = Channel<String>(Channel.UNLIMITED)
+    @Volatile private var turned = false
+    private val versions = LinkedHashMap<String, MutableList<Pair<String, List<Pair<String, ByteArray>>>>>()
+
+    private fun html(heading: String, color: String, app: Boolean = false) = """
+        <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">${if (app) "<meta name=\"happy-page-mode\" content=\"app\">" else ""}<title>Trip board</title>
+        <style>body{font:17px sans-serif;margin:0;padding:24px;background:$color;color:#13233a}.c{background:#fff;border-radius:14px;padding:16px;margin:12px 0}</style></head>
+        <body><h1>$heading</h1><div class="c">Lisbon, 3 days</div><div class="c" id="kv">Asking the page API…</div><div class="c" id="ls"></div>
+        <script>
+        fetch('/api/v1/kv/entry?key=a').then(r=>r.text()).then(t=>{document.getElementById('kv').textContent='Page API answered: '+t});
+        var was=localStorage.getItem('seen');localStorage.setItem('seen','yes');document.getElementById('ls').textContent=was?'Storage shared':'Storage is new';
+        </script></body></html>
+    """.trimIndent().toByteArray()
+
+    private fun picture(): ByteArray {
+        val bitmap = Bitmap.createBitmap(1200, 800, Bitmap.Config.ARGB_8888)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        Canvas(bitmap).apply {
+            paint.shader = LinearGradient(0f, 0f, 0f, 800f, 0xFFFFB36B.toInt(), 0xFF4A6FA5.toInt(), Shader.TileMode.CLAMP)
+            drawRect(0f, 0f, 1200f, 800f, paint)
+            paint.shader = null
+            paint.color = 0xFFFFF1D0.toInt()
+            drawCircle(820f, 300f, 110f, paint)
+        }
+        return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    }
+
+    private fun pdf(): ByteArray = PdfDocument().run {
+        val page = startPage(PdfDocument.PageInfo.Builder(595, 842, 1).create())
+        page.canvas.drawText("Quarterly report", 72f, 96f, Paint().apply { textSize = 28f })
+        finishPage(page)
+        ByteArrayOutputStream().also { writeTo(it); close() }.toByteArray()
+    }
+
+    private fun mime(path: String) = when (path.substringAfterLast('.')) {
+        "html" -> "text/html"; "md" -> "text/markdown"; "png" -> "image/png"; "pdf" -> "application/pdf"; else -> "application/json"
+    }
+
+    /** `/v0/task-artifacts/{agentId}` and what is under it: a type and a body; null where there is none. */
+    private fun artifact(path: String): Pair<String, ByteArray>? {
+        val parts = path.substringBefore('?').removePrefix("/v0/task-artifacts/").split('/')
+        val id = parts[0]
+        val all = synchronized(versions) { versions[id]?.toList() } ?: return null
+        fun json(text: String) = "application/json" to text.toByteArray()
+        fun manifest(number: Int): String {
+            val files = all[number - 1].second.map { (name, bytes) -> """{"path":"$name","mimeType":"${mime(name)}","size":${bytes.size}}""" }
+            return """{"artifactId":"$id","number":$number,"major":1,"minor":${number - 1},"title":"${TITLES[id]}","createdAt":${System.currentTimeMillis()},"createdBy":{"kind":"agent","agentId":"$id"},"entry":${files.first()},"files":[${files.joinToString(",")}]}"""
+        }
+        return when {
+            parts.size == 1 -> json("""{"artifact":{"id":"$id","type":"${all.last().first}","title":"${TITLES[id]}","status":"active","latestVersion":${all.size},"version":"0${all.size}","canEdit":true}}""")
+            parts[1] == "api" -> json("""{"value":"hello from the task"}""")
+            parts[1] != "versions" -> null
+            parts.size == 2 -> json("""{"versions":[${all.indices.reversed().joinToString(",") { manifest(it + 1) }}],"nextPageCursor":null}""")
+            else -> {
+                val number = if (parts[2] == "latest") all.size else parts[2].toInt()
+                if (parts.size == 3) json("""{"version":${manifest(number)}}""")
+                else all[number - 1].second.firstOrNull { it.first == parts.drop(4).joinToString("/") }?.let { mime(it.first) to it.second }
+            }
+        }
+    }
+
+    /** The server's sockets, as the page's proxy takes them. */
+    private fun serve(socket: Socket) {
+        val input = socket.getInputStream()
+        while (true) {
+            val head = StringBuilder()
+            while (!head.endsWith("\r\n\r\n")) {
+                val byte = input.read()
+                if (byte < 0) return
+                head.append(byte.toChar())
+            }
+            val target = head.toString().substringBefore("\r\n").split(' ')[1]
+            asked += "SOCKET $target"
+            val (type, body) = artifact(target) ?: ("text/plain" to ByteArray(0))
+            socket.getOutputStream().apply {
+                write("HTTP/1.1 ${if (body.isEmpty()) "404 Not Found" else "200 OK"}\r\nContent-Type: $type\r\nCache-Control: private, no-store\r\nContent-Length: ${body.size}\r\n\r\n".toByteArray() + body)
+                flush()
+            }
+        }
+    }
+
+    private inner class Server : Transport {
+        private fun about(id: String) = if (id == PLAIN && !turned) "" else ""","about":{"kind":"artifact","id":"$id","format":1}"""
+        private fun agent(id: String) = """{"id":"$id","workspaceId":"w$id","version":"01","status":"idle","parentAgentId":null,"rootAgentId":"$id","subtask":false,"userVisible":true,"title":"${TITLES[id]}","titleStatus":"ready","pendingQuestionId":null,"unread":null,"subtasks":[],"orderKey":null,"archivedAt":null,"createdAt":1,"updatedAt":2${about(id)}}"""
+        private fun task(id: String) = """{"id":"task-$id","name":"${TITLES[id]}","version":"01","status":"active","archivedAt":null,"agent":${agent(id)},"ownerUserId":"u1","private":false,"draft":false,"canEdit":true,"canArchive":true,"createdAt":1,"avatar":null${about(id)}}"""
+        private val health = """{"ready":true,"version":{"protocol":30,"daemon":"1.0"},"capabilities":{"entityAvatars":true,"entityIcons":true,"entityCanEdit":true}}"""
+        private val config = """{"node":{"name":"Acme","avatar":null},"featureFlags":["task_artifacts"],"taskContentKinds":[]}"""
+
+        override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
+            asked += "$method $path"
+            fun ok(text: String) = TransportResponse(200, mapOf("content-type" to "application/json"), text.toByteArray())
+            val route = path.substringBefore('?')
+            if (method == "GET" && route.startsWith("/v0/task-artifacts/")) artifact(route)?.let { (type, bytes) ->
+                val (from, to) = headers["Range"]?.removePrefix("bytes=")?.split('-')?.map(String::toInt) ?: return TransportResponse(200, mapOf("content-type" to type), bytes)
+                val end = minOf(to, bytes.size - 1)
+                return TransportResponse(206, mapOf("content-type" to type, "content-range" to "bytes $from-$end/${bytes.size}"), bytes.copyOfRange(from, end + 1))
+            }
+            return when {
+                route == "/v0/health" -> ok(health)
+                route == "/v0/config" -> ok("""{"config":$config}""")
+                route == "/v0/permissions" -> ok("""{"owner":false,"granted":["content.write"],"known":["content.write"]}""")
+                route == "/v0/bootstrap/desktop" -> ok(
+                    """{"health":$health,"config":$config,"projects":[],"workspaces":[],"bots":[],"tasks":[${TITLES.keys.joinToString(",", transform = ::task)}],"taskMemberships":[${TITLES.keys.mapIndexed { index, id -> """{"taskId":"task-$id","orderKey":"$index"}""" }.joinToString(",")}],"cursor":"c0","profile":{"userId":"u1"}}""",
+                )
+                route.startsWith("/v0/agents/") && route.count { it == '/' } == 3 -> ok("""{"agent":${agent(route.substringAfterLast('/'))}}""")
+                else -> TransportResponse(404, body = """{"error":"Not found.","code":"not_found"}""".toByteArray())
+            }
+        }
+
+        override suspend fun stream(path: String, credential: String, headers: Map<String, String>, silenceMillis: Long): TransportStream {
+            var started = false
+            return TransportStream.open(object : ByteSource {
+                override suspend fun read(): ByteArray {
+                    if (!started) {
+                        started = true
+                        return "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ntransfer-encoding: chunked\r\n\r\n".toByteArray()
+                    }
+                    val bytes = (frames.receiveCatching().getOrNull() ?: return ByteArray(0)).toByteArray()
+                    return "${bytes.size.toString(16)}\r\n".toByteArray() + bytes + "\r\n".toByteArray()
+                }
+
+                override fun close() {}
+            })
+        }
+
+        override suspend fun socket(): TransportSocket = LocalSocket(Socket(InetAddress.getLoopbackAddress(), daemon.localPort))
+        override suspend fun close() {}
+    }
+
+    private var cursor = 0
+    private fun tell(type: String, payload: String) {
+        val at = "c%05d".format(++cursor)
+        frames.trySend("id: $at\nevent: $type\ndata: {\"cursor\":\"$at\",\"type\":\"$type\",\"occurredAt\":1,\"payload\":$payload}\n\n")
+    }
+
+    private fun publish(id: String, type: String, vararg files: Pair<String, ByteArray>) {
+        val number = synchronized(versions) { versions.getOrPut(id) { ArrayList() }.also { it += type to files.toList() }.size }
+        if (number > 1) tell("taskArtifact.updated", """{"taskArtifactId":"$id","previousVersion":"0${number - 1}","version":"0$number","changes":{"latestVersion":$number}}""")
+    }
+
+    @Before fun setUp() {
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        daemon = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
+        thread(isDaemon = true) {
+            while (true) {
+                val socket = runCatching { daemon.accept() }.getOrNull() ?: return@thread
+                thread(isDaemon = true) { runCatching { serve(socket) }; runCatching { socket.close() } }
+            }
+        }
+        publish("page", "html", "index.html" to html("Trip board", "#eef4ff"))
+        publish("game", "html", "index.html" to html("Runs as an app", "#e9f7ec", app = true))
+        publish("notes", "markdown", "index.md" to "# Launch plan\n\nShip on **Friday**.\n\n![Sunset](sunset.png)\n\n- Write the notes\n- Tell the team\n\nSee [the details](details.md).".toByteArray(), "sunset.png" to picture(), "details.md" to "# The details\n\nAll of them.".toByteArray())
+        publish("stats", "gen_ui", "index.genui.json" to "{}".toByteArray(), ".genui/render.json" to app.assets.open("genui/fixtures/01-stats.json").use { it.readBytes() })
+        publish("sunset", "image", "sunset.png" to picture())
+        publish("report", "document", "Quarterly report.pdf" to pdf())
+        publish(PLAIN, "markdown", "index.md" to "# Packing list\n\n1. Sun cream\n2. Passport".toByteArray())
+        val prefs = { name: String -> app.getSharedPreferences("task-artifact-$name", Context.MODE_PRIVATE).also { it.edit().clear().commit() } }
+        val connections = AgentConnections(ExpoSecureStore(prefs("secrets"), AndroidKeyStoreKeys(strongBox = false), keychainService = "task-artifacts"), prefs("registry"), makeTransport = { Server() })
+        val origin = AgentOrigin.parse("https://acme.${HappyCloud.base ?: "happy-clusters.com"}")
+        val id = connections.addServer(origin, OAuthCredential("jwt", "happy", "${origin.value}/refresh", "refresh", origin.value, userId = "u1"), AccessToken("access", null), fallbackName = "Acme").id
+        session = AgentSession(id, connections, null, MutableStateFlow(true), scope, { Server() })
+        frames.trySend("event: hello\ndata: {\"cursor\":\"c0\",\"gap\":false,\"resumed\":true,\"daemonId\":\"d1\"}\n\n")
+        val end = System.currentTimeMillis() + 20_000
+        while (!session.catalog.value.loaded || session.contents!!.offer.value == null) {
+            check(System.currentTimeMillis() < end) { "no server: $asked" }
+            Thread.sleep(50)
+        }
+    }
+
+    @After fun tearDown() {
+        scenario?.close()
+        scope.cancel()
+        daemon.close()
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    private fun open(id: String, dark: Boolean) {
+        scenario?.close()
+        val rows = listOf("user" to "Turn this into something we can keep.", "agent" to "Done: it opens in the middle, and this chat stays beside it.")
+            .flatMapIndexed { index, (role, text) -> ConversationRowBuilder.build(Message("m$index", role, index * 1_000L, listOf(Block.Text(text))), id, null, false) }.asReversed()
+        scenario = ActivityScenario.launch(ComponentActivity::class.java).also {
+            it.onActivity { activity ->
+                activity.enableEdgeToEdge()
+                activity.setContent {
+                    HappyTheme(preference = if (dark) ThemePreference.Dark else ThemePreference.Light) {
+                        nav = rememberNavController()
+                        ProvideWindowLayout(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
+                            NavHost(nav, startDestination = "home") {
+                                composable("home") { Text("home") }
+                                composable<ConversationRoute> { entry ->
+                                    val route = entry.toRoute<ConversationRoute>()
+                                    ContentPageEntry(session, nav, entry, route) { place ->
+                                        ConversationScreen(
+                                            ConversationState(created = true, loaded = true, rows = rows, agent = AgentInfo(id, "w1", null, TITLES.getValue(id), "idle", null, null, 1, 1, 0, 2)),
+                                            ConversationScreenActions(onBack = place.onBack), about = place.content?.let { content -> contentAbout(content) }, beside = place.beside, bubbles = true,
+                                        )
+                                    }
+                                }
+                            }
+                            ContentEffects(nav, session)
+                        }
+                    }
+                }
+            }
+            it.onActivity { nav.navigate(ConversationRoute("c", id)) }
+        }
+    }
+
+    private fun sees(what: BySelector, words: String) = assertTrue("never came: $words; asked ${asked.takeLast(10)}", device.wait(Until.hasObject(what), 30_000))
+    private fun text(words: String) = By.textContains(words)
+
+    private fun shot(name: String, dark: Boolean) {
+        device.waitForIdle()
+        Thread.sleep(900)
+        device.takeScreenshot(File(dir, "$prefix-$name-${if (dark) "dark" else "light"}.png"))
+    }
+
+    /** Nothing was asked of the catalog, whose artifact of the same ID would be another. */
+    private fun nothingOfTheCatalog() = assertFalse("$asked", asked.any { it.substringAfter(' ').startsWith("/v0/artifacts/") })
+
+    private fun types(dark: Boolean) {
+        for ((id, words) in listOf("page" to "Trip board", "notes" to "Ship on", "stats" to null, "sunset" to null, "report" to "Quarterly report.pdf")) {
+            open(id, dark)
+            sees(By.res(ContentTags.SIDEBAR), "$id's page")
+            if (words != null) sees(text(words), words)
+            if (id == "page") {
+                sees(text("hello from the task"), "the page's API")
+                sees(text("Storage is new"), "storage of its own")
+            }
+            assertTrue("${asked.takeLast(10)}", asked.any { "/v0/task-artifacts/$id/versions/" in it })
+            shot(id, dark)
+        }
+        nothingOfTheCatalog()
+    }
+    @Test fun typesLight() = types(dark = false)
+    @Test fun typesDark() = types(dark = true)
+
+    /** An app has the page under the task's bar, whose back and conversation are never covered. */
+    private fun appPage(dark: Boolean) {
+        open("game", dark)
+        sees(text("Runs as an app"), "the app")
+        sees(By.res(ContentTags.SIDEBAR), "the task's bar over it")
+        shot("app", dark)
+    }
+    @Test fun appLight() = appPage(false)
+    @Test fun appDark() = appPage(true)
+
+    private fun turns(dark: Boolean) {
+        open(PLAIN, dark)
+        sees(text("something we can keep"), "the chat")
+        assertFalse(device.hasObject(By.res(ContentTags.SIDEBAR)))
+        shot("turn-1-chat", dark)
+        turned = true
+        for ((of, id) in listOf("agent" to PLAIN, "task" to "task-$PLAIN")) tell("$of.updated", """{"${of}Id":"$id","previousVersion":"01","version":"02","changes":{"about":{"kind":"artifact","id":"$PLAIN","format":1}}}""")
+        sees(By.res(ContentTags.SIDEBAR_COLUMN), "the chat in the sidebar")
+        shot("turn-2-turned", dark)
+        // On a phone the chat lies over it: back shuts that. On a tablet they are side by side.
+        if (!device.hasObject(text("Packing list"))) device.findObject(By.res(ConversationScreenTags.BACK)).click()
+        sees(text("Sun cream"), "the artifact")
+        shot("turn-3-artifact", dark)
+        nothingOfTheCatalog()
+    }
+    @Test fun aChatTurnsLight() = turns(false)
+    @Test fun aChatTurnsDark() = turns(true)
+
+    private fun live(dark: Boolean) {
+        open("page", dark)
+        sees(text("Trip board"), "the first version")
+        shot("live-1-before", dark)
+        publish("page", "html", "index.html" to html("Trip board, day two", "#fff3e0"))
+        sees(text("day two"), "the new version, by itself")
+        shot("live-2-after", dark)
+        device.findObject(By.res(ContentTags.MORE)).click()
+        sees(By.res(ArtifactHistoryTags.ACTION), "History")
+        shot("menu", dark)
+        device.findObject(By.res(ArtifactHistoryTags.ACTION)).click()
+        sees(By.res(ArtifactHistoryTags.SHEET), "its versions")
+        shot("history", dark)
+        device.wait(Until.findObjects(By.res(ArtifactHistoryTags.ROW)), 10_000).last().click()
+        sees(By.res(ArtifactHistoryTags.BANNER), "the older version")
+        shot("older", dark)
+    }
+    @Test fun aVersionArrivesLight() = live(false)
+    @Test fun aVersionArrivesDark() = live(true)
+
+    private companion object {
+        const val PLAIN = "trip"
+        val TITLES = linkedMapOf("page" to "Lisbon trip", "game" to "Paddle", "notes" to "Launch plan", "stats" to "This week", "sunset" to "Sunset", "report" to "Quarterly report", PLAIN to "Pack for Lisbon")
+    }
+}

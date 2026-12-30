@@ -5192,7 +5192,7 @@ untouched, and neither's ID is ever asked on the other's routes.
   module; there is no generic content layer, and don't build one (Steve).
 - **When shown.** Each kind by its own flag in `GET /v0/config`'s
   `featureFlags` (`ContentKind.flag`): `documents` for documents and todo
-  lists, `quests` for quests, and neither needs the other
+  lists, `quests` for quests, `task_artifacts` for artifacts, and none needs another
   (`ContentTasks.offer`, `ContentTasks.shows`). `taskContentKinds` lists what
   New Tab makes, in its order; a kind whose `ContentLook` has no art or
   description (a quest) is never offered there. Off, a task with content is a
@@ -5243,6 +5243,37 @@ untouched, and neither's ID is ever asked on the other's routes.
   `ContentScreensTest`, `ContentTasksTest`, `ContentCatalogTest` and
   `NewTabFlowTest` run over it. `ContentLiveTest` runs two members' phones on
   a real local happy-cluster, and is skipped without `HAPPY_LIVE_CLUSTER`.
+
+### Artifacts that tasks hold
+
+Steve, 2026-12-30: "allow tasks to turn themselves into artifacts similar to
+todo and documents". A task whose content is an artifact
+(`ContentKind.Artifact`, flag `task_artifacts`, off by default) holds it: the
+section above is all true of it, agents alone make it, and it is never in the
+catalog, the Feed, search or `happy://artifacts` links. Its link is the task's.
+
+- **Source.** Agents' and artifacts' IDs share one alphabet and an artifact's
+  can be chosen, so an ID never says which one is meant. `ArtifactSource`
+  (`Catalog` or `Task`) does: every read, page request, Gen UI action and
+  result goes by its `route`, and everything kept, staged or remembered by its
+  `key` or `fileKey`. Never build an artifact's path or key from a bare ID, and
+  never take `artifactId` in a version's body for whose it is (a task's has the
+  agent's ID there). A Gen UI result names exactly one of `artifactId`,
+  `taskArtifactId` and `toolCall`; one that names more is dropped.
+- **Page.** `ArtifactContent` draws the catalog's viewer (`ArtifactScreen`)
+  under the task's bar (`ArtifactChrome`): History and Files in its menu, no
+  Share, Delete or picture of the artifact's own, and no browser buttons. An
+  HTML app fills the page under that bar (`ArtifactAppInPlace`), as the way
+  back and to the conversation is there. A linked file has `TaskArtifactFileRoute`.
+- **Live.** `TaskArtifact` follows `taskArtifact.updated` and reads again on
+  each connection: a newer version takes the shown one's place once it is read,
+  with no Refresh; one picked in History stays, under its banner.
+- **Unknown type.** Known only once read, so the page gives way to the
+  conversation (`ContentTasks.plain`) until the artifact changes.
+- **Loss.** Its files are its readers' alone (`no-store`): they are never put in
+  the `MediaLibrary`, and what a card chose and what was staged go with the task.
+- **Tests.** `TaskArtifactTest`, `ContentScreensTest`, and on a device
+  `TaskArtifactDeviceTest`.
 
 ### Happy Cloud quests (prototype)
 
