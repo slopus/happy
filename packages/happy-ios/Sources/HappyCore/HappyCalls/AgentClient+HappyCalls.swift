@@ -8,7 +8,7 @@ public protocol HappyCallRoutes: Sendable {
     /// `voice_calls` among `GET /v0/config`'s `featureFlags`.
     func callsOffered() async throws -> Bool
     func callFeatures() async throws -> HappyCallFeatures
-    func callAgent(_ agentId: String?, sidebarSpaceId: String?) async throws -> (HappyCallWire.Call, HappyCallWire.Session)
+    func callAgent(_ agentId: String?, sidebarSpaceId: String?, quote: AgentVoiceOffer) async throws -> (HappyCallWire.Call, HappyCallWire.Session)
     func callFocus(_ callId: String, agentId: String?, sidebarSpaceId: String?) async throws
     /// Starts the channel's call, or joins the one going on there.
     func callStart(channelId: String) async throws -> (HappyCallWire.Call, HappyCallWire.Session)
@@ -27,26 +27,41 @@ public protocol HappyCallRoutes: Sendable {
 
 public struct HappyCallFeatures: Equatable, Sendable {
     public let messaging: Bool
-    public let agent: Bool
+    public let offer: AgentVoiceOffer?
+    public let voicePlugins: [AgentVoiceOffer]
+    public var agent: Bool { offer != nil }
 
-    public init(messaging: Bool = false, agent: Bool = false) {
+    public init(messaging: Bool = false, offer: AgentVoiceOffer? = nil, voicePlugins: [AgentVoiceOffer] = []) {
         self.messaging = messaging
-        self.agent = messaging && agent
+        self.offer = messaging && offer?.enabled == true ? offer : nil
+        self.voicePlugins = voicePlugins
+    }
+
+    public init(capabilities: JSONValue?, config: JSONValue) {
+        let calls = capabilities?["calls"]?.boolValue == true && HappyCallWire.flagOn(config: config)
+        let agents = capabilities?["agentCalls"]?.boolValue == true && HappyCallWire.flagOn(config: config, flag: "agent_calls")
+        let plugins = (config["voicePlugins"]?.arrayValue ?? []).compactMap { AgentVoiceOffer($0) }
+        let selected = AgentVoiceOffer(config["agentVoice"])
+        self.init(messaging: calls, offer: agents ? selected : nil, voicePlugins: plugins)
     }
 }
 
 extension HappyCallRoutes {
     public func callFeatures() async throws -> HappyCallFeatures { HappyCallFeatures(messaging: try await callsOffered()) }
-    public func callAgent(_ agentId: String?, sidebarSpaceId: String?) async throws -> (HappyCallWire.Call, HappyCallWire.Session) { throw HappyCallsError.off }
+    public func callAgent(_ agentId: String?, sidebarSpaceId: String?, quote: AgentVoiceOffer) async throws -> (HappyCallWire.Call, HappyCallWire.Session) { throw HappyCallsError.off }
     public func callFocus(_ callId: String, agentId: String?, sidebarSpaceId: String?) async throws {}
 }
 
 extension AgentClient: HappyCallRoutes {
     private static func callPath(_ callId: String) -> String { "/v0/calls/" + escape(callId) }
 
-    private func callAnswer(_ method: String, _ path: String, sidebarSpaceId: String? = nil) async throws -> (HappyCallWire.Call, HappyCallWire.Session) {
+    private func callAnswer(_ method: String, _ path: String, sidebarSpaceId: String? = nil, quote: AgentVoiceOffer? = nil) async throws -> (HappyCallWire.Call, HappyCallWire.Session) {
         var parameters: [String: JSONValue] = ["mutationId": .string(UUID().uuidString.lowercased())]
         if let sidebarSpaceId, !sidebarSpaceId.isEmpty { parameters["sidebarSpaceId"] = .string(sidebarSpaceId) }
+        if let quote {
+            parameters["pluginId"] = .string(quote.pluginId)
+            parameters["pricePerMinuteMicros"] = .number(Double(quote.pricePerMinuteMicros))
+        }
         let body = try JSONValue.decode(try await send(method, path, json: .object(parameters)).body)
         guard let call = HappyCallWire.call(body["call"]), let session = HappyCallWire.session(body["session"]) else { throw AgentClientError.invalidResponse }
         return (call, session)
@@ -58,16 +73,14 @@ extension AgentClient: HappyCallRoutes {
 
     public func callFeatures() async throws -> HappyCallFeatures {
         let capabilities = try await served()["capabilities"]
-        guard capabilities?["calls"]?.boolValue == true else { return HappyCallFeatures() }
         let config = try await decode(JSONValue.self, "GET", "/v0/config")
-        return HappyCallFeatures(messaging: HappyCallWire.flagOn(config: config),
-                                 agent: capabilities?["agentCalls"]?.boolValue == true && HappyCallWire.flagOn(config: config, flag: "agent_calls"))
+        return HappyCallFeatures(capabilities: capabilities, config: config)
     }
 
-    public func callAgent(_ agentId: String?, sidebarSpaceId: String?) async throws -> (HappyCallWire.Call, HappyCallWire.Session) {
+    public func callAgent(_ agentId: String?, sidebarSpaceId: String?, quote: AgentVoiceOffer) async throws -> (HappyCallWire.Call, HappyCallWire.Session) {
         // ClientIdTransport adds the ID this process registered for client tools.
         let path = agentId.map { "/v0/agents/" + Self.escape($0) + "/call" } ?? "/v0/calls/agent"
-        return try await callAnswer("POST", path, sidebarSpaceId: sidebarSpaceId)
+        return try await callAnswer("POST", path, sidebarSpaceId: sidebarSpaceId, quote: quote)
     }
 
     public func callFocus(_ callId: String, agentId: String?, sidebarSpaceId: String?) async throws {

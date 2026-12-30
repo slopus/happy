@@ -31,7 +31,20 @@ final class Session {
     /// (`OnboardingDriver`).
     private let setup: OnboardingDriver.Setup?
     static let agentCallsChanged = Notification.Name("Session.agentCallsChanged")
-    private(set) var offersAgentCalls = false
+    private(set) var agentOffer: AgentVoiceOffer?
+    private(set) var voicePlugins: [AgentVoiceOffer] = []
+    var voicePreference: AgentVoicePreference? { AgentVoicePreference(server: server, userId: home.userId) }
+    var legacyVoice: Bool { isCloud && voicePreference?.legacy == true }
+    var offersAgentCalls: Bool { isCloud && voicePreference != nil && !legacyVoice && agentOffer != nil }
+    var canCallFromHome: Bool { !isCloud || legacyVoice || offersAgentCalls }
+    var voiceRoute: String { legacyVoice ? Strings.AgentVoicePlugin.legacyRoute : agentOffer?.name ?? Strings.AgentVoicePlugin.unavailable }
+
+    func setLegacyVoice(_ enabled: Bool) {
+        guard isCloud, let preference = voicePreference else { return }
+        preference.legacy = enabled
+        NotificationCenter.default.post(name: Self.agentCallsChanged, object: self)
+        if !enabled { Task { await engine.calls.refreshOffers() } }
+    }
     private var callsFollowing: Task<Void, Never>?
     private var cloudFollowing: Task<Void, Never>?
     private var vaultsFollowing: Task<Void, Never>?
@@ -387,11 +400,15 @@ final class Session {
     /// onboarding again too (`reconnected`).
     private func followCloud() {
         let store = store, engine = engine
+        observers.append(NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            Task { await engine.calls.refreshOffers() }
+        })
         callsFollowing = Task { [weak self] in
             for await state in await engine.calls.states() {
                 guard !Task.isCancelled, let self else { return }
-                guard state.agentCalls != self.offersAgentCalls else { continue }
-                self.offersAgentCalls = state.agentCalls
+                guard state.agentOffer != self.agentOffer || state.voicePlugins != self.voicePlugins else { continue }
+                self.agentOffer = state.agentOffer
+                self.voicePlugins = state.voicePlugins
                 NotificationCenter.default.post(name: Self.agentCallsChanged, object: self)
             }
         }
@@ -673,7 +690,9 @@ final class Session {
         if snapshot.live, !home.live { images.retryFailed(); reconnected() }
         let automata = snapshot.automata != home.automata || snapshot.automataArchived != home.automataArchived
         let lost = snapshot.lostContent.subtracting(home.lostContent)
+        let memberChanged = home.userId != snapshot.userId
         home = snapshot
+        if memberChanged && isCloud { NotificationCenter.default.post(name: Self.agentCallsChanged, object: self) }
         scripts.follow(snapshot.widgets)
         widgetPages.running.follow(snapshot.widgets)
         // Out of the person's reach: no event ends a run they no longer

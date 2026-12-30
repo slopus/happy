@@ -24,7 +24,7 @@ final class AgentCallTransportTests: XCTestCase {
             }
             switch path {
             case "/v0/health": return ok(#"{"ready":true,"capabilities":{"calls":true,"agentCalls":true,"clientTools":\#(clientTools)}}"#)
-            case "/v0/config": return ok(flagged ? #"{"featureFlags":["voice_calls","agent_calls"]}"# : #"{"featureFlags":["voice_calls"]}"#)
+            case "/v0/config": return ok(flagged ? #"{"featureFlags":["voice_calls","agent_calls"],"agentVoice":{"pluginId":"elevenlabs_voice","name":"ElevenLabs Voice","provider":"ElevenLabs","enabled":true,"pricePerMinuteMicros":120000}}"# : #"{"featureFlags":["voice_calls"]}"#)
             case "/v0/calls/agent", "/v0/agents/do%20this/call":
                 return ok(#"""
                 {"call":{"id":"c1","kind":"agent","channelId":null,"agentId":"do this","agentTitle":"Trip","status":"active",
@@ -48,21 +48,76 @@ final class AgentCallTransportTests: XCTestCase {
         let client = AgentClient(transport: server, token: "fixture", cluster: true, clientId: "registered")
         let features = try await client.callFeatures()
         XCTAssertTrue(features.agent)
-        let (call, session) = try await client.callAgent(nil, sidebarSpaceId: "work")
+        let quote = try XCTUnwrap(features.offer)
+        let (call, session) = try await client.callAgent(nil, sidebarSpaceId: "work", quote: quote)
         XCTAssertNil(call.channelId)
         XCTAssertEqual(call.participants.first?.role, .agent(id: "do this", title: "Trip"))
         XCTAssertEqual(call.others(than: session.participantId), ["q": "calls/c1/q"])
         XCTAssertFalse(call.recording)
-        _ = try await client.callAgent("do this", sidebarSpaceId: nil)
+        _ = try await client.callAgent("do this", sidebarSpaceId: nil, quote: quote)
         try await client.callFocus("c1", agentId: "current", sidebarSpaceId: "work")
         try await client.callFocus("c1", agentId: nil, sidebarSpaceId: nil)
         let posts = await server.posts
         XCTAssertEqual(posts.map(\.path), ["/v0/calls/agent", "/v0/agents/do%20this/call", "/v0/calls/c1/focus", "/v0/calls/c1/focus"])
         XCTAssertTrue(posts.allSatisfy { $0.clientId == "registered" })
+        for sent in posts.prefix(2) {
+            XCTAssertEqual(sent.json?["pricePerMinuteMicros"], .number(120000))
+            XCTAssertEqual(sent.json?["pluginId"], .string("elevenlabs_voice"))
+        }
         XCTAssertEqual(posts.first?.json?["sidebarSpaceId"], .string("work"))
         XCTAssertNotNil(posts.first?.json?["mutationId"]?.stringValue)
         XCTAssertEqual(posts.dropLast().last?.json, .object(["agentId": .string("current"), "sidebarSpaceId": .string("work")]))
         XCTAssertEqual(posts.last?.json, .object(["agentId": .null]))
+    }
+
+    func testOnlyAStrictPositiveEnabledMemberOfferIsChargeable() throws {
+        let capabilities: JSONValue = .object(["calls": .bool(true), "agentCalls": .bool(true)])
+        let entry: [String: JSONValue] = ["pluginId": .string("elevenlabs_voice"), "name": .string("ElevenLabs Voice"), "provider": .string("ElevenLabs"),
+                                              "enabled": .bool(true), "pricePerMinuteMicros": .number(120000)]
+        let flags: JSONValue = .array([.string("voice_calls"), .string("agent_calls")])
+        func read(_ selected: JSONValue?, _ flags: JSONValue, _ health: JSONValue) -> HappyCallFeatures {
+            var config: [String: JSONValue] = ["featureFlags": flags, "voicePlugins": .array([.object(entry)])]
+            config["agentVoice"] = selected
+            return HappyCallFeatures(capabilities: health, config: .object(config))
+        }
+        let active = read(.object(entry), flags, capabilities)
+        let quote = try XCTUnwrap(active.offer)
+        XCTAssertEqual(quote.formattedUSD(locale: Locale(identifier: "en_US")), "$0.12")
+        XCTAssertEqual(active.voicePlugins, [quote])
+        for absent in [nil, JSONValue.null] { XCTAssertNil(read(absent, flags, capabilities).offer) }
+        for price in [JSONValue.null, .string("120000"), .number(0), .number(-1), .number(1.5), .bool(true), .number(1e20)] {
+            var bad = entry; bad["pricePerMinuteMicros"] = price
+            XCTAssertNil(read(.object(bad), flags, capabilities).offer)
+        }
+        for field in ["pluginId", "name", "provider", "enabled"] {
+            var bad = entry; bad[field] = nil
+            XCTAssertNil(read(.object(bad), flags, capabilities).offer)
+        }
+        var disabled = entry; disabled["enabled"] = .bool(false)
+        XCTAssertNil(read(.object(disabled), flags, capabilities).offer)
+        XCTAssertNil(read(.object(entry), .array([.string("voice_calls")]), capabilities).offer)
+        XCTAssertNil(read(.object(entry), .array([.string("agent_calls")]), capabilities).offer)
+        XCTAssertNil(read(.object(entry), flags, .object(["calls": .bool(true)])).offer)
+        var fractional = entry; fractional["pricePerMinuteMicros"] = .number(123456)
+        XCTAssertEqual(read(.object(fractional), flags, capabilities).offer?.formattedUSD(locale: Locale(identifier: "en_US")), "$0.123456")
+    }
+
+    func testLegacyOptInIsPersistentAndScopedToTheMemberAndServer() throws {
+        let suite = "voice.tests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        func preference(_ server: String, _ user: String) throws -> AgentVoicePreference {
+            try XCTUnwrap(AgentVoicePreference(server: server, userId: user, defaults: defaults))
+        }
+        let mine = try preference("one", "me")
+        XCTAssertFalse(mine.legacy)
+        mine.legacy = true
+        XCTAssertTrue(try preference("one", "me").legacy)
+        XCTAssertFalse(try preference("two", "me").legacy)
+        XCTAssertFalse(try preference("one", "someone").legacy)
+        XCTAssertNil(AgentVoicePreference(server: "one", userId: nil, defaults: defaults))
+        mine.legacy = false
+        XCTAssertFalse(try preference("one", "me").legacy)
     }
 
     func testHumanCallsStayEnabledWithoutAgentFlag() async throws {

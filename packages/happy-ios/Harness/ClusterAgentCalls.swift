@@ -1,6 +1,7 @@
 #if canImport(UIKit) && (DEBUG || HAPPY_FIXTURES)
 import Foundation
 import HappyCore
+@testable import HappyUI
 import HappyWire
 
 /// A seeded Happy Cloud with the two ordinary call start routes. Only the
@@ -9,7 +10,8 @@ import HappyWire
 final class ClusterAgentCalls: HappyCallMedia, Sendable {
     static var enabled: Bool { ProcessInfo.processInfo.arguments.contains("-agentcalls") }
 
-    static func install() {
+    @MainActor static func install() {
+        AgentCallPresentation.microphoneFixture = !ProcessInfo.processInfo.arguments.contains("-voice-deny-mic")
         HappyCallMediaFactory.install { session, events in
             guard session.participantId == "phone", ["calls/voice", "calls/call-live"].contains(session.namespace) else { throw HappyCallsError.gone }
             events.microphone(.on)
@@ -33,7 +35,9 @@ final class ClusterAgentCalls: HappyCallMedia, Sendable {
         let now = Int(Date().timeIntervalSince1970 * 1000)
         switch (method, path) {
         case ("GET", "/v0/config"):
-            return json(#"{"featureFlags":["voice_calls","agent_calls"],"# + ClusterAgentForwards.config.dropFirst())
+            let enabled = !ProcessInfo.processInfo.arguments.contains("-voice-disabled")
+            let offer = #"{"pluginId":"elevenlabs_voice","name":"ElevenLabs Voice","provider":"ElevenLabs","enabled":\#(enabled),"pricePerMinuteMicros":120000}"#
+            return json(#"{"featureFlags":["voice_calls","agent_calls"],"voicePlugins":[\#(offer)],"agentVoice":\#(enabled ? offer : "null"),"# + ClusterAgentForwards.config.dropFirst())
         case ("POST", "/v0/calls/agent"): focus = "cos-agent"
         case ("POST", "/v0/agents/t1-agent/call"): focus = "t1-agent"
         case ("POST", "/v0/calls/call-live/join"): focus = "channel"
@@ -55,6 +59,17 @@ final class ClusterAgentCalls: HappyCallMedia, Sendable {
         """#
         if method == "GET" || leaving { return json(#"{"call":\#(call)}"#) }
         guard sent?["mutationId"]?.stringValue != nil else { return json("{}", code: 400) }
+        if !human {
+            guard sent?["pluginId"] == .string("elevenlabs_voice"), sent?["pricePerMinuteMicros"] == .number(120000) else {
+                return json(#"{"code":"voice_price_changed","error":"The rate changed."}"#, code: 409)
+            }
+            if ProcessInfo.processInfo.arguments.contains("-voice-no-credit") {
+                return json(#"{"code":"voice_payment_required","error":"This server needs more credits for voice calls."}"#, code: 402)
+            }
+            if ProcessInfo.processInfo.arguments.contains("-voice-revoked") {
+                return json(#"{"code":"voice_disabled","error":"Your access to voice calls was revoked."}"#, code: 403)
+            }
+        }
         if ProcessInfo.processInfo.arguments.contains("-agentcallfailure") {
             return json(#"{"code":"calls_unavailable","error":"Voice is temporarily unavailable."}"#, code: 503)
         }

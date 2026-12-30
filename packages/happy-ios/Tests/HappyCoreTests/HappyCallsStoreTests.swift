@@ -7,10 +7,14 @@ import HappyWire
 /// renewed credentials, ringing, declining, the flag, and every way a call
 /// ends here, as the desktop's `callsStore.ts` behaves.
 final class HappyCallsStoreTests: XCTestCase {
+    private static let quote = AgentVoiceOffer(.object(["pluginId": .string("elevenlabs_voice"), "name": .string("ElevenLabs Voice"),
+                                                         "provider": .string("ElevenLabs"), "enabled": .bool(true), "pricePerMinuteMicros": .number(120000)]))!
+
     final class Server: HappyCallRoutes, @unchecked Sendable {
         let lock = NSLock()
         var offered = true
         var offersAgent = false
+        var offeredQuote = HappyCallsStoreTests.quote
         var agentAnswer = "a1"
         var focusHeld = false
         var calls: [String: HappyCallWire.Call] = [:]
@@ -32,14 +36,14 @@ final class HappyCallsStoreTests: XCTestCase {
 
         func callsOffered() async throws -> Bool { lock.withLock { offered } }
         func callFeatures() async throws -> HappyCallFeatures {
-            lock.withLock { HappyCallFeatures(messaging: offered, agent: offersAgent) }
+            lock.withLock { HappyCallFeatures(messaging: offered, offer: offersAgent ? offeredQuote : nil) }
         }
         func callFocus(_ callId: String, agentId: String?, sidebarSpaceId: String?) async throws {
             record("focus \(callId) \(agentId ?? "home") \(sidebarSpaceId ?? "none")")
             while lock.withLock({ focusHeld }) { try await Task.sleep(for: .milliseconds(5)) }
             throw AgentClientError.status(404, code: "not_found", message: nil)
         }
-        func callAgent(_ agentId: String?, sidebarSpaceId: String?) async throws -> (HappyCallWire.Call, HappyCallWire.Session) {
+        func callAgent(_ agentId: String?, sidebarSpaceId: String?, quote: AgentVoiceOffer) async throws -> (HappyCallWire.Call, HappyCallWire.Session) {
             record("agent \(agentId ?? "home") \(sidebarSpaceId ?? "none")")
             if let startError = lock.withLock({ startError }) { throw startError }
             let id = lock.withLock { agentAnswer }
@@ -131,9 +135,52 @@ final class HappyCallsStoreTests: XCTestCase {
         XCTFail("never: \(what)", file: file, line: line)
     }
 
+    func testPolicyAndPluginEventsRefreshThePersonalOfferIndependentlyOfHumanCalls() async throws {
+        let (store, server, _) = await make()
+        server.lock.withLock { server.offersAgent = true }
+        await store.settingsChanged("plugins.changed")
+        try await eventually { await store.current.agentOffer == Self.quote }
+        server.lock.withLock { server.offersAgent = false }
+        await store.settingsChanged("policies.changed")
+        try await eventually { await store.current.agentOffer == nil }
+        try await store.start(channelId: "humans")
+        await store.leave()
+        XCTAssertEqual(server.log.first, "start humans")
+    }
+
+    func testRecheckBlocksChangedOrRevokedOffersWithoutPosting() async throws {
+        for revoke in [true, false] {
+            let (store, server, _) = await make(agent: true)
+            server.lock.withLock {
+                server.offersAgent = !revoke
+                server.offeredQuote = AgentVoiceOffer(.object(["pluginId": .string("elevenlabs_voice"), "name": .string("ElevenLabs Voice"),
+                                                              "provider": .string("ElevenLabs"), "enabled": .bool(true), "pricePerMinuteMicros": .number(150000)]))!
+            }
+            do { try await store.startAgent(nil, title: nil, sidebarSpaceId: nil, quote: Self.quote); XCTFail("Stale confirmation") } catch {}
+            XCTAssertTrue(server.log.isEmpty)
+            let state = await store.current
+            XCTAssertNil(state.active)
+            XCTAssertNotNil(state.failure)
+            XCTAssertEqual(state.agentOffer?.pricePerMinuteMicros, revoke ? nil : 150000)
+        }
+    }
+
+    func testBillingAndPluginRejectionsNeverRetryOrOpenMedia() async throws {
+        for (code, reason) in [(402, "voice_payment_required"), (403, "voice_disabled"), (409, "voice_price_changed"), (503, "calls_unavailable")] {
+            let (store, server, media) = await make(agent: true)
+            server.lock.withLock { server.startError = AgentClientError.status(code, code: reason, message: "Server declined this call.") }
+            do { try await store.startAgent(nil, title: nil, sidebarSpaceId: nil, quote: Self.quote); XCTFail("Unavailable") } catch {}
+            let state = await store.current
+            XCTAssertNil(state.active)
+            XCTAssertEqual(state.failure, "Server declined this call.")
+            XCTAssertNil(media.lock.withLock { media.events })
+            XCTAssertEqual(server.log, ["agent home none"])
+        }
+    }
+
     func testHomeUsesNoFocusAndStartsPresenceBeforeTheRelayIsReady() async throws {
         let (store, server, media) = await make(agent: true)
-        try await store.startAgent(nil, title: "Happy", sidebarSpaceId: "work")
+        try await store.startAgent(nil, title: "Happy", sidebarSpaceId: "work", quote: Self.quote)
         try await eventually("presence and peer while connecting") {
             server.log.contains("heartbeat c1") && media.lock.withLock { media.peers.last == ["pa": "calls/c1/pa"] }
         }
@@ -152,12 +199,13 @@ final class HappyCallsStoreTests: XCTestCase {
     }
 
     func testAgentFeatureNeedsBothFlagsAndNeverFallsBackToAnotherAgent() async throws {
-        XCTAssertFalse(HappyCallFeatures(messaging: false, agent: true).agent)
+        XCTAssertFalse(HappyCallFeatures(messaging: false, offer: Self.quote).agent)
         let (store, server, media) = await make()
-        do { try await store.startAgent(nil, title: nil, sidebarSpaceId: nil); XCTFail("Unflagged") } catch HappyCallsError.off {}
+        do { try await store.startAgent(nil, title: nil, sidebarSpaceId: nil, quote: Self.quote); XCTFail("Unflagged") } catch HappyCallsError.off {}
         XCTAssertTrue(server.log.isEmpty)
-        await store.featuresUpdate(.init(messaging: true, agent: true))
-        do { try await store.startAgent("another", title: nil, sidebarSpaceId: nil); XCTFail("Wrong agent") } catch AgentClientError.invalidResponse {}
+        server.lock.withLock { server.offersAgent = true }
+        await store.featuresUpdate(.init(messaging: true, offer: Self.quote))
+        do { try await store.startAgent("another", title: nil, sidebarSpaceId: nil, quote: Self.quote); XCTFail("Wrong agent") } catch AgentClientError.invalidResponse {}
         try await eventually { server.log == ["agent another none", "leave c1"] }
         XCTAssertNil(media.lock.withLock { media.events })
         let state = await store.current
@@ -167,7 +215,7 @@ final class HappyCallsStoreTests: XCTestCase {
 
     func testAgentReconnectRefreshesInPlaceAndKeepsGuestIdentity() async throws {
         let (store, server, media) = await make(agent: true)
-        try await store.startAgent("a1", title: "Launch", sidebarSpaceId: nil)
+        try await store.startAgent("a1", title: "Launch", sidebarSpaceId: nil, quote: Self.quote)
         try await eventually { media.lock.withLock { media.events != nil } }
         media.events?.connection(.connected)
         try await eventually { await store.current.active?.phase == .live }
@@ -184,7 +232,7 @@ final class HappyCallsStoreTests: XCTestCase {
 
     func testEventStreamAndMediaReconnectShareOneTokenRequest() async throws {
         let (store, server, media) = await make(agent: true)
-        try await store.startAgent(nil, title: nil, sidebarSpaceId: nil)
+        try await store.startAgent(nil, title: nil, sidebarSpaceId: nil, quote: Self.quote)
         try await eventually { media.lock.withLock { media.peers.last != nil } }
         media.events?.connection(.connected)
         try await eventually { await store.current.active?.phase == .live }
@@ -204,7 +252,7 @@ final class HappyCallsStoreTests: XCTestCase {
     func testAgentTokenRefusalStopsMediaAndRecoversEndReason() async throws {
         for reason in [HappyCallWire.EndReason.hangup, .failed] {
             let (store, server, media) = await make(agent: true)
-            try await store.startAgent("a1", title: nil, sidebarSpaceId: nil)
+            try await store.startAgent("a1", title: nil, sidebarSpaceId: nil, quote: Self.quote)
             try await eventually { media.lock.withLock { media.peers.last != nil } }
             server.lock.withLock {
                 server.calls["c1"]?.endReason = reason
@@ -225,7 +273,7 @@ final class HappyCallsStoreTests: XCTestCase {
     func testFocusIsSerialBestEffortAndChangesNeitherParticipantNorCall() async throws {
         let (store, server, _) = await make(agent: true)
         server.lock.withLock { server.focusHeld = true }
-        try await store.startAgent("a1", title: nil, sidebarSpaceId: "one")
+        try await store.startAgent("a1", title: nil, sidebarSpaceId: "one", quote: Self.quote)
         await store.focusUpdate(callId: "c1", agentId: "a1", sidebarSpaceId: "one")
         await store.focusUpdate(callId: "other", agentId: "elsewhere", sidebarSpaceId: nil)
         await store.focusUpdate(callId: "c1", agentId: "a2", sidebarSpaceId: "one")
@@ -248,7 +296,7 @@ final class HappyCallsStoreTests: XCTestCase {
 
     func testOnlyTheCurrentAgentsEndEventClosesMediaAndFailureIsVisible() async throws {
         let (store, _, media) = await make(agent: true)
-        try await store.startAgent("a1", title: nil, sidebarSpaceId: nil)
+        try await store.startAgent("a1", title: nil, sidebarSpaceId: nil, quote: Self.quote)
         try await eventually { media.lock.withLock { media.events != nil } }
         func end(_ id: String) throws -> JSONValue {
             let text = #"{"type":"calls.call.updated","payload":{"call":{"kind":"agent","id":"\#(id)","agentId":"a1","channelId":null,"status":"ended","endReason":"failed","startedBy":"me","startedAt":1000,"recording":false,"participants":[]}}}"#
@@ -266,7 +314,7 @@ final class HappyCallsStoreTests: XCTestCase {
     func testFailedAgentStartKeepsTheServerMessageAndDoesNotRetry() async throws {
         let (store, server, _) = await make(agent: true)
         server.lock.withLock { server.startError = AgentClientError.status(503, code: "calls_unavailable", message: "Try again later.") }
-        do { try await store.startAgent(nil, title: nil, sidebarSpaceId: nil); XCTFail("Unavailable") }
+        do { try await store.startAgent(nil, title: nil, sidebarSpaceId: nil, quote: Self.quote); XCTFail("Unavailable") }
         catch HappyCallsError.refused(let words) { XCTAssertEqual(words, "Try again later.") }
         let state = await store.current
         XCTAssertEqual(state.failure, "Try again later.")

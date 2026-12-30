@@ -79,31 +79,56 @@ final class SupportBobaArt: UIView {
     }
 }
 
-/// An agent connection's Voice page: what voice is and how much time this
-/// device has left, then the subscription. Nothing here is a setting;
-/// nothing changes voice. Subscribe opens the store's own sheet and Restore
-/// restores (`Offers`), with nothing in between; where nothing is on sale,
-/// subscribing is listed and says so.
+/// Cloud shows the server's voice catalog and the explicit legacy choice.
+/// Paired computers and legacy calls use this device's original allowance.
 final class AgentVoiceViewController: SettingsPageViewController {
     override var analyticsScreen: AnalyticsEvent.Screen? { .settingsVoice }
 
+    private let session: Session?
     private let status: () -> AgentVoiceStatus
     private var observation: SubscriptionObservation?
 
-    init(status: @escaping () -> AgentVoiceStatus = { AgentVoiceStatus.current() }) {
+    init(session: Session? = nil, status: @escaping () -> AgentVoiceStatus = { AgentVoiceStatus.current() }) {
+        self.session = session?.isCloud == true ? session : nil
         self.status = status
         super.init(title: Strings.AgentVoice.title)
+        if let session = self.session {
+            NotificationCenter.default.addObserver(self, selector: #selector(voiceChanged), name: Session.agentCallsChanged, object: session)
+        }
         // Bought, restored, or another account: the page says so at once.
         observation = Offers.shared.observe { [weak self] in self?.reload() }
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        if let session { Task { await session.engine.calls.refreshOffers() } }
         // Back from a call: the time left is read again.
         reload()
     }
 
+    @objc private func voiceChanged() { reload() }
+
     override func makeRows() -> [[SettingsRow]] {
+        guard let session else { return legacyRows() }
+        typealias Text = Strings.AgentVoicePlugin
+        var plugins = session.voicePlugins
+        if let offer = session.agentOffer, !plugins.contains(where: { $0.pluginId == offer.pluginId }) { plugins.append(offer) }
+        var rows = [SettingsRow(id: "voice-route", title: Text.route, value: session.voiceRoute, accessory: .none)]
+        for plugin in plugins {
+            var row = SettingsRow(id: "voice-plugin-" + plugin.pluginId, title: plugin.name, value: plugin.enabled ? Text.enabled : Text.disabled,
+                                  action: { [weak self] in
+                self?.navigationController?.pushViewController(PluginsViewController(session: session), animated: true)
+            })
+            row.subtitle = plugin.provider + " · " + plugin.formattedUSD(locale: AppLocalization.locale) + "/min"
+            rows.append(row)
+        }
+        let legacy = SettingsRow(id: "voice-legacy", title: Text.legacy, accessory: .toggle, isOn: session.legacyVoice,
+                                 toggled: { on in session.setLegacyVoice(on) }, footer: Text.switchDetail, dimmed: session.voicePreference == nil)
+        let description = session.agentOffer.map(Text.cost) ?? Text.noOffer
+        return [rows.withFooter(description), [legacy]] + (session.legacyVoice ? legacyRows() : [])
+    }
+
+    private func legacyRows() -> [[SettingsRow]] {
         typealias Row = SettingsRow
         typealias Text = Strings.AgentVoice
         let status = status()

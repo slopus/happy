@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import AVFoundation
 import HappyCore
 import HappyLayout
 import UIKit
@@ -14,6 +15,10 @@ final class AgentCallPresentation {
     private var active: HappyCallsStore.Active?
     private var observing: Task<Void, Never>?
     private var clock: Timer?
+    private weak var confirmation: UIAlertController?
+    #if DEBUG || HAPPY_FIXTURES
+    static var microphoneFixture: Bool?
+    #endif
     private let strip = HappyCallStripView()
 
     init(_ shell: ShellViewController) {
@@ -22,7 +27,29 @@ final class AgentCallPresentation {
     }
 
     func start(_ session: Session, agentId: String?, title: String) {
-        guard let shell, session.isCloud, session.gate.allows(.contentWrite), store == nil else { return }
+        guard let shell, session.offersAgentCalls, session.gate.allows(.contentWrite), store == nil,
+              let quote = session.agentOffer, let member = session.home.userId, shell.presentedViewController == nil else { return }
+        let sheet = UIAlertController(title: Strings.AgentVoicePlugin.confirm,
+                                      message: quote.name + "\n" + Strings.AgentVoicePlugin.cost(quote), preferredStyle: .alert)
+        confirmation = sheet
+        server = session.accountID
+        sheet.addAction(UIAlertAction(title: Strings.HappyCalls.cancel, style: .cancel))
+        sheet.addAction(UIAlertAction(title: Strings.HappyCalls.startCall, style: .default) { [weak self, weak session] _ in
+            guard let self, let session, self.server == session.accountID, session.home.userId == member else { return }
+            self.confirmed(session, agentId: agentId, title: title, quote: quote, member: member)
+        })
+        shell.present(sheet, animated: true)
+    }
+
+    private func microphoneAllowed() async -> Bool {
+        #if DEBUG || HAPPY_FIXTURES
+        if let result = Self.microphoneFixture { return result }
+        #endif
+        return await AVAudioApplication.requestRecordPermission()
+    }
+
+    private func confirmed(_ session: Session, agentId: String?, title: String, quote: AgentVoiceOffer, member: String) {
+        guard let shell, store == nil else { return }
         let calls = session.engine.calls
         let layout = session.home.arrangement
         let space = layout?.loaded == true ? layout?.spaceId : nil
@@ -30,16 +57,27 @@ final class AgentCallPresentation {
         source = session
         store = calls
         observing = Task { [weak self] in
-            let current = await calls.current
             guard !Task.isCancelled, let self, self.store === calls else { return }
-            guard current.active == nil, current.agentCalls else {
-                self.finish(message: current.active == nil ? HappyCallsError.off.words : Strings.HappyCalls.inProgress)
+            guard session.offersAgentCalls, session.agentOffer == quote else {
+                self.finish(message: Strings.AgentVoicePlugin.changed)
+                return
+            }
+            let allowed = await self.microphoneAllowed()
+            let current = await calls.current
+            guard !Task.isCancelled, self.store === calls else { return }
+            guard allowed else { self.finish(message: Strings.HappyCalls.microphoneUnavailable); return }
+            guard session.offersAgentCalls, session.home.userId == member, session.gate.allows(.contentWrite), current.agentOffer == quote else {
+                self.finish(message: Strings.AgentVoicePlugin.changed)
+                return
+            }
+            guard current.active == nil else {
+                self.finish(message: Strings.HappyCalls.inProgress)
                 return
             }
             await calls.failureDismiss()
             let states = await calls.states()
             guard !Task.isCancelled, self.store === calls else { return }
-            HappyCallKit.shared.startAgent(agentId, title: title, sidebarSpaceId: space, store: calls)
+            HappyCallKit.shared.startAgent(agentId, title: title, sidebarSpaceId: space, quote: quote, store: calls)
             var started = false
             for await state in states {
                 guard !Task.isCancelled, self.store === calls else { return }
@@ -59,7 +97,9 @@ final class AgentCallPresentation {
     }
 
     func connectionChanged(_ id: String?) {
-        guard let store, server != id else { return }
+        guard server != id else { return }
+        confirmation?.dismiss(animated: false)
+        guard let store else { server = nil; return }
         HappyCallKit.shared.hangUp(store: store)
         finish()
     }

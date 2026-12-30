@@ -1684,6 +1684,8 @@ final class ClusterHarness {
                         await ClusterShares.seed(session)
                         shell.setStack([home] + ClusterShares.open(String(open.dropFirst("share:".count)), session: session), animated: false)
                     } else if ClusterServerDocuments.served, await ClusterServerDocuments.open(open, session: session, home: home, window: window, show: { shell.setStack([home, $0], animated: false) }) {
+                    } else if open == "voice", ClusterAgentCalls.enabled {
+                        shell.setStack([home, AgentVoiceViewController(session: session)], animated: false)
                     } else if open == "forwardtask" {
                         shell.setStack([home, ChatViewController(session: session, agentId: "t1-agent", title: "Plan the launch", spaceId: nil, intro: nil)], animated: false)
                     } else if open == "chat" {

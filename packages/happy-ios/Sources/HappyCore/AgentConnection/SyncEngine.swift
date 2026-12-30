@@ -1126,6 +1126,9 @@ public actor SyncEngine {
                     if cloud, event["type"]?.stringValue?.hasPrefix(MessagingRules.eventPrefix) == true {
                         await messaging.receive(event, cursor: frame.id)
                     }
+                    if cloud, let type = event["type"]?.stringValue, ["plugins.changed", "policies.changed", "config.updated", "member.updated"].contains(type) {
+                        await calls.settingsChanged(type)
+                    }
                     if cloud, event["type"]?.stringValue?.hasPrefix(HappyCallWire.eventPrefix) == true {
                         await calls.receive(event)
                     }

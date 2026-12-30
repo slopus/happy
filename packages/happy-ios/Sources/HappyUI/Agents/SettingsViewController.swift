@@ -211,6 +211,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         // Support Happy's words follow the person's text size; the row grows.
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in self.view.setNeedsLayout() }
         observation = context.account.observeAccounts { [weak self] _ in self?.reload() }
+        NotificationCenter.default.addObserver(self, selector: #selector(voiceChanged), name: Session.agentCallsChanged, object: nil)
         offersObservation = Offers.shared.observe { [weak self] in self?.rebuild() }
         // A switch made here builds the new home in its account's language:
         // this page, kept over it, speaks it too.
@@ -661,7 +662,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
                 ] + serverSettingsRows + [
                     Row(Index.profile, image: profilePhoto, value: profileName.isEmpty ? nil : profileName, action: { [weak self] in self?.openProfile() }),
                 ] + devicesRows(session) + [
-                    Row(Index.agentVoice, value: voiceValue(), action: { [weak self] in self?.open(.agentVoice) }),
+                    Row(Index.agentVoice, value: session?.isCloud == true ? session?.voiceRoute : voiceValue(), action: { [weak self] in self?.open(.agentVoice) }),
                     Row(Index.dataStorage, action: { [weak self] in self?.open(.dataStorage) }),
                 ] + notificationsRows(session),
                 [supportRow()],
@@ -743,6 +744,8 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
     }
 
     /// The Voice row's value: the free time left on this device.
+    @objc private func voiceChanged() { rebuild() }
+
     private func voiceValue() -> String {
         let minutes = voiceStatus().minutesLeft
         return minutes > 0 ? Strings.AgentVoice.minutesLeft(minutes) : Strings.AgentVoice.usedUp
@@ -775,7 +778,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         case .supportUs: SupportUsViewController()
         case .account: activeSession.map { AccountSettingsViewController(context: context, session: $0) }
         case .backup: activeSession.map { BackupSettingsViewController(context: context, session: $0) }
-        case .agentVoice: AgentVoiceViewController(status: voiceStatus)
+        case .agentVoice: AgentVoiceViewController(session: shown.flatMap { $0.isAgentConnection ? Session.session(for: $0.id, context: context) : nil }, status: voiceStatus)
         case .language: activeSession.map { SettingsLanguageViewController(session: $0) }
         case .dataStorage:
             // The shown profile's media: a computer's library, or the active account's.

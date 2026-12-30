@@ -113,7 +113,9 @@ public actor HappyCallsStore {
         /// Whether the server offers calls (`voice_calls` and `capabilities.calls`).
         /// Off, every entry point hides; a call going on still finishes.
         public var available = false
-        public var agentCalls = false
+        public var agentCalls: Bool { agentOffer != nil }
+        public var agentOffer: AgentVoiceOffer?
+        public var voicePlugins: [AgentVoiceOffer] = []
         public var active: Active?
         /// Media has stopped after a 409. Wait for the server's reason
         /// before deciding whether the caller needs an error message.
@@ -236,17 +238,32 @@ public actor HappyCallsStore {
     /// Reads whether the server offers calls, and every call held again: at
     /// start and after every reconnect.
     public func resync() {
-        offeredRead?.cancel()
-        let routes = routes
-        offeredRead = Task { [weak self] in
-            let offered = (try? await routes.callFeatures()) ?? HappyCallFeatures()
-            guard !Task.isCancelled else { return }
-            await self?.featuresUpdate(offered)
-        }
+        refreshOffers()
         reconcile()
         if let attempt, state.active?.destination.isAgent == true, attempt.media != nil {
             renewRetry(attempt)
         }
+    }
+
+    /// Read only the signed-in member's settings. Policy and foreground
+    /// changes must not restart audio or churn an ordinary call's relay.
+    public func refreshOffers() {
+        offeredRead?.cancel()
+        let routes = routes
+        offeredRead = Task { [weak self] in
+            let offered = try? await routes.callFeatures()
+            guard !Task.isCancelled else { return }
+            await self?.applyRefresh(offered)
+        }
+    }
+
+    private func applyRefresh(_ features: HappyCallFeatures?) {
+        guard !Task.isCancelled else { return }
+        featuresUpdate(features ?? HappyCallFeatures(messaging: state.available))
+    }
+
+    public func settingsChanged(_ event: String) {
+        if ["plugins.changed", "policies.changed", "config.updated", "member.updated"].contains(event) { refreshOffers() }
     }
 
     /// Off, nothing rings and nothing new starts or joins; a call going on
@@ -257,8 +274,14 @@ public actor HappyCallsStore {
 
     public func featuresUpdate(_ features: HappyCallFeatures) {
         let available = features.messaging
-        guard state.available != available || state.agentCalls != features.agent else { return }
-        update { $0.available = available; $0.agentCalls = features.agent }
+        let changed = state.available != available
+        guard changed || state.agentOffer != features.offer || state.voicePlugins != features.voicePlugins else { return }
+        update {
+            $0.available = available
+            $0.agentOffer = features.offer
+            $0.voicePlugins = features.voicePlugins
+        }
+        guard changed else { return }
         incomingUpdate()
         if available { reconcile() }
     }
@@ -459,13 +482,36 @@ public actor HappyCallsStore {
 
     /// Outgoing only. Home leaves the focus open for the server to select
     /// this member's Happy. A conversation always names its own agent.
-    public func startAgent(_ agentId: String?, title: String?, sidebarSpaceId: String?) async throws {
-        guard state.agentCalls else { throw HappyCallsError.off }
+    public func startAgent(_ agentId: String?, title: String?, sidebarSpaceId: String?, quote: AgentVoiceOffer) async throws {
+        guard state.agentOffer == quote else {
+            update { $0.failure = HappyCallsError.off.words }
+            throw HappyCallsError.off
+        }
         guard attempt == nil else { throw HappyCallsError.refused(L.native_happyCalls_inProgress) }
-        let routes = routes
         try await join(destination: .agent(id: agentId, title: title), callId: nil, outgoing: true,
                        focus: Focus(agentId: agentId, spaceId: sidebarSpaceId)) {
-            try await routes.callAgent(agentId, sidebarSpaceId: sidebarSpaceId)
+            try await self.submitAgentCall(agentId, sidebarSpaceId: sidebarSpaceId, quote: quote)
+        }
+    }
+
+    /// The permission dialog and CallKit may have taken time. Compare the
+    /// latest personal quote again, then send only the exact accepted terms.
+    private func submitAgentCall(_ agentId: String?, sidebarSpaceId: String?, quote: AgentVoiceOffer) async throws -> (HappyCallWire.Call, HappyCallWire.Session) {
+        guard let current = attempt else { throw HappyCallsError.gone }
+        let fresh = try await routes.callFeatures()
+        guard attempt === current, !Task.isCancelled else { throw HappyCallsError.gone }
+        guard state.agentOffer == quote else { throw HappyCallsError.off }
+        featuresUpdate(fresh)
+        guard let selected = fresh.offer else { throw HappyCallsError.off }
+        guard selected == quote else { throw AgentClientError.status(409, code: "voice_price_changed", message: nil) }
+        do {
+            return try await routes.callAgent(agentId, sidebarSpaceId: sidebarSpaceId, quote: quote)
+        } catch {
+            if case AgentClientError.status(_, let code?, _) = error, ["voice_disabled", "voice_price_changed"].contains(code) {
+                update { $0.agentOffer = nil }
+                refreshOffers()
+            }
+            throw error
         }
     }
 

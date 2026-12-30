@@ -168,6 +168,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        NotificationCenter.default.addObserver(self, selector: #selector(voiceOfferChanged), name: Session.agentCallsChanged, object: nil)
         // The conversation's own ground, light and dark; none as the iPad's
         // sidebar, where the system's sidebar shows.
         applyGround()
@@ -478,6 +479,8 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     /// at the foot, so the call is alone beside the switcher; with the
     /// drawer, settings is the drawer's, ☰ is at the left and the switcher
     /// is the title, centred.
+    @objc private func voiceOfferChanged() { updateBar() }
+
     func updateBar() {
         guard let switcher else { return }
         let sidebar = traitCollection.isSidebarColumn
@@ -495,14 +498,15 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         shownSpaces = Self.spacesShown && v2.arrangement != nil && !showsSignedOut
         let spaces = shownSpaces ? spacesItem : nil
         railCompose.isHidden = !(upTheSide && mayWrite)
+        let canCall = mayWrite && Session.session(for: id, context: context)?.canCallFromHome == true
         if upTheSide {
             // Down the vertical bar under ☰: the call, search when folded, spaces.
             // Compose is home's own, at the bar's foot (`railCompose`).
-            navigationItem.rightBarButtonItems = [spaces, compact ? searchItem : nil].compactMap { $0 } + (mayWrite ? [callItem] : [])
+            navigationItem.rightBarButtonItems = [spaces, compact ? searchItem : nil].compactMap { $0 } + (canCall ? [callItem] : [])
         } else {
             navigationItem.rightBarButtonItems = HeaderBar.trailing([
                 .spaces: spaces,
-                .call: mayWrite ? callItem : nil,
+                .call: canCall ? callItem : nil,
                 .settings: usesDrawer || sidebar ? nil : settingsItem,
             ].compactMapValues { $0 })
         }
@@ -603,7 +607,8 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
 
     private func startCall() {
         guard let session = Session.session(for: id, context: context) else { return }
-        if session.isCloud, session.offersAgentCalls {
+        guard session.canCallFromHome else { return }
+        if session.offersAgentCalls {
             let shell = view.window?.rootViewController as? ShellViewController
             shell?.agentCall.start(session, agentId: nil, title: session.chiefName)
         } else {

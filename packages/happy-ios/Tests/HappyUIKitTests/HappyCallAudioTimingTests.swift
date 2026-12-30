@@ -1,3 +1,4 @@
+#if canImport(UIKit)
 import Foundation
 import HappyCrypto
 @testable import HappyUI
@@ -50,3 +51,4 @@ final class HappyCallAudioTimingTests: XCTestCase {
         add(attachment)
     }
 }
+#endif

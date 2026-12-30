@@ -23,6 +23,7 @@ public final class HappyCallKit: NSObject {
         var callId: String?
         var destination: HappyCallWire.Destination
         var sidebarSpaceId: String?
+        var agentQuote: AgentVoiceOffer?
         var store: HappyCallsStore?
         var target: NotificationRouting.MessagingTarget?
         /// Rings here and isn't answered yet.
@@ -69,13 +70,13 @@ public final class HappyCallKit: NSObject {
 
     /// The same outgoing CallKit transaction and audio activation as a call
     /// in a channel. The handle is a display name and never a channel ID.
-    func startAgent(_ agentId: String?, title: String, sidebarSpaceId: String?, store: HappyCallsStore) {
+    func startAgent(_ agentId: String?, title: String, sidebarSpaceId: String?, quote: AgentVoiceOffer, store: HappyCallsStore) {
         guard !entries.values.contains(where: { !$0.ringing && $0.store === store }) else { return }
         watch(store)
         let uuid = UUID()
-        entries[uuid] = Entry(destination: .agent(id: agentId, title: title), sidebarSpaceId: sidebarSpaceId, store: store, ringing: false, outgoing: true)
+        entries[uuid] = Entry(destination: .agent(id: agentId, title: title), sidebarSpaceId: sidebarSpaceId, agentQuote: quote, store: store, ringing: false, outgoing: true)
         request(CXStartCallAction(call: uuid, handle: CXHandle(type: .generic, value: title)), title: title, uuid: uuid) {
-            Task { try? await store.startAgent(agentId, title: title, sidebarSpaceId: sidebarSpaceId) }
+            Task { try? await store.startAgent(agentId, title: title, sidebarSpaceId: sidebarSpaceId, quote: quote) }
         }
     }
 
@@ -333,7 +334,8 @@ extension HappyCallKit: CXProviderDelegate {
             do {
                 switch entry.destination {
                 case .agent(let id, let title):
-                    try await store.startAgent(id, title: title, sidebarSpaceId: entry.sidebarSpaceId)
+                    guard let quote = entry.agentQuote else { throw HappyCallsError.off }
+                    try await store.startAgent(id, title: title, sidebarSpaceId: entry.sidebarSpaceId, quote: quote)
                 case .channel(let id):
                     if let callId = entry.callId { try await store.join(callId: callId) }
                     else { try await store.start(channelId: id) }

@@ -95,6 +95,7 @@ final class CallController {
     /// The voice button on an agent connection: a call on this
     /// connection, or the one already on.
     func start(session account: Session, from controller: UIViewController) {
+        guard !account.isCloud || account.legacyVoice else { return }
         guard let shell = controller.view.window?.rootViewController as? ShellViewController else { return }
         if state.isLive, connectionID == account.accountID { return }
         guard !welcomes(over: shell, then: { [weak self, weak controller] in

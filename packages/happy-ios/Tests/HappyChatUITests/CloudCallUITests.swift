@@ -24,6 +24,13 @@ final class CloudCallUITests: XCTestCase {
         let start = app.buttons[button]
         XCTAssertTrue(start.waitForExistence(timeout: 12))
         start.tap()
+        if button == "voice-call" {
+            let alert = app.alerts["Start a voice call?"]
+            XCTAssertTrue(alert.waitForExistence(timeout: 7))
+            XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "$0.12/min", "rounded up to the next cent")).firstMatch.exists)
+            keep("voice-confirmation")
+            alert.buttons["Start call"].tap()
+        }
     }
 
     private func controls(_ app: XCUIApplication, name: String, agent: String? = nil, observer: CXCallObserver? = nil) {
@@ -92,6 +99,56 @@ final class CloudCallUITests: XCTestCase {
         keep("human-recording-consent")
         confirm.tap()
         controls(app, name: "human-connected")
+    }
+
+    func testDisabledHidesCallAndVoiceSettingsAllowExplicitOverride() {
+        let app = launch(["-voice-disabled", "-open", "voice"])
+        let toggle = app.switches.firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 12))
+        XCTAssertFalse(app.buttons["voice-call"].exists)
+        XCTAssertEqual(toggle.value as? String, "0")
+        keep("voice-settings-disabled")
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "1")
+        keep("voice-settings-legacy")
+        // Opt out again without ever tapping the legacy call button.
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "0")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertFalse(app.buttons["voice-call"].exists)
+        keep("voice-home-disabled")
+    }
+
+    func testEnabledSettingsShowSelectedProvider() {
+        let app = launch(["-open", "voice"])
+        XCTAssertTrue(app.switches.firstMatch.waitForExistence(timeout: 12))
+        XCTAssertEqual(app.switches.firstMatch.value as? String, "0")
+        keep("voice-settings-enabled")
+    }
+
+    func testCancelStartsNothing() {
+        let app = launch()
+        let phone = app.buttons["voice-call"]
+        XCTAssertTrue(phone.waitForExistence(timeout: 12))
+        phone.tap()
+        let cancel = app.alerts.buttons["Cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 6))
+        cancel.tap()
+        XCTAssertFalse(app.buttons["call-leave"].exists)
+        XCTAssertFalse(app.buttons["call-end"].exists)
+    }
+
+    func testCreditsAndRevocationStopBeforeMedia() {
+        for (flag, message, name) in [("-voice-no-credit", "This server needs more credits for voice calls.", "voice-payment-required"),
+                                      ("-voice-revoked", "Your access to voice calls was revoked.", "voice-revoked")] {
+            let app = launch([flag])
+            start(app)
+            XCTAssertTrue(app.alerts.staticTexts[message].waitForExistence(timeout: 8))
+            XCTAssertFalse(app.buttons["call-leave"].exists)
+            XCTAssertFalse(app.buttons["call-end"].exists)
+            keep(name)
+            app.terminate()
+        }
     }
 
     func testUnavailableShowsServerMessageAndNoCall() {
