@@ -405,7 +405,16 @@ class TaskArtifactDeviceTest {
         ConversationScreen(state, ConversationScreenActions(onBack = place.onBack), about = place.content?.let { contentAbout(it) }, beside = place.beside, bubbles = true, sent = place.sent)
     }
 
-    private fun sees(what: BySelector, words: String) { device.wait(Until.hasObject(what), 30_000) == true || throw AssertionError("never came: $words; asked ${asked.takeLast(25)}") }
+    /** Looks again with nothing remembered: a web page's words can be on the screen and never reach what UiAutomator has kept of it. */
+    private fun sees(what: BySelector, words: String) {
+        val end = System.currentTimeMillis() + 30_000
+        while (System.currentTimeMillis() < end) {
+            if (device.wait(Until.hasObject(what), 3_000) == true) return
+            val dropped = instrumentation.uiAutomation.clearCache()
+            android.util.Log.i("task-artifacts", "not yet: $words; what was kept is dropped: $dropped")
+        }
+        throw AssertionError("never came: $words; asked ${asked.takeLast(25)}")
+    }
     private fun text(words: String) = By.textContains(words)
 
     private fun shot(name: String, dark: Boolean) {
