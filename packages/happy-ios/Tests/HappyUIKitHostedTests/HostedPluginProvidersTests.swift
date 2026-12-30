@@ -66,7 +66,8 @@ private actor PluginProvidersServer: AgentTransport {
         default:
             break
         }
-        if path.hasSuffix("/bootstrap") {
+        // As a server from before `?history` answers it: the bootstrap alone.
+        if path.split(separator: "?").first?.hasSuffix("/bootstrap") == true {
             return ok(#"""
             {"agent":{"id":"plugins","workspaceId":"w","status":"idle"},"pending":[],
              "mode":{"providerId":"happy-inference","modelId":"happy-inference/openai/gpt-6.3-astra","effort":"high","serviceTier":null,"permissionMode":"auto"}}
@@ -293,6 +294,9 @@ final class HostedPluginProvidersTests: XCTestCase {
     func testThePickersSectionsAreTheServersGroups() async throws {
         let server = PluginProvidersServer(acmeAdded: true, logos: PluginProvidersFixture.logos())
         let session = try await session(server)
+        // Known to be no automation's, which would have no model to show.
+        await session.engine.start()
+        try await wait { session.home.automataSettled }
         let chat = ChatViewController(session: session, agentId: "plugins", title: "Plugin providers", spaceId: nil, intro: nil)
         try await show(UINavigationController(rootViewController: chat))
         let window = try XCTUnwrap(window)
