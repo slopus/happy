@@ -7,7 +7,9 @@ import com.slopus.happy.chat.arr
 import com.slopus.happy.chat.str
 import com.slopus.happy.connection.AgentConnectionException
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -55,6 +57,7 @@ interface CallsBackend {
     /** A fresh session for the same participation, with fresh relay credentials. */
     suspend fun token(callId: String): CallSession
     suspend fun heartbeat(callId: String)
+    suspend fun focus(callId: String, focus: AgentCallFocus)
     suspend fun leave(callId: String, mutationId: String): Call?
     suspend fun decline(callId: String, mutationId: String): Call?
     suspend fun call(callId: String): Call?
@@ -95,6 +98,15 @@ class ClusterCalls(private val client: AgentClient) : CallsBackend {
 
     override suspend fun heartbeat(callId: String) {
         refusals { client.send("POST", "${path(callId)}/heartbeat", JsonObject(emptyMap())) }
+    }
+
+    override suspend fun focus(callId: String, focus: AgentCallFocus) {
+        refusals {
+            client.send("POST", "${path(callId)}/focus", buildJsonObject {
+                put("agentId", focus.agentId?.let(::JsonPrimitive) ?: JsonNull)
+                focus.sidebarSpaceId?.let { put("sidebarSpaceId", it) }
+            })
+        }
     }
 
     override suspend fun leave(callId: String, mutationId: String): Call? = refusals {

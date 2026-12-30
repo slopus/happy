@@ -351,6 +351,7 @@ fun HappyApp(
                 TabletShell(graph, nav, hasHome = open != OpenAccount.None, sidebar = home, drawer = drawer) {
                     // Inside the shell: on the split, what the call opens is the main panel's new root.
                     CallScreenEffect(graph.calls, nav, open)
+                    com.slopus.happy.ui.calls.AgentCallFocusEffect(graph, nav, agent)
                     // Agents act on this stack once its home may show ([com.slopus.happy.ui.share.ShareEffect] waits for the same).
                     val steps = onboarding?.onboarding?.flow?.collectAsStateWithLifecycle()?.value
                     com.slopus.happy.ui.clienttools.ClientToolsEffect(
