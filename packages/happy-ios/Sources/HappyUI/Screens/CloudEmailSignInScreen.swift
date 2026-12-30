@@ -77,7 +77,7 @@ class CloudEmailStepViewController: CloudStageViewController, CloudSignInStep, U
         return now().addingTimeInterval(retryAfter ?? 60)
     }
 
-    override func contentHeight(width: CGFloat) -> CGFloat { CloudField.height }
+    override func contentHeight(width: CGFloat) -> CGFloat { Self.fieldRoom }
 
     override func layoutContent() {
         field.setLayoutFrame(CGRect(x: 0, y: 0, width: content.bounds.width, height: CloudField.height))

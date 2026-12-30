@@ -1113,6 +1113,10 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// Between a field and its status line.
     static let statusGap: CGFloat = CloudWaitlistLayout.Metrics.statusGap
 
+    /// A Form's field with its status line's room under it, said or not, so
+    /// every Form's primary is as far under its field.
+    static var fieldRoom: CGFloat { CloudField.height + statusGap + statusRoom }
+
     /// A status line's height in the column: its room, or more for a longer one.
     static func statusHeight(_ status: StyledLabel, width: CGFloat) -> CGFloat {
         max(statusRoom, status.string.isEmpty ? 0 : status.measurable.height(fitting: width))
@@ -1573,7 +1577,7 @@ final class CloudTestSignIn: UIView {
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
     private func items(width: CGFloat) -> [CloudColumnLayout.Item] {
-        [.init(height: CloudField.height), .init(height: CloudField.height, gap: 12), .init(height: button.layout(width: width).size.height, gap: CloudStageLayout.Metrics.actionsGap)]
+        [.init(height: CloudField.height), .init(height: CloudField.height, gap: 12), .init(height: button.layout(width: width).size.height, gap: CloudStageViewController.statusGap + CloudStageViewController.statusRoom + CloudStageLayout.Metrics.actionsGap)]
     }
 
     func height(width: CGFloat) -> CGFloat { CloudColumnLayout.stack(items(width: width), width: width).height }

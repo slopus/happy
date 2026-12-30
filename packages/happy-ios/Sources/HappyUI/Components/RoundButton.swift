@@ -74,20 +74,13 @@ public final class RoundButton: UIControl {
         (TextStyles.roundButton(size, display: display), display == .filled ? 1 : 0, .center)
     }
 
-    /// A filled pill's words may take more than one line, the pill as tall
-    /// as they need; one line otherwise.
-    var wraps = false {
-        didSet {
-            guard wraps != oldValue, display == .filled else { return }
-            label.numberOfLines = wraps ? 0 : 1
-            setNeedsLayout()
-        }
-    }
-
     /// Its one line keeps every word where they are a little too long: into
     /// the pill's padding first, then a little smaller.
     var keepsWords = false { didSet { setNeedsLayout() } }
     private static let tightPadding: CGFloat = 12
+
+    /// The room at each side of its words where its place sets its own; nil: its size's.
+    var paddingHorizontal: CGFloat? { didSet { setNeedsLayout() } }
 
     /// Liquid glass instead of the fill: prominent, tinted the fill's
     /// colour, for the main action; regular for the others.
@@ -215,7 +208,7 @@ public final class RoundButton: UIControl {
             : inline ? .inline(spinner: spinnerSize)
             : .overlay(spinner: spinnerSize)
         let label = measuredLabelSize.map(Measurable.fixed) ?? label.measurable
-        return RoundButtonLayout(.init(width: width, size: size, display: display, label: label, loading: loading, icon: icon?.size, wraps: wraps))
+        return RoundButtonLayout(.init(width: width, size: size, display: display, label: label, loading: loading, icon: icon?.size, paddingHorizontal: paddingHorizontal))
     }
 
     public override func sizeThatFits(_ size: CGSize) -> CGSize {
