@@ -1757,9 +1757,15 @@ Before changing a full-screen step (`StartFrame`, `InstallDesktopScreen`,
 [docs/full-screen-steps.md](../../docs/full-screen-steps.md): the four
 templates, anchor lines, spacing, keyboard, chrome and button rules, shared
 with iOS and desktop. iOS's mapping and known gaps are in
-`packages/happy-ios/docs/FULL-SCREEN-STEPS.md`; Android's mapping doc is still
-to write. `CloudFrame`'s `steadyButtons` full-column pills break the shared
-button-width rule; don't add more uses. Attach screenshots of the step and its
+`packages/happy-ios/docs/FULL-SCREEN-STEPS.md`. On Android every number of
+those rules is in `CloudSpec` (`CloudScreens.kt`), and a step names its
+template and nothing else: `CloudFrame(template = StepTemplate.Form | Letter |
+List | Status)`, or `HeroStep`/`HeroColumn` for a Hero. Never add a layout flag
+for one screen, a second pill, field or bar control, or a size of a step's own.
+What typing can fix is said in the form's `StatusLine`; an action that failed
+is a toast (`CloudNotice`). `OnboardingAlignShots` (`HAPPY_SHOTS_DIR`) draws
+every step and the chat with their bounds, at two sizes, both themes and large
+text. Attach screenshots of the step and its
 neighbours, keyboard down and up, on a large and a small phone.
 
 ## Onboarding and connect
@@ -2383,12 +2389,12 @@ change its wire behaviour on Android alone.
   Every Happy Cloud screen (Connect, welcome, Your servers, and the
   server sign-in, which reads "Connecting to @name…") is full screen on the
   first screen's Grain Gradient (`StartSpec` palettes, onboarding's 28/34
-  title, a scene above it) with one primary action at the bottom
-  (`CloudScreens.kt`, `CloudFrame`); servers are cards on it.
+  title, a scene above it) each in one of the
+  templates above (`CloudScreens.kt`, `CloudFrame`); servers are cards on it.
   A new member, whose profile has no name yet (`userId: null`, or the
   profile gate on a server already kept, `ServerSignInFlow.onboard`), gets
-  Create your profile (`CloudProfileScreen`, its column at most 420): their
-  picture 120 round in the scene's place, the placeholder the server's own
+  Create your profile (`CloudProfileScreen`): their
+  picture, as large as a scene, round in its place, the placeholder the server's own
   (`HappyCloud.serverName`, as its connection wears it; never the name),
   with a camera badge; it and
   "Add photo" (then "Change photo") open Settings › Profile's picker and
@@ -2431,18 +2437,16 @@ change its wire behaviour on Android alone.
   computer gate's `own`). As on iOS, onboarding steps have no Back or Save
   and exit button. System back closes the walk onto the server's home, even
   while a step blocks; a step that blocks comes back when the
-  server is opened again or the app returns to the foreground. Every step is raised (`CloudFrame(raised = true)`): a
-  128 scene 8 under the bar, the title and body at their gaps, the list
-  right under the body scrolling alone between it and the pinned actions,
-  faded at both; the bar never hides. With the keyboard up the
-  actions ride 16 over it, and where that leaves the list under a still
-  header less than 160 (a small phone) the header scrolls with it, so Invite
-  your team's field comes into sight once; a step that fits never scrolls or
-  stretches (iOS's 7c00cef3b, `OnboardingKeyboardTest`). Invite your team's
+  server is opened again or the app returns to the foreground. AI, tools and
+  the card are Lists, Invite your team a Form, notifications, the notices
+  and the Chief of Staff's intro Statuses (`StepTemplate`); a List scrolls
+  whole, its header too, under the clear bar and its actions, with a fade at
+  the foot only. A Form's button is right under its field, and the keyboard
+  moves the block once, only as far as puts the button 16 over it
+  (`OnboardingKeyboardTest`). Invite your team's
   Send invite is always on (no address: the field shakes 8 and takes focus),
   its field asks for no keyboard suggestions (`NoSuggestions`), and its Skip
-  for now is a ghost pill (`RoundButtonDisplay.Ghost`, `ghostSecondary`), as
-  is the computer step's, which is titled Set up your desktop while AI is
+  is in the bar, as every optional step's (`StepBarAction`). The computer step is titled Set up your desktop while AI is
   already linked (Steve, 2026-12-14). The bar starts with home's own bar, not a
   progress bar (iOS's 176784697, Kirill: switch servers mid-walk;
   `OnboardingAccountBar`): home's account button and the server's name,
@@ -2460,9 +2464,9 @@ change its wire behaviour on Android alone.
   as iOS's modal): each keeps its own clear bar, back or ✕ (Connect's ✕
   at the top left), and the ⋮. Without the header the walk's steps keep
   their own clear bar too (`CloudBar`, the walk's one over every step):
-  Get help's ⋮ and Add a card's Skip, no account button and no ☰. A pinned
-  step's scroll stops at the header but goes on under a clear bar, up to
-  the system's (`LocalHeaderOver`, `CloudFrame`; Kirill, 2026-12-15). Every step has a ⋮ at the top right, Get help
+  Get help's ⋮ or Skip, no account button and no ☰. A step scrolls to the
+  screen's top either way, under the clear bar (Kirill, 2026-12-15) or the
+  opaque header. Every step has a ⋮ at the top right, Get help
   where it has nothing else there (`CloudStepBar`, `GetHelpMenu`), the
   walk's steps in its one bar, after Add a card's Skip (Kirill, 2026-12-15). The drawer over the walk is its
   header, "Nothing here so far…" (`onboarding.drawerEmpty`, left-aligned,
@@ -2483,14 +2487,11 @@ change its wire behaviour on Android alone.
   Bedrock's two kinds of key, connected), measured
   once over a host with nothing behind it (`StableHeight`), its actions at
   its foot, 16 over the keyboard. The step's one action (iOS's, Steve
-  2026-12-14) is a ghost Skip while the gate is optional and nothing is
-  connected, then Continue in its place; a required gate's Continue is off
-  until something is connected.
+  2026-12-14) is Continue, off until something is connected; Skip is in the bar while the
+  gate is optional.
   `CloudOnboardingFixturesActivity --es ai chatgpt=2,claude=1` shows it.
-  The tools step (`PluginsStep`) scrolls whole (`CloudFrame`'s
-  `scrollsHeader`), to the screen's edges: under the bar, the header or
-  the clear one, and under its action, which floats over it, with no fade
-  at either (Kirill); at its
+  The tools step (`PluginsStep`) scrolls whole, as every List, to the screen's edges: under the bar, the header or
+  the clear one, and under its action, which floats over it; at its
   end the last card rests the margin over the action. It is the title alone, no body line, over
   GitHub's card (`ui/gates/GitHubCard.kt`: its name beside its logo and why one would connect it under
   ("Let your agents ship"; the card says Connect once, on its button), then desktop's three points, on a
@@ -2525,8 +2526,7 @@ change its wire behaviour on Android alone.
   a row's Set up does; connected, the pill stays where it is, disabled, and says
   "Connected" after a check; nothing moves. Its one action: Set up later,
   a ghost pill (`RoundButtonDisplay.Ghost`, as Skip for now is under Send
-  invite) in the filled one's box (`CloudAction.ghost`) and opaque as it
-  is (a ghost primary stands on the whole surface: the step scrolls under it), until a tool on the step is
+  invite) in the filled one's box, until a tool on the step is
   connected (`toolConnected`), then Continue in the same place; a required
   gate offers neither until it is done. The fixture shows it with
   `--es gates tools --es connected github`, and with `--es catalog
