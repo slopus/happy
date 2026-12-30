@@ -107,7 +107,6 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
 
     /// The ticket stub: smaller than a step's scene.
     static let ticketSide: CGFloat = 96
-    private static var statusLine: CGFloat { TextStyles.cloudWaitlistStatus.lineHeight ?? 18 }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -380,9 +379,9 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         let label = signature.measurable.size(fitting: .greatestFiniteMagnitude)
         return CloudWaitlistLayout(
             width: width, room: room,
-            signature: CGSize(width: label.width.rounded(.up), height: TextStyles.cloudWaitlistNote.lineHeight ?? label.height),
+            signature: CGSize(width: label.width.rounded(.up), height: max(signature.lineHeight, label.height).rounded(.up)),
             field: CloudField.height,
-            status: max(Self.statusLine, status.string.isEmpty ? 0 : status.measurable.height(fitting: width)),
+            status: max(status.lineHeight.rounded(.up), status.string.isEmpty ? 0 : status.measurable.height(fitting: width)),
             offer: offer.measurable.height(fitting: width),
             email: CloudWaitlistLayout.emailWidth(label: emailButton.labelSize.width),
             keepsOffer: reserved != nil || keyboardTop == nil
@@ -450,7 +449,7 @@ final class CloudWaitlistButton: UIControl {
     var labelSize: CGSize {
         guard let title else { return .zero }
         let size = title.measurable.size(fitting: .greatestFiniteMagnitude)
-        return CGSize(width: size.width.rounded(.up), height: TextStyles.cloudWaitlistButton.lineHeight ?? size.height)
+        return CGSize(width: size.width.rounded(.up), height: max(title.lineHeight, size.height).rounded(.up))
     }
 
     override var isHighlighted: Bool {
@@ -489,7 +488,7 @@ final class CloudWaitlistSecured: UIView {
 
     private var layout: (size: CGSize, label: CGRect, check: CGRect) {
         let size = label.measurable.size(fitting: .greatestFiniteMagnitude)
-        return CloudWaitlistLayout.secured(label: CGSize(width: size.width.rounded(.up), height: TextStyles.cloudWaitlistButton.lineHeight ?? size.height))
+        return CloudWaitlistLayout.secured(label: CGSize(width: size.width.rounded(.up), height: max(label.lineHeight, size.height).rounded(.up)))
     }
 
     override func sizeThatFits(_ size: CGSize) -> CGSize { layout.size }
