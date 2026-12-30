@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import com.slopus.happy.ui.browser.cloudInviteNavigation
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -186,9 +187,12 @@ private fun youTubeWebView(
     )
     webViewClient = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            val url = request.url.toString()
+            // An invite opens its own screen where a tap led there, and is never loaded, in the player's frame either.
+            if (cloudInviteNavigation(url) { request.isForMainFrame && (request.hasGesture() || request.isRedirect) }) return true
             // The player's page itself loads; anything it opens in the page's place (its logo, its title) is YouTube's site.
             if (!request.isForMainFrame) return false
-            onOpen(request.url.toString())
+            onOpen(url)
             return true
         }
 
