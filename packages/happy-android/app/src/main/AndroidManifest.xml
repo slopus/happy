@@ -28,9 +28,9 @@
     <!-- Saving a picture or file to the gallery or Downloads before Android 10 (MediaExporter); MediaStore needs nothing after. -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <!-- Removal markers are absent from the merged manifest; lint still inspects them. -->
-    <!-- The agent's voice call ends in the background. Foreground services: ChatGPT's sign-in
+    <!-- Foreground services: ChatGPT's sign-in
          listener (agent/LoopbackService.kt), a short service, which needs no permission of its type,
-         and a Happy Call going on (calls/CallNotifications.kt CallService), a phone call with the microphone. -->
+         the agent voice call (microphone) and a Happy Call (calls/CallNotifications.kt CallService), a phone call with the microphone. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
@@ -222,6 +222,13 @@
             android:showWhenLocked="true"
             android:turnScreenOn="true"
             android:theme="@style/Theme.Happy" />
+        <!-- The live voice call's ongoing notification, keeping its microphone in the background (call/VoiceCallService.kt).
+             Swiping the app away from recents leaves the call on, as a phone call stays. -->
+        <service
+            android:name=".call.VoiceCallService"
+            android:exported="false"
+            android:foregroundServiceType="microphone"
+            android:stopWithTask="false" />
         <!-- sync.ts's scheduled "Message not sent" (push/BackgroundSendNotifications.kt). -->
         <receiver
             android:name=".push.BackgroundSendReceiver"

@@ -107,8 +107,7 @@ ID, biometrics, store confirmations) stay above it.
     keep them well below the bar. A sheet's window would set its own status
     bar icons, dark over the bar in the light theme; `SheetStatusIcons()` in
     the sheet keeps them light while the bar shows.
-  - The QR scanner is an activity of its own. It counts as the app being in
-    the foreground, so the call isn't hung up, and it shows the bar too.
+  - The QR scanner is an activity of its own, and it shows the bar too.
   - Mute and End take touches in 48 dp squares (Android's least) around
     glyphs placed as Telegram's 44 pt slots place them. The bar is never
     shorter than 48 dp, so with no status bar above it (landscape,
@@ -903,6 +902,106 @@ interruption and the app leaving the foreground play none.
 
 The ended bar offers nothing to resume: it shows how the call ended, as
 before.
+
+## Audio focus and the background (Android)
+
+**Music pauses for the call and plays on after it.** The call takes the
+audio as a phone call does: one transient focus request
+(`AUDIOFOCUS_GAIN_TRANSIENT`, `USAGE_VOICE_COMMUNICATION`), owned by the
+LiveKit room's one `AudioSwitchHandler` (`vendor/elevenlabs`,
+`ConversationAudioHandler`), and abandoned once when the room disconnects,
+whichever way the call ended. A music app gets `LOSS_TRANSIENT`, pauses, and
+resumes on the `GAIN` the abandon gives it. LiveKit's own default,
+`AUDIOFOCUS_GAIN`, gave it `LOSS`, which music apps read as "stop for good",
+so the music never came back.
+
+**Another app taking the audio mid-call doesn't end the call**, as it
+doesn't end a phone call (`AudioHold` in `ConversationAudioHandler`):
+
+- *For a while* (`LOSS_TRANSIENT`: a phone call ringing or answered, an
+  alarm, another VoIP call): the call is on hold for as long as it lasts.
+  The microphone is off and the agent's voice is silent (playback volume
+  0), whatever the person's own mute says; the bar and the notification
+  say "On hold"; no silence or limit cue is spoken or ended on, and the
+  silence counts again only from the hold's end. When the audio comes back
+  (`GAIN`), the call goes on as it was. If its connection went during the
+  hold or within 15 s after it (`CallSession.HOLD_GRACE`; the provider's
+  120 s silence timeout, data off during a phone call), the call is made
+  again with this one carried over, as a restart is: an `interrupted` slot,
+  no bar, no drop sound. The hold's end can't be heard once the connection
+  is gone, so the new call waits while the phone's audio mode says a phone
+  call is ringing or on (`phoneBusy`).
+- *For good* (`LOSS`: music or a video started): a phone call refuses that
+  request (Android denies focus to media while one is on). The call can't
+  refuse it, so it takes the audio back at once with a second
+  `GAIN_TRANSIENT` request; the other app gets a transient loss, pauses, and
+  plays on when the call ends. AudioSwitch's own request left the focus
+  stack with the loss, so the call still holds one request at a time, and
+  the second goes with the call. If taking it back has to wait (a phone call
+  has the audio), the call holds until it can. An app that takes it again
+  more than three times in 30 s is let be, and the call goes on beside it.
+- *A duck* (`LOSS_TRANSIENT_CAN_DUCK`: a notification, navigation) changes
+  nothing.
+
+**A headset going** (Bluetooth or wired) leaves the call on, routed by
+LiveKit's AudioSwitch to the next device in its order (Bluetooth, wired,
+speaker, earpiece): the speaker the call uses with nothing plugged in, as a
+phone call goes back to its route from before the headset. One plugged in
+or connected mid-call takes the call, as it does a phone call
+(`AudioRouteTest`).
+
+**The background.** A live call goes on with the app behind others, the
+screen off or another app in front, until the person ends it. `CallKeeper`
+starts `VoiceCallService`, a foreground service of type `microphone`, once the
+microphone is granted, while the app is still in front (Android lets such a
+service start only then). Its notification is the ongoing call
+(`CallStyle.forOngoingCall`: Happy, the call's clock, On hold, Muted or Connecting,
+and Hang up, which is End); a tap opens the app. The call's connection keeps
+its link up in the background (`AgentSessions`' `calling`), so the call
+still hears and sends. The service goes when the call stops being live; if
+the system stops it first, the call ends. If Android refuses the service, a message says to keep Happy in front.
+Joining a Happy Call ends this call. While in a Happy Call, starting
+voice asks the person to end the other call first.
+
+- Swiping the app away from recents leaves the call on, as it leaves a
+  phone call (`stopWithTask="false"`): the service keeps the process, and
+  the call, its notification and its Hang up with it.
+- Screen off: the service keeps microphone access. Network access in deep
+  Doze still depends on the device and system policy.
+- Notifications switched off: the service still runs and the call goes on,
+  but Android shows the ongoing call only in its list of running apps, not
+  in the shade (only a self-managed Telecom call is exempt). The bar and the
+  system's microphone indicator still show it. The app asks for
+  notifications as it does for pushes; a call asks for nothing more.
+
+Why `microphone` and not `phoneCall` with a `ConnectionService`: the call is
+not a telephony call, and a self-managed `ConnectionService` brings Telecom's
+own audio routing and call UI with it, which would fight LiveKit's routing
+for no gain here. `mediaPlayback` would not keep the microphone. Play's
+foreground service declaration lists `microphone` for voice chat in
+communication apps.
+
+Where Android's own Phone app does better, without Telecom:
+
+- A phone call coming in rings over the call with Answer and Decline, not
+  "hold and answer"; Telecom doesn't know of the call, so it isn't in the
+  call log and Bluetooth car kits don't show it. Answering it holds ours.
+- Media started in front can take the audio; the call takes it back, but
+  a phone call never loses it in the first place.
+- The provider ends a call after 120 s of silence
+  (`silence_end_call_timeout`), and the app 20 s earlier; a phone call
+  never does. A hold longer than that is made again after it.
+
+`CallBackgroundDeviceCheck` (androidTest, an emulator, the agent ID in the
+build) runs it: music playing, a call started in front, then home, screen
+off and the notification's Hang up, writing `dumpsys audio`, the services and
+the shade at each step; music started mid-call; a phone call rung by the
+host (`adb emu gsm call`) and cancelled, or answered and kept 150 s;
+Doze (`dumpsys deviceidle force-idle`); notifications revoked; and the
+service and its notification with no provider. Its music is a stand-in app
+(`dev.check.player`, not in the repository: media focus, paused on a
+transient loss and played on at the gain, as Spotify does) or Chrome playing
+an address.
 
 ## The hosted agent
 

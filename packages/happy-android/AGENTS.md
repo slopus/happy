@@ -54,7 +54,15 @@ Preserve credential and push compatibility on upgrades.
   `LocalWindowLayout` stays put (`CallBarLayoutTest`).
   A full-screen dialog goes through `PageDialog` or `WindowDialog` so that it
   carries the bar.
-  It ends when the app leaves the foreground or another account opens. For launch it connects to a public agent by its ID
+  It goes on in the background (`VoiceCallService`, a `microphone` foreground
+  service with the ongoing call's notification, started by `CallKeeper` once
+  the microphone is granted; the connection's link stays up meanwhile), and
+  ends when the person ends it (the bar or the notification's Hang up),
+  another account opens or the person joins a Happy Call. Another app taking the
+  audio holds it or has the audio taken back, and a headset going reroutes
+  it; see "Audio focus and the background (Android)" in the doc below.
+  A call behaves exactly like a regular phone call; that rule, at the top of
+  the doc, decides anything not written here. For launch it connects to a public agent by its ID
   (`PublicAgentCallGrants`), a connection mechanism and not authentication;
   the ID comes from `HAPPY_CALL_AGENT_V3_ID`, `-Phappy.callAgentV3Id` or the
   ignored `local.properties` (`happy.callAgentV3Id`) into
@@ -3036,7 +3044,7 @@ Every call, an agent connection's or a Happy CLI account's, is
 `docs/agent-voice-call.md`.
 
 `vendor/elevenlabs/UPSTREAM.md` records the pinned MIT source archive and the
-audio lifecycle patch. LiveKit owns audio focus and device routing; call mute
+audio lifecycle patch. LiveKit owns audio focus (transient, as a phone call's) and device routing; call mute
 never changes global microphone mute. Room cleanup completes logically before
 stop returns, and LiveKit's audio thread releases OS focus asynchronously.
 Verify focus, recording and communication mode on a device after changes.

@@ -1034,6 +1034,9 @@ class AppGraph(
         }
     }
 
+    /** The connection whose voice call is live: [calls] says, [agentSessions] keeps its link up in the background. */
+    private val callingConnection = MutableStateFlow<String?>(null)
+
     /** Each agent connection's live link and cached home (AgentSessions). */
     private fun interviewAvatar(id: String): com.slopus.happy.connection.ChatAvatar? =
         agentSessions.session(id)?.onboarding?.flow?.value?.onboarding?.interviewAvatar
@@ -1056,6 +1059,7 @@ class AppGraph(
         stagedFiles = File(appContext.cacheDir, com.slopus.happy.conversation.MediaFiles.DIRECTORY),
         openId = openAgentId,
         foreground = isForeground,
+        calling = callingConnection,
         network = appContext.defaultNetwork(),
         historyAllowed = appContext.historyDownloadsAllowed(),
         validated = appContext.networkSnapshots().validations(),
@@ -1271,6 +1275,8 @@ class AppGraph(
             cli = cliCalls,
             subscription = subscription,
             offers = offers,
+            liveConnection = callingConnection,
+            otherCall = callSystem.ongoing,
         )
     }
 

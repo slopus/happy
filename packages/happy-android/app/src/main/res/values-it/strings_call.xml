@@ -3,6 +3,9 @@
     <string name="call_start">Avvia chiamata vocale</string>
     <string name="call_voice_call">Chiamata vocale</string>
     <string name="call_muted">Microfono disattivato</string>
+    <string name="call_busy">Termina prima l’altra chiamata</string>
+    <string name="call_keep_open">Tieni Happy aperto durante la chiamata. Android non ha potuto avviarla in background.</string>
+    <string name="call_on_hold">In attesa</string>
     <string name="call_mute">Silenzia microfono</string>
     <string name="call_unmute">Riattiva microfono</string>
     <string name="call_end">Termina chiamata</string>

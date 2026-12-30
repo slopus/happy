@@ -3,6 +3,9 @@
     <string name="call_start">Iniciar chamada de voz</string>
     <string name="call_voice_call">Chamada de voz</string>
     <string name="call_muted">Silenciado</string>
+    <string name="call_busy">Encerre a outra chamada primeiro</string>
+    <string name="call_keep_open">Mantenha o Happy aberto durante a chamada. O Android não conseguiu iniciá-la em segundo plano.</string>
+    <string name="call_on_hold">Em espera</string>
     <string name="call_mute">Silenciar microfone</string>
     <string name="call_unmute">Ativar microfone</string>
     <string name="call_end">Encerrar chamada</string>

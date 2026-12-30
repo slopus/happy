@@ -40,8 +40,9 @@ internal fun linkRuns(open: Boolean, chatShown: Boolean, front: Boolean, keptPro
 /**
  * Every agent connection's [AgentSession], made on first use and kept while
  * the connection is on the phone. A session's live link runs only while
- * its connection is the open account and the app is in the foreground;
- * otherwise it stays with its cached catalog. Removing a connection, or
+ * its connection is the open account and the app is in the foreground, or
+ * its voice call is live ([calling]), which hears and sends through it in
+ * the background too; otherwise it stays with its cached catalog. Removing a connection, or
  * its team server's session ending, closes its session and deletes its cache.
  */
 class AgentSessions(
@@ -57,6 +58,8 @@ class AgentSessions(
     /** Each time the network comes to reach the internet, a Wi-Fi's sign-in done ([com.slopus.happy.connection.validations]). */
     private val validated: Flow<Unit> = emptyFlow(),
     private val historyAllowed: Flow<Boolean> = flowOf(false),
+    /** The connection whose voice call is live ([com.slopus.happy.call.CallController]), if any. */
+    private val calling: StateFlow<String?> = MutableStateFlow(null),
     private val identityRefreshMillis: Long = 60_000,
     /** The sound of a person's message, for one that arrives while its connection is open ([com.slopus.happy.messaging.HumanSoundWatch]). */
     private val humanSound: () -> Unit = {},
@@ -216,7 +219,7 @@ class AgentSessions(
      * outrun it.
      */
     fun backgrounded() {
-        synchronized(sessions) { sessions.values.toList() }.forEach { it.backgrounded() }
+        synchronized(sessions) { sessions.values.toList() }.forEach { it.backgrounded(keepLink = it.connectionId == calling.value) }
     }
 
     /** The app is about to go: told before [foreground] says so and the links stop. */
@@ -259,11 +262,11 @@ class AgentSessions(
                     connections = connections,
                     cacheFile = cacheFile(connectionId),
                     // The live link: the open connection's, and that of a server whose onboarding chat is on screen.
-                    active = combine(openId, foreground, connections.accounts, chats) { open, front, accounts, chats ->
+                    active = combine(openId, foreground, connections.accounts, chats, calling) { open, front, accounts, chats, call ->
                         val account = accounts.firstOrNull { it.id == connectionId }
                         // A chat's server the phone isn't in (waitlisted, or to sign in to again) has no link for its chat.
                         val chat = connectionId in chats && account != null && !account.waitlisted && !account.signInRequired
-                        linkRuns(open == connectionId, chat, front, account?.needsKeptCloudProfile == true)
+                        linkRuns(open == connectionId, chat, front || (open == connectionId && call == connectionId), account?.needsKeptCloudProfile == true)
                     },
                     opened = combine(openId, foreground, connections.accounts) { open, front, accounts ->
                         linkRuns(open == connectionId, chatShown = false, front, accounts.any { it.id == connectionId && it.needsKeptCloudProfile })

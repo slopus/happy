@@ -3,6 +3,9 @@
     <string name="call_start">Inicia una trucada de veu</string>
     <string name="call_voice_call">Trucada de veu</string>
     <string name="call_muted">Micròfon silenciat</string>
+    <string name="call_busy">Finalitza primer l’altra trucada</string>
+    <string name="call_keep_open">Mantén Happy obert durant la trucada. Android no ha pogut iniciar-la en segon pla.</string>
+    <string name="call_on_hold">En espera</string>
     <string name="call_mute">Silencia el micròfon</string>
     <string name="call_unmute">Activa el micròfon</string>
     <string name="call_end">Finalitza la trucada</string>

@@ -2790,10 +2790,12 @@ class AgentSession internal constructor(
      * the next time the link runs, open now or later, its tunnels are
      * resumed first ([Transport.resumed]). Not on a cold start.
      */
-    fun backgrounded() {
+    fun backgrounded(keepLink: Boolean = false) {
         clientTools?.suspended()
         suspended.set(true)
         synchronized(returnLock) { away = true; redialOnReturn = true }
+        // The screen is away even while the call keeps the link verified. When it ends, active turns false.
+        if (keepLink) return
         cloudMetrics?.paused()
         if (client.cloud) {
             phaseState.value = SyncPhase.Offline

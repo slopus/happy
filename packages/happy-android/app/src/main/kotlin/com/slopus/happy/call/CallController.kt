@@ -37,18 +37,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The voice call (iOS `CallController`): started from an agent
- * connection's home or a Happy CLI account's ([LegacyCallTargets]), shown
- * as the bar across the window's top (`ui/call/CallFrame`), bound to the one
- * account it started on. It ends when the app leaves the foreground, and when
- * another account opens. What each call said is kept for that account's next
- * one ([CallHistory]), and a call that ends unasked plays [CallDropSound].
- * Both kinds of account count against the one [allowance].
+ * The current agent or Happy CLI account's voice call. [CallKeeper] keeps
+ * it running with the screen off and [liveConnection] keeps the link up.
+ * Switching accounts or joining a Happy Call ends it. Both kinds of account
+ * count against the one [allowance].
  */
 class CallController(
     private val appContext: Context,
     private val sessions: AgentSessions,
-    foreground: StateFlow<Boolean>,
+    private val foreground: StateFlow<Boolean>,
     /** The open account's id, of either kind: a call bound to another account ends. */
     openAccount: Flow<String?>,
     /** Happy CLI accounts, as calls hold them. */
@@ -61,6 +58,10 @@ class CallController(
     private val grants: CallGrants = CallAgent.hostedAgentId?.let(::PublicAgentCallGrants) ?: UnconfiguredCallGrants,
     private val preferences: android.content.SharedPreferences = appContext.getSharedPreferences(PreferencesCallUsageStore.PREFS_NAME, Context.MODE_PRIVATE),
     private val allowance: CallAllowance = CallAllowance(PreferencesCallUsageStore(preferences), period = subscription::period),
+    /** The connection whose call is live: its link stays up in the background ([AgentSessions]). */
+    private val liveConnection: MutableStateFlow<String?> = MutableStateFlow(null),
+    private val keeper: CallKeeper = CallKeeper(appContext),
+    private val otherCall: StateFlow<com.slopus.happy.calls.OngoingCall?> = MutableStateFlow(null),
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutableState = MutableStateFlow<CallState>(CallState.Idle)
@@ -78,13 +79,21 @@ class CallController(
     private var focus: String? = null
     private var report: CallReport? = null
     private val dropSound = CallDropSound(appContext)
+    private val audio = appContext.getSystemService(android.media.AudioManager::class.java)
+
+    /** A phone call has the phone's audio: ringing, on it, or being screened. */
+    @android.annotation.SuppressLint("InlinedApi")
+    private fun phoneBusy(): Boolean = audio?.mode.let {
+        it == android.media.AudioManager.MODE_RINGTONE || it == android.media.AudioManager.MODE_IN_CALL || it == android.media.AudioManager.MODE_CALL_SCREENING
+    }
     /** Set by the screen while it is up. */
     var screen: CallScreen? = null
 
     init {
-        // Leaving the foreground hangs up: no microphone behind the person's back.
-        foreground.filter { !it }.onEach { hangUp(CallEnding.Background) }.launchIn(scope)
+        // Leaving the foreground hangs up only a call the service doesn't keep: no microphone behind the person's back without the notification saying so.
+        foreground.filter { !it }.onEach { if (!keeper.isKept) hangUp(CallEnding.Background) }.launchIn(scope)
         openAccount.drop(1).distinctUntilChanged().onEach { id -> if (state.value.isShown && id != connectionId) close() }.launchIn(scope)
+        otherCall.filter { it != null }.onEach { if (state.value.isLive) close() }.launchIn(scope)
         // Subscribed while the used-up sheet is up: it goes once there is time again.
         subscription.pro.filter { it }.onEach {
             if (offers.sheet.value is OfferSheet.Used && allowance.remaining(System.currentTimeMillis()) > 0) offers.close(OfferResult.Pro)
@@ -123,6 +132,10 @@ class CallController(
      * button does. With nothing on sale there is no welcome.
      */
     private fun begin(account: String, microphone: suspend () -> Boolean, bind: () -> Bound?) {
+        if (otherCall.value != null) {
+            android.widget.Toast.makeText(appContext, com.slopus.happy.R.string.call_busy, android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
         if (state.value.isLive && connectionId == account) return
         if (offers.sheet.value != null) return
         if (offers.welcomes()) {
@@ -136,11 +149,24 @@ class CallController(
         val targets = bound.targets
         val context = CallContext(targets)
         val history = CallHistory(bound.historyFile?.let(::FileCallHistoryStore))
+        var made: CallSession? = null
+        // Kept once the microphone is granted, while the app is still in front: the service can't start behind it.
+        val permission: suspend () -> Boolean = {
+            microphone().also { granted ->
+                if (granted && made != null && session === made) keeper.keep(state, unavailable = {
+                    if (session === made) {
+                        android.widget.Toast.makeText(appContext, com.slopus.happy.R.string.call_keep_open, android.widget.Toast.LENGTH_LONG).show()
+                        if (!foreground.value) close(CallEnding.Background)
+                    }
+                }) { if (session === made) close() }
+            }
+        }
         val call = CallSession(
-            scope, grants, permission = microphone, now = SystemClock::elapsedRealtime, allowance = allowance, history = history,
+            scope, grants, permission = permission, now = SystemClock::elapsedRealtime, allowance = allowance, history = history, phoneBusy = ::phoneBusy,
         ) { grant, request, events ->
             ElevenLabsCallConnection.connect(appContext, scope, grant, request, events)
         }
+        made = call
         // Not the person's own end, nor the agent's goodbye: those were heard coming.
         call.onEnded = { ending -> if (ending.isUnexpected) dropSound.play() }
         val calling = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
@@ -192,7 +218,10 @@ class CallController(
         }
         call.start(language = null, context = {
             context.initial(history.slots, bound.person()).also { hold(context.followed(), targets) }
-        }, tool = {
+        }, tool = tool@{
+            if (it.name == CallTool.Navigate.wire && !foreground.value && it.parameters["to"] != kotlinx.serialization.json.JsonPrimitive(CallContext.RESTART_URL)) {
+                return@tool CallToolResult.refused("Bring Happy to the front first.")
+            }
             context.handle(it).also {
                 // A message makes where it went one the call hears from.
                 withContext(Dispatchers.Main.immediate) { if (session === call) hold(context.followed(), targets) }
@@ -259,6 +288,7 @@ class CallController(
     private fun show(state: CallState) {
         val before = mutableState.value
         mutableState.value = state
+        liveConnection.value = connectionId.takeIf { state.isLive }
         // The free time is used, on a tap or mid-call: the used-up sheet, once.
         if (state == CallState.Ended(CallProblem.LimitReached) && before != state) showUsed()
     }
@@ -281,6 +311,8 @@ class CallController(
         focus = null
         mutableLevel.value = 0f
         mutableState.value = CallState.Idle
+        liveConnection.value = null
+        keeper.release()
     }
 
     /** The call stops for the system; one that was live leaves no bar. */
