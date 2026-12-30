@@ -10163,6 +10163,22 @@
     "t": "Group the todos under headings",
     "note": "A suggestion in the agent chat of a document or todo list; a tap sends it to the agent as the person's own message."
   },
+  "native.taskArtifacts.chat": {
+    "t": "Ask about this artifact, or have it changed.",
+    "note": "The line in the empty agent chat of a task that is an artifact, over a few suggestions."
+  },
+  "native.taskArtifacts.chatRead": {
+    "t": "Ask anything about this artifact.",
+    "note": "The same line for someone who may not change the artifact."
+  },
+  "native.taskArtifacts.askExplain": {
+    "t": "Explain this artifact",
+    "note": "A suggestion in the agent chat of a task's artifact; a tap sends it to the agent as the person's own message."
+  },
+  "native.taskArtifacts.askImprove": {
+    "t": "Suggest improvements",
+    "note": "A suggestion in the agent chat of a task's artifact; a tap sends it to the agent as the person's own message."
+  },
   "native.sidebarArrangement.addToFolder": {
     "t": "Add to folder",
     "note": "Menu item on a sidebar row: opens a list of the space's folders (and New folder) to put the item in."

@@ -6820,6 +6820,10 @@ extension SimplifiedChineseText {
     public var native_serverDocuments_askLeft: String { "总结还剩哪些" }
     public var native_serverDocuments_askSplit: String { "把最大的待办拆成几步" }
     public var native_serverDocuments_askGroup: String { "把待办按标题分组" }
+    public var native_taskArtifacts_chat: String { "询问有关此工件的问题，或让智能体修改它。" }
+    public var native_taskArtifacts_chatRead: String { "询问有关此工件的任何问题。" }
+    public var native_taskArtifacts_askExplain: String { "解释一下这个工件" }
+    public var native_taskArtifacts_askImprove: String { "提出改进建议" }
     public var native_sidebarArrangement_addToFolder: String { "添加到文件夹" }
     public var native_sidebarArrangement_moveToFolder: String { "移到文件夹" }
     public var native_sidebarArrangement_newFolder: String { "新建文件夹" }

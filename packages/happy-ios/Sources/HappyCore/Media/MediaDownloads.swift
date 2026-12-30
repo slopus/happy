@@ -425,6 +425,7 @@ public actor MediaDownloads {
         store.remove(owner)
         let prefixes = switch owner {
         case .vault(let id): ["vault/\(id)/"]
+        case .taskArtifact(let id): [ArtifactSource.task(id).key + "/"]
         case .conversation(let id): ["attachment/\(id)/", "image/\(id)/", "tool/\(id)/"]
         }
         for prefix in prefixes { board.clear(prefix: boardKey(prefix)) }

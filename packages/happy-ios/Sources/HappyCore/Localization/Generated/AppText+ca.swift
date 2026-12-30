@@ -6820,6 +6820,10 @@ extension CatalanText {
     public var native_serverDocuments_askLeft: String { "Resumeix què queda" }
     public var native_serverDocuments_askSplit: String { "Divideix la tasca més gran en passos" }
     public var native_serverDocuments_askGroup: String { "Agrupa les tasques sota encapçalaments" }
+    public var native_taskArtifacts_chat: String { "Pregunta sobre aquest artefacte o demana que el canviï." }
+    public var native_taskArtifacts_chatRead: String { "Pregunta el que vulguis sobre aquest artefacte." }
+    public var native_taskArtifacts_askExplain: String { "Explica'm aquest artefacte" }
+    public var native_taskArtifacts_askImprove: String { "Suggereix com millorar-lo" }
     public var native_sidebarArrangement_addToFolder: String { "Afegeix a la carpeta" }
     public var native_sidebarArrangement_moveToFolder: String { "Mou a la carpeta" }
     public var native_sidebarArrangement_newFolder: String { "Carpeta nova" }

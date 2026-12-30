@@ -6820,6 +6820,10 @@ extension EnglishText {
     public var native_serverDocuments_askLeft: String { "Summarize what is left" }
     public var native_serverDocuments_askSplit: String { "Break the biggest todo into steps" }
     public var native_serverDocuments_askGroup: String { "Group the todos under headings" }
+    public var native_taskArtifacts_chat: String { "Ask about this artifact, or have it changed." }
+    public var native_taskArtifacts_chatRead: String { "Ask anything about this artifact." }
+    public var native_taskArtifacts_askExplain: String { "Explain this artifact" }
+    public var native_taskArtifacts_askImprove: String { "Suggest improvements" }
     public var native_sidebarArrangement_addToFolder: String { "Add to folder" }
     public var native_sidebarArrangement_moveToFolder: String { "Move to folder" }
     public var native_sidebarArrangement_newFolder: String { "New folder" }

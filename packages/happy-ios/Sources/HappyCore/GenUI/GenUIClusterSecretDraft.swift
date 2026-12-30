@@ -445,9 +445,9 @@ extension AgentClient {
     /// Whether a card's version asks only to change a stored secret's owner:
     /// its `secret-request.json` says `"change": "owner"`. No such file
     /// (`404`) is the ordinary terms.
-    public func clusterSecretOwnerOnly(artifactId: String, version: Int) async throws -> Bool {
+    public func clusterSecretOwnerOnly(_ source: ArtifactSource, version: Int) async throws -> Bool {
         do {
-            let terms = try await decode(JSONValue.self, "GET", "/v0/artifacts/\(Self.escape(artifactId))/versions/\(version)/files/secret-request.json")
+            let terms = try await decode(JSONValue.self, "GET", "\(source.path)/versions/\(version)/files/secret-request.json")
             return terms["change"]?.stringValue == "owner"
         } catch AgentClientError.status(404, _, _) {
             return false

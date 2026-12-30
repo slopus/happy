@@ -1,6 +1,6 @@
 import Foundation
 
-/// What a screen showing a document, todo list or quest knows of its task, as
+/// What a screen showing a document, todo list, quest or artifact knows of its task, as
 /// home comes: its name, picture and what the person may do with it. Home
 /// not listing it is no end of it (it may be archived, or newer than home):
 /// the engine asks the server, and only its 404 is (`HomeSnapshot.lostContent`).
@@ -47,13 +47,17 @@ extension HomeSnapshot {
         allRows.first { $0.agentId == agentId && $0.about != nil } ?? unjoinedTasks.first { $0.agentId == agentId && $0.about != nil }
     }
 
-    /// What `about` opens here: nothing on a server with its kind's flag off.
+    /// What `about` opens here: nothing on a server with its kind's flag off,
+    /// nor where what it holds is nothing this app can show.
     public func shows(_ about: ServerDocument.Ref?) -> ServerDocument.Ref? {
-        about.flatMap { documents?.shown.contains($0.kind) == true ? $0 : nil }
+        about.flatMap { documents?.shown.contains($0.kind) == true && !plainContent.contains($0) ? $0 : nil }
     }
 
     /// Whether the server is known to have `kind`'s flag off.
     public func turnedOff(_ kind: ServerDocument.Kind) -> Bool { documents.map { !$0.shown.contains(kind) } ?? false }
+
+    /// Whether `ref` is known to be the plain task here.
+    public func isPlain(_ ref: ServerDocument.Ref) -> Bool { turnedOff(ref.kind) || plainContent.contains(ref) }
 
     /// The quest `id` as the server lists it, whether or not home has its task.
     public func quest(_ id: String) -> Quest? { quests?.first { $0.id == id } }
@@ -74,6 +78,8 @@ extension ServerDocument.Kind {
         case (.todoList, false): L.native_serverDocuments_chatListRead
         case (.quest, true): L.native_quests_chat
         case (.quest, false): L.native_quests_chatRead
+        case (.artifact, true): L.native_taskArtifacts_chat
+        case (.artifact, false): L.native_taskArtifacts_chatRead
         }
     }
 
@@ -86,6 +92,8 @@ extension ServerDocument.Kind {
             [L.native_serverDocuments_askFirst] + (edits ? [L.native_serverDocuments_askSplit, L.native_serverDocuments_askGroup] : [L.native_serverDocuments_askLeft])
         case .quest:
             [L.native_quests_askStatus] + (edits ? [L.native_quests_askPlan, L.native_serverDocuments_askFirst] : [L.native_serverDocuments_askLeft])
+        case .artifact:
+            [L.native_taskArtifacts_askExplain] + (edits ? [L.native_taskArtifacts_askImprove] : [L.native_serverDocuments_askKeyPoints])
         }
     }
 }
