@@ -61,7 +61,7 @@ One table, read by every template on every platform. Change it here first, then 
 
 1. The primary button sits directly under the field, or under its status line. It isn't pinned to the keyboard or to the bottom of the screen, so the gap never depends on the keyboard or on how many actions the step has.
 2. Focus a field on arrival only when it's the step's one task (email, code). Don't focus it where people should read first (waitlist).
-3. When the keyboard comes up, the form block moves **once**, on the keyboard's own duration and curve, until the field, its status line and the primary sit above the keyboard. Nothing else moves. Reserve room for the QuickType/AutoFill bar up front, so it appearing doesn't cause a second move.
+3. When the keyboard comes up, the form block moves **once**, on the keyboard's own duration and curve, until the field, its status line and the primary sit above the keyboard. The words and the button move together, in the same frames. Nothing else moves. Reserve room for the QuickType/AutoFill bar up front, so it appearing doesn't cause a second move.
 4. The art never goes with the keyboard: it is part of the block and moves up with the title and words. When the block doesn't fit above the keyboard, the step scrolls so the field, its status line and the primary sit above it, and the art and title tuck under the bar. Hiding or fading the art made the title jump when the keyboard came or went (Kirill, 2026-12-15).
 5. Anything that scrolls tucks under the top bar's glass, as chat detail's messages do: the bar's own material covers it. Never fade or mask the text itself (Kirill, 2026-12-06).
 6. A List runs on under its pinned buttons and fades at the foot.
@@ -81,6 +81,7 @@ One table, read by every template on every platform. Change it here first, then 
 
 - A filled pill is 50 tall and `max(280, its label's width)` wide, centred in the column, never wider than the column. One rule on every step; no full-column variant.
 - Disabled is the same pill, greyed. Loading swaps the label for a spinner. Neither changes the pill's size or place.
+- A button's room is kept for the longest label it will show, so a new label never resizes it or moves what is beside or under it.
 - Text actions (Skip for now, Change email, Resend) are centred under the primary.
 - The emoji match's two answers stand side by side at equal widths, Don't match first and Match last, on the bottom line on phones.
 - A footnote under the actions (the waitlist's "I'll email you…") belongs to the button stack and moves with it.
@@ -98,7 +99,7 @@ One table, read by every template on every platform. Change it here first, then 
 
 ## 9. Art
 
-- One art size on every template: 96 on phones, 128 on tablets, 160 on desktop. The mark never moves or changes size between the first screens (Kirill, 2026-12-13).
+- On phones and tablets one art size on every template: 96 on phones, 128 on tablets. On desktop 160 on a Hero, 96 on a Form and a Status. The mark never moves or changes size between the first screens (Kirill, 2026-12-13).
 - In a short window on a phone (under 600 tall) every Hero's art is 56, 16 over its title.
 - One scene per meaning: ticket = waitlist, robot = connecting, snail = waitlisted, lock = banned, llama = AI, owl = notifications.
 - A scene plays once on arrival. Replaying it never moves anything.
