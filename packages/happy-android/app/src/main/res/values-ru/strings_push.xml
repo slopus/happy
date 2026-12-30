@@ -50,4 +50,5 @@
     <string name="push_delete_failed">Не удалось удалить push-токен.</string>
     <string name="notification_channel_default">Основные</string>
     <string name="notification_channel_messages">Сообщения</string>
+    <string name="notification_channel_urgent">Срочные уведомления</string>
 </resources>

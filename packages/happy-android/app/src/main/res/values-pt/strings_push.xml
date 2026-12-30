@@ -50,4 +50,5 @@
     <string name="push_delete_failed">Falha ao excluir o token push.</string>
     <string name="notification_channel_default">Padrão</string>
     <string name="notification_channel_messages">Mensagens</string>
+    <string name="notification_channel_urgent">Alertas urgentes</string>
 </resources>

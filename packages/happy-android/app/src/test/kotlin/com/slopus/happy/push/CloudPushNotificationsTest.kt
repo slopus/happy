@@ -52,6 +52,19 @@ class CloudPushNotificationsTest {
         return AgentConnections(secrets, registry)
     }
 
+    @Test fun onlyAgentAlertsUseTheUrgentChannelInForeground() = runBlocking {
+        val data = mapOf("channelId" to "urgent", "body" to notice.json(), "message" to "Check in")
+        val alert = RemotePush.from(data, "agent")
+        presentCloudPush(context, alert, connections())
+        val shown = shadowOf(manager).allNotifications.single()
+        assertEquals("urgent", shown.channelId)
+        assertFalse(shown.groupAlertBehavior == Notification.GROUP_ALERT_SUMMARY)
+        manager.cancelAll()
+        presentPush(context, alert.copy(body = "{}"))
+        assertEquals("default", shadowOf(manager).allNotifications.single().channelId)
+        assertNull(CloudPushNotification.parse(notice.json().replace("}", ",\"channelId\":\"urgent\"}")))
+    }
+
     @Test fun exactNamespaceAndFieldsAreRequiredWithoutLegacyFallback() {
         assertEquals(notice, CloudPushNotification.parse(notice.json()))
         assertFalse(CloudPushNotification.owns("""{"sessionId":"s1"}"""))

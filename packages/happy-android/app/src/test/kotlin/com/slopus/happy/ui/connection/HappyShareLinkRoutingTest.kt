@@ -55,6 +55,18 @@ class HappyShareLinkRoutingTest {
         links = HappyLinks(graph, nav, "c1")
     }
 
+    @Test fun notificationSettingsRequireATapInChatOrGenUi() {
+        var taps = 0
+        val handler = HappyLinks(graph, nav, "c1", openNotifications = { taps++ })
+        val url = "happy://settings/notifications"
+        assertTrue(com.slopus.happy.genui.GenUiMessage.happyLink(url))
+        assertTrue(handler.opens(url, "c1"))
+        assertFalse(handler.opens("$url?package=other", "c1"))
+        assertEquals(0, taps)
+        assertTrue(handler.open(url, "c1"))
+        assertEquals(1, taps)
+    }
+
     @Test
     fun aShareLinkOpensWhatItNamesOnItsOwnConnection() {
         rule.runOnUiThread { assertTrue(links.open("https://link.happy.page/#1/$INSTANCE/artifacts/r1?version=2", "c1")) }

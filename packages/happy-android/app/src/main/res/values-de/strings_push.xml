@@ -47,4 +47,5 @@
     <string name="push_delete_failed">Das Push-Token konnte nicht gelöscht werden.</string>
     <string name="notification_channel_default">Standard</string>
     <string name="notification_channel_messages">Nachrichten</string>
+    <string name="notification_channel_urgent">Dringende Benachrichtigungen</string>
 </resources>

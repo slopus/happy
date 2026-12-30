@@ -55,6 +55,7 @@ class HappyLinks internal constructor(
     private val openConnection: String?,
     /** Where a page that asks the server first (Billing) asks. */
     private val scope: kotlinx.coroutines.CoroutineScope = kotlinx.coroutines.MainScope(),
+    private val openNotifications: () -> Unit = {},
     /** Opens a web page outside the app: a settings link's page in Happy Cloud's web app. */
     private val openWeb: (String) -> Unit = {},
 ) {
@@ -92,6 +93,10 @@ class HappyLinks internal constructor(
         }
         if (!HappyUrls.owns(url)) return false
         val parsed = HappyUrls.parse(url) ?: return true
+        if (parsed.instanceId == null && parsed.link == HappyLink.Settings("notifications")) {
+            openNotifications()
+            return true
+        }
         val instanceId = parsed.instanceId
         if (instanceId == null) go(connectionId, parsed.link) else open(instanceId, parsed.link)
         return true
@@ -196,7 +201,9 @@ fun rememberHappyLinks(graph: AppGraph, nav: NavHostController, openConnection: 
     val dark by androidx.compose.runtime.rememberUpdatedState(com.slopus.happy.ui.theme.HappyTheme.colors.dark)
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val links = remember(graph, nav, openConnection, context) {
-        HappyLinks(graph, nav, openConnection, scope) { url -> com.slopus.happy.ui.browser.openCustomTab(context, url, dark) }
+        HappyLinks(graph, nav, openConnection, scope, openNotifications = {
+            com.slopus.happy.push.openUrgentNotificationSettings(context)
+        }) { url -> com.slopus.happy.ui.browser.openCustomTab(context, url, dark) }
     }
     links.unknownCloudServer?.let { server ->
         HappyAlert(
