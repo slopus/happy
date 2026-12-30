@@ -180,7 +180,7 @@ class CallWireTest {
 
     @Test
     fun anEndedCallSaysHowItWent() {
-        val base = Call("k", "c", CallStatus.Ended, CallEndReason.Hangup, "u1", 1_000, 1_500, 60_000, emptyList(), true, emptyList())
+        val base = Call("k", CallChannel("c"), CallStatus.Ended, CallEndReason.Hangup, "u1", 1_000, 1_500, 60_000, emptyList(), true, emptyList())
         assertEquals(CallOutcome.Connected, base.outcome)
         assertEquals(CallOutcome.Missed, base.copy(answeredAt = null).outcome)
         assertEquals(CallOutcome.Missed, base.copy(endReason = CallEndReason.Timeout).outcome)

@@ -617,6 +617,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
         try { kotlinx.coroutines.awaitCancellation() } finally { holder.hold.observe(false) }
     }
     val state by conversation.state.collectAsStateWithLifecycle()
+    val onCall = com.slopus.happy.ui.calls.rememberAgentCall(graph, session, com.slopus.happy.calls.CallAgent(conversation.agentId, state.title))
     com.slopus.happy.diagnostics.TimingMark("chat.rows", state.rows.isNotEmpty())
     com.slopus.happy.diagnostics.TimingMark("chat.current", state.synced)
     // The model label warns as its account runs low, so the readings are followed while the chat shows.
@@ -840,7 +841,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             bubbleColor = settings.userMessageBubbleColor,
             bubbles = bubbles,
             face = face,
-            actions = remember(conversation, nav, kept, pipelinesOff, spacesAvailable, features.reactions, features.typing, features.agentForwards, features.agentReplies, messaging, you, someone) {
+            actions = remember(conversation, nav, onCall, kept, pipelinesOff, spacesAvailable, features.reactions, features.typing, features.agentForwards, features.agentReplies, messaging, you, someone) {
                 // What waited over the composer went with the send.
                 val went = { forward: com.slopus.happy.messaging.PendingForward?, reply: com.slopus.happy.conversation.RepliedMessage?, sent: Boolean ->
                     if (sent && forward != null) messaging?.drafts?.forward(attachedKey, null)
@@ -850,6 +851,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                 ConversationScreenActions(
                     onBack = onBack,
                     onDetails = { nav.navigate(ConversationDetailsRoute(route.connectionId, conversation.agentId)) },
+                    onCall = onCall,
                     onDraftChange = { words ->
                         conversation.setDraft(words)
                         typed(words)

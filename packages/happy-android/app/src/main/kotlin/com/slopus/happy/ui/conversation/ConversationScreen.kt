@@ -158,6 +158,7 @@ class ConversationScreenActions(
     val onBack: () -> Unit = {},
     /** The chat's details; only once the chat exists. */
     val onDetails: () -> Unit = {},
+    val onCall: (() -> Unit)? = null,
     val onDraftChange: (String) -> Unit = {},
     /** The words and the attached pictures' files; true when the message was taken (the composer then clears). */
     val onSend: (String, List<com.slopus.happy.attachments.AttachmentPreview>) -> Boolean = { _, _ -> false },
@@ -617,6 +618,9 @@ fun ConversationScreen(
                             modifier = Modifier.liftBackdrop(lift, blur),
                         ) {
                             if (state.created && !deciding) viewers()
+                            if (state.created && state.newWork == null && !deciding && automaton == null) {
+                                actions.onCall?.let { com.slopus.happy.ui.messaging.ChannelCallButton(it) }
+                            }
                             if (automaton != null) com.slopus.happy.ui.automata.AutomatonToggle(automaton)
                             // New work's Shared | Private, where its server makes private tasks.
                             state.newWork?.takeIf { it.privateTasks && it.choice.kind == com.slopus.happy.conversation.WorkKind.Task }?.let { work ->

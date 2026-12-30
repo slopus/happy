@@ -191,6 +191,7 @@ fun HappyApp(
         OfferHost(graph.offers)
         // The voice call's bar, when one shows, pushes everything down (ui/call/CallFrame).
         CallFrame(graph.calls) {
+        com.slopus.happy.ui.calls.AgentCallFrame(agent?.let { graph.agentSessions.session(it)?.calls }) {
         DissolveBox(dissolve) { CompositionLocalProvider(LocalAccountSwitcher provides switcher, LocalOverlays provides overlays) {
         // Each account has its own back stack, replaced when another opens (but not from Settings).
         key(stack) {
@@ -442,6 +443,7 @@ fun HappyApp(
             com.slopus.happy.push.NotificationConsentPromptEffect(graph)
         }
         } }
+        }
         }
     } } } }
 }

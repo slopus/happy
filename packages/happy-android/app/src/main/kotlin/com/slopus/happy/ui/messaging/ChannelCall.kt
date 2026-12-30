@@ -41,6 +41,9 @@ import com.slopus.happy.R
 import com.slopus.happy.agent.TeamUser
 import com.slopus.happy.calls.ActiveCall
 import com.slopus.happy.calls.Call
+import com.slopus.happy.calls.CallAgent
+import com.slopus.happy.calls.CallParticipant
+import com.slopus.happy.calls.CallUser
 import com.slopus.happy.calls.CallMicrophone
 import com.slopus.happy.calls.CallPhase
 import com.slopus.happy.calls.CallRefusal
@@ -212,8 +215,21 @@ internal fun ChannelCallPanel(
     modifier: Modifier = Modifier,
     clock: () -> Long = System::currentTimeMillis,
 ) {
-    val active = call.active
-    val live = call.live
+    HappyCallPanel(call.active, call.live, people, isDm, call.busyElsewhere, actions, modifier, clock)
+}
+
+/** The same faces, connection state and 48 dp controls for messaging and direct calls. */
+@Composable
+internal fun HappyCallPanel(
+    active: ActiveCall?,
+    live: Call?,
+    people: Map<String, TeamUser>,
+    isDm: Boolean,
+    busyElsewhere: Boolean,
+    actions: ChannelCallActions,
+    modifier: Modifier = Modifier,
+    clock: () -> Long = System::currentTimeMillis,
+) {
     if (active == null && live == null) return
     val colors = HappyTheme.colors
     Column(
@@ -228,32 +244,32 @@ internal fun ChannelCallPanel(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         val present = live?.present.orEmpty()
-        val others = present.filter { it.participantId != active?.selfParticipantId }.mapNotNull { it.userId }.distinct()
+        val others = present.filter { it.participantId != active?.selfParticipantId }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                CallRecordedBadge()
+                val agent = active?.agent
+                if (agent == null) CallRecordedBadge() else Text(
+                    agent.title ?: stringResource(R.string.call_title), style = ChannelCallSpec.title,
+                    color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
                 val words = when {
                     active == null -> pluralStringResource(R.plurals.calls_in_progress_people, present.size, present.size)
                     active.phase == CallPhase.Starting -> stringResource(R.string.calls_joining)
                     active.phase == CallPhase.Reconnecting -> stringResource(R.string.calls_reconnecting)
                     // A DM's call rings until someone else is there.
                     isDm && live?.status == com.slopus.happy.calls.CallStatus.Ringing -> stringResource(R.string.calls_ringing)
-                    active.phase == CallPhase.Connecting -> stringResource(R.string.calls_connecting)
+                    active.phase == CallPhase.Connecting || (agent != null && others.none { it.party is CallAgent && it.connected }) -> stringResource(R.string.calls_connecting)
                     else -> callClock(rememberNow(true, clock) - (active.since ?: clock()))
                 }
                 Text(words, style = ChannelCallSpec.title, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            CallFaces(others, people, speaking = { userId ->
-                active?.peers?.let { peers ->
-                    live?.present?.filter { it.userId == userId }?.any { peers[it.participantId]?.speaking == true }
-                } == true
-            })
+            CallFaces(others, people) { id -> active?.peers?.get(id)?.speaking == true }
         }
         if (active == null) {
             if (live != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        stringResource(if (call.busyElsewhere) R.string.calls_join_ends_current else R.string.calls_recorded_notice),
+                        stringResource(if (busyElsewhere) R.string.calls_join_ends_current else R.string.calls_recorded_notice),
                         style = ChannelCallSpec.meta, color = colors.textSecondary, modifier = Modifier.weight(1f),
                     )
                     Spacer(Modifier.width(12.dp))
@@ -317,20 +333,25 @@ internal fun ChannelCallPanel(
 }
 
 @Composable
-private fun CallFaces(userIds: List<String>, people: Map<String, TeamUser>, speaking: (String) -> Boolean) {
-    if (userIds.isEmpty()) return
+private fun CallFaces(participants: List<CallParticipant>, people: Map<String, TeamUser>, speaking: (String) -> Boolean) {
+    if (participants.isEmpty()) return
     val colors = HappyTheme.colors
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        for (id in userIds.take(ChannelCallSpec.faces)) {
+        for (participant in participants.take(ChannelCallSpec.faces)) {
             Box(
                 Modifier
                     .size(ChannelCallSpec.face + 4.dp)
                     .clip(CircleShape)
-                    .border(2.dp, if (speaking(id)) ChannelCallSpec.answerGreen else Color.Transparent, CircleShape),
+                    .border(2.dp, if (speaking(participant.participantId)) ChannelCallSpec.answerGreen else Color.Transparent, CircleShape),
                 contentAlignment = Alignment.Center,
-            ) { PersonFace(people[id], id, ChannelCallSpec.face) }
+            ) {
+                when (val party = participant.party) {
+                    is CallUser -> PersonFace(people[party.id], party.id, ChannelCallSpec.face)
+                    is CallAgent -> com.slopus.happy.ui.call.VoiceGlyph(22.dp, colors.text)
+                }
+            }
         }
-        val extra = userIds.size - ChannelCallSpec.faces
+        val extra = participants.size - ChannelCallSpec.faces
         if (extra > 0) Text("+$extra", style = ChannelCallSpec.meta, color = colors.textSecondary)
     }
 }

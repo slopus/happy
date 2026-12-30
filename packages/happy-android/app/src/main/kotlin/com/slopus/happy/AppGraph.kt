@@ -1036,6 +1036,7 @@ class AppGraph(
 
     /** The connection whose voice call is live: [calls] says, [agentSessions] keeps its link up in the background. */
     private val callingConnection = MutableStateFlow<String?>(null)
+    private val agentCallConnection = MutableStateFlow<String?>(null)
 
     /** Each agent connection's live link and cached home (AgentSessions). */
     private fun interviewAvatar(id: String): com.slopus.happy.connection.ChatAvatar? =
@@ -1059,7 +1060,8 @@ class AppGraph(
         stagedFiles = File(appContext.cacheDir, com.slopus.happy.conversation.MediaFiles.DIRECTORY),
         openId = openAgentId,
         foreground = isForeground,
-        calling = callingConnection,
+        calling = combine(callingConnection, agentCallConnection) { hosted, agent -> agent ?: hosted }
+            .stateIn(scope, SharingStarted.Eagerly, null),
         network = appContext.defaultNetwork(),
         historyAllowed = appContext.historyDownloadsAllowed(),
         validated = appContext.networkSnapshots().validations(),
@@ -1088,7 +1090,16 @@ class AppGraph(
             appContext, scope,
             storeOf = { agentSessions.session(it)?.calls },
             open = { connectionId, channelId -> callOpen(connectionId, channelId) },
-        ).also { com.slopus.happy.calls.CallTelecom.system = it }
+        ).also { system ->
+            com.slopus.happy.calls.CallTelecom.system = system
+            scope.launch {
+                combine(system.ongoing, openAgentId) { call, open -> call to open }.collect { (call, open) ->
+                    val direct = call?.takeIf { it.destination is com.slopus.happy.calls.CallAgent }
+                    agentCallConnection.value = direct?.connectionId
+                    if (direct != null && direct.connectionId != open) system.hangUp()
+                }
+            }
+        }
     }
 
     private fun callsFollow(connectionId: String, session: com.slopus.happy.agent.AgentSession?) {

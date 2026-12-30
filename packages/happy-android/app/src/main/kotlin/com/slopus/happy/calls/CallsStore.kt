@@ -516,6 +516,17 @@ class CallsStore(
         join(CallChannel(channelId), null) { backend.start(channelId, id) }
     }
 
+    /** Do not cancel an in-flight start when the user moves to another screen. */
+    fun placeAgentCall(agent: CallAgent, sidebarSpaceId: String?) {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                startAgent(agent, sidebarSpaceId)
+            } catch (error: CallException) {
+                if (!closed && state.value.active == null) state.update { it.copy(agentFailure = error.refusal) }
+            }
+        }
+    }
+
     /** One start. This phone never joins, rings, or retries an agent call by starting another. */
     suspend fun startAgent(agent: CallAgent, sidebarSpaceId: String?) {
         if (!state.value.agentsOffered) throw CallException(CallRefusal.Unavailable)

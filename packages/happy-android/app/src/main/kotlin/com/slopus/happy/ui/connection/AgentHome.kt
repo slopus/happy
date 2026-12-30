@@ -1330,8 +1330,10 @@ private fun SignedInAgentHome(
     val add = LocalAddFlow.current
     val switchAccount = rememberHomeAccountSwitch(graph)
     val microphone = rememberMicrophonePermission()
-    val voice = remember(graph, id, microphone) { { graph.calls.start(id) { microphone.request().granted } } }
-    if (BuildConfig.DEBUG) CallLaunchHooks(graph, voice)
+    val legacy = remember(graph, id, microphone) { { graph.calls.start(id) { microphone.request().granted } } }
+    val voice = com.slopus.happy.ui.calls.rememberAgentCall(graph, session, com.slopus.happy.calls.CallAgent(null, null))
+        ?: legacy.takeUnless { session.calls?.snapshot?.value?.agentsOffered == true }
+    if (BuildConfig.DEBUG && voice != null) CallLaunchHooks(graph, voice)
     val permissions by session.permissions.collectAsStateWithLifecycle()
     val canCompose = permissions.canWrite
     val canAskChief = permissions.allows(com.slopus.happy.agent.Permission.BOTS_MANAGE)
