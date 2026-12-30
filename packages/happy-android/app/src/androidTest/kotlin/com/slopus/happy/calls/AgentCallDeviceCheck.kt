@@ -7,7 +7,9 @@ import android.os.Build
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -35,6 +37,9 @@ import com.slopus.happy.ui.connection.AgentHomeScreen
 import com.slopus.happy.ui.connection.AgentHomeTags
 import com.slopus.happy.ui.home.AccountMenu
 import com.slopus.happy.ui.home.AccountMenuEntry
+import com.slopus.happy.ui.messaging.ChannelCall
+import com.slopus.happy.ui.messaging.ChannelCallActions
+import com.slopus.happy.ui.messaging.ChannelCallPanel
 import com.slopus.happy.ui.messaging.ChannelCallTags
 import com.slopus.happy.ui.theme.HappyTheme
 import kotlinx.coroutines.CoroutineScope
@@ -69,6 +74,7 @@ class AgentCallDeviceCheck {
     private val device = UiDevice.getInstance(instrumentation)
     private val dir = File(app.getExternalFilesDir(null), "agent-call").apply { mkdirs() }
     private val api = CopyOnWriteArrayList<String>()
+    private val heartbeats = CopyOnWriteArrayList<Long>()
     private val notifications get() = app.getSystemService(NotificationManager::class.java).activeNotifications
     private fun notification() = notifications.firstOrNull { it.id == CallNotifications.ONGOING_ID }?.notification
     private fun capture(name: String) {
@@ -85,14 +91,22 @@ class AgentCallDeviceCheck {
         override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
             check(headers["X-Happy-Client-Id"] == "phone")
             api += "$method $path"
-            if (path.endsWith("/heartbeat")) return TransportResponse(204)
+            if (path.endsWith("/heartbeat")) {
+                heartbeats += SystemClock.elapsedRealtime()
+                return TransportResponse(204)
+            }
             if (path == "/v0/calls/agent") check(body!!.decodeToString().contains("\"sidebarSpaceId\":\"design\""))
             val status = if (path.endsWith("/leave")) "ended" else "active"
             val now = System.currentTimeMillis()
+            val messaging = api.first() == "POST /v0/messaging/channels/team/call"
+            val destination = if (messaging) """"channelId":"team","recording":true""" else
+                """"kind":"agent","channelId":null,"agentId":"happy","agentTitle":"Happy","recording":false"""
+            val participant = if (messaging) """"userId":"grace"""" else
+                """"role":"agent","agentId":"happy","agentTitle":"Happy","userId":null"""
             val answer = """{
-                "call":{"id":"c","kind":"agent","channelId":null,"agentId":"happy","agentTitle":"Happy",
-                "status":"$status","startedBy":"me","startedAt":$now,"answeredAt":$now,"recording":false,
-                "participants":[{"participantId":"q","role":"agent","agentId":"happy","agentTitle":"Happy","userId":null,"broadcast":"calls/c/q","connected":true},
+                "call":{"id":"c",$destination,
+                "status":"$status","startedBy":"me","startedAt":$now,"answeredAt":$now,
+                "participants":[{"participantId":"q",$participant,"broadcast":"calls/c/q","connected":true},
                 {"participantId":"p","role":"user","userId":"me","broadcast":"calls/c/p","connected":true}]},
                 "session":{"relay":{"url":"https://media.invalid/","protocols":["moq-transport-18"],"expiresAt":${now + 3600000}},
                 "namespace":"calls/c","publish":"calls/c/p","participantId":"p","codecs":{"preferred":"mp4a.40.2","fallback":"opus"},
@@ -130,7 +144,11 @@ class AgentCallDeviceCheck {
         override fun close() { closed = true }
     }
 
-    @Test fun homeCallsAndTheOngoingNotificationEndsIt() {
+    @Test fun homeCallsAndTheOngoingNotificationEndsIt() = callFromHomeOrChannel(channel = false)
+
+    @Test fun aRegularCallHasTheSameControlsAndKeepsItsRecordingBadge() = callFromHomeOrChannel(channel = true)
+
+    private fun callFromHomeOrChannel(channel: Boolean) {
         assumeTrue(Build.VERSION.SDK_INT >= 33)
         val graph = app.graph
         assumeTrue("Use an empty debug emulator", graph.agentConnections.accounts.value.isEmpty() && graph.openAgentId.value == null)
@@ -156,9 +174,15 @@ class AgentCallDeviceCheck {
         try {
             runBlocking { graph.open(id).join() }
             until("open the fixture account") { graph.openAgentId.value == id }
+            // A local account's first session init removes its call binding. Finish that first,
+            // before substituting this fixture's cloud store for the lifetime of the test.
+            checkNotNull(graph.agentSessions.session(id))
             graph.callSystem.follow(id, store, object : CallWords {
                 override fun name(userId: String) = error("agent call looked up a person")
-                override fun title(channelId: String) = error("agent call looked up a channel")
+                override fun title(channelId: String): String {
+                    check(channel && channelId == "team") { "agent call looked up a channel" }
+                    return "Team"
+                }
                 override fun othersBut(channelId: String, userId: String) = error("agent call looked up a DM")
             })
             val now = System.currentTimeMillis()
@@ -171,7 +195,14 @@ class AgentCallDeviceCheck {
             rule.runOnUiThread { rule.activity.enableEdgeToEdge() }
             rule.setContent {
                 HappyTheme {
-                    AgentCallFrame(store) {
+                    if (channel) {
+                        val snapshot by store.snapshot.collectAsStateWithLifecycle()
+                        ChannelCallPanel(
+                            ChannelCall.of(snapshot, "team"), "me", emptyMap(), false,
+                            ChannelCallActions(onLeave = store::leave, onMuted = store::muted, onSpeaker = store::speaker),
+                            Modifier.statusBarsPadding(),
+                        )
+                    } else AgentCallFrame(store) {
                         val snapshot by store.snapshot.collectAsStateWithLifecycle()
                         val voice = rememberAgentCallAction(store, CallAgent(null, null), { store.snapshot.value.active != null }) { "design" }
                         AgentHomeScreen("Studio", feed, AgentLinkStatus.Connected, accounts,
@@ -179,30 +210,63 @@ class AgentCallDeviceCheck {
                     }
                 }
             }
-            capture("home")
-            rule.onNodeWithTag(AgentHomeTags.VOICE, useUnmergedTree = true).performClick()
+            if (channel) {
+                runBlocking { store.start("team") }
+            } else {
+                capture("home")
+                rule.onNodeWithTag(AgentHomeTags.VOICE, useUnmergedTree = true).performClick()
+            }
+            until("call system following the open connection") { graph.callSystem.ongoing.value?.connectionId == id }
             until("foreground call notification") { notification() != null }
-            until("both sides of AAC voice") { (store.stats()?.framesReceived ?: 0) > 10 }
+            until("both sides of AAC voice") { (store.stats()?.framesReceived ?: 0) > 10 && heartbeats.isNotEmpty() }
             val note = checkNotNull(notification())
             assertEquals(Notification.CATEGORY_CALL, note.category)
-            assertFalse(note.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains(app.getString(R.string.calls_recorded)))
-            rule.onNodeWithTag(ChannelCallTags.BADGE, useUnmergedTree = true).assertDoesNotExist()
-            capture("agent-live")
+            val badge = rule.onNodeWithTag(ChannelCallTags.BADGE, useUnmergedTree = true)
+            if (channel) {
+                badge.assertExists()
+            } else {
+                assertFalse(note.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains(app.getString(R.string.calls_recorded)))
+                badge.assertDoesNotExist()
+            }
+            val kind = if (channel) "human" else "agent"
+            capture("$kind-live")
             rule.onNodeWithTag(ChannelCallTags.MUTE, useUnmergedTree = true).performClick()
             until("mute") { store.snapshot.value.active?.muted == true }
             rule.onNodeWithTag(ChannelCallTags.SPEAKER, useUnmergedTree = true).performClick()
             until("speaker") { store.snapshot.value.active?.speaker == true }
-            capture("agent-muted")
+            capture("$kind-muted")
             rule.onNodeWithTag(ChannelCallTags.MUTE, useUnmergedTree = true).performClick()
+            until("unmute") { store.snapshot.value.active?.muted == false }
+            if (channel) {
+                rule.onNodeWithTag(ChannelCallTags.LEAVE, useUnmergedTree = true).performClick()
+                until("human call ended") { store.snapshot.value.active == null && relay.closed && notification() == null && api.any { it.endsWith("/leave") } }
+                assertEquals(1, api.count { it.endsWith("/leave") })
+                File(dir, "human-controls.txt").writeText("Recorded badge present. Mute, speaker, unmute and End worked.\n${api.joinToString("\n")}\n")
+                return
+            }
             device.pressHome()
             val before = checkNotNull(store.stats())
             device.sleep()
             val seconds = InstrumentationRegistry.getArguments().getString("screenOffSeconds")?.toLongOrNull()?.coerceIn(3, 610) ?: 18L
-            SystemClock.sleep(seconds * 1000)
-            assertFalse(device.isScreenOn)
-            val after = checkNotNull(store.stats())
-            assertTrue("$before, $after", after.framesReceived > before.framesReceived && after.framesSent > before.framesSent)
-            if (seconds >= 16) assertTrue(api.count { it.endsWith("/heartbeat") } >= 2)
+            val samples = File(dir, "screen-off.txt")
+            samples.writeText("Start $before\n")
+            var after = before
+            var elapsed = 0L
+            while (elapsed < seconds) {
+                val interval = minOf(20L, seconds - elapsed)
+                SystemClock.sleep(interval * 1000)
+                elapsed += interval
+                assertFalse(device.isScreenOn)
+                val next = checkNotNull(store.stats())
+                val lastPing = SystemClock.elapsedRealtime() - heartbeats.last()
+                samples.appendText("${elapsed}s $next heartbeats=${heartbeats.size} lastHeartbeatMsAgo=$lastPing\n")
+                assertTrue("$after, $next", next.framesReceived > after.framesReceived && next.framesSent > after.framesSent)
+                assertTrue("Heartbeat overdue by ${lastPing}ms", lastPing < 45_000)
+                after = next
+            }
+            if (seconds >= 16) assertTrue(heartbeats.size >= 2)
+            val gap = heartbeats.zipWithNext { first, second -> second - first }.maxOrNull() ?: 0L
+            assertTrue("Lost heartbeat for ${gap}ms", gap < 45_000)
             val services = device.executeShellCommand("dumpsys activity services ${app.packageName}")
             assertTrue("foreground service absent", "calls.CallService" in services && "isForeground=true" in services)
             assertEquals(1, api.count { it == "POST /v0/calls/agent" })
@@ -215,7 +279,7 @@ class AgentCallDeviceCheck {
             until("released microphone and service") { store.snapshot.value.active == null && relay.closed && notification() == null && api.any { it.endsWith("/leave") } }
             assertEquals(1, api.count { it.endsWith("/leave") })
             assertTrue(graph.callSystem.ongoing.value == null)
-            File(dir, "result.txt").writeText("Screen off for $seconds seconds.\nBefore $before\nAfter $after\n${api.joinToString("\n")}\nEnd released call and removed notification.\n")
+            File(dir, "result.txt").writeText("Screen off for $seconds seconds.\nBefore $before\nAfter $after\nLongest heartbeat gap ${gap}ms.\n${api.joinToString("\n")}\nEnd released call and removed notification.\n")
         } finally {
             if (!device.isScreenOn) device.wakeUp()
             device.pressBack()
