@@ -156,8 +156,12 @@ final class TaskArtifactUITests: XCTestCase {
         let reader = launch(["-open", "task-artifact:artgenui", "-access", "read"])
         let off = reader.buttons["Break down by plan"].firstMatch
         XCTAssertTrue(off.waitForExistence(timeout: 60))
-        XCTAssertFalse(off.isEnabled)
+        // A card's disabled button is dimmed with a hint, which no test can read here: pressing it does nothing.
         shot("message-reader")
+        off.tap()
+        sleep(3)
+        XCTAssertEqual(any(reader, "harness-document-updates").value as? String, "0", "nothing is sent")
+        XCTAssertTrue(off.exists, "the card stays where it was")
     }
 
     func testLosingTheTaskLeavesNothingOfIt() {
