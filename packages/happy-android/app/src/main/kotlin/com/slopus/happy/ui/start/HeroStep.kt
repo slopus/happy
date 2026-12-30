@@ -49,7 +49,7 @@ object HeroStepTags {
  * TV and the title where the first screen has its art and title
  * ([HeroColumn]), whatever the [words], and the [actions] where that
  * screen's two buttons are, in its group ([StartGroup]), their room kept; [oneRow],
- * what is there is one row on the bottom line ([com.slopus.happy.ui.connection.NeutralPair], or the wait after it), with no room over it.
+ * what is there is one row on the bottom line ([com.slopus.happy.ui.connection.NeutralPair] or [com.slopus.happy.ui.connection.NeutralWait] after it), with no room over it.
  * The actions stay while words too long for the window scroll over them. The window's bars are left clear; the step draws
  * its own bar over the top row ([CloudSpec.barHeight]). [after] comes last in
  * the column, for what takes no room of its own. The TV is still: it never

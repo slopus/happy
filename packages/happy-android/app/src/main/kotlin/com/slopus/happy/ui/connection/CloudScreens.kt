@@ -658,7 +658,7 @@ private fun Modifier.gapOver(gap: Dp): Modifier = layout { measurable, constrain
 
 /** [content] measured and never placed: its room, nothing seen or read. */
 @Composable
-private fun Unseen(content: @Composable () -> Unit) {
+internal fun Unseen(content: @Composable () -> Unit) {
     Layout({ Box(Modifier.clearAndSetSemantics { hideFromAccessibility() }) { content() } }) { measurables, constraints ->
         val placeable = measurables.single().measure(constraints)
         layout(placeable.width, placeable.height) {}

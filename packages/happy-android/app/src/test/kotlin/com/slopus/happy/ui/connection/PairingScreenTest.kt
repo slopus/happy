@@ -21,6 +21,9 @@ import com.slopus.happy.ui.assertActionsLabelled
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.assertDp
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import com.slopus.happy.ui.bounds
 import com.slopus.happy.ui.setHappyContent
 import org.junit.Assert.assertEquals
@@ -38,6 +41,50 @@ class PairingScreenTest {
     @get:Rule val rule = createComposeRule()
 
     private val emoji = listOf("🌀", "👗", "⏳", "👟")
+
+    private val request = com.slopus.happy.connection.ComputerRequest(
+        "r", com.slopus.happy.connection.ComputerCode.parse(com.slopus.happy.connection.ComputerCode.PREFIX + "A".repeat(43))!!, "", "", "Sam's MacBook",
+        com.slopus.happy.connection.ComputerPlatform.entries.first(), emoji, Long.MAX_VALUE,
+    )
+
+    /** Computer sign-in's answers and pairing's are one pair; answered, the words stay where they are. */
+    private fun assertPair(scale: Float, stacked: Boolean) {
+        var step by mutableStateOf<ComputerStep?>(ComputerStep.Compare(request))
+        var pairing by mutableStateOf<PairingState>(PairingState.Compare("Steve's Mac", emoji))
+        rule.setHappyContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
+                step?.let { ComputerSignInScreen(it, "Acme", {}, {}, {}, {}, onboarding = false) }
+                    ?: PairingScreen(pairing, {}, {}, {}, {})
+            }
+        }
+        fun check(matchTag: String, mismatchTag: String) {
+            val match = rule.node(matchTag).bounds
+            val mismatch = rule.node(mismatchTag).bounds
+            assertDp("as wide", mismatch.right - mismatch.left, match.right - match.left)
+            assertDp("as tall", mismatch.bottom - mismatch.top, match.bottom - match.top)
+            if (stacked) {
+                assertDp("one edge", mismatch.left, match.left)
+                assertDp("the match on top, 12 over the other", mismatch.top - 12.dp, match.bottom)
+            } else {
+                assertDp("side by side", mismatch.top, match.top)
+                assertDp("the match last, 12 on", mismatch.right + 12.dp, match.left)
+            }
+            assertDp("on the bottom line", (640 - 16).dp, mismatch.bottom)
+        }
+        fun title() = rule.node(com.slopus.happy.ui.start.HeroStepTags.TITLE).bounds
+        check(ComputerSignInTags.MATCH, ComputerSignInTags.MISMATCH)
+        val asked = title()
+        step = ComputerStep.Granting(request)
+        rule.waitForIdle()
+        rule.node(ComputerSignInTags.MATCH).assertDoesNotExist()
+        assertEquals(asked, title())
+        step = null
+        rule.waitForIdle()
+        check(PairingTags.MATCH, PairingTags.MISMATCH)
+    }
+
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun theAnswersStandSideBySideOnASmallPhone() = assertPair(1f, stacked = false)
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun answersThatDontFitAreStackedTheMatchOnTop() = assertPair(1.6f, stacked = true)
 
     @Test
     fun eachStateShowsWhatToDoNext() {
