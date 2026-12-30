@@ -68,4 +68,14 @@
         <item quantity="many">Trucada en curs · %1$d persones</item>
         <item quantity="other">Trucada en curs · %1$d persones</item>
     </plurals>
+    <string name="calls_voice_confirm">Vols iniciar una trucada de veu?</string>
+    <string name="calls_voice_rate">%1$s/min dels crèdits del servidor. Es factura per segon i el total s’arrodoneix al cèntim superior.</string>
+    <string name="calls_voice_route">Proveïdor de veu actual</string>
+    <string name="calls_voice_enabled">Activat</string>
+    <string name="calls_voice_disabled">Desactivat</string>
+    <string name="calls_voice_legacy">Utilitza ElevenLabs clàssic</string>
+    <string name="calls_voice_legacy_note">Utilitza el pla de veu original en aquest dispositiu per a aquest compte, sense gastar crèdits del servidor.</string>
+    <string name="calls_voice_off">La veu no està disponible per a aquest compte.</string>
+    <string name="calls_voice_changed">La tarifa o el proveïdor de veu ha canviat. Revisa l’oferta i torna-ho a provar.</string>
+    <string name="calls_voice_payment">Comprova els crèdits i el límit de despesa del servidor abans de trucar.</string>
 </resources>

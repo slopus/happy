@@ -32,6 +32,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalConfiguration
+import com.slopus.happy.calls.AgentVoiceConfig
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -271,9 +273,34 @@ fun agentVoiceSections(summary: AgentVoiceSummary, onSubscribe: () -> Unit = {},
 
 /** An agent connection's Voice page: [agentVoiceSections] under the bar. */
 @Composable
-fun AgentVoiceScreen(summary: AgentVoiceSummary, onSubscribe: () -> Unit = {}, onRestore: () -> Unit = {}, onBack: () -> Unit) {
-    val sections = agentVoiceSections(summary, onSubscribe, onRestore)
+fun AgentVoiceScreen(
+    summary: AgentVoiceSummary,
+    onSubscribe: () -> Unit = {},
+    onRestore: () -> Unit = {},
+    voice: AgentVoiceConfig? = null,
+    legacy: Boolean = false,
+    onLegacy: ((Boolean) -> Unit)? = null,
+    onPlugin: ((String) -> Unit)? = null,
+    onBack: () -> Unit,
+) {
+    val sections = if (voice == null || legacy) agentVoiceSections(summary, onSubscribe, onRestore) else emptyList()
     AgentPage(stringResource(R.string.agent_voice_title), onBack) {
+        if (voice != null) {
+            val rows = mutableListOf<SettingsEntry>()
+            val route = if (legacy) "ElevenLabs" else voice.offer?.name ?: stringResource(R.string.calls_voice_off)
+            rows += SettingsEntry("voice-route", stringResource(R.string.calls_voice_route), subtitle = route, chevron = false)
+            for (plugin in (voice.plugins + listOfNotNull(voice.offer)).distinctBy { it.pluginId }) {
+                val status = stringResource(if (plugin.enabled) R.string.calls_voice_enabled else R.string.calls_voice_disabled)
+                rows += SettingsEntry("voice-${plugin.pluginId}", plugin.name, subtitle = "${plugin.provider} · $status",
+                    chevron = onPlugin != null, onClick = onPlugin?.let { open -> { open(plugin.pluginId) } })
+            }
+            val terms = voice.offer?.takeUnless { legacy }?.let { stringResource(R.string.calls_voice_rate, it.price(LocalConfiguration.current.locales[0])) }
+            SettingsCard(SettingsSection(rows, footer = terms))
+            if (onLegacy != null) SettingsCard(SettingsSection(listOf(SettingsEntry(
+                "voice-legacy", stringResource(R.string.calls_voice_legacy), toggle = legacy, onToggle = onLegacy,
+                toggleTag = "voice-legacy-switch", chevron = false,
+            )), footer = stringResource(R.string.calls_voice_legacy_note)))
+        }
         for (section in sections) SettingsCard(section)
         Spacer(Modifier.height(16.dp))
     }

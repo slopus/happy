@@ -34,6 +34,9 @@ sealed interface CallRefusal {
     /** The phone has no encoder for any codec the session names. */
     data object NoCodec : CallRefusal
     data class Said(val text: String) : CallRefusal
+    data object VoiceChanged : CallRefusal
+    data object VoiceDisabled : CallRefusal
+    data object VoicePayment : CallRefusal
     data object Failed : CallRefusal
 
     /** Only says there was nothing left to do: leaving an ended call, declining one that stopped ringing. */
@@ -52,7 +55,7 @@ class CallJoined(val call: Call, val session: CallSession)
 interface CallsBackend {
     /** Starts the channel's call, or joins the one going on there. */
     suspend fun start(channelId: String, mutationId: String): CallJoined
-    suspend fun startAgent(agentId: String?, sidebarSpaceId: String?, mutationId: String): CallJoined
+    suspend fun startAgent(agentId: String?, sidebarSpaceId: String?, mutationId: String, quote: VoicePlugin): CallJoined
     suspend fun join(callId: String, mutationId: String): CallJoined
     /** A fresh session for the same participation, with fresh relay credentials. */
     suspend fun token(callId: String): CallSession
@@ -73,15 +76,22 @@ class ClusterCalls(private val client: AgentClient) : CallsBackend {
         joined(client.decode("POST", "/v0/messaging/channels/${AgentClient.escape(channelId)}/call", buildJsonObject { put("mutationId", mutationId) }))
     }
 
-    override suspend fun startAgent(agentId: String?, sidebarSpaceId: String?, mutationId: String): CallJoined = refusals {
+    override suspend fun startAgent(agentId: String?, sidebarSpaceId: String?, mutationId: String, quote: VoicePlugin): CallJoined = refusals {
         val url = if (agentId == null) "/v0/calls/agent" else "/v0/agents/${AgentClient.escape(agentId)}/call"
         val answer = try {
             client.decode<JsonObject>("POST", url, buildJsonObject {
                 put("mutationId", mutationId)
+                put("pluginId", quote.pluginId)
+                put("pricePerMinuteMicros", quote.pricePerMinuteMicros)
                 sidebarSpaceId?.let { put("sidebarSpaceId", it) }
             })
         } catch (e: AgentApiException) {
-            if (e.status in setOf(403, 404, 503) && !e.message.isNullOrBlank()) throw CallException(CallRefusal.Said(e.message))
+            when (e.code) {
+                "voice_price_changed" -> throw CallException(CallRefusal.VoiceChanged)
+                "voice_disabled" -> throw CallException(CallRefusal.VoiceDisabled)
+                "voice_payment_required" -> throw CallException(CallRefusal.VoicePayment)
+            }
+            if (e.status in setOf(402, 403, 404, 503) && !e.message.isNullOrBlank()) throw CallException(CallRefusal.Said(e.message))
             throw e
         }
         joined(answer)

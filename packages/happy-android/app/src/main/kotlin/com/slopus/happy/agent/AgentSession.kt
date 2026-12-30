@@ -1,5 +1,8 @@
 package com.slopus.happy.agent
 
+import com.slopus.happy.calls.AgentVoiceConfig
+import com.slopus.happy.calls.voiceMember
+
 import com.slopus.happy.clienttools.AgentClientToolsBackend
 import com.slopus.happy.clienttools.ClientTools
 import com.slopus.happy.clienttools.ClientToolsProcess
@@ -455,10 +458,10 @@ class AgentSession internal constructor(
         }
     }
 
-    suspend fun configuration(): com.slopus.happy.connection.TransportResponse {
+    suspend fun configuration(fresh: Boolean = false): com.slopus.happy.connection.TransportResponse {
         if (!usesBootstrapHealth()) return client.send("GET", "/v0/config")
         return configLock.withLock {
-            if (bootstrapConfig == null) {
+            if (fresh || bootstrapConfig == null) {
                 val response = client.send("GET", "/v0/config")
                 bootstrapConfig = (AgentClient.json.parseToJsonElement(response.text) as? JsonObject)?.get("config") as? JsonObject ?: JsonObject(emptyMap())
             }
@@ -1217,32 +1220,60 @@ class AgentSession internal constructor(
             channel(channelId)?.takeIf { it.isDm }?.others(catalogState.value.userId)?.filter { it != userId }.orEmpty()
     }
 
-    /**
-     * A Happy Cloud server's `GET /v0/config` `config`, read again on every
-     * connect and `config.updated`, for its `featureFlags` (calls, quests);
-     * null until read, and on any other server. A failed read keeps what was known.
-     */
-    private val cloudConfig: StateFlow<JsonObject?> = MutableStateFlow<JsonObject?>(null).also { config ->
-        if (client.cloud) scope.launch {
-            events.collect { event ->
-                if (event.type != AgentEvent.HELLO && event.type != "config.updated") return@collect
-                try {
-                    config.value = (AgentClient.json.parseToJsonElement(configuration().text) as? JsonObject)?.get("config") as? JsonObject ?: config.value
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (_: Exception) {
-                    // A failed read keeps what was known.
-                }
-            }
+    private val cloudConfig = MutableStateFlow<JsonObject?>(null)
+    private val configReads = Mutex()
+    private val voiceOwner = MutableStateFlow<String?>(null)
+
+    /** Only a successful member read authorizes paid voice. Other features keep their last known flags. */
+    private suspend fun readCloudConfig(fresh: Boolean): JsonObject? = configReads.withLock {
+        val owner = connection?.voiceMember()
+        val generation = signIn()
+        val config = try {
+            (AgentClient.json.parseToJsonElement(configuration(fresh).text) as? JsonObject)?.get("config") as? JsonObject
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
         }
+        if (generation != signIn() || owner != connection?.voiceMember()) return@withLock null
+        if (config == null) {
+            voiceOwner.value = null
+            return@withLock null
+        }
+        cloudConfig.value = config
+        voiceOwner.value = owner
+        config
+    }
+
+    suspend fun freshVoiceOffer(): com.slopus.happy.calls.VoicePlugin? {
+        if (!client.cloud || connection?.voiceMember() == null) return null
+        val current = readCloudConfig(fresh = true) ?: return null
+        return AgentVoiceConfig.read(current, callsAvailability.available.value, agentCallsAvailability.available.value).offer
     }
 
     init {
-        calls?.let { store ->
+        if (client.cloud) {
             scope.launch {
-                combine(callsAvailability.available, agentCallsAvailability.available, cloudConfig) { served, agents, config ->
-                    com.slopus.happy.calls.callsOffered(served, config) to com.slopus.happy.calls.agentCallsOffered(agents, config)
-                }.distinctUntilChanged().collect { (enabled, agentCalls) -> store.availableUpdate(enabled, agentCalls) }
+                events.collect { event ->
+                    when (event.type) {
+                        AgentEvent.HELLO -> readCloudConfig(fresh = false)
+                        "config.updated", "plugins.changed", "policies.changed", "member.updated" -> readCloudConfig(fresh = true)
+                    }
+                }
+            }
+            calls?.let { store ->
+                val member = connections.accounts.map { it.firstOrNull { account -> account.id == connectionId }?.voiceMember() }.distinctUntilChanged()
+                scope.launch {
+                    combine(opened, member) { front, owner -> owner.takeIf { front } }.distinctUntilChanged().collect { owner ->
+                        if (owner != null) readCloudConfig(fresh = true)
+                    }
+                }
+                scope.launch {
+                    combine(callsAvailability.available, agentCallsAvailability.available, cloudConfig, member, voiceOwner) { served, agents, config, account, owner ->
+                        val authorized = config.takeIf { account != null && account == owner }
+                        com.slopus.happy.calls.callsOffered(served, config) to AgentVoiceConfig.read(authorized, served, agents)
+                    }.distinctUntilChanged().collect { (enabled, voice) -> store.availableUpdate(enabled, voice) }
+                }
             }
         }
     }

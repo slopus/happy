@@ -14,6 +14,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentCallWireTest {
+    private val quote = VoicePlugin("elevenlabs_voice", "ElevenLabs Voice", "ElevenLabs", true, 120000)
+
     private val response = """{
         "call":{"id":"C","kind":"agent","agentId":"work/a b","agentTitle":"Trip planning","channelId":null,
             "status":"active","startedBy":"U","startedAt":1800000000000,"recording":false,"participants":[
@@ -41,10 +43,10 @@ class AgentCallWireTest {
     }
 
     @Test fun homeWithoutAClientOrFocusAndChatWithRegisteredTools() = runTest {
-        backend(null).startAgent(null, null, "home")
-        assertEquals(Triple("/v0/calls/agent", """{"mutationId":"home"}""", null), asked.single())
-        val joined = backend("registered").startAgent("work/a b", "space4", "focus")
-        assertEquals(Triple("/v0/agents/work%2Fa%20b/call", """{"mutationId":"focus","sidebarSpaceId":"space4"}""", "registered"), asked.last())
+        backend(null).startAgent(null, null, "home", quote)
+        assertEquals(Triple("/v0/calls/agent", """{"mutationId":"home","pluginId":"elevenlabs_voice","pricePerMinuteMicros":120000}""", null), asked.single())
+        val joined = backend("registered").startAgent("work/a b", "space4", "focus", quote)
+        assertEquals(Triple("/v0/agents/work%2Fa%20b/call", """{"mutationId":"focus","pluginId":"elevenlabs_voice","pricePerMinuteMicros":120000,"sidebarSpaceId":"space4"}""", "registered"), asked.last())
         assertNull(joined.call.channelId)
         assertFalse(joined.call.recording)
         assertEquals(CallAgent("work/a b", "Trip planning"), joined.call.destination)
@@ -56,7 +58,7 @@ class AgentCallWireTest {
 
     @Test fun focusUsesTheSameClientAndSendsExplicitNullAtHome() = runTest {
         val client = backend("phone")
-        client.startAgent(null, null, "once")
+        client.startAgent(null, null, "once", quote)
         client.focus("C/1", AgentCallFocus("work", "team"))
         assertEquals(Triple("/v0/calls/C%2F1/focus", """{"agentId":"work","sidebarSpaceId":"team"}""", "phone"), asked.last())
         client.focus("C/1", AgentCallFocus(null, null))
@@ -64,7 +66,7 @@ class AgentCallWireTest {
     }
 
     @Test fun aServerRefusalIsShownOnce() = runTest {
-        val failure = runCatching { backend("phone", error = true).startAgent(null, null, "once") }.exceptionOrNull() as CallException
+        val failure = runCatching { backend("phone", error = true).startAgent(null, null, "once", quote) }.exceptionOrNull() as CallException
         assertEquals(CallRefusal.Said("Please try later"), failure.refusal)
         assertEquals(1, asked.size)
     }

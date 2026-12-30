@@ -64,7 +64,7 @@ data class CallsSnapshot(
     val failure: CallRefusal? = null,
     /** Whether calls are offered here: off, every way into one hides (a call going on keeps its own). */
     val offered: Boolean = true,
-    val agentsOffered: Boolean = false,
+    val voice: AgentVoiceConfig = AgentVoiceConfig(),
     /** Shown at account level. A channel screen must never claim an agent failure. */
     val agentFailure: CallRefusal? = null,
 )
@@ -540,10 +540,10 @@ class CallsStore(
     }
 
     /** Do not cancel an in-flight start when the user moves to another screen. */
-    fun placeAgentCall(agent: CallAgent, sidebarSpaceId: String?) {
+    fun placeAgentCall(agent: CallAgent, sidebarSpaceId: String?, quote: VoicePlugin) {
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                startAgent(agent, sidebarSpaceId)
+                startAgent(agent, sidebarSpaceId, quote)
             } catch (error: CallException) {
                 if (!closed && state.value.active == null) state.update { it.copy(agentFailure = error.refusal) }
             }
@@ -551,10 +551,13 @@ class CallsStore(
     }
 
     /** One start. This phone never joins, rings, or retries an agent call by starting another. */
-    suspend fun startAgent(agent: CallAgent, sidebarSpaceId: String?) {
-        if (!state.value.agentsOffered) throw CallException(CallRefusal.Unavailable)
-        join(agent, null, AgentCallFocus(agent.id, sidebarSpaceId)) { backend.startAgent(agent.id, sidebarSpaceId, newId()) }
+    suspend fun startAgent(agent: CallAgent, sidebarSpaceId: String?, quote: VoicePlugin) {
+        val offered = state.value.voice.offer ?: throw CallException(CallRefusal.VoiceDisabled)
+        if (quote != offered) throw CallException(CallRefusal.VoiceChanged)
+        join(agent, null, AgentCallFocus(agent.id, sidebarSpaceId)) { backend.startAgent(agent.id, sidebarSpaceId, newId(), quote) }
     }
+
+    fun voiceFailure(refusal: CallRefusal) = state.update { it.copy(agentFailure = refusal) }
 
     /** Joins a call by its ID, such as one ringing, leaving any other first. */
     suspend fun join(callId: String, channelId: String? = null) {
@@ -620,9 +623,9 @@ class CallsStore(
      * started or joined; a call going on runs to its end. Back on, the calls
      * it knows are read again.
      */
-    fun availableUpdate(next: Boolean, agents: Boolean = false) {
+    fun availableUpdate(next: Boolean, voice: AgentVoiceConfig = AgentVoiceConfig()) {
         if (closed) return
-        state.update { it.copy(offered = next, agentsOffered = next && agents) }
+        state.update { it.copy(offered = next, voice = if (next) voice else voice.copy(offer = null)) }
         if (available == next) return
         available = next
         incomingUpdate()

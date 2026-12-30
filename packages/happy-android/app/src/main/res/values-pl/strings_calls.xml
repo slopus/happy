@@ -69,4 +69,14 @@
         <item quantity="many">Trwa rozmowa · %1$d osób</item>
         <item quantity="other">Trwa rozmowa · %1$d osoby</item>
     </plurals>
+    <string name="calls_voice_confirm">Rozpocząć połączenie głosowe?</string>
+    <string name="calls_voice_rate">%1$s/min z salda serwera. Naliczanie sekundowe, suma zaokrąglona w górę do pełnego centa.</string>
+    <string name="calls_voice_route">Bieżący dostawca głosu</string>
+    <string name="calls_voice_enabled">Włączono</string>
+    <string name="calls_voice_disabled">Wyłączono</string>
+    <string name="calls_voice_legacy">Używaj poprzedniej wersji ElevenLabs</string>
+    <string name="calls_voice_legacy_note">Użyj pierwotnego planu głosowego na tym urządzeniu dla tego konta bez pobierania środków z serwera.</string>
+    <string name="calls_voice_off">Połączenia głosowe są niedostępne dla tego konta.</string>
+    <string name="calls_voice_changed">Cena lub dostawca uległy zmianie. Sprawdź ofertę i spróbuj ponownie.</string>
+    <string name="calls_voice_payment">Przed połączeniem sprawdź saldo i limit wydatków serwera.</string>
 </resources>

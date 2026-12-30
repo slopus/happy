@@ -67,4 +67,14 @@
         <item quantity="one">Anruf läuft · %1$d Person</item>
         <item quantity="other">Anruf läuft · %1$d Personen</item>
     </plurals>
+    <string name="calls_voice_confirm">Sprachanruf starten?</string>
+    <string name="calls_voice_rate">%1$s/Min. vom Serverguthaben. Sekundengenaue Abrechnung, auf den nächsten Cent aufgerundet.</string>
+    <string name="calls_voice_route">Aktueller Sprachanbieter</string>
+    <string name="calls_voice_enabled">Aktiviert</string>
+    <string name="calls_voice_disabled">Deaktiviert</string>
+    <string name="calls_voice_legacy">Bisheriges ElevenLabs verwenden</string>
+    <string name="calls_voice_legacy_note">Für dieses Konto auf diesem Gerät den bisherigen Sprachtarif verwenden. Es wird kein Serverguthaben verbraucht.</string>
+    <string name="calls_voice_off">Sprachanrufe sind für dieses Konto nicht verfügbar.</string>
+    <string name="calls_voice_changed">Tarif oder Anbieter hat sich geändert. Prüfe das neue Angebot und versuche es erneut.</string>
+    <string name="calls_voice_payment">Prüfe vor dem Anruf Guthaben und Ausgabenlimit des Servers.</string>
 </resources>

@@ -389,5 +389,8 @@ private fun callRefusalText(refusal: CallRefusal): Int = when (refusal) {
     CallRefusal.Offline -> R.string.calls_refusal_offline
     CallRefusal.Microphone -> R.string.calls_microphone_unavailable
     CallRefusal.NoCodec -> R.string.calls_refusal_no_codec
+    CallRefusal.VoiceDisabled -> R.string.calls_voice_off
+    CallRefusal.VoiceChanged -> R.string.calls_voice_changed
+    CallRefusal.VoicePayment -> R.string.calls_voice_payment
     else -> R.string.calls_refusal_failed
 }

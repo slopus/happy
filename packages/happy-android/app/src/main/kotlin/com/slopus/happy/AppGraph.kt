@@ -529,6 +529,8 @@ class AppGraph(
     /** Team server sign-in and token refresh (edge SSO): discovery, code exchange, refresh; never follows a redirect. */
     val serverAuth = ServerAuthClient(signInHttp)
 
+    internal val voicePreferences = com.slopus.happy.calls.VoicePreferences(appContext.getSharedPreferences("agent-voice-routes", Context.MODE_PRIVATE))
+
     val agentConnections = AgentConnections(
         serverAuth = serverAuth,
         secrets = ExpoSecureStore(

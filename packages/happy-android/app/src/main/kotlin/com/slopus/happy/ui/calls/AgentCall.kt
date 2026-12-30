@@ -12,6 +12,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
+import com.slopus.happy.calls.VoicePlugin
+import com.slopus.happy.calls.CallRefusal
+import com.slopus.happy.calls.voiceMember
+import com.slopus.happy.ui.components.Alert
+import com.slopus.happy.ui.components.AlertButton
+import com.slopus.happy.ui.components.HappyAlert
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -75,37 +85,78 @@ internal fun AgentCallFocusEffect(graph: AppGraph, nav: NavController, connectio
     }
 }
 
-/** Home calls the member's Happy. Inside an existing conversation the button calls that agent. */
+/** Local connections keep the original hosted route. On Cloud it requires an explicit member preference. */
 @Composable
-internal fun rememberAgentCall(graph: AppGraph, session: AgentSession, agent: CallAgent): (() -> Unit)? {
+internal fun rememberAgentCall(graph: AppGraph, session: AgentSession, agent: CallAgent, legacy: (() -> Unit)? = null): (() -> Unit)? {
+    if (!session.client.cloud) return legacy
+    val accounts by graph.agentConnections.accounts.collectAsStateWithLifecycle()
+    val member = accounts.firstOrNull { it.id == session.connectionId }?.voiceMember() ?: return null
+    val overrides by graph.voicePreferences.legacy.collectAsStateWithLifecycle()
+    if (member in overrides) return legacy
     val store = session.calls ?: return null
-    val enabled by remember(store) {
-        store.snapshot.map { it.agentsOffered && it.active == null }.distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = store.snapshot.value.let { it.agentsOffered && it.active == null })
-    if (!enabled) return null
-    return rememberAgentCallAction(store, agent, busy = { graph.callSystem.ongoing.value != null || graph.calls.state.value.isLive }) {
-        session.callSpace()
-    }
+    val quote by remember(store) {
+        store.snapshot.map { it.voice.offer.takeIf { _ -> it.active == null } }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = null)
+    val offer = quote ?: return null
+    return rememberAgentCallAction(store, agent, offer, busy = { graph.callSystem.ongoing.value != null || graph.calls.state.value.isLive },
+        refresh = session::freshVoiceOffer, current = {
+            graph.openAgentId.value == session.connectionId && session.connection?.voiceMember() == member &&
+                member !in graph.voicePreferences.legacy.value && graph.isForeground.value
+        }) { session.callSpace() }
 }
 
-/** The start belongs to the account once permission is granted, including while the initiating screen goes away. */
 @Composable
-internal fun rememberAgentCallAction(store: CallsStore, agent: CallAgent, busy: () -> Boolean, space: () -> String?): () -> Unit {
+internal fun VoiceConfirmation(offer: VoicePlugin, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    HappyAlert(Alert(
+        title = stringResource(R.string.calls_voice_confirm),
+        message = offer.name + "\n\n" + stringResource(R.string.calls_voice_rate, offer.price(LocalConfiguration.current.locales[0])),
+        buttons = listOf(AlertButton(stringResource(R.string.common_cancel)), AlertButton(stringResource(R.string.calls_start), onClick = onConfirm)),
+    ), onDismiss)
+}
+
+/** Keep permission and the fresh quote check bound to this screen. Only the confirmed POST belongs to the account. */
+@Composable
+internal fun rememberAgentCallAction(
+    store: CallsStore,
+    agent: CallAgent,
+    offer: VoicePlugin,
+    busy: () -> Boolean,
+    refresh: suspend () -> VoicePlugin?,
+    current: () -> Boolean = { true },
+    space: () -> String?,
+): () -> Unit {
     val context = LocalContext.current
     val permission = rememberMicrophonePermission()
     val scope = rememberCoroutineScope()
-    return remember(store, agent, permission, busy, space) {
-        {
+    var confirming by remember(store, agent.id, offer) { mutableStateOf(false) }
+    var checking by remember(store, agent.id) { mutableStateOf(false) }
+    if (confirming) VoiceConfirmation(offer, onConfirm = {
+        confirming = false
+        if (!checking) {
+            checking = true
             scope.launch {
-                when {
-                    busy() -> Toast.makeText(context, R.string.call_busy, Toast.LENGTH_SHORT).show()
-                    !permission.request().granted -> Toast.makeText(context, R.string.call_microphone, Toast.LENGTH_LONG).show()
-                    !busy() -> store.placeAgentCall(agent, space())
+                try {
+                    when {
+                        busy() -> Toast.makeText(context, R.string.call_busy, Toast.LENGTH_SHORT).show()
+                        !current() -> Unit
+                        !permission.request().granted -> Toast.makeText(context, R.string.call_microphone, Toast.LENGTH_LONG).show()
+                        else -> {
+                            val fresh = refresh()
+                            when {
+                                !current() || busy() -> Unit
+                                fresh == null -> store.voiceFailure(CallRefusal.VoiceDisabled)
+                                fresh != offer -> store.voiceFailure(CallRefusal.VoiceChanged)
+                                else -> store.placeAgentCall(agent, space(), offer)
+                            }
+                        }
+                    }
+                } finally {
+                    checking = false
                 }
             }
-            Unit
         }
-    }
+    }, onDismiss = { confirming = false })
+    return remember(store, agent.id, offer) { { if (!checking) confirming = true } }
 }
 
 /** A direct call stays above the current page as the person moves around. It has no channel page. */

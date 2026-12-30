@@ -1,5 +1,9 @@
 package com.slopus.happy.ui.connection
 
+import com.slopus.happy.calls.AgentVoiceConfig
+import com.slopus.happy.calls.voiceMember
+import com.slopus.happy.ui.plugins.openPlugin
+
 import com.slopus.happy.ui.tablet.BackOrSidebarToggle
 import com.slopus.happy.ui.page
 import com.slopus.happy.ui.components.ProvideRowReveal
@@ -152,9 +156,22 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
         com.slopus.happy.ui.shares.SettingsPageShare("voice") {
             val scope = rememberCoroutineScope()
             var restored by remember { mutableStateOf<RestoreResult?>(null) }
-            ProvideRowReveal(entry.toRoute<AgentVoiceRoute>().reveal) {
+            val route = entry.toRoute<AgentVoiceRoute>()
+            val connections by graph.agentConnections.accounts.collectAsStateWithLifecycle()
+            val session = graph.agentSessions.session(route.connectionId)?.takeIf { it.client.cloud }
+            val member = connections.firstOrNull { it.id == route.connectionId }?.voiceMember()
+            val overrides by graph.voicePreferences.legacy.collectAsStateWithLifecycle()
+            val legacy = member != null && member in overrides
+            val voice = session?.let { it.calls?.snapshot?.collectAsStateWithLifecycle()?.value?.voice ?: AgentVoiceConfig() }
+            val plugins = session?.pluginsAvailable?.collectAsStateWithLifecycle()?.value == true
+            ProvideRowReveal(route.reveal) {
                 AgentVoiceScreen(
                     rememberAgentVoiceSummary(graph.offers, graph.subscription),
+                    voice = voice, legacy = legacy,
+                    onLegacy = if (member != null && (legacy || com.slopus.happy.call.CallAgent.hostedAgentId != null)) {
+                        { enabled -> graph.voicePreferences.set(member, enabled) }
+                    } else null,
+                    onPlugin = if (plugins) { { id -> nav.openPlugin(route.connectionId, id) } } else null,
                     onSubscribe = { nav.navigate(SupportRoute) },
                     onRestore = { scope.launch { restored = graph.offers.restore() } },
                     onBack = { nav.popBackStack() },

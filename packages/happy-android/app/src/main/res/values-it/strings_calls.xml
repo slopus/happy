@@ -68,4 +68,14 @@
         <item quantity="many">Chiamata in corso · %1$d persone</item>
         <item quantity="other">Chiamata in corso · %1$d persone</item>
     </plurals>
+    <string name="calls_voice_confirm">Avviare una chiamata vocale?</string>
+    <string name="calls_voice_rate">%1$s/min dai crediti del server. Addebito al secondo, totale arrotondato al centesimo superiore.</string>
+    <string name="calls_voice_route">Fornitore vocale attuale</string>
+    <string name="calls_voice_enabled">Attivo</string>
+    <string name="calls_voice_disabled">Disattivato</string>
+    <string name="calls_voice_legacy">Usa ElevenLabs classico</string>
+    <string name="calls_voice_legacy_note">Usa il piano vocale originale di questo account sul dispositivo senza consumare crediti del server.</string>
+    <string name="calls_voice_off">Le chiamate vocali non sono disponibili per questo account.</string>
+    <string name="calls_voice_changed">La tariffa o il fornitore è cambiato. Controlla l’offerta e riprova.</string>
+    <string name="calls_voice_payment">Controlla il credito e il limite di spesa del server prima di chiamare.</string>
 </resources>

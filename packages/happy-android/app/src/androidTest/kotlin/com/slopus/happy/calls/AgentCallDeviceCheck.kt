@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -137,7 +138,8 @@ class AgentCallDeviceCheck {
             timing.mark("sessionDecoded")
             CallMedia(session, { data, listener -> CallDevicePeer(data, listener, timing).also { relay = it } }, timing.audio(AndroidCallAudio(app)), handlers, parent)
         })
-        store.availableUpdate(true, true)
+        val offer = VoicePlugin("elevenlabs_voice", "ElevenLabs Voice", "ElevenLabs", true, 120000)
+        store.availableUpdate(true, AgentVoiceConfig(listOf(offer), offer))
         val welcome = ServerSocket(0, 2, InetAddress.getByName("127.0.0.1"))
         val answering = thread(isDaemon = true) {
             try { while (!welcome.isClosed) welcome.accept().close() } catch (_: java.io.IOException) { }
@@ -181,7 +183,7 @@ class AgentCallDeviceCheck {
                         )
                     } else AgentCallFrame(store) {
                         val snapshot by store.snapshot.collectAsStateWithLifecycle()
-                        val voice = rememberAgentCallAction(store, CallAgent(null, null), { store.snapshot.value.active != null }) { "design" }
+                        val voice = rememberAgentCallAction(store, CallAgent(null, null), offer, { store.snapshot.value.active != null }, { offer }) { "design" }
                         AgentHomeScreen("Studio", feed, AgentLinkStatus.Connected, accounts,
                             AgentHomeActions({}, {}, {}, {}, {}, {}, projectsAvailable = false, onVoice = if (snapshot.active != null) null else { { timing.mark("homeButton"); voice() } }))
                     }
@@ -193,6 +195,10 @@ class AgentCallDeviceCheck {
             } else {
                 capture("home")
                 rule.onNodeWithTag(AgentHomeTags.VOICE, useUnmergedTree = true).performClick()
+                rule.onNodeWithText(app.getString(R.string.calls_voice_confirm)).assertExists()
+                assertTrue(api.isEmpty())
+                capture("confirm-price")
+                rule.onNodeWithText(app.getString(R.string.calls_start)).performClick()
             }
             until("call system following the open connection") { graph.callSystem.ongoing.value?.connectionId == id }
             until("foreground call notification") { notification() != null }

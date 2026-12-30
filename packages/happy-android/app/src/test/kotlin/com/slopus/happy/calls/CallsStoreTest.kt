@@ -18,6 +18,8 @@ import org.junit.Test
 /** The calls store's lifecycle over a fake server and fake media (the desktop's `callsStore.test.ts` in kind). */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CallsStoreTest {
+    private val quote = VoicePlugin("elevenlabs_voice", "ElevenLabs Voice", "ElevenLabs", true, 120000)
+
     private val events = MutableSharedFlow<AgentEvent>(extraBufferCapacity = 16)
 
     private fun participant(id: String, user: String, left: Long? = null) = CallParticipant(id, CallUser(user), "calls/k1/$id", 0, left, true)
@@ -35,7 +37,7 @@ class CallsStoreTest {
         var recording: CallRecording? = null
         fun session() = CallSession(CallRelay("https://relay/secret", null, listOf("moq-transport-18"), expiresAt), "calls/k1", "calls/k1/pme", "pme", "mp4a.40.2", "opus", ByteArray(32))
         override suspend fun start(channelId: String, mutationId: String): CallJoined { asked += "start $channelId"; return CallJoined(call, session()) }
-        override suspend fun startAgent(agentId: String?, sidebarSpaceId: String?, mutationId: String): CallJoined { asked += "agent $agentId $sidebarSpaceId"; return CallJoined(call, session()) }
+        override suspend fun startAgent(agentId: String?, sidebarSpaceId: String?, mutationId: String, quote: VoicePlugin): CallJoined { asked += "agent $agentId $sidebarSpaceId"; return CallJoined(call, session()) }
         override suspend fun join(callId: String, mutationId: String): CallJoined { asked += "join $callId"; return CallJoined(call, session()) }
         override suspend fun token(callId: String): CallSession { asked += "token"; tokenRefusal?.let { throw CallException(it) }; return session() }
         override suspend fun heartbeat(callId: String) { asked += "heartbeat"; heartbeatRefusal?.let { throw CallException(it) } }
@@ -80,8 +82,8 @@ class CallsStoreTest {
     @Test fun focusBelongsToTheCurrentCallerAndOnlyTheLatestForegroundViewIsSent() = runTest {
         val backend = Backend(direct(), Long.MAX_VALUE / 2).apply { focusDelay = 100 }
         val store = store(backend, Media())
-        store.availableUpdate(true, true)
-        store.startAgent(CallAgent("a", null), "s")
+        store.availableUpdate(true, AgentVoiceConfig(listOf(quote), quote))
+        store.startAgent(CallAgent("a", null), "s", quote)
         fun view(id: String?) { store.viewChanged("k1", AgentCallFocus(id, "s")); runCurrent() }
         store.viewChanged("different", AgentCallFocus("wrong", "s"))
         runCurrent()
@@ -114,9 +116,9 @@ class CallsStoreTest {
         val backend = Backend(direct(), Long.MAX_VALUE / 2)
         val media = Media()
         val store = store(backend, media, dm = true)
-        store.availableUpdate(true, true)
-        store.startAgent(CallAgent(null, null), "plans")
-        store.startAgent(CallAgent("a", null), null)
+        store.availableUpdate(true, AgentVoiceConfig(listOf(quote), quote))
+        store.startAgent(CallAgent(null, null), "plans", quote)
+        store.startAgent(CallAgent("a", null), null, quote)
         assertEquals(listOf("agent null plans"), backend.asked)
         assertEquals(mapOf("q" to "calls/k1/q"), media.listed.last())
         assertTrue(store.snapshot.value.live.isEmpty())
@@ -146,8 +148,8 @@ class CallsStoreTest {
         val backend = Backend(direct(), Long.MAX_VALUE / 2)
         val media = Media()
         val store = store(backend, media)
-        store.availableUpdate(true, true)
-        store.startAgent(CallAgent("a", null), null)
+        store.availableUpdate(true, AgentVoiceConfig(listOf(quote), quote))
+        store.startAgent(CallAgent("a", null), null, quote)
         backend.heartbeatRefusal = CallRefusal.NotInCall
         backend.call = direct().copy(status = CallStatus.Ended, endReason = CallEndReason.Failed)
         media.handlers.linkUpdated(CallLinkStatus.Connected)
@@ -163,12 +165,12 @@ class CallsStoreTest {
         val backend = Backend(direct(), Long.MAX_VALUE / 2)
         val store = CallsStore(backend, events, backgroundScope, me = { "me" }, mediaOpen = { _, _, _ -> throw CallException(CallRefusal.NoCodec) })
         val agent = CallAgent("a", "Trip planning")
-        assertTrue(runCatching { store.startAgent(agent, null) }.isFailure)
+        assertTrue(runCatching { store.startAgent(agent, null, quote) }.isFailure)
         store.availableUpdate(false, true)
-        assertTrue(runCatching { store.startAgent(agent, null) }.isFailure)
+        assertTrue(runCatching { store.startAgent(agent, null, quote) }.isFailure)
         assertTrue(backend.asked.isEmpty())
-        store.availableUpdate(true, true)
-        store.placeAgentCall(agent, null)
+        store.availableUpdate(true, AgentVoiceConfig(listOf(quote), quote))
+        store.placeAgentCall(agent, null, quote)
         runCurrent()
         assertEquals(listOf("agent a null", "leave"), backend.asked)
         assertNull(store.snapshot.value.active)
