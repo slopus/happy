@@ -230,13 +230,17 @@ public struct FormRequest: Equatable, Sendable, Identifiable {
             guard let action = timeout["action"]?.stringValue.flatMap(Timeout.Action.init(rawValue:)) else { return nil }
             return Timeout(action: action, values: timeout["values"]?.objectValue)
         }
-        let document = json["document"].flatMap(GenUIRenderDocument.parse)
-        let actions = (json["actions"]?.arrayValue ?? []).compactMap { action -> Action? in
+        var document = json["document"].flatMap(GenUIRenderDocument.parse)
+        var actions = (json["actions"]?.arrayValue ?? []).compactMap { action -> Action? in
             guard let id = action["id"]?.stringValue, let label = action["label"]?.stringValue else { return nil }
             return Action(id: id, label: label, style: Action.Style(rawValue: action["style"]?.stringValue ?? "") ?? .secondary)
         }
-        // An old handbook review: its pages are in effect already, so nothing in it applies them.
-        let applies = Kind(json["kind"]?.stringValue) == .handbookApply
+        // An old handbook review: its pages are in effect already, so nothing in it applies
+        // them, and its "Reject", which undoes nothing, only closes it.
+        if Kind(json["kind"]?.stringValue) == .handbookApply {
+            document = document?.removing("apply").relabeling("reject", L.native_todos_dismiss)
+            actions = actions.filter { $0.id != "apply" }.map { $0.id == "reject" ? Action(id: $0.id, label: L.native_todos_dismiss, style: $0.style) : $0 }
+        }
         self.init(
             id: id, agentId: agentId, toolCallId: json["toolCallId"]?.stringValue, origin: origin,
             // The server sends it only with `system`; a stray one is dropped.
@@ -247,8 +251,8 @@ public struct FormRequest: Equatable, Sendable, Identifiable {
             urgency: Urgency(rawValue: json["urgency"]?.stringValue ?? "") ?? .normal,
             blocking: json["blocking"]?.boolValue ?? false,
             topLabel: json["topLabel"]?.stringValue ?? "", title: title, bodyMarkdown: json["bodyMarkdown"]?.stringValue,
-            document: applies ? document?.removing("apply") : document,
-            actions: applies ? actions.filter { $0.id != "apply" } : actions,
+            document: document,
+            actions: actions,
             createdAt: createdAt, expiresAt: json["expiresAt"]?.numberValue, onTimeout: timeout,
             canAnswer: json["canAnswer"]?.boolValue ?? true,
             // A status this phone doesn't know is closed, never pending.

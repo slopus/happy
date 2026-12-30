@@ -139,6 +139,17 @@ extension GenUIRenderDocument {
         return buttons.reduce(self) { $0.removing($1) }
     }
 
+    /// The document with `label` on the button `key`, if it has one.
+    func relabeling(_ key: String, _ label: String) -> GenUIRenderDocument {
+        guard var element = elements[key]?.objectValue, element["type"]?.stringValue == "button",
+              var props = element["props"]?.objectValue else { return self }
+        var document = self
+        props["label"] = .string(label)
+        element["props"] = .object(props)
+        document.elements[key] = .object(element)
+        return document
+    }
+
     /// The document without `key`; a
     /// box left holding nothing goes too, so no empty row stays behind.
     func removing(_ key: String) -> GenUIRenderDocument {
