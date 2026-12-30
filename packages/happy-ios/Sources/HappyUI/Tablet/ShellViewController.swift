@@ -68,6 +68,7 @@ public final class ShellViewController: UIViewController {
     private var resizing = false
     /// The voice call's bar across the window's top (`CallController`), and
     /// whether it shows. While it does, the content's safe area starts at its foot.
+    lazy var agentCall = AgentCallPresentation(self)
     let callBar = CallBarView()
     private(set) var callBarShown = false
     /// The bar's own window, over whatever the app presents (`CallBarWindow`).
@@ -231,7 +232,8 @@ public final class ShellViewController: UIViewController {
     private func layoutCallBar() {
         guard let content else { return }
         placeCallBar()
-        let top = callBarShown ? CallBarLayout.contentTopInset(barHeight: callBar.barHeight, safeTop: view.safeAreaInsets.top) : 0
+        let hosted = callBarShown ? CallBarLayout.contentTopInset(barHeight: callBar.barHeight, safeTop: view.safeAreaInsets.top) : 0
+        let top = max(hosted, agentCall.layout(view.bounds, safeTop: view.safeAreaInsets.top))
         if content.additionalSafeAreaInsets.top != top { content.additionalSafeAreaInsets.top = top }
         if callBarShown { callPresentations.update() }
     }

@@ -67,6 +67,19 @@ final class HappyCallLayoutTests: XCTestCase {
         XCTAssertEqual(layout.hits, [CGRect(x: 282, y: 105, width: 44, height: 44), CGRect(x: 326, y: 105, width: 44, height: 44)])
     }
 
+    func testAgentStripReclaimsRecordingSpaceAndKeepsTheSameControls() {
+        let buttons: [HappyCallStripLayout.Button] = [.round, .round]
+        let widths = HappyCallStripLayout.textWidth(width: 390, badgeLabel: .zero, buttons: buttons)
+        XCTAssertEqual(widths.status, widths.note)
+        let layout = HappyCallStripLayout(width: 390, top: 100, badgeLabel: .zero, status: CGSize(width: 80, height: 18),
+                                          note: CGSize(width: 200, height: 16), buttons: buttons)
+        XCTAssertEqual(layout.badge, .zero)
+        XCTAssertEqual(layout.badgeDot, .zero)
+        XCTAssertEqual(layout.badgeLabel, .zero)
+        XCTAssertEqual(layout.status.minX, 24)
+        XCTAssertEqual(layout.hits, [CGRect(x: 282, y: 105, width: 44, height: 44), CGRect(x: 326, y: 105, width: 44, height: 44)])
+    }
+
     /// A call to join: one line, and Join as a capsule its words 14 from its ends.
     func testAJoinStripHasALabelledButton() {
         let layout = HappyCallStripLayout(width: 390, top: 0, badgeLabel: CGSize(width: 60, height: 16), status: CGSize(width: 120, height: 18),

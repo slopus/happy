@@ -603,7 +603,12 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
 
     private func startCall() {
         guard let session = Session.session(for: id, context: context) else { return }
-        CallController.shared.start(session: session, from: self)
+        if session.isCloud, session.offersAgentCalls {
+            let shell = view.window?.rootViewController as? ShellViewController
+            shell?.agentCall.start(session, agentId: nil, title: session.chiefName)
+        } else {
+            CallController.shared.start(session: session, from: self)
+        }
     }
 
     #if DEBUG

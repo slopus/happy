@@ -115,6 +115,9 @@ public actor HappyCallsStore {
         public var available = false
         public var agentCalls = false
         public var active: Active?
+        /// Media has stopped after a 409. Wait for the server's reason
+        /// before deciding whether the caller needs an error message.
+        public var resolvingAgentEnd: String?
         /// DM calls ringing for the person, the newest first.
         public var incoming: [HappyCallWire.Call] = []
         /// Why the last start, join, leave or decline failed, or why the call dropped.
@@ -267,7 +270,13 @@ public actor HappyCallsStore {
     public func receive(_ event: JSONValue) {
         guard let type = event["type"]?.stringValue, type.hasPrefix(HappyCallWire.eventPrefix),
               let target = HappyCallWire.eventTarget(event["payload"]) else { return }
-        if event["payload"]?["call"]?["kind"]?.stringValue == "agent", target.callId != attempt?.callId { return }
+        if event["payload"]?["call"]?["kind"]?.stringValue == "agent" {
+            guard target.callId == attempt?.callId, state.active?.destination.isAgent == true else { return }
+            if let call = HappyCallWire.call(event["payload"]?["call"]), call.status == .ended {
+                take(call)
+                return
+            }
+        }
         if type == HappyCallWire.recordingUpdated {
             recordingRead(target.callId)
             return
@@ -454,6 +463,7 @@ public actor HappyCallsStore {
         if let callId { declined.remove(callId) }
         update {
             $0.failure = nil
+            $0.resolvingAgentEnd = nil
             $0.active = Active(destination: destination, callId: callId, phase: .starting, outgoing: outgoing)
         }
         let call: HappyCallWire.Call
@@ -531,7 +541,7 @@ public actor HappyCallsStore {
         if let callId { leaveSend(callId) }
     }
 
-    private func end(_ current: Attempt, failure: String? = nil) {
+    private func end(_ current: Attempt, failure: String? = nil, resolvingAgentEnd: String? = nil) {
         guard attempt === current else { return }
         attempt = nil
         current.closed = true
@@ -542,6 +552,7 @@ public actor HappyCallsStore {
         current.media?.close()
         update {
             $0.active = nil
+            $0.resolvingAgentEnd = resolvingAgentEnd
             if let failure { $0.failure = failure }
         }
         incomingUpdate()
@@ -626,9 +637,17 @@ public actor HappyCallsStore {
             return
         }
         // Stop audio immediately. A normal spoken goodbye is not a failure.
-        end(current)
-        guard let call = try? await routes.call(id), call.endReason == .failed, attempt == nil else { return }
-        update { $0.failure = L.native_happyCallsStore_theCallCouldntBe }
+        end(current, resolvingAgentEnd: id)
+        // `end` cancels the heartbeat/token task that reached here. Issue
+        // this read independently and never report it over a newer call.
+        Task {
+            let call = try? await routes.call(id)
+            guard state.resolvingAgentEnd == id else { return }
+            update {
+                $0.resolvingAgentEnd = nil
+                if call?.endReason == .failed { $0.failure = L.native_happyCallsStore_theCallCouldntBe }
+            }
+        }
     }
 
     private func renewSchedule(_ current: Attempt) {

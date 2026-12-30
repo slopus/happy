@@ -10,6 +10,8 @@ final class HappyCallsStoreTests: XCTestCase {
     final class Server: HappyCallRoutes, @unchecked Sendable {
         let lock = NSLock()
         var offered = true
+        var offersAgent = false
+        var agentAnswer = "a1"
         var calls: [String: HappyCallWire.Call] = [:]
         var sent: [String] = []
         var heartbeatError: (any Error)?
@@ -26,6 +28,19 @@ final class HappyCallsStoreTests: XCTestCase {
         }
 
         func callsOffered() async throws -> Bool { lock.withLock { offered } }
+        func callFeatures() async throws -> HappyCallFeatures {
+            lock.withLock { HappyCallFeatures(messaging: offered, agent: offersAgent) }
+        }
+        func callAgent(_ agentId: String?, sidebarSpaceId: String?) async throws -> (HappyCallWire.Call, HappyCallWire.Session) {
+            record("agent \(agentId ?? "home") \(sidebarSpaceId ?? "none")")
+            if let startError = lock.withLock({ startError }) { throw startError }
+            let id = lock.withLock { agentAnswer }
+            let call = HappyCallWire.Call(id: "c1", destination: .agent(id: id, title: "Launch"), status: .active, startedBy: "me", startedAt: 1_000,
+                                          participants: [.init(participantId: "pa", role: .agent(id: id, title: "Launch"), broadcast: "calls/c1/pa", joinedAt: 1_000, connected: false),
+                                                         .init(participantId: "pme", userId: "me", broadcast: "calls/c1/pme", joinedAt: 1_000)])
+            lock.withLock { calls["c1"] = call }
+            return (call, Self.session("pme"))
+        }
         func callStart(channelId: String) async throws -> (HappyCallWire.Call, HappyCallWire.Session) {
             record("start \(channelId)")
             if let startError = lock.withLock({ startError }) { throw startError }
@@ -83,9 +98,10 @@ final class HappyCallsStoreTests: XCTestCase {
         func close() { lock.withLock { closed = true } }
     }
 
-    private func make(offered: Bool = true) async -> (HappyCallsStore, Server, Media) {
+    private func make(offered: Bool = true, agent: Bool = false) async -> (HappyCallsStore, Server, Media) {
         let server = Server()
         server.offered = offered
+        server.offersAgent = agent
         let media = Media()
         let store = HappyCallsStore(routes: server, mediaOpen: { _, events in
             media.lock.withLock { media.events = events }
@@ -103,6 +119,85 @@ final class HappyCallsStoreTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(10))
         }
         XCTFail("never: \(what)", file: file, line: line)
+    }
+
+    func testHomeUsesNoFocusAndStartsPresenceBeforeTheRelayIsReady() async throws {
+        let (store, server, media) = await make(agent: true)
+        try await store.startAgent(nil, title: "Happy", sidebarSpaceId: "work")
+        try await eventually("presence and peer while connecting") {
+            server.log.contains("heartbeat c1") && media.lock.withLock { media.peers.last == ["pa": "calls/c1/pa"] }
+        }
+        XCTAssertEqual(server.log.first, "agent home work")
+        let state = await store.current
+        XCTAssertEqual(state.active?.phase, .connecting)
+        XCTAssertNil(state.active?.channelId)
+        XCTAssertEqual(state.active?.call?.destination, .agent(id: "a1", title: "Launch"))
+        XCTAssertTrue(state.incoming.isEmpty && state.held.isEmpty)
+        do { try await store.join(callId: "c1"); XCTFail("Agent calls cannot be joined") } catch HappyCallsError.gone {}
+        await store.mutedUpdate(true)
+        XCTAssertEqual(media.lock.withLock { media.muted.last }, true)
+        await store.leave()
+        XCTAssertTrue(media.lock.withLock { media.closed })
+        try await eventually("one leave") { server.log.filter { $0 == "leave c1" }.count == 1 }
+    }
+
+    func testAgentFeatureNeedsBothFlagsAndNeverFallsBackToAnotherAgent() async throws {
+        XCTAssertFalse(HappyCallFeatures(messaging: false, agent: true).agent)
+        let (store, server, media) = await make()
+        do { try await store.startAgent(nil, title: nil, sidebarSpaceId: nil); XCTFail("Unflagged") } catch HappyCallsError.off {}
+        XCTAssertTrue(server.log.isEmpty)
+        await store.featuresUpdate(.init(messaging: true, agent: true))
+        do { try await store.startAgent("another", title: nil, sidebarSpaceId: nil); XCTFail("Wrong agent") } catch AgentClientError.invalidResponse {}
+        try await eventually { server.log == ["agent another none", "leave c1"] }
+        XCTAssertNil(media.lock.withLock { media.events })
+        let state = await store.current
+        XCTAssertNil(state.active)
+        XCTAssertNotNil(state.failure)
+    }
+
+    func testAgentReconnectRefreshesInPlaceAndKeepsGuestIdentity() async throws {
+        let (store, server, media) = await make(agent: true)
+        try await store.startAgent("a1", title: "Launch", sidebarSpaceId: nil)
+        try await eventually { media.lock.withLock { media.events != nil } }
+        media.events?.connection(.connected)
+        try await eventually { await store.current.active?.phase == .live }
+        server.lock.withLock {
+            server.calls["c1"]?.participants.append(.init(participantId: "p2", userId: "guest", broadcast: "calls/c1/p2", joinedAt: 2_000))
+        }
+        media.events?.connection(.reconnecting)
+        try await eventually("new session, both peers") {
+            media.lock.withLock { media.relays.last == "https://relay/2" && media.peers.last == ["pa": "calls/c1/pa", "p2": "calls/c1/p2"] }
+        }
+        XCTAssertEqual(server.log.filter { $0.hasPrefix("agent") || $0.hasPrefix("join") }, ["agent a1 none"])
+        await store.leave()
+    }
+
+    func testOnlyTheCurrentAgentsEndEventClosesMediaAndFailureIsVisible() async throws {
+        let (store, _, media) = await make(agent: true)
+        try await store.startAgent("a1", title: nil, sidebarSpaceId: nil)
+        try await eventually { media.lock.withLock { media.events != nil } }
+        func end(_ id: String) throws -> JSONValue {
+            let text = #"{"type":"calls.call.updated","payload":{"call":{"kind":"agent","id":"\#(id)","agentId":"a1","channelId":null,"status":"ended","endReason":"failed","startedBy":"me","startedAt":1000,"recording":false,"participants":[]}}}"#
+            return try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))
+        }
+        await store.receive(try end("c2"))
+        XCTAssertFalse(media.lock.withLock { media.closed })
+        await store.receive(try end("c1"))
+        XCTAssertTrue(media.lock.withLock { media.closed })
+        let state = await store.current
+        XCTAssertNil(state.active)
+        XCTAssertNotNil(state.failure)
+    }
+
+    func testFailedAgentStartKeepsTheServerMessageAndDoesNotRetry() async throws {
+        let (store, server, _) = await make(agent: true)
+        server.lock.withLock { server.startError = AgentClientError.status(503, code: "calls_unavailable", message: "Try again later.") }
+        do { try await store.startAgent(nil, title: nil, sidebarSpaceId: nil); XCTFail("Unavailable") }
+        catch HappyCallsError.refused(let words) { XCTAssertEqual(words, "Try again later.") }
+        let state = await store.current
+        XCTAssertEqual(state.failure, "Try again later.")
+        XCTAssertEqual(server.log, ["agent home none"])
+        XCTAssertNil(state.active)
     }
 
     func testStartsAConnectsAndLeaves() async throws {
