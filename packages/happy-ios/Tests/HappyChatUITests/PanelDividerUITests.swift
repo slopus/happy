@@ -70,7 +70,8 @@ final class PanelDividerUITests: XCTestCase {
         drag(app, from: widest.minX + 4, by: 2000)
         XCTAssertGreaterThanOrEqual(panel.frame.width, 339, "the conversation keeps a phone's width")
         shot(app, "divider-narrowest")
-        drag(app, from: panel.frame.minX + 4, by: -50)
+        // Well past the middle of a Duo's hinge, so the line lands at its far side.
+        drag(app, from: panel.frame.minX + 4, by: -70)
         let kept = panel.frame
 
         // Kept on the device.
@@ -79,8 +80,8 @@ final class PanelDividerUITests: XCTestCase {
         panel = try self.panel(app)
         XCTAssertEqual(panel.frame.minX, kept.minX, accuracy: 1, "as it was drawn")
 
-        // Tapped twice, as it started.
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.55)).withOffset(CGVector(dx: panel.frame.minX + 4, dy: 0)).doubleTap()
+        // Tapped twice, as it started. Never in the hinge, which is after the line on a Duo.
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.55)).withOffset(CGVector(dx: panel.frame.minX + (pad ? 4 : -4), dy: 0)).doubleTap()
         sleep(1)
         XCTAssertEqual(panel.frame.minX, start.minX, accuracy: 1, "reset")
     }
