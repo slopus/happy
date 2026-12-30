@@ -50,7 +50,7 @@ final class SetupWaitTests: XCTestCase {
 
     private func answer(_ status: Int, _ body: String) -> SetupWait.Answer { SetupWait.Answer(status: status, body: Data(body.utf8)) }
 
-    func testOnlyAnExplicitFalseSaysSetupIsUnderWay() {
+    func testOnlyAnExplicitFalseSaysSetupIsUnderWay() async {
         XCTAssertEqual(answer(200, #"{"completed":false}"#), .incomplete)
         XCTAssertEqual(answer(200, #"{"completed":false,"blocking":["x"],"gates":[]}"#), .incomplete)
         XCTAssertEqual(answer(200, #"{"completed":true}"#), .complete)
@@ -66,7 +66,7 @@ final class SetupWaitTests: XCTestCase {
         }
     }
 
-    func testTheMarkMovesOnlyAsTheComputerSays() {
+    func testTheMarkMovesOnlyAsTheComputerSays() async {
         for wait in [SetupWait.checking, .waiting] {
             XCTAssertEqual(wait.heard(.incomplete), .waiting)
             XCTAssertNil(wait.heard(.complete))
@@ -78,7 +78,7 @@ final class SetupWaitTests: XCTestCase {
     /// Onboarding's own flow walks the wait: one step the person may leave,
     /// gone when the computer says so, and nothing is ever completed from
     /// the phone.
-    func testTheWaitIsOneStepOfOnboardingsFlowThatIsNeverCompletedFromHere() throws {
+    func testTheWaitIsOneStepOfOnboardingsFlowThatIsNeverCompletedFromHere() async throws {
         XCTAssertNil(Onboarding.setup(.checking), "not said yet: nothing to walk")
         let waiting = try XCTUnwrap(Onboarding.setup(.waiting))
         let over = try XCTUnwrap(Onboarding.setup(nil))

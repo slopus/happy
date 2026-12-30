@@ -402,7 +402,7 @@ final class ChatHistoryPagerTests: XCTestCase {
         XCTAssertFalse(history.calls.contains { $0.hasPrefix("retry") })
     }
 
-    func testNothingOlderLeftSaysNoMessages() {
+    func testNothingOlderLeftSaysNoMessages() async {
         let history = HeldHistory()
         let (pager, _) = makePager(history)
         pager.receive(facts(empty: true, more: false, boundary: nil))

@@ -7,7 +7,7 @@ import XCTest
 /// module), so in a build without analytics every flag is off.
 @MainActor
 final class FeatureFlagTests: XCTestCase {
-    func testAYesCountsOnlyWhileSomethingAsks() {
+    func testAYesCountsOnlyWhileSomethingAsks() async {
         let flag = FeatureFlag(key: FeatureFlag.migrationNoteKey)
         flag.store(true)
         XCTAssertFalse(flag.isOn(optedOut: false), "nothing asks, as in a build without analytics")
@@ -19,7 +19,7 @@ final class FeatureFlagTests: XCTestCase {
     }
 
     /// Happy Desktop's two onboarding flags are off until PostHog says yes.
-    func testDesktopOnboardingFlagsAreOffUnanswered() {
+    func testDesktopOnboardingFlagsAreOffUnanswered() async {
         XCTAssertEqual(FeatureFlag.desktopLocalOneQR.key, "desktop-local-one-qr")
         XCTAssertEqual(FeatureFlag.desktopCloudQRSignIn.key, "desktop-cloud-qr-signin")
         for key in [FeatureFlag.desktopLocalOneQRKey, FeatureFlag.desktopCloudQRSignInKey] {
@@ -32,14 +32,14 @@ final class FeatureFlagTests: XCTestCase {
         }
     }
 
-    func testAHarnessAnswerNeedsNoAsk() {
+    func testAHarnessAnswerNeedsNoAsk() async {
         let flag = FeatureFlag(key: FeatureFlag.migrationNoteKey)
         flag.fixedAnswer = true
         XCTAssertTrue(flag.isOn(optedOut: false))
         XCTAssertFalse(flag.isOn(optedOut: true))
     }
 
-    func testObserversHearAnAnswerAndTheAskGoingAway() {
+    func testObserversHearAnAnswerAndTheAskGoingAway() async {
         let flag = FeatureFlag(key: FeatureFlag.migrationNoteKey)
         var heard = 0
         let observation = flag.observe { heard += 1 }
@@ -51,7 +51,7 @@ final class FeatureFlagTests: XCTestCase {
     }
 
     /// The answer kept per account by earlier builds is deleted.
-    func testTheOldStoredAnswerIsDeleted() {
+    func testTheOldStoredAnswerIsDeleted() async {
         let storage = InMemoryKeyValueStore()
         storage.set("true", forKey: "posthog.direct-connection-migration-note")
         _ = LocalSettings(storage: storage)

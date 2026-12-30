@@ -516,7 +516,7 @@ final class SubscriptionTests: XCTestCase {
         }
     }
 
-    func testTheTokenIsTheCustomersHexAndReadsBack() throws {
+    func testTheTokenIsTheCustomersHexAndReadsBack() async throws {
         let customer = "$RCAnonymousID:0123456789ab4def8123456789abcdef"
         let token = try XCTUnwrap(Subscription.token(customer))
         XCTAssertEqual(token.uuidString, "01234567-89AB-4DEF-8123-456789ABCDEF")
