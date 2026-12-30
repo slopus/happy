@@ -6632,6 +6632,7 @@ extension PolishText {
     public var native_files_readOnly: String { "Tylko do odczytu" }
     public var native_newTab_handbookDetail: String { "Przeczytaj, jak tu pracujemy" }
     public var native_newTab_memoryDetail: String { "Zobacz, co pamięta zespół" }
+    public var native_newTab_questsDetail: String { "Zobacz, do czego dąży Twój zespół" }
     public var native_newTab_filesDetail: String { "Przeglądaj skarbce zespołu" }
     public var native_setupSteps_phoneTitle: String { "Skonfiguruj Happy" }
     public var native_setupSteps_phoneBody: String { "Dokończ konfigurację na tym telefonie." }
@@ -6768,7 +6769,13 @@ extension PolishText {
         "\(name) (z AI)"
     }
     public var native_quests_untitled: String { "Misja" }
-    public var native_quests_section: String { "Misje" }
+    public var native_quests_title: String { "Misje" }
+    public var native_quests_loading: String { "Wczytywanie misji…" }
+    public var native_quests_none: String { "Nie ma jeszcze misji" }
+    public var native_quests_noneDetail: String { "Poproś agenta, aby utworzył misję, a pojawi się tutaj." }
+    public var native_quests_failed: String { "Nie udało się wczytać misji" }
+    public var native_quests_unavailable: String { "Ten serwer nie ma misji" }
+    public var native_quests_tryAgain: String { "Spróbuj ponownie" }
     public var native_quests_empty: String { "Nic tu jeszcze nie ma." }
     public func native_quests_owner(name: String) -> String {
         "Właściciel: \(name)"

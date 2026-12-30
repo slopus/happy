@@ -308,7 +308,7 @@ actor ClusterServer: AgentTransport {
         let fourth = ProcessInfo.processInfo.arguments.contains("-iconavatars") ? "channel:jump" : "channel:seven"
         let pinned = icons ? ["channel:general", "channel:launch", "channel:humans", fourth, "bot:helper", "channel:olga"] : ["channel:general", "bot:helper", "channel:olga"]
         let made = (ClusterWidgets.served ? ClusterWidgets.items : []) + (ClusterQuests.served ? ["quest:qstrelaunch"] : []) + (ClusterServerDocuments.served ? ClusterServerDocuments.items : []) + (placesItems ? placedItems : [])
-        // With quests, the server places `nav:quests` too, which the new sidebar draws nowhere.
+        // With quests, the server places `nav:quests` too, the Quests page.
         // `-folders`: the folders under #release, what they hold standing nowhere else.
         let folders = ClusterSidebarFolders.served ? ClusterSidebarFolders.items : []
         let folded = ClusterSidebarFolders.served ? ClusterSidebarFolders.held : []
@@ -1719,11 +1719,6 @@ final class ClusterHarness {
                     ClusterSearch.pick(scope, in: window)
                 }
             }
-            // `-quests -movequest <id>`: that quest up one in the Quests section, as its Move up does.
-            if let id = value("-movequest", in: arguments) {
-                try? await Task.sleep(for: .seconds(2))
-                await session.engine.moveQuest(id, by: -1)
-            }
             ClusterWidgets.measureIfAsked()
             if ClusterWidgetLife.served { return await ClusterWidgetLife.run(home: home, session: session, navigation: navigation, window: window) }
             switch open {
@@ -1763,6 +1758,9 @@ final class ClusterHarness {
                     try? await Task.sleep(for: .seconds(1.5))
                     files.open("vault:\(parts[1])")
                 }
+            case "quests":
+                // `-quests -open quests`: the Quests page.
+                navigation.pushViewController(QuestsViewController(session: session), animated: false)
             case let open? where open.hasPrefix("quest:"):
                 // `-quests -open quest:<id>`: a quest's screen.
                 let quest = QuestViewController(session: session, questId: String(open.dropFirst("quest:".count)))

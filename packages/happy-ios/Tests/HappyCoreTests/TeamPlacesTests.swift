@@ -200,7 +200,8 @@ final class TeamPlacesTests: XCTestCase {
 
     func testThePlacesAreSidebarItemsAndRows() {
         XCTAssertEqual([Handbook.navItem, Memory.navItem, Files.navItem], ["nav:handbook", "nav:memory", "nav:files"])
-        for (row, kind) in [(PlaceRows.handbook(label: "Handbook"), "handbook"), (PlaceRows.memory(label: "Memory"), "memory"), (PlaceRows.files(label: "Files"), "files")] {
+        for (row, kind) in [(PlaceRows.handbook(label: "Handbook"), "handbook"), (PlaceRows.memory(label: "Memory"), "memory"), (PlaceRows.files(label: "Files"), "files"),
+                            (PlaceRows.quests(label: "Quests"), "quests")] {
             XCTAssertEqual(row.id, "direct:\(kind)")
             XCTAssertEqual(row.targetKind, kind)
             XCTAssertEqual(SidebarArrangementRows.item(row), "nav:\(kind)")

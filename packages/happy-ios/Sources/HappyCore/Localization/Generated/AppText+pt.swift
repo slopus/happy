@@ -6632,6 +6632,7 @@ extension PortugueseText {
     public var native_files_readOnly: String { "Somente leitura" }
     public var native_newTab_handbookDetail: String { "Leia como o trabalho é feito aqui" }
     public var native_newTab_memoryDetail: String { "Veja o que sua equipe lembra" }
+    public var native_newTab_questsDetail: String { "Veja os objetivos da sua equipe" }
     public var native_newTab_filesDetail: String { "Navegue pelos cofres da sua equipe" }
     public var native_setupSteps_phoneTitle: String { "Configurar o Happy" }
     public var native_setupSteps_phoneBody: String { "Conclua a configuração neste celular." }
@@ -6768,7 +6769,13 @@ extension PortugueseText {
         "\(name) (com IA)"
     }
     public var native_quests_untitled: String { "Missão" }
-    public var native_quests_section: String { "Missões" }
+    public var native_quests_title: String { "Missões" }
+    public var native_quests_loading: String { "Carregando missões…" }
+    public var native_quests_none: String { "Ainda não há missões" }
+    public var native_quests_noneDetail: String { "Peça a um agente para criar uma e ela aparecerá aqui." }
+    public var native_quests_failed: String { "Não foi possível carregar as missões" }
+    public var native_quests_unavailable: String { "Este servidor não tem missões" }
+    public var native_quests_tryAgain: String { "Tentar de novo" }
     public var native_quests_empty: String { "Ainda não há nada aqui." }
     public func native_quests_owner(name: String) -> String {
         "Proprietário: \(name)"

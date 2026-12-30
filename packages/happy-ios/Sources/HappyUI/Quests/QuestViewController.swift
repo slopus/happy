@@ -5,7 +5,7 @@ import UIKit
 
 /// A Happy Cloud server's quest (`Quest`, prototype): its avatar
 /// large, its name and its owner, over a body with nothing in it yet.
-/// Opened from its row in home's Quests or a `happy://quests/<id>`
+/// Opened from the Quests page, its tab in the sidebar or a `happy://quests/<id>`
 /// link; kept current from home's list, which `quests.changed` reads
 /// again. One home doesn't hold yet is read by its ID. Its owner has Edit
 /// in the bar: its name and its icon, in the picker every kind's Edit opens

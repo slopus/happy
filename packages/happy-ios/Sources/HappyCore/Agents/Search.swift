@@ -126,7 +126,7 @@ public enum Search {
             if row.targetKind == "space", let id = row.targetId { return "space:\(id)" }
             // A channel is its own, wherever it is filed.
             if row.targetKind == MessagingRows.channelKind, let id = row.targetId { return "channel:\(id)" }
-            // A quest, its tab and its row in Quests as one.
+            // A quest, by its tab.
             if let id = Quest.opened(row) { return Quest.searchKey(id) }
             if let page = PlaceRows.pageId(row) { return "page:\(page)" }
             return row.id
@@ -201,7 +201,7 @@ public enum Search {
                 candidate.detail = row.about?.kind.label ?? agentKindLabel(row.targetKind == "agent" ? "chat" : row.targetKind)
             case "space", "openSpace":
                 candidate.detail = L.native_search_space
-            case Quest.rowKind, Quest.sectionKind:
+            case Quest.rowKind:
                 candidate.detail = L.native_quests_untitled
             default:
                 if row.kind == .session {

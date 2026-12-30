@@ -6632,6 +6632,7 @@ extension JapaneseText {
     public var native_files_readOnly: String { "読み取り専用" }
     public var native_newTab_handbookDetail: String { "ここでの仕事の進め方を読む" }
     public var native_newTab_memoryDetail: String { "チームが覚えていることを見る" }
+    public var native_newTab_questsDetail: String { "チームが目指していることを見る" }
     public var native_newTab_filesDetail: String { "チームのボールトを見る" }
     public var native_setupSteps_phoneTitle: String { "Happy を設定" }
     public var native_setupSteps_phoneBody: String { "このスマートフォンで設定を完了します。" }
@@ -6768,7 +6769,13 @@ extension JapaneseText {
         "\(name)（AI使用）"
     }
     public var native_quests_untitled: String { "クエスト" }
-    public var native_quests_section: String { "クエスト" }
+    public var native_quests_title: String { "クエスト" }
+    public var native_quests_loading: String { "クエストを読み込み中…" }
+    public var native_quests_none: String { "クエストはまだありません" }
+    public var native_quests_noneDetail: String { "エージェントに作成を頼むと、ここに表示されます。" }
+    public var native_quests_failed: String { "クエストを読み込めませんでした" }
+    public var native_quests_unavailable: String { "このサーバーにはクエストがありません" }
+    public var native_quests_tryAgain: String { "再試行" }
     public var native_quests_empty: String { "まだ何もありません。" }
     public func native_quests_owner(name: String) -> String {
         "オーナー: \(name)"

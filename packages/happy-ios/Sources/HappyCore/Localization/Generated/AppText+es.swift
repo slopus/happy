@@ -6632,6 +6632,7 @@ extension SpanishText {
     public var native_files_readOnly: String { "Solo lectura" }
     public var native_newTab_handbookDetail: String { "Lee cómo se trabaja aquí" }
     public var native_newTab_memoryDetail: String { "Mira lo que recuerda tu equipo" }
+    public var native_newTab_questsDetail: String { "Mira qué objetivos tiene tu equipo" }
     public var native_newTab_filesDetail: String { "Explora las bóvedas de tu equipo" }
     public var native_setupSteps_phoneTitle: String { "Configurar Happy" }
     public var native_setupSteps_phoneBody: String { "Termina la configuración en este teléfono." }
@@ -6768,7 +6769,13 @@ extension SpanishText {
         "\(name) (con IA)"
     }
     public var native_quests_untitled: String { "Misión" }
-    public var native_quests_section: String { "Misiones" }
+    public var native_quests_title: String { "Misiones" }
+    public var native_quests_loading: String { "Cargando misiones…" }
+    public var native_quests_none: String { "Aún no hay misiones" }
+    public var native_quests_noneDetail: String { "Pídele a un agente que cree una y aparecerá aquí." }
+    public var native_quests_failed: String { "No se pudieron cargar las misiones" }
+    public var native_quests_unavailable: String { "Este servidor no tiene misiones" }
+    public var native_quests_tryAgain: String { "Reintentar" }
     public var native_quests_empty: String { "Aún no hay nada aquí." }
     public func native_quests_owner(name: String) -> String {
         "Propietario: \(name)"

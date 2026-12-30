@@ -6,8 +6,9 @@ import HappyWire
 /// A Happy Cloud server's quests on `ClusterServer` (`-quests`):
 /// the `quests` flag on in `GET /v0/config`, and three quests, one in
 /// a picture, one in an emoji and one with none, as happy-cluster lists
-/// them. `-open quest:<id>` opens one's screen; `-movequest <id>`
-/// moves one up in the Quests section. Search is served (`POST
+/// them. `-open quests` opens the Quests page (`-questsnone`: there are
+/// none; `-questsfail`: the list can't be read), `-open quest:<id>` one's
+/// screen. Search is served (`POST
 /// /v0/search`): the quests whose names hold the query, as `quest`
 /// results; `-find <query>` types it into home's search. With `-open
 /// quest:<id> -edit`, its owner's Edit opens the picker.
@@ -52,6 +53,9 @@ enum ClusterQuests {
         switch path {
         case "/v0/config": return ok(#"{"config":{},"featureFlags":["quests"]}"#)
         case "/v0/quests":
+            let given = ProcessInfo.processInfo.arguments
+            if given.contains("-questsnone") { return ok(#"{"quests":[]}"#) }
+            if given.contains("-questsfail") { return HTTP1Response(status: 500, headers: ["content-type": "application/json"], body: Data(#"{"error":"internal"}"#.utf8)) }
             listsRead += 1
             guard late, listsRead == 1, let value = try? JSONValue.decode(Data(quests.utf8)),
                   let body = try? JSONEncoder().encode(JSONValue.object(["quests": .array((value["quests"]?.arrayValue ?? []).filter { $0["id"]?.stringValue != "qstrelaunch" })])) else { return ok(quests) }

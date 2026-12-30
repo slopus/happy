@@ -22,6 +22,7 @@ public enum MarkTint {
         case "pipelines": return (Palette.tileTeal, Palette.tileTealFill)
         case "widgets", "widget": return (Palette.tilePurple, Palette.tilePurpleFill)
         case "handbook": return (Palette.tileGreen, Palette.tileGreenFill)
+        case "quests": return (Palette.tileOrange, Palette.tileOrangeFill)
         case "memory": return (Palette.tileTeal, Palette.tileTealFill)
         case "files", "vault": return (Palette.tileIndigo, Palette.tileIndigoFill)
         case "surface":

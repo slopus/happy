@@ -825,7 +825,7 @@ final class HomeViewController: UIViewController {
         }
         let names = Dictionary(teammates.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         return HappyCore.Search.Names(surfaces: named, artifacts: titles, conversations: conversations, channels: channels, people: names, v2: session?.home.serves("searchV2") == true,
-                                      quests: session?.home.quests != nil, cluster: session?.isCloud == true, documents: session?.home.documents?.on == true)
+                                      quests: session?.home.questsOn == true, cluster: session?.isCloud == true, documents: session?.home.documents?.on == true)
     }
 
     /// A sidebar row's glyph among the results, as the computer's result
@@ -1058,6 +1058,7 @@ final class HomeViewController: UIViewController {
         if shown is HandbookViewController { return rows.first { $0.targetKind == "handbook" }?.id }
         if shown is MemoryViewController { return rows.first { $0.targetKind == "memory" }?.id }
         if shown is FilesViewController { return rows.first { $0.targetKind == "files" }?.id }
+        if shown is QuestsViewController { return rows.first { $0.targetKind == Quest.pageKind }?.id }
         if let channel = shown as? ChannelViewController { return MessagingRows.rowId(channel.channelId) }
         if let ref = (shown as? any ServerDocumentShowing)?.server?.ref { return rows.first { $0.about == ref }?.id }
         if let quest = shown as? QuestViewController { return rows.first { Quest.opened($0) == quest.questId }?.id }
@@ -1233,11 +1234,6 @@ final class HomeViewController: UIViewController {
     /// Unpin, Remove from sidebar, as desktop's), then what else it has; an
     /// empty widget's takes the widget away.
     func menu(_ row: Row) -> [[MenuItem]]? {
-        // A Quests row: its owner's Edit, then Move up and Move down.
-        if row.targetKind == Quest.sectionKind {
-            let groups = iconMenu(row) + (questMenu(row).map { [$0] } ?? [])
-            return groups.isEmpty ? nil : groups
-        }
         let groups = (messagingMenu(row) ?? []) + (sharedMenu(row) ?? []) + iconMenu(row)
         let messaging = groups.isEmpty ? nil : groups
         guard arrangement != nil, let store = session?.engine.arrangement else { return messaging }
@@ -1319,18 +1315,6 @@ final class HomeViewController: UIViewController {
                 self?.tellUnsaved()
             }
         }
-    }
-
-    /// A row of the Quests section: Move up and Move down, the person's
-    /// own order on this device (`SyncEngine.moveQuest`).
-    private func questMenu(_ row: Row) -> [MenuItem]? {
-        guard row.targetKind == Quest.sectionKind, let id = row.targetId, let session,
-              let shown = session.home.quests, let index = shown.firstIndex(where: { $0.id == id }) else { return nil }
-        let engine = session.engine
-        var items: [MenuItem] = []
-        if index > 0 { items.append(MenuItem(title: Strings.Todos.moveUp, icon: "arrow-up") { Task { await engine.moveQuest(id, by: -1) } }) }
-        if index < shown.count - 1 { items.append(MenuItem(title: Strings.Todos.moveDown, icon: "arrow-down") { Task { await engine.moveQuest(id, by: 1) } }) }
-        return items.isEmpty ? nil : items
     }
 
     /// A folder's menu, in every row's order: where it stands (pin or unpin
@@ -1574,6 +1558,7 @@ final class HomeViewController: UIViewController {
         case "handbook": return HandbookViewController(session: session)
         case "memory": return MemoryViewController(session: session)
         case "files": return FilesViewController(session: session)
+        case Quest.pageKind: return QuestsViewController(session: session)
         default:
             return Quest.opened(row).map { QuestViewController(session: session, questId: $0, title: row.label) }
         }

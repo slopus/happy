@@ -6632,6 +6632,7 @@ extension SimplifiedChineseText {
     public var native_files_readOnly: String { "只读" }
     public var native_newTab_handbookDetail: String { "了解这里的工作方式" }
     public var native_newTab_memoryDetail: String { "查看团队记住的内容" }
+    public var native_newTab_questsDetail: String { "查看团队正在努力的目标" }
     public var native_newTab_filesDetail: String { "浏览团队的保管库" }
     public var native_setupSteps_phoneTitle: String { "设置 Happy" }
     public var native_setupSteps_phoneBody: String { "在此手机上完成设置。" }
@@ -6768,7 +6769,13 @@ extension SimplifiedChineseText {
         "\(name)（使用 AI）"
     }
     public var native_quests_untitled: String { "征程" }
-    public var native_quests_section: String { "征程" }
+    public var native_quests_title: String { "征程" }
+    public var native_quests_loading: String { "正在加载征程…" }
+    public var native_quests_none: String { "还没有征程" }
+    public var native_quests_noneDetail: String { "让智能体创建一个，它就会显示在这里。" }
+    public var native_quests_failed: String { "无法加载征程" }
+    public var native_quests_unavailable: String { "此服务器没有征程" }
+    public var native_quests_tryAgain: String { "重试" }
     public var native_quests_empty: String { "这里还没有内容。" }
     public func native_quests_owner(name: String) -> String {
         "所有者：\(name)"
