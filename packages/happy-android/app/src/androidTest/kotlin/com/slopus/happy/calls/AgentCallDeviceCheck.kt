@@ -13,6 +13,8 @@ import androidx.compose.runtime.mutableStateOf
 import com.slopus.happy.ui.connection.AgentVoiceSummary
 import com.slopus.happy.ui.connection.AgentVoiceScreen
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -144,13 +146,15 @@ class AgentCallDeviceCheck {
             }
         }
         val toggle = rule.onNodeWithTag("voice-legacy-switch", useUnmergedTree = true)
-        toggle.assertExists()
+        toggle.assertIsOff()
         capture("settings-enabled")
         toggle.performClick()
         until("explicit legacy setting persisted") { "member" in preferences.legacy.value }
+        toggle.assertIsOn()
         capture("settings-legacy")
         toggle.performClick()
         until("plugin default restored") { "member" !in preferences.legacy.value }
+        toggle.assertIsOff()
         rule.runOnIdle { enabled.value = false }
         rule.onNodeWithText(app.getString(R.string.calls_voice_off), useUnmergedTree = true).assertExists()
         capture("settings-disabled")
@@ -197,6 +201,13 @@ class AgentCallDeviceCheck {
                 call.performClick()
                 rule.onNodeWithText(app.getString(R.string.calls_start)).performClick()
                 until("show $name") { store.snapshot.value.agentFailure == refusal }
+                val words = when (refusal) {
+                    CallRefusal.VoiceChanged -> R.string.calls_voice_changed
+                    CallRefusal.VoiceDisabled -> R.string.calls_voice_off
+                    else -> R.string.calls_voice_payment
+                }
+                rule.onNodeWithText(app.getString(words), useUnmergedTree = true).assertExists()
+                rule.onNodeWithText(app.getString(R.string.calls_voice_confirm)).assertDoesNotExist()
                 capture("refused-$name")
                 assertTrue(store.snapshot.value.active == null)
                 if (refusal != CallRefusal.VoicePayment) assertTrue(api.isEmpty())
