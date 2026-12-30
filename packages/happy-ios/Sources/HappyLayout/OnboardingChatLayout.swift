@@ -378,6 +378,16 @@ public enum OnboardingChatLayout {
         return start
     }
 
+    /// The foot of what is to be in sight: the last row's, or, while the
+    /// person's words are the last said and the agent's dots are still to
+    /// come, the dots' under them. So an answer that has to move the chat
+    /// on (the batch it answers was taller than the screen) moves it once.
+    public static func foot(_ rows: [Row], placed: [Placed], line: CGFloat = Metrics.line) -> CGFloat {
+        let last = placed.last?.frame.maxY ?? 0
+        guard let mine = rows.lastIndex(where: { if case .user = $0 { true } else { false } }), !rows[(mine + 1)...].contains(where: { $0.side == 0 }) else { return last }
+        return max(last, placed[mine].frame.maxY + Metrics.turnGap + typing(line: line).height)
+    }
+
     /// How far the transcript reaches, and where it is scrolled to, as the
     /// chat goes on (Kirill, 2026-12-19). The agent's latest batch is
     /// brought to `anchor` of the way down what is in sight (`visible`, the
@@ -390,6 +400,9 @@ public enum OnboardingChatLayout {
     /// only when something came, grew or the room changed). While the batch is the
     /// last thing said (`answered` false) its top never goes closer than 12
     /// to the top of what is in sight: one taller than that shows its start.
+    /// Answered, that no longer holds it: the answer and the dots come into
+    /// room that is there, and where there is none the chat goes on once,
+    /// with the answer, just far enough to show both (`foot`).
     /// Offsets are the scroll's own: `-top` shows the content's top.
     public static func follow(content: CGFloat, kept: CGFloat, batch: CGFloat?, arrives: Bool, last: CGFloat?, answered: Bool = false,
                               offset: CGFloat, frame: CGFloat, top: CGFloat, bottom: CGFloat) -> (height: CGFloat, offset: CGFloat) {

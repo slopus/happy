@@ -1138,7 +1138,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         let answered = batch.map { batch in
             rows.dropFirst(batch + 1).contains { if case .user = $0.0 { true } else { $0.1 === typing } }
         } ?? false
-        let foot = placed.rows.last?.frame.maxY ?? 0
+        let foot = OnboardingChatLayout.foot(rows.map(\.0), placed: placed.rows)
         let moved = rows.count != rowCount || abs(floor - bottom - laidFrame) > 0.5 || foot > laidFoot + 0.5
         laidFrame = floor - bottom
         laidFoot = foot

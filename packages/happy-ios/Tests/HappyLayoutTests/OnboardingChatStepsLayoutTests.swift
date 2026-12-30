@@ -183,6 +183,21 @@ final class OnboardingChatStepsLayoutTests: XCTestCase {
         XCTAssertEqual(L.lead(visible: 708), (708 * 0.3).rounded() - 12)
     }
 
+    /// The person's answer brings the room for the dots under it with it,
+    /// so where the chat has to go on it does once, and the dots move nothing.
+    func testAnAnswerMakesRoomForTheDotsAfterIt() {
+        let column = CGRect(x: 16, y: 0, width: 361, height: 0)
+        let asked: [L.Row] = [.agent(CGSize(width: 200, height: 1200))], mine = asked + [.user(CGSize(width: 60, height: 22))]
+        func foot(_ rows: [L.Row]) -> CGFloat { L.foot(rows, placed: L.transcript(rows, column: column).rows) }
+        XCTAssertEqual(foot(asked), 12 + 1220, "nothing kept while the agent waits")
+        XCTAssertEqual(foot(mine), foot(asked) + 16 + 42 + 16 + 42)
+        XCTAssertEqual(foot(mine + [.typing]), foot(mine))
+        XCTAssertEqual(foot(mine + [.note(CGSize(width: 100, height: 18))]), foot(mine), "a quiet line under it is in that room")
+        // Once the agent has spoken, its own last row.
+        XCTAssertEqual(foot(mine + [.agent(CGSize(width: 60, height: 44))]), foot(asked) + 16 + 42 + 16 + 64)
+        XCTAssertEqual(L.foot([], placed: []), 0)
+    }
+
     /// One curve and no overshoot, the same numbers as Desktop's and Android's.
     func testTheMotionIsTheContracts() {
         typealias M = L.Motion
