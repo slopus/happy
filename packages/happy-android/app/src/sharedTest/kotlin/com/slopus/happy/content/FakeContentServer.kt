@@ -66,10 +66,12 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
     val calls = CopyOnWriteArrayList<String>()
     val bodies = CopyOnWriteArrayList<JsonObject>()
 
-    /** Its tasks' conversations are read, empty, and sent to: every `/send` as it came, one whose answer was lost too. Off, that is [rest]'s. */
+    /** Its tasks' conversations are read, with what was sent to them alone, and sent to: every `/send` as it came, one whose answer was lost too. Off, that is [rest]'s. */
     var talks = false
     val sent = CopyOnWriteArrayList<JsonObject>()
-    /** The next so many sends don't arrive. */
+    /** Of each conversation, by the ID it was sent under: once, however often it came. */
+    private val messages = HashMap<String, LinkedHashMap<String, JsonObject>>()
+    /** The next so many sends arrive, but their answers are lost. */
     @Volatile var losesSends = 0
 
     private var cursor = 0
@@ -139,7 +141,11 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
         if (one.kind == null || listOf(ContentKind.Quest, ContentKind.Artifact).any { one.kind == it.wire && it.flag !in flags }) emptyMap() else mapOf("about" to about(one))
 
     /** One version of the artifact [id] holds: its [type], and its [files], the first its entry. */
-    class Version(val type: String, vararg val files: Pair<String, ByteArray>)
+    class Version(val type: String, vararg val files: Pair<String, ByteArray>) {
+        /** The agent that wrote it, of another task; null for the task's own. */
+        var writer: String? = null
+        fun by(agentId: String) = apply { writer = agentId }
+    }
 
     private val versions = HashMap<String, MutableList<Version>>()
 
@@ -148,8 +154,8 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
         val all = versions.getOrPut(id) { ArrayList() }
         all += next
         if (all.size > 1 && told) tell("taskArtifact.updated", buildJsonObject {
-            put("taskArtifactId", id); put("previousVersion", version(all.size - 1)); put("version", version(all.size))
-            put("changes", buildJsonObject { put("latestVersion", all.size) })
+            put("taskArtifactId", id); put("agentId", id); put("previousVersion", version(all.size - 1)); put("version", version(all.size))
+            put("changes", buildJsonObject { put("latestVersion", all.size); put("source", JsonNull); put("updatedSource", JsonNull) })
         })
     }
 
@@ -160,7 +166,8 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
     private fun manifest(id: String, number: Int, version: Version) = buildJsonObject {
         // The agent's ID, as the contract has it, and never what says whose it is.
         put("artifactId", id); put("number", number); put("major", 1); put("minor", number - 1); put("title", "Not the task's name"); put("createdAt", System.currentTimeMillis())
-        put("createdBy", buildJsonObject { put("kind", "agent"); put("agentId", id) })
+        // Never whose task or bot that agent is: this one's readers may not see it.
+        put("createdBy", buildJsonObject { put("kind", "agent"); put("agentId", version.writer ?: id); put("botId", JsonNull) }); put("source", JsonNull)
         val files = version.files.map { (path, bytes) -> buildJsonObject { put("path", path); put("mimeType", mime(path)); put("size", bytes.size) } }
         put("entry", files.first()); put("files", JsonArray(files))
     }
@@ -172,7 +179,7 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
         if (parts.isEmpty()) return ok(buildJsonObject {
             put("artifact", buildJsonObject {
                 put("id", one.id); put("type", all.last().type); put("title", one.title ?: "New Task"); put("status", "active")
-                put("latestVersion", all.size); put("version", version(all.size)); put("canEdit", one.writes)
+                put("latestVersion", all.size); put("version", version(all.size)); put("canEdit", one.writes); put("source", JsonNull); put("updatedSource", JsonNull)
             })
         })
         if (parts[0] != "versions") return refuse(404)
@@ -249,7 +256,7 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
             return if (ContentKind.Quest.flag in flags) synchronized(this) { ok(quests()) } else refuse(404)
         }
         val given = body?.let { runCatching { AgentClient.json.parseToJsonElement(it.decodeToString()).obj }.getOrNull() }
-        if (talks) synchronized(this) { conversation(method, route, given) }?.let { return it }
+        if (talks) synchronized(this) { conversation(method, route, given) }?.let { if (method == "GET") slow?.await(); return it }
         val answer = synchronized(this) { own(method, route, given, headers["Range"]) } ?: return rest?.request(method, path, credential, body, headers, category) ?: refuse(404)
         if (method == "GET") slow?.await()
         if (method != "GET" && loseNextAnswer) {
@@ -265,15 +272,23 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
         val one = held[parts[0]]?.takeIf { parts.size == 2 } ?: return null
         if (!reads(one)) return refuse(404)
         return when ("$method ${parts[1]}") {
-            "GET bootstrap" -> ok(buildJsonObject { put("agent", agent(one)); put("mode", AgentClient.json.parseToJsonElement(MODE)); put("pending", JsonArray(emptyList())); put("cursor", "c0") })
+            "GET bootstrap" -> ok(buildJsonObject { put("agent", agent(one)); put("mode", AgentClient.json.parseToJsonElement(MODE)); put("pending", JsonArray(messages[one.id]?.values.orEmpty().toList())); put("cursor", "c0") })
             "GET messages" -> ok(buildJsonObject { put("runs", JsonArray(emptyList())); put("hasMore", false); put("cursor", "c0") })
             "POST send" -> {
                 sent += body!!
+                if (!one.writes) return refuse(403)
+                val message = messages.getOrPut(one.id) { LinkedHashMap() }.getOrPut(body["id"].str!!) {
+                    buildJsonObject {
+                        put("id", body["id"].str); put("role", "user"); put("status", "accepted"); put("createdAt", System.currentTimeMillis()); put("delivery", "steer"); put("mode", body["mode"] ?: JsonNull); put("runId", JsonNull)
+                        put("content", JsonArray(listOf(buildJsonObject { put("type", "text"); put("text", body["text"].str) })))
+                        put("metadata", buildJsonObject { put("userId", me) })
+                    }
+                }
                 if (losesSends > 0) {
                     losesSends--
                     throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
                 }
-                if (one.writes) ok(JsonObject(emptyMap())) else refuse(403)
+                ok(buildJsonObject { put("message", message) })
             }
             else -> null
         }

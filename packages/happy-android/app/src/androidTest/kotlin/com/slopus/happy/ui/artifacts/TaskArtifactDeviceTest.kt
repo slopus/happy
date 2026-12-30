@@ -10,6 +10,7 @@ import android.graphics.pdf.PdfDocument
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -105,6 +106,7 @@ class TaskArtifactDeviceTest {
     private val device = UiDevice.getInstance(instrumentation)
     private val prefix = InstrumentationRegistry.getArguments().getString("shots") ?: "phone"
     private val dir = File(app.getExternalFilesDir(null), "task-artifacts").apply { mkdirs() }
+    private val files = File(app.cacheDir, "task-artifact-${System.nanoTime()}")
     private lateinit var scope: CoroutineScope
     private lateinit var daemon: ServerSocket
     private lateinit var session: AgentSession
@@ -179,7 +181,7 @@ class TaskArtifactDeviceTest {
         fun json(text: String) = "application/json" to text.toByteArray()
         fun manifest(number: Int): String {
             val files = all[number - 1].second.map { (name, bytes) -> """{"path":"$name","mimeType":"${mime(name)}","size":${bytes.size}}""" }
-            return """{"artifactId":"$id","number":$number,"major":1,"minor":${number - 1},"title":"${TITLES[id]}","createdAt":${System.currentTimeMillis()},"createdBy":{"kind":"agent","agentId":"$id"},"entry":${files.first()},"files":[${files.joinToString(",")}]}"""
+            return """{"artifactId":"$id","number":$number,"major":1,"minor":${number - 1},"title":"${TITLES[id]}","createdAt":${System.currentTimeMillis()},"source":null,"createdBy":{"kind":"agent","agentId":"${if (id == "stats") "stranger" else id}","botId":null},"entry":${files.first()},"files":[${files.joinToString(",")}]}"""
         }
         return when {
             parts.size == 1 -> json("""{"artifact":{"id":"$id","type":"${all.last().first}","title":"${TITLES[id]}","status":"active","latestVersion":${all.size},"version":"0${all.size}","canEdit":${id !in READ}}}""")
@@ -228,6 +230,9 @@ class TaskArtifactDeviceTest {
         }
     }
 
+    /** A `/send`'s body as the message it became. */
+    private fun message(body: String) = org.json.JSONObject(body).let { """{"id":"${it.getString("id")}","role":"user","status":"accepted","createdAt":${System.currentTimeMillis()},"delivery":"steer","mode":null,"runId":null,"content":[{"type":"text","text":"${it.getString("text")}"}],"metadata":{"userId":"u1"}}""" }
+
     /** The page's stream, until its reader loses the task: then a last frame says so, or none does. */
     private fun stream(socket: Socket, id: String) = socket.getOutputStream().run {
         fun chunk(text: String) { write("${text.length.toString(16)}\r\n$text\r\n".toByteArray()); flush() }
@@ -259,15 +264,15 @@ class TaskArtifactDeviceTest {
                 route == "/v0/health" -> ok(health)
                 route == "/v0/config" -> ok("""{"config":$config}""")
                 route == "/v0/permissions" -> ok("""{"owner":false,"granted":["content.write"],"known":["content.write"]}""")
-                gone.any { route.startsWith("/v0/agents/$it") } -> TransportResponse(403, body = """{"error":"No.","code":"no_access"}""".toByteArray())
-                method == "POST" && route.endsWith("/send") -> { sent += body!!.decodeToString(); ok("{}") }
-                route.startsWith("/v0/agents/") && route.endsWith("/bootstrap") -> ok("""{"agent":${agent(route.split('/')[3])},"mode":{"providerId":"codex","modelId":"openai/gpt-5.6-sol","effort":"medium","serviceTier":null,"permissionMode":"auto"},"pending":[],"cursor":"c0"}""")
+                gone.any { route.startsWith("/v0/agents/$it") } -> TransportResponse(403, mapOf("content-type" to "application/json"), """{"error":"No.","code":"no_access"}""".toByteArray())
+                method == "POST" && route.endsWith("/send") -> { sent += body!!.decodeToString(); ok("""{"message":${message(sent.last())}}""") }
+                route.startsWith("/v0/agents/") && route.endsWith("/bootstrap") -> ok("""{"agent":${agent(route.split('/')[3])},"mode":{"providerId":"codex","modelId":"openai/gpt-5.6-sol","effort":"medium","serviceTier":null,"permissionMode":"auto"},"pending":[${if (route.split('/')[3] == "stats") sent.joinToString(",", transform = ::message) else ""}],"cursor":"c0"}""")
                 route.startsWith("/v0/agents/") && route.endsWith("/messages") -> ok("""{"runs":[],"hasMore":false,"cursor":"c0"}""")
                 route == "/v0/bootstrap/desktop" -> ok(
                     """{"health":$health,"config":$config,"projects":[],"workspaces":[],"bots":[],"tasks":[${(TITLES.keys - gone).joinToString(",", transform = ::task)}],"taskMemberships":[${(TITLES.keys - gone).mapIndexed { index, id -> """{"taskId":"task-$id","orderKey":"$index"}""" }.joinToString(",")}],"cursor":"c0","profile":{"userId":"u1"}}""",
                 )
                 route.startsWith("/v0/agents/") && route.count { it == '/' } == 3 -> ok("""{"agent":${agent(route.substringAfterLast('/'))}}""")
-                else -> TransportResponse(404, body = """{"error":"Not found.","code":"not_found"}""".toByteArray())
+                else -> TransportResponse(404, mapOf("content-type" to "application/json"), """{"error":"Not found.","code":"not_found"}""".toByteArray())
             }
         }
 
@@ -327,7 +332,7 @@ class TaskArtifactDeviceTest {
         val connections = AgentConnections(ExpoSecureStore(prefs("secrets"), AndroidKeyStoreKeys(strongBox = false), keychainService = "task-artifacts"), prefs("registry"), makeTransport = { Server() })
         val origin = AgentOrigin.parse("https://acme.${HappyCloud.base ?: "happy-clusters.com"}")
         val id = runBlocking { connections.addServer(origin, OAuthCredential("jwt", "happy", "${origin.value}/refresh", "refresh", origin.value, userId = "u1"), AccessToken("access", null), fallbackName = "Acme").id }
-        session = AgentSession(id, connections, null, MutableStateFlow(true), scope, { Server() })
+        session = AgentSession(id, connections, File(files, "catalog.json"), MutableStateFlow(true), scope, { Server() })
         frames.trySend("event: hello\ndata: {\"cursor\":\"c0\",\"gap\":false,\"resumed\":true,\"daemonId\":\"d1\"}\n\n")
         val end = System.currentTimeMillis() + 20_000
         while (!session.catalog.value.loaded || session.contents!!.offer.value == null) {
@@ -340,6 +345,7 @@ class TaskArtifactDeviceTest {
         scenario?.close()
         scope.cancel()
         daemon.close()
+        files.deleteRecursively()
     }
 
     @OptIn(ExperimentalComposeUiApi::class)
@@ -355,7 +361,8 @@ class TaskArtifactDeviceTest {
                         nav = rememberNavController()
                         ProvideWindowLayout(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
                             NavHost(nav, startDestination = "home") {
-                                composable("home") { Text("home") }
+                                // Clear of the status bar, under which nothing is found.
+                                composable("home") { Text("home", Modifier.safeDrawingPadding()) }
                                 composable<ConversationRoute> { entry ->
                                     val route = entry.toRoute<ConversationRoute>()
                                     ContentPageEntry(session, nav, entry, route) { place ->
@@ -385,7 +392,7 @@ class TaskArtifactDeviceTest {
         ConversationScreen(state, ConversationScreenActions(onBack = place.onBack), about = place.content?.let { contentAbout(it) }, beside = place.beside, bubbles = true, sent = place.sent)
     }
 
-    private fun sees(what: BySelector, words: String) = assertTrue("never came: $words; asked ${asked.takeLast(10)}", device.wait(Until.hasObject(what), 30_000))
+    private fun sees(what: BySelector, words: String) { device.wait(Until.hasObject(what), 30_000) == true || throw AssertionError("never came: $words; asked ${asked.takeLast(25)}") }
     private fun text(words: String) = By.textContains(words)
 
     private fun shot(name: String, dark: Boolean) {
@@ -484,8 +491,9 @@ class TaskArtifactDeviceTest {
         val end = System.currentTimeMillis() + 15_000
         while (sent.isEmpty() && System.currentTimeMillis() < end) Thread.sleep(50)
         shot("button-sent", dark)
-        assertEquals("$sent", 1, sent.count { "\"text\":\"$words\"" in it })
+        assertEquals("$sent; asked ${asked.takeLast(25)}", 1, sent.count { "\"text\":\"$words\"" in it })
         assertTrue("to its own task", asked.count { it.endsWith("/send") } == 1 && "POST /v0/agents/stats/send" in asked)
+        assertFalse("$asked", asked.any { "stranger" in it })
         nothingOfTheCatalog()
     }
     @Test fun aButtonSpeaksLight() = buttonSpeaks(false)
@@ -507,9 +515,11 @@ class TaskArtifactDeviceTest {
         assertTrue("an ended stream closes nothing by itself", device.hasObject(By.res(ContentTags.SIDEBAR)))
         if (closed) tell("task.left", """{"membership":{"taskId":"task-board","orderKey":"1"}}""") else tell("policies.changed", "{}")
         sees(text("no longer available"), "why it closed")
+        shot("lost-2-closed", dark)
+        // The alert is a window of its own: what is under it is found once it is gone.
+        device.findObject(By.text(app.getString(R.string.common_ok))).click()
         sees(By.text("home"), "the page before")
         assertFalse(device.hasObject(text("Team board")))
-        shot("lost-2-closed", dark)
         nothingOfTheCatalog()
     }
     @Test fun losingItWithALastWordLight() = loses(false, closed = true)

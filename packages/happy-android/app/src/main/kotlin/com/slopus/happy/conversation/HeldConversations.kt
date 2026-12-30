@@ -50,10 +50,10 @@ class HeldConversations(private val scope: CoroutineScope) {
 
     /** [agentId]'s conversation: the one held or parked, or else [make]'s, started. */
     fun hold(agentId: String, make: () -> Conversation): Hold = synchronized(this) {
-        val entry = held.getOrPut(agentId) {
-            Entry(parked.remove(agentId) ?: make().also { it.start() }).also {
-                loaded.value = loaded.value + (agentId to it.conversation)
-            }
+        val entry = held[agentId] ?: Entry(parked.remove(agentId) ?: make().also { it.start() }).also {
+            held[agentId] = it
+            // Said once it is held: who waits for it on this thread may hold it from here, before this returns.
+            loaded.value = loaded.value + (agentId to it.conversation)
         }
         Hold(entry.conversation).also {
             entry.holds += it

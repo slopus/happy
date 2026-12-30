@@ -23,6 +23,7 @@ import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.browser.BrowserLink
 import com.slopus.happy.connection.NoReturns
 import com.slopus.happy.references.HappyReferences
+import com.slopus.happy.ui.conversation.makeConversation
 import com.slopus.happy.ui.browser.openOutside
 import com.slopus.happy.ui.browser.rememberNetworkAvailable
 import com.slopus.happy.ui.components.StartedEffect
@@ -159,10 +160,25 @@ private class TaskArtifactHolder(private val session: AgentSession, private val 
     /**
      * Sends [text] as the person's next message, as a card in the chat does:
      * through the conversation itself, which the sidebar the caller opened
-     * holds from its first frame.
+     * holds from its first frame. That may be the first anyone opened it, so
+     * it goes once the conversation was read, from this phone or the server,
+     * or couldn't be: before, it doesn't know the model its agent runs on, and
+     * the server's default would be sent in its place. Held until then, so
+     * the words go though the page is left meanwhile.
      */
     fun say(text: String) {
-        viewModelScope.launch { session.conversations.loadedConversations.mapNotNull { it[agentId] }.first().send(text) }
+        viewModelScope.launch {
+            session.conversations.loadedConversations.mapNotNull { it[agentId] }.first()
+            val hold = session.conversations.hold(agentId) { session.makeConversation(agentId, null) }
+            session.conversationScope.launch {
+                try {
+                    hold.conversation.state.first { it.loaded }
+                    hold.conversation.send(text)
+                } finally {
+                    hold.release()
+                }
+            }
+        }
     }
 
     override fun onCleared() = artifact.close()

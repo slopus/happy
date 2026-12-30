@@ -12,6 +12,7 @@ import com.slopus.happy.artifacts.ArtifactMedia
 import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.browser.BrowserFetcher
 import com.slopus.happy.browser.browserNetwork
+import com.slopus.happy.conversation.HeldConversations
 import com.slopus.happy.genui.Action
 import com.slopus.happy.ui.artifacts.ArtifactUi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,9 +31,11 @@ internal class GenUiArtifactFixture(
     /** Whether the computer reports `capabilities.plugins`, so a `plugin` button runs. */
     val plugins: StateFlow<Boolean> = MutableStateFlow(false),
     val onOpenPlugin: (plugin: Action.Plugin, submit: String?) -> Unit = { _, _ -> },
+    /** The chats held, where a result is told and read; null holds none. */
+    conversations: HeldConversations? = null,
 ) {
     val secrets = GenUiSecretApi(client)
-    val actions = GenUiActionApi(client, null)
+    val actions = GenUiActionApi(client, conversations)
     val state = GenUiState.of(client, source, version)
     var ui by mutableStateOf<ArtifactUi.GenUi?>(null)
         private set

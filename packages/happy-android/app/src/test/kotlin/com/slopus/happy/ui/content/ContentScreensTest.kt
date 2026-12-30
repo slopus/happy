@@ -798,6 +798,51 @@ class ContentScreensTest {
         assertEquals(1, inChat())
     }
 
+    /** Its conversation opens with the tap, so nothing goes before it knows the model its agent runs on; then it goes, the page left or not. */
+    private fun waitsForItsConversation(leaves: Boolean) {
+        cardOnScreen(writes = true)
+        val read = CompletableDeferred<Unit>()
+        server.slow = read
+        rule.onNode(button).performClick()
+        until("its conversation") { shows("chat p") }
+        aWhile()
+        assertEquals("not before it is read", 0, server.sent.size + inChat())
+        if (leaves) {
+            rule.runOnIdle { nav.popBackStack() }
+            until("the page before") { stack() == listOf("home") }
+        }
+        server.slow = null
+        read.complete(Unit)
+        until("it went") { server.sent.isNotEmpty() }
+        aWhile()
+        assertEquals(listOf("openai/gpt-5.6-sol"), server.sent.map { (it["mode"] as JsonObject)["modelId"].let { id -> (id as JsonPrimitive).content } })
+    }
+    @Test fun aButtonWaitsForItsConversationsModel() = waitsForItsConversation(leaves = false)
+    @Test fun aButtonsWordsGoThoughThePageIsLeft() = waitsForItsConversation(leaves = true)
+
+    /** Written by an agent of another task, which nobody here may be able to see: nothing asks for that one or names it, and what is done on it is this task's. */
+    @Test fun aVersionAnotherTasksAgentWroteIsThisTasks() {
+        artifactsAlone()
+        server.talks = true
+        server.put(artifact, "p", "Third quarter", owner = "u2")
+        server.publish("p", card().by("stranger"))
+        connect()
+        host(open("p"))
+        until("the card") { rule.onAllNodes(button).fetchSemanticsNodes().isNotEmpty() }
+        server.publish("p", card().by("stranger"))
+        until("its history") { server.calls.count { it.endsWith("/versions/latest") } > 1 }
+        until("the menu has it") { runCatching { rule.node(ContentTags.MORE).performClick() }; shows(ArtifactHistoryTags.ACTION) }
+        rule.node(ArtifactHistoryTags.ACTION).performClick()
+        until("its versions, each with its time") { rule.onAllNodes(hasTestTag(ArtifactHistoryTags.ROW), useUnmergedTree = true).fetchSemanticsNodes().size == 2 }
+        shot("artifact-history-another-agent")
+        assertFalse(says("stranger") || says("null"))
+        rule.onAllNodes(hasTestTag(ArtifactHistoryTags.ROW), useUnmergedTree = true)[0].performClick()
+        until("the card again") { !shows(ArtifactHistoryTags.SHEET) }
+        rule.onNode(button).assertIsEnabled().performClick()
+        until("said in this task's chat") { shows("chat p") && inChat() == 1 }
+        assertTrue("${server.calls} ${agent.calls}", (server.calls + agent.calls).none { "stranger" in it })
+    }
+
     /** Who only reads has the button, off, and it turns on and off with their right to write. */
     @Test fun aReadersButtonIsOff() {
         cardOnScreen(writes = false)
