@@ -58,21 +58,22 @@ final class ServerDocumentLayoutTests: XCTestCase {
         XCTAssertFalse(fits(402, false))
         XCTAssertFalse(fits(956, false), "a phone on its side")
         XCTAssertFalse(fits(494), "beside home in portrait")
-        XCTAssertFalse(fits(739))
-        XCTAssertTrue(fits(740))
+        XCTAssertFalse(fits(699))
+        XCTAssertTrue(fits(700))
+        XCTAssertTrue(fits(744), "a small iPad upright")
         XCTAssertTrue(SidePanelLayout.fits(duo, isRegularWidth: true))
         XCTAssertFalse(SidePanelLayout.fits(.init(size: CGSize(width: 669, height: 951)), isRegularWidth: true), "a Duo upright")
-        XCTAssertFalse(SidePanelLayout.fits(.init(size: CGSize(width: 800, height: 669), right: 84), isRegularWidth: true), "the system's edge is no room")
+        XCTAssertFalse(SidePanelLayout.fits(.init(size: CGSize(width: 780, height: 669), right: 84), isRegularWidth: true), "the system's edge is no room")
     }
 
     func testTheSidebarIsAsWideAsItWasDrawnWithinWhatBothNeed() {
-        XCTAssertEqual(SidePanelLayout.widths(pad), 320 ... 474)
+        XCTAssertEqual(SidePanelLayout.widths(pad), 340 ... 514)
         XCTAssertEqual(SidePanelLayout.width(420, in: pad), 420)
-        XCTAssertEqual(SidePanelLayout.width(100, in: pad), 320)
-        XCTAssertEqual(SidePanelLayout.width(2000, in: pad), 474, "the content keeps 400")
+        XCTAssertEqual(SidePanelLayout.width(100, in: pad), 340)
+        XCTAssertEqual(SidePanelLayout.width(2000, in: pad), 514, "the content keeps 360")
         // Kept from a wider window, held again in a narrower one.
         XCTAssertEqual(SidePanelLayout.width(700, in: .init(size: CGSize(width: 1376, height: 1032))), 700)
-        XCTAssertEqual(SidePanelLayout.width(700, in: .init(size: CGSize(width: 740, height: 1032))), 340)
+        XCTAssertEqual(SidePanelLayout.width(700, in: .init(size: CGSize(width: 740, height: 1032))), 380)
         let drawn = SidePanelLayout(pad, open: true, wanted: 420, displayScale: 2)
         XCTAssertEqual(drawn.content.width, 454)
         XCTAssertEqual(drawn.panel, CGRect(x: 454, y: 0, width: 420, height: 834))
@@ -104,8 +105,8 @@ final class ServerDocumentLayoutTests: XCTestCase {
     }
 
     func testTheLineIsNeverUnderTheHinge() {
-        XCTAssertEqual(SidePanelLayout.widths(duo), 320 ... 467)
-        for wanted in stride(from: CGFloat(300), through: 480, by: 1) {
+        XCTAssertEqual(SidePanelLayout.widths(duo), 340 ... 507)
+        for wanted in stride(from: CGFloat(300), through: 520, by: 1) {
             for room in [duo, mirrored] {
                 let panel = SidePanelLayout(room, open: true, wanted: wanted, displayScale: 3).panel
                 let line = room.rightToLeft ? panel.maxX : panel.minX

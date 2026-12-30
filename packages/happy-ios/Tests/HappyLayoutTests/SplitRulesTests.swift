@@ -34,16 +34,30 @@ final class SplitRulesTests: XCTestCase {
     }
 
     func testTheSidebarIsAsWideAsItWasDrawnWithinWhatTheMainPanelNeeds() {
-        XCTAssertEqual(SplitRule.sidebarWidths(windowWidth: 768), 340 ... 340, "no room to share")
-        XCTAssertEqual(SplitRule.sidebarWidths(windowWidth: 834), 340 ... 394, "an 11-inch iPad upright: the main panel keeps 440")
-        XCTAssertEqual(SplitRule.sidebarWidths(windowWidth: 1210), 340 ... 470, "on its side: a document and its conversation still fit")
-        XCTAssertEqual(SplitRule.sidebarWidths(windowWidth: 1376), 340 ... 480)
+        XCTAssertEqual(SplitRule.sidebarWidths(windowWidth: 768), 340 ... 368, "the main panel keeps 400")
+        XCTAssertEqual(SplitRule.sidebarWidths(windowWidth: 834), 340 ... 434, "an 11-inch iPad upright")
+        XCTAssertEqual(SplitRule.sidebarWidths(windowWidth: 1210), 340 ... 480, "on its side")
         XCTAssertEqual(SplitRule.sidebarWidth(windowWidth: 1210, wanted: 420), 420)
-        XCTAssertEqual(SplitRule.sidebarWidth(windowWidth: 834, wanted: 420), 394, "held again as the window turns")
+        XCTAssertEqual(SplitRule.sidebarWidth(windowWidth: 834, wanted: 480), 434, "held again as the window turns")
         XCTAssertEqual(SplitRule.sidebarWidth(windowWidth: 1210, wanted: 100), 340)
-        for width in stride(from: CGFloat(1080), through: 1400, by: 10) {
-            let main = width - SplitRule.sidebarWidth(windowWidth: width, wanted: 1000)
+    }
+
+    func testTheSidebarNarrowsThenGivesWayToADocumentAndItsConversation() {
+        XCTAssertEqual(SplitRule.sidebarWidth(windowWidth: 1210, wanted: 480, pair: true), 480)
+        XCTAssertEqual(SplitRule.sidebarWidth(windowWidth: 1100, wanted: 480, pair: true), 400)
+        XCTAssertEqual(SplitRule.sidebarWidth(windowWidth: 1040, pair: true), 340)
+        func gives(_ width: CGFloat, _ height: CGFloat = 1000, _ pair: Bool = true) -> Bool { SplitRule.givesWay(window: CGSize(width: width, height: height), pair: pair) }
+        XCTAssertFalse(gives(1040), "all three")
+        XCTAssertTrue(gives(1032), "a 13-inch iPad upright")
+        XCTAssertTrue(gives(834))
+        XCTAssertFalse(gives(834, 1000, false), "nothing to give way to")
+        XCTAssertFalse(gives(834, 479), "too low a window")
+        XCTAssertFalse(gives(699), "the two don't fit alone")
+        for width in stride(from: CGFloat(700), through: 1400, by: 1) {
+            let window = CGSize(width: width, height: 800)
+            let main = SplitRule.givesWay(window: window, pair: true) ? width : width - SplitRule.sidebarWidth(windowWidth: width, wanted: 1000, pair: true)
             XCTAssertTrue(SidePanelLayout.fits(.init(size: CGSize(width: main, height: 800)), isRegularWidth: true), "\(width)")
+            XCTAssertGreaterThanOrEqual(SplitRule.pairRoom(window: window), 700)
         }
     }
 

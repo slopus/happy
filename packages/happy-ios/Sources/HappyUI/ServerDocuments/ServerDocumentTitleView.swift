@@ -93,6 +93,7 @@ final class ServerDocumentTitleView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         let words = note.text?.isEmpty == false
+        field.textAlignment = effectiveUserInterfaceLayoutDirection == .rightToLeft ? .right : .left
         let layout = ServerDocumentTitleLayout(size: room.size, titleHeight: ceil(field.font?.lineHeight ?? 0) + 2, noteHeight: words ? ceil(note.font.lineHeight) : nil)
         let room = room, mirrored = effectiveUserInterfaceLayoutDirection == .rightToLeft
         func placed(_ frame: CGRect) -> CGRect {

@@ -252,10 +252,10 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
         guard let host, !closed else { return }
         // For everyone who may open it, view only included. Outermost, over
         // the sidebar it opens.
-        sidebarItem.accessibilityLabel = sidebar != nil ? Strings.ServerDocuments.closeSidebar : Strings.ServerDocuments.openSidebar
-        sidebarItem.accessibilityHint = sidebar != nil ? nil : Strings.ServerDocuments.chat
+        sidebarItem.accessibilityLabel = isBeside ? Strings.ServerDocuments.closeSidebar : Strings.ServerDocuments.openSidebar
+        sidebarItem.accessibilityHint = isBeside ? nil : Strings.ServerDocuments.chat
         // Typing its title takes the bar.
-        guard !titleView.field.isEditing else { return host.navigationItem.setRightBarButtonItems((sidebar == nil ? [] : [sidebarItem]) + [doneItem], animated: false) }
+        guard !titleView.field.isEditing else { return host.navigationItem.setRightBarButtonItems((isBeside ? [sidebarItem] : []) + [doneItem], animated: false) }
         host.navigationItem.setRightBarButtonItems([sidebarItem, moreItem, viewers], animated: false)
     }
 
@@ -357,7 +357,13 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
     }
 
     /// Beside the content, or a screen of its own over it.
-    private var sidebarOpen: Bool { chat?.navigationController != nil }
+    private var sidebarOpen: Bool { chat?.navigationController != nil && sidebar?.isTucked != true }
+
+    /// Its conversation is beside the content (`ShellViewController.pairChanged`).
+    var isBeside: Bool { sidebar?.isOpen == true }
+
+    /// The room it stood in is wanted: the content is as it was.
+    func closeBeside() { if isBeside { closeSidebar(animated: true) } }
 
     /// What the content has of the host's `bounds`: all of it, but for the sidebar beside it.
     func contentFrame(_ bounds: CGRect) -> CGRect {
@@ -381,7 +387,7 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
 
     /// The title keeps to its content, beside a sidebar whose own bar is in the same row.
     private func titleReach(_ host: UIViewController) -> ClosedRange<CGFloat>? {
-        guard let sidebar, sidebar.isOpen, ServerDocumentSidebar.hasVerticalBar(host) else { return nil }
+        guard let sidebar, sidebar.isOpen else { return nil }
         let frame = host.view.convert(sidebar.contentFrame, to: nil)
         return frame.minX ... max(frame.minX, frame.maxX - DocumentScreenLayout.Metrics.padding)
     }
@@ -390,15 +396,15 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
     /// becomes a screen over the content.
     func laidOut() {
         guard let host else { return }
-        guard let sidebar, !Self.fitsSidebar(host) else {
+        guard let sidebar, sidebar.isTucked == Self.fitsSidebar(host) else {
             sidebar?.place()
             titleView.reach = titleReach(host)
             resumeTyping()
             return
         }
         DispatchQueue.main.async { [weak self] in
-            guard let self, let host = self.host, self.sidebar === sidebar, !Self.fitsSidebar(host) else { return }
-            goOver(host, sidebar)
+            guard let self, let host = self.host, self.sidebar === sidebar, sidebar.isTucked == Self.fitsSidebar(host) else { return }
+            if sidebar.isTucked { comeBack(sidebar) } else { goOver(host, sidebar) }
         }
     }
 
@@ -434,14 +440,30 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
         resumeTyping()
     }
 
+    /// There is room for both again. What has the keyboard keeps it.
+    private func comeBack(_ sidebar: ServerDocumentSidebar) {
+        guard host?.navigationController?.transitionCoordinator == nil else { return }
+        sidebar.untuck(animated: false)
+        showItems()
+    }
+
     /// The other way. What the person is typing in stays in sight: the
-    /// content, where that is what they type in.
+    /// content, where that is what they type in, its conversation back
+    /// beside it when there is room.
     private func goOver(_ host: UIViewController, _ sidebar: ServerDocumentSidebar) {
         defer { resumeTyping() }
         let screens = sidebar.content.viewControllers
         let typed = host.navigationController?.view.typedIn ?? ScreenMoves.typedIn
         guard let navigation = host.navigationController, navigation.topViewController === host, host.presentedViewController == nil, !screens.isEmpty,
-              typed.map({ $0.isDescendant(of: sidebar.content.view) }) ?? true else { return closeSidebar() }
+              typed.map({ $0.isDescendant(of: sidebar.content.view) }) ?? true else {
+            if screens.isEmpty { closeSidebar() } else { sidebar.tuck() }
+            return showItems()
+        }
+        putOver(screens, in: navigation, from: sidebar)
+        showItems()
+    }
+
+    private func putOver(_ screens: [UIViewController], in navigation: UINavigationController, from sidebar: ServerDocumentSidebar) {
         ScreenMoves.perform(in: navigation.view) {
             self.sidebar = nil
             sidebar.remove()
@@ -449,7 +471,6 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
             navigation.view.setNeedsLayout()
             navigation.view.layoutIfNeeded()
         }
-        showItems()
     }
 
     /// The keyboard goes on where it was before the window changed.
@@ -464,7 +485,7 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
     }
 
     private func toggleSidebar() {
-        if sidebar == nil { openSidebar() } else { closeSidebar(animated: true) }
+        if isBeside { closeSidebar(animated: true) } else { openSidebar() }
     }
 
     private func closeSidebar(animated: Bool = false) {
@@ -472,6 +493,7 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
         sidebar = nil
         chat = nil
         showItems()
+        if let host { ShellViewController.over(host)?.pairChanged() }
     }
 
     /// Opens it with its task's conversation. The content stays where it was
@@ -496,6 +518,11 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
     /// both, a screen of its own over it, as on every phone.
     private func showSidebar(_ opening: Opening) {
         guard let host, let navigation = host.navigationController else { return }
+        if let sidebar, sidebar.isTucked {
+            if Self.fitsSidebar(host) { sidebar.untuck(animated: true) } else { putOver(sidebar.content.viewControllers, in: navigation, from: sidebar) }
+            if let messageId = opening.messageId { _ = chat?.focus(.init(conversation: .agent(ref.id), messageId: messageId)) }
+            return showItems()
+        }
         let chat = ChatViewController(session: session, agentId: ref.id, title: shownTitle, spaceId: nil, intro: nil, focusing: opening.messageId, about: about)
         chat.openingDraft = opening.draft
         chat.startsTyping = opening.typing
