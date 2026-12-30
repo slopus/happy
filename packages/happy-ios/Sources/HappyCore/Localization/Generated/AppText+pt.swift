@@ -5283,6 +5283,9 @@ extension PortugueseText {
     public var native_tablet_replayIllustration: String { "Reproduzir a ilustração de novo" }
     public var native_tablet_hideSidebar: String { "Ocultar barra lateral" }
     public var native_tablet_showSidebar: String { "Mostrar barra lateral" }
+    public var native_tablet_sidebarWidth: String { "Largura da barra lateral" }
+    public var native_tablet_conversationWidth: String { "Largura da conversa" }
+    public var native_tablet_resetWidth: String { "Redefinir largura" }
     public var native_taskDrafts_marker: String { "Rascunho" }
     public var native_tasks_heading: String { "Tarefas" }
     public var native_tasks_composerKind: String { "Tarefa" }

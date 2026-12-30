@@ -33,6 +33,20 @@ final class SplitRulesTests: XCTestCase {
         XCTAssertEqual(SplitRule.sidebarWidth(windowWidth: 1376), 360, "on its side")
     }
 
+    func testTheSidebarIsAsWideAsItWasDrawnWithinWhatTheMainPanelNeeds() {
+        XCTAssertEqual(SplitRule.sidebarWidths(windowWidth: 768), 340 ... 340, "no room to share")
+        XCTAssertEqual(SplitRule.sidebarWidths(windowWidth: 834), 340 ... 394, "an 11-inch iPad upright: the main panel keeps 440")
+        XCTAssertEqual(SplitRule.sidebarWidths(windowWidth: 1210), 340 ... 470, "on its side: a document and its conversation still fit")
+        XCTAssertEqual(SplitRule.sidebarWidths(windowWidth: 1376), 340 ... 480)
+        XCTAssertEqual(SplitRule.sidebarWidth(windowWidth: 1210, wanted: 420), 420)
+        XCTAssertEqual(SplitRule.sidebarWidth(windowWidth: 834, wanted: 420), 394, "held again as the window turns")
+        XCTAssertEqual(SplitRule.sidebarWidth(windowWidth: 1210, wanted: 100), 340)
+        for width in stride(from: CGFloat(1080), through: 1400, by: 10) {
+            let main = width - SplitRule.sidebarWidth(windowWidth: width, wanted: 1000)
+            XCTAssertTrue(SidePanelLayout.fits(.init(size: CGSize(width: main, height: 800)), isRegularWidth: true), "\(width)")
+        }
+    }
+
     func testTheMainPanelSitsBesideTheFloatingSidebar() {
         let beside = MainPanelLayout(size: CGSize(width: 1032, height: 1376), safeArea: LayoutInsets(top: 32, left: 320, bottom: 20, right: 0))
         XCTAssertEqual(beside.panel, CGRect(x: 320, y: 0, width: 712, height: 1376))

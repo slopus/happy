@@ -5283,6 +5283,9 @@ extension RussianText {
     public var native_tablet_replayIllustration: String { "Воспроизвести иллюстрацию ещё раз" }
     public var native_tablet_hideSidebar: String { "Скрыть боковую панель" }
     public var native_tablet_showSidebar: String { "Показать боковую панель" }
+    public var native_tablet_sidebarWidth: String { "Ширина боковой панели" }
+    public var native_tablet_conversationWidth: String { "Ширина беседы" }
+    public var native_tablet_resetWidth: String { "Сбросить ширину" }
     public var native_taskDrafts_marker: String { "Черновик" }
     public var native_tasks_heading: String { "Задачи" }
     public var native_tasks_composerKind: String { "Задача" }

@@ -5283,6 +5283,9 @@ extension PolishText {
     public var native_tablet_replayIllustration: String { "Odtwórz ilustrację ponownie" }
     public var native_tablet_hideSidebar: String { "Ukryj pasek boczny" }
     public var native_tablet_showSidebar: String { "Pokaż pasek boczny" }
+    public var native_tablet_sidebarWidth: String { "Szerokość paska bocznego" }
+    public var native_tablet_conversationWidth: String { "Szerokość rozmowy" }
+    public var native_tablet_resetWidth: String { "Zresetuj szerokość" }
     public var native_taskDrafts_marker: String { "Szkic" }
     public var native_tasks_heading: String { "Zadania" }
     public var native_tasks_composerKind: String { "Zadanie" }

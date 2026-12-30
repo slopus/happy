@@ -5283,6 +5283,9 @@ extension SimplifiedChineseText {
     public var native_tablet_replayIllustration: String { "再次播放插图" }
     public var native_tablet_hideSidebar: String { "隐藏边栏" }
     public var native_tablet_showSidebar: String { "显示边栏" }
+    public var native_tablet_sidebarWidth: String { "边栏宽度" }
+    public var native_tablet_conversationWidth: String { "对话宽度" }
+    public var native_tablet_resetWidth: String { "重置宽度" }
     public var native_taskDrafts_marker: String { "草稿" }
     public var native_tasks_heading: String { "任务" }
     public var native_tasks_composerKind: String { "任务" }

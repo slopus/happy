@@ -498,6 +498,7 @@ actor ClusterServerDocuments {
     /// `-open` and `-panel`, on home in the phone's stack or the app's shell.
     @MainActor static func open(_ open: String, session: Session, home: AgentHomeViewController, window: UIWindow, show: (UIViewController) -> Void) async -> Bool {
         UpdatesProbe.install(in: window)
+        if ProcessInfo.processInfo.arguments.contains("-sizes") { sizes(window) }
         await known(session)
         if open == "composemenu" {
             show(NewTabViewController(session: session))
@@ -540,6 +541,25 @@ actor ClusterServerDocuments {
                 try? await Task.sleep(for: .seconds(seconds))
                 let screen = window.screen.bounds
                 window.frame = CGRect(x: 0, y: 0, width: width == 0 ? screen.width : width, height: screen.height)
+            }
+        }
+    }
+
+    @MainActor private static func folds(_ window: UIWindow) -> String {
+        guard #available(iOS 27.1, *) else { return "" }
+        let all = window.reservedRegions(kind: .division, options: .includeInactive) + window.reservedRegions(kind: .occlusion, options: .includeInactive)
+        return " bar=\(window.traitCollection.verticalBarEdge.rawValue) folds=" + all.map { "\($0.kind == .division ? "div" : "occ")\($0.frame) m=\($0.margins) on=\($0.isActive)" }.joined(separator: "; ")
+    }
+
+    /// `-sizes`: the window's size, class and safe area on the console, whenever they change.
+    @MainActor private static func sizes(_ window: UIWindow) {
+        Task {
+            var last = ""
+            while !Task.isCancelled {
+                let traits = window.traitCollection, safe = window.safeAreaInsets
+                let now = "SIZES \(window.bounds.size) h=\(traits.horizontalSizeClass.rawValue) v=\(traits.verticalSizeClass.rawValue) safe=\(safe) idiom=\(traits.userInterfaceIdiom.rawValue) scale=\(traits.displayScale)" + folds(window)
+                if now != last { print(now); last = now }
+                try? await Task.sleep(for: .milliseconds(200))
             }
         }
     }
