@@ -235,11 +235,17 @@ class ContentTasksTest {
     @Test fun oneThisAppCantShowIsPlainUntilItChanges() = runBlocking {
         has("a", "Plan", "artifact")
         val tasks = tasks()
-        tasks.plain("a", true)
+        tasks.plain("a")
+        event("taskArtifact.updated", buildJsonObject { put("taskArtifactId", "b") })
+        delay(30)
         assertEquals(setOf("a"), tasks.plain.value)
-        tasks.plain("a", false)
+        event("taskArtifact.updated", buildJsonObject { put("taskArtifactId", "a") })
+        eventually { tasks.plain.value.isEmpty() }
+        // Or may have, unheard: the snapshot was read again.
+        tasks.plain("a")
+        tasks.settled()
         assertTrue(tasks.plain.value.isEmpty())
-        tasks.plain("a", true)
+        tasks.plain("a")
         theirs["a"] = false
         left("a")
         eventually { forgotten == listOf("a" to ContentKind.Artifact) && tasks.plain.value.isEmpty() }

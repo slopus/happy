@@ -2,7 +2,6 @@ package com.slopus.happy.ui.artifacts
 
 import android.content.res.Resources
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
@@ -62,8 +61,8 @@ internal class TaskArtifact(
     private val agentId: String,
     events: SharedFlow<AgentEvent>,
     private val scope: CoroutineScope,
-    /** Told of each change, for a page that has given way to the plain task. */
-    private val changed: () -> Unit = {},
+    /** It is of a type this app doesn't know: its page gives way to the plain task. */
+    private val unknown: () -> Unit = {},
     /** The server has none for the person: whether its task is still theirs is to be asked. */
     private val gone: () -> Unit = {},
     private val make: (ArtifactRef) -> ArtifactLoader,
@@ -80,8 +79,7 @@ internal class TaskArtifact(
     init {
         scope.launch {
             events.collect { event ->
-                if (event.type == AgentEvent.HELLO || (event.type == UPDATED && event.data.string("taskArtifactId") == agentId)) {
-                    changed()
+                if (event.type == AgentEvent.HELLO || (event.type == ArtifactSource.Task.UPDATED && event.data.string("taskArtifactId") == agentId)) {
                     due.update { it + 1 }
                 }
             }
@@ -106,7 +104,7 @@ internal class TaskArtifact(
         val now = shownState.value
         if (!now.settled) {
             now.open(returns)
-            if (now === shownState.value && now.state.value is ArtifactUi.Message) gone()
+            if (now === shownState.value) tell(now)
             return
         }
         if (pinned != null && now.version != null) return try {
@@ -122,15 +120,21 @@ internal class TaskArtifact(
             newer.open(returns)
             // Another was picked while this one was read.
             if (now !== shownState.value) return
-            if (newer.state.value is ArtifactUi.Message) gone()
             val better = newer.state.value !is ArtifactUi.Message && newer.version?.number != now.version?.number
             if (better || now.version == null) {
                 kept = true
                 show(newer)
             }
+            tell(newer)
         } finally {
             if (!kept) newer.close()
         }
+    }
+
+    private fun tell(read: ArtifactLoader) = when (read.state.value) {
+        is ArtifactUi.Message -> gone()
+        ArtifactUi.Unknown -> unknown()
+        else -> Unit
     }
 
     private fun show(loader: ArtifactLoader) {
@@ -141,16 +145,12 @@ internal class TaskArtifact(
     private fun load(number: Int?): ArtifactLoader = make(ArtifactRef(agentId, number ?: 1, "", "", followsLatest = number == null, pinned = number != null))
 
     fun close() = shownState.value.close()
-
-    companion object {
-        const val UPDATED = "taskArtifact.updated"
-    }
 }
 
 private class TaskArtifactHolder(session: AgentSession, agentId: String, resources: Resources) : ViewModel() {
     val artifact = TaskArtifact(
         agentId, session.events, viewModelScope,
-        changed = { session.contents?.plain(agentId, false) },
+        unknown = { session.contents?.plain(agentId) },
         gone = { viewModelScope.launch { session.contents?.check(agentId) } },
     ) { ref -> artifactLoader(session, viewModelScope, resources, ArtifactSource.Task(agentId), ref) }
 
@@ -227,7 +227,6 @@ internal fun ArtifactContent(page: ContentPage) {
     val ui by loader.state.collectAsStateWithLifecycle()
     val version by loader.shown.collectAsStateWithLifecycle()
     val latest by loader.latest.collectAsStateWithLifecycle()
-    LaunchedEffect(loader, ui) { if (ui == ArtifactUi.Unknown) session.contents?.plain(agentId, true) }
     val opener = page.places.opener
     val actions = rememberTaskArtifactActions(session, page.places.connectionId, loader, opener, page.places.onBack, page.places.open)
     val history = remember(version, latest) {

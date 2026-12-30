@@ -422,11 +422,13 @@ private fun ArtifactDocument(
 ) {
     val links = remember(ui) { { raw: String -> onLink(raw) } }
     // Its Happy links follow what they name, read again off the main thread as that changes.
-    val blocks by produceState(ui.blocks, ui, references) {
+    // Kept with what they are of: another version takes this one's place where it is scrolled to.
+    val read by produceState(ui to ui.blocks, ui, references) {
         if (references != null && References.mayHold(ui.text)) {
-            value = withContext(Dispatchers.Default) { parseMarkdownDocument(resolve(ui.text, references)) }
+            value = ui to withContext(Dispatchers.Default) { parseMarkdownDocument(resolve(ui.text, references)) }
         }
     }
+    val blocks = read.takeIf { it.first === ui }?.second ?: ui.blocks
     val previous = ui.previous
     var diff by rememberSaveable(ui.path, previous != null) { mutableStateOf(previous != null && opensOnDiff) }
     Column(Modifier.fillMaxSize()) {
