@@ -1098,6 +1098,16 @@ class ContentScreensTest {
     @Test fun emptyTodoListDark() = picture(list, "todo-list-empty-dark", empty = true, dark = true)
     @Test fun sidebarOnAPhone() = picture(doc, "sidebar-phone-light", chat = true)
     @Test @Config(qualifiers = TABLET) fun todoListTablet() = picture(list, "todo-list-tablet-sidebar", chat = true)
+    // Real windows: a Galaxy Z Fold7 either way up, a Pixel Fold and Pixel 9 Pro Fold on their sides, small tablets.
+    @Test @Config(qualifiers = FOLD7_SIDE) fun documentFold7Sideways() = picture(doc, "document-fold7-832x750", chat = true)
+    @Test @Config(qualifiers = FOLD7_UP) fun documentFold7Upright() = picture(doc, "document-fold7-750x832", chat = true)
+    @Test @Config(qualifiers = PIXEL_FOLD_SIDE) fun todoListPixelFold() = picture(list, "todo-list-pixelfold-841x701", chat = true)
+    @Test @Config(qualifiers = PIXEL_FOLD_UP) fun todoListPixelFoldUpright() = picture(list, "todo-list-pixelfold-674x841", chat = true)
+    @Test @Config(qualifiers = TABLET_UP) fun documentTabletUpright() = picture(doc, "document-tablet-800x1280", chat = true)
+    @Test @Config(qualifiers = TABLET) fun documentTabletDark() = picture(doc, "document-tablet-dark-1280x800", chat = true, dark = true)
+    @Test @Config(qualifiers = SMALL_PHONE) fun documentSmallPhone() = picture(doc, "document-small-phone-360x640", empty = true)
+    @Test @Config(qualifiers = FOLD7_SIDE, fontScale = 1.5f) fun documentFold7LargeText() = picture(doc, "document-fold7-large-text", chat = true)
+    @Test @Config(qualifiers = "ar-rXB-ldrtl-w832dp-h750dp-xhdpi") fun documentFold7Rtl() = picture(doc, "document-fold7-rtl", chat = true)
     private fun questPicture(name: String, chat: Boolean = false, dark: Boolean = false, own: Boolean = true) {
         org.junit.Assume.assumeTrue(dir != null)
         questsAlone()
@@ -1128,6 +1138,12 @@ class ContentScreensTest {
 
     private companion object {
         const val TABLET = "w1280dp-h800dp-xhdpi"
+        const val TABLET_UP = "w800dp-h1280dp-xhdpi"
+        const val FOLD7_SIDE = "w832dp-h750dp-xhdpi"
+        const val FOLD7_UP = "w750dp-h832dp-xhdpi"
+        const val PIXEL_FOLD_SIDE = "w841dp-h701dp-xhdpi"
+        const val PIXEL_FOLD_UP = "w674dp-h841dp-xhdpi"
+        const val SMALL_PHONE = "w360dp-h640dp-xhdpi"
         val SECRET = listOf("Aardvark milk", "Quokka bread")
         val PEOPLE = listOf("u1" to "Sam Rivers", "u2" to "Ada Lovelace", "u3" to "Grace Hopper", "u4" to "Linus Pauling")
     }
