@@ -140,4 +140,20 @@ describe('createSessionMetadata', () => {
                 .toBe(flavor === 'claude' || flavor === 'codex' ? 1 : undefined);
         },
     );
+
+    it('populates metadata.summary when initialSummary is provided and omits it otherwise', () => {
+        const withTitle = createSessionMetadata({
+            flavor: 'codex',
+            machineId: 'machine-13',
+            initialSummary: '每日 07:30 AI 速报',
+        });
+        expect(withTitle.metadata.summary?.text).toBe('每日 07:30 AI 速报');
+        expect(typeof withTitle.metadata.summary?.updatedAt).toBe('number');
+
+        const withoutTitle = createSessionMetadata({
+            flavor: 'codex',
+            machineId: 'machine-13',
+        });
+        expect(withoutTitle.metadata.summary).toBeUndefined();
+    });
 });

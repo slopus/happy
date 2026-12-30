@@ -608,4 +608,105 @@ describe('runClaude remote JSONL scanner', () => {
         exitSpy.mockRestore();
         await rm(attachmentDir, { recursive: true, force: true });
     });
+
+    it('applies and consumes HAPPY_SCHEDULED_INITIAL_TITLE on fresh Claude launches and ignores it on reconnect', async () => {
+        const makeMocks = () => {
+            const sessionClient = {
+                sessionId: 'happy-session-sched',
+                suppressNextArchiveSignal: vi.fn(),
+                skipExistingMessages: vi.fn(),
+                discardUserInputs: vi.fn(),
+                updateMetadata: vi.fn(),
+                updateMetadataAndVerify: vi.fn(async (updater: (m: any) => any) => {
+                    updater({ hostPid: 1, lifecycleState: 'archived', summary: { text: 'Original User Title', updatedAt: 100 } });
+                    return true;
+                }),
+                sendClaudeSessionMessage: vi.fn(),
+                onUserMessage: vi.fn(),
+                onFileEvent: vi.fn(),
+                on: vi.fn(),
+                trackAttachmentDownload: vi.fn(),
+                drainAttachmentsForUserMessage: vi.fn(async () => []),
+                downloadAndDecryptAttachment: vi.fn(),
+                getMetadata: vi.fn(() => ({ summary: { text: 'Original User Title', updatedAt: 100 } })),
+                sendSessionEvent: vi.fn(),
+                updateAgentState: vi.fn(),
+                rpcHandlerManager: { registerHandler: vi.fn() },
+                sendSessionDeath: vi.fn(),
+                flush: vi.fn(async () => {}),
+                close: vi.fn(async () => {}),
+            };
+            const api = {
+                getOrCreateMachine: vi.fn(async () => ({})),
+                getOrCreateSession: vi.fn(async () => ({
+                    id: 'happy-session-sched',
+                    seq: 0,
+                    metadata: {},
+                    metadataVersion: 0,
+                    agentState: {},
+                    agentStateVersion: 0,
+                    encryptionKey: new Uint8Array(32),
+                    encryptionVariant: 'legacy' as const,
+                })),
+                sessionSyncClient: vi.fn(() => sessionClient),
+                deactivateSession: vi.fn(async () => {}),
+            };
+            return { sessionClient, api };
+        };
+
+        // 1. Fresh scheduled launch sets metadata.summary.text and deletes the env var early.
+        vi.stubEnv('HAPPY_SCHEDULED_INITIAL_TITLE', '每日 07:30 Claude 巡检');
+        const fresh = makeMocks();
+        mockApiClientCreate.mockResolvedValueOnce(fresh.api);
+        const freshLoop = createDeferred<number>();
+        mockLoop.mockReturnValueOnce(freshLoop.promise);
+        const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => {
+            throw new Error('process.exit');
+        }) as never);
+        try {
+            const freshRun = runClaude({
+                token: 'token',
+                encryption: { type: 'legacy', secret: new Uint8Array(32) },
+            } as any, { startingMode: 'remote', shouldStartDaemon: false });
+
+            await vi.waitFor(() => expect(fresh.api.getOrCreateSession).toHaveBeenCalledOnce());
+            expect(process.env.HAPPY_SCHEDULED_INITIAL_TITLE).toBeUndefined();
+            expect(fresh.api.getOrCreateSession).toHaveBeenCalledWith(expect.objectContaining({
+                metadata: expect.objectContaining({
+                    summary: expect.objectContaining({ text: '每日 07:30 Claude 巡检' }),
+                }),
+            }));
+            freshLoop.resolve(0);
+            await expect(freshRun).rejects.toThrow('process.exit');
+
+            // 2. Reconnect consumes the env var without overwriting the existing session title.
+            vi.stubEnv('HAPPY_SCHEDULED_INITIAL_TITLE', 'Should Not Overwrite Reconnect');
+            vi.stubEnv('HAPPY_RECONNECT_SESSION_ID', 'happy-session-sched');
+            vi.stubEnv('HAPPY_RECONNECT_ENCRYPTION_KEY', Buffer.alloc(32).toString('base64'));
+            vi.stubEnv('HAPPY_RECONNECT_ENCRYPTION_VARIANT', 'legacy');
+            const reconnect = makeMocks();
+            mockApiClientCreate.mockResolvedValueOnce(reconnect.api);
+            const reconnectLoop = createDeferred<number>();
+            mockLoop.mockReturnValueOnce(reconnectLoop.promise);
+            const reconnectRun = runClaude({
+                token: 'token',
+                encryption: { type: 'legacy', secret: new Uint8Array(32) },
+            } as any, { startingMode: 'remote', shouldStartDaemon: false });
+
+            await vi.waitFor(() => expect(reconnect.sessionClient.updateMetadataAndVerify).toHaveBeenCalledOnce());
+            expect(process.env.HAPPY_SCHEDULED_INITIAL_TITLE).toBeUndefined();
+            expect(reconnect.api.getOrCreateSession).not.toHaveBeenCalled();
+            const updatedMeta = reconnect.sessionClient.updateMetadataAndVerify.mock.calls[0][0]({
+                hostPid: 1,
+                lifecycleState: 'archived',
+                summary: { text: 'Original User Title', updatedAt: 100 },
+            });
+            expect(updatedMeta.summary).toEqual({ text: 'Original User Title', updatedAt: 100 });
+            reconnectLoop.resolve(0);
+            await expect(reconnectRun).rejects.toThrow('process.exit');
+        } finally {
+            exitSpy.mockRestore();
+            vi.unstubAllEnvs();
+        }
+    });
 });

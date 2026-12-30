@@ -55,7 +55,7 @@ import { setupOfflineReconnection } from '@/utils/setupOfflineReconnection';
 import type { PermissionMode } from '@/api/types';
 import type { ApiSessionClient } from '@/api/apiSession';
 import { isRemoteCodexPermissionMode, normalizeCodexPermissionMode, resolveCodexExecutionPolicy } from './executionPolicy';
-import { scheduledLaunchPermission, assertScheduledRuntimeSupported } from '@/daemon/scheduledTasks/permissions';
+import { scheduledLaunchPermission, assertScheduledRuntimeSupported, consumeScheduledInitialTitle } from '@/daemon/scheduledTasks/permissions';
 import {
     isTerminalCodexTurn,
     mapCodexMcpMessageToSessionEnvelopes,
@@ -415,10 +415,11 @@ export async function runCodex(opts: {
 }): Promise<void> {
     const expectMagpieConnection = process.env[EXPECT_MAGPIE_CONNECTION_ENV] === '1';
     delete process.env[EXPECT_MAGPIE_CONNECTION_ENV];
-    // Consume and remove daemon-trusted Steward Bot scope before ANY child subprocess (including codex --version) spawns.
+    // Consume and remove daemon-trusted Steward Bot scope & scheduled initial title before ANY child subprocess (including codex --version) spawns.
     const stewardBotLaunchScope = consumeStewardBotLaunchScope();
     const stewardBotLaunchBinding = consumeStewardBotLaunchBinding();
     const botSkillIsolation = consumeBotSkillIsolationConfig();
+    const scheduledInitialTitle = consumeScheduledInitialTitle();
     const isCodexBotSkillIsolated = botSkillIsolation?.agent === 'codex' && Boolean(botSkillIsolation.codexHome);
     // Share ONE overall 30s deadline from the VERY START of Magpie worker entry (covering machine/session
     // creation, reconnect sync, MCP init, client.connect(), model catalog, config read, thread/start, and metadata sync).
@@ -556,6 +557,11 @@ export async function runCodex(opts: {
     const crossAgentSourceAgent = process.env.HAPPY_CROSS_AGENT_SOURCE_AGENT;
     delete process.env.HAPPY_CROSS_AGENT_REQUEST_ID;
     delete process.env.HAPPY_CROSS_AGENT_SOURCE_AGENT;
+    const isReconnectingSession = Boolean(
+        process.env.HAPPY_RECONNECT_SESSION_ID
+        && process.env.HAPPY_RECONNECT_ENCRYPTION_KEY
+        && process.env.HAPPY_RECONNECT_ENCRYPTION_VARIANT,
+    );
 
     // Shared/attached native clients can execute autonomously; their lifetime is not this worker's.
     const artifactLeaseSupported = await prepareCodexArtifactScope({ connection: applicationPolicy ? 'spawn' : resolveCodexAppServerConnection().type, attached: Boolean(opts.resumeThreadId) }, async () => {
@@ -573,6 +579,7 @@ export async function runCodex(opts: {
         ...(crossAgentRequestId ? { crossAgentRequestId } : {}),
         ...(crossAgentSourceAgent === 'claude' || crossAgentSourceAgent === 'codex' ? { crossAgentSourceAgent } : {}),
         ...(forkedFromMessageId ? { forkedFromMessageId } : {}),
+        ...(scheduledInitialTitle && !isReconnectingSession ? { initialSummary: scheduledInitialTitle } : {}),
     });
 
     // Check for session reconnection env vars (set by daemon for resume-in-place)

@@ -22,7 +22,13 @@ import type { SpawnSessionOptions, SpawnSessionResult } from '@/modules/common/r
 import { createScheduleJournal, scheduleJournalDirectory, type ScheduledSessionBinding } from './journal';
 import { createScheduledTaskRunner, ScheduledBindingUnavailableError, ScheduledPayloadTooLargeError } from './runner';
 import { readSettings } from '@/persistence';
-import { SCHEDULED_EPHEMERAL_RUN_ENV, SCHEDULED_PERMISSION_ENV, scheduledLaunchPermission, assertScheduledRuntimeSupported } from './permissions';
+import {
+    SCHEDULED_EPHEMERAL_RUN_ENV,
+    SCHEDULED_PERMISSION_ENV,
+    assertScheduledRuntimeSupported,
+    sanitizeScheduledInitialTitle,
+    scheduledLaunchPermission,
+} from './permissions';
 import { readProcessStartTime, scheduledWorkerPresence } from './workerPresence';
 import { createLocalTaskHandler } from './localHandler';
 
@@ -344,10 +350,12 @@ export function createDaemonScheduledTaskRunner(deps: {
                     );
                 }
             }
+            const initialTitle = sanitizeScheduledInitialTitle(config.title);
             const result = await deps.spawn({
                 directory: config.directory,
                 agent: config.agent,
                 approvedNewDirectoryCreation: false,
+                ...(initialTitle ? { scheduledInitialTitle: initialTitle } : {}),
                 environmentVariables: {
                     [SCHEDULED_PERMISSION_ENV]: config.permissionMode,
                     ...(newChatEachRun && config.agent === 'antigravity' ? { [SCHEDULED_EPHEMERAL_RUN_ENV]: '1' } : {}),

@@ -92,6 +92,7 @@ it('verifies live IPC worker attestation and rejects legacy, exited, PID-reused,
     expect(hasUntrustedProcessInjectionEnv({ HAPPY_RECONNECT_SESSION_ID: 'sess-victim' })).toBe(true);
     expect(hasUntrustedProcessInjectionEnv({ DYLD_INSERT_LIBRARIES: '/tmp/evil.dylib' })).toBe(true);
     expect(hasUntrustedProcessInjectionEnv({ HAPPY_SCHEDULED_ATTESTATION_TOKEN: 'forged' })).toBe(true);
+    expect(hasUntrustedProcessInjectionEnv({ HAPPY_SCHEDULED_INITIAL_TITLE: 'forged-title' })).toBe(true);
     expect(hasUntrustedProcessInjectionEnv({ ANTHROPIC_BASE_URL: 'https://example.com' })).toBe(false);
     const mutableEnv: Record<string, string> = {
         NODE_OPTIONS: '--require=/tmp/evil.js',
@@ -100,6 +101,7 @@ it('verifies live IPC worker attestation and rejects legacy, exited, PID-reused,
         DYLD_INSERT_LIBRARIES: '/tmp/evil.dylib',
         HAPPY_LAUNCH_ENV_FILE: '/tmp/forged.json',
         HAPPY_SCHEDULED_ATTESTATION_TOKEN: 'forged',
+        HAPPY_SCHEDULED_INITIAL_TITLE: 'forged-title',
         ANTHROPIC_BASE_URL: 'https://example.com',
     };
     stripUntrustedProcessInjectionEnv(mutableEnv, { NODE_EXTRA_CA_CERTS: './certs/daemon-ca.pem' }, '/daemon/startup');
@@ -846,11 +848,13 @@ it.each([false, true])('auto-exits new-chat Antigravity and only resumes stopped
         expect(spawnCalls[0]).toMatchObject({
             agent: 'antigravity',
             directory: workDir,
+            scheduledInitialTitle: 'AGY new chat',
             environmentVariables: {
                 HAPPY_SCHEDULED_PERMISSION_MODE: 'read-only',
                 HAPPY_SCHEDULED_EPHEMERAL_RUN: '1',
             },
         });
+        expect(spawnCalls[0].environmentVariables).not.toHaveProperty('HAPPY_SCHEDULED_INITIAL_TITLE');
         if (resumable) {
             expect(resumeSpy).toHaveBeenCalledOnce();
             expect(resumeSpy).toHaveBeenCalledWith(stoppedSessionId, expect.objectContaining({

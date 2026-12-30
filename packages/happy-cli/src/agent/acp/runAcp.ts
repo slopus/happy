@@ -31,6 +31,7 @@ import {
   SCHEDULED_EPHEMERAL_RUN_ENV,
   SCHEDULED_PERMISSION_ENV,
   assertScheduledRuntimeSupported,
+  consumeScheduledInitialTitle,
   scheduledLaunchPermission,
 } from '@/daemon/scheduledTasks/permissions';
 import { scheduledTaskControlProof } from '@/daemon/scheduledTasks/mcpControlHandler';
@@ -986,6 +987,7 @@ export async function runAcp(opts: {
   const botInitialEffort = process.env.HAPPY_BOT_INITIAL_EFFORT?.trim() || undefined;
   delete process.env.HAPPY_BOT_INITIAL_MODEL;
   delete process.env.HAPPY_BOT_INITIAL_EFFORT;
+  const scheduledInitialTitle = consumeScheduledInitialTitle();
   const sessionTag = randomUUID();
   connectionState.setBackend(opts.agentName);
 
@@ -1008,6 +1010,7 @@ export async function runAcp(opts: {
     parentSessionId: process.env.HAPPY_FORKED_FROM_SESSION_ID,
     forkedFromMessageId: process.env.HAPPY_FORKED_FROM_MESSAGE_ID,
     crossAgentRequestId: process.env.HAPPY_CROSS_AGENT_REQUEST_ID,
+    ...(scheduledInitialTitle && !reconnect ? { initialSummary: scheduledInitialTitle } : {}),
   });
   delete process.env.HAPPY_CROSS_AGENT_REQUEST_ID;
   if (reconnect) {
@@ -2204,6 +2207,7 @@ export async function runAcp(opts: {
               || (current.antigravitySessionId && current.antigravitySessionId !== started.resumableSessionId)) return current;
             return {
               ...current, ...metadata,
+              ...(current.summary ? { summary: current.summary } : {}),
               capabilities: { ...current.capabilities, ...metadata.capabilities, steer: steerSupported },
               archivedBy: undefined, archiveReason: undefined,
             };

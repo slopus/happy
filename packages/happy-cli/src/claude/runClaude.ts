@@ -31,7 +31,12 @@ import { claudeLocal } from '@/claude/claudeLocal';
 import { createSessionScanner } from '@/claude/utils/sessionScanner';
 import { Session } from './session';
 import { applySandboxPermissionPolicy, resolveInitialClaudePermissionMode, resolveRemoteClaudePermissionMode } from './utils/permissionMode';
-import { SCHEDULED_PERMISSION_ENV, scheduledLaunchPermission, assertScheduledRuntimeSupported } from '@/daemon/scheduledTasks/permissions';
+import {
+    SCHEDULED_PERMISSION_ENV,
+    assertScheduledRuntimeSupported,
+    consumeScheduledInitialTitle,
+    scheduledLaunchPermission,
+} from '@/daemon/scheduledTasks/permissions';
 import { SCHEDULED_TASK_MCP_WRITE_TOOL_NAMES } from '@/daemon/scheduledTasks/mcpTools';
 import { decodeBase64, encodeBase64 } from '@/api/encryption';
 import type { Session as ApiSession } from '@/api/types';
@@ -173,6 +178,7 @@ export async function runClaude(
     const botInitialEffort = process.env.HAPPY_BOT_INITIAL_EFFORT?.trim() || undefined;
     delete process.env.HAPPY_BOT_INITIAL_MODEL;
     delete process.env.HAPPY_BOT_INITIAL_EFFORT;
+    const scheduledInitialTitle = consumeScheduledInitialTitle();
     if (!options.model && botInitialModel) {
         options.model = botInitialModel;
     }
@@ -257,6 +263,11 @@ export async function runClaude(
     const isLinkedClaudeChild = process.env.HAPPY_LINKED_CHILD_SESSION === '1';
     delete process.env.HAPPY_CROSS_AGENT_REQUEST_ID;
     delete process.env.HAPPY_CROSS_AGENT_SOURCE_AGENT;
+    const isReconnectingSession = Boolean(
+        process.env.HAPPY_RECONNECT_SESSION_ID
+        && process.env.HAPPY_RECONNECT_ENCRYPTION_KEY
+        && process.env.HAPPY_RECONNECT_ENCRYPTION_VARIANT,
+    );
 
     let metadata: Metadata = {
         path: workingDirectory,
@@ -289,6 +300,7 @@ export async function runClaude(
         ...(crossAgentRequestId ? { crossAgentRequestId } : {}),
         ...(crossAgentSourceAgent === 'claude' || crossAgentSourceAgent === 'codex' ? { crossAgentSourceAgent } : {}),
         ...(forkedFromMessageId ? { forkedFromMessageId } : {}),
+        ...(scheduledInitialTitle && !isReconnectingSession ? { summary: { text: scheduledInitialTitle, updatedAt: Date.now() } } : {}),
     };
 
     // Check for session reconnection env vars (set by daemon for resume-in-place)

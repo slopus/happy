@@ -77,7 +77,12 @@ import { TailscaleDirectManager } from '@/tailscale/tailscaleDirectManager';
 import { createDaemonScheduledTaskRunner } from './scheduledTasks/integration';
 import { createScheduledTaskMcpControlHandler } from './scheduledTasks/mcpControlHandler';
 import { scheduledTaskToolError } from './scheduledTasks/mcpTools';
-import { SCHEDULED_EPHEMERAL_RUN_ENV, SCHEDULED_PERMISSION_ENV } from './scheduledTasks/permissions';
+import {
+  SCHEDULED_EPHEMERAL_RUN_ENV,
+  SCHEDULED_INITIAL_TITLE_ENV,
+  SCHEDULED_PERMISSION_ENV,
+  sanitizeScheduledInitialTitle,
+} from './scheduledTasks/permissions';
 import {
   applySessionStartedWebhook,
   hasUntrustedProcessInjectionEnv,
@@ -653,6 +658,15 @@ export async function startDaemon(): Promise<void> {
         delete extraEnv.HAPPY_BOT_INITIAL_MODEL;
         delete extraEnv.HAPPY_BOT_INITIAL_EFFORT;
         delete extraEnv.HAPPY_CODEX_SKIP_HOST_SKILL_DISCOVERY;
+        delete extraEnv[SCHEDULED_INITIAL_TITLE_ENV];
+        const trustedScheduledInitialTitle =
+          !options.linkedChildSession
+          && !options.parentSessionId
+          && !options.resumeClaudeSessionId
+          && !options.resumeCodexThreadId
+          && !options.conversationNative
+            ? sanitizeScheduledInitialTitle(options.scheduledInitialTitle)
+            : undefined;
         const allowDelegatedBotScope = options.allowDelegatedStewardBot === true && options.stewardBotBinding?.delegatedBot === true;
         const trustedStewardBotScopePath =
           options.stewardBotScopePath && ((!options.linkedChildSession && !options.parentSessionId) || allowDelegatedBotScope)
@@ -825,6 +839,7 @@ export async function startDaemon(): Promise<void> {
           delete sessionEnv.HAPPY_BOT_INITIAL_MODEL;
           delete sessionEnv.HAPPY_BOT_INITIAL_EFFORT;
           delete sessionEnv.HAPPY_CODEX_SKIP_HOST_SKILL_DISCOVERY;
+          delete sessionEnv[SCHEDULED_INITIAL_TITLE_ENV];
           if (trustedStewardBotScopePath && (!isDelegatedTmuxChild || allowDelegatedBotScope)) {
             sessionEnv[STEWARD_BOT_SCOPE_ENV] = trustedStewardBotScopePath;
             if (trustedStewardBotBindingJson) {
@@ -839,6 +854,9 @@ export async function startDaemon(): Promise<void> {
             if (trustedBotInitialEffort) {
               sessionEnv.HAPPY_BOT_INITIAL_EFFORT = trustedBotInitialEffort;
             }
+          }
+          if (trustedScheduledInitialTitle) {
+            sessionEnv[SCHEDULED_INITIAL_TITLE_ENV] = trustedScheduledInitialTitle;
           }
           if (tmuxAttestationToken) {
             sessionEnv[SCHEDULED_ATTESTATION_ENV] = tmuxAttestationToken;
@@ -1031,6 +1049,7 @@ export async function startDaemon(): Promise<void> {
               delete workerEnv.HAPPY_BOT_INITIAL_MODEL;
               delete workerEnv.HAPPY_BOT_INITIAL_EFFORT;
               delete workerEnv.HAPPY_CODEX_SKIP_HOST_SKILL_DISCOVERY;
+              delete workerEnv[SCHEDULED_INITIAL_TITLE_ENV];
               if (trustedStewardBotScopePath && (!workerEnv[DELEGATION_REPORTER_ENV] || allowDelegatedBotScope)) {
                 workerEnv[STEWARD_BOT_SCOPE_ENV] = trustedStewardBotScopePath;
                 if (trustedStewardBotBindingJson) {
@@ -1055,6 +1074,7 @@ export async function startDaemon(): Promise<void> {
             botSkillIsolationDir: preparedBotSkillIsolationRef.dir ?? undefined,
             onBotSkillIsolationTracked: () => { preparedBotSkillIsolationRef.dir = null; },
             allowScheduledAttestation,
+            ...(trustedScheduledInitialTitle ? { scheduledInitialTitle: trustedScheduledInitialTitle } : {}),
             expectedSessionId: options.nativeApplicationPolicy
               ? options.nativeReconnectEnvironment?.HAPPY_RECONNECT_SESSION_ID
               : undefined,
@@ -1125,6 +1145,7 @@ export async function startDaemon(): Promise<void> {
       onBotSkillIsolationTracked,
       allowScheduledAttestation = true,
       allowSessionControlSecret = true,
+      scheduledInitialTitle,
       expectedSessionId,
     }: {
       agent: SpawnSessionOptions['agent'];
@@ -1139,6 +1160,7 @@ export async function startDaemon(): Promise<void> {
       onBotSkillIsolationTracked?: () => void;
       allowScheduledAttestation?: boolean;
       allowSessionControlSecret?: boolean;
+      scheduledInitialTitle?: string;
       expectedSessionId?: string;
     }): Promise<SpawnSessionResult> => {
       const canAttestAgent = agent === 'claude' || agent === 'codex' || agent === 'antigravity';
@@ -1149,8 +1171,11 @@ export async function startDaemon(): Promise<void> {
         ? randomBytes(32).toString('hex')
         : undefined;
       // Sanitize the final merged worker environment (preserving only the daemon's own trusted NODE_EXTRA_CA_CERTS)
-      // BEFORE injecting the one-time attestation token and RAM-only per-child control secret.
+      // BEFORE injecting the one-time attestation token, RAM-only per-child control secret, and trusted scheduled title.
       stripUntrustedProcessInjectionEnv(finalEnv, process.env);
+      if (scheduledInitialTitle) {
+        finalEnv[SCHEDULED_INITIAL_TITLE_ENV] = scheduledInitialTitle;
+      }
       if (expectedAttestationToken) {
         finalEnv[SCHEDULED_ATTESTATION_ENV] = expectedAttestationToken;
       }
@@ -1609,6 +1634,7 @@ export async function startDaemon(): Promise<void> {
         delete env.HAPPY_BOT_INITIAL_MODEL;
         delete env.HAPPY_BOT_INITIAL_EFFORT;
         delete env.HAPPY_CODEX_SKIP_HOST_SKILL_DISCOVERY;
+        delete env[SCHEDULED_INITIAL_TITLE_ENV];
         const resumeIsoRoot = join(configuration.happyHomeDir, 'bot-skill-isolation');
         const resumeIsoDirRef: { dir: string | null } = { dir: null };
         try {

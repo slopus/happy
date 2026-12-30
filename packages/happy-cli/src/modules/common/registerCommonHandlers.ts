@@ -190,6 +190,8 @@ export interface SpawnSessionOptions {
     /** Optional initial model/effort hint for non-Codex Bot sessions (e.g. Claude / Antigravity). */
     botModel?: string;
     botEffort?: string;
+    /** Daemon-internal initial display title for newly spawned scheduled-task sessions (opaque literal, never ${VAR}-expanded). */
+    scheduledInitialTitle?: string;
     independentSelection?: import('@/daemon/independentSelection').IndependentSelection;
 }
 

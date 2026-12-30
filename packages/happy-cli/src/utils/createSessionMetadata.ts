@@ -58,6 +58,8 @@ export interface CreateSessionMetadataOptions {
     parentSessionId?: string;
     /** Happy message id used as the fork rewind point. */
     forkedFromMessageId?: string;
+    /** Optional initial display title for newly spawned sessions (e.g. scheduled task title). */
+    initialSummary?: string;
 }
 
 /**
@@ -123,6 +125,7 @@ export function createSessionMetadata(opts: CreateSessionMetadataOptions): Sessi
         ...(opts.crossAgentSourceAgent ? { crossAgentSourceAgent: opts.crossAgentSourceAgent } : {}),
         ...(opts.parentSessionId ? { parentSessionId: opts.parentSessionId } : {}),
         ...(opts.forkedFromMessageId ? { forkedFromMessageId: opts.forkedFromMessageId } : {}),
+        ...(opts.initialSummary ? { summary: { text: opts.initialSummary, updatedAt: Date.now() } } : {}),
     };
 
     return { state, metadata };

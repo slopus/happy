@@ -725,3 +725,61 @@ it('reads the exact frozen root archive while archived/busy and rejects a later 
  expect(await state.handlers.readConversationContext({ sourceSessionId: 'conversation-root' })).toMatchObject({ success: false });
  await store.dispose();
 });
+
+it.each([false, true])('injects daemon-internal scheduledInitialTitle verbatim without ${VAR} expansion and blocks spoofed env (tmux=%s)', async (useTmux) => {
+ state.tmux = useTmux;
+ const savedSecret = process.env.ANTHROPIC_AUTH_TOKEN;
+ const savedLeaked = process.env.HAPPY_SCHEDULED_INITIAL_TITLE;
+ process.env.ANTHROPIC_AUTH_TOKEN = 'sk-daemon-secret-do-not-leak';
+ process.env.HAPPY_SCHEDULED_INITIAL_TITLE = 'ambient-leaked-title';
+ try {
+  // 1. Caller-supplied HAPPY_SCHEDULED_INITIAL_TITLE in environmentVariables is rejected.
+  const rejected = await state.handlers.spawnSession({
+   directory: sourceHome,
+   agent: 'antigravity',
+   environmentVariables: {
+    HAPPY_SCHEDULED_INITIAL_TITLE: 'spoofed-title',
+    ...(useTmux ? { TMUX_SESSION_NAME: '' } : {}),
+   },
+  });
+  expect(rejected).toEqual({
+   type: 'error',
+   errorMessage: 'Process-injection environment variables are not allowed',
+  });
+  expect(state.spawned).toHaveLength(0);
+
+  // 2. Daemon-internal scheduledInitialTitle passes literal ${...} verbatim without expanding daemon secrets or failing on unset vars.
+  const rawTitle = '每日 07:30 ${ANTHROPIC_AUTH_TOKEN} ${UNSET_VAR}';
+  const launching = state.handlers.spawnSession({
+   directory: sourceHome,
+   agent: 'antigravity',
+   scheduledInitialTitle: rawTitle,
+   environmentVariables: {
+    HAPPY_SCHEDULED_PERMISSION_MODE: 'read-only',
+    ...(useTmux ? { TMUX_SESSION_NAME: '' } : {}),
+   },
+  });
+  await vi.waitFor(() => expect(state.spawned).toHaveLength(1));
+  expect(state.spawned[0].HAPPY_SCHEDULED_INITIAL_TITLE).toBe(rawTitle);
+  const pid1 = useTmux ? 987602 : 987601;
+  state.control.onHappySessionWebhook('sched-title-1', { hostPid: pid1, flavor: 'antigravity', startedBy: 'daemon' });
+  expect(await launching).toEqual({ type: 'success', sessionId: 'sched-title-1' });
+
+  // 3. Normal spawn without scheduledInitialTitle strips any ambient process.env.HAPPY_SCHEDULED_INITIAL_TITLE.
+  const normalLaunch = state.handlers.spawnSession({
+   directory: sourceHome,
+   agent: 'antigravity',
+   environmentVariables: useTmux ? { TMUX_SESSION_NAME: '' } : undefined,
+  });
+  await vi.waitFor(() => expect(state.spawned).toHaveLength(2));
+  expect(state.spawned[1].HAPPY_SCHEDULED_INITIAL_TITLE).toBeUndefined();
+  state.control.onHappySessionWebhook('normal-session-2', { hostPid: pid1, flavor: 'antigravity', startedBy: 'daemon' });
+  expect(await normalLaunch).toEqual({ type: 'success', sessionId: 'normal-session-2' });
+ } finally {
+  state.tmux = false;
+  if (savedSecret === undefined) delete process.env.ANTHROPIC_AUTH_TOKEN;
+  else process.env.ANTHROPIC_AUTH_TOKEN = savedSecret;
+  if (savedLeaked === undefined) delete process.env.HAPPY_SCHEDULED_INITIAL_TITLE;
+  else process.env.HAPPY_SCHEDULED_INITIAL_TITLE = savedLeaked;
+ }
+});

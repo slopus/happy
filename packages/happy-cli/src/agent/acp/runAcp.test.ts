@@ -2872,6 +2872,7 @@ describe('runAcp', () => {
     let release!: () => void;
     mocks.backendState.holdStartup = new Promise<void>(resolve => { release = resolve; });
     mocks.backendState.nativeId = nativeId;
+    vi.stubEnv('HAPPY_SCHEDULED_INITIAL_TITLE', 'Should not overwrite reconnect title');
     const run = reconnectAntigravity();
     try {
       await vi.waitFor(() => expect(mocks.backendState.startSessionCalls).toBe(1));
@@ -2885,6 +2886,7 @@ describe('runAcp', () => {
       expect(mocks.mockNotifyDaemonSessionStarted).not.toHaveBeenCalled();
       expect(mocks.backendState.constructorArgs).toMatchObject({ args: ['acp'], resumeSessionId: nativeId });
       expect(process.env.HAPPY_RECONNECT_ENCRYPTION_KEY).toBeUndefined();
+      expect(process.env.HAPPY_SCHEDULED_INITIAL_TITLE).toBeUndefined();
       expect(process.env.HAPPY_SCHEDULED_PERMISSION_MODE).toBe('read-only');
       release();
       await vi.waitFor(() => expect(mocks.mockNotifyDaemonSessionStarted).toHaveBeenCalledOnce());
@@ -2892,6 +2894,12 @@ describe('runAcp', () => {
         name: 'Original title', hostPid: process.pid, antigravitySessionId: nativeId, lifecycleState: 'running',
         antigravityScheduledPermission: 'read-only', acpPermissionMode: 'default',
       }), expect.objectContaining({ seq: 51 }), expect.objectContaining({ metadataSynced: true }));
+      expect(mocks.mockNotifyDaemonSessionStarted).toHaveBeenCalledWith(
+        'session-1',
+        expect.not.objectContaining({ summary: expect.anything() }),
+        expect.anything(),
+        expect.anything(),
+      );
       expect(mocks.backendState.prompts).toEqual([]);
       mocks.getUserMessageHandler()!({ role: 'user', localId: 'new-reply', content: { type: 'text', text: 'my answer' } });
       await vi.waitFor(() => expect(mocks.backendState.prompts).toHaveLength(1));
@@ -2931,6 +2939,7 @@ describe('runAcp', () => {
   it('auto-exits ephemeral new-each-run Antigravity scheduled worker after completion without archiving, defers /session-started until ready+metadata settle, and awaits completion push', async () => {
     vi.stubEnv('HAPPY_SCHEDULED_EPHEMERAL_RUN', '1');
     vi.stubEnv('HAPPY_SCHEDULED_PERMISSION_MODE', 'read-only');
+    vi.stubEnv('HAPPY_SCHEDULED_INITIAL_TITLE', '每日 07:30 AI 速报');
     mocks.backendState.nativeId = nativeId;
     const response = { id: 'session-1', encryptionKey: new Uint8Array(32), encryptionVariant: 'legacy', seq: 0, metadataVersion: 1, agentStateVersion: 1 };
     mocks.mockGetOrCreateSession.mockResolvedValueOnce(response);
@@ -2962,6 +2971,11 @@ describe('runAcp', () => {
       await vi.waitFor(() => expect(mocks.mockNotifyDaemonSessionStarted).toHaveBeenCalledOnce());
 
       expect(startupOrder).toEqual(['ready', 'flushOutbox', 'awaitMetadata', 'sessionStarted']);
+      expect(mocks.mockGetOrCreateSession).toHaveBeenCalledWith(expect.objectContaining({
+        metadata: expect.objectContaining({
+          summary: expect.objectContaining({ text: '每日 07:30 AI 速报' }),
+        }),
+      }));
       expect(mocks.mockNotifyDaemonSessionStarted).toHaveBeenCalledWith(
         'session-1',
         expect.objectContaining({ antigravitySessionId: nativeId, antigravityScheduledPermission: 'read-only' }),
@@ -2969,6 +2983,7 @@ describe('runAcp', () => {
         expect.objectContaining({ perTurnPermissions: 1, metadataSynced: true }),
       );
       expect(process.env.HAPPY_SCHEDULED_EPHEMERAL_RUN).toBeUndefined();
+      expect(process.env.HAPPY_SCHEDULED_INITIAL_TITLE).toBeUndefined();
 
       // Ephemeral scheduled worker rejects setPermissionMode RPC changes.
       await expect(mocks.sessionHandlers.get('setPermissionMode')!({ mode: 'bypassPermissions' }))
@@ -3002,6 +3017,38 @@ describe('runAcp', () => {
       expect(mocks.mockSession.flush).toHaveBeenCalledOnce();
       expect(mocks.mockSession.close).toHaveBeenCalledOnce();
       expect(updates.some(meta => meta?.lifecycleState === 'archived')).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('preserves a concurrent session rename when ACP startup metadata sync runs after scheduled title initialization', async () => {
+    vi.stubEnv('HAPPY_SCHEDULED_EPHEMERAL_RUN', '1');
+    vi.stubEnv('HAPPY_SCHEDULED_PERMISSION_MODE', 'read-only');
+    vi.stubEnv('HAPPY_SCHEDULED_INITIAL_TITLE', '每日 07:30 AI 速报');
+    mocks.backendState.nativeId = nativeId;
+    const response = { id: 'session-1', encryptionKey: new Uint8Array(32), encryptionVariant: 'legacy', seq: 0, metadataVersion: 1, agentStateVersion: 1 };
+    mocks.mockGetOrCreateSession.mockResolvedValueOnce(response);
+    let verifiedMeta: Metadata | undefined;
+    mocks.mockSession.updateMetadataAndVerify.mockImplementationOnce(async (updater: (m: Metadata) => Metadata) => {
+      const current = {
+        flavor: 'antigravity',
+        machineId: 'machine-1',
+        path: process.cwd(),
+        hostPid: process.pid,
+        lifecycleState: 'running',
+        summary: { text: '用户刚改的自定义标题', updatedAt: 999999 },
+      } as Metadata;
+      verifiedMeta = updater(current);
+      mocks.mockSession.getMetadata.mockReturnValue(verifiedMeta);
+      return true;
+    });
+    try {
+      const run = runAcp({ credentials: { token: 't', encryption: { type: 'legacy', secret: new Uint8Array(32) } } as any, agentName: 'antigravity', command: 'antigravity', args: [], startedBy: 'daemon' });
+      await vi.waitFor(() => expect(mocks.mockNotifyDaemonSessionStarted).toHaveBeenCalledOnce());
+      expect(verifiedMeta?.summary).toEqual({ text: '用户刚改的自定义标题', updatedAt: 999999 });
+      await mocks.getKillHandler()?.();
+      await run;
     } finally {
       vi.unstubAllEnvs();
     }

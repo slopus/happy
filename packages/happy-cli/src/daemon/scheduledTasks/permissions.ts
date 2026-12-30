@@ -5,6 +5,22 @@ import type { PermissionMode } from '@/api/types';
 
 export const SCHEDULED_PERMISSION_ENV = 'HAPPY_SCHEDULED_PERMISSION_MODE';
 export const SCHEDULED_EPHEMERAL_RUN_ENV = 'HAPPY_SCHEDULED_EPHEMERAL_RUN';
+export const SCHEDULED_INITIAL_TITLE_ENV = 'HAPPY_SCHEDULED_INITIAL_TITLE';
+
+const MAX_SCHEDULED_INITIAL_TITLE_LENGTH = 200;
+
+export function sanitizeScheduledInitialTitle(raw: string | undefined): string | undefined {
+    if (typeof raw !== 'string') return undefined;
+    const normalized = raw.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!normalized) return undefined;
+    return Array.from(normalized).slice(0, MAX_SCHEDULED_INITIAL_TITLE_LENGTH).join('').trim() || undefined;
+}
+
+export function consumeScheduledInitialTitle(env: NodeJS.ProcessEnv = process.env): string | undefined {
+    const raw = env[SCHEDULED_INITIAL_TITLE_ENV];
+    delete env[SCHEDULED_INITIAL_TITLE_ENV];
+    return sanitizeScheduledInitialTitle(raw);
+}
 
 export function scheduledLaunchPermission(agent: ScheduledTaskAgent, env: NodeJS.ProcessEnv = process.env): PermissionMode | undefined {
     const raw = env[SCHEDULED_PERMISSION_ENV];
