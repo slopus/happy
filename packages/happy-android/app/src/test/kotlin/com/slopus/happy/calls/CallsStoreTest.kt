@@ -79,6 +79,23 @@ class CallsStoreTest {
         CallParticipant("q", CallAgent("a", "Trip planning"), "calls/k1/q", 0, null, false), participant("pme", "me"),
     )).copy(destination = CallAgent("a", "Trip planning"), recording = false)
 
+    @Test fun staleOrRevokedTermsCannotStartAndDoNotDisableHumanCalls() = runTest {
+        val backend = Backend(direct(), Long.MAX_VALUE / 2)
+        val store = store(backend, Media())
+        val agent = CallAgent(null, null)
+        store.availableUpdate(true, AgentVoiceConfig(offer = quote))
+        store.placeAgentCall(agent, null, quote.copy(pricePerMinuteMicros = 300_000))
+        assertEquals(CallRefusal.VoiceChanged, store.snapshot.value.agentFailure)
+        store.availableUpdate(true, AgentVoiceConfig())
+        store.placeAgentCall(agent, null, quote)
+        assertEquals(CallRefusal.VoiceDisabled, store.snapshot.value.agentFailure)
+        assertTrue(backend.asked.isEmpty())
+        backend.call = call()
+        store.start("c1")
+        assertEquals(listOf("start c1"), backend.asked)
+        store.close()
+    }
+
     @Test fun focusBelongsToTheCurrentCallerAndOnlyTheLatestForegroundViewIsSent() = runTest {
         val backend = Backend(direct(), Long.MAX_VALUE / 2).apply { focusDelay = 100 }
         val store = store(backend, Media())
@@ -166,7 +183,7 @@ class CallsStoreTest {
         val store = CallsStore(backend, events, backgroundScope, me = { "me" }, mediaOpen = { _, _, _ -> throw CallException(CallRefusal.NoCodec) })
         val agent = CallAgent("a", "Trip planning")
         assertTrue(runCatching { store.startAgent(agent, null, quote) }.isFailure)
-        store.availableUpdate(false, true)
+        store.availableUpdate(false, AgentVoiceConfig(listOf(quote), quote))
         assertTrue(runCatching { store.startAgent(agent, null, quote) }.isFailure)
         assertTrue(backend.asked.isEmpty())
         store.availableUpdate(true, AgentVoiceConfig(listOf(quote), quote))

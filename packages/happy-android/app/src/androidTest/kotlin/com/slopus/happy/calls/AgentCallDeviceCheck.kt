@@ -9,6 +9,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import com.slopus.happy.ui.connection.AgentVoiceSummary
+import com.slopus.happy.ui.connection.AgentVoiceScreen
+import com.slopus.happy.ui.calls.VoiceConfirmation
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -100,6 +104,10 @@ class AgentCallDeviceCheck {
                 return TransportResponse(204)
             }
             if (path == "/v0/calls/agent") check(body!!.decodeToString().contains("\"sidebarSpaceId\":\"design\""))
+            if (path == "/v0/calls/agent") {
+                val terms = checkNotNull(body).decodeToString()
+                check("\"pluginId\":\"elevenlabs_voice\"" in terms && "\"pricePerMinuteMicros\":120000" in terms)
+            }
             val status = if (path.endsWith("/leave")) "ended" else "active"
             val now = System.currentTimeMillis()
             val messaging = api.first() == "POST /v0/messaging/channels/team/call"
@@ -119,6 +127,43 @@ class AgentCallDeviceCheck {
             return TransportResponse(200, body = answer.toByteArray())
         }
         override suspend fun close() = Unit
+    }
+
+    /** No call connection or billing API is present in this settings fixture. */
+    @Test fun voiceSettingsShowMemberStatusAndAnExplicitLegacyChoice() {
+        val plugin = VoicePlugin("elevenlabs_voice", "ElevenLabs Voice", "ElevenLabs", true, 120000)
+        val enabled = mutableStateOf(true)
+        val showConsent = mutableStateOf(false)
+        var accepted = false
+        val preferences = VoicePreferences(app.getSharedPreferences("voice-settings-fixture", 0))
+        preferences.set("member", false)
+        rule.runOnUiThread { rule.activity.enableEdgeToEdge() }
+        rule.setContent {
+            HappyTheme {
+                val selected by preferences.legacy.collectAsStateWithLifecycle()
+                val voice = AgentVoiceConfig(listOf(plugin.copy(enabled = enabled.value)), plugin.takeIf { enabled.value })
+                AgentVoiceScreen(AgentVoiceSummary(1_200_000L), voice = voice, legacy = "member" in selected,
+                    onLegacy = { preferences.set("member", it) }, onPlugin = {}, onBack = {})
+                if (showConsent.value) VoiceConfirmation(plugin, { accepted = true }) { showConsent.value = false }
+            }
+        }
+        val toggle = rule.onNodeWithTag("voice-legacy-switch", useUnmergedTree = true)
+        toggle.assertExists()
+        capture("settings-enabled")
+        rule.runOnIdle { showConsent.value = true }
+        rule.onNodeWithText(app.getString(R.string.calls_voice_confirm)).assertExists()
+        capture("settings-confirm")
+        rule.onNodeWithText(app.getString(R.string.common_cancel)).performClick()
+        assertFalse(accepted)
+        toggle.performClick()
+        until("explicit legacy setting persisted") { "member" in preferences.legacy.value }
+        capture("settings-legacy")
+        toggle.performClick()
+        until("plugin default restored") { "member" !in preferences.legacy.value }
+        rule.runOnIdle { enabled.value = false }
+        rule.onNodeWithText(app.getString(R.string.calls_voice_off), useUnmergedTree = true).assertExists()
+        capture("settings-disabled")
+        assertTrue(api.isEmpty())
     }
 
     @Test fun homeCallsAndTheOngoingNotificationEndsIt() = callFromHomeOrChannel(channel = false)

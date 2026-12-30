@@ -28,12 +28,13 @@ class AgentCallWireTest {
     }""".trimIndent()
 
     private val asked = mutableListOf<Triple<String, String, String?>>()
-    private fun backend(id: String?, error: Boolean = false): ClusterCalls {
+    private fun backend(id: String?, error: Boolean = false, refusal: Pair<Int, String>? = null): ClusterCalls {
         val transport = object : Transport {
             override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
                 assertEquals("POST", method)
                 asked += Triple(path, checkNotNull(body).decodeToString(), headers["X-Happy-Client-Id"])
                 if (path.endsWith("/focus")) return TransportResponse(204)
+                refusal?.let { (status, code) -> return TransportResponse(status, body = """{"code":"$code","error":"Unavailable"}""".toByteArray()) }
                 if (error) return TransportResponse(503, body = """{"code":"calls_unavailable","error":"Please try later"}""".toByteArray())
                 return TransportResponse(200, body = response.toByteArray())
             }
@@ -63,6 +64,19 @@ class AgentCallWireTest {
         assertEquals(Triple("/v0/calls/C%2F1/focus", """{"agentId":"work","sidebarSpaceId":"team"}""", "phone"), asked.last())
         client.focus("C/1", AgentCallFocus(null, null))
         assertEquals(Triple("/v0/calls/C%2F1/focus", """{"agentId":null}""", "phone"), asked.last())
+    }
+
+    @Test fun paymentPolicyAndQuoteRefusalsNeverRepeatTheStart() = runTest {
+        for ((code, status, expected) in listOf(
+            Triple("voice_disabled", 403, CallRefusal.VoiceDisabled),
+            Triple("voice_price_changed", 409, CallRefusal.VoiceChanged),
+            Triple("voice_payment_required", 402, CallRefusal.VoicePayment),
+        )) {
+            asked.clear()
+            val failure = runCatching { backend("phone", refusal = status to code).startAgent(null, null, "once", quote) }.exceptionOrNull() as CallException
+            assertEquals(expected, failure.refusal)
+            assertEquals(1, asked.size)
+        }
     }
 
     @Test fun aServerRefusalIsShownOnce() = runTest {
