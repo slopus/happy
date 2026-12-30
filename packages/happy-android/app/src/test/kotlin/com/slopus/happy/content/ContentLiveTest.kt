@@ -1,10 +1,15 @@
 package com.slopus.happy.content
 
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.agent.AgentLinkStatus
+import com.slopus.happy.artifacts.ArtifactClient
+import com.slopus.happy.artifacts.ArtifactGoneException
+import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.chat.obj
+import com.slopus.happy.chat.str
 import com.slopus.happy.documents.DocumentBlock
 import com.slopus.happy.documents.DocumentEditor
 import com.slopus.happy.documents.DocumentLine
@@ -18,6 +23,9 @@ import com.slopus.happy.documents.DocumentSync
 import com.slopus.happy.documents.DocumentSyncEvent
 import com.slopus.happy.conversation.HeldConversations
 import com.slopus.happy.conversation.NewTask
+import com.slopus.happy.ui.artifacts.ArtifactUi
+import com.slopus.happy.ui.artifacts.TaskArtifact
+import com.slopus.happy.ui.artifacts.artifactLoader
 import com.slopus.happy.ui.conversation.makeConversation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,7 +35,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,6 +48,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Two people's phones ([LivePhone]) on a real happy-cluster on this machine: tasks with content between them, over the wire. */
 @RunWith(AndroidJUnit4::class)
@@ -269,5 +281,107 @@ class ContentLiveTest {
             assertFalse("and he hears none of it", bob.keeps("Bilby"))
             annChat.release()
         }
+    }
+
+    /** She writes to [chat], whose agent then makes [calls]; full access, as the fake model gives no verdict as Auto's reviewer. */
+    private suspend fun ask(chat: HeldConversations.Hold, words: String, calls: String) {
+        val conversation = chat.conversation
+        eventually("hers, read") { conversation.state.value.let { it.synced && it.canSend } }
+        if (conversation.state.value.mode == null) {
+            conversation.send("Hello\n#fake: say Hello back")
+            eventually("its first answer") { "Hello back" in said(chat) && conversation.state.value.mode != null }
+        }
+        conversation.setMode(conversation.state.value.mode!!.copy(permissionMode = "full_access"))
+        conversation.send("$words\n#fake: $calls")
+    }
+
+    /** What the server answers Bob's [method] to [path]: its status and code. */
+    private suspend fun answer(method: String, path: String, body: JsonObject? = null): String = try {
+        "${bob.client.send(method, path, body).status}"
+    } catch (e: AgentApiException) {
+        "${e.status} ${e.code}"
+    }
+
+    /**
+     * A plain task its reader has open turns into an artifact: he follows its versions as they come and reads their files,
+     * then may only read it, then loses it, and with it all of it on his phone (`task_artifacts` on).
+     */
+    @Test fun aTaskBecomesAnArtifactWhichItsReaderFollowsUntilHeLosesIt() = runBlocking {
+        assumeTrue("no fake model", System.getenv("HAPPY_LIVE_MODEL") != null)
+        assumeTrue("task_artifacts is off", ann.contents.shows(ContentKind.Artifact))
+        val ids = ids()
+        val id = ids.agentId
+        ann.client.send("POST", "/v0/tasks", buildJsonObject { put("id", ids.taskId); put("agentId", id); put("mutationId", ids.mutationId); put("name", "Quokka launch") })
+        eventually("both have it") { listOf(ann, bob).all { ids.taskId in it.session.catalog.value.tasks } }
+        val annChat = holdChat(ann, id)
+        val bobChat = holdChat(bob, id)
+        eventually("he has it open") { bobChat.conversation.state.value.synced }
+        assertEquals("a plain task", ContentShown.Plain, bob.session.contentShownNow(id))
+        assertEquals("404 not_found", answer("GET", "/v0/task-artifacts/$id"))
+
+        ask(annChat, "Turn", """call turn_task_into {"kind":"artifact","artifact":{"type":"markdown","content":"# Aardvark one"}}; say Turned now""")
+        eventually("it turned, for both") { listOf(ann, bob).all { it.shown(id)?.kind == ContentKind.Artifact } }
+        assertEquals(ContentTask(ContentKind.Artifact, id, ids.taskId, "Quokka launch", bob.shown(id)!!.icon, writes = true, ownerUserId = ann.me), bob.shown(id))
+        eventually("in the same conversation") { "Turned now" in said(bobChat) }
+
+        // What his page follows, from its first look.
+        val source = ArtifactSource.Task(id)
+        val gone = AtomicInteger()
+        val resources = ApplicationProvider.getApplicationContext<android.content.Context>().resources
+        val page = TaskArtifact(id, bob.session.events, scope, gone = { gone.incrementAndGet() }) { ref -> artifactLoader(bob.session, scope, resources, source, ref) }
+        val open = scope.launch { page.follow() }
+        fun text() = (page.shown.value.state.value as? ArtifactUi.Document)?.text
+        fun seen() = "the page has ${page.shown.value.state.value}"
+        eventually("its first version", ::seen) { text() == "# Aardvark one" }
+        assertEquals(1, page.shown.value.version?.number)
+
+        ask(annChat, "Next", """call write_artifact_file {"taskArtifactId":"$id","path":"index.md","content":"# Aardvark two"}; say Written now""")
+        eventually("the second, live", ::seen) { text() == "# Aardvark two" }
+        assertEquals(2, page.shown.value.version?.number)
+        val files = ArtifactClient(bob.client)
+        assertEquals("# Aardvark two", files.bytes(source, 2, "index.md").decodeToString())
+        assertEquals("and the older one's", "# Aardvark one", files.bytes(source, 1, "index.md").decodeToString())
+        assertEquals(listOf(2, 1), files.versions(source).first.map { it.number })
+        assertEquals("the catalog has none", "404 not_found", answer("GET", "/v0/artifacts/$id"))
+        eventually("she is done") { "Written now" in said(annChat) }
+
+        // He may only read it.
+        val entry = "${source.route}/api/v1/kv/entry?key=score"
+        val value = buildJsonObject { put("value", 1) }
+        val name = buildJsonObject { put("name", "His") }
+        val words = buildJsonObject { put("text", "Wombat"); put("delivery", "queue") }
+        assertEquals("he writes", "200", answer("PUT", entry, value))
+        val policy = """{"targets":{"kind":"agent","ids":["${ids.taskId}"]},"mode":"deny","description":"Read only.","rules":{"rules":[{"users":["${bob.me}"],"actions":["write"]}]}}"""
+        ann.client.send("POST", "/v0/policies", AgentClient.json.parseToJsonElement(policy).jsonObject)
+        eventually("he only reads", { bob.shown(id).toString() }) { bob.shown(id)?.writes == false }
+        assertEquals("403 forbidden", answer("PUT", entry, value))
+        assertEquals("403 forbidden", answer("PATCH", "/v0/tasks/${ids.taskId}", name))
+        assertEquals("403 forbidden", answer("POST", "/v0/agents/$id/send", words))
+        assertEquals("he reads on", "# Aardvark two", files.bytes(source, 2, "index.md").decodeToString())
+        ask(annChat, "More", """call write_artifact_file {"taskArtifactId":"$id","path":"index.md","content":"# Aardvark three"}; say Third now""")
+        eventually("and still live", ::seen) { text() == "# Aardvark three" }
+        assertFalse(bob.lost(id))
+        eventually("its conversation is on his phone", { said(bobChat) }) { bob.keeps("Third now") }
+
+        // And then not even that.
+        makePrivate(id)
+        eventually("lost to him", { bob.contents.lost.value.toString() }) { bob.lost(id) }
+        assertEquals(LostContent(id, ContentKind.Artifact, "Quokka launch", setOf(id)), bob.contents.lost.value.single { it.agentId == id })
+        assertNull("no page of it", bob.shown(id))
+        bobChat.release()
+        eventually("nothing left on his phone") { listOf("Aardvark", "Quokka", "Third now").none(bob::keeps) }
+        for (route in listOf("", "/versions", "/versions/latest", "/versions/3/files/index.md")) assertEquals(route, "404 not_found", answer("GET", source.route + route))
+        assertTrue("said as gone", runCatching { files.version(source, null) }.exceptionOrNull() is ArtifactGoneException)
+        assertEquals("404 not_found", answer("PUT", entry, value))
+        ask(annChat, "Alone", """call write_artifact_file {"taskArtifactId":"$id","path":"index.md","content":"# Zebra four"}; say Bilby answer""")
+        eventually("she goes on") { "Bilby answer" in said(annChat) }
+        assertEquals("# Zebra four", ArtifactClient(ann.client).bytes(source, 4, "index.md").decodeToString())
+        delay(1_000)
+        assertEquals("and he hears none of it", "# Aardvark three", text())
+        assertFalse(bob.keeps("Zebra") || bob.keeps("Bilby"))
+        assertNull(bob.shown(id))
+        open.cancel()
+        page.close()
+        annChat.release()
     }
 }
