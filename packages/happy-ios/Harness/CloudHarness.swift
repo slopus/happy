@@ -22,7 +22,7 @@ final class CloudHarness {
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) })
         let context = AppContext(account: account, variant: .development, version: "cloud-harness")
         let http: any HTTPTransport = value("-cloudAccounts").map { MockAccountsTransport(origin: $0) } ?? NoRedirectURLSessionTransport()
-        window.rootViewController = CloudScreensPreview.make(context: context, token: value("-cloudToken") ?? "", screen: value("-cloudScreen") ?? "welcome",
+        window.rootViewController = CloudScreensPreview.make(context: context, token: value("-cloudToken") ?? "preview", screen: value("-cloudScreen") ?? "welcome",
                                                              name: value("-cloudName"), http: http, send: arguments.contains("-cloudSend"), code: value("-cloudCode"))
     }
 }

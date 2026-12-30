@@ -5,10 +5,10 @@ import CoreGraphics
 
 /// Happy Cloud's waitlist's own part, under Kirill's note
 /// (`CloudStageLayout`'s `letter`), top down in the column: the sign-off
-/// (his picture and who he is), the handle's field 20 under it, the
+/// (his picture and who he is), the handle's field 24 under it, the
 /// status line's one kept line 8 under the field; then, once joined, a
 /// centred line ("Just message me") and one centred group under it:
-/// Email me, X and Discord. The group sits 28 + the line + 10 under the
+/// Email me, X and Discord. The group sits 24 + the line + 12 under the
 /// status line's room, rising no higher than 24 over the primary (the
 /// bottom of `room`, the room the letter leaves its parts), and never
 /// closer than 8 to the status line's room. Its room is kept whether or
@@ -20,15 +20,15 @@ public struct CloudWaitlistLayout: Equatable, Sendable {
         /// Between the picture and who he is.
         public static let signatureGap: CGFloat = 8
         /// The sign-off to the field.
-        public static let fieldGap: CGFloat = 20
+        public static let fieldGap: CGFloat = 24
         /// The field to its status line.
         public static let statusGap: CGFloat = 8
         /// The status line's room to the line over the group.
-        public static let offerGap: CGFloat = 28
+        public static let offerGap: CGFloat = CloudStageLayout.Metrics.actionsGap
         /// The least that gap is where the room is short (an SE).
         public static let offerLeastGap: CGFloat = 8
         /// The line to the group under it.
-        public static let groupGap: CGFloat = 10
+        public static let groupGap: CGFloat = 12
         /// The group's buttons' height, and the round ones' side.
         public static let button: CGFloat = 44
         /// Between the group's buttons.

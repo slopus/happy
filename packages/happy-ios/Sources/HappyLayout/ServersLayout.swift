@@ -9,19 +9,22 @@ import CoreGraphics
 ///
 ///     8
 ///     Your servers
-///     6
+///     12
 ///     Open any server your account is on.   left out while there are none
-///     20
+///     24
 ///     card                           an account's (`CloudAccountSectionLayout`)
-///     20
+///     16
 ///     card
+///     24 over the buttons at its end
 public struct ServersLayout: Equatable, Sendable {
     public enum Metrics {
         public static let top: CGFloat = CloudStageLayout.Metrics.raisedTop
-        public static let messageGap: CGFloat = 6
-        /// Between the line and the first card, and one card and the next:
-        /// further apart than anything inside one.
-        public static let cardGap: CGFloat = 20
+        public static let messageGap: CGFloat = CloudStageLayout.Metrics.titleGap
+        /// Between the line and the first card: every list's.
+        public static let listGap: CGFloat = CloudStageLayout.Metrics.raisedContentGap
+        /// Between one card and the next: further apart than anything
+        /// inside one, as the tools step's cards.
+        public static let cardGap: CGFloat = OnboardingToolCardLayout.Metrics.gap
     }
 
     /// In the window: they never scroll.
@@ -50,12 +53,12 @@ public struct ServersLayout: Equatable, Sendable {
         self.title = centred(title.size(fitting: column), barBottom + M.top)
         self.message = message.map { [title = self.title] in centred($0.size(fitting: column), title.maxY + M.messageGap) } ?? .zero
         var y = max(self.title.maxY, self.message.maxY)
-        cards = heights.map { height in
-            let card = centred(CGSize(width: column, height: height), y + M.cardGap)
+        cards = heights.enumerated().map { index, height in
+            let card = centred(CGSize(width: column, height: height), y + (index == 0 ? M.listGap : M.cardGap))
             y = card.maxY
             return card
         }
-        contentHeight = max(size.height, y + ConnectLayout.Metrics.margin + size.height - primary.minY)
+        contentHeight = max(size.height, y + CloudStageLayout.Metrics.actionsGap + size.height - primary.minY)
         fade = ScrollFade.stops(height: size.height, contentHeight: contentHeight, barBottom: barBottom, buttonsTop: primary.minY)
     }
 }
