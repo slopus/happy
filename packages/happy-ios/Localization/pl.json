@@ -4763,7 +4763,7 @@
   "native.shares.shareDocument": "Udostępnij dokument",
   "native.shares.peopleWithAccess": "Osoby z dostępem",
   "native.shares.everyoneHasIt": "Wszyscy tutaj mają już dostęp.",
-  "native.shares.documentNote": "Dodane osoby mogą otwierać i edytować ten dokument oraz czytać rozmowę obok niego.",
+  "native.shares.documentNote": "Dodane osoby mogą czytać i edytować ten dokument oraz całą jego rozmowę, a także prosić jego agenta o działanie w Twoim imieniu.",
   "native.shares.shareFile": "Udostępnij plik",
   "native.happyCards.noAccess": "Brak dostępu",
   "native.happyCards.noAccessDetail": "Nie masz do tego dostępu.",

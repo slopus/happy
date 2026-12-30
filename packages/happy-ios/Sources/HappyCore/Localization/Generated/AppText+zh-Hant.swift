@@ -6723,7 +6723,7 @@ extension TraditionalChineseText {
     public var native_shares_shareDocument: String { "分享文件" }
     public var native_shares_peopleWithAccess: String { "有存取權的人" }
     public var native_shares_everyoneHasIt: String { "這裡的所有人都已有存取權。" }
-    public var native_shares_documentNote: String { "你加入的人可以打開和編輯這份文件，也能閱讀旁邊的對話。" }
+    public var native_shares_documentNote: String { "你加入的人可以閱讀和編輯這份文件及其全部對話，並可請其代理代表你執行操作。" }
     public var native_shares_shareFile: String { "分享檔案" }
     public var native_happyCards_noAccess: String { "無存取權限" }
     public var native_happyCards_noAccessDetail: String { "你無權存取此內容。" }

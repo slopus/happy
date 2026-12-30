@@ -4777,7 +4777,7 @@
   "native.shares.shareDocument": "Поделиться документом",
   "native.shares.peopleWithAccess": "Люди с доступом",
   "native.shares.everyoneHasIt": "Доступ уже есть у всех.",
-  "native.shares.documentNote": "Те, кого вы добавите, смогут открывать и редактировать этот документ и читать переписку рядом с ним.",
+  "native.shares.documentNote": "Те, кого вы добавите, смогут читать и редактировать этот документ и всю его переписку, а также просить его агента действовать от вашего имени.",
   "native.shares.shareFile": "Поделиться файлом",
   "native.happyCards.noAccess": "Нет доступа",
   "native.happyCards.noAccessDetail": "У вас нет доступа к этому.",

@@ -6723,7 +6723,7 @@ extension SpanishText {
     public var native_shares_shareDocument: String { "Compartir documento" }
     public var native_shares_peopleWithAccess: String { "Personas con acceso" }
     public var native_shares_everyoneHasIt: String { "Todos aquí ya tienen acceso." }
-    public var native_shares_documentNote: String { "Las personas que añadas pueden abrir y editar este documento, y leer la conversación que lo acompaña." }
+    public var native_shares_documentNote: String { "Las personas que añadas pueden leer y editar este documento y toda su conversación, y pedir a su agente que haga cosas en tu nombre." }
     public var native_shares_shareFile: String { "Compartir archivo" }
     public var native_happyCards_noAccess: String { "Sin acceso" }
     public var native_happyCards_noAccessDetail: String { "No tienes acceso a esto." }

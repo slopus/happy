@@ -111,8 +111,7 @@ public final class AgentInputTextView: UITextView {
         case .allowed: return true
         case .refused: return false
         case .deletes(let whole):
-            selectedRange = whole
-            deleteBackward()
+            deleteWhole(whole)
             return false
         }
     }
@@ -122,9 +121,19 @@ public final class AgentInputTextView: UITextView {
     public override func deleteBackward() {
         let caret = selectedRange
         if markedTextRange == nil, caret.length == 0, let chip = chips.first(where: { caret.location > $0.location && caret.location <= NSMaxRange($0) }) {
-            selectedRange = chip
+            return deleteWhole(chip)
         }
         super.deleteBackward()
+    }
+
+    /// `range` and nothing beside it: a selection's smart delete would take
+    /// the space before a chip too.
+    private func deleteWhole(_ range: NSRange) {
+        let smart = smartInsertDeleteType
+        smartInsertDeleteType = .no
+        selectedRange = range
+        super.deleteBackward()
+        smartInsertDeleteType = smart
     }
 
     /// Moves a caret or a selection's end out of a chip (`Mentions.selection`);

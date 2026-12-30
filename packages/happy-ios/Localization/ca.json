@@ -4690,7 +4690,7 @@
   "native.shares.shareDocument": "Comparteix el document",
   "native.shares.peopleWithAccess": "Persones amb accés",
   "native.shares.everyoneHasIt": "Tothom d’aquest servidor ja hi té accés.",
-  "native.shares.documentNote": "Les persones que afegeixis poden obrir i editar aquest document, i llegir la conversa que l’acompanya.",
+  "native.shares.documentNote": "Les persones que afegeixis poden llegir i editar aquest document i tota la seva conversa, i demanar al seu agent que faci coses en nom teu.",
   "native.shares.shareFile": "Comparteix el fitxer",
   "native.happyCards.noAccess": "Sense accés",
   "native.happyCards.noAccessDetail": "No hi tens accés.",

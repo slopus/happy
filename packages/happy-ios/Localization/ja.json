@@ -4542,7 +4542,7 @@
   "native.shares.shareDocument": "ドキュメントを共有",
   "native.shares.peopleWithAccess": "アクセスできる人",
   "native.shares.everyoneHasIt": "ここにいる全員がすでにアクセスできます。",
-  "native.shares.documentNote": "追加した人は、このドキュメントを開いて編集でき、横にある会話も読めます。",
+  "native.shares.documentNote": "追加した人は、このドキュメントとその会話全体を読んで編集でき、エージェントにあなたの代わりに作業を依頼できます。",
   "native.shares.shareFile": "ファイルを共有",
   "native.happyCards.noAccess": "アクセス権がありません",
   "native.happyCards.noAccessDetail": "これにアクセスする権限がありません。",

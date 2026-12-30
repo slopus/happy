@@ -51,7 +51,7 @@ final class PeopleShareUITests: XCTestCase {
     }
 
     func testBackspaceTakesAChipWhole() {
-        for chat in ["chat:a-crash", "channel:general"] {
+        for chat in ["chat:a-release", "channel:general"] {
             let app = launch(["-shares", "-shell", "-chips", "-open", "share:" + chat])
             let composer = app.textViews["composer"].exists ? app.textViews["composer"] : app.textViews.firstMatch
             XCTAssertTrue(composer.waitForExistence(timeout: 20))
@@ -63,7 +63,7 @@ final class PeopleShareUITests: XCTestCase {
             XCTAssertTrue((composer.value as? String)?.contains("#general") == true, chat)
             composer.typeText(XCUIKeyboardKey.delete.rawValue)
             let value = composer.value as? String ?? ""
-            XCTAssertTrue(value.hasSuffix("Post it in "), "\(chat): \(value.suffix(40))")
+            XCTAssertTrue(value.hasSuffix("Post it in "), "\(chat): \(value.suffix(40).debugDescription)")
             keep("backspace-" + chat)
             app.terminate()
         }

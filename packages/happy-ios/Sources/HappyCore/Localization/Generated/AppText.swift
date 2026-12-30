@@ -12196,7 +12196,7 @@ public protocol AppText: Sendable {
     var native_shares_peopleWithAccess: String { get }
     /// native.shares.everyoneHasIt: Everyone here already has it.
     var native_shares_everyoneHasIt: String { get }
-    /// native.shares.documentNote: People you add can open and edit this document, and read the conversation beside it.
+    /// native.shares.documentNote: People you add can read and edit this document and its whole conversation, and ask its agent to do things on your behalf.
     var native_shares_documentNote: String { get }
     /// native.shares.shareFile: Share file
     var native_shares_shareFile: String { get }

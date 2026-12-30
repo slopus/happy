@@ -6723,7 +6723,7 @@ extension CatalanText {
     public var native_shares_shareDocument: String { "Comparteix el document" }
     public var native_shares_peopleWithAccess: String { "Persones amb accés" }
     public var native_shares_everyoneHasIt: String { "Tothom d’aquest servidor ja hi té accés." }
-    public var native_shares_documentNote: String { "Les persones que afegeixis poden obrir i editar aquest document, i llegir la conversa que l’acompanya." }
+    public var native_shares_documentNote: String { "Les persones que afegeixis poden llegir i editar aquest document i tota la seva conversa, i demanar al seu agent que faci coses en nom teu." }
     public var native_shares_shareFile: String { "Comparteix el fitxer" }
     public var native_happyCards_noAccess: String { "Sense accés" }
     public var native_happyCards_noAccessDetail: String { "No hi tens accés." }

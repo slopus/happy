@@ -6723,7 +6723,7 @@ extension FrenchText {
     public var native_shares_shareDocument: String { "Partager le document" }
     public var native_shares_peopleWithAccess: String { "Personnes ayant accès" }
     public var native_shares_everyoneHasIt: String { "Tout le monde ici y a déjà accès." }
-    public var native_shares_documentNote: String { "Les personnes que vous ajoutez peuvent ouvrir et modifier ce document, et lire la conversation à côté." }
+    public var native_shares_documentNote: String { "Les personnes que vous ajoutez peuvent lire et modifier ce document et toute sa conversation, et demander à son agent d’agir en votre nom." }
     public var native_shares_shareFile: String { "Partager le fichier" }
     public var native_happyCards_noAccess: String { "Aucun accès" }
     public var native_happyCards_noAccessDetail: String { "Vous n’avez pas accès à ceci." }

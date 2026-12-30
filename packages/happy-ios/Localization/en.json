@@ -9956,7 +9956,7 @@
   "native.shares.shareDocument": "Share document",
   "native.shares.peopleWithAccess": "People with access",
   "native.shares.everyoneHasIt": "Everyone here already has it.",
-  "native.shares.documentNote": "People you add can open and edit this document, and read the conversation beside it.",
+  "native.shares.documentNote": "People you add can read and edit this document and its whole conversation, and ask its agent to do things on your behalf.",
   "native.shares.shareFile": "Share file",
   "native.happyCards.noAccess": "No access",
   "native.happyCards.noAccessDetail": "You don’t have access to this.",

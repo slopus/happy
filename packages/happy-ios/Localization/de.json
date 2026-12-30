@@ -4610,7 +4610,7 @@
   "native.shares.shareDocument": "Dokument teilen",
   "native.shares.peopleWithAccess": "Personen mit Zugriff",
   "native.shares.everyoneHasIt": "Hier haben schon alle Zugriff.",
-  "native.shares.documentNote": "Personen, die du hinzufügst, können dieses Dokument öffnen und bearbeiten und die Unterhaltung daneben lesen.",
+  "native.shares.documentNote": "Personen, die du hinzufügst, können dieses Dokument und die gesamte zugehörige Unterhaltung lesen und bearbeiten und den Agent bitten, Dinge in deinem Namen zu tun.",
   "native.shares.shareFile": "Datei teilen",
   "native.happyCards.noAccess": "Kein Zugriff",
   "native.happyCards.noAccessDetail": "Du hast keinen Zugriff darauf.",

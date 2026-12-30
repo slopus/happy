@@ -6723,7 +6723,7 @@ extension RussianText {
     public var native_shares_shareDocument: String { "Поделиться документом" }
     public var native_shares_peopleWithAccess: String { "Люди с доступом" }
     public var native_shares_everyoneHasIt: String { "Доступ уже есть у всех." }
-    public var native_shares_documentNote: String { "Те, кого вы добавите, смогут открывать и редактировать этот документ и читать переписку рядом с ним." }
+    public var native_shares_documentNote: String { "Те, кого вы добавите, смогут читать и редактировать этот документ и всю его переписку, а также просить его агента действовать от вашего имени." }
     public var native_shares_shareFile: String { "Поделиться файлом" }
     public var native_happyCards_noAccess: String { "Нет доступа" }
     public var native_happyCards_noAccessDetail: String { "У вас нет доступа к этому." }

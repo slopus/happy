@@ -4700,7 +4700,7 @@
   "native.shares.shareDocument": "Compartilhar documento",
   "native.shares.peopleWithAccess": "Pessoas com acesso",
   "native.shares.everyoneHasIt": "Todos aqui já têm acesso.",
-  "native.shares.documentNote": "As pessoas que você adicionar podem abrir e editar este documento e ler a conversa ao lado dele.",
+  "native.shares.documentNote": "As pessoas que você adicionar podem ler e editar este documento e toda a conversa dele, e pedir ao agente que faça coisas em seu nome.",
   "native.shares.shareFile": "Compartilhar arquivo",
   "native.happyCards.noAccess": "Sem acesso",
   "native.happyCards.noAccessDetail": "Você não tem acesso a isto.",

@@ -6723,7 +6723,7 @@ extension GermanText {
     public var native_shares_shareDocument: String { "Dokument teilen" }
     public var native_shares_peopleWithAccess: String { "Personen mit Zugriff" }
     public var native_shares_everyoneHasIt: String { "Hier haben schon alle Zugriff." }
-    public var native_shares_documentNote: String { "Personen, die du hinzufügst, können dieses Dokument öffnen und bearbeiten und die Unterhaltung daneben lesen." }
+    public var native_shares_documentNote: String { "Personen, die du hinzufügst, können dieses Dokument und die gesamte zugehörige Unterhaltung lesen und bearbeiten und den Agent bitten, Dinge in deinem Namen zu tun." }
     public var native_shares_shareFile: String { "Datei teilen" }
     public var native_happyCards_noAccess: String { "Kein Zugriff" }
     public var native_happyCards_noAccessDetail: String { "Du hast keinen Zugriff darauf." }

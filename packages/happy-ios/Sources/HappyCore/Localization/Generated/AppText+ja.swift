@@ -6723,7 +6723,7 @@ extension JapaneseText {
     public var native_shares_shareDocument: String { "ドキュメントを共有" }
     public var native_shares_peopleWithAccess: String { "アクセスできる人" }
     public var native_shares_everyoneHasIt: String { "ここにいる全員がすでにアクセスできます。" }
-    public var native_shares_documentNote: String { "追加した人は、このドキュメントを開いて編集でき、横にある会話も読めます。" }
+    public var native_shares_documentNote: String { "追加した人は、このドキュメントとその会話全体を読んで編集でき、エージェントにあなたの代わりに作業を依頼できます。" }
     public var native_shares_shareFile: String { "ファイルを共有" }
     public var native_happyCards_noAccess: String { "アクセス権がありません" }
     public var native_happyCards_noAccessDetail: String { "これにアクセスする権限がありません。" }
