@@ -1,5 +1,6 @@
 package com.slopus.happy.push
 
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
@@ -53,15 +54,23 @@ class CloudPushNotificationsTest {
     }
 
     @Test fun onlyAgentAlertsUseTheUrgentChannelInForeground() = runBlocking {
+        val process = ActivityManager.RunningAppProcessInfo().apply {
+            pid = android.os.Process.myPid()
+            importance = ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+        }
+        shadowOf(context.getSystemService(ActivityManager::class.java)).setProcesses(listOf(process))
+        assertTrue(isAppInForeground())
         val data = mapOf("channelId" to "urgent", "body" to notice.json(), "message" to "Check in")
         val alert = RemotePush.from(data, "agent")
         presentCloudPush(context, alert, connections())
         val shown = shadowOf(manager).allNotifications.single()
         assertEquals("urgent", shown.channelId)
-        assertFalse(shown.groupAlertBehavior == Notification.GROUP_ALERT_SUMMARY)
+        assertEquals(Notification.GROUP_ALERT_ALL, shown.groupAlertBehavior)
         manager.cancelAll()
         presentPush(context, alert.copy(body = "{}"))
-        assertEquals("default", shadowOf(manager).allNotifications.single().channelId)
+        val ordinary = shadowOf(manager).allNotifications.single()
+        assertEquals("default", ordinary.channelId)
+        assertEquals(Notification.GROUP_ALERT_SUMMARY, ordinary.groupAlertBehavior)
         assertNull(CloudPushNotification.parse(notice.json().replace("}", ",\"channelId\":\"urgent\"}")))
     }
 
@@ -145,7 +154,7 @@ class CloudPushNotificationsTest {
         assertNull(CloudPushNotification.parse(delivered.replace("}", ",\"sessionId\":\"legacy\"}")))
         val incoming = RemotePush.from(mapOf("body" to delivered, "title" to "Alice", "message" to "Hello", "channelId" to "humans"), "provider-id")
         val accounts = connections()
-        presentCloudPush(context, incoming, accounts)
+        presentCloudPush(context, incoming.copy(channelId = "urgent"), accounts)
         val shown = shadowOf(manager).allNotifications.single()
         assertEquals(NotificationChannels.HUMANS, shown.channelId)
         val intent = shadowOf(shown.contentIntent).savedIntent

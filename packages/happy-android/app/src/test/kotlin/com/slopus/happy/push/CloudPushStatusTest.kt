@@ -38,7 +38,10 @@ class CloudPushStatusTest {
         openUrgentNotificationSettings(context) { attempts += it.action; throw ActivityNotFoundException() }
         assertEquals(listOf(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, Settings.ACTION_APP_NOTIFICATION_SETTINGS, Settings.ACTION_APPLICATION_DETAILS_SETTINGS), attempts)
         shadowOf(manager).setNotificationsEnabled(false)
-        context.getSharedPreferences(RegisteredPushTokenStore.PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean("notification-permission-asked", true).apply()
+        val prefs = context.getSharedPreferences(RegisteredPushTokenStore.PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().remove("notification-permission-asked").apply()
+        if (android.os.Build.VERSION.SDK_INT >= 33) assertEquals(Authorization.NotDetermined, CloudPushStatus.read(context).authorization)
+        prefs.edit().putBoolean("notification-permission-asked", true).apply()
         assertEquals(Authorization.Denied, CloudPushStatus.read(context).authorization)
         attempts.clear()
         openUrgentNotificationSettings(context) { attempts += it.action }
