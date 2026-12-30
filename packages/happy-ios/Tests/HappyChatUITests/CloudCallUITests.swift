@@ -144,7 +144,9 @@ final class CloudCallUITests: XCTestCase {
     func testDeniedMicrophoneStopsBeforeStarting() {
         let app = launch(["-voice-deny-mic"])
         start(app)
-        XCTAssertTrue(app.alerts.staticTexts["Microphone unavailable"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.alerts.staticTexts["Microphone permission was denied. Allow microphone access for Happy in Settings to start a call."].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.alerts.buttons["Open Settings"].isHittable)
+        XCTAssertTrue(app.alerts.buttons["Cancel"].isHittable)
         XCTAssertFalse(app.buttons["call-leave"].exists)
         keep("voice-microphone-denied")
     }
@@ -162,7 +164,7 @@ final class CloudCallUITests: XCTestCase {
     }
 
     func testCreditsAndRevocationStopBeforeMedia() {
-        for (flag, message, name) in [("-voice-no-credit", "This server needs more credits for voice calls.", "voice-payment-required"),
+        for (flag, message, name) in [("-voice-no-credit", "Check this server’s credits and monthly spending cap.", "voice-payment-required"),
                                       ("-voice-revoked", "Your access to voice calls was revoked.", "voice-revoked"),
                                       ("-voice-repriced", "The voice price changed. Check the new price before starting a call.", "voice-price-changed")] {
             let app = launch([flag])

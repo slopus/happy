@@ -5,6 +5,7 @@ import HappyCore
 extension Strings {
     enum AgentVoicePlugin {
         static let confirm = "Start a voice call?"
+        static let microphoneDenied = "Microphone permission was denied. Allow microphone access for Happy in Settings to start a call."
         static let legacy = "Use legacy ElevenLabs"
         static let legacyRoute = "Legacy ElevenLabs"
         static let route = "Calls use"

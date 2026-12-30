@@ -80,7 +80,13 @@ extension AgentClient: HappyCallRoutes {
     public func callAgent(_ agentId: String?, sidebarSpaceId: String?, quote: AgentVoiceOffer) async throws -> (HappyCallWire.Call, HappyCallWire.Session) {
         // ClientIdTransport adds the ID this process registered for client tools.
         let path = agentId.map { "/v0/agents/" + Self.escape($0) + "/call" } ?? "/v0/calls/agent"
-        return try await callAnswer("POST", path, sidebarSpaceId: sidebarSpaceId, quote: quote)
+        do {
+            return try await callAnswer("POST", path, sidebarSpaceId: sidebarSpaceId, quote: quote)
+        } catch AgentClientError.status(402, "voice_payment_required"?, _) {
+            // The same refusal covers exhausted credit and the monthly cap.
+            throw AgentClientError.status(402, code: "voice_payment_required",
+                                          message: "Check this server’s credits and monthly spending cap.")
+        }
     }
 
     public func callFocus(_ callId: String, agentId: String?, sidebarSpaceId: String?) async throws {

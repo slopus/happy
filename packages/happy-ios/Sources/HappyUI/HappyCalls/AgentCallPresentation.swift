@@ -65,7 +65,10 @@ final class AgentCallPresentation {
             let allowed = await self.microphoneAllowed()
             let current = await calls.current
             guard !Task.isCancelled, self.store === calls else { return }
-            guard allowed else { self.finish(message: Strings.HappyCalls.microphoneUnavailable); return }
+            guard allowed else {
+                self.finish(message: Strings.AgentVoicePlugin.microphoneDenied, microphoneDenied: true)
+                return
+            }
             guard session.offersAgentCalls, session.home.userId == member, session.gate.allows(.contentWrite), current.agentOffer == quote else {
                 self.finish(message: Strings.AgentVoicePlugin.changed)
                 return
@@ -163,7 +166,7 @@ final class AgentCallPresentation {
         shell?.view.setNeedsLayout()
     }
 
-    private func finish(message: String? = nil) {
+    private func finish(message: String? = nil, microphoneDenied: Bool = false) {
         observing?.cancel()
         observing = nil
         hideStrip()
@@ -175,14 +178,21 @@ final class AgentCallPresentation {
         // A local refusal (already denied microphone permission, changed
         // terms) can arrive before UIKit finishes dismissing the prompt.
         if let confirmation, shell.presentedViewController === confirmation {
-            confirmation.dismiss(animated: true) { [weak self] in self?.showFailure(message) }
-        } else { showFailure(message) }
+            confirmation.dismiss(animated: true) { [weak self] in self?.showFailure(message, microphoneDenied: microphoneDenied) }
+        } else { showFailure(message, microphoneDenied: microphoneDenied) }
     }
 
-    private func showFailure(_ message: String) {
+    private func showFailure(_ message: String, microphoneDenied: Bool) {
         guard let shell, shell.presentedViewController == nil else { return }
         let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: Strings.Common.ok, style: .default))
+        if microphoneDenied {
+            alert.addAction(UIAlertAction(title: Strings.HappyCalls.cancel, style: .cancel))
+            alert.addAction(UIAlertAction(title: Strings.HappyCalls.openSettings, style: .default) { _ in
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            })
+        } else {
+            alert.addAction(UIAlertAction(title: Strings.Common.ok, style: .default))
+        }
         shell.present(alert, animated: true)
     }
 }
