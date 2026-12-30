@@ -40,4 +40,12 @@ describe('linked subagent presentation', () => {
         expect(activity.currentAction).toContain('delegation.awaitingDecision');
         expect(activity.currentAction).toContain('0 P0 · 1 P1');
     });
+    it('attaches botAvatar only when a Steward Bot avatar is provided', () => {
+        expect(delegatedActivity(task, 0).botAvatar).toBeUndefined();
+        expect(delegatedActivity(task, 0, undefined, 'creator')).toMatchObject({
+            id: task.id,
+            provider: 'antigravity',
+            botAvatar: 'creator',
+        });
+    });
 });

@@ -14,6 +14,7 @@ import { useNavigateToSession } from '@/hooks/useNavigateToSession';
 import { isMachineOnline } from '@/utils/machineUtils';
 import { getCurrentLanguage, t } from '@/text';
 import {
+    collectActiveDelegatedTasksForBot,
     collectBotMatters,
     collectProjectBotsFromSessions,
     collectSessionsForBot,
@@ -160,15 +161,30 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
 
     const handleBotRowPress = React.useCallback(async (bot: StewardBotSummary, source: 'row' | 'preview' = 'row') => {
         const threads = collectSessionsForBot(sessions, machineId, bot);
-        if (threads.length > 0) {
+        const threadIds = new Set(threads.map(item => item.id));
+        const delegatedTasks = collectActiveDelegatedTasksForBot(sessions, machineId, bot, t('stewardBot.threadFallbackTitle'))
+            .filter(task => !task.parentSessionId || !threadIds.has(task.parentSessionId));
+        if (threads.length > 0 || delegatedTasks.length > 0) {
             setLaunchError(null);
             const activeThread = threads.find(item => item.id === activeSessionIdFromPath);
+            const activeDelegated = delegatedTasks.find(item => item.childSessionId === activeSessionIdFromPath);
+            const hasDirectPending = threads.some(thread => collectBotMatters(thread, sessions).pendingCount > 0);
+            const hasDirectRunning = threads.some(thread => thread.thinking || collectBotMatters(thread, sessions).runningCount > 0);
+            const preferDelegated = delegatedTasks.length > 0 && (
+                threads.length === 0
+                || (delegatedTasks[0].needsAttention && !hasDirectPending)
+                || (!hasDirectPending && !hasDirectRunning)
+            );
+            const fallbackTargetId = preferDelegated
+                ? delegatedTasks[0]?.childSessionId
+                : (threads[0]?.id ?? delegatedTasks[0]?.childSessionId);
             if (source === 'preview') {
                 // A compact shortcut must never toggle a hidden thread list.
-                navigateToSession((activeThread ?? threads[0]).id);
+                const previewTargetId = activeThread?.id ?? activeDelegated?.childSessionId ?? fallbackTargetId;
+                if (previewTargetId) navigateToSession(previewTargetId);
                 return;
             }
-            if (activeThread) {
+            if (activeThread || activeDelegated) {
                 setExpandedBotIds(prev => ({
                     ...prev,
                     [bot.botId]: !(prev[bot.botId] ?? true),
@@ -176,7 +192,7 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
                 return;
             }
             setExpandedBotIds(prev => ({ ...prev, [bot.botId]: true }));
-            navigateToSession(threads[0].id);
+            if (fallbackTargetId) navigateToSession(fallbackTargetId);
             return;
         }
         await launchNewThread(bot);
@@ -226,7 +242,14 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
 
     const rows = displayBots.map(bot => {
         const threads = collectSessionsForBot(sessions, machineId, bot);
-        const hasActiveThread = Boolean(activeSessionIdFromPath && threads.some(item => item.id === activeSessionIdFromPath));
+        const threadIds = new Set(threads.map(item => item.id));
+        const delegatedTasks = collectActiveDelegatedTasksForBot(sessions, machineId, bot, t('stewardBot.threadFallbackTitle'))
+            .filter(task => !task.parentSessionId || !threadIds.has(task.parentSessionId));
+        const hasActiveThread = Boolean(
+            activeSessionIdFromPath
+            && (threads.some(item => item.id === activeSessionIdFromPath)
+                || delegatedTasks.some(item => item.childSessionId === activeSessionIdFromPath)),
+        );
 
         let pendingCount = 0;
         let runningCount = 0;
@@ -236,6 +259,10 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
             pendingCount += stats.pendingCount;
             runningCount += stats.runningCount;
             if (thread.thinking) anyThinking = true;
+        }
+        for (const task of delegatedTasks) {
+            if (task.needsAttention) pendingCount += 1;
+            else runningCount += 1;
         }
         const isBusy = anyThinking || runningCount > 0 || launchingBotId === bot.botId;
 
@@ -251,12 +278,13 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
         } else if (anyThinking) {
             statusText = t('sessionSearch.status.running');
         }
-        return { bot, threads, hasActiveThread, pendingCount, isBusy, statusText };
+        return { bot, threads, delegatedTasks, hasActiveThread, pendingCount, isBusy, statusText };
     });
 
     // Keep the full list in its normal order. Only the compact strip prioritizes activity.
     const previews = sectionExpanded ? [] : rows.map(row => {
-        const hasUnread = row.threads.some(thread => unread.has(thread.id));
+        const hasUnread = row.threads.some(thread => unread.has(thread.id))
+            || row.delegatedTasks.some(task => unread.has(task.childSessionId));
         const priority = row.pendingCount ? 0 : hasUnread ? 1 : row.isBusy ? 2 : 3;
         return { ...row, hasUnread, priority };
     }).sort((a, b) => a.priority - b.priority);
@@ -364,8 +392,9 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
             </View>
 
             {sectionExpanded && <View style={styles.list}>
-                {rows.map(({ bot, threads, hasActiveThread, pendingCount, isBusy, statusText }) => {
-                    const expanded = expandedBotIds[bot.botId] ?? hasActiveThread;
+                {rows.map(({ bot, threads, delegatedTasks, hasActiveThread, pendingCount, isBusy, statusText }) => {
+                    const hasChildren = threads.length > 0 || delegatedTasks.length > 0;
+                    const expanded = hasChildren && (expandedBotIds[bot.botId] ?? (hasActiveThread || delegatedTasks.length > 0));
                     const visibleThreads = threads.slice(0, MAX_VISIBLE_THREADS_PER_BOT);
                     if (
                         activeSessionIdFromPath
@@ -408,7 +437,7 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
                                     ) : null}
                                     {isBusy ? (
                                         <ActivityIndicator size="small" color={theme.colors.accent} />
-                                    ) : threads.length > 0 ? (
+                                    ) : (threads.length > 0 || delegatedTasks.length > 0) ? (
                                         <Ionicons
                                             name={expanded ? 'chevron-down' : 'chevron-forward'}
                                             size={13}
@@ -434,6 +463,40 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
 
                             {expanded ? (
                                 <View style={styles.threadsWrap} testID={`sidebar-bot-threads-${bot.botId}`}>
+                                    {delegatedTasks.map(task => {
+                                        const taskSelected = task.childSessionId === activeSessionIdFromPath;
+                                        const dotColor = task.needsAttention
+                                            ? theme.colors.activityBadge.notificationBackground
+                                            : theme.colors.accent;
+                                        return (
+                                            <Pressable
+                                                key={`delegated:${task.childSessionId}`}
+                                                accessibilityRole="button"
+                                                accessibilityState={{ selected: taskSelected }}
+                                                onPress={() => navigateToSession(task.childSessionId)}
+                                                testID={`sidebar-bot-delegated-${task.childSessionId}`}
+                                                style={({ pressed }) => [
+                                                    styles.threadRow,
+                                                    taskSelected && { backgroundColor: theme.colors.surfaceSelected },
+                                                    !taskSelected && pressed && { backgroundColor: theme.colors.surfacePressed },
+                                                ]}
+                                            >
+                                                <View style={[styles.threadDot, { backgroundColor: dotColor }]} />
+                                                <Text
+                                                    numberOfLines={1}
+                                                    style={[
+                                                        styles.threadTitle,
+                                                        taskSelected && { color: theme.colors.text },
+                                                    ]}
+                                                >
+                                                    {task.title}
+                                                </Text>
+                                                <Text numberOfLines={1} style={styles.threadTag}>
+                                                    {t('stewardBot.delegatedBadge')}
+                                                </Text>
+                                            </Pressable>
+                                        );
+                                    })}
                                     {visibleThreads.map(thread => {
                                         const threadSelected = thread.id === activeSessionIdFromPath;
                                         const threadStats = collectBotMatters(thread, sessions);

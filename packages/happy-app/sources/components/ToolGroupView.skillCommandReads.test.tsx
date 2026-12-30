@@ -14,6 +14,10 @@ vi.mock('react-native', () => ({
 }));
 vi.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons', Octicons: 'Octicons' }));
 vi.mock('./codingAgents/CodingAgentIcon', () => ({ CodingAgentIcon: 'CodingAgentIcon' }));
+vi.mock('@/components/mascots', () => ({
+    getMascotImage: (id: string) => ({ uri: `mascot://${id}` }),
+    getStewardMascotImage: () => ({ uri: 'mascot://paws-steward' }),
+}));
 vi.mock('./MessageView', () => ({ MessageView: 'MessageView' }));
 vi.mock('./tools/knownTools', () => ({ knownTools: {} }));
 vi.mock('./tools/views/MCPToolView', () => ({ formatMCPTitle: (name: string) => name }));

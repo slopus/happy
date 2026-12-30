@@ -7,12 +7,14 @@ import { GLOBAL_STEWARD_BOT_ID } from '@slopus/happy-wire';
 import type { Session } from '@/sync/storageTypes';
 import {
     canHandoffSessionToStewardBot,
+    collectActiveDelegatedTasksForBot,
     collectAttachableOrdinarySessions,
     collectBotManagedWorkers,
     collectBotMatters,
     collectProjectBotsFromSessions,
     collectSessionsForBot,
     findActiveSessionForBot,
+    isDelegatedStewardBotSession,
     isStewardBotSession,
     subscribeStewardBotsChanged,
 } from './stewardBotUtils';
@@ -1847,5 +1849,323 @@ describe('Steward Bot UI & utilities (M1)', () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+
+    it('surfaces live delegated bot tasks in sidebar and hub with terminal/offline/self-delegation guards and clean post-completion collapse', async () => {
+        const videoBot = {
+            botId: 'visual-creator',
+            scope: 'global' as const,
+            name: 'Jacky 视频工作室',
+            avatar: 'steward' as const,
+            mascot: 'creator' as const,
+            templateId: 'staged-creation' as const,
+            defaultAgent: 'antigravity' as const,
+            scopePath: '/tmp/bots/visual-creator',
+            proactivePush: true,
+            initialized: true,
+            updatedAt: 2000,
+        };
+        const parentSession: Session = {
+            ...makeBotSession({ id: 'parent-main' }),
+            metadata: {
+                path: '/workspace/happy',
+                host: 'macbook',
+                machineId: 'machine-1',
+                flavor: 'antigravity',
+                delegationV2: {
+                    version: 2,
+                    roles: [],
+                    tasks: [
+                        {
+                            id: 'task-video-run',
+                            parentSessionId: 'parent-main',
+                            childSessionId: 'child-video-run',
+                            title: '制作《清北PhD与县城老板》',
+                            roleName: 'Jacky 视频工作室',
+                            agent: 'antigravity',
+                            version: 1,
+                            status: 'running',
+                            startedAt: 1000,
+                            updatedAt: 3000,
+                            resultAvailable: false,
+                        },
+                        {
+                            id: 'task-video-done',
+                            parentSessionId: 'parent-main',
+                            childSessionId: 'child-video-done',
+                            title: '已完成但尚在休眠窗口',
+                            roleName: 'Jacky 视频工作室',
+                            agent: 'antigravity',
+                            version: 1,
+                            status: 'completed',
+                            startedAt: 500,
+                            updatedAt: 1500,
+                            finishedAt: 1500,
+                            resultAvailable: true,
+                        },
+                        {
+                            id: 'task-video-cancelled',
+                            parentSessionId: 'parent-main',
+                            childSessionId: 'child-video-cancelled',
+                            title: '已取消残留审批请求',
+                            roleName: 'Jacky 视频工作室',
+                            agent: 'antigravity',
+                            version: 1,
+                            status: 'cancelled',
+                            startedAt: 400,
+                            updatedAt: 1400,
+                            finishedAt: 1400,
+                            resultAvailable: false,
+                        },
+                        {
+                            id: 'task-video-gate',
+                            parentSessionId: 'parent-main',
+                            childSessionId: 'child-video-gate',
+                            title: '成片待拍板',
+                            roleName: 'Jacky 视频工作室',
+                            agent: 'antigravity',
+                            version: 3,
+                            status: 'completed',
+                            startedAt: 800,
+                            updatedAt: 2800,
+                            finishedAt: 2800,
+                            resultAvailable: true,
+                        },
+                    ],
+                },
+                delegationGovernanceV1: {
+                    version: 1,
+                    tasks: [
+                        {
+                            taskId: 'task-video-gate',
+                            parentSessionId: 'parent-main',
+                            version: 3,
+                            maxVersions: 3,
+                            maxRevisions: 2,
+                            approvedExtraRevisions: 0,
+                            severityGate: 'p0-p1-block',
+                            awaitingDecision: true,
+                            gateId: 'gate-video',
+                            gateReason: 'revision-limit-reached',
+                            gateHeadline: 'Needs decision',
+                            recommendedAction: 'accept',
+                            updatedAt: 2900,
+                        },
+                    ],
+                },
+            },
+        };
+        const archivedParent: Session = {
+            ...makeBotSession({ id: 'parent-archived' }),
+            metadata: {
+                path: '/workspace/happy',
+                host: 'macbook',
+                machineId: 'machine-1',
+                flavor: 'antigravity',
+                lifecycleState: 'archived',
+            },
+        };
+        const makeDelegatedChild = (id: string, taskId: string, parentId: string, overrides: Partial<Session> = {}): Session => ({
+            ...makeBotSession({ id, active: true, thinking: false, updatedAt: 3100, ...overrides }),
+            metadata: {
+                path: '/tmp/bots/visual-creator',
+                host: 'macbook',
+                machineId: 'machine-1',
+                flavor: 'antigravity',
+                parentSessionId: parentId,
+                delegatedTask: { parentSessionId: parentId, taskId },
+                stewardBot: {
+                    botId: 'visual-creator',
+                    scope: 'global',
+                    name: 'Jacky 视频工作室',
+                    avatar: 'steward',
+                    mascot: 'creator',
+                    scopePath: '/tmp/bots/visual-creator',
+                    delegatedBot: true,
+                },
+            },
+        });
+
+        const runningChild = makeDelegatedChild('child-video-run', 'task-video-run', 'parent-main', { thinking: true });
+        const completedIdleChild = makeDelegatedChild('child-video-done', 'task-video-done', 'parent-main', { updatedAt: 1600 });
+        const cancelledStaleReqChild = makeDelegatedChild('child-video-cancelled', 'task-video-cancelled', 'parent-main', {
+            agentState: { requests: { 'req-stale': { tool: 'Bash', arguments: {}, createdAt: 1300 } } },
+        });
+        const gateChild = makeDelegatedChild('child-video-gate', 'task-video-gate', 'parent-main', { updatedAt: 2800 });
+        const offlineOrphanChild = makeDelegatedChild('child-offline-orphan', 'task-missing', 'parent-missing', {
+            active: false,
+            presence: 100,
+            thinking: true,
+            agentState: { requests: { 'req-offline': { tool: 'Bash', arguments: {}, createdAt: 1200 } } },
+        });
+        const archivedParentChild = makeDelegatedChild('child-archived-parent', 'task-arch', 'parent-archived', { thinking: true });
+        // Forked session (has parentSessionId only, no delegatedTask/delegatedBot) must NOT be misclassified as delegated.
+        const forkedBotSession: Session = {
+            ...makeBotSession({ id: 'forked-bot', active: true, thinking: true }),
+            metadata: {
+                path: '/tmp/bots/visual-creator',
+                host: 'macbook',
+                machineId: 'machine-1',
+                flavor: 'antigravity',
+                parentSessionId: 'some-origin',
+                stewardBot: {
+                    botId: 'visual-creator',
+                    scope: 'global',
+                    name: 'Jacky 视频工作室',
+                    avatar: 'steward',
+                    mascot: 'creator',
+                    scopePath: '/tmp/bots/visual-creator',
+                },
+            },
+        };
+
+        mocks.machines = [{ id: 'machine-1', active: true, metadata: { stewardBots: 1 } }];
+        mocks.sessions = {
+            [parentSession.id]: parentSession,
+            [archivedParent.id]: archivedParent,
+            [runningChild.id]: runningChild,
+            [completedIdleChild.id]: completedIdleChild,
+            [cancelledStaleReqChild.id]: cancelledStaleReqChild,
+            [gateChild.id]: gateChild,
+            [offlineOrphanChild.id]: offlineOrphanChild,
+            [archivedParentChild.id]: archivedParentChild,
+            [forkedBotSession.id]: forkedBotSession,
+        };
+        mocks.listBots.mockResolvedValue({ success: true, botsRoot: '/tmp/bots', bots: [videoBot] });
+
+        // Ownership & classification invariants.
+        expect(isStewardBotSession(runningChild)).toBe(false);
+        expect(isDelegatedStewardBotSession(runningChild)).toBe(true);
+        expect(isDelegatedStewardBotSession(forkedBotSession)).toBe(false);
+        expect(collectSessionsForBot(mocks.sessions, 'machine-1', videoBot)).toEqual([]);
+
+        // Only live running + awaitingDecision gate are collected; completed idle, cancelled stale-request, offline orphan, archived parent, and forked sessions are excluded.
+        const activeDelegated = collectActiveDelegatedTasksForBot(mocks.sessions, 'machine-1', videoBot, 'fallback');
+        expect(activeDelegated).toEqual([
+            expect.objectContaining({
+                childSessionId: 'child-video-gate',
+                taskId: 'task-video-gate',
+                title: '成片待拍板',
+                needsAttention: true,
+            }),
+            expect.objectContaining({
+                childSessionId: 'child-video-run',
+                taskId: 'task-video-run',
+                title: '制作《清北PhD与县城老板》',
+                needsAttention: false,
+            }),
+        ]);
+
+        // 1. SidebarBotsSection reflects both running & pending delegated tasks and auto-expands.
+        await act(async () => {
+            tree = TestRenderer.create(<SidebarBotsSection />);
+        });
+
+        const botRow = tree.root.findByProps({ testID: 'sidebar-bot-row-visual-creator' });
+        const rowTexts = botRow.findAllByType('Text').map((n: any) => n.children.join(''));
+        expect(rowTexts).toContain('stewardBot.statusRunningAndNeedsYou');
+        expect(botRow.findAllByType('ActivityIndicator')).toHaveLength(1);
+
+        const delegatedRow = tree.root.findByProps({ testID: 'sidebar-bot-delegated-child-video-run' });
+        const delegatedTexts = delegatedRow.findAllByType('Text').map((n: any) => n.children.join(''));
+        expect(delegatedTexts).toContain('制作《清北PhD与县城老板》');
+        expect(delegatedTexts).toContain('stewardBot.delegatedBadge');
+        expect(tree.root.findAllByProps({ testID: 'sidebar-bot-delegated-child-video-done' })).toHaveLength(0);
+        expect(tree.root.findAllByProps({ testID: 'sidebar-bot-delegated-child-video-cancelled' })).toHaveLength(0);
+
+        // Clicking delegated row navigates directly to the child session.
+        await act(async () => { delegatedRow.props.onPress(); });
+        expect(mocks.navigateToSession).toHaveBeenCalledWith('child-video-run');
+
+        // Clicking Bot row with 0 direct threads opens highest-priority delegated task (needsAttention first) and never calls launchBot.
+        mocks.navigateToSession.mockClear();
+        await act(async () => { botRow.props.onPress(); });
+        expect(mocks.navigateToSession).toHaveBeenCalledWith('child-video-gate');
+        expect(mocks.launchBot).not.toHaveBeenCalled();
+
+        // 2. Hub screen reflects the same running + pending delegated counts.
+        let hubTree: any;
+        try {
+            await act(async () => { hubTree = TestRenderer.create(<StewardBotsHubScreen />); });
+            const hubCard = hubTree.root.findByProps({ testID: 'steward-hub-card-visual-creator' });
+            const hubTexts = hubCard.findAllByType('Text').map((n: any) => n.children.join(''));
+            expect(hubTexts.some((txt: string) => txt.includes('stewardBot.statusRunningAndNeedsYou'))).toBe(true);
+        } finally {
+            if (hubTree) await act(async () => { hubTree.unmount(); });
+        }
+
+        // 3. Mixed idle direct thread + live delegated task: clicking Bot row prioritizes the active delegated task, and self-delegation is not double-counted.
+        const idleDirectThread: Session = {
+            ...makeBotSession({ id: 'direct-video-1', active: false, thinking: false, updatedAt: 500 }),
+            metadata: {
+                path: '/tmp/bots/visual-creator',
+                host: 'macbook',
+                machineId: 'machine-1',
+                flavor: 'antigravity',
+                stewardBot: {
+                    botId: 'visual-creator',
+                    scope: 'global',
+                    name: 'Jacky 视频工作室',
+                    avatar: 'steward',
+                    mascot: 'creator',
+                    scopePath: '/tmp/bots/visual-creator',
+                },
+                delegationV2: {
+                    version: 2,
+                    roles: [],
+                    tasks: [{
+                        id: 'task-self-run',
+                        parentSessionId: 'direct-video-1',
+                        childSessionId: 'child-self-run',
+                        title: 'Self delegated worker',
+                        roleName: 'Jacky 视频工作室',
+                        agent: 'antigravity',
+                        version: 1,
+                        status: 'running',
+                        startedAt: 2000,
+                        updatedAt: 3200,
+                        resultAvailable: false,
+                    }],
+                },
+            },
+        };
+        const selfDelegatedChild = makeDelegatedChild('child-self-run', 'task-self-run', 'direct-video-1', { thinking: true });
+        mocks.sessions = {
+            ...mocks.sessions,
+            [idleDirectThread.id]: idleDirectThread,
+            [selfDelegatedChild.id]: selfDelegatedChild,
+        };
+        await act(async () => { mocks.notifyStorage(); });
+        // Self-delegated child must NOT appear as a duplicate external delegated row.
+        expect(tree.root.findAllByProps({ testID: 'sidebar-bot-delegated-child-self-run' })).toHaveLength(0);
+        // With direct thread having no pending matters and external gate needing attention, clicking Bot row opens the gate.
+        mocks.navigateToSession.mockClear();
+        await act(async () => {
+            tree.root.findByProps({ testID: 'sidebar-bot-row-visual-creator' }).props.onPress();
+        });
+        expect(mocks.navigateToSession).toHaveBeenCalledWith('child-video-gate');
+
+        // 4. Once all delegated tasks complete on a delegated-only Bot (no direct threads), the sidebar returns to idle AND collapses cleanly (no dangling + New thread).
+        mocks.sessions = {
+            [parentSession.id]: {
+                ...parentSession,
+                metadata: {
+                    ...parentSession.metadata!,
+                    delegationV2: {
+                        version: 2,
+                        roles: [],
+                        tasks: parentSession.metadata!.delegationV2!.tasks.map(item => ({ ...item, status: 'completed' as const, finishedAt: 4000 })),
+                    },
+                    delegationGovernanceV1: { version: 1, tasks: [] },
+                },
+            },
+            [runningChild.id]: { ...runningChild, thinking: false },
+            [gateChild.id]: { ...gateChild, thinking: false },
+        };
+        await act(async () => { mocks.notifyStorage(); });
+        const updatedRowTexts = tree.root.findByProps({ testID: 'sidebar-bot-row-visual-creator' })
+            .findAllByType('Text').map((n: any) => n.children.join(''));
+        expect(updatedRowTexts).toContain('stewardBot.statusIdle');
+        expect(tree.root.findAllByProps({ testID: 'sidebar-bot-threads-visual-creator' })).toHaveLength(0);
     });
 });

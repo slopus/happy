@@ -7,6 +7,7 @@ import { useElapsedTime } from '@/hooks/useElapsedTime';
 import { t } from '@/text';
 import type { ConversationActivityStatus, SubagentConversationActivity } from '@/utils/conversationActivity';
 import { CodingAgentIcon } from '../codingAgents/CodingAgentIcon';
+import { StewardBotAvatar } from '../bots/StewardBotAvatar';
 import { SubagentActivityTooltip } from './SubagentActivityTooltip';
 
 export type SubagentActivityGroupProps = {
@@ -65,8 +66,22 @@ function Avatar({ activity, indicator = false }: { activity: SubagentConversatio
     const provider = activity.provider?.trim().toLowerCase();
     const knownProvider = provider && ['codex', 'claude', 'opencode', 'gemini', 'antigravity', 'openclaw'].includes(provider) ? provider : null;
     return (
-        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.avatar}>
-            {knownProvider ? <CodingAgentIcon agent={knownProvider} size={18} /> : <Ionicons name="git-branch-outline" size={18} color={theme.colors.text} />}
+        <View
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={activity.botAvatar ? styles.botAvatarWrap : styles.avatar}
+        >
+            {activity.botAvatar ? (
+                <StewardBotAvatar
+                    avatar={activity.botAvatar}
+                    size={30}
+                    testID={indicator ? `activity-subagent-bot-avatar-${activity.id}` : `activity-subagent-header-bot-avatar-${activity.id}`}
+                />
+            ) : knownProvider ? (
+                <CodingAgentIcon agent={knownProvider} size={18} />
+            ) : (
+                <Ionicons name="git-branch-outline" size={18} color={theme.colors.text} />
+            )}
             {indicator ? <View style={[
                 styles.avatarIndicator,
                 activity.status === 'completed' && styles.completedIndicator,
@@ -149,7 +164,14 @@ export const SubagentActivityGroup = React.memo(function SubagentActivityGroup({
                     testID="subagent-activity-group-toggle"
                 >
                     <View style={styles.avatarStack}>
-                        {activities.slice(0, 3).map((activity, index) => <View key={activity.id} style={index ? styles.stackedAvatar : undefined}><Avatar activity={activity} /></View>)}
+                        {activities.slice(0, 3).map((activity, index) => (
+                            <View
+                                key={activity.id}
+                                style={index ? [styles.stackedAvatar, activity.botAvatar ? styles.stackedBotAvatarRing : styles.stackedAvatarRing] : undefined}
+                            >
+                                <Avatar activity={activity} />
+                            </View>
+                        ))}
                     </View>
                     <View style={styles.headerCopy}>
                         <Text numberOfLines={1} style={styles.heading}>{t('toolGroup.subagents.count', { count: activities.length })}</Text>
@@ -288,8 +310,11 @@ const styles = StyleSheet.create(theme => ({
         ...Typography.default('semiBold'),
     },
     avatarStack: { flexDirection: 'row', alignItems: 'center', flexShrink: 0, paddingLeft: 1 },
-    stackedAvatar: { marginLeft: -9 },
-    avatar: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.surfacePressed, borderWidth: 1, borderColor: theme.colors.divider, flexShrink: 0 },
+    stackedAvatar: { marginLeft: -8, borderWidth: 2, borderColor: theme.colors.surface },
+    stackedAvatarRing: { borderRadius: 17 },
+    stackedBotAvatarRing: { borderRadius: 10 },
+    avatar: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.surfacePressed, borderWidth: 1, borderColor: theme.colors.divider, overflow: 'visible', flexShrink: 0 },
+    botAvatarWrap: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center', overflow: 'visible', flexShrink: 0 },
     avatarIndicator: { position: 'absolute', top: -2, right: -2, width: 9, height: 9, borderRadius: 5, borderWidth: 2, borderColor: theme.colors.surface, backgroundColor: theme.colors.textLink },
     completedIndicator: { backgroundColor: theme.colors.success },
     failedIndicator: { backgroundColor: theme.colors.textDestructive },

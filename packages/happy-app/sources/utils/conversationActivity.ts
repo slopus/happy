@@ -1,4 +1,4 @@
-import { isGenericToolFailure, selectToolFailure, summarizeToolFailureOutput } from '@slopus/happy-wire';
+import { isGenericToolFailure, selectToolFailure, summarizeToolFailureOutput, type StewardBotMascot } from '@slopus/happy-wire';
 import { Message, ToolCall, ToolCallMessage } from '@/sync/typesMessage';
 import { getEffectiveToolName, getSkillDocumentName } from './toolIdentity';
 import { getSkillCommandNames } from './skillCommandReads';
@@ -34,6 +34,7 @@ export type SubagentConversationActivity = {
     model?: string | null;
     effort?: string | null;
     provider?: string | null;
+    botAvatar?: StewardBotMascot | null;
     failureSummary?: string | null;
 };
 

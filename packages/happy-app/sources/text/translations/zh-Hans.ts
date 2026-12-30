@@ -639,6 +639,7 @@ export const zhHans: TranslationStructure = {
         newThread: '新建需求线程',
         threadFallbackTitle: '未命名需求线程',
         projectScopeBadge: '项目',
+        delegatedBadge: '委派',
         tabLinks: '关联',
         contextSummaryTitle: '当前线程挂载上下文',
         contextManageAction: '管理',

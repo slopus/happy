@@ -635,6 +635,7 @@ export const en = {
         newThread: 'New thread',
         threadFallbackTitle: 'Untitled thread',
         projectScopeBadge: 'Project',
+        delegatedBadge: 'Delegated',
         tabLinks: 'Context',
         contextSummaryTitle: 'Mounted on this thread',
         contextManageAction: 'Manage',

@@ -1,6 +1,7 @@
 import type { DelegatedTaskSummary, StewardBotAvatar, StewardBotMascot, StewardBotSummary } from '@slopus/happy-wire';
 import type { Machine, Session } from '@/sync/storageTypes';
 import { isMachineOnline } from '@/utils/machineUtils';
+import { getDelegatedTaskMetadata } from '@/utils/sessionDelegation';
 
 const stewardBotsChangeListeners = new Set<() => void>();
 
@@ -57,6 +58,15 @@ export interface StewardBotManagedWorker {
     updatedAt: number;
 }
 
+export interface ActiveDelegatedBotTask {
+    childSessionId: string;
+    parentSessionId?: string;
+    taskId?: string;
+    title: string;
+    needsAttention: boolean;
+    updatedAt: number;
+}
+
 function normalizePath(value?: string | null): string {
     return (value ?? '').trim().replace(/[\\/]+$/, '');
 }
@@ -65,6 +75,16 @@ export function isStewardBotSession(session: Session | null | undefined): boolea
     if (!session?.metadata) return false;
     if (session.metadata.delegatedTask || session.metadata.parentSessionId || session.metadata.application) return false;
     return Boolean(session.metadata.stewardBot) || session.metadata.goalBoard?.stewardBot === true;
+}
+
+export function isDelegatedStewardBotSession(session: Session | null | undefined): boolean {
+    if (!session?.metadata) return false;
+    if (session.metadata.application || session.metadata.linkedChildSession === true) return false;
+    if (!session.metadata.stewardBot) return false;
+    return Boolean(
+        session.metadata.delegatedTask
+        || session.metadata.stewardBot.delegatedBot === true,
+    );
 }
 
 export function getStewardBotDisplayName(session: Session | null | undefined, fallbackName: string): string {
@@ -175,6 +195,101 @@ export function findActiveSessionForBot(
     bot: Pick<StewardBotSummary, 'botId' | 'scope' | 'scopePath'>,
 ): Session | undefined {
     return collectSessionsForBot(sessions, machineId, bot)[0];
+}
+
+/**
+ * Collect currently active (running / awaiting-decision / waiting-for-input) delegated tasks
+ * assigned to a global Steward Bot via `delegate_task(botId=...)`.
+ * Keeps completed/idle-sleeping delegated workers out of the Bot's permanent thread list.
+ */
+export function collectActiveDelegatedTasksForBot(
+    sessions: Record<string, Session>,
+    machineId: string | null | undefined,
+    bot: Pick<StewardBotSummary, 'botId' | 'scope' | 'scopePath'>,
+    fallbackTitle?: string,
+): ActiveDelegatedBotTask[] {
+    if (bot.scope !== 'global') return [];
+    const results: ActiveDelegatedBotTask[] = [];
+
+    for (const child of Object.values(sessions)) {
+        if (!isDelegatedStewardBotSession(child)) continue;
+        const lifecycle = child.metadata?.lifecycleState;
+        if (lifecycle === 'archived' || lifecycle === 'archiveRequested') continue;
+        if (machineId && child.metadata?.machineId !== machineId) continue;
+        const binding = child.metadata?.stewardBot;
+        if (!binding || binding.scope !== 'global' || binding.botId !== bot.botId) continue;
+
+        const delegatedTask = getDelegatedTaskMetadata(child.metadata);
+        const parentSessionId = delegatedTask?.parentSessionId ?? child.metadata?.parentSessionId;
+        const taskId = delegatedTask?.taskId;
+        const parent = parentSessionId ? sessions[parentSessionId] : undefined;
+        const parentLifecycle = parent?.metadata?.lifecycleState;
+        if (parentLifecycle === 'archived' || parentLifecycle === 'archiveRequested') continue;
+
+        const parentTasks = (parent?.metadata?.delegationV2?.tasks ?? parent?.metadata?.delegatedTasks ?? [])
+            .filter(item => !parentSessionId || item.parentSessionId === parentSessionId);
+        const taskSummary = (taskId ? parentTasks.find(item => item.id === taskId) : undefined)
+            ?? parentTasks.find(item => item.childSessionId === child.id);
+        const awaitingDecision = Boolean(
+            taskSummary
+            && parent?.metadata?.delegationGovernanceV1?.tasks?.some(
+                gov => (!parentSessionId || gov.parentSessionId === parentSessionId)
+                    && gov.taskId === taskSummary.id
+                    && gov.awaitingDecision,
+            ),
+        );
+        const isChildOnline = child.active || child.presence === 'online';
+        const hasChildRequest = Object.keys(child.agentState?.requests ?? {}).length > 0;
+
+        let isActive = false;
+        let needsAttention = false;
+        if (taskSummary) {
+            const isLiveTask = taskSummary.status === 'starting'
+                || taskSummary.status === 'running'
+                || taskSummary.status === 'waiting-for-input';
+            if (
+                taskSummary.status === 'waiting-for-input'
+                || awaitingDecision
+                || (isLiveTask && isChildOnline && hasChildRequest)
+            ) {
+                isActive = true;
+                needsAttention = true;
+            } else if (taskSummary.status === 'starting' || taskSummary.status === 'running') {
+                isActive = true;
+                needsAttention = false;
+            }
+        } else if (isChildOnline && hasChildRequest) {
+            isActive = true;
+            needsAttention = true;
+        } else if (isChildOnline && child.thinking) {
+            isActive = true;
+            needsAttention = false;
+        }
+
+        if (!isActive) continue;
+
+        const title = taskSummary?.title?.trim()
+            || child.metadata?.summary?.text?.trim()
+            || child.metadata?.name?.trim()
+            || fallbackTitle
+            || child.id.slice(0, 8);
+        const updatedAt = Math.max(taskSummary?.updatedAt ?? 0, child.updatedAt ?? child.createdAt ?? 0);
+
+        results.push({
+            childSessionId: child.id,
+            ...(parentSessionId ? { parentSessionId } : {}),
+            ...(taskSummary?.id ?? taskId ? { taskId: taskSummary?.id ?? taskId } : {}),
+            title,
+            needsAttention,
+            updatedAt,
+        });
+    }
+
+    return results.sort((a, b) => {
+        if (a.needsAttention !== b.needsAttention) return a.needsAttention ? -1 : 1;
+        const delta = b.updatedAt - a.updatedAt;
+        return delta !== 0 ? delta : a.childSessionId.localeCompare(b.childSessionId);
+    });
 }
 
 /** Surface existing project-scoped Steward Bots from /projects directly in the unified Bots sidebar. */

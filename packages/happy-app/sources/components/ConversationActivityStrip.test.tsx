@@ -23,10 +23,15 @@ vi.mock('react-native', () => ({
 }));
 vi.mock('./WorkGroupViewport', () => import('./WorkGroupViewport.web'));
 vi.mock('./codingAgents/CodingAgentIcon', () => ({ CodingAgentIcon: 'CodingAgentIcon' }));
+vi.mock('@/components/mascots', () => ({
+    getMascotImage: (id: string) => ({ uri: `mascot://${id}` }),
+    getStewardMascotImage: () => ({ uri: 'mascot://paws-steward' }),
+}));
 vi.mock('./rightPanel/BrowserStepsPopover', () => ({ BrowserStepsPopover: 'BrowserStepsPopover' }));
 vi.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 vi.mock('react-native-unistyles', () => ({
     StyleSheet: {
+        hairlineWidth: 1,
         create: (factory: unknown) => typeof factory === 'function'
             ? (factory as (theme: object) => object)({
                 colors: {
@@ -50,6 +55,8 @@ vi.mock('react-native-unistyles', () => ({
     },
     useUnistyles: () => ({
         theme: { colors: {
+            divider: '#444444',
+            surfaceHigh: '#222222',
             success: '#00ff00',
             textDestructive: '#ff0000',
             textSecondary: '#aaaaaa',
@@ -424,6 +431,47 @@ describe('ConversationActivityStrip', () => {
             );
         });
         expect(renderer.root.findAllByProps({ testID: 'subagent-activity-group-tile' })).toHaveLength(0);
+
+        act(() => renderer.unmount());
+    });
+
+    it('renders StewardBotAvatar instead of CodingAgentIcon when activity specifies botAvatar', () => {
+        const activities = [
+            {
+                kind: 'subagent' as const,
+                id: 'bot-task-1',
+                title: '制作短视频',
+                status: 'running' as const,
+                currentAction: 'v1/3 · Jacky 视频工作室',
+                updatedAt: 1000,
+                order: 0,
+                depth: 0,
+                provider: 'antigravity',
+                botAvatar: 'creator' as const,
+            },
+            {
+                kind: 'subagent' as const,
+                id: 'plain-task-1',
+                title: 'Code Review',
+                status: 'running' as const,
+                currentAction: 'codex',
+                updatedAt: 1100,
+                order: 1,
+                depth: 0,
+                provider: 'codex',
+            },
+        ];
+        let renderer: any;
+        act(() => {
+            renderer = TestRenderer.create(<SubagentActivityGroup activities={activities} onOpen={vi.fn()} />);
+        });
+
+        expect(renderer.root.findByProps({ testID: 'activity-subagent-header-bot-avatar-bot-task-1' })).toBeDefined();
+        expect(renderer.root.findByProps({ testID: 'activity-subagent-bot-avatar-bot-task-1' })).toBeDefined();
+        // Plain task still uses CodingAgentIcon (rendered in both header stack and row)
+        const codingIcons = renderer.root.findAllByType('CodingAgentIcon');
+        expect(codingIcons).toHaveLength(2);
+        expect(codingIcons.every((node: any) => node.props.agent === 'codex')).toBe(true);
 
         act(() => renderer.unmount());
     });

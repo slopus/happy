@@ -2,6 +2,7 @@ import * as React from 'react';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DelegatedTask, DelegationRole } from '@slopus/happy-wire';
+import { getOrCreateStewardBotsEntry, resetStewardBotsListCacheForTest, updateEntrySnapshot } from '../bots/stewardBotsListStore';
 import { DelegatedTaskGroup, DelegationInspectorPanel } from './DelegationPanel';
 import { SubagentInspectorProvider, useSubagentInspector, type SubagentInspectorContextValue, type SubagentInspectorSelection } from '../subagent/SubagentInspectorContext';
 // @ts-expect-error react-test-renderer does not publish declarations.
@@ -9,6 +10,7 @@ import TestRenderer from 'react-test-renderer';
 
 const mocks = vi.hoisted(() => ({
     session: { metadata: {} } as any,
+    sessions: {} as Record<string, any>,
     list: vi.fn(), save: vi.fn(), remove: vi.fn(), read: vi.fn(), cancel: vi.fn(), resolveGate: vi.fn(), compose: vi.fn(),
 }));
 vi.mock('react-native', () => ({
@@ -28,7 +30,11 @@ vi.mock('react-native-unistyles', async () => {
 });
 vi.mock('@/text', () => ({ t: (key: string, params?: unknown) => params ? `${key}:${JSON.stringify(params)}` : key }));
 vi.mock('@/modal', () => ({ Modal: { confirm: async () => true } }));
-vi.mock('@/sync/storage', () => ({ useSession: () => mocks.session, useMachine: () => null }));
+vi.mock('@/sync/storage', () => ({
+    useSession: () => mocks.session,
+    useMachine: () => null,
+    storage: (selector: any) => selector({ sessions: mocks.sessions, profile: { id: 'acct-1' } }),
+}));
 vi.mock('@/sync/apiDelegation', () => ({
     listDelegationRoles: mocks.list, saveDelegationRole: mocks.save, deleteDelegationRole: mocks.remove,
     readDelegatedTask: mocks.read, cancelDelegatedTask: mocks.cancel, resolveDelegatedTaskGate: mocks.resolveGate,
@@ -65,7 +71,9 @@ describe('real delegation panels', () => {
     beforeEach(() => {
         (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
         vi.clearAllMocks();
-        mocks.session = { metadata: { flavor: 'codex', capabilities: { delegation: 1 }, delegationRoles: [role], delegatedTasks: [task] } };
+        resetStewardBotsListCacheForTest();
+        mocks.sessions = {};
+        mocks.session = { metadata: { machineId: 'machine-1', flavor: 'codex', capabilities: { delegation: 1 }, delegationRoles: [role], delegatedTasks: [task] } };
         mocks.list.mockResolvedValue([role]); mocks.read.mockResolvedValue(task);
         mocks.save.mockResolvedValue({ ...role, updatedAt: 3 }); mocks.remove.mockResolvedValue([]);
     });
@@ -135,6 +143,66 @@ describe('real delegation panels', () => {
         expect(group.props.activities.map((activity: any) => activity.id)).toEqual([task.id]);
         act(() => group.props.onOpen(group.props.activities[0]));
         expect(inspector!.selection).toMatchObject({ kind: 'delegated-task', id: task.id, parentSessionId: 'parent-a' });
+    });
+
+    it('resolves Steward Bot mascot/avatar from child session metadata and reactively falls back to stewardBotsListStore via botId', async () => {
+        mocks.sessions = {
+            'child-bot-1': {
+                id: 'child-bot-1',
+                metadata: {
+                    stewardBot: {
+                        botId: 'visual-creator',
+                        scope: 'global',
+                        name: 'Jacky 视频工作室',
+                        avatar: 'steward',
+                        mascot: 'creator',
+                        delegatedBot: true,
+                    },
+                },
+            },
+            'child-plain-1': {
+                id: 'child-plain-1',
+                metadata: {},
+            },
+        };
+        const botTask = { ...task, id: 'task-bot', childSessionId: 'child-bot-1', roleName: 'Jacky 视频工作室' };
+        const fallbackBotTask = { ...task, id: 'task-bot-fallback', botId: 'visual-creator', childSessionId: undefined, roleName: 'Jacky 视频工作室' };
+        const plainTask = { ...task, id: 'task-plain', childSessionId: 'child-plain-1', roleName: 'Writer' };
+        await act(async () => {
+            renderer = TestRenderer.create(
+                <SubagentInspectorProvider sessionId="parent-a">
+                    <Probe />
+                    <DelegatedTaskGroup sessionId="parent-a" tasks={[botTask, fallbackBotTask, plainTask]} />
+                </SubagentInspectorProvider>,
+            );
+        });
+        let group = renderer.root.findByType('SubagentActivityGroup');
+        expect(group.props.activities[0]).toMatchObject({ id: 'task-bot', botAvatar: 'creator' });
+        expect(group.props.activities[1].botAvatar).toBeUndefined();
+        expect(group.props.activities[2].botAvatar).toBeUndefined();
+
+        // Once the bots cache populates, the task.botId fallback updates reactively without re-mounting.
+        await act(async () => {
+            const entry = getOrCreateStewardBotsEntry('acct-1', 'machine-1');
+            updateEntrySnapshot(entry, {
+                bots: [{
+                    botId: 'visual-creator',
+                    scope: 'global',
+                    name: 'Jacky 视频工作室',
+                    avatar: 'steward',
+                    mascot: 'designer',
+                    templateId: 'staged-creation',
+                    defaultAgent: 'antigravity',
+                    scopePath: '/tmp/bots/visual-creator',
+                    proactivePush: true,
+                    initialized: true,
+                    updatedAt: 100,
+                }],
+            });
+        });
+        group = renderer.root.findByType('SubagentActivityGroup');
+        expect(group.props.activities[1]).toMatchObject({ id: 'task-bot-fallback', botAvatar: 'designer' });
+        expect(group.props.activities[2].botAvatar).toBeUndefined();
     });
 
     it('keeps handoff context scoped to the selected version, including an absent historical context', async () => {

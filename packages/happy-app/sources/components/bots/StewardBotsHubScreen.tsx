@@ -16,6 +16,7 @@ import { isMachineOnline } from '@/utils/machineUtils';
 import { useIsTablet } from '@/utils/responsive';
 import { getCurrentLanguage, t } from '@/text';
 import {
+    collectActiveDelegatedTasksForBot,
     collectBotMatters,
     collectSessionsForBot,
     findActiveSessionForBot,
@@ -234,8 +235,14 @@ export function StewardBotsHubScreen() {
                 ) : (
                     <View style={styles.cardGrid}>
                         {visibleBots.map(bot => {
-                            const existing = findActiveSessionForBot(sessions, machineId, bot);
-                            const { pendingCount, runningCount } = collectBotMatters(existing, sessions);
+                            const threads = collectSessionsForBot(sessions, machineId, bot);
+                            const threadIds = new Set(threads.map(item => item.id));
+                            const existing = threads[0];
+                            const matters = collectBotMatters(existing, sessions);
+                            const delegatedTasks = collectActiveDelegatedTasksForBot(sessions, machineId, bot)
+                                .filter(task => !task.parentSessionId || !threadIds.has(task.parentSessionId));
+                            const pendingCount = matters.pendingCount + delegatedTasks.filter(item => item.needsAttention).length;
+                            const runningCount = matters.runningCount + delegatedTasks.filter(item => !item.needsAttention).length;
                             const isLaunching = launchingBotId === bot.botId;
                             let status = t('stewardBot.statusIdle');
                             if (pendingCount > 0 && runningCount > 0) {

@@ -1,3 +1,4 @@
+import * as React from 'react';
 import type { StewardBotSummary } from '@slopus/happy-wire';
 
 export interface StewardBotsListSnapshot {
@@ -173,4 +174,34 @@ export function resetStewardBotsListCacheForTest(): void {
     clearStewardBotsListCache();
     entriesByKey.clear();
     globalSubscribers.clear();
+}
+
+/**
+ * Read-only reactive subscription to the cached Steward Bots list for a machine.
+ * Never triggers network RPCs and keeps zero RN/Expo module dependencies.
+ */
+export function useCachedStewardBots(
+    accountScope: string,
+    machineId: string | null | undefined,
+    enabled = true,
+): readonly StewardBotSummary[] {
+    const activeMachineId = enabled && machineId ? machineId : null;
+
+    const subscribe = React.useCallback((listener: () => void) => {
+        if (!activeMachineId) return () => {};
+        const entry = getOrCreateStewardBotsEntry(accountScope, activeMachineId);
+        entry.subscribers.add(listener);
+        const unsubscribeReset = subscribeStewardBotsCacheReset(listener);
+        return () => {
+            entry.subscribers.delete(listener);
+            unsubscribeReset();
+        };
+    }, [accountScope, activeMachineId]);
+
+    const getSnapshot = React.useCallback(() => {
+        if (!activeMachineId) return EMPTY_STEWARD_BOTS_SNAPSHOT.bots;
+        return getStewardBotsEntry(accountScope, activeMachineId)?.snapshot.bots ?? EMPTY_STEWARD_BOTS_SNAPSHOT.bots;
+    }, [accountScope, activeMachineId]);
+
+    return React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }

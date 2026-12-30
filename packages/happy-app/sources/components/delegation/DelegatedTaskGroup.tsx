@@ -1,14 +1,18 @@
 import * as React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
-import type { DelegatedTaskSummary, DelegationTaskGovernanceSummary } from '@slopus/happy-wire';
+import { useShallow } from 'zustand/react/shallow';
+import type { DelegatedTaskSummary, DelegationTaskGovernanceSummary, StewardBotMascot } from '@slopus/happy-wire';
 import { Typography } from '@/constants/Typography';
 import { t } from '@/text';
-import { useSession } from '@/sync/storage';
+import { storage, useSession } from '@/sync/storage';
+import { useCachedStewardBots } from '../bots/stewardBotsListStore';
 import { useDesktopReadingWidth } from '../DesktopReadingWidth';
 import { subagentSplitKey, useSubagentInspector } from '../subagent/SubagentInspectorContext';
 import { SubagentActivityGroup } from '../subagent/SubagentActivityGroup';
 import { delegatedActivity } from './delegatedActivity';
+
+const EMPTY_BOT_AVATARS: Record<string, StewardBotMascot> = {};
 
 /** Task summaries are supplied by the owning transcript row, rather than a
  * session-wide footer. Keep the existing card and inspector interaction. */
@@ -28,8 +32,39 @@ export const DelegatedTaskGroup = React.memo(function DelegatedTaskGroup({ sessi
         return map;
     }, [session?.metadata?.delegationGovernanceV1?.tasks, sessionId]);
     const ownTasks = React.useMemo(() => (tasks ?? []).filter(task => task.parentSessionId === sessionId), [tasks, sessionId]);
+    const childBotAvatarsByTaskId = storage(useShallow(state => {
+        if (!ownTasks.length) return EMPTY_BOT_AVATARS;
+        let map: Record<string, StewardBotMascot> | null = null;
+        for (const task of ownTasks) {
+            const child = task.childSessionId ? state.sessions?.[task.childSessionId] : undefined;
+            const stewardBot = child?.metadata?.stewardBot;
+            if (stewardBot) {
+                map ??= {};
+                map[task.id] = stewardBot.mascot ?? stewardBot.avatar ?? 'steward';
+            }
+        }
+        return map ?? EMPTY_BOT_AVATARS;
+    }));
+    const accountScope = storage(state => state.profile?.id ?? '');
+    const needsBotCacheFallback = React.useMemo(
+        () => ownTasks.some(task => Boolean(task.botId) && !childBotAvatarsByTaskId[task.id]),
+        [ownTasks, childBotAvatarsByTaskId],
+    );
+    const cachedBots = useCachedStewardBots(accountScope, session?.metadata?.machineId, needsBotCacheFallback);
+    const botAvatarsByTaskId = React.useMemo(() => {
+        if (!needsBotCacheFallback || !cachedBots.length) return childBotAvatarsByTaskId;
+        const merged: Record<string, StewardBotMascot> = { ...childBotAvatarsByTaskId };
+        for (const task of ownTasks) {
+            if (!task.botId || merged[task.id]) continue;
+            const matchedBot = cachedBots.find(item => item.botId === task.botId);
+            if (matchedBot) {
+                merged[task.id] = matchedBot.mascot ?? matchedBot.avatar ?? 'steward';
+            }
+        }
+        return merged;
+    }, [cachedBots, childBotAvatarsByTaskId, needsBotCacheFallback, ownTasks]);
     const activities = React.useMemo(() => ownTasks
-        .map((task, index) => delegatedActivity(task, index, governanceByTaskId.get(task.id))), [ownTasks, governanceByTaskId]);
+        .map((task, index) => delegatedActivity(task, index, governanceByTaskId.get(task.id), botAvatarsByTaskId[task.id])), [ownTasks, governanceByTaskId, botAvatarsByTaskId]);
     const activeGates = React.useMemo(() => ownTasks
         .map(task => ({ task, governance: governanceByTaskId.get(task.id) }))
         .filter((entry): entry is { task: DelegatedTaskSummary; governance: DelegationTaskGovernanceSummary } =>

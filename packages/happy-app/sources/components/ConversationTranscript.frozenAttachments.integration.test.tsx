@@ -29,6 +29,10 @@ vi.mock('@/realtime/RealtimeSession', () => ({ RealtimeSession: {} }));
 vi.mock('react-native-device-info', () => ({ getDeviceType: () => 'Desktop' }));
 vi.mock('@expo/vector-icons', () => ({ Octicons: 'Octicons', Ionicons: 'Ionicons' }));
 vi.mock('./codingAgents/CodingAgentIcon', () => ({ CodingAgentIcon: 'CodingAgentIcon' }));
+vi.mock('@/components/mascots', () => ({
+    getMascotImage: (id: string) => ({ uri: `mascot://${id}` }),
+    getStewardMascotImage: () => ({ uri: 'mascot://paws-steward' }),
+}));
 vi.mock('react-native-reanimated', () => ({
     default: { View: 'AnimatedView' }, FadeIn: { duration: vi.fn() }, FadeOut: { duration: vi.fn() },
 }));

@@ -1,4 +1,4 @@
-import type { DelegatedTaskSummary, DelegationTaskGovernanceSummary } from '@slopus/happy-wire';
+import type { DelegatedTaskSummary, DelegationTaskGovernanceSummary, StewardBotMascot } from '@slopus/happy-wire';
 import type { SubagentConversationActivity } from '@/utils/conversationActivity';
 import { t } from '@/text';
 
@@ -23,6 +23,7 @@ export function delegatedActivity(
     task: DelegatedTaskSummary,
     order: number,
     governance?: DelegationTaskGovernanceSummary,
+    botAvatar?: StewardBotMascot | null,
 ): SubagentConversationActivity {
     const status = task.status === 'completed' ? 'completed' : task.status === 'cancelled' ? 'cancelled'
         : task.status === 'failed' || task.status === 'interrupted' ? 'failed' : 'running';
@@ -30,6 +31,7 @@ export function delegatedActivity(
         kind: 'subagent', id: task.id, title: task.title, status, depth: 0, order,
         updatedAt: task.updatedAt, startedAt: task.startedAt,
         completedAt: task.finishedAt, provider: task.agent,
+        ...(botAvatar ? { botAvatar } : {}),
         model: task.model, effort: task.effort,
         currentAction: task.error || [
             task.status === 'waiting-for-input' ? t('delegation.waiting')
