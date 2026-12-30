@@ -22,11 +22,11 @@ import org.robolectric.util.ReflectionHelpers
  * call's does: LiveKit's AudioSwitch, with the order the call's
  * AudioSwitchHandler gives it (Bluetooth, wired, speaker, earpiece). A
  * headset that goes leaves the call on the speaker it started on, still
- * routing; nothing stops it. Android 11's scanner (the same selection as
+ * routing; nothing stops it. Android 8’s scanner (the same selection as
  * Android 12's communication-device one).
  */
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [30])
+@Config(sdk = [26])
 class AudioRouteTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val audio = context.getSystemService(AudioManager::class.java)
