@@ -1209,17 +1209,20 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             self.view.setNeedsLayout()
             self.view.layoutIfNeeded()
         }
-        keyboardHeading(top >= view.bounds.maxY ? .down : .up)
+        keyboardHeading(top >= view.bounds.maxY ? .down : .up, on: insetMotion)
     }
 
     /// The keyboard is headed away or back: the card folds as it leaves
-    /// with the text focused, and opens again if it comes back.
-    private func keyboardHeading(_ heading: ChatUltraKeyboard.Change.Heading?) {
+    /// with the text focused, and opens as it comes. `change` is the
+    /// keyboard's move, which the fold or open is part of.
+    private func keyboardHeading(_ heading: ChatUltraKeyboard.Change.Heading?, on change: ChatUltraKeyboard.Change?) {
         guard let heading else { return }
         let leaving = heading == .down && card.isTextFocused
-        guard leaving != keyboardLeaving else { return }
+        guard leaving != keyboardLeaving || keyboardComing != nil && heading == .up else { return }
         keyboardLeaving = leaving
-        reshapeCard()
+        keyboardComing?.cancel()
+        keyboardComing = nil
+        reshapeCard(on: change)
     }
 
     /// The move the screen is being laid out in (the keyboard's, the card
@@ -1263,7 +1266,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         // then plays over that ride, so the two start together. A keyboard
         // put straight back up (a swipe back let go) has no heading: up is
         // where it is.
-        keyboardHeading(change.heading ?? ((ultraKeyboard?.height ?? 0) > 0 ? .up : nil))
+        keyboardHeading(change.heading ?? ((ultraKeyboard?.height ?? 0) > 0 ? .up : nil), on: change)
     }
 
     /// The screen has gone or the keyboard is done with: nothing the list's
@@ -1298,7 +1301,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             large: traitCollection.userInterfaceIdiom == .pad || ChatScreenLayout.isLarge(view.bounds.size),
             // Coming in with the keyboard, it has the focus from its first
             // frame, so it doesn't open again once the push is over.
-            focused: card.isTextFocused && !keyboardLeaving || keyboardPushed && focusPending && focusesOnOpen,
+            focused: card.isTextFocused && !keyboardLeaving && keyboardComing == nil || keyboardPushed && focusPending && focusesOnOpen,
             hasContent: !card.isEmpty || !card.configuration.attachments.isEmpty
         )
     }
@@ -1307,6 +1310,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// (a finger let it go, or it was told to go): the card folds now, with
     /// the keyboard, not once focus has gone after it.
     private var keyboardLeaving = false
+    /// The text was just focused with the keyboard down, and the keyboard
+    /// is about to say it comes (its first time, over a tenth of a second
+    /// later): the card opens with it, not ahead of it. This opens the card
+    /// where none comes, as with a hardware keyboard.
+    private var keyboardComing: DispatchWorkItem?
     /// How long the card's fold and open take (`ComposerMorph`); the
     /// harness's `-morphDuration` sets it.
     var morphDuration = ComposerMorph.duration
@@ -4145,21 +4153,41 @@ extension ChatViewController: AgentInputCardDelegate {
     func agentInputCardDidChangeFocus(_ card: AgentInputCardView) {
         if card.isTextFocused { keyboardLeaving = false }
         stickers.focusChanged()
-        reshapeCard()
+        keyboardComing?.cancel()
+        keyboardComing = nil
+        guard card.isTextFocused, !keyboardPushed, let ultraKeyboard, ultraKeyboard.isActive, ultraKeyboard.height < 0.5 else { return reshapeCard() }
+        let opens = DispatchWorkItem { [weak self] in
+            self?.keyboardComing = nil
+            self?.reshapeCard()
+        }
+        keyboardComing = opens
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: opens)
     }
 
     func agentInputCardDidPressEmoji(_ card: AgentInputCardView) { stickers.toggle() }
 
     /// The one-row card opens on focus or the first character, and closes
-    /// once it is left empty; scrolling never changes it.
-    private func reshapeCard() {
+    /// once it is left empty; scrolling never changes it. With the keyboard
+    /// on its way (`change`) the list's rows stay on that one motion: a
+    /// second one would take them off it, and off the composer.
+    private func reshapeCard(on change: ChatUltraKeyboard.Change? = nil) {
         guard card.configuration.compact != compactCard(short: compacts) else { return }
-        insetMotion = ChatUltraKeyboard.Change(transition: .easeInOut(morphDuration), compensates: !(ultra.list.isTracking || ultra.list.isDragging || ultra.list.isDecelerating))
-        defer { insetMotion = nil }
-        UIView.animate(springDuration: morphDuration, bounce: morphBounce, initialSpringVelocity: 0, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
+        let layout = {
             self.view.setNeedsLayout()
             self.view.layoutIfNeeded()
         }
+        defer { insetMotion = nil }
+        if let change, !change.transition.isImmediate {
+            insetMotion = change
+            if change.transition.curve == .keyboardSpring {
+                // UIKit's own keyboard curve, which has no name.
+                UIView.animate(withDuration: change.transition.duration, delay: 0, options: [UIView.AnimationOptions(rawValue: 7 << 16), .allowUserInteraction, .beginFromCurrentState], animations: layout)
+                return
+            }
+        } else {
+            insetMotion = ChatUltraKeyboard.Change(transition: .easeInOut(morphDuration), compensates: !(ultra.list.isTracking || ultra.list.isDragging || ultra.list.isDecelerating))
+        }
+        UIView.animate(springDuration: morphDuration, bounce: morphBounce, initialSpringVelocity: 0, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState], animations: layout)
     }
 
     func agentInputCardDidInvalidateHeight(_ card: AgentInputCardView) {
