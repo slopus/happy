@@ -3039,23 +3039,32 @@ SDK's own) stay on disk, unread.
   credits reach one Happy Cloud server. It is a separate owner beside
   `Subscription`: it only reads `SubscriptionStore`, and nothing it does or
   fails at touches purchases, acknowledgement, RevenueCat, `pro` or voice.
-  - At launch, foreground, sign-in, after a purchase and after Restore, a
-    paid purchase goes once per account to `POST /v0/store-subscriptions/link`
-    through one of the account's Happy Cloud servers (the open one first),
-    only while that server's own `GET /v0/health`, read then, says
-    `capabilities.storeSubscriptions.google: true`. Never to a self-hosted
-    server, a paired computer or a relay (`LinkAccount.of`). With another
-    kind of account open, only when one Happy account is signed in.
+  - At launch, foreground, sign-in, after a purchase and after Restore it
+    reads Play, and a paid purchase goes once per account to
+    `POST /v0/store-subscriptions/link` through one of the account's Happy
+    Cloud servers (the open one first), only while that server's own
+    `GET /v0/health`, read then, says
+    `capabilities.storeSubscriptions.google: true`. Nothing unsent, no
+    request. Never to a self-hosted server, a paired computer or a relay
+    (`LinkAccount.of`). With another kind of account open, only when one
+    Happy account is signed in.
   - Missing or false capability, a 503 and no network send and show nothing;
     the next of those moments asks again. No timer, no retry loop.
   - Success and refusals (409, 422) are kept in the `store-link` prefs under
     one SHA-256 of account and token. **The purchase token is a secret**: in
     the request body only, never in prefs, logs, analytics, errors or a URL.
-  - `needsServer` opens the picker (`ui/connection/StoreLinkPicker.kt`) once
-    by itself; Support Happy's page says which server gets the credits and
-    changes it. It says so only from the server's answer. `linked_elsewhere`
-    is one line there, never a dialog. Not on Billing, which is one server's
-    and only for `payments.manage`; and no words point to buying credit.
+  - What is said is on Support Happy's page alone, only from the server's
+    answer (`look()` reads it when the page shows, and sends nothing), and
+    the same on iOS: the monthly amount and server while `active` or
+    `grace`, with Change Server where there are several; Choose Server while
+    `needsServer`, whatever the status; one line for `linked_elsewhere`;
+    nothing for the rest. Not on Billing, which is one server's and only for
+    `payments.manage`; and no words point to buying credit.
+  - The picker (`ui/connection/StoreLinkPicker.kt`) selects, then Save. It
+    opens by itself at most once per account and purchase, on home or
+    Support Happy's page with nothing else on screen (`StoreLinkQuestion`:
+    no overlay, offer, call or onboarding); the question waits in memory
+    only, so a restart leaves it to Support Happy's page.
   - The preview app and a build with no RevenueCat key have no store, so
     they ask and send nothing.
 - Debug builds treat About's Support row as Pro, as RN does; that grants no

@@ -5,13 +5,12 @@
 -->
 <resources>
     <string name="store_link_monthly">每月会向 %2$s 添加 %1$s 额度。</string>
-    <string name="store_link_ending">此订阅不会续订，因此不会再添加额度。</string>
-    <string name="store_link_waiting">你每月的 %1$s 额度正等待选择服务器。</string>
+    <string name="store_link_waiting">选择由哪个服务器获得你的订阅额度。</string>
     <string name="store_link_elsewhere">此订阅已关联到另一个 Happy 账户。</string>
     <string name="store_link_choose">选择服务器</string>
     <string name="store_link_change">更改服务器</string>
     <string name="store_link_title">将额度添加到哪个服务器？</string>
-    <string name="store_link_message">你的订阅每月会为它添加 %1$s 额度。之后可以在支持 Happy 页面更改。</string>
+    <string name="store_link_message">你的订阅所含额度会添加到此服务器。之后可以在支持 Happy 页面更改。</string>
     <string name="store_link_message_change">更改将从下次付款起生效。</string>
     <string name="store_link_failed">无法保存你的选择，请重试。</string>
 </resources>

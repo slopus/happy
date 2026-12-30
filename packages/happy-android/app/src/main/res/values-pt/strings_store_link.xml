@@ -5,13 +5,12 @@
 -->
 <resources>
     <string name="store_link_monthly">Todos os meses são adicionados %1$s de crédito a %2$s.</string>
-    <string name="store_link_ending">Esta assinatura não será renovada, por isso não será adicionado mais crédito.</string>
-    <string name="store_link_waiting">O seu crédito mensal de %1$s está à espera de um servidor.</string>
+    <string name="store_link_waiting">Escolha o servidor que recebe o crédito da sua assinatura.</string>
     <string name="store_link_elsewhere">Esta assinatura está associada a outra conta Happy.</string>
     <string name="store_link_choose">Escolher servidor</string>
     <string name="store_link_change">Alterar servidor</string>
     <string name="store_link_title">Que servidor recebe o seu crédito?</string>
-    <string name="store_link_message">A sua assinatura adiciona-lhe %1$s de crédito todos os meses. Pode alterar isto mais tarde na página de apoio ao Happy.</string>
+    <string name="store_link_message">O crédito pago pela sua assinatura vai para este servidor. Pode alterar isto mais tarde na página de apoio ao Happy.</string>
     <string name="store_link_message_change">A alteração aplica-se a partir do próximo pagamento.</string>
     <string name="store_link_failed">O Happy não conseguiu guardar a sua escolha. Tente novamente.</string>
 </resources>

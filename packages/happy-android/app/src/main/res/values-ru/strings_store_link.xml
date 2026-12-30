@@ -5,13 +5,12 @@
 -->
 <resources>
     <string name="store_link_monthly">Каждый месяц на баланс %2$s поступает %1$s.</string>
-    <string name="store_link_ending">Эта подписка не продлится, поэтому новых зачислений не будет.</string>
-    <string name="store_link_waiting">Ежемесячные %1$s ждут выбора сервера.</string>
+    <string name="store_link_waiting">Выберите сервер, который получит средства по подписке.</string>
     <string name="store_link_elsewhere">Эта подписка привязана к другому аккаунту Happy.</string>
     <string name="store_link_choose">Выбрать сервер</string>
     <string name="store_link_change">Изменить сервер</string>
     <string name="store_link_title">На какой сервер зачислять средства?</string>
-    <string name="store_link_message">Подписка каждый месяц пополняет его баланс на %1$s. Это можно изменить позже на странице поддержки Happy.</string>
+    <string name="store_link_message">Средства по подписке поступают на этот сервер. Это можно изменить позже на странице поддержки Happy.</string>
     <string name="store_link_message_change">Изменение действует со следующего платежа.</string>
     <string name="store_link_failed">Не удалось сохранить выбор. Попробуйте ещё раз.</string>
 </resources>

@@ -5,13 +5,12 @@
 -->
 <resources>
     <string name="store_link_monthly">Co miesiąc %2$s otrzymuje środki w wysokości %1$s.</string>
-    <string name="store_link_ending">Ta subskrypcja się nie odnowi, więc kolejne środki nie zostaną dodane.</string>
-    <string name="store_link_waiting">Twoje miesięczne środki (%1$s) czekają na wybór serwera.</string>
+    <string name="store_link_waiting">Wybierz serwer, który otrzyma środki z Twojej subskrypcji.</string>
     <string name="store_link_elsewhere">Ta subskrypcja jest połączona z innym kontem Happy.</string>
     <string name="store_link_choose">Wybierz serwer</string>
     <string name="store_link_change">Zmień serwer</string>
     <string name="store_link_title">Który serwer otrzyma Twoje środki?</string>
-    <string name="store_link_message">Twoja subskrypcja dodaje do niego co miesiąc %1$s. Możesz to później zmienić na stronie wsparcia Happy.</string>
+    <string name="store_link_message">Środki z Twojej subskrypcji trafiają na ten serwer. Możesz to później zmienić na stronie wsparcia Happy.</string>
     <string name="store_link_message_change">Zmiana obowiązuje od następnej płatności.</string>
     <string name="store_link_failed">Nie udało się zapisać wyboru. Spróbuj ponownie.</string>
 </resources>

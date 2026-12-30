@@ -5,13 +5,12 @@
 -->
 <resources>
     <string name="store_link_monthly">毎月 %1$s 分のクレジットが %2$s に追加されます。</string>
-    <string name="store_link_ending">このサブスクリプションは更新されないため、クレジットは今後追加されません。</string>
-    <string name="store_link_waiting">毎月の %1$s 分のクレジットは、サーバーが選ばれるのを待っています。</string>
+    <string name="store_link_waiting">サブスクリプションのクレジットを受け取るサーバーを選んでください。</string>
     <string name="store_link_elsewhere">このサブスクリプションは別の Happy アカウントに連携されています。</string>
     <string name="store_link_choose">サーバーを選択</string>
     <string name="store_link_change">サーバーを変更</string>
     <string name="store_link_title">どのサーバーにクレジットを追加しますか？</string>
-    <string name="store_link_message">サブスクリプションにより、毎月 %1$s 分のクレジットが追加されます。後から Happy の応援ページで変更できます。</string>
+    <string name="store_link_message">サブスクリプションのクレジットは、このサーバーに追加されます。後から Happy の応援ページで変更できます。</string>
     <string name="store_link_message_change">変更は次回のお支払いから適用されます。</string>
     <string name="store_link_failed">選択を保存できませんでした。もう一度お試しください。</string>
 </resources>

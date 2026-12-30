@@ -57,7 +57,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.slopus.happy.R
-import com.slopus.happy.agent.StoreSubscription
 import com.slopus.happy.call.CallAllowance
 import com.slopus.happy.call.PreferencesCallUsageStore
 import com.slopus.happy.payments.Offer
@@ -299,7 +298,7 @@ fun AgentVoiceScreen(summary: AgentVoiceSummary, onSubscribe: () -> Unit = {}, o
  * [offer] is [Offer.Subscribed]: what they pay a month ([subscribedPrice],
  * where known) and a thank-you, over Manage Subscriptions alone. Above the
  * links, once a server has answered for the subscription ([credits]): where
- * its monthly credits go, with Choose or Change server where there is a
+ * its monthly credits go, with Choose Server or Change Server where there is a
  * choice, or that another Happy account has it. It fits
  * the screen and never scrolls. With animations removed the boba holds
  * still.
@@ -429,7 +428,8 @@ fun SupportScreen(
 /**
  * What the server said of the subscription's credits, 12 under what is
  * above it in the page's quieter ink, and its link: nothing before it has
- * confirmed anything. Never where credit could be bought.
+ * confirmed anything, and no promise once the subscription won't renew.
+ * Never a word of buying credit.
  */
 @Composable
 private fun SubscriptionCredits(credits: StoreLink.State, ink: Color, onServer: () -> Unit) {
@@ -438,17 +438,15 @@ private fun SubscriptionCredits(credits: StoreLink.State, ink: Color, onServer: 
     val line = when {
         credits == StoreLink.State.None -> return
         linked == null -> stringResource(R.string.store_link_elsewhere)
-        server == null -> stringResource(R.string.store_link_waiting, linked.subscription.credits.short())
-        linked.subscription.status == StoreSubscription.Status.NonRenewing -> stringResource(R.string.store_link_ending)
-        else -> stringResource(R.string.store_link_monthly, linked.subscription.credits.short(), server.name)
+        server == null -> stringResource(R.string.store_link_waiting)
+        else -> stringResource(R.string.store_link_monthly, linked.subscription.credits.text(), server.name)
     }
     Spacer(Modifier.height(12.dp))
     Text(line, style = CallSheetSpec.detail, color = ink, textAlign = TextAlign.Center, modifier = Modifier.testTag(AgentVoiceTags.PAGE_CREDITS))
-    // A subscription that won't renew has no later payment to send elsewhere.
     val choice = when {
-        linked == null || linked.servers.isEmpty() -> null
+        linked == null -> null
         server == null -> R.string.store_link_choose
-        linked.servers.size > 1 && linked.subscription.status != StoreSubscription.Status.NonRenewing -> R.string.store_link_change
+        linked.servers.size > 1 -> R.string.store_link_change
         else -> null
     }
     if (choice != null) QuietLink(stringResource(choice), ink, enabled = true, tag = AgentVoiceTags.PAGE_SERVER, onClick = onServer)

@@ -4,14 +4,13 @@
   line about its credits and the server picker. Translated in values-*/ (AndroidStringsTranslatedTest).
 -->
 <resources>
-    <string name="store_link_monthly">%1$s of credits are added to %2$s every month.</string>
-    <string name="store_link_ending">This subscription won’t renew, so no more credits will be added.</string>
-    <string name="store_link_waiting">Your %1$s of monthly credits are waiting for a server.</string>
+    <string name="store_link_monthly">%1$s in credits is added to %2$s each month.</string>
+    <string name="store_link_waiting">Choose which server gets your subscription’s credits.</string>
     <string name="store_link_elsewhere">This subscription is linked to another Happy account.</string>
-    <string name="store_link_choose">Choose server</string>
-    <string name="store_link_change">Change server</string>
+    <string name="store_link_choose">Choose Server</string>
+    <string name="store_link_change">Change Server</string>
     <string name="store_link_title">Which server gets your credits?</string>
-    <string name="store_link_message">Your subscription adds %1$s of credits to it every month. You can change this later in Support Happy.</string>
+    <string name="store_link_message">The credits your subscription pays for go to this server. You can change it later in Support Happy.</string>
     <string name="store_link_message_change">The change applies from the next payment.</string>
     <string name="store_link_failed">Happy couldn’t save your choice. Try again.</string>
 </resources>

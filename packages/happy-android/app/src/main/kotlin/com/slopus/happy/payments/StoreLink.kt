@@ -19,7 +19,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -66,11 +65,13 @@ data class LinkAccount(val key: String, val connections: List<String>) {
  * tells RevenueCat nothing, and whatever fails here changes nothing there.
  * Voice's `pro` doesn't depend on it.
  *
- * At launch, foreground, sign-in, after a purchase and after Restore, a
- * paid purchase this account hasn't sent yet goes once to one of its Happy
- * Cloud servers, if that server's health says it takes them. Otherwise
- * nothing is sent or shown, and the next of those moments asks again; so do
- * a 503 and no network. There is no timer and no retry of its own.
+ * At launch, foreground, sign-in, after a purchase and after Restore: the
+ * store is read, and a paid purchase this account hasn't sent yet goes once
+ * to one of its Happy Cloud servers, if that server's health, read then,
+ * says it takes them. With nothing unsent there is no request. Without the
+ * capability nothing is sent or shown, and the next of those moments asks
+ * again; so do a 503 and no network. There is no timer and no retry of its
+ * own. Support Happy's page only reads how the subscription stands ([look]).
  *
  * What became of a purchase is kept per account ([Record]) under one hash
  * of both ([mark]): neither the token nor the account is written down. Play
@@ -99,47 +100,56 @@ class StoreLink(
         /** Another Happy account has this phone's subscription. */
         data object Elsewhere : State
 
-        /** The server confirmed it. */
+        /** The server confirmed it, and its credits go to one of [servers], or wait for one. */
         data class Linked(val subscription: StoreSubscription, val servers: List<CreditServer>) : State {
             /** The server that gets the credits; null while one has to be chosen. */
             val server: CreditServer? get() = servers.takeUnless { subscription.needsServer }?.firstOrNull { it.id == subscription.serverId }
+
+            /** Paid months are waiting for a server, whatever the status; otherwise only a subscription that goes on is promised credits. */
+            internal val said: Boolean
+                get() = if (subscription.needsServer) {
+                    servers.isNotEmpty()
+                } else {
+                    server != null && (subscription.status == StoreSubscription.Status.Active || subscription.status == StoreSubscription.Status.Grace)
+                }
         }
     }
 
     /** The picker that is up: which of [servers] gets [subscription]'s credits. */
     @Immutable
-    data class Choosing(val subscription: StoreSubscription, val servers: List<CreditServer>, val saving: String? = null, val failed: Boolean = false)
+    data class Choosing(val subscription: StoreSubscription, val servers: List<CreditServer>, val saving: Boolean = false, val failed: Boolean = false)
 
     /** What became of one purchase for one account; none kept: not sent yet. */
-    private enum class Record(val word: String) {
-        Linked("linked"),
-
-        /** Linked, and the person hasn't been asked which server gets the credits. */
-        Asks("asks"),
-        Elsewhere("elsewhere"),
-        Refused("refused"),
-    }
+    private enum class Record(val word: String) { Linked("linked"), Elsewhere("elsewhere"), Refused("refused") }
 
     private class Of<T>(val account: String, val value: T)
 
     private val asked = Channel<Unit>(Channel.CONFLATED)
+    /** What the next pass does: send what is unsent, read how the subscription stands, or both. */
+    private val sends = AtomicBoolean()
     private val looks = AtomicBoolean()
     /** Paid purchases the store told of, until they are settled: its list may not have them yet. */
     private val told = MutableStateFlow<List<StorePurchase>>(emptyList())
-    /** Counts servers chosen: a list read before one is older than it. */
+    /** Counts servers chosen: an answer asked for before one is older than it. */
     private val choices = AtomicLong()
-    /** The marks whose question the picker answers. */
-    @Volatile private var asks: Of<Set<String>> = Of("", emptySet())
 
-    private val found = MutableStateFlow<Of<State>?>(null)
+    /** What the servers said in this run, by account: an answer stays with the account that asked. */
+    private val found = MutableStateFlow<Map<String, State>>(emptyMap())
+    /** The accounts whose purchase was just linked with no server for its credits, until the picker has opened for it. */
+    private val questions = MutableStateFlow<Set<String>>(emptySet())
     private val picker = MutableStateFlow<Of<Choosing>?>(null)
 
-    val state: StateFlow<State> = combine(found, account) { found, account -> found?.takeIf { it.account == account?.key }?.value ?: State.None }
+    val state: StateFlow<State> = combine(found, account) { found, account -> found[account?.key] ?: State.None }
         .stateIn(scope, SharingStarted.Eagerly, State.None)
 
     /** The picker, while one is up for the account signed in. */
     val choosing: StateFlow<Choosing?> = combine(picker, account) { picker, account -> picker?.takeIf { it.account == account?.key }?.value }
         .stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** The picker has yet to open by itself for the account signed in: [ask] once nothing else is on screen. */
+    val asks: StateFlow<Boolean> = combine(questions, found, account) { questions, found, account ->
+        account != null && account.key in questions && (found[account.key] as? State.Linked)?.subscription?.needsServer == true
+    }.stateIn(scope, SharingStarted.Eagerly, false)
 
     init {
         if (store != null) {
@@ -149,58 +159,71 @@ class StoreLink(
                     val paid = (update as? StoreUpdate.Purchases)?.purchases.orEmpty().filter { it.purchased }
                     if (paid.isEmpty()) return@collect
                     told.update { known -> known.filter { old -> paid.none { it.token == old.token } } + paid }
-                    asked.trySend(Unit)
+                    send()
                 }
             }
             scope.launch {
-                // Launch, foreground, signing in, and another account or server of it.
-                combine(account, foreground) { account, front -> account.takeIf { front } }.distinctUntilChanged()
-                    .collect { if (it != null) asked.trySend(Unit) }
+                // Launch, foreground, another account, and signing in to one more server; not a move between an account's servers.
+                var before: LinkAccount? = null
+                combine(account, foreground) { account, front -> account.takeIf { front } }.collect { now ->
+                    if (now != null && (before?.key != now.key || before?.connections?.containsAll(now.connections) != true)) send()
+                    before = now
+                }
+            }
+            scope.launch {
+                // A picker left behind with its account doesn't come back with it.
+                account.collect { now -> picker.update { up -> up?.takeIf { it.account == now?.key } } }
             }
             scope.launch {
                 for (ask in asked) {
                     try {
-                        pass(store, looks.getAndSet(false))
+                        pass(store, send = sends.getAndSet(false), look = looks.getAndSet(false))
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
-                        // Waits for the next launch, foreground, sign-in or purchase.
+                        // Waits for the next launch, foreground, sign-in, purchase or Restore.
                     }
                 }
             }
         }
     }
 
-    /** Restore ran: what the store holds may be new to this account. */
-    fun restored() {
+    private fun send() {
+        sends.set(true)
         asked.trySend(Unit)
     }
 
-    /** Support Happy's page shows: how the subscription stands is read again. */
+    /** Restore ran: what the store holds may be new to this account. */
+    fun restored() = send()
+
+    /** Support Happy's page shows: how the subscription stands is read again. Sends nothing. */
     fun look() {
         looks.set(true)
         asked.trySend(Unit)
     }
 
-    private suspend fun pass(store: SubscriptionStore, look: Boolean) {
+    private suspend fun pass(store: SubscriptionStore, send: Boolean, look: Boolean) {
         val account = account.value ?: return
         if (!foreground.value) return
         val held = store.owned().orEmpty().filter { it.purchased }
         val purchases = held + told.value.filter { known -> held.none { it.token == known.token } }
-        val unsent = purchases.filter { record(account, it) == null && it.products.isNotEmpty() }
-        val due = purchases.any { record(account, it) == Record.Asks } && picker.value?.account != account.key
-        if (!look && !due && unsent.isEmpty()) return
+        val unsent = if (send) purchases.filter { record(account, it) == null && it.products.isNotEmpty() } else emptyList()
+        if (!look && unsent.isEmpty()) return
         val choice = choices.get()
         val (takes, backend) = reach(account) { it.takesGoogle() to it } ?: return
         if (!takes) return show(account, State.None)
-        var answer: StoreSubscriptions? = null
+        var linked: State.Linked? = null
         for (purchase in unsent) {
             // Another account was opened meanwhile: nothing of this one's is sent any more.
             if (this.account.value?.key != account.key) return
             val record = try {
-                val confirmed = backend.linkGoogle(purchase.token, purchase.products.first())
-                answer = confirmed
-                if (confirmed.subscriptions.any { it.needsServer }) Record.Asks else Record.Linked
+                val now = said(backend.linkGoogle(purchase.token, purchase.products.first()))
+                if (now != null && choice == choices.get()) {
+                    linked = now
+                    show(account, now)
+                    if (now.subscription.needsServer) questions.update { it + account.key }
+                }
+                Record.Linked
             } catch (e: AgentApiException) {
                 when (e.status) {
                     409 -> Record.Elsewhere
@@ -211,23 +234,19 @@ class StoreLink(
             preferences.edit().putString(mark(account, purchase), record.word).apply()
             told.update { known -> known.filter { it.token != purchase.token } }
         }
-        val links = answer ?: if (look || due) backend.list() else null
+        if (linked != null) return
+        val listed = if (look) said(backend.list()) else null
         if (choice != choices.get()) return
-        val linked = links?.let { said ->
-            said.subscriptions.filter { it.google && it.status != StoreSubscription.Status.Ended && it.status != StoreSubscription.Status.Unknown }
-                .maxByOrNull { it.paidThrough }?.let { State.Linked(it, said.servers) }
-        }
-        show(account, linked ?: if (purchases.any { record(account, it) == Record.Elsewhere }) State.Elsewhere else State.None)
-        val waiting = purchases.filter { record(account, it) == Record.Asks }.mapTo(HashSet()) { mark(account, it) }
-        asks = Of(account.key, waiting)
-        if (waiting.isEmpty() || links == null) return
         when {
-            // Chosen on another device, or over.
-            linked?.subscription?.needsServer != true || linked.servers.isEmpty() -> settle(account.key)
-            // One that is up stays as the person has it.
-            picker.value?.account != account.key -> choose(account.key, linked)
+            listed != null -> show(account, listed)
+            purchases.any { record(account, it) == Record.Elsewhere } -> show(account, State.Elsewhere)
+            look -> show(account, State.None)
         }
     }
+
+    /** The Play subscription [answer] has something to say of. */
+    private fun said(answer: StoreSubscriptions): State.Linked? =
+        answer.subscriptions.filter { it.google }.map { State.Linked(it, answer.servers) }.filter { it.said }.maxByOrNull { it.subscription.paidThrough }
 
     /**
      * The first of [account]'s servers that answers [ask]. One this phone is
@@ -249,33 +268,38 @@ class StoreLink(
     }
 
     private fun show(account: LinkAccount, state: State) {
-        found.value = Of(account.key, state)
+        found.update { it + (account.key to state) }
     }
 
-    private fun choose(key: String, linked: State.Linked) {
+    /**
+     * Opens the picker by itself for a purchase just linked, at most once
+     * per account and purchase: whatever becomes of it, only Support
+     * Happy's page opens it again.
+     */
+    fun ask() {
+        if (asks.value) chooseServer()
+    }
+
+    /** Support Happy's Choose Server or Change Server. */
+    fun chooseServer() {
+        val key = account.value?.key ?: return
+        val linked = found.value[key] as? State.Linked ?: return
+        questions.update { it - key }
         picker.value = Of(key, Choosing(linked.subscription, linked.servers))
     }
 
-    /** Support Happy's Choose server or Change server. */
-    fun chooseServer() {
-        val shown = found.value ?: return
-        if (shown.account == account.value?.key) (shown.value as? State.Linked)?.let { choose(shown.account, it) }
-    }
-
-    /** The picker closed with nothing chosen: not asked again by itself, and still there on Support Happy's page. */
+    /** The picker closed with nothing saved. */
     fun dismissChoice() {
-        val shown = picker.value ?: return
         picker.value = null
-        settle(shown.account)
     }
 
     /** [serverId] gets the credits from now on. The picker closes once the server says so, and says it when it couldn't. */
     fun choose(serverId: String) {
         val shown = picker.value ?: return
         val account = account.value?.takeIf { it.key == shown.account } ?: return
-        if (shown.value.saving != null) return
+        if (shown.value.saving) return
         val id = shown.value.subscription.id
-        val saving = Of(shown.account, shown.value.copy(saving = serverId, failed = false))
+        val saving = Of(shown.account, shown.value.copy(saving = true, failed = false))
         if (!picker.compareAndSet(shown, saving)) return
         scope.launch {
             val answer = try {
@@ -289,22 +313,13 @@ class StoreLink(
             }
             val subscription = answer?.subscriptions?.firstOrNull { it.id == id }
             if (subscription == null) {
-                picker.compareAndSet(saving, Of(shown.account, shown.value.copy(saving = null, failed = true)))
+                picker.compareAndSet(saving, Of(shown.account, shown.value.copy(saving = false, failed = true)))
                 return@launch
             }
             choices.incrementAndGet()
-            show(account, State.Linked(subscription, answer.servers))
-            settle(shown.account)
+            show(account, State.Linked(subscription, answer.servers).takeIf { it.said } ?: State.None)
             picker.compareAndSet(saving, null)
         }
-    }
-
-    /** The question of [key]'s linked purchases is answered, or was waved away. */
-    private fun settle(key: String) {
-        val waiting = asks.takeIf { it.account == key }?.value.orEmpty()
-        if (waiting.isEmpty()) return
-        preferences.edit().apply { waiting.forEach { putString(it, Record.Linked.word) } }.apply()
-        asks = Of(key, emptySet())
     }
 
     private fun record(account: LinkAccount, purchase: StorePurchase): Record? =

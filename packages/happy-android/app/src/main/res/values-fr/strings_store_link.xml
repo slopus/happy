@@ -5,13 +5,12 @@
 -->
 <resources>
     <string name="store_link_monthly">%1$s de crédit sont ajoutés à %2$s chaque mois.</string>
-    <string name="store_link_ending">Cet abonnement ne sera pas renouvelé : aucun autre crédit ne sera ajouté.</string>
-    <string name="store_link_waiting">Votre crédit mensuel de %1$s attend un serveur.</string>
+    <string name="store_link_waiting">Choisissez le serveur qui reçoit le crédit de votre abonnement.</string>
     <string name="store_link_elsewhere">Cet abonnement est lié à un autre compte Happy.</string>
     <string name="store_link_choose">Choisir un serveur</string>
     <string name="store_link_change">Changer de serveur</string>
     <string name="store_link_title">Quel serveur reçoit votre crédit ?</string>
-    <string name="store_link_message">Votre abonnement lui ajoute %1$s de crédit chaque mois. Vous pourrez changer cela plus tard dans la page de soutien à Happy.</string>
+    <string name="store_link_message">Le crédit payé par votre abonnement va à ce serveur. Vous pourrez changer cela plus tard dans la page de soutien à Happy.</string>
     <string name="store_link_message_change">Le changement s’applique à partir du prochain paiement.</string>
     <string name="store_link_failed">Happy n’a pas pu enregistrer votre choix. Réessayez.</string>
 </resources>

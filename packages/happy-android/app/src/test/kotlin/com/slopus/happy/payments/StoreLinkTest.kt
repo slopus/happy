@@ -182,6 +182,12 @@ class StoreLinkTest {
         cluster.link = 200 to linked(null, server("acme"), server("beta"))
         val link = link()
         assertEquals(listOf("a1 POST /v0/store-subscriptions/link"), cluster.links)
+        // It waits for a quiet screen.
+        assertTrue(link.asks.value)
+        assertNull(link.choosing.value)
+        link.ask()
+        runCurrent()
+        assertFalse(link.asks.value)
         assertEquals(listOf("Acme", "Beta"), link.choosing.value!!.servers.map { it.name })
         assertNull((link.state.value as StoreLink.State.Linked).server)
         link.choose("beta")
@@ -194,31 +200,80 @@ class StoreLinkTest {
         returns()
         assertEquals(calls, cluster.calls.size)
         link.chooseServer()
+        runCurrent()
         assertEquals("beta", link.choosing.value!!.subscription.serverId)
     }
 
     @Test
-    fun thePickerWavedAwayIsNotAskedAgainAndOneNeverAnsweredIs() = runTest {
+    fun thePickerOpensByItselfOnceForAnAccountAndPurchase() = runTest {
         store.owned += held()
         signIn("a1", "b1")
         cluster.link = 200 to linked(null, server("acme"), server("beta"))
         cluster.list = """{"subscriptions":[${subscription(null)}],"servers":[${server("acme")},${server("beta")}]}"""
-        link()
-        // The process went with the picker up.
+        val link = link()
+        link.ask()
+        runCurrent()
+        link.dismissChoice()
+        runCurrent()
+        val calls = cluster.calls.size
+        returns()
+        link.ask()
+        runCurrent()
+        assertFalse(link.asks.value)
+        assertNull(link.choosing.value)
+        // Another run asks and sends nothing by itself; Support Happy's page has it.
         val next = link()
-        assertEquals(1, cluster.links.size)
+        assertEquals(calls, cluster.calls.size)
+        next.look()
+        runCurrent()
+        assertFalse(next.asks.value)
+        assertTrue((next.state.value as StoreLink.State.Linked).subscription.needsServer)
+        next.chooseServer()
+        runCurrent()
         assertEquals(2, next.choosing.value!!.servers.size)
+        assertEquals(1, cluster.links.size)
+        // A new purchase is a new question.
+        store.owned[0] = held("second-token")
         next.dismissChoice()
         returns()
-        val last = link()
-        assertNull(last.choosing.value)
-        last.look()
+        assertTrue(next.asks.value)
+    }
+
+    /** What the page says: a promise only while the subscription goes on, a question whatever its status. */
+    @Test
+    fun onlyASubscriptionThatGoesOnIsPromisedCredits() = runTest {
+        signIn()
+        val link = link()
+        suspend fun says(status: String, server: String?): StoreLink.State {
+            cluster.list = """{"subscriptions":[${subscription(server, status)}],"servers":[${server("acme")},${server("beta")}]}"""
+            link.look()
+            runCurrent()
+            return link.state.value
+        }
+        for (status in listOf("active", "grace")) assertEquals("Acme", (says(status, "acme") as StoreLink.State.Linked).server?.name)
+        for (status in listOf("non_renewing", "ended", "new_word")) assertEquals(StoreLink.State.None, says(status, "acme"))
+        for (status in listOf("active", "grace", "non_renewing", "ended")) assertTrue((says(status, null) as StoreLink.State.Linked).subscription.needsServer)
+        // Looking reads and never sends, even with a purchase that wasn't sent yet.
+        store.owned += held()
+        says("active", "acme")
+        assertTrue(cluster.links.isEmpty())
+    }
+
+    /** Moving between one account's servers is no new moment to ask; signing in to one more is. */
+    @Test
+    fun oneAttemptForEachTrigger() = runTest {
+        store.owned += held()
+        cluster.link = 503 to """{"code":"store_unavailable"}"""
+        signIn("a1", "b1")
+        link()
+        signIn("b1", "a1")
         runCurrent()
-        assertNull(last.choosing.value)
-        assertTrue((last.state.value as StoreLink.State.Linked).subscription.needsServer)
-        last.chooseServer()
-        assertEquals(2, last.choosing.value!!.servers.size)
+        signIn("b1")
+        runCurrent()
         assertEquals(1, cluster.links.size)
+        signIn("b1", "c1")
+        runCurrent()
+        assertEquals(2, cluster.links.size)
     }
 
     @Test
@@ -227,11 +282,12 @@ class StoreLinkTest {
         signIn()
         cluster.link = 200 to linked(null, server("acme"), server("beta"))
         val link = link()
+        link.ask()
         cluster.put = 503 to """{"code":"store_unavailable"}"""
         link.choose("beta")
         runCurrent()
         assertTrue(link.choosing.value!!.failed)
-        assertNull(link.choosing.value!!.saving)
+        assertFalse(link.choosing.value!!.saving)
         cluster.put = 200 to linked("beta", server("acme"), server("beta"))
         link.choose("beta")
         runCurrent()
@@ -249,7 +305,10 @@ class StoreLinkTest {
         returns()
         assertEquals(1, cluster.links.size)
         // Still said once the page asks in a later run.
+        foreground.value = false
+        runCurrent()
         val again = link()
+        foreground.value = true
         again.look()
         runCurrent()
         assertEquals(StoreLink.State.Elsewhere, again.state.value)
@@ -258,8 +317,10 @@ class StoreLinkTest {
         cluster.link = 422 to """{"code":"not_eligible"}"""
         signIn("b1", key = "ben")
         runCurrent()
+        again.look()
+        runCurrent()
         val sent = cluster.links.size
-        assertTrue(sent > 1)
+        assertEquals(2, sent)
         assertEquals(StoreLink.State.None, again.state.value)
         returns()
         assertEquals(sent, cluster.links.size)
@@ -267,7 +328,8 @@ class StoreLinkTest {
         store.owned[0] = held("second-token")
         returns()
         assertEquals("second-token", cluster.bodies.last().string("purchaseToken"))
-        assertTrue(again.state.value is StoreLink.State.Linked)
+        assertEquals(3, cluster.links.size)
+        assertTrue(link.state.value is StoreLink.State.Linked || again.state.value is StoreLink.State.Linked)
     }
 
     @Test
@@ -324,7 +386,16 @@ class StoreLinkTest {
         signIn()
         runCurrent()
         assertTrue(link.state.value is StoreLink.State.Linked)
+        assertTrue(link.asks.value)
+        link.ask()
+        runCurrent()
         assertEquals(2, link.choosing.value!!.servers.size)
+        // A picker doesn't outlive a switch of account.
+        signIn("b1", key = "ben")
+        runCurrent()
+        signIn()
+        runCurrent()
+        assertNull(link.choosing.value)
         assertEquals(2, cluster.links.size)
     }
 
@@ -450,8 +521,8 @@ class StoreLinkTest {
         const val TOKEN = "secret-play-token"
         const val ON = """{"capabilities":{"storeSubscriptions":{"apple":false,"google":true}}}"""
         fun server(id: String) = """{"id":"$id","name":"${id.replaceFirstChar(Char::uppercase)}","current":${id == "acme"}}"""
-        fun subscription(server: String?) =
-            """{"id":"s1","provider":"google","status":"active","serverId":${server?.let { "\"$it\"" }},"needsServer":${server == null},"paidThrough":1800000000000,"credits":{"minor":2000,"currency":"usd"}}"""
+        fun subscription(server: String?, status: String = "active") =
+            """{"id":"s1","provider":"google","status":"$status","serverId":${server?.let { "\"$it\"" }},"needsServer":${server == null},"paidThrough":1800000000000,"credits":{"minor":2000,"currency":"usd"}}"""
         fun linked(server: String?, vararg servers: String) = """{"subscription":${subscription(server)},"servers":[${servers.joinToString(",")}]}"""
     }
 }

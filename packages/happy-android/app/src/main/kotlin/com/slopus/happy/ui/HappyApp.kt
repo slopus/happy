@@ -102,6 +102,7 @@ import com.slopus.happy.ui.connection.connectAgent
 import com.slopus.happy.ui.connection.agentConnectionRoutes
 import com.slopus.happy.ui.connection.agentHomeRoutes
 import com.slopus.happy.ui.connection.StoreLinkHost
+import com.slopus.happy.ui.connection.StoreLinkQuestion
 import com.slopus.happy.ui.connection.retired
 import com.slopus.happy.ui.conversation.composeConversation
 import com.slopus.happy.ui.conversation.openNewTab
@@ -193,8 +194,8 @@ fun HappyApp(
         // The voice call's bar, when one shows, pushes everything down (ui/call/CallFrame).
         CallFrame(graph.calls) {
         DissolveBox(dissolve) { CompositionLocalProvider(LocalAccountSwitcher provides switcher, LocalOverlays provides overlays) {
-        // Which server gets the subscription's credits, asked once it is linked and there are several.
-        StoreLinkHost(graph.storeLink, graph.offers)
+        // Which server gets the subscription's credits (StoreLinkQuestion below, Support Happy).
+        StoreLinkHost(graph.storeLink)
         // Each account has its own back stack, replaced when another opens (but not from Settings).
         key(stack) {
             val nav = rememberNavController()
@@ -360,6 +361,16 @@ fun HappyApp(
                     com.slopus.happy.ui.clienttools.ClientToolsEffect(
                         graph, nav, agent, ready = opened?.takesShares == true && (steps == null || !steps.covered && !steps.stepping),
                         route = { row -> agent?.let { agentPlaceRoute(it, row) } },
+                    )
+                    // A subscription just linked, and several servers for its credits: asked once, when nothing else is on screen.
+                    val asksServer by graph.storeLink.asks.collectAsStateWithLifecycle()
+                    val offer by graph.offers.sheet.collectAsStateWithLifecycle()
+                    val call by graph.calls.state.collectAsStateWithLifecycle()
+                    StoreLinkQuestion(
+                        asksServer, nav,
+                        quiet = offer == null && call == com.slopus.happy.call.CallState.Idle &&
+                            (agent == null || opened?.takesShares == true && (steps == null || !steps.covered && !steps.stepping)),
+                        onAsk = graph.storeLink::ask,
                     )
                     // An account picked that can't be unlocked: its page, not a switch.
                     LaunchedEffect(graph, nav) { graph.unlockRequests.collect { nav.navigate(UnlockAccountRoute(it)) } }

@@ -3,6 +3,7 @@ package com.slopus.happy.ui.connection
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -18,20 +19,29 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.CreditServer
 import com.slopus.happy.agent.Money
 import com.slopus.happy.agent.StoreSubscription
 import com.slopus.happy.payments.Offer
 import com.slopus.happy.payments.StoreLink
+import com.slopus.happy.ui.HomeRoute
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.PHONE_WIDTH
 import com.slopus.happy.ui.assertDp
 import com.slopus.happy.ui.bounds
+import com.slopus.happy.ui.components.LocalOverlays
+import com.slopus.happy.ui.components.Overlays
 import com.slopus.happy.ui.components.PickerSheetTags
+import com.slopus.happy.ui.components.TrackOverlay
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
 import com.slopus.happy.ui.theme.HappyTheme
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -40,7 +50,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 /**
  * The credits line on Support Happy's page and the server picker
@@ -78,31 +87,29 @@ class StoreLinkUiTest {
         rule.node(AgentVoiceTags.PAGE_CREDITS).assertDoesNotExist()
         rule.node(AgentVoiceTags.PAGE_SERVER).assertDoesNotExist()
         says(StoreLink.State.Linked(linked, servers))
-        text("$20 of credits are added to Acme every month.").assertIsDisplayed()
+        text("$20.00 in credits is added to Acme each month.").assertIsDisplayed()
         assertTrue(rule.node(AgentVoiceTags.PAGE_CREDITS).bounds.top > rule.node(AgentVoiceTags.PAGE_THANKS).bounds.bottom)
         assertTrue(rule.node(AgentVoiceTags.PAGE_MANAGE).bounds.top >= rule.node(AgentVoiceTags.PAGE_SERVER).bounds.bottom)
         rule.onAllNodes(hasScrollAction()).assertCountEquals(0)
-        text("Change server").performClick()
+        text("Change Server").performClick()
         rule.waitForIdle()
         assertEquals(1, opened)
         // Nothing to choose between.
         says(StoreLink.State.Linked(linked, servers.take(1)))
         rule.node(AgentVoiceTags.PAGE_SERVER).assertDoesNotExist()
         says(StoreLink.State.Linked(waiting, servers))
-        text("Your $20 of monthly credits are waiting for a server.").assertIsDisplayed()
-        text("Choose server").assertIsDisplayed()
-        says(StoreLink.State.Linked(linked.copy(status = StoreSubscription.Status.NonRenewing), servers))
-        text("This subscription won’t renew, so no more credits will be added.").assertIsDisplayed()
+        text("Choose which server gets your subscription’s credits.").assertIsDisplayed()
+        text("Choose Server").assertIsDisplayed()
         says(StoreLink.State.Elsewhere)
         text("This subscription is linked to another Happy account.").assertIsDisplayed()
         rule.node(AgentVoiceTags.PAGE_SERVER).assertDoesNotExist()
     }
 
     @Test
-    fun thePickerListsTheServersAndLocksWhileOneIsSaved() {
+    fun thePickerSelectsThenSavesAndLocksMeanwhile() {
         var choosing by mutableStateOf(StoreLink.Choosing(waiting, servers))
-        val chosen = ArrayList<String>()
-        rule.setHappyContent { StoreLinkPanel(choosing) { chosen += it } }
+        val saved = ArrayList<String>()
+        rule.setHappyContent { StoreLinkPanel(choosing) { saved += it } }
         rule.waitForIdle()
         assertDp("title 24 in", 24.dp, rule.node(StoreLinkTags.TITLE).bounds.left)
         val rows = servers.map { rule.node(PickerSheetTags.option(it.id)).bounds }
@@ -112,17 +119,72 @@ class StoreLinkUiTest {
             if (index > 0) assertDp("row $index follows", rows[index - 1].bottom, row.top)
         }
         rule.node(StoreLinkTags.FAILED).assertDoesNotExist()
+        rule.node(StoreLinkTags.SAVE).assertIsNotEnabled()
         text("Beta Robotics").performClick()
-        assertEquals(listOf("b"), chosen)
-        choosing = choosing.copy(saving = "b")
+        rule.waitForIdle()
+        assertTrue("a tap only selects", saved.isEmpty())
+        rule.node(StoreLinkTags.SAVE).performClick()
+        assertEquals(listOf("b"), saved)
+        choosing = choosing.copy(saving = true)
         rule.waitForIdle()
         for (server in servers) rule.node(PickerSheetTags.option(server.id)).assertIsNotEnabled()
-        choosing = choosing.copy(saving = null, failed = true)
+        choosing = choosing.copy(saving = false, failed = true)
         rule.waitForIdle()
         rule.node(StoreLinkTags.FAILED).assertIsDisplayed()
-        choosing = StoreLink.Choosing(linked, servers)
+        // The selection is still there to save again.
+        rule.node(StoreLinkTags.SAVE).performClick()
+        assertEquals(listOf("b", "b"), saved)
+    }
+
+    @Test
+    fun aChangeIsSavedOnlyWhenItIsOne() {
+        val saved = ArrayList<String>()
+        rule.setHappyContent { StoreLinkPanel(StoreLink.Choosing(linked, servers)) { saved += it } }
         rule.waitForIdle()
         text("The change applies from the next payment.").assertIsDisplayed()
+        rule.node(StoreLinkTags.SAVE).assertIsNotEnabled()
+        text("Personal").performClick()
+        rule.waitForIdle()
+        rule.node(StoreLinkTags.SAVE).performClick()
+        assertEquals(listOf("p"), saved)
+    }
+
+    /** By itself the picker comes only on home or Support Happy's page, with nothing over it. */
+    @Test
+    fun theQuestionWaitsForAQuietHome() {
+        lateinit var nav: NavHostController
+        val overlays = Overlays()
+        var menu by mutableStateOf(true)
+        var quiet by mutableStateOf(true)
+        var asks by mutableStateOf(true)
+        var asked = 0
+        rule.setHappyContent {
+            CompositionLocalProvider(LocalOverlays provides overlays) {
+                nav = rememberNavController()
+                NavHost(nav, startDestination = HomeRoute) {
+                    composable<HomeRoute> {}
+                    composable<SettingsRoute> {}
+                    composable<SupportRoute> {}
+                }
+                TrackOverlay(menu) { menu = false }
+                StoreLinkQuestion(asks, nav, quiet) { asked++; asks = false }
+            }
+        }
+        rule.waitForIdle()
+        assertEquals("a menu is up", 0, asked)
+        rule.runOnIdle { nav.navigate(SettingsRoute()); menu = false }
+        rule.waitForIdle()
+        assertEquals("another page", 0, asked)
+        quiet = false
+        rule.runOnIdle { nav.popBackStack() }
+        rule.waitForIdle()
+        assertEquals("a call or onboarding", 0, asked)
+        quiet = true
+        rule.waitForIdle()
+        assertEquals(1, asked)
+        rule.runOnIdle { nav.navigate(SupportRoute); asks = true }
+        rule.waitForIdle()
+        assertEquals("Support Happy", 2, asked)
     }
 
     private fun save(name: String) {
