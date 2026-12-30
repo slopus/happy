@@ -66,10 +66,12 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
     val calls = CopyOnWriteArrayList<String>()
     val bodies = CopyOnWriteArrayList<JsonObject>()
 
-    /** Its tasks' conversations are read, empty, and sent to: every `/send` as it came, one whose answer was lost too. Off, that is [rest]'s. */
+    /** Its tasks' conversations are read, with what was sent to them alone, and sent to: every `/send` as it came, one whose answer was lost too. Off, that is [rest]'s. */
     var talks = false
     val sent = CopyOnWriteArrayList<JsonObject>()
-    /** The next so many sends don't arrive. */
+    /** Of each conversation, by the ID it was sent under: once, however often it came. */
+    private val messages = HashMap<String, LinkedHashMap<String, JsonObject>>()
+    /** The next so many sends arrive, but their answers are lost. */
     @Volatile var losesSends = 0
 
     private var cursor = 0
@@ -265,15 +267,23 @@ class FakeContentServer(private val me: String = Wire.USER, private val rest: Tr
         val one = held[parts[0]]?.takeIf { parts.size == 2 } ?: return null
         if (!reads(one)) return refuse(404)
         return when ("$method ${parts[1]}") {
-            "GET bootstrap" -> ok(buildJsonObject { put("agent", agent(one)); put("mode", AgentClient.json.parseToJsonElement(MODE)); put("pending", JsonArray(emptyList())); put("cursor", "c0") })
+            "GET bootstrap" -> ok(buildJsonObject { put("agent", agent(one)); put("mode", AgentClient.json.parseToJsonElement(MODE)); put("pending", JsonArray(messages[one.id]?.values.orEmpty().toList())); put("cursor", "c0") })
             "GET messages" -> ok(buildJsonObject { put("runs", JsonArray(emptyList())); put("hasMore", false); put("cursor", "c0") })
             "POST send" -> {
                 sent += body!!
+                if (!one.writes) return refuse(403)
+                val message = messages.getOrPut(one.id) { LinkedHashMap() }.getOrPut(body["id"].str!!) {
+                    buildJsonObject {
+                        put("id", body["id"].str); put("role", "user"); put("status", "accepted"); put("createdAt", System.currentTimeMillis()); put("delivery", "steer"); put("mode", body["mode"] ?: JsonNull); put("runId", JsonNull)
+                        put("content", JsonArray(listOf(buildJsonObject { put("type", "text"); put("text", body["text"].str) })))
+                        put("metadata", buildJsonObject { put("userId", me) })
+                    }
+                }
                 if (losesSends > 0) {
                     losesSends--
                     throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
                 }
-                if (one.writes) ok(JsonObject(emptyMap())) else refuse(403)
+                ok(buildJsonObject { put("message", message) })
             }
             else -> null
         }
