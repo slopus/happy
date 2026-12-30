@@ -315,10 +315,10 @@ public final class ShellViewController: UIViewController {
         isExpanded ? main.topViewController : phone.topViewController
     }
 
-    /// A push or pop under way on any of the stacks.
     /// Told each time a stack has come to rest on a screen.
     var didShow: () -> Void = {}
 
+    /// A push or pop under way on any of the stacks.
     var stackTransition: (any UIViewControllerTransitionCoordinator)? {
         phone.transitionCoordinator ?? main.transitionCoordinator ?? sidebar.transitionCoordinator
     }
