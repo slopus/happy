@@ -73,7 +73,7 @@ final class QuestSidebarTests: XCTestCase {
     /// Home's rows with quests on: the page and every tab; the old list and
     /// the drawer draw the page alone, and off there is neither.
     func testTheOldListListsNoQuest() throws {
-        let desktop = try JSONDecoder().decode(DesktopSnapshot.self, from: Data(#"{"projects":[],"workspaces":[],"agents":[]}"#.utf8))
+        let desktop = try JSONDecoder().decode(DesktopSnapshot.self, from: Data(#"{"cursor":"c1","projects":[],"workspaces":[]}"#.utf8))
         let on = SidebarRows.make(desktop, settings: [:], quests: [Quest(id: "q1", name: "Relaunch"), Quest(id: "q2", name: "Hiring")])
         XCTAssertEqual(on.filter { $0.id.contains("quest") }.map(\.id), ["direct:quests", "quest:q1", "quest:q2"])
         XCTAssertFalse(Drawer.home(on).contains { $0.id.contains("quest") })
