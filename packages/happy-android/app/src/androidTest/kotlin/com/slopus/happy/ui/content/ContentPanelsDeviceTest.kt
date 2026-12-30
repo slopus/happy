@@ -3,7 +3,6 @@ package com.slopus.happy.ui.content
 import android.content.Context
 import android.util.Log
 import android.webkit.JavascriptInterface
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
@@ -137,7 +136,7 @@ class ContentPanelsDeviceTest {
         val graph = AppGraph(app, clientId = "android/test", defaultServerUrl = "http://127.0.0.1:1", databaseName = null)
         lateinit var nav: NavHostController
         var web: ContentSidebar? = null
-        ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+        ActivityScenario.launch(ContentPanelsActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 activity.enableEdgeToEdge()
                 activity.paintWindow(dark)
