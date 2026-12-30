@@ -5,6 +5,7 @@ import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.artifacts.ArtifactClient
 import com.slopus.happy.artifacts.ArtifactFile
 import com.slopus.happy.artifacts.ArtifactMedia
+import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.artifacts.ArtifactVersion
 import com.slopus.happy.artifacts.Extent
 import com.slopus.happy.conversation.HeldConversations
@@ -43,7 +44,12 @@ suspend fun readGenUi(
         if (size.width > 0 && size.height > 0 && item.key !in media.sizes) media.sizes[item.key] = size
         path to item
     }.toMap()
-    return ArtifactUi.GenUi(version.number, document, pictures, version.origin)
+    // What is done on a task's card is its own agent's, whichever agent wrote the version: its readers may not see that one.
+    val origin = when (val source = media.source) {
+        is ArtifactSource.Task -> source.id
+        is ArtifactSource.Catalog -> version.origin
+    }
+    return ArtifactUi.GenUi(version.number, document, pictures, origin)
 }
 
 /**

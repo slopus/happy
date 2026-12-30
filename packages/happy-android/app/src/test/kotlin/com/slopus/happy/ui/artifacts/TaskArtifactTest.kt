@@ -240,6 +240,19 @@ class TaskArtifactTest {
         assertEquals("# One", artifact.text())
     }
 
+    /** Another task's agent may write a version, said with no task or bot of its own: what is done on the card is still this task's, never that agent's. */
+    @Test fun aCardIsItsTasksWhoeverWroteIt() = runBlocking {
+        val render = java.io.File("src/debug/assets/genui/fixtures/01-stats.json").readBytes()
+        server.publish(ID, Version("gen_ui", "index.genui.json" to "{}".toByteArray(), ".genui/render.json" to render).by("stranger"))
+        val artifact = artifact()
+        eventually { artifact.shown.value.state.value is ArtifactUi.GenUi }
+        assertEquals(ID, (artifact.shown.value.state.value as ArtifactUi.GenUi).origin)
+        val listed = ArtifactClient(client).versions(ArtifactSource.Task(ID)).first.last()
+        assertEquals("said as the server has it", "stranger", listed.origin)
+        assertEquals(true, listed.byAgent)
+        assertEquals(true, listed.createdAt > 0)
+    }
+
     /** A type made after this app is its task's plain page. */
     @Test fun aTypeThisAppDoesntKnowIsSaid() = runBlocking {
         for (type in listOf("hologram", "todo", "rich_document", "calendar", "")) {

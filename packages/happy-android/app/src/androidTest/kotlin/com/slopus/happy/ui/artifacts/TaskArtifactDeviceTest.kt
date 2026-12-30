@@ -180,7 +180,7 @@ class TaskArtifactDeviceTest {
         fun json(text: String) = "application/json" to text.toByteArray()
         fun manifest(number: Int): String {
             val files = all[number - 1].second.map { (name, bytes) -> """{"path":"$name","mimeType":"${mime(name)}","size":${bytes.size}}""" }
-            return """{"artifactId":"$id","number":$number,"major":1,"minor":${number - 1},"title":"${TITLES[id]}","createdAt":${System.currentTimeMillis()},"createdBy":{"kind":"agent","agentId":"$id"},"entry":${files.first()},"files":[${files.joinToString(",")}]}"""
+            return """{"artifactId":"$id","number":$number,"major":1,"minor":${number - 1},"title":"${TITLES[id]}","createdAt":${System.currentTimeMillis()},"source":null,"createdBy":{"kind":"agent","agentId":"${if (id == "stats") "stranger" else id}","botId":null},"entry":${files.first()},"files":[${files.joinToString(",")}]}"""
         }
         return when {
             parts.size == 1 -> json("""{"artifact":{"id":"$id","type":"${all.last().first}","title":"${TITLES[id]}","status":"active","latestVersion":${all.size},"version":"0${all.size}","canEdit":${id !in READ}}}""")
@@ -491,6 +491,7 @@ class TaskArtifactDeviceTest {
         shot("button-sent", dark)
         assertEquals("$sent; asked ${asked.takeLast(25)}", 1, sent.count { "\"text\":\"$words\"" in it })
         assertTrue("to its own task", asked.count { it.endsWith("/send") } == 1 && "POST /v0/agents/stats/send" in asked)
+        assertFalse("$asked", asked.any { "stranger" in it })
         nothingOfTheCatalog()
     }
     @Test fun aButtonSpeaksLight() = buttonSpeaks(false)
