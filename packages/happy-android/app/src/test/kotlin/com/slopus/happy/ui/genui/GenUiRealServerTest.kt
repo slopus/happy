@@ -77,7 +77,7 @@ class GenUiRealServerTest {
         val result = chat.state.value.actionResults.single()
         assertEquals(GenUiCard.Version(ArtifactSource.Task(task), 2), result.card)
         assertEquals(ActionOutcome.Success("o2z02y13lnhb62q5sg1xswj9"), result.outcome)
-        assertEquals("one row of the chat", 1, chat.state.value.rows.count { it is ConversationRow.User })
+        assertEquals("one line of the chat", result, (chat.state.value.rows.single { it is ConversationRow.SelfNote } as ConversationRow.SelfNote).action)
     }
 
     private fun saved(): Int = rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Saved"), useUnmergedTree = true).fetchSemanticsNodes().size
