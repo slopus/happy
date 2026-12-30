@@ -137,7 +137,8 @@ class DocumentStyle(resources: Resources, val dark: Boolean, private val labels:
         fun sp(value: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, metrics)
 
         val level = dp(DocumentTokens.LEVEL)
-        val marker = dp(DocumentTokens.MARKER)
+        /** Wider as the text is larger, so a number never touches its words. */
+        val marker = (dp(DocumentTokens.MARKER) * maxOf(1f, sp(DocumentTokens.BODY_SIZE) / TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, DocumentTokens.BODY_SIZE.toFloat(), metrics))).roundToInt()
         val quote = dp(DocumentTokens.QUOTE)
         val code = dp(DocumentTokens.CODE)
         val bullet = dp(DocumentTokens.BULLET)
