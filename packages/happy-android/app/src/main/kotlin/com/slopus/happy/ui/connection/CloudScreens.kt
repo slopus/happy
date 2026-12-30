@@ -472,7 +472,7 @@ internal fun CloudFrame(
         val overActions = if (template == StepTemplate.Letter) CloudSpec.primaryGap else CloudSpec.overActions
         fun risen(): Int = with(density) {
             val shown = keyboard.getBottom(this)
-            val end = if (template == StepTemplate.Form) primaryEnd else foot.y()?.let { it + overActions.roundToPx() + actionsHeight } ?: return 0
+            val end = if (template == StepTemplate.Form) primaryEnd else foot.y?.let { it + overActions.roundToPx() + actionsHeight } ?: return 0
             val whole = (end + CloudSpec.overKeyboard.roundToPx() + shown - screen).coerceAtLeast(0)
             (whole * ((shown - bars) / CloudSpec.keyboardRamp.toPx()).coerceIn(0f, 1f)).roundToInt()
         }
@@ -482,10 +482,13 @@ internal fun CloudFrame(
         // Where the step was as the keyboard came, and whether the keyboard still leads it.
         val rest = remember { IntArray(1) }
         val led = remember { BooleanArray(1) }
+        // A finger has it, until the next keyboard.
+        var dragged by remember { mutableStateOf(false) }
         LaunchedEffect(ime) {
             if (!ime) {
                 if (led[0]) scroll.scrollTo(rest[0])
                 led[0] = false
+                dragged = false
                 return@LaunchedEffect
             }
             rest[0] = scroll.value
@@ -496,8 +499,15 @@ internal fun CloudFrame(
                 // A finger's scroll is left alone.
                 scroll.interactionSource.interactions.first { it is DragInteraction.Start }
                 led[0] = false
+                dragged = true
                 follow.cancel()
             }
+        }
+        // The scroll follows a layout later: until it has, what scrolls is placed where it will be, in the very layout
+        // that lifts the actions, so the field is never behind them.
+        fun ahead(): Int = with(density) {
+            if (dragged || keyboard.getBottom(this) <= bars) 0
+            else scroll.value - maxOf(if (led[0]) rest[0] else scroll.value, risen())
         }
         val pills: @Composable () -> Unit = {
             if (actions != null) actions() else {
@@ -515,7 +525,7 @@ internal fun CloudFrame(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Column(
-                    Modifier.fillMaxWidth().onSizeChanged { primaryEnd = it.height }.windowInsetsPadding(safe.only(WindowInsetsSides.Top)),
+                    Modifier.fillMaxWidth().offset { IntOffset(0, ahead()) }.onSizeChanged { primaryEnd = it.height }.windowInsetsPadding(safe.only(WindowInsetsSides.Top)),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     StepLead(template, art, top)
@@ -537,11 +547,11 @@ internal fun CloudFrame(
                 constraints.maxHeight,
                 pinned = true,
                 scroll = scroll,
-                page = Modifier.onPlaced { foot.page = it },
+                page = Modifier.offset { IntOffset(0, ahead()) }.onPlaced(foot::page),
                 margin = overActions,
                 lift = ::lift,
                 // The room kept for what isn't seen yet is nothing to scroll to.
-                more = { afterSeen || (foot.y() ?: 0) > scroll.value + scroll.viewportSize },
+                more = { afterSeen || (foot.y ?: 0) > scroll.value + scroll.viewportSize },
                 hero = {
                     CompositionLocalProvider(LocalFieldFoot provides foot) {
                         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -572,7 +582,8 @@ internal fun CloudFrame(
                     .onGloballyPositioned { scrollTop = it.positionInRoot().y }
                     .footFade { if (actionsHeight > 0) actionsTop - scrollTop + primaryMiddle else Float.POSITIVE_INFINITY }
                     .verticalScroll(scroll)
-                    .onPlaced { foot.page = it }
+                    .offset { IntOffset(0, ahead()) }
+                    .onPlaced(foot::page)
                     .windowInsetsPadding(safe)
                     .padding(bottom = overActions + with(density) { (actionsHeight + lift()).toDp() } + CloudSpec.bottomLine),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -619,14 +630,20 @@ private fun StepArt(@RawRes art: Int?, top: (@Composable (Dp) -> Unit)?, size: D
 
 /** Where a step's field ends, for what goes up with the keyboard: its [StatusLine] ([status]) down what scrolls ([page]). */
 private class FieldFoot {
-    var page by mutableStateOf<LayoutCoordinates?>(null, neverEqualPolicy())
-    var status by mutableStateOf<LayoutCoordinates?>(null, neverEqualPolicy())
+    private var page: LayoutCoordinates? = null
+    private var status: LayoutCoordinates? = null
 
-    /** Null on a step without one. */
-    fun y(): Int? {
-        val page = page?.takeIf { it.isAttached } ?: return null
-        val status = status?.takeIf { it.isAttached } ?: return null
-        return (page.localPositionOf(status).y + status.size.height).roundToInt()
+    /** Null on a step without one. Changes only as its place in the page does, so placing the page by it settles. */
+    var y by mutableStateOf<Int?>(null)
+        private set
+
+    fun page(at: LayoutCoordinates) { page = at; look() }
+    fun status(at: LayoutCoordinates) { status = at; look() }
+
+    private fun look() {
+        val page = page?.takeIf { it.isAttached } ?: return
+        val status = status?.takeIf { it.isAttached } ?: return
+        y = (page.localPositionOf(status).y + status.size.height).roundToInt()
     }
 }
 
@@ -703,7 +720,7 @@ internal fun StatusLine(text: String?, tone: StatusTone = StatusTone.Quiet, modi
                 modifier = Modifier.fillMaxWidth(),
             )
         },
-        modifier.fillMaxWidth().onPlaced { foot?.status = it }.testTag(CloudTags.STATUS),
+        modifier.fillMaxWidth().onPlaced { foot?.status(it) }.testTag(CloudTags.STATUS),
     ) { measurables, constraints ->
         val said = measurables.firstOrNull()?.measure(constraints.copy(minHeight = 0))
         // The column's gap is a field's to a field; this line stands closer.
