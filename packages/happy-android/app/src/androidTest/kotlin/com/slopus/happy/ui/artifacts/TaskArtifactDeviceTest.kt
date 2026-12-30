@@ -9,7 +9,6 @@ import android.graphics.Shader
 import android.graphics.pdf.PdfDocument
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -28,6 +27,7 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import com.slopus.happy.R
 import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.auth.AndroidKeyStoreKeys
 import com.slopus.happy.auth.ExpoSecureStore
@@ -59,6 +59,7 @@ import com.slopus.happy.ui.conversation.ConversationScreenTags
 import com.slopus.happy.ui.layout.ProvideWindowLayout
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.ThemePreference
+import com.slopus.happy.ui.theme.paintWindow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -67,6 +68,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -285,7 +287,7 @@ class TaskArtifactDeviceTest {
             .flatMapIndexed { index, (role, text) -> ConversationRowBuilder.build(Message("m$index", role, index * 1_000L, listOf(Block.Text(text))), id, null, false) }.asReversed()
         scenario = ActivityScenario.launch(ComponentActivity::class.java).also {
             it.onActivity { activity ->
-                activity.enableEdgeToEdge()
+                activity.paintWindow(dark)
                 activity.setContent {
                     HappyTheme(preference = if (dark) ThemePreference.Dark else ThemePreference.Light) {
                         nav = rememberNavController()
@@ -376,13 +378,20 @@ class TaskArtifactDeviceTest {
         sees(text("day two"), "the new version, by itself")
         shot("live-2-after", dark)
         device.findObject(By.res(ContentTags.MORE)).click()
-        sees(By.res(ArtifactHistoryTags.ACTION), "History")
+        // The menu and the sheet are windows of their own, which the tags don't reach: by their words.
+        val history = By.text(app.getString(R.string.artifact_history))
+        sees(history, "History")
         shot("menu", dark)
-        device.findObject(By.res(ArtifactHistoryTags.ACTION)).click()
-        sees(By.res(ArtifactHistoryTags.SHEET), "its versions")
+        device.findObject(history).click()
+        val rows = By.textStartsWith(app.getString(R.string.artifact_history_version, ""))
+        sees(rows, "its versions")
         shot("history", dark)
-        device.wait(Until.findObjects(By.res(ArtifactHistoryTags.ROW)), 10_000).last().click()
+        val listed = device.findObjects(rows)
+        assertEquals(2, listed.size)
+        listed.last().click()
         sees(By.res(ArtifactHistoryTags.BANNER), "the older version")
+        assertTrue("the older version's own page", device.wait(Until.gone(text("day two")), 30_000))
+        sees(text("Trip board"), "the first version again")
         shot("older", dark)
     }
     @Test fun aVersionArrivesLight() = live(false)
