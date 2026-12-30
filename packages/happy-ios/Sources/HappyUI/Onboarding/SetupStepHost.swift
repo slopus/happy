@@ -556,7 +556,7 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
                 guard !name.isEmpty else { self?.end(key); return }
                 do {
                     _ = try await client.renameProfile(name, email: profile.email, version: profile.version)
-                    CloudScreens.appleName = nil
+                    CloudScreens.savedName()
                 } catch {
                     Self.tell(Text.nameFailed, from: screen)
                 }

@@ -51,12 +51,27 @@ enum CloudScreens {
         didSet {
             guard oldValue !== account else { return }
             pendingJoin = nil
-            if oldValue != nil { appleName = nil }
         }
     }
-    /// The name Apple gave this sign-in, which it gives only the first
-    /// time: what "What's your name?" offers. In memory only.
-    static var appleName: String?
+    /// The name Apple gave the account signed in with it, which it gives
+    /// only the first time: what "What's your name?" offers. In memory only.
+    /// Kept with its account, so one added beside another has its own, and
+    /// no other account is offered it.
+    static var apple: (name: String, account: CloudAccount)?
+    static var appleName: String? { apple.flatMap { $0.account === account ? $0.name : nil } }
+    /// A name Apple gave a sign-in that then failed: its next try gets none.
+    private static var unclaimedAppleName: String?
+    /// The current account's name is saved: nothing more to offer.
+    static func savedName() { if appleName != nil { apple = nil } }
+
+    /// Signs in with what Apple answered, `name` with it the first time only.
+    static func claimAppleName(_ name: String?, _ signIn: () async throws -> CloudAccount) async throws -> CloudAccount {
+        if let name { unclaimedAppleName = name }
+        let account = try await signIn()
+        if let name = unclaimedAppleName { apple = (name, account) }
+        unclaimedAppleName = nil
+        return account
+    }
     /// Where an invite opened from a link asks what it offers; a test's
     /// fake API.
     static var inviteHTTP: any HTTPTransport = NoRedirectURLSessionTransport()
@@ -430,7 +445,7 @@ enum CloudScreens {
             // Continue spins on until the server is open, or this failed.
             screen.finished = { photoSaved in
                 guard let photoSaved, let named = saved.signedIn else { return resume(.failure(NameNeeded())) }
-                appleName = nil
+                savedName()
                 if !photoSaved { photoNotePending = true }
                 do {
                     let (id, added) = try await keep(named)
@@ -841,9 +856,10 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
             self.apple = apple
             defer { self.apple = nil }
             let identity = try await apple.signIn()
-            CloudScreens.appleName = identity.name ?? CloudScreens.appleName
-            return try await CloudAccount.signIn(provider: "apple", idToken: identity.idToken, nonce: identity.nonce,
-                                                 authorizationCode: identity.authorizationCode, name: identity.name)
+            return try await CloudScreens.claimAppleName(identity.name) {
+                try await CloudAccount.signIn(provider: "apple", idToken: identity.idToken, nonce: identity.nonce,
+                                              authorizationCode: identity.authorizationCode, name: identity.name)
+            }
         }
     }
 
