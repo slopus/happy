@@ -570,13 +570,14 @@
   },
   "native.subscriptionLink.which": {
     "t": "Choose which server gets your subscription’s credits.",
-    "note": "Asks which of the person’s servers gets the monthly credits: on Support Happy and under the picker’s list."
+    "note": "Asks which of the person’s servers gets the monthly credits: on Support Happy, over Choose Server."
   },
   "native.subscriptionLink.choose": "Choose Server",
   "native.subscriptionLink.change": "Change Server",
   "native.subscriptionLink.elsewhere": "This subscription is linked to another Happy account.",
-  "native.subscriptionLink.later": "You can change this later in Settings.",
-  "native.subscriptionLink.future": "This applies to future payments. Credits already added stay where they are.",
+  "native.subscriptionLink.title": "Which server gets your credits?",
+  "native.subscriptionLink.message": "The credits your subscription pays for go to this server. You can change it later in Support Happy.",
+  "native.subscriptionLink.messageChange": "The change applies from the next payment.",
   "native.subscriptionLink.failed": "Couldn’t save your choice",
   "native.toolSections.title": "Group tool calls",
   "native.toolSections.description": "In an agent's chat, each run of tool calls is one line: the latest call while it works, then a summary. Off, every call is a row of its own.",

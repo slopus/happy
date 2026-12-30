@@ -1696,8 +1696,9 @@ extension RussianText {
     public var native_subscriptionLink_choose: String { "Выбрать сервер" }
     public var native_subscriptionLink_change: String { "Сменить сервер" }
     public var native_subscriptionLink_elsewhere: String { "Эта подписка привязана к другому аккаунту Happy." }
-    public var native_subscriptionLink_later: String { "Позже это можно изменить в настройках." }
-    public var native_subscriptionLink_future: String { "Действует для будущих платежей. Уже зачисленные средства останутся на прежнем месте." }
+    public var native_subscriptionLink_title: String { "На какой сервер зачислять средства?" }
+    public var native_subscriptionLink_message: String { "Средства по подписке поступают на этот сервер. Это можно изменить позже на странице поддержки Happy." }
+    public var native_subscriptionLink_messageChange: String { "Изменение действует со следующего платежа." }
     public var native_subscriptionLink_failed: String { "Не удалось сохранить выбор" }
     public var native_toolSections_title: String { "Группировать вызовы инструментов" }
     public var native_toolSections_description: String { "В чате агента каждая серия вызовов инструментов — одна строка: последний вызов, пока идёт работа, затем сводка. Если выключено, каждый вызов — отдельная строка." }

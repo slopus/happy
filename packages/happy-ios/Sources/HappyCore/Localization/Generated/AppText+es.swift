@@ -1696,8 +1696,9 @@ extension SpanishText {
     public var native_subscriptionLink_choose: String { "Elegir servidor" }
     public var native_subscriptionLink_change: String { "Cambiar servidor" }
     public var native_subscriptionLink_elsewhere: String { "Esta suscripción está vinculada a otra cuenta de Happy." }
-    public var native_subscriptionLink_later: String { "Puedes cambiarlo más adelante en Configuración." }
-    public var native_subscriptionLink_future: String { "Se aplica a los próximos pagos. Los créditos ya añadidos se quedan donde están." }
+    public var native_subscriptionLink_title: String { "¿Qué servidor recibe tus créditos?" }
+    public var native_subscriptionLink_message: String { "Los créditos que paga tu suscripción van a este servidor. Puedes cambiarlo más adelante en la página de apoyo a Happy." }
+    public var native_subscriptionLink_messageChange: String { "El cambio se aplica a partir del próximo pago." }
     public var native_subscriptionLink_failed: String { "No se pudo guardar tu elección" }
     public var native_toolSections_title: String { "Agrupar llamadas a herramientas" }
     public var native_toolSections_description: String { "En el chat de un agente, cada serie de llamadas a herramientas es una línea: la última llamada mientras trabaja y luego un resumen. Desactivado, cada llamada tiene su propia fila." }

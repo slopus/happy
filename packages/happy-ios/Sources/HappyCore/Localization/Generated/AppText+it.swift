@@ -1696,8 +1696,9 @@ extension ItalianText {
     public var native_subscriptionLink_choose: String { "Scegli server" }
     public var native_subscriptionLink_change: String { "Cambia server" }
     public var native_subscriptionLink_elsewhere: String { "Questo abbonamento è collegato a un altro account Happy." }
-    public var native_subscriptionLink_later: String { "Potrai cambiarlo in seguito nelle Impostazioni." }
-    public var native_subscriptionLink_future: String { "Vale per i pagamenti futuri. I crediti già aggiunti restano dove sono." }
+    public var native_subscriptionLink_title: String { "Quale server riceve i tuoi crediti?" }
+    public var native_subscriptionLink_message: String { "I crediti pagati dal tuo abbonamento vanno a questo server. Puoi cambiarlo in seguito nella pagina di supporto a Happy." }
+    public var native_subscriptionLink_messageChange: String { "La modifica vale dal prossimo pagamento." }
     public var native_subscriptionLink_failed: String { "Impossibile salvare la scelta" }
     public var native_toolSections_title: String { "Raggruppa le chiamate agli strumenti" }
     public var native_toolSections_description: String { "Nella chat di un agente, ogni serie di chiamate agli strumenti è una riga: l'ultima chiamata mentre lavora, poi un riepilogo. Disattivato, ogni chiamata ha una riga propria." }

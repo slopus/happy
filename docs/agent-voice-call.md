@@ -207,9 +207,12 @@ purchase, `pro` or voice. The rules are both apps'.
 - **What.** An active, verified subscription the store holds: iOS its signed
   transaction, Android its purchase token and product.
 - **Where.** Happy Cloud servers only, never a self-hosted server, a paired
-  computer or the relay. Once per Happy account, through one of its servers.
-  With two accounts on a phone, the one in front goes first and the other is
-  told `linked_elsewhere`.
+  computer or the relay. Only for the Happy account in front, through one of
+  its servers. With two accounts on a phone, the other has its turn when it
+  is opened, and is told `linked_elsewhere`; it is never used in place of one
+  that can't be reached. With something else in front (a self-hosted server,
+  a paired computer, the relay), only when exactly one Happy Cloud account
+  is signed in.
 - **Once.** What an account was sent is remembered, hashed, by store
   transaction: a renewal is sent, a foreground resends nothing. A 409 or 422
   is remembered the same way. A 503, any other error or no network keeps
@@ -220,9 +223,13 @@ purchase, `pro` or voice. The rules are both apps'.
   several the server answers `needsServer` and the phone asks, in a small
   sheet of the servers it returned: select, then Save
   (`PUT /v0/store-subscriptions/{id}`). It opens by itself at most once per
-  account and transaction, only with nothing else on screen.
+  account and transaction, only with nothing else on screen, and only in the
+  run of the app that linked it: after a restart the choice is on Support
+  Happy alone.
 - **What it says,** on Support Happy only, and only once the server has
-  answered:
+  answered. Opening that page reads health and
+  `GET /v0/store-subscriptions`, and never sends a purchase. Each phone shows
+  only its own store's subscriptions:
   - linked, `active` or `grace`: "$20.00 in credits is added to <server> each
     month." with the server's own amount and name, and "Change Server" when
     the account has several. `non_renewing` and `ended` promise nothing;
@@ -239,7 +246,9 @@ purchase, `pro` or voice. The rules are both apps'.
 - **An account the phone can't name.** A connection made from a computer's
   scanned code knows its server's member, not the Happy account. It counts as
   an account of its own, so one account may be sent the same transaction
-  through two servers. The server's answer to a repeat is the same.
+  through two servers. The server's answer to a repeat is the same. Beside
+  another connection of that account it also makes two accounts, so nothing
+  is sent while a self-hosted server or a computer is in front.
 
 ### Voice's welcome and paywall
 

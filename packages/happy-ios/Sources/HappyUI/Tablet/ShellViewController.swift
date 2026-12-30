@@ -316,6 +316,9 @@ public final class ShellViewController: UIViewController {
     }
 
     /// A push or pop under way on any of the stacks.
+    /// Told each time a stack has come to rest on a screen.
+    var didShow: () -> Void = {}
+
     var stackTransition: (any UIViewControllerTransitionCoordinator)? {
         phone.transitionCoordinator ?? main.transitionCoordinator ?? sidebar.transitionCoordinator
     }
@@ -725,6 +728,7 @@ extension ShellViewController: UINavigationControllerDelegate {
         // started from.
         if navigationController === main { followMainPanel() }
         CallController.shared.topDidChange()
+        didShow()
     }
 
     /// Every screen in the stack, legacy and agent alike, is gone back to

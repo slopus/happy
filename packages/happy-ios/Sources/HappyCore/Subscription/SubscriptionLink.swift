@@ -25,8 +25,13 @@ public struct SubscriptionLinkServer: Hashable, Sendable {
 /// the relay.
 @MainActor
 public protocol SubscriptionLinkServers: AnyObject {
-    /// The open one first; nil until they are read from disk.
+    /// Every one signed in to; nil until they are read from disk.
     var linkServers: [SubscriptionLinkServer]? { get }
+    /// The account the subscription is linked to: the open Happy Cloud
+    /// server's. With something else open (a self-hosted server, a paired
+    /// computer, the relay), the only one signed in; nil where there are
+    /// several, as nothing says whose the subscription is.
+    var linkAccount: String? { get }
     func withLinkClient<T: Sendable>(for id: String, _ body: @Sendable (AgentClient) async throws -> T) async throws -> T
 }
 
@@ -43,17 +48,23 @@ public protocol SubscriptionLinkServers: AnyObject {
 /// where it doesn't, nothing is sent or shown, and it is asked again next
 /// time. A 503 or no network waits the same way.
 ///
-/// **Once.** Each account gets each store transaction once, through one of
-/// its servers: a renewal is a new transaction. What was taken, and what
-/// was refused for good (409, 422), is kept by hash. A signed transaction
-/// is never kept, logged or put in an error.
+/// **To whom.** The account in front only (`linkAccount`), through one of
+/// its servers. Another account signed in is never used in its place, not
+/// even while the one in front can't be reached; it has its turn when it is
+/// opened, as at a sign-in.
+///
+/// **Once.** An account gets a store transaction once: a renewal is a new
+/// transaction. What was taken, and what was refused for good (409, 422),
+/// is kept by hash. A signed transaction is never kept, logged or put in an
+/// error.
 ///
 /// Rules shared with Android: `docs/agent-voice-call.md`, "Linking it to a
 /// Happy account".
 @MainActor
 public final class SubscriptionLink {
     public enum State: Equatable, Sendable {
-        /// The server confirmed it, just now or when Support Happy opened.
+        /// The server confirmed it, just now or when Support Happy opened,
+        /// and there is something to say of it (`StoreSubscription.Linked.isSaid`).
         case linked(StoreSubscription.Linked)
         /// Another Happy account has it.
         case elsewhere
@@ -72,15 +83,8 @@ public final class SubscriptionLink {
     private struct Kept: Codable {
         /// The transactions it is done with, hashed, oldest first.
         var settled: [String] = []
-        /// Its subscription's id at the server, and the transaction that said so.
-        var linked: String?
-        var transaction: String?
         /// The transaction another account has.
         var elsewhere: String?
-        /// The transaction its server was asked about, unprompted.
-        var prompted: String?
-        /// The answer that wants a server, until the person was asked.
-        var waiting: JSONValue?
     }
 
     private static let key = "subscription.links"
@@ -90,10 +94,15 @@ public final class SubscriptionLink {
     private let defaults: any KeyValueStore
     private let work = SerialWork()
     private var queued = false
-    /// The servers known since launch; nil before it.
+    /// The account in front's servers since it came there; nil before launch.
     private var known: Set<SubscriptionLinkServer>?
     private var front: String?
+    /// What the servers said in this run, by account.
     private var states: [String: State] = [:]
+    /// The accounts whose subscription was just linked with no server for
+    /// its credits, until the person was asked. Not kept: after a restart
+    /// only Support Happy asks.
+    private var questions: Set<String> = []
     private var observers: [UUID: @MainActor () -> Void] = [:]
 
     public weak var servers: (any SubscriptionLinkServers)?
@@ -109,34 +118,28 @@ public final class SubscriptionLink {
 
     /// What is known for the account in front; nil shows nothing.
     public var state: State? {
-        guard store != nil, let account = servers?.linkServers?.first?.account else { return nil }
-        if let state = states[account] { return state }
-        return kept(account).waiting.flatMap { try? StoreSubscription.Linked($0) }.map(State.linked)
+        guard store != nil, let account = servers?.linkAccount else { return nil }
+        return states[account]
     }
 
     /// The servers to choose between, for the account in front; nil with nothing to choose.
     public var choice: Choice? {
-        guard case .linked(let linked)? = state, let account = servers?.linkServers?.first?.account else { return nil }
+        guard case .linked(let linked)? = state, let account = servers?.linkAccount else { return nil }
         guard linked.subscription.needsServer ? !linked.servers.isEmpty : linked.servers.count > 1 else { return nil }
         return Choice(linked: linked, account: account)
     }
 
     /// `choice`, when the person should be asked without having looked for
-    /// it: once per account and transaction (`prompted`).
+    /// it: in the run that linked it, once per account and transaction
+    /// (`prompted`).
     public var prompt: Choice? {
-        guard let choice, choice.linked.subscription.needsServer else { return nil }
-        let kept = kept(choice.account)
-        return kept.prompted == kept.transaction ? nil : choice
+        guard let choice, choice.linked.subscription.needsServer, questions.contains(choice.account) else { return nil }
+        return choice
     }
 
     /// The person was asked, whatever they answer.
     public func prompted(_ choice: Choice) {
-        change(choice.account) {
-            $0.prompted = $0.transaction
-            $0.waiting = nil
-        }
-        // Still what the page shows.
-        if states[choice.account] == nil { states[choice.account] = .linked(choice.linked) }
+        questions.remove(choice.account)
     }
 
     /// Told of every change to what it says, on the main actor, until the token goes.
@@ -150,27 +153,29 @@ public final class SubscriptionLink {
 
     /// Launch, once the signed-in servers are read.
     public func launch() {
-        known = Set(servers?.linkServers ?? [])
-        front = servers?.linkServers?.first?.account
+        known = Set(own)
+        front = servers?.linkAccount
         run()
     }
 
-    /// The signed-in servers may have changed: a new one, or one signed in
-    /// to again, is a sign-in.
+    /// The signed-in servers, or the one open, may have changed. Another
+    /// account in front, a new server of its own, or one signed in to again
+    /// is a sign-in; a move between one account's servers isn't.
     public func serversChanged() {
-        guard let known, let now = servers?.linkServers else { return }
-        let came = Set(now).subtracting(known)
-        self.known = Set(now)
-        let accounts = Set(now.map(\.account))
+        guard let known, let all = servers?.linkServers else { return }
+        let now = Set(own)
+        self.known = now
+        let accounts = Set(all.map(\.account))
         states = states.filter { accounts.contains($0.key) }
-        if !came.isEmpty { run() }
-        if front != now.first?.account {
-            front = now.first?.account
+        questions.formIntersection(accounts)
+        if !now.isSubset(of: known) { run() }
+        if front != servers?.linkAccount {
+            front = servers?.linkAccount
             notify()
         }
     }
 
-    /// Sends what each account hasn't had, once. Also the foreground's, a
+    /// Sends what the account in front hasn't had, once. Also the foreground's, a
     /// purchase's and Restore's.
     public func run() {
         guard store != nil, !queued else { return }
@@ -181,8 +186,8 @@ public final class SubscriptionLink {
         }
     }
 
-    /// Reads what the server says now of what was linked before: for the
-    /// page that shows it. An account that never linked asks nothing.
+    /// Reads how the account's App Store subscription stands now, for the
+    /// page that shows it. Sends no purchase.
     public func refresh() {
         guard store != nil else { return }
         work.enqueue { await self.refreshing() }
@@ -197,8 +202,7 @@ public final class SubscriptionLink {
             do {
                 let linked = try await servers.withLinkClient(for: route.id) { try await $0.setStoreSubscription(id, server: serverId) }
                 guard self.isHere(route) else { return false }
-                self.change(route.account) { $0.waiting = nil }
-                self.say(.linked(linked), for: route.account)
+                self.say(linked.isSaid ? .linked(linked) : nil, for: route.account)
                 return linked.subscription.serverId == serverId
             } catch {
                 // The server or the subscription is gone: what there is now.
@@ -215,21 +219,21 @@ public final class SubscriptionLink {
 
     // MARK: Inside
 
+    /// The servers of the account in front.
+    private var own: [SubscriptionLinkServer] {
+        guard let account = servers?.linkAccount else { return [] }
+        return (servers?.linkServers ?? []).filter { $0.account == account }
+    }
+
     private func sending() async {
-        guard let store, let all = servers?.linkServers, !all.isEmpty else { return }
-        var accounts = Set<String>()
-        // One server an account, the account in front first.
-        let routes = all.filter { accounts.insert($0.account).inserted }
-        let entitlements = await store.entitlements()
-        for route in routes {
-            let settled = Set(kept(route.account).settled)
-            var unsent: [StoreTransaction] = []
-            for transaction in entitlements where !settled.contains(Self.hash(transaction.id)) {
-                // Only a monthly subscription the store sells: another purchase is no server's business.
-                if case .found = await store.product(transaction.productID) { unsent.append(transaction) }
-            }
-            if !unsent.isEmpty { await send(unsent, through: route) }
+        guard let store, let route = own.first else { return }
+        let settled = Set(kept(route.account).settled)
+        var unsent: [StoreTransaction] = []
+        for transaction in await store.entitlements() where !settled.contains(Self.hash(transaction.id)) {
+            // Only a monthly subscription the store sells: another purchase is no server's business.
+            if case .found = await store.product(transaction.productID) { unsent.append(transaction) }
         }
+        if !unsent.isEmpty { await send(unsent, through: route) }
     }
 
     private func send(_ transactions: [StoreTransaction], through route: SubscriptionLinkServer) async {
@@ -237,20 +241,19 @@ public final class SubscriptionLink {
         guard let takes = try? await servers.withLinkClient(for: route.id, { try await $0.takesAppStoreSubscriptions() }), isHere(route) else { return }
         guard takes else { return say(nil, for: route.account) }
         for transaction in transactions {
+            // Another account was opened meanwhile: nothing more of this one's is sent.
+            guard servers.linkAccount == route.account else { return }
             let mark = Self.hash(transaction.id), jws = transaction.jws
             do {
-                let answer = try await servers.withLinkClient(for: route.id) { try await $0.linkStoreSubscription(signedTransaction: jws) }
-                let linked = try StoreSubscription.Linked(answer)
+                let linked = try await servers.withLinkClient(for: route.id) { try await $0.linkStoreSubscription(signedTransaction: jws) }
                 // Signed out meanwhile: the answer is no one's here.
                 guard isHere(route) else { return }
                 change(route.account) {
                     Self.settle(mark, in: &$0)
-                    $0.linked = linked.subscription.id
-                    $0.transaction = mark
                     $0.elsewhere = nil
-                    $0.waiting = linked.subscription.needsServer && $0.prompted != mark ? answer : nil
                 }
-                say(.linked(linked), for: route.account)
+                if linked.subscription.needsServer { questions.insert(route.account) }
+                say(linked.isSaid ? .linked(linked) : nil, for: route.account)
             } catch AgentClientError.status(let status, let code, _) where status == 409 || status == 422 {
                 guard isHere(route) else { return }
                 let elsewhere = status == 409 && code == "linked_elsewhere"
@@ -267,25 +270,21 @@ public final class SubscriptionLink {
     }
 
     private func refreshing() async {
-        guard let route = servers?.linkServers?.first else { return }
+        guard let route = own.first else { return }
         await refreshing(route)
     }
 
     private func refreshing(_ route: SubscriptionLinkServer) async {
         guard let store, let servers else { return }
-        let kept = kept(route.account)
-        guard kept.linked != nil || kept.elsewhere != nil else { return }
-        var state: State?
-        if let elsewhere = kept.elsewhere, await store.entitlements().contains(where: { Self.hash($0.id) == elsewhere }) { state = .elsewhere }
-        let id = state == nil ? kept.linked : nil
+        let held = Set(await store.entitlements().map { Self.hash($0.id) })
         // Out of reach: what was said stays.
         guard let answer = try? await servers.withLinkClient(for: route.id, { client -> (takes: Bool, linked: StoreSubscription.Linked?) in
             guard try await client.takesAppStoreSubscriptions() else { return (false, nil) }
-            guard let id else { return (true, nil) }
-            return (true, try await client.storeSubscription(id))
+            return (true, try await client.appStoreSubscription())
         }), isHere(route) else { return }
-        change(route.account) { $0.waiting = nil }
-        say(answer.takes ? state ?? answer.linked.map(State.linked) : nil, for: route.account)
+        guard answer.takes else { return say(nil, for: route.account) }
+        let elsewhere = kept(route.account).elsewhere.map(held.contains) == true
+        say(answer.linked.map(State.linked) ?? (elsewhere ? .elsewhere : nil), for: route.account)
     }
 
     /// Whether `route` is still signed in as it was.
@@ -333,13 +332,21 @@ extension AgentConnections: SubscriptionLinkServers {
         let cloud = usable.filter { !$0.revoked && refusals[$0.id] == nil && HappyCloud.isCloud(server(for: $0.id)) }
             .sorted { $0.addedAt < $1.addedAt }
         return (cloud.filter { $0.id == activeID } + cloud.filter { $0.id != activeID }).map { connection in
-            SubscriptionLinkServer(id: connection.id, account: linkAccount(connection.id), signIn: signInRevision(for: connection.id))
+            SubscriptionLinkServer(id: connection.id, account: happyAccount(of: connection.id), signIn: signInRevision(for: connection.id))
         }
+    }
+
+    public var linkAccount: String? {
+        guard let all = linkServers else { return nil }
+        // An open server that can't be asked waits: another account is never used in its place.
+        if let activeID, HappyCloud.isCloud(server(for: activeID)) { return all.first { $0.id == activeID }?.account }
+        let accounts = Set(all.map(\.account))
+        return accounts.count == 1 ? accounts.first : nil
     }
 
     /// The Happy account, where the sign-in said which. One signed in to by
     /// a computer's code says only its server's member, and stands alone.
-    private func linkAccount(_ id: String) -> String {
+    private func happyAccount(of id: String) -> String {
         if let membership = membership(for: id) { return "account:\(membership.accountID)" }
         return "member:\(server(for: id) ?? "")#\(userId(for: id) ?? id)"
     }

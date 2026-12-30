@@ -316,6 +316,8 @@ public final class AppCoordinator {
         let link = Offers.shared.link
         link.servers = context.account.agentConnections
         linkObservation = link.observe { [weak self] in self?.askSubscriptionServer() }
+        // Back home from a chat.
+        shell.didShow = { [weak self] in self?.askSubscriptionServer() }
         link.launch()
         linkAccounts = context.account.observeAccounts { _ in link.serversChanged() }
     }
@@ -333,7 +335,6 @@ public final class AppCoordinator {
                   window.rootViewController === shell, shell.presentedViewController == nil, shell.stackTransition == nil,
                   CallController.shared.state == .idle, !Self.isTyping(in: window), let top = shell.topViewController,
                   top is SupportViewController || top is MainPanelPlaceholderViewController || top === shell.agentHome || top === shell.legacyHome else { return }
-            link.prompted(choice)
             SubscriptionServerViewController.present(choice, link: link, from: top)
         }
     }

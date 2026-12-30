@@ -47,7 +47,7 @@ private actor CreditsCloud: AgentTransport {
         if path == "/v0/health" { return answer(200, #"{"ready":true,"capabilities":{"storeSubscriptions":{"apple":true,"google":true}}}"#) }
         guard path.hasPrefix("/v0/store-subscriptions") else { return answer(404, #"{"error":"Not here.","code":"not_found"}"#) }
         if refusing { return answer(503, #"{"error":"Later.","code":"store_unavailable"}"#) }
-        if elsewhere, method == "POST" { return answer(409, #"{"error":"No.","code":"linked_elsewhere"}"#) }
+        if elsewhere { return method == "POST" ? answer(409, #"{"error":"No.","code":"linked_elsewhere"}"#) : answer(200, #"{"subscriptions":[],"servers":[]}"#) }
         if method == "PUT", let body, let id = try? JSONValue.decode(body)["serverId"]?.stringValue { target = Int(id.dropFirst()) }
         let chosen = servers.count == 1 ? 0 : target
         let subscription = #"{"id":"sub","provider":"apple","status":"active","serverId":\#(chosen.map { "\"s\($0)\"" } ?? "null"),"needsServer":\#(chosen == nil),"paidThrough":1800000000000,"credits":{"minor":2000,"currency":"usd"}}"#
@@ -64,6 +64,7 @@ private actor CreditsCloud: AgentTransport {
 private final class OneServer: SubscriptionLinkServers {
     let cloud: CreditsCloud
     let linkServers: [SubscriptionLinkServer]? = [SubscriptionLinkServer(id: "a", account: "one")]
+    let linkAccount: String? = "one"
     init(_ cloud: CreditsCloud) { self.cloud = cloud }
     func withLinkClient<T: Sendable>(for id: String, _ body: @Sendable (AgentClient) async throws -> T) async throws -> T {
         try await body(AgentClient(transport: cloud, token: "t", signsIn: true, cluster: true))
@@ -161,6 +162,7 @@ final class HostedSubscriptionLinkTests: XCTestCase {
         XCTAssertEqual(page.creditsLine?.string, "$20.00 in credits is added to Studio each month.")
         XCTAssertNil(page.creditsServer)
         fits(page)
+        try await Task.sleep(for: .seconds(3))
         capture(window, "linked-one")
     }
 
@@ -170,6 +172,7 @@ final class HostedSubscriptionLinkTests: XCTestCase {
         XCTAssertNil(page.creditsServer)
         XCTAssertNil(page.presentedViewController)
         fits(page)
+        try await Task.sleep(for: .seconds(3))
         capture(window, "elsewhere")
     }
 
@@ -200,6 +203,8 @@ final class HostedSubscriptionLinkTests: XCTestCase {
             }
             var picker = try await open()
             XCTAssertNil(picker.picked)
+            XCTAssertEqual(picker.rows.first?.first?.header, "Which server gets your credits?")
+            XCTAssertEqual(picker.shownFooters, ["The credits your subscription pays for go to this server. You can change it later in Support Happy."])
             XCTAssertEqual(picker.navigationItem.rightBarButtonItem?.isEnabled, false)
             XCTAssertEqual(picker.rows.first?.map(\.title), ["Studio", "Design Lab", "Northwind Robotics"])
             try await Task.sleep(for: .milliseconds(400))
@@ -225,6 +230,7 @@ final class HostedSubscriptionLinkTests: XCTestCase {
 
             picker = try await open()
             XCTAssertEqual(picker.picked, "s1")
+            XCTAssertEqual(picker.shownFooters, ["The change applies from the next payment."])
             XCTAssertEqual(picker.navigationItem.rightBarButtonItem?.isEnabled, false, "saves what it already is")
             try await Task.sleep(for: .milliseconds(400))
             capture(window, "picker-change")
@@ -236,10 +242,11 @@ final class HostedSubscriptionLinkTests: XCTestCase {
     }
 
     /// The app, signed in to a Happy Cloud server whose account has two:
-    /// the picker waits for what is on screen, opens over home by itself,
-    /// and never does again.
+    /// the picker waits for what is on screen, opens by itself on the way
+    /// back home, and never does again.
     func testItAsksByItselfOnceAndOnlyOverHome() async throws {
         let cloud = CreditsCloud(["Studio", "Design Lab"])
+        await cloud.refuse(true)
         let offers = try await offers()
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
@@ -269,23 +276,32 @@ final class HostedSubscriptionLinkTests: XCTestCase {
             window.isHidden = true
             hostWindow?.makeKey()
         }
-        // Something is up before the answer comes: it isn't covered.
         let shell = try XCTUnwrap(window.rootViewController as? ShellViewController)
-        let cover = UIViewController()
-        cover.view.backgroundColor = .systemBackground
+        try await until("home") { shell.agentHome != nil && shell.topViewController === shell.agentHome }
+        try await Task.sleep(for: .milliseconds(500))
+        // A page is open and a sheet is over it when the answer comes: neither is covered.
+        let page = UIViewController(), cover = UIViewController()
+        for screen in [page, cover] { screen.view.backgroundColor = .systemBackground }
+        let stack = try XCTUnwrap(shell.agentHome?.navigationController)
+        stack.pushViewController(page, animated: false)
         shell.present(cover, animated: false)
-        try await until("home") { shell.agentHome != nil }
+        await cloud.refuse(false)
+        offers.foreground()
         try await until("the answer") { offers.link.choice != nil }
+        coordinator.appStateChanged(active: true)
         try await Task.sleep(for: .milliseconds(500))
         XCTAssertTrue(shell.presentedViewController === cover, "asked over something else")
-        XCTAssertNotNil(offers.link.prompt, "counted as asked while it wasn't")
         shell.dismiss(animated: false)
-        try await until("home alone") { shell.presentedViewController == nil }
+        try await until("the page alone") { shell.presentedViewController == nil }
+        coordinator.appStateChanged(active: true)
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertNil(shell.presentedViewController, "asked over a page")
+        XCTAssertNotNil(offers.link.prompt, "counted as asked while it wasn't")
 
         func picker() -> SubscriptionServerViewController? {
             (shell.presentedViewController as? UINavigationController)?.topViewController as? SubscriptionServerViewController
         }
-        coordinator.appStateChanged(active: true)
+        stack.popViewController(animated: true)
         try await until("the picker") { picker() != nil && shell.transitionCoordinator == nil }
         try await Task.sleep(for: .milliseconds(400))
         capture(window, "asked-over-home")

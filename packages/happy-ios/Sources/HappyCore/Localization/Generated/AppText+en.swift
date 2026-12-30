@@ -1696,8 +1696,9 @@ extension EnglishText {
     public var native_subscriptionLink_choose: String { "Choose Server" }
     public var native_subscriptionLink_change: String { "Change Server" }
     public var native_subscriptionLink_elsewhere: String { "This subscription is linked to another Happy account." }
-    public var native_subscriptionLink_later: String { "You can change this later in Settings." }
-    public var native_subscriptionLink_future: String { "This applies to future payments. Credits already added stay where they are." }
+    public var native_subscriptionLink_title: String { "Which server gets your credits?" }
+    public var native_subscriptionLink_message: String { "The credits your subscription pays for go to this server. You can change it later in Support Happy." }
+    public var native_subscriptionLink_messageChange: String { "The change applies from the next payment." }
     public var native_subscriptionLink_failed: String { "Couldn’t save your choice" }
     public var native_toolSections_title: String { "Group tool calls" }
     public var native_toolSections_description: String { "In an agent's chat, each run of tool calls is one line: the latest call while it works, then a summary. Off, every call is a row of its own." }

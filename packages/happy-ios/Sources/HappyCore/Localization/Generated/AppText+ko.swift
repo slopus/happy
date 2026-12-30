@@ -1696,8 +1696,9 @@ extension KoreanText {
     public var native_subscriptionLink_choose: String { "서버 선택" }
     public var native_subscriptionLink_change: String { "서버 변경" }
     public var native_subscriptionLink_elsewhere: String { "이 구독은 다른 Happy 계정에 연결되어 있습니다." }
-    public var native_subscriptionLink_later: String { "나중에 설정에서 변경할 수 있습니다." }
-    public var native_subscriptionLink_future: String { "앞으로의 결제부터 적용됩니다. 이미 추가된 크레딧은 그대로 유지됩니다." }
+    public var native_subscriptionLink_title: String { "어느 서버에 크레딧을 추가할까요?" }
+    public var native_subscriptionLink_message: String { "구독으로 결제한 크레딧은 이 서버에 추가됩니다. 나중에 Happy 후원 페이지에서 변경할 수 있습니다." }
+    public var native_subscriptionLink_messageChange: String { "변경 사항은 다음 결제부터 적용됩니다." }
     public var native_subscriptionLink_failed: String { "선택을 저장하지 못했습니다" }
     public var native_toolSections_title: String { "도구 호출 묶기" }
     public var native_toolSections_description: String { "에이전트 채팅에서 연속된 도구 호출을 한 줄로 표시합니다. 작업 중에는 최신 호출을, 끝나면 요약을 보여줍니다. 끄면 모든 호출이 각각의 행으로 표시됩니다." }

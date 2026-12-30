@@ -19,11 +19,12 @@ final class SubscriptionServerViewController: SettingsPageViewController {
         self.link = link
         self.choice = choice
         picked = choice.linked.subscription.needsServer ? nil : choice.linked.target?.id
-        super.init(title: Strings.SubscriptionLink.choose)
+        super.init(title: choice.linked.subscription.needsServer ? Strings.SubscriptionLink.choose : Strings.SubscriptionLink.change)
         observation = link.observe { [weak self] in self?.changed() }
     }
 
     static func present(_ choice: SubscriptionLink.Choice, link: SubscriptionLink, from controller: UIViewController) {
+        link.prompted(choice)
         let navigation = UINavigationController(rootViewController: SubscriptionServerViewController(choice, link: link))
         AppCoordinator.applyAppearance(to: navigation.navigationBar)
         if let sheet = navigation.sheetPresentationController {
@@ -58,7 +59,9 @@ final class SubscriptionServerViewController: SettingsPageViewController {
             return row
         }
         guard !rows.isEmpty else { return [] }
-        rows[rows.count - 1].footer = needs ? Text.which + " " + Text.later : Text.future
+        rows[0].header = Text.title
+        // The first choice also gets the months that waited; a later one only those still to come.
+        rows[rows.count - 1].footer = needs ? Text.message : Text.messageChange
         return [rows]
     }
 

@@ -1696,8 +1696,9 @@ extension SimplifiedChineseText {
     public var native_subscriptionLink_choose: String { "选择服务器" }
     public var native_subscriptionLink_change: String { "更改服务器" }
     public var native_subscriptionLink_elsewhere: String { "此订阅已关联到另一个 Happy 账号。" }
-    public var native_subscriptionLink_later: String { "之后可以在设置中更改。" }
-    public var native_subscriptionLink_future: String { "对以后的付款生效。已添加的额度保持不变。" }
+    public var native_subscriptionLink_title: String { "将额度添加到哪个服务器？" }
+    public var native_subscriptionLink_message: String { "你的订阅所含额度会添加到此服务器。之后可以在支持 Happy 页面更改。" }
+    public var native_subscriptionLink_messageChange: String { "更改将从下次付款起生效。" }
     public var native_subscriptionLink_failed: String { "无法保存你的选择" }
     public var native_toolSections_title: String { "合并工具调用" }
     public var native_toolSections_description: String { "在智能体的聊天中，每一串工具调用显示为一行：工作时显示最新的调用，结束后显示摘要。关闭后，每个调用单独一行。" }

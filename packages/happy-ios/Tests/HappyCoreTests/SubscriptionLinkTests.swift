@@ -13,6 +13,7 @@ private actor LinkServer: AgentTransport {
     var servers = [("s1", "Studio")]
     var target: String?
     var status = "active"
+    var provider = "apple"
     private(set) var asked: [String] = []
     private(set) var bodies: [JSONValue] = []
     /// Holds the next request to this path until `release`.
@@ -25,6 +26,7 @@ private actor LinkServer: AgentTransport {
     func set(offline: Bool) { self.offline = offline }
     func set(servers: [(String, String)], target: String? = nil) { self.servers = servers; self.target = target }
     func set(status: String) { self.status = status }
+    func set(provider: String) { self.provider = provider }
     func hold(_ path: String) { holding = path }
     func release() { holding = nil; held?.resume(); held = nil }
     var links: Int { asked.filter { $0 == "POST /v0/store-subscriptions/link" }.count }
@@ -39,13 +41,15 @@ private actor LinkServer: AgentTransport {
         }
         let json = body.flatMap { try? JSONValue.decode($0) }
         if let json { bodies.append(json) }
+        // A purchase refused is not in the account's list.
+        if method == "GET", let refusal, refusal.status < 500 { return ok(#"{"subscriptions":[],"servers":[]}"#) }
         if let refusal { return .init(status: refusal.status, body: Data(#"{"error":"No.","code":"\#(refusal.code)"}"#.utf8)) }
         if method == "PUT" {
             guard let id = json?["serverId"]?.stringValue, servers.contains(where: { $0.0 == id }) else { return .init(status: 404, body: Data(#"{"error":"No.","code":"not_found"}"#.utf8)) }
             target = id
         }
         let serverId = servers.count == 1 ? servers[0].0 : target
-        let subscription = #"{"id":"sub1","provider":"apple","status":"\#(status)","serverId":\#(serverId.map { "\"\($0)\"" } ?? "null"),"needsServer":\#(serverId == nil),"paidThrough":1800000000000,"credits":{"minor":2000,"currency":"usd"}}"#
+        let subscription = #"{"id":"sub1","provider":"\#(provider)","status":"\#(status)","serverId":\#(serverId.map { "\"\($0)\"" } ?? "null"),"needsServer":\#(serverId == nil),"paidThrough":1800000000000,"credits":{"minor":2000,"currency":"usd"}}"#
         let list = servers.map { #"{"id":"\#($0.0)","name":"\#($0.1)","current":false}"# }.joined(separator: ",")
         return ok(method == "GET" ? #"{"subscriptions":[\#(subscription)],"servers":[\#(list)]}"# : #"{"subscription":\#(subscription),"servers":[\#(list)]}"#)
     }
@@ -59,6 +63,7 @@ private final class FakeLinkServers: SubscriptionLinkServers {
     var list: [SubscriptionLinkServer]? = [SubscriptionLinkServer(id: "a", account: "steve")]
     let cloud: [String: LinkServer] = ["a": LinkServer(), "b": LinkServer(), "c": LinkServer()]
     var linkServers: [SubscriptionLinkServer]? { list }
+    var linkAccount: String? { list?.first?.account }
     func withLinkClient<T: Sendable>(for id: String, _ body: @Sendable (AgentClient) async throws -> T) async throws -> T {
         try await body(AgentClient(transport: cloud[id]!, token: "t", signsIn: true, cluster: true))
     }
@@ -73,7 +78,7 @@ final class SubscriptionLinkTests: XCTestCase {
     private let servers = FakeLinkServers()
     private var a: LinkServer { servers.cloud["a"]! }
     private var b: LinkServer { servers.cloud["b"]! }
-    private let post = "POST /v0/store-subscriptions/link", health = "GET /v0/health"
+    private let post = "POST /v0/store-subscriptions/link", health = "GET /v0/health", list = "GET /v0/store-subscriptions"
 
     override func setUp() async throws {
         store.entitlementList = [transaction("t1")]
@@ -131,8 +136,6 @@ final class SubscriptionLinkTests: XCTestCase {
     func testNothingInTheStoreAsksNothing() async {
         store.entitlementList = []
         let link = await launch()
-        link.refresh()
-        await link.idle()
         let asked = await asked()
         XCTAssertEqual(asked, [])
         XCTAssertNil(link.state)
@@ -211,18 +214,62 @@ final class SubscriptionLinkTests: XCTestCase {
         XCTAssertEqual(links, 1)
     }
 
-    /// Something else was on screen until the app was closed: the next
-    /// launch asks, without asking the server again.
-    func testAQuestionNotYetAskedOutlivesTheLaunch() async throws {
+    /// The app was closed before the picker could open: it doesn't open by
+    /// itself any more, and Support Happy still has the choice.
+    func testAfterARestartOnlySupportHappyAsks() async throws {
         await a.set(servers: [("s1", "Studio"), ("s2", "Lab")])
-        _ = await launch()
+        let link = await launch()
+        XCTAssertNotNil(link.prompt)
         let next = await launch()
-        let choice = try XCTUnwrap(next.prompt)
+        XCTAssertNil(next.prompt)
+        next.refresh()
+        await next.idle()
+        XCTAssertEqual(next.choice?.linked.servers.map(\.name), ["Studio", "Lab"])
+        XCTAssertNil(next.prompt, "Support Happy opened the picker by itself")
         let asked = await asked()
-        XCTAssertEqual(asked, [health, post])
-        next.prompted(choice)
-        let last = await launch()
-        XCTAssertNil(last.prompt, "asked twice")
+        XCTAssertEqual(asked, [health, post, health, list])
+    }
+
+    /// Support Happy reads the list, the purchase unsent or not there at
+    /// all, and never sends it.
+    func testSupportHappyReadsAndNeverSends() async {
+        await a.set(refusal: (503, "store_unavailable"))
+        let link = await launch()
+        await a.set(refusal: nil)
+        link.refresh()
+        await link.idle()
+        XCTAssertEqual(target(link), "Studio")
+        var links = await a.links
+        XCTAssertEqual(links, 1)
+        store.entitlementList = []
+        let next = await launch()
+        next.refresh()
+        await next.idle()
+        XCTAssertEqual(target(next), "Studio")
+        links = await a.links
+        XCTAssertEqual(links, 1)
+    }
+
+    /// A Play subscription, and one that promises nothing more, aren't said.
+    func testOnlyAnAppStoreSubscriptionThatGoesOnIsSaid() async {
+        await a.set(provider: "google")
+        let link = await launch()
+        link.refresh()
+        await link.idle()
+        XCTAssertNil(link.state)
+        await a.set(provider: "apple")
+        for (status, said) in [("active", true), ("grace", true), ("non_renewing", false), ("ended", false), ("new", false)] {
+            await a.set(status: status)
+            link.refresh()
+            await link.idle()
+            XCTAssertEqual(link.state != nil, said, status)
+        }
+        // Paid months wait for a server, whatever the status.
+        await a.set(servers: [("s1", "Studio"), ("s2", "Lab")])
+        await a.set(status: "ended")
+        link.refresh()
+        await link.idle()
+        XCTAssertNotNil(link.choice)
     }
 
     func testAChosenServerThatIsGoneIsReadAgain() async throws {
@@ -299,22 +346,43 @@ final class SubscriptionLinkTests: XCTestCase {
         XCTAssertEqual(sent, ["signed.t1", "signed.t2"])
     }
 
-    /// The account in front is sent first; the other is told it is taken.
-    func testTwoAccountsAreEachSentOnceTheOneInFrontFirst() async {
+    /// Only the account in front is sent it; the other has its turn when it
+    /// is opened, and is told it is taken.
+    func testTwoAccountsAreEachSentOnceWhenInFront() async {
         servers.list = [SubscriptionLinkServer(id: "b", account: "kirill"), SubscriptionLinkServer(id: "a", account: "steve")]
         await a.set(refusal: (409, "linked_elsewhere"))
         let link = await launch()
         XCTAssertEqual(target(link), "Studio")
+        var asked = await asked()
+        XCTAssertEqual(asked, [])
         var heard = 0
         let observation = link.observe { heard += 1 }
         servers.list?.reverse()
         link.serversChanged()
-        XCTAssertEqual(link.state, .elsewhere, "the page shows another account's")
+        XCTAssertNil(link.state, "the page shows another account's")
         XCTAssertEqual(heard, 1)
-        await again(link)
-        let (first, second) = (await a.links, await b.links)
-        XCTAssertEqual([first, second], [1, 1])
+        await link.idle()
+        XCTAssertEqual(link.state, .elsewhere)
+        servers.list?.reverse()
+        link.serversChanged()
+        await link.idle()
+        XCTAssertEqual(target(link), "Studio")
+        asked = await self.asked()
+        let first = await b.links
+        XCTAssertEqual(asked, [health, post])
+        XCTAssertEqual(first, 1)
         observation.invalidate()
+    }
+
+    /// The account in front can't be reached: the other isn't given its subscription.
+    func testAnotherAccountIsNeverUsedInPlaceOfTheOneInFront() async {
+        servers.list = [SubscriptionLinkServer(id: "b", account: "kirill"), SubscriptionLinkServer(id: "a", account: "steve")]
+        for off in [{ await self.b.set(offline: true) }, { await self.b.set(offline: false); await self.b.set(capability: nil) }] {
+            await off()
+            _ = await launch()
+        }
+        let asked = await asked()
+        XCTAssertEqual(asked, [])
     }
 
     /// Another account comes to the front while one's request is out: the
@@ -329,6 +397,7 @@ final class SubscriptionLinkTests: XCTestCase {
         await b.set(refusal: (409, "linked_elsewhere"))
         servers.list = [SubscriptionLinkServer(id: "b", account: "kirill"), SubscriptionLinkServer(id: "a", account: "steve")]
         link.serversChanged()
+        XCTAssertNil(link.state)
         await a.release()
         await link.idle()
         XCTAssertEqual(link.state, .elsewhere)
@@ -420,6 +489,21 @@ final class SubscriptionLinkTests: XCTestCase {
         XCTAssertEqual(Set(ways.map(\.account)).count, 1)
         try await connections.select(second)
         XCTAssertEqual(connections.linkServers?.first?.id, second, "the open one isn't first")
+        XCTAssertEqual(connections.linkAccount, ways.first?.account)
+
+        // With something else open, the only account there is, and none of several.
+        for other in [hosted, paired] {
+            try await connections.select(other)
+            XCTAssertEqual(connections.linkAccount, ways.first?.account)
+        }
+        let third = try await add(HappyCloud.server(named: "initech"), account: "two")
+        try await connections.select(paired)
+        XCTAssertNil(connections.linkAccount)
+        try await connections.select(third)
+        XCTAssertEqual(connections.linkAccount, "account:two")
+        // The open one can't be asked: not another in its place.
+        connections.refused(third, .banned)
+        XCTAssertNil(connections.linkAccount)
 
         let before = transports.asked
         for id in [hosted, paired] {

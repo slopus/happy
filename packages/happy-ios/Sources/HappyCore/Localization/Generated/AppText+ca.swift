@@ -1696,8 +1696,9 @@ extension CatalanText {
     public var native_subscriptionLink_choose: String { "Tria el servidor" }
     public var native_subscriptionLink_change: String { "Canvia el servidor" }
     public var native_subscriptionLink_elsewhere: String { "Aquesta subscripció està vinculada a un altre compte de Happy." }
-    public var native_subscriptionLink_later: String { "Ho pots canviar més endavant a Configuració." }
-    public var native_subscriptionLink_future: String { "S’aplica als pagaments futurs. Els crèdits que ja s’han afegit es queden on són." }
+    public var native_subscriptionLink_title: String { "Quin servidor rep els teus crèdits?" }
+    public var native_subscriptionLink_message: String { "Els crèdits que paga la teva subscripció van a aquest servidor. Pots canviar-ho més endavant a la pàgina de suport a Happy." }
+    public var native_subscriptionLink_messageChange: String { "El canvi s’aplica a partir del pagament següent." }
     public var native_subscriptionLink_failed: String { "No s’ha pogut desar la teva elecció" }
     public var native_toolSections_title: String { "Agrupa les crides a eines" }
     public var native_toolSections_description: String { "Al xat d'un agent, cada sèrie de crides a eines és una línia: l'última crida mentre treballa i després un resum. Desactivat, cada crida té la seva pròpia fila." }

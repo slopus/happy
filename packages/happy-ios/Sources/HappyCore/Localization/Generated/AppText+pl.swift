@@ -1696,8 +1696,9 @@ extension PolishText {
     public var native_subscriptionLink_choose: String { "Wybierz serwer" }
     public var native_subscriptionLink_change: String { "Zmień serwer" }
     public var native_subscriptionLink_elsewhere: String { "Ta subskrypcja jest połączona z innym kontem Happy." }
-    public var native_subscriptionLink_later: String { "Możesz to później zmienić w Ustawieniach." }
-    public var native_subscriptionLink_future: String { "Dotyczy przyszłych płatności. Dodane już środki pozostają na swoim miejscu." }
+    public var native_subscriptionLink_title: String { "Który serwer otrzyma Twoje środki?" }
+    public var native_subscriptionLink_message: String { "Środki z Twojej subskrypcji trafiają na ten serwer. Możesz to później zmienić na stronie wsparcia Happy." }
+    public var native_subscriptionLink_messageChange: String { "Zmiana obowiązuje od następnej płatności." }
     public var native_subscriptionLink_failed: String { "Nie udało się zapisać wyboru" }
     public var native_toolSections_title: String { "Grupuj wywołania narzędzi" }
     public var native_toolSections_description: String { "W czacie agenta każda seria wywołań narzędzi to jeden wiersz: ostatnie wywołanie w trakcie pracy, potem podsumowanie. Po wyłączeniu każde wywołanie ma własny wiersz." }

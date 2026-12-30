@@ -1696,8 +1696,9 @@ extension FrenchText {
     public var native_subscriptionLink_choose: String { "Choisir le serveur" }
     public var native_subscriptionLink_change: String { "Changer de serveur" }
     public var native_subscriptionLink_elsewhere: String { "Cet abonnement est associé à un autre compte Happy." }
-    public var native_subscriptionLink_later: String { "Vous pourrez modifier ce choix plus tard dans les réglages." }
-    public var native_subscriptionLink_future: String { "Ce choix s’applique aux prochains paiements. Les crédits déjà ajoutés restent où ils sont." }
+    public var native_subscriptionLink_title: String { "Quel serveur reçoit vos crédits ?" }
+    public var native_subscriptionLink_message: String { "Les crédits payés par votre abonnement vont à ce serveur. Vous pourrez changer cela plus tard dans la page de soutien à Happy." }
+    public var native_subscriptionLink_messageChange: String { "Le changement s’applique à partir du prochain paiement." }
     public var native_subscriptionLink_failed: String { "Impossible d’enregistrer votre choix" }
     public var native_toolSections_title: String { "Regrouper les appels d’outils" }
     public var native_toolSections_description: String { "Dans la discussion d’un agent, chaque série d’appels d’outils tient sur une ligne : le dernier appel pendant le travail, puis un résumé. Si l’option est désactivée, chaque appel a sa propre ligne." }

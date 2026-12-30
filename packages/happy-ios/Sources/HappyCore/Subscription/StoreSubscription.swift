@@ -33,6 +33,14 @@ public struct StoreSubscription: Equatable, Sendable {
         /// The server the credits go to.
         public var target: Server? { subscription.serverId.flatMap { id in servers.first { $0.id == id } } }
 
+        /// Whether there is something to say of it. Paid months wait for a
+        /// server whatever the status; otherwise credits are promised only
+        /// while the subscription goes on.
+        public var isSaid: Bool {
+            if subscription.needsServer { return !servers.isEmpty }
+            return (subscription.status == .active || subscription.status == .grace) && target != nil && subscription.credits.minor > 0
+        }
+
         /// `value`'s `subscription` and `servers`.
         init(_ value: JSONValue) throws {
             guard let row = value["subscription"] else { throw AgentClientError.invalidResponse }
@@ -82,18 +90,21 @@ extension AgentClient {
     }
 
     /// Links the subscription `signedTransaction` proves to the account.
-    /// The same one again answers the same.
-    func linkStoreSubscription(signedTransaction: String) async throws -> JSONValue {
-        try await decode(JSONValue.self, "POST", "/v0/store-subscriptions/link",
-                         json: .object(["provider": .string("apple"), "signedTransaction": .string(signedTransaction)]))
+    /// A secret: it goes in the body and nowhere else.
+    func linkStoreSubscription(signedTransaction: String) async throws -> StoreSubscription.Linked {
+        try StoreSubscription.Linked(try await decode(JSONValue.self, "POST", "/v0/store-subscriptions/link",
+                                                      json: .object(["provider": .string("apple"), "signedTransaction": .string(signedTransaction)])))
     }
 
-    /// The account's subscription `id`; nil when it has none such.
-    func storeSubscription(_ id: String) async throws -> StoreSubscription.Linked? {
+    /// The account's App Store subscription there is something to say of,
+    /// the one paid longest; nil without one. A Play one is Android's to show.
+    func appStoreSubscription() async throws -> StoreSubscription.Linked? {
         let answer = try await decode(JSONValue.self, "GET", "/v0/store-subscriptions")
         guard let rows = answer["subscriptions"]?.arrayValue else { throw AgentClientError.invalidResponse }
-        guard let row = rows.first(where: { $0["id"]?.stringValue == id }) else { return nil }
-        return StoreSubscription.Linked(subscription: try StoreSubscription(row), servers: StoreSubscription.Linked.servers(answer))
+        let servers = StoreSubscription.Linked.servers(answer)
+        return try rows.filter { $0["provider"]?.stringValue == "apple" }
+            .map { (paid: $0["paidThrough"]?.numberValue ?? 0, linked: StoreSubscription.Linked(subscription: try StoreSubscription($0), servers: servers)) }
+            .filter(\.linked.isSaid).max { $0.paid < $1.paid }?.linked
     }
 
     /// Sends subscription `id`'s later credits to `serverId`.
