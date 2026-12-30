@@ -333,8 +333,8 @@ internal fun ContentActions(session: AgentSession, content: ContentTask, onEdit:
     LaunchedEffect(content.private) { if (picked == content.private) picked = null }
     ContentMenu(
         content = content.copy(private = picked ?: content.private),
-        sidebarShown = sidebar.open,
-        onSidebar = { if (sidebar.open) sidebar.close() else sidebar.open() },
+        sidebarShown = sidebar.shown,
+        onSidebar = { if (sidebar.shown) sidebar.close() else sidebar.open() },
         onPrivate = if (!content.draft || !content.writes || !privates || content.taskId == null) null else { private ->
             haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
             picked = private

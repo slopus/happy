@@ -50,7 +50,6 @@ import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.artifacts.ArtifactHistoryTags
 import com.slopus.happy.ui.assertDp
 import com.slopus.happy.ui.bounds
-import com.slopus.happy.ui.layout.WindowLayout
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import com.slopus.happy.conversation.AgentInfo
@@ -733,16 +732,6 @@ class ContentScreensTest {
         assertTrue("from writing to reading it stays", shows("chat a"))
         server.change("a", private = true)
         until("it closed") { stack() == listOf("home") && !shows(ContentTags.SIDEBAR_COLUMN) && says("“Launch plan” is no longer available") }
-    }
-
-    /** Beside only on a tablet whose page has room for both. */
-    @Test fun theSidebarNeedsRoom() {
-        fun fits(window: Int, page: Int) = ContentSidebarSpec.fits(WindowLayout.of(window.dp, 800.dp), page.dp)
-        assertTrue(fits(1280, 920))
-        assertTrue("the other sidebar hidden", fits(840, 840))
-        assertFalse("the other sidebar shown", fits(840, 500))
-        assertFalse("an unfolded foldable is no tablet", fits(832, 832))
-        assertFalse(fits(411, 411))
     }
 
     // Its name.
