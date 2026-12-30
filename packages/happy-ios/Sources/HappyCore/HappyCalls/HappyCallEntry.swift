@@ -58,7 +58,7 @@ public struct HappyCallEntry: Equatable, Sendable {
         startedBy = call.startedBy
         startedAt = call.startedAt
         var seen: Set<String> = []
-        people = call.participants.compactMap { seen.insert($0.userId).inserted ? $0.userId : nil }
+        people = call.participants.compactMap(\.userId).filter { seen.insert($0).inserted }
         self.recording = call.recording ? Self.recording(recording) : .none
     }
 

@@ -21,7 +21,8 @@ public final class HappyCallKit: NSObject {
     /// One call CallKit knows.
     private struct Entry {
         var callId: String?
-        var channelId: String
+        var destination: HappyCallWire.Destination
+        var sidebarSpaceId: String?
         var store: HappyCallsStore?
         var target: NotificationRouting.MessagingTarget?
         /// Rings here and isn't answered yet.
@@ -60,9 +61,21 @@ public final class HappyCallKit: NSObject {
     public func start(channelId: String, title: String, store: HappyCallsStore) {
         watch(store)
         let uuid = UUID()
-        entries[uuid] = Entry(channelId: channelId, store: store, ringing: false, outgoing: true)
+        entries[uuid] = Entry(destination: .channel(channelId), store: store, ringing: false, outgoing: true)
         request(CXStartCallAction(call: uuid, handle: CXHandle(type: .generic, value: channelId)), title: title, uuid: uuid) {
             Task { try? await store.start(channelId: channelId) }
+        }
+    }
+
+    /// The same outgoing CallKit transaction and audio activation as a call
+    /// in a channel. The handle is a display name and never a channel ID.
+    func startAgent(_ agentId: String?, title: String, sidebarSpaceId: String?, store: HappyCallsStore) {
+        guard !entries.values.contains(where: { !$0.ringing && $0.store === store }) else { return }
+        watch(store)
+        let uuid = UUID()
+        entries[uuid] = Entry(destination: .agent(id: agentId, title: title), sidebarSpaceId: sidebarSpaceId, store: store, ringing: false, outgoing: true)
+        request(CXStartCallAction(call: uuid, handle: CXHandle(type: .generic, value: title)), title: title, uuid: uuid) {
+            Task { try? await store.startAgent(agentId, title: title, sidebarSpaceId: sidebarSpaceId) }
         }
     }
 
@@ -78,7 +91,7 @@ public final class HappyCallKit: NSObject {
             return
         }
         let uuid = UUID()
-        entries[uuid] = Entry(callId: callId, channelId: channelId, store: store, ringing: false, outgoing: false)
+        entries[uuid] = Entry(callId: callId, destination: .channel(channelId), store: store, ringing: false, outgoing: false)
         request(CXStartCallAction(call: uuid, handle: CXHandle(type: .generic, value: channelId)), title: title, uuid: uuid) {
             Task { try? await store.join(callId: callId) }
         }
@@ -173,7 +186,7 @@ public final class HappyCallKit: NSObject {
             reportThenEnd(uuid, reason: .unanswered, completion: completion)
             return
         }
-        entries[uuid] = Entry(callId: ring.callId, channelId: ring.target.channelId, target: ring.target, ringing: true, outgoing: false)
+        entries[uuid] = Entry(callId: ring.callId, destination: .channel(ring.target.channelId), target: ring.target, ringing: true, outgoing: false)
         provider.reportNewIncomingCall(with: uuid, update: update(ring)) { [weak self] error in
             Task { @MainActor in
                 defer { completion() }
@@ -282,7 +295,7 @@ public final class HappyCallKit: NSObject {
                 else if entry.seenRinging, state.active?.callId != callId { rangOut(uuid, reason: .remoteEnded) }
                 continue
             }
-            guard let active = state.active, active.callId == nil || entry.callId == nil || active.callId == entry.callId else {
+            guard let active = state.active, active.destination.isAgent == entry.destination.isAgent, active.callId == nil || entry.callId == nil || active.callId == entry.callId else {
                 // Over here: ended by the server, refused, or left elsewhere.
                 if entry.seenActive {
                     provider.reportCall(with: uuid, endedAt: nil, reason: state.failure == nil ? .remoteEnded : .failed)
@@ -318,7 +331,13 @@ extension HappyCallKit: CXProviderDelegate {
         Task { @MainActor in
             guard let entry = self.entries[action.callUUID], let store = entry.store else { return action.fail() }
             do {
-                if let callId = entry.callId { try await store.join(callId: callId) } else { try await store.start(channelId: entry.channelId) }
+                switch entry.destination {
+                case .agent(let id, let title):
+                    try await store.startAgent(id, title: title, sidebarSpaceId: entry.sidebarSpaceId)
+                case .channel(let id):
+                    if let callId = entry.callId { try await store.join(callId: callId) }
+                    else { try await store.start(channelId: id) }
+                }
                 self.entries[action.callUUID]?.seenActive = true
                 action.fulfill()
             } catch {
@@ -331,7 +350,7 @@ extension HappyCallKit: CXProviderDelegate {
     nonisolated public func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
         nonisolated(unsafe) let action = action
         Task { @MainActor in
-            guard var entry = self.entries[action.callUUID], let callId = entry.callId else { return action.fail() }
+            guard var entry = self.entries[action.callUUID], let callId = entry.callId, let channelId = entry.destination.channelId else { return action.fail() }
             self.ringTimers.removeValue(forKey: action.callUUID)?.cancel()
             if entry.store == nil, let target = entry.target { entry.store = await self.resolve(target) }
             guard let store = entry.store else {
@@ -342,7 +361,7 @@ extension HappyCallKit: CXProviderDelegate {
             entry.ringing = false
             self.entries[action.callUUID] = entry
             do {
-                try await store.answer(callId: callId, channelId: entry.channelId)
+                try await store.answer(callId: callId, channelId: channelId)
                 self.entries[action.callUUID]?.seenActive = true
                 action.fulfill()
             } catch {

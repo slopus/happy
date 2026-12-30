@@ -1,8 +1,8 @@
 import Foundation
 import HappyWire
 
-/// Happy Calls: audio-only voice calls in Happy Messaging's channels and
-/// DMs, every one recorded. These are the app's own shapes for the server's
+/// Happy Calls: audio-only calls in channels and DMs, or with an
+/// agent on Happy Cloud. Only messaging calls are recorded. These are the app's own shapes for the server's
 /// `/v0/calls` routes (happy-cluster API.md "Happy Calls"), read once at the
 /// boundary: a value that is not the shape the contract names reads as nil,
 /// as the desktop's `callsRead.ts` reads it.
@@ -20,11 +20,28 @@ public enum HappyCallWire {
     public static let ringSeconds: Double = 45
 
     public enum Status: String, Sendable, Equatable { case ringing, active, ended }
-    public enum EndReason: String, Sendable, Equatable { case hangup, missed, declined, timeout }
+    public enum EndReason: String, Sendable, Equatable { case hangup, missed, declined, timeout, failed }
+
+    public enum Destination: Sendable, Equatable {
+        case channel(String)
+        /// From Home the server chooses the member's Happy. A direct call
+        /// names the conversation's agent, even before the server answers.
+        case agent(id: String?, title: String?)
+
+        public var channelId: String? { if case .channel(let id) = self { id } else { nil } }
+        public var isAgent: Bool { if case .agent = self { true } else { false } }
+        public var agentTitle: String? { if case .agent(_, let title) = self { title } else { nil } }
+    }
+
+    public enum Role: Sendable, Equatable {
+        case user(String)
+        case agent(id: String, title: String?)
+    }
 
     public struct Participant: Sendable, Equatable {
         public var participantId: String
-        public var userId: String
+        public var role: Role
+        public var userId: String? { if case .user(let id) = role { id } else { nil } }
         /// The participant's broadcast on the relay, `calls/<callId>/<participantId>`.
         public var broadcast: String?
         public var joinedAt: Double
@@ -32,8 +49,12 @@ public enum HappyCallWire {
         public var connected: Bool
 
         public init(participantId: String, userId: String, broadcast: String? = nil, joinedAt: Double, leftAt: Double? = nil, connected: Bool = true) {
+            self.init(participantId: participantId, role: .user(userId), broadcast: broadcast, joinedAt: joinedAt, leftAt: leftAt, connected: connected)
+        }
+
+        public init(participantId: String, role: Role, broadcast: String? = nil, joinedAt: Double, leftAt: Double? = nil, connected: Bool = true) {
             self.participantId = participantId
-            self.userId = userId
+            self.role = role
             self.broadcast = broadcast
             self.joinedAt = joinedAt
             self.leftAt = leftAt
@@ -43,7 +64,8 @@ public enum HappyCallWire {
 
     public struct Call: Sendable, Equatable, Identifiable {
         public var id: String
-        public var channelId: String
+        public var destination: Destination
+        public var channelId: String? { destination.channelId }
         public var status: Status
         public var endReason: EndReason?
         public var startedBy: String
@@ -58,8 +80,14 @@ public enum HappyCallWire {
 
         public init(id: String, channelId: String, status: Status, endReason: EndReason? = nil, startedBy: String, startedAt: Double, answeredAt: Double? = nil,
                     endedAt: Double? = nil, declinedBy: [String] = [], recording: Bool = true, participants: [Participant] = []) {
+            self.init(id: id, destination: .channel(channelId), status: status, endReason: endReason, startedBy: startedBy, startedAt: startedAt,
+                      answeredAt: answeredAt, endedAt: endedAt, declinedBy: declinedBy, recording: recording, participants: participants)
+        }
+
+        public init(id: String, destination: Destination, status: Status, endReason: EndReason? = nil, startedBy: String, startedAt: Double, answeredAt: Double? = nil,
+                    endedAt: Double? = nil, declinedBy: [String] = [], recording: Bool = false, participants: [Participant] = []) {
             self.id = id
-            self.channelId = channelId
+            self.destination = destination
             self.status = status
             self.endReason = endReason
             self.startedBy = startedBy
@@ -67,7 +95,7 @@ public enum HappyCallWire {
             self.answeredAt = answeredAt
             self.endedAt = endedAt
             self.declinedBy = declinedBy
-            self.recording = recording
+            self.recording = !destination.isAgent && recording
             self.participants = participants
         }
 
@@ -82,7 +110,8 @@ public enum HappyCallWire {
 
         /// Whether `userId` is in it now.
         public func isIn(_ userId: String?) -> Bool {
-            participants.contains { $0.userId == userId && $0.leftAt == nil }
+            guard let userId else { return false }
+            return participants.contains { $0.userId == userId && $0.leftAt == nil }
         }
     }
 
@@ -196,16 +225,37 @@ public enum HappyCallWire {
     }
 
     static func participant(_ value: JSONValue) -> Participant? {
-        guard let participantId = text(value["participantId"]), let userId = text(value["userId"]), let joinedAt = time(value["joinedAt"]) else { return nil }
-        return Participant(participantId: participantId, userId: userId, broadcast: text(value["broadcast"]), joinedAt: joinedAt,
+        guard let participantId = text(value["participantId"]), let joinedAt = time(value["joinedAt"]) else { return nil }
+        let role: Role
+        switch value["role"] {
+        case nil, .string("user"):
+            guard let userId = text(value["userId"]) else { return nil }
+            role = .user(userId)
+        case .string("agent"):
+            guard let id = text(value["agentId"]) else { return nil }
+            role = .agent(id: id, title: text(value["agentTitle"]))
+        default: return nil
+        }
+        return Participant(participantId: participantId, role: role, broadcast: text(value["broadcast"]), joinedAt: joinedAt,
                            leftAt: time(value["leftAt"]), connected: value["connected"]?.boolValue == true)
     }
 
     public static func call(_ value: JSONValue?) -> Call? {
-        guard let value, let id = text(value["id"]), let channelId = text(value["channelId"]),
+        guard let value, let id = text(value["id"]),
               let status = text(value["status"]).flatMap(Status.init(rawValue:)),
               let startedBy = text(value["startedBy"]), let startedAt = time(value["startedAt"]) else { return nil }
-        return Call(id: id, channelId: channelId, status: status, endReason: text(value["endReason"]).flatMap(EndReason.init(rawValue:)),
+        let destination: Destination
+        switch value["kind"] {
+        case nil:
+            guard let channel = text(value["channelId"]) else { return nil }
+            destination = .channel(channel)
+        case .string("agent"):
+            guard let agent = text(value["agentId"]), text(value["channelId"]) == nil, status != .ringing,
+                  value["recording"]?.boolValue == false else { return nil }
+            destination = .agent(id: agent, title: text(value["agentTitle"]))
+        default: return nil
+        }
+        return Call(id: id, destination: destination, status: status, endReason: text(value["endReason"]).flatMap(EndReason.init(rawValue:)),
                     startedBy: startedBy, startedAt: startedAt, answeredAt: time(value["answeredAt"]), endedAt: time(value["endedAt"]),
                     declinedBy: (value["declinedBy"]?.arrayValue ?? []).compactMap { text($0) },
                     recording: value["recording"]?.boolValue == true,
@@ -254,9 +304,9 @@ public enum HappyCallWire {
 
     /// Whether `GET /v0/config`'s answer turns calls on: its `featureFlags`
     /// (at the top or under `config`) holds `voice_calls`.
-    public static func flagOn(config: JSONValue?) -> Bool {
+    public static func flagOn(config: JSONValue?, flag: String = featureFlag) -> Bool {
         let flags = config?["featureFlags"]?.arrayValue ?? config?["config"]?["featureFlags"]?.arrayValue ?? []
-        return flags.contains(.string(featureFlag))
+        return flags.contains(.string(flag))
     }
 }
 

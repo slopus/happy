@@ -4,7 +4,7 @@ import HappyLayout
 import UIKit
 
 /// The call going on in a channel, on a card under its header: the
-/// Recording badge (always, since every call is recorded), where the call
+/// recording badge for messaging calls, where the call
 /// stands or how long it has run, a note, and its buttons. Frames are
 /// `HappyCallStripLayout`'s; this view measures and applies them.
 @MainActor
@@ -73,10 +73,13 @@ final class HappyCallStripView: UIView {
         var statusText = ""
         var noteText: String?
         var actions: [Action] = []
+        badge.isHidden = false
         switch strip {
         case .none:
             break
         case .active(let active):
+            let agent = active.destination.isAgent
+            badge.isHidden = agent
             statusText = switch active.phase {
             case .starting: S.joining
             case .connecting: active.outgoing && active.call?.status == .ringing ? S.ringing : S.connecting
@@ -87,7 +90,7 @@ final class HappyCallStripView: UIView {
                 noteText = reason + " " + S.stillHear
                 actions = [.mute, .leave]
             } else {
-                noteText = S.playbackNotice
+                noteText = agent ? (active.call?.destination.agentTitle ?? active.destination.agentTitle ?? Strings.Call.title) : S.playbackNotice
                 actions = [.mute, .leave]
             }
             let muted: Bool = if case .unavailable = active.microphone { true } else { active.muted }
@@ -171,7 +174,7 @@ final class HappyCallStripView: UIView {
     /// The strip's height at `width`, its card starting at `top`.
     func layout(width: CGFloat, maxWidth: CGFloat, top: CGFloat) -> HappyCallStripLayout {
         let shapes = buttons.map(\.shape)
-        let badgeSize = badgeLabel.intrinsicContentSize
+        let badgeSize = badge.isHidden ? CGSize.zero : badgeLabel.intrinsicContentSize
         let widths = HappyCallStripLayout.textWidth(width: width, maxWidth: maxWidth, badgeLabel: badgeSize, buttons: shapes)
         let statusSize = status.sizeThatFits(CGSize(width: widths.status, height: .greatestFiniteMagnitude))
         let noteSize = note.isHidden ? nil : note.sizeThatFits(CGSize(width: widths.note, height: .greatestFiniteMagnitude))

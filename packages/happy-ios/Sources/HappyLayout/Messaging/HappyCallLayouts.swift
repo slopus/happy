@@ -142,8 +142,8 @@ public struct HappyCallStripLayout: Equatable, Sendable {
     public static func textWidth(width: CGFloat, maxWidth: CGFloat = .greatestFiniteMagnitude, badgeLabel: CGSize, buttons: [Button]) -> (status: CGFloat, note: CGFloat) {
         typealias M = HappyCallMetrics
         let inner = cardWidth(width: width, maxWidth: maxWidth) - 2 * M.stripPadding - buttonsWidth(buttons)
-        let badgeWidth = badgeLabel.width.rounded(.up) + 2 * M.badgePadding + M.badgeDot + M.badgeGap
-        return (max(0, inner - badgeWidth - M.stripGap), max(0, inner))
+        let reserved = badgeLabel == .zero ? 0 : badgeLabel.width.rounded(.up) + 2 * M.badgePadding + M.badgeDot + M.badgeGap + M.stripGap
+        return (max(0, inner - reserved), max(0, inner))
     }
 
     static func cardWidth(width: CGFloat, maxWidth: CGFloat) -> CGFloat {
@@ -183,7 +183,8 @@ public struct HappyCallStripLayout: Equatable, Sendable {
         badgeDot = CGRect(x: badge.minX + M.badgePadding, y: badge.minY + (M.badgeHeight - M.badgeDot) / 2, width: M.badgeDot, height: M.badgeDot)
         self.badgeLabel = CGRect(x: badgeDot.maxX + M.badgeGap, y: badge.minY + ((M.badgeHeight - badgeSize.height) / 2).rounded(.down),
                             width: badgeSize.width.rounded(.up), height: badgeSize.height)
-        self.status = CGRect(x: badge.maxX + M.stripGap, y: textTop + ((firstLine - status.height) / 2).rounded(.down),
+        if badgeSize == .zero { badge = .zero; badgeDot = .zero; self.badgeLabel = .zero }
+        self.status = CGRect(x: badgeSize == .zero ? card.minX + M.stripPadding : badge.maxX + M.stripGap, y: textTop + ((firstLine - status.height) / 2).rounded(.down),
                              width: min(widths.status, status.width.rounded(.up)), height: status.height)
         let noteLeft = card.minX + M.stripPadding
         self.note = note.map { CGRect(x: noteLeft, y: textTop + firstLine + M.stripLineGap, width: min(widths.note, $0.width.rounded(.up)), height: $0.height) }
