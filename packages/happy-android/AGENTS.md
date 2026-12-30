@@ -5279,8 +5279,9 @@ catalog, the Feed, search or `happy://artifacts` links. Its link is the task's.
   back and to the conversation is there. A linked file has `TaskArtifactFileRoute`.
 - **Message buttons.** A Gen UI version's `message` button sends its words
   through the task's own `Conversation`, as a card in that chat does, so
-  offline, retry and the draft are the chat's; then the sidebar opens at the
-  newest message (`ContentPlaces.converse`, `ConversationPlace.sent`). Off for
+  offline, retry and the draft are the chat's; the sidebar opens at the
+  newest message, and the words go once that conversation was read (before, it
+  would send the server's default model for the agent's own) (`ContentPlaces.converse`, `ConversationPlace.sent`). Off for
   who may not write, on a linked file's page and in the catalog, which has no
   conversation.
 - **Live.** `TaskArtifact` follows `taskArtifact.updated` and reads again on
