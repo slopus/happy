@@ -63,7 +63,8 @@ internal fun AgentCallFocusEffect(graph: AppGraph, nav: NavController, connectio
                         val route = entry.toRoute<ConversationRoute>()
                         if (route.connectionId != connectionId) return@combine null
                         val chat = entry.shownConversation()
-                        if (chat?.isNewWork() == true) null else route.agentId ?: chat?.agentId
+                        val target = route.agentId ?: chat?.agentId
+                        target?.takeUnless { chat?.state?.value?.created == false || session.catalog.value.isDraft(it) }
                     } else null
                     AgentCallFocus(agent, session.callSpace())
                 }.distinctUntilChanged().collect { store.viewChanged(id, it) }
