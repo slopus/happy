@@ -150,10 +150,10 @@ class ContentLiveScreensTest {
 
     private fun ids() = NewTask(AgentClient.newId(), AgentClient.newId(), AgentClient.newId(), AgentClient.newId())
 
-    /** Bob writes to [agentId], whose agent then makes [calls]; full access, as the fake model gives no verdict as Auto's reviewer. */
-    private fun ask(agentId: String, calls: String) = runBlocking {
-        val chat = bob.session.conversations.hold(agentId) { bob.session.makeConversation(agentId, null) }.conversation
-        LivePhone.eventually("his chat") { chat.state.value.synced && chat.state.value.canSend }
+    /** [phone]'s person, Bob unless said, writes to [agentId], whose agent then makes [calls]; full access, as the fake model gives no verdict as Auto's reviewer. */
+    private fun ask(agentId: String, calls: String, phone: LivePhone = bob) = runBlocking {
+        val chat = phone.session.conversations.hold(agentId) { phone.session.makeConversation(agentId, null) }.conversation
+        LivePhone.eventually("their chat") { chat.state.value.synced && chat.state.value.canSend }
         if (chat.state.value.mode == null) {
             chat.send("Hello\n#fake: say Hello back")
             LivePhone.eventually("its first answer") { "Hello back" in chat.state.value.rows.toString() && chat.state.value.mode != null }
@@ -295,6 +295,23 @@ class ContentLiveScreensTest {
         assertTrue("never sent", "plane" !in stored())
     }
 
+    /** [id]'s page on Bob's screen, home behind it. */
+    private fun openFromHome(id: String) {
+        shown = bob
+        rule.setHappyContent {
+            root = LocalView.current
+            nav = rememberNavController()
+            com.slopus.happy.ui.layout.ProvideWindowLayout {
+                NavHost(nav, startDestination = "home") {
+                    composable("home") { androidx.compose.material3.Text("at home") }
+                    composable<ConversationRoute> { entry -> ContentPageEntry(bob.session, nav, entry, entry.toRoute<ConversationRoute>()) { place -> Chat(id, place) } }
+                }
+                ContentEffects(nav, bob.session)
+            }
+        }
+        rule.runOnIdle { nav.navigate(ConversationRoute("c", id)) }
+    }
+
     private enum class Away { No, Offline, Behind }
 
     /** A policy takes the reading away from someone who has it open, as they look, with no connection, or with the app behind: the page closes, home has it no more, and nothing of it is left on the phone. */
@@ -315,19 +332,7 @@ class ContentLiveScreensTest {
             his.release()
             id to ann.shown(id)!!.taskId!!
         }
-        shown = bob
-        rule.setHappyContent {
-            root = LocalView.current
-            nav = rememberNavController()
-            com.slopus.happy.ui.layout.ProvideWindowLayout {
-                NavHost(nav, startDestination = "home") {
-                    composable("home") { androidx.compose.material3.Text("at home") }
-                    composable<ConversationRoute> { entry -> ContentPageEntry(bob.session, nav, entry, entry.toRoute<ConversationRoute>()) { place -> Chat(id, place) } }
-                }
-                ContentEffects(nav, bob.session)
-            }
-        }
-        rule.runOnIdle { nav.navigate(ConversationRoute("c", id)) }
+        openFromHome(id)
         fun has(words: String) = if (document) reads(words) else says(words)
         until("open") { has("Aardvark venue") && !says("at home") }
         fun listed() = bob.session.feed.value.conversations.any { it.agentId == id }
@@ -367,6 +372,35 @@ class ContentLiveScreensTest {
     @Test fun aPolicyTakesATodoListWhileOffline() = readingGoes(ContentKind.TodoList, Away.Offline)
     @Test fun aPolicyTakesADocumentWhileBehind() = readingGoes(ContentKind.Document, Away.Behind)
     @Test fun aPolicyTakesATodoListWhileBehind() = readingGoes(ContentKind.TodoList, Away.Behind)
+
+    /** A task he has open turns into an artifact under his eyes, a new version takes the first one's place, he may only read it, and as its owner makes it private the page closes (`task_artifacts` on). */
+    @Test fun anArtifactComesInLiveAndClosesOnceItIsPrivate() {
+        assumeTrue("task_artifacts is off", bob.contents.shows(ContentKind.Artifact))
+        val ids = ids()
+        val id = ids.agentId
+        runBlocking {
+            ann.client.send("POST", "/v0/tasks", buildJsonObject { put("id", ids.taskId); put("agentId", id); put("mutationId", ids.mutationId); put("name", "Quokka launch") })
+            LivePhone.eventually("both have it") { listOf(ann, bob).all { ids.taskId in it.session.catalog.value.tasks } }
+        }
+        openFromHome(id)
+        until("his conversation") { shows("chat $id") && !shows(ContentTags.SIDEBAR_COLUMN) }
+        ask(id, """call turn_task_into {"kind":"artifact","artifact":{"type":"markdown","content":"Aardvark one"}}""", phone = ann)
+        until("it turned") { shows(ContentTags.SIDEBAR_COLUMN) && bob.shown(id)?.kind == ContentKind.Artifact }
+        rule.node(ConversationScreenTags.BACK).performClick()
+        until("its first version") { shows(ContentTags.SCREEN) && !shows("chat $id") && says("Aardvark one") && titled("Quokka launch") }
+        ask(id, """call write_artifact_file {"taskArtifactId":"$id","path":"index.md","content":"Aardvark two"}""", phone = ann)
+        until("the second, live") { says("Aardvark two") && !says("Aardvark one") }
+
+        runBlocking {
+            val body = """{"targets":{"kind":"agent","ids":["${ids.taskId}"]},"mode":"deny","description":"Read only.","rules":{"rules":[{"users":["${bob.me}"],"actions":["write"]}]}}"""
+            ann.client.send("POST", "/v0/policies", AgentClient.json.parseToJsonElement(body).jsonObject)
+        }
+        until("he only reads", millis = PROMPT) { says("View only") && says("Aardvark two") }
+
+        runBlocking { ann.session.setTaskPrivate(ids.taskId, true) }
+        until("it closed, and says so") { says("at home") && says("“Quokka launch” is no longer available") }
+        until("nothing left of it") { !says("Aardvark") && id !in bob.session.catalog.value.agents && listOf("Aardvark", "Quokka").none(bob::keeps) }
+    }
 
     @Test fun aPolicyTakesOnlyTheWritingOfADocument() = writingComesAndGoes(ContentKind.Document)
     @Test fun aPolicyTakesOnlyTheWritingOfATodoList() = writingComesAndGoes(ContentKind.TodoList)
