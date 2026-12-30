@@ -276,7 +276,10 @@ final class AgentChatUltraList: UIView {
         }
         self.insets = insets
         viewportSize = size
-        if list.frame.origin != frame.origin { list.frame.origin = frame.origin }
+        // Another height alone (an iPad turned with this panel as wide as it
+        // was): the list has to be that high itself, or its next layout
+        // takes the old height back and its end stands under the composer.
+        if sizeChanged { list.resize(to: frame) } else if list.frame.origin != frame.origin { list.frame.origin = frame.origin }
         guard changed else {
             if keyboard?.finishes == true { list.finishViewportTransition() }
             return

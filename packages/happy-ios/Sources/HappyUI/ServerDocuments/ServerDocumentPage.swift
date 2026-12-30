@@ -396,6 +396,7 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
     /// becomes a screen over the content.
     func laidOut() {
         guard let host else { return }
+        rewrapped(host)
         guard let sidebar, sidebar.isTucked == Self.fitsSidebar(host) else {
             sidebar?.place()
             titleView.reach = titleReach(host)
@@ -406,6 +407,19 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
             guard let self, let host = self.host, self.sidebar === sidebar, sidebar.isTucked == Self.fitsSidebar(host) else { return }
             if sidebar.isTucked { comeBack(sidebar) } else { goOver(host, sidebar) }
         }
+    }
+
+    /// How big the content was as last laid out.
+    private var contentSize = CGSize.zero
+
+    /// Its panel moves to another width: words that wrap anew dissolve into
+    /// their new lines on the way instead of jumping there in one frame. A
+    /// window that turns dissolves by itself.
+    private func rewrapped(_ host: UIViewController) {
+        let size = contentFrame(host.view.bounds).size, before = contentSize
+        contentSize = size
+        guard before != .zero, abs(before.width - size.width) > 0.5, before.height == size.height, UIView.inheritedAnimationDuration > 0 else { return }
+        for view in host.view.subviews where sidebar?.owns(view) != true { PanelMotion.fade(view) }
     }
 
     /// The conversation was laid out, or came back into sight. Grown wide
@@ -429,6 +443,7 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
             coordinator.animate(alongsideTransition: nil) { [weak self] _ in self?.chatPlaced() }
             return
         }
+        PanelMotion.fade(navigation.view)
         ScreenMoves.perform(in: navigation.view) {
             navigation.popToViewController(host, animated: false)
             navigation.view.setNeedsLayout()
@@ -443,7 +458,7 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
     /// There is room for both again. What has the keyboard keeps it.
     private func comeBack(_ sidebar: ServerDocumentSidebar) {
         guard host?.navigationController?.transitionCoordinator == nil else { return }
-        sidebar.untuck(animated: false)
+        sidebar.untuck(animated: true)
         showItems()
     }
 
@@ -456,6 +471,7 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
         let typed = host.navigationController?.view.typedIn ?? ScreenMoves.typedIn
         guard let navigation = host.navigationController, navigation.topViewController === host, host.presentedViewController == nil, !screens.isEmpty,
               typed.map({ $0.isDescendant(of: sidebar.content.view) }) ?? true else {
+            PanelMotion.fade(host.view)
             if screens.isEmpty { closeSidebar() } else { sidebar.tuck() }
             return showItems()
         }
@@ -464,6 +480,7 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
     }
 
     private func putOver(_ screens: [UIViewController], in navigation: UINavigationController, from sidebar: ServerDocumentSidebar) {
+        PanelMotion.fade(navigation.view)
         ScreenMoves.perform(in: navigation.view) {
             self.sidebar = nil
             sidebar.remove()

@@ -187,6 +187,7 @@ enum ServerDocumentScreens {
     /// that one.
     static func replace(_ chat: UIViewController, with ref: ServerDocument.Ref, _ opening: ServerDocumentPage.Opening?, session: Session) {
         guard let navigation = chat.navigationController, let index = navigation.viewControllers.firstIndex(of: chat) else { return }
+        PanelMotion.fade(navigation.view)
         if index > 0 {
             let under = navigation.viewControllers[index - 1]
             if let page = (under as? any ServerDocumentShowing)?.server, page.ref == ref, !page.closed {
@@ -242,6 +243,7 @@ enum ServerDocumentScreens {
         let row = session.home.allRows.first { $0.agentId == ref.id }
         // What was over it (its history) is of the content, and goes with it.
         let chat = ChatViewController(session: session, agentId: ref.id, title: row?.label ?? title, spaceId: row?.spaceId, intro: nil)
+        PanelMotion.fade(navigation.view)
         navigation.setViewControllers(Array(navigation.viewControllers[..<index]) + [chat], animated: false)
         told(navigation)
     }
