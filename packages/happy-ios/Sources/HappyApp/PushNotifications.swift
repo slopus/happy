@@ -8,7 +8,7 @@ import UserNotifications
 
 /// Push notifications as happy-app has them on an iPhone: the active
 /// account registers this device's Expo token when its session starts and
-/// whenever the app becomes active, a push in the foreground only badges
+/// whenever the app becomes active, a push in the foreground normally only badges
 /// and lists, and a tap opens its session. Switching accounts never
 /// unregisters, so every signed-in account keeps notifying; sign-out
 /// unregisters that account (`AccountController.signOut(accountID:)`).
@@ -257,7 +257,8 @@ final class PushNotifications: NSObject {
 }
 
 extension PushNotifications: UNUserNotificationCenterDelegate {
-    /// `setNotificationHandler`: quiet in the foreground, in full otherwise.
+    /// iOS reads `aps.interruption-level` and applies Focus and the person's
+    /// settings. Allow a foreground banner too, keeping the same sound rules.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
@@ -270,7 +271,8 @@ extension PushNotifications: UNUserNotificationCenterDelegate {
             return []
         }
         let active = await MainActor.run { UIApplication.shared.applicationState == .active }
-        return Self.options(NotificationPresentation.forApp(active: active))
+        let sensitive = request.trigger is UNPushNotificationTrigger && request.content.interruptionLevel == .timeSensitive
+        return Self.options(NotificationPresentation.forApp(active: active, timeSensitive: sensitive))
     }
 
     /// `addNotificationResponseReceivedListener`, and on a cold launch the

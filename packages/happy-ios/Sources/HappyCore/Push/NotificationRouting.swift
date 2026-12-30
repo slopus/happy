@@ -192,7 +192,7 @@ public struct NotificationResponseFilter: Sendable {
 }
 
 /// `Notifications.setNotificationHandler` in `app/_layout.tsx`: in the
-/// foreground a push only sets the badge and goes in the list; otherwise it
+/// foreground only a Time Sensitive push adds a banner to badge and list. Otherwise it
 /// shows in full. Its `shouldShowAlert` is the deprecated union of banner
 /// and list, so it isn't a separate flag here.
 public struct NotificationPresentation: Equatable, Sendable {
@@ -210,7 +210,7 @@ public struct NotificationPresentation: Equatable, Sendable {
 
     /// `isForeground = AppState.currentState === 'active'`, so an inactive
     /// app (Control Center pulled down, a system alert up) shows it in full.
-    public static func forApp(active: Bool) -> NotificationPresentation {
-        NotificationPresentation(banner: !active, list: true, sound: !active, badge: true)
+    public static func forApp(active: Bool, timeSensitive: Bool = false) -> NotificationPresentation {
+        NotificationPresentation(banner: !active || timeSensitive, list: true, sound: !active, badge: true)
     }
 }
