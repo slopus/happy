@@ -38,6 +38,7 @@ import com.slopus.happy.connection.Transport
 import com.slopus.happy.connection.TransportResponse
 import com.slopus.happy.ui.calls.AgentCallFrame
 import com.slopus.happy.ui.calls.rememberAgentCallAction
+import com.slopus.happy.ui.calls.rememberCloudAgentCall
 import com.slopus.happy.ui.connection.AgentHomeActions
 import com.slopus.happy.ui.connection.AgentHomeScreen
 import com.slopus.happy.ui.connection.AgentHomeTags
@@ -151,14 +152,57 @@ class AgentCallDeviceCheck {
         toggle.performClick()
         until("explicit legacy setting persisted") { "member" in preferences.legacy.value }
         toggle.assertIsOn()
+        rule.onNodeWithText(app.getString(R.string.calls_voice_legacy_route), useUnmergedTree = true).assertExists()
         capture("settings-legacy")
         toggle.performClick()
         until("plugin default restored") { "member" !in preferences.legacy.value }
         toggle.assertIsOff()
         rule.runOnIdle { enabled.value = false }
-        rule.onNodeWithText(app.getString(R.string.calls_voice_off), useUnmergedTree = true).assertExists()
+        rule.onNodeWithText(app.getString(R.string.calls_voice_unavailable), useUnmergedTree = true).assertExists()
         capture("settings-disabled")
         assertTrue(api.isEmpty())
+    }
+
+    @Test fun disabledCloudHomeHasNoVoiceActionWithoutDeliberateLegacyChoice() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val client = AgentClient.lazy(cloud = true) { error("No request is expected") }
+        val store = CallsStore(ClusterCalls(client), MutableSharedFlow<AgentEvent>(), scope, me = { "me" }, mediaOpen = { _, _, _ -> error("No media") })
+        val plugin = VoicePlugin("elevenlabs_voice", "ElevenLabs Voice", "ElevenLabs", true, 120000)
+        val disabled = AgentVoiceConfig(listOf(plugin.copy(enabled = false)))
+        val optedIn = mutableStateOf(false)
+        var legacyTaps = 0
+        try {
+            val accounts = AccountMenu(listOf(AccountMenuEntry("team", "Studio", agent = true, active = true)))
+            val feed = AgentFeed(loaded = true, rows = listOf(
+                AgentFeedRow.Section(AgentFeedSection.Tasks),
+                AgentFeedRow.Conversation("at1", "Plan the team trip", ConversationKind.Task, 0, seed = "t1", activityAt = System.currentTimeMillis() - 60_000),
+                AgentFeedRow.Conversation("at2", "Write release notes", ConversationKind.Task, 0, seed = "t2", activityAt = System.currentTimeMillis() - 600_000),
+            ))
+            store.availableUpdate(true, AgentVoiceConfig(listOf(plugin), plugin))
+            rule.runOnUiThread { rule.activity.enableEdgeToEdge() }
+            rule.setContent {
+                HappyTheme {
+                    val voice = rememberCloudAgentCall(store, CallAgent(null, null), optedIn.value, { legacyTaps++ },
+                        busy = { false }, refresh = { error("No confirmation") }, current = { true }, space = { null })
+                    AgentHomeScreen("Studio", feed, AgentLinkStatus.Connected, accounts,
+                        AgentHomeActions({}, {}, {}, {}, {}, {}, projectsAvailable = false, onVoice = voice))
+                }
+            }
+            val button = rule.onNodeWithTag(AgentHomeTags.VOICE, useUnmergedTree = true)
+            button.assertExists()
+            rule.runOnIdle { store.availableUpdate(true, disabled) }
+            button.assertDoesNotExist()
+            capture("home-disabled")
+            assertEquals(0, legacyTaps)
+            rule.runOnIdle { optedIn.value = true }
+            button.performClick()
+            assertEquals(1, legacyTaps)
+            rule.runOnIdle { optedIn.value = false }
+            button.assertDoesNotExist()
+        } finally {
+            store.close()
+            scope.cancel()
+        }
     }
 
     @Test fun cancelStaleDisabledAndInsufficientCreditsCannotOpenMedia() {

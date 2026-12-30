@@ -92,22 +92,33 @@ internal fun rememberAgentCall(graph: AppGraph, session: AgentSession, agent: Ca
     val accounts by graph.agentConnections.accounts.collectAsStateWithLifecycle()
     val member = accounts.firstOrNull { it.id == session.connectionId }?.voiceMember() ?: return null
     val overrides by graph.voicePreferences.legacy.collectAsStateWithLifecycle()
-    if (member in overrides) return legacy?.let { start ->
-        {
-            if (session.connection?.voiceMember() == member && member in graph.voicePreferences.legacy.value &&
-                graph.openAgentId.value == session.connectionId && graph.isForeground.value) start()
-        }
-    }
-    val store = session.calls ?: return null
+    return rememberCloudAgentCall(session.calls, agent, member in overrides, legacy,
+        busy = { graph.callSystem.ongoing.value != null || graph.calls.state.value.isLive },
+        refresh = session::freshVoiceOffer, current = { useLegacy ->
+            graph.openAgentId.value == session.connectionId && session.connection?.voiceMember() == member &&
+                (member in graph.voicePreferences.legacy.value) == useLegacy && graph.isForeground.value
+        }) { session.callSpace() }
+}
+
+/** Cloud never falls through to the hosted action just because an offer is missing. */
+@Composable
+internal fun rememberCloudAgentCall(
+    store: CallsStore?,
+    agent: CallAgent,
+    legacyEnabled: Boolean,
+    legacy: (() -> Unit)?,
+    busy: () -> Boolean,
+    refresh: suspend () -> VoicePlugin?,
+    current: (Boolean) -> Boolean,
+    space: () -> String?,
+): (() -> Unit)? {
+    if (legacyEnabled) return legacy?.let { start -> { if (current(true)) start() } }
+    if (store == null) return null
     val quote by remember(store) {
-        store.snapshot.map { it.voice.offer.takeIf { _ -> it.active == null } }.distinctUntilChanged()
+        store.snapshot.map { snapshot -> snapshot.voice.offer.takeIf { snapshot.active == null } }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = null)
     val offer = quote ?: return null
-    return rememberAgentCallAction(store, agent, offer, busy = { graph.callSystem.ongoing.value != null || graph.calls.state.value.isLive },
-        refresh = session::freshVoiceOffer, current = {
-            graph.openAgentId.value == session.connectionId && session.connection?.voiceMember() == member &&
-                member !in graph.voicePreferences.legacy.value && graph.isForeground.value
-        }) { session.callSpace() }
+    return rememberAgentCallAction(store, agent, offer, busy, refresh, current = { current(false) }, space = space)
 }
 
 @Composable

@@ -287,7 +287,7 @@ fun AgentVoiceScreen(
     AgentPage(stringResource(R.string.agent_voice_title), onBack) {
         if (voice != null) {
             val rows = mutableListOf<SettingsEntry>()
-            val route = if (legacy) "ElevenLabs" else voice.offer?.provider ?: stringResource(R.string.calls_voice_off)
+            val route = if (legacy) stringResource(R.string.calls_voice_legacy_route) else voice.offer?.name ?: stringResource(R.string.calls_voice_unavailable)
             rows += SettingsEntry("voice-route", stringResource(R.string.calls_voice_route), subtitle = route, chevron = false)
             for (plugin in (voice.plugins + listOfNotNull(voice.offer)).distinctBy { it.pluginId }) {
                 val status = stringResource(if (plugin.enabled) R.string.calls_voice_enabled else R.string.calls_voice_disabled)

@@ -793,7 +793,7 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
         scroll = scroll,
         voice = rememberAgentVoiceSummary(graph.offers, graph.subscription),
         voiceProvider = if (session?.client?.cloud == true && agent.voiceMember() !in graph.voicePreferences.legacy.collectAsStateWithLifecycle().value) {
-            session.calls?.snapshot?.collectAsStateWithLifecycle()?.value?.voice?.offer?.provider ?: stringResource(R.string.calls_voice_disabled)
+            session.calls?.snapshot?.collectAsStateWithLifecycle()?.value?.voice?.offer?.name ?: stringResource(R.string.calls_voice_unavailable)
         } else null,
         daemonVersion = agent.daemonVersion,
         languageDetail = Languages.byCode(language)?.nativeName

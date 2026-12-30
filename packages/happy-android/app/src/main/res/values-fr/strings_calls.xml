@@ -70,12 +70,14 @@
     </plurals>
     <string name="calls_voice_confirm">Démarrer un appel vocal ?</string>
     <string name="calls_voice_rate">%1$s/min sur les crédits du serveur. Facturation à la seconde, total arrondi au centime supérieur.</string>
-    <string name="calls_voice_route">Fournisseur vocal actuel</string>
+    <string name="calls_voice_route">Service utilisé pour les appels</string>
+    <string name="calls_voice_legacy_route">Ancienne version d’ElevenLabs</string>
+    <string name="calls_voice_unavailable">Indisponible</string>
     <string name="calls_voice_enabled">Activé</string>
     <string name="calls_voice_disabled">Désactivé</string>
     <string name="calls_voice_legacy">Utiliser l’ancien ElevenLabs</string>
     <string name="calls_voice_legacy_note">Utilisez le forfait vocal initial de ce compte sur cet appareil sans dépenser les crédits du serveur.</string>
     <string name="calls_voice_off">Les appels vocaux sont indisponibles pour ce compte.</string>
     <string name="calls_voice_changed">Le tarif ou le fournisseur a changé. Vérifiez l’offre et réessayez.</string>
-    <string name="calls_voice_payment">Vérifiez le solde et la limite de dépenses du serveur avant d’appeler.</string>
+    <string name="calls_voice_payment">Vérifiez les crédits et le plafond de dépenses mensuel de ce serveur.</string>
 </resources>
