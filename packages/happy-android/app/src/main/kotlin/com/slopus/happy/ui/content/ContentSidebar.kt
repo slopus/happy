@@ -146,7 +146,8 @@ internal fun ContentWithSidebar(sidebar: ContentSidebar, content: (@Composable (
     )
     LaunchedEffect(content == null) { moved = content != null }
     val focus = LocalFocusManager.current
-    LaunchedEffect(sidebar.shown) { if (!sidebar.shown) focus.clearFocus() }
+    // What is typed in the content stays under the cursor.
+    LaunchedEffect(sidebar.shown) { if (!sidebar.shown && !writing) focus.clearFocus() }
     BackHandler(enabled = content != null && !fits && sidebar.shown && LocalPageActive.current, onBack = sidebar::close)
     Layout(
         contents = listOf(
