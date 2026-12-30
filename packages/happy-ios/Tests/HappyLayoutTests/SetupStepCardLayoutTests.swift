@@ -4,12 +4,14 @@ import XCTest
 final class SetupStepCardLayoutTests: XCTestCase {
     private typealias M = SetupStepCardLayout.Metrics
 
-    func testThePrimaryIsLastAfterOtherAndSkip() {
+    func testThePrimaryIsLastAfterSkipAndOther() {
         // Other (37 wide) and Skip (30): each word in its own room, level with the card's words; the pill takes the rest, to the end.
         let layout = SetupStepCardLayout(width: 334, body: 54, secondary: 37, tertiary: 30)
         XCTAssertEqual(layout.foot, CGRect(x: 16, y: 134, width: 302, height: 44))
-        XCTAssertEqual(layout.secondary, CGRect(x: 4, y: 134, width: 61, height: 44))
-        XCTAssertEqual(layout.tertiary, CGRect(x: 65, y: 134, width: 54, height: 44))
+        XCTAssertEqual(layout.tertiary, CGRect(x: 4, y: 134, width: 54, height: 44))
+        XCTAssertEqual(layout.secondary, CGRect(x: 58, y: 134, width: 61, height: 44))
+        // Cancel, alone while the step works, starts where Skip did.
+        XCTAssertEqual(layout.alone, CGRect(x: 4, y: 134, width: 61, height: 44))
         XCTAssertEqual(layout.primary, CGRect(x: 119, y: 134, width: 199, height: 44))
         // Two words share less of the foot: each at most 30% of it.
         let long = SetupStepCardLayout(width: 334, body: 54, secondary: 400, tertiary: 400)
@@ -111,16 +113,18 @@ final class SetupStepCardLayoutTests: XCTestCase {
         let plain = SetupStepCardLayout(width: 334, body: 36, secondary: 37)
         let found = SetupStepCardLayout(width: 334, body: 36, secondary: 37, found: 2)
         XCTAssertEqual(plain.rows, [])
-        XCTAssertEqual(found.rows, [CGRect(x: 16, y: 116, width: 302, height: 56), CGRect(x: 16, y: 180, width: 302, height: 56)])
+        XCTAssertEqual(found.rows, [CGRect(x: 16, y: 116, width: 302, height: 56), CGRect(x: 16, y: 172, width: 302, height: 56)])
+        XCTAssertEqual(found.lines, [CGRect(x: 60, y: 172, width: 258, height: 0)], "between the two, from the names' edge")
+        XCTAssertEqual(plain.lines, [])
         XCTAssertEqual(plain.foot, CGRect(x: 16, y: 116, width: 302, height: 44))
-        XCTAssertEqual(found.foot, CGRect(x: 16, y: 248, width: 302, height: 44))
-        XCTAssertEqual(found.size, CGSize(width: 334, height: plain.size.height + 132))
+        XCTAssertEqual(found.foot, CGRect(x: 16, y: 240, width: 302, height: 44))
+        XCTAssertEqual(found.size, CGSize(width: 334, height: plain.size.height + 124))
         for (a, b) in [(found.tile, plain.tile), (found.title, plain.title), (found.body, plain.body)] { XCTAssertEqual(a, b) }
         XCTAssertEqual(found.primary.width, plain.primary.width)
         // In a row: its mark, its name over where it was, the action at its end.
-        XCTAssertEqual(found.rowMark, CGRect(x: 12, y: 12, width: 32, height: 32))
-        XCTAssertEqual(found.rowTitle, CGRect(x: 56, y: 9, width: 174, height: 20))
-        XCTAssertEqual(found.rowDetail, CGRect(x: 56, y: 29, width: 174, height: 18))
+        XCTAssertEqual(found.rowMark, CGRect(x: 0, y: 12, width: 32, height: 32))
+        XCTAssertEqual(found.rowTitle, CGRect(x: 44, y: 9, width: 186, height: 20))
+        XCTAssertEqual(found.rowDetail, CGRect(x: 44, y: 29, width: 186, height: 18))
         XCTAssertEqual(found.rowAction, CGRect(x: 230, y: 0, width: 72, height: 56))
         // Only the foot, for a step written in its message: no rows.
         XCTAssertEqual(SetupStepCardLayout.foot(width: 300).rows, [])

@@ -11,7 +11,7 @@ import CoreGraphics
 ///      4
 ///     ┌ picture ┐ ┌ picture ┐     pictures, recordings and YouTube's players in one flow, as a message's photos (`MediaFlow.message`)
 ///      4
-///     [🔗 Terms of use      ]     a row for each link or file, 4 apart: all of it one run
+///     [🔗 Terms of use     ›]     a row for each link or file, 4 apart: all of it one run
 ///     [   happy.engineering ]
 ///
 ///     ┌───────── glass ─────────┐ options with a picture: square tiles, the label under each
@@ -28,6 +28,10 @@ extension OnboardingChatLayout {
         public static let gap: CGFloat = Metrics.sameGap
         /// A link's or file's row, a card's own (`SetupStepCardLayout.row`): its chip, its title over its host.
         public static let row: CGFloat = SetupStepCardLayout.Metrics.row
+        /// Its chip in from its glass's edge, and the chevron it ends in: the glyph, and its box to the glass's end.
+        public static let rowInset: CGFloat = 12
+        public static let chevron: CGFloat = 14
+        public static let chevronBox: CGFloat = 44
         /// A recording's shape before its first frame says otherwise.
         public static let videoRatio: CGFloat = 16 / 9
         /// YouTube's embedded player: 16:9 whatever the video (it letterboxes
@@ -59,10 +63,11 @@ extension OnboardingChatLayout {
         return (CGSize(width: width, height: y), media, rows)
     }
 
-    /// Inside a link's row of `size`: its chip, its title and its host.
-    public static func linkRow(_ size: CGSize) -> (chip: CGRect, title: CGRect, host: CGRect) {
-        let row = SetupStepCardLayout.row(width: size.width, end: Metrics.cardPadding)
-        return (row.mark, row.title, row.detail)
+    /// Inside a link's row of `size`: its chip, its title, its host, and the chevron at its end.
+    public static func linkRow(_ size: CGSize) -> (chip: CGRect, title: CGRect, host: CGRect, chevron: CGRect) {
+        typealias A = Attachment
+        let row = SetupStepCardLayout.row(width: size.width, end: A.chevronBox, inset: A.rowInset)
+        return (row.mark, row.title, row.detail, CGRect(x: size.width - A.chevronBox, y: 0, width: A.chevronBox, height: size.height))
     }
 
     static func pixelled(_ rect: CGRect) -> CGRect {
