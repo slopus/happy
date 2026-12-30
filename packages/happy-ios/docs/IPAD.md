@@ -153,6 +153,13 @@ Its button brings it back at once and closes the conversation
 - **Too narrow again,** what has the keyboard stays in sight: the
   conversation over the document, or the document with the conversation put
   away (`ServerDocumentSidebar.tuck`) until there is room.
+- **Every width that changes by itself is animated** (`PanelMotion`): the
+  conversation opening, closing and settling after a drag, home's line, a
+  fold. Home coming and going is the split's own animation, and the main
+  panel's screens are laid out inside it (`MainColumnViewController`), not a
+  pass later. What is put on new lines dissolves into them while the panels
+  slide, and so does a conversation that goes from beside to over. Under
+  Reduce Motion all of it changes at once.
 
 ### Hiding the sidebar
 
