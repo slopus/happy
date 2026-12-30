@@ -1049,9 +1049,9 @@ class ContentScreensTest {
     // Pictures.
 
     /** The whole screen as people see it, light and dark, a writer's and a reader's. */
-    private fun picture(kind: ContentKind, name: String, reads: Boolean = false, dark: Boolean = false, empty: Boolean = false, custom: CustomTheme? = null, chat: Boolean = false) {
+    private fun picture(kind: ContentKind, name: String, reads: Boolean = false, dark: Boolean = false, empty: Boolean = false, custom: CustomTheme? = null, chat: Boolean = false, title: String? = null) {
         org.junit.Assume.assumeTrue(dir != null)
-        server.put(kind, "x", if (empty) null else if (kind == doc) "Launch plan" else "Offsite", owner = if (reads) "u2" else "u1", writes = !reads, draft = empty)
+        server.put(kind, "x", if (empty) null else title ?: if (kind == doc) "Launch plan" else "Offsite", owner = if (reads) "u2" else "u1", writes = !reads, draft = empty)
         server.emptyDocuments = empty
         if (!empty) {
             server.todos = listOf("Book the venue", "Send the invitations", "# Food", "Oat milk", "Bread and butter", "# Travel", "Trains for the team", "Find a hotel near the station, with breakfast", "Pick a date", "Ask who is coming")
@@ -1097,6 +1097,17 @@ class ContentScreensTest {
     @Test @Config(qualifiers = SMALL_PHONE) fun documentSmallPhone() = picture(doc, "document-small-phone-360x640", empty = true)
     @Test @Config(qualifiers = FOLD7_SIDE, fontScale = 1.5f) fun documentFold7LargeText() = picture(doc, "document-fold7-large-text", chat = true)
     @Test @Config(qualifiers = "ar-rXB-ldrtl-w832dp-h750dp-xhdpi") fun documentFold7Rtl() = picture(doc, "document-fold7-rtl", chat = true)
+    // Where a bar is crowded: text at its largest, a long name, a phone on its side.
+    private val long = "Weekend in the mountains with everyone from the Lisbon office"
+    @Test @Config(fontScale = 2f) fun documentLargestText() = picture(doc, "document-largest-text", title = long)
+    @Test @Config(fontScale = 2f) fun viewOnlyListLargestText() = picture(list, "view-only-todo-list-largest-text", reads = true, title = long)
+    @Test @Config(fontScale = 2f) fun untitledLargestText() = picture(doc, "document-untitled-largest-text", empty = true)
+    @Test @Config(qualifiers = "w891dp-h411dp-land-xhdpi") fun documentPhoneSideways() = picture(doc, "document-phone-sideways", title = long)
+    @Test @Config(qualifiers = "w891dp-h411dp-land-xhdpi") fun todoListPhoneSidewaysChat() = picture(list, "todo-list-phone-sideways-chat", chat = true, title = long)
+    @Test @Config(qualifiers = SMALL_PHONE) fun todoListSmallPhoneLongTitle() = picture(list, "todo-list-small-phone-long-title", title = long)
+    @Test @Config(qualifiers = FOLD7_UP, fontScale = 2f) fun todoListFold7LargestText() = picture(list, "todo-list-fold7-largest-text", chat = true, title = long)
+    @Test @Config(qualifiers = PIXEL_FOLD_SIDE) fun questPixelFold() = questPicture("quest-pixelfold-841x701", chat = true)
+
     private fun questPicture(name: String, chat: Boolean = false, dark: Boolean = false, own: Boolean = true) {
         org.junit.Assume.assumeTrue(dir != null)
         questsAlone()
