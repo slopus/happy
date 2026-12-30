@@ -1386,7 +1386,6 @@ extension RussianText {
     public var native_genui_expandChart: String { "Развернуть график" }
     public var native_genui_collapseChart: String { "Свернуть график" }
     public var native_genui_failed: String { "Ошибка" }
-    public var native_genui_applied: String { "Применено" }
     public func native_genui_result_setUp(title: String) -> String {
         "\(title): настроено"
     }
@@ -6146,7 +6145,6 @@ extension RussianText {
     public var native_networkPath_lowDataMode: String { "Режим экономии данных" }
     public var native_formPresentation_actionBlockedJoinA: String { "Действие заблокировано: подключитесь к личному компьютеру" }
     public var native_formPresentation_actionBlockedNeedsUnlock: String { "Действие заблокировано: нужна разблокировка" }
-    public var native_formPresentation_actionBlockedTheAgent: String { "Действие заблокировано: агент ждёт проверки" }
     public var native_formPresentation_actionBlockedTheAgent_2: String { "Действие заблокировано: агент ждёт секрет" }
     public var native_formPresentation_theAgentIsWaiting: String { "Агент ждёт вашего ответа" }
     public var native_formPresentation_actionBlockedUntilYou: String { "Действие заблокировано, пока вы не ответите" }
@@ -6594,15 +6592,15 @@ extension RussianText {
     public var native_handbook_private: String { "Личное" }
     public var native_handbook_alwaysInContext: String { "Всегда в контексте" }
     public var native_handbook_security: String { "Документ безопасности" }
-    public var native_handbook_unapplied: String { "Неприменённые изменения" }
     public var native_handbook_loading: String { "Загрузка справочника…" }
     public var native_handbook_empty: String { "Справочник пуст" }
     public var native_handbook_emptyDetail: String { "Здесь появляются страницы, где ваша команда описывает, как здесь работают." }
     public var native_handbook_noResults: String { "Нет подходящих страниц" }
     public var native_handbook_failed: String { "Не удалось загрузить справочник" }
     public var native_handbook_unavailable: String { "На этом сервере нет справочника" }
-    public var native_handbook_draft: String { "Ещё не применена. Это черновик." }
-    public var native_handbook_pending: String { "Изменения на этой странице ещё не применены." }
+    public var native_handbook_notFollowed: String { "Агенты пока не следуют последней версии этой страницы." }
+    public var native_handbook_notFollowed_handbookBudget: String { "Агенты пока не следуют последней версии этой страницы: страницы, которые они читают всегда, стали бы слишком длинными." }
+    public var native_handbook_notFollowed_securityBudget: String { "Агенты пока не следуют последней версии этой страницы: документы безопасности стали бы слишком длинными." }
     public var native_handbook_pageEmpty: String { "На этой странице пока ничего нет." }
     public var native_handbook_pageFailed: String { "Не удалось загрузить страницу" }
     public var native_memory_title: String { "Память" }

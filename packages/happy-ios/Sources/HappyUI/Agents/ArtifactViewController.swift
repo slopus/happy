@@ -62,7 +62,6 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
     /// planned at.
     private var genUI: (block: GenUIBlockView, document: GenUIRenderDocument, files: GenUIArtifactFiles, runs: GenUIRuns)?
     private var genUIPlanned: (width: CGFloat, text: TextEnvironment?)?
-    private var handbookRead: Task<Void, Never>?
     private var servedRead: Task<Void, Never>?
     private var isFirstAppearance = true
     private var documentTap: UITapGestureRecognizer?
@@ -717,10 +716,6 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         let origin = source.isTask ? source.id : version.origin
         block.interaction.onAction = { [weak self, weak block] key, action in
             guard let self, let block else { return }
-            if case .handbookApply(let pages) = action, !fromVault {
-                return GenUIActionRunner.applyHandbook(pages, key: key, card: card, in: block,
-                                                       session: self.session, from: self)
-            }
             if case .plugin(let pluginId, let installationId) = action, !fromVault {
                 return GenUIActionRunner.openPlugin(pluginId, installationId: installationId, key: key, card: card, in: block, session: self.session,
                                                     origin: origin, from: self)
@@ -736,35 +731,9 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         // Only a task's has a conversation to send a `message` into here; a
         // vault's version names no agent.
         let host = GenUIHost(server: session.isCloud ? .cluster : .happyAgent, origin: origin != nil, served: session.snapshot.references.genUIServed)
-        // Everyone sees what a review proposes; the button waits for the reader's rights.
-        let approval = vault == nil ? document.handbookApproval : nil
         genUI = (block, document, GenUIArtifactFiles(media: media, files: version.files), GenUIRuns(host: host, sends: source.isTask && writes, forms: source.isTask ? writes : vault == nil))
         view.setNeedsLayout()
         readServed()
-        if let approval { readHandbookRights(approval, document: document) }
-    }
-
-    /// What the reader may do in the team's handbook, read once for a
-    /// review card: its button runs for one who may apply every page, and
-    /// is taken off the card for one who may not, unless it was applied.
-    /// Until the rights are read it is drawn disabled.
-    private func readHandbookRights(_ approval: (key: String, pages: [GenUIHandbookPage]), document: GenUIRenderDocument) {
-        handbookRead?.cancel()
-        handbookRead = Task { [weak self, session] in
-            let rights = GenUIHandbookRights.mayApply(approval.pages, rights: nil) == true ? nil : try? await session.client.handbookRights()
-            guard !Task.isCancelled, let self, var genUI = self.genUI else { return }
-            let may = GenUIHandbookRights.mayApply(approval.pages, rights: rights)
-            // Unread (a server that doesn't say, or a failed read): it stays disabled; the server decides on a press anyway.
-            guard let may else { return }
-            if may {
-                genUI.runs.handbook = rights ?? GenUIHandbookRights(apply: false, security: false)
-            } else if genUI.block.interaction.answers.state(approval.key) != .done {
-                genUI.document = document.removing(approval.key)
-            }
-            self.genUI = genUI
-            self.genUIPlanned = nil
-            self.view.setNeedsLayout()
-        }
     }
 
     /// What the server runs, as its newest bootstrap says, each time the

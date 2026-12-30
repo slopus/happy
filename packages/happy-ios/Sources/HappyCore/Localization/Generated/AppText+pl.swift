@@ -1386,7 +1386,6 @@ extension PolishText {
     public var native_genui_expandChart: String { "Powiększ wykres" }
     public var native_genui_collapseChart: String { "Zmniejsz wykres" }
     public var native_genui_failed: String { "Niepowodzenie" }
-    public var native_genui_applied: String { "Zastosowano" }
     public func native_genui_result_setUp(title: String) -> String {
         "\(title): skonfigurowano"
     }
@@ -6146,7 +6145,6 @@ extension PolishText {
     public var native_networkPath_lowDataMode: String { "Tryb niskiego transferu danych" }
     public var native_formPresentation_actionBlockedJoinA: String { "Działanie zablokowane: dołącz do prywatnego komputera" }
     public var native_formPresentation_actionBlockedNeedsUnlock: String { "Działanie zablokowane: wymaga odblokowania" }
-    public var native_formPresentation_actionBlockedTheAgent: String { "Działanie zablokowane: agent czeka na przegląd" }
     public var native_formPresentation_actionBlockedTheAgent_2: String { "Działanie zablokowane: agent czeka na sekret" }
     public var native_formPresentation_theAgentIsWaiting: String { "Agent czeka na Twoją odpowiedź" }
     public var native_formPresentation_actionBlockedUntilYou: String { "Działanie zablokowane do czasu odpowiedzi" }
@@ -6594,15 +6592,15 @@ extension PolishText {
     public var native_handbook_private: String { "Prywatne" }
     public var native_handbook_alwaysInContext: String { "Zawsze w kontekście" }
     public var native_handbook_security: String { "Dokument bezpieczeństwa" }
-    public var native_handbook_unapplied: String { "Niezastosowane zmiany" }
     public var native_handbook_loading: String { "Wczytywanie podręcznika…" }
     public var native_handbook_empty: String { "Podręcznik jest pusty" }
     public var native_handbook_emptyDetail: String { "Tutaj pojawiają się strony, które zespół pisze o tym, jak tu pracujecie." }
     public var native_handbook_noResults: String { "Brak pasujących stron" }
     public var native_handbook_failed: String { "Nie udało się wczytać podręcznika" }
     public var native_handbook_unavailable: String { "Ten serwer nie ma podręcznika" }
-    public var native_handbook_draft: String { "Jeszcze niezastosowana. To jej wersja robocza." }
-    public var native_handbook_pending: String { "Zmiany na tej stronie nie są jeszcze zastosowane." }
+    public var native_handbook_notFollowed: String { "Agenci nie stosują się jeszcze do najnowszej treści tej strony." }
+    public var native_handbook_notFollowed_handbookBudget: String { "Agenci nie stosują się jeszcze do najnowszej treści tej strony: strony, które zawsze czytają, byłyby za długie." }
+    public var native_handbook_notFollowed_securityBudget: String { "Agenci nie stosują się jeszcze do najnowszej treści tej strony: dokumenty bezpieczeństwa byłyby za długie." }
     public var native_handbook_pageEmpty: String { "Na tej stronie nic jeszcze nie ma." }
     public var native_handbook_pageFailed: String { "Nie udało się wczytać tej strony" }
     public var native_memory_title: String { "Pamięć" }

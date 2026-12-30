@@ -1386,7 +1386,6 @@ extension CatalanText {
     public var native_genui_expandChart: String { "Amplia el gràfic" }
     public var native_genui_collapseChart: String { "Redueix el gràfic" }
     public var native_genui_failed: String { "Error" }
-    public var native_genui_applied: String { "Aplicat" }
     public func native_genui_result_setUp(title: String) -> String {
         "\(title): configurat"
     }
@@ -6146,7 +6145,6 @@ extension CatalanText {
     public var native_networkPath_lowDataMode: String { "Mode de dades baixes" }
     public var native_formPresentation_actionBlockedJoinA: String { "Acció bloquejada: uneix-te a un ordinador privat" }
     public var native_formPresentation_actionBlockedNeedsUnlock: String { "Acció bloquejada: cal desbloquejar" }
-    public var native_formPresentation_actionBlockedTheAgent: String { "Acció bloquejada: l’agent espera la revisió" }
     public var native_formPresentation_actionBlockedTheAgent_2: String { "Acció bloquejada: l’agent espera el secret" }
     public var native_formPresentation_theAgentIsWaiting: String { "L’agent està esperant la teva resposta" }
     public var native_formPresentation_actionBlockedUntilYou: String { "Acció bloquejada fins que responguis" }
@@ -6594,15 +6592,15 @@ extension CatalanText {
     public var native_handbook_private: String { "Privat" }
     public var native_handbook_alwaysInContext: String { "Sempre en context" }
     public var native_handbook_security: String { "Document de seguretat" }
-    public var native_handbook_unapplied: String { "Canvis sense aplicar" }
     public var native_handbook_loading: String { "Carregant el manual…" }
     public var native_handbook_empty: String { "El manual és buit" }
     public var native_handbook_emptyDetail: String { "Aquí apareixen les pàgines que el teu equip escriu sobre com es treballa." }
     public var native_handbook_noResults: String { "Cap pàgina coincideix" }
     public var native_handbook_failed: String { "No s’ha pogut carregar el manual" }
     public var native_handbook_unavailable: String { "Aquest servidor no té manual" }
-    public var native_handbook_draft: String { "Encara no s’ha aplicat. Aquest n’és l’esborrany." }
-    public var native_handbook_pending: String { "Els canvis d’aquesta pàgina encara no s’han aplicat." }
+    public var native_handbook_notFollowed: String { "Els agents encara no segueixen el text més recent d’aquesta pàgina." }
+    public var native_handbook_notFollowed_handbookBudget: String { "Els agents encara no segueixen el text més recent d’aquesta pàgina: les pàgines que sempre llegeixen serien massa llargues." }
+    public var native_handbook_notFollowed_securityBudget: String { "Els agents encara no segueixen el text més recent d’aquesta pàgina: els documents de seguretat serien massa llargs." }
     public var native_handbook_pageEmpty: String { "Aquesta pàgina encara no té res escrit." }
     public var native_handbook_pageFailed: String { "No s’ha pogut carregar aquesta pàgina" }
     public var native_memory_title: String { "Memòria" }

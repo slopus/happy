@@ -4,22 +4,20 @@ import HappyLayout
 import HappyWire
 import UIKit
 
-/// One page of the handbook, pushed from the Handbook page: its Markdown as
-/// applied, drawn as an artifact's Markdown is (`ArtifactViewController`),
-/// or its draft where it was never applied. A note over it says when its
-/// draft has changes not applied yet, or that what shows is a draft. Read
-/// again when an event names it.
+/// One page of the handbook, pushed from the Handbook page: its latest
+/// Markdown, drawn as an artifact's Markdown is (`ArtifactViewController`).
+/// A quiet note over it says when agents don't follow that text yet, and
+/// why where the server says. Read again when an event names it.
 final class HandbookPageViewController: UIViewController {
     private let session: Session
     private var item: HandbookItem
     private let note = UILabel()
-    private let dot = UIView()
     private let banner = UIView()
     private let rule = UIView()
     private let message = UILabel()
     private let spinner = UIActivityIndicatorView(style: .medium)
     private var child: UIViewController?
-    /// What the shown text is: its revision, or its draft's seq.
+    /// What the shown text is: its revision, or its seq.
     private var shown: String?
     private var loading: Task<Void, Never>?
     private var following: Task<Void, Never>?
@@ -43,11 +41,9 @@ final class HandbookPageViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = UIColor(Palette.surface)
         view.accessibilityIdentifier = "handbook-page"
-        banner.backgroundColor = UIColor(Palette.tileOrangeFill)
-        dot.backgroundColor = UIColor(Palette.tileOrange)
-        dot.layer.cornerRadius = HandbookPageMetrics.dot / 2
+        banner.backgroundColor = UIColor(Palette.surface)
         note.font = Fonts.ui(.regular, size: HandbookPageMetrics.textSize)
-        note.textColor = UIColor(Palette.text)
+        note.textColor = UIColor(Palette.settingsSecondary)
         note.numberOfLines = 0
         note.accessibilityIdentifier = "handbook-page-note"
         rule.backgroundColor = UIColor(Palette.groupedSeparator)
@@ -57,7 +53,7 @@ final class HandbookPageViewController: UIViewController {
         message.numberOfLines = 0
         message.accessibilityIdentifier = "handbook-page-message"
         spinner.hidesWhenStopped = true
-        for view in [banner, dot, note, rule, message, spinner] { self.view.addSubview(view) }
+        for view in [banner, note, rule, message, spinner] { self.view.addSubview(view) }
         showNote()
         load()
         let store = session.engine.spaces
@@ -85,10 +81,9 @@ final class HandbookPageViewController: UIViewController {
             Measurable { [note] width in note.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)) }
         }
         let layout = HandbookPageLayout(bounds: view.bounds.size, top: safe.top, left: safe.left, right: safe.right, maxWidth: ContentWidth.maxWidth,
-                                        hairline: 1 / scale, note: measured, line: ceil(note.font.lineHeight), scale: scale)
-        for view in [banner, dot, note, rule] { view.isHidden = layout.banner == nil }
+                                        hairline: 1 / scale, note: measured, scale: scale)
+        for view in [banner, note, rule] { view.isHidden = layout.banner == nil }
         banner.frame = layout.banner ?? .zero
-        dot.frame = layout.dot ?? .zero
         note.frame = layout.text ?? .zero
         rule.frame = layout.rule ?? .zero
         child?.view.frame = layout.content
@@ -96,9 +91,9 @@ final class HandbookPageViewController: UIViewController {
         spinner.center = CGPoint(x: layout.content.midX, y: layout.content.midY)
     }
 
-    /// The note over the page: a draft never applied, or unapplied changes.
+    /// The note over the page: agents don't follow its latest text yet.
     private func showNote() {
-        note.text = !item.applied ? Strings.Handbook.draft : item.pending ? Strings.Handbook.pending : nil
+        note.text = item.isFollowed ? nil : Strings.Handbook.notFollowed(item.publishError)
         view.setNeedsLayout()
     }
 
@@ -108,9 +103,12 @@ final class HandbookPageViewController: UIViewController {
         let (client, item) = (session.client, item)
         loading = Task { [weak self] in
             do {
-                // The page as applied; one never applied, as its draft stands.
+                // As agents follow it, which is its latest text but where they don't yet.
                 var page = try await client.handbookPage(item.id)
-                if page.revision == nil, page.item.draftSeq > 0 { page = try await client.handbookPage(item.id, seq: page.item.draftSeq) }
+                if !page.item.isFollowed, page.item.draftSeq > 0 {
+                    page = try await client.handbookPage(item.id, seq: page.item.draftSeq)
+                    page.revision = nil
+                }
                 try Task.checkCancellation()
                 self?.show(page)
             } catch is CancellationError {

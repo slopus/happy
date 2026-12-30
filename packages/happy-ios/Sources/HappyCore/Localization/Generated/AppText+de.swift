@@ -1386,7 +1386,6 @@ extension GermanText {
     public var native_genui_expandChart: String { "Diagramm vergrößern" }
     public var native_genui_collapseChart: String { "Diagramm verkleinern" }
     public var native_genui_failed: String { "Fehlgeschlagen" }
-    public var native_genui_applied: String { "Angewendet" }
     public func native_genui_result_setUp(title: String) -> String {
         "\(title) eingerichtet"
     }
@@ -6146,7 +6145,6 @@ extension GermanText {
     public var native_networkPath_lowDataMode: String { "Datensparmodus" }
     public var native_formPresentation_actionBlockedJoinA: String { "Aktion blockiert: Tritt einem privaten Computer bei" }
     public var native_formPresentation_actionBlockedNeedsUnlock: String { "Aktion blockiert: Entsperren nötig" }
-    public var native_formPresentation_actionBlockedTheAgent: String { "Aktion blockiert: Der Agent wartet auf die Prüfung" }
     public var native_formPresentation_actionBlockedTheAgent_2: String { "Aktion blockiert: Der Agent wartet auf das Secret" }
     public var native_formPresentation_theAgentIsWaiting: String { "Der Agent wartet auf deine Antwort" }
     public var native_formPresentation_actionBlockedUntilYou: String { "Aktion blockiert, bis du antwortest" }
@@ -6594,15 +6592,15 @@ extension GermanText {
     public var native_handbook_private: String { "Privat" }
     public var native_handbook_alwaysInContext: String { "Immer im Kontext" }
     public var native_handbook_security: String { "Sicherheitsdokument" }
-    public var native_handbook_unapplied: String { "Nicht übernommene Änderungen" }
     public var native_handbook_loading: String { "Handbuch wird geladen…" }
     public var native_handbook_empty: String { "Das Handbuch ist leer" }
     public var native_handbook_emptyDetail: String { "Seiten, die dein Team darüber schreibt, wie hier gearbeitet wird, erscheinen hier." }
     public var native_handbook_noResults: String { "Keine passenden Seiten" }
     public var native_handbook_failed: String { "Handbuch konnte nicht geladen werden" }
     public var native_handbook_unavailable: String { "Dieser Server hat kein Handbuch" }
-    public var native_handbook_draft: String { "Noch nicht übernommen. Das ist der Entwurf." }
-    public var native_handbook_pending: String { "Änderungen an dieser Seite sind noch nicht übernommen." }
+    public var native_handbook_notFollowed: String { "Agenten folgen dem neuesten Text dieser Seite noch nicht." }
+    public var native_handbook_notFollowed_handbookBudget: String { "Agenten folgen dem neuesten Text dieser Seite noch nicht: Die Seiten, die sie immer lesen, wären zu lang." }
+    public var native_handbook_notFollowed_securityBudget: String { "Agenten folgen dem neuesten Text dieser Seite noch nicht: Die Sicherheitsdokumente wären zu lang." }
     public var native_handbook_pageEmpty: String { "Auf dieser Seite steht noch nichts." }
     public var native_handbook_pageFailed: String { "Seite konnte nicht geladen werden" }
     public var native_memory_title: String { "Gedächtnis" }

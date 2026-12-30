@@ -79,7 +79,8 @@ public enum FormBlocked {
         case .permission:
             if let what = params["command"]?.stringValue { return L.native_formPresentation_needsUnlock(what: what) }
             return L.native_formPresentation_actionBlockedNeedsUnlock
-        case .handbookApply: return L.native_formPresentation_actionBlockedTheAgent
+        // An old review: its pages are in effect already, so nothing waits on it.
+        case .handbookApply: return nil
         case .secret: return L.native_formPresentation_actionBlockedTheAgent_2
         default: return form.origin == .agent ? L.native_formPresentation_theAgentIsWaiting : L.native_formPresentation_actionBlockedUntilYou
         }

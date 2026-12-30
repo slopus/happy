@@ -57,7 +57,7 @@ public final class AgentClient: Sendable {
     public let featureRefusals = FeatureRefusals()
     /// Stickers the server no longer lets this member send.
     public let stickerRefusals = StickerRefusals()
-    /// Gen UI `plugin` and `handbook_apply` elements' submissions: one each, under the same IDs.
+    /// Gen UI `plugin` elements' submissions: one each, under the same IDs.
     public let actionSubmissions = GenUIActionSubmissions()
     /// Gen UI forms' answers: one each, under the same ID on every try.
     public let formSubmissions = GenUIFormSubmissions()

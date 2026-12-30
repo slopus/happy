@@ -137,7 +137,7 @@ final class GenUIActionsTests: XCTestCase {
         for language in AppLanguage.supported.map(\.code) { _ = await TranslationCatalog.load(language) }
         let english = LocalizationSources.native(prefix: "native.genui.")["en"] ?? [:]
         XCTAssertEqual(Set(LocalizationSources.native(prefix: "native.genui.").keys), Set(AppLanguage.supported.map(\.code)))
-        XCTAssertEqual(english.count, 12)
+        XCTAssertEqual(english.count, 11)
         for language in AppLanguage.supported.map(\.code) {
             let words = LocalizationSources.native(prefix: "native.genui.")[language] ?? [:]
             let catalog = TranslationCatalog.catalog(for: language)

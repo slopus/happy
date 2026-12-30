@@ -57,7 +57,7 @@ final class FormsTests: XCTestCase {
         XCTAssertEqual(pages.count, 4, "the four diffs scroll")
         let actionsTree = try XCTUnwrap(actions?.tree())
         guard case .box(_, let buttons) = actionsTree.kind else { return XCTFail("a box") }
-        XCTAssertEqual(buttons.map(\.key), ["reject", "apply"], "the buttons stay pinned")
+        XCTAssertEqual(buttons.map(\.key), ["reject"], "the buttons stay pinned, without Apply")
         XCTAssertEqual(actions?.inputs.count, 0)
         XCTAssertEqual(form("frm_question_big", in: .large).document?.inputs.count, 3)
 
@@ -65,6 +65,31 @@ final class FormsTests: XCTestCase {
         let split = FormDocument.split(try XCTUnwrap(join.document))
         XCTAssertNil(split.body, "only buttons: nothing scrolls")
         XCTAssertNotNil(split.actions?.tree())
+    }
+
+    func testAnOldHandbookReviewStaysReadableWithNothingToApply() throws {
+        let review = form("frm_handbook")
+        XCTAssertEqual(review.kind, .handbookApply)
+        XCTAssertEqual(review.title, "Apply 2 handbook pages?")
+        XCTAssertEqual(review.actions.map(\.id), ["reject"])
+        let (body, actions) = FormDocument.split(try XCTUnwrap(review.document))
+        XCTAssertNotNil(body?.tree(), "its changes still show")
+        XCTAssertNotNil(actions?.tree())
+        XCTAssertNil(review.document?.elements["apply"])
+        var blocking = review
+        blocking.blocking = true
+        XCTAssertNil(FormBlocked.line(blocking), "nothing waits on it")
+        // One that had nothing but Apply shows its words, and one applied before says so.
+        let bare = try XCTUnwrap(FormRequest(json: try JSONValue.decode(Data(#"""
+        {"id": "f", "agentId": "a1", "title": "Apply 1 handbook page?", "createdAt": 1, "origin": "system", "kind": "handbook_apply", "status": "answered",
+         "outcome": "applied", "actions": [{"id": "apply", "label": "Apply", "style": "primary"}],
+         "document": {"genuiRender": 1, "root": "apply", "elements": {"apply": {"type": "button", "props": {"label": "Apply", "action": {"type": "submit"}}}}},
+         "response": {"action": "apply", "by": "person", "answeredBy": {"userId": "u", "name": "Ann"}, "answeredAt": 5}}
+        """#.utf8))))
+        XCTAssertEqual(bare.actions, [])
+        XCTAssertNil(bare.document?.tree())
+        XCTAssertEqual(FormRecord(bare)?.outcome, .approved)
+        XCTAssertEqual(FormRecord(bare)?.line.hasPrefix("Applied by Ann"), true)
     }
 
     func testTrayOrder() {

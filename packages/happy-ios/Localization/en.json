@@ -301,7 +301,6 @@
   "native.genui.expandChart": "Expand chart",
   "native.genui.collapseChart": "Collapse chart",
   "native.genui.failed": "Failed",
-  "native.genui.applied": "Applied",
   "native.genui.result.setUp": "${title} set up",
   "native.genui.result.saved": "${title} saved",
   "native.genui.result.applied": "${title} applied",
@@ -8891,7 +8890,6 @@
   "native.networkPath.lowDataMode": "Low Data Mode",
   "native.formPresentation.actionBlockedJoinA": "Action blocked: join a private computer",
   "native.formPresentation.actionBlockedNeedsUnlock": "Action blocked: needs unlock",
-  "native.formPresentation.actionBlockedTheAgent": "Action blocked: the agent waits for the review",
   "native.formPresentation.actionBlockedTheAgent_2": "Action blocked: the agent waits for the secret",
   "native.formPresentation.theAgentIsWaiting": "The agent is waiting for your answer",
   "native.formPresentation.actionBlockedUntilYou": "Action blocked until you answer",
@@ -9572,10 +9570,6 @@
     "t": "Security document",
     "note": "Small badge on a handbook page that is a security document, which the permission reviewer follows."
   },
-  "native.handbook.unapplied": {
-    "t": "Unapplied changes",
-    "note": "Read by VoiceOver for the orange dot on a page whose changes are not applied yet."
-  },
   "native.handbook.loading": {
     "t": "Loading the handbook…",
     "note": "Placeholder while the handbook loads."
@@ -9600,13 +9594,17 @@
     "t": "This server has no handbook",
     "note": "When the server keeps no handbook."
   },
-  "native.handbook.draft": {
-    "t": "Not applied yet. This is its draft.",
-    "note": "Over a handbook page that was never applied: what shows is its draft."
+  "native.handbook.notFollowed": {
+    "t": "Agents don’t follow the latest text of this page yet.",
+    "note": "Quiet note over a handbook page whose latest text agents don't follow yet, for a reason that isn't known."
   },
-  "native.handbook.pending": {
-    "t": "Changes to this page aren’t applied yet.",
-    "note": "Over a handbook page whose draft has changes not applied yet; what shows is what was applied."
+  "native.handbook.notFollowed.handbookBudget": {
+    "t": "Agents don’t follow the latest text of this page yet: the pages they always read would be too long.",
+    "note": "The same note when the pages in every agent's context would pass their size limit."
+  },
+  "native.handbook.notFollowed.securityBudget": {
+    "t": "Agents don’t follow the latest text of this page yet: the security documents would be too long.",
+    "note": "The same note when the security documents would pass their size limit."
   },
   "native.handbook.pageEmpty": {
     "t": "Nothing is written on this page yet.",
