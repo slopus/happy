@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.genui
 
+import android.os.Looper
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsEnabled
@@ -35,6 +36,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.CopyOnWriteArrayList
@@ -120,7 +122,7 @@ class GenUiOriginTest {
         rule.waitUntil(5_000) { token != null }
         val installed = PluginInstallation("i1", "linear", "Linear", 1, null, InstallationStatus.Active, null, null, true)
         GenUiPluginSubmissions.seen(token!!, PluginsSnapshot(emptyList(), listOf(installed), canManage = true))
-        rule.waitUntil(5_000) { submitted.isNotEmpty() && marked("Set up") == 1 }
+        rule.waitUntil(5_000) { marked("Set up") == 1 && submitted.isNotEmpty() }
         assertEquals(listOf(path), submitted.toList())
         assertEquals(listOf(GenUiCard.Version(source, 1)), own.state.value.actionResults.map { it.card })
         assertEquals(emptyList<GenUiActionResult>(), other.state.value.actionResults)
@@ -143,8 +145,12 @@ class GenUiOriginTest {
         return fixture
     }
 
-    private fun marked(state: String): Int =
-        rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, state), useUnmergedTree = true).fetchSemanticsNodes().size
+    /** How many buttons say [state], once the main thread did what waited for it: a submission shows there. */
+    private fun marked(state: String): Int {
+        rule.runOnIdle { }
+        shadowOf(Looper.getMainLooper()).idle()
+        return rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, state), useUnmergedTree = true).fetchSemanticsNodes().size
+    }
 
     private fun chat(agentId: String) = Conversation(
         api = ConversationApi { _, path, _, _ ->
