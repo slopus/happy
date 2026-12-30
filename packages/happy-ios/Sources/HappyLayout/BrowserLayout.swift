@@ -17,12 +17,15 @@ public struct BrowserLayout: Equatable, Sendable {
     /// and the safe area's sides: without them a page beside controls at its
     /// left is narrowed for them but still starts under them.
     public let obscured: LayoutInsets
+    /// An app's page where the screen has a bar: below it, none of it covered.
+    public let underBar: CGRect
 
     public init(size: CGSize, top: CGFloat, sides: LayoutInsets = .zero) {
         let bounds = CGRect(origin: .zero, size: CGSize(width: max(0, size.width), height: max(0, size.height)))
         let top = min(max(0, top), bounds.height)
         web = bounds
         failure = bounds
+        underBar = CGRect(x: 0, y: top, width: bounds.width, height: bounds.height - top)
         progress = CGRect(x: 0, y: top, width: bounds.width, height: BrowserMetrics.progressHeight)
         obscured = LayoutInsets(top: top, left: max(0, sides.left), right: max(0, sides.right))
     }
