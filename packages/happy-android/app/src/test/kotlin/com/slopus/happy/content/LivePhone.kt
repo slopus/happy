@@ -72,7 +72,13 @@ class LivePhone private constructor(name: String, val token: String, base: URI, 
     fun shown(agentId: String) = (session.contentShownNow(agentId) as? ContentShown.Content)?.task
     fun lost(agentId: String) = contents.lost.value.any { it.agentId == agentId } && agentId !in session.catalog.value.agents
     /** Whether anything this phone keeps on disk holds [words]. */
-    fun keeps(words: String) = files.walk().filter { it.isFile }.any { words in it.readBytes().toString(Charsets.ISO_8859_1) }
+    fun keeps(words: String) = keeping(words).isNotEmpty()
+    /** The files that hold any of [words], by name. */
+    fun keeping(vararg words: String): List<String> = files.walk().filter { it.isFile }.mapNotNull { file ->
+        // One may go as it is read.
+        val text = runCatching { file.readBytes().toString(Charsets.ISO_8859_1) }.getOrDefault("")
+        words.filter { it in text }.takeIf { it.isNotEmpty() }?.let { "${file.relativeTo(files)}: $it" }
+    }.toList()
 
     val client get() = AgentClient(wire, token)
 

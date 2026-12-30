@@ -363,7 +363,7 @@ class ContentLiveScreensTest {
         until("it closed, and says so", { bob.wire.asked.drop(from).toString() }) { says("at home") && says("“Quokka offsite” is no longer available") }
         assertTrue("the agent says why: ${bob.wire.asked.drop(from)}", bob.wire.asked.drop(from).any { it == "GET /v0/agents/$id 403" })
         until("home has it no more") { !listed() && taskId !in bob.session.catalog.value.tasks && id !in bob.session.catalog.value.agents }
-        until("nothing left on his phone") { listOf("Aardvark", "Quokka", "Numbat").none(bob::keeps) }
+        until("nothing left on his phone", { "kept ${bob.keeping("Aardvark", "Quokka", "Numbat")}, ${bob.wire.asked.drop(from)}" }) { bob.keeping("Aardvark", "Quokka", "Numbat").isEmpty() }
         assertTrue("hers goes on", ann.shown(id)!!.writes)
     }
     @Test fun aPolicyTakesAnOpenDocument() = readingGoes(ContentKind.Document, Away.No)
@@ -399,7 +399,7 @@ class ContentLiveScreensTest {
 
         runBlocking { ann.session.setTaskPrivate(ids.taskId, true) }
         until("it closed, and says so") { says("at home") && says("“Quokka launch” is no longer available") }
-        until("nothing left of it") { !says("Aardvark") && !says("Numbat") && id !in bob.session.catalog.value.agents && listOf("Aardvark", "Quokka", "Numbat").none(bob::keeps) }
+        until("nothing left of it", { "kept ${bob.keeping("Aardvark", "Quokka", "Numbat")}" }) { !says("Aardvark") && !says("Numbat") && id !in bob.session.catalog.value.agents && bob.keeping("Aardvark", "Quokka", "Numbat").isEmpty() }
     }
 
     @Test fun aPolicyTakesOnlyTheWritingOfADocument() = writingComesAndGoes(ContentKind.Document)
