@@ -624,6 +624,8 @@ fun ConversationScreen(
                             modifier = Modifier.liftBackdrop(lift, blur),
                         ) {
                             if (state.created && !deciding) viewers()
+                            // With no button at its end, the title ends as far in as it starts.
+                            if (beside) Spacer(Modifier.width(8.dp))
                             if (automaton != null) com.slopus.happy.ui.automata.AutomatonToggle(automaton)
                             // New work's Shared | Private, where its server makes private tasks.
                             state.newWork?.takeIf { it.privateTasks && it.choice.kind == com.slopus.happy.conversation.WorkKind.Task }?.let { work ->

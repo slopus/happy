@@ -1168,7 +1168,8 @@ class ContentScreensTest {
         until("private tasks") { session.privateTasksAvailable.value }
         host(open("x"), dark = dark, custom = custom)
         until("the page") { shows(if (kind == doc) DocumentScreenTags.TEXT else if (empty) "todo.rows" else "todo.row.todo0") }
-        if (kind == list && !empty) {
+        // What is done lies below a low window's end.
+        if (kind == list && !empty && title == null) {
             until("those done") { shows("todo.completed") }
             rule.node("todo.completed").performClick()
             until("what is done") { shows("todo.row.todo9") }
