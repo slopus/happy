@@ -710,7 +710,7 @@ class ContentScreensTest {
     private fun card() = FakeContentServer.Version(
         "gen_ui", "index.genui.json" to "{}".toByteArray(), ".genui/render.json" to File("src/debug/assets/genui/fixtures/01-stats.json").readBytes(),
     )
-    private val button = hasText("Compare to Q2") and hasClickAction()
+    private val button = hasText("Compare to Q2") and hasClickAction() and !hasAnyAncestor(hasTestTag("chat p"))
     private fun inChat() = rule.onAllNodes(hasText("Compare to Q2", substring = true) and hasAnyAncestor(hasTestTag("chat p")), useUnmergedTree = true).fetchSemanticsNodes().count { it.layoutInfo.isPlaced }
     private fun said() = server.sent.map { it["text"] }
 
@@ -731,7 +731,7 @@ class ContentScreensTest {
         server.losesSends = 1
         rule.onNode(button).assertIsEnabled().performClick()
         until("the conversation, with its words") { shows("chat p") && inChat() == 1 }
-        assertEquals("the card stays beside it", beside, rule.onNode(button).fetchSemanticsNode().layoutInfo.isPlaced && shows(ContentTags.SIDEBAR))
+        if (beside) assertTrue("the card stays beside it", rule.onNode(button).bounds.right <= rule.node("chat p").bounds.left)
         until("its retry") { server.sent.size == 2 }
         aWhile()
         val text = JsonPrimitive("Compare to Q2")

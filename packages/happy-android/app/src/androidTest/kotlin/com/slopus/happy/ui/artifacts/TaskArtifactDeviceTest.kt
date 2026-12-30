@@ -11,6 +11,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
@@ -52,10 +57,12 @@ import com.slopus.happy.ui.content.ContentEffects
 import com.slopus.happy.ui.content.ContentPageEntry
 import com.slopus.happy.ui.content.ContentTags
 import com.slopus.happy.ui.content.contentAbout
+import com.slopus.happy.ui.conversation.ConversationPlace
 import com.slopus.happy.ui.conversation.ConversationRoute
 import com.slopus.happy.ui.conversation.ConversationScreen
 import com.slopus.happy.ui.conversation.ConversationScreenActions
 import com.slopus.happy.ui.conversation.ConversationScreenTags
+import com.slopus.happy.ui.conversation.makeConversation
 import com.slopus.happy.ui.layout.ProvideWindowLayout
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.ThemePreference
@@ -87,7 +94,8 @@ import kotlin.concurrent.thread
  * over a server that answers `/v0/task-artifacts/{agentId}` as the contract
  * has it, in this test's memory, its web pages by the real WebView and
  * BrowserProxy. Each type light and dark, a plain chat that turns while it is
- * open, and a version that arrives live. Screenshots go to the app's files,
+ * open, a version that arrives live, a card's button that speaks in the chat, a
+ * task lost while it is open, and a type this app doesn't know. Screenshots go to the app's files,
  * `task-artifacts/` (`-e shots tablet` names a device in them).
  */
 @RunWith(AndroidJUnit4::class)
@@ -106,6 +114,11 @@ class TaskArtifactDeviceTest {
     /** What the fake server was asked, by either way. */
     private val asked = CopyOnWriteArrayList<String>()
     private val frames = Channel<String>(Channel.UNLIMITED)
+    private val sent = CopyOnWriteArrayList<String>()
+    /** Tasks their reader lost, and whose page's stream ended with it, with a last word or without. */
+    private val gone = CopyOnWriteArrayList<String>()
+    private val ended = CopyOnWriteArrayList<String>()
+    @Volatile private var saysClosed = false
     @Volatile private var turned = false
     private val versions = LinkedHashMap<String, MutableList<Pair<String, List<Pair<String, ByteArray>>>>>()
 
@@ -116,6 +129,20 @@ class TaskArtifactDeviceTest {
         <script>
         fetch('/api/v1/kv/entry?key=a').then(r=>r.text()).then(t=>{document.getElementById('kv').textContent='Page API answered: '+t});
         var was=localStorage.getItem('seen');localStorage.setItem('seen','yes');document.getElementById('ls').textContent=was?'Storage shared':'Storage is new';
+        </script></body></html>
+    """.trimIndent().toByteArray()
+
+    /** A page that listens, writes, and reads again what it has: each answer in its own words. */
+    private fun board() = """
+        <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Board</title>
+        <style>body{font:17px sans-serif;margin:0;padding:24px;background:#f3efff;color:#13233a}.c{background:#fff;border-radius:14px;padding:16px;margin:12px 0}</style></head>
+        <body><h1>Team board</h1><div class="c" id="s">Connecting…</div><div class="c" id="w">Writing…</div><div class="c" id="e">Reading…</div>
+        <script>
+        var put=function(id,t){document.getElementById(id).textContent=t};
+        fetch('/api/v1/kv/entry?key=a',{method:'PUT',body:'{}'}).then(r=>put('w','Write answered '+r.status));
+        fetch('/api/v1/kv/entry?key=a',{cache:'no-store',headers:{'If-None-Match':'"1"'}}).then(r=>put('e','Read again answered '+r.status));
+        var es=new EventSource('/api/v1/topics/stream');
+        es.onmessage=function(m){put('s','Stream says '+m.data)};
         </script></body></html>
     """.trimIndent().toByteArray()
 
@@ -140,13 +167,14 @@ class TaskArtifactDeviceTest {
     }
 
     private fun mime(path: String) = when (path.substringAfterLast('.')) {
-        "html" -> "text/html"; "md" -> "text/markdown"; "png" -> "image/png"; "pdf" -> "application/pdf"; else -> "application/json"
+        "html" -> "text/html"; "md" -> "text/markdown"; "png" -> "image/png"; "pdf" -> "application/pdf"; "mp4" -> "video/mp4"; else -> "application/json"
     }
 
     /** `/v0/task-artifacts/{agentId}` and what is under it: a type and a body; null where there is none. */
     private fun artifact(path: String): Pair<String, ByteArray>? {
         val parts = path.substringBefore('?').removePrefix("/v0/task-artifacts/").split('/')
         val id = parts[0]
+        if (id in gone) return null
         val all = synchronized(versions) { versions[id]?.toList() } ?: return null
         fun json(text: String) = "application/json" to text.toByteArray()
         fun manifest(number: Int): String {
@@ -154,7 +182,7 @@ class TaskArtifactDeviceTest {
             return """{"artifactId":"$id","number":$number,"major":1,"minor":${number - 1},"title":"${TITLES[id]}","createdAt":${System.currentTimeMillis()},"createdBy":{"kind":"agent","agentId":"$id"},"entry":${files.first()},"files":[${files.joinToString(",")}]}"""
         }
         return when {
-            parts.size == 1 -> json("""{"artifact":{"id":"$id","type":"${all.last().first}","title":"${TITLES[id]}","status":"active","latestVersion":${all.size},"version":"0${all.size}","canEdit":true}}""")
+            parts.size == 1 -> json("""{"artifact":{"id":"$id","type":"${all.last().first}","title":"${TITLES[id]}","status":"active","latestVersion":${all.size},"version":"0${all.size}","canEdit":${id !in READ}}}""")
             parts[1] == "api" -> json("""{"value":"hello from the task"}""")
             parts[1] != "versions" -> null
             parts.size == 2 -> json("""{"versions":[${all.indices.reversed().joinToString(",") { manifest(it + 1) }}],"nextPageCursor":null}""")
@@ -178,6 +206,20 @@ class TaskArtifactDeviceTest {
             }
             val target = head.toString().substringBefore("\r\n").split(' ')[1]
             asked += "SOCKET $target"
+            val id = target.removePrefix("/v0/task-artifacts/").substringBefore('/')
+            fun answer(status: String, headers: String = "") = socket.getOutputStream().apply { write("HTTP/1.1 $status\r\nCache-Control: private, no-store\r\n$headers\r\n".toByteArray()); flush() }
+            if ("/api/" in target && id !in gone) {
+                if (target.substringBefore('?').endsWith("/topics/stream")) return stream(socket, id)
+                if (!head.startsWith("GET ")) {
+                    // Its body, which is one buffer here, goes unread with the connection.
+                    answer(if (id in READ) "403 Forbidden" else "200 OK", "Content-Length: 0\r\nConnection: close\r\n")
+                    return
+                }
+                if ("if-none-match" in head.toString().lowercase()) {
+                    answer("304 Not Modified", "ETag: \"1\"\r\n")
+                    continue
+                }
+            }
             val (type, body) = artifact(target) ?: ("text/plain" to ByteArray(0))
             socket.getOutputStream().apply {
                 write("HTTP/1.1 ${if (body.isEmpty()) "404 Not Found" else "200 OK"}\r\nContent-Type: $type\r\nCache-Control: private, no-store\r\nContent-Length: ${body.size}\r\n\r\n".toByteArray() + body)
@@ -186,10 +228,21 @@ class TaskArtifactDeviceTest {
         }
     }
 
+    /** The page's stream, until its reader loses the task: then a last frame says so, or none does. */
+    private fun stream(socket: Socket, id: String) = socket.getOutputStream().run {
+        fun chunk(text: String) { write("${text.length.toString(16)}\r\n$text\r\n".toByteArray()); flush() }
+        write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: private, no-store\r\nTransfer-Encoding: chunked\r\n\r\n".toByteArray())
+        chunk("data: hello\n\n")
+        while (id !in gone) Thread.sleep(50)
+        if (saysClosed) chunk("event: closed\ndata: {\"reason\":\"artifact_deleted\"}\n\n")
+        ended += id
+        write("0\r\n\r\n".toByteArray()); flush()
+    }
+
     private inner class Server : Transport {
         private fun about(id: String) = if (id == PLAIN && !turned) "" else ""","about":{"kind":"artifact","id":"$id","format":1}"""
         private fun agent(id: String) = """{"id":"$id","workspaceId":"w$id","version":"01","status":"idle","parentAgentId":null,"rootAgentId":"$id","subtask":false,"userVisible":true,"title":"${TITLES[id]}","titleStatus":"ready","pendingQuestionId":null,"unread":null,"subtasks":[],"orderKey":null,"archivedAt":null,"createdAt":1,"updatedAt":2${about(id)}}"""
-        private fun task(id: String) = """{"id":"task-$id","name":"${TITLES[id]}","version":"01","status":"active","archivedAt":null,"agent":${agent(id)},"ownerUserId":"u1","private":false,"draft":false,"canEdit":true,"canArchive":true,"createdAt":1,"avatar":null${about(id)}}"""
+        private fun task(id: String) = """{"id":"task-$id","name":"${TITLES[id]}","version":"01","status":"active","archivedAt":null,"agent":${agent(id)},"ownerUserId":"u1","private":false,"draft":false,"canEdit":${id !in READ},"canArchive":true,"createdAt":1,"avatar":null${about(id)}}"""
         private val health = """{"ready":true,"version":{"protocol":30,"daemon":"1.0"},"capabilities":{"entityAvatars":true,"entityIcons":true,"entityCanEdit":true}}"""
         private val config = """{"node":{"name":"Acme","avatar":null},"featureFlags":["task_artifacts"],"taskContentKinds":[]}"""
 
@@ -198,7 +251,7 @@ class TaskArtifactDeviceTest {
             fun ok(text: String) = TransportResponse(200, mapOf("content-type" to "application/json"), text.toByteArray())
             val route = path.substringBefore('?')
             if (method == "GET" && route.startsWith("/v0/task-artifacts/")) artifact(route)?.let { (type, bytes) ->
-                val (from, to) = headers["Range"]?.removePrefix("bytes=")?.split('-')?.map(String::toInt) ?: return TransportResponse(200, mapOf("content-type" to type), bytes)
+                val (from, to) = headers["Range"]?.removePrefix("bytes=")?.split('-')?.map { it.toIntOrNull() ?: Int.MAX_VALUE } ?: return TransportResponse(200, mapOf("content-type" to type), bytes)
                 val end = minOf(to, bytes.size - 1)
                 return TransportResponse(206, mapOf("content-type" to type, "content-range" to "bytes $from-$end/${bytes.size}"), bytes.copyOfRange(from, end + 1))
             }
@@ -206,8 +259,12 @@ class TaskArtifactDeviceTest {
                 route == "/v0/health" -> ok(health)
                 route == "/v0/config" -> ok("""{"config":$config}""")
                 route == "/v0/permissions" -> ok("""{"owner":false,"granted":["content.write"],"known":["content.write"]}""")
+                gone.any { route.startsWith("/v0/agents/$it") } -> TransportResponse(403, body = """{"error":"No.","code":"no_access"}""".toByteArray())
+                method == "POST" && route.endsWith("/send") -> { sent += body!!.decodeToString(); ok("{}") }
+                route.startsWith("/v0/agents/") && route.endsWith("/bootstrap") -> ok("""{"agent":${agent(route.split('/')[3])},"mode":{"providerId":"codex","modelId":"openai/gpt-5.6-sol","effort":"medium","serviceTier":null,"permissionMode":"auto"},"pending":[],"cursor":"c0"}""")
+                route.startsWith("/v0/agents/") && route.endsWith("/messages") -> ok("""{"runs":[],"hasMore":false,"cursor":"c0"}""")
                 route == "/v0/bootstrap/desktop" -> ok(
-                    """{"health":$health,"config":$config,"projects":[],"workspaces":[],"bots":[],"tasks":[${TITLES.keys.joinToString(",", transform = ::task)}],"taskMemberships":[${TITLES.keys.mapIndexed { index, id -> """{"taskId":"task-$id","orderKey":"$index"}""" }.joinToString(",")}],"cursor":"c0","profile":{"userId":"u1"}}""",
+                    """{"health":$health,"config":$config,"projects":[],"workspaces":[],"bots":[],"tasks":[${(TITLES.keys - gone).joinToString(",", transform = ::task)}],"taskMemberships":[${(TITLES.keys - gone).mapIndexed { index, id -> """{"taskId":"task-$id","orderKey":"$index"}""" }.joinToString(",")}],"cursor":"c0","profile":{"userId":"u1"}}""",
                 )
                 route.startsWith("/v0/agents/") && route.count { it == '/' } == 3 -> ok("""{"agent":${agent(route.substringAfterLast('/'))}}""")
                 else -> TransportResponse(404, body = """{"error":"Not found.","code":"not_found"}""".toByteArray())
@@ -258,6 +315,11 @@ class TaskArtifactDeviceTest {
         publish("game", "html", "index.html" to html("Runs as an app", "#e9f7ec", app = true))
         publish("notes", "markdown", "index.md" to "# Launch plan\n\nShip on **Friday**.\n\n![Sunset](sunset.png)\n\n- Write the notes\n- Tell the team\n\nSee [the details](details.md).".toByteArray(), "sunset.png" to picture(), "details.md" to "# The details\n\nAll of them.".toByteArray())
         publish("stats", "gen_ui", "index.genui.json" to "{}".toByteArray(), ".genui/render.json" to app.assets.open("genui/fixtures/01-stats.json").use { it.readBytes() })
+        publish("facts", "gen_ui", "index.genui.json" to "{}".toByteArray(), ".genui/render.json" to app.assets.open("genui/fixtures/01-stats.json").use { it.readBytes() })
+        publish("board", "html", "index.html" to board())
+        publish("clip", "video", "clip.mp4" to instrumentation.context.assets.open("sample.mp4").use { it.readBytes() })
+        publish("series", "image_series", "1-dusk.png" to picture(), "2-later.png" to picture(), "3-night.png" to picture())
+        publish("hologram", "hologram", "index.holo" to ByteArray(3))
         publish("sunset", "image", "sunset.png" to picture())
         publish("report", "document", "Quarterly report.pdf" to pdf())
         publish(PLAIN, "markdown", "index.md" to "# Packing list\n\n1. Sun cream\n2. Passport".toByteArray())
@@ -297,7 +359,8 @@ class TaskArtifactDeviceTest {
                                 composable<ConversationRoute> { entry ->
                                     val route = entry.toRoute<ConversationRoute>()
                                     ContentPageEntry(session, nav, entry, route) { place ->
-                                        ConversationScreen(
+                                        if (id in TALKS) Talk(id, place)
+                                        else ConversationScreen(
                                             ConversationState(created = true, loaded = true, rows = rows, agent = AgentInfo(id, "w1", null, TITLES.getValue(id), "idle", null, null, 1, 1, 0, 2)),
                                             ConversationScreenActions(onBack = place.onBack), about = place.content?.let { content -> contentAbout(content) }, beside = place.beside, bubbles = true,
                                         )
@@ -313,6 +376,15 @@ class TaskArtifactDeviceTest {
         }
     }
 
+    /** The conversation the session holds, as the app's page has it. */
+    @Composable
+    private fun Talk(id: String, place: ConversationPlace) {
+        val hold = remember(id) { session.conversations.hold(id) { session.makeConversation(id, null) } }
+        DisposableEffect(hold) { onDispose { hold.release() } }
+        val state by hold.conversation.state.collectAsState()
+        ConversationScreen(state, ConversationScreenActions(onBack = place.onBack), about = place.content?.let { contentAbout(it) }, beside = place.beside, bubbles = true, sent = place.sent)
+    }
+
     private fun sees(what: BySelector, words: String) = assertTrue("never came: $words; asked ${asked.takeLast(10)}", device.wait(Until.hasObject(what), 30_000))
     private fun text(words: String) = By.textContains(words)
 
@@ -326,7 +398,7 @@ class TaskArtifactDeviceTest {
     private fun nothingOfTheCatalog() = assertFalse("$asked", asked.any { it.substringAfter(' ').startsWith("/v0/artifacts/") })
 
     private fun types(dark: Boolean) {
-        for ((id, words) in listOf("page" to "Trip board", "notes" to "Ship on", "stats" to null, "sunset" to null, "report" to "Quarterly report.pdf")) {
+        for ((id, words) in listOf("page" to "Trip board", "notes" to "Ship on", "stats" to null, "sunset" to null, "report" to "Quarterly report.pdf", "clip" to null, "series" to null)) {
             open(id, dark)
             sees(By.res(ContentTags.SIDEBAR), "$id's page")
             if (words != null) sees(text(words), words)
@@ -397,8 +469,68 @@ class TaskArtifactDeviceTest {
     @Test fun aVersionArrivesLight() = live(false)
     @Test fun aVersionArrivesDark() = live(true)
 
+    /** A card's button speaks in the task's conversation, which comes to show it; who only reads has it off. */
+    private fun buttonSpeaks(dark: Boolean) {
+        val words = "Compare to Q2"
+        open("facts", dark)
+        sees(text(words), "the reader's card")
+        assertFalse("off", device.wait(Until.findObject(By.clickable(true).enabled(true).hasDescendant(text(words))), 1_000) != null)
+        device.findObject(text(words)).click()
+        shot("button-reader", dark)
+        open("stats", dark)
+        sees(text(words), "the card")
+        device.findObject(text(words)).click()
+        sees(By.res(ContentTags.SIDEBAR_COLUMN), "its conversation")
+        val end = System.currentTimeMillis() + 15_000
+        while (sent.isEmpty() && System.currentTimeMillis() < end) Thread.sleep(50)
+        shot("button-sent", dark)
+        assertEquals("$sent", 1, sent.count { "\"text\":\"$words\"" in it })
+        assertTrue("to its own task", asked.count { it.endsWith("/send") } == 1 && "POST /v0/agents/stats/send" in asked)
+        nothingOfTheCatalog()
+    }
+    @Test fun aButtonSpeaksLight() = buttonSpeaks(false)
+    @Test fun aButtonSpeaksDark() = buttonSpeaks(true)
+
+    /** A reader's page reads and listens, and is told 403 when it writes; losing the task ends its stream, and the page closes and says so. */
+    private fun loses(dark: Boolean, closed: Boolean) {
+        saysClosed = closed
+        open("board", dark)
+        sees(text("Stream says hello"), "the stream")
+        sees(text("Write answered 403"), "the refusal")
+        sees(text("Read again answered 304"), "nothing new")
+        shot("reader", dark)
+        gone += "board"
+        val end = System.currentTimeMillis() + 15_000
+        while ("board" !in ended && System.currentTimeMillis() < end) Thread.sleep(50)
+        assertTrue("the stream ended", "board" in ended)
+        shot("lost-1-stream-ended", dark)
+        assertTrue("an ended stream closes nothing by itself", device.hasObject(By.res(ContentTags.SIDEBAR)))
+        if (closed) tell("task.left", """{"membership":{"taskId":"task-board","orderKey":"1"}}""") else tell("policies.changed", "{}")
+        sees(text("no longer available"), "why it closed")
+        sees(By.text("home"), "the page before")
+        assertFalse(device.hasObject(text("Team board")))
+        shot("lost-2-closed", dark)
+        nothingOfTheCatalog()
+    }
+    @Test fun losingItWithALastWordLight() = loses(false, closed = true)
+    @Test fun losingItWithNoneDark() = loses(true, closed = false)
+
+    private fun unknown(dark: Boolean) {
+        open("hologram", dark)
+        sees(text("something we can keep"), "its conversation")
+        assertTrue("no page of its own", device.wait(Until.gone(By.res(ContentTags.SIDEBAR)), 10_000))
+        shot("unknown-type", dark)
+        assertTrue(asked.any { "/v0/task-artifacts/hologram" in it })
+    }
+    @Test fun anUnknownTypeIsAPlainTaskLight() = unknown(false)
+    @Test fun anUnknownTypeIsAPlainTaskDark() = unknown(true)
+
     private companion object {
         const val PLAIN = "trip"
-        val TITLES = linkedMapOf("page" to "Lisbon trip", "game" to "Paddle", "notes" to "Launch plan", "stats" to "This week", "sunset" to "Sunset", "report" to "Quarterly report", PLAIN to "Pack for Lisbon")
+        /** Those the person only reads, and those whose conversation is a real one. */
+        val READ = setOf("facts", "board")
+        val TALKS = setOf("facts", "stats")
+        val TITLES = linkedMapOf("page" to "Lisbon trip", "game" to "Paddle", "notes" to "Launch plan", "stats" to "This week", "sunset" to "Sunset", "report" to "Quarterly report",
+            "facts" to "Third quarter", "board" to "Team board", "clip" to "Demo clip", "series" to "Dusk to night", "hologram" to "Hologram", PLAIN to "Pack for Lisbon")
     }
 }
