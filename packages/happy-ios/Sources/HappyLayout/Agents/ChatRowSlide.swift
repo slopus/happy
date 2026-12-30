@@ -18,4 +18,9 @@ public enum ChatRowSlide {
         let trailing = after.minX - (width - after.maxX) > 0.5
         return trailing ? before.maxX - after.maxX : before.minX - after.minX
     }
+
+    /// Whether the message is on other lines at the new width.
+    public static func rewraps(from before: CGRect, to after: CGRect) -> Bool {
+        !before.isNull && !after.isNull && (abs(before.height - after.height) > 0.5 || abs(before.width - after.width) > 0.5)
+    }
 }

@@ -294,12 +294,21 @@ final class AgentChatUltraList: UIView {
         flight?.follow(in: list)
     }
 
-    /// What each row view showed before a new width, and how far a slide
-    /// still under way had it from its place.
-    private func shownRows() -> [String: (plan: ChatRowPlan, offset: CGFloat)] {
+    /// What a row view showed before a new width: its plan, how far a slide
+    /// still under way had it from its place, and a picture of it if its
+    /// words wrap anew.
+    fileprivate struct ShownRow {
+        var plan: ChatRowPlan
+        var offset: CGFloat = 0
+        var picture: UIView?
+    }
+
+    private func shownRows() -> [String: ShownRow] {
         guard window != nil, UIView.inheritedAnimationDuration > 0 else { return [:] }
-        var shown: [String: (plan: ChatRowPlan, offset: CGFloat)] = [:]
-        for case let view as AgentChatRowView in list.loadedItemViews { shown[view.row.identity] = (view.plan, view.slideOffset) }
+        var shown: [String: ShownRow] = [:]
+        for case let view as AgentChatRowView in list.loadedItemViews {
+            shown[view.row.identity] = ShownRow(plan: view.plan, offset: view.slideOffset, picture: inPlacePlan(for: view.row).flatMap { view.picture(before: $0, in: self) })
+        }
         return shown
     }
 
@@ -307,13 +316,12 @@ final class AgentChatUltraList: UIView {
     /// while its box still grows or narrows on the panel's curve. What a
     /// message stands by (its bubble's trailing edge, an agent's words'
     /// leading one) starts from where it was and goes with the box.
-    private func slideRows(from shown: [String: (plan: ChatRowPlan, offset: CGFloat)]) {
+    private func slideRows(from shown: [String: ShownRow]) {
         let timing = window != nil && UIView.inheritedAnimationDuration > 0 ? resizeTiming : nil
         for case let view as AgentChatRowView in list.loadedItemViews {
             guard let timing else { view.stopSliding(); continue }
             // A row the new width brings on was laid out, unseen, at the old one.
-            let was = shown[view.row.identity] ?? (view.row.plan, 0)
-            view.slide(from: was.plan, offset: was.offset, timing: timing)
+            view.slide(from: shown[view.row.identity] ?? ShownRow(plan: view.row.plan), timing: timing)
         }
     }
 
@@ -951,7 +959,9 @@ final class AgentChatRowView: ListRowView, UIGestureRecognizerDelegate {
     }
 
     private static let slideKey = "width.slide"
-    private static let dissolveKey = "width.dissolve"
+    private static let appearKey = "width.appear"
+    /// The drawing before a width change, dissolving over the one after.
+    private var leaving: UIView?
 
     /// How far a width change's slide has the drawing from its place now.
     var slideOffset: CGFloat {
@@ -959,37 +969,80 @@ final class AgentChatRowView: ListRowView, UIGestureRecognizerDelegate {
         return shown.position.x - canvas.layer.position.x
     }
 
-    func stopSliding() {
-        for layer in [canvas.layer, reveal.overlay, reveal.ground.layer] {
-            layer.removeAnimation(forKey: Self.slideKey)
-            layer.removeAnimation(forKey: Self.dissolveKey)
-        }
+    /// The part of the drawing on screen, before `next` takes its place;
+    /// nil where the two are the same lines.
+    fileprivate func picture(before next: ChatRowPlan, in host: UIView) -> UIView? {
+        guard ChatRowSlide.rewraps(from: plan.messageFrame, to: next.messageFrame), !reveal.isActive, !isLifted else { return nil }
+        // The host is as wide as it will be already: only its height counts.
+        let band = canvas.convert(host.bounds, from: host)
+        let shown = canvas.bounds.intersection(CGRect(x: 0, y: band.minY, width: canvas.bounds.width, height: band.height)).integral
+        guard !shown.isEmpty, let picture = canvas.resizableSnapshotView(from: shown, afterScreenUpdates: false, withCapInsets: .zero) else { return nil }
+        picture.frame = shown
+        picture.isUserInteractionEnabled = false
+        picture.accessibilityElementsHidden = true
+        return picture
+    }
+
+    fileprivate func stopSliding() {
+        for layer in [canvas.layer, reveal.overlay, reveal.ground.layer] { layer.removeAnimation(forKey: Self.slideKey) }
+        canvas.layer.removeAnimation(forKey: Self.appearKey)
+        leaving?.removeFromSuperview()
+        leaving = nil
     }
 
     /// The drawing goes from where `before` had it, in a row whose box is
     /// changing width on `timing`'s curve, to its own place. Words that
-    /// wrap anew dissolve into their new lines on the way.
-    func slide(from before: ChatRowPlan, offset: CGFloat, timing: CABasicAnimation) {
+    /// wrap anew come through what they were, the edge they stand by the
+    /// same in both.
+    fileprivate func slide(from before: AgentChatUltraList.ShownRow, timing: CABasicAnimation) {
         stopSliding()
-        guard before !== plan else { return }
-        let from = ChatRowSlide.offset(from: before.messageFrame, to: plan.messageFrame, width: plan.size.width) + offset
-        let rewraps = abs(before.size.height - plan.size.height) > 0.5 || abs(before.messageFrame.width - plan.messageFrame.width) > 0.5
-        for layer in [canvas.layer, reveal.overlay, reveal.ground.layer] {
-            if abs(from) > 0.1, let slide = timing.copy() as? CABasicAnimation {
-                slide.keyPath = "position.x"
-                slide.isAdditive = true
-                slide.fromValue = from
-                slide.toValue = 0
-                slide.byValue = nil
-                layer.add(slide, forKey: Self.slideKey)
+        guard before.plan !== plan else { return }
+        let apart = ChatRowSlide.offset(from: before.plan.messageFrame, to: plan.messageFrame, width: plan.size.width)
+        var moving = [canvas.layer, reveal.overlay, reveal.ground.layer]
+        if let picture = before.picture {
+            UIView.performWithoutAnimation {
+                picture.frame.origin.x -= apart
+                picture.alpha = 0
+                insertSubview(picture, aboveSubview: canvas)
             }
-            if rewraps, !reveal.isActive {
-                let dissolve = CATransition()
-                dissolve.type = .fade
-                dissolve.duration = timing.duration / Double(timing.speed > 0 ? timing.speed : 1)
-                dissolve.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                layer.add(dissolve, forKey: Self.dissolveKey)
+            leaving = picture
+            moving.append(picture.layer)
+            if let fade = timing.copy() as? CABasicAnimation {
+                fade.keyPath = "opacity"
+                fade.isAdditive = false
+                fade.fromValue = 1
+                fade.toValue = 0
+                fade.byValue = nil
+                CATransaction.begin()
+                CATransaction.setCompletionBlock { [weak self, weak picture] in
+                    picture?.removeFromSuperview()
+                    if let self, leaving === picture { leaving = nil }
+                }
+                picture.layer.add(fade, forKey: "width.dissolve")
+                CATransaction.commit()
             }
+            // In by half the way, over which the old one is still most of it:
+            // the bubble never thins out, nor shows both shapes at once at first.
+            if let appear = timing.copy() as? CABasicAnimation {
+                appear.keyPath = "opacity"
+                appear.isAdditive = false
+                appear.fromValue = 0
+                appear.toValue = canvas.layer.opacity
+                appear.byValue = nil
+                appear.duration = timing.duration / 2
+                canvas.layer.add(appear, forKey: Self.appearKey)
+            }
+        }
+        let from = apart + before.offset
+        guard abs(from) > 0.1 else { return }
+        for layer in moving {
+            guard let slide = timing.copy() as? CABasicAnimation else { continue }
+            slide.keyPath = "position.x"
+            slide.isAdditive = true
+            slide.fromValue = from
+            slide.toValue = 0
+            slide.byValue = nil
+            layer.add(slide, forKey: Self.slideKey)
         }
     }
 
