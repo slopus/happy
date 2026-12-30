@@ -148,7 +148,7 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
         guard titleLabel.alpha == 0 else { return }
         let words: [UIView] = [titleLabel, bodyLabel, perks]
         guard view.window != nil, !UIAccessibility.isReduceMotionEnabled else { return words.forEach { $0.alpha = 1 } }
-        UIView.animate(withDuration: 0.2) { words.forEach { $0.alpha = 1 } }
+        OnboardingChatMotion.change { words.forEach { $0.alpha = 1 } }
     }
 
     // MARK: Adding a card

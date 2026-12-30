@@ -21,25 +21,25 @@ final class StartLayoutTests: XCTestCase {
         StartLayout(size: size ?? phone, safeArea: safeArea ?? safe, button: button, slides: slides ?? self.slides(), dots: dots)
     }
 
-    func testStartSitsFortyEightAboveTheBottomInset() {
+    func testStartSitsSixteenAboveTheBottomInset() {
         let layout = layout()
-        XCTAssertEqual(layout.button.maxY, 852 - 34 - 48)
+        XCTAssertEqual(layout.button.maxY, 852 - 34 - 16)
         XCTAssertEqual(layout.contentHeight, 759)
         XCTAssertEqual(layout.cloud, .zero)
     }
 
-    /// Happy Cloud's text action sits 12 under Start and 24 above the
-    /// bottom inset; Start rises from its 48 to make room, and the slides
+    /// Happy Cloud's second action sits 12 under Start and 16 above the
+    /// bottom inset; Start rises to make room, and the slides
     /// stay centred between the top row and Start.
     func testCloudAndStartShareTheWiderLabelAndKeepTheirGap() {
         let layout = StartLayout(size: phone, safeArea: safe, button: CGSize(width: 120, height: 56),
                                  cloud: CGSize(width: 260, height: 56), slides: slides(), dots: dots)
-        XCTAssertEqual(layout.button, CGRect(x: 56.5, y: 670, width: 280, height: 56))
-        XCTAssertEqual(layout.cloud, CGRect(x: 56.5, y: 738, width: 280, height: 56))
+        XCTAssertEqual(layout.button, CGRect(x: 56.5, y: 678, width: 280, height: 56))
+        XCTAssertEqual(layout.cloud, CGRect(x: 56.5, y: 746, width: 280, height: 56))
         XCTAssertEqual(layout.cloud.minY - layout.button.maxY, 12)
-        XCTAssertEqual(layout.cloud.maxY, 852 - 34 - 24)
-        XCTAssertEqual(layout.bottomPadding, 92)
-        XCTAssertEqual(layout.gallery, CGRect(x: 0, y: 243.5, width: 393, height: 294))
+        XCTAssertEqual(layout.cloud.maxY, 852 - 34 - 16)
+        XCTAssertEqual(layout.bottomPadding, 84)
+        XCTAssertEqual(layout.gallery, CGRect(x: 0, y: 245.5, width: 393, height: 298))
         XCTAssertEqual(layout.gallery.minY - layout.more.maxY, layout.button.minY - layout.gallery.maxY, accuracy: 0.001)
         XCTAssertEqual(layout.contentHeight, 759)
     }
@@ -49,11 +49,11 @@ final class StartLayoutTests: XCTestCase {
                                  safeArea: LayoutInsets(top: 0, left: 59, bottom: 21, right: 59),
                                  button: CGSize(width: 120, height: 56), cloud: CGSize(width: 260, height: 56),
                                  slides: slides(), dots: dots)
-        XCTAssertEqual(layout.button, CGRect(x: 286, y: 318, width: 280, height: 56))
-        XCTAssertEqual(layout.cloud, CGRect(x: 286, y: 386, width: 280, height: 56))
-        XCTAssertEqual(layout.gallery, CGRect(x: 59, y: 68, width: 734, height: 234))
-        XCTAssertEqual(layout.contentHeight, 466)
-        XCTAssertEqual(layout.cloud.maxY + 24, layout.contentHeight)
+        XCTAssertEqual(layout.button, CGRect(x: 286, y: 322, width: 280, height: 56))
+        XCTAssertEqual(layout.cloud, CGRect(x: 286, y: 390, width: 280, height: 56))
+        XCTAssertEqual(layout.gallery, CGRect(x: 59, y: 68, width: 734, height: 238))
+        XCTAssertEqual(layout.contentHeight, 462)
+        XCTAssertEqual(layout.cloud.maxY + 16, layout.contentHeight)
     }
 
     func testStartIsAsWideAsItsLabelAtLeast280AndCentred() {
@@ -77,7 +77,7 @@ final class StartLayoutTests: XCTestCase {
     func testTheSlidesAreCentredBetweenTheTopRowAndStart() {
         let layout = layout()
         // Tallest words: two title lines and two body lines.
-        let words: CGFloat = 68 + 8 + 48
+        let words: CGFloat = 68 + 12 + 48
         XCTAssertEqual(layout.pager, CGRect(x: 0, y: 0, width: 393, height: 96 + 24 + words))
         XCTAssertEqual(layout.gallery.height, layout.pager.height + 24 + 26)
         XCTAssertEqual(layout.gallery.minY - layout.more.maxY, layout.button.minY - layout.gallery.maxY, accuracy: 0.001)
@@ -101,7 +101,7 @@ final class StartLayoutTests: XCTestCase {
         XCTAssertEqual(layout.metal.midX, layout.art.midX, accuracy: 0.001)
         XCTAssertEqual(layout.metal.midY, layout.art.midY, accuracy: 0.001)
         XCTAssertEqual(Set(layout.titles.map(\.minY)), [120])
-        XCTAssertEqual(Set(layout.bodies.map(\.minY)), [120 + 68 + 8])
+        XCTAssertEqual(Set(layout.bodies.map(\.minY)), [120 + 68 + 12])
         for (title, body) in zip(layout.titles, layout.bodies) {
             XCTAssertEqual(title.minX, 24)
             XCTAssertEqual(title.width, 345)
@@ -111,7 +111,7 @@ final class StartLayoutTests: XCTestCase {
         XCTAssertEqual(layout.bodies[3].maxY, layout.pager.height)
         // The room is the tallest title's and the tallest line's, though no one slide has both.
         let mixed = self.layout(slides: slides([(1, 2), (2, 1)]))
-        XCTAssertEqual(mixed.pager.height, 96 + 24 + 68 + 8 + 48)
+        XCTAssertEqual(mixed.pager.height, 96 + 24 + 68 + 12 + 48)
     }
 
     func testPagesSitSideBySide() {
@@ -150,7 +150,7 @@ final class StartLayoutTests: XCTestCase {
         let layout = layout(size: CGSize(width: 393, height: 300), button: CGSize(width: 120, height: 180))
         XCTAssertEqual(layout.gallery.minY, 59 + 52 + 16, accuracy: 0.001)
         XCTAssertEqual(layout.button.minY, layout.gallery.maxY + 16, accuracy: 0.001)
-        XCTAssertEqual(layout.contentHeight, 52 + 16 + layout.gallery.height + 16 + 180 + 48, accuracy: 0.001)
+        XCTAssertEqual(layout.contentHeight, 52 + 16 + layout.gallery.height + 16 + 180 + 16, accuracy: 0.001)
     }
 
     func testNoSlidesLeaveTheArtAndDotsAlone() {
@@ -169,8 +169,8 @@ final class StartLayoutTests: XCTestCase {
                         slides: slides(), dots: dots, galleryTop: top)
         }
         let centred = layout(nil)
-        XCTAssertEqual(centred.gallery.minY, 243.5)
-        XCTAssertEqual(layout(200).gallery, CGRect(x: 0, y: 200, width: 393, height: 294))
+        XCTAssertEqual(centred.gallery.minY, 245.5)
+        XCTAssertEqual(layout(200).gallery, CGRect(x: 0, y: 200, width: 393, height: 298))
         XCTAssertEqual(layout(0).gallery.minY, 59 + 52)
         XCTAssertEqual(layout(800).gallery.maxY, centred.button.minY - 16)
         for top in [0, 200, 800] as [CGFloat] {

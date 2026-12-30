@@ -49,7 +49,7 @@ final class StartGalleryView: UIView, UIScrollViewDelegate {
     /// Desktop holds a slide 15 s for its longer words; a phone's are one
     /// line.
     static let advanceInterval: TimeInterval = 8
-    static let crossfade: TimeInterval = 0.35
+    static let crossfade: TimeInterval = OnboardingChatLayout.Motion.change
     /// The beat between one slide's scene coming on and the next's.
     static let stageDelay: TimeInterval = 0.25
 

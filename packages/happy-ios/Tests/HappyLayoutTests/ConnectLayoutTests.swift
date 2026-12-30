@@ -48,8 +48,8 @@ final class ConnectLayoutTests: XCTestCase {
             }
         }
         let (layout, _) = layout()
-        XCTAssertEqual(layout.primary, CGRect(x: 56.5, y: 852 - 34 - 24 - 56 - 12 - 56, width: 280, height: 56))
-        XCTAssertEqual(layout.secondary, CGRect(x: 56.5, y: 852 - 34 - 24 - 56, width: 280, height: 56))
+        XCTAssertEqual(layout.primary, CGRect(x: 56.5, y: 852 - 34 - 16 - 56 - 12 - 56, width: 280, height: 56))
+        XCTAssertEqual(layout.secondary, CGRect(x: 56.5, y: 852 - 34 - 16 - 56, width: 280, height: 56))
         XCTAssertEqual(layout.contentHeight, 852)
         XCTAssertEqual(layout.fade, [])
     }
@@ -76,14 +76,14 @@ final class ConnectLayoutTests: XCTestCase {
     func testALongListScrollsClearOfTheButtonsAndFades() {
         let layout = servers([300, 300])
         XCTAssertEqual(layout.cards[1].maxY, 807)
-        XCTAssertEqual(layout.primary.minY, 670)
-        // Scrolled to its end, 807 is 16 over 670.
-        XCTAssertEqual(layout.contentHeight, 807 + 16 + (852 - 670))
-        let expected: [(CGFloat, Double)] = [(0, 0), (103, 0), (111, 1), (638, 1), (666, 0), (852, 0)]
+        XCTAssertEqual(layout.primary.minY, 678)
+        // Scrolled to its end, 807 is 16 over 678.
+        XCTAssertEqual(layout.contentHeight, 807 + 16 + (852 - 678))
+        let expected: [(CGFloat, Double)] = [(0, 0), (103, 0), (111, 1), (646, 1), (674, 0), (852, 0)]
         XCTAssertEqual(layout.fade.map(\.alpha), expected.map(\.1))
         for (stop, (y, _)) in zip(layout.fade, expected) { XCTAssertEqual(stop.location, Double(y / 852), accuracy: 0.0001) }
         // One more point than fits is what it takes.
-        let room = 670 - 16 - layout.cards[0].minY
+        let room = 678 - 16 - layout.cards[0].minY
         XCTAssertEqual(servers([room]).contentHeight, 852)
         XCTAssertEqual(servers([room + 1]).contentHeight, 853)
     }
@@ -306,8 +306,8 @@ final class ConnectLayoutTests: XCTestCase {
         XCTAssertEqual(layout.art.minY, 59 + 52 + 16)
         XCTAssertEqual(layout.art.minY, start.gallery.minY)
         XCTAssertGreaterThan(start.cloud.maxY, 400)
-        XCTAssertEqual(layout.secondary, CGRect(x: 56.5, y: 400 - 34 - 24 - 56, width: 280, height: 56))
-        XCTAssertEqual(layout.primary, CGRect(x: 56.5, y: 400 - 34 - 24 - 56 - 12 - 56, width: 280, height: 56))
+        XCTAssertEqual(layout.secondary, CGRect(x: 56.5, y: 400 - 34 - 16 - 56, width: 280, height: 56))
+        XCTAssertEqual(layout.primary, CGRect(x: 56.5, y: 400 - 34 - 16 - 56 - 12 - 56, width: 280, height: 56))
         XCTAssertEqual(layout.contentHeight, layout.steps[1].text.maxY + 16 + 400 - layout.primary.minY)
         XCTAssertEqual(layout.fade.map(\.location), layout.fade.map(\.location).sorted())
     }

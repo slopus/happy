@@ -24,6 +24,7 @@ class CloudEmailStepViewController: CloudStageViewController, CloudSignInStep, U
         self.http = http
         self.field = field
         super.init(context: context, scene: scene, title: title, body: body, primary: primary, secondary: secondary, tertiary: tertiary)
+        header = .form
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }

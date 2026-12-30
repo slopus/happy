@@ -186,8 +186,8 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
     }
 
     private func header() -> UIView {
-        let mark = UIImageView(image: OnboardingProviderMark.tile(provider, side: 36))
-        mark.layer.cornerRadius = 10
+        let mark = UIImageView(image: OnboardingProviderMark.tile(provider, side: SetupStepCardLayout.Metrics.tile))
+        mark.layer.cornerRadius = SetupStepCardLayout.Metrics.tileRadius
         mark.layer.cornerCurve = .continuous
         mark.clipsToBounds = true
         mark.layer.borderWidth = 1
@@ -208,7 +208,7 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
         row.spacing = 12
         row.alignment = .center
         NSLayoutConstraint.activate([
-            mark.widthAnchor.constraint(equalToConstant: 36), mark.heightAnchor.constraint(equalToConstant: 36),
+            mark.widthAnchor.constraint(equalToConstant: SetupStepCardLayout.Metrics.tile), mark.heightAnchor.constraint(equalToConstant: SetupStepCardLayout.Metrics.tile),
             close.widthAnchor.constraint(equalToConstant: 32), close.heightAnchor.constraint(equalToConstant: 32),
             row.heightAnchor.constraint(equalToConstant: 44),
         ])
