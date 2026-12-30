@@ -329,7 +329,7 @@ public actor SyncEngine {
         return cloud && client.signsIn ? .cloud : nil
     }
     /// When the stream last brought a frame, or was paused while live.
-    private var streamHeard: ContinuousClock.Instant?
+    private(set) var streamHeard: ContinuousClock.Instant?
     /// How long the stream may be away and still pick up where it left off.
     private let resumeWindow: Duration
     /// How soon after a read news may read home again: news comes with
