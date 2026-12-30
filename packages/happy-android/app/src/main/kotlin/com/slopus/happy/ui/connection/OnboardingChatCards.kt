@@ -3,7 +3,6 @@ package com.slopus.happy.ui.connection
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,12 +13,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -68,50 +71,40 @@ import com.slopus.happy.ui.chat.MarkdownProse
 import com.slopus.happy.ui.chat.MarkdownView
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
-import com.slopus.happy.ui.components.RoundButton
-import com.slopus.happy.ui.components.RoundButtonSize
 import com.slopus.happy.ui.components.SceneAnimation
 import com.slopus.happy.ui.components.hairline
 import com.slopus.happy.ui.start.StartSpec
-import androidx.compose.ui.platform.LocalUriHandler
-import com.slopus.happy.ui.components.RoundButtonDisplay
-import com.slopus.happy.ui.onboarding.DESKTOP_URL
-import com.slopus.happy.ui.start.InstallSteps
-import com.slopus.happy.ui.start.emphasized
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.WithHappyColors
 import com.slopus.happy.ui.theme.happyTextStyle
 
 /**
- * A setup step's card, and the theme input, in the onboarding chat's own
- * numbers ([OnboardingChatSpec]): a card is a bigger bubble from the agent.
+ * A setup step's card, and the theme input: bigger bubbles of the agent's, on its surface and corners ([chatShape]),
+ * [OnboardingChatSpec]'s for what they share. Its bands ([band] apart): the tile and the title over the status, the
+ * body, the rows, the foot.
  */
 internal object SetupStepCardSpec {
     val padding = 16.dp
+    val band = 12.dp
     val tile = 40.dp
     val tileRadius = 12.dp
+    val glyph = 20.dp
+    /** From the tile, or a row's mark, to the words. */
     val tileGap = 12.dp
-    val glyph = 22.dp
     val title = happyTextStyle(fontSize = 17, lineHeight = 22, weight = FontWeight.SemiBold)
-    val status = happyTextStyle(fontSize = 13, lineHeight = 18)
-    val body = happyTextStyle(fontSize = 15, lineHeight = 21)
+    /** Everything a card says under its title: the status, the body, a row's detail, a look's name. */
+    val secondary = happyTextStyle(fontSize = 13, lineHeight = 18)
     /** The body's room, whatever it says: three lines. */
     const val BODY_LINES = 3
-    val bodyGap = 10.dp
-    val footGap = 12.dp
-    /** The foot: the buttons, or what the step came to, in the same box. */
-    val foot = 44.dp
-    /** Between the two actions of a card that stacks them ([SetupStepWords.stacked]). */
     /** The agent's Markdown in the body's own type, a paragraph's room between its blocks. */
-    val prose = MarkdownProse(body, listGap = 4.dp, gap = 8.dp)
-    /** The quiet word beside the action. */
-    val word = happyTextStyle(fontSize = 15, lineHeight = 20, weight = FontWeight.Medium)
-    val wordStart = 14.dp
-    val wordEnd = 6.dp
+    val prose = MarkdownProse(secondary, listGap = 4.dp, gap = 8.dp)
+    /** The foot: the actions, or what the step came to, in the same box. */
+    val foot = OnboardingChatSpec.option
+    /** Between the quiet words, and from them to the action. */
+    val wordGap = 16.dp
     val result = happyTextStyle(fontSize = 15, lineHeight = 20, weight = FontWeight.Medium)
     /** [result]'s line height by its size, for words that shrink to fit. */
     const val RESULT_LEADING = 20f / 15f
-    val resultLong = happyTextStyle(fontSize = 13, lineHeight = 17)
     val resultGlyph = 18.dp
     val resultInset = 14.dp
     /** Over and under a stacked foot's result, so one line of it makes the same 44 as [foot]. */
@@ -119,27 +112,28 @@ internal object SetupStepCardSpec {
     val resultGap = 8.dp
     /** How much of an earlier card's words shows, once its step is offered again below. */
     const val DIMMED = 0.55f
-    /** The agent's face beside the first bubble of its turn, and the room every agent row keeps for it. */
+    /** The agent's face beside the first row of its turn, and the room every agent row keeps for it. */
     val face = 28.dp
     val faceGap = 8.dp
-    val faceTop = 8.dp
     /** The theme input: a disc for each look, its name under it, the one on now ringed. */
     val swatch = 52.dp
     val ring = 3.dp
     val nameGap = 6.dp
-    val name = happyTextStyle(fontSize = 14, lineHeight = 19)
-    val lookPadding = 14.dp
-    val pickGap = 10.dp
-    /** A found sign-in's row: its mark, what it is and where, and its Import, one height in every state. */
-    val foundGap = 8.dp
-    val foundRow = 52.dp
-    val foundMark = 32.dp
-    val foundMarkRadius = 9.dp
-    val foundGlyph = 18.dp
-    val importWidth = 100.dp
-    val foundTitle = happyTextStyle(fontSize = 15, lineHeight = 20, weight = FontWeight.SemiBold)
-    val foundNote = happyTextStyle(fontSize = 13, lineHeight = 17)
+    /** A row (a found sign-in, a link, a file): its mark, its label over its detail, and one box at its end in every state. */
+    val row = 56.dp
+    val rowMark = 32.dp
+    val rowMarkRadius = 9.dp
+    val rowGlyph = 18.dp
+    val rowTitle = happyTextStyle(fontSize = 15, lineHeight = 20, weight = FontWeight.SemiBold)
+    /** A found sign-in's end box: Import, Try again, Imported. */
+    val rowEnd = 96.dp
+    val rowEndGap = 8.dp
 }
+
+/** [least], or what [lines] tall words need with 4 over and under them, at the reader's text size. */
+@Composable
+internal fun tallEnough(least: Dp, vararg lines: TextStyle): Dp =
+    maxOf(least, with(LocalDensity.current) { lines.fold(0.dp) { sum, style -> sum + style.lineHeight.toDp() } } + 8.dp)
 
 object SetupStepCardTags {
     fun card(item: String) = "onboarding-chat-card-$item"
@@ -358,25 +352,26 @@ internal fun setupStepWords(card: SetupStepCard): SetupStepWords {
 }
 
 /**
- * One setup step's card: the agent's bubble, bigger. The same ground as its
- * bubbles ([agentBubble]: the surface at 96%, a soft shadow, a light
- * hairline), radius 22, padded 16; as wide as the agent's side of the
- * column, to the person's bubbles' trailing edge (Kirill).
+ * One setup step's card: the agent's bubble, bigger. The same ground
+ * ([agentBubble]) and corners ([chatShape]: 20, 6 where it [join]s its
+ * message), padded 16; as wide as the agent's side of the column, to the
+ * person's bubbles' trailing edge (Kirill), 560 at most.
  *
  * Spec: a 40 tile (radius 12, the ink at 7%, 14% in the dark; the step's
- * glyph at 22 in the ink, or a tool's own logo filling it), 12 on, the
- * title in 17/22 semibold over the status in 13/18 at 60%; 10 under, the
- * body in 15/21 at the secondary ink, always three lines of room; 12 under,
- * the foot, 44: the filled pill with the step's action and, beside it, the
- * quiet word in 15/20 medium, 14 before it and 6 after (Skip, Later, Other;
- * Cancel while it works, the pill spinning with one short word), or, once the step is the server's or over, one box
- * in the pills' shape (the ink at 6%, 12% in the dark) with what it came
- * to: a spinner while it waits, a green check when done, a quiet dash when
+ * glyph at 20 in the ink, or a tool's own logo filling it), 12 on, the
+ * title in 17/22 semibold over the status in 13/18; then, 12 apart, the
+ * body in 13/18, always three lines of room, the found sign-ins' rows, 56
+ * each, and the foot, 44: the quiet words from the card's leading edge
+ * (Skip, Later, Other; Cancel while it works) and the step's action
+ * ([ChatAction]) last, to the trailing edge, spinning with one short word
+ * while it works; or, once the step is the server's or over, one box in the
+ * action's shape (the ink at 6%, 12% in the dark) with what it came to: a
+ * spinner while it waits, a green check when done, a quiet dash when
  * skipped.
  *
  * The computer's card has its scene, the TV, in place of a glyph and with
- * no ground of its own, and stacks its two actions, 2 apart; a label too
- * long for one line takes two, never an ellipsis.
+ * no ground of its own; a label too long for one line takes two, never an
+ * ellipsis.
  *
  * What the agent wrote for the body shows in full in place of the three
  * lines, its Markdown as the chat's bubbles draw it, in the card's type;
@@ -384,26 +379,36 @@ internal fun setupStepWords(card: SetupStepCard): SetupStepWords {
  *
  * Every state is the same size (the width and the words decide it, never
  * the phase), so a step that finishes changes nothing around it: the
- * foot cross-fades in place. The earlier card of a step offered again
+ * foot cross-fades in place. Rows that come or go open or close their room
+ * ([growing], told to [onRest]). The earlier card of a step offered again
  * stays as it is, all it says at 55% on the same ground, its foot's box
  * saying "Continued below" beside a down arrow.
  */
 @Composable
-internal fun SetupStepCardView(card: SetupStepCard, ink: Color, onAction: (SetupStepAction) -> Unit, modifier: Modifier = Modifier, onImport: (FoundSignIn) -> Unit = {}) {
+internal fun SetupStepCardView(
+    card: SetupStepCard,
+    ink: Color,
+    onAction: (SetupStepAction) -> Unit,
+    modifier: Modifier = Modifier,
+    join: ChatJoin = ChatJoin(),
+    onRest: (Int) -> Unit = {},
+    onImport: (FoundSignIn) -> Unit = {},
+) {
     val spec = SetupStepCardSpec
     val words = setupStepWords(card)
     val dark = HappyTheme.colors.dark
-    val shape = RoundedCornerShape(OnboardingChatSpec.radius)
-    val shown by animateFloatAsState(if (card.phase == SetupStepCard.Phase.Continued) spec.DIMMED else 1f, tween(220), label = "dim")
+    val quiet = ink.copy(alpha = StartSpec.SECONDARY_ALPHA)
+    val shown by animateFloatAsState(if (card.phase == SetupStepCard.Phase.Continued) spec.DIMMED else 1f, OnboardingMotion.swapping(), label = "dim")
     Column(
         modifier
-            // The agent's side of the column, to the person's bubbles' trailing edge.
-            .fillMaxWidth()
+            .cardWidth()
             .testTag(SetupStepCardTags.card(card.item))
-            .agentBubble(shape, ink)
+            .agentBubble(chatShape(join), ink)
+            .growing(onRest)
             // The ground stays a bubble's; what is on it dims.
             .alpha(shown)
             .padding(spec.padding),
+        verticalArrangement = Arrangement.spacedBy(spec.band),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             StepTile(card.kind, ink, dark)
@@ -411,20 +416,16 @@ internal fun SetupStepCardView(card: SetupStepCard, ink: Color, onAction: (Setup
             Column(Modifier.weight(1f)) {
                 // The agent's title, and the computer's, are never cut; the title is the same in every phase, so the card is one height.
                 Text(words.title, style = spec.title, color = ink, maxLines = if (card.stacked || card.custom?.title != null) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(SetupStepCardTags.TITLE))
-                Text(
-                    words.status, style = spec.status, color = ink.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag(SetupStepCardTags.STATUS),
-                )
+                Text(words.status, style = spec.secondary, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(SetupStepCardTags.STATUS))
             }
         }
-        Spacer(Modifier.height(spec.bodyGap))
         val whole = card.stacked || card.custom?.body != null
         val markdown = card.custom?.bodyMarkdown
-        if (markdown != null) StepMarkdown(markdown, ink.copy(alpha = StartSpec.SECONDARY_ALPHA), spec.prose, Modifier.testTag(SetupStepCardTags.BODY))
-        else Text(
+        if (markdown != null) StepMarkdown(markdown, quiet, spec.prose, Modifier.testTag(SetupStepCardTags.BODY))
+        else if (words.body.isNotEmpty()) Text(
             words.body,
-            style = spec.body,
-            color = ink.copy(alpha = StartSpec.SECONDARY_ALPHA),
+            style = spec.secondary,
+            color = quiet,
             // The app's own: three lines of room whatever it says, so no card is taller than another. The agent's, and the computer's: all of it.
             minLines = if (whole) 1 else spec.BODY_LINES,
             maxLines = if (whole) Int.MAX_VALUE else spec.BODY_LINES,
@@ -433,65 +434,38 @@ internal fun SetupStepCardView(card: SetupStepCard, ink: Color, onAction: (Setup
         )
         // The AI step: what was found on the person's own computers, between how it is done and its own actions.
         if (card.found.isNotEmpty() && card.phase != SetupStepCard.Phase.Continued) {
-            Spacer(Modifier.height(spec.foundGap))
-            Column(Modifier.fillMaxWidth().testTag(SetupStepCardTags.FOUND), verticalArrangement = Arrangement.spacedBy(spec.foundGap)) {
+            Column(Modifier.fillMaxWidth().testTag(SetupStepCardTags.FOUND)) {
                 for (found in card.found) {
                     androidx.compose.runtime.key(found.id) { FoundSignInRow(found, ink, dark, enabled = card.open && card.acts, onImport = { onImport(found) }) }
                 }
             }
         }
-        Spacer(Modifier.height(spec.footGap))
         // What the foot holds: the actions, or the result's box.
         val acting = card.phase == SetupStepCard.Phase.Pending || card.phase == SetupStepCard.Phase.Working
         val faces = rememberFootFaces(card, acting)
         if (card.stacked) ComputerFoot(acting, faces, ink, dark, onAction)
-        else Crossfade(acting, animationSpec = tween(220), label = "foot", modifier = Modifier.fillMaxWidth().height(spec.foot).testTag(SetupStepCardTags.FOOT)) { actions ->
+        else Crossfade(acting, animationSpec = OnboardingMotion.swapping(), label = "foot", modifier = Modifier.fillMaxWidth().height(footHeight()).testTag(SetupStepCardTags.FOOT)) { actions ->
             // The face going out keeps what it showed: the pill spinning beside Cancel, never the finished step's words.
             @Suppress("NAME_SHADOWING") val card = if (actions) faces.acting else faces.over
             @Suppress("NAME_SHADOWING") val words = setupStepWords(card)
             if (actions) {
-                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                // The step's action last, at the trailing edge; the quiet words before it.
+                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spec.wordGap)) {
+                    words.extra?.let { word -> QuietWord(word, quiet, SetupStepCardTags.SKIP) { onAction(SetupStepAction.Skip) } }
+                    words.secondary?.let { word ->
+                        QuietWord(word, quiet, SetupStepCardTags.SECONDARY, enabled = card.acts || words.secondaryAction == SetupStepAction.Skip) { onAction(words.secondaryAction) }
+                    }
                     if (words.primary.isNotEmpty()) {
-                        RoundButton(
+                        ChatAction(
                             title = words.primary,
+                            ink = ink,
                             onClick = { onAction(SetupStepAction.Primary) },
-                            modifier = Modifier.weight(1f).testTag(SetupStepCardTags.PRIMARY),
-                            size = RoundButtonSize.Normal,
+                            modifier = Modifier.weight(1f).fillMaxHeight().testTag(SetupStepCardTags.PRIMARY),
                             // Never a dead control: spinning while the phone gets ready, Try again once that failed.
                             enabled = card.acts || card.trouble,
                             loading = card.phase == SetupStepCard.Phase.Working || !card.acts && !card.trouble,
                             loadingTitle = words.busy,
                         )
-                    } else {
-                        Spacer(Modifier.weight(1f))
-                    }
-                    words.secondary?.let { word ->
-                        // The quiet word: closer than a pill's own padding, so the step's action keeps its words on a narrow phone.
-                        Box(
-                            Modifier
-                                .height(spec.foot)
-                                .alpha(if (card.acts || words.secondaryAction == SetupStepAction.Skip) 1f else 0.5f)
-                                .clip(RoundedCornerShape(percent = 50))
-                                .clickable(enabled = card.acts || words.secondaryAction == SetupStepAction.Skip, role = Role.Button) { onAction(words.secondaryAction) }
-                                .padding(start = spec.wordStart, end = spec.wordEnd)
-                                .testTag(SetupStepCardTags.SECONDARY),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(word, style = spec.word, color = ink.copy(alpha = StartSpec.SECONDARY_ALPHA), maxLines = 1)
-                        }
-                    }
-                    words.extra?.let { word ->
-                        Box(
-                            Modifier
-                                .height(spec.foot)
-                                .clip(RoundedCornerShape(percent = 50))
-                                .clickable(role = Role.Button) { onAction(SetupStepAction.Skip) }
-                                .padding(start = spec.wordStart, end = spec.wordEnd)
-                                .testTag(SetupStepCardTags.SKIP),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(word, style = spec.word, color = ink.copy(alpha = StartSpec.SECONDARY_ALPHA), maxLines = 1)
-                        }
                     }
                 }
             } else {
@@ -499,6 +473,23 @@ internal fun SetupStepCardView(card: SetupStepCard, ink: Color, onAction: (Setup
             }
         }
     }
+}
+
+/** The foot's height: [SetupStepCardSpec.foot], or two of its small lines at a larger text size. */
+@Composable
+private fun footHeight(): Dp = tallEnough(SetupStepCardSpec.foot, SetupStepCardSpec.secondary, SetupStepCardSpec.secondary)
+
+/** A card's other way on, words only, as tall to press as its action. */
+@Composable
+private fun QuietWord(word: String, color: Color, tag: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxHeight()
+            .alpha(if (enabled) 1f else 0.5f)
+            .clickable(remember { MutableInteractionSource() }, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) { Text(word, style = SetupStepCardSpec.result, color = color, maxLines = 1) }
 }
 
 /**
@@ -537,14 +528,14 @@ private fun webLinksOnly(block: MarkdownBlock): MarkdownBlock {
 private fun ComputerFoot(acting: Boolean, faces: FootFaces, ink: Color, dark: Boolean, onAction: (SetupStepAction) -> Unit) {
     val title = stringResource(R.string.cloud_chat_continue_here)
     Box(Modifier.fillMaxWidth().testTag(SetupStepCardTags.FOOT)) {
-        RoundButton(title, {}, Modifier.fillMaxWidth().keptRoom(), size = RoundButtonSize.Normal, enabled = false, wraps = true)
-        Crossfade(acting, Modifier.matchParentSize(), tween(220), label = "foot") { actions ->
+        ChatAction(title, ink, {}, Modifier.fillMaxWidth().keptRoom(), enabled = false)
+        Crossfade(acting, Modifier.matchParentSize(), OnboardingMotion.swapping(), label = "foot") { actions ->
             if (actions) {
-                RoundButton(
-                    title, { onAction(SetupStepAction.Skip) },
+                ChatAction(
+                    title, ink, { onAction(SetupStepAction.Skip) },
                     Modifier.fillMaxSize().testTag(SetupStepCardTags.PRIMARY),
-                    size = RoundButtonSize.Normal, enabled = faces.acting.phase == SetupStepCard.Phase.Pending,
-                    loading = faces.acting.phase == SetupStepCard.Phase.Working, wraps = true,
+                    enabled = faces.acting.phase == SetupStepCard.Phase.Pending,
+                    loading = faces.acting.phase == SetupStepCard.Phase.Working,
                 )
             } else {
                 val over = faces.over
@@ -566,14 +557,14 @@ private fun Modifier.keptRoom(): Modifier = alpha(0f).clearAndSetSemantics {}
 
 /**
  * A step that was over when its card first showed, as one line on the agent's side: what it came to, in the result's
- * own box on a bubble's ground (a green check with the server's words, a quiet dash and "Skipped"). Never the whole
+ * own box as a card's ground (a green check with the server's words, a quiet dash and "Skipped"). Never the whole
  * card for something already done.
  */
 @Composable
-internal fun SetupStepResultLine(card: SetupStepCard, ink: Color) {
+internal fun SetupStepResultLine(card: SetupStepCard, ink: Color, join: ChatJoin = ChatJoin(), modifier: Modifier = Modifier) {
     val words = setupStepWords(card)
-    Box(Modifier.fillMaxWidth().height(SetupStepCardSpec.foot).testTag(SetupStepCardTags.card(card.item))) {
-        StepResult(card.phase, words.result, ink, HappyTheme.colors.dark, bubble = true)
+    Box(modifier.cardWidth().height(footHeight()).testTag(SetupStepCardTags.card(card.item))) {
+        StepResult(card.phase, words.result, ink, HappyTheme.colors.dark, bubble = chatShape(join))
     }
 }
 
@@ -594,19 +585,19 @@ private fun rememberFootFaces(card: SetupStepCard, acting: Boolean): FootFaces {
 }
 
 /**
- * What the step came to, in the foot's own box: the pills' shape, the ink faint, as the tile's; on the gradient
- * itself ([bubble]: the computer's step, which has no card around it) the agent's bubbles' own ground. In a stacked
+ * What the step came to, in the foot's own box: the pills' shape, the ink faint, as the tile's; with
+ * no card around it ([bubble]: its corners) the agent's bubbles' own ground. In a stacked
  * foot ([stacked]) it is the same 44 dp box, in the middle of the two actions' room, taller only for words that need lines.
  */
 @Composable
-private fun StepResult(phase: SetupStepCard.Phase, text: String, ink: Color, dark: Boolean, bubble: Boolean = false, stacked: Boolean = false) {
+private fun StepResult(phase: SetupStepCard.Phase, text: String, ink: Color, dark: Boolean, bubble: Shape? = null, stacked: Boolean = false) {
     val spec = SetupStepCardSpec
-    val shape = if (stacked) RoundedCornerShape(spec.foot / 2) else RoundedCornerShape(percent = 50)
+    val shape = bubble ?: RoundedCornerShape(spec.foot / 2)
     Row(
         Modifier
             .then(if (stacked) Modifier.fillMaxSize().wrapContentHeight() else Modifier.fillMaxSize())
             .testTag(SetupStepCardTags.RESULT)
-            .then(if (bubble) Modifier.agentBubble(shape, ink) else Modifier.clip(shape).background(ink.copy(alpha = if (dark) 0.12f else 0.06f)))
+            .then(if (bubble != null) Modifier.agentBubble(shape, ink) else Modifier.clip(shape).background(ink.copy(alpha = if (dark) 0.12f else 0.06f)))
             .then(if (stacked) Modifier.roomAround(spec.resultInsetTall, spec.foot) else Modifier)
             .padding(horizontal = spec.resultInset),
         verticalAlignment = Alignment.CenterVertically,
@@ -629,7 +620,7 @@ private fun StepResult(phase: SetupStepCard.Phase, text: String, ink: Color, dar
             modifier = Modifier.weight(1f),
         ) else Text(
             text,
-            style = if (long) spec.resultLong.copy(lineBreak = LineBreak.Heading) else spec.result,
+            style = if (long) spec.secondary.copy(lineBreak = LineBreak.Heading) else spec.result,
             color = ink.copy(alpha = if (phase is SetupStepCard.Phase.Done) 1f else StartSpec.SECONDARY_ALPHA),
             maxLines = if (long) 2 else 1,
             overflow = TextOverflow.Ellipsis,
@@ -663,31 +654,31 @@ internal fun foundTitle(found: FoundSignIn): String {
 }
 
 /**
- * One found sign-in on the AI step's card, [SetupStepCardSpec.foundRow] tall in every state so nothing moves as it
- * turns: the provider's mark, "Claude Max on MacBook", and at its end Import, spinning while it goes, then a green
+ * One found sign-in on the AI step's card, [SetupStepCardSpec.row] tall in every state so nothing moves as it
+ * turns: the provider's mark, "Claude Max on MacBook", and in the box at its end Import, spinning while it goes, then a green
  * check and Imported; one that failed says why under it, with Try again. A computer being looked on has a spinner and
  * says so; one with nothing found, a quiet dash.
  */
 @Composable
 internal fun FoundSignInRow(found: FoundSignIn, ink: Color, dark: Boolean, enabled: Boolean, onImport: () -> Unit) {
     val spec = SetupStepCardSpec
-    val shape = RoundedCornerShape(spec.foundMarkRadius)
+    val shape = RoundedCornerShape(spec.rowMarkRadius)
     Row(
-        Modifier.fillMaxWidth().height(spec.foundRow).testTag(SetupStepCardTags.found(found.id)),
+        Modifier.fillMaxWidth().height(tallEnough(spec.row, spec.rowTitle, spec.secondary)).testTag(SetupStepCardTags.found(found.id)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         when (found.state) {
             FoundSignIn.State.Looking, FoundSignIn.State.NoneFound -> Box(
-                Modifier.size(spec.foundMark).clip(shape).background(ink.copy(alpha = if (dark) 0.14f else 0.07f)),
+                Modifier.size(spec.rowMark).clip(shape).background(ink.copy(alpha = if (dark) 0.14f else 0.07f)),
                 contentAlignment = Alignment.Center,
             ) {
                 if (found.state == FoundSignIn.State.Looking) {
-                    CircularProgressIndicator(modifier = Modifier.size(spec.foundGlyph - 2.dp), color = ink.copy(alpha = 0.7f), strokeWidth = 2.dp)
+                    CircularProgressIndicator(modifier = Modifier.size(spec.rowGlyph - 2.dp), color = ink.copy(alpha = 0.7f), strokeWidth = 2.dp)
                 } else {
-                    Icon(Ionicon.RemoveCircleOutline, spec.foundGlyph, ink.copy(alpha = 0.5f))
+                    Icon(Ionicon.RemoveCircleOutline, spec.rowGlyph, ink.copy(alpha = 0.5f))
                 }
             }
-            else -> com.slopus.happy.ui.gates.AiMark(foundMark(found.provider), size = spec.foundMark, radius = spec.foundMarkRadius, glyph = spec.foundGlyph)
+            else -> com.slopus.happy.ui.gates.AiMark(foundMark(found.provider), size = spec.rowMark, radius = spec.rowMarkRadius, glyph = spec.rowGlyph)
         }
         Spacer(Modifier.width(spec.tileGap))
         Column(Modifier.weight(1f)) {
@@ -699,7 +690,7 @@ internal fun FoundSignInRow(found: FoundSignIn, ink: Color, dark: Boolean, enabl
             val quiet = found.state == FoundSignIn.State.Looking || found.state == FoundSignIn.State.NoneFound
             Text(
                 title,
-                style = if (quiet) spec.foundNote else spec.foundTitle,
+                style = if (quiet) spec.secondary else spec.rowTitle,
                 color = if (quiet) ink.copy(alpha = StartSpec.SECONDARY_ALPHA) else ink,
                 maxLines = if (quiet) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
@@ -710,7 +701,7 @@ internal fun FoundSignInRow(found: FoundSignIn, ink: Color, dark: Boolean, enabl
                 Text(
                     failed?.let { it.message ?: stringResource(R.string.cloud_chat_found_failed) }
                         ?: found.computer?.let { stringResource(R.string.cloud_chat_found_where, it) } ?: stringResource(R.string.cloud_chat_found_where_yours),
-                    style = spec.foundNote,
+                    style = spec.secondary,
                     color = if (failed != null) HappyTheme.colors.textDestructive else ink.copy(alpha = StartSpec.SECONDARY_ALPHA),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -719,23 +710,27 @@ internal fun FoundSignInRow(found: FoundSignIn, ink: Color, dark: Boolean, enabl
         }
         when (found.state) {
             FoundSignIn.State.Ready, FoundSignIn.State.Importing, is FoundSignIn.State.Failed -> {
-                Spacer(Modifier.width(spec.foundGap))
-                RoundButton(
-                    title = stringResource(if (found.state is FoundSignIn.State.Failed) R.string.team_server_try_again else R.string.cloud_chat_found_import),
-                    onClick = onImport,
-                    // One width in every state (Import, Importing, Try again): the title beside it never moves.
-                    modifier = Modifier.width(spec.importWidth).testTag(SetupStepCardTags.IMPORT),
-                    size = RoundButtonSize.Small,
-                    enabled = enabled && found.state != FoundSignIn.State.Importing,
-                    loading = found.state == FoundSignIn.State.Importing,
-                    // The spinner alone: the row says what it is.
-                )
+                Spacer(Modifier.width(spec.rowEndGap))
+                Box(Modifier.width(spec.rowEnd), contentAlignment = Alignment.CenterEnd) {
+                    ChatAction(
+                        title = stringResource(if (found.state is FoundSignIn.State.Failed) R.string.team_server_try_again else R.string.cloud_chat_found_import),
+                        ink = ink,
+                        onClick = onImport,
+                        // One width in every state (Import, importing, Try again): the title beside it never moves.
+                        modifier = Modifier.fillMaxWidth().testTag(SetupStepCardTags.IMPORT),
+                        enabled = enabled && found.state != FoundSignIn.State.Importing,
+                        loading = found.state == FoundSignIn.State.Importing,
+                        small = true,
+                    )
+                }
             }
-            FoundSignIn.State.Imported -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.width(spec.foundGap))
-                Icon(Ionicon.CheckmarkCircle, spec.foundGlyph, HappyTheme.colors.success)
-                Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.cloud_chat_found_imported), style = spec.foundNote, color = ink.copy(alpha = StartSpec.SECONDARY_ALPHA), maxLines = 1)
+            FoundSignIn.State.Imported -> {
+                Spacer(Modifier.width(spec.rowEndGap))
+                Row(Modifier.width(spec.rowEnd), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
+                    Icon(Ionicon.CheckmarkCircle, spec.rowGlyph, HappyTheme.colors.success)
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.cloud_chat_found_imported), style = spec.secondary, color = ink.copy(alpha = StartSpec.SECONDARY_ALPHA), maxLines = 1)
+                }
             }
             else -> Unit
         }
@@ -788,23 +783,24 @@ internal fun ChatFace(avatar: ChatAvatar, modifier: Modifier = Modifier) {
 }
 
 /**
- * The theme input, where the options go: one row on a card's ground
- * ([agentBubble]) at the options' radius of equal cells, each a 52 disc of the look (the
- * system's split in two) with its name under it in 14/19, and the one on
- * now ringed in the ink, 3 thick and 3 off; a tap tries a look at once.
- * 10 under, the filled pill "Use Dark" keeps the look tried and answers
- * with it. The row and the pill are the same size whatever is picked.
+ * The theme input, where the options go: a card ([agentBubble], [cardWidth]) of one row of equal cells, each a 52 disc
+ * of the look (the system's split in two) with its name under it in 13/18, and the one on now ringed in the ink, 3
+ * thick and 3 off; a tap tries a look at once. A band under, its action "Use Dark" keeps the look tried and answers
+ * with it. It is the same size whatever is picked.
  */
 @Composable
 internal fun ChatThemePicker(looks: List<ChatLook>, tried: String, ink: Color, onTry: (ChatLook) -> Unit, onPick: (ChatLook) -> Unit, modifier: Modifier = Modifier) {
     val spec = SetupStepCardSpec
     val current = looks.firstOrNull { it.id == tried } ?: looks.first()
-    Column(modifier.fillMaxWidth().testTag(SetupStepCardTags.THEMES), verticalArrangement = Arrangement.spacedBy(spec.pickGap)) {
-        // The cards' own ground, opaque: glass let the gradient's bands show through behind the looks (Kirill's artefact).
-        Row(Modifier.fillMaxWidth().agentBubble(RoundedCornerShape(CloudSpec.rowRadius), ink).padding(vertical = spec.lookPadding).selectableGroup()) {
+    // The cards' own ground, opaque: glass let the gradient's bands show through behind the looks (Kirill's artefact).
+    Column(
+        modifier.cardWidth().testTag(SetupStepCardTags.THEMES).agentBubble(chatShape(), ink).padding(spec.padding),
+        verticalArrangement = Arrangement.spacedBy(spec.band),
+    ) {
+        Row(Modifier.fillMaxWidth().selectableGroup()) {
             looks.forEach { look ->
                 val on = look.id == current.id
-                val ring by animateDpAsState(if (on) spec.ring else 0.dp, tween(180), label = "ring")
+                val ring by animateDpAsState(if (on) spec.ring else 0.dp, OnboardingMotion.swapping(), label = "ring")
                 Column(
                     Modifier
                         .weight(1f)
@@ -818,16 +814,17 @@ internal fun ChatThemePicker(looks: List<ChatLook>, tried: String, ink: Color, o
                     }
                     Spacer(Modifier.height(spec.nameGap))
                     Text(
-                        look.label, style = spec.name.copy(fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal),
+                        look.label, style = spec.secondary.copy(fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal),
                         color = ink.copy(alpha = if (on) 1f else StartSpec.SECONDARY_ALPHA), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                     )
                 }
             }
         }
-        RoundButton(
+        ChatAction(
             title = stringResource(R.string.cloud_chat_theme_use, current.label),
+            ink = ink,
             onClick = { onPick(current) },
-            modifier = Modifier.testTag(SetupStepCardTags.PICK),
+            modifier = Modifier.fillMaxWidth().testTag(SetupStepCardTags.PICK),
         )
     }
 }

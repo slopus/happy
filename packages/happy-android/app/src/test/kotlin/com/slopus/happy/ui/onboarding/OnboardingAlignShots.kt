@@ -278,6 +278,9 @@ abstract class OnboardingAlignShots {
             rule.waitForIdle()
             insets(0)
             shown = shot
+            // The page's own insets listen from its first frame on: told again once it is there.
+            settle(100)
+            insets(0)
             settle(2_000)
             if (shot.keyboard) {
                 insets(keyboardHeight)

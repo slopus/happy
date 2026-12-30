@@ -783,13 +783,14 @@ internal class CloudNotice(val text: String, val onClose: () -> Unit, val tone: 
 /**
  * Where the words go on past an edge of their scroll, they fade out there rather than being cut. [bottomInset]: what
  * stands over the box's foot (the onboarding chat's field), in px: the words fade out over it, and nothing shows under it.
+ * [more]: whether there is anything past the foot, where the scroll's own room says there is and there are no words in it.
  */
-internal fun Modifier.fadedEdges(scroll: ScrollState, reverse: Boolean = false, bottomInset: () -> Float = { 0f }): Modifier =
+internal fun Modifier.fadedEdges(scroll: ScrollState, reverse: Boolean = false, bottomInset: () -> Float = { 0f }, more: () -> Boolean = { true }): Modifier =
     graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
         drawContent()
         val fade = CloudSpec.edgeFade.toPx().coerceAtMost(size.height / 3)
         val fadeTop = if (reverse) scroll.canScrollForward else scroll.canScrollBackward
-        val fadeBottom = if (reverse) scroll.canScrollBackward else scroll.canScrollForward
+        val fadeBottom = (if (reverse) scroll.canScrollBackward else scroll.canScrollForward) && more()
         val foot = (size.height - bottomInset()).coerceIn(0f, size.height)
         if (fadeTop) {
             drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = fade), size = Size(size.width, fade), blendMode = BlendMode.DstIn)
