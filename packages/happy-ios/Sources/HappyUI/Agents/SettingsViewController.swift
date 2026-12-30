@@ -743,9 +743,9 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         navigationController?.pushViewController(SupportViewController(), animated: true)
     }
 
-    /// The Voice row's value: the free time left on this device.
     @objc private func voiceChanged() { rebuild() }
 
+    /// The Voice row’s value on a local account.
     private func voiceValue() -> String {
         let minutes = voiceStatus().minutesLeft
         return minutes > 0 ? Strings.AgentVoice.minutesLeft(minutes) : Strings.AgentVoice.usedUp

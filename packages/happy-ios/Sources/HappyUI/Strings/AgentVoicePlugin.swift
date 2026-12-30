@@ -12,7 +12,7 @@ extension Strings {
         static let enabled = "Enabled"
         static let unavailable = "Unavailable"
         static let switchDetail = "Legacy calls use the voice time on this device and its subscription. They don’t use your server’s credits."
-        static let noOffer = "Voice calls aren’t available for your account on this server."
+        static let noOffer = "Agent calls with server credits aren’t available for your account."
         static let changed = "The voice offer changed. Check the new price before starting a call."
         static func cost(_ offer: AgentVoiceOffer) -> String {
             "\(offer.formattedUSD(locale: AppLocalization.locale))/min from server credits. Billed by the second, rounded up to the next cent."

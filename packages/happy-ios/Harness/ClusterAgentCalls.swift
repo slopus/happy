@@ -63,6 +63,9 @@ final class ClusterAgentCalls: HappyCallMedia, Sendable {
             guard sent?["pluginId"] == .string("elevenlabs_voice"), sent?["pricePerMinuteMicros"] == .number(120000) else {
                 return json(#"{"code":"voice_price_changed","error":"The rate changed."}"#, code: 409)
             }
+            if ProcessInfo.processInfo.arguments.contains("-voice-repriced") {
+                return json(#"{"code":"voice_price_changed","error":"The voice price changed. Check the new price before starting a call."}"#, code: 409)
+            }
             if ProcessInfo.processInfo.arguments.contains("-voice-no-credit") {
                 return json(#"{"code":"voice_payment_required","error":"This server needs more credits for voice calls."}"#, code: 402)
             }

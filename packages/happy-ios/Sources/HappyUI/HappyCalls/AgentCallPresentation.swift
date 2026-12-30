@@ -171,7 +171,16 @@ final class AgentCallPresentation {
         server = nil
         if let store, message != nil { Task { await store.failureDismiss() } }
         store = nil
-        guard let message, let shell, shell.presentedViewController == nil else { return }
+        guard let message, let shell else { return }
+        // A local refusal (already denied microphone permission, changed
+        // terms) can arrive before UIKit finishes dismissing the prompt.
+        if let confirmation, shell.presentedViewController === confirmation {
+            confirmation.dismiss(animated: true) { [weak self] in self?.showFailure(message) }
+        } else { showFailure(message) }
+    }
+
+    private func showFailure(_ message: String) {
+        guard let shell, shell.presentedViewController == nil else { return }
         let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: Strings.Common.ok, style: .default))
         shell.present(alert, animated: true)

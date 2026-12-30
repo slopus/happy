@@ -103,13 +103,17 @@ final class CloudCallUITests: XCTestCase {
 
     func testDisabledHidesCallAndVoiceSettingsAllowExplicitOverride() {
         let app = launch(["-voice-disabled", "-open", "voice"])
-        let toggle = app.switches.firstMatch
+        let toggle = app.switches["settings-toggle:voice-legacy"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 12))
         XCTAssertFalse(app.buttons["voice-call"].exists)
         XCTAssertEqual(toggle.value as? String, "0")
+        let status = app.buttons["settings:voice-plugin-elevenlabs_voice"]
+        XCTAssertTrue(status.waitForExistence(timeout: 10))
+        XCTAssertTrue(status.label.contains("Disabled"))
         keep("voice-settings-disabled")
         toggle.tap()
         XCTAssertEqual(toggle.value as? String, "1")
+        XCTAssertTrue(app.staticTexts["settings:voice-plan"].waitForExistence(timeout: 6))
         keep("voice-settings-legacy")
         // Opt out again without ever tapping the legacy call button.
         toggle.tap()
@@ -121,9 +125,28 @@ final class CloudCallUITests: XCTestCase {
 
     func testEnabledSettingsShowSelectedProvider() {
         let app = launch(["-open", "voice"])
-        XCTAssertTrue(app.switches.firstMatch.waitForExistence(timeout: 12))
-        XCTAssertEqual(app.switches.firstMatch.value as? String, "0")
+        let status = app.buttons["settings:voice-plugin-elevenlabs_voice"]
+        XCTAssertTrue(status.waitForExistence(timeout: 12))
+        XCTAssertTrue(status.label.contains("ElevenLabs Voice, ElevenLabs"))
+        XCTAssertTrue(status.label.contains("$0.12/min"))
+        XCTAssertTrue(status.label.contains("Enabled"))
+        XCTAssertEqual(app.switches["settings-toggle:voice-legacy"].value as? String, "0")
         keep("voice-settings-enabled")
+        let toggle = app.switches["settings-toggle:voice-legacy"]
+        let route = app.staticTexts["settings:voice-route"]
+        toggle.tap()
+        XCTAssertTrue(route.wait(for: \.label, toEqual: "Calls use, Legacy ElevenLabs", timeout: 5))
+        keep("voice-settings-plugin-overridden")
+        toggle.tap()
+        XCTAssertTrue(route.wait(for: \.label, toEqual: "Calls use, ElevenLabs Voice", timeout: 5))
+    }
+
+    func testDeniedMicrophoneStopsBeforeStarting() {
+        let app = launch(["-voice-deny-mic"])
+        start(app)
+        XCTAssertTrue(app.alerts.staticTexts["Microphone unavailable"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["call-leave"].exists)
+        keep("voice-microphone-denied")
     }
 
     func testCancelStartsNothing() {
@@ -140,7 +163,8 @@ final class CloudCallUITests: XCTestCase {
 
     func testCreditsAndRevocationStopBeforeMedia() {
         for (flag, message, name) in [("-voice-no-credit", "This server needs more credits for voice calls.", "voice-payment-required"),
-                                      ("-voice-revoked", "Your access to voice calls was revoked.", "voice-revoked")] {
+                                      ("-voice-revoked", "Your access to voice calls was revoked.", "voice-revoked"),
+                                      ("-voice-repriced", "The voice price changed. Check the new price before starting a call.", "voice-price-changed")] {
             let app = launch([flag])
             start(app)
             XCTAssertTrue(app.alerts.staticTexts[message].waitForExistence(timeout: 8))

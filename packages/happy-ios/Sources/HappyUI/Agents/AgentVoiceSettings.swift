@@ -123,9 +123,11 @@ final class AgentVoiceViewController: SettingsPageViewController {
             rows.append(row)
         }
         let legacy = SettingsRow(id: "voice-legacy", title: Text.legacy, accessory: .toggle, isOn: session.legacyVoice,
-                                 toggled: { on in session.setLegacyVoice(on) }, footer: Text.switchDetail, dimmed: session.voicePreference == nil)
-        let description = session.agentOffer.map(Text.cost) ?? Text.noOffer
-        return [rows.withFooter(description), [legacy]] + (session.legacyVoice ? legacyRows() : [])
+                                 toggled: session.voicePreference == nil ? nil : { session.setLegacyVoice($0) },
+                                 footer: Text.switchDetail, dimmed: session.voicePreference == nil)
+        // The credit terms only apply when the server route is selected.
+        if session.legacyVoice { return [rows, [legacy]] + legacyRows() }
+        return [rows.withFooter(session.agentOffer.map(Text.cost) ?? Text.noOffer), [legacy]]
     }
 
     private func legacyRows() -> [[SettingsRow]] {
