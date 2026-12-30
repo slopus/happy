@@ -625,7 +625,7 @@ class ContentScreensTest {
         assertFalse("one version has no history", rule.run { menu(ContentTags.LINK, ContentTags.DETAILS); shows(ArtifactHistoryTags.ACTION) })
         assertTrue(shows(com.slopus.happy.ui.artifacts.ArtifactFilesTags.ACTION))
         for (tag in listOf(com.slopus.happy.ui.artifacts.ArtifactTags.DELETE, com.slopus.happy.ui.artifacts.ArtifactTags.COPY_LINK, com.slopus.happy.ui.artifacts.ArtifactMenuTags.SHARE, com.slopus.happy.ui.browser.BrowserTags.RELOAD)) assertFalse(tag, shows(tag))
-        androidx.test.espresso.Espresso.pressBack()
+        rule.node(ContentTags.LINK).performClick()
         shot("artifact-markdown")
 
         server.publish("p", md("# Second draft"))
