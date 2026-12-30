@@ -102,7 +102,7 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
 
     /// The host is on screen: one made just now takes its title.
     func appeared() {
-        if let host, session.home.documents?.on == false { return ServerDocumentScreens.showPlain(host, ref, title: name, session: session) }
+        if let host, session.home.turnedOff(ref.kind) { return ServerDocumentScreens.showPlain(host, ref, title: name, session: session) }
         if let opening {
             self.opening = nil
             open(opening)
@@ -128,7 +128,7 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
 
     private func heard(_ home: HomeSnapshot) {
         // Its server turned them off: it is the plain task it always was.
-        if home.documents?.on == false, let host, host.viewIfLoaded?.window != nil {
+        if home.turnedOff(ref.kind), let host, host.viewIfLoaded?.window != nil {
             return ServerDocumentScreens.showPlain(host, ref, title: name, session: session)
         }
         if following.heard(home), !asked {
@@ -227,7 +227,7 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
         guard !closed else { return }
         let known = following.edits != nil
         let quiet = known && !edits && choosingPrivate == nil ? Strings.ServerDocuments.viewOnly : note ?? (isPrivate ? Strings.PrivateTasks.toggle : nil)
-        titleView.show(name: name, mark: row?.mark ?? .glyph(ref.kind.glyph), note: quiet, editable: edits)
+        titleView.show(name: name, mark: row?.mark ?? session.home.mark(ref), note: quiet, editable: edits)
         // What Back and the app switcher call it.
         host?.navigationItem.title = shownTitle
     }
@@ -387,7 +387,7 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
 
     /// The conversation was laid out, or came back into sight. Grown wide
     /// enough for both, it goes beside the content.
-    private func chatPlaced() {
+    func chatPlaced() {
         guard canGoBeside() else { return resumeTyping() }
         DispatchQueue.main.async { [weak self] in self?.goBeside() }
     }
@@ -476,7 +476,8 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
         showItems()
     }
 
-    /// `chat` is its conversation, over the content or beside it.
+    /// `chat` is its conversation, over the content or beside it. Over it
+    /// where there is room for both, it goes beside it next.
     func adopt(_ chat: ChatViewController) {
         self.chat = chat
         chat.about = about

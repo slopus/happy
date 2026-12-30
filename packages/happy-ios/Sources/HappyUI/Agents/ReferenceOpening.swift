@@ -116,8 +116,7 @@ extension UIViewController {
         }
         if reference.kind == "quest" {
             guard references.quests != nil else { return }
-            let name = references.quests?[reference.id] ?? ""
-            navigationController?.pushViewController(QuestViewController(session: session, questId: reference.id, title: name), animated: true)
+            ServerDocumentScreens.openQuest(reference.id, session: session, from: self)
             return
         }
         if reference.kind == "vault" {

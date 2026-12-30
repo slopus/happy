@@ -325,12 +325,12 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
         let kind = value[..<colon], rest = value[value.index(after: colon)...]
         switch kind {
         case "nav": return navItems.contains(String(rest))
-        // `quest`: a server's quest's tab (`Quest`), which the
-        // server sends only where it has the `quests` flag. `artifact`,
+        // `quest`, which servers sent before a quest was a task, isn't one:
+        // one kept from then is dropped as it is read. `artifact`,
         // `vault`, `surface` (a Happy Agent's) and `agent` (a subtask's or helper's conversation):
         // what the person visited that home lists nowhere else
         // (`SidebarPlacedItems`).
-        case "bot", "task", "channel", "automaton", "space", "widget", "split", "quest", "artifact", "vault", "surface", "agent", "folder", "link": return true
+        case "bot", "task", "channel", "automaton", "space", "widget", "split", "artifact", "vault", "surface", "agent", "folder", "link": return true
         default: return false
         }
     }

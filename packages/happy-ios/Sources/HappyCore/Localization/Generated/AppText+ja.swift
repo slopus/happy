@@ -6776,7 +6776,10 @@ extension JapaneseText {
     public var native_quests_failed: String { "クエストを読み込めませんでした" }
     public var native_quests_unavailable: String { "このサーバーにはクエストがありません" }
     public var native_quests_tryAgain: String { "再試行" }
-    public var native_quests_empty: String { "まだ何もありません。" }
+    public var native_quests_chat: String { "このクエストについて質問したり、進めるよう頼んだりできます。" }
+    public var native_quests_chatRead: String { "このクエストについて何でも質問できます。" }
+    public var native_quests_askStatus: String { "このクエストは今どこまで進んでいる？" }
+    public var native_quests_askPlan: String { "次のステップを計画して" }
     public func native_quests_owner(name: String) -> String {
         "オーナー: \(name)"
     }

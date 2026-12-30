@@ -6776,7 +6776,10 @@ extension ItalianText {
     public var native_quests_failed: String { "Impossibile caricare le missioni" }
     public var native_quests_unavailable: String { "Questo server non ha missioni" }
     public var native_quests_tryAgain: String { "Riprova" }
-    public var native_quests_empty: String { "Non c'è ancora niente qui." }
+    public var native_quests_chat: String { "Chiedi qualcosa su questa missione o falla avanzare." }
+    public var native_quests_chatRead: String { "Chiedi qualsiasi cosa su questa missione." }
+    public var native_quests_askStatus: String { "A che punto è questa missione?" }
+    public var native_quests_askPlan: String { "Pianifica i prossimi passi" }
     public func native_quests_owner(name: String) -> String {
         "Proprietario: \(name)"
     }

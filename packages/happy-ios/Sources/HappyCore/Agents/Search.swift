@@ -126,8 +126,6 @@ public enum Search {
             if row.targetKind == "space", let id = row.targetId { return "space:\(id)" }
             // A channel is its own, wherever it is filed.
             if row.targetKind == MessagingRows.channelKind, let id = row.targetId { return "channel:\(id)" }
-            // A quest, by its tab.
-            if let id = Quest.opened(row) { return Quest.searchKey(id) }
             if let page = PlaceRows.pageId(row) { return "page:\(page)" }
             return row.id
         default:
@@ -201,8 +199,6 @@ public enum Search {
                 candidate.detail = row.about?.kind.label ?? agentKindLabel(row.targetKind == "agent" ? "chat" : row.targetKind)
             case "space", "openSpace":
                 candidate.detail = L.native_search_space
-            case Quest.rowKind:
-                candidate.detail = L.native_quests_untitled
             default:
                 if row.kind == .session {
                     // A project's conversation is one of its tabs on desktop, after what the sidebar lists.
@@ -216,7 +212,8 @@ public enum Search {
         }
         for row in unjoined {
             guard let agentId = row.agentId else { continue }
-            candidates.append(Candidate(key: "agent:\(agentId)", found: .row(row), tier: 1, updatedAt: row.activityTime ?? 0, detail: L.native_search_taskYouHaveNot))
+            candidates.append(Candidate(key: "agent:\(agentId)", found: .row(row), tier: 1, updatedAt: row.activityTime ?? 0,
+                                        detail: row.about.map { "\($0.kind.label) · \(L.native_searchShown_notJoined)" } ?? L.native_search_taskYouHaveNot))
         }
         for surface in surfaces where !joined.contains(surface.id) && surfaceKinds.contains(surface.type) {
             let kind = surfaceTypeLabel(surface.type)

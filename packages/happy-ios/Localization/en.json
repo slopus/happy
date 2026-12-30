@@ -10054,7 +10054,22 @@
     "note": "On the Quests page when the server turned quests off while it was open."
   },
   "native.quests.tryAgain": "Try Again",
-  "native.quests.empty": "Nothing here yet.",
+  "native.quests.chat": {
+    "t": "Ask about this quest, or have it moved forward.",
+    "note": "The line in the empty agent chat of a quest, over a few suggestions."
+  },
+  "native.quests.chatRead": {
+    "t": "Ask anything about this quest.",
+    "note": "The same line for someone who may not change the quest."
+  },
+  "native.quests.askStatus": {
+    "t": "Where does this quest stand?",
+    "note": "A suggestion in the agent chat of a quest; a tap sends it to the agent as the person's own message."
+  },
+  "native.quests.askPlan": {
+    "t": "Plan the next steps",
+    "note": "A suggestion in the agent chat of a quest; a tap sends it to the agent as the person's own message."
+  },
   "native.quests.owner": "Owned by ${name}",
   "native.serverDocuments.untitledDocument": "Untitled document",
   "native.serverDocuments.untitledList": "Untitled list",

@@ -6776,7 +6776,10 @@ extension EnglishText {
     public var native_quests_failed: String { "Couldn’t load the quests" }
     public var native_quests_unavailable: String { "This server has no quests" }
     public var native_quests_tryAgain: String { "Try Again" }
-    public var native_quests_empty: String { "Nothing here yet." }
+    public var native_quests_chat: String { "Ask about this quest, or have it moved forward." }
+    public var native_quests_chatRead: String { "Ask anything about this quest." }
+    public var native_quests_askStatus: String { "Where does this quest stand?" }
+    public var native_quests_askPlan: String { "Plan the next steps" }
     public func native_quests_owner(name: String) -> String {
         "Owned by \(name)"
     }

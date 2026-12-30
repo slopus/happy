@@ -241,8 +241,9 @@ final class ServerDocumentLiveTests: XCTestCase {
     func testBothKindsAreOfferedAndADraftIsItsMakersAloneUntilItIsNamed() async throws {
         let owner = await phone(0), ada = await phone(1)
         let offer = ServerDocument.Offer(config: try await owner.client.serverConfig())
-        XCTAssertEqual(offer, .init(on: true, kinds: [.document, .todoList]))
-        for kind in ServerDocument.Kind.allCases {
+        XCTAssertTrue(offer.shown.isSuperset(of: [.document, .todoList]))
+        XCTAssertEqual(offer.kinds, [.document, .todoList])
+        for kind in ServerDocument.Kind.allCases where kind.isMade {
             let made = try await make(kind, by: owner)
             await soon("the owner has the \(kind)") { await owner.shown(made.ref)?.isPlaceholder == true }
             let label = await owner.shown(made.ref)?.label
@@ -358,7 +359,7 @@ final class ServerDocumentLiveTests: XCTestCase {
     func testATaskBecomesOneWhileItIsOpenAndItsAgentEditsItLive() async throws {
         try XCTSkipUnless(run.fakeModel == true, "The server has no model.")
         let owner = await phone(0), ada = await phone(1)
-        for kind in ServerDocument.Kind.allCases {
+        for kind in ServerDocument.Kind.allCases where kind.isMade {
             let identity = Identity.make()
             let made = try await owner.client.makeTask(identity, mutationId: ClientID.make(), name: "Offsite")
             let ref = ServerDocument.Ref(kind, made.agentId)
@@ -415,6 +416,7 @@ final class ServerDocumentLiveTests: XCTestCase {
                 try await say(#"Add one\#n#fake: call create_todo {"todoListId":"\#(ref.id)","text":"Book the flights","authorUserId":null}; say Done"#, to: ref.id, by: owner)
                 await soon("Ada sees the agent's todo in the open list") { Set(await self.todos(ref, on: ada)?.active.map(\.text) ?? []) == ["Where we go", "Book the flights"] }
                 print("agent: \(kind): list \(await todos(ref, on: ada)?.active.map(\.text) ?? []); said \(await said(ref.id, ada).suffix(2500))")
+            case .quest: XCTFail("made by agents alone")
             }
             for chat in chats { await chat.stop() }
         }
@@ -456,6 +458,7 @@ final class ServerDocumentLiveTests: XCTestCase {
                     await ada.engine.contentOpened(made.ref)
                     await owner.engine.todos.add(made.ref.key, text: secret)
                     await soon("\(why): she reads it") { await self.todos(made.ref, on: ada)?.active.map(\.text) == [secret] }
+                case .quest: XCTFail("made by agents alone")
                 }
                 try await say("\(secret), says the owner\n#fake: say Noted", to: made.ref.id, by: owner)
                 let chat = Conversation(client: ada.client, store: ada.engine.spaces, agentId: made.ref.id, persistence: ada.engine)
@@ -483,9 +486,9 @@ final class ServerDocumentLiveTests: XCTestCase {
                 let direct = AgentClient(transport: LiveCloud(base: run.api, host: run.apiHost), token: run.users[1].token, signsIn: true, cluster: true)
                 let answers = await [
                     status { _ = try await direct.agent(made.ref.id) },
-                    status { _ = try await direct.send("GET", made.ref.path + (kind == .document ? "/state" : "/todos")) },
+                    status { _ = try await direct.send("GET", made.ref.path! + (kind == .document ? "/state" : "/todos")) },
                     kind == .document ? status { _ = try await direct.sendDocumentUpdate(made.ref.key, mutationId: ClientID.make(), update: YDoc(clientID: 3).encodeStateAsUpdate(since: [:])) }
-                        : status { _ = try await direct.send("POST", made.ref.path + "/todos", json: .object(["text": .string("no")])) },
+                        : status { _ = try await direct.send("POST", made.ref.path! + "/todos", json: .object(["text": .string("no")])) },
                 ]
                 if away != .open { try await Task.sleep(for: .seconds(2)) }
                 let back = ContinuousClock.now
@@ -666,7 +669,7 @@ final class ServerDocumentLiveTests: XCTestCase {
     func testWordsWrittenOfflineAreHandedBackWhenRefusedOrTakenAway() async throws {
         let owner = await phone(0)
         for (actions, status) in [(["write"], 403), (["*"], 404)] {
-            for kind in ServerDocument.Kind.allCases {
+            for kind in ServerDocument.Kind.allCases where kind.isMade {
                 let ada = await phone(1), why = "\(kind) \(status)"
                 let made = try await make(kind, "Notes", by: owner)
                 await soon("Ada sees it") { await ada.shown(made.ref) != nil }
@@ -712,7 +715,7 @@ final class ServerDocumentLiveTests: XCTestCase {
     func testSearchFindsOnlyWhatThePersonSees() async throws {
         let owner = await phone(0), ada = await phone(1)
         let word = "Quokka\(Int.random(in: 1000...9999))"
-        for kind in ServerDocument.Kind.allCases {
+        for kind in ServerDocument.Kind.allCases where kind.isMade {
             let made = try await make(kind, "\(word) \(kind.rawValue)", by: owner)
             func found(_ phone: Phone) async -> Bool {
                 let answer = try? await phone.client.search(word, v2: true)

@@ -6776,7 +6776,10 @@ extension CatalanText {
     public var native_quests_failed: String { "No s’han pogut carregar les missions" }
     public var native_quests_unavailable: String { "Aquest servidor no té missions" }
     public var native_quests_tryAgain: String { "Torna-ho a provar" }
-    public var native_quests_empty: String { "Encara no hi ha res aquí." }
+    public var native_quests_chat: String { "Pregunta sobre aquesta missió o demana que la faci avançar." }
+    public var native_quests_chatRead: String { "Pregunta el que vulguis sobre aquesta missió." }
+    public var native_quests_askStatus: String { "En quin punt està aquesta missió?" }
+    public var native_quests_askPlan: String { "Planifica els passos següents" }
     public func native_quests_owner(name: String) -> String {
         "Propietari: \(name)"
     }

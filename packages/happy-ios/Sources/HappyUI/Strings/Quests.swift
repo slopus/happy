@@ -12,8 +12,6 @@ extension Strings {
         static var tryAgain: String { L.native_quests_tryAgain }
         static var unavailable: String { L.native_quests_unavailable }
         static func owner(_ name: String) -> String { L.native_quests_owner(name: name) }
-        /// One quest's own page.
         static var untitled: String { L.native_quests_untitled }
-        static var empty: String { L.native_quests_empty }
     }
 }

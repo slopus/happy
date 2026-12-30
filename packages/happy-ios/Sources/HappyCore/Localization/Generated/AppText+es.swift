@@ -6776,7 +6776,10 @@ extension SpanishText {
     public var native_quests_failed: String { "No se pudieron cargar las misiones" }
     public var native_quests_unavailable: String { "Este servidor no tiene misiones" }
     public var native_quests_tryAgain: String { "Reintentar" }
-    public var native_quests_empty: String { "Aún no hay nada aquí." }
+    public var native_quests_chat: String { "Pregunta sobre esta misión o pide que avance con ella." }
+    public var native_quests_chatRead: String { "Pregunta lo que quieras sobre esta misión." }
+    public var native_quests_askStatus: String { "¿En qué punto está esta misión?" }
+    public var native_quests_askPlan: String { "Planifica los próximos pasos" }
     public func native_quests_owner(name: String) -> String {
         "Propietario: \(name)"
     }

@@ -307,7 +307,7 @@ actor ClusterServer: AgentTransport {
         // With `-iconavatars`, #media (in its custom icon) stands in for #seven.
         let fourth = ProcessInfo.processInfo.arguments.contains("-iconavatars") ? "channel:jump" : "channel:seven"
         let pinned = icons ? ["channel:general", "channel:launch", "channel:humans", fourth, "bot:helper", "channel:olga"] : ["channel:general", "bot:helper", "channel:olga"]
-        let made = (ClusterWidgets.served ? ClusterWidgets.items : []) + (ClusterQuests.served ? ["quest:qstrelaunch"] : []) + (ClusterServerDocuments.served ? ClusterServerDocuments.items : []) + (placesItems ? placedItems : [])
+        let made = (ClusterWidgets.served ? ClusterWidgets.items : []) + (ClusterServerDocuments.served ? ClusterServerDocuments.items : []) + (placesItems ? placedItems : [])
         // With quests, the server places `nav:quests` too, the Quests page.
         // `-folders`: the folders under #release, what they hold standing nowhere else.
         let folders = ClusterSidebarFolders.served ? ClusterSidebarFolders.items : []
@@ -1014,7 +1014,6 @@ actor ClusterServer: AgentTransport {
             }
             return answer.response
         }
-        if let answer = ClusterQuests.answer(method, path, sent: body.flatMap { try? JSONValue.decode($0) }) { return answer }
         if let answer = await ClusterSearch.answer(method, path, sent: sent) { return answer }
         if ClusterShares.served, let answer = ClusterShares.answer(method, path) { return answer }
         if servesCalls, let answer = callsPreview(method, path) { return answer }
@@ -1225,7 +1224,7 @@ actor ClusterServer: AgentTransport {
                 + (ClusterAutomata.servesEntries ? [ClusterAutomata.entryCapabilities] : [])
                 + (ProcessInfo.processInfo.arguments.contains("-spaces") ? ["\"spaces\":true", "\"privateTasks\":true"] : [])
                 + (ClusterTeamPlaces.served ? ["\"handbook\":true"] : [])
-                + (ClusterQuests.served || ClusterServerDocuments.served ? ["\"search\":true"] : [])
+                + (ClusterServerDocuments.served ? ["\"search\":true"] : [])
                 + (ClusterSearch.served ? ClusterSearch.capabilities : [])
                 + (servesReplies ? ["\"channelReplies\":true", "\"channelForwards\":true"] : [])
                 + (servesSidebar ? ["\"sidebarLayout\":true"] : []) + (ClusterSidebarFolders.served ? ClusterSidebarFolders.capabilities : []) + (servesAgentForwards ? ["\"agentForwards\":true", "\"agentMessageForwards\":true", "\"agentReplies\":true"] : [])
@@ -1761,15 +1760,6 @@ final class ClusterHarness {
             case "quests":
                 // `-quests -open quests`: the Quests page.
                 navigation.pushViewController(QuestsViewController(session: session), animated: false)
-            case let open? where open.hasPrefix("quest:"):
-                // `-quests -open quest:<id>`: a quest's screen.
-                let quest = QuestViewController(session: session, questId: String(open.dropFirst("quest:".count)))
-                navigation.pushViewController(quest, animated: false)
-                // `-edit`: its owner's Edit, the picker up.
-                if arguments.contains("-edit") {
-                    try? await Task.sleep(for: .seconds(2))
-                    quest.edit()
-                }
             case let open? where ClusterServerDocuments.served:
                 try? await Task.sleep(for: .seconds(1))
                 _ = await ClusterServerDocuments.open(open, session: session, home: home, window: window) { navigation.pushViewController($0, animated: false) }

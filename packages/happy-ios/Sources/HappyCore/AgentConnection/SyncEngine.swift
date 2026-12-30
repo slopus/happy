@@ -85,8 +85,8 @@ public struct HomeSnapshot: Equatable, Sendable {
     public var quests: [Quest]?
     /// None were read yet, and the last read of them failed.
     public var questsMissed = false
-    /// What the server says of documents and todo lists (`ServerDocument`):
-    /// tasks with content; nil while unread, where one is a plain task.
+    /// What the server says of documents, todo lists and quests
+    /// (`ServerDocument`); nil while unread, where one is a plain task.
     public var documents: ServerDocument.Offer?
     /// The server's `links` flag: links it keeps are drawn and open (`PlaceLink`).
     public var links = false
@@ -244,10 +244,8 @@ public actor SyncEngine {
     private var placedAsked: Set<String> = []
     /// Conversations visited before home was read, to say once it is.
     private var conversationsVisited: [String] = []
-    /// The quests the layout placed before the list held them, read for once.
-    private var questsAsked: Set<String> = []
-    /// Whether the server has documents and todo lists, read as its
-    /// quests are and kept for the next launch.
+    /// Which kinds of `ServerDocument` the server has on, read as its list
+    /// of quests is and kept for the next launch.
     private var documentsOffer: ServerDocument.Offer?
     private var documentsRead = (reading: false, again: false, done: false)
     private static let documentsOfferKey = "documentsOffer"
@@ -1689,9 +1687,16 @@ public actor SyncEngine {
         if read != nil { questsRead.done = true }
         let next = read ?? quests, missed = next == nil
         guard next != quests || missed != questsMissed else { return }
+        let left = Set((quests ?? []).map(\.id)).subtracting((next ?? []).map(\.id))
         quests = next
         questsMissed = missed
         derive()
+        // One no longer listed is archived, or out of the person's reach:
+        // where it is open or kept here, the server says which.
+        for ref in keptContent.keys.compactMap(ServerDocument.Ref.init) where ref.kind == .quest && left.contains(ref.id) {
+            contentSettled.remove(ref)
+            checkContent(ref)
+        }
     }
 
     /// The person asked for the quests again, none having been read.
@@ -1702,10 +1707,6 @@ public actor SyncEngine {
         }
         readQuests()
     }
-
-    /// Reads the quests again: one was renamed or its icon changed here,
-    /// ahead of the `quests.changed` that says so.
-    public func refreshQuests() { readQuests() }
 
     // MARK: Vaults
 
@@ -1899,7 +1900,7 @@ public actor SyncEngine {
     /// that left the person's reach is asked for at once; after a change of
     /// policies or teams home is read again, and what it no longer has is.
     private func contentNews(_ type: String, _ payload: JSONValue, generation: Int, cursor: String?) {
-        guard !keptContent.isEmpty || documentsOffer?.on == true else { return }
+        guard !keptContent.isEmpty || documentsOffer?.shown.isEmpty == false else { return }
         if ServerDocument.movesAccess(type) {
             contentSettled.removeAll()
             return scheduleReconcile(generation, news: cursor, urgent: true)
@@ -1983,6 +1984,8 @@ public actor SyncEngine {
         switch ref.kind {
         case .document: await documents.lost(ref.key)
         case .todoList: await todos.lost(ref.key)
+        // All of it is its task's, and its conversation goes below.
+        case .quest: break
         }
         guard !stopped else { return }
         try? await database().forgetConversation("conversation:\(ref.id)")
@@ -2108,7 +2111,7 @@ public actor SyncEngine {
             guard let catalog, current(generation), var browse = desktop, browse.sidebarOnly else { return }
             browse.tasks = catalog.tasks
             browse.taskMemberships = catalog.memberships
-            catalogRows = SidebarRows.unjoinedTasks(browse, documents: documentsOffer?.on == true)
+            catalogRows = SidebarRows.unjoinedTasks(browse, shown: documentsOffer?.shown ?? [])
             publishCatalog(initial: true)
         }
     }
@@ -2390,7 +2393,7 @@ public actor SyncEngine {
                                                               handbook: desktop.health?.supports(Handbook.capability) == true,
                                                               memory: cloud && features.available(AccountFeatures.memory), files: desktop.health?.supports(cloud ? Vaults.capability : Files.capability) == true,
                                                               messaging: messagingRows(me: desktop.profile?.userId), brought: overlay.brought, shares: sharesShown,
-                                                              quests: questsOn ? quests ?? [] : nil, documents: documentsOffer?.on == true))
+                                                              quests: questsOn, shown: documentsOffer?.shown ?? []))
             recentAgents = SidebarRows.recentAgents(desktop, brought: overlay.brought)
             unreadTasks = Set((desktop.taskMemberships ?? []).filter { $0.unread != nil }.map(\.taskId))
             agentRows = [:]
@@ -2420,7 +2423,7 @@ public actor SyncEngine {
             snapshot.widgets = widgetsState
             followStickers(desktop.health?.supports(StickerLibrary.capability) == true)
             arrange()
-            snapshot.unjoinedTasks = SidebarRows.unjoinedTasks(desktop, documents: documentsOffer?.on == true)
+            snapshot.unjoinedTasks = SidebarRows.unjoinedTasks(desktop, shown: documentsOffer?.shown ?? [])
             snapshot.archivingTasks = Set((desktop.tasks ?? []).filter(\.isArchiving).map(\.id))
             snapshot.botKinds = desktop.bots?.contains { $0.kind != nil } == true
             snapshot.chiefOfStaffName = desktop.chiefOfStaffName
@@ -2650,23 +2653,8 @@ public actor SyncEngine {
         arrangementState = state
         // The server has them seen now: nothing more to hold.
         sharesSeenHere = sharesSeenHere.filter { item in state.shared[item.key]?.new == true || sharesHeld.contains { $0.item == item && $0.new } }
-        readUnlistedQuests(state)
         arrange()
         publish()
-    }
-
-    /// A quest the layout places that the list doesn't hold yet (an agent
-    /// just made it, and its `quests.changed` hasn't come): its tab is
-    /// drawn from the list, so the list is read again, once for each.
-    private func readUnlistedQuests(_ state: SidebarArrangementStore.State) {
-        guard cloud, state.loaded else { return }
-        let placed = state.spaces.flatMap { $0.widgets.flatMap(\.items) + $0.recents + $0.splits.flatMap(\.items) }
-        let listed = Set((quests ?? []).map(\.id))
-        let unlisted = Set(placed.filter { $0.hasPrefix("quest:") }.map { String($0.dropFirst("quest:".count)) })
-            .subtracting(listed).subtracting(questsAsked)
-        guard !unlisted.isEmpty else { return }
-        questsAsked.formUnion(unlisted)
-        readQuests()
     }
 
     /// The shown space's rows from home's, once the layout is known.

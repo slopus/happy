@@ -194,7 +194,7 @@ final class SearchShownTests: XCTestCase {
     func testAServerWithSearchV2IsAskedForEveryTypeByName() throws {
         let body = Search.request("launch", v2: true)
         let types = try XCTUnwrap(body["types"]?.arrayValue?.compactMap(\.stringValue))
-        XCTAssertEqual(Set(types), Set(Search.resultTypes + ["task", "bot", "automaton", "channel", "quest"]))
+        XCTAssertEqual(Set(types), Set(Search.resultTypes + ["task", "bot", "automaton", "channel"]))
     }
 
     func testTasksBotsChannelsAndFoldersOpenWhereTheyLive() throws {

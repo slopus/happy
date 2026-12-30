@@ -94,7 +94,7 @@ public struct DocumentPresenceFrame: Equatable, Sendable, Decodable {
 /// the same ones under `/v0/documents/:documentId`.
 extension AgentClient {
     private static func documentPath(_ artifactId: String, _ route: String? = nil) -> String {
-        if let ref = ServerDocument.Ref(artifactId) { return ref.path + "/" + (route ?? "content") }
+        if let path = ServerDocument.Ref(artifactId)?.path { return path + "/" + (route ?? "content") }
         return "/v0/artifacts/\(escape(artifactId))/document" + (route.map { "/" + $0 } ?? "")
     }
 

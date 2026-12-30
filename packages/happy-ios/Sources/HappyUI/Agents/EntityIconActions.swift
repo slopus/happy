@@ -207,10 +207,6 @@ final class EntityIconActions {
                            pick: row.avatarPick, removable: row.ownIcon, customColor: row.customIconColor,
                            icons: faces.icons, art: faces.art, emoji: faces.emoji, editable: may && pictures)
         }
-        if let questId = Quest.opened(row) {
-            guard let quest = session.home.quests?.first(where: { $0.id == questId }) else { return nil }
-            return questSubject(quest, session: session)
-        }
         guard everywhere(session), row.targetKind == "automaton" else { return nil }
         if let automaton = session.home.automataListed?.first(where: { $0.id == id }) {
             var subject = automatonSubject(automaton, session: session)
@@ -220,24 +216,6 @@ final class EntityIconActions {
         return Subject(target: .automaton(id), name: row.label, renamable: may(session, row.canRename ? true : nil, else: false), mark: row.mark,
                        markTint: MarkTint.of(row), pick: row.avatarPick, removable: row.ownIcon, icons: icons(session), art: art(session), emoji: emoji(session),
                        editable: may(session, row.canEdit, else: session.gate.allows(.contentWrite)))
-    }
-
-    /// A quest's Edit (`Quest`): its name (`PATCH
-    /// /v0/quests/:id`) and its picture, icon, art or emoji, its owner's
-    /// alone; nil for anyone else, who sees no Edit.
-    static func questSubject(_ quest: Quest, session: Session) -> Subject? {
-        guard quest.owned(by: session.home.userId) else { return nil }
-        let client = session.client, engine = session.engine
-        var subject = Subject(target: .quest(quest.id), name: quest.name, renamable: true, mark: quest.mark, pick: quest.avatar?.pick,
-                              removable: quest.avatar?.isOwn == true, customColor: quest.avatar?.isCustomIcon == true ? quest.avatar?.iconColor : nil,
-                              rename: { name in
-                                  try await client.renameQuest(quest.id, name: name)
-                                  await engine.refreshQuests()
-                              })
-        subject.icons = icons(session)
-        subject.art = art(session)
-        subject.emoji = emoji(session)
-        return subject
     }
 
     /// A sidebar folder's Edit: its name, renamed as the sidebar's other
@@ -252,12 +230,6 @@ final class EntityIconActions {
                                   pick: folder.avatar?.pick, removable: folder.avatar?.isOwn == true,
                                   customColor: folder.avatar?.isCustomIcon == true ? folder.avatar?.iconColor : nil,
                                   rename: { name in await store.folderRename(id, name: name) }), session: session)
-    }
-
-    /// A quest's Edit, from its screen.
-    func editQuest(_ quest: Quest) {
-        guard let subject = Self.questSubject(quest, session: session) else { return }
-        choose(subject)
     }
 
     /// An automaton's Edit: its picture, icon, art or emoji, and its name
@@ -344,7 +316,7 @@ final class EntityIconActions {
                     changed?(subject.target)
                 case .artifact(let id):
                     _ = try await session.engine.intents.enqueue(.rename, target: id, value: .object(["title": .string(name), "kind": .string("artifact")]))
-                case .repository, .server, .quest, .team, .sidebarFolder:
+                case .repository, .server, .team, .sidebarFolder:
                     break
                 }
                 }
@@ -400,8 +372,6 @@ final class EntityIconActions {
                let channel = try? JSONDecoder().decode(MessagingWire.Channel.self, from: JSONEncoder().encode(value)) {
                 await session.engine.messaging.changed(channel)
             }
-            // The list of quests is read again, before its `quests.changed`.
-            if case .quest = subject.target { await session.engine.refreshQuests() }
             // An artifact's answer goes to the list at once, before its event.
             if case .artifact = subject.target, let value = answer["artifact"], let artifact = ArtifactSummary(json: value) {
                 await session.engine.artifacts.add(artifact)

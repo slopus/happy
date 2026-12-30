@@ -3,84 +3,95 @@ import Foundation
 import HappyWire
 import XCTest
 
-/// A server quest (`Quest`) in the new sidebar: the `quest:<id>`
-/// item happy-cluster's `GET /v0/sidebar` places in its owner's recents when
-/// an agent makes it, read and drawn as its tab, and pinned or hidden like
-/// any other item.
+/// A server's quests (`ServerDocument.Kind.quest`) as the tasks they are, in
+/// the sidebar, in search and by their links, on the `quests` flag alone;
+/// the Quests page's row; and what was kept from before a quest was a task,
+/// which is dropped.
 final class QuestSidebarTests: XCTestCase {
-    /// `GET /v0/sidebar` as happy-cluster answers it (`hc_store::sidebar::Sidebar::to_json`)
-    /// for the owner just after `create_quest`: the quest first in the
-    /// recents below the channel at the top, another one pinned, a third hidden.
-    static let sidebar = #"""
-    {"spaces":[{"id":"home","name":"Home","orderKey":"a0","widgets":[{"id":"pins","kind":"list","orderKey":"a0"}]}],
-     "entries":[
-       {"spaceId":"home","item":"nav:activity","widgetId":"pins","orderKey":"a0"},
-       {"spaceId":"home","item":"quest:qstpinned","widgetId":"pins","orderKey":"a1"},
-       {"spaceId":"home","item":"nav:quests","widgetId":"pins","orderKey":"a2"},
-       {"spaceId":"home","item":"channel:general","widgetId":null,"orderKey":"Zz"},
-       {"spaceId":"home","item":"quest:sfw1t110ywu78prxzs8ekrj9","widgetId":null,"orderKey":"a0"},
-       {"spaceId":"home","item":"task:t1","widgetId":null,"orderKey":"a1"}],
-     "hidden":[{"spaceId":"home","item":"quest:qstgone"}],
-     "splits":[],
-     "revision":7}
-    """#
+    private static let relaunch = #""name":"Relaunch","about":{"kind":"quest","id":"q1","format":1},"agent":{"id":"q1","status":"idle"}"#
 
-    private func read() throws -> SidebarArrangement {
-        try XCTUnwrap(SidebarArrangement.read(try JSONValue.decode(Data(Self.sidebar.utf8))))
+    private func desktop(_ task: String, joined: Bool = true) throws -> DesktopSnapshot {
+        try JSONDecoder().decode(DesktopSnapshot.self, from: Data(#"{"cursor":"c1","projects":[],"workspaces":[],"bots":[],"tasks":[{"id":"t1","status":"active",\#(task)}],"taskMemberships":[\#(joined ? #"{"taskId":"t1","orderKey":"a"}"# : "")]}"#.utf8))
     }
 
-    func testAQuestIsAnItem() {
-        XCTAssertTrue(SidebarArrangement.isItem("quest:sfw1t110ywu78prxzs8ekrj9"))
-        XCTAssertFalse(SidebarArrangement.isItem("quest:"))
+    private func config(_ flags: String, _ kinds: String = "") throws -> JSONValue {
+        try JSONValue.decode(Data(#"{"config":{"featureFlags":[\#(flags)],"taskContentKinds":[\#(kinds)]}}"#.utf8))
     }
 
-    func testTheServersQuestEntriesAreKept() throws {
-        let home = try read().spaces[0]
-        XCTAssertEqual(home.widgets[0].items, ["nav:activity", "quest:qstpinned", "nav:quests"])
-        XCTAssertEqual(home.recents, ["channel:general", "quest:sfw1t110ywu78prxzs8ekrj9", "task:t1"])
-        XCTAssertEqual(home.hidden, ["quest:qstgone"])
-    }
-
-    func testAPlacedQuestIsDrawnAsItsTabWhereTheServerPutIt() throws {
-        let quests = [Quest(id: "sfw1t110ywu78prxzs8ekrj9", name: "Plugins", ownerUserId: "steve"),
-                        Quest(id: "qstpinned", name: "Pinned"), Quest(id: "qstgone", name: "Gone")]
-        func row(_ id: String, _ kind: String) -> Row {
-            var row = Row(id: id, nodeId: id, kind: .space, label: id, targetKind: kind)
-            row.targetId = String(id[id.index(after: id.firstIndex(of: ":")!)...])
-            return row
+    /// Each flag turns on its own kinds, and no quest is made in the app.
+    func testEachFlagShowsItsOwnKinds() throws {
+        let quest = #"{"kind":"quest","format":1}"#, document = #"{"kind":"document","format":1}"#
+        for (flags, kinds, offer) in [
+            (#""quests""#, quest, ServerDocument.Offer(shown: [.quest])),
+            (#""documents""#, document, .init(shown: [.document, .todoList], kinds: [.document])),
+            (#""documents","quests""#, "\(document),\(quest)", .init(shown: [.document, .todoList, .quest], kinds: [.document])),
+            ("", "", .init(shown: [])),
+        ] {
+            let read = ServerDocument.Offer(config: try config(flags, kinds))
+            XCTAssertEqual(read, offer, flags)
+            XCTAssertFalse(read.kinds.contains(.quest), "New Tab offers none")
+            XCTAssertEqual(ServerDocument.Offer(config: read.kept), read, "as the phone keeps it")
+            var home = HomeSnapshot()
+            home.documents = read
+            XCTAssertEqual(home.shows(.init(.quest, "q1")) != nil, flags.contains("quests"))
+            XCTAssertEqual(home.turnedOff(.quest), !flags.contains("quests"))
         }
-        // As `SidebarRows.make` lists them: the page, then the tabs.
-        let rows = [row("feed:x", "feed"), PlaceRows.quests(), row("channel:general", MessagingRows.channelKind), row("task:t1", "task")]
-            + quests.map { $0.row() }
-        let drawn = SidebarArrangementRows.withoutAbove(SidebarArrangementRows.make(rows, space: try read().spaces[0]))
-        let arranged = drawn.filter { $0.arranged?.item != nil }
-        XCTAssertEqual(arranged.map(\.arranged?.item), ["nav:activity", "quest:qstpinned", "nav:quests", "channel:general", "quest:sfw1t110ywu78prxzs8ekrj9", "task:t1"])
-        let tab = try XCTUnwrap(drawn.first { $0.arranged?.item == "quest:sfw1t110ywu78prxzs8ekrj9" })
-        XCTAssertEqual(tab.label, "Plugins")
-        XCTAssertEqual(Quest.opened(tab), "sfw1t110ywu78prxzs8ekrj9")
-        XCTAssertFalse(drawn.contains { $0.id == "quest:qstgone" }, "a hidden one's tab stays out")
-        XCTAssertEqual(Search.local(rows: rows, query: "gone").map(\.key), [Quest.searchKey("qstgone")], "search finds every one")
+        XCTAssertFalse(HomeSnapshot().turnedOff(.quest), "not known yet")
+        XCTAssertTrue(Quest.flagOn(config: try config(#""quests""#)))
+        XCTAssertFalse(Quest.flagOn(config: try config(#""projects""#)))
     }
 
-    func testOpeningOneRaisesItAsTheServerWill() throws {
-        let opened = try read().applying(.itemOpen(spaceId: "home", item: "quest:qstgone"))
-        XCTAssertEqual(opened.spaces[0].recents.first, "quest:qstgone")
-        XCTAssertEqual(opened.spaces[0].hidden, [])
-        XCTAssertEqual(SidebarArrangement.Op.itemOpen(spaceId: "home", item: "quest:qstgone").request(mutationId: "m1"),
-                       .init(method: "POST", path: "/v0/sidebar/entries/open", body: .object(["spaceId": "home", "item": "quest:qstgone", "mutationId": "m1"])))
+    /// Its content has no routes of its own.
+    func testAQuestHasNoContentToAskFor() {
+        let ref = ServerDocument.Ref(.quest, "q1")
+        XCTAssertNil(ref.path)
+        XCTAssertEqual(ServerDocument.Ref(ref.key), ref)
+        XCTAssertEqual(ServerDocument.Ref(.document, "d1").path, "/v0/documents/d1")
     }
 
-    /// Home's rows with quests on: the page and every tab; the old list and
-    /// the drawer draw the page alone, and off there is neither.
-    func testTheOldListListsNoQuest() throws {
-        let desktop = try JSONDecoder().decode(DesktopSnapshot.self, from: Data(#"{"cursor":"c1","projects":[],"workspaces":[]}"#.utf8))
-        let on = SidebarRows.make(desktop, settings: [:], quests: [Quest(id: "q1", name: "Relaunch"), Quest(id: "q2", name: "Hiring")])
-        XCTAssertEqual(on.filter { $0.id.contains("quest") }.map(\.id), ["direct:quests", "quest:q1", "quest:q2"])
-        XCTAssertFalse(Drawer.home(on).contains { $0.id.contains("quest") })
-        XCTAssertEqual(Drawer.items(on, home: Drawer.homeRow(label: "Home")).filter { $0.id.contains("quest") }.map(\.id), ["direct:quests"])
-        // Unread, the page is there; off, nothing is.
-        XCTAssertEqual(SidebarRows.make(desktop, settings: [:], quests: []).filter { $0.id.contains("quest") }.map(\.id), ["direct:quests"])
-        XCTAssertFalse(SidebarRows.make(desktop, settings: [:]).contains { $0.id.contains("quest") })
+    func testAQuestIsItsTasksRowOnItsOwnFlag() throws {
+        for joined in [true, false] {
+            let desktop = try desktop(Self.relaunch, joined: joined)
+            func row(_ shown: Set<ServerDocument.Kind>) throws -> Row {
+                try XCTUnwrap((SidebarRows.make(desktop, settings: [:], quests: true, shown: shown) + SidebarRows.unjoinedTasks(desktop, shown: shown)).first { $0.agentId == "q1" })
+            }
+            let quest = try row([.quest])
+            XCTAssertEqual(quest.about, .init(.quest, "q1"))
+            XCTAssertEqual(quest.targetId, "t1")
+            XCTAssertEqual(quest.label, "Relaunch")
+            XCTAssertEqual(quest.mark, .placeholder(seed: "q1"), "no picture: its placeholder, not a glyph")
+            XCTAssertNil(try row([.document, .todoList]).about, "a plain task with its flag off")
+            XCTAssertEqual(SidebarArrangementRows.item(quest), "task:t1")
+        }
+        let pictured = SidebarRows.make(try desktop(Self.relaunch + #","avatar":{"kind":"emoji","emoji":"🚀"}"#), settings: [:], shown: [.quest]).first { $0.agentId == "q1" }
+        let listed = try JSONDecoder().decode(Quest.self, from: Data(#"{"id":"q1","taskId":"t1","name":"Relaunch","avatar":{"kind":"emoji","emoji":"🚀"}}"#.utf8))
+        XCTAssertEqual(pictured?.mark, listed.mark, "the same picture on the page and in the sidebar")
+        XCTAssertNotEqual(pictured?.mark, .placeholder(seed: "q1"))
+    }
+
+    func testOnlyThePageStandsForTheFlag() throws {
+        let desktop = try desktop(#""name":"Plan","agent":{"id":"a1","status":"idle"}"#)
+        XCTAssertEqual(SidebarRows.make(desktop, settings: [:], quests: true).filter { $0.targetKind == Quest.pageKind }.map(\.id), ["direct:quests"])
+        XCTAssertFalse(SidebarRows.make(desktop, settings: [:]).contains { $0.targetKind == Quest.pageKind })
+    }
+
+    /// A sidebar kept from before a quest was a task: its `quest:` tabs are
+    /// none this app knows, and go without a word.
+    func testAKeptQuestTabIsDropped() throws {
+        let sidebar = #"""
+        {"spaces":[{"id":"home","name":"Home","orderKey":"a0","widgets":[{"id":"pins","kind":"list","orderKey":"a0"}]}],
+         "entries":[
+           {"spaceId":"home","item":"quest:q1","widgetId":"pins","orderKey":"a1"},
+           {"spaceId":"home","item":"nav:quests","widgetId":"pins","orderKey":"a2"},
+           {"spaceId":"home","item":"quest:q2","widgetId":null,"orderKey":"a0"},
+           {"spaceId":"home","item":"task:t1","widgetId":null,"orderKey":"a1"}],
+         "hidden":[{"spaceId":"home","item":"quest:q3"}],"splits":[],"revision":7}
+        """#
+        XCTAssertFalse(SidebarArrangement.isItem("quest:q1"))
+        let home = try XCTUnwrap(SidebarArrangement.read(try JSONValue.decode(Data(sidebar.utf8)))).spaces[0]
+        XCTAssertEqual(home.widgets[0].items, ["nav:quests"])
+        XCTAssertEqual(home.recents, ["task:t1"])
+        XCTAssertEqual(home.hidden, [])
     }
 
     /// The Quests page as the computer finds it, only with quests on.
@@ -91,20 +102,24 @@ final class QuestSidebarTests: XCTestCase {
         XCTAssertEqual(Search.key(PlaceRows.quests()), Search.fusionKey(result))
     }
 
-    /// A sidebar kept from before the rename: its `project` items and page
-    /// are none this app knows, so nothing is drawn for them.
-    func testAKeptLayoutsOldItemsAreLeftOut() throws {
-        let old = Self.sidebar.replacingOccurrences(of: "quest:", with: "project:").replacingOccurrences(of: "nav:quests", with: "nav:projects")
-        let home = try XCTUnwrap(SidebarArrangement.read(try JSONValue.decode(Data(old.utf8)))).spaces[0]
-        XCTAssertEqual(home.widgets[0].items, ["nav:activity"])
-        XCTAssertEqual(home.recents, ["channel:general", "task:t1"])
-        XCTAssertEqual(home.hidden, [])
-    }
-
-    func testTheFlagIsQuests() throws {
-        XCTAssertTrue(Quest.flagOn(config: try JSONValue.decode(Data(#"{"featureFlags":["quests"]}"#.utf8))))
-        XCTAssertFalse(Quest.flagOn(config: try JSONValue.decode(Data(#"{"featureFlags":["projects"]}"#.utf8))))
-        XCTAssertEqual(EntityIconTarget.quest("a/b").path, "/v0/quests/a%2Fb/avatar")
+    /// A quest is found once, as its task, drawn as a quest; the old type is passed over.
+    func testAResultIsItsTaskDrawnAsAQuest() throws {
+        let result = try JSONDecoder().decode(Search.Result.self, from: Data(#"""
+        {"type":"task","key":"task:t1","taskId":"t1","agentId":"q1","title":"Relaunch","about":{"kind":"quest","id":"q1","format":1},"avatar":{"kind":"emoji","emoji":"🚀"},"rank":1,"joined":false}
+        """#.utf8))
+        let row = try XCTUnwrap(SidebarRows.make(try desktop(Self.relaunch), settings: [:], shown: [.quest]).first { $0.agentId == "q1" })
+        XCTAssertEqual(Search.fusionKey(result), Search.key(row))
+        let shown = try XCTUnwrap(Search.shown(result, names: .init(v2: true, kinds: [.quest])))
+        XCTAssertEqual(shown.opens, .conversation(agentId: "q1", title: "Relaunch"))
+        XCTAssertEqual(shown.detail, "Quest · Not joined")
+        XCTAssertEqual(shown.mark, Quest(id: "q1", taskId: "t1", name: "", avatar: result.avatar).mark)
+        let plain = try XCTUnwrap(Search.shown(result, names: .init(v2: true, quests: true, kinds: [.document])))
+        XCTAssertEqual([plain.glyph, plain.detail], ["agents", "Task · Not joined"])
+        XCTAssertNil(plain.mark)
+        let unjoined = SidebarRows.unjoinedTasks(try desktop(Self.relaunch, joined: false), shown: [.quest])
+        XCTAssertEqual(Search.local(rows: [], unjoined: unjoined, query: "relaunch").map(\.detail), ["Quest · Not joined"])
+        let old = try JSONDecoder().decode(Search.Result.self, from: Data(#"{"type":"quest","key":"quest:q1","rank":1,"questId":"q1","id":"q1","name":"Relaunch"}"#.utf8))
+        XCTAssertNil(Search.shown(old, names: .init(v2: true, quests: true, kinds: [.quest])))
     }
 
     /// A quest's link reads as its name while the server has quests; a
@@ -121,13 +136,5 @@ final class QuestSidebarTests: XCTestCase {
             XCTAssertEqual(link.target, .reference(.init(kind: .quest, id: "q1")))
         }
         XCTAssertEqual(ChatLinks.kind("happy://projects/q1", references: references), .words)
-    }
-
-    /// The server's result and the sidebar's row are one thing found.
-    func testAResultIsFoundWithItsRow() throws {
-        let result = try JSONDecoder().decode(Search.Result.self, from: Data(#"{"type":"quest","key":"quest:q1","rank":1,"questId":"q1","id":"q1","name":"Relaunch","avatar":null,"ownerUserId":"steve","creatorAgentId":null}"#.utf8))
-        XCTAssertEqual(Search.fusionKey(result), Search.key(Quest(id: "q1", name: "Relaunch").row()))
-        XCTAssertEqual(Search.shown(result, names: .init(v2: true, quests: true))?.opens, .quest(id: "q1", title: "Relaunch"))
-        XCTAssertNil(Search.shown(result, names: .init(v2: true)))
     }
 }

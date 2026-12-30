@@ -25,13 +25,11 @@ public enum SidebarRows {
     /// (`TaskAccess`), with when: listed, live and first in Tasks, until
     /// the server says. `shares`: what was shared with the person, newest
     /// first (`Shares`), merged into Tasks' Recent by when it was shared.
-    /// `quests`: a Happy Cloud server's quests (`Quest`), none while they
-    /// are unread and nil where its flag is off: the Quests page's row,
-    /// after Files, and each a tab only the server's sidebar layout draws,
-    /// as its `quest:<id>` item (`SidebarArrangementRows`), and search reads.
+    /// `quests`: the Quests page's row, after Files. `shown`: the kinds of
+    /// `ServerDocument` the server has on; a task of any other is a plain one.
     public static func make(_ desktop: DesktopSnapshot, settings: [String: JSONValue], users: [String: TeamUser] = [:], feed: FeedRow? = nil, openedSpaces: [SpaceApp.Opened] = [], plugins: Bool = false, pipelines: Bool = false,
                             automations: Bool = false, widgets: Bool = false, handbook: Bool = false, memory: Bool = false, files: Bool = false, messaging: [Row] = [], brought: [String: Double] = [:], shares: [Shares.Entry] = [],
-                            quests: [Quest]? = nil, documents: Bool = false) -> [Row] {
+                            quests: Bool = false, shown: Set<ServerDocument.Kind> = []) -> [Row] {
         var rows: [Row] = []
         var descendants = Set<String>()
         // Subtasks stay out, as the person asked (§11): reached from their parent instead.
@@ -100,7 +98,7 @@ public enum SidebarRows {
                     row.label = L.native_agents_newWork
                     row.isPlaceholder = true
                 }
-                if documents, let owner { wear(owner, on: &row) }
+                if let owner { wear(owner, shown, on: &row) }
                 row.ownIcon = owner?.avatar?.isOwn == true
                 row.builtInIcon = owner?.avatar?.builtIn
                 row.customIconColor = owner?.avatar?.isCustomIcon == true ? owner?.avatar?.iconColor : nil
@@ -157,7 +155,7 @@ public enum SidebarRows {
         if handbook { rows.append(PlaceRows.handbook()) }
         if memory { rows.append(PlaceRows.memory()) }
         if files { rows.append(PlaceRows.files()) }
-        if quests != nil { rows.append(PlaceRows.quests()) }
+        if quests { rows.append(PlaceRows.quests()) }
         rows += joinedSurfaces(desktop).filter { SurfaceKinds.shown($0.surfaceType) && SurfaceKinds.opens($0) }
         let reads = Dictionary((desktop.conversationReads ?? []).map { ($0.agentId, $0) }, uniquingKeysWith: { first, _ in first })
         // A task's mentions are its conversations' together, subtasks' too.
@@ -222,10 +220,6 @@ public enum SidebarRows {
             heading("direct:shared", L.native_sidebarRows_recent, add: nil)
             flushShares(after: nil)
         }
-        // The server's quests, each a tab (`quest:<id>`) the sidebar
-        // layout places and the old list leaves out (`Drawer.home`);
-        // apart from Happy Agent's projects below.
-        rows += (quests ?? []).map { $0.row() }
         if !DesktopSettingKeys.projectsHidden(settings) {
             let projects = desktop.projects.filter { $0.status != "archived" && $0.status != "archiving" }.sorted { ($0.orderKey, $0.id) < ($1.orderKey, $1.id) }
             // The phone makes no projects: a title over them, no "+", and
@@ -367,13 +361,13 @@ public enum SidebarRows {
         return .placeholder(seed: id)
     }
 
-    /// A task that is a document or todo list, on its row: without a
-    /// picture of its own it wears its kind's glyph, and without a name yet
-    /// what an unnamed one is shown as.
-    private static func wear(_ task: DesktopSnapshot.Owner, on row: inout Row) {
-        guard let ref = task.document, ref.id == row.agentId else { return }
+    /// A task that is a document, todo list or quest, on its row: without a
+    /// picture of its own it wears its kind's, and without a name yet what
+    /// an unnamed one is shown as.
+    private static func wear(_ task: DesktopSnapshot.Owner, _ shown: Set<ServerDocument.Kind>, on row: inout Row) {
+        guard let ref = task.document, shown.contains(ref.kind), ref.id == row.agentId else { return }
         row.about = ref
-        if AgentWire.Avatar.icon(task.avatar, path: EntityIconTarget.task(task.id).path) == nil { row.mark = .glyph(ref.kind.glyph) }
+        if AgentWire.Avatar.icon(task.avatar, path: EntityIconTarget.task(task.id).path) == nil { row.mark = ref.kind.unpictured(ref.id) }
         if ServerDocument.isUnnamed(task.name), ServerDocument.isUnnamed(task.agent?.title) {
             row.label = ref.kind.untitled
             row.isPlaceholder = true
@@ -429,7 +423,7 @@ public enum SidebarRows {
     /// The active tasks the person isn't in, as rows that open their
     /// conversations: what desktop's palette finds among its task
     /// directory, which home doesn't list.
-    public static func unjoinedTasks(_ desktop: DesktopSnapshot, documents: Bool = false) -> [Row] {
+    public static func unjoinedTasks(_ desktop: DesktopSnapshot, shown: Set<ServerDocument.Kind> = []) -> [Row] {
         let joined = Set((desktop.taskMemberships ?? []).map(\.taskId))
         return (desktop.tasks ?? []).compactMap { task in
             guard !joined.contains(task.id), !task.isArchived, let agent = task.agent, !agent.isArchived else { return nil }
@@ -442,9 +436,9 @@ public enum SidebarRows {
             row.ownIcon = task.avatar?.isOwn == true
             row.customIconColor = task.avatar?.isCustomIcon == true ? task.avatar?.iconColor : nil
             row.avatarPick = task.avatar?.pick
-            if documents {
+            if !shown.isEmpty {
                 row.mark = AgentWire.Avatar.icon(task.avatar, path: EntityIconTarget.task(task.id).path) ?? row.mark
-                wear(task, on: &row)
+                wear(task, shown, on: &row)
             }
             return row
         }
