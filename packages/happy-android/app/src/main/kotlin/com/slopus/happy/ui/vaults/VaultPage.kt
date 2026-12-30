@@ -30,6 +30,7 @@ import com.slopus.happy.agent.VaultAccess
 import com.slopus.happy.agent.VaultLookup
 import com.slopus.happy.agent.renamesVault
 import com.slopus.happy.artifacts.ArtifactClient
+import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.conversation.Problem
 import com.slopus.happy.feed.FeedSubject
 import com.slopus.happy.ui.artifacts.ArtifactRoute
@@ -78,7 +79,7 @@ internal suspend fun vaultPlace(session: AgentSession, route: VaultRoute, artifa
     }
     if (session.messaging?.list?.value?.channels?.any { it.channel.id == route.vaultId } == true) return VaultPlace.Channel
     return try {
-        artifacts.artifact(route.vaultId)
+        artifacts.artifact(ArtifactSource.Catalog(route.vaultId))
         VaultPlace.Artifact
     } catch (e: CancellationException) {
         throw e
