@@ -96,7 +96,7 @@ internal class TaskArtifact(
     }
 
     /** Reads what is due, as it comes, until the caller stops looking; [returns] is [ArtifactLoader.open]'s. */
-    suspend fun follow(returns: StateFlow<Int> = NoReturns) = due.collect { tick ->
+    suspend fun follow(returns: StateFlow<Int> = NoReturns): Nothing = due.collect { tick ->
         if (tick == read) return@collect
         next(returns)
         read = tick
