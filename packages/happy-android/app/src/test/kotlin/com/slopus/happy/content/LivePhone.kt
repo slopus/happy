@@ -129,9 +129,11 @@ class LivePhone private constructor(name: String, val token: String, base: URI, 
 
     companion object {
         /** The server is one test's at a time: another's, in a JVM beside this one, are the same two people, who would open its empty draft or hear of its tasks. */
-        private fun alone(scope: CoroutineScope) {
+        private suspend fun alone(scope: CoroutineScope) {
             val file = java.io.RandomAccessFile(File("build", "live-server.lock").also { it.absoluteFile.parentFile?.mkdirs() }, "rw")
-            val lock = file.channel.lock()
+            var lock: java.nio.channels.FileLock? = null
+            // Held in this JVM is not waited for but refused: the last test's phones are still going.
+            while (lock == null) lock = try { file.channel.tryLock() } catch (_: java.nio.channels.OverlappingFileLockException) { null } ?: run { delay(20); null }
             scope.coroutineContext[kotlinx.coroutines.Job]!!.invokeOnCompletion { lock.release(); file.close() }
         }
 
