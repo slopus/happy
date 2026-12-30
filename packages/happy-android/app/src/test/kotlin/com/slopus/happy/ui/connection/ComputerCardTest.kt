@@ -123,9 +123,9 @@ class ComputerCardTest {
         return heights.values.first()
     }
 
-    // 16, the 40 tile, 10, one 21 line, 12, one 44 action, 16.
-    @Test fun theCardIsOneHeightInEveryPhase() = assertDp("height", 16 + 40 + 10 + 21 + 12 + 44 + 16, oneHeight(null))
-    @Test fun itIsWithAShortBody() = assertDp("height", 16 + 40 + 10 + 21 + 12 + 44 + 16, oneHeight(StepCopy(body = "Short.")))
+    // 16, the 40 tile, 12, the 44 action, 16; with a body, its one 18 line and 12 more.
+    @Test fun theCardIsOneHeightInEveryPhase() = assertDp("height", 16 + 40 + 12 + 44 + 16, oneHeight(null))
+    @Test fun itIsWithAShortBody() = assertDp("height", 16 + 40 + 12 + 18 + 12 + 44 + 16, oneHeight(StepCopy(body = "Short.")))
     @Test fun itIsWithMarkdown() {
         oneHeight(StepCopy(
             title = "Bring Happy to the computer you work on", body = "Two steps: install, scan.",
