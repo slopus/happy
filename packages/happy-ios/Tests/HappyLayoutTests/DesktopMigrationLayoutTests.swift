@@ -48,19 +48,19 @@ final class DesktopMigrationLayoutTests: XCTestCase {
         )
     }
 
-    /// The picture, the words and the three steps from the top, 22 apart,
+    /// The picture 8 under the bar, as every list step's, then the words and the three steps, 22 apart,
     /// the last one's detail where a link's words would be; Scan QR code
     /// (at least 200 wide) and Learn more at the foot.
     func testItFitsAnIPhone() {
         let layout = screen()
-        assertFrame(layout.art, rect(153, 116, 96, 96))
-        assertFrame(layout.title, rect(51, 236, 300, 34))
-        assertFrame(layout.body, rect(31, 282, 340, 72))
-        XCTAssertEqual(layout.steps.map(\.number), [rect(24, 379, 22, 22), rect(24, 425, 22, 22), rect(24, 471, 22, 22)])
+        assertFrame(layout.art, rect(153, 124, 96, 96))
+        assertFrame(layout.title, rect(51, 244, 300, 34))
+        assertFrame(layout.body, rect(31, 290, 340, 72))
+        XCTAssertEqual(layout.steps.map(\.number), [rect(24, 387, 22, 22), rect(24, 433, 22, 22), rect(24, 479, 22, 22)])
         XCTAssertEqual(layout.steps.map(\.numberLabel), [rect(7, 3, 8, 16), rect(7, 3, 8, 16), rect(7, 3, 8, 16)])
-        XCTAssertEqual(layout.steps.map(\.text), [rect(58, 378, 320, 24), rect(58, 424, 320, 24), rect(58, 470, 320, 24)])
+        XCTAssertEqual(layout.steps.map(\.text), [rect(58, 386, 320, 24), rect(58, 432, 320, 24), rect(58, 478, 320, 24)])
         XCTAssertEqual(layout.steps.map { $0.link == nil }, [true, true, true])
-        XCTAssertEqual(layout.steps.map(\.detail), [nil, nil, rect(58, 504, 320, 60)])
+        XCTAssertEqual(layout.steps.map(\.detail), [nil, nil, rect(58, 512, 320, 60)])
         assertFrame(layout.button, rect(61, 728, 280, 52))
         assertFrame(layout.learnMore.target, rect(147, 784, 108, 40))
         assertFrame(layout.learnMore.label, rect(14, 10, 80, 20))
@@ -72,21 +72,21 @@ final class DesktopMigrationLayoutTests: XCTestCase {
     /// with the step's; the next step 22 under the site's words.
     func testAStepsSite() {
         let layout = screen(link: true)
-        assertFrame(layout.steps[0].text, rect(58, 378, 320, 24))
-        assertFrame(layout.steps[0].link?.target, rect(44, 402, 238, 40))
+        assertFrame(layout.steps[0].text, rect(58, 386, 320, 24))
+        assertFrame(layout.steps[0].link?.target, rect(44, 410, 238, 40))
         assertFrame(layout.steps[0].link?.label, rect(14, 10, 210, 20))
-        assertFrame(layout.steps[1].text, rect(58, 454, 320, 24))
+        assertFrame(layout.steps[1].text, rect(58, 462, 320, 24))
     }
 
     /// Step 1 on the desktop path: "Make sure Happy Desktop is up to
     /// date." where the site's words would be, the site 4 under it.
     func testADetailAndASiteUnderOneStep() {
         let layout = screen(link: true, update: true)
-        assertFrame(layout.steps[0].text, rect(58, 378, 320, 24))
-        assertFrame(layout.steps[0].detail, rect(58, 412, 320, 20))
-        assertFrame(layout.steps[0].link?.target, rect(44, 426, 238, 40))
+        assertFrame(layout.steps[0].text, rect(58, 386, 320, 24))
+        assertFrame(layout.steps[0].detail, rect(58, 420, 320, 20))
+        assertFrame(layout.steps[0].link?.target, rect(44, 434, 238, 40))
         assertFrame(layout.steps[0].link?.label, rect(14, 10, 210, 20))
-        assertFrame(layout.steps[1].text, rect(58, 478, 320, 24))
+        assertFrame(layout.steps[1].text, rect(58, 486, 320, 24))
     }
 
     /// Words taller than the window push the button 24 under the last
