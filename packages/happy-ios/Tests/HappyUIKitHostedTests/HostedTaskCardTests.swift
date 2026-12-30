@@ -230,6 +230,58 @@ final class HostedTaskCardTests: XCTestCase {
         XCTAssertEqual(card.interaction.answers.state("plug"), .done)
     }
 
+    /// Every change of the panels is seen on its way: opened, drawn wider,
+    /// closed; and a window too narrow for both dissolves from one to the other.
+    func testThePanelsNeverJump() async throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "side by side")
+        let rig = try await rig(Server())
+        let card = try await openTask(rig)
+        let page = try XCTUnwrap((rig.navigation.topViewController as? any ServerDocumentShowing)?.server)
+        let before = PanelWidth.conversation.wanted
+        PanelWidth.conversation.wanted = nil
+        addTeardownBlock { @MainActor in PanelWidth.conversation.wanted = before }
+        var content: UIView = card
+        while let next = content.superview, next !== rig.navigation.topViewController?.view { content = next }
+
+        /// The content's widths on screen as `change` is made.
+        func widths(_ change: () -> Void) async throws -> (from: CGFloat, seen: [CGFloat], to: CGFloat) {
+            let from = content.frame.width
+            change()
+            var seen: [CGFloat] = []
+            let end = ContinuousClock.now + .milliseconds(700)
+            while ContinuousClock.now < end {
+                try await Task.sleep(for: .milliseconds(12))
+                seen.append(content.layer.presentation()?.frame.width ?? content.frame.width)
+            }
+            return (from, seen, content.frame.width)
+        }
+        func moved(_ what: String, _ change: () -> Void) async throws {
+            let (from, seen, to) = try await widths(change)
+            XCTAssertNotEqual(from, to, accuracy: 10, what)
+            let between = seen.filter { $0 > min(from, to) + 1 && $0 < max(from, to) - 1 }
+            XCTAssertGreaterThan(between.count, 3, "\(what): \(from) to \(to) by \(seen)")
+            XCTAssertEqual(try XCTUnwrap(seen.last), to, accuracy: 0.5, what)
+        }
+        try await moved("opened") { page.openSidebar() }
+        func find(_ view: UIView) -> UIView? { view.accessibilityIdentifier == "conversation-divider" ? view : view.subviews.lazy.compactMap(find).first }
+        let line = try XCTUnwrap(find(rig.navigation.view))
+        try await moved("wider") { line.accessibilityIncrement() }
+        try await moved("closed") { page.closeBeside() }
+
+        page.openSidebar()
+        try await Task.sleep(for: .milliseconds(500))
+        let window = try XCTUnwrap(rig.navigation.view.window), whole = window.frame
+        func fades(_ what: String, width: CGFloat) async throws {
+            window.frame.size.width = width
+            try await wait(what) { rig.navigation.view.layer.animation(forKey: kCATransition) != nil }
+            try await Task.sleep(for: .milliseconds(600))
+        }
+        try await fades("over it", width: 500)
+        XCTAssertFalse(page.isBeside)
+        try await fades("beside it", width: whole.width)
+        XCTAssertTrue(page.isBeside)
+    }
+
     /// The writer's chat marks nothing of the task's card, however new.
     func testTheWritersChatNeverMarksIt() async throws {
         let server = Server()

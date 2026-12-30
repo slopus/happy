@@ -39,11 +39,13 @@ final class ServerDocumentSidebar: NSObject, UINavigationControllerDelegate {
         hairline.backgroundColor = UIColor(Palette.divider)
         host.addChild(content)
         panel.addSubview(content.view)
+        // Placed by hand: resized with the panel, a change of size would pass unseen (`place`).
+        content.view.autoresizingMask = []
         panel.addSubview(hairline)
         host.view.addSubview(panel)
         content.didMove(toParent: host)
         follow()
-        fold.changed = { [weak self] in self?.relayout() }
+        fold.changed = { [weak self] in self?.relayout(animated: true) }
         fold.watch(panel)
         place()
         panel.layoutIfNeeded()
@@ -75,6 +77,9 @@ final class ServerDocumentSidebar: NSObject, UINavigationControllerDelegate {
         SidePanelLayout(room, open: isOpen, wanted: wanted, displayScale: host?.traitCollection.displayScale ?? 2)
     }
 
+    /// Whether `view`, the host's, is of the sidebar and not of the content.
+    func owns(_ view: UIView) -> Bool { view === panel || divider.owns(view) }
+
     /// The content's, as last let go.
     var contentFrame: CGRect {
         guard let host else { return .zero }
@@ -88,7 +93,15 @@ final class ServerDocumentSidebar: NSObject, UINavigationControllerDelegate {
         let layout = dragged.map { self.layout(room, wanted: $0) } ?? rests
         panel.frame = layout.panel
         // While the line moves the conversation stays where it is, uncovered or covered by it.
-        content.view.frame = CGRect(x: room.rightToLeft ? 0 : layout.panel.width - rests.panel.width, y: 0, width: rests.panel.width, height: layout.panel.height)
+        let stands = CGRect(x: room.rightToLeft ? 0 : layout.panel.width - rests.panel.width, y: 0, width: rests.panel.width, height: layout.panel.height)
+        if content.view.frame.size == stands.size { content.view.frame = stands } else {
+            // Turned, the panel may keep its width and only lose height: the
+            // list would hold its rows where they stood, under the composer.
+            keepingNewest {
+                self.content.view.frame = stands
+                self.content.view.layoutIfNeeded()
+            }
+        }
         hairline.frame = layout.hairline
         if !divider.isDragging { host.view.bringSubviewToFront(panel) }
         let line = room.rightToLeft ? layout.panel.maxX : layout.panel.minX
@@ -98,13 +111,19 @@ final class ServerDocumentSidebar: NSObject, UINavigationControllerDelegate {
                       line: line, share: layout.width / max(1, layout.width + layout.content.width))
     }
 
-    private func relayout() {
+    private func relayout(animated: Bool = false) {
         let changes = {
-            self.host?.view.setNeedsLayout()
-            self.host?.view.layoutIfNeeded()
-            self.content.view.layoutIfNeeded()
+            self.keepingNewest {
+                self.host?.view.setNeedsLayout()
+                self.host?.view.layoutIfNeeded()
+                self.content.view.layoutIfNeeded()
+            }
         }
-        if let chat = content.topViewController as? ChatViewController { chat.keepingNewest(changes) } else { changes() }
+        if animated { PanelMotion.animate(in: host?.view, changes) } else { changes() }
+    }
+
+    private func keepingNewest(_ change: () -> Void) {
+        if let chat = content.topViewController as? ChatViewController { chat.keepingNewest(change) } else { change() }
     }
 
     // MARK: The line between
@@ -124,13 +143,13 @@ final class ServerDocumentSidebar: NSObject, UINavigationControllerDelegate {
         divider.settled = { [weak self] in
             guard let self, let dragged, dragged != held else { return }
             held = dragged
-            relayout()
+            relayout(animated: true)
         }
         divider.ended = { [weak self] in
             guard let self else { return }
             if let dragged { PanelWidth.conversation.wanted = dragged }
             (held, dragged) = (nil, nil)
-            relayout()
+            relayout(animated: true)
         }
         divider.reset = { [weak self] in self?.set(nil) }
         divider.stepped = { [weak self] by in
@@ -202,11 +221,11 @@ final class ServerDocumentSidebar: NSObject, UINavigationControllerDelegate {
             self.place()
             self.relayout()
         }
-        guard animated, host?.view.window != nil, !UIAccessibility.isReduceMotionEnabled else {
+        guard animated else {
             changes()
             return done()
         }
-        UIView.animate(withDuration: 0.3, delay: 0, options: [.curveEaseInOut, .beginFromCurrentState], animations: changes) { _ in done() }
+        PanelMotion.animate(in: host?.view, changes, done: done)
     }
 
     func navigationController(_ navigationController: UINavigationController, willShow viewController: UIViewController, animated: Bool) {
