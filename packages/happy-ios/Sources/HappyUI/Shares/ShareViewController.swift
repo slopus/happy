@@ -37,11 +37,12 @@ final class ShareViewController: SettingsPageViewController, UISearchResultsUpda
     init(session: Session, item: Shares.Item, title: String) {
         self.session = session
         self.item = item
-        super.init(title: switch item {
+        let named = switch item {
         case .folder: W.shareFolder
         case .document: W.shareDocument
         case .space, .automaton: W.title
-        })
+        }
+        super.init(title: named)
         navigationItem.prompt = title.isEmpty ? nil : title
     }
 
@@ -222,7 +223,7 @@ final class ShareViewController: SettingsPageViewController, UISearchResultsUpda
             if id == holding.ownerUserId {
                 row.value = Strings.Members.owner
             } else if holding.canRemove || id == me {
-                row.value = Strings.Members.remove
+                row.value = id == me ? Strings.Messaging.leave : Strings.Messaging.remove
                 row.action = { [weak self] in self?.remove(id, name: name) }
             }
             return row
@@ -237,7 +238,7 @@ final class ShareViewController: SettingsPageViewController, UISearchResultsUpda
         guard !working else { return }
         let mine = id == session.home.userId
         Task { @MainActor [weak self] in
-            guard let self, await Alerts.confirm(Strings.Spaces.memberPrompt(name, remove: true, replacesServer: false), nil, confirmTitle: Strings.Members.remove, destructive: true, on: self) else { return }
+            guard let self, await Alerts.confirm(Strings.Spaces.memberPrompt(name, remove: true, replacesServer: false), nil, confirmTitle: mine ? Strings.Messaging.leave : Strings.Messaging.remove, destructive: true, on: self) else { return }
             working = true
             updateSend()
             defer { working = false; updateSend() }

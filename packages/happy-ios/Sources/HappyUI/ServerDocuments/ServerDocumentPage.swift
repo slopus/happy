@@ -226,7 +226,9 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
     private func showTitle() {
         guard !closed else { return }
         let known = following.edits != nil
-        let quiet = known && !edits && choosingPrivate == nil ? Strings.ServerDocuments.viewOnly : note ?? (isPrivate ? shared ?? Strings.PrivateTasks.toggle : nil)
+        // Who else has it, over a plain Saved.
+        let said = note == Strings.Documents.saved ? shared ?? note : note
+        let quiet = known && !edits && choosingPrivate == nil ? Strings.ServerDocuments.viewOnly : said ?? (isPrivate ? shared ?? Strings.PrivateTasks.toggle : nil)
         titleView.show(name: name, mark: row?.mark ?? session.home.mark(ref), note: quiet, editable: edits)
         // What Back and the app switcher call it.
         host?.navigationItem.title = shownTitle

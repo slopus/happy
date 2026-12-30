@@ -45,14 +45,34 @@ public final class AgentInputTextView: UITextView {
     // MARK: Chips
 
     /// What each chip in the text stands for (`Mentions.compose`).
-    var mentionLinks: [String: String] = [:]
+    var mentionLinks: [String: String] {
+        get { chipState.links }
+        set { chipState.links = newValue }
+    }
     /// The server the draft is written on; nil where a pasted link stays words.
-    var mentionHome: Mentions.Home?
-    private var chipsStyled = false
-    private var selectionBefore = NSRange(location: 0, length: 0)
+    var mentionHome: Mentions.Home? {
+        get { chipState.home }
+        set { chipState.home = newValue }
+    }
+
+    private final class ChipState {
+        var links: [String: String] = [:]
+        var home: Mentions.Home?
+        var styled = false
+        var selectionBefore = NSRange(location: 0, length: 0)
+        let layout = ComposerChipLayoutDelegate()
+    }
+
+    /// Lazy, in one object: `init(usingTextLayoutManager:)` is UIKit's own
+    /// and runs none of this class's initial values.
+    private lazy var chipState = ChipState()
 
     /// Draws the chips' grounds. Once, before there is text.
-    func showsChips() { textLayoutManager?.delegate = self }
+    func showsChips() {
+        guard let textLayoutManager else { return }
+        chipState.layout.before = textLayoutManager.delegate
+        textLayoutManager.delegate = chipState.layout
+    }
 
     private var chips: [NSRange] {
         mentionLinks.isEmpty ? [] : Mentions.chips(in: textStorage.mutableString, links: mentionLinks).map(\.range)
@@ -62,7 +82,7 @@ public final class AgentInputTextView: UITextView {
     /// changed is touched, unless `anew`. Never while an input method is
     /// composing: its marked text is not to be restyled.
     func styleChips(anew: Bool = false) {
-        guard chipsStyled || !mentionLinks.isEmpty, markedTextRange == nil else { return }
+        guard chipState.styled || !mentionLinks.isEmpty, markedTextRange == nil else { return }
         let found = chips
         let storage = textStorage
         var styled: [NSRange] = []
@@ -70,7 +90,7 @@ public final class AgentInputTextView: UITextView {
             if value != nil { styled.append(range) }
         }
         guard anew || found != styled else { return }
-        chipsStyled = !found.isEmpty
+        chipState.styled = !found.isEmpty
         storage.beginEditing()
         for range in styled {
             storage.removeAttribute(.composerChip, range: range)
@@ -97,16 +117,26 @@ public final class AgentInputTextView: UITextView {
         }
     }
 
+    /// Backspace after a chip takes all of it, whoever sent it: UIKit asks
+    /// its delegate (`admitsEdit`) of a keyboard's alone.
+    public override func deleteBackward() {
+        let caret = selectedRange
+        if markedTextRange == nil, caret.length == 0, let chip = chips.first(where: { caret.location > $0.location && caret.location <= NSMaxRange($0) }) {
+            selectedRange = chip
+        }
+        super.deleteBackward()
+    }
+
     /// Moves a caret or a selection's end out of a chip (`Mentions.selection`);
     /// true when it did.
     @discardableResult
     func keepsSelectionOutOfChips() -> Bool {
         let now = selectedRange
-        defer { selectionBefore = selectedRange }
+        defer { chipState.selectionBefore = selectedRange }
         guard markedTextRange == nil, !mentionLinks.isEmpty else { return false }
-        let next = Mentions.selection(now, previous: selectionBefore, chips: chips)
+        let next = Mentions.selection(now, previous: chipState.selectionBefore, chips: chips)
         guard next != now else { return false }
-        selectionBefore = next
+        chipState.selectionBefore = next
         selectedRange = next
         return true
     }
@@ -130,10 +160,17 @@ public final class AgentInputTextView: UITextView {
     }
 }
 
-extension AgentInputTextView: @preconcurrency NSTextLayoutManagerDelegate {
-    public func textLayoutManager(_ textLayoutManager: NSTextLayoutManager, textLayoutFragmentFor location: any NSTextLocation, in textElement: NSTextElement) -> NSTextLayoutFragment {
+/// Lays a composer's paragraphs out as `ComposerChipFragment`s; whatever
+/// else the layout manager asks goes to the delegate it had.
+private final class ComposerChipLayoutDelegate: NSObject, NSTextLayoutManagerDelegate {
+    weak var before: (any NSTextLayoutManagerDelegate)?
+
+    func textLayoutManager(_ textLayoutManager: NSTextLayoutManager, textLayoutFragmentFor location: any NSTextLocation, in textElement: NSTextElement) -> NSTextLayoutFragment {
         ComposerChipFragment(textElement: textElement, range: textElement.elementRange)
     }
+
+    override func responds(to selector: Selector!) -> Bool { super.responds(to: selector) || before?.responds(to: selector) == true }
+    override func forwardingTarget(for selector: Selector!) -> Any? { before?.responds(to: selector) == true ? before : super.forwardingTarget(for: selector) }
 }
 
 extension NSAttributedString.Key {

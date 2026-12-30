@@ -1,5 +1,6 @@
 #if canImport(UIKit)
 import HappyCore
+import HappyLayout
 @testable import HappyUI
 import UIKit
 import XCTest
@@ -68,7 +69,16 @@ final class ComposerChipTests: XCTestCase {
         editor.insertText("!")
         XCTAssertEqual(card.markdown, link + "!")
         XCTAssertNil(editor.textStorage.attribute(.composerChip, at: (chip as NSString).length, effectiveRange: nil))
-        XCTAssertEqual(editor.textStorage.attribute(.foregroundColor, at: (chip as NSString).length, effectiveRange: nil) as? UIColor, UIColor(Palette.inputText))
+        let ink = editor.textStorage.attribute(.foregroundColor, at: (chip as NSString).length, effectiveRange: nil) as? UIColor
+        XCTAssertEqual(ink?.resolvedColor(with: editor.traitCollection), UIColor(Palette.inputText).resolvedColor(with: editor.traitCollection))
+    }
+
+    func testAKeyboardsBackspaceIsAskedOfTheCardOnce() {
+        card.setMarkdown("See \(link)", animatesHeight: false)
+        let end = (card.text as NSString).length
+        // As the software keyboard does: it asks for the last character alone.
+        XCTAssertEqual(editor.delegate?.textView?(editor, shouldChangeTextIn: NSRange(location: end - 1, length: 1), replacementText: ""), false)
+        XCTAssertEqual(card.markdown, "See ")
     }
 
     func testTwoOfOneNameKeepTheirLinks() {

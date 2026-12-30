@@ -56,7 +56,7 @@ enum ClusterSidebarFolders {
             let avatar: AgentWire.Avatar? = if folder.photo { AgentWire.Avatar(thumbhash: ClusterEntityIcons.thumbhash(ClusterEntityIcons.photo), kind: "image", source: "user") }
                 else { folder.pick.map { ClusterEntityIcons.avatar($0, thumbhash: nil) } }
             let items = folder.items.map { "\"\($0)\"" }.joined(separator: ",")
-            return #"{"id":"\#(folder.id)","name":"\#(folder.name)","items":[\#(items)],"createdBy":"steve","revision":1,"shared":\(!ClusterPeopleShares.served || folder.id == "mobile"),"avatar":\#(pictured ? ClusterEntityIcons.json(avatar) : "null")}"#
+            return #"{"id":"\#(folder.id)","name":"\#(folder.name)","items":[\#(items)],"createdBy":"steve","revision":1,"shared":\#(!ClusterPeopleShares.served || folder.id == "mobile"),"avatar":\#(pictured ? ClusterEntityIcons.json(avatar) : "null")}"#
         }
         return "[" + list.joined(separator: ",") + "]"
     }

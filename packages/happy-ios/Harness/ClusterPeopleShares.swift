@@ -1,5 +1,7 @@
 #if canImport(UIKit) && (DEBUG || HAPPY_FIXTURES)
 import Foundation
+@testable import HappyCore
+@testable import HappyUI
 import HappyWire
 
 /// `-peopleshares`: folders and private documents shared with people on
