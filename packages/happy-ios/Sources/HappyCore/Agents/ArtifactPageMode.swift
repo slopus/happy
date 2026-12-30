@@ -118,44 +118,53 @@ public final class ArtifactPageModes: @unchecked Sendable {
     }
 
     private struct File: Hashable {
-        var artifactId: String
+        var source: ArtifactSource
         var version: Int
         var path: String
     }
 
     private struct Version: Hashable {
-        var artifactId: String
+        var source: ArtifactSource
         var version: Int
     }
 
     private let lock = NSLock()
     private var files: [File: ArtifactPageDeclaration] = [:]
     private var entries: [Version: Read] = [:]
-    private var newest: [String: Read] = [:]
+    private var newest: [ArtifactSource: Read] = [:]
 
     public init() {}
 
-    public func known(_ artifactId: String, version: Int, path: String) -> ArtifactPageDeclaration? {
-        lock.withLock { files[File(artifactId: artifactId, version: version, path: path)] }
+    public func known(_ source: ArtifactSource, version: Int, path: String) -> ArtifactPageDeclaration? {
+        lock.withLock { files[File(source: source, version: version, path: path)] }
     }
 
-    /// The app `artifactId` opens as, if it is known to be one: the newest
+    /// The app `source` opens as, if it is known to be one: the newest
     /// version read when it opens at its latest, else exactly `version`.
-    public func app(_ artifactId: String, version: Int, opensLatest: Bool) -> Read? {
+    public func app(_ source: ArtifactSource, version: Int, opensLatest: Bool) -> Read? {
         lock.withLock {
-            let read = opensLatest ? newest[artifactId] : entries[Version(artifactId: artifactId, version: version)]
+            let read = opensLatest ? newest[source] : entries[Version(source: source, version: version)]
             return read?.mode == .app ? read : nil
         }
     }
 
-    /// `isEntry`: `path` is the version's entry, what opening it opens.
-    public func remember(_ artifactId: String, version: Int, path: String, declared: ArtifactPageDeclaration, isEntry: Bool) {
+    /// Drops what was read of one the person may no longer read.
+    public func forget(_ source: ArtifactSource) {
         lock.withLock {
-            files[File(artifactId: artifactId, version: version, path: path)] = declared
+            files = files.filter { $0.key.source != source }
+            entries = entries.filter { $0.key.source != source }
+            newest[source] = nil
+        }
+    }
+
+    /// `isEntry`: `path` is the version's entry, what opening it opens.
+    public func remember(_ source: ArtifactSource, version: Int, path: String, declared: ArtifactPageDeclaration, isEntry: Bool) {
+        lock.withLock {
+            files[File(source: source, version: version, path: path)] = declared
             guard isEntry else { return }
             let read = Read(version: version, entry: path, mode: declared.mode, close: declared.close)
-            entries[Version(artifactId: artifactId, version: version)] = read
-            if (newest[artifactId]?.version ?? .min) <= version { newest[artifactId] = read }
+            entries[Version(source: source, version: version)] = read
+            if (newest[source]?.version ?? .min) <= version { newest[source] = read }
         }
     }
 }
@@ -164,20 +173,20 @@ extension AgentClient {
     /// How a version's HTML file asks to be shown, from the start of the
     /// file; read once (`pageModes`). `isEntry`: the version's entry, so
     /// opening the artifact at that version opens it.
-    public func artifactPage(_ artifactId: String, version: Int, path: String, isEntry: Bool = true) async throws -> ArtifactPageDeclaration {
-        if let known = pageModes.known(artifactId, version: version, path: path) {
-            if isEntry { pageModes.remember(artifactId, version: version, path: path, declared: known, isEntry: true) }
+    public func artifactPage(_ source: ArtifactSource, version: Int, path: String, isEntry: Bool = true) async throws -> ArtifactPageDeclaration {
+        if let known = pageModes.known(source, version: version, path: path) {
+            if isEntry { pageModes.remember(source, version: version, path: path, declared: known, isEntry: true) }
             return known
         }
         let head: Data
         do {
-            head = try await artifactFile(artifactId, version: version, path: path, range: "bytes=0-\(ArtifactPageMode.probeLength - 1)").body
+            head = try await artifactFile(source, version: version, path: path, range: "bytes=0-\(ArtifactPageMode.probeLength - 1)").body
         } catch AgentClientError.status(416, _, _) {
             // An empty file.
             head = Data()
         }
         let declared = ArtifactPageDeclaration.declared(in: head)
-        pageModes.remember(artifactId, version: version, path: path, declared: declared, isEntry: isEntry)
+        pageModes.remember(source, version: version, path: path, declared: declared, isEntry: isEntry)
         return declared
     }
 }

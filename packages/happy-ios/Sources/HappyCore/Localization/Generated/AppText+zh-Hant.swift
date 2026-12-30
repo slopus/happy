@@ -6820,6 +6820,10 @@ extension TraditionalChineseText {
     public var native_serverDocuments_askLeft: String { "總結還剩哪些" }
     public var native_serverDocuments_askSplit: String { "把最大的待辦拆成幾步" }
     public var native_serverDocuments_askGroup: String { "把待辦依標題分組" }
+    public var native_taskArtifacts_chat: String { "詢問這個成品的問題，或請代理修改它。" }
+    public var native_taskArtifacts_chatRead: String { "詢問這個成品的任何問題。" }
+    public var native_taskArtifacts_askExplain: String { "解釋一下這個成品" }
+    public var native_taskArtifacts_askImprove: String { "提出改進建議" }
     public var native_sidebarArrangement_addToFolder: String { "加入資料夾" }
     public var native_sidebarArrangement_moveToFolder: String { "移到資料夾" }
     public var native_sidebarArrangement_newFolder: String { "新增資料夾" }

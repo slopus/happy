@@ -6820,6 +6820,10 @@ extension FrenchText {
     public var native_serverDocuments_askLeft: String { "Résume ce qui reste" }
     public var native_serverDocuments_askSplit: String { "Découpe le plus gros to-do en étapes" }
     public var native_serverDocuments_askGroup: String { "Regroupe les to-do sous des titres" }
+    public var native_taskArtifacts_chat: String { "Posez une question sur cet artefact ou faites-le modifier." }
+    public var native_taskArtifacts_chatRead: String { "Posez toute question sur cet artefact." }
+    public var native_taskArtifacts_askExplain: String { "Explique-moi cet artefact" }
+    public var native_taskArtifacts_askImprove: String { "Propose des améliorations" }
     public var native_sidebarArrangement_addToFolder: String { "Ajouter au dossier" }
     public var native_sidebarArrangement_moveToFolder: String { "Déplacer vers un dossier" }
     public var native_sidebarArrangement_newFolder: String { "Nouveau dossier" }

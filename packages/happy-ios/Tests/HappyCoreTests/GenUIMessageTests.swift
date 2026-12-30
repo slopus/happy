@@ -122,7 +122,7 @@ final class GenUIMessageTests: XCTestCase {
         let artifact = try JSONDecoder().decode(GenUIActionResult.self, from: Data("""
         {"artifactId":"art","version":2,"element":"save","kind":"cluster_secret","at":5,"outcome":{"type":"success"}}
         """.utf8))
-        XCTAssertEqual(artifact.card, .version(artifactId: "art", version: 2))
+        XCTAssertEqual(artifact.card, .version(.catalog("art"), version: 2))
         XCTAssertEqual(artifact.card.actionsPath, "/v0/artifacts/art/versions/2/actions")
         XCTAssertThrowsError(try JSONDecoder().decode(GenUIActionResult.self, from: Data("""
         {"toolCall":{"agentId":"","callId":"c"},"element":"save","kind":"cluster_secret","at":5,"outcome":{"type":"success"}}

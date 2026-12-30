@@ -6820,6 +6820,10 @@ extension PortugueseText {
     public var native_serverDocuments_askLeft: String { "Resuma o que falta" }
     public var native_serverDocuments_askSplit: String { "Divida a maior tarefa em etapas" }
     public var native_serverDocuments_askGroup: String { "Agrupe as tarefas sob títulos" }
+    public var native_taskArtifacts_chat: String { "Pergunte sobre este artefato ou peça para alterá-lo." }
+    public var native_taskArtifacts_chatRead: String { "Pergunte qualquer coisa sobre este artefato." }
+    public var native_taskArtifacts_askExplain: String { "Explique este artefato" }
+    public var native_taskArtifacts_askImprove: String { "Sugira melhorias" }
     public var native_sidebarArrangement_addToFolder: String { "Adicionar à pasta" }
     public var native_sidebarArrangement_moveToFolder: String { "Mover para pasta" }
     public var native_sidebarArrangement_newFolder: String { "Nova pasta" }

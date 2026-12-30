@@ -50,7 +50,7 @@ extension AgentClient {
     /// read again, when another change came between (`409`).
     private func withCurrentVersion(_ artifactId: String, _ change: @Sendable (String) async throws -> HTTP1Response) async throws -> ArtifactSummary {
         func current() async throws -> String {
-            guard let version = try await artifact(artifactId)["version"]?.stringValue else { throw AgentClientError.invalidResponse }
+            guard let version = try await artifact(.catalog(artifactId))["version"]?.stringValue else { throw AgentClientError.invalidResponse }
             return version
         }
         do {

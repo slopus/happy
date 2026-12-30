@@ -6820,6 +6820,10 @@ extension ItalianText {
     public var native_serverDocuments_askLeft: String { "Riassumi cosa resta" }
     public var native_serverDocuments_askSplit: String { "Dividi la cosa più grande in passaggi" }
     public var native_serverDocuments_askGroup: String { "Raggruppa le cose da fare sotto dei titoli" }
+    public var native_taskArtifacts_chat: String { "Chiedi qualcosa su questo artefatto o fallo modificare." }
+    public var native_taskArtifacts_chatRead: String { "Chiedi qualsiasi cosa su questo artefatto." }
+    public var native_taskArtifacts_askExplain: String { "Spiegami questo artefatto" }
+    public var native_taskArtifacts_askImprove: String { "Suggerisci come migliorarlo" }
     public var native_sidebarArrangement_addToFolder: String { "Aggiungi a cartella" }
     public var native_sidebarArrangement_moveToFolder: String { "Sposta in cartella" }
     public var native_sidebarArrangement_newFolder: String { "Nuova cartella" }

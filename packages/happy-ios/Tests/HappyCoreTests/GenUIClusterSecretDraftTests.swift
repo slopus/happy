@@ -185,9 +185,9 @@ final class GenUIClusterSecretDraftTests: XCTestCase {
             XCTAssertEqual(message, "This needs the secrets.own permission.")
         }
 
-        let asks = try await client.clusterSecretOwnerOnly(artifactId: "a1", version: 3)
+        let asks = try await client.clusterSecretOwnerOnly(.catalog("a1"), version: 3)
         XCTAssertTrue(asks)
-        let ordinary = try await client.clusterSecretOwnerOnly(artifactId: "a2", version: 1)
+        let ordinary = try await client.clusterSecretOwnerOnly(.catalog("a2"), version: 1)
         XCTAssertFalse(ordinary, "no terms file is the ordinary form")
     }
 }

@@ -85,7 +85,7 @@ public struct HomeSnapshot: Equatable, Sendable {
     public var quests: [Quest]?
     /// None were read yet, and the last read of them failed.
     public var questsMissed = false
-    /// What the server says of documents, todo lists and quests
+    /// What the server says of documents, todo lists, quests and artifacts
     /// (`ServerDocument`); nil while unread, where one is a plain task.
     public var documents: ServerDocument.Offer?
     /// The server's `links` flag: links it keeps are drawn and open (`PlaceLink`).
@@ -95,6 +95,9 @@ public struct HomeSnapshot: Equatable, Sendable {
     /// Those found out of the person's reach here, by their agents: the
     /// server has no such conversation for them any more.
     public var lostContent: Set<String> = []
+    /// Those that hold something this app can't show (`contentUnknown`):
+    /// each is the plain task it is.
+    public var plainContent: Set<ServerDocument.Ref> = []
     /// Changes to them that will never be saved, until the person was told.
     public var unsavedEdits: [UnsavedEdits] = []
 
@@ -264,6 +267,7 @@ public actor SyncEngine {
     /// (an archived one): not asked again until something moves access.
     private var contentSettled: Set<ServerDocument.Ref> = []
     private var lostContent: Set<String> = []
+    private var plainContent: Set<ServerDocument.Ref> = []
     private var unsavedEdits: [UnsavedEdits] = []
     private var feedFollowing: Task<Void, Never>?
     /// A cluster's vaults (`Vaults`): read on every connect, on coming back
@@ -536,7 +540,7 @@ public actor SyncEngine {
         feedDelivery.library = feed
         artifacts = ArtifactCatalogFeed(
             fetch: { cursor in try await client.artifacts(pageCursor: cursor, limit: 100) },
-            fetchOne: { id in try await client.artifact(id) },
+            fetchOne: { id in try await client.artifact(.catalog(id)) },
             keep: { value in await keep.write(ArtifactCatalogFeed.resource, value) },
             kept: { await keep.read(ArtifactCatalogFeed.resource) },
             events: { await spaces.events(matching: ["artifact."]) }
@@ -1892,6 +1896,13 @@ public actor SyncEngine {
         await saveKeptContent()
     }
 
+    /// `ref` holds something of a type made after this app: its task is
+    /// shown as a plain one, for as long as the app runs.
+    public func contentUnknown(_ ref: ServerDocument.Ref) {
+        guard !stopped, plainContent.insert(ref).inserted else { return }
+        derive()
+    }
+
     private func saveKeptContent() async {
         try? await keepResource(Self.keptContentKey, value: .object(keptContent.mapValues(JSONValue.string)))
     }
@@ -1986,6 +1997,11 @@ public actor SyncEngine {
         case .todoList: await todos.lost(ref.key)
         // All of it is its task's, and its conversation goes below.
         case .quest: break
+        case .artifact:
+            let source = ArtifactSource.task(ref.id)
+            client.pageModes.forget(source)
+            await client.actionSubmissions.forget(source)
+            if let media { await MediaLibrary.forget(.taskArtifact(ref.id), in: media) }
         }
         guard !stopped else { return }
         try? await database().forgetConversation("conversation:\(ref.id)")
@@ -2438,6 +2454,7 @@ public actor SyncEngine {
             snapshot.links = links
             snapshot.computers = computers
             snapshot.lostContent = lostContent
+            snapshot.plainContent = plainContent
             snapshot.unsavedEdits = unsavedEdits
             snapshot.hidesSubtasksServed = desktop.hidesSubtasksServed
             sayActivity(desktop.health?.supports("viewersPresence") == true, deviceId: desktop.health?.supports(UserLocation.capability) == true)
@@ -2721,7 +2738,7 @@ public actor SyncEngine {
     private static func lookUp(_ item: String, client: AgentClient) async -> SidebarPlacedItems.Thing? {
         let id = SidebarPlacedItems.id(item)
         if item.hasPrefix("artifact:") {
-            guard let object = try? await client.artifact(id), case .active(let title, let type, _) = References.artifact(object) else { return nil }
+            guard let object = try? await client.artifact(.catalog(id)), case .active(let title, let type, _) = References.artifact(object) else { return nil }
             return .artifact(title: title, type: type)
         }
         if item.hasPrefix("surface:") {

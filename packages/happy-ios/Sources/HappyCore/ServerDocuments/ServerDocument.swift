@@ -1,7 +1,7 @@
 import Foundation
 import HappyWire
 
-/// A Happy Cloud server's document, todo list or quest: an ordinary task that
+/// A Happy Cloud server's document, todo list, quest or artifact: an ordinary task that
 /// says it is one (`AgentWire.About`), while the server's flag for its kind
 /// is on.
 /// Its name, picture, owner, privacy, menu, sidebar row, link and search
@@ -10,7 +10,8 @@ import HappyWire
 /// kind's content is named.
 ///
 /// Not a `rich_document` or `todo` artifact, which stay what they are,
-/// though they open the same editor and the same list.
+/// though they open the same editor and the same list; nor one of the
+/// catalog's artifacts (`ArtifactSource`).
 public enum ServerDocument {
     /// The kinds of content this app can show. A server may have others,
     /// and newer formats of these: such a task is the plain task it is.
@@ -20,6 +21,7 @@ public enum ServerDocument {
         case document
         case todoList
         case quest
+        case artifact
 
         struct Entry {
             /// As `about` and the server's config call it.
@@ -58,6 +60,9 @@ public enum ServerDocument {
             case .quest:
                 Entry(wire: "quest", format: 1, flag: Quest.featureFlag, path: nil, key: "quest", glyph: "quests", wearsGlyph: false, isMade: false,
                       label: L.native_quests_untitled, untitled: L.native_quests_untitled)
+            case .artifact:
+                Entry(wire: "artifact", format: 1, flag: TaskArtifact.featureFlag, path: "task-artifacts", key: "task-artifact", glyph: "doc", wearsGlyph: true, isMade: false,
+                      label: L.native_searchShown_artifact, untitled: L.native_agents_untitledArtifact)
             }
         }
 

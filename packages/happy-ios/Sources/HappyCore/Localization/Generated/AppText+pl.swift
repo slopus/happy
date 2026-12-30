@@ -6820,6 +6820,10 @@ extension PolishText {
     public var native_serverDocuments_askLeft: String { "Podsumuj, co zostało" }
     public var native_serverDocuments_askSplit: String { "Podziel największe zadanie na kroki" }
     public var native_serverDocuments_askGroup: String { "Pogrupuj zadania pod nagłówkami" }
+    public var native_taskArtifacts_chat: String { "Zapytaj o ten artefakt albo poproś o jego zmianę." }
+    public var native_taskArtifacts_chatRead: String { "Zapytaj o cokolwiek w tym artefakcie." }
+    public var native_taskArtifacts_askExplain: String { "Wyjaśnij mi ten artefakt" }
+    public var native_taskArtifacts_askImprove: String { "Zaproponuj ulepszenia" }
     public var native_sidebarArrangement_addToFolder: String { "Dodaj do folderu" }
     public var native_sidebarArrangement_moveToFolder: String { "Przenieś do folderu" }
     public var native_sidebarArrangement_newFolder: String { "Nowy folder" }

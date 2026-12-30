@@ -416,7 +416,7 @@ final class ServerDocumentLiveTests: XCTestCase {
                 try await say(#"Add one\#n#fake: call create_todo {"todoListId":"\#(ref.id)","text":"Book the flights","authorUserId":null}; say Done"#, to: ref.id, by: owner)
                 await soon("Ada sees the agent's todo in the open list") { Set(await self.todos(ref, on: ada)?.active.map(\.text) ?? []) == ["Where we go", "Book the flights"] }
                 print("agent: \(kind): list \(await todos(ref, on: ada)?.active.map(\.text) ?? []); said \(await said(ref.id, ada).suffix(2500))")
-            case .quest: XCTFail("made by agents alone")
+            case .quest, .artifact: XCTFail("made by agents alone")
             }
             for chat in chats { await chat.stop() }
         }
@@ -458,7 +458,7 @@ final class ServerDocumentLiveTests: XCTestCase {
                     await ada.engine.contentOpened(made.ref)
                     await owner.engine.todos.add(made.ref.key, text: secret)
                     await soon("\(why): she reads it") { await self.todos(made.ref, on: ada)?.active.map(\.text) == [secret] }
-                case .quest: XCTFail("made by agents alone")
+                case .quest, .artifact: XCTFail("made by agents alone")
                 }
                 try await say("\(secret), says the owner\n#fake: say Noted", to: made.ref.id, by: owner)
                 let chat = Conversation(client: ada.client, store: ada.engine.spaces, agentId: made.ref.id, persistence: ada.engine)

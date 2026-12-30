@@ -59,23 +59,23 @@ final class ArtifactPageModeTests: XCTestCase {
             "/v0/artifacts/a1/versions/3/files/index.html": "<head><title>Now a page</title></head>",
         ])
         let client = AgentClient(transport: transport, token: "x")
-        XCTAssertNil(client.pageModes.app("a1", version: 2, opensLatest: false))
-        let declared = try await client.artifactPage("a1", version: 2, path: "index.html")
+        XCTAssertNil(client.pageModes.app(.catalog("a1"), version: 2, opensLatest: false))
+        let declared = try await client.artifactPage(.catalog("a1"), version: 2, path: "index.html")
         XCTAssertEqual(declared, ArtifactPageDeclaration(mode: .app, close: .bottomEnd))
-        _ = try await client.artifactPage("a1", version: 2, path: "index.html")
+        _ = try await client.artifactPage(.catalog("a1"), version: 2, path: "index.html")
         XCTAssertEqual(transport.requests.count, 1)
         XCTAssertEqual(transport.requests.first?.headers["Range"], "bytes=0-65535")
-        XCTAssertEqual(client.pageModes.app("a1", version: 2, opensLatest: false), ArtifactPageModes.Read(version: 2, entry: "index.html", mode: .app, close: .bottomEnd))
-        XCTAssertEqual(client.pageModes.app("a1", version: 2, opensLatest: true)?.version, 2)
+        XCTAssertEqual(client.pageModes.app(.catalog("a1"), version: 2, opensLatest: false), ArtifactPageModes.Read(version: 2, entry: "index.html", mode: .app, close: .bottomEnd))
+        XCTAssertEqual(client.pageModes.app(.catalog("a1"), version: 2, opensLatest: true)?.version, 2)
 
         // A newer version that is a page: the latest is no app; version 2 still is.
-        let newer = try await client.artifactPage("a1", version: 3, path: "index.html")
+        let newer = try await client.artifactPage(.catalog("a1"), version: 3, path: "index.html")
         XCTAssertEqual(newer.mode, .page)
-        XCTAssertNil(client.pageModes.app("a1", version: 3, opensLatest: true))
-        XCTAssertNotNil(client.pageModes.app("a1", version: 2, opensLatest: false))
+        XCTAssertNil(client.pageModes.app(.catalog("a1"), version: 3, opensLatest: true))
+        XCTAssertNotNil(client.pageModes.app(.catalog("a1"), version: 2, opensLatest: false))
         // Another file of a version isn't what opening the version opens.
-        client.pageModes.remember("a1", version: 4, path: "other.html", declared: ArtifactPageDeclaration(mode: .app), isEntry: false)
-        XCTAssertNil(client.pageModes.app("a1", version: 4, opensLatest: false))
+        client.pageModes.remember(.catalog("a1"), version: 4, path: "other.html", declared: ArtifactPageDeclaration(mode: .app), isEntry: false)
+        XCTAssertNil(client.pageModes.app(.catalog("a1"), version: 4, opensLatest: false))
     }
 
     func testOnlyAnHTMLArtifactOfFilesHasAnEntryToRead() {
