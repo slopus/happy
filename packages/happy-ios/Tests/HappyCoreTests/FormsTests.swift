@@ -72,6 +72,8 @@ final class FormsTests: XCTestCase {
         XCTAssertEqual(review.kind, .handbookApply)
         XCTAssertEqual(review.title, "Apply 2 handbook pages?")
         XCTAssertEqual(review.actions.map(\.id), ["reject"])
+        XCTAssertEqual(review.actions.map(\.label), ["Dismiss"], "it undoes nothing, so it only closes the form")
+        XCTAssertEqual(review.document?.elements["reject"]?["props"]?["label"]?.stringValue, "Dismiss")
         let (body, actions) = FormDocument.split(try XCTUnwrap(review.document))
         XCTAssertNotNil(body?.tree(), "its changes still show")
         XCTAssertNotNil(actions?.tree())
