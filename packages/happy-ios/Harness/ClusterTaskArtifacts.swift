@@ -35,13 +35,16 @@ enum ClusterTaskArtifacts {
         }
     }
 
+    /// Another task's agent wrote it, one this task's readers may not see: only its ID is said.
+    private static let author = JSONValue.object(["kind": .string("agent"), "agentId": .string("elsewhere"), "botId": .null])
+
     static func answer(_ method: String, _ parts: [String], name: String, type: String, version: Int, writes: Bool) -> HTTP1Response? {
         let id = parts[2], rest = Array(parts[3...])
         func ok(_ value: JSONValue) -> HTTP1Response { HTTP1Response(status: 200, headers: ["content-type": "application/json"], body: (try? JSONEncoder().encode(value)) ?? Data()) }
         guard method == "GET" else { return nil }
         if rest.isEmpty {
             return ok(.object(["artifact": .object(["id": .string(id), "type": .string(type), "title": .string(name), "status": .string("active"), "latestVersion": .number(Double(version)),
-                                                    "canEdit": .bool(writes), "live": .null])]))
+                                                    "canEdit": .bool(writes), "live": .null, "source": .null, "updatedSource": .null, "createdBy": author, "updatedBy": author])]))
         }
         if rest.first == "api" {
             return HTTP1Response(status: 200, headers: ["content-type": rest.last?.hasSuffix(".css") == true ? "text/css" : "text/javascript"], body: Data())
@@ -52,7 +55,8 @@ enum ClusterTaskArtifacts {
             let listed = files.map { JSONValue.object(["path": .string($0.path), "mimeType": .string($0.mime), "size": .number(Double($0.data.count))]) }
             // A Happy Cloud server leaves the render document out of the list and serves it by its path.
             let shown = type == "gen_ui" ? [JSONValue.object(["path": .string("index.json"), "mimeType": .string("application/json"), "size": .number(2)])] : listed
-            return ok(.object(["version": .object(["artifactId": .string(id), "number": .number(Double(number)), "title": .string(name), "entry": shown[0], "files": .array(shown)])]))
+            return ok(.object(["version": .object(["artifactId": .string(id), "number": .number(Double(number)), "title": .string(name), "entry": shown[0], "files": .array(shown),
+                                                   "source": .null, "createdBy": author])]))
         }
         let path = rest.dropFirst(3).joined(separator: "/")
         guard rest[2] == "files", let file = files.first(where: { $0.path == path || type == "gen_ui" && path == GenUIRenderDocument.path }) else { return nil }
