@@ -11,7 +11,7 @@ import CoreGraphics
 /// Learn more under it, at the foot of the window while everything fits;
 /// and a site's 40 tall target.
 ///
-///     picture                        centred, on the first screen's hero line
+///     picture                        centred, under the bar as every list step's
 ///     24
 ///     title                          centred
 ///     12
@@ -103,8 +103,7 @@ public struct MigrationScreenLayout: Equatable, Sendable {
     public var contentHeight: CGFloat
 
     /// `safeArea` includes the bar. `button` is Scan QR code's own size.
-    /// `heroArt`: the first screen's art, whose top this picture's is.
-    public init(size: CGSize, safeArea: LayoutInsets, title: Measurable, body: Measurable, steps: [Step], button buttonSize: CGSize, learnMore: Measurable, heroArt: CGRect? = nil) {
+    public init(size: CGSize, safeArea: LayoutInsets, title: Measurable, body: Measurable, steps: [Step], button buttonSize: CGSize, learnMore: Measurable) {
         typealias M = Metrics
         let width = max(0, size.width - safeArea.horizontal)
         let bottomLine = CloudStageLayout.bottomLine(safeBottom: safeArea.bottom)
@@ -120,7 +119,7 @@ public struct MigrationScreenLayout: Equatable, Sendable {
             return Link(target: target, label: CGRect(x: M.linkPadding, y: (target.height - size.height) / 2, width: size.width, height: size.height))
         }
 
-        self.art = centred(CGSize(width: M.art, height: M.art), max(safeArea.top, heroArt?.minY ?? 0))
+        self.art = centred(CGSize(width: M.art, height: M.art), safeArea.top + CloudStageLayout.Metrics.raisedTop)
         var y = self.art.maxY + M.artGap
         self.title = centred(title.size(fitting: column), y)
         y = self.title.maxY + M.titleGap
