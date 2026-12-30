@@ -5298,6 +5298,10 @@ catalog, the Feed, search or `happy://artifacts` links. Its link is the task's.
   the `MediaLibrary`, and what a card chose and what was staged go with the task.
   A page's streams end with a `closed` frame or without one: neither says why,
   so neither closes the page here. The task's loss does (section above).
+- **A real server's answers** and events are in `src/test/resources/task-artifacts`,
+  as recorded: `RealServerTest` and `GenUiRealServerTest` read them with the
+  app's own code. A fake server says what they say: what a card was compiled
+  to is served and never in a version's `files`.
 - **Tests.** `TaskArtifactTest`, `ContentScreensTest`, and on a device
   `TaskArtifactDeviceTest`.
 
