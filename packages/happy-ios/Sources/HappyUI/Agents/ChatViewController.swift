@@ -1545,12 +1545,25 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// Compose is home's alone (Steve), never a conversation's.
     private func showHeader(animated: Bool) {
         var items: [HeaderBar.Trailing: UIBarButtonItem] = [:]
-        if !previewing, let share = automatonShare?.barItem(from: self) ?? (media.agentId.isEmpty || about != nil ? nil : conversationShare) { items[.share] = share }
+        if !previewing, let share = automatonShare?.barItem(from: self) ?? (media.agentId.isEmpty || about != nil || !offersShare ? nil : conversationShare) { items[.share] = share }
+        sharesShown = offersShare
         if let automaton, automaton.hasCanvas { items[.canvas] = automaton.toggleItem }
         let pending: [UIBarButtonItem] = offersPrivate && !newWorkPanelGone ? [privateItem] : []
         ConversationHeader.show(headerShown, title: header, items: HeaderBar.trailing(items), pending: pending, on: navigationItem, animated: animated)
         updateViewers(animated: animated)
     }
+
+    /// This conversation's row in the sidebar.
+    private var ownRow: Row? {
+        let agentId = media.agentId
+        return agentId.isEmpty ? nil : sidebarRows.first { ($0.kind == .space || $0.kind == .session) && $0.agentId == agentId }
+    }
+
+    /// None on a private document where the server shares no documents: it
+    /// has no link, and nobody to pick.
+    private var offersShare: Bool { ownRow.map { ShareActions.offersConversation($0, session: session) } ?? true }
+    /// As the header was last shown for.
+    private var sharesShown = true
 
     private var headerShown: Bool { newTask == nil || newWorkPanelGone }
 
@@ -1560,7 +1573,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         ShareActions.barItem(identifier: "chat-share", session: session, from: self) { [weak self] in
             guard let self, !media.agentId.isEmpty else { return nil }
             let agentId = media.agentId
-            let row = sidebarRows.first { ($0.kind == .space || $0.kind == .session) && $0.agentId == agentId }
+            let row = ownRow
             // A private document shown as the plain task it is on a server with documents off.
             if let row, ShareActions.isPrivateDocument(row) {
                 ShareActions.documentItem(row, session: session, from: self)?.run()
@@ -1704,6 +1717,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         }
         if snapshot.allRows != sidebarRows {
             sidebarRows = snapshot.allRows
+            if sharesShown != offersShare { showHeader(animated: false) }
             proposals.spacesChanged()
             // The Chief of Staff's picture, once known or changed, is beside its bubbles.
             if bubbles, session.agentFace(media.agentId) != agentFace { replan() }

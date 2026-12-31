@@ -461,13 +461,27 @@ enum ShareActions {
     /// its owner's Share…, or who has it for whoever it is shared with;
     /// none where the server shares no documents, or before it is published.
     static func documentItem(_ row: Row, session: Session, from host: UIViewController) -> MenuItem? {
-        guard isPrivateDocument(row), !row.isDraft, let taskId = row.targetId, session.home.serves(Shares.documentsCapability) else { return nil }
-        let owns = row.forwardOwnerUserId == nil || row.forwardOwnerUserId == session.home.userId
-        guard owns || session.home.serves(Shares.peopleCapability) else { return nil }
+        guard sharesDocument(row, session: session), let taskId = row.targetId else { return nil }
+        let owns = owns(row, session: session)
         return MenuItem(title: owns ? Strings.SidebarArrangement.shareFolder : Strings.Shares.access, icon: "person-add-outline") { [weak host, weak session] in
             guard let host, let session else { return }
             present(.document(taskId), title: row.label, session: session, from: host)
         }
+    }
+
+    private static func owns(_ row: Row, session: Session) -> Bool {
+        row.forwardOwnerUserId == nil || row.forwardOwnerUserId == session.home.userId
+    }
+
+    private static func sharesDocument(_ row: Row, session: Session) -> Bool {
+        isPrivateDocument(row) && !row.isDraft && row.targetId != nil && session.home.serves(Shares.documentsCapability)
+            && (owns(row, session: session) || session.home.serves(Shares.peopleCapability))
+    }
+
+    /// Whether the conversation of `row` has a Share button: its link's, or
+    /// a private document's people where the server shares documents.
+    static func offersConversation(_ row: Row, session: Session) -> Bool {
+        !isPrivateDocument(row) || sharesDocument(row, session: session)
     }
 
     /// The same, as a screen's Share button.

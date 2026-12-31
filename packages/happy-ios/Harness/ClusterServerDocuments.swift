@@ -186,7 +186,7 @@ actor ClusterServerDocuments {
         if let emoji = one.emoji { task["avatar"] = .object(["kind": .string("emoji"), "emoji": .string(emoji)]) }
         if one.pictured { task["avatar"] = Self.picture }
         if let about = about(id) { task["about"] = about }
-        if ClusterPeopleShares.served { task["sharedWith"] = sharedWith(id) }
+        if ClusterPeopleShares.served, !ClusterPeopleShares.old { task["sharedWith"] = sharedWith(id) }
         return .object(task)
     }
 

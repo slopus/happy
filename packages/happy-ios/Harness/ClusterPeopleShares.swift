@@ -9,13 +9,16 @@ import HappyWire
 /// `sidebarFolderShares`). With `-sidebar -folders`, "Mobile launch" stands
 /// for Steve, Ann and Ben; with `-serverdocuments`, "Launch plan" is private
 /// and shared with Ann and Chloe. Shares and removals are kept and told.
+/// `-oldserver`: one from before both, which shares folders alone; asking it
+/// for the routes it lacks ends the app.
 /// `-theirs`: "Launch plan" is Ann's, shared with the reader.
 /// `-open hold -holdrow <row> -holdpick Share…` opens a row's sheet;
 /// `-open document:docplan -panel share` the document's.
 enum ClusterPeopleShares {
     static let served = ProcessInfo.processInfo.arguments.contains("-peopleshares")
     static let theirs = ProcessInfo.processInfo.arguments.contains("-theirs")
-    static let capabilities = [#""shares":true"#, #""sidebarFolderShares":true"#, #""sharePeople":true"#, #""privateDocumentShares":true"#]
+    static let old = ProcessInfo.processInfo.arguments.contains("-oldserver")
+    static let capabilities = [#""shares":true"#, #""sidebarFolderShares":true"#] + (old ? [] : [#""sharePeople":true"#, #""privateDocumentShares":true"#])
 
     private static let names = [
         ("steve", "Steve"), ("ann", "Ann Lee"), ("ben", "Ben Ortiz"), ("chloe", "Chloe Park"), ("dev", "Dev Patel"), ("eli", "Eli Novak"),
@@ -37,6 +40,9 @@ enum ClusterPeopleShares {
             return await ClusterServerDocuments.shared.sharedNow(String(item.dropFirst("task:task-".count)))
         }
         let route = path.split(separator: "?").first.map(String.init) ?? path
+        if old, route == "/v0/shares/people" || (route == "/v0/shares" && sent?["item"]?.stringValue?.hasPrefix("task:") == true) {
+            fatalError("An older server has no \(method) \(route)")
+        }
         switch (method, route) {
         case ("GET", "/v0/members"):
             return (ok(.object(["members": .array(names.map { .object(["accountId": .string($0.0), "userId": .string($0.0), "name": .string($0.1), "owner": .bool($0.0 == "steve"), "teams": .array([])]) })])), [])

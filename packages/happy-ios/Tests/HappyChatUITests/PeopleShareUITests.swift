@@ -53,6 +53,52 @@ final class PeopleShareUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 10))
     }
 
+    /// A server from before `sharePeople` and `privateDocumentShares`: a
+    /// private document offers no Share anywhere, and nothing asks for the
+    /// routes it lacks (the harness ends the app if so).
+    func testAnOlderServerSharesNoDocument() {
+        var app = launch(["-messaging", "-replies", "-sidebar", "-serverdocuments", "-peopleshares", "-oldserver"])
+        let row = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'row:' AND label == 'Launch plan'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 30))
+        row.press(forDuration: 1)
+        XCTAssertTrue(any(app, "Archive").waitForExistence(timeout: 10), "its menu is up")
+        XCTAssertFalse(any(app, "Share…").exists)
+        XCTAssertFalse(any(app, "Copy Link").exists)
+        keep("old-document-menu")
+        app.terminate()
+
+        // As the plain conversation it is with documents off, its header too.
+        for old in [false, true] {
+            app = launch(["-shell", "-sidebar", "-serverdocuments", "-peopleshares", "-open", "agentlink:docplan", "-documentsoff"] + (old ? ["-oldserver"] : []))
+            XCTAssertTrue(any(app, "composer").waitForExistence(timeout: 60) || app.textViews["composer"].waitForExistence(timeout: 10))
+            let share = app.buttons["chat-share"]
+            if old { XCTAssertTrue(share.waitForNonExistence(timeout: 10)) } else { XCTAssertTrue(share.waitForExistence(timeout: 10)) }
+            sleep(3)
+            XCTAssertEqual(share.exists, !old)
+            keep(old ? "old-document-chat" : "new-document-chat")
+            app.terminate()
+        }
+    }
+
+    /// The same server still shares a folder.
+    func testAnOlderServerStillSharesAFolder() {
+        let app = launch(["-messaging", "-replies", "-sidebar", "-folders", "-peopleshares", "-oldserver"])
+        let row = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'row:' AND label CONTAINS 'Mobile launch'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 30))
+        row.press(forDuration: 1)
+        let share = any(app, "Share…")
+        XCTAssertTrue(share.waitForExistence(timeout: 10))
+        share.tap()
+        XCTAssertTrue(app.staticTexts["Share folder"].waitForExistence(timeout: 10))
+        let ben = app.switches.matching(NSPredicate(format: "identifier CONTAINS 'person-ben'")).firstMatch
+        XCTAssertTrue(ben.waitForExistence(timeout: 10))
+        XCTAssertFalse(any(app, "People with access").exists, "the server doesn't say who has it")
+        ben.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        keep("old-folder-picked")
+        app.buttons["share-send"].tap()
+        XCTAssertTrue(any(app, "Shared with 1 person").waitForExistence(timeout: 10))
+    }
+
     func testBackspaceTakesAChipWhole() {
         for chat in ["chat:a-release", "channel:general"] {
             let app = launch(["-shares", "-shell", "-chips", "-open", "share:" + chat])
