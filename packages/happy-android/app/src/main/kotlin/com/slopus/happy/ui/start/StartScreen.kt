@@ -159,7 +159,7 @@ internal fun StartBar(tint: Color, menu: StartMenuItems, enabled: Boolean, onBac
     Box(Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
         CloudBar(
             ink = tint,
-            onBack = onBack,
+            onBack = onBack?.let { back -> { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Back); back() } },
             leadingClose = if (onBack == null && onClose != null) CloudAction(stringResource(R.string.start_close), onClose, tag = StartTags.CLOSE) else null,
         ) {
             Box {
