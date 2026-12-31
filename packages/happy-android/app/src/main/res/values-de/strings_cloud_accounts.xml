@@ -33,4 +33,16 @@
         <item quantity="one">%1$d pausiert</item>
         <item quantity="other">%1$d pausiert</item>
     </plurals>
+    <string name="cloud_key_ready">Bereit</string>
+    <string name="cloud_key_invalid">Ungültiger Schlüssel</string>
+    <string name="cloud_key_disabled">Deaktiviert</string>
+    <string name="cloud_key_rate_limited">Anfragelimit erreicht</string>
+    <string name="cloud_key_usage_limit">Nutzungslimit</string>
+    <string name="cloud_key_cooling">Wartezeit</string>
+    <string name="cloud_key_per_use">Abrechnung nach Nutzung</string>
+    <string name="cloud_key_until">Bis %1$s</string>
+    <string name="cloud_key_error">Letzter Anbieterfehler am %1$s</string>
+    <string name="cloud_key_last_used">Zuletzt verwendet am %1$s</string>
+    <string name="cloud_key_reported">%1$s über Happy gemeldet · 30 Tage</string>
+    <string name="cloud_key_partial">%1$s über Happy gemeldet · 30 Tage (unvollständig)</string>
 </resources>

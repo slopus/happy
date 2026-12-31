@@ -34,4 +34,16 @@
         <item quantity="one">%1$d paused</item>
         <item quantity="other">%1$d paused</item>
     </plurals>
+    <string name="cloud_key_ready">Ready</string>
+    <string name="cloud_key_invalid">Invalid key</string>
+    <string name="cloud_key_disabled">Disabled</string>
+    <string name="cloud_key_rate_limited">Rate limited</string>
+    <string name="cloud_key_usage_limit">Usage limit</string>
+    <string name="cloud_key_cooling">Cooling down</string>
+    <string name="cloud_key_per_use">Billed per use</string>
+    <string name="cloud_key_until">Until %1$s</string>
+    <string name="cloud_key_error">Last provider error %1$s</string>
+    <string name="cloud_key_last_used">Last used %1$s</string>
+    <string name="cloud_key_reported">%1$s reported via Happy · 30 days</string>
+    <string name="cloud_key_partial">%1$s reported via Happy · 30 days (partial)</string>
 </resources>

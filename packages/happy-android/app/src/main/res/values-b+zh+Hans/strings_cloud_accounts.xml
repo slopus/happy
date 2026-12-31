@@ -30,4 +30,16 @@
     <plurals name="cloud_accounts_paused_count">
         <item quantity="other">%1$d 个已暂停</item>
     </plurals>
+    <string name="cloud_key_ready">可用</string>
+    <string name="cloud_key_invalid">密钥无效</string>
+    <string name="cloud_key_disabled">已停用</string>
+    <string name="cloud_key_rate_limited">请求频率受限</string>
+    <string name="cloud_key_usage_limit">已达用量上限</string>
+    <string name="cloud_key_cooling">冷却中</string>
+    <string name="cloud_key_per_use">按量计费</string>
+    <string name="cloud_key_until">截至 %1$s</string>
+    <string name="cloud_key_error">提供商最近一次出错时间 %1$s</string>
+    <string name="cloud_key_last_used">上次使用时间 %1$s</string>
+    <string name="cloud_key_reported">通过 Happy 报告的费用 %1$s · 30 天</string>
+    <string name="cloud_key_partial">通过 Happy 报告的费用 %1$s · 30 天（部分数据）</string>
 </resources>

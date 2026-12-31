@@ -2,6 +2,7 @@ package com.slopus.happy.agent
 
 import com.slopus.happy.chat.arr
 import com.slopus.happy.chat.bool
+import com.slopus.happy.chat.long
 import com.slopus.happy.chat.num
 import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
@@ -26,10 +27,19 @@ data class CloudCredential(
     val kind: String,
     val label: String?,
     val enabled: Boolean,
-    /** `invalid` when the vendor refused it last; anything else serves. */
     val state: String?,
+    val reason: String? = null,
+    val coolingUntil: Long? = null,
+    val lastUsedAt: Long? = null,
+    val lastErrorAt: Long? = null,
+    val spend30d: Spend? = null,
 ) {
+    /** USD reported through Happy only. Missing spend is unknown, even for an unused key. */
+    data class Spend(val usd: Double, val partial: Boolean)
+
     val needsAttention: Boolean get() = state == "invalid"
+    val isKey: Boolean get() = kind == "api_key" || kind == "aws_keys"
+    val disabled: Boolean get() = !enabled || state == "disabled"
 }
 
 /**
@@ -89,6 +99,15 @@ data class CloudConnection(
                         label = c["label"].str,
                         enabled = c["enabled"].bool != false,
                         state = c["state"].str,
+                        reason = c["reason"].str,
+                        coolingUntil = c["coolingUntil"].long,
+                        lastUsedAt = c["lastUsedAt"].long,
+                        lastErrorAt = c["lastErrorAt"].long,
+                        spend30d = c["spend30d"].obj?.let { spend ->
+                            val usd = spend["usd"].num?.takeIf { it >= 0 } ?: return@let null
+                            val partial = spend["partial"].bool ?: return@let null
+                            CloudCredential.Spend(usd, partial)
+                        },
                     )
                 },
                 // #8: the server will always send it; until then, a connection with nothing to run is off.
