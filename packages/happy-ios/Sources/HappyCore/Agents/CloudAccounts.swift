@@ -363,7 +363,9 @@ public struct CloudAccountGroup: Equatable, Sendable {
             guard key.vendor == "gemini", key.kind == "api_key" else { return nil }
             self.connection = connection.id
             credential = key.id
-            title = key.title
+            // The label the server gives an unnamed key is English and says no
+            // more than its vendor: that one is told in the app's language.
+            title = CloudAccountName.name(key.label ?? "", vendor: "gemini") ?? L.native_providers_method_gemini
             kind = connection.scope == .team ? .team : .personal
         }
     }

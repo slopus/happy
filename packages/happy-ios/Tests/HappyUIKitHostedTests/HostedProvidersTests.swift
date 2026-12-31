@@ -296,7 +296,7 @@ final class HostedProvidersTests: XCTestCase {
 
             list.tapRow(row)
             var question = try await alert(over: list)
-            XCTAssertEqual(question.title, "Remove Google Gemini key?")
+            XCTAssertEqual(question.title, "Remove Gemini API key?")
             XCTAssertEqual(question.message, detail)
             capture(window, "providers-gemini-remove-\(connection)")
             try await press("Cancel", in: question, over: list)

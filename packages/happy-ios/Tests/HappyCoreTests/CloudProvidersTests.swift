@@ -268,6 +268,9 @@ final class CloudProvidersTests: XCTestCase {
         XCTAssertEqual(removable.map(\.connection), ["gemini", "research", "private"])
         XCTAssertEqual(removable.map(\.credential), ["default", "named", "mine"])
         XCTAssertEqual(removable.map(\.kind), [.team, .team, .personal])
+        XCTAssertEqual(removable.map(\.title), ["Gemini API key", "Gemini API key", "Gemini API key"], "not the server's English label")
+        let mine = CloudProvider.Credential(id: "k", vendor: "gemini", kind: "api_key", label: "Research")
+        XCTAssertEqual(CloudAccountGroup.Removal(mine, in: providers[0])?.title, "Research")
 
         let endpoint = try XCTUnwrap(CloudProvider.listed(Data(#"""
         {"providers":[{"id":"gemini","name":"Our gateway","scope":"team","source":"tenant","vendors":["gemini"],"credentialCount":2,
