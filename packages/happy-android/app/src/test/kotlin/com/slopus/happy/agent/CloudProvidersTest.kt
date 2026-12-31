@@ -52,27 +52,26 @@ class CloudProvidersTest {
     private val device = """{"method":"device","url":"https://auth.openai.com/codex/device","userCode":"ABCD-1234","acceptsCode":false,"expiresAt":1755400600000}"""
 
     @Test
-    fun credentialsCarryReportedSpendAndMillisecondHistoryOnlyWhenKnown() = runBlocking {
+    fun credentialsKeepOnlyRecognizedErrorKindsAndMillisecondTimes() = runBlocking {
         val keys = """{"providers":[{"id":"openai","credentials":[
-            {"id":"a","kind":"api_key","state":"cooling","reason":"usage_limit","coolingUntil":1765000030000,
-             "lastUsedAt":1765000000000,"lastErrorAt":1765000001000,"spend30d":{"usd":4.25,"partial":true}},
-            {"id":"b","kind":"aws_keys","spend30d":{"usd":0,"partial":false}},
-            {"id":"c","lastErrorAt":null,"spend30d":null},
-            {"id":"d","spend30d":{"usd":1}},
-            {"id":"e","spend30d":{"usd":-2,"partial":false}},
-            {"id":"f"}
+            {"id":"a","kind":"api_key","state":"cooling","reason":"usage_limit","coolingUntil":1765000030000},
+            {"id":"b","kind":"aws_keys","lastErrorAt":1765000001000,"lastErrorKind":"network"},
+            {"id":"c","lastErrorKind":"invalid_response"},
+            {"id":"d","lastErrorKind":"transient"},
+            {"id":"e","lastErrorKind":"untrusted upstream text","lastErrorAt":1765000001000},
+            {"id":"f","lastErrorAt":null}
         ]}]}"""
         val server = Server(mapOf("GET /v0/cloud/providers" to listOf(200 to keys)))
         val credentials = CloudProviders.list(AgentClient(server, "t")).single().credentials
-        val first = credentials.first()
-        assertEquals("usage_limit", first.reason)
-        assertEquals(1765000030000L, first.coolingUntil)
-        assertEquals(1765000000000L, first.lastUsedAt)
-        assertEquals(1765000001000L, first.lastErrorAt)
-        assertEquals(CloudCredential.Spend(4.25, true), first.spend30d)
-        assertEquals(CloudCredential.Spend(0.0, false), credentials[1].spend30d)
-        assertEquals(6, credentials.size)
-        assertTrue(credentials.drop(2).all { it.spend30d == null && it.lastErrorAt == null })
+        assertEquals("usage_limit", credentials.first().reason)
+        assertEquals(1765000030000L, credentials.first().coolingUntil)
+        assertEquals(1765000001000L, credentials[1].lastErrorAt)
+        assertEquals(1765000001000L, credentials[4].lastErrorAt)
+        assertEquals(null, credentials.last().lastErrorAt)
+        assertEquals(
+            listOf(null, CloudCredential.ErrorKind.Network, CloudCredential.ErrorKind.InvalidResponse, CloudCredential.ErrorKind.Transient, null, null),
+            credentials.map { it.lastErrorKind },
+        )
     }
 
     @Test

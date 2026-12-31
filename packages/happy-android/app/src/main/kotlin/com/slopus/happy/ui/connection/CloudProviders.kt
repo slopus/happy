@@ -84,7 +84,6 @@ import com.slopus.happy.ui.components.Segment
 import com.slopus.happy.ui.components.SegmentedTabs
 import com.slopus.happy.ui.components.StackHeader
 import com.slopus.happy.ui.home.formatLocaleDateTime
-import com.slopus.happy.ui.pipelines.costText
 import com.slopus.happy.ui.settings.SettingsPageSpec
 import com.slopus.happy.ui.settings.SettingsTile
 import com.slopus.happy.ui.settings.SettingsTiles
@@ -497,7 +496,7 @@ private fun AccountRow(credential: CloudCredential, read: CloudAccountUsage.Acco
     }
 }
 
-/** The same 2 dp line gap as a subscription, with full-width, wrapping status and history lines. */
+/** The same 2 dp line gap as a subscription, with full-width, wrapping status and latest error. */
 @Composable
 private fun KeyRow(key: CloudCredential, name: String, auth: String) {
     val colors = HappyTheme.colors
@@ -510,7 +509,7 @@ private fun KeyRow(key: CloudCredential, name: String, auth: String) {
             else -> R.string.cloud_key_cooling
         }
         key.state == "ready" -> R.string.cloud_key_ready
-        else -> R.string.cloud_key_per_use
+        else -> null
     }
     Column(
         Modifier.fillMaxWidth().testTag(CloudProvidersTags.account(key.id)),
@@ -518,7 +517,7 @@ private fun KeyRow(key: CloudCredential, name: String, auth: String) {
     ) {
         Text(name, style = CloudAccountsSpec.name, color = colors.text, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         Text(
-            "$auth · ${stringResource(status)}",
+            if (status == null) auth else "$auth · ${stringResource(status)}",
             style = CloudAccountsSpec.line,
             color = if (status == R.string.cloud_key_invalid) colors.textDestructive else colors.textSecondary,
         )
@@ -526,14 +525,13 @@ private fun KeyRow(key: CloudCredential, name: String, auth: String) {
             Text(stringResource(R.string.cloud_key_until, formatLocaleDateTime(key.coolingUntil)), style = CloudAccountsSpec.line, color = colors.textSecondary)
         }
         if (!key.disabled && key.state == "ready" && key.lastErrorAt != null) {
-            Text(stringResource(R.string.cloud_key_error, formatLocaleDateTime(key.lastErrorAt)), style = CloudAccountsSpec.line, color = colors.textSecondary)
-        }
-        key.lastUsedAt?.let {
-            Text(stringResource(R.string.cloud_key_last_used, formatLocaleDateTime(it)), style = CloudAccountsSpec.line, color = colors.textSecondary)
-        }
-        key.spend30d?.let {
-            val label = if (it.partial) R.string.cloud_key_partial else R.string.cloud_key_reported
-            Text(stringResource(label, costText(it.usd)), style = CloudAccountsSpec.line, color = colors.textSecondary)
+            val error = when (key.lastErrorKind) {
+                CloudCredential.ErrorKind.Network -> R.string.cloud_key_error_network
+                CloudCredential.ErrorKind.Transient -> R.string.cloud_key_error_transient
+                CloudCredential.ErrorKind.InvalidResponse -> R.string.cloud_key_error_invalid_response
+                null -> R.string.cloud_key_error
+            }
+            Text("${stringResource(error)} · ${formatLocaleDateTime(key.lastErrorAt)}", style = CloudAccountsSpec.line, color = colors.textSecondary)
         }
     }
 }
