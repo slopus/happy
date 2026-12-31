@@ -504,10 +504,15 @@ final class HostedChatFollowTests: XCTestCase {
     func testAnOlderPageWhileDeceleratingKeepsTheGlide() async throws {
         let chat = try await chat(forty)
         let watched = "m6"
-        var samples: [CGFloat] = []
+        var samples: [CGFloat] = [], times: [CFTimeInterval] = []
+        // From the glide's own frames: the finger's 60 points before it come
+        // at once, and are drawn in a frame that may come after the first look.
+        var frames = 0
+        let clock = TickRecorder { _ in if chat.list.isDecelerating { frames += 1 } }
+        defer { clock.stop() }
         let sampler = Task { @MainActor in
             while !Task.isCancelled {
-                if let frame = chat.presented(watched) { samples.append(frame.minY) }
+                if frames > 2, let frame = chat.presented(watched) { samples.append(frame.minY); times.append(CACurrentMediaTime()) }
                 try? await Task.sleep(for: .milliseconds(4))
             }
         }
@@ -520,7 +525,9 @@ final class HostedChatFollowTests: XCTestCase {
         let gliding = ContinuousClock.now + .milliseconds(200)
         while !chat.list.isDecelerating, ContinuousClock.now < gliding { try await Task.sleep(for: .milliseconds(5)) }
         XCTAssertTrue(chat.list.isDecelerating, "the fling never glided")
-        try await Task.sleep(for: .milliseconds(60))
+        while samples.count < 5, ContinuousClock.now < gliding + .seconds(1) { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertTrue(chat.list.isDecelerating)
+        XCTAssertGreaterThanOrEqual(samples.count, 5, "nothing seen of the glide before the page joins")
         chat.setHeight("m0", 220)
         chat.plans.append(contentsOf: (40..<60).map { chat.plan("m\($0)", height: 90) })
         chat.apply()
@@ -529,11 +536,15 @@ final class HostedChatFollowTests: XCTestCase {
         sampler.cancel()
         // The glide carries the rows down smoothly: nothing joining above
         // (20 rows, 1800 points) or growing below (130 points) makes them
-        // jump. A frame of the fling moves them 25 points at 60 Hz and
-        // less as it slows; they never back up.
+        // jump. Between two looks they move at most as far as the fling's
+        // 1500 points a second carry them in that time, and in the frame
+        // either look may fall in: a late frame is a longer step, not a
+        // jump. They never back up.
         XCTAssertGreaterThan(samples.count, 20)
         let steps = zip(samples, samples.dropFirst()).map { $1 - $0 }
-        XCTAssertLessThanOrEqual(steps.max() ?? 0, 40, "a row jumped mid-glide: \(steps.map { Int($0.rounded()) })")
+        let took = zip(times, times.dropFirst()).map { $1 - $0 }
+        let over = zip(steps, took).map { step, time in step - 1500 * CGFloat(time + 1.0 / 60) }
+        XCTAssertLessThanOrEqual(over.max() ?? 0, 1, "a row jumped mid-glide: \(steps.map { Int($0.rounded()) }) in \(took.map { Int(($0 * 1000).rounded()) }) ms")
         XCTAssertGreaterThanOrEqual(steps.min() ?? 0, -1, "a row went back up mid-glide")
     }
 
