@@ -40,7 +40,11 @@ final class ProviderKeysUITests: XCTestCase {
         app.launchArguments = ["-screen", "live", "-api", "http://127.0.0.1:\(port)", "-token", token, "-user", "steve", "-name", "Acme",
                                "-AppleLanguages", "(\(language))"]
         app.launch()
-        tap(app.buttons["settings"].firstMatch, "settings on the home")
+        // Settings is the drawer's foot, whatever language names it.
+        tap(app.buttons["drawer-menu"].firstMatch, "drawer on the home")
+        let rows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'row:space:'"))
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 20), "no rows in the drawer")
+        rows.allElementsBoundByIndex.max { $0.frame.minY < $1.frame.minY }?.tap()
         let row = element("settings:providers")
         XCTAssertTrue(row.waitForExistence(timeout: 20), "no Inference in Settings")
         for _ in 0..<5 where !row.isHittable { app.swipeUp() }
