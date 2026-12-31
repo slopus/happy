@@ -25,7 +25,8 @@ private actor FlightComputer: AgentTransport {
         MessageSchema.withUserFields(.object(["id": .string(id), "role": .string(role), "createdAt": .number(1), "metadata": .object([:]), "content": .array(content)]))
     }
 
-    static let runs: [JSONValue] = (0..<12).map { index in
+    /// Taller than an iPad's screen, with history to be up in.
+    static let runs: [JSONValue] = (0..<30).map { index in
         .object([
             "id": .string("r\(index)"), "status": .string("completed"), "startedAt": .number(1_000), "endedAt": .number(2_000), "reason": .string("completed"),
             "messages": .array([
