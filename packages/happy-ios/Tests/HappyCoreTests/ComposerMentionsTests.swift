@@ -130,4 +130,17 @@ final class ComposerMentionsTests: XCTestCase {
         XCTAssertEqual(Mentions.selection(NSRange(location: 2, length: 4), previous: NSRange(location: 2, length: 2), chips: [chip]), NSRange(location: 2, length: 8))
         XCTAssertEqual(Mentions.selection(NSRange(location: 2, length: 7), previous: NSRange(location: 2, length: 8), chips: [chip]), NSRange(location: 2, length: 2))
     }
+
+    /// A task that is an artifact goes by its task's link, and Notifications
+    /// is the phone's own page, whose link names no server.
+    func testATaskArtifactAndTheNotificationSettingsAreChips() {
+        let home = Mentions.Home(instanceId: "i1", server: "acme")
+        for (link, words) in [("[Q4 deck](https://acme.happybases.com/agents/deck1)", "@Q4 deck"), ("[Notifications](happy://settings/notifications)", "@Notifications")] {
+            let shown = Mentions.compose("See \(link).", home: home)
+            XCTAssertEqual(shown.text, "See \u{202F}\(words)\u{202F}\u{2060}.", link)
+            XCTAssertEqual(Mentions.markdown(shown.text, links: shown.links), "See \(link).")
+        }
+        let odd = "[Notifications](happy://settings/notifications?setting=sound)"
+        XCTAssertEqual(Mentions.compose(odd, home: home).text, odd, "no page of the phone's")
+    }
 }
