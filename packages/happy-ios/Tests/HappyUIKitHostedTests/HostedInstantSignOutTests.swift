@@ -39,16 +39,7 @@ private final class Network: @unchecked Sendable {
         }
     }
 
-    /// Everything held goes, refused, and the network stays as it was.
-    func interrupt() {
-        let held = lock.withLock {
-            defer { waiting = [] }
-            return waiting
-        }
-        held.forEach { $0.resume() }
-    }
-
-    /// The end of the test: everything held goes, refused.
+    /// Everything held goes, refused, and so does all that comes after.
     func release() {
         let held = lock.withLock {
             holes = false
@@ -146,15 +137,19 @@ private final class Phone {
     /// Their folders are then deleted (by the relaunch or `end`) with
     /// nothing open on them, as on a phone; deleted under an open store,
     /// SQLite logs "vnode unlinked while in use" and fails the next read.
-    /// What they wait for on the network ends as the process would.
+    /// What they wait for on the network ends as the process would, and
+    /// what they still ask as they stop is refused: held, it would keep the
+    /// one stopping waiting for good. The next launch has the network as it was.
     func kill() async {
         let open = sessions, running = engines
         sessions = []
         engines = []
-        network.interrupt()
+        let answersNothing = network.blackHole
+        network.release()
         for session in open { await session.stop() }
         await Task.detached { for session in open { try? session.store.close() } }.value
         for engine in running { await engine.stop() }
+        network.blackHole = answersNothing
     }
 
     /// The end of the test: every database is closed, what was held goes,
