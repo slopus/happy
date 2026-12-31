@@ -284,8 +284,8 @@ final class HostedAttachMenuTests: XCTestCase {
         let title = try XCTUnwrap(view("attach-title", in: sheet.view))
         XCTAssertEqual(frame.midY, close.midY, accuracy: 0.5, "the count isn't in the header")
         // Across the whole screen, or the card's width on an iPad.
-        let menu = sheet.sheet?.card ?? sheet.view.bounds
-        XCTAssertEqual(menu.maxX - frame.maxX, close.minX - menu.minX, accuracy: 6, "the count isn't at the far right")
+        let across = sheet.sheet?.card ?? sheet.view.bounds
+        XCTAssertEqual(across.maxX - frame.maxX, close.minX - across.minX, accuracy: 6, "the count isn't at the far right")
         XCTAssertGreaterThan(frame.minX, title.convert(title.bounds, to: sheet.view).maxX, "the count is over the title")
         try await keep("attach-count-top-right")
 
