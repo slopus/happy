@@ -799,6 +799,10 @@ public final class AppCoordinator {
         } else {
             // Under settings it swaps unseen; from deeper, back to the new home.
             shell.setStack(stack, animated: animated && kept == nil)
+            // At launch an iPad's split takes the stack in only as it is
+            // first laid out: a link opened below before that found its
+            // screen in no window, and was dropped.
+            if !animated { shell.view.layoutIfNeeded() }
             // Unseen, it is still whole: a root under another screen loads
             // its view only once back or the edge swipe starts, so the bar
             // items it sets then (the account switcher, settings) come in
