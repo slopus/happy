@@ -39,7 +39,7 @@ final class GenUIInlineCardsUITests: XCTestCase {
 
     private func reach(_ element: XCUIElement) {
         XCTAssertTrue(element.waitForExistence(timeout: 20), "\(element) never drawn")
-        for _ in 0..<6 where !element.isHittable { app.swipeDown() }
+        for _ in 0..<6 where !element.isHittable { app.screen.swipeDown() }
         XCTAssertTrue(element.isHittable)
         sleep(2)
     }
@@ -84,8 +84,8 @@ final class GenUIInlineCardsUITests: XCTestCase {
         // Keep the tap above the read-only chat's footer.
         let frame = tile.frame
         let point = CGPoint(x: frame.midX, y: frame.minY + frame.height / 3)
-        XCTAssertTrue(app.frame.contains(point), "Image outside the transcript: \(frame)")
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y)).tap()
+        XCTAssertTrue(app.screen.frame.contains(point), "Image outside the transcript: \(frame)")
+        app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y)).tap()
     }
 
     func testGalleryOpensAtTappedPictureAndPagesWithinTheGroup() {

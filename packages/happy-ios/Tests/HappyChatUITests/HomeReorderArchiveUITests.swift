@@ -38,7 +38,7 @@ final class HomeReorderArchiveUITests: XCTestCase {
         let list = app.descendants(matching: .any)["home-list"]
         list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)).press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)), withVelocity: .slow, thenHoldForDuration: 0.3)
         Thread.sleep(forTimeInterval: 1)
-        XCTAssertLessThan(report.frame.maxY, app.frame.height - 160, "the tasks are still at the bottom")
+        XCTAssertLessThan(report.frame.maxY, app.screen.frame.height - 160, "the tasks are still at the bottom")
         XCTAssertLessThan(landing.frame.minY, report.frame.minY)
         shot("1-before")
 

@@ -22,10 +22,9 @@ final class AccountKindNamingUITests: XCTestCase {
         }
     }
 
-    /// Settings, from the drawer's foot: home's bar has none on an iPhone.
+    /// Settings, from the drawer's foot, or the sidebar's on an iPad.
     private func openSettings(_ app: XCUIApplication) {
-        app.buttons["drawer-menu"].firstMatch.tap()
-        app.descendants(matching: .any)["row:space:Settings"].tap()
+        app.openSettingsPlace()
     }
 
     private func launch(_ extra: [String] = []) -> XCUIApplication {

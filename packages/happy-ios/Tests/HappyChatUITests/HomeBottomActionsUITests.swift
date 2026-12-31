@@ -66,13 +66,13 @@ final class HomeBottomActionsUITests: XCTestCase {
         XCTAssertLessThanOrEqual(choice.frame.height, add.frame.height + ceil(UIFont.preferredFont(forTextStyle: .body).lineHeight),
                                  "the full account name must fit in two lines")
         capture("home-account-menu")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.45)).tap()
+        app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.45)).tap()
 
         let compose = app.buttons["compose"]
         let last = app.buttons["Conversation 119"]
         for _ in 0..<24 {
             if last.exists, last.frame.maxY <= compose.frame.minY - 4 { break }
-            app.swipeUp(velocity: .fast)
+            app.screen.swipeUp(velocity: .fast)
         }
         XCTAssertTrue(last.exists)
         XCTAssertLessThanOrEqual(last.frame.maxY, compose.frame.minY - 4, "the entire last row must clear the floating buttons")

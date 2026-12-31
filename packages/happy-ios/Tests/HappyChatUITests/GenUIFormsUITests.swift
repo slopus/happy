@@ -40,7 +40,7 @@ final class GenUIFormsUITests: XCTestCase {
     private var send: XCUIElement {
         let all = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Send"))
         _ = all.firstMatch.waitForExistence(timeout: 20)
-        return all.allElementsBoundByIndex.first { $0.isHittable && $0.frame.minY < app.frame.height * 0.8 } ?? all.firstMatch
+        return all.allElementsBoundByIndex.first { $0.isHittable && $0.frame.minY < app.screen.frame.height * 0.8 } ?? all.firstMatch
     }
 
     private func field(_ id: String) -> XCUIElement {
@@ -57,10 +57,10 @@ final class GenUIFormsUITests: XCTestCase {
             // Under the bar or the composer still counts as hittable: drag
             // gently toward the open middle of the screen.
             let frame = element.frame
-            let below = element.isHittable ? frame.midY > app.frame.height / 2 : !up
+            let below = element.isHittable ? frame.midY > app.screen.frame.height / 2 : !up
             // Drag on the chat margin. Date fields and multiline editors
             // in the middle of the card can consume the gesture themselves.
-            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5))
+            let start = app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5))
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: below ? -220 : 220)),
                         withVelocity: .slow, thenHoldForDuration: 0.1)
             sleep(1)
@@ -93,7 +93,7 @@ final class GenUIFormsUITests: XCTestCase {
         day.tap()
         sleep(1)
         // Away from the calendar, high on the screen.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
+        app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
         XCTAssertTrue(calendar.waitForNonExistence(timeout: 5), "the calendar stayed")
         XCTAssertNotNil(start.value as? String, "no day picked")
         XCTAssertNotEqual(start.value as? String, "", "no day picked")
@@ -219,9 +219,9 @@ final class GenUIFormsUITests: XCTestCase {
         keyboardShows()
         shoot("ios-form-field-keyboard")
         // From the chat above the card's field, down past the screen's foot.
-        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+        let top = app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
         let from = top.withOffset(CGVector(dx: 0, dy: app.navigationBars.firstMatch.frame.maxY + 24))
-        from.press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: app.frame.height - 4)), withVelocity: 250, thenHoldForDuration: 0.3)
+        from.press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: app.screen.frame.height - 4)), withVelocity: 250, thenHoldForDuration: 0.3)
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "a drag down the chat left the field's keyboard up")
         sleep(1)
         shoot("ios-form-field-keyboard-dragged-away")

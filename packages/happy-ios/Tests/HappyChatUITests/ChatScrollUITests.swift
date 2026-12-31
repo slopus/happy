@@ -2,6 +2,51 @@ import ObjectiveC
 import XCTest
 
 extension XCUIApplication {
+    /// What to measure and touch the whole screen by: the app, except on an
+    /// open Duo. There the app says it is upright (669 by 951) in a window
+    /// that lies on its side (951 by 669), and a touch placed by the app
+    /// never arrives where it was meant to; the window's do.
+    var screen: XCUIElement {
+        liesOnItsSide ? windows.firstMatch : self
+    }
+
+    /// Settings as each device opens it: from the drawer, behind ☰, or on an
+    /// iPad, which has none, by the button at its sidebar's foot.
+    func openSettingsPlace() {
+        guard hasDrawer else { return buttons["settings"].firstMatch.tap() }
+        buttons["drawer-menu"].firstMatch.tap()
+        descendants(matching: .any)["row:space:Settings"].tap()
+    }
+
+    /// A place the drawer lists under `name`; on an iPad compose's New Tab
+    /// has it, as `option`.
+    func openPlace(_ name: String, option: String) {
+        let place: XCUIElement
+        if hasDrawer {
+            buttons["drawer-menu"].firstMatch.tap()
+            place = descendants(matching: .any)["drawer-list"].descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        } else {
+            buttons["compose"].firstMatch.tap()
+            place = descendants(matching: .any)["new-tab-go-\(option)"].firstMatch
+        }
+        XCTAssertTrue(place.waitForExistence(timeout: 8), "no way to \(name)")
+        place.tap()
+    }
+
+    /// Settings' page, not an iPad's button that opens it, which shares its name.
+    var settingsPage: XCUIElement {
+        descendants(matching: .any).matching(NSPredicate(format: "identifier == 'settings' AND elementType != %d", XCUIElement.ElementType.button.rawValue)).firstMatch
+    }
+
+    var hasDrawer: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+
+    var liesOnItsSide: Bool {
+        let window = windows.firstMatch
+        guard window.exists else { return false }
+        let own = frame, shown = window.frame
+        return abs(own.width - shown.height) < 1 && abs(own.height - shown.width) < 1 && own.width != own.height
+    }
+
     /// The bar's first button: Back, where something is pushed. An open Duo
     /// keeps its bar's buttons at the window's side, in a toolbar outside
     /// the navigation bar.
@@ -101,7 +146,7 @@ final class ChatScrollUITests: XCTestCase {
     }
 
     private func point(_ app: XCUIApplication, _ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y))
+        app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y))
     }
 
     private func attach(_ name: String, _ value: Any) {
@@ -197,9 +242,11 @@ final class ChatScrollUITests: XCTestCase {
         XCUIDevice.shared.orientation = landscape ? .landscapeLeft : .portrait
         if landscape { addTeardownBlock { XCUIDevice.shared.orientation = .portrait } }
         let app = launch(arguments ?? ["-fixture", empty ? "empty" : "long", "-hideKeyboardButton"])
+        let onItsSide = app.liesOnItsSide
         func sideways(_ state: [String: Any]) -> Bool {
             let window = (state["window"] as? [NSNumber])?.map(\.doubleValue) ?? []
-            return window.count == 2 && (window[0] > window[1]) == landscape
+            // An open Duo's window lies on its side however it is held.
+            return window.count == 2 && ((window[0] > window[1]) == landscape || onItsSide)
         }
         var state = probe(app) { (empty ? $0["renderer"] != nil : self.filled($0)) && sideways($0) }
         XCTAssertTrue(sideways(state), "the window is \(landscape ? "landscape" : "portrait")")

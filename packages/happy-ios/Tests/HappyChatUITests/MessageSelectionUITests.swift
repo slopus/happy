@@ -57,7 +57,7 @@ final class MessageSelectionUITests: XCTestCase {
     }
 
     private func point(_ app: XCUIApplication, _ point: CGPoint) -> XCUICoordinate {
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y))
+        app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y))
     }
 
     private func screenshot(_ name: String) {

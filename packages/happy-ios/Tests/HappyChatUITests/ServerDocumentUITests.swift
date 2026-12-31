@@ -97,8 +97,8 @@ final class ServerDocumentUITests: XCTestCase {
     private func back(_ app: XCUIApplication) { app.barButton.tap() }
 
     private func edgeSwipe(_ app: XCUIApplication) {
-        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
-        from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        let from = app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+        from.press(forDuration: 0.05, thenDragTo: app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
     }
 
     /// On a phone it is a screen of its own over the content: Back and the
@@ -136,8 +136,8 @@ final class ServerDocumentUITests: XCTestCase {
         let page = any(app, "document.text")
         XCTAssertTrue(page.waitForExistence(timeout: 60))
         sleep(2)
-        app.swipeUp()
-        app.swipeUp()
+        app.screen.swipeUp()
+        app.screen.swipeUp()
         sleep(5)
         let before = XCUIScreen.main.screenshot()
         shot("scrolled-before")

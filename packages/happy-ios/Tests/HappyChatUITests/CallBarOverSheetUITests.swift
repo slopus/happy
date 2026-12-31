@@ -65,7 +65,7 @@ final class CallBarOverSheetUITests: XCTestCase {
         print("[call-sheet] bar \(bar) card \(card) sheetNavTop \(sheetTop)")
         // A tap on End (in the row under the status bar, whose touches are
         // the system's) reaches the bar above the sheet.
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: bar.maxX - 22, dy: bar.maxY - 22)).tap()
+        app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: bar.maxX - 22, dy: bar.maxY - 22)).tap()
         XCTAssertTrue(echo.waitForNonExistence(timeout: 5))
         sleep(1)
         keep("sheet-after-hang-up")

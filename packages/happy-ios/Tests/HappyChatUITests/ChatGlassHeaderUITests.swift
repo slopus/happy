@@ -65,8 +65,8 @@ final class ChatGlassHeaderUITests: XCTestCase {
         let capsule = app.descendants(matching: .any)["chat-capsule"]
         XCTAssertTrue(capsule.exists, "no capsule in \(label)")
         if kind != "long" {
-            XCTAssertEqual(title.frame.midX, app.frame.midX, accuracy: 1, "a \(kind) name is off the screen's middle in \(label)")
-            XCTAssertEqual(capsule.frame.midX, app.frame.midX, accuracy: 1, "a \(kind) capsule is off the screen's middle in \(label)")
+            XCTAssertEqual(title.frame.midX, app.screen.frame.midX, accuracy: 1, "a \(kind) name is off the screen's middle in \(label)")
+            XCTAssertEqual(capsule.frame.midX, app.screen.frame.midX, accuracy: 1, "a \(kind) capsule is off the screen's middle in \(label)")
         }
         if kind == "short" {
             // Room for the widest status, "waiting for network…" and its
@@ -78,7 +78,7 @@ final class ChatGlassHeaderUITests: XCTestCase {
             XCTAssertEqual(capsule.frame.width, title.frame.width + 28, accuracy: 1, "a medium capsule isn't its name and 14 each side in \(label)")
         } else {
             // A long name stays clear of Back, never past the middle's right.
-            XCTAssertLessThanOrEqual(title.frame.midX, app.frame.midX + 1, "a long name moved right in \(label)")
+            XCTAssertLessThanOrEqual(title.frame.midX, app.screen.frame.midX + 1, "a long name moved right in \(label)")
         }
 
         guard top else { return }
@@ -103,7 +103,7 @@ final class ChatGlassHeaderUITests: XCTestCase {
         permission.tap()
         XCTAssertTrue(app.buttons["permission\tfull_access"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["permission\tfull_access"].isSelected, "the pick isn't ticked on reopening in \(label)")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+        app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
     }
 
     private func keep(_ name: String) {

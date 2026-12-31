@@ -65,8 +65,8 @@ final class HomeSearchOpeningUITests: XCTestCase {
         assertHome(field: rest, header: header)
 
         // Turned round on its way up, then on its way down.
-        let pill = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: rest.minX + 60, dy: rest.midY))
-        let cross = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: rest.maxX - 20, dy: header.midY + 8))
+        let pill = app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: rest.minX + 60, dy: rest.midY))
+        let cross = app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: rest.maxX - 20, dy: header.midY + 8))
         pill.tap()
         cross.tap()
         sleep(2)
@@ -85,14 +85,14 @@ final class HomeSearchOpeningUITests: XCTestCase {
     /// Half under the bar, it goes up from there and back there.
     func testFromAListReadDown() {
         let header = switcher.frame
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(
-            forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).withOffset(CGVector(dx: 0, dy: -26)),
+        app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(
+            forDuration: 0.05, thenDragTo: app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).withOffset(CGVector(dx: 0, dy: -26)),
             withVelocity: .slow, thenHoldForDuration: 0.5)
         sleep(1)
         let rest = field.frame
         let row = app.descendants(matching: .any)["row:space:Happy"].firstMatch.frame
         XCTAssertLessThan(rest.midY, header.maxY + 32, "the list wasn't read down")
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: rest.midX, dy: rest.maxY - 6)).tap()
+        app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: rest.midX, dy: rest.maxY - 6)).tap()
         sleep(2)
         assertOpen(header: header)
         close.tap()
@@ -105,7 +105,7 @@ final class HomeSearchOpeningUITests: XCTestCase {
     /// the list and opens nothing.
     func testADragOnThePillMovesTheList() {
         let rest = field.frame, row = app.descendants(matching: .any)["row:space:Happy"].firstMatch, first = row.frame
-        let pill = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: rest.midX, dy: rest.midY))
+        let pill = app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: rest.midX, dy: rest.midY))
         pill.press(forDuration: 0.05, thenDragTo: pill.withOffset(CGVector(dx: 0, dy: -26)), withVelocity: .slow, thenHoldForDuration: 0.5)
         sleep(1)
         XCTAssertLessThan(field.frame.minY, rest.minY - 5, "the list didn't move")
@@ -135,8 +135,8 @@ final class HomeSearchOpeningUITests: XCTestCase {
             XCTAssertTrue(back.isHittable, "no way back in the header")
             XCTAssertTrue(app.descendants(matching: .any)["chat-title"].isHittable, "no title in the header")
             if swipes {
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).press(
-                    forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0)
+                app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).press(
+                    forDuration: 0.05, thenDragTo: app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0)
             } else {
                 back.tap()
             }
@@ -149,8 +149,8 @@ final class HomeSearchOpeningUITests: XCTestCase {
         sleep(2)
         assertHome(field: rest, header: header)
         // The drawer still opens by a swipe.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).press(
-            forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0)
+        app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).press(
+            forDuration: 0.05, thenDragTo: app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0)
         XCTAssertTrue(app.descendants(matching: .any)["drawer-list"].waitForExistence(timeout: 5), "the drawer didn't open")
     }
 
@@ -215,7 +215,7 @@ final class HomeSearchOpeningUITests: XCTestCase {
             if swipes { edgeSwipe(to: 0.8) } else { app.buttons["drawer-menu"].firstMatch.tap() }
             XCTAssertTrue(drawer.waitForExistence(timeout: 5), "the drawer didn't open")
             sleep(1)
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+            app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
             let shut = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: drawer)
             wait(for: [shut], timeout: 5)
             sleep(1)

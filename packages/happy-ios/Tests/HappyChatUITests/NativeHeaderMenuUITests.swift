@@ -84,7 +84,7 @@ final class NativeHeaderMenuUITests: XCTestCase {
                 app.launch()
                 let editor = app.textViews.firstMatch
                 XCTAssertTrue(editor.waitForExistence(timeout: 15))
-                XCTAssertEqual(app.frame.width > app.frame.height, orientation.isLandscape, "unexpected \(name) geometry: \(app.frame)")
+                XCTAssertEqual(app.screen.frame.width > app.screen.frame.height, orientation.isLandscape, "unexpected \(name) geometry: \(app.screen.frame)")
                 if keyboardUp {
                     editor.tap()
                     XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
@@ -93,7 +93,7 @@ final class NativeHeaderMenuUITests: XCTestCase {
                         // Short pulls bring it into the strip above the composer
                         // without dismissing the keyboard as one long pull would.
                         let bar = app.navigationBars.firstMatch.frame
-                        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.midX, dy: bar.maxY + 6))
+                        let start = app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.screen.frame.midX, dy: bar.maxY + 6))
                         for _ in 0..<4 {
                             start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 28)), withVelocity: 170, thenHoldForDuration: 0.3)
                         }
@@ -118,8 +118,8 @@ final class NativeHeaderMenuUITests: XCTestCase {
                 let bounds = try XCTUnwrap(before["bounds"] as? [Double])
                 XCTAssertGreaterThan(content[0], bounds[2] + 1)
                 let initialOffset = try XCTUnwrap(before["offset"] as? [Double])[0]
-                let left = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame[0] + frame[2] * 0.25, dy: frame[1] + frame[3] / 2))
-                let right = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame[0] + frame[2] * 0.75, dy: frame[1] + frame[3] / 2))
+                let left = app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame[0] + frame[2] * 0.25, dy: frame[1] + frame[3] / 2))
+                let right = app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame[0] + frame[2] * 0.75, dy: frame[1] + frame[3] / 2))
                 right.press(forDuration: 0.05, thenDragTo: left, withVelocity: .slow, thenHoldForDuration: 0.3)
                 Thread.sleep(forTimeInterval: 0.5)
                 let afterLeft = try scroller()
@@ -134,9 +134,9 @@ final class NativeHeaderMenuUITests: XCTestCase {
                 XCTAssertEqual(app.keyboards.firstMatch.exists, keyboardUp)
                 print("WIDE_CODE_NATIVE_POP \(name) keyboard=\(keyboardUp) frame=\(frame) content=\(content) bounds=\(bounds) offset=\(initialOffset),\(leftOffset),\(rightOffset)")
                 keep("wide code \(name) keyboard \(keyboardUp)")
-                let y = (frame[1] + frame[3] / 2) / app.frame.height
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: y)).press(
-                    forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: y)), withVelocity: .slow, thenHoldForDuration: 0.1)
+                let y = (frame[1] + frame[3] / 2) / app.screen.frame.height
+                app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: y)).press(
+                    forDuration: 0.05, thenDragTo: app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: y)), withVelocity: .slow, thenHoldForDuration: 0.1)
                 XCTAssertTrue(app.navigationBars["Chats"].waitForExistence(timeout: 5), "the native edge must still pop over horizontal code")
                 app.terminate()
             }

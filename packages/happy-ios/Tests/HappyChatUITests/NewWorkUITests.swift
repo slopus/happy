@@ -111,8 +111,8 @@ final class NewWorkUITests: XCTestCase {
     /// A swipe from the left edge across `fraction` of the screen, let go
     /// of at rest there.
     private func swipeBack(to fraction: CGFloat, hold: TimeInterval) {
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.45))
-        let end = app.coordinate(withNormalizedOffset: CGVector(dx: fraction, dy: 0.45))
+        let start = app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.45))
+        let end = app.screen.coordinate(withNormalizedOffset: CGVector(dx: fraction, dy: 0.45))
         start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: hold)
     }
 
@@ -300,8 +300,8 @@ final class NewWorkUITests: XCTestCase {
         assertCentredOnScreen()
 
         // Down: dragged away over the empty transcript.
-        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
-        from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+        let from = app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+        from.press(forDuration: 0.05, thenDragTo: app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
         let gone = NSPredicate(format: "exists == false")
         expectation(for: gone, evaluatedWith: app.keyboards.firstMatch)
         waitForExpectations(timeout: 5)

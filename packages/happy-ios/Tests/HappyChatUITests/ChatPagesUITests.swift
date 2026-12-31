@@ -31,8 +31,8 @@ final class ChatPagesUITests: XCTestCase {
 
     /// A thumb's swipe across the middle of the transcript.
     private func swipe(_ app: XCUIApplication, from: CGFloat, to: CGFloat) {
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.45))
-        start.press(forDuration: 0.01, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: to, dy: 0.47)), withVelocity: .fast, thenHoldForDuration: 0.05)
+        let start = app.screen.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.45))
+        start.press(forDuration: 0.01, thenDragTo: app.screen.coordinate(withNormalizedOffset: CGVector(dx: to, dy: 0.47)), withVelocity: .fast, thenHoldForDuration: 0.05)
         sleep(1)
     }
 
@@ -69,8 +69,8 @@ final class ChatPagesUITests: XCTestCase {
     func testSlidingForARecording() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["HAPPY_PAGES_RECORD"] != nil)
         let app = launch()
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.45))
-        start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.45)), withVelocity: .slow, thenHoldForDuration: 1)
+        let start = app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.45))
+        start.press(forDuration: 0.05, thenDragTo: app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.45)), withVelocity: .slow, thenHoldForDuration: 1)
         sleep(1)
         swipe(app, from: 0.8, to: 0.2)
         sleep(1)
