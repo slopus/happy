@@ -45,7 +45,7 @@ final class KeyboardMotionSampler: NSObject {
         let duration = note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? -1
         let end = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.minY ?? -1
         let ms = Int(((CACurrentMediaTime() - (frames.first?.time ?? CACurrentMediaTime())) * 1000).rounded())
-        notes.append("\(ms)ms \(note.name.rawValue.replacingOccurrences(of: "UIKeyboard", with: "")) duration=\(duration) endTop=\(end) \(note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] ?? "") local \(note.userInfo?[UIResponder.keyboardIsLocalUserInfoKey] ?? "")")
+        notes.append("\(ms)ms \(note.name.rawValue.replacingOccurrences(of: "UIKeyboard", with: "")) duration=\(duration) endTop=\(end)")
     }
 
     /// Samples every frame from now, following `reader` too.

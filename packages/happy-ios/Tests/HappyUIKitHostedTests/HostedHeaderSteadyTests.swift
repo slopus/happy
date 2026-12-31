@@ -116,7 +116,7 @@ final class HostedHeaderSteadyTests: XCTestCase {
             let first = try XCTUnwrap(rows.min { $0.frame.minY < $1.frame.minY })
             return Where(
                 bar: navigation.navigationBar.convert(navigation.navigationBar.bounds, to: window),
-                switcher: switcher.convert(switcher.bounds, to: window),
+                switcher: switcher.convert(switcher.bounds, to: window).integral,
                 // In its lane: the lane lifts it away as the status comes.
                 // Rounded past float noise from a fractional width.
                 name: name.frame.rounded(),
@@ -137,11 +137,7 @@ final class HostedHeaderSteadyTests: XCTestCase {
             let seen = try now()
             if index < 2 { capture(window, "\(index + 2)-legacy-home-\(state)") }
             XCTAssertEqual(seen.bar, live.bar, "the bar moved at \(state)")
-            // A centred title grows about its middle, where the screen is
-            // wider than its name and status need (an iPhone Duo open).
-            let centred = home.navigationItem.titleView === switcher
-            XCTAssertEqual(centred ? seen.switcher.midX : seen.switcher.minX, centred ? live.switcher.midX : live.switcher.minX, accuracy: 0.5, "the switcher moved at \(state)")
-            XCTAssertEqual(seen.switcher.minY, live.switcher.minY, "the switcher moved at \(state)")
+            XCTAssertEqual(seen.switcher.origin, live.switcher.origin, "the switcher moved at \(state)")
             XCTAssertEqual(seen.switcher.height, live.switcher.height)
             XCTAssertEqual(seen.name.origin, live.name.origin, "the account's name moved at \(state)")
             XCTAssertEqual(seen.list, live.list, "the list moved at \(state)")

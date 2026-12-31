@@ -466,7 +466,7 @@ final class HostedSettingsSwitchTests: XCTestCase {
     /// on every frame of the pop it is whole: its own switcher in the bar naming
     /// the new account with its picture, settings, search, and its list.
     func testTheNewHomeIsWholeFromTheFirstFrameBack() async throws {
-        let app = try await app(connections: 2, narrow: true)
+        let app = try await app(connections: 2, narrow: UIDevice.current.userInterfaceIdiom == .pad)
         let computers = app.computers
         let legs: [(String, String, UIUserInterfaceStyle, UIViewController.Type, Bool)] = [
             ("happy-to-happy", app.second, .light, LegacyHomeViewController.self, true),
