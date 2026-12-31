@@ -23,14 +23,14 @@ private final class LandingFrames: NSObject {
         var transition: ObjectIdentifier?
     }
 
-    private let navigation: UINavigationController
+    private let shell: ShellViewController
     private let tapped: UIViewController?
     private let isSpinning: () -> Bool
     private var link: CADisplayLink?
     private(set) var frames: [Frame] = []
 
-    init(_ navigation: UINavigationController, tapped: UIViewController? = nil, isSpinning: @escaping () -> Bool = { false }) {
-        self.navigation = navigation
+    init(_ shell: ShellViewController, tapped: UIViewController? = nil, isSpinning: @escaping () -> Bool = { false }) {
+        self.shell = shell
         self.tapped = tapped
         self.isSpinning = isSpinning
         super.init()
@@ -47,13 +47,13 @@ private final class LandingFrames: NSObject {
     }
 
     @objc private func tick() {
-        let stack = navigation.viewControllers
+        let stack = shell.stack
         // The screen that is going has left the stack already and is still drawn.
         let drawn = (stack + [tapped].compactMap { $0 }).filter { $0.viewIfLoaded?.window != nil }
         frames.append(Frame(time: CACurrentMediaTime(), stack: stack,
                             said: Dictionary(drawn.map { (ObjectIdentifier($0), Self.words($0.view)) }) { first, _ in first },
                             spins: isSpinning(), tappedShows: tapped?.viewIfLoaded?.window != nil,
-                            transition: navigation.transitionCoordinator.map { ObjectIdentifier($0 as AnyObject) }))
+                            transition: shell.stackTransition.map { ObjectIdentifier($0 as AnyObject) }))
     }
 
     static func words(_ view: UIView) -> [String] {
@@ -141,17 +141,18 @@ final class HostedLandingTests: DirectoryTestCase {
 
     /// `frames` went from one stack to one other, and the last is where
     /// `servers` belong, alone and complete from the first frame it is seen.
-    private func check(_ frames: LandingFrames, _ navigation: UINavigationController, servers: Bool, pace: Pace, launch: Bool = false, _ what: String,
+    private func check(_ frames: LandingFrames, _ shell: ShellViewController, servers: Bool, pace: Pace, launch: Bool = false, _ what: String,
                        file: StaticString = #filePath, line: UInt = #line) throws {
         XCTAssertTrue(frames.movesOnce(launch: launch), "\(what): one move: \(frames.log), \(frames.transitions) transitions, \(frames.drawn.count) screens drawn", file: file, line: line)
-        XCTAssertEqual(navigation.viewControllers.count, 1, "\(what): nothing to go Back to", file: file, line: line)
-        let screen = try XCTUnwrap(navigation.topViewController, file: file, line: line)
+        XCTAssertEqual(shell.stack.count, 1, "\(what): nothing to go Back to", file: file, line: line)
+        let screen = try XCTUnwrap(shell.topViewController, file: file, line: line)
         XCTAssertEqual(screen is ServersViewController, servers, "\(what): \(frames.log)", file: file, line: line)
         XCTAssertEqual(screen is ConnectViewController, !servers, "\(what): \(frames.log)", file: file, line: line)
         let said = frames.said(by: screen)
         XCTAssertEqual(said.count, 1, "\(what): it says the same from its first frame on: \(said)", file: file, line: line)
         let buttons = said.first?.filter { $0.hasPrefix("[") }
-        XCTAssertEqual(buttons, servers ? ["[Create from computer]", "[Create from this phone, glass]"] : ["[Scan QR code]", "[Continue on mobile, glass]"], what, file: file, line: line)
+        let device = UIDevice.current.userInterfaceIdiom == .phone ? "phone" : "device"
+        XCTAssertEqual(buttons, servers ? ["[Create from computer]", "[Create from this \(device), glass]"] : ["[Scan QR code]", "[Continue on mobile, glass]"], what, file: file, line: line)
         if servers {
             XCTAssertEqual((screen as? ServersViewController)?.sections.first?.rows.count, launch ? 5 : 2, what, file: file, line: line)
             XCTAssertEqual(said.first?.contains("Studio"), true, "\(what): filled in", file: file, line: line)
@@ -169,18 +170,18 @@ final class HostedLandingTests: DirectoryTestCase {
         XCTAssertTrue(still.isEmpty, "\(what): \(still.count) frames without its spinner", file: file, line: line)
     }
 
-    private func start(_ api: DirectoryAPI, _ variant: WelcomeVariant) async throws -> (AppContext, UINavigationController, UIWindow, CloudWelcomeViewController) {
-        let (context, navigation, window) = try await launch(api, saved: [], variant: variant)
+    private func start(_ api: DirectoryAPI, _ variant: WelcomeVariant) async throws -> (AppContext, ShellViewController, UIWindow, CloudWelcomeViewController) {
+        let (context, shell, window) = try await launch(api, saved: [], variant: variant)
         if variant == .computerFirst {
-            try XCTUnwrap(navigation.topViewController as? StartViewController).goOn()
-            try await wait { navigation.topViewController is ConnectViewController && navigation.transitionCoordinator == nil }
-            try XCTUnwrap(navigation.topViewController as? ConnectViewController).secondary.tapped()
-            try await wait { navigation.topViewController is CloudWelcomeViewController && navigation.transitionCoordinator == nil }
+            try XCTUnwrap(shell.topViewController as? StartViewController).goOn()
+            try await wait { shell.topViewController is ConnectViewController && shell.stackTransition == nil }
+            try XCTUnwrap(shell.topViewController as? ConnectViewController).secondary.tapped()
+            try await wait { shell.topViewController is CloudWelcomeViewController && shell.stackTransition == nil }
         }
-        let welcome = try XCTUnwrap(navigation.topViewController as? CloudWelcomeViewController)
+        let welcome = try XCTUnwrap(shell.topViewController as? CloudWelcomeViewController)
         XCTAssertEqual(welcome.isFirst, variant == .loginFirst)
         welcome.http = api
-        return (context, navigation, window, welcome)
+        return (context, shell, window, welcome)
     }
 
     /// Apple's, Google's and GitHub's end the same way: here GitHub's button
@@ -192,15 +193,15 @@ final class HostedLandingTests: DirectoryTestCase {
                 let api = DirectoryAPI()
                 if !servers { await api.answer("maya", .empty) }
                 await api.take(pace.delay)
-                let (_, navigation, window, welcome) = try await start(api, variant)
+                let (_, shell, window, welcome) = try await start(api, variant)
                 try await recorded(what) {
-                    let frames = LandingFrames(navigation, tapped: welcome) { welcome.github.isBusy }
+                    let frames = LandingFrames(shell, tapped: welcome) { welcome.github.isBusy }
                     await welcome.signIn(with: .github) { self.session("maya", api) }
-                    try await wait { navigation.topViewController !== welcome && navigation.transitionCoordinator == nil && welcome.viewIfLoaded?.window == nil }
+                    try await wait { shell.topViewController !== welcome && shell.stackTransition == nil && welcome.viewIfLoaded?.window == nil }
                     // Anything late would show by now.
                     try await Task.sleep(for: .milliseconds(700))
                     frames.stop()
-                    try check(frames, navigation, servers: servers, pace: pace, what)
+                    try check(frames, shell, servers: servers, pace: pace, what)
                     checkTapped(frames, welcome, what)
                 }
                 window.isHidden = true
@@ -222,23 +223,23 @@ final class HostedLandingTests: DirectoryTestCase {
                     let api = DirectoryAPI()
                     if !servers { await api.answer("maya", .empty) }
                     await api.take(pace.delay)
-                    let (_, navigation, window, welcome) = try await start(api, variant)
+                    let (_, shell, window, welcome) = try await start(api, variant)
                     welcome.email.tapped()
-                    try await wait { navigation.topViewController is CloudEmailViewController && navigation.transitionCoordinator == nil }
-                    let address = try XCTUnwrap(navigation.topViewController as? CloudEmailViewController)
+                    try await wait { shell.topViewController is CloudEmailViewController && shell.stackTransition == nil }
+                    let address = try XCTUnwrap(shell.topViewController as? CloudEmailViewController)
                     address.field.text.text = "maya@example.org"
                     address.edited()
                     address.primary.tapped()
-                    try await wait { navigation.topViewController is CloudEmailCodeViewController && navigation.transitionCoordinator == nil }
-                    let code = try XCTUnwrap(navigation.topViewController as? CloudEmailCodeViewController)
+                    try await wait { shell.topViewController is CloudEmailCodeViewController && shell.stackTransition == nil }
+                    let code = try XCTUnwrap(shell.topViewController as? CloudEmailCodeViewController)
                     try await recorded(what) {
                         code.field.text.text = "123456"
                         code.edited()
-                        let frames = LandingFrames(navigation, tapped: code) { code.primary.isLoading }
-                        try await wait { navigation.topViewController !== code && navigation.transitionCoordinator == nil && code.viewIfLoaded?.window == nil }
+                        let frames = LandingFrames(shell, tapped: code) { code.primary.isLoading }
+                        try await wait { shell.topViewController !== code && shell.stackTransition == nil && code.viewIfLoaded?.window == nil }
                         try await Task.sleep(for: .milliseconds(700))
                         frames.stop()
-                        try check(frames, navigation, servers: servers, pace: pace, what)
+                        try check(frames, shell, servers: servers, pace: pace, what)
                         // Resend code counts down meanwhile; every other word stays.
                         XCTAssertEqual(Set(frames.said(by: code).map { $0.filter { !$0.contains("Resend") } }).count, 1, what)
                         let still = frames.frames.dropFirst(2).filter { $0.tappedShows && !$0.spins }
@@ -261,12 +262,12 @@ final class HostedLandingTests: DirectoryTestCase {
                 await api.answer("maya", servers ? .long : .empty)
                 await api.take(pace.delay)
                 var frames: LandingFrames?
-                let (_, navigation, window) = try await launch(api, saved: ["maya"]) { _, navigation in frames = LandingFrames(navigation) }
+                let (_, shell, window) = try await launch(api, saved: ["maya"]) { _, shell in frames = LandingFrames(shell) }
                 try await Task.sleep(for: .milliseconds(700))
                 let seen = try XCTUnwrap(frames)
                 seen.stop()
                 XCTAssertEqual(seen.stacks.first, [], "\(what): the launch screen is held")
-                try check(seen, navigation, servers: servers, pace: pace, launch: true, what)
+                try check(seen, shell, servers: servers, pace: pace, launch: true, what)
                 window.isHidden = true
             }
         }
@@ -282,15 +283,15 @@ final class HostedLandingTests: DirectoryTestCase {
         await api.answer("maya", .empty)
         await api.take(.milliseconds(1500))
         var frames: LandingFrames?
-        let (_, navigation, _) = try await launch(api, saved: ["maya"]) { _, navigation in frames = LandingFrames(navigation) }
-        let servers = try XCTUnwrap(navigation.topViewController as? ServersViewController)
+        let (_, shell, _) = try await launch(api, saved: ["maya"]) { _, shell in frames = LandingFrames(shell) }
+        let servers = try XCTUnwrap(shell.topViewController as? ServersViewController)
         XCTAssertEqual(servers.sections.first?.status.accessibilityIdentifier, "cloud-group-retry")
         try await wait { servers.isEmpty }
         try await Task.sleep(for: .milliseconds(500))
         let seen = try XCTUnwrap(frames)
         seen.stop()
         XCTAssertTrue(seen.movesOnce(launch: true), seen.log)
-        XCTAssertTrue(navigation.viewControllers == [servers])
+        XCTAssertTrue(shell.stack == [servers])
         XCTAssertEqual(servers.sections.first?.status.configuration?.title, "No servers yet")
     }
 
@@ -309,25 +310,25 @@ final class HostedLandingTests: DirectoryTestCase {
         XCTAssertNil(first.rootViewController?.presentedViewController)
         first.isHidden = true
         for build in [AppVariant.development, .preview] {
-            let (context, navigation, window) = try await launch(api, saved: [], build: build)
+            let (context, shell, window) = try await launch(api, saved: [], build: build)
             func choose(_ index: Int) async throws {
-                let menu = try XCTUnwrap(welcomes(context, try XCTUnwrap(navigation.topViewController)))
+                let menu = try XCTUnwrap(welcomes(context, try XCTUnwrap(shell.topViewController)))
                 XCTAssertEqual(menu.children.map(\.title), ["A: computer first", "B: login first"])
                 try XCTUnwrap(menu.children[index] as? UIAction).performWithSender(nil, target: nil)
-                try await wait { index == 0 ? navigation.topViewController is StartViewController : (navigation.topViewController as? CloudWelcomeViewController)?.isFirst == true }
-                XCTAssertEqual(navigation.viewControllers.count, 1)
+                try await wait { index == 0 ? shell.topViewController is StartViewController : (shell.topViewController as? CloudWelcomeViewController)?.isFirst == true }
+                XCTAssertEqual(shell.stack.count, 1)
             }
-            XCTAssertTrue(navigation.topViewController is StartViewController)
+            XCTAssertTrue(shell.topViewController is StartViewController)
             try await choose(1)
             XCTAssertEqual(context.welcome.kept, .loginFirst)
             // Kept for the next launch, which reads it afresh.
             let again = AppContext(account: context.account, variant: build, version: "test")
             XCTAssertEqual(again.welcome.kept, .loginFirst)
             try await choose(0)
-            try XCTUnwrap(navigation.topViewController as? StartViewController).goOn()
-            try await wait { navigation.topViewController is ConnectViewController && navigation.transitionCoordinator == nil }
+            try XCTUnwrap(shell.topViewController as? StartViewController).goOn()
+            try await wait { shell.topViewController is ConnectViewController && shell.stackTransition == nil }
             try await choose(1)
-            AccountAdding.firstScreen(context: context, from: try XCTUnwrap(navigation.topViewController))
+            AccountAdding.firstScreen(context: context, from: try XCTUnwrap(shell.topViewController))
             try await wait { (window.rootViewController?.presentedViewController as? CloudNavigationController)?.isBeingPresented == false }
             let sheet = try XCTUnwrap(window.rootViewController?.presentedViewController as? CloudNavigationController)
             XCTAssertEqual((sheet.topViewController as? CloudWelcomeViewController)?.isFirst, true)
@@ -340,21 +341,21 @@ final class HostedLandingTests: DirectoryTestCase {
     /// the screen it went back to leads on, once.
     func testBackWhileItSpinsStillGoesOn() async throws {
         let api = DirectoryAPI()
-        let (context, navigation, _, welcome) = try await start(api, .computerFirst)
+        let (context, shell, _, welcome) = try await start(api, .computerFirst)
         await api.answer("maya", .paused)
         let signing = Task { await welcome.signIn(with: .github) { self.session("maya", api) } }
         try await wait { await !api.reads.isEmpty }
-        navigation.popViewController(animated: true)
-        try await wait { navigation.topViewController is ConnectViewController && navigation.transitionCoordinator == nil }
-        let frames = LandingFrames(navigation)
+        shell.topViewController?.navigationController?.popViewController(animated: true)
+        try await wait { shell.topViewController is ConnectViewController && shell.stackTransition == nil }
+        let frames = LandingFrames(shell)
         await api.answer("maya", .normal)
         await api.resume()
-        try await wait { navigation.topViewController is ServersViewController && navigation.transitionCoordinator == nil }
+        try await wait { shell.topViewController is ServersViewController && shell.stackTransition == nil }
         await signing.value
         try await Task.sleep(for: .milliseconds(300))
         frames.stop()
         XCTAssertTrue(frames.movesOnce(), "\(frames.log), \(frames.transitions) transitions")
-        XCTAssertEqual(navigation.viewControllers.count, 1)
+        XCTAssertEqual(shell.stack.count, 1)
         XCTAssertEqual(context.account.cloudDirectory?.entries.count, 1)
     }
 
@@ -373,19 +374,19 @@ final class HostedLandingTests: DirectoryTestCase {
             let api = DirectoryAPI()
             await api.answer("maya", .paused)
             var frames: LandingFrames?
-            let (_, navigation, window) = try await launch(api, saved: ["maya"]) { _, navigation in
-                frames = LandingFrames(navigation)
+            let (_, shell, window) = try await launch(api, saved: ["maya"]) { _, shell in
+                frames = LandingFrames(shell)
                 try self.open(link)
                 try await self.wait { await api.reads.count == 1 }
                 await api.answer("maya", .empty)
             }
             // The card asks again by itself, and says so in place.
-            try await wait { (navigation.topViewController as? ServersViewController)?.isEmpty != false }
+            try await wait { (shell.topViewController as? ServersViewController)?.isEmpty != false }
             try await Task.sleep(for: .milliseconds(900))
             let seen = try XCTUnwrap(frames)
             seen.stop()
             XCTAssertTrue(seen.movesOnce(launch: true), "\(link): \(seen.log), \(seen.transitions) transitions")
-            XCTAssertTrue(navigation.topViewController is ServersViewController, "\(link): \(seen.log)")
+            XCTAssertTrue(shell.topViewController is ServersViewController, "\(link): \(seen.log)")
             let reads = await api.reads.count
             XCTAssertEqual(reads, 2, "\(link): the launch's, and the card's own")
             await api.resume()
@@ -393,8 +394,13 @@ final class HostedLandingTests: DirectoryTestCase {
         }
         // Signed out nothing has answered it: the sign-in.
         for variant in WelcomeVariant.allCases {
-            let (_, navigation, window) = try await launch(DirectoryAPI(), saved: [], variant: variant) { _, _ in try self.open("happy://cloud/servers") }
-            try await wait { navigation.topViewController is CloudWelcomeViewController && navigation.transitionCoordinator == nil }
+            let (_, shell, window) = try await launch(DirectoryAPI(), saved: [], variant: variant) { _, _ in try self.open("happy://cloud/servers") }
+            do {
+                try await wait { shell.topViewController is CloudWelcomeViewController && shell.stackTransition == nil }
+            } catch {
+                XCTFail("\(variant): no sign-in. stack \(shell.stack), expanded \(shell.isExpanded), phone \(shell.phone.viewControllers), main \(shell.main.viewControllers), transition \(String(describing: shell.stackTransition)), over \(String(describing: shell.presentedViewController))")
+                throw error
+            }
             window.isHidden = true
         }
     }
@@ -409,8 +415,8 @@ final class HostedLandingTests: DirectoryTestCase {
             let api = DirectoryAPI()
             CloudScreens.inviteHTTP = api
             if opened != .computer { await api.answer("maya", .empty) }
-            let (_, navigation, window) = try await launch(api, saved: ["maya"])
-            let root = try XCTUnwrap(navigation.topViewController)
+            let (_, shell, window) = try await launch(api, saved: ["maya"])
+            let root = try XCTUnwrap(shell.topViewController)
             // Its answer, once it comes: the account has servers.
             await api.answer("maya", .paused)
             let reads = await api.reads.count
@@ -422,10 +428,10 @@ final class HostedLandingTests: DirectoryTestCase {
             case .nothing: break
             case .invite:
                 try open("https://acme.\(HappyCloud.web)/join#" + String(repeating: "A", count: 43))
-                try await wait { navigation.topViewController is CloudInviteViewController && navigation.transitionCoordinator == nil }
+                try await wait { shell.topViewController is CloudInviteViewController && shell.stackTransition == nil }
             case .computer:
                 try XCTUnwrap(root as? ServersViewController).primary.tapped()
-                try await wait { navigation.topViewController is ConnectViewController && navigation.transitionCoordinator == nil }
+                try await wait { shell.topViewController is ConnectViewController && shell.stackTransition == nil }
             case .scanner:
                 try XCTUnwrap(root as? ConnectViewController).primary.tapped()
                 try await wait { (presented() as? QRScannerViewController)?.isBeingPresented == false }
@@ -434,14 +440,14 @@ final class HostedLandingTests: DirectoryTestCase {
                 try await wait { await api.reads.count == reads + 2 }
                 try await Task.sleep(for: .milliseconds(300))
             }
-            let stack = navigation.viewControllers, over = presented()
+            let stack = shell.stack, over = presented()
             await api.resume()
             if opened == .nothing {
-                try await wait { navigation.topViewController is ServersViewController && navigation.transitionCoordinator == nil }
+                try await wait { shell.topViewController is ServersViewController && shell.stackTransition == nil }
             } else {
                 // Longer than a move waits for a sheet to go.
                 try await Task.sleep(for: .milliseconds(2600))
-                XCTAssertEqual(navigation.viewControllers, stack, "\(opened)")
+                XCTAssertEqual(shell.stack, stack, "\(opened)")
                 XCTAssertTrue(presented() === over, "\(opened)")
             }
             window.isHidden = true
@@ -454,8 +460,8 @@ final class HostedLandingTests: DirectoryTestCase {
     func testASlowAddOverAnOpenHomePresentsOverNothingElse() async throws {
         enum Meanwhile: CaseIterable { case nothing, alert, pushed, newerLink, otherLink }
         let api = DirectoryAPI()
-        let (context, navigation, window) = try await launch(api, saved: ["maya"])
-        let home = try await openServer(context, navigation).home
+        let (context, shell, window) = try await launch(api, saved: ["maya"])
+        let home = try await openServer(context, shell).home
         func presented() -> UIViewController? { window.rootViewController?.presentedViewController }
         for link in [false, true] {
             for meanwhile in Meanwhile.allCases {
@@ -467,7 +473,7 @@ final class HostedLandingTests: DirectoryTestCase {
                 switch meanwhile {
                 case .nothing: break
                 case .alert: home.present(UIAlertController(title: "Other", message: nil, preferredStyle: .alert), animated: false)
-                case .pushed: navigation.pushViewController(UIViewController(), animated: false)
+                case .pushed: shell.topViewController?.navigationController?.pushViewController(UIViewController(), animated: false)
                 case .newerLink:
                     try open("happy://cloud/servers")
                     try await wait { await api.reads.count == reads + 2 }
@@ -479,14 +485,17 @@ final class HostedLandingTests: DirectoryTestCase {
                 await api.resume()
                 // Longer than it waits for a menu to go.
                 try await Task.sleep(for: .milliseconds(2600))
-                let adds = meanwhile == .nothing || meanwhile == .newerLink
+                // Beside the sidebar a screen pushed in the main panel leaves
+                // home where it was, still on screen: its Add opens over them.
+                // A link opens over the panel's screen, which is gone from view.
+                let adds = meanwhile == .nothing || meanwhile == .newerLink || (meanwhile == .pushed && !link && shell.isExpanded)
                 XCTAssertEqual(presented() is CloudNavigationController, adds, "\(what): \(String(describing: presented()))")
                 if !adds { XCTAssertTrue(presented() === over, what) }
                 XCTAssertEqual(context.account.isAddingAccount, adds, what)
                 context.account.cancelAddingAccount()
                 window.rootViewController?.dismiss(animated: false)
-                navigation.popToRootViewController(animated: false)
-                try await wait { presented() == nil && home.viewIfLoaded?.window != nil && navigation.transitionCoordinator == nil }
+                shell.topViewController?.navigationController?.popToRootViewController(animated: false)
+                try await wait { presented() == nil && home.viewIfLoaded?.window != nil && shell.stackTransition == nil }
             }
         }
     }
@@ -502,14 +511,14 @@ final class HostedLandingTests: DirectoryTestCase {
             let api = DirectoryAPI()
             CloudScreens.inviteHTTP = api
             await api.answer("maya", .empty)
-            let (context, navigation, window) = try await launch(api, saved: ["maya"])
-            let (id, home) = try await openServer(context, navigation)
+            let (context, shell, window) = try await launch(api, saved: ["maya"])
+            let (id, home) = try await openServer(context, shell)
             func presented() -> UIViewController? { window.rootViewController?.presentedViewController }
             await api.answer("maya", .paused)
             let reads = await api.reads.count
             try await context.account.signOut(accountID: id)
             try await wait { await api.reads.count == reads + 1 }
-            XCTAssertTrue(navigation.topViewController === home, "\(comes): the old home, while the new root is decided")
+            XCTAssertTrue(shell.stack == [home], "\(comes): the old home, while the new root is decided")
             await api.answer("maya", .empty)
             switch comes {
             case .invite: try open("https://acme.\(HappyCloud.web)/join#" + String(repeating: "A", count: 43))
@@ -519,20 +528,20 @@ final class HostedLandingTests: DirectoryTestCase {
             case .add: AccountAdding.connect(context: context, from: home)
             }
             for _ in 0..<40 {
-                XCTAssertTrue(presented() == nil && navigation.viewControllers == [home], "\(comes): opened over the home that is going")
+                XCTAssertTrue(presented() == nil && shell.stack == [home], "\(comes): opened over the home that is going")
                 try await Task.sleep(for: .milliseconds(20))
             }
             // A paused list has the account's servers. A servers link has it
             // read once more, and by then there are none.
             await api.resume()
-            try await wait { comes == .servers ? navigation.viewControllers.first is ConnectViewController : navigation.viewControllers.first is ServersViewController }
+            try await wait { comes == .servers ? shell.stack.first is ConnectViewController : shell.stack.first is ServersViewController }
             try await Task.sleep(for: .seconds(1))
             switch comes {
             case .invite:
-                XCTAssertTrue(navigation.topViewController is CloudInviteViewController, "\(navigation.viewControllers)")
-                XCTAssertEqual(navigation.viewControllers.count, 2)
+                XCTAssertTrue(shell.topViewController is CloudInviteViewController, "\(shell.stack)")
+                XCTAssertEqual(shell.stack.count, 2)
             case .servers, .add:
-                XCTAssertEqual(navigation.viewControllers.count, 1, "\(comes)")
+                XCTAssertEqual(shell.stack.count, 1, "\(comes)")
                 XCTAssertNil(presented(), "\(comes)")
             case .instance: XCTAssertTrue(presented() is UIAlertController, "\(String(describing: presented()))")
             case .code: XCTAssertTrue((presented() as? UINavigationController)?.topViewController is PhonePairingViewController, "\(String(describing: presented()))")
@@ -557,8 +566,8 @@ final class HostedLandingTests: DirectoryTestCase {
                     await api.answer("maya", .empty)
                     await api.answer("river", afterSignOut ? .empty : .pausedEmpty)
                     var frames: LandingFrames?, first = 0
-                    func joinsMeanwhile(_ navigation: UINavigationController, after reads: Int) async throws {
-                        (frames, first) = (LandingFrames(navigation), reads)
+                    func joinsMeanwhile(_ shell: ShellViewController, after reads: Int) async throws {
+                        (frames, first) = (LandingFrames(shell), reads)
                         try await wait { await api.reads.count == reads + 2 }
                         // maya's has come; river's has not.
                         try await Task.sleep(for: .milliseconds(200))
@@ -573,30 +582,30 @@ final class HostedLandingTests: DirectoryTestCase {
                         }
                         await api.resume()
                     }
-                    let (context, navigation, window) = try await launch(api) { _, navigation in
-                        if !afterSignOut { try await joinsMeanwhile(navigation, after: 0) }
+                    let (context, shell, window) = try await launch(api) { _, shell in
+                        if !afterSignOut { try await joinsMeanwhile(shell, after: 0) }
                     }
                     if afterSignOut {
-                        let id = try await openServer(context, navigation).id
+                        let id = try await openServer(context, shell).id
                         await api.answer("river", .pausedEmpty)
                         let reads = await api.reads.count
                         try await context.account.signOut(accountID: id)
-                        try await joinsMeanwhile(navigation, after: reads)
-                        try await wait { !(navigation.viewControllers.first is AgentHomeViewController) }
+                        try await joinsMeanwhile(shell, after: reads)
+                        try await wait { !(shell.stack.first is AgentHomeViewController) }
                     }
                     if again {
                         for _ in 0..<100 where await api.reads.count < first + 6 { try await Task.sleep(for: .milliseconds(20)) }
-                        XCTAssertTrue(navigation.topViewController is ConnectViewController, "\(what): the root is in before a third read")
+                        XCTAssertTrue(shell.topViewController is ConnectViewController, "\(what): the root is in before a third read")
                         await api.resume()
                     }
                     try await Task.sleep(for: .milliseconds(900))
                     let seen = try XCTUnwrap(frames)
                     seen.stop()
                     XCTAssertEqual(seen.tops.count, again ? 3 : 2, "\(what): \(seen.log)")
-                    XCTAssertEqual(navigation.viewControllers.count, 1, what)
+                    XCTAssertEqual(shell.stack.count, 1, what)
                     let reads = await api.reads.count
                     XCTAssertEqual(reads, first + (again ? 6 : 4), "\(what): each list twice, and once for the later link")
-                    if let servers = navigation.topViewController as? ServersViewController {
+                    if let servers = shell.topViewController as? ServersViewController {
                         XCTAssertEqual(servers.sections.first?.rows.count, 2, "\(what): the server just joined")
                         XCTAssertEqual(seen.said(by: servers).count, 1, "\(what): filled in as it comes")
                     } else {

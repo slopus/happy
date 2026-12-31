@@ -36,11 +36,13 @@ final class HostedAccountAddingFlowTests: XCTestCase {
     private final class Roots {
         var installed: [Installed] = []
         nonisolated(unsafe) private var token: NSObjectProtocol?
+        private weak var shell: ShellViewController?
 
         init(window: UIWindow, shell: ShellViewController) {
-            token = NotificationCenter.default.addObserver(forName: AppCoordinator.rootDidChange, object: window, queue: nil) { [weak self, weak shell, weak window] _ in
+            self.shell = shell
+            token = NotificationCenter.default.addObserver(forName: AppCoordinator.rootDidChange, object: window, queue: nil) { [weak self, weak window] _ in
                 MainActor.assumeIsolated {
-                    guard let self, let shell else { return }
+                    guard let self, let shell = self.shell else { return }
                     let layer = shell.crossfadeView.layer
                     let fades = (layer.animationKeys() ?? []).compactMap { layer.animation(forKey: $0) as? CATransition }.filter { $0.type == .fade }.count
                     let presented = window?.rootViewController?.presentedViewController

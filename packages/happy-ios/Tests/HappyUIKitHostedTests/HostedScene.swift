@@ -19,10 +19,13 @@ func hostedActiveScene(file: StaticString = #filePath, line: UInt = #line) async
 }
 
 /// A window of `scene`, key and visible over the host's, with `root`, by
-/// default an empty screen to put views on.
+/// default an empty screen to put views on. `narrow`: where the screen is
+/// wide (an iPad, an open iPhone Duo) as wide as an iPhone and compact, as
+/// beside another app, which gets the iPhone's layouts.
 @MainActor
-func hostedKeyWindow(in scene: UIWindowScene, root: UIViewController = UIViewController()) -> UIWindow {
+func hostedKeyWindow(in scene: UIWindowScene, root: UIViewController = UIViewController(), narrow: Bool = false) -> UIWindow {
     let window = UIWindow(windowScene: scene)
+    if narrow { window.narrowAsBesideAnotherApp() }
     window.rootViewController = root
     window.makeKeyAndVisible()
     return window
@@ -40,6 +43,15 @@ func hostedUncommitted(_ layer: CALayer) -> Bool {
         next = layer.superlayer
     }
     return false
+}
+
+extension UIWindow {
+    /// See `hostedKeyWindow(in:root:narrow:)`.
+    func narrowAsBesideAnotherApp() {
+        guard windowScene?.traitCollection.horizontalSizeClass == .regular else { return }
+        frame.size.width = 390
+        traitOverrides.horizontalSizeClass = .compact
+    }
 }
 
 extension UITraitCollection {
