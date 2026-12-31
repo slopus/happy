@@ -93,16 +93,6 @@ final class HostedOnboardingLaunchTests: XCTestCase {
         throw CancellationError()
     }
 
-    private func stack(in window: UIWindow) -> UINavigationController? {
-        var queue = [window.rootViewController].compactMap { $0 }
-        while !queue.isEmpty {
-            let next = queue.removeFirst()
-            if let navigation = next as? UINavigationController { return navigation }
-            queue += next.children
-        }
-        return nil
-    }
-
     /// Signed in to acme already, as after a restart; `walking` is what the
     /// last run left marked; `others`, servers signed in to beside it.
     /// Only then does the window come up.
@@ -164,7 +154,7 @@ final class HostedOnboardingLaunchTests: XCTestCase {
                                                          access: .init(token: Tokens.token, expiresAt: .distantFuture), name: name.capitalized, select: false)
     }
 
-    private func home(_ app: App) -> AgentHomeViewController? { stack(in: app.window)?.viewControllers.first as? AgentHomeViewController }
+    private func home(_ app: App) -> AgentHomeViewController? { (app.window.rootViewController as? ShellViewController)?.stack.first as? AgentHomeViewController }
 
     private func walk(_ app: App) -> OnboardingNavigationController? {
         guard let flow = home(app)?.presentedViewController as? OnboardingNavigationController, !flow.isBeingPresented else { return nil }
@@ -285,7 +275,9 @@ final class HostedOnboardingLaunchTests: XCTestCase {
         XCTAssertTrue(switcher.view.accessibilityValue?.contains("Acme") == true, "\(switcher.view.accessibilityValue ?? "")")
         XCTAssertTrue(switcher.view.showsMenuAsPrimaryAction)
         let face = switcher.view.convert(switcher.view.bounds, to: navigation.view)
-        XCTAssertEqual(face.midX, navigation.view.bounds.midX, accuracy: 1)
+        // Over the step, which stands in the safe area's middle (off an
+        // iPhone Duo's vertical bar).
+        XCTAssertEqual(face.midX, navigation.view.safeAreaLayoutGuide.layoutFrame.midX, accuracy: 1)
         XCTAssertTrue(navigation.navigationBar.frame.contains(face), "\(face) in the bar")
         XCTAssertNil(navigation.view.viewWithAccessibilityIdentifier("onboarding-progress"), "the switcher, not the progress")
 
