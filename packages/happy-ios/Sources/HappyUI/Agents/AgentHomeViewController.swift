@@ -425,7 +425,9 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     private var barSide: BarSide {
         #if compiler(>=6.4.1)
         if #available(iOS 27.1, *) {
-            return switch traitCollection.verticalBarEdge {
+            // The stack's: home's own is none for a moment as it comes back
+            // from under a screen, and its toolbar would come with it.
+            return switch (navigationController ?? self).traitCollection.verticalBarEdge {
             case .unspecified: .none
             case .leading: .leading
             default: .trailing

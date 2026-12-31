@@ -39,6 +39,10 @@ private final class DrawerCloud: AgentTransport, @unchecked Sendable {
      {"id":"groceries","type":"todo","name":"Groceries"},{"id":"family","type":"calendar","name":"Family"}]}
     """#
 
+    /// The person may write here, so home has compose.
+    let writes: Bool
+    init(writes: Bool = false) { self.writes = writes }
+
     private let lock = NSLock()
     private var streams: [AsyncThrowingStream<Data, Error>.Continuation] = []
 
@@ -49,6 +53,7 @@ private final class DrawerCloud: AgentTransport, @unchecked Sendable {
         switch (method, path.split(separator: "?").first.map(String.init) ?? path) {
         case ("GET", "/v0/bootstrap/desktop"): return answer(Self.bootstrap)
         case ("GET", "/v0/health"): return answer(Self.health)
+        case ("GET", "/v0/permissions") where writes: return answer(#"{"granted":["content.write"]}"#)
         case ("GET", "/v0/features"): return answer(#"{"features":[{"id":"pipelines","available":true}]}"#)
         case ("GET", "/v0/surfaces"): return answer(Self.surfaces)
         case ("GET", "/v0/plugins"): return answer(#"{"plugins":[{"id":"github","name":"GitHub","kind":"integration","description":"Repositories, issues and pull requests.","version":"1.0.0","tools":[],"auth":{"required":true,"methods":[]}}]}"#)
@@ -110,7 +115,7 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
     /// `HostedSidebarChromeTests.testAnAgentsSettingsAndComposeAreAtTheFoot`).
     private func rig(splits: Bool = false) async throws -> Rig {
         if !splits { try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "an iPad keeps its sidebar") }
-        let cloud = DrawerCloud()
+        let cloud = DrawerCloud(writes: splits)
         let account = AccountController(serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "phone-drawer",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
             agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in cloud })
@@ -451,7 +456,7 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
             (.activity, FeedViewController.self), (.memory, MemoryViewController.self),
         ]
         for (place, kind) in places {
-            XCTAssertFalse(rig.home.bottomBar.compose.isHidden)
+            try await wait("compose") { !rig.home.bottomBar.compose.isHidden }
             rig.home.bottomBar.compose.sendActions(for: .primaryActionTriggered)
             try await wait("New Tab for \(place)") { rig.shell.topViewController is NewTabViewController && rig.shell.stackTransition == nil }
             (rig.shell.topViewController as? NewTabViewController)?.open(place)

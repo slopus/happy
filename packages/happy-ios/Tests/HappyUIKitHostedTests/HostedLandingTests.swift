@@ -395,7 +395,12 @@ final class HostedLandingTests: DirectoryTestCase {
         // Signed out nothing has answered it: the sign-in.
         for variant in WelcomeVariant.allCases {
             let (_, shell, window) = try await launch(DirectoryAPI(), saved: [], variant: variant) { _, _ in try self.open("happy://cloud/servers") }
-            try await wait { shell.topViewController is CloudWelcomeViewController && shell.stackTransition == nil }
+            do {
+                try await wait { shell.topViewController is CloudWelcomeViewController && shell.stackTransition == nil }
+            } catch {
+                XCTFail("\(variant): no sign-in. stack \(shell.stack), expanded \(shell.isExpanded), phone \(shell.phone.viewControllers), main \(shell.main.viewControllers), transition \(String(describing: shell.stackTransition)), over \(String(describing: shell.presentedViewController))")
+                throw error
+            }
             window.isHidden = true
         }
     }
@@ -481,8 +486,9 @@ final class HostedLandingTests: DirectoryTestCase {
                 // Longer than it waits for a menu to go.
                 try await Task.sleep(for: .milliseconds(2600))
                 // Beside the sidebar a screen pushed in the main panel leaves
-                // home where it was, still on screen: it adds over them.
-                let adds = meanwhile == .nothing || meanwhile == .newerLink || (meanwhile == .pushed && shell.isExpanded)
+                // home where it was, still on screen: its Add opens over them.
+                // A link opens over the panel's screen, which is gone from view.
+                let adds = meanwhile == .nothing || meanwhile == .newerLink || (meanwhile == .pushed && !link && shell.isExpanded)
                 XCTAssertEqual(presented() is CloudNavigationController, adds, "\(what): \(String(describing: presented()))")
                 if !adds { XCTAssertTrue(presented() === over, what) }
                 XCTAssertEqual(context.account.isAddingAccount, adds, what)
