@@ -502,8 +502,29 @@ final class HostedChatFollowTests: XCTestCase {
     }
 
     func testAnOlderPageWhileDeceleratingKeepsTheGlide() async throws {
+        // The same fling with nothing joining: where it takes the rows.
+        let alone = try await fling(joining: false).carried
+        let (samples, carried) = try await fling(joining: true)
+        // The glide carries the rows down smoothly: nothing joining above
+        // (20 rows, 1800 points) or growing below (130 points) makes them
+        // jump. A frame of the fling moves them 25 points at 60 Hz and
+        // less as it slows; they never back up.
+        XCTAssertGreaterThan(samples.count, 20)
+        let steps = zip(samples, samples.dropFirst()).map { $1 - $0 }
+        SpeedLimit.atMost(steps.max() ?? 0, 40, "a row jumped mid-glide: \(steps.map { Int($0.rounded()) })")
+        XCTAssertGreaterThanOrEqual(steps.min() ?? 0, -1, "a row went back up mid-glide")
+        // However late its frames, it ends where the fling alone ends.
+        XCTAssertGreaterThan(alone, 300, "the fling went nowhere")
+        XCTAssertEqual(carried, alone, accuracy: 2, "what joined threw the rows")
+    }
+
+    /// Flings the chat down, and mid-glide, if `joining`, an older page joins
+    /// and the newest row grows. The watched row's places as drawn, and how
+    /// far the whole fling carried it.
+    private func fling(joining: Bool) async throws -> (samples: [CGFloat], carried: CGFloat) {
         let chat = try await chat(forty)
         let watched = "m6"
+        let start = try XCTUnwrap(chat.frame(watched)).minY
         var samples: [CGFloat] = []
         let sampler = Task { @MainActor in
             while !Task.isCancelled {
@@ -521,20 +542,18 @@ final class HostedChatFollowTests: XCTestCase {
         while !chat.list.isDecelerating, ContinuousClock.now < gliding { try await Task.sleep(for: .milliseconds(5)) }
         XCTAssertTrue(chat.list.isDecelerating, "the fling never glided")
         try await Task.sleep(for: .milliseconds(60))
-        chat.setHeight("m0", 220)
-        chat.plans.append(contentsOf: (40..<60).map { chat.plan("m\($0)", height: 90) })
-        chat.apply()
+        if joining {
+            chat.setHeight("m0", 220)
+            chat.plans.append(contentsOf: (40..<60).map { chat.plan("m\($0)", height: 90) })
+            chat.apply()
+        }
         let rest = ContinuousClock.now + .seconds(4)
         while chat.list.isDecelerating, ContinuousClock.now < rest { try await Task.sleep(for: .milliseconds(10)) }
         sampler.cancel()
-        // The glide carries the rows down smoothly: nothing joining above
-        // (20 rows, 1800 points) or growing below (130 points) makes them
-        // jump. A frame of the fling moves them 25 points at 60 Hz and
-        // less as it slows; they never back up.
-        XCTAssertGreaterThan(samples.count, 20)
-        let steps = zip(samples, samples.dropFirst()).map { $1 - $0 }
-        XCTAssertLessThanOrEqual(steps.max() ?? 0, 40, "a row jumped mid-glide: \(steps.map { Int($0.rounded()) })")
-        XCTAssertGreaterThanOrEqual(steps.min() ?? 0, -1, "a row went back up mid-glide")
+        XCTAssertFalse(chat.list.isDecelerating, "the fling never came to rest")
+        let carried = try XCTUnwrap(chat.frame(watched)).minY - start
+        print("GLIDE joining \(joining) carried \(carried)")
+        return (samples, carried)
     }
 
     // MARK: Keyboard, composer, width

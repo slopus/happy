@@ -584,7 +584,7 @@ final class LegacyChatViewController: UIViewController, ChatListViewDelegate, Ch
     // MARK: Opening
 
     /// What content is still missing. This never controls navigation.
-    private func openingMissing() -> [String] {
+    func openingMissing() -> [String] {
         if view.window == nil {
             #if DEBUG || HAPPY_FIXTURES
             let layoutStarted = CACurrentMediaTime()

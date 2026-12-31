@@ -310,7 +310,7 @@ final class HostedHeaderBarTests: XCTestCase {
         // The spring's own fastest, 2 / its response, over a late frame.
         for (one, two) in zip(seen, seen.dropFirst()) {
             let most = (rest - open) * CGFloat(max(two.time - one.time, 1 / 60.0)) * 14 + 1
-            XCTAssertLessThan(abs(two.field - one.field), most, "the pill jumped from \(one.field) to \(two.field)")
+            SpeedLimit.less(abs(two.field - one.field), than: most, "the pill jumped from \(one.field) to \(two.field)")
         }
         XCTAssertEqual(place(), rest, accuracy: 0.5)
         XCTAssertEqual(bar.alpha, 1)

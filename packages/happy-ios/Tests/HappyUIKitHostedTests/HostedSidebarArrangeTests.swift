@@ -88,7 +88,11 @@ final class HostedSidebarArrangeTests: XCTestCase {
         root.view.backgroundColor = UIColor(Palette.groupedGround)
         let window = hostedKeyWindow(in: scene, root: root)
         test.addTeardownBlock { @MainActor in window.isHidden = true }
-        let list = SidebarList(frame: root.view.bounds)
+        // As wide as a phone's home or an iPad's sidebar, never the whole of
+        // an iPad's window: a tile grows out of the row's width.
+        var bounds = root.view.bounds
+        bounds.size.width = min(bounds.width, 402)
+        let list = SidebarList(frame: bounds)
         root.view.addSubview(list)
         list.setInsets(UIEdgeInsets(top: 60, left: 0, bottom: 34, right: 0), indicator: .zero, keepsTop: true)
         list.layoutIfNeeded()
@@ -292,14 +296,14 @@ final class HostedSidebarArrangeTests: XCTestCase {
         let astray = frames.filter { $0.astray > 1 }
         XCTAssertTrue(astray.isEmpty, "\(name): \(astray.count) frames with a name off its picture, by \(astray.map(\.astray).max() ?? 0)", file: file, line: line)
         // The list's curve over one row's height, and a picture's whole change of form, stay under these.
-        XCTAssertLessThan(row.far, 13, "\(name): \(row.id) jumped at \(row.at)", file: file, line: line)
+        SpeedLimit.less(row.far, than: 13, "\(name): \(row.id) jumped at \(row.at)", file: file, line: line)
         if picture.far > 28 {
             let series = frames.filter { abs($0.time - first.time - picture.at) < 0.1 }.map { frame in
                 String(format: "%.3f:%.0f,%.0f %.0fx%.0f f%.0f,%.0f%@", frame.time - first.time, frame.picture?.midX ?? -1, frame.picture?.midY ?? -1, frame.picture?.width ?? -1, frame.picture?.height ?? -1, frame.finger.x, frame.finger.y, frame.released ? " up" : "")
             }
             print("ARRANGE \(name) PICTURE \(series.joined(separator: " | "))")
         }
-        XCTAssertLessThan(picture.far, 45, "\(name): the picture jumped at \(picture.at)", file: file, line: line)
+        SpeedLimit.less(picture.far, than: 45, "\(name): the picture jumped at \(picture.at)", file: file, line: line)
     }
 
     private func id(_ id: String) -> Bool { id.hasPrefix("tile:") }
@@ -321,7 +325,7 @@ final class HostedSidebarArrangeTests: XCTestCase {
         guard let landed = frames.lastIndex(where: { $0.picture != nil }), landed + 1 < frames.count, let last = frames.last else { return XCTFail("\(name): it never landed", file: file, line: line) }
         let released = frames.first { $0.released }!.time
         print("ARRANGE \(name): landed \(frames[landed].time - released) after it was let go")
-        XCTAssertLessThan(frames[landed].time - released, 0.75, name, file: file, line: line)
+        SpeedLimit.less(frames[landed].time - released, than: 0.75, "\(name): landing, in seconds", file: file, line: line)
         for frame in frames[(landed + 1)...] {
             XCTAssertEqual(Set(frame.rows.keys), Set(last.rows.keys), "\(name): a row came or went after it landed", file: file, line: line)
             for (id, box) in frame.rows {

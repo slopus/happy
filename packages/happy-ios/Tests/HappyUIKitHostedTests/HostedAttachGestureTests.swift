@@ -557,10 +557,10 @@ final class HostedAttachGestureTests: XCTestCase {
         let sorted = passes.sorted()
         let p99 = sorted.isEmpty ? 0 : sorted[min(sorted.count - 1, Int(Double(sorted.count) * 0.99))]
         print("attach-fling: frames \(frame), passes \(passes.count), CPU worst \(String(format: "%.2f", worst * 1000)) ms, p99 \(String(format: "%.2f", p99 * 1000)) ms, grid work \(String(format: "%.2f", AttachMenuSignpost.longestCPU * 1000)) ms, scroll worst \(String(format: "%.2f", scrollWorst * 1000)) ms; wall worst pass \(String(format: "%.2f", (wallPasses.dropFirst().max() ?? 0) * 1000)) ms, grid work \(AttachMenuSignpost.longestByName.mapValues { Int($0 * 1_000_000) }) us, scroll worst \(String(format: "%.2f", scrollWorstWall * 1000)) ms; batches \(sheet.feed.batches), over budget \(passes.filter { $0 > 0.0042 }.map { Int($0 * 1_000_000) }) us")
-        XCTAssertLessThanOrEqual(AttachMenuSignpost.longestCPU, TestTime.budget(0.0042), "a grid batch or cell took \(AttachMenuSignpost.longestCPU * 1000) ms")
-        XCTAssertLessThanOrEqual(scrollWorst, TestTime.budget(0.0042), "a scroll step took \(scrollWorst * 1000) ms")
-        XCTAssertLessThanOrEqual(p99, TestTime.budget(0.0042), "1% of run loop passes took over \(p99 * 1000) ms")
-        XCTAssertLessThanOrEqual(worst, TestTime.budget(1.0 / 120), "a run loop pass took \(worst * 1000) ms")
+        SpeedLimit.atMost(AttachMenuSignpost.longestCPU, TestTime.budget(0.0042), "a grid batch or cell took \(AttachMenuSignpost.longestCPU * 1000) ms")
+        SpeedLimit.atMost(scrollWorst, TestTime.budget(0.0042), "a scroll step took \(scrollWorst * 1000) ms")
+        SpeedLimit.atMost(p99, TestTime.budget(0.0042), "1% of run loop passes took over \(p99 * 1000) ms")
+        SpeedLimit.atMost(worst, TestTime.budget(1.0 / 120), "a run loop pass took \(worst * 1000) ms")
     }
 }
 #endif
