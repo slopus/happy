@@ -2561,8 +2561,6 @@ extension RussianText {
     public var native_chatGPTSignIn_notMatched: String { "Ответ ChatGPT не соответствует этому входу. Повторите попытку." }
     public var native_chatPages_setting: String { "Страницы чата (предпросмотр)" }
     public var native_chatPages_settingFooter: String { "Проводите от чата к его активности, изменениям и браузеру — маленькие вкладки под полем сообщения. Действует для чатов, которые вы откроете дальше." }
-    public var native_chatPages_contextRing: String { "Кольцо контекста" }
-    public var native_chatPages_contextRingFooter: String { "На страницах чата заполненность контекста показывается маленьким кольцом после модели или полоской под полем сообщения." }
     public var native_chatPages_subtleSend: String { "Неброская кнопка отправки" }
     public var native_chatPages_subtleSendFooter: String { "На страницах чата кнопка отправки и микрофона чуть отличается по оттенку от поля сообщения или белая." }
     public var native_chatPages_chat: String { "Чат" }

@@ -2561,8 +2561,6 @@ extension EnglishText {
     public var native_chatGPTSignIn_notMatched: String { "ChatGPT’s answer didn’t match this sign-in. Try again." }
     public var native_chatPages_setting: String { "Chat pages (preview)" }
     public var native_chatPages_settingFooter: String { "Swipe from a chat to its activity, changes and browser, with small tabs under the message field. Applies to chats you open next." }
-    public var native_chatPages_contextRing: String { "Context ring" }
-    public var native_chatPages_contextRingFooter: String { "With chat pages, how full the context is shows as a small ring after the model, or as a line under the message field." }
     public var native_chatPages_subtleSend: String { "Subtle send button" }
     public var native_chatPages_subtleSendFooter: String { "With chat pages, the send and microphone button is a shade off the message field, or white." }
     public var native_chatPages_chat: String { "Chat" }

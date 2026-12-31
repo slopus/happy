@@ -1133,8 +1133,6 @@
   "native.chatGPTSignIn.notMatched": "Die Antwort von ChatGPT passte nicht zu dieser Anmeldung. Versuche es erneut.",
   "native.chatPages.setting": "Chat-Seiten (Vorschau)",
   "native.chatPages.settingFooter": "Wechselt per Wischen von einem Chat zu Aktivität, Änderungen und Browser, mit kleinen Tabs unter dem Nachrichtenfeld. Gilt für Chats, die du als Nächstes öffnest.",
-  "native.chatPages.contextRing": "Kontextring",
-  "native.chatPages.contextRingFooter": "Mit Chat-Seiten zeigt ein kleiner Ring nach dem Modell oder eine Linie unter dem Nachrichtenfeld, wie voll der Kontext ist.",
   "native.chatPages.subtleSend": "Dezente Senden-Taste",
   "native.chatPages.subtleSendFooter": "Mit Chat-Seiten ist die Taste zum Senden und für das Mikrofon leicht vom Nachrichtenfeld abgesetzt oder weiß.",
   "native.chatPages.chat": "Chat",

@@ -261,17 +261,27 @@ final class DictationLanguageTests: XCTestCase {
         XCTAssertFalse(LocalSettings(storage: storage).chatPages)
     }
 
-    func testTheContextRingAndSubtleSendAreOnUntilSwitchedOff() {
+    func testSubtleSendIsOnUntilSwitchedOff() {
         let storage = InMemoryKeyValueStore()
         let settings = LocalSettings(storage: storage)
-        XCTAssertTrue(settings.contextRing)
         XCTAssertTrue(settings.subtleSendButton)
-        settings.contextRing = false
         settings.subtleSendButton = false
-        XCTAssertFalse(LocalSettings(storage: storage).contextRing)
         XCTAssertFalse(LocalSettings(storage: storage).subtleSendButton)
-        settings.contextRing = true
-        XCTAssertTrue(LocalSettings(storage: storage).contextRing)
+        settings.subtleSendButton = true
+        XCTAssertTrue(LocalSettings(storage: storage).subtleSendButton)
+    }
+
+    /// The context ring's switch is gone: a phone that saved it forgets it,
+    /// and the settings beside it keep what they were set to.
+    func testTheRetiredContextRingSwitchIsForgotten() {
+        let storage = InMemoryKeyValueStore()
+        storage.set("true", forKey: "contextLine")
+        storage.set("true", forKey: "chatPages")
+        storage.set("true", forKey: "sendButtonWhite")
+        let settings = LocalSettings(storage: storage)
+        XCTAssertNil(storage.string(forKey: "contextLine"))
+        XCTAssertTrue(settings.chatPages)
+        XCTAssertFalse(settings.subtleSendButton)
     }
 
     private func listen(keyboard: String? = nil, successful: String? = nil, preferred: [String] = [], installed: [String] = [], multilingual: Bool = true) -> [String] {

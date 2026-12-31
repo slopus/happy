@@ -2561,8 +2561,6 @@ extension PortugueseText {
     public var native_chatGPTSignIn_notMatched: String { "A resposta do ChatGPT não correspondeu a este login. Tente de novo." }
     public var native_chatPages_setting: String { "Páginas do chat (prévia)" }
     public var native_chatPages_settingFooter: String { "Deslize de um chat para a atividade, as alterações e o navegador, com pequenas abas abaixo do campo de mensagem. Vale para os chats que você abrir a seguir." }
-    public var native_chatPages_contextRing: String { "Anel de contexto" }
-    public var native_chatPages_contextRingFooter: String { "Com as páginas do chat, o quanto o contexto está cheio aparece como um pequeno anel após o modelo, ou como uma linha abaixo do campo de mensagem." }
     public var native_chatPages_subtleSend: String { "Botão de envio discreto" }
     public var native_chatPages_subtleSendFooter: String { "Com as páginas do chat, o botão de enviar e de microfone fica num tom diferente do campo de mensagem, ou branco." }
     public var native_chatPages_chat: String { "Chat" }

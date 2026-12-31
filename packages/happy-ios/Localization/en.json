@@ -2221,8 +2221,6 @@
   "native.chatGPTSignIn.notMatched": "ChatGPT’s answer didn’t match this sign-in. Try again.",
   "native.chatPages.setting": "Chat pages (preview)",
   "native.chatPages.settingFooter": "Swipe from a chat to its activity, changes and browser, with small tabs under the message field. Applies to chats you open next.",
-  "native.chatPages.contextRing": "Context ring",
-  "native.chatPages.contextRingFooter": "With chat pages, how full the context is shows as a small ring after the model, or as a line under the message field.",
   "native.chatPages.subtleSend": "Subtle send button",
   "native.chatPages.subtleSendFooter": "With chat pages, the send and microphone button is a shade off the message field, or white.",
   "native.chatPages.chat": "Chat",

@@ -1160,8 +1160,6 @@
   "native.chatGPTSignIn.notMatched": "La réponse de ChatGPT ne correspondait pas à cette connexion. Réessayez.",
   "native.chatPages.setting": "Pages de discussion (aperçu)",
   "native.chatPages.settingFooter": "Balayez depuis une discussion pour accéder à son activité, ses modifications et son navigateur, avec de petits onglets sous le champ de message. S’applique aux discussions que vous ouvrirez ensuite.",
-  "native.chatPages.contextRing": "Anneau de contexte",
-  "native.chatPages.contextRingFooter": "Avec les pages de discussion, le remplissage du contexte s’affiche sous forme de petit anneau après le modèle, ou de ligne sous le champ de message.",
   "native.chatPages.subtleSend": "Bouton d’envoi discret",
   "native.chatPages.subtleSendFooter": "Avec les pages de discussion, le bouton d’envoi et du micro est d’une nuance différente du champ de message, ou blanc.",
   "native.chatPages.chat": "Discussion",

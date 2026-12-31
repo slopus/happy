@@ -145,14 +145,6 @@ public final class LocalSettings: Sendable {
         set { storage.set(newValue ? "true" : nil, forKey: Keys.chatPages) }
     }
 
-    /// Settings › Agents › Context ring: with chat pages, the context share
-    /// as a ring at the end of the composer's row (the default), or the
-    /// line under the composer.
-    public var contextRing: Bool {
-        get { storage.string(forKey: Keys.contextLine) != "true" }
-        set { storage.set(newValue ? nil : "true", forKey: Keys.contextLine) }
-    }
-
     /// Settings › Agents › Subtle send button: with chat pages, the round
     /// button a step off the glass (the default), or white as elsewhere.
     public var subtleSendButton: Bool {
@@ -270,7 +262,8 @@ public final class LocalSettings: Sendable {
         /// The chat's and Home's renderer picks, from when Appearance
         /// offered UICollectionView and UITableView beside UltraList.
         /// The migration card's flag answer, kept per account before; now in memory only.
-        static let retired = ["chatListRenderer", "homeListRenderer", "posthog.direct-connection-migration-note"]
+        /// The context ring's switch.
+        static let retired = ["chatListRenderer", "homeListRenderer", "posthog.direct-connection-migration-note", "contextLine"]
 
         static let devModeEnabled = "devModeEnabled"
         static let markdownCopyV2 = "markdownCopyV2"
@@ -281,7 +274,6 @@ public final class LocalSettings: Sendable {
         static let dictationStaysHome = "dictationStaysHome"
         static let dictationOneLanguage = "dictationOneLanguage"
         static let chatPages = "chatPages"
-        static let contextLine = "contextLine"
         static let sendButtonWhite = "sendButtonWhite"
         static let toolCallsUngrouped = "toolCallsUngrouped"
         static let subtasksHighlighted = "subtasksHighlighted"

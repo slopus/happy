@@ -2561,8 +2561,6 @@ extension ItalianText {
     public var native_chatGPTSignIn_notMatched: String { "La risposta di ChatGPT non corrispondeva a questo accesso. Riprova." }
     public var native_chatPages_setting: String { "Pagine della chat (anteprima)" }
     public var native_chatPages_settingFooter: String { "Scorri da una chat verso la sua attività, le modifiche e il browser, con piccole schede sotto il campo del messaggio. Vale per le chat che aprirai da ora." }
-    public var native_chatPages_contextRing: String { "Anello del contesto" }
-    public var native_chatPages_contextRingFooter: String { "Con le pagine della chat, il livello di riempimento del contesto appare come un piccolo anello dopo il modello, oppure come una linea sotto il campo del messaggio." }
     public var native_chatPages_subtleSend: String { "Pulsante di invio discreto" }
     public var native_chatPages_subtleSendFooter: String { "Con le pagine della chat, il pulsante di invio e microfono ha una tonalità diversa dal campo del messaggio, oppure è bianco." }
     public var native_chatPages_chat: String { "Chat" }

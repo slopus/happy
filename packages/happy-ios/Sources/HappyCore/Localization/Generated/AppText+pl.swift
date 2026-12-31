@@ -2561,8 +2561,6 @@ extension PolishText {
     public var native_chatGPTSignIn_notMatched: String { "Odpowiedź ChatGPT nie pasuje do tego logowania. Spróbuj ponownie." }
     public var native_chatPages_setting: String { "Strony czatu (podgląd)" }
     public var native_chatPages_settingFooter: String { "Przesuń z czatu do jego aktywności, zmian i przeglądarki, korzystając z małych kart pod polem wiadomości. Dotyczy czatów otwieranych od teraz." }
-    public var native_chatPages_contextRing: String { "Pierścień kontekstu" }
-    public var native_chatPages_contextRingFooter: String { "W stronach czatu stopień wypełnienia kontekstu pokazuje mały pierścień za modelem albo linia pod polem wiadomości." }
     public var native_chatPages_subtleSend: String { "Delikatny przycisk wysyłania" }
     public var native_chatPages_subtleSendFooter: String { "W stronach czatu przycisk wysyłania i mikrofonu ma odcień nieco inny niż pole wiadomości albo jest biały." }
     public var native_chatPages_chat: String { "Czat" }
