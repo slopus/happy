@@ -1561,7 +1561,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     /// None on a private document where the server shares no documents: it
     /// has no link, and nobody to pick.
-    private var offersShare: Bool { ownRow.map { ShareActions.offersConversation($0, session: session) } ?? true }
+    private var offersShare: Bool { ownRow.map { ShareActions.offersConversation($0, on: session.home) } ?? true }
     /// As the header was last shown for.
     private var sharesShown = true
 
@@ -1574,7 +1574,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             guard let self, !media.agentId.isEmpty else { return nil }
             let agentId = media.agentId
             let row = ownRow
-            // A private document shown as the plain task it is on a server with documents off.
+            // A private document whose page waits for this one to be done (`holdsBack`).
             if let row, ShareActions.isPrivateDocument(row) {
                 ShareActions.documentItem(row, session: session, from: self)?.run()
                 return nil

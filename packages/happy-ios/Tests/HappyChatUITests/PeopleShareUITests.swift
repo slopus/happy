@@ -61,23 +61,21 @@ final class PeopleShareUITests: XCTestCase {
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'row:' AND label == 'Launch plan'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 30))
         row.press(forDuration: 1)
-        XCTAssertTrue(any(app, "Archive").waitForExistence(timeout: 10), "its menu is up")
+        XCTAssertTrue(any(app, "Remove from sidebar").waitForExistence(timeout: 10), "its menu is up")
         XCTAssertFalse(any(app, "Share…").exists)
         XCTAssertFalse(any(app, "Copy Link").exists)
         keep("old-document-menu")
         app.terminate()
 
-        // As the plain conversation it is with documents off, its header too.
-        for old in [false, true] {
-            app = launch(["-shell", "-sidebar", "-serverdocuments", "-peopleshares", "-open", "agentlink:docplan", "-documentsoff"] + (old ? ["-oldserver"] : []))
-            XCTAssertTrue(any(app, "composer").waitForExistence(timeout: 60) || app.textViews["composer"].waitForExistence(timeout: 10))
-            let share = app.buttons["chat-share"]
-            if old { XCTAssertTrue(share.waitForNonExistence(timeout: 10)) } else { XCTAssertTrue(share.waitForExistence(timeout: 10)) }
-            sleep(3)
-            XCTAssertEqual(share.exists, !old)
-            keep(old ? "old-document-chat" : "new-document-chat")
-            app.terminate()
-        }
+        // Nor in its own menu.
+        app = launch(["-shell", "-sidebar", "-serverdocuments", "-peopleshares", "-oldserver", "-open", "document:docplan"])
+        let more = app.buttons["server-document-more"]
+        XCTAssertTrue(more.waitForExistence(timeout: 60))
+        more.tap()
+        XCTAssertTrue(any(app, "Rename").waitForExistence(timeout: 10), "its menu is up")
+        XCTAssertFalse(any(app, "Share…").exists)
+        XCTAssertFalse(any(app, "Copy Link").exists)
+        keep("old-document-page-menu")
     }
 
     /// The same server still shares a folder.
