@@ -105,7 +105,11 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         let window: UIWindow
     }
 
-    private func rig() async throws -> Rig {
+    /// The drawer is an iPhone's: an iPad has the same places, and Settings,
+    /// in its sidebar (`testAnIPadsSidebarHasThePlacesAndEachOpensBesideIt`,
+    /// `HostedSidebarChromeTests.testAnAgentsSettingsAndComposeAreAtTheFoot`).
+    private func rig(splits: Bool = false) async throws -> Rig {
+        if !splits { try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "an iPad keeps its sidebar") }
         let cloud = DrawerCloud()
         let account = AccountController(serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "phone-drawer",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
@@ -121,7 +125,7 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         let home = AgentHomeViewController(context: context, id: connection.id)
         let navigation = UINavigationController(rootViewController: home)
         AppCoordinator.applyAppearance(to: navigation.navigationBar)
-        let shell = ShellViewController(context: context, phone: navigation, splits: false)
+        let shell = ShellViewController(context: context, phone: navigation, splits: splits)
         let scene = try await hostedActiveScene()
         let previous = scene.keyWindow
         let window = hostedKeyWindow(in: scene, root: shell)
@@ -430,6 +434,42 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         XCTAssertEqual(drawer.shownId, Drawer.homeId)
     }
 
+    /// An iPad's counterpart of the drawer: its places are rows of the
+    /// sidebar, each opens in the main panel with home still beside it, a
+    /// call's way home reaches that home from any of them, and another root
+    /// takes the home away.
+    func testAnIPadsSidebarHasThePlacesAndEachOpensBesideIt() async throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "an iPhone has the drawer")
+        let rig = try await rig(splits: true)
+        try await wait("split") { rig.shell.isExpanded }
+        XCTAssertNil(PhoneDrawer.of(rig.navigation), "a drawer beside the sidebar")
+        let list = try XCTUnwrap(Self.subview(SidebarList.self, in: rig.home.view))
+        let places = ["direct:artifacts", "direct:plugins", "direct:pipelines", "direct:memory"]
+        try await wait("the sidebar's places") { Set(places).isSubset(of: self.drawn(list)) }
+        for id in places {
+            try await wait("\(id) drawn") { list.view(for: id) != nil }
+            let row = try XCTUnwrap(list.view(for: id))
+            list.tap(row, at: CGPoint(x: row.box.midX, y: row.box.midY))
+            try await wait("\(id) opened") { rig.shell.stack.count == 2 && rig.shell.stackTransition == nil && list.selectedRowId == id }
+            let page = try XCTUnwrap(rig.shell.topViewController)
+            switch id {
+            case "direct:artifacts": XCTAssertTrue(page is ArtifactsViewController, "\(page)")
+            case "direct:plugins": XCTAssertTrue(page is PluginsViewController, "\(page)")
+            case "direct:pipelines": XCTAssertTrue(page is PipelinesViewController, "\(page)")
+            default: XCTAssertTrue(page is MemoryViewController, "\(page)")
+            }
+            XCTAssertTrue(rig.shell.agentHome === rig.home)
+            XCTAssertNotNil(rig.home.viewIfLoaded?.window, "home isn't beside \(id)")
+        }
+        rig.shell.topViewController?.navigationController?.pushViewController(UIViewController(), animated: false)
+        XCTAssertTrue(rig.shell.agentHome === rig.home)
+        _ = await CallScreens.home(in: rig.shell)
+        try await wait("home alone") { rig.shell.stackTransition == nil && rig.shell.stack == [rig.home] }
+        XCTAssertNotNil(rig.home.viewIfLoaded?.window)
+        rig.shell.setStack([UIViewController()], animated: false)
+        XCTAssertNil(rig.shell.agentHome)
+    }
+
     /// Another root on the stack (another account's home, Start) lets the
     /// drawer go.
     func testAnotherRootLetsTheDrawerGo() async throws {
@@ -460,7 +500,7 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         let home = LegacyHomeViewController(context: context, session: session)
         let navigation = UINavigationController(rootViewController: home)
         AppCoordinator.applyAppearance(to: navigation.navigationBar)
-        let shell = ShellViewController(context: context, phone: navigation, splits: false)
+        let shell = ShellViewController(context: context, phone: navigation, splits: splits)
         let scene = try await hostedActiveScene()
         let previous = scene.keyWindow
         let window = hostedKeyWindow(in: scene, root: shell)

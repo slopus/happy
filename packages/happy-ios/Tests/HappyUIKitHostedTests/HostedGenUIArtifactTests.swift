@@ -75,7 +75,8 @@ final class HostedGenUIArtifactTests: XCTestCase {
         // Planned once at the reading column, as tall as the planner says,
         // where the page layout puts it.
         let margin = MessageLayout.Metrics.marginH
-        let width = screen.view.bounds.width
+        // Between the system's controls at an open iPhone Duo's sides.
+        let width = screen.view.bounds.inset(by: screen.view.safeAreaInsets).width
         let column = GenUIPageLayout.column(width: width, maxWidth: ContentWidth.maxWidth, margin: margin)
         let document = try XCTUnwrap(GenUIRenderDocument.parse(render))
         let height = GenUIPlanner(document: document, traits: GenUITraits(text: screen.traitCollection.textEnvironment, displayScale: screen.traitCollection.displayScale)).height(width: column)

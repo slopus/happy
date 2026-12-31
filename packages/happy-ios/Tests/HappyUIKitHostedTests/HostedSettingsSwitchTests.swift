@@ -69,16 +69,6 @@ final class HostedSettingsSwitchTests: XCTestCase {
         }
     }
 
-    private func stack(in window: UIWindow) -> UINavigationController? {
-        var queue = [window.rootViewController].compactMap { $0 }
-        while !queue.isEmpty {
-            let next = queue.removeFirst()
-            if let navigation = next as? UINavigationController { return navigation }
-            queue += next.children
-        }
-        return nil
-    }
-
     @discardableResult
     private func until(_ seconds: Double = 5, _ condition: () -> Bool) async throws -> Bool {
         let deadline = ContinuousClock.now + .milliseconds(Int(seconds * 1000))
@@ -89,7 +79,10 @@ final class HostedSettingsSwitchTests: XCTestCase {
     private struct App {
         var account: AccountController
         var coordinator: AppCoordinator
-        var navigation: UINavigationController
+        var shell: ShellViewController
+        /// The stack Settings opens on: the main panel's beside the
+        /// sidebar, the phone's otherwise.
+        @MainActor var navigation: UINavigationController { shell.isExpanded ? shell.main : shell.phone }
         var window: UIWindow
         /// The Happy accounts, in the order added.
         var first: AccountSummary.ID
@@ -100,8 +93,9 @@ final class HostedSettingsSwitchTests: XCTestCase {
 
     /// Two Happy accounts and `connections` agent connections, in a window
     /// the coordinator owns: the second account active, or the first with
-    /// connections.
-    private func app(connections: Int = 0) async throws -> App {
+    /// connections. `narrow`: one stack on an iPad too, as in a window
+    /// beside another app.
+    private func app(connections: Int = 0, narrow: Bool = false) async throws -> App {
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
@@ -126,6 +120,7 @@ final class HostedSettingsSwitchTests: XCTestCase {
         let scene = try await hostedActiveScene()
         let hostWindow = scene.keyWindow
         let window = UIWindow(windowScene: scene)
+        if narrow { window.narrowAsBesideAnotherApp() }
         let coordinator = AppCoordinator(window: window, context: context)
         coordinator.start()
         addTeardownBlock { @MainActor in
@@ -133,21 +128,21 @@ final class HostedSettingsSwitchTests: XCTestCase {
             window.isHidden = true
             hostWindow?.makeKey()
         }
-        let navigation = try XCTUnwrap(stack(in: window))
-        let home = try await until { navigation.viewControllers.first is LegacyHomeViewController }
-        XCTAssertTrue(home, "the window never showed home: \(navigation.viewControllers)")
+        let shell = try XCTUnwrap(window.rootViewController as? ShellViewController)
+        let home = try await until { shell.stack.first is LegacyHomeViewController }
+        XCTAssertTrue(home, "the window never showed home: \(shell.stack)")
         // Restore, which start() runs again, holds the account controller.
         try await Task.sleep(for: .milliseconds(600))
-        return App(account: account, coordinator: coordinator, navigation: navigation, window: window, first: first, second: second, computers: computers)
+        return App(account: account, coordinator: coordinator, shell: shell, window: window, first: first, second: second, computers: computers)
     }
 
     /// Settings opened from home as the header opens it, with every
     /// account's picture in.
     private func openSettings(_ app: App) async throws -> SettingsViewController {
-        let home = try XCTUnwrap(app.navigation.viewControllers.first)
+        let home = try XCTUnwrap(app.shell.stack.first)
         SettingsViewController.open(context: app.coordinator.context, computer: nil, from: home)
-        let settings = try XCTUnwrap(app.navigation.topViewController as? SettingsViewController)
-        try await until { app.navigation.transitionCoordinator == nil }
+        let settings = try XCTUnwrap(app.shell.topViewController as? SettingsViewController)
+        try await until { app.shell.stackTransition == nil }
         let ids = app.account.accounts.map { "account:\($0.id)" }
         let pictures = try await until { ids.allSatisfy { settings.shownRow($0)?.image != nil } && settings.agentButton.picture != nil }
         XCTAssertTrue(pictures, "the accounts' pictures never came")
@@ -166,8 +161,8 @@ final class HostedSettingsSwitchTests: XCTestCase {
     }
 
     /// The account the root's home is for.
-    private func homeAccount(_ navigation: UINavigationController) -> String? {
-        guard let root = navigation.viewControllers.first else { return nil }
+    private func homeAccount(_ shell: ShellViewController) -> String? {
+        guard let root = shell.stack.first else { return nil }
         let fields = Mirror(reflecting: root).children
         if root is LegacyHomeViewController {
             return (fields.first { $0.label == "session" }?.value as? AccountSession)?.keys.anonID
@@ -192,13 +187,15 @@ final class HostedSettingsSwitchTests: XCTestCase {
 
     /// Settings is still on top, over the home of `id`, and nothing else.
     private func assertStack(_ app: App, settings: SettingsViewController, home kind: UIViewController.Type, of id: String, line: UInt = #line) {
-        let stack = app.navigation.viewControllers
+        let stack = app.shell.stack
         XCTAssertEqual(stack.count, 2, "\(stack)", line: line)
         XCTAssertTrue(stack.last === settings, "settings isn't on top: \(stack)", line: line)
         XCTAssertTrue(stack.first.map { type(of: $0) == kind } ?? false, "the root isn't \(kind): \(stack)", line: line)
-        XCTAssertEqual(homeAccount(app.navigation), id, "the root is another account's home", line: line)
-        XCTAssertNil(app.navigation.transitionCoordinator, "something was pushed or popped", line: line)
+        XCTAssertEqual(homeAccount(app.shell), id, "the root is another account's home", line: line)
+        XCTAssertNil(app.shell.stackTransition, "something was pushed or popped", line: line)
         XCTAssertNil(app.navigation.presentedViewController, line: line)
+        // Beside the sidebar there is no way back: home is in view.
+        guard !app.shell.isExpanded else { return XCTAssertNotNil(stack.first?.viewIfLoaded?.window, "home isn't beside Settings", line: line) }
         // The edge swipe still goes back.
         let pop = app.navigation.interactivePopGestureRecognizer
         XCTAssertEqual(pop?.isEnabled, true, line: line)
@@ -220,7 +217,7 @@ final class HostedSettingsSwitchTests: XCTestCase {
         for (style, from, to) in [(UIUserInterfaceStyle.light, app.second, app.first), (.dark, app.first, app.second)] {
             // On the shell: each switch sets the window's own from the account's theme.
             app.window.rootViewController?.overrideUserInterfaceStyle = style
-            let oldHome = try XCTUnwrap(app.navigation.viewControllers.first)
+            let oldHome = try XCTUnwrap(app.shell.stack.first)
             let top = -scroll.adjustedContentInset.top
             scroll.setContentOffset(CGPoint(x: 0, y: top + 60), animated: false)
             try await Task.sleep(for: .milliseconds(400))
@@ -239,8 +236,8 @@ final class HostedSettingsSwitchTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(Int(AppCoordinator.rootCrossfade * 500)))
             capture(app.window, "happy-to-happy-mid")
 
-            let replaced = try await until { app.navigation.viewControllers.first !== oldHome && self.homeAccount(app.navigation) == to }
-            XCTAssertTrue(replaced, "home was never replaced: \(app.navigation.viewControllers)")
+            let replaced = try await until { app.shell.stack.first !== oldHome && self.homeAccount(app.shell) == to }
+            XCTAssertTrue(replaced, "home was never replaced: \(app.shell.stack)")
             try await Task.sleep(for: .milliseconds(400))
             XCTAssertEqual(app.account.session?.keys.anonID, to)
             assertStack(app, settings: settings, home: LegacyHomeViewController.self, of: to)
@@ -251,12 +248,14 @@ final class HostedSettingsSwitchTests: XCTestCase {
             capture(app.window, "happy-to-happy-after")
         }
 
-        // Back lands on the new account's home.
-        let home = try XCTUnwrap(app.navigation.viewControllers.first)
-        app.navigation.popViewController(animated: false)
-        XCTAssertTrue(app.navigation.topViewController === home)
-        XCTAssertEqual(app.navigation.viewControllers.count, 1)
-        XCTAssertEqual(homeAccount(app.navigation), app.second)
+        // Back lands on the new account's home; beside the sidebar it is in view already.
+        let home = try XCTUnwrap(app.shell.stack.first)
+        if !app.shell.isExpanded {
+            app.navigation.popViewController(animated: false)
+            XCTAssertTrue(app.shell.topViewController === home)
+            XCTAssertEqual(app.shell.stack.count, 1)
+        }
+        XCTAssertEqual(homeAccount(app.shell), app.second)
         withExtendedLifetime(app.coordinator) {}
     }
 
@@ -278,7 +277,7 @@ final class HostedSettingsSwitchTests: XCTestCase {
         for (style, from, to, computer, kind, second) in legs {
             // On the shell: each switch sets the window's own from the account's theme.
             app.window.rootViewController?.overrideUserInterfaceStyle = style
-            let oldHome = try XCTUnwrap(app.navigation.viewControllers.first)
+            let oldHome = try XCTUnwrap(app.shell.stack.first)
             let top = -scroll.adjustedContentInset.top
             scroll.setContentOffset(CGPoint(x: 0, y: top + 240), animated: false)
             try await Task.sleep(for: .milliseconds(400))
@@ -298,8 +297,8 @@ final class HostedSettingsSwitchTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(Int(AppCoordinator.rootCrossfade * 500)))
             capture(app.window, "kind-switch-\(computer ? "to-computer" : "to-happy")-mid")
 
-            let replaced = try await until { app.navigation.viewControllers.first !== oldHome && self.homeAccount(app.navigation) == to }
-            XCTAssertTrue(replaced, "home was never replaced: \(app.navigation.viewControllers)")
+            let replaced = try await until { app.shell.stack.first !== oldHome && self.homeAccount(app.shell) == to }
+            XCTAssertTrue(replaced, "home was never replaced: \(app.shell.stack)")
             try await Task.sleep(for: .milliseconds(400))
             assertStack(app, settings: settings, home: kind, of: to)
             XCTAssertEqual(app.navigation.navigationBar.frame, bar, "the bar moved")
@@ -309,11 +308,13 @@ final class HostedSettingsSwitchTests: XCTestCase {
             capture(app.window, "kind-switch-\(computer ? "to-computer" : "to-happy")-after")
         }
 
-        let home = try XCTUnwrap(app.navigation.viewControllers.first)
-        app.navigation.popViewController(animated: false)
-        XCTAssertTrue(app.navigation.topViewController === home)
+        let home = try XCTUnwrap(app.shell.stack.first)
+        if !app.shell.isExpanded {
+            app.navigation.popViewController(animated: false)
+            XCTAssertTrue(app.shell.topViewController === home)
+        }
         XCTAssertTrue(home is LegacyHomeViewController)
-        XCTAssertEqual(homeAccount(app.navigation), app.first)
+        XCTAssertEqual(homeAccount(app.shell), app.first)
         withExtendedLifetime(app.coordinator) {}
     }
 
@@ -325,7 +326,7 @@ final class HostedSettingsSwitchTests: XCTestCase {
         let settings = try await openSettings(app)
         let search = try XCTUnwrap(settings.navigationItem.searchController)
         search.isActive = true
-        try await until { search.isActive && app.navigation.transitionCoordinator == nil }
+        try await until { search.isActive && app.shell.stackTransition == nil }
         try await Task.sleep(for: .milliseconds(500))
         search.searchBar.text = "Mac"
         settings.updateSearchResults(for: search)
@@ -338,8 +339,8 @@ final class HostedSettingsSwitchTests: XCTestCase {
         XCTAssertEqual(settings.shownRowIDs.first?.last, SettingsIndex.connectAgent.id, "the page is still search's")
         XCTAssertEqual(settings.shownRowIDs.dropFirst().first, ["appearance", "profile", "agent-voice", "data-storage"])
 
-        let replaced = try await until { self.homeAccount(app.navigation) == connection }
-        XCTAssertTrue(replaced, "home was never replaced: \(app.navigation.viewControllers)")
+        let replaced = try await until { self.homeAccount(app.shell) == connection }
+        XCTAssertTrue(replaced, "home was never replaced: \(app.shell.stack)")
         try await Task.sleep(for: .milliseconds(600))
         assertStack(app, settings: settings, home: AgentHomeViewController.self, of: connection)
         XCTAssertTrue(search.searchBar.text?.isEmpty ?? true)
@@ -361,9 +362,9 @@ final class HostedSettingsSwitchTests: XCTestCase {
         let finger = Finger(swipe, in: app.navigation.view)
         defer { finger.lift() }
         swipe.state = .began
-        let began = try await until(1) { app.navigation.transitionCoordinator != nil }
+        let began = try await until(1) { app.shell.stackTransition != nil }
         XCTAssertTrue(began, "\(leg): the swipe didn't begin a transition")
-        XCTAssertEqual(app.navigation.transitionCoordinator?.isInteractive, true, leg)
+        XCTAssertEqual(app.shell.stackTransition?.isInteractive, true, leg)
         // The first frames of the swipe, then a third of the way.
         var swiping: [Frame] = []
         for progress in [0.02, 0.05, 0.1, 0.35] as [CGFloat] {
@@ -378,10 +379,10 @@ final class HostedSettingsSwitchTests: XCTestCase {
         // Let go: Settings stays.
         finger.progress = 0.05
         swipe.state = .cancelled
-        let settled = try await until { app.navigation.transitionCoordinator == nil }
+        let settled = try await until { app.shell.stackTransition == nil }
         finger.lift()
         XCTAssertTrue(settled, leg)
-        XCTAssertTrue(app.navigation.topViewController === settings, "\(leg): the cancelled swipe left Settings")
+        XCTAssertTrue(app.shell.topViewController === settings, "\(leg): the cancelled swipe left Settings")
         try await Task.sleep(for: .milliseconds(300))
     }
 
@@ -463,7 +464,7 @@ final class HostedSettingsSwitchTests: XCTestCase {
     /// on every frame of the pop it is whole: its own switcher in the bar naming
     /// the new account with its picture, settings, search, and its list.
     func testTheNewHomeIsWholeFromTheFirstFrameBack() async throws {
-        let app = try await app(connections: 2)
+        let app = try await app(connections: 2, narrow: true)
         let computers = app.computers
         let legs: [(String, String, UIUserInterfaceStyle, UIViewController.Type, Bool)] = [
             ("happy-to-happy", app.second, .light, LegacyHomeViewController.self, true),
@@ -475,12 +476,12 @@ final class HostedSettingsSwitchTests: XCTestCase {
         for (leg, to, style, kind, swipes) in legs {
             app.window.rootViewController?.overrideUserInterfaceStyle = style
             let settings = try await openSettings(app)
-            let oldHome = try XCTUnwrap(app.navigation.viewControllers.first)
+            let oldHome = try XCTUnwrap(app.shell.stack.first)
             settings.tapRow("account:\(to)")
-            let replaced = try await until { app.navigation.viewControllers.first !== oldHome && self.homeAccount(app.navigation) == to }
+            let replaced = try await until { app.shell.stack.first !== oldHome && self.homeAccount(app.shell) == to }
             XCTAssertTrue(replaced, "\(leg): home was never replaced")
             try await Task.sleep(for: .milliseconds(700))
-            let home = try XCTUnwrap(app.navigation.viewControllers.first)
+            let home = try XCTUnwrap(app.shell.stack.first)
             XCTAssertTrue(type(of: home) == kind, "\(leg): \(home)")
             let expected = name(app, to)
 
@@ -501,7 +502,7 @@ final class HostedSettingsSwitchTests: XCTestCase {
                 }
             }
             app.navigation.popViewController(animated: true)
-            let landed = try await until { app.navigation.transitionCoordinator == nil && app.navigation.topViewController === home }
+            let landed = try await until { app.shell.stackTransition == nil && app.shell.topViewController === home }
             try await Task.sleep(for: .milliseconds(100))
             recorder.stop()
             XCTAssertTrue(landed, "\(leg): back didn't land on the new home")

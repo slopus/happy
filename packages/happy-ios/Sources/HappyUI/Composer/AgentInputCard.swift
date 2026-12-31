@@ -478,7 +478,7 @@ public final class AgentInputCardView: UIView {
     private let addButton = ComposerIconButton(icon: .ionicons("add"), size: MobileComposerMetrics.mobile.addIconSize)
     private let emojiButton = ComposerEmojiButton()
     /// The "+", for what it opens to sit over (the iPad's attachment card).
-    var addControl: UIView { addButton }
+    var addControl: UIView { configuration.desktop == nil ? addButton : desktopControls.imageButton }
     /// The round send button, for an owner that names it (the "+" menu's caption).
     var primaryControl: UIControl { primaryButton }
     private let actionRowBackground = UIControl()
