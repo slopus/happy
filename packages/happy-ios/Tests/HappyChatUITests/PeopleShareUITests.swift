@@ -4,7 +4,10 @@ import XCTest
 /// in the composers, by a finger and the keyboard (`-peopleshares`, `-chips`).
 @MainActor
 final class PeopleShareUITests: XCTestCase {
-    override func setUp() async throws { continueAfterFailure = false }
+    override func setUp() async throws {
+        continueAfterFailure = false
+        _ = skipsQuiescence
+    }
 
     private func launch(_ more: [String]) -> XCUIApplication {
         let app = XCUIApplication()
@@ -60,10 +63,16 @@ final class PeopleShareUITests: XCTestCase {
             composer.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.95)).tap()
             let tail = ", after [our blog](https://example.com/launch)"
             composer.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: tail.count))
-            XCTAssertTrue((composer.value as? String)?.contains("#general") == true, chat)
+            // A busy simulator takes the deletes after typeText returns, so
+            // each step waits for exactly what should be left.
+            func ends(_ what: String, _ test: @escaping (String) -> Bool) {
+                let done = NSPredicate { _, _ in test(composer.value as? String ?? "") }
+                let result = XCTWaiter().wait(for: [expectation(for: done, evaluatedWith: nil)], timeout: 15)
+                XCTAssertEqual(result, .completed, "\(chat), \(what): \((composer.value as? String ?? "").suffix(40).debugDescription)")
+            }
+            ends("the chip is last") { $0.contains("#general") && !$0.contains(", after") }
             composer.typeText(XCUIKeyboardKey.delete.rawValue)
-            let value = composer.value as? String ?? ""
-            XCTAssertTrue(value.hasSuffix("Post it in "), "\(chat): \(value.suffix(40).debugDescription)")
+            ends("the chip is gone") { $0.hasSuffix("Post it in ") }
             keep("backspace-" + chat)
             app.terminate()
         }
