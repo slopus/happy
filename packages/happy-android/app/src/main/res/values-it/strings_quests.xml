@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_quests.xml in it: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="quests_title">Missioni</string>
+    <string name="quests_loading">Caricamento delle missioni…</string>
+    <string name="quests_none_title">Ancora nessuna missione</string>
+    <string name="quests_none_body">Chiedi a un agente di crearne una e apparirà qui.</string>
+    <string name="quests_failed_title">Impossibile caricare le missioni</string>
+    <string name="quests_failed_body">Controlla la connessione e riprova.</string>
+    <string name="quest_untitled">Missione senza titolo</string>
+    <string name="quest_owner">Proprietario: %1$s</string>
+    <string name="content_chat_quest">Chiedi di questa missione.</string>
+    <string name="content_ask_quest_next">Qual è il prossimo passo?</string>
+    <string name="content_ask_quest_plan">Proponi un piano</string>
+    <string name="content_ask_quest_summary">Riassumi questa missione</string>
+</resources>

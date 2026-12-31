@@ -185,6 +185,21 @@ class SearchTest {
         assertEquals(listOf("Everything", "Channels", "People", "Agents", "Artifacts"), SearchScope.entries.map { it.name })
     }
 
+    /** Happy Cloud has quests where a computer has projects: tasks, asked for and found as those, which say they are one. */
+    @Test
+    fun aCloudServersQuestIsItsTask() {
+        fun types(vaults: Boolean?) = SearchClient.request("launch", v2 = true, vaults = vaults).getValue("types").jsonArray.map { it.jsonPrimitive.content }
+        assertTrue("task" in types(true) && "quest" !in types(true) && "project" !in types(true))
+        assertTrue("project" in types(null) && "quest" !in types(null))
+        val quest = SearchHit.parse(Json.parseToJsonElement("""{"type":"task","key":"task:t2","taskId":"t2","agentId":"q7","title":"Relaunch","about":{"kind":"quest","id":"q7","format":1},"avatar":{"kind":"emoji","emoji":"🚀"},"rank":1}"""), cloud = true) as SearchHit.Task
+        assertEquals(com.slopus.happy.content.ContentKind.Quest, quest.content)
+        assertEquals("/v0/tasks/t2/avatar", quest.icon?.path)
+        assertEquals("agent:q7", SearchHit.fusionKey(quest))
+        assertNull("the type is gone", SearchHit.parse(Json.parseToJsonElement("""{"type":"quest","key":"quest:q1","rank":2,"id":"q1","name":"Launch"}"""), cloud = true))
+        val project = Json.parseToJsonElement("""{"type":"project","key":"project:p1","rank":1,"projectId":"p1","name":"rig"}""")
+        assertEquals(SearchHit.Project("project:p1", 1, "p1", "rig"), SearchHit.parse(project))
+    }
+
     /** A message is its channel's or its agent's by where it was said. */
     @Test
     fun aMessageBelongsToWhereItWasSaid() {

@@ -91,6 +91,7 @@ public enum ChatToolDisplay {
         "archive_workspace": (.task, L.native_toolTitle_archiveWorkspace),
         "get_workspace_branch_metadata": (.read, L.native_toolTitle_readBranchMetadata),
         "list_projects": (.search, L.native_toolTitle_listProjects),
+        "list_quests": (.search, L.native_toolTitle_listQuests),
         "set_project_avatar": (.task, L.native_toolTitle_setProjectAvatar),
         "run_workflow": (.task, L.native_toolTitle_runWorkflow),
         "list_workflows": (.search, L.native_toolTitle_listWorkflows),

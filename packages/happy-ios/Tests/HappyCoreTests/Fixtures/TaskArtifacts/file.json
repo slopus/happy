@@ -1,0 +1,20 @@
+{
+ "request": {
+  "as": "the task's owner",
+  "method": "GET",
+  "path": "/v0/task-artifacts/kiv15cv5dt1391p8wtsebiip/versions/2/files/index.md"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "cache-control": "private, no-store",
+   "content-disposition": "inline; filename=\"index.md\"",
+   "content-length": "39",
+   "content-security-policy": "sandbox allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads allow-pointer-lock",
+   "content-type": "text/markdown; charset=utf-8",
+   "etag": "\"75689176ee17d282603c373c9c3bffe4d262a02fa449c72226de2863f1902229\"",
+   "x-content-type-options": "nosniff"
+  },
+  "body": "# Launch plan\n\nVersion two.\n\n- Shipped\n"
+ }
+}

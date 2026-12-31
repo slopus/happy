@@ -57,6 +57,9 @@ class DocumentSyncTest {
         /** The next update is stored but its answer lost. */
         @Volatile var loseNextAnswer = false
         @Volatile var streams: DocumentStreams? = null
+        /** Letting go of a stream is asked, and answered once this is completed. */
+        @Volatile var unsubscribing: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+        @Volatile var asked = 0
 
         suspend fun markdown(): String = lock.withLock { DocumentMarkdown.markdown(DocumentReader.blocks(doc)) }
 
@@ -80,7 +83,12 @@ class DocumentSyncTest {
             streams.frame("document.update", frame.toString())
         }
 
-        override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse = lock.withLock {
+        override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
+            if (path.endsWith("/unsubscribe")) unsubscribing?.let { asked += 1; it.await() }
+            return answer(method, path, body)
+        }
+
+        private suspend fun answer(method: String, path: String, body: ByteArray?): TransportResponse = lock.withLock {
             if (!online) throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
             val base = if (home == DocumentHome.Own) "/v0/documents/$surfaceId" else "/v0/artifacts/$surfaceId/document"
             refuses?.let { status -> if (status == 404 || path.endsWith("/updates") && method == "POST") return@withLock TransportResponse(status, body = "{\"error\":\"No.\",\"code\":\"refused\"}".toByteArray()) }
@@ -473,5 +481,53 @@ class DocumentSyncTest {
         ownLibrary(client).forget(surfaceId)
         assertTrue(eventually { unsaved.any { "unsent" in it.second } })
         assertTrue(eventually { directory.walk().none { it.isFile } })
+    }
+
+    /** Its page has just closed, and its stream is still being let go of as the access goes: nothing of it stays then either. */
+    @Test
+    fun oneLostWhileItClosesLeavesNothing() = runBlocking {
+        val daemon = Daemon(surfaceId, base, DocumentHome.Own)
+        val library = ownLibrary(AgentClient(daemon, "t"))
+        daemon.streams = library.streams
+        library.opened(hello("s1"))
+        val sync = library.document(surfaceId)
+        sync.start()
+        attach(sync)
+        assertTrue(eventually { "s1" in daemon.subscribed })
+        val letGo = kotlinx.coroutines.CompletableDeferred<Unit>()
+        daemon.unsubscribing = letGo
+        sync.releaseLater()
+        assertTrue("it is closing", eventually { daemon.asked == 1 })
+        assertTrue("still kept", directory.walk().any { it.isFile })
+        library.forget(surfaceId)
+        assertEquals(emptyList<File>(), directory.walk().filter { it.isFile }.toList())
+        letGo.complete(Unit)
+        assertTrue(eventually { library.open.isEmpty() })
+        assertEquals("nor once it has closed", emptyList<File>(), directory.walk().filter { it.isFile }.toList())
+    }
+
+    /** Lost while the server's documents are turned off: its task says it is no longer theirs, whatever serves its words. */
+    @Test
+    fun oneLostWhileDocumentsAreOffLeavesNothing() = runBlocking {
+        val daemon = Daemon(surfaceId, base, DocumentHome.Own)
+        val client = AgentClient(daemon, "t")
+        for (open in listOf(true, false)) {
+            var served = true
+            val library = DocumentLibrary(client, directory, scope, home = DocumentHome.Own, served = { served })
+            daemon.streams = library.streams
+            library.opened(hello("s1"))
+            val sync = library.document(surfaceId)
+            sync.start()
+            attach(sync)
+            if (!open) {
+                sync.release()
+                assertTrue(eventually { library.open.isEmpty() })
+            }
+            assertTrue("kept", directory.walk().any { it.isFile })
+            served = false
+            library.forget(surfaceId)
+            assertTrue("open: $open", eventually { directory.walk().none { it.isFile } })
+            assertTrue(eventually { library.open.isEmpty() })
+        }
     }
 }

@@ -13,11 +13,13 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.AgentEvent
 import com.slopus.happy.agent.ServerReceipts
-import com.slopus.happy.agent.ServerReceiptsEditor
-import com.slopus.happy.agent.ServerReceiptsSource
+import com.slopus.happy.agent.ServerSettings
+import com.slopus.happy.agent.ServerSettingsEditor
+import com.slopus.happy.agent.ServerSettingsSource
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
+import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -30,6 +32,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -39,7 +42,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * Settings › Server (desktop's Administration): the server's read receipts, the owner's value
+ * Settings › Server: Happy MCP when supported, the server's read receipts, the owner's value
  * over the operator's over the default, each change one key in `PATCH /v0/config`'s `settings`;
  * the page's switch and two choices in desktop's words, the choices idle while receipts are off;
  * changes shown at once and sent one at a time, a refused one undone without undoing another.
@@ -61,17 +64,17 @@ class ServerSettingsTest {
     }
 
     @Test fun aReadIsTheConfigurationItAnswers() = runBlocking {
-        val source = ServerReceiptsSource { _, _, _ -> config("""{"config":{"settings":{"receipts.smallGroupMaxMembers":2,"receipts.enabled":false}}}""") }
-        assertEquals(ServerReceipts(false, 30, 2), source.read())
+        val source = ServerSettingsSource { _, _, _ -> config("""{"config":{"settings":{"receipts.smallGroupMaxMembers":2,"receipts.enabled":false}}}""") }
+        assertEquals(ServerReceipts(false, 30, 2), source.read().receipts)
     }
 
     @Test fun aChangeIsOneKeyOfSettingsAndAnswersWhatTheServerHolds() = runBlocking {
         val sent = ArrayList<Pair<String, JsonElement?>>()
-        val source = ServerReceiptsSource { method, path, body ->
+        val source = ServerSettingsSource { method, path, body ->
             sent += "$method $path" to body
             config("""{"config":{"settings":{"receipts.readTimesDays":0}}}""")
         }
-        assertEquals(ServerReceipts(true, 0, 100), source.save(ServerReceipts.READ_TIMES_DAYS, JsonPrimitive(0)))
+        assertEquals(ServerReceipts(true, 0, 100), source.save(ServerReceipts.READ_TIMES_DAYS, JsonPrimitive(0)).receipts)
         val (call, body) = sent.single()
         assertEquals("PATCH /v0/config", call)
         assertEquals(JsonPrimitive(0), ((body as JsonObject)["settings"] as JsonObject)[ServerReceipts.READ_TIMES_DAYS])
@@ -79,10 +82,11 @@ class ServerSettingsTest {
 
     private val changes = ArrayList<String>()
 
-    private fun show(receipts: ServerReceipts) = rule.setHappyContent {
+    private fun show(receipts: ServerReceipts, happyMcp: Boolean? = null) = rule.setHappyContent {
         ServerSettingsScreen(
-            ServerReceiptsEditor.State(receipts),
+            ServerSettingsEditor.State(ServerSettings(receipts, happyMcp)),
             ServerSettingsActions(
+                onHappyMcp = { changes += "happyMcp=$it" },
                 onEnabled = { changes += "enabled=$it" },
                 onReadTimesDays = { changes += "days=$it" },
                 onSmallGroup = { changes += "members=$it" },
@@ -90,8 +94,66 @@ class ServerSettingsTest {
         )
     }
 
+    @Test fun happyMcpIsOffEvenWhenReceiptsAreOffAndUsesItsOwnSwitch() {
+        show(ServerReceipts(false, 30, 100), happyMcp = false)
+        rule.onNode(hasText("GENERAL")).assertExists()
+        rule.onNode(hasTestTag(ServerSettingsTags.HAPPY_MCP_ROW) and hasAnyDescendant(hasText("Happy MCP")), useUnmergedTree = true).assertExists()
+        rule.onNode(hasText("Installing MCP servers is separate.", substring = true)).assertExists()
+        rule.node(ServerSettingsTags.HAPPY_MCP).assertIsOff().performClick()
+        assertEquals(listOf("happyMcp=true"), changes)
+    }
+
+    @Test fun happyMcpUsesOnlyTheTopLevelSectionAndAFreshMutationId() = runBlocking {
+        val ids = mutableSetOf<UUID>()
+        val source = ServerSettingsSource { method, path, body ->
+            assertEquals("/v0/config", path)
+            if (method == "GET") return@ServerSettingsSource config("""{"happyMcp":{"enabled":false}}""")
+            assertEquals("PATCH", method)
+            val patch = requireNotNull(body).jsonObject
+            assertEquals(setOf("mutationId", "happyMcp"), patch.keys)
+            assertTrue(ids.add(UUID.fromString(patch.getValue("mutationId").jsonPrimitive.content)))
+            assertEquals(config("""{"enabled":${ids.size == 1}}"""), patch["happyMcp"])
+            config("""{"config":{"happyMcp":${patch["happyMcp"]},"settings":{"receipts.enabled":false}}}""")
+        }
+        assertEquals(false, source.read().happyMcpEnabled)
+        val on = source.save(ServerSettings.HAPPY_MCP, JsonPrimitive(true))
+        assertEquals(true, on.happyMcpEnabled)
+        assertFalse(on.receipts.enabled)
+        assertEquals(false, source.save(ServerSettings.HAPPY_MCP, JsonPrimitive(false)).happyMcpEnabled)
+    }
+
+    @Test fun happyMcpNeedsAnExplicitBooleanAndAnOlderServerGetsNoWrite() {
+        for (section in listOf("null", "{}", """{"enabled":"true"}""", """{"enabled":1}""")) {
+            assertEquals(null, ServerSettings.of(config("""{"happyMcp":$section}""")).happyMcpEnabled)
+        }
+        val server = server()
+        server.editor.change(ServerSettings.HAPPY_MCP, JsonPrimitive(true))
+        server.scope.runCurrent()
+        assertTrue(server.asked.isEmpty())
+        assertEquals(null, server.shown.settings?.happyMcpEnabled)
+    }
+
+    @Test fun happyMcpRollsBackOnRefusalAndFollowsTheNextConfig() {
+        val server = server()
+        server.editor.refresh()
+        server.scope.runCurrent()
+        server.answer("{}", happyMcp = true)
+        server.editor.change(ServerSettings.HAPPY_MCP, JsonPrimitive(false))
+        server.scope.runCurrent()
+        assertEquals(false, server.shown.settings?.happyMcpEnabled)
+        assertTrue(server.shown.savingHappyMcp)
+        assertFalse(server.shown.savingReceipts)
+        server.refuse()
+        assertEquals(true, server.shown.settings?.happyMcpEnabled)
+        assertTrue(server.shown.saveFailed)
+        assertFalse(server.shown.savingHappyMcp)
+        server.answer("{}", happyMcp = false)
+        assertEquals(false, server.shown.settings?.happyMcpEnabled)
+    }
+
     @Test fun eachSettingSaysItsChoiceInDesktopsWordsAndChangesWithATap() {
         show(ServerReceipts(true, 30, 100))
+        rule.node(ServerSettingsTags.HAPPY_MCP).assertDoesNotExist()
         rule.node(ServerSettingsTags.RECEIPTS).assertIsOn()
         rule.onNode(hasTestTag(ServerSettingsTags.days(30)) and hasAnyDescendant(hasText("30 days (default)")), useUnmergedTree = true).assertExists()
         rule.node(ServerSettingsTags.days(30)).assertIsSelected()
@@ -120,8 +182,8 @@ class ServerSettingsTest {
         val events = MutableSharedFlow<AgentEvent>(extraBufferCapacity = 4)
         val asked = ArrayList<String>()
         private val replies = ArrayList<CompletableDeferred<JsonObject>>()
-        val editor = ServerReceiptsEditor(
-            ServerReceiptsSource { method, _, body ->
+        val editor = ServerSettingsEditor(
+            ServerSettingsSource { method, _, body ->
                 asked += if (body == null) method else "$method ${(body as JsonObject)["settings"]}"
                 CompletableDeferred<JsonObject>().also { replies += it }.await()
             },
@@ -131,8 +193,9 @@ class ServerSettingsTest {
         val shown get() = editor.current.value
         var following: AutoCloseable? = null
 
-        fun answer(settings: String) {
-            replies.first { !it.isCompleted }.complete(config("""{"config":{"settings":$settings}}"""))
+        fun answer(settings: String, happyMcp: Boolean? = null) {
+            val mcp = happyMcp?.let { ""","happyMcp":{"enabled":$it}""" }.orEmpty()
+            replies.first { !it.isCompleted }.complete(config("""{"config":{"settings":$settings$mcp}}"""))
             scope.runCurrent()
         }
 
@@ -155,15 +218,15 @@ class ServerSettingsTest {
         val server = server()
         server.change(ServerReceipts.READ_TIMES_DAYS, 0)
         server.change(ServerReceipts.SMALL_GROUP, 10)
-        assertEquals(ServerReceipts(true, 0, 10), server.shown.receipts)
-        assertTrue(server.shown.saving)
+        assertEquals(ServerReceipts(true, 0, 10), server.shown.settings?.receipts)
+        assertTrue(server.shown.savingReceipts)
         assertEquals(listOf("""PATCH {"receipts.readTimesDays":0}"""), server.asked)
         server.answer("""{"receipts.readTimesDays":0}""")
-        assertEquals(ServerReceipts(true, 0, 10), server.shown.receipts)
+        assertEquals(ServerReceipts(true, 0, 10), server.shown.settings?.receipts)
         assertEquals("""PATCH {"receipts.smallGroupMaxMembers":10}""", server.asked.last())
         server.answer("""{"receipts.readTimesDays":0,"receipts.smallGroupMaxMembers":10}""")
-        assertEquals(ServerReceipts(true, 0, 10), server.shown.receipts)
-        assertFalse(server.shown.saving)
+        assertEquals(ServerReceipts(true, 0, 10), server.shown.settings?.receipts)
+        assertFalse(server.shown.savingReceipts)
     }
 
     @Test fun aRefusedChangeIsUndoneAndOneKeptAfterItStays() {
@@ -171,16 +234,16 @@ class ServerSettingsTest {
         server.change(ServerReceipts.READ_TIMES_DAYS, 0)
         server.change(ServerReceipts.SMALL_GROUP, 10)
         server.refuse()
-        assertEquals(ServerReceipts(true, 30, 10), server.shown.receipts)
+        assertEquals(ServerReceipts(true, 30, 10), server.shown.settings?.receipts)
         assertTrue(server.shown.saveFailed)
         server.answer("""{"receipts.smallGroupMaxMembers":10}""")
-        assertEquals(ServerReceipts(true, 30, 10), server.shown.receipts)
+        assertEquals(ServerReceipts(true, 30, 10), server.shown.settings?.receipts)
         assertTrue(server.shown.saveFailed)
-        assertFalse(server.shown.saving)
+        assertFalse(server.shown.savingReceipts)
         // A refusal is followed by reading what the server holds, after what was asked before it.
         assertEquals("GET", server.asked.last())
         server.answer("""{"receipts.smallGroupMaxMembers":10}""")
-        assertEquals(ServerReceipts(true, 30, 10), server.shown.receipts)
+        assertEquals(ServerReceipts(true, 30, 10), server.shown.settings?.receipts)
     }
 
     @Test fun aKeptChangeStaysWhenOneAfterItIsRefused() {
@@ -189,7 +252,7 @@ class ServerSettingsTest {
         server.change(ServerReceipts.SMALL_GROUP, 10)
         server.answer("""{"receipts.readTimesDays":0}""")
         server.refuse()
-        assertEquals(ServerReceipts(true, 0, 100), server.shown.receipts)
+        assertEquals(ServerReceipts(true, 0, 100), server.shown.settings?.receipts)
         assertTrue(server.shown.saveFailed)
     }
 
@@ -198,11 +261,11 @@ class ServerSettingsTest {
         server.change(ServerReceipts.READ_TIMES_DAYS, 0)
         server.change(ServerReceipts.READ_TIMES_DAYS, 7)
         server.answer("""{"receipts.readTimesDays":0}""")
-        assertEquals(7, server.shown.receipts?.readTimesDays)
-        assertTrue(server.shown.saving)
+        assertEquals(7, server.shown.settings?.receipts?.readTimesDays)
+        assertTrue(server.shown.savingReceipts)
         server.refuse()
-        assertEquals(0, server.shown.receipts?.readTimesDays)
-        assertFalse(server.shown.saving)
+        assertEquals(0, server.shown.settings?.receipts?.readTimesDays)
+        assertFalse(server.shown.savingReceipts)
     }
 
     @Test fun aKeyChangedTwiceAndRefusedTwiceShowsWhatTheServerHolds() {
@@ -210,9 +273,9 @@ class ServerSettingsTest {
         server.change(ServerReceipts.READ_TIMES_DAYS, 0)
         server.change(ServerReceipts.READ_TIMES_DAYS, 7)
         server.refuse()
-        assertEquals(7, server.shown.receipts?.readTimesDays)
+        assertEquals(7, server.shown.settings?.receipts?.readTimesDays)
         server.refuse()
-        assertEquals(ServerReceipts(true, 30, 100), server.shown.receipts)
+        assertEquals(ServerReceipts(true, 30, 100), server.shown.settings?.receipts)
         assertTrue(server.shown.saveFailed)
         server.change(ServerReceipts.READ_TIMES_DAYS, 90)
         assertFalse(server.shown.saveFailed)
@@ -224,7 +287,7 @@ class ServerSettingsTest {
         server.events.tryEmit(updated)
         server.scope.runCurrent()
         server.answer("""{"receipts.enabled":false}""")
-        assertEquals(ServerReceipts(false, 30, 100), server.shown.receipts)
+        assertEquals(ServerReceipts(false, 30, 100), server.shown.settings?.receipts)
         server.change(ServerReceipts.READ_TIMES_DAYS, 7)
         server.events.tryEmit(updated)
         server.events.tryEmit(updated)
@@ -233,8 +296,8 @@ class ServerSettingsTest {
         server.answer("""{"receipts.enabled":false,"receipts.readTimesDays":7}""")
         assertEquals(listOf("GET", """PATCH {"receipts.readTimesDays":7}""", "GET"), server.asked)
         server.answer("""{"receipts.enabled":false,"receipts.readTimesDays":7}""")
-        assertEquals(ServerReceipts(false, 7, 100), server.shown.receipts)
-        assertFalse(server.shown.saving)
+        assertEquals(ServerReceipts(false, 7, 100), server.shown.settings?.receipts)
+        assertFalse(server.shown.savingReceipts)
         server.following?.close()
         server.events.tryEmit(updated)
         server.scope.runCurrent()

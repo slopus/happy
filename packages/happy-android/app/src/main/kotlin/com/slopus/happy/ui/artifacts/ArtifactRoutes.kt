@@ -37,6 +37,7 @@ import com.slopus.happy.ui.connection.shareLink
 import com.slopus.happy.artifacts.ArtifactCatalogFeed
 import com.slopus.happy.artifacts.ArtifactClient
 import com.slopus.happy.artifacts.ArtifactRef
+import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.browser.BrowserLink
 import com.slopus.happy.browser.BrowserPolicy
 import com.slopus.happy.connection.LinkState
@@ -66,6 +67,7 @@ import com.slopus.happy.ui.plugins.openPlugin
 import com.slopus.happy.ui.connect.DeepLinks
 import com.slopus.happy.ui.connection.LocalHappyLinks
 import com.slopus.happy.ui.connection.openBilling
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.serialization.Serializable
 
 /** The agent's artifacts, home's Artifacts row. */
@@ -185,24 +187,29 @@ private fun AgentArtifacts(graph: AppGraph, nav: NavHostController, route: Agent
     ) }
 }
 
+/** [ref] at [source] as a screen reads it from [session]: its media labelled and its Happy links named. */
+internal fun artifactLoader(session: AgentSession, scope: CoroutineScope, resources: Resources, source: ArtifactSource, ref: ArtifactRef, opened: Pair<Int, String>? = null) = ArtifactLoader(
+    files = ArtifactClient(session.client),
+    agent = session.client,
+    scope = scope,
+    ref = ref,
+    opened = opened,
+    labels = { isVideo, name ->
+        resources.getString(R.string.artifact_media_label, resources.getString(if (isVideo) R.string.artifact_video else R.string.artifact_picture), name)
+    },
+    // A task's files are its readers' alone, who may change: none of them is kept past the page (`no-store`).
+    library = if (source is ArtifactSource.Catalog) session.media else null,
+    // Its Happy links read as a message's, by their live names, unless the document named them; what they name is read once each.
+    resolve = { text ->
+        session.references.read(HappyReferences.linkTags(text, session::isHere))
+        HappyReferences.markdown(text, session.references.references.value, here = session::isHere, labels = true)
+    },
+    source = source,
+)
+
 private class ArtifactHolder(session: AgentSession?, route: ArtifactRoute, resources: Resources) : ViewModel() {
     val loader: ArtifactLoader? = session?.let {
-        ArtifactLoader(
-            files = ArtifactClient(it.client),
-            agent = it.client,
-            scope = viewModelScope,
-            ref = route.ref,
-            opened = route.path?.let { path -> (route.openedVersion ?: route.version) to path },
-            labels = { isVideo, name ->
-                resources.getString(R.string.artifact_media_label, resources.getString(if (isVideo) R.string.artifact_video else R.string.artifact_picture), name)
-            },
-            library = it.media,
-            // Its Happy links read as a message's, by their live names, unless the document named them; what they name is read once each.
-            resolve = { text ->
-                it.references.read(HappyReferences.linkTags(text, it::isHere))
-                HappyReferences.markdown(text, it.references.references.value, here = it::isHere, labels = true)
-            },
-        )
+        artifactLoader(it, viewModelScope, resources, ArtifactSource.Catalog(route.artifactId), route.ref, route.path?.let { path -> (route.openedVersion ?: route.version) to path })
     }
 
     override fun onCleared() {
@@ -234,7 +241,7 @@ internal fun ArtifactEntry(graph: AppGraph, nav: NavHostController, route: Artif
         // Asked for as long as the connection takes: guessing would open a todo list in the viewer.
         value = if (!asked) listed else try {
             lifecycle.whileStarted {
-                untilAnswered(returns, onWaiting = { waiting = true }) { ArtifactClient(session.client).artifact(route.artifactId)["type"].str.orEmpty() }
+                untilAnswered(returns, onWaiting = { waiting = true }) { ArtifactClient(session.client).artifact(ArtifactSource.Catalog(route.artifactId))["type"].str.orEmpty() }
             }
         } catch (e: CancellationException) {
             throw e
@@ -314,9 +321,9 @@ private fun ArtifactViewerEntry(graph: AppGraph, nav: NavHostController, route: 
                 }),
                 fileReader = { file, progress ->
                     val version = loader.version ?: throw IllegalStateException("not read")
-                    ArtifactClient(session.client).bytes(route.artifactId, version.number, file.path, chunk = ArtifactClient.PROGRESS_CHUNK, progress = progress)
+                    ArtifactClient(session.client).bytes(loader.source, version.number, file.path, chunk = ArtifactClient.PROGRESS_CHUNK, progress = progress)
                 },
-                artifactKey = "artifact-${route.artifactId}",
+                artifactKey = loader.source.fileKey,
                 references = session.references?.references,
                 resolve = { text, references -> HappyReferences.markdown(text, references, here = session::isHere, labels = true) },
                 openApp = { url -> opener.open(url) },
@@ -351,7 +358,7 @@ private fun rememberArtifactHistory(loader: ArtifactLoader, session: AgentSessio
         ArtifactHistory(
             shown = version,
             latest = latest,
-            read = { cursor -> ArtifactClient(client).versions(route.artifactId, cursor) },
+            read = { cursor -> ArtifactClient(client).versions(loader.source, cursor) },
             onPick = { number -> show(route.copy(version = number, title = title, followsLatest = false, pinned = true)) },
             onLatest = { show(route.copy(version = latest ?: route.version, title = title, followsLatest = true, pinned = false)) },
         )

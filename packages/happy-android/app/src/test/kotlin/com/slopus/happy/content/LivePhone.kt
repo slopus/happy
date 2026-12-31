@@ -72,7 +72,13 @@ class LivePhone private constructor(name: String, val token: String, base: URI, 
     fun shown(agentId: String) = (session.contentShownNow(agentId) as? ContentShown.Content)?.task
     fun lost(agentId: String) = contents.lost.value.any { it.agentId == agentId } && agentId !in session.catalog.value.agents
     /** Whether anything this phone keeps on disk holds [words]. */
-    fun keeps(words: String) = files.walk().filter { it.isFile }.any { words in it.readBytes().toString(Charsets.ISO_8859_1) }
+    fun keeps(words: String) = keeping(words).isNotEmpty()
+    /** The files that hold any of [words], by name. */
+    fun keeping(vararg words: String): List<String> = files.walk().filter { it.isFile }.mapNotNull { file ->
+        // One may go as it is read.
+        val text = runCatching { file.readBytes().toString(Charsets.ISO_8859_1) }.getOrDefault("")
+        words.filter { it in text }.takeIf { it.isNotEmpty() }?.let { "${file.relativeTo(files)}: $it" }
+    }.toList()
 
     val client get() = AgentClient(wire, token)
 
@@ -122,13 +128,26 @@ class LivePhone private constructor(name: String, val token: String, base: URI, 
     }
 
     companion object {
-        /** Two members', connected; the test is skipped where there is no server. */
+        /** The server is one test's at a time: another's, in a JVM beside this one, are the same two people, who would open its empty draft or hear of its tasks. */
+        private suspend fun alone(scope: CoroutineScope) {
+            val file = java.io.RandomAccessFile(File("build", "live-server.lock").also { it.absoluteFile.parentFile?.mkdirs() }, "rw")
+            var lock: java.nio.channels.FileLock? = null
+            // Held in this JVM is not waited for but refused: the last test's phones are still going.
+            while (lock == null) lock = try { file.channel.tryLock() } catch (_: java.nio.channels.OverlappingFileLockException) { null } ?: run { delay(20); null }
+            scope.coroutineContext[kotlinx.coroutines.Job]!!.invokeOnCompletion { lock.release(); file.close() }
+        }
+
+        /** [word] as no other test has it, to look for what is left of this one's alone. */
+        fun only(word: String) = word + System.nanoTime().toString(36)
+
+        /** Two members', connected; the test is skipped where there is no server. It has the server to itself until [scope] ends. */
         suspend fun two(scope: CoroutineScope): Pair<LivePhone, LivePhone> {
             val base = System.getenv("HAPPY_LIVE_CLUSTER")
             val tokens = System.getenv("HAPPY_LIVE_TOKENS")?.split(",").orEmpty()
             assumeTrue("no local server", base != null && tokens.size == 2)
             val uri = URI(base!!)
             require(uri.host == "127.0.0.1") { "a server on this machine alone" }
+            withContext(Dispatchers.IO) { alone(scope) }
             return LivePhone("ann", tokens[0], uri, scope).start("ann") to LivePhone("bob", tokens[1], uri, scope).start("bob")
         }
 

@@ -14,8 +14,12 @@ private actor SentRenames {
 
 private struct CleanupTransport: AgentTransport {
     var renames = SentRenames()
+    var settings: ServerSettingsFixture?
 
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
+        if let settings, path == "/v0/config" || path == "/v0/permissions" {
+            return try await settings.answer(method, path, body)
+        }
         if method == "PATCH" {
             let name = body.flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) }?["name"]?.stringValue ?? ""
             await renames.add("\(path) \(name)")
@@ -40,12 +44,37 @@ private struct CleanupTransport: AgentTransport {
     func close() async {}
 }
 
+private actor ServerSettingsFixture {
+    let owner: Bool
+    var happyMcp: Bool?
+    private(set) var patches: [JSONValue] = []
+
+    init(owner: Bool, happyMcp: Bool?) {
+        self.owner = owner
+        self.happyMcp = happyMcp
+    }
+
+    func answer(_ method: String, _ path: String, _ body: Data?) throws -> HTTP1Response {
+        if path == "/v0/permissions" {
+            return HTTP1Response(status: 200, body: Data(#"{"owner":\#(owner),"granted":["config.manage","mcp.manage"]}"#.utf8))
+        }
+        if method == "PATCH", let body {
+            let patch = try JSONValue.decode(body)
+            patches.append(patch)
+            if let enabled = patch["happyMcp"]?["enabled"]?.boolValue { happyMcp = enabled }
+        }
+        var config: [String: JSONValue] = ["settings": .object(["receipts.enabled": .bool(false)])]
+        if let happyMcp { config["happyMcp"] = .object(["enabled": .bool(happyMcp)]) }
+        return HTTP1Response(status: 200, body: try JSONEncoder().encode(JSONValue.object(["config": .object(config)])))
+    }
+}
+
 @MainActor
 final class HostedCloudSettingsCleanupTests: XCTestCase {
-    private func rig(server: String?, renames: SentRenames = SentRenames()) async throws -> (AppContext, String) {
+    private func rig(server: String?, renames: SentRenames = SentRenames(), settings: ServerSettingsFixture? = nil) async throws -> (AppContext, String) {
         let account = AccountController(serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "cleanup-test",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
-            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in CleanupTransport(renames: renames) })
+            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in CleanupTransport(renames: renames, settings: settings) })
         await account.agentConnections.setForeground(false)
         let connection: AgentConnection
         if let server {
@@ -77,6 +106,68 @@ final class HostedCloudSettingsCleanupTests: XCTestCase {
         let deadline = ContinuousClock.now + .seconds(5)
         while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertTrue(condition())
+    }
+
+    private func serverPage(_ fixture: ServerSettingsFixture) async throws -> ServerSettingsViewController? {
+        let (context, id) = try await rig(server: HappyCloud.server(named: "settings-test"), settings: fixture)
+        let session = try XCTUnwrap(Session.session(for: id, context: context))
+        let settings = SettingsViewController(context: context, computer: id)
+        let navigation = try await host(settings)
+        try await until { session.permissions != nil }
+        var home = HomeSnapshot()
+        home.loaded = true
+        home.capabilities = ["readReceipts"]
+        session.receive(home: home)
+        guard fixture.owner else {
+            XCTAssertFalse(ServerSettingsViewController.offered(session, receiptsServed: true))
+            XCTAssertNil(settings.shownRow("server-settings"))
+            return nil
+        }
+        try await until { settings.shownRow("server-settings") != nil }
+        settings.tapRow("server-settings")
+        try await until { navigation.topViewController is ServerSettingsViewController && navigation.transitionCoordinator == nil }
+        let page = try XCTUnwrap(navigation.topViewController as? ServerSettingsViewController)
+        try await until { page.shownRow("server-receipts-enabled") != nil }
+        return page
+    }
+
+    func testHappyMcpIsAnOwnerSwitchIndependentOfReceipts() async throws {
+        let fixture = ServerSettingsFixture(owner: true, happyMcp: false)
+        let opened = try await serverPage(fixture)
+        let page = try XCTUnwrap(opened)
+        let id = "server-happy-mcp"
+        XCTAssertEqual(page.shownRowIDs.first, [id])
+        XCTAssertEqual(page.shownRow(id)?.title, "Happy MCP")
+        XCTAssertEqual(page.shownHeaders.first, Strings.ServerSettings.general.uppercased())
+        XCTAssertTrue(page.shownFooters.contains(Strings.ServerSettings.happyMcpFooter))
+        XCTAssertEqual(page.shownRow("server-receipts-enabled")?.isOn, false)
+        func findSwitch(_ view: UIView) -> UISwitch? {
+            if view.accessibilityIdentifier == "settings-toggle:\(id)" { return view as? UISwitch }
+            for subview in view.subviews { if let toggle = findSwitch(subview) { return toggle } }
+            return nil
+        }
+        let toggle = try XCTUnwrap(findSwitch(page.view))
+        XCTAssertFalse(toggle.isOn)
+        toggle.setOn(true, animated: false)
+        toggle.sendActions(for: .valueChanged)
+        XCTAssertEqual(page.shownRow(id)?.isOn, true)
+        let deadline = ContinuousClock.now + .seconds(5)
+        while await fixture.patches.isEmpty, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        let patches = await fixture.patches
+        XCTAssertEqual(patches.count, 1)
+        let patch = try XCTUnwrap(patches.first?.objectValue)
+        XCTAssertEqual(Set(patch.keys), ["happyMcp", "mutationId"])
+        XCTAssertEqual(patch["happyMcp"], .object(["enabled": .bool(true)]))
+        XCTAssertNotNil(UUID(uuidString: patch["mutationId"]?.stringValue ?? ""))
+        XCTAssertEqual(page.shownRow("server-receipts-enabled")?.isOn, false)
+    }
+
+    func testHappyMcpIsHiddenOnOlderServersAndFromNonOwners() async throws {
+        let oldServer = try await serverPage(ServerSettingsFixture(owner: true, happyMcp: nil))
+        XCTAssertNil(oldServer?.shownRow("server-happy-mcp"))
+        XCTAssertNotNil(oldServer?.shownRow("server-receipts-enabled"))
+        let member = try await serverPage(ServerSettingsFixture(owner: false, happyMcp: true))
+        XCTAssertNil(member)
     }
 
     private func checkProjects(server: String?, offered: Bool) async throws {

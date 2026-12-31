@@ -13,6 +13,9 @@ public protocol FeedLookupRoutes: Sendable {
 }
 
 extension AgentClient: FeedLookupRoutes {
+    /// The Feed names the catalog's artifacts alone.
+    public func artifact(_ artifactId: String) async throws -> JSONValue { try await artifact(.catalog(artifactId)) }
+
     public func place(_ kind: String, _ id: String) async throws -> JSONValue {
         guard !workspaceless else { throw AgentClientError.noWorkspaces }
         let answer = try await decode(JSONValue.self, "GET", "/v0/\(kind == "project" ? "projects" : "workspaces")/\(Self.escape(id))")

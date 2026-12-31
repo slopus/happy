@@ -24,5 +24,9 @@
     <!-- The tablet's sidebar button, as iPadOS names it (happy-ios Strings.Tablet). -->
     <string name="tablet_hide_sidebar">Hide Sidebar</string>
     <string name="tablet_show_sidebar">Show Sidebar</string>
+    <!-- The dividers between panels, as TalkBack hears them. -->
+    <string name="panel_resize_sidebar">Resize sidebar</string>
+    <string name="panel_resize_conversation">Resize conversation</string>
+    <string name="panel_reset">Reset width</string>
     <string name="drawer_open">Open menu</string>
 </resources>

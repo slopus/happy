@@ -133,7 +133,7 @@ class HttpsTransport internal constructor(
                 // stalled operation must not keep the queue stuck for all fifteen minutes,
                 // nor an artifact's file its page.
                 val attachment = category == RequestCategory.File && path.startsWith("/v0/agents/") && "/attachments" in path
-                val artifact = category == RequestCategory.File && method == "GET" && path.startsWith("/v0/artifacts/")
+                val artifact = category == RequestCategory.File && method == "GET" && (path.startsWith("/v0/artifacts/") || path.startsWith("/v0/task-artifacts/"))
                 val idle = if (attachment || artifact) attachmentIdleMillis else pictureSilenceMillis.takeIf { category == RequestCategory.Picture }
                 suspend fun <T> progressDeadline(block: suspend () -> T): T =
                     if (idle != null) withTimeout(idle) { block() } else block()

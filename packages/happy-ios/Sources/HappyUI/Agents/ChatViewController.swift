@@ -1950,9 +1950,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     @discardableResult
     private func belongsBeside(_ snapshot: ChatSnapshot) -> Bool {
         guard about == nil, !previewing, !creating, snapshot.about?.id == media.agentId, let ref = session.home.shows(snapshot.about) else { return false }
-        // On a phone, or wherever a sidebar has no room, this screen is that
-        // conversation already: the content goes under it, and nothing here
-        // is touched, not the keyboard nor what is being written.
+        // This screen is that conversation already: the content goes under
+        // it, or beside it where there is room, and nothing here is touched,
+        // not the keyboard, what is being written nor where it was scrolled to.
         if shownPlain, appeared, view.window != nil, transitionCoordinator == nil,
            ServerDocumentScreens.put(ref, under: self, session: session) { return false }
         // What only this screen holds is not left behind: it goes on as the
@@ -2766,6 +2766,19 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
         view.setNeedsLayout()
+    }
+
+    /// `change` gives the screen another width by hand: the newest row, where
+    /// it is what is read, still stands on the composer once its words wrap anew.
+    func keepingNewest(_ change: () -> Void) {
+        let newest = isViewLoaded && ultra.followsNewest
+        change()
+        guard newest else { return }
+        ultra.scrollToNewest(animated: false)
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !ultra.list.isTracking else { return }
+            ultra.scrollToNewest(animated: false)
+        }
     }
 
     override func viewDidLayoutSubviews() {

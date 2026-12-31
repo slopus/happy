@@ -45,6 +45,7 @@
     <string name="tool_title_list_tasks">작업 목록</string>
     <string name="tool_title_list_workspaces">작업 공간 목록</string>
     <string name="tool_title_list_projects">프로젝트 목록</string>
+    <string name="tool_title_list_quests">퀘스트 목록</string>
     <string name="tool_title_list_workflows">워크플로 목록</string>
     <string name="tool_title_list_scheduled_messages">예약 메시지 목록</string>
     <string name="tool_title_list_presences">상태 목록</string>

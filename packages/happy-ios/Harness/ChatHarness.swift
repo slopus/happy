@@ -177,6 +177,8 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
             realArchive = RealArchiveHarness(window: window)
             return
         }
+        // The panels as wide as they start, whatever an earlier launch left.
+        if arguments.contains("-freshwidths") { for key in ["home", "conversation"] { UserDefaults.standard.removeObject(forKey: "happy.panelWidth." + key) } }
         if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "home" {
             homeRenderer = HomeRendererHarness(window: window, arguments: arguments)
             return

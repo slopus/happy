@@ -61,6 +61,25 @@ final class GenUIRenderDocumentTests: XCTestCase {
         }
     }
 
+    /// An old handbook review in a past chat: everything it proposed still
+    /// reads, and its Apply button is gone with the row that held it.
+    func testAnOldHandbookReviewReadsWithoutItsApplyButton() throws {
+        let review = try example("21-handbook-review")
+        XCTAssertNil(review.elements["approve"])
+        XCTAssertNil(review.elements["card.actions"], "no empty row stays")
+        XCTAssertEqual(review.elements["card"]?["children"]?.arrayValue?.compactMap(\.stringValue), ["card.header", "section", "section-2"])
+        XCTAssertEqual(count(review.tree()), review.elements.count)
+        XCTAssertNotNil(review.elements["handbook_preview_hb_computers"])
+        // One from before reviews, whose button is all there is, or is malformed: nothing to press, nothing that breaks.
+        for action in [#"{"type":"handbook_apply","handbook":{"itemId":"a"}}"#, #"{"type":"handbook_apply"}"#] {
+            let json = #"{"genuiRender":1,"fallback":"Review","root":"b","elements":{"b":{"type":"button","props":{"label":"Apply","action":\#(action)}}}}"#
+            let bare = try XCTUnwrap(GenUIRenderDocument.parse(Data(json.utf8)))
+            XCTAssertNil(bare.tree())
+            XCTAssertEqual(bare.fallback, "Review")
+        }
+        XCTAssertEqual(GenUIAction(.object(["type": .string("handbook_apply")])), .unsupported)
+    }
+
     func testExamplesReadTheirProps() throws {
         let stats = try XCTUnwrap(example("01-stats").tree())
         guard case .box(let card, let children) = stats.kind else { return XCTFail("a card") }

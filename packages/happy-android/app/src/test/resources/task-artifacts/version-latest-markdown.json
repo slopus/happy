@@ -1,0 +1,50 @@
+{
+ "request": {
+  "as": "the task's owner",
+  "method": "GET",
+  "path": "/v0/task-artifacts/kiv15cv5dt1391p8wtsebiip/versions/latest"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "cache-control": "no-store",
+   "content-length": "600",
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "version": {
+    "artifactId": "kiv15cv5dt1391p8wtsebiip",
+    "number": 2,
+    "major": 1,
+    "minor": 1,
+    "title": "Launch markdown",
+    "entry": {
+     "path": "index.md",
+     "mimeType": "text/markdown",
+     "size": 39,
+     "sha256": "75689176ee17d282603c373c9c3bffe4d262a02fa449c72226de2863f1902229"
+    },
+    "files": [
+     {
+      "path": "index.md",
+      "mimeType": "text/markdown",
+      "size": 39,
+      "sha256": "75689176ee17d282603c373c9c3bffe4d262a02fa449c72226de2863f1902229"
+     }
+    ],
+    "background": null,
+    "display": null,
+    "live": null,
+    "createdBy": {
+     "kind": "agent",
+     "botId": null,
+     "agentId": "kiv15cv5dt1391p8wtsebiip"
+    },
+    "source": null,
+    "createdAt": 1798637912590,
+    "cover": null,
+    "summary": "The launch plan."
+   }
+  }
+ }
+}

@@ -60,15 +60,15 @@ object FormFixtures {
         """,
     )
 
-    /** Applying handbook pages: Happy's own, development, a diff to review. */
+    /** A handbook review from before edits took effect by themselves: read, with nothing to apply. */
     fun handbook(now: Long) = form(
         """
         {"id":"frm_handbook","agentId":"$AGENT","toolCallId":"call_hb","origin":"system","security":false,
          "kind":"handbook_apply","category":"development","severity":"normal","urgency":"normal","blocking":false,
          "topLabel":"Handbook · Review","title":"Apply 1 handbook page?",
          "bodyMarkdown":"**Releasing Happy iOS & Android** — the agent proposes a step for Android emulators.\n\n```diff\n--- a/releasing-mobile.md\n+++ b/releasing-mobile.md\n@@ -12,4 +12,6 @@\n ## Before the build\n-Use any Mac mini.\n+Use the Mac mini with the fewest agents on it.\n+Delete emulators you created once the work is accepted.\n Check the version and build numbers.\n```",
-         "document":${buttons("apply" to "Approve & Apply" to "primary", "reject" to "Reject" to "secondary")},
-         "actions":[{"id":"apply","label":"Approve & Apply","style":"primary"},{"id":"reject","label":"Reject","style":"secondary"}],
+         "document":${buttons("apply" to "Approve & Apply" to "primary", "dismiss" to "Dismiss" to "secondary")},
+         "actions":[{"id":"apply","label":"Approve & Apply","style":"primary"},{"id":"dismiss","label":"Dismiss","style":"secondary"}],
          "createdAt":${now - 240_000},"audience":{"kind":"permission","permission":"handbook.apply"},"canAnswer":true,
          "status":"pending","route":"server_action","serverAction":{"type":"handbook_apply","params":{}}}
         """,
@@ -112,7 +112,7 @@ object FormFixtures {
             {"id":"frm_big_handbook","agentId":"$AGENT","origin":"system","security":false,"kind":"handbook_apply","category":"development",
              "topLabel":"Handbook · Review","title":"Apply 3 handbook pages?",
              "bodyMarkdown":"The agent rewrote three pages after this week’s releases. Each change is below; nothing applies until you approve.\n\n$body",
-             "actions":[{"id":"apply","label":"Approve & Apply","style":"primary"},{"id":"reject","label":"Reject","style":"secondary"}],
+             "actions":[{"id":"apply","label":"Approve & Apply","style":"primary"},{"id":"dismiss","label":"Dismiss","style":"secondary"}],
              "createdAt":${now - 200_000},"canAnswer":true,"status":"pending","route":"server_action"}
             """,
         )
@@ -144,8 +144,8 @@ object FormFixtures {
         """,
     )
 
-    /** The handbook form as someone without `handbook.apply` sees it. */
-    fun readOnly(now: Long) = handbook(now).copy(id = "frm_readonly", canAnswer = false)
+    /** A form as someone who can't answer it sees it. */
+    fun readOnly(now: Long) = join(now).copy(id = "frm_readonly", canAnswer = false)
 
     private fun buttons(vararg buttons: Pair<Pair<String, String>, String>): String {
         val elements = buttons.joinToString(",") { (idLabel, variant) ->
@@ -193,6 +193,7 @@ class FixtureFormSource(initial: List<FormRequest>, private val clock: () -> Lon
                 "approve" -> FormOutcome.Approved
                 "deny", "reject", "decline" -> FormOutcome.Denied
                 "apply" -> FormOutcome.Applied
+                "dismiss" -> FormOutcome.Dismissed
                 else -> FormOutcome.Answered
             },
             response = FormResponse(action, values, AnsweredBy.Person, FormAnswerer("u-steve", "Steve"), clock(), FormDevice("fixture", "android", "2026.12.6")),

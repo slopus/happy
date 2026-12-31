@@ -482,7 +482,12 @@ final class DocumentTextController: NSObject, UITextViewDelegate, @preconcurrenc
     private func setTyping(_ marks: [String: YAny], line i: Int) {
         let sample = style.paragraph(DocumentLine(block: DocumentBlock(id: lines[i].id, type: lines[i].block.type, props: lines[i].block.props, content: .inline([DocumentRun("x", marks: marks)])), depth: lines[i].depth), previous: i > 0 ? lines[i - 1] : nil)
         var attributes = sample.attributes(at: 0, effectiveRange: nil)
-        if starts[i] < textView.textStorage.length { attributes[.documentLine] = textView.textStorage.attribute(.documentLine, at: starts[i], effectiveRange: nil) }
+        if starts[i] < textView.textStorage.length {
+            // The line's own, not the sample's: it may start at the right.
+            for key in [NSAttributedString.Key.documentLine, .paragraphStyle] {
+                attributes[key] = textView.textStorage.attribute(key, at: starts[i], effectiveRange: nil)
+            }
+        }
         textView.typingAttributes = attributes
     }
 

@@ -127,6 +127,8 @@ extension JapaneseText {
         "\(email) 宛ての招待が無効になります。後でもう一度招待できます。"
     }
     public var cloudInvites_revokeTitle: String { "この招待を取り消しますか？" }
+    public var cloudSettings_general: String { "一般" }
+    public var cloudSettings_happyMcpFooter: String { "メンバーは外部アプリを接続してタスクを閲覧できます。許可を与えると、アプリはタスクの作成やメッセージの送信もできます。オフにすると、これらのアプリとの接続が解除されます。MCP サーバーのインストールは別の設定です。" }
     public var cloudSettings_loadFailed: String { "一覧を読み込めませんでした" }
     public var cloudSettings_noSecrets: String { "表示できるシークレットはありません" }
     public var cloudSettings_ownerAgent: String { "エージェント" }
@@ -1386,7 +1388,6 @@ extension JapaneseText {
     public var native_genui_expandChart: String { "グラフを拡大" }
     public var native_genui_collapseChart: String { "グラフを縮小" }
     public var native_genui_failed: String { "失敗" }
-    public var native_genui_applied: String { "適用済み" }
     public func native_genui_result_setUp(title: String) -> String {
         "\(title) を設定しました"
     }
@@ -5283,6 +5284,9 @@ extension JapaneseText {
     public var native_tablet_replayIllustration: String { "イラストをもう一度再生" }
     public var native_tablet_hideSidebar: String { "サイドバーを隠す" }
     public var native_tablet_showSidebar: String { "サイドバーを表示" }
+    public var native_tablet_sidebarWidth: String { "サイドバーの幅" }
+    public var native_tablet_conversationWidth: String { "会話の幅" }
+    public var native_tablet_resetWidth: String { "幅をリセット" }
     public var native_taskDrafts_marker: String { "下書き" }
     public var native_tasks_heading: String { "タスク" }
     public var native_tasks_composerKind: String { "タスク" }
@@ -6143,7 +6147,6 @@ extension JapaneseText {
     public var native_networkPath_lowDataMode: String { "データ通信量を抑制" }
     public var native_formPresentation_actionBlockedJoinA: String { "操作はブロックされています: プライベートコンピューターに参加してください" }
     public var native_formPresentation_actionBlockedNeedsUnlock: String { "操作はブロックされています: ロック解除が必要です" }
-    public var native_formPresentation_actionBlockedTheAgent: String { "操作はブロックされています: エージェントがレビューを待っています" }
     public var native_formPresentation_actionBlockedTheAgent_2: String { "操作はブロックされています: エージェントがシークレットを待っています" }
     public var native_formPresentation_theAgentIsWaiting: String { "エージェントがあなたの回答を待っています" }
     public var native_formPresentation_actionBlockedUntilYou: String { "回答するまで操作はブロックされています" }
@@ -6213,6 +6216,7 @@ extension JapaneseText {
     public var native_toolTitle_archiveWorkspace: String { "ワークスペースをアーカイブ" }
     public var native_toolTitle_readBranchMetadata: String { "ブランチのメタデータを読み取り" }
     public var native_toolTitle_listProjects: String { "プロジェクトを一覧表示" }
+    public var native_toolTitle_listQuests: String { "クエストを一覧表示" }
     public var native_toolTitle_setProjectAvatar: String { "プロジェクトのアバターを設定" }
     public var native_toolTitle_runWorkflow: String { "ワークフローを実行" }
     public var native_toolTitle_listWorkflows: String { "ワークフローを一覧表示" }
@@ -6590,15 +6594,15 @@ extension JapaneseText {
     public var native_handbook_private: String { "プライベート" }
     public var native_handbook_alwaysInContext: String { "常にコンテキスト内" }
     public var native_handbook_security: String { "セキュリティ文書" }
-    public var native_handbook_unapplied: String { "未適用の変更" }
     public var native_handbook_loading: String { "ハンドブックを読み込み中…" }
     public var native_handbook_empty: String { "ハンドブックは空です" }
     public var native_handbook_emptyDetail: String { "チームが仕事の進め方について書いたページがここに表示されます。" }
     public var native_handbook_noResults: String { "一致するページはありません" }
     public var native_handbook_failed: String { "ハンドブックを読み込めませんでした" }
     public var native_handbook_unavailable: String { "このサーバーにはハンドブックがありません" }
-    public var native_handbook_draft: String { "まだ適用されていません。これは下書きです。" }
-    public var native_handbook_pending: String { "このページの変更はまだ適用されていません。" }
+    public var native_handbook_notFollowed: String { "エージェントはまだこのページの最新の内容に従っていません。" }
+    public var native_handbook_notFollowed_handbookBudget: String { "エージェントはまだこのページの最新の内容に従っていません。常に読むページが長くなりすぎるためです。" }
+    public var native_handbook_notFollowed_securityBudget: String { "エージェントはまだこのページの最新の内容に従っていません。セキュリティ文書が長くなりすぎるためです。" }
     public var native_handbook_pageEmpty: String { "このページにはまだ何も書かれていません。" }
     public var native_handbook_pageFailed: String { "このページを読み込めませんでした" }
     public var native_memory_title: String { "メモリー" }
@@ -6631,6 +6635,7 @@ extension JapaneseText {
     public var native_files_readOnly: String { "読み取り専用" }
     public var native_newTab_handbookDetail: String { "ここでの仕事の進め方を読む" }
     public var native_newTab_memoryDetail: String { "チームが覚えていることを見る" }
+    public var native_newTab_questsDetail: String { "チームが目指していることを見る" }
     public var native_newTab_filesDetail: String { "チームのボールトを見る" }
     public var native_setupSteps_phoneTitle: String { "Happy を設定" }
     public var native_setupSteps_phoneBody: String { "このスマートフォンで設定を完了します。" }
@@ -6766,9 +6771,19 @@ extension JapaneseText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name)（AI使用）"
     }
-    public var native_serverProjects_untitled: String { "プロジェクト" }
-    public var native_serverProjects_empty: String { "まだ何もありません。" }
-    public func native_serverProjects_owner(name: String) -> String {
+    public var native_quests_untitled: String { "クエスト" }
+    public var native_quests_title: String { "クエスト" }
+    public var native_quests_loading: String { "クエストを読み込み中…" }
+    public var native_quests_none: String { "クエストはまだありません" }
+    public var native_quests_noneDetail: String { "エージェントに作成を頼むと、ここに表示されます。" }
+    public var native_quests_failed: String { "クエストを読み込めませんでした" }
+    public var native_quests_unavailable: String { "このサーバーにはクエストがありません" }
+    public var native_quests_tryAgain: String { "再試行" }
+    public var native_quests_chat: String { "このクエストについて質問したり、進めるよう頼んだりできます。" }
+    public var native_quests_chatRead: String { "このクエストについて何でも質問できます。" }
+    public var native_quests_askStatus: String { "このクエストは今どこまで進んでいる？" }
+    public var native_quests_askPlan: String { "次のステップを計画して" }
+    public func native_quests_owner(name: String) -> String {
         "オーナー: \(name)"
     }
     public var native_serverDocuments_untitledDocument: String { "無題のドキュメント" }
@@ -6808,6 +6823,10 @@ extension JapaneseText {
     public var native_serverDocuments_askLeft: String { "残っているものをまとめて" }
     public var native_serverDocuments_askSplit: String { "一番大きな ToDo を手順に分けて" }
     public var native_serverDocuments_askGroup: String { "ToDo を見出しごとにまとめて" }
+    public var native_taskArtifacts_chat: String { "このアーティファクトについて質問したり、変更を頼んだりできます。" }
+    public var native_taskArtifacts_chatRead: String { "このアーティファクトについて何でも質問できます。" }
+    public var native_taskArtifacts_askExplain: String { "このアーティファクトを説明して" }
+    public var native_taskArtifacts_askImprove: String { "改善案を出して" }
     public var native_sidebarArrangement_addToFolder: String { "フォルダに追加" }
     public var native_sidebarArrangement_moveToFolder: String { "フォルダへ移動" }
     public var native_sidebarArrangement_newFolder: String { "新規フォルダ" }

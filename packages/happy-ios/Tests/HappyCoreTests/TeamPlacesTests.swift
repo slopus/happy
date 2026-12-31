@@ -27,10 +27,26 @@ final class TeamPlacesTests: XCTestCase {
         XCTAssertEqual(handbook.folders, [HandbookFolder(id: "f1", name: "Releasing", order: "a")])
         XCTAssertEqual(handbook.items.map(\.id), ["i1", "i3"])
         XCTAssertEqual(handbook.items[0], HandbookItem(id: "i1", folderId: "f1", title: "Ship", description: "How", alwaysInContext: true, order: "b",
-                                                       pending: true, pendingUserIds: ["u1"], pendingAgentIds: ["a1"], applied: true, draftSeq: 4,
+                                                       pending: true, applied: true, draftSeq: 4,
                                                        updatedAt: 1_700_000_000_000))
         XCTAssertFalse(handbook.items[1].applied)
         XCTAssertNil(Handbook.read(try json("{\"items\":[]}")))
+    }
+
+    func testAPageSaysWhetherAgentsFollowItsLatestText() throws {
+        func item(_ fields: String) throws -> HandbookItem {
+            try XCTUnwrap(HandbookItem.read(try json(#"{"id":"i","title":"T","draftSeq":4\#(fields)}"#)))
+        }
+        let followed = #","applied":{"revision":1}"#
+        XCTAssertTrue(try item(followed).isFollowed, "a server from before `publishError`")
+        XCTAssertTrue(try item(followed + #","pending":false,"publishError":null"#).isFollowed)
+        XCTAssertFalse(try item(followed + #","pending":true"#).isFollowed)
+        XCTAssertFalse(try item("").isFollowed, "never in effect")
+        let over = try item(followed + #","pending":true,"publishError":{"code":"handbook_budget","bytes":70120,"limit":65536}"#)
+        XCTAssertEqual(over.publishError, HandbookPublishError(code: HandbookPublishError.handbookBudget, bytes: 70_120, limit: 65_536))
+        XCTAssertFalse(over.isFollowed)
+        XCTAssertEqual(try item(followed + #","publishError":{"code":"something_new"}"#).publishError, HandbookPublishError(code: "something_new"))
+        XCTAssertNil(try item(followed + #","publishError":{}"#).publishError)
     }
 
     func testAPageReadsItsMarkdownAndRevision() throws {
@@ -200,7 +216,8 @@ final class TeamPlacesTests: XCTestCase {
 
     func testThePlacesAreSidebarItemsAndRows() {
         XCTAssertEqual([Handbook.navItem, Memory.navItem, Files.navItem], ["nav:handbook", "nav:memory", "nav:files"])
-        for (row, kind) in [(PlaceRows.handbook(label: "Handbook"), "handbook"), (PlaceRows.memory(label: "Memory"), "memory"), (PlaceRows.files(label: "Files"), "files")] {
+        for (row, kind) in [(PlaceRows.handbook(label: "Handbook"), "handbook"), (PlaceRows.memory(label: "Memory"), "memory"), (PlaceRows.files(label: "Files"), "files"),
+                            (PlaceRows.quests(label: "Quests"), "quests")] {
             XCTAssertEqual(row.id, "direct:\(kind)")
             XCTAssertEqual(row.targetKind, kind)
             XCTAssertEqual(SidebarArrangementRows.item(row), "nav:\(kind)")

@@ -1,22 +1,24 @@
 #if canImport(UIKit)
 import HappyCore
-import HappyWire
 import UIKit
 
-/// The server's own settings, for its owner, as desktop's Settings ›
-/// Administration has them: for now its read receipts (sidebar-folders-
-/// mentions-presence 5.4), whether any conversation has them, how long read
-/// times are kept and up to how many members a conversation keeps them.
-/// The server takes them from the owner alone. Read when shown, and again
-/// on `receipts.reset` and `config.updated`.
+/// The owner's server settings, read when shown and on `receipts.reset`
+/// and `config.updated`. Only servers that offer Happy MCP show its switch.
 final class ServerSettingsViewController: SettingsPageViewController {
     private let session: Session
-    /// As the server holds them, with the choices not yet answered over them.
-    private var receipts: ServerReceiptSettings?
-    /// Choices made and not yet sent, by key, newest wins: changes go one
-    /// at a time, so the server keeps the last one made.
-    private var queued: [(key: String, value: JSONValue)] = []
-    private var sending = false
+    private var held: ServerSettings?
+    private var sending: ServerSettings.Change?
+    private var queued: [ServerSettings.Change] = []
+
+    /// Overlay pending choices on the last confirmed settings so a refusal
+    /// rolls back immediately, even if the follow-up read fails.
+    private var shown: ServerSettings? {
+        guard var settings = held else { return nil }
+        if let sending { settings.apply(sending) }
+        for change in queued { settings.apply(change) }
+        return settings
+    }
+
     /// Each read moves it on: only the newest one's answer is shown.
     private var reads = 0
     private var following: Task<Void, Never>?
@@ -59,9 +61,9 @@ final class ServerSettingsViewController: SettingsPageViewController {
         }
         // Read until it answers: a first read that failed leaves nothing to show.
         Task { [weak self] in
-            while let self, receipts == nil, !Task.isCancelled {
+            while let self, held == nil, !Task.isCancelled {
                 await read()
-                if receipts != nil { return }
+                if held != nil { return }
                 try? await Task.sleep(for: .seconds(3))
             }
         }
@@ -73,62 +75,63 @@ final class ServerSettingsViewController: SettingsPageViewController {
     }
 
     private func read() async {
-        guard !sending, queued.isEmpty else { return }
+        guard sending == nil, queued.isEmpty else { return }
         reads += 1
         let asked = reads
-        guard let settings = try? await session.client.serverReceiptSettings(),
-              asked == reads, !sending, queued.isEmpty, settings != receipts else { return }
-        receipts = settings
+        guard let settings = try? await session.client.serverSettings(),
+              asked == reads, settings != held else { return }
+        held = settings
         reload()
     }
 
-    private func save(_ key: String, _ value: JSONValue, shown: ServerReceiptSettings) {
-        guard shown != receipts else { return }
-        receipts = shown
-        queued.removeAll { $0.key == key }
-        queued.append((key, value))
+    private func save(_ change: ServerSettings.Change) {
+        guard session.permissions?.owner == true, var next = shown else { return }
+        next.apply(change)
+        guard next != shown else { return }
+        reads += 1 // A read that started before this write can no longer win.
+        queued.removeAll { $0.key == change.key }
+        queued.append(change)
         reload()
         send()
     }
 
-    /// The oldest choice not yet sent; once none is left, what the server
-    /// answered, or after a refusal what it holds.
     private func send() {
-        guard !sending, !queued.isEmpty else { return }
-        let (key, value) = queued.removeFirst()
-        sending = true
-        Task { [weak self, client = session.client] in
-            var held: ServerReceiptSettings?
-            var refusal: Error?
-            do { held = try await client.setServerReceiptSetting(key, value) } catch { refusal = error }
-            guard let self else { return }
-            sending = false
-            if let refusal {
-                if case AgentClientError.status(403, _, _) = refusal { session.refreshPermissions() }
-                let message = Store.describe(refusal)
-                Alerts.show(Text.couldNotSave, message.isEmpty ? refusal.localizedDescription : message, on: self)
-            }
-            guard queued.isEmpty else { return send() }
-            if let held {
-                receipts = held
+        guard sending == nil, !queued.isEmpty else { return }
+        let change = queued.removeFirst()
+        sending = change
+        Task {
+            do {
+                held = try await session.client.setServerSetting(change)
+                sending = nil
                 reload()
-            } else {
+            } catch {
+                sending = nil
+                reload()
+                if case AgentClientError.status(403, _, _) = error { session.refreshPermissions() }
+                let message = Store.describe(error)
+                Alerts.show(Text.couldNotSave, message.isEmpty ? error.localizedDescription : message, on: self)
                 await read()
             }
+            send()
         }
     }
 
     override func makeRows() -> [[SettingsRow]] {
-        guard let receipts else { return [] }
+        guard let shown else { return [] }
+        var sections: [[SettingsRow]] = []
+        if let mcpEnabled = shown.happyMcpEnabled {
+            var mcp = SettingsRow(id: "server-happy-mcp", title: Text.happyMcp, icon: ("link-outline", .indigo), accessory: .toggle)
+            mcp.isOn = mcpEnabled
+            mcp.toggled = { [weak self] in self?.save(.happyMcp($0)) }
+            mcp.header = Text.general
+            mcp.footer = Text.happyMcpFooter
+            sections.append([mcp])
+        }
+        let receipts = shown.receipts
         let on = receipts.enabled
         var enabled = SettingsRow(id: "server-receipts-enabled", title: Text.readReceipts, icon: ("checkmark-done-outline", .blue), accessory: .toggle)
         enabled.isOn = on
-        enabled.toggled = { [weak self] value in
-            guard let self, let current = self.receipts else { return }
-            var next = current
-            next.enabled = value
-            save(ServerReceiptSettings.enabledKey, .bool(value), shown: next)
-        }
+        enabled.toggled = { [weak self] in self?.save(.receiptsEnabled($0)) }
         enabled.header = Text.readReceipts
         enabled.footer = Text.readReceiptsFooter
 
@@ -140,10 +143,7 @@ final class ServerSettingsViewController: SettingsPageViewController {
             days.pullDown = { [weak self] in
                 UIMenu(children: Self.readTimesChoices.map { choice in
                     UIAction(title: choice.label, state: choice.days == receipts.readTimesDays ? .on : .off) { [weak self] _ in
-                        guard let self, let current = self.receipts else { return }
-                        var next = current
-                        next.readTimesDays = choice.days
-                        save(ServerReceiptSettings.readTimesDaysKey, .number(Double(choice.days)), shown: next)
+                        self?.save(.readTimesDays(choice.days))
                     }
                 })
             }
@@ -157,15 +157,12 @@ final class ServerSettingsViewController: SettingsPageViewController {
             members.pullDown = { [weak self] in
                 UIMenu(children: Self.smallGroupChoices.map { choice in
                     UIAction(title: choice.label, state: choice.members == receipts.smallGroupMaxMembers ? .on : .off) { [weak self] _ in
-                        guard let self, let current = self.receipts else { return }
-                        var next = current
-                        next.smallGroupMaxMembers = choice.members
-                        save(ServerReceiptSettings.smallGroupKey, .number(Double(choice.members)), shown: next)
+                        self?.save(.smallGroupMaxMembers(choice.members))
                     }
                 })
             }
         }
-        return [[enabled], [days], [members]]
+        return sections + [[enabled], [days], [members]]
     }
 
     /// A choice's label, or a value set some other way said plainly.

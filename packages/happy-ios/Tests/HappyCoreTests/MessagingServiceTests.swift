@@ -112,6 +112,10 @@ final class MessagingServiceTests: XCTestCase {
         XCTAssertNil(MessagingRules.chimes(try event("messaging.message.created", joined), in: list(), me: "steve", now: 1_796_413_500_000))
         var deleted = joined
         deleted.status = .deleted
-        XCTAssertEqual(MessagingRules.apply(try event("messaging.message.updated", deleted), to: list(), me: "steve"), MessagingRules.Change.none)
+        // Deleted, it is the channel's deleted last message; the counts stand, and are not asked for again.
+        guard case .changed(let after) = MessagingRules.apply(try event("messaging.message.updated", deleted), to: next, me: "steve") else { return XCTFail("not applied, or read again") }
+        var expected = next
+        expected[0].lastMessage = deleted
+        XCTAssertEqual(after, expected)
     }
 }

@@ -96,6 +96,8 @@ final class PushNotificationRoutingTests: XCTestCase {
     }
 
     func testForegroundOnlyBadgesAndLists() {
+        XCTAssertEqual(NotificationPresentation.forApp(active: true, timeSensitive: true), .init(banner: true, list: true, sound: false, badge: true))
+        XCTAssertEqual(NotificationPresentation.forApp(active: false, timeSensitive: true), .init(banner: true, list: true, sound: true, badge: true))
         XCTAssertEqual(NotificationPresentation.forApp(active: true), .init(banner: false, list: true, sound: false, badge: true))
         XCTAssertEqual(NotificationPresentation.forApp(active: false), .init(banner: true, list: true, sound: true, badge: true))
     }

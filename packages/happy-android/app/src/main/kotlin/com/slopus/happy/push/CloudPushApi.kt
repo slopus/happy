@@ -68,6 +68,16 @@ class CloudPushApi(private val client: AgentClient) {
         request("DELETE", path(registration.id), headers = version(registration))
     }
 
+    internal suspend fun report(status: CloudPushStatus, registrationId: String?) {
+        request("PUT", "$ROOT/status", buildJsonObject {
+            put("platform", "android")
+            put("authorization", status.authorization.wire)
+            put("urgentChannel", status.urgentChannel.wire)
+            put("bypassDnd", status.bypassDnd)
+            registrationId?.let { put("registrationId", uuid(it)) }
+        })
+    }
+
     suspend fun settings(): CloudPushSettings = readSettings(request("GET", "$ROOT/settings"))
 
     suspend fun settings(value: CloudPushSettings): CloudPushSettings = readSettings(request(

@@ -1,6 +1,7 @@
 package com.slopus.happy.browser
 
 import com.slopus.happy.agent.AgentClient
+import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.spaces.Space
 import com.slopus.happy.spaces.SpacePage
 import com.slopus.happy.connection.AgentConnectionException
@@ -265,7 +266,7 @@ class BrowserProxyTest {
         }
         client = AgentClient(Sockets(daemon.server.localPort), "device-token")
         val authority = BrowserPolicy.Authority.of(origin)!!
-        page = proxy.open(BrowserProxy.Scope.Artifact(client, "a1", 3, authority, network = null), webView = false)
+        page = proxy.open(BrowserProxy.Scope.Artifact(client, ArtifactSource.Catalog("a1"), 3, authority, network = null), webView = false)
         http = OkHttpClient.Builder()
             .proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress(BrowserProxy.LOOPBACK, proxy.port)))
             .proxyAuthenticator { _, response -> response.request.newBuilder().header("Proxy-Authorization", Credentials.basic(page.username, page.password)).build() }

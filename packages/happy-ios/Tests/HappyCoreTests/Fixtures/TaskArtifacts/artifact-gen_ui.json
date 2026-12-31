@@ -1,0 +1,60 @@
+{
+ "request": {
+  "as": "the task's owner",
+  "method": "GET",
+  "path": "/v0/task-artifacts/zck8ko5e2e7qz0pno1ae4yj6"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "cache-control": "no-store",
+   "content-length": "797",
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "artifact": {
+    "id": "zck8ko5e2e7qz0pno1ae4yj6",
+    "type": "gen_ui",
+    "title": "Launch gen_ui",
+    "status": "active",
+    "latestVersion": 2,
+    "latestMajor": 1,
+    "latestMinor": 1,
+    "entry": {
+     "path": "index.genui.json",
+     "mimeType": "application/json",
+     "size": 575,
+     "sha256": "247848e191582c836d9191ca476768fcd539cc6cfd2400c20eb9429a015a05cc"
+    },
+    "fileCount": 1,
+    "size": 1702,
+    "background": null,
+    "display": null,
+    "live": null,
+    "source": null,
+    "createdBy": {
+     "kind": "agent",
+     "botId": null,
+     "agentId": "zck8ko5e2e7qz0pno1ae4yj6"
+    },
+    "createdAt": 1798637814658,
+    "updatedBy": {
+     "kind": "agent",
+     "botId": null,
+     "agentId": "rnbcr8m3dixx892la9ly8xax"
+    },
+    "updatedSource": null,
+    "updatedAt": 1798637934316,
+    "deletedBy": null,
+    "deletedSource": null,
+    "deletedAt": null,
+    "version": "01a2c72c-d6ec-72b8-b746-a37c16be0aa0",
+    "image": null,
+    "avatar": null,
+    "cover": null,
+    "summary": null,
+    "canEdit": true
+   }
+  }
+ }
+}

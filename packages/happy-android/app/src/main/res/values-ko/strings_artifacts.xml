@@ -58,6 +58,7 @@
     <string name="reference_unavailable_agent">사용할 수 없는 에이전트</string>
     <string name="reference_unavailable_workspace">사용할 수 없는 작업 공간</string>
     <string name="reference_unavailable_project">사용할 수 없는 프로젝트</string>
+    <string name="reference_unavailable_quest">사용할 수 없는 퀘스트</string>
     <string name="reference_unavailable_service">사용할 수 없는 서비스</string>
     <string name="reference_unavailable_user">사용할 수 없는 사용자</string>
     <string name="reference_unavailable_surface">사용할 수 없는 서피스</string>

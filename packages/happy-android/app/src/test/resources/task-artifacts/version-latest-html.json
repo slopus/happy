@@ -1,0 +1,50 @@
+{
+ "request": {
+  "as": "the task's owner",
+  "method": "GET",
+  "path": "/v0/task-artifacts/h5wqay2se39ut9fxr62b3t1s/versions/latest"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "cache-control": "no-store",
+   "content-length": "602",
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "version": {
+    "artifactId": "h5wqay2se39ut9fxr62b3t1s",
+    "number": 2,
+    "major": 1,
+    "minor": 1,
+    "title": "Status page",
+    "entry": {
+     "path": "index.html",
+     "mimeType": "text/html",
+     "size": 223,
+     "sha256": "c351c89489cda14211f8d39388c9235971c8b042c8fe797956a43fb6c08fe7e7"
+    },
+    "files": [
+     {
+      "path": "index.html",
+      "mimeType": "text/html",
+      "size": 223,
+      "sha256": "c351c89489cda14211f8d39388c9235971c8b042c8fe797956a43fb6c08fe7e7"
+     }
+    ],
+    "background": null,
+    "display": null,
+    "live": null,
+    "createdBy": {
+     "kind": "agent",
+     "botId": null,
+     "agentId": "h5wqay2se39ut9fxr62b3t1s"
+    },
+    "source": null,
+    "createdAt": 1798639181757,
+    "cover": null,
+    "summary": "Where the launch stands."
+   }
+  }
+ }
+}

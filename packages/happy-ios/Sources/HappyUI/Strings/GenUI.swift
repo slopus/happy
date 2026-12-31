@@ -14,8 +14,6 @@ extension Strings {
         static var saved: String { L.native_genui_saved }
         /// A plugin action whose plugin was set up, and its agent told.
         static var setUp: String { L.native_genui_setUp }
-        /// A handbook review whose pages were applied.
-        static var applied: String { L.native_genui_applied }
         /// A capped chart's control: the chart at its full height, and back.
         static var expandChart: String { L.native_genui_expandChart }
         static var collapseChart: String { L.native_genui_collapseChart }

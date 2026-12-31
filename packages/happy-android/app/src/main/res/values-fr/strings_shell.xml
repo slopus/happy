@@ -20,5 +20,8 @@
     <string name="account_kind_restore_another_footer">Connectez-vous à un autre compte Happy CLI avec sa clé secrète, ou avec un téléphone qui l’a. Ce compte reste ici.</string>
     <string name="tablet_hide_sidebar">Masquer la barre latérale</string>
     <string name="tablet_show_sidebar">Afficher la barre latérale</string>
+    <string name="panel_resize_sidebar">Redimensionner la barre latérale</string>
+    <string name="panel_resize_conversation">Redimensionner la conversation</string>
+    <string name="panel_reset">Réinitialiser la largeur</string>
     <string name="drawer_open">Ouvrir le menu</string>
 </resources>

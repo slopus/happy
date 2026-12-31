@@ -219,8 +219,8 @@ final class HostedArtifactRetryTests: XCTestCase {
     func testAPageWhoseOwnLoadFailsWaitsAndLoads() async throws {
         let daemon = BrowserStateDaemon()
         await daemon.setDown(true)
-        let page = try await BrowserPage.artifact(client: HostedDeadProxyTests.cloudClient(daemon), id: "art1", version: 1, entry: "index.html")
-        let browser = BrowserViewController(url: page.url, artifactID: "art1", page: page)
+        let page = try await BrowserPage.artifact(client: HostedDeadProxyTests.cloudClient(daemon), .catalog("art1"), version: 1, entry: "index.html")
+        let browser = BrowserViewController(url: page.url, artifact: .catalog("art1"), page: page)
         let window = hostedKeyWindow(in: try await hostedActiveScene(), root: UINavigationController(rootViewController: browser))
         defer { window.isHidden = true }
         try await until("many tries") { checkNoError(window); return browser.retryState.failures >= 6 }
@@ -236,8 +236,8 @@ final class HostedArtifactRetryTests: XCTestCase {
     func testAGatewaysPassingStatusIsWaitedOutToo() async throws {
         let daemon = BrowserStateDaemon()
         await daemon.set("/index.html", .init(status: 503, body: "<p id='result'>upstream connect error</p>"))
-        let page = try await BrowserPage.artifact(client: HostedDeadProxyTests.cloudClient(daemon), id: "art1", version: 1, entry: "index.html")
-        let browser = BrowserViewController(url: page.url, artifactID: "art1", page: page)
+        let page = try await BrowserPage.artifact(client: HostedDeadProxyTests.cloudClient(daemon), .catalog("art1"), version: 1, entry: "index.html")
+        let browser = BrowserViewController(url: page.url, artifact: .catalog("art1"), page: page)
         let window = hostedKeyWindow(in: try await hostedActiveScene(), root: UINavigationController(rootViewController: browser))
         defer { window.isHidden = true }
         try await until("a few tries") { checkNoError(window); return browser.retryState.failures >= 3 }
@@ -250,8 +250,8 @@ final class HostedArtifactRetryTests: XCTestCase {
         PageRetrier.pace = 30
         let daemon = BrowserStateDaemon()
         await daemon.set("/index.html", .init(body: BrowserStateDaemon.page(title: "Report", text: "late"), delay: .seconds(600)))
-        let page = try await BrowserPage.artifact(client: HostedDeadProxyTests.cloudClient(daemon), id: "art1", version: 1, entry: "index.html")
-        let browser = BrowserViewController(url: page.url, artifactID: "art1", page: page)
+        let page = try await BrowserPage.artifact(client: HostedDeadProxyTests.cloudClient(daemon), .catalog("art1"), version: 1, entry: "index.html")
+        let browser = BrowserViewController(url: page.url, artifact: .catalog("art1"), page: page)
         let window = hostedKeyWindow(in: try await hostedActiveScene(), root: UINavigationController(rootViewController: browser))
         defer { window.isHidden = true }
         try await until("a load given up on") { checkNoError(window); return browser.retryState.failures >= 1 }
@@ -263,9 +263,9 @@ final class HostedArtifactRetryTests: XCTestCase {
     func testEveryThirdFailureMakesTheWebViewAnew() async throws {
         let daemon = BrowserStateDaemon()
         await daemon.setDown(true)
-        let page = try await BrowserPage.artifact(client: HostedDeadProxyTests.cloudClient(daemon), id: "art1", version: 1, entry: "index.html")
+        let page = try await BrowserPage.artifact(client: HostedDeadProxyTests.cloudClient(daemon), .catalog("art1"), version: 1, entry: "index.html")
         let port = try await page.proxy.revive()
-        let browser = BrowserViewController(url: page.url, artifactID: "art1", page: page)
+        let browser = BrowserViewController(url: page.url, artifact: .catalog("art1"), page: page)
         let window = hostedKeyWindow(in: try await hostedActiveScene(), root: UINavigationController(rootViewController: browser))
         defer { window.isHidden = true }
         try await until("the first web view") { browser.web != nil }
@@ -284,8 +284,8 @@ final class HostedArtifactRetryTests: XCTestCase {
         let broken = BrowserStateDaemon.Page(status: 500, body: BrowserStateDaemon.page(title: "Broken", text: "its own error"))
         let daemon = BrowserStateDaemon()
         await daemon.set("/index.html", broken)
-        let page = try await BrowserPage.artifact(client: HostedDeadProxyTests.cloudClient(daemon), id: "art1", version: 1, entry: "index.html")
-        let bundled = BrowserViewController(url: page.url, artifactID: "art1", page: page)
+        let page = try await BrowserPage.artifact(client: HostedDeadProxyTests.cloudClient(daemon), .catalog("art1"), version: 1, entry: "index.html")
+        let bundled = BrowserViewController(url: page.url, artifact: .catalog("art1"), page: page)
         let window = hostedKeyWindow(in: try await hostedActiveScene(), root: UINavigationController(rootViewController: bundled))
         defer { window.isHidden = true }
         try await until("a few tries") { checkNoError(window); return bundled.retryState.failures >= 2 }
@@ -320,7 +320,7 @@ final class HostedArtifactRetryTests: XCTestCase {
         let window = hostedKeyWindow(in: try await hostedActiveScene(), root: host)
         defer { window.isHidden = true }
         await daemon.pages.set("/index.html", .init(body: WeakDaemon.appHTML))
-        let app = AppPageViewController(session: session, artifactID: "art1", version: 3, entry: "index.html", title: "Game")
+        let app = AppPageViewController(session: session, artifact: .catalog("art1"), version: 3, entry: "index.html", title: "Game")
         host.present(app, animated: false)
         try await until("the wait to be said") { words(window) != nil }
         checkNoError(window)
@@ -426,8 +426,8 @@ final class HostedArtifactRetryTests: XCTestCase {
         PageRetrier.pace = 1
         let daemon = BrowserStateDaemon()
         await daemon.setDown(true)
-        let page = try await BrowserPage.artifact(client: HostedDeadProxyTests.cloudClient(daemon), id: "art1", version: 1, entry: "index.html")
-        let browser = BrowserViewController(url: page.url, artifactID: "art1", page: page)
+        let page = try await BrowserPage.artifact(client: HostedDeadProxyTests.cloudClient(daemon), .catalog("art1"), version: 1, entry: "index.html")
+        let browser = BrowserViewController(url: page.url, artifact: .catalog("art1"), page: page)
         let window = hostedKeyWindow(in: try await hostedActiveScene(), root: UINavigationController(rootViewController: browser))
         defer { window.isHidden = true }
         browser.linkChanged(.connecting)
@@ -443,9 +443,9 @@ final class HostedArtifactRetryTests: XCTestCase {
     func testALostListenerIsBackForTheNextTry() async throws {
         let daemon = BrowserStateDaemon()
         await daemon.setDown(true)
-        let page = try await BrowserPage.artifact(client: HostedDeadProxyTests.cloudClient(daemon), id: "art1", version: 1, entry: "index.html")
+        let page = try await BrowserPage.artifact(client: HostedDeadProxyTests.cloudClient(daemon), .catalog("art1"), version: 1, entry: "index.html")
         let port = try await page.proxy.revive()
-        let browser = BrowserViewController(url: page.url, artifactID: "art1", page: page)
+        let browser = BrowserViewController(url: page.url, artifact: .catalog("art1"), page: page)
         let window = hostedKeyWindow(in: try await hostedActiveScene(), root: UINavigationController(rootViewController: browser))
         defer { window.isHidden = true }
         try await until("a failure") { browser.retryState.failures >= 1 }
@@ -459,8 +459,8 @@ final class HostedArtifactRetryTests: XCTestCase {
     /// The page stays, and what it asks for next goes through.
     func testAPageThatShowsIsNeitherBlankedNorReloaded() async throws {
         let daemon = BrowserStateDaemon()
-        let page = try await BrowserPage.artifact(client: HostedDeadProxyTests.cloudClient(daemon), id: "art1", version: 1, entry: "index.html")
-        let browser = BrowserViewController(url: page.url, artifactID: "art1", page: page)
+        let page = try await BrowserPage.artifact(client: HostedDeadProxyTests.cloudClient(daemon), .catalog("art1"), version: 1, entry: "index.html")
+        let browser = BrowserViewController(url: page.url, artifact: .catalog("art1"), page: page)
         let window = hostedKeyWindow(in: try await hostedActiveScene(), root: UINavigationController(rootViewController: browser))
         defer { window.isHidden = true }
         try await until("the page") { await text(browser.web) == "ready" && browser.web?.isLoading == false }
@@ -502,8 +502,8 @@ final class HostedArtifactRetryTests: XCTestCase {
     /// page comes back each time, never as one that keeps stopping.
     func testAPageTakenOnEverySleepComesBackEveryTime() async throws {
         let daemon = BrowserStateDaemon()
-        let page = try await BrowserPage.artifact(client: HostedDeadProxyTests.cloudClient(daemon), id: "art1", version: 1, entry: "index.html")
-        let browser = BrowserViewController(url: page.url, artifactID: "art1", page: page)
+        let page = try await BrowserPage.artifact(client: HostedDeadProxyTests.cloudClient(daemon), .catalog("art1"), version: 1, entry: "index.html")
+        let browser = BrowserViewController(url: page.url, artifact: .catalog("art1"), page: page)
         let window = hostedKeyWindow(in: try await hostedActiveScene(), root: UINavigationController(rootViewController: browser))
         defer { window.isHidden = true }
         try await until("the page") { await text(browser.web) == "ready" && browser.web?.isLoading == false }

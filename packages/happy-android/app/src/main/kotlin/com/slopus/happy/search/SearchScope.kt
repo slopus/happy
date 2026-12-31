@@ -22,7 +22,7 @@ enum class SearchScope(val types: List<String>) {
             is SearchHit.User -> People
             is SearchHit.Agent, is SearchHit.Task, is SearchHit.Bot, is SearchHit.Automaton -> Agents
             is SearchHit.Artifact, is SearchHit.Document, is SearchHit.Todo, is SearchHit.CalendarEvent -> Artifacts
-            is SearchHit.Page, is SearchHit.Project, is SearchHit.ServerProject, is SearchHit.Space, is SearchHit.Surface,
+            is SearchHit.Page, is SearchHit.Project, is SearchHit.Space, is SearchHit.Surface,
             is SearchHit.Vault, is SearchHit.VaultFile, is SearchHit.VaultFolder, is SearchHit.Workspace -> null
         }
     }

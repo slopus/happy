@@ -127,7 +127,7 @@ public enum BrowserPolicy {
 
     /// Paths are checked before Foundation can normalize traversal away.
     public static func artifactPath(target: String, artifactID: String, version: Int) throws -> String {
-        try path(target: target, files: .artifact(id: artifactID, version: version))
+        try path(target: target, files: .artifact(.catalog(artifactID), version: version))
     }
 
     /// Where a page's request for `target` goes on the daemon: a file of
@@ -143,11 +143,11 @@ public enum BrowserPolicy {
                   !decoded.utf8.contains(where: { $0 < 32 || $0 == 127 }) else { throw BrowserError.forbidden }
         }
         switch files {
-        case .artifact(let id, let version):
-            let prefix = "/v0/artifacts/\(id)"
-            if path.hasPrefix("/api/") { return prefix + target }
-            guard path != "/api", path != "/" else { throw BrowserError.forbidden }
-            return "\(prefix)/versions/\(version)/files\(target)"
+        case .artifact(let source, let version):
+            // A task's has its page API alone; nothing else under /api is asked for.
+            if path.hasPrefix(source.isTask ? "/api/v1/" : "/api/") { return source.path + target }
+            guard path != "/api", path != "/", !(source.isTask && path.hasPrefix("/api/")) else { throw BrowserError.forbidden }
+            return "\(source.path)/versions/\(version)/files\(target)"
         case .space(let id, let version, let preview):
             let base = "/v0/spaces/\(id)"
             if path.hasPrefix("/api/v1/") { return base + (preview ? "/preview" : "") + target }
@@ -185,8 +185,9 @@ public enum BrowserPolicy {
 
 /// Whose files an isolated page origin serves.
 public enum BrowserFiles: Equatable, Sendable {
-    /// An artifact version: its files, and its `/api/*` data bridge.
-    case artifact(id: String, version: Int)
+    /// An artifact version, the catalog's or a task's: its files, and its
+    /// `/api/*` data bridge.
+    case artifact(ArtifactSource, version: Int)
     /// One Space edition. The files are immutable, while live and preview
     /// have different stores, subscriptions and Memory grants.
     case space(id: String, version: Int, preview: Bool)
@@ -205,7 +206,7 @@ public enum BrowserFiles: Equatable, Sendable {
 
     var valid: Bool {
         switch self {
-        case .artifact(let id, let version): BrowserPolicy.validID(id) && version > 0
+        case .artifact(let source, let version): BrowserPolicy.validID(source.id) && version > 0
         case .space(let id, let version, _): HappyLink.isInstanceID(id) && version > 0
         case .widget(let id): BrowserPolicy.validID(id)
         case .vault(_, let surfaceId, let entryId, let version): BrowserPolicy.validID(surfaceId) && BrowserPolicy.validID(entryId) && version > 0
@@ -260,7 +261,7 @@ public struct BrowserHTTPHead: Sendable {
     }
 
     public func artifactRequest(artifactID: String, version: Int, credential: String, keepAlive: Bool = false, authority: String = "server.tailcat") throws -> BrowserHTTPHead {
-        try filesRequest(.artifact(id: artifactID, version: version), credential: credential, keepAlive: keepAlive, authority: authority)
+        try filesRequest(.artifact(.catalog(artifactID), version: version), credential: credential, keepAlive: keepAlive, authority: authority)
     }
 
     /// The page's request for one of `files`, as the daemon takes it.

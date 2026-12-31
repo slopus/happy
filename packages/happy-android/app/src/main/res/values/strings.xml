@@ -10,6 +10,8 @@
     <string name="cloud_settings_owner_team">Server</string>
     <string name="cloud_settings_owner_mine">Mine</string>
     <string name="cloud_settings_owner_agent">Agent</string>
+    <string name="cloud_settings_general">General</string>
+    <string name="cloud_settings_happy_mcp_footer">Members can connect external apps to read tasks and, with permission, create tasks and send messages. Turning this off disconnects those apps. Installing MCP servers is separate.</string>
 
     <string name="voice_status_bar_tap_to_end">tap to end</string>
     <string name="voice_status_bar_connecting">Connecting…</string>

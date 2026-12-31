@@ -113,6 +113,8 @@ class OnboardingChatHandoffTest {
             "/v1/servers/s1/token" -> """{"access_token":"${jwt(tenantOrigin.value, tag = "sam")}","token_type":"Bearer","expires_in":3600,"refresh_token":"s-refresh"}"""
             "/v0/authentication" -> """{"authenticated":true,"userId":"sam"}"""
             "/v0/server/access" -> """{"access":"active"}"""
+            // As the sign-in reads it: the same answer the server gives its open connection.
+            "/v0/onboarding" -> onboarding()
             else -> "{}"
         }
         Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(if (down && path.endsWith("/complete")) 503 else 200).message("test")
@@ -134,8 +136,11 @@ class OnboardingChatHandoffTest {
             rule.waitForIdle()
             each()
             if (done()) return
+            // A frame takes a frame's time, as on a phone. Any faster and the app's own limits, on this clock, run out
+            // while the servers' answers are still on their way on the real one.
+            val next = System.nanoTime() + 16_000_000
             rule.mainClock.advanceTimeByFrame()
-            Thread.sleep(2)
+            Thread.sleep(((next - System.nanoTime()) / 1_000_000).coerceAtLeast(1))
         }
         val flow = graph.openAgentId.value?.let { graph.agentSessions.running(it)?.onboarding?.flow?.value }
         error("$what: not reached. On ${top?.destination?.route}; open ${graph.openAgentId.value}; $flow; server ${calls.filter { "onboarding" in it }.distinct()}; api ${asked.distinct()}")

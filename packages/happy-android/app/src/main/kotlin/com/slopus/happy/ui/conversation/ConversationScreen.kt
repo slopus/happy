@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import com.slopus.happy.conversation.SlashCommands
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -290,6 +292,8 @@ fun ConversationScreen(
     roleCanSend: Boolean = true,
     /** Where the reader left this conversation, to open there again; null keeps nothing. */
     place: TranscriptPlace? = null,
+    /** Counts what was sent here from the content beside it: each goes to the newest end, where it shows, wherever the reader was. */
+    sent: Int = 0,
     /** Who else is on the chat, at the head of the bar's actions ([com.slopus.happy.ui.viewers.ViewersSlot]). */
     viewers: @Composable () -> Unit = {},
     /** The conversation's pins under its bar ([PinnedBar]); nothing where the server keeps none. */
@@ -352,6 +356,11 @@ fun ConversationScreen(
     // Left within the hour, it opens where the reader was; left, it keeps where they are.
     val jumpThreshold = with(LocalDensity.current) { ConversationJumpSpec.threshold.toPx() }
     DisposableEffect(place) { onDispose { place?.leave(listState, jumpThreshold) } }
+    LaunchedEffect(sent) {
+        if (sent == 0) return@LaunchedEffect
+        place?.cancel()
+        listState.scrollToItem(0)
+    }
     // The composer's text: this screen's while typing; a draft from elsewhere replaces it.
     var text by rememberSaveable { mutableStateOf(state.draft) }
     var arrivals by rememberSaveable { mutableStateOf(state.draftArrivals) }
@@ -617,6 +626,8 @@ fun ConversationScreen(
                             modifier = Modifier.liftBackdrop(lift, blur),
                         ) {
                             if (state.created && !deciding) viewers()
+                            // With no button at its end, the title ends as far in as it starts.
+                            if (beside) Spacer(Modifier.width(8.dp))
                             if (automaton != null) com.slopus.happy.ui.automata.AutomatonToggle(automaton)
                             // New work's Shared | Private, where its server makes private tasks.
                             state.newWork?.takeIf { it.privateTasks && it.choice.kind == com.slopus.happy.conversation.WorkKind.Task }?.let { work ->

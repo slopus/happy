@@ -47,11 +47,12 @@ rewritten) are `SplitRule`, `MainPanelLayout` and `SplitStack` in
 - **A screen that changes stacks isn't closed.** It hears that it
   disappeared as a closed one does, so what lets go of what it follows in
   `viewDidDisappear` asks `ScreenMoves.closes`.
-- **A document's conversation is beside it** (`ServerDocumentPage`), in a
+- **A document's conversation is beside it** (`ServerDocumentPage`; a todo
+  list's, a quest's and a task's artifact's too), in a
   sidebar at the trailing edge, where the panel has room for both
   (`SidePanelLayout`); narrower, as on every phone, it is pushed over the
   document. It moves between the two as the window changes, its keyboard
-  and unsent message with it.
+  and unsent message with it. (Side by side, below).
 - **The selection follows the main panel.** Whenever its root changes the
   shell tells home (`MainPanelFollowing`), which selects that row: the row
   it was opened from, else the row of that conversation or session. On a
@@ -114,10 +115,51 @@ whole window, in the split's own animation.
 
 ### The sidebar's width
 
-`SplitRule.sidebarWidth`: 30% of the window, as happy-app's drawer, held to
-340–360. The system's own 320 cut the account's pill to "Connectin…" beside
-its two buttons; 340 is the least that keeps it whole. An 11-inch iPad
-upright leaves the main panel 480, more than a phone.
+`SplitRule.sidebarWidth`: until the person says otherwise 30% of the window,
+as happy-app's drawer, held to 340–360. The system's own 320 cut the
+account's pill to "Connectin…" beside its two buttons; 340 is the least that
+keeps it whole. The person drags the line beside it (`PanelDivider`) up to
+480, while the main panel keeps 400, or 700 with a document and its
+conversation side by side in it.
+
+### Side by side
+
+A document and its conversation (`ServerDocumentSidebar`) are side by side
+wherever both fit (`SidePanelLayout.fits`): the document at least 360, the
+conversation at least 340, so 700 of a regular window without the system's
+edges, whichever way up it is held. The conversation starts at a third,
+340–400. An iPhone Duo open on its side has both; upright it is 669 and has
+the conversation over the document.
+
+Where home leaves them less than 700, it narrows to 340 and then gives way
+(`SplitRule.givesWay`): below 1040, in a window at least 480 high, it hides
+while both are shown and comes back when the conversation closes or the
+window widens. That isn't the person's choice to hide it and isn't kept.
+Its button brings it back at once and closes the conversation
+(`ShellViewController.homeWanted`).
+
+- **The line is dragged** by 44 points around it, less over a side where a
+  swipe back starts. Tapped twice it goes back to where it starts; VoiceOver
+  adjusts it by 40. Its width is kept on the device (`PanelWidth`) as it was
+  drawn, and held again to what the window has each time it is read.
+- **Only the line moves with the finger.** The panels are laid out for it
+  once the finger rests 120 ms or lifts: a conversation or a web page laid
+  out for every frame would drop them.
+- **A hinge is nobody's.** The line and what drags it keep out of the
+  hinge's strip (`UIView.reservedRegions`), and go to its nearer side. The
+  conversation starts right after the strip, so bending the screen half open
+  moves nothing of it; bent, the document ends before the strip and the line
+  can't be moved.
+- **Too narrow again,** what has the keyboard stays in sight: the
+  conversation over the document, or the document with the conversation put
+  away (`ServerDocumentSidebar.tuck`) until there is room.
+- **Every width that changes by itself is animated** (`PanelMotion`): the
+  conversation opening, closing and settling after a drag, home's line, a
+  fold. Home coming and going is the split's own animation, and the main
+  panel's screens are laid out inside it (`MainColumnViewController`), not a
+  pass later. What is put on new lines dissolves into them while the panels
+  slide, and so does a conversation that goes from beside to over. Under
+  Reduce Motion all of it changes at once.
 
 ### Hiding the sidebar
 

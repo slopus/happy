@@ -88,8 +88,6 @@
     <string name="genui_saved">Gespeichert</string>
     <string name="genui_plugin_set_up">Eingerichtet</string>
     <string name="genui_failed">Fehlgeschlagen</string>
-    <string name="genui_handbook_applied">Übernommen</string>
-    <string name="genui_handbook_refused">Die Änderung konnte nicht übernommen werden.</string>
     <string name="genui_action_set_up">%1$s eingerichtet</string>
     <string name="genui_action_saved">%1$s gespeichert</string>
     <string name="genui_action_failed">%1$s fehlgeschlagen</string>

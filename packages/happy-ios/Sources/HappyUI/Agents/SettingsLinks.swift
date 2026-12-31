@@ -12,6 +12,14 @@ import UIKit
 /// only navigates: nothing is changed, and no sign-in starts on its own.
 @MainActor
 enum SettingsLinks {
+    /// Only a tap in content may leave the app for Settings. The coordinator's
+    /// general link handler can also run on a remote navigation request.
+    static func openNotificationsOnTap(_ text: String) -> Bool {
+        guard text == "happy://settings/notifications" else { return false }
+        if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
+        return true
+    }
+
     static func open(_ page: HappyLink.SettingsPage, options: HappyLink.ProviderOptions = .init(), setting: String? = nil, session: Session, from controller: UIViewController) {
         guard let place = SettingsLinkPlace.place(page, server: session.server, setting: setting), let context = session.context else { return }
         /// A page the app has, but not for this person or on this server:
@@ -24,6 +32,7 @@ enum SettingsLinks {
             }
         }
         switch place {
+        case .systemNotifications: return
         // On Notifications, which every cloud server has; elsewhere Settings shows that page's row.
         case .general where setting == "message-sound" && session.isCloud:
             let page = CloudPushSettingsViewController(session: session)

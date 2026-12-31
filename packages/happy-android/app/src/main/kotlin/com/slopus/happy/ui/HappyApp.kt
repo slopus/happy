@@ -347,6 +347,8 @@ fun HappyApp(
                 // A server whose home waits for a computer's setup (AgentSession.awaitComputerSetup) has no onboarding here
                 // meanwhile: no steps over home, no cover, and nothing completed from this phone. It comes with home.
                 val onboarding = com.slopus.happy.ui.gates.rememberCloudOnboarding(graph, agent.takeUnless { needsProfile || opened?.awaitsSetup == true })
+                val widths = remember(graph) { com.slopus.happy.ui.layout.PanelWidths(graph.localSettings.values, graph.localSettings::change) }
+                CompositionLocalProvider(com.slopus.happy.ui.layout.LocalPanelWidths provides widths) {
                 TabletShell(graph, nav, hasHome = open != OpenAccount.None, sidebar = home, drawer = drawer) {
                     // Inside the shell: on the split, what the call opens is the main panel's new root.
                     CallScreenEffect(graph.calls, nav, open)
@@ -420,6 +422,7 @@ fun HappyApp(
                         shareRoutes(graph, nav)
                     }
                 }
+                }
                 com.slopus.happy.ui.home.ReviewOnReturn(graph, nav, open)
                 // Over the shell, drawer and all: home never shows before its onboarding.
                 com.slopus.happy.ui.gates.CloudOnboardingCoverView(graph, onboarding, dissolve.dissolving)
@@ -457,10 +460,10 @@ private fun agentPlaceRoute(connectionId: String, row: AgentFeedRow): Any? = whe
     AgentFeedRow.Pipelines -> com.slopus.happy.ui.pipelines.PipelinesRoute(connectionId)
     AgentFeedRow.Automations -> com.slopus.happy.ui.automations.AutomationsRoute(connectionId)
     AgentFeedRow.Widgets -> com.slopus.happy.ui.widgets.WidgetsRoute(connectionId)
+    AgentFeedRow.Quests -> com.slopus.happy.ui.quests.QuestsRoute(connectionId)
     AgentFeedRow.Handbook -> com.slopus.happy.ui.knowledge.HandbookRoute(connectionId)
     AgentFeedRow.Memory -> com.slopus.happy.ui.knowledge.MemoryRoute(connectionId)
     AgentFeedRow.Files -> com.slopus.happy.ui.vaults.FilesRoute(connectionId)
-    is AgentFeedRow.ServerProject -> com.slopus.happy.ui.serverprojects.ServerProjectRoute(connectionId, row.id, row.name)
     is AgentFeedRow.Link -> (row.link as? com.slopus.happy.links.PlaceLink.Computer)?.let {
         com.slopus.happy.ui.artifacts.browserRoute(connectionId, it.url, computerId = it.computerId, computerName = row.computerName)
     }

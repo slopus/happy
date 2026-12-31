@@ -208,7 +208,7 @@ class AgentSettingsActions(
     val onAppearance: () -> Unit = {},
     /** Language: the app's on this phone (Android's per-app language), whichever account is open. */
     val onLanguage: () -> Unit = {},
-    /** Server: the owner's settings for the whole server, its read receipts (desktop's Administration); null for anyone else, or where the server keeps no receipts. */
+    /** Server: the owner's settings for the whole server (desktop's Administration); null for anyone else, or where the server keeps no receipts. */
     val onServer: (() -> Unit)? = null,
     /** Voice: what it is and the free time left. */
     val onVoice: () -> Unit = {},

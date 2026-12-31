@@ -34,7 +34,7 @@ final class GroupedListMeasureTests: XCTestCase {
         let screen = ChangelogViewController(readMarker: ChangelogReadMarker(storage: InMemoryKeyValueStore()))
         let window = UIWindow(frame: portrait)
         window.traitOverrides.preferredContentSizeCategory = category
-        window.traitOverrides.displayScale = 3
+        window.traitOverrides.displayScale = deviceScale
         window.rootViewController = screen
         window.isHidden = false
         window.layoutIfNeeded()
@@ -42,7 +42,7 @@ final class GroupedListMeasureTests: XCTestCase {
     }
 
     private func environment(_ category: UIContentSizeCategory) -> TextEnvironment {
-        TextEnvironment(scale: TextScale(TextSizeCategory(category)), displayScale: 3)
+        TextEnvironment(scale: TextScale(TextSizeCategory(category)), displayScale: deviceScale)
     }
 
     /// Every release planned for `text` and laid out.
@@ -144,7 +144,7 @@ final class GroupedListMeasureTests: XCTestCase {
             sections: plans.map { .fixed($0.layout.size) }
         ))
         XCTAssertEqual(list.contentSize, layout.contentSize, at)
-        func snapped(_ frame: CGRect) -> CGRect { PixelGrid.snap(frame, scale: 3) }
+        func snapped(_ frame: CGRect) -> CGRect { PixelGrid.snap(frame, scale: deviceScale) }
         var checked = 0
         for (index, view) in screen.entryViews.enumerated() {
             let plan = plans[index]
@@ -173,7 +173,7 @@ final class GroupedListMeasureTests: XCTestCase {
                 // The bitmap is the frame, pixel for pixel.
                 let image = drawn.image
                 XCTAssertEqual(image.map { CGSize(width: $0.width, height: $0.height) },
-                               CGSize(width: (drawn.frame.width * 3).rounded(), height: (drawn.frame.height * 3).rounded()), at)
+                               CGSize(width: (drawn.frame.width * deviceScale).rounded(), height: (drawn.frame.height * deviceScale).rounded()), at)
                 XCTAssertLessThanOrEqual(planned.size.height, frame.height, at)
                 // Wrapped at its frame's width; the bullet is one line, unwrapped.
                 if planned !== plan.bullet { XCTAssertEqual(planned.width, frame.width, at) }
@@ -253,7 +253,7 @@ final class GroupedListMeasureTests: XCTestCase {
         let list = GroupedListView(sections: groups)
         list.traitOverrides.followsTextSize = true
         let window = UIWindow(frame: portrait)
-        window.traitOverrides.displayScale = 3
+        window.traitOverrides.displayScale = deviceScale
         window.traitOverrides.preferredContentSizeCategory = .large
         window.addSubview(list)
         list.frame = window.bounds
@@ -303,7 +303,7 @@ final class GroupedListMeasureTests: XCTestCase {
         XCTAssertEqual(MeasureCounters["list.layout"], 1)
         // Each section is as tall as its group says.
         for section in groups {
-            XCTAssertEqual(section.frame.height, section.layout(width: list.bounds.width).size.height, accuracy: 0.34)
+            XCTAssertEqual(section.frame.height, section.layout(width: list.bounds.width).size.height, accuracy: 1 / deviceScale + 0.01)
         }
     }
 

@@ -492,7 +492,7 @@ final class AnalyticsTests: XCTestCase {
     }
 
     /// A scan's or a pairing's ending, as the screens hand it over.
-    func testAScanOrAPairingEndsAsTheCatalogSaysIt() {
+    func testAScanOrAPairingEndsAsTheCatalogSaysIt() async {
         XCTAssertEqual(Analytics.event(ScanProblem.invalidServer, start: .scan), .signInFailed(method: .teamServer, errorCode: .invalidAddress))
         XCTAssertEqual(Analytics.event(ScanProblem.deviceNeedsAccount, start: .scan),
                        .mobilePairingFailed(method: .relay, start: .scan, errorCode: .signInRequired))

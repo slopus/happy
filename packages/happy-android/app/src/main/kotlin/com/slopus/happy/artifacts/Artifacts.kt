@@ -194,6 +194,19 @@ data class ArtifactVersion(
 }
 
 /**
+ * The types a task's artifact comes in ([ArtifactSource.Task]): those made of files. One of any other type is
+ * one this app is too old for, and its task the plain one it is.
+ */
+object TaskArtifactType {
+    private val all = setOf("html", "markdown", GEN_UI, "image", "image_series", "video", "document", "model")
+
+    fun knows(type: String?): Boolean = type in all
+}
+
+/** The type drawn natively from its render document, whatever its entry is. */
+private const val GEN_UI = "gen_ui"
+
+/**
  * What one artifact screen shows, decided from the version alone (iOS's
  * `ArtifactViewController.load`): a page at its live URL; a Markdown
  * document; the version's pictures and recordings, or the one a link
@@ -216,7 +229,7 @@ sealed interface ArtifactShow {
         /** [path] is the file a link opened; null for the entry. [type] is the artifact's. */
         fun of(version: ArtifactVersion, path: String? = null, type: String = ""): ArtifactShow {
             if (path == null) version.liveUrl?.let { return Live(it) }
-            if (path == null && type == "gen_ui") return GenUi(version.genUiRender)
+            if (path == null && type == GEN_UI) return GenUi(version.genUiRender)
             val entry = version.entry ?: return Unavailable
             val wanted = path ?: entry.path
             val file = version.files.firstOrNull { it.path == wanted } ?: entry.takeIf { wanted == it.path } ?: return Unavailable

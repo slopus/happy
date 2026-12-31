@@ -152,7 +152,7 @@ class AppLinksManifestTest {
         assertEquals(setOf(Intent.CATEGORY_BROWSABLE, Intent.CATEGORY_DEFAULT), filter.categories)
         assertEquals(listOf("https"), filter.data.mapNotNull { it["scheme"] })
         assertEquals(
-            listOf("/artifacts/", "/agents/", "/workspaces/", "/projects/", "/surfaces/", "/users/", "/spaces/", "/channels/"),
+            listOf("/artifacts/", "/agents/", "/workspaces/", "/projects/", "/quests/", "/surfaces/", "/users/", "/spaces/", "/channels/"),
             filter.data.mapNotNull { it["pathPrefix"] },
         )
         assertEquals(listOf("/join"), filter.data.mapNotNull { it["path"] })

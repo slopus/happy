@@ -25,6 +25,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.agent.AgentLinkStatus
+import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.browser.BrowserLink
 import com.slopus.happy.browser.BrowserPolicy
 import com.slopus.happy.browser.BrowserProblem
@@ -113,7 +114,7 @@ class ArtifactRetryTest {
             }
         }
         rule.runOnIdle {
-            state.page = BrowserPage(address, BrowserProxy.Scope.Artifact(client, "a1", 1, BrowserPolicy.Authority.of(address)!!, network = null), "a1")
+            state.page = BrowserPage(address, BrowserProxy.Scope.Artifact(client, ArtifactSource.Catalog("a1"), 1, BrowserPolicy.Authority.of(address)!!, network = null), "a1")
             val view = WebView(ApplicationProvider.getApplicationContext())
             state.web = view
             state.load(address, view)

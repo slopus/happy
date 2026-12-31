@@ -88,8 +88,6 @@
     <string name="genui_saved">Enregistré</string>
     <string name="genui_plugin_set_up">Configuré</string>
     <string name="genui_failed">Échec</string>
-    <string name="genui_handbook_applied">Appliqué</string>
-    <string name="genui_handbook_refused">Impossible d’appliquer la modification.</string>
     <string name="genui_action_set_up">%1$s configuré</string>
     <string name="genui_action_saved">%1$s enregistré</string>
     <string name="genui_action_failed">Échec : %1$s</string>

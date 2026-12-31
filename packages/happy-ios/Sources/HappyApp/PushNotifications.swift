@@ -8,7 +8,7 @@ import UserNotifications
 
 /// Push notifications as happy-app has them on an iPhone: the active
 /// account registers this device's Expo token when its session starts and
-/// whenever the app becomes active, a push in the foreground only badges
+/// whenever the app becomes active, a push in the foreground normally only badges
 /// and lists, and a tap opens its session. Switching accounts never
 /// unregisters, so every signed-in account keeps notifying; sign-out
 /// unregisters that account (`AccountController.signOut(accountID:)`).
@@ -79,6 +79,7 @@ final class PushNotifications: NSObject {
             permission: { await Self.permission() },
             requestPermission: { await Self.requestPermission() },
             apnsToken: { try await apns.token() },
+            status: { await Self.status() },
             // Happy Calls ring through PushKit, on Happy Cloud servers that take its token.
             voipToken: { await HappyCallsApp.voipTokens.token() },
             leaving: KeychainCloudPushUnregisterStore(backend: SecurityKeychainBackend())
@@ -117,8 +118,19 @@ final class PushNotifications: NSObject {
 
     /// sync.ts: every app-became-active invalidates `pushTokenSync`.
     func appBecameActive() {
+        refreshCloudPush()
         let sync = self.sync
         Task { await sync.invalidate() }
+    }
+
+    /// Returning from Settings need not reconnect the event stream. Use the
+    /// quiet cloud path, which checks permission even during the renewal window.
+    private func refreshCloudPush() {
+        guard let connections = context?.account.agentConnections, let id = connections.activeID,
+              !connections.signedOut(id), HappyCloud.isCloud(connections.server(for: id)),
+              let client = connections.agentClient(for: id) else { return }
+        let push = cloudPush
+        Task { _ = try? await push.register(connection: id, client: client, ask: false, cloud: true) }
     }
 
     func didRegister(_ deviceToken: Data) {
@@ -207,15 +219,26 @@ final class PushNotifications: NSObject {
     /// expo-notifications `getPermissionsAsync`, normalized as
     /// pushRegistration.ts does.
     nonisolated private static func permission() async -> PushPermission {
+        PushPermission(system: await status().authorization)
+    }
+
+    nonisolated private static func status() async -> CloudPushStatus {
         let settings = await UNUserNotificationCenter.current().notificationSettings()
-        switch settings.authorizationStatus {
-        case .denied: return PushPermission(system: .denied)
-        case .authorized: return PushPermission(system: .authorized)
-        case .provisional: return PushPermission(system: .provisional)
-        case .ephemeral: return PushPermission(system: .ephemeral)
-        case .notDetermined: return PushPermission(system: .notDetermined)
-        @unknown default: return PushPermission(system: .notDetermined)
+        let authorization: PushPermission.SystemStatus = switch settings.authorizationStatus {
+        case .denied: .denied
+        case .authorized: .authorized
+        case .provisional: .provisional
+        case .ephemeral: .ephemeral
+        case .notDetermined: .notDetermined
+        @unknown default: .unknown
         }
+        let sensitive: CloudPushStatus.TimeSensitive = switch settings.timeSensitiveSetting {
+        case .enabled: .enabled
+        case .disabled: .disabled
+        case .notSupported: .unsupported
+        @unknown default: .unknown
+        }
+        return CloudPushStatus(authorization: authorization, timeSensitive: sensitive)
     }
 
     /// `requestPermissionsAsync()` with expo's default options.
@@ -257,7 +280,8 @@ final class PushNotifications: NSObject {
 }
 
 extension PushNotifications: UNUserNotificationCenterDelegate {
-    /// `setNotificationHandler`: quiet in the foreground, in full otherwise.
+    /// iOS reads `aps.interruption-level` and applies Focus and the person's
+    /// settings. Allow a foreground banner too, keeping the same sound rules.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
@@ -270,7 +294,8 @@ extension PushNotifications: UNUserNotificationCenterDelegate {
             return []
         }
         let active = await MainActor.run { UIApplication.shared.applicationState == .active }
-        return Self.options(NotificationPresentation.forApp(active: active))
+        let sensitive = request.trigger is UNPushNotificationTrigger && request.content.interruptionLevel == .timeSensitive
+        return Self.options(NotificationPresentation.forApp(active: active, timeSensitive: sensitive))
     }
 
     /// `addNotificationResponseReceivedListener`, and on a cold launch the

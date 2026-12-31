@@ -1,5 +1,6 @@
 package com.slopus.happy.agent
 
+import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.clienttools.AgentClientToolsBackend
 import com.slopus.happy.clienttools.ClientTools
 import com.slopus.happy.clienttools.ClientToolsProcess
@@ -671,7 +672,7 @@ class AgentSession internal constructor(
     /** The connection's artifacts, kept on the phone and read on every connect. */
     val artifacts = com.slopus.happy.artifacts.ArtifactCatalogFeed(
         scope, fetch = { cursor -> ArtifactClient(client).catalog(cursor) },
-        fetchOne = { id -> ArtifactClient(client).artifact(id) },
+        fetchOne = { id -> ArtifactClient(client).artifact(ArtifactSource.Catalog(id)) },
         kept = { cachedResource(com.slopus.happy.artifacts.ArtifactCatalogFeed.RESOURCE) },
         keep = { keepResource(com.slopus.happy.artifacts.ArtifactCatalogFeed.RESOURCE, it) },
     )
@@ -1086,7 +1087,7 @@ class AgentSession internal constructor(
 
     /** What Feed entries name that the catalog doesn't hold: artifacts, and the todos they made. */
     val feedLookups: FeedLookups by lazy {
-        FeedLookups.of(scope, client, beforeNetwork = { checkSessionAllowed() }) { ArtifactClient(client).artifact(it) }.also { lookups ->
+        FeedLookups.of(scope, client, beforeNetwork = { checkSessionAllowed() }) { ArtifactClient(client).artifact(ArtifactSource.Catalog(it)) }.also { lookups ->
             scope.launch { events.collect(lookups::receive) }
         }
     }
@@ -1218,7 +1219,7 @@ class AgentSession internal constructor(
 
     /**
      * A Happy Cloud server's `GET /v0/config` `config`, read again on every
-     * connect and `config.updated`, for its `featureFlags` (calls, projects);
+     * connect and `config.updated`, for its `featureFlags` (calls, quests);
      * null until read, and on any other server. A failed read keeps what was known.
      */
     private val cloudConfig: StateFlow<JsonObject?> = MutableStateFlow<JsonObject?>(null).also { config ->
@@ -1255,22 +1256,19 @@ class AgentSession internal constructor(
     )
 
     /**
-     * A Happy Cloud server's projects (prototype, `/v0/projects`): null on any
+     * A Happy Cloud server's quests (prototype, `/v0/quests`): null on any
      * other server. Its list is null while the config's `featureFlags` lack
-     * `projects`; Happy Agent's own projects are [AgentCatalog.projects], unrelated.
+     * `quests`. Each is a task ([com.slopus.happy.content.ContentKind.Quest]);
+     * Happy Agent's own projects are [AgentCatalog.projects], unrelated.
      */
-    val serverProjects: com.slopus.happy.serverprojects.ServerProjectsStore? =
+    val quests: com.slopus.happy.quests.QuestsStore? =
         if (client.cloud) {
-            val api = com.slopus.happy.serverprojects.ServerProjectsClient(client)
-            com.slopus.happy.serverprojects.ServerProjectsStore(
+            val api = com.slopus.happy.quests.QuestsClient(client)
+            com.slopus.happy.quests.QuestsStore(
                 read = { checkSessionAllowed(); api.list() },
-                readOne = { id -> checkSessionAllowed(); api.project(id) },
-                renameOne = { id, name -> checkSessionAllowed(); api.rename(id, name) },
-                avatarOne = { id, change -> checkSessionAllowed(); api.setAvatar(id, change) },
-                me = { catalogState.value.userId },
                 events = events, config = cloudConfig, scope = scope,
-                kept = { withContext(Dispatchers.IO) { cachedResource(com.slopus.happy.serverprojects.ServerProjectsStore.RESOURCE) } },
-                keep = { value -> withContext(Dispatchers.IO) { keepResource(com.slopus.happy.serverprojects.ServerProjectsStore.RESOURCE, value) } },
+                kept = { withContext(Dispatchers.IO) { cachedResource(com.slopus.happy.quests.QuestsStore.RESOURCE) } },
+                keep = { value -> withContext(Dispatchers.IO) { keepResource(com.slopus.happy.quests.QuestsStore.RESOURCE, value) } },
             )
         } else {
             null
@@ -1293,14 +1291,20 @@ class AgentSession internal constructor(
             when (kind) {
                 com.slopus.happy.content.ContentKind.Document -> ownDocuments.forget(agentId)
                 com.slopus.happy.content.ContentKind.TodoList -> todoLists.forget(agentId)
-                null -> Unit
+                // Its page kept nothing but what it chose on a card and what it staged for other apps.
+                com.slopus.happy.content.ContentKind.Artifact -> ArtifactSource.Task(agentId).let { source ->
+                    com.slopus.happy.ui.genui.GenUiState.forget(client, source)
+                    withContext(Dispatchers.IO) { stagedFiles?.listFiles { file -> file.name.startsWith("${source.fileKey}-") }?.forEach { it.deleteRecursively() } }
+                }
+                // All of it is its task's, which goes below.
+                com.slopus.happy.content.ContentKind.Quest, null -> Unit
             }
             forgetTask(agentId)
         },
     )
 
-    /** Whether the server's tasks have content; none show any while it is off. */
-    private val contentsOn: Flow<Boolean> = (contents?.offer ?: MutableStateFlow(null)).map { it?.on == true }.distinctUntilChanged()
+    /** The kinds the server's tasks show as their content; one whose flag is off is a plain task's. */
+    private val contentsOn: Flow<Set<com.slopus.happy.content.ContentKind>> = (contents?.offer ?: MutableStateFlow(null)).map { it?.on.orEmpty() }.distinctUntilChanged()
 
     /**
      * Whether the person may read [agentId], as the server says now; one they may is in the catalog as it stands.
@@ -1321,7 +1325,7 @@ class AgentSession internal constructor(
 
     /** Reads [agentId], one this phone hasn't met, for the content its task may have. One that can't be read says nothing. */
     internal suspend fun meetContent(agentId: String) {
-        if (contents?.on != true || agentId in catalogState.value.agents) return
+        if (contents?.offer?.value?.on.isNullOrEmpty() || agentId in catalogState.value.agents) return
         if (catalogState.value.sidebarOnly) return meetOwner(agentId)
         try {
             val agent = client.decode<JsonObject>("GET", "/v0/agents/${AgentClient.escape(agentId)}")["agent"] as? JsonObject ?: return
@@ -1334,28 +1338,56 @@ class AgentSession internal constructor(
     }
 
     /** What [agentId]'s page shows now ([contentShown]). */
-    private fun shownNow(agentId: String, catalog: AgentCatalog, pending: List<Intent>, permissions: ServerPermissions, offer: com.slopus.happy.content.ContentOffer?, readOnly: Set<String>): com.slopus.happy.content.ContentShown {
+    private fun shownNow(agentId: String, catalog: AgentCatalog, pending: List<Intent>, permissions: ServerPermissions, offer: com.slopus.happy.content.ContentOffer?, readOnly: Set<String>, plain: Set<String>): com.slopus.happy.content.ContentShown {
         val task = com.slopus.happy.content.ContentTask.of(catalog, agentId, IntentOverlay.of(pending), TaskAccess.brought(pending).keys, permissions.canWrite && agentId !in readOnly)
         return when {
-            offer?.on == true && task != null -> com.slopus.happy.content.ContentShown.Content(task)
+            agentId in plain -> com.slopus.happy.content.ContentShown.Plain
+            task != null && offer?.on?.contains(task.kind) == true -> com.slopus.happy.content.ContentShown.Content(task)
             // One that may have content, or one never met where they have it: not known yet.
             offer == null && task != null -> com.slopus.happy.content.ContentShown.Asking
-            offer?.on == true && agentId !in catalog.agents && catalog.taskOf(agentId) == null -> com.slopus.happy.content.ContentShown.Asking
+            !offer?.on.isNullOrEmpty() && agentId !in catalog.agents && catalog.taskOf(agentId) == null -> com.slopus.happy.content.ContentShown.Asking
             else -> com.slopus.happy.content.ContentShown.Plain
         }
     }
 
     fun contentShownNow(agentId: String): com.slopus.happy.content.ContentShown {
         val contents = contents ?: return com.slopus.happy.content.ContentShown.Plain
-        return shownNow(agentId, catalogState.value, intents.pending.value, permissions.value, contents.offer.value, contents.readOnly.value)
+        return shownNow(agentId, catalogState.value, intents.pending.value, permissions.value, contents.offer.value, contents.readOnly.value, contents.plain.value)
     }
 
     /** What [agentId]'s page shows, live: its conversation, or its task's content with the conversation beside it. */
     fun contentShown(agentId: String): Flow<com.slopus.happy.content.ContentShown> {
         val contents = contents ?: return flowOf(com.slopus.happy.content.ContentShown.Plain)
-        return combine(catalogWithIntents, permissions, contents.offer, contents.readOnly) { (catalog, pending), permissions, offer, readOnly ->
-            shownNow(agentId, catalog, pending, permissions, offer, readOnly)
+        return combine(catalogWithIntents, permissions, contents.offer, contents.readOnly, contents.plain) { (catalog, pending), permissions, offer, readOnly, plain ->
+            shownNow(agentId, catalog, pending, permissions, offer, readOnly, plain)
         }.distinctUntilChanged().flowOn(Dispatchers.Default)
+    }
+
+    /**
+     * The list of quests may be the first, or the only, word of a change (`quests.changed`): of a chat here that
+     * turned into one, whose agent is read for what it is now, and of one that is no longer the person's to read.
+     */
+    init {
+        quests?.let { store ->
+            scope.launch {
+                var before = emptySet<String>()
+                store.quests.collect { list ->
+                    // One with no task is a server's from before they were tasks: it has no agent.
+                    val now = list.orEmpty().filter { it.taskId != null }.mapTo(HashSet()) { it.id }
+                    if (list != null) contents?.unlisted(before - now)
+                    before = now
+                    for (id in now) if (id in catalogState.value.agents && catalogState.value.contentOf(id) == null) scope.launch {
+                        try {
+                            readsAgent(id)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            // Its own events, or the next snapshot, say it too.
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -1466,6 +1498,11 @@ class AgentSession internal constructor(
         catalogState.value to pending
     }
 
+    /** Whether the server shows its quests, and those last read; none on any other server. */
+    private val questsShown: Flow<Pair<Boolean, List<com.slopus.happy.quests.Quest>>> =
+        quests?.let { store -> combine(store.shown, store.quests) { shown, list -> (shown == true) to list.orEmpty() }.distinctUntilChanged() }
+            ?: kotlinx.coroutines.flow.flowOf(false to emptyList())
+
     /** Home's rows, derived off the main thread; equal rows keep their instances. */
     val feed: StateFlow<AgentFeed> = combine(
         catalogWithIntents, combine(gitSnapshots, taskChanges, ::Pair),
@@ -1473,9 +1510,9 @@ class AgentSession internal constructor(
         combine(
             combine(people, widgets.state.map { it != null }.distinctUntilChanged(), combine(handbookAvailable, memoryAvailable, vaultsAvailability.available, ::Triple), ::Triple),
             combine(pluginsAvailable, pipelinesAvailable, automataAvailable, ::Triple), combine(messaging?.list ?: MutableStateFlow(null), spacesAvailable, inboxUnread, ::Triple),
-            combine(sharedEntries, serverProjects?.ordered ?: MutableStateFlow(null), contentsOn, ::Triple),
-        ) { (users, widgets, team), (plugins, pipelines, automations), (channels, spaces, inbox), (shared, projects, contents) ->
-            FeedExtras(users, plugins, pipelines, automations, channels, spaces, inbox, shared, widgets, team.first, team.second, team.third, projects, contents)
+            combine(sharedEntries, questsShown, contentsOn, ::Triple),
+        ) { (users, widgets, team), (plugins, pipelines, automations), (channels, spaces, inbox), (shared, quests, contents) ->
+            FeedExtras(users, plugins, pipelines, automations, channels, spaces, inbox, shared, widgets, team.first, team.second, team.third, quests.first, quests.second, contents)
         },
     ) { (catalog, pending), (git, tasks), feedUnread, extras ->
         AgentFeed.derive(
@@ -1487,7 +1524,8 @@ class AgentSession internal constructor(
             hideSubtasks = DesktopSettings.subtasksHidden(catalog.settingValues),
             inboxUnread = extras.inbox,
             shared = extras.shared,
-            serverProjects = extras.serverProjects,
+            quests = extras.quests,
+            questList = extras.questList,
             contents = extras.contents,
         )
     }
@@ -1581,10 +1619,10 @@ class AgentSession internal constructor(
         settingsQueued.trySend(Unit)
     }
 
-    /** The server's read receipts as the owner's Settings › Server shows and changes them, on the main thread ([ServerReceiptsEditor]). */
-    val serverReceipts: ServerReceiptsEditor by lazy {
-        val source = ServerReceiptsSource { method, path, body -> client.decode<JsonObject>(method, path, body) }
-        ServerReceiptsEditor(source, events, CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]) + Dispatchers.Main.immediate))
+    /** The settings on the owner's Settings › Server page, on the main thread ([ServerSettingsEditor]). */
+    val serverSettings: ServerSettingsEditor by lazy {
+        val source = ServerSettingsSource { method, path, body -> client.decode<JsonObject>(method, path, body) }
+        ServerSettingsEditor(source, events, CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]) + Dispatchers.Main.immediate))
     }
 
     /** The person's own profile on this agent, as Settings' Profile row and page show it. */
@@ -1686,7 +1724,7 @@ class AgentSession internal constructor(
     val references: com.slopus.happy.references.ReferenceReader by lazy {
         com.slopus.happy.references.ReferenceReader(
             scope, catalog, events,
-            readArtifact = { checkSessionAllowed(); ArtifactClient(client).artifact(it) },
+            readArtifact = { checkSessionAllowed(); ArtifactClient(client).artifact(ArtifactSource.Catalog(it)) },
             readUsers = { checkSessionAllowed(); TeamMembers.names(client, it) },
             readAgent = { id ->
                 checkSessionAllowed()
@@ -1703,7 +1741,7 @@ class AgentSession internal constructor(
             spaces = mentionSpaces.map { spaces -> spaces.associate { it.id to it.title } },
             readSpaces = ::readMentionSpaces,
             cloud = client.cloud,
-            projects = serverProjects?.let { com.slopus.happy.serverprojects.ServerProjectsStore.names(it.projects) } ?: kotlinx.coroutines.flow.flowOf(emptyMap()),
+            quests = quests?.let { com.slopus.happy.quests.QuestsStore.names(it.quests) } ?: kotlinx.coroutines.flow.flowOf(emptyMap()),
             links = links?.on ?: kotlinx.coroutines.flow.flowOf(false),
             // Channels and DMs by ID, as a share link (`surfaces/<id>`) names them.
             chats = messaging?.let { source ->
@@ -1743,7 +1781,7 @@ class AgentSession internal constructor(
 
     /** The todos of the server's tasks that are todo lists ([contents]), by their agents' IDs, as [todos] keeps an artifact's. */
     val todoLists: com.slopus.happy.todos.TodoLibrary = com.slopus.happy.todos.connectionTodoLists(
-        this, client, scope, served = { contents?.on == true },
+        this, client, scope, served = { contents?.shows(com.slopus.happy.content.ContentKind.TodoList) == true },
     ) { agentId, text -> refusedContent(com.slopus.happy.content.ContentKind.TodoList, agentId, text) }
 
     private fun refusedContent(kind: com.slopus.happy.content.ContentKind, agentId: String, text: String) {
@@ -1777,7 +1815,7 @@ class AgentSession internal constructor(
     /** What the server's tasks that are documents hold ([contents]), by their agents' IDs, as [documents] keeps an artifact's, in a folder of their own. */
     val ownDocuments: DocumentLibrary = DocumentLibrary(
         client, cacheFile?.let { File(it.parentFile, it.nameWithoutExtension + ".owndocuments") }, scope, seal,
-        com.slopus.happy.documents.DocumentHome.Own, served = { contents?.on == true },
+        com.slopus.happy.documents.DocumentHome.Own, served = { contents?.shows(com.slopus.happy.content.ContentKind.Document) == true },
     ) { agentId, text -> refusedContent(com.slopus.happy.content.ContentKind.Document, agentId, text) }
 
     /** Who else is on the conversations and Surfaces this phone shows. */
@@ -3650,8 +3688,9 @@ private data class FeedExtras(
     val handbook: Boolean = false,
     val memory: Boolean = false,
     val files: Boolean = false,
-    val serverProjects: List<com.slopus.happy.serverprojects.ServerProject>? = null,
-    val contents: Boolean = false,
+    val quests: Boolean = false,
+    val questList: List<com.slopus.happy.quests.Quest> = emptyList(),
+    val contents: Set<com.slopus.happy.content.ContentKind> = emptySet(),
 )
 
 /** `completed` of a computer's onboarding answer when it is a JSON boolean; null when it isn't there or is anything else. */

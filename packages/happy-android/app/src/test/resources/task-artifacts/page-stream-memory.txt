@@ -1,0 +1,5 @@
+event: ready
+data: {"cursor":"2180"}
+
+
+(the stream ended)

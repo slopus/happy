@@ -8,6 +8,8 @@
     "cloudSettings.ownerTeam": "Server",
     "cloudSettings.ownerMine": "Mine",
     "cloudSettings.ownerAgent": "Agent",
+    "cloudSettings.general": "General",
+    "cloudSettings.happyMcpFooter": "Members can connect external apps to read tasks and, with permission, create tasks and send messages. Turning this off disconnects those apps. Installing MCP servers is separate.",
     "voiceStatusBar.tapToEnd": "tap to end",
     "voiceStatusBar.connecting": "Connecting…",
     "voiceStatusBar.error": "Connection error",

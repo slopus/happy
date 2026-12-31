@@ -135,6 +135,63 @@ final class HostedSidebarListTests: XCTestCase {
         XCTAssertNotNil(try XCTUnwrap(list.view(for: "task:busy")).titleBand)
     }
 
+    /// UltraList keeps the next few rows in the window for scrolling. Only
+    /// the working rows currently in the viewport should run animations.
+    func testWorkingAnimationsFollowTheViewport() async throws {
+        let (window, root) = try await host(.light)
+        var rows = (0..<40).map {
+            Row(id: "task:\($0)", nodeId: "\($0)", kind: .space, label: "Task \($0)", status: .working, agentId: "a-\($0)")
+        }
+        let list = await list(in: root, rows: rows, frame: window.bounds)
+        list.setInsets(UIEdgeInsets(top: 80, left: 0, bottom: 60, right: 0), indicator: .zero, keepsTop: true)
+        await list.settle()
+        let index = try XCTUnwrap(list.visibleRange).upperBound + 1
+        let id = rows[index].id
+        func check(_ visible: Bool, line: UInt = #line) throws {
+            let view = try XCTUnwrap(list.view(for: id))
+            XCTAssertNotNil(view.window, line: line)
+            XCTAssertEqual(list.visibleRows.contains { $0.id == id }, visible, line: line)
+            XCTAssertEqual(try XCTUnwrap(view.titleBand).sweepBegan != nil, visible, "title shimmer", line: line)
+            XCTAssertEqual(view.workingSignalRunning, visible, "working dots", line: line)
+        }
+        try check(false)
+        rows[index].label = "Renamed while offscreen"
+        list.apply(rows)
+        await list.settle()
+        try check(false)
+        let top = list.contentOffsetY
+        for offset in [top + 100, top] {
+            list.setContentOffsetY(offset)
+            let deadline = CACurrentMediaTime() + TestTime.budget(1)
+            while abs(list.contentOffsetY - offset) > 0.5, CACurrentMediaTime() < deadline {
+                try await Task.sleep(for: .milliseconds(16))
+            }
+            await list.settle()
+            try check(offset > top)
+        }
+    }
+
+    func testWorkingTilesFollowTheirOwnLineInTheGrid() async throws {
+        let (_, root) = try await host(.light)
+        var grid = Row(id: "pins", nodeId: "pins", kind: .tiles, label: "Pins")
+        grid.tiles = (0..<16).map {
+            Row(id: "pin:\($0)", nodeId: "\($0)", kind: .space, label: "Pin \($0)", status: .working, agentId: "a-\($0)")
+        }
+        let list = await list(in: root, rows: [grid], frame: CGRect(x: 0, y: 0, width: 320, height: 100))
+        let widget = try XCTUnwrap(list.tilesViews.first)
+        let first = try XCTUnwrap(widget.tileViews.first)
+        let last = try XCTUnwrap(widget.tileViews.last)
+        let top = try XCTUnwrap(first.subviews.compactMap { $0 as? WorkingSignalView }.first)
+        let bottom = try XCTUnwrap(last.subviews.compactMap { $0 as? WorkingSignalView }.first)
+        XCTAssertTrue(top.animating)
+        XCTAssertFalse(bottom.animating)
+        widget.visibleRectUpdated(try XCTUnwrap(widget.frames.last))
+        XCTAssertFalse(top.animating)
+        XCTAssertTrue(bottom.animating)
+        widget.visibleRectUpdated(nil)
+        XCTAssertFalse(bottom.animating)
+    }
+
     /// The same rows, grouped, side by side: the list on UltraList draws what
     /// `SidebarView` drew, to the pixel but for the working signal's frame.
     func testTheListDrawsWhatTheSidebarDrew() async throws {

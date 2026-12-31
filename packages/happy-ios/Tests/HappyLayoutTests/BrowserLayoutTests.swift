@@ -99,4 +99,9 @@ final class BrowserLayoutTests: XCTestCase {
         XCTAssertEqual(side.spinner.midX, 180)
         XCTAssertEqual(side.text, CGRect(x: 72, y: 338, width: 216, height: 20))
     }
+
+    func testAnAppUnderABarStartsBelowIt() {
+        XCTAssertEqual(BrowserLayout(size: CGSize(width: 402, height: 874), top: 116).underBar, CGRect(x: 0, y: 116, width: 402, height: 758))
+        XCTAssertEqual(BrowserLayout(size: CGSize(width: 402, height: 60), top: 116).underBar.height, 0)
+    }
 }

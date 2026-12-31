@@ -8,6 +8,8 @@
     "cloudSettings.ownerTeam": "Servidor",
     "cloudSettings.ownerMine": "Meus segredos",
     "cloudSettings.ownerAgent": "Agente",
+    "cloudSettings.general": "Geral",
+    "cloudSettings.happyMcpFooter": "Os membros podem conectar aplicativos externos para ler tarefas e, com permissão, criar tarefas e enviar mensagens. Desativar esta opção desconecta esses aplicativos. A instalação de servidores MCP é independente.",
     "voiceStatusBar.tapToEnd": "toque para encerrar",
     "voiceStatusBar.connecting": "Conectando…",
     "voiceStatusBar.error": "Erro de conexão",

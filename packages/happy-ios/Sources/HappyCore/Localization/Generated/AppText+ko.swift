@@ -127,6 +127,8 @@ extension KoreanText {
         "\(email)에 대한 초대가 무효가 됩니다. 나중에 다시 초대할 수 있습니다."
     }
     public var cloudInvites_revokeTitle: String { "이 초대를 철회하시겠습니까?" }
+    public var cloudSettings_general: String { "일반" }
+    public var cloudSettings_happyMcpFooter: String { "멤버는 외부 앱을 연결해 작업을 읽을 수 있습니다. 권한을 부여하면 앱에서 작업을 만들고 메시지를 보낼 수도 있습니다. 이 설정을 끄면 해당 앱의 연결이 해제됩니다. MCP 서버 설치는 별도입니다." }
     public var cloudSettings_loadFailed: String { "목록을 불러올 수 없습니다" }
     public var cloudSettings_noSecrets: String { "표시할 시크릿이 없습니다" }
     public var cloudSettings_ownerAgent: String { "에이전트" }
@@ -1386,7 +1388,6 @@ extension KoreanText {
     public var native_genui_expandChart: String { "차트 확대" }
     public var native_genui_collapseChart: String { "차트 축소" }
     public var native_genui_failed: String { "실패" }
-    public var native_genui_applied: String { "적용됨" }
     public func native_genui_result_setUp(title: String) -> String {
         "\(title) 설정됨"
     }
@@ -5283,6 +5284,9 @@ extension KoreanText {
     public var native_tablet_replayIllustration: String { "일러스트 다시 재생" }
     public var native_tablet_hideSidebar: String { "사이드바 가리기" }
     public var native_tablet_showSidebar: String { "사이드바 보기" }
+    public var native_tablet_sidebarWidth: String { "사이드바 너비" }
+    public var native_tablet_conversationWidth: String { "대화 너비" }
+    public var native_tablet_resetWidth: String { "너비 재설정" }
     public var native_taskDrafts_marker: String { "초안" }
     public var native_tasks_heading: String { "작업" }
     public var native_tasks_composerKind: String { "작업" }
@@ -6143,7 +6147,6 @@ extension KoreanText {
     public var native_networkPath_lowDataMode: String { "저데이터 모드" }
     public var native_formPresentation_actionBlockedJoinA: String { "작업 차단됨: 비공개 컴퓨터에 참여하십시오" }
     public var native_formPresentation_actionBlockedNeedsUnlock: String { "작업 차단됨: 잠금 해제 필요" }
-    public var native_formPresentation_actionBlockedTheAgent: String { "작업 차단됨: 에이전트가 검토를 기다리는 중" }
     public var native_formPresentation_actionBlockedTheAgent_2: String { "작업 차단됨: 에이전트가 비밀 정보를 기다리는 중" }
     public var native_formPresentation_theAgentIsWaiting: String { "에이전트가 답변을 기다리고 있습니다" }
     public var native_formPresentation_actionBlockedUntilYou: String { "답변할 때까지 작업이 차단됨" }
@@ -6213,6 +6216,7 @@ extension KoreanText {
     public var native_toolTitle_archiveWorkspace: String { "워크스페이스 보관" }
     public var native_toolTitle_readBranchMetadata: String { "브랜치 메타데이터 읽기" }
     public var native_toolTitle_listProjects: String { "프로젝트 목록" }
+    public var native_toolTitle_listQuests: String { "퀘스트 목록" }
     public var native_toolTitle_setProjectAvatar: String { "프로젝트 아바타 설정" }
     public var native_toolTitle_runWorkflow: String { "워크플로 실행" }
     public var native_toolTitle_listWorkflows: String { "워크플로 목록" }
@@ -6590,15 +6594,15 @@ extension KoreanText {
     public var native_handbook_private: String { "비공개" }
     public var native_handbook_alwaysInContext: String { "항상 컨텍스트에 포함" }
     public var native_handbook_security: String { "보안 문서" }
-    public var native_handbook_unapplied: String { "적용되지 않은 변경 사항" }
     public var native_handbook_loading: String { "핸드북 불러오는 중…" }
     public var native_handbook_empty: String { "핸드북이 비어 있습니다" }
     public var native_handbook_emptyDetail: String { "팀이 일하는 방식에 대해 작성한 페이지가 여기에 표시됩니다." }
     public var native_handbook_noResults: String { "일치하는 페이지가 없습니다" }
     public var native_handbook_failed: String { "핸드북을 불러올 수 없습니다" }
     public var native_handbook_unavailable: String { "이 서버에는 핸드북이 없습니다" }
-    public var native_handbook_draft: String { "아직 적용되지 않았습니다. 초안입니다." }
-    public var native_handbook_pending: String { "이 페이지의 변경 사항은 아직 적용되지 않았습니다." }
+    public var native_handbook_notFollowed: String { "에이전트가 아직 이 페이지의 최신 내용을 따르지 않습니다." }
+    public var native_handbook_notFollowed_handbookBudget: String { "에이전트가 아직 이 페이지의 최신 내용을 따르지 않습니다. 항상 읽는 페이지가 너무 길어지기 때문입니다." }
+    public var native_handbook_notFollowed_securityBudget: String { "에이전트가 아직 이 페이지의 최신 내용을 따르지 않습니다. 보안 문서가 너무 길어지기 때문입니다." }
     public var native_handbook_pageEmpty: String { "이 페이지에는 아직 내용이 없습니다." }
     public var native_handbook_pageFailed: String { "이 페이지를 불러올 수 없습니다" }
     public var native_memory_title: String { "메모리" }
@@ -6631,6 +6635,7 @@ extension KoreanText {
     public var native_files_readOnly: String { "읽기 전용" }
     public var native_newTab_handbookDetail: String { "여기서 일하는 방식 읽기" }
     public var native_newTab_memoryDetail: String { "팀이 기억하는 것 보기" }
+    public var native_newTab_questsDetail: String { "팀이 이루려는 목표를 확인하세요" }
     public var native_newTab_filesDetail: String { "팀의 볼트 둘러보기" }
     public var native_setupSteps_phoneTitle: String { "Happy 설정" }
     public var native_setupSteps_phoneBody: String { "이 휴대폰에서 설정을 완료하세요." }
@@ -6766,9 +6771,19 @@ extension KoreanText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name)(AI 사용)"
     }
-    public var native_serverProjects_untitled: String { "프로젝트" }
-    public var native_serverProjects_empty: String { "아직 아무것도 없습니다." }
-    public func native_serverProjects_owner(name: String) -> String {
+    public var native_quests_untitled: String { "퀘스트" }
+    public var native_quests_title: String { "퀘스트" }
+    public var native_quests_loading: String { "퀘스트 불러오는 중…" }
+    public var native_quests_none: String { "아직 퀘스트가 없습니다" }
+    public var native_quests_noneDetail: String { "에이전트에게 만들어 달라고 하면 여기에 표시됩니다." }
+    public var native_quests_failed: String { "퀘스트를 불러올 수 없습니다" }
+    public var native_quests_unavailable: String { "이 서버에는 퀘스트가 없습니다" }
+    public var native_quests_tryAgain: String { "다시 시도" }
+    public var native_quests_chat: String { "이 퀘스트에 대해 묻거나 진행을 요청하세요." }
+    public var native_quests_chatRead: String { "이 퀘스트에 대해 무엇이든 물어보세요." }
+    public var native_quests_askStatus: String { "이 퀘스트는 어디까지 진행됐어?" }
+    public var native_quests_askPlan: String { "다음 단계를 계획해 줘" }
+    public func native_quests_owner(name: String) -> String {
         "소유자: \(name)"
     }
     public var native_serverDocuments_untitledDocument: String { "제목 없는 문서" }
@@ -6808,6 +6823,10 @@ extension KoreanText {
     public var native_serverDocuments_askLeft: String { "남은 일을 요약해 줘" }
     public var native_serverDocuments_askSplit: String { "가장 큰 할 일을 단계로 나눠 줘" }
     public var native_serverDocuments_askGroup: String { "할 일을 제목별로 묶어 줘" }
+    public var native_taskArtifacts_chat: String { "이 아티팩트에 대해 묻거나 변경을 요청하세요." }
+    public var native_taskArtifacts_chatRead: String { "이 아티팩트에 대해 무엇이든 물어보세요." }
+    public var native_taskArtifacts_askExplain: String { "이 아티팩트를 설명해 줘" }
+    public var native_taskArtifacts_askImprove: String { "개선할 점을 제안해 줘" }
     public var native_sidebarArrangement_addToFolder: String { "폴더에 추가" }
     public var native_sidebarArrangement_moveToFolder: String { "폴더로 이동" }
     public var native_sidebarArrangement_newFolder: String { "새 폴더" }

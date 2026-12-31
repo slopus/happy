@@ -105,8 +105,6 @@ struct GenUIChoiceNodes: @unchecked Sendable {
     var primary: GenUIPrimaryCell?
     /// A `plugin` element: "Set up" rather than "Saved" when done.
     var plugin = false
-    /// A `handbook_apply` element: "Applied", and no longer pressable, when done.
-    var applies = false
 }
 
 /// Something drawn with UIKit into an Ultraview bitmap, in light or dark.
@@ -159,9 +157,6 @@ struct GenUIRuns: Equatable, Sendable {
     /// its `submit` elements send. Whether the form is still open is the
     /// form's to say when one is pressed.
     var submits = false
-    /// What the reader may do in the team's handbook, once read: a
-    /// `handbook_apply` element runs only for one who may apply every page.
-    var handbook: GenUIHandbookRights?
     /// Drawn only (a card in a channel): nothing in it runs.
     var displayOnly = false
     /// A widget whose script is running: its own buttons (`WidgetScript.tap`), and no other `tool`.
@@ -185,7 +180,6 @@ struct GenUIRuns: Equatable, Sendable {
         switch action {
         case .message: return sends
         case .secret, .clusterSecret: return forms
-        case .handbookApply(let pages): return GenUIHandbookRights.mayApply(pages, rights: handbook) == true
         default: return true
         }
     }
@@ -218,14 +212,8 @@ extension GenUIAction {
         return false
     }
 
-    var appliesHandbook: Bool {
-        if case .handbookApply = self { return true }
-        return false
-    }
-
-    /// Its element is marked once done: a secret saved, a plugin set up,
-    /// handbook pages applied.
-    var marksDone: Bool { opensSecretForm || opensPlugin || appliesHandbook }
+    /// Its element is marked once done: a secret saved, a plugin set up.
+    var marksDone: Bool { opensSecretForm || opensPlugin }
 }
 
 /// Builds a plan's nodes. Used on one thread at a time.
@@ -635,7 +623,7 @@ final class GenUINodeBuilder {
         if case .submit = action { form.submits[key] = GenUIChoiceNodes(group: "", node: node, look: .press(ground: ground)) }
         else if let group { choices[key] = GenUIChoiceNodes(group: group, node: node, look: .press(ground: ground)) }
         if action.marksDone {
-            secrets[key] = GenUIChoiceNodes(group: group ?? "", node: node, look: .press(ground: ground), plugin: action.opensPlugin, applies: action.appliesHandbook)
+            secrets[key] = GenUIChoiceNodes(group: group ?? "", node: node, look: .press(ground: ground), plugin: action.opensPlugin)
         }
         return node
     }
@@ -716,7 +704,7 @@ final class GenUINodeBuilder {
         if case .submit = action { form.submits[key] = GenUIChoiceNodes(group: "", node: node, look: .button(saved: nil), primary: primary) }
         else if let group { choices[key] = GenUIChoiceNodes(group: group, node: node, look: .button(saved: nil), primary: primary) }
         if action.marksDone {
-            secrets[key] = GenUIChoiceNodes(group: group ?? "", node: node, look: .button(saved: saved), primary: primary, plugin: action.opensPlugin, applies: action.appliesHandbook)
+            secrets[key] = GenUIChoiceNodes(group: group ?? "", node: node, look: .button(saved: saved), primary: primary, plugin: action.opensPlugin)
         }
         return node
     }

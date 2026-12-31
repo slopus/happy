@@ -70,8 +70,10 @@ public enum SetupWait: String, Codable, Equatable, Sendable {
                 let asking = Task { first.say(await operation()) }
                 Task {
                     try? await Task.sleep(for: limit)
-                    asking.cancel()
+                    // Said before the asking is let go, whose answer to being
+                    // cancelled could otherwise be the first.
                     first.say(late)
+                    asking.cancel()
                 }
             }
         } onCancel: {

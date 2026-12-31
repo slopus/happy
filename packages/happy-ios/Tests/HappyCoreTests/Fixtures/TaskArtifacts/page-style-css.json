@@ -1,0 +1,18 @@
+{
+ "request": {
+  "as": "alex",
+  "method": "GET",
+  "path": "/v0/task-artifacts/h5wqay2se39ut9fxr62b3t1s/api/v1/style.css"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "cache-control": "no-cache",
+   "content-length": "15784",
+   "content-type": "text/css; charset=utf-8",
+   "etag": "\"88390c24873a9e51edb300175b75cfb6\"",
+   "x-content-type-options": "nosniff"
+  },
+  "body": "/* Happy standard styles, served by Happy Agent. */\n:where(:root) {\n    color-scheme: var(--happy-host-color-scheme, light dark);\n    --happy-text: var(--happy-host-text, light-dark(#18171a, #f4f3f6));\n    --happy-muted: var(--happy-host-muted, light-dark(#5c5862, #b9b4c0));\n    --happy-faint: var(--happy-host-faint, light-dark(#8f8a96, #807b87));\n    --happy-border: var(--happy-host-border, light-dark(#e4e2e8, #343238));\n    --happy-surface: var(--happy-host-surface, light-dark(#f4f3f6, #232226));\n    --happy-accent: var(--happy-host-accent, light-dark(#1683a3, #3cb9d8));\n    --happy-added: var(--happy-host-added, light-dark(#1a7f37, #4ac26b));\n    --happy-removed: var(--happy-host-removed, light-dark(#cf222e, #f47067));\n    --happy-diff-added: var(--happy-host-diff-added, light-dark(#34d058, #3fb950));\n    --happy-diff-removed: var(--happy-host-diff-removed, light-dark(#d73a49, #f85149));\n    --happy-chart-1: var(--happy-host-chart-1, light-dark(#2f7fd6, #5aa2f0));\n    --happy-chart-2: var(--happy-host-chart-2, light-dark(#e07b28, #f29a4e));\n    --happy-chart-3: var(--happy-host-chart-3, light-dark(#2e9e6a, #4cc38a));\n    --happy-chart-4: var(--happy-host-chart-4, light-dark(#8a5cd6, #a989ef));\n    --happy-chart-5: var(--happy-host-chart-5, light-dark(#d4467a, #ec6f9c));\n    --happy-chart-6: var(--happy-host-chart-6, light-dark(#7d8794, #9aa3ae));\n    --happy-scrollbar-thumb: var(--happy-host-scrollbar-thumb, rgb(128 128 128 / 0.32));\n    --happy-scrollbar-thumb-hover: var(… (cut here)"
+ }
+}

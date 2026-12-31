@@ -32,7 +32,7 @@ class SettingsLinksTest {
     }
 
     /** The desktop's IDs whose pages the app has. */
-    private val NAMED = setOf("teams", "roles", "policies", "compute", "devices", "usage", "plugins", "mcp", "system-monitor", "administration", "payments")
+    private val NAMED = setOf("teams", "roles", "policies", "compute", "devices", "usage", "notifications", "plugins", "mcp", "system-monitor", "administration", "payments")
 
     @Test
     fun theDesktopsPagesOpenByItsIds() {
@@ -46,7 +46,7 @@ class SettingsLinksTest {
         }
         // Pages any server may have: opening one asks this one.
         val anywhere = mapOf(
-            "usage" to SettingsPlace.Usage, "plugins" to SettingsPlace.Plugins, "mcp" to SettingsPlace.Plugins,
+            "notifications" to SettingsPlace.Notifications, "usage" to SettingsPlace.Usage, "plugins" to SettingsPlace.Plugins, "mcp" to SettingsPlace.Plugins,
             "system-monitor" to SettingsPlace.SystemMonitor,
             "administration" to SettingsPlace.Administration, "payments" to SettingsPlace.Billing,
         )

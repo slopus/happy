@@ -6,7 +6,6 @@
     <string name="forms_kind_question">Pregunta</string>
     <string name="forms_kind_permission">Cal permís</string>
     <string name="forms_kind_join_computer">Cal aprovació</string>
-    <string name="forms_kind_handbook_apply">Cal revisió</string>
     <string name="forms_kind_secret">Secret sol·licitat</string>
     <string name="forms_kind_other">Et necessita</string>
     <string name="forms_time_left">Queden %1$s per respondre</string>

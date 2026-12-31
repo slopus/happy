@@ -314,6 +314,12 @@ class CloudPushRegistrations(
         return owed
     }
 
+    /** Never report a reserved id, an unanswered registration, or a different member's binding. */
+    internal fun confirmed(account: CloudPushAccount): CloudPushRegistration? {
+        if (!signedIn(account) || leaving.containsKey(account.connectionId)) return null
+        return ledger.snapshot().bindings.firstOrNull { it.account == account && !it.unanswered }?.registration
+    }
+
     /** Bindings whose connections disappeared while the process was not running still need retirement. */
     fun accounts(): List<CloudPushAccount> = ledger.snapshot().bindings.map { it.account }
 

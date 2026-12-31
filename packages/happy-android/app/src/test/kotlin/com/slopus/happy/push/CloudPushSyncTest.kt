@@ -22,15 +22,21 @@ class CloudPushSyncTest {
     private class Server : Transport {
         val asked = mutableListOf<String>()
         var fail = false
+        var statusCode = 200
+        val reports = mutableListOf<String>()
         override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
             asked += "$method $path"
+            if (path.endsWith("/status")) {
+                reports += body!!.decodeToString()
+                return TransportResponse(statusCode, emptyMap(), "{}".toByteArray())
+            }
             if (fail) return TransportResponse(503, emptyMap(), "{}".toByteArray())
-            val json = if (method == "PUT") """{"registration":{"id":"${path.substringAfterLast('/')}","version":"24e65a60-b9a8-4ba4-9605-05d942595948","expiresAt":1796688000000}}""" else ""
+            val json = if (method == "PUT") """{"registration":{"id":"${path.substringAfterLast('/')}","version":"24e65a60-b9a8-4ba4-9605-05d942595948","expiresAt":4102444800000}}""" else ""
             return TransportResponse(if (method == "PUT") 200 else 204, emptyMap(), json.toByteArray())
         }
         override suspend fun close() {}
     }
-    private inner class Fixture(scope: TestScope) {
+    private inner class Fixture(scope: TestScope, reporting: Boolean = false) {
         val accounts = MutableStateFlow(listOf(first))
         val foreground = MutableStateFlow(false)
         val network = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -48,15 +54,66 @@ class CloudPushSyncTest {
             accounts, foreground, network, registrations,
             api = { servers[it]?.let { server -> CloudPushApi(AgentClient(server, "bearer", cloud = true)) } },
             deviceTokens = { tokenReads++; native },
-            exchange = { exchanges += it; exchanging(); HappyPushToken.parse("HappyPushToken[0123456789ABCDEFGHIJKL]")!! },
+            exchange = { exchanges += it; exchanging(); HappyPushToken.parse(if (it == "native-one") "HappyPushToken[0123456789ABCDEFGHIJKL]" else "HappyPushToken[1123456789ABCDEFGHIJKL]")!! },
             notificationsAllowed = { allowed }, appId = "com.slopus.happy.dev", locale = { "en-US" },
             dispatcher = StandardTestDispatcher(scope.testScheduler),
+            status = if (!reporting) null else ({ CloudPushStatus(
+                if (allowed) CloudPushStatus.Authorization.Authorized else CloudPushStatus.Authorization.Denied,
+                CloudPushStatus.Channel.Enabled, false,
+            ) }),
             registered = { registered += it.connectionId },
         )
         init { sync.start(scope.backgroundScope) }
     }
 
-    @Test fun foregroundRenewsCloudBindingButReusesStableRelayExchange() = runTest {
+    @Test fun clientFirstUpgradeRebindsOnConflictAndRetriesOnlyOnce() = runTest {
+        val f = Fixture(this, reporting = true)
+        val server = f.servers.getValue(first)
+        server.statusCode = 404
+        f.foreground.value = true
+        runCurrent()
+        val id = f.ledger.snapshot().bindings.single().registration!!.id
+        val put = "PUT /v0/cloud/push/registrations/$id"
+        val report = "PUT /v0/cloud/push/status"
+        assertEquals(listOf(put, report), server.asked)
+        assertTrue(server.reports.single().contains(id))
+        server.statusCode = 409
+        f.sync.refresh()
+        runCurrent()
+        assertEquals(listOf(put, report, report, put, report), server.asked)
+        server.statusCode = 200
+        f.sync.refresh()
+        runCurrent()
+        assertEquals(listOf(put, report, report, put, report, report), server.asked)
+    }
+
+    @Test fun deniedAndFailedRegistrationsDoNotSendAnIdOrCrossAccounts() = runTest {
+        val f = Fixture(this, reporting = true)
+        f.allowed = false
+        f.foreground.value = true
+        runCurrent()
+        val firstReport = f.servers.getValue(first).reports.single()
+        assertTrue(firstReport.contains("denied"))
+        assertFalse(firstReport.contains("registrationId"))
+        assertEquals(0, f.tokenReads)
+        f.allowed = true
+        f.sync.refresh()
+        runCurrent()
+        val id = f.ledger.snapshot().bindings.single().registration!!.id
+        assertTrue(f.servers.getValue(first).reports.last().contains(id))
+        val next = f.servers.getValue(second)
+        next.fail = true
+        f.accounts.value = listOf(second)
+        runCurrent()
+        assertFalse(next.reports.single().contains("registrationId"))
+        next.fail = false
+        f.sync.refresh()
+        runCurrent()
+        assertFalse(next.reports.last().contains(id))
+        assertTrue(next.reports.last().contains("registrationId"))
+    }
+
+    @Test fun foregroundReusesCurrentBindingAndStableRelayExchange() = runTest {
         val f = Fixture(this)
         runCurrent()
         assertEquals(0, f.tokenReads)
@@ -67,11 +124,11 @@ class CloudPushSyncTest {
         runCurrent()
         f.foreground.value = true
         runCurrent()
-        assertEquals(2, f.servers.getValue(first).asked.size)
+        assertEquals(1, f.servers.getValue(first).asked.size)
         assertEquals(listOf("native-one"), f.exchanges)
         f.sync.start(backgroundScope)
         runCurrent()
-        assertEquals(2, f.servers.getValue(first).asked.size)
+        assertEquals(1, f.servers.getValue(first).asked.size)
     }
 
     @Test fun noPermissionMeansNoTokenReadOrRegistrationUntilExplicitRefresh() = runTest {
@@ -184,6 +241,6 @@ class CloudPushSyncTest {
         f.servers.getValue(second).fail = false
         f.sync.refresh()
         runCurrent()
-        assertEquals(listOf("one", "one", "two"), f.registered)
+        assertEquals(listOf("one", "two"), f.registered)
     }
 }

@@ -37,6 +37,7 @@ updating this table (`scripts/render-scenes.sh --provenance` prints it).
 | `closed-lock-90.webp` | `40f6e860c920db1d39125d3815171900f22fe4fc1703413ade018f56d0582821` | 162 at 60 fps, 90 px | `closed-lock.json` | `f6087f51de1ccc7dea5cfb9853292bc14271e86e9390a8fbc9514b31b32a0ad8` |
 | `memo-90.webp` | `2e0eced25f0b2765250980a68320050f334d31e87fd9d1b1fc9b14f50dfcce92` | 172 at 60 fps, 90 px | `memo.json` | `6d5ae79b258192b10b378ff8b1cd64164022ec107d2032ac38f7c07bb2454cee` |
 | `checkmark-90.webp` | `65896604a6d206e8468e0c6910f9f270b5ce3378b3b3c57cf8ea77a0fad8a87d` | 152 at 60 fps, 90 px | `checkmark.json` | `f4b52290c81e62c6abc5679a597c9e615cae829e3056547be25f88da4e459284` |
+| `tv-90.webp` | `13f6840615a8ed64f706b955f7fbd93796fb39a31261077c6d88ee453fbdd6bb` | 180 at 60 fps, 90 px | `tv.json` | `3aad5efeefedef3fcbb2020a12873a40866141ec898a05f7eb67f15482f765fe` |
 | `magic-wand-384.webp` | `065e4a090d641403e539da2674329a3d8e49f5e3dbe5c393edce9905ef44bf9a` | 180 at 60 fps, 384 px | `magic-wand.json` | `6d23637e2b8e7d8374afdd646633965ae03928b2b113033c2b2dd83da23d32d9` |
 | `robot-384.webp` | `a716da088b7fcbce0c53207c5b4abb5ad0c6473f4edfb6142cef6056536f4958` | 180 at 60 fps, 384 px | `robot.json` | `eeabc392ba20328ce97452eb826dddf3e306129e360ce4847c3b48470ffc053b` |
 | `monkey-hear-no-evil-384.webp` | `fc4634a7f9c6b2b15d518f84d1393a6bdf50202019f8c7c5a8bf9ac3304a8b1d` | 137 at 60 fps, 384 px | `monkey-hear-no-evil.json` | `f5a3569121ec8dd22b939898032094a0e5543e0c092d8fb3f739c5db9392d617` |

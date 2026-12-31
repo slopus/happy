@@ -655,12 +655,12 @@ public actor Store {
                 var app: Int?
                 var preview: References.Preview?
                 do {
-                    let object = try await client.artifact(id)
+                    let object = try await client.artifact(.catalog(id))
                     read = References.artifact(object)
                     preview = References.preview(object)
                     // An app's card opens it full screen; unread, it is a plain card.
                     if let entry = References.entry(object),
-                       (try? await client.artifactPage(id, version: entry.version, path: entry.path))?.mode == .app {
+                       (try? await client.artifactPage(.catalog(id), version: entry.version, path: entry.path))?.mode == .app {
                         app = entry.version
                     }
                 } catch AgentClientError.status(404, _, _) {

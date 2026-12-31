@@ -9,25 +9,30 @@ import UIKit
 /// (`-serverdocuments`): the `documents` flag on, and tasks with content as
 /// happy-cluster lists them, their content and conversations.
 /// `-open document:<agent>` or `-open todolist:<agent>` opens one's screen, `-open agentlink:<agent>`
-/// its conversation as a link or a notification does.
+/// its conversation as a link or a notification does; `-chatted -longchat`: with thirty turns in it.
 /// `-access read` is a person who may only read them; `-accessto read|none <seconds>` changes it while
 /// the screen is open, as someone else would. `-panel chat` opens the right sidebar, `-chatted` with a
 /// turn in it, `chattyping` with its keyboard up; `-panel refused` adds a todo just as someone takes
 /// editing away, `-panel completed` shows a list's completed ones. `-open composemenu` is compose's list
 /// (`-createfails`: the first one made there is refused).
-/// `-becomes document|todo_list|whiteboard <seconds>`: the plain task "Offsite" (`offsite`) turns into one
+/// `-becomes document|todo_list|quest|artifact|whiteboard <seconds>`: the plain task "Offsite" (`offsite`) turns into one
 /// while it is open. `-named <seconds>`: an unnamed one is named that long after it was made.
 /// `-resize <width> <seconds> [<width> <seconds>…]`: an iPad's window made that wide, that long after it
 /// opened (0 for the whole screen), as a drag of its edge does. `-long`: "Launch plan" is many screens long.
 /// `-documentsoff`: the same server with the flag off.
 /// `-withvault`: a vault beside them ("Launch files"), in the sidebar and in search, with two files that open.
 /// `-loses vault|<agent> <path part> <seconds>`: the person loses it that long after the server is first asked for a path with that in it.
+/// With `-quests`, `ClusterQuests`' too, served as the tasks they are; alone, the server has no documents.
+/// With `-taskartifacts`, `ClusterTaskArtifacts`' too.
 actor ClusterServerDocuments {
-    static let served = ProcessInfo.processInfo.arguments.contains("-serverdocuments")
+    static let documents = ProcessInfo.processInfo.arguments.contains("-serverdocuments")
+    static let served = documents || ClusterQuests.served
     static let off = ProcessInfo.processInfo.arguments.contains("-documentsoff")
     static let shared = ClusterServerDocuments()
     static let withVault = ProcessInfo.processInfo.arguments.contains("-withvault")
-    static let items = (withVault ? ["vault:launchfiles"] : []) + ["docplan", "listlaunch", "docnotes", "offsite"].map { "task:task-" + $0 }
+    static let items = (withVault ? ["vault:launchfiles"] : []) + (ClusterQuests.served ? ["qstrelaunch"] : []).map { "task:task-" + $0 }
+        + (documents ? ["docplan", "listlaunch", "docnotes", "offsite"] : ["offsite"]).map { "task:task-" + $0 }
+        + (ClusterTaskArtifacts.served ? ClusterTaskArtifacts.made.map { "task:task-" + $0.id } : [])
     static let now = 1_798_000_000_000.0
 
     private struct Held {
@@ -39,6 +44,14 @@ actor ClusterServerDocuments {
         var draft = false
         var isPrivate = false
         var version = 1
+        var owner = "steve"
+        /// The person is in it.
+        var joined = true
+        /// It has a picture (`ClusterServer.cardImage`).
+        var pictured = false
+        /// An artifact's type and newest version.
+        var artifactType = "html"
+        var artifactVersion = 1
     }
 
     private var held: [String: Held] = [:]
@@ -61,10 +74,13 @@ actor ClusterServerDocuments {
     init() {
         held = [
             "docplan": Held(about: .document, name: "Launch plan", emoji: "🚀"), "docnotes": Held(about: .document, name: "Interview notes"),
-            "docbare": Held(about: .document, name: "Written by an agent"), "docempty": Held(about: .document, name: "New Task"), "listlaunch": Held(about: .todoList, name: "Launch checklist", emoji: "✅"),
+            "docbare": Held(about: .document, name: "Written by an agent"), "docmixed": Held(about: .document, name: "תוכנית ההשקה"), "docempty": Held(about: .document, name: "New Task"), "listlaunch": Held(about: .todoList, name: "Launch checklist", emoji: "✅"),
             "listtrip": Held(about: .todoList, name: "Offsite in Lisbon"), "listempty": Held(about: .todoList, name: "Someday"),
             "offsite": Held(name: "Offsite"),
         ]
+        if !Self.documents { held = held.filter { $0.key == "offsite" } }
+        if ClusterQuests.served { for quest in ClusterQuests.made { held[quest.id] = Held(about: .quest, name: quest.name, emoji: quest.emoji, owner: quest.owner, joined: quest.joined, pictured: quest.pictured) } }
+        if ClusterTaskArtifacts.served { for one in ClusterTaskArtifacts.made { held[one.id] = Held(about: .artifact, name: one.name, emoji: one.emoji, artifactType: one.type) } }
         var long: [(type: String, text: String, props: [String: YAny])] = []
         if ProcessInfo.processInfo.arguments.contains("-long") { for line in 1...80 { long.append(("paragraph", "Line \(line)", [:])) } }
         content[ServerDocument.Ref(.document, "docplan")] = Self.write(long + [
@@ -81,6 +97,14 @@ actor ClusterServerDocuments {
             ("quote", "Small and finished beats large and almost.", [:]),
         ])
         content[ServerDocument.Ref(.document, "docnotes")] = Self.write([("paragraph", "Three people, three very different mornings.", [:])])
+        content[ServerDocument.Ref(.document, "docmixed")] = Self.write([
+            ("heading", "תוכנית ההשקה", ["level": .number(1)]),
+            ("paragraph", "אנחנו משחררים מסמכים ורשימות ביום שלישי, וכל מה שנשאר כתוב כאן.", [:]),
+            ("bulletListItem", "מסמכים שכותבים יחד, בזמן אמת", [:]), ("bulletListItem", "Written in English, between the others", [:]), ("bulletListItem", "רשימות שכל אחד יכול לסמן ב-Happy", [:]),
+            ("numberedListItem", "أولا نتفق على الإعلان", [:]), ("numberedListItem", "Then record the short demo", [:]), ("numberedListItem", "وأخيرا نخبر فريق الدعم", [:]),
+            ("checkListItem", "להסכים על ההודעה", ["checked": .bool(true)]), ("checkListItem", "Tell support what is new", ["checked": .bool(false)]), ("checkListItem", "להקליט את ההדגמה הקצרה לפני יום שלישי בבוקר", ["checked": .bool(false)]),
+            ("quote", "קטן וגמור עדיף על גדול וכמעט.", [:]), ("codeBlock", "let launch = \"שלישי\"", [:]),
+        ])
         content[ServerDocument.Ref(.document, "docempty")] = YDoc(clientID: 7)
         content[ServerDocument.Ref(.document, "docbare")] = Self.bare(["Its blocks have no IDs,", "as another editor may write them."])
         let launch = ["Agree on the announcement", "Record the short demo", "Tell support what is new", "Check the pricing page in every language", "Book the room for Tuesday"]
@@ -141,7 +165,7 @@ actor ClusterServerDocuments {
     // MARK: Its tasks
 
     private func about(_ id: String) -> JSONValue? {
-        guard !Self.off, let task = held[id], let kind = task.about?.wire ?? task.odd else { return nil }
+        guard let task = held[id], task.about.map({ !Self.off || $0 == .quest }) ?? !Self.off, let kind = task.about?.wire ?? task.odd else { return nil }
         return .object(["kind": .string(kind), "id": .string(id), "format": .number(1)])
     }
 
@@ -153,11 +177,26 @@ actor ClusterServerDocuments {
 
     private func task(_ id: String) -> JSONValue {
         guard let one = held[id] else { return .null }
-        var task: [String: JSONValue] = ["id": .string("task-" + id), "name": .string(one.name), "ownerUserId": .string("steve"), "status": .string("active"), "canEdit": .bool(writes),
+        var task: [String: JSONValue] = ["id": .string("task-" + id), "name": .string(one.name), "ownerUserId": .string(one.owner), "status": .string("active"), "canEdit": .bool(writes),
                                          "draft": .bool(one.draft), "private": .bool(one.isPrivate), "version": .string("\(one.version)"), "agent": agent(id)]
         if let emoji = one.emoji { task["avatar"] = .object(["kind": .string("emoji"), "emoji": .string(emoji)]) }
+        if one.pictured { task["avatar"] = Self.picture }
         if let about = about(id) { task["about"] = about }
         return .object(task)
+    }
+
+    private static let picture = JSONValue.object(["kind": .string("image"), "thumbhash": .string(ClusterServer.cardImage.thumbhash), "source": .string("user")])
+
+    /// `GET /v0/quests`: those there are, newest first, and last one as a
+    /// server lists it whose quests are no tasks yet.
+    private func quests() -> JSONValue {
+        let order = ClusterQuests.made.map(\.id)
+        let ids = held.keys.filter { held[$0]?.about == .quest }.sorted { (order.firstIndex(of: $0) ?? -1) < (order.firstIndex(of: $1) ?? -1) }
+        return .object(["quests": .array(ids.map { id in
+            let one = held[id]!, task = task(id)
+            return .object(["id": .string(id), "agentId": .string(id), "taskId": .string("task-" + id), "name": .string(one.name), "avatar": task["avatar"] ?? .null, "ownerUserId": .string(one.owner),
+                            "creatorAgentId": .null, "private": .bool(one.isPrivate), "createdAt": .number(Self.now), "updatedAt": .number(Self.now), "version": .number(Self.now), "taskVersion": .string("\(one.version)")])
+        } + [.object(["id": .string("qsthiring"), "name": .string("Hiring"), "avatar": .null, "ownerUserId": .null, "creatorAgentId": .null, "version": .number(1)])])])
     }
 
     private static func text(_ value: JSONValue) -> String { String(decoding: (try? JSONEncoder().encode(value)) ?? Data(), as: UTF8.self) }
@@ -166,7 +205,7 @@ actor ClusterServerDocuments {
     func added(to bootstrap: String) -> String {
         let ids = held.keys.sorted()
         return bootstrap.replacingOccurrences(of: #""tasks":["#, with: #""tasks":["# + ids.map { Self.text(task($0)) + "," }.joined())
-            .replacingOccurrences(of: #""taskMemberships":["#, with: #""taskMemberships":["# + ids.map { #"{"taskId":"task-\#($0)"},"# }.joined())
+            .replacingOccurrences(of: #""taskMemberships":["#, with: #""taskMemberships":["# + ids.filter { held[$0]?.joined == true }.map { #"{"taskId":"task-\#($0)"},"# }.joined())
             .replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"search":true,"taskDrafts":true,"entityAvatars":true,"entityIcons":true,"entityArt":true,"entityEmoji":true,"entityCanEdit":true,"#)
     }
 
@@ -179,15 +218,17 @@ actor ClusterServerDocuments {
             Self.text(.object([key: .string(value), "previousVersion": .string("\(previous)"), "version": .string("\(one.version)"), "changes": .object(changes)]))
         }
         var events = [(type: "task.updated", payload: event("taskId", "task-" + id, changes))]
-        if let about = changes["about"] { events.append((type: "agent.updated", payload: event("agentId", id, ["about": about]))) }
+        if let about = changes["about"] { events.append((type: "agent.updated", payload: event("agentId", id, ["about": about].merging(changes.filter { $0.key == "updatedAt" }) { $1 }))) }
+        if one.about == .quest { events.append((type: Quest.event, payload: #"{"questId":"\#(id)"}"#)) }
         return events
     }
 
     /// Someone else changes what the person may do; the events to tell.
     func change(_ id: String, to access: String) -> [(type: String, payload: String)] {
         if access == "none" {
-            held[id] = nil
-            return [(type: "task.removed", payload: #"{"taskId":"task-\#(id)"}"#)]
+            let quest = held.removeValue(forKey: id)?.about == .quest
+            // A quest made private is said by its list alone, naming none.
+            return quest ? [(type: Quest.event, payload: "{}")] : [(type: "task.removed", payload: #"{"taskId":"task-\#(id)"}"#)]
         }
         writes = access != "read"
         return [(type: "policies.changed", payload: "{}")]
@@ -262,10 +303,22 @@ actor ClusterServerDocuments {
         if let known = ServerDocument.Kind(wire: kind, format: 1) {
             held["offsite"]?.about = known
             let ref = ServerDocument.Ref(known, "offsite")
+            if known == .quest || known == .artifact { return updated("offsite", ["about": about("offsite")!, "updatedAt": .number(Self.now)]) }
             if known == .document { content[ref] = Self.write([("heading", "Offsite", ["level": .number(1)]), ("paragraph", "Lisbon, the first week of March.", [:])]) } else { todos[ref] = [Self.todo("o1", "offsite", "Book the house", key: "a0")] }
         } else { held["offsite"]?.odd = kind }
         guard let about = about("offsite") else { return [] }
         return updated("offsite", ["about": about])
+    }
+
+    /// Its agent makes the next version of the artifact `id`'s task holds.
+    func makeVersion(_ id: String) -> [(type: String, payload: String)] {
+        guard var one = held[id], one.about == .artifact else { return [] }
+        one.artifactVersion += 1
+        held[id] = one
+        return [(type: TaskArtifact.event, payload: Self.text(.object([
+            "taskArtifactId": .string(id), "agentId": .string(id), "previousVersion": .string(ClusterTaskArtifacts.stamp(id, one.artifactVersion - 1)), "version": .string(ClusterTaskArtifacts.stamp(id, one.artifactVersion)),
+            "changes": ClusterTaskArtifacts.changes(id, name: one.name, type: one.artifactType, version: one.artifactVersion),
+        ])))]
     }
 
     /// The server names an unnamed one.
@@ -292,8 +345,12 @@ actor ClusterServerDocuments {
         }
         let missing = ok(.object(["code": .string("not_found"), "error": .string("Not found")]), 404)
         if method == "GET", route == "/v0/config" {
-            let kinds = ServerDocument.Kind.allCases.map { JSONValue.object(["kind": .string($0.wire), "format": .number(1)]) }
-            return ok(.object(["config": .object(["taskContentKinds": .array(Self.off ? [] : kinds), "featureFlags": .array(Self.off ? [] : [.string(ServerDocument.featureFlag)])])]))
+            let documents = Self.documents && !Self.off, quests = ClusterQuests.served
+            let kinds = ServerDocument.Kind.allCases.filter { $0.isMade ? documents : $0 == .quest && quests }.map { JSONValue.object(["kind": .string($0.wire), "format": .number(1)]) }
+            return ok(.object(["config": .object(["taskContentKinds": .array(kinds), "featureFlags": .array((documents ? [.string("documents")] : []) + (quests ? [.string(Quest.featureFlag)] : []) + (ClusterTaskArtifacts.served && !Self.off ? [.string(TaskArtifact.featureFlag)] : []))])]))
+        }
+        if ClusterQuests.served, method == "GET", route == "/v0/quests" {
+            return ClusterQuests.fails ? ok(.object(["error": .string("internal")]), 500) : ok(ClusterQuests.none ? .object(["quests": .array([])]) : quests())
         }
         if Self.withVault, method == "GET", let answer = vault(route) { return (answer, []) }
         if method == "POST", route == "/v0/search" {
@@ -302,6 +359,7 @@ actor ClusterServerDocuments {
             for (id, one) in held.sorted(by: { $0.key < $1.key }) where !asked.isEmpty && one.name.lowercased().contains(asked) {
                 var result: [String: JSONValue] = ["type": .string("task"), "key": .string("task:task-" + id), "rank": .number(Double(found.count + 1)), "id": .string("task-" + id), "agentId": .string(id), "title": .string(one.name), "joined": .bool(true)]
                 if let about = about(id) { result["about"] = about }
+                if one.about == .quest { result["taskId"] = result["id"]; result["avatar"] = task(id)["avatar"]; result["joined"] = .bool(one.joined) }
                 found.append(.object(result))
             }
             // Vaults only where the phone asks for them.
@@ -331,9 +389,16 @@ actor ClusterServerDocuments {
         if parts[1] == "tasks" {
             let id = parts[2].hasPrefix("task-") ? String(parts[2].dropFirst(5)) : names[parts[2]] ?? ""
             guard held[id] != nil else { return nil }
+            if parts.count == 4, parts[3] == "avatar", method == "GET", held[id]?.pictured == true { return (HTTP1Response(status: 200, headers: ["content-type": "image/png"], body: ClusterServer.cardImage.png), []) }
+            if parts.count == 4, parts[3] == "join", method == "POST" {
+                held[id]?.joined = true
+                let membership = JSONValue.object(["taskId": .string("task-" + id), "orderKey": .string("a"), "userId": .string("steve")])
+                return ok(.object(["task": task(id), "membership": membership]), 200, [(type: "task.joined", payload: Self.text(.object(["membership": membership])))])
+            }
             if parts.count == 4, parts[3] == "avatar", method == "PUT" || method == "DELETE" {
                 let emoji = sent?["emoji"]?.stringValue
                 held[id]?.emoji = emoji
+                held[id]?.pictured = false
                 return ok(.object(["task": task(id)]), 200, updated(id, ["avatar": emoji.map { .object(["kind": .string("emoji"), "emoji": .string($0)]) } ?? .null]))
             }
             guard parts.count == 3 else { return nil }
@@ -355,7 +420,11 @@ actor ClusterServerDocuments {
         }
         guard let kind = ServerDocument.Kind.allCases.first(where: { $0.entry.path == parts[1] }) else { return nil }
         let ref = ServerDocument.Ref(kind, parts[2]), rest = parts.dropFirst(3).joined(separator: "/")
-        guard !Self.off, held[ref.id]?.about == kind else { return missing }
+        let absent = kind == .artifact ? ok(.object(["code": .string("not_found"), "error": .string("No such agent.")]), 404) : missing
+        guard Self.documents, !Self.off, let one = held[ref.id], one.about == kind else { return absent }
+        if kind == .artifact {
+            return ClusterTaskArtifacts.answer(method, parts, name: one.name, type: one.artifactType, version: one.artifactVersion, writes: writes).map { ($0, []) } ?? absent
+        }
         // Someone who may only read changes nothing.
         guard method == "GET" || writes || ["subscribe", "unsubscribe", "presence"].contains(rest) else {
             return ok(.object(["code": .string("forbidden"), "error": .string("You can only read this.")]), 403)
@@ -404,9 +473,29 @@ actor ClusterServerDocuments {
             let mode = JSONValue.object(["providerId": .string("claude-code"), "modelId": .string("anthropic/opus-5"), "effort": .string("high"), "serviceTier": .null, "permissionMode": .string("auto")])
             return (.object(["agent": agent(id), "mode": mode, "pending": .array([]), "slashCommands": .array([])]), [])
         }
+        // Taken, and counted for a test to read.
+        if ClusterTaskArtifacts.served, method == "POST", rest == "send" {
+            updates += 1
+            let count = updates
+            Task { @MainActor in UpdatesProbe.show(count) }
+            return (.object([:]), [])
+        }
         guard method == "GET", rest == "messages" else { return nil }
         guard ProcessInfo.processInfo.arguments.contains("-chatted") else { return (.object(["hasMore": .bool(false), "runs": .array([])]), []) }
         func text(_ words: String) -> JSONValue { .array([.object(["type": .string("text"), "text": .string(words)])]) }
+        // `-longchat`: turns enough to scroll through, each named by its number.
+        if ProcessInfo.processInfo.arguments.contains("-longchat") {
+            func turn(_ number: Int) -> JSONValue {
+                let at = Self.now + Double(number) * 60_000, run = "r\(number)"
+                let asked: [String: JSONValue] = ["id": .string("q\(number)"), "role": .string("user"), "createdAt": .number(at), "status": .string("accepted"), "delivery": .string("queue"), "mode": .null,
+                                                  "runId": .string(run), "metadata": .object([:]), "content": text("Question \(number)")]
+                let answered: [String: JSONValue] = ["id": .string("a\(number)"), "role": .string("agent"), "createdAt": .number(at + 8000), "metadata": .object([:]),
+                                                     "content": text("Answer \(number).\n\nA second line of it.")]
+                return .object(["id": .string(run), "status": .string("completed"), "startedAt": .number(at), "endedAt": .number(at + 9000), "reason": .string("completed"),
+                                "messages": .array([.object(asked), .object(answered)])])
+            }
+            return (.object(["hasMore": .bool(false), "runs": .array((1...30).map(turn))]), [])
+        }
         return (.object(["hasMore": .bool(false), "runs": .array([.object([
             "id": .string("r"), "status": .string("completed"), "startedAt": .number(Self.now), "endedAt": .number(Self.now + 9000), "reason": .string("completed"),
             "messages": .array([
@@ -428,6 +517,7 @@ actor ClusterServerDocuments {
     /// `-open` and `-panel`, on home in the phone's stack or the app's shell.
     @MainActor static func open(_ open: String, session: Session, home: AgentHomeViewController, window: UIWindow, show: (UIViewController) -> Void) async -> Bool {
         UpdatesProbe.install(in: window)
+        if ProcessInfo.processInfo.arguments.contains("-sizes") { sizes(window) }
         await known(session)
         if open == "composemenu" {
             show(NewTabViewController(session: session))
@@ -435,6 +525,11 @@ actor ClusterServerDocuments {
         }
         if open.hasPrefix("agentlink:") {
             show(ChatViewController(session: session, agentId: String(open.dropFirst("agentlink:".count)), title: "", spaceId: nil, intro: nil))
+            return true
+        }
+        if open.hasPrefix("questlink:") {
+            // As a tap on `happy://quests/<id>` in a message.
+            home.openReference(.init(kind: "quest", id: String(open.dropFirst("questlink:".count))), references: session.snapshot.references, rows: session.snapshot.allRows, session: session)
             return true
         }
         guard let ref = ServerDocument.Ref(open) else { return false }
@@ -465,6 +560,25 @@ actor ClusterServerDocuments {
                 try? await Task.sleep(for: .seconds(seconds))
                 let screen = window.screen.bounds
                 window.frame = CGRect(x: 0, y: 0, width: width == 0 ? screen.width : width, height: screen.height)
+            }
+        }
+    }
+
+    @MainActor private static func folds(_ window: UIWindow) -> String {
+        guard #available(iOS 27.1, *) else { return "" }
+        let all = window.reservedRegions(kind: .division, options: .includeInactive) + window.reservedRegions(kind: .occlusion, options: .includeInactive)
+        return " bar=\(window.traitCollection.verticalBarEdge.rawValue) folds=" + all.map { "\($0.kind == .division ? "div" : "occ")\($0.frame) m=\($0.margins) on=\($0.isActive)" }.joined(separator: "; ")
+    }
+
+    /// `-sizes`: the window's size, class and safe area on the console, whenever they change.
+    @MainActor private static func sizes(_ window: UIWindow) {
+        Task {
+            var last = ""
+            while !Task.isCancelled {
+                let traits = window.traitCollection, safe = window.safeAreaInsets
+                let now = "SIZES \(window.bounds.size) h=\(traits.horizontalSizeClass.rawValue) v=\(traits.verticalSizeClass.rawValue) safe=\(safe) idiom=\(traits.userInterfaceIdiom.rawValue) scale=\(traits.displayScale)" + folds(window)
+                if now != last { print(now); last = now }
+                try? await Task.sleep(for: .milliseconds(200))
             }
         }
     }

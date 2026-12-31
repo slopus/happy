@@ -189,18 +189,66 @@ class ContentTasksTest {
     @Test fun turningTheFlagOffForgetsNothingAndIsRemembered() = runBlocking {
         has("a")
         val tasks = tasks().reading("a")
-        eventually { tasks.on }
-        assertEquals(ContentKind.entries.toList(), tasks.offer.value!!.kinds)
+        eventually { tasks.shows(ContentKind.Document) }
+        assertEquals(listOf(ContentKind.Document, ContentKind.TodoList), tasks.offer.value!!.kinds)
+        assertFalse("each by its own flag", tasks.shows(ContentKind.Quest))
         config.value = offered()
-        eventually { !tasks.on }
-        assertEquals(ContentOffer(false), tasks.offer.value)
+        eventually { !tasks.shows(ContentKind.Document) }
+        assertEquals(ContentOffer(emptySet()), tasks.offer.value)
         tasks.settled()
         delay(30)
         assertTrue(forgotten.isEmpty())
         // As the phone starts it says what it last knew, before the server does.
         config.value = null
         val again = tasks()
-        eventually { again.offer.value == ContentOffer(false) }
+        eventually { again.offer.value == ContentOffer(emptySet()) }
+    }
+
+    /** Quests are on by their own flag, remembered as such; what an older build kept says of documents and todo lists alone. */
+    @Test fun questsAreOnByTheirOwnFlag() = runBlocking {
+        config.value = Json.parseToJsonElement("""{"featureFlags":["quests"],"taskContentKinds":[{"kind":"quest","format":1}]}""").jsonObject
+        val quests = ContentOffer(setOf(ContentKind.Quest), listOf(ContentKind.Quest))
+        val tasks = tasks()
+        eventually { tasks.offer.value == quests }
+        eventually { "\"on\":\"false\"" in disk.value.toString() }
+        config.value = null
+        val again = tasks()
+        eventually { again.offer.value == quests }
+        disk.value = Json.parseToJsonElement("""{"on":"true","kinds":["document","todo_list"],"held":{"a":"document"}}""").jsonObject
+        val updated = tasks()
+        eventually { updated.offer.value == ContentOffer(setOf(ContentKind.Document, ContentKind.TodoList), listOf(ContentKind.Document, ContentKind.TodoList)) }
+    }
+
+    /** One gone from the server's list of quests is asked for, and only one this phone knows: archived it is still theirs, private it isn't. */
+    @Test fun aQuestThatLeftTheListIsAskedFor() = runBlocking {
+        has("q", "Bridge", "quest")
+        has("z", "Tower", "quest")
+        val tasks = tasks()
+        theirs["q"] = false
+        tasks.unlisted(setOf("q", "z", "never met"))
+        eventually { forgotten == listOf("q" to ContentKind.Quest) && asked.toSet() == setOf("q", "z") }
+        delay(30)
+        assertEquals(1, forgotten.size)
+    }
+
+    /** What its content turned out to be is this phone's to know, until it changes or goes. */
+    @Test fun oneThisAppCantShowIsPlainUntilItChanges() = runBlocking {
+        has("a", "Plan", "artifact")
+        val tasks = tasks()
+        tasks.plain("a")
+        event("taskArtifact.updated", buildJsonObject { put("taskArtifactId", "b") })
+        delay(30)
+        assertEquals(setOf("a"), tasks.plain.value)
+        event("taskArtifact.updated", buildJsonObject { put("taskArtifactId", "a") })
+        eventually { tasks.plain.value.isEmpty() }
+        // Or may have, unheard: the snapshot was read again.
+        tasks.plain("a")
+        tasks.settled()
+        assertTrue(tasks.plain.value.isEmpty())
+        tasks.plain("a")
+        theirs["a"] = false
+        left("a")
+        eventually { forgotten == listOf("a" to ContentKind.Artifact) && tasks.plain.value.isEmpty() }
     }
 
     /** A refused change turns editing off until its task is read anew, and asks whether it is still theirs. */

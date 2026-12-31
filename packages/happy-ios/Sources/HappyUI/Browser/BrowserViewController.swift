@@ -40,7 +40,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     private let originalURL: URL
     private let session: Session?
     private let agentID: String?
-    private let artifactID: String?
+    private let artifact: ArtifactSource?
     /// The computer a link names: its page opens through it, and the header says which it is.
     private let computer: BrowserComputer?
     private(set) var page: BrowserPage?
@@ -79,7 +79,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     /// An artifact's page: when to load it again.
     private let retrier: PageRetrier
     var retryState: PageRetry { retrier.state }
-    private lazy var waiting = ConnectionWaitView(dark: isApp)
+    private lazy var waiting = ConnectionWaitView(dark: isApp && !isUnderBar)
     /// The document in the web view arrived and hasn't broken off: what
     /// fails after it leaves it there.
     private var showsDocument = false
@@ -87,10 +87,15 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     private var counted = false
     private var sceneWatches: [NSObjectProtocol] = []
     private let isApp: Bool
+    /// An app under a screen's own bar (a task's artifact), which has the way
+    /// out: the page starts below the bar, on the app's own ground.
+    private let isUnderBar: Bool
     /// Where an app's close button is, as its page is told.
     var appClose = AppPageScripts.Close(corner: .topStart, box: 0, rightToLeft: false)
     /// An app's page finished loading.
     var appLoaded: (() -> Void)?
+    /// The page finished loading, an app's or not.
+    var finished: (() -> Void)?
     /// An app's page asked to close (`happyApp.close()`).
     var appClosed: (() -> Void)?
     /// Every value the loading bar takes, in order (tests).
@@ -104,9 +109,10 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     var linkActions: (@MainActor () -> [UIMenuElement])?
     lazy var shareItem = UIBarButtonItem(image: .icon(.ionicons("share-outline"), size: 22), menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.shareActions() ?? []) }]))
 
-    init(url: URL, session: Session? = nil, agentID: String? = nil, artifactID: String? = nil, computer: BrowserComputer? = nil, page: BrowserPage? = nil, app: Bool = false) {
-        originalURL = url; self.session = session; self.agentID = agentID; self.artifactID = artifactID; self.computer = computer; self.page = page
+    init(url: URL, session: Session? = nil, agentID: String? = nil, artifact: ArtifactSource? = nil, computer: BrowserComputer? = nil, page: BrowserPage? = nil, app: Bool = false, underBar: Bool = false) {
+        originalURL = url; self.session = session; self.agentID = agentID; self.artifact = artifact; self.computer = computer; self.page = page
         isApp = app
+        isUnderBar = app && underBar
         retrier = PageRetrier()
         super.init(nibName: nil, bundle: nil)
         title = Self.isSynthetic(url) ? nil : BrowserPolicy.Loopback.shown(url).host
@@ -116,7 +122,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
 
     /// An artifact's page, which waits out its connection. An agent's dev
     /// server and a Space have their own ways.
-    private var waits: Bool { artifactID != nil || page?.isArtifact == true }
+    private var waits: Bool { artifact != nil || page?.isArtifact == true }
 
     private var computerName: String { session?.computerName ?? Strings.agentConnection }
     /// A bundled artifact's made-up origin, which means nothing outside.
@@ -155,7 +161,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
             linkWatch = session.watchHeader { [weak self] state in self?.linkChanged(state) }
         }
         open()
-        if let session, let agentID, !agentID.isEmpty, artifactID == nil {
+        if let session, let agentID, !agentID.isEmpty, artifact == nil {
             let changes = BrowserAgentCompute(client: session.client, store: session.store).changes(agentID: agentID)
             computeWatch = Task { [weak self] in
                 for await change in changes {
@@ -212,9 +218,10 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         do {
             if page == nil {
                 guard let session else { throw BrowserError.unavailable }
-                if let artifactID {
-                    // A live artifact opens where it was made, never in a workspace guessed for it.
-                    page = try await BrowserPage.live(client: session.client, url: originalURL, artifactID: artifactID)
+                if let artifact {
+                    // A live artifact opens where it was made, never in a workspace guessed for it; a task's is never live.
+                    guard case .catalog(let id) = artifact else { throw BrowserError.unavailable }
+                    page = try await BrowserPage.live(client: session.client, url: originalURL, artifactID: id)
                 } else if let computer {
                     // Asked for on every open: it goes through an agent on the computer now.
                     let network = BrowserAgentNetwork(client: session.client, computerID: computer.id, agentID: computer.agentID)
@@ -284,6 +291,27 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         if page?.isSpace != true { HeaderBar.edge(web.scrollView, in: header) }
     }
 
+    /// The page is there: its ground is its own from here. WebKit lays a
+    /// page that doesn't ask for the whole screen out above the home
+    /// indicator, and gives the band under it the page's background only in
+    /// a web view that is opaque. A Space and an app fill the screen.
+    private func takeGround() {
+        guard let web, showsDocument, !web.isOpaque, !isApp, page?.isSpace != true else { return }
+        web.isOpaque = true
+        // One of ours stays; without one WebKit keeps it the page's.
+        web.scrollView.backgroundColor = nil
+        // Under the header it stays ours: its words and buttons are drawn
+        // for that, whatever the page's colour is.
+        let head = UIView(frame: CGRect(x: -Self.beyond, y: -Self.beyond, width: web.bounds.width + Self.beyond * 2, height: Self.beyond))
+        head.autoresizingMask = .flexibleWidth
+        head.backgroundColor = UIColor(Palette.surface)
+        head.isUserInteractionEnabled = false
+        web.scrollView.insertSubview(head, at: 0)
+    }
+
+    /// Farther than a page is ever pulled past its edge.
+    private static let beyond: CGFloat = 4000
+
     /// Only the main frame of this private Space gets numeric offsets. No
     /// script message handler or grant channel is exposed to the page.
     /// A new document needs the current values before its first script.
@@ -320,7 +348,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     /// Nothing of the browser's: no swipe back or forward, no link
     /// previews, and a page that stays where it is under the finger.
     private func makeApp(_ web: WKWebView) {
-        view.backgroundColor = .black
+        view.backgroundColor = isUnderBar ? UIColor(Palette.surface) : .black
         let content = web.configuration.userContentController
         content.removeScriptMessageHandler(forName: AppPageScripts.modeMessage)
         content.add(AppPageScripts.Modes { [weak self] app in self?.appDeclared(app) }, name: AppPageScripts.modeMessage)
@@ -358,6 +386,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     private func loadingChanged(_ isLoading: Bool) {
         updateHeader()
         if isLoading { setProgress { $0.begin() }; return }
+        takeGround()
         // A failure says so in its own callback, which may come just after:
         // only a load that ended without one fills the bar.
         DispatchQueue.main.async { [weak self] in
@@ -635,11 +664,12 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     /// An artifact's page goes as the artifact's own link, which opens from
     /// anywhere (`CopyLinkItem`: the server's web address, or a share
     /// link): never the page's own origin, which only this phone serves.
+    /// A task's artifact goes as its task's link.
     private var artifactLink: URL? {
-        guard let artifactID, let session else { return nil }
-        return CopyLinkItem.link(.reference(.init(kind: .artifact, id: artifactID)), in: session).flatMap(URL.init(string:))
+        guard let artifact, let session else { return nil }
+        return CopyLinkItem.link(.reference(.init(kind: artifact.isTask ? .agent : .artifact, id: artifact.id)), in: session).flatMap(URL.init(string:))
     }
-    private var shareURL: URL { artifactLink ?? (artifactID == nil ? currentURL : originalURL) }
+    private var shareURL: URL { artifactLink ?? (artifact == nil ? currentURL : originalURL) }
 
     /// An artifact's files, each to share or save, after the link: what
     /// the artifact's screen offers (`ArtifactViewController`).
@@ -681,7 +711,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         super.viewDidLayoutSubviews()
         waiting.frame = view.bounds
         let layout = BrowserLayout(size: view.bounds.size, top: view.safeAreaInsets.top, sides: LayoutInsets(view.safeAreaInsets))
-        web?.frame = layout.web
+        web?.frame = isUnderBar ? layout.underBar : layout.web
         // An app has no header: its page runs under nothing.
         if !isApp && page?.isSpace != true { web?.obscuredContentInsets = UIEdgeInsets(layout.obscured) }
         progressView.frame = layout.progress
@@ -712,6 +742,8 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         crashReload = nil
         if isApp, !webView.scrollView.isScrollEnabled { webView.scrollView.pinchGestureRecognizer?.isEnabled = false }
         if isApp { appLoaded?() }
+        takeGround()
+        finished?()
         if waits, !retrier.isWaiting { retrier.end(); counted = false }
         updateHeader()
     }
@@ -838,7 +870,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         }
         if mainFrame, let page,
            BrowserPolicy.Authority(url: BrowserPolicy.Loopback.alias(url) ?? url) != BrowserPolicy.Authority(url: page.url),
-           artifactID != nil || page.isSpace, action.navigationType == .linkActivated {
+           artifact != nil || page.isSpace, action.navigationType == .linkActivated {
             openBrowser(url, session: session, agentID: agentID)
             return .cancel
         }

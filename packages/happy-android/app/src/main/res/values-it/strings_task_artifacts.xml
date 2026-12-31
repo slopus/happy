@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_task_artifacts.xml in it: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="content_chat_artifact">Chiedi di questo artefatto o fallo modificare all\'agente.</string>
+    <string name="content_chat_artifact_reader">Chiedi all\'agente di questo artefatto.</string>
+    <string name="content_ask_artifact_summary">Riassumi questo artefatto</string>
+    <string name="content_ask_artifact_improve">Migliora questo artefatto</string>
+    <string name="content_ask_artifact_made">Com\'è stato fatto?</string>
+</resources>

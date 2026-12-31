@@ -81,8 +81,8 @@ final class GenUIClusterSecretFormViewController: SettingsPageViewController, UI
                 if prefill.id != nil, prefill.owner != nil {
                     if let ownerOnly {
                         moving = ownerOnly
-                    } else if case .version(let artifactId, let version) = card {
-                        moving = (try? await client.clusterSecretOwnerOnly(artifactId: artifactId, version: version)) ?? false
+                    } else if case .version(let source, let version) = card {
+                        moving = (try? await client.clusterSecretOwnerOnly(source, version: version)) ?? false
                     }
                 }
                 guard !Task.isCancelled, let self else { return }

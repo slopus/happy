@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.floatOrNull
 
 /**
  * Device-only preferences: happy-app sync/localSettings.ts
@@ -35,6 +36,9 @@ data class LocalSettingsValues(
     val expandedProjects: Map<String, Boolean> = emptyMap(),
     /** Ticked steps of the link-your-computer checklist, by step id. */
     val linkComputerChecklist: Map<String, Boolean> = emptyMap(),
+    /** How wide, in dp, the person dragged the tablet's sidebar and the conversation beside a task's content; null as they come. Android's own. */
+    val homePanelWidth: Float? = null,
+    val conversationPanelWidth: Float? = null,
     val unknown: JsonObject = EmptyJson,
 ) {
     fun toJson(): JsonObject = JsonObject(
@@ -53,6 +57,8 @@ data class LocalSettingsValues(
             "acknowledgedCliVersions" to JsonObject(acknowledgedCliVersions.mapValues { JsonPrimitive(it.value) }),
             "expandedProjects" to JsonObject(expandedProjects.mapValues { JsonPrimitive(it.value) }),
             "linkComputerChecklist" to JsonObject(linkComputerChecklist.mapValues { JsonPrimitive(it.value) }),
+            "homePanelWidth" to JsonPrimitive(homePanelWidth),
+            "conversationPanelWidth" to JsonPrimitive(conversationPanelWidth),
         ),
     )
 
@@ -80,6 +86,7 @@ data class LocalSettingsValues(
             val json = element as? JsonObject ?: return Defaults
             return try {
                 fun bool(key: String, default: Boolean) = json[key]?.asBoolean() ?: default
+                fun width(key: String) = (json[key] as? JsonPrimitive)?.floatOrNull?.takeIf { it.isFinite() && it > 0 }
                 fun <V> record(key: String, value: JsonElement.() -> V) = json[key]?.asObject()?.mapValues { it.value.value() } ?: emptyMap()
                 LocalSettingsValues(
                     debugMode = bool("debugMode", false),
@@ -97,6 +104,9 @@ data class LocalSettingsValues(
                     acknowledgedCliVersions = record("acknowledgedCliVersions") { asString() },
                     expandedProjects = record("expandedProjects") { asBoolean() },
                     linkComputerChecklist = record("linkComputerChecklist") { asBoolean() },
+                    // Never worth the rest of the document.
+                    homePanelWidth = width("homePanelWidth"),
+                    conversationPanelWidth = width("conversationPanelWidth"),
                     unknown = JsonObject(json - knownKeys),
                 )
             } catch (_: SchemaMismatch) {

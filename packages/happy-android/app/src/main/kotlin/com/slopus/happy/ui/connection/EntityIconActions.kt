@@ -89,9 +89,9 @@ class TaskIconActions internal constructor(
         (session.catalog.value.tasks[taskId]?.get("canEdit") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBooleanStrictOrNull() ?: session.permissions.value.canWrite
 
     /** Opens the picker on [taskId], as its row's Edit does: its details page's too. */
-    fun edit(taskId: String, title: String, wears: @Composable (androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp) -> Unit) {
+    fun edit(taskId: String, title: String, icon: EntityIcon? = session.catalog.value.tasks[taskId]?.let(EntityIcon::task), wears: @Composable (androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp) -> Unit) {
         names[taskId] = title
-        picking = EntityIconTarget(taskId, title, session.catalog.value.tasks[taskId]?.let(EntityIcon::task), wears = wears)
+        picking = EntityIconTarget(taskId, title, icon, wears = wears)
     }
 
     internal fun set(taskId: String, change: EntityAvatarChange?) {
@@ -150,7 +150,7 @@ fun rememberTaskIconActions(session: AgentSession, offered: Boolean, icons: Bool
 
 /**
  * Edit for anything whose name or picture goes through a route of its own: an automaton, an artifact,
- * a Space, a vault, a computer, a team, a server's project or the server itself.
+ * a Space, a vault, a computer, a team or the server itself.
  * The picker on its [EntityAvatarEdit.target], each change put through that route
  * ([EntityAvatarEdit.change]; null where only its name can change), its name changed where it has one that can be ([EntityAvatarEdit.rename]).
  * Nothing changes on screen until the server answers.

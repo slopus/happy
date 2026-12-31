@@ -580,8 +580,8 @@ internal fun AgentLinkStatus?.linkState(syncing: Boolean, network: Boolean, drai
 internal fun AgentLinkStatus?.conversationLinkState(state: ConversationState, network: Boolean, draining: Boolean = false): LinkState =
     linkState(syncing = state.syncing || (state.created && (!state.loaded || state.error != null)), network = network, draining = draining)
 
-/** Where a conversation stands on its page: alone, or in the sidebar of its task's [content], [beside] it or over it, which [onBack] shuts. */
-internal class ConversationPlace(val onBack: () -> Unit, val content: com.slopus.happy.content.ContentTask? = null, val beside: Boolean = false)
+/** Where a conversation stands on its page: alone, or in the sidebar of its task's [content], [beside] it or over it, which [onBack] shuts. The content has [sent] it something that often ([ConversationScreen]). */
+internal class ConversationPlace(val onBack: () -> Unit, val content: com.slopus.happy.content.ContentTask? = null, val beside: Boolean = false, val sent: Int = 0)
 
 @Composable
 private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: ConversationRoute, entry: androidx.navigation.NavBackStackEntry, place: ConversationPlace) {
@@ -807,6 +807,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             state = shownState,
             about = content?.let { com.slopus.happy.ui.content.contentAbout(it) },
             beside = place.beside,
+            sent = place.sent,
             opensAttach = route.attach,
             roleCanSend = roleCanSend,
             // Opened at a message, it opens there and not where the reader left it.

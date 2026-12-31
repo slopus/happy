@@ -20,5 +20,8 @@
     <string name="account_kind_restore_another_footer">Melde dich mit dem geheimen Schlüssel oder einem Smartphone, das ihn hat, bei einem anderen Happy-CLI-Konto an. Dieses Konto bleibt hier.</string>
     <string name="tablet_hide_sidebar">Seitenleiste ausblenden</string>
     <string name="tablet_show_sidebar">Seitenleiste einblenden</string>
+    <string name="panel_resize_sidebar">Breite der Seitenleiste ändern</string>
+    <string name="panel_resize_conversation">Breite der Unterhaltung ändern</string>
+    <string name="panel_reset">Breite zurücksetzen</string>
     <string name="drawer_open">Menü öffnen</string>
 </resources>

@@ -1,15 +1,17 @@
 import Foundation
 import HappyWire
 
-/// A Happy Cloud server's document or todo list: an ordinary task that has
-/// content (`AgentWire.About`), while the server's `documents` flag is on.
+/// A Happy Cloud server's document, todo list, quest or artifact: an ordinary task that
+/// says it is one (`AgentWire.About`), while the server's flag for its kind
+/// is on.
 /// Its name, picture, owner, privacy, menu, sidebar row, link and search
 /// result are its task's; its ID is the task's agent's. What is here is the
 /// little the app knows beside that: which kinds there are, and how a
 /// kind's content is named.
 ///
 /// Not a `rich_document` or `todo` artifact, which stay what they are,
-/// though they open the same editor and the same list.
+/// though they open the same editor and the same list; nor one of the
+/// catalog's artifacts (`ArtifactSource`).
 public enum ServerDocument {
     /// The kinds of content this app can show. A server may have others,
     /// and newer formats of these: such a task is the plain task it is.
@@ -18,18 +20,29 @@ public enum ServerDocument {
     public enum Kind: String, CaseIterable, Codable, Sendable {
         case document
         case todoList
+        case quest
+        case artifact
 
         struct Entry {
             /// As `about` and the server's config call it.
             var wire: String
             /// The one content format this app reads and writes.
             var format: Int
-            /// Its content's own routes, `/v0/<path>/<agent ID>`.
-            var path: String
+            /// The `GET /v0/config` feature flag that turns it on.
+            var flag: String
+            /// Its content's own routes, `/v0/<path>/<agent ID>`; nil for
+            /// one with none, which is all in its task: nothing is asked of
+            /// the server for it but its task and its conversation.
+            var path: String?
             /// What its content is kept under on the phone, `<key>:<agent ID>`.
             var key: String
-            /// The glyph it wears without a picture of its own.
+            /// Its glyph.
             var glyph: String
+            /// One without a picture of its own wears its glyph; else the
+            /// placeholder its ID picks.
+            var wearsGlyph: Bool
+            /// The person may make one in the app; else agents alone do.
+            var isMade: Bool
             /// What it is: a search hit's detail, its row on the New Tab page.
             var label: String
             /// What an unnamed one is shown as, never sent as its name.
@@ -39,11 +52,17 @@ public enum ServerDocument {
         var entry: Entry {
             switch self {
             case .document:
-                Entry(wire: "document", format: 1, path: "documents", key: "document", glyph: "doc",
+                Entry(wire: "document", format: 1, flag: "documents", path: "documents", key: "document", glyph: "doc", wearsGlyph: true, isMade: true,
                       label: L.native_serverDocuments_document, untitled: L.native_serverDocuments_untitledDocument)
             case .todoList:
-                Entry(wire: "todo_list", format: 1, path: "todo-lists", key: "todolist", glyph: "tasks",
+                Entry(wire: "todo_list", format: 1, flag: "documents", path: "todo-lists", key: "todolist", glyph: "tasks", wearsGlyph: true, isMade: true,
                       label: L.native_serverDocuments_todoList, untitled: L.native_serverDocuments_untitledList)
+            case .quest:
+                Entry(wire: "quest", format: 1, flag: Quest.featureFlag, path: nil, key: "quest", glyph: "quests", wearsGlyph: false, isMade: false,
+                      label: L.native_quests_untitled, untitled: L.native_quests_untitled)
+            case .artifact:
+                Entry(wire: "artifact", format: 1, flag: TaskArtifact.featureFlag, path: "task-artifacts", key: "task-artifact", glyph: "doc", wearsGlyph: true, isMade: false,
+                      label: L.native_searchShown_artifact, untitled: L.native_agents_untitledArtifact)
             }
         }
 
@@ -57,6 +76,10 @@ public enum ServerDocument {
         public var glyph: String { entry.glyph }
         public var label: String { entry.label }
         public var untitled: String { entry.untitled }
+        public var isMade: Bool { entry.isMade }
+
+        /// What `id`'s wears while it has no picture of its own.
+        public func unpictured(_ id: String) -> Row.Mark { entry.wearsGlyph ? .glyph(entry.glyph) : .placeholder(seed: id) }
     }
 
     /// One's content: its kind and its agent's ID.
@@ -80,31 +103,32 @@ public enum ServerDocument {
         /// by, in the place of an artifact's ID: an ID never holds a colon,
         /// so the two can't be mistaken for each other, on disk either.
         public var key: String { "\(kind.entry.key):\(id)" }
-        /// `/v0/documents/<id>`.
-        public var path: String { "/v0/\(kind.entry.path)/\(AgentClient.escape(id))" }
+        /// `/v0/documents/<id>`; nil for a kind with no content of its own.
+        public var path: String? { kind.entry.path.map { "/v0/\($0)/\(AgentClient.escape(id))" } }
     }
 
     /// What a server says of them in `GET /v0/config`.
     public struct Offer: Equatable, Sendable {
-        /// Its `documents` flag is on: off, one is shown as a plain task.
-        public var on: Bool
-        /// The kinds it makes that this app knows, in the server's order.
+        /// The kinds whose flag is on: one of any other is shown as a
+        /// plain task.
+        public var shown: Set<Kind>
+        /// Those of them a person may make here, in the server's order.
         public var kinds: [Kind]
 
-        public init(on: Bool, kinds: [Kind] = []) {
-            self.on = on
-            self.kinds = on ? kinds : []
+        public init(shown: Set<Kind>, kinds: [Kind] = []) {
+            self.shown = shown
+            self.kinds = kinds.filter { shown.contains($0) && $0.isMade }
         }
 
         public init(config: JSONValue?) {
             let config = config?["config"]?["featureFlags"] != nil ? config?["config"] : config
-            let on = (config?["featureFlags"]?.arrayValue ?? []).contains(.string(ServerDocument.featureFlag))
+            let flags = config?["featureFlags"]?.arrayValue ?? []
             var kinds: [Kind] = []
             for offered in config?[Self.field]?.arrayValue ?? [] {
                 guard let kind = Kind(wire: offered["kind"]?.stringValue, format: offered["format"]?.numberValue.flatMap(Int.init(exactly:))), !kinds.contains(kind) else { continue }
                 kinds.append(kind)
             }
-            self.init(on: on, kinds: kinds)
+            self.init(shown: Set(Kind.allCases.filter { flags.contains(.string($0.entry.flag)) }), kinds: kinds)
         }
 
         /// The config's list of them: `[{ kind, format }]`.
@@ -112,13 +136,11 @@ public enum ServerDocument {
 
         /// As the phone keeps it between launches, and as `init(config:)` reads it.
         var kept: JSONValue {
-            .object(["featureFlags": .array(on ? [.string(ServerDocument.featureFlag)] : []),
+            .object(["featureFlags": .array(Set(shown.map(\.entry.flag)).sorted().map(JSONValue.string)),
                      Self.field: .array(kinds.map { .object(["kind": .string($0.wire), "format": .number(Double($0.entry.format))]) })])
         }
     }
 
-    /// The `GET /v0/config` feature flag that turns them on.
-    public static let featureFlag = "documents"
     /// Whether `name`, a task's as the server says it, is none yet: until
     /// it is named, by a person or from what is in it, the server calls
     /// every task "New Task", in English and with nothing else to tell it by.

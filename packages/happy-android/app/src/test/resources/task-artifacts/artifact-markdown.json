@@ -1,0 +1,60 @@
+{
+ "request": {
+  "as": "the task's owner",
+  "method": "GET",
+  "path": "/v0/task-artifacts/kiv15cv5dt1391p8wtsebiip"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "cache-control": "no-store",
+   "content-length": "801",
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "artifact": {
+    "id": "kiv15cv5dt1391p8wtsebiip",
+    "type": "markdown",
+    "title": "Launch markdown",
+    "status": "active",
+    "latestVersion": 2,
+    "latestMajor": 1,
+    "latestMinor": 1,
+    "entry": {
+     "path": "index.md",
+     "mimeType": "text/markdown",
+     "size": 39,
+     "sha256": "75689176ee17d282603c373c9c3bffe4d262a02fa449c72226de2863f1902229"
+    },
+    "fileCount": 1,
+    "size": 39,
+    "background": null,
+    "display": null,
+    "live": null,
+    "source": null,
+    "createdBy": {
+     "kind": "agent",
+     "botId": null,
+     "agentId": "kiv15cv5dt1391p8wtsebiip"
+    },
+    "createdAt": 1798637802143,
+    "updatedBy": {
+     "kind": "agent",
+     "botId": null,
+     "agentId": "kiv15cv5dt1391p8wtsebiip"
+    },
+    "updatedSource": null,
+    "updatedAt": 1798637912590,
+    "deletedBy": null,
+    "deletedSource": null,
+    "deletedAt": null,
+    "version": "01a2c72c-820f-766d-9beb-119216acbcbe",
+    "image": null,
+    "avatar": null,
+    "cover": null,
+    "summary": "The launch plan.",
+    "canEdit": true
+   }
+  }
+ }
+}

@@ -10,6 +10,8 @@
     <string name="cloud_settings_owner_team">Servidor</string>
     <string name="cloud_settings_owner_mine">Mis secretos</string>
     <string name="cloud_settings_owner_agent">Agente</string>
+    <string name="cloud_settings_general">General</string>
+    <string name="cloud_settings_happy_mcp_footer">Los miembros pueden conectar aplicaciones externas para leer tareas y, con permiso, crear tareas y enviar mensajes. Si desactivas esta opción, esas aplicaciones se desconectarán. La instalación de servidores MCP es independiente.</string>
 
     <string name="voice_status_bar_tap_to_end">toca para finalizar</string>
     <string name="voice_status_bar_connecting">Conectando…</string>

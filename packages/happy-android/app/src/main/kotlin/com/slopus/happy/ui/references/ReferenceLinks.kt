@@ -90,9 +90,8 @@ class ReferenceOpener(
             if (reference.id in references.channels) nav.openChannel(connectionId, reference.id)
             return
         }
-        if (reference.kind == "project") {
-            val name = references.projects[reference.id] ?: return
-            nav.navigate(com.slopus.happy.ui.serverprojects.ServerProjectRoute(connectionId, reference.id, name))
+        if (reference.kind == "quest") {
+            if (references.quest(reference.id) != null) nav.openConversation(connectionId, reference.id)
             return
         }
         if (reference.kind == "vault" || reference.kind == "surface" && references.cloud) {
@@ -132,6 +131,7 @@ fun referenceWords(resources: android.content.res.Resources): ReferenceWords {
         "agent" to resources.getString(R.string.reference_unavailable_agent),
         "workspace" to resources.getString(R.string.reference_unavailable_workspace),
         "project" to resources.getString(R.string.reference_unavailable_project),
+        "quest" to resources.getString(R.string.reference_unavailable_quest),
         "service" to resources.getString(R.string.reference_unavailable_service),
         "user" to resources.getString(R.string.reference_unavailable_user),
         "surface" to resources.getString(R.string.reference_unavailable_surface),

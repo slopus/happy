@@ -102,7 +102,7 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
 
     /// The host is on screen: one made just now takes its title.
     func appeared() {
-        if let host, session.home.documents?.on == false { return ServerDocumentScreens.showPlain(host, ref, title: name, session: session) }
+        if let host, session.home.isPlain(ref) { return ServerDocumentScreens.showPlain(host, ref, title: name, session: session) }
         if let opening {
             self.opening = nil
             open(opening)
@@ -127,8 +127,8 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
     // MARK: Following
 
     private func heard(_ home: HomeSnapshot) {
-        // Its server turned them off: it is the plain task it always was.
-        if home.documents?.on == false, let host, host.viewIfLoaded?.window != nil {
+        // Its server turned them off, or it holds nothing this app can show: it is the plain task it always was.
+        if home.isPlain(ref), let host, host.viewIfLoaded?.window != nil {
             return ServerDocumentScreens.showPlain(host, ref, title: name, session: session)
         }
         if following.heard(home), !asked {
@@ -227,7 +227,7 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
         guard !closed else { return }
         let known = following.edits != nil
         let quiet = known && !edits && choosingPrivate == nil ? Strings.ServerDocuments.viewOnly : note ?? (isPrivate ? Strings.PrivateTasks.toggle : nil)
-        titleView.show(name: name, mark: row?.mark ?? .glyph(ref.kind.glyph), note: quiet, editable: edits)
+        titleView.show(name: name, mark: row?.mark ?? session.home.mark(ref), note: quiet, editable: edits)
         // What Back and the app switcher call it.
         host?.navigationItem.title = shownTitle
     }
@@ -252,10 +252,10 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
         guard let host, !closed else { return }
         // For everyone who may open it, view only included. Outermost, over
         // the sidebar it opens.
-        sidebarItem.accessibilityLabel = sidebar != nil ? Strings.ServerDocuments.closeSidebar : Strings.ServerDocuments.openSidebar
-        sidebarItem.accessibilityHint = sidebar != nil ? nil : Strings.ServerDocuments.chat
+        sidebarItem.accessibilityLabel = isBeside ? Strings.ServerDocuments.closeSidebar : Strings.ServerDocuments.openSidebar
+        sidebarItem.accessibilityHint = isBeside ? nil : Strings.ServerDocuments.chat
         // Typing its title takes the bar.
-        guard !titleView.field.isEditing else { return host.navigationItem.setRightBarButtonItems((sidebar == nil ? [] : [sidebarItem]) + [doneItem], animated: false) }
+        guard !titleView.field.isEditing else { return host.navigationItem.setRightBarButtonItems((isBeside ? [sidebarItem] : []) + [doneItem], animated: false) }
         host.navigationItem.setRightBarButtonItems([sidebarItem, moreItem, viewers], animated: false)
     }
 
@@ -357,37 +357,74 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
     }
 
     /// Beside the content, or a screen of its own over it.
-    private var sidebarOpen: Bool { chat?.navigationController != nil }
+    private var sidebarOpen: Bool { chat?.navigationController != nil && sidebar?.isTucked != true }
+
+    /// Its conversation is beside the content (`ShellViewController.pairChanged`).
+    var isBeside: Bool { sidebar?.isOpen == true }
+
+    /// The room it stood in is wanted: the content is as it was.
+    func closeBeside() { if isBeside { closeSidebar(animated: true) } }
 
     /// What the content has of the host's `bounds`: all of it, but for the sidebar beside it.
     func contentFrame(_ bounds: CGRect) -> CGRect {
         guard let sidebar else { return bounds }
-        return sidebar.layout(size: bounds.size).content
+        return sidebar.contentFrame
+    }
+
+    /// The host's safe area where the content is: the side the sidebar
+    /// stands at is the sidebar's to keep clear of.
+    func contentSafeArea(_ insets: UIEdgeInsets) -> UIEdgeInsets {
+        var insets = insets
+        (insets.left, insets.right) = SidePanelLayout.contentSides(left: insets.left, right: insets.right, open: sidebar?.isOpen == true,
+                                                                   rightToLeft: host?.view.effectiveUserInterfaceLayoutDirection == .rightToLeft)
+        return insets
     }
 
     /// Whether `screen`, a stack or what is on it, has room for the content and its sidebar.
     static func fitsSidebar(_ screen: UIViewController) -> Bool {
-        SidePanelLayout.fits(width: screen.view.bounds.width, isRegularWidth: screen.traitCollection.horizontalSizeClass == .regular)
+        ServerDocumentSidebar.fits(screen)
+    }
+
+    /// The title keeps to its content, beside a sidebar whose own bar is in the same row.
+    private func titleReach(_ host: UIViewController) -> ClosedRange<CGFloat>? {
+        guard let sidebar, sidebar.isOpen else { return nil }
+        let frame = host.view.convert(sidebar.contentFrame, to: nil)
+        return frame.minX ... max(frame.minX, frame.maxX - DocumentScreenLayout.Metrics.padding)
     }
 
     /// The host was laid out. Grown too narrow for both, the sidebar
     /// becomes a screen over the content.
     func laidOut() {
         guard let host else { return }
-        guard let sidebar, !Self.fitsSidebar(host) else {
+        rewrapped(host)
+        guard let sidebar, sidebar.isTucked == Self.fitsSidebar(host) else {
             sidebar?.place()
+            titleView.reach = titleReach(host)
             resumeTyping()
             return
         }
         DispatchQueue.main.async { [weak self] in
-            guard let self, let host = self.host, self.sidebar === sidebar, !Self.fitsSidebar(host) else { return }
-            goOver(host, sidebar)
+            guard let self, let host = self.host, self.sidebar === sidebar, sidebar.isTucked == Self.fitsSidebar(host) else { return }
+            if sidebar.isTucked { comeBack(sidebar) } else { goOver(host, sidebar) }
         }
+    }
+
+    /// How big the content was as last laid out.
+    private var contentSize = CGSize.zero
+
+    /// Its panel moves to another width: words that wrap anew dissolve into
+    /// their new lines on the way instead of jumping there in one frame. A
+    /// window that turns dissolves by itself.
+    private func rewrapped(_ host: UIViewController) {
+        let size = contentFrame(host.view.bounds).size, before = contentSize
+        contentSize = size
+        guard before != .zero, abs(before.width - size.width) > 0.5, before.height == size.height, UIView.inheritedAnimationDuration > 0 else { return }
+        for view in host.view.subviews where sidebar?.owns(view) != true { PanelMotion.fade(view) }
     }
 
     /// The conversation was laid out, or came back into sight. Grown wide
     /// enough for both, it goes beside the content.
-    private func chatPlaced() {
+    func chatPlaced() {
         guard canGoBeside() else { return resumeTyping() }
         DispatchQueue.main.async { [weak self] in self?.goBeside() }
     }
@@ -406,24 +443,44 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
             coordinator.animate(alongsideTransition: nil) { [weak self] _ in self?.chatPlaced() }
             return
         }
+        PanelMotion.fade(navigation.view)
         ScreenMoves.perform(in: navigation.view) {
             navigation.popToViewController(host, animated: false)
             navigation.view.setNeedsLayout()
             navigation.view.layoutIfNeeded()
             putBeside([chat], in: host, animated: false)
         }
+        ServerDocumentScreens.told(navigation)
         showItems()
         resumeTyping()
     }
 
+    /// There is room for both again. What has the keyboard keeps it.
+    private func comeBack(_ sidebar: ServerDocumentSidebar) {
+        guard host?.navigationController?.transitionCoordinator == nil else { return }
+        sidebar.untuck(animated: true)
+        showItems()
+    }
+
     /// The other way. What the person is typing in stays in sight: the
-    /// content, where that is what they type in.
+    /// content, where that is what they type in, its conversation back
+    /// beside it when there is room.
     private func goOver(_ host: UIViewController, _ sidebar: ServerDocumentSidebar) {
         defer { resumeTyping() }
         let screens = sidebar.content.viewControllers
         let typed = host.navigationController?.view.typedIn ?? ScreenMoves.typedIn
         guard let navigation = host.navigationController, navigation.topViewController === host, host.presentedViewController == nil, !screens.isEmpty,
-              typed.map({ $0.isDescendant(of: sidebar.content.view) }) ?? true else { return closeSidebar() }
+              typed.map({ $0.isDescendant(of: sidebar.content.view) }) ?? true else {
+            PanelMotion.fade(host.view)
+            if screens.isEmpty { closeSidebar() } else { sidebar.tuck() }
+            return showItems()
+        }
+        putOver(screens, in: navigation, from: sidebar)
+        showItems()
+    }
+
+    private func putOver(_ screens: [UIViewController], in navigation: UINavigationController, from sidebar: ServerDocumentSidebar) {
+        PanelMotion.fade(navigation.view)
         ScreenMoves.perform(in: navigation.view) {
             self.sidebar = nil
             sidebar.remove()
@@ -431,7 +488,6 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
             navigation.view.setNeedsLayout()
             navigation.view.layoutIfNeeded()
         }
-        showItems()
     }
 
     /// The keyboard goes on where it was before the window changed.
@@ -446,7 +502,7 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
     }
 
     private func toggleSidebar() {
-        if sidebar == nil { openSidebar() } else { closeSidebar(animated: true) }
+        if isBeside { closeSidebar(animated: true) } else { openSidebar() }
     }
 
     private func closeSidebar(animated: Bool = false) {
@@ -454,6 +510,7 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
         sidebar = nil
         chat = nil
         showItems()
+        if let host { ShellViewController.over(host)?.pairChanged() }
     }
 
     /// Opens it with its task's conversation. The content stays where it was
@@ -464,10 +521,25 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
         showSidebar(.init())
     }
 
+    /// `text`, a button's in the content, sent to its conversation as the
+    /// same button there sends it, and the conversation brought into view.
+    func say(_ text: String) {
+        guard edits else { return }
+        openSidebar()
+        guard sidebarOpen, let chat else { return }
+        chat.loadViewIfNeeded()
+        chat.genUIMessage(run: .message(text), agentId: ref.id)
+    }
+
     /// Its conversation beside the content; where there is no room for
     /// both, a screen of its own over it, as on every phone.
     private func showSidebar(_ opening: Opening) {
         guard let host, let navigation = host.navigationController else { return }
+        if let sidebar, sidebar.isTucked {
+            if Self.fitsSidebar(host) { sidebar.untuck(animated: true) } else { putOver(sidebar.content.viewControllers, in: navigation, from: sidebar) }
+            if let messageId = opening.messageId { _ = chat?.focus(.init(conversation: .agent(ref.id), messageId: messageId)) }
+            return showItems()
+        }
         let chat = ChatViewController(session: session, agentId: ref.id, title: shownTitle, spaceId: nil, intro: nil, focusing: opening.messageId, about: about)
         chat.openingDraft = opening.draft
         chat.startsTyping = opening.typing
@@ -476,7 +548,8 @@ final class ServerDocumentPage: NSObject, UITextFieldDelegate {
         showItems()
     }
 
-    /// `chat` is its conversation, over the content or beside it.
+    /// `chat` is its conversation, over the content or beside it. Over it
+    /// where there is room for both, it goes beside it next.
     func adopt(_ chat: ChatViewController) {
         self.chat = chat
         chat.about = about

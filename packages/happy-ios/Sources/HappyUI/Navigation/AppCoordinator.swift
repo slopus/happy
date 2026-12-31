@@ -503,7 +503,7 @@ public final class AppCoordinator {
     }
 
     /// The linked entity, pushed over its connection's home once that is
-    /// the root. An artifact, a conversation or a settings page opens;
+    /// the root. An artifact, a conversation, a quest or a settings page opens;
     /// anything else (a workspace, a file, a service) shows that
     /// connection's home.
     private func openInstanceTarget() {
@@ -548,6 +548,10 @@ public final class AppCoordinator {
             navigation.pushViewController(ChatViewController(session: session, agentId: reference.id, title: row?.label ?? "", spaceId: row?.spaceId, intro: nil), animated: true)
         case .channel:
             navigation.pushViewController(ChannelViewController(session: session, channelId: reference.id), animated: true)
+        case .quest:
+            // Not from `references`: just switched to, the server's quests may not be read yet; its conversation finds out.
+            guard session.isCloud, let top = shell.topViewController else { break }
+            ServerDocumentScreens.openQuest(reference.id, session: session, from: top)
         case .folder:
             FolderLinks.open(reference.id, session: session, shell: shell)
         case .surface, .vault:

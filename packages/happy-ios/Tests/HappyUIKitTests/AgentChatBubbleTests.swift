@@ -55,9 +55,11 @@ final class AgentChatBubbleTests: XCTestCase {
             let agent = await ChatPlanner(syntax: CodeSyntaxService()).plans(items(), key: chat, copied: nil)
             let direct = await ChatPlanner(syntax: CodeSyntaxService()).plans(marked, key: dm, copied: nil)
             XCTAssertEqual(shapes(agent), shapes(direct), "width \(width)")
-            // The DM's own bubble: 12 from the right, 35 for one line, 2 apart in a run.
+            // The DM's own bubble: 12 from the right of the column (centred in
+            // a wide iPad's rows), 35 for one line, 2 apart in a run.
+            let side = max(0, width - ContentWidth.maxWidth) / 2
             let boxes = agent.compactMap { plan in plan.items.compactMap { if case .box(let box) = $0, box.radii != nil { box.frame } else { nil } }.first }
-            XCTAssertEqual(width - boxes[0].maxX, 12, accuracy: 0.01)
+            XCTAssertEqual(width - side - boxes[0].maxX, 12, accuracy: 0.01)
             XCTAssertEqual(boxes[0].height, 35, accuracy: 0.01)
         }
     }

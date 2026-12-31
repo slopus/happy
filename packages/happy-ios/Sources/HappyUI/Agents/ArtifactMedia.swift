@@ -30,9 +30,9 @@ final class ArtifactMedia: NSObject, ChatMediaSource, ChatMediaPlaying, ChatMedi
         /// The still the daemon made of a file (its `preview`), where it serves them.
         var preview: (@Sendable (_ path: String) async throws -> Data)?
 
-        static func artifact(_ client: AgentClient, id: String, version: Int) -> Files {
-            Files(resource: "artifact/\(id)/\(version)", read: { path, range in try await client.artifactFile(id, version: version, path: path, range: range) },
-                  preview: { path in try await client.image(ArtifactSummary.served(id: id, version: version, route: "previews", file: path)) })
+        static func artifact(_ client: AgentClient, _ source: ArtifactSource, version: Int) -> Files {
+            Files(resource: "\(source.key)/\(version)", read: { path, range in try await client.artifactFile(source, version: version, path: path, range: range) },
+                  preview: { path in try await client.image(ArtifactSummary.served(source, version: version, route: "previews", file: path)) })
         }
     }
 
@@ -56,9 +56,9 @@ final class ArtifactMedia: NSObject, ChatMediaSource, ChatMediaPlaying, ChatMedi
 
     /// `workspace` names the workspace whose network reaches linked
     /// pictures (the artifact's source's, as the browser picks it).
-    convenience init(client: AgentClient, artifactId: String, version: Int, library: MediaLibrary? = nil, workspace: (@Sendable () async throws -> String)? = nil) {
-        self.init(client: client, files: .artifact(client, id: artifactId, version: version), library: library,
-                  workspace: workspace ?? { [client] in try await client.browserWorkspace(artifactID: artifactId) })
+    convenience init(client: AgentClient, artifact source: ArtifactSource, version: Int, library: MediaLibrary? = nil, workspace: (@Sendable () async throws -> String)? = nil) {
+        self.init(client: client, files: .artifact(client, source, version: version), library: library,
+                  workspace: workspace ?? { [client] in try await client.browserWorkspace(of: source) })
     }
 
     init(client: AgentClient, files: Files, library: MediaLibrary?, workspace: @escaping @Sendable () async throws -> String) {

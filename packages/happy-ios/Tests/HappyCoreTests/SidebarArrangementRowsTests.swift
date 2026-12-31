@@ -458,54 +458,25 @@ final class SidebarArrangementRowsTests: XCTestCase {
         XCTAssertEqual(SidebarArrangementRows.moved(rows, item: "task:nowhere", to: .init(widgetId: nil, index: 0)), rows)
     }
 
-    /// The server's Projects section, `nav:projects`, is drawn nowhere: not
-    /// in a list, as an icon, in the recents, a split or a folder, and
-    /// nothing marks where it stands. A project's own tab still is.
-    func testTheProjectsSectionIsDrawnNowhere() {
-        let projects = [ServerProject(id: "p2", name: "Q1 launch"), ServerProject(id: "p1", name: "Hiring")]
-        let rows = [row("direct:feed", "feed"), row("task:crash", "task"), row("task:landing", "task"), row("direct:files", "files")]
-            + projects.map { $0.row() } + ServerProject.section(projects, title: "Projects")
-        func ids(_ space: SidebarArrangement.Space, folders: [SidebarArrangement.Folder] = []) -> [String] {
-            SidebarArrangementRows.make(rows, space: space, folders: folders).map(\.id)
-        }
-        let space = SidebarArrangement.Space(id: "home", name: "Home", widgets: [.init(id: "pages", kind: .list, items: ["nav:activity", "nav:projects", "nav:files"])],
-                                             recents: ["task:crash", "nav:projects", "project:p1", "task:landing"])
-        XCTAssertEqual(ids(space), ["direct:feed", "direct:files", "arrangement:gap:recents", "task:crash", "serverProject:p1", "task:landing"], "one card, no gap where it stood")
+    /// `nav:quests` is the Quests page's row, as any page's: in a list, as
+    /// an icon and in the recents, it moves and hides, and no quest is
+    /// listed for it.
+    func testTheQuestsPageIsARowOfItsOwn() {
+        let rows = [row("direct:feed", "feed"), row("task:crash", "task"), row("task:landing", "task"), row("direct:files", "files"), PlaceRows.quests(label: "Quests")]
+        func ids(_ space: SidebarArrangement.Space) -> [String] { SidebarArrangementRows.make(rows, space: space).map(\.id) }
+        let space = SidebarArrangement.Space(id: "home", name: "Home", widgets: [.init(id: "pages", kind: .list, items: ["nav:activity", "nav:quests", "nav:files"])],
+                                             recents: ["task:crash", "task:landing"])
+        XCTAssertEqual(ids(space), ["direct:feed", "direct:quests", "direct:files", "arrangement:gap:recents", "task:crash", "task:landing"])
+        XCTAssertEqual(ids(.init(id: "home", name: "Home", recents: ["nav:quests", "task:crash", "task:landing"])), ["direct:quests", "task:crash", "task:landing"])
+        let tiles = SidebarArrangementRows.make(rows, space: .init(id: "home", name: "Home", widgets: [.init(id: "w", kind: .icons, items: ["nav:quests", "nav:activity"])]))
+        XCTAssertEqual(tiles[0].tiles.map(\.id), ["direct:quests", "direct:feed"])
+        XCTAssertEqual(SidebarArrangementRows.hidden(rows, space: .init(id: "home", name: "Home", hidden: ["nav:quests"])).map(\.id), ["direct:quests"])
 
-        // A widget of nothing else leaves no place; one that is empty still does.
-        for kind in [SidebarArrangement.WidgetKind.list, .icons] {
-            XCTAssertEqual(ids(.init(id: "home", name: "Home", widgets: [.init(id: "w", kind: kind, items: ["nav:projects"])], recents: ["task:crash", "task:landing"])),
-                           ["task:crash", "task:landing"])
-            XCTAssertEqual(ids(.init(id: "home", name: "Home", widgets: [.init(id: "w", kind: kind)], recents: ["task:crash", "task:landing"])).first, SidebarArrangementRows.emptyId("w"))
-        }
-        let tiles = SidebarArrangementRows.make(rows, space: .init(id: "home", name: "Home", widgets: [.init(id: "w", kind: .icons, items: ["nav:projects", "nav:activity"])]))
-        XCTAssertEqual(tiles[0].tiles.map(\.id), ["direct:feed"])
-        // Half of a split, the other stands as itself; in a folder, left out.
-        XCTAssertEqual(ids(.init(id: "home", name: "Home", recents: ["split:x", "task:landing"], splits: [.init(id: "x", items: ["nav:projects", "task:crash"])])), ["task:crash", "task:landing"])
-        XCTAssertEqual(ids(.init(id: "home", name: "Home", recents: ["folder:f", "task:landing"]), folders: [.init(id: "f", name: "F", items: ["nav:projects", "task:crash"])]),
-                       ["folder:f", "task:crash", "task:landing"])
-        XCTAssertEqual(SidebarArrangementRows.hidden(rows, space: .init(id: "home", name: "Home", hidden: ["nav:projects"])), [])
-    }
+        let moved = SidebarArrangementRows.moved(SidebarArrangementRows.make(rows, space: space), item: "nav:quests", to: .init(widgetId: "pages", index: 2))
+        XCTAssertEqual(SidebarArrangementRows.places(moved).first?.items, ["nav:activity", "nav:files", "nav:quests"])
 
-    /// Its neighbours move over it: each lands where it was set down, and
-    /// the entry nothing draws keeps its place in the layout.
-    func testAnItemMovesPastTheUndrawnProjectsSection() {
-        let rows = [row("direct:feed", "feed"), row("direct:files", "files"), row("task:crash", "task")]
-            + ServerProject.section([ServerProject(id: "p1", name: "Hiring")], title: "Projects")
-        let start = SidebarArrangement(spaces: [.init(id: "home", name: "Home", widgets: [.init(id: "pages", kind: .list, items: ["nav:activity", "nav:projects", "nav:files"])],
-                                                      recents: ["task:crash"])], revision: 1)
-        let drawn = SidebarArrangementRows.make(rows, space: start.spaces[0])
-        func landed(_ item: String, at index: Int, file: StaticString = #filePath, line: UInt = #line) -> [String] {
-            let moved = SidebarArrangementRows.moved(drawn, item: item, to: .init(widgetId: "pages", index: index))
-            guard let move = SidebarArrangementRows.move(moved, item: item) else { XCTFail("not drawn", file: file, line: line); return [] }
-            let after = start.applying(.itemMove(spaceId: "home", item: item, widgetId: move.widgetId, after: move.after)).spaces[0]
-            let shown = SidebarArrangementRows.places(SidebarArrangementRows.make(rows, space: after)).first?.items
-            XCTAssertEqual(shown, SidebarArrangementRows.places(moved).first?.items, "drawn where it was set down", file: file, line: line)
-            return after.widgets[0].items
-        }
-        XCTAssertEqual(landed("nav:files", at: 0), ["nav:files", "nav:activity", "nav:projects"])
-        XCTAssertEqual(landed("nav:activity", at: 1), ["nav:projects", "nav:files", "nav:activity"])
-        XCTAssertEqual(landed("task:crash", at: 1), ["nav:activity", "task:crash", "nav:projects", "nav:files"])
-        XCTAssertEqual(landed("task:crash", at: 2), ["nav:activity", "nav:projects", "nav:files", "task:crash"])
+        // The flag off, home has no such row, and nothing stands for it.
+        XCTAssertEqual(SidebarArrangementRows.make(Array(rows.prefix(4)), space: space).map(\.id),
+                       ["direct:feed", "direct:files", "arrangement:gap:recents", "task:crash", "task:landing"])
     }
 }

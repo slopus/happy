@@ -401,7 +401,8 @@ fun FormCard(
             form.bodyMarkdown?.takeIf { it.isNotBlank() }?.let { Body(form.id, it) }
             Spacer(Modifier.height(10.dp))
             when {
-                !form.canAnswer -> Text(stringResource(R.string.forms_waiting_for), style = FormSpec.note, color = colors.textSecondary)
+                // Nobody's answer is needed for an old handbook review.
+                !form.canAnswer -> if (form.kind != FormKind.HandbookApply) Text(stringResource(R.string.forms_waiting_for), style = FormSpec.note, color = colors.textSecondary)
                 left == 0L -> Text(stringResource(R.string.forms_expiring), style = FormSpec.note, color = colors.textSecondary)
                 else -> answer.Fields()
             }
@@ -513,11 +514,20 @@ private fun Body(formId: String, markdown: String) {
 private class FormAnswering(val form: FormRequest, val tray: FormTrayState, val send: (String, JsonObject) -> Unit) {
     val draft get() = tray.state(form.id).form
 
-    /** The buttons: the form's actions, else its document's submits. */
-    val actions: List<FormAction> = form.actions.ifEmpty { form.document?.let(FormDocuments::submits).orEmpty() }
+    private val submits = form.document?.let(FormDocuments::submits).orEmpty()
 
-    /** The document without the submits [actions] draws. */
-    val document = form.document?.let { FormDocuments.withoutSubmits(it, actions.map { a -> a.id }.toSet()) }
+    /**
+     * The buttons: the form's actions, else its document's submits. An old
+     * handbook review is only read and put away: its edits took effect by
+     * themselves, so what applies them isn't offered.
+     */
+    val actions: List<FormAction> = form.actions.ifEmpty { submits }
+        .filterNot { form.kind == FormKind.HandbookApply && (it.id == "apply" || it.style == FormActionStyle.Primary) }
+
+    /** The document without the submits [actions] draws, and without any of a handbook review's. */
+    val document = form.document?.let {
+        FormDocuments.withoutSubmits(it, (if (form.kind == FormKind.HandbookApply) submits else actions).map { a -> a.id }.toSet())
+    }
 
     fun press(action: String) {
         val doc = form.document
@@ -702,7 +712,7 @@ private fun fallbackLabel(look: FormLook, kind: FormKind): String {
             FormKind.Question, FormKind.Form -> R.string.forms_kind_question
             FormKind.Permission -> R.string.forms_kind_permission
             FormKind.JoinComputer, FormKind.Purchase -> R.string.forms_kind_join_computer
-            FormKind.HandbookApply -> R.string.forms_kind_handbook_apply
+            FormKind.HandbookApply -> R.string.handbook_title
             FormKind.Secret -> R.string.forms_kind_secret
             else -> R.string.forms_kind_other
         },

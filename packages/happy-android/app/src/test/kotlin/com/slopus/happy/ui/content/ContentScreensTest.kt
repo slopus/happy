@@ -5,25 +5,36 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -32,6 +43,21 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.slopus.happy.AppGraph
+import com.slopus.happy.agent.AgentFeed
+import com.slopus.happy.agent.AgentFeedRow
+import com.slopus.happy.agent.AgentFeedSection
+import com.slopus.happy.agent.AgentLinkStatus
+import com.slopus.happy.agent.ConversationKind
+import com.slopus.happy.ui.HomeRoute
+import com.slopus.happy.ui.connection.AgentHomeActions
+import com.slopus.happy.ui.connection.AgentHomeScreen
+import com.slopus.happy.ui.home.AccountMenu
+import com.slopus.happy.ui.home.AccountMenuEntry
+import com.slopus.happy.ui.tablet.MainPanelPlaceholder
+import com.slopus.happy.ui.tablet.MainPanelTags
+import com.slopus.happy.ui.tablet.SidebarTags
+import com.slopus.happy.ui.tablet.TabletShell
 import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.agent.FakeAgent
 import com.slopus.happy.agent.Wire
@@ -45,9 +71,9 @@ import com.slopus.happy.content.ContentShown
 import com.slopus.happy.content.FakeContentServer
 import com.slopus.happy.testing.SoftwareKeys
 import com.slopus.happy.ui.PHONE
+import com.slopus.happy.ui.artifacts.ArtifactHistoryTags
 import com.slopus.happy.ui.assertDp
 import com.slopus.happy.ui.bounds
-import com.slopus.happy.ui.layout.WindowLayout
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import com.slopus.happy.conversation.AgentInfo
@@ -64,8 +90,10 @@ import com.slopus.happy.ui.conversation.ConversationScreenActions
 import com.slopus.happy.ui.conversation.ConversationComposerTags
 import com.slopus.happy.ui.conversation.ConversationScreenTags
 import com.slopus.happy.ui.conversation.ConversationRoute
+import com.slopus.happy.ui.conversation.makeConversation
 import com.slopus.happy.ui.documents.DocumentScreenTags
 import com.slopus.happy.ui.node
+import com.slopus.happy.ui.quests.QuestTags
 import com.slopus.happy.ui.setHappyContent
 import com.slopus.happy.ui.theme.CustomTheme
 import com.slopus.happy.ui.theme.HappyTheme
@@ -88,7 +116,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -124,25 +151,30 @@ class ContentScreensTest {
     )
     private val server = FakeContentServer(rest = agent)
     private val files = File(context.cacheDir, "content-${System.nanoTime()}")
+    private val staging = File(files, "staged")
     private lateinit var session: AgentSession
     private lateinit var nav: NavHostController
     private val dir = System.getenv("HAPPY_SHOTS_DIR")?.let(::File)
 
     private val doc = ContentKind.Document
     private val list = ContentKind.TodoList
+    private val quest = ContentKind.Quest
+    private val rocket = buildJsonObject { put("kind", "emoji"); put("emoji", "🚀") }
 
-    @Before fun setUp(): Unit = runBlocking {
+    /** Signs in, which reads the server at once: only after a test has put on it what is there from the start. */
+    private fun signIn(): Unit = runBlocking {
         val secrets = context.getSharedPreferences(AgentConnections.SECRETS_PREFS, Context.MODE_PRIVATE).also { it.edit().clear().commit() }
         val registry = context.getSharedPreferences(AgentConnections.REGISTRY_PREFS, Context.MODE_PRIVATE).also { it.edit().clear().commit() }
         val connections = AgentConnections(ExpoSecureStore(secrets, SoftwareKeys(), keychainService = AgentConnections.KEYCHAIN_SERVICE), registry, makeTransport = { server })
         val origin = AgentOrigin.parse("https://acme.happy-clusters.com")
         val id = connections.addServer(origin, OAuthCredential("jwt", "happy", "https://acme.happy-clusters.com/refresh", "refresh-1", origin.value, userId = Wire.USER), AccessToken("access-1", null), fallbackName = "acme").id
-        session = AgentSession(id, connections, File(files, "catalog.json"), MutableStateFlow(true), scope, { server })
+        session = AgentSession(id, connections, File(files, "catalog.json"), MutableStateFlow(true), scope, { server }, stagedFiles = staging)
     }
 
     @After fun tearDown() = scope.cancel()
 
     private fun connect() {
+        signIn()
         agent.frames.trySend(Wire.hello("c0"))
         until("the server") { session.contents!!.offer.value != null && session.catalog.value.loaded && session.status.value == com.slopus.happy.agent.AgentLinkStatus.Connected }
     }
@@ -179,11 +211,13 @@ class ContentScreensTest {
     }
 
     /** The app's stack over the session, every conversation's page through [ContentPageEntry] as the app has it. */
-    private fun host(vararg open: Any, dark: Boolean = false, custom: CustomTheme? = null) {
+    private fun host(vararg open: Any, dark: Boolean = false, custom: CustomTheme? = null, shell: Boolean = false) {
+        val graph = if (shell) AppGraph(context, clientId = "android/test", defaultServerUrl = "http://127.0.0.1:1", secureStoreKeys = SoftwareKeys(), databaseName = null) else null
         val stack: @Composable () -> Unit = {
             nav = rememberNavController()
-            com.slopus.happy.ui.layout.ProvideWindowLayout {
-                NavHost(nav, startDestination = ContentTestHome) {
+            Window(graph) {
+                NavHost(nav, startDestination = if (shell) HomeRoute else ContentTestHome) {
+                    composable<HomeRoute> { MainPanelPlaceholder() }
                     composable<ContentTestHome> { Text("home") }
                     composable<ConversationRoute> { entry ->
                         val route = entry.toRoute<ConversationRoute>()
@@ -191,6 +225,7 @@ class ContentScreensTest {
                     }
                     composable<TaskDocumentHistoryRoute> { Text("history") }
                     composable<TaskDeletedTodosRoute> { Text("deleted") }
+                    composable<com.slopus.happy.ui.artifacts.TaskArtifactFileRoute> { Text("file") }
                     composable<com.slopus.happy.ui.conversation.ConversationDetailsRoute> { Text("details") }
                 }
                 ContentEffects(nav, session)
@@ -201,6 +236,18 @@ class ContentScreensTest {
         open.forEach { route -> rule.runOnIdle { nav.navigate(route) } }
     }
 
+    /** The window: the app's shell with the server's list beside the page, or, with no [graph], the page alone. */
+    @Composable
+    private fun Window(graph: AppGraph?, page: @Composable () -> Unit) {
+        if (graph == null) return com.slopus.happy.ui.layout.ProvideWindowLayout { page() }
+        val feed = AgentFeed(loaded = true, rows = listOf<AgentFeedRow>(AgentFeedRow.Section(AgentFeedSection.Tasks)) + listOf("x" to "Offsite", "y" to "Launch plan", "z" to "Website relaunch").map { (id, title) ->
+            AgentFeedRow.Conversation(id, title, ConversationKind.Task, 0, taskId = "task-$id", seed = "task-$id", ownIcon = false, icon = null, content = when (id) { "x" -> list; "y" -> doc; else -> quest })
+        })
+        TabletShell(graph, nav, hasHome = true, sidebar = { opener ->
+            AgentHomeScreen("Acme", feed, AgentLinkStatus.Connected, AccountMenu(listOf(AccountMenuEntry("cloud", "Acme", agent = true, active = true))), AgentHomeActions({ id -> opener.open("conversation:$id") { nav.navigate(open(id)) } }, {}, {}, {}, {}, {}))
+        }, content = page)
+    }
+
     private fun open(id: String, message: String? = null, fresh: Boolean = false) = ConversationRoute("c", id, messageId = message, keyboard = fresh)
 
     private var rows = emptyList<ConversationRow>()
@@ -208,6 +255,7 @@ class ContentScreensTest {
     /** The conversation's own screen, which keeps the words in its composer itself. */
     @Composable
     private fun Chat(agentId: String, place: com.slopus.happy.ui.conversation.ConversationPlace) = Box(Modifier.testTag("chat $agentId")) {
+        if (server.talks) return@Box RealChat(agentId, place)
         ConversationScreen(
             ConversationState(created = true, loaded = true, rows = rows, agent = AgentInfo(agentId, "w1", null, "Trip", "idle", null, null, 1, 1, 0, 2)),
             ConversationScreenActions(onBack = place.onBack),
@@ -215,6 +263,15 @@ class ContentScreensTest {
             beside = place.beside,
             bubbles = rows.isNotEmpty(),
         )
+    }
+
+    /** The one the session holds, as the app's page has it. */
+    @Composable
+    private fun RealChat(agentId: String, place: com.slopus.happy.ui.conversation.ConversationPlace) {
+        val hold = androidx.compose.runtime.remember(agentId) { session.conversations.hold(agentId) { session.makeConversation(agentId, null) } }
+        androidx.compose.runtime.DisposableEffect(hold) { onDispose { hold.release() } }
+        val state by hold.conversation.state.collectAsState()
+        ConversationScreen(state, ConversationScreenActions(onBack = place.onBack), about = place.content?.let { contentAbout(it) }, beside = place.beside, sent = place.sent)
     }
 
     private fun sidebarSays(words: String) = rule.onNode(hasTestTag(ContentTags.SIDEBAR)).assertContentDescriptionEquals(words)
@@ -225,6 +282,7 @@ class ContentScreensTest {
             entry.destination.hasRoute<ConversationRoute>() -> entry.toRoute<ConversationRoute>().agentId
             entry.destination.hasRoute<TaskDocumentHistoryRoute>() -> "history"
             entry.destination.hasRoute<TaskDeletedTodosRoute>() -> "deleted"
+            entry.destination.hasRoute<com.slopus.happy.ui.artifacts.TaskArtifactFileRoute>() -> "file"
             else -> null
         }
     }
@@ -489,6 +547,345 @@ class ContentScreensTest {
     @Test fun itsChatLinesUpWithItsComposer() = linesUp(beside = false)
     @Test @Config(qualifiers = TABLET) fun itsChatLinesUpWithItsComposerOnATablet() = linesUp(beside = true)
 
+    // A quest.
+
+    private fun questsAlone() { server.flags = listOf(quest.flag) }
+    private fun askedNoContent() = assertTrue("${server.calls}", server.calls.none { "/documents" in it || "/todo-lists" in it || "/quests/" in it })
+
+    /** With documents off, a quest is its picture, name and owner with its chat beside it, named from its bar, and nothing is asked of any content. */
+    @Test fun aQuestIsItsNameAndOwnerWithItsChatAlsoWithDocumentsOff() {
+        questsAlone()
+        server.put(quest, "q", "Website relaunch", owner = "u2", avatar = rocket)
+        server.put(doc, "a", "Launch plan")
+        connect()
+        host(open("q"))
+        until("the quest") { shows(QuestTags.NAME) && says("Owned by Ada Lovelace") }
+        assertTrue(shows(QuestTags.MARK) && titled("Website relaunch"))
+        assertFalse(shows(ContentTags.PRIVACY) || says("View only"))
+        until("its picture to change") { session.entityAvatarsAvailable.value }
+        menu(ContentTags.EDIT, ContentTags.LINK, ContentTags.DETAILS)
+        rule.node(ContentTags.LINK).performClick()
+        rule.node(ContentTags.SIDEBAR).performClick()
+        until("its chat") { shows("chat q") && says("Ask about this quest.") }
+        rule.node(ConversationScreenTags.BACK).performClick()
+        until("the quest again") { !shows("chat q") }
+        rule.node(ContentTags.TITLE).performTextReplacement("Relaunch")
+        rule.node(ContentTags.TITLE).performImeAction()
+        until("renamed") { server.titleOf("q") == "Relaunch" && says("Relaunch") }
+        assertTrue("by its task", "PATCH /v0/tasks/task-q" in server.calls)
+        server.change("q", title = "Relaunch 2", writes = false)
+        until("reading") { says("View only") && says("Relaunch 2") && rule.onAllNodes(hasTestTag(ContentTags.TITLE) and hasSetTextAction(), useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
+        // A document is the plain task it is.
+        rule.runOnIdle { nav.navigate(open("a")) }
+        until("its conversation") { shows("chat a") }
+        assertFalse(shows(ContentTags.SIDEBAR))
+        askedNoContent()
+    }
+
+    /** Someone who isn't in it, and whose phone doesn't have it, opens the same page. */
+    @Test fun aQuestThePersonIsNotInIsReadAsItOpens() {
+        questsAlone()
+        server.sidebar = true
+        server.put(quest, "q", "Website relaunch", owner = "u2", member = false)
+        connect()
+        assertFalse("q" in session.catalog.value.agents)
+        host(open("q"))
+        until("the quest") { shows(QuestTags.NAME) && says("Owned by Ada Lovelace") }
+        rule.node(ContentTags.SIDEBAR).performClick()
+        until("its chat") { shows("chat q") }
+        assertEquals(listOf("home", "q"), stack())
+        askedNoContent()
+    }
+
+    @Test fun withQuestsOffOneIsItsConversation() {
+        server.put(quest, "q", "Website relaunch")
+        connect()
+        host(open("q"))
+        until("its conversation") { shows("chat q") }
+        assertFalse(shows(ContentTags.SIDEBAR) || shows(QuestTags.NAME))
+    }
+
+    /** An open chat turns into a quest where it is, whichever of its events comes, or comes first: the words waiting and the place in the history stay. */
+    private fun turnsIntoAQuest(by: List<String>, beside: Boolean = false) {
+        questsAlone()
+        rows = (1..40).flatMap { ConversationRowBuilder.build(Message("m$it", if (it % 2 == 0) "agent" else "user", it * 1_000L, listOf(Block.Text("Line $it of the plan"))), "t", null, false) }.asReversed()
+        server.put(null, "t", "Trip")
+        connect()
+        until("the list read") { session.quests!!.quests.value != null }
+        host(open("t"))
+        until("the conversation") { shows("chat t") && says("Line 40 ") }
+        rule.onNode(hasTestTag(ConversationScreenTags.LIST), useUnmergedTree = true).performTouchInput { swipeDown(startY = top + 200f, endY = bottom - 200f) }
+        rule.node(ConversationComposerTags.INPUT).performTextInput("Add sun cream")
+        rule.waitForIdle()
+        fun lines() = (1..40).filter { line -> rule.onAllNodesWithText("Line $line of the plan", useUnmergedTree = true).fetchSemanticsNodes().any { it.layoutInfo.isPlaced && it.boundsInRoot.height > 0 } }
+        val before = lines()
+        assertFalse("scrolled back: $before", 40 in before)
+        server.become("t", quest, by)
+        until("it turned") { shows(ContentTags.SIDEBAR_COLUMN) && (!beside || shows(QuestTags.NAME)) }
+        assertEquals("the same page", listOf("home", "t"), stack())
+        rule.node(ConversationComposerTags.INPUT).assertTextContains("Add sun cream").assertIsFocused()
+        if (!beside) assertEquals("where they were", before, lines()) else assertFalse("not at its end", 40 in lines())
+        shot(if (beside) "quest-turned-tablet" else "quest-turned-phone")
+        rule.node(if (beside) ContentTags.SIDEBAR else ConversationScreenTags.BACK).performClick()
+        until("the quest") { !shows("chat t") && shows(QuestTags.NAME) }
+        askedNoContent()
+    }
+    @Test fun aChatTurnsIntoAQuestInPlace() = turnsIntoAQuest(listOf("task", "agent", "quests"))
+    @Test @Config(qualifiers = TABLET) fun aChatTurnsIntoAQuestInPlaceOnATablet() = turnsIntoAQuest(listOf("quests", "agent", "task"), beside = true)
+    @Test fun itsTasksEventAloneTurnsIt() = turnsIntoAQuest(listOf("task"))
+    @Test fun itsAgentsEventAloneTurnsIt() = turnsIntoAQuest(listOf("agent"))
+    @Test fun theListsEventAloneTurnsIt() = turnsIntoAQuest(listOf("quests"))
+
+    /** Made private by its owner: it closes for who may not read it, whether its task says so or only the list, which no longer has it. */
+    private fun privateClosesAQuest(listed: Boolean) {
+        questsAlone()
+        server.put(quest, "q", "Website relaunch", owner = "u2")
+        server.put(quest, "p", "Harbour", owner = "u2")
+        connect()
+        until("the list") { session.quests!!.quests.value?.map { it.id } == listOf("p", "q") }
+        host(open("q"))
+        until("the quest") { shows(QuestTags.NAME) }
+        server.change("q", private = true, listed = listed)
+        until("it closed") { stack() == listOf("home") && says("“Website relaunch” is no longer available") }
+        assertFalse("q" in session.catalog.value.agents)
+        if (!listed) server.tell("quests.changed", JsonObject(emptyMap()))
+        until("off the list") { session.quests!!.quests.value?.map { it.id } == listOf("p") }
+    }
+    @Test fun aQuestMadePrivateCloses() = privateClosesAQuest(listed = false)
+    @Test fun aQuestOnlyTheListSaysIsGoneCloses() = privateClosesAQuest(listed = true)
+
+    // Artifacts.
+
+    private val artifact = ContentKind.Artifact
+    private fun md(text: String) = FakeContentServer.Version("markdown", "index.md" to text.toByteArray(), "notes.md" to "# Notes".toByteArray())
+    private fun artifactsAlone() { server.flags = listOf(artifact.flag) }
+
+    /** With its flag alone on, the artifact is its task's page: the task's name, controls and conversation, its versions in the menu, live, and nothing of the catalog's. */
+    @Test fun anArtifactIsItsTasksPageAndLive() {
+        artifactsAlone()
+        server.put(artifact, "p", "Launch plan", owner = "u2", writes = false)
+        server.publish("p", md("# First draft"))
+        connect()
+        host(open("p"))
+        until("the artifact") { says("First draft") && says("View only") }
+        assertTrue(titled("Launch plan"))
+        assertFalse("the version's own title is no name", says("Not the task"))
+        assertFalse("one version has no history", rule.run { menu(ContentTags.LINK, ContentTags.DETAILS); shows(ArtifactHistoryTags.ACTION) })
+        assertTrue(shows(com.slopus.happy.ui.artifacts.ArtifactFilesTags.ACTION))
+        for (tag in listOf(com.slopus.happy.ui.artifacts.ArtifactTags.DELETE, com.slopus.happy.ui.artifacts.ArtifactTags.COPY_LINK, com.slopus.happy.ui.artifacts.ArtifactMenuTags.SHARE, com.slopus.happy.ui.browser.BrowserTags.RELOAD)) assertFalse(tag, shows(tag))
+        rule.node(ContentTags.LINK).performClick()
+        shot("artifact-markdown")
+
+        server.publish("p", md("# Second draft"))
+        until("the new version, by itself") { says("Second draft") && !says("First draft") }
+        menu(ContentTags.LINK, ContentTags.DETAILS)
+        rule.node(ArtifactHistoryTags.ACTION).performClick()
+        until("its versions") { rule.onAllNodes(hasTestTag(ArtifactHistoryTags.ROW), useUnmergedTree = true).fetchSemanticsNodes().size == 2 }
+        rule.onAllNodes(hasTestTag(ArtifactHistoryTags.ROW), useUnmergedTree = true)[1].performClick()
+        until("the older one") { says("First draft") && shows(ArtifactHistoryTags.BANNER) }
+        server.publish("p", md("# Third draft"))
+        aWhile()
+        assertTrue("it stays", says("First draft"))
+        rule.node(ArtifactHistoryTags.LATEST).performClick()
+        until("the latest") { says("Third draft") && !shows(ArtifactHistoryTags.BANNER) }
+        assertEquals(listOf("home", "p"), stack())
+        assertTrue("${server.calls}", server.calls.none { "/v0/artifacts" in it })
+    }
+
+    @Test fun itsFlagOffAnArtifactIsAConversation() {
+        server.flags = listOf(doc.flag, quest.flag)
+        server.put(artifact, "p", "Launch plan")
+        server.publish("p", md("# First draft"))
+        connect()
+        host(open("p"))
+        until("its conversation") { shows("chat p") }
+        assertFalse(shows(ContentTags.SIDEBAR) || server.calls.any { "/task-artifacts" in it })
+    }
+
+    /** A type made after this app leaves the page to the conversation, until a version it knows comes. */
+    @Test fun anArtifactOfAnUnknownTypeIsItsConversation() {
+        artifactsAlone()
+        server.put(artifact, "p", "Hologram")
+        server.publish("p", FakeContentServer.Version("hologram", "index.holo" to ByteArray(3)))
+        connect()
+        host(open("p"))
+        until("its conversation") { shows("chat p") && !shows(ContentTags.SIDEBAR) }
+        aWhile()
+        assertTrue("and it stays", shows("chat p") && !shows(ContentTags.SIDEBAR))
+        server.publish("p", md("# Known after all"))
+        until("the artifact") { shows(ContentTags.SIDEBAR_COLUMN) }
+        rule.node(ConversationScreenTags.BACK).performClick()
+        until("its page") { says("Known after all") }
+    }
+
+    /** An open chat turns into an artifact where it is, its unsent words kept. */
+    private fun turnsIntoAnArtifact(by: List<String>, beside: Boolean = false) {
+        artifactsAlone()
+        server.put(null, "t", "Trip")
+        connect()
+        host(open("t"))
+        until("the conversation") { shows("chat t") }
+        rule.node(ConversationComposerTags.INPUT).performTextInput("Add sun cream")
+        server.publish("t", md("# Packing list"))
+        server.become("t", artifact, by)
+        until("it turned") { shows(ContentTags.SIDEBAR_COLUMN) && (!beside || says("Packing list")) }
+        assertEquals("the same page", listOf("home", "t"), stack())
+        rule.node(ConversationComposerTags.INPUT).assertTextContains("Add sun cream").assertIsFocused()
+        shot(if (beside) "artifact-turned-tablet" else "artifact-turned-phone")
+        rule.node(if (beside) ContentTags.SIDEBAR else ConversationScreenTags.BACK).performClick()
+        until("the artifact") { !shows("chat t") && says("Packing list") }
+    }
+    @Test fun aChatTurnsIntoAnArtifactInPlace() = turnsIntoAnArtifact(listOf("task", "agent"))
+    @Test @Config(qualifiers = TABLET) fun aChatTurnsIntoAnArtifactInPlaceOnATablet() = turnsIntoAnArtifact(listOf("agent"), beside = true)
+
+    private fun card() = FakeContentServer.Version(
+        "gen_ui", "index.genui.json" to "{}".toByteArray(), ".genui/render.json" to File("src/debug/assets/genui/fixtures/01-stats.json").readBytes(),
+    )
+    private val button = hasText("Compare to Q2") and hasClickAction() and !hasAnyAncestor(hasTestTag("chat p"))
+    private fun inChat() = rule.onAllNodes(hasText("Compare to Q2", substring = true) and hasAnyAncestor(hasTestTag("chat p")), useUnmergedTree = true).fetchSemanticsNodes().count { it.layoutInfo.isPlaced }
+    private fun said() = server.sent.map { it["text"] }
+
+    private fun cardOnScreen(writes: Boolean) {
+        artifactsAlone()
+        server.talks = true
+        server.put(artifact, "p", "Third quarter", owner = "u2", writes = writes)
+        server.publish("p", card())
+        connect()
+        host(open("p"))
+        until("the card") { rule.onAllNodes(button).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** A button of its card speaks as one in the chat does: once for each tap, under an ID that a lost answer's retry keeps, and the conversation comes to show it. */
+    private fun aButtonSpeaks(beside: Boolean) {
+        cardOnScreen(writes = true)
+        assertFalse(shows("chat p"))
+        server.losesSends = 1
+        rule.onNode(button).assertIsEnabled().performClick()
+        until("the conversation, with its words") { shows("chat p") && inChat() == 1 }
+        if (beside) assertTrue("the card stays beside it", rule.onNode(button).bounds.right <= rule.node("chat p").bounds.left)
+        until("its retry") { server.sent.size == 2 }
+        aWhile()
+        val text = JsonPrimitive("Compare to Q2")
+        assertEquals(listOf(text, text), said())
+        assertEquals("one message", 1, server.sent.map { it["id"] }.distinct().size)
+        assertEquals(1, inChat())
+        assertEquals("on the same page", listOf("home", "p"), stack())
+        shot(if (beside) "artifact-button-tablet" else "artifact-button-phone")
+        if (beside) return
+        rule.node(ConversationScreenTags.BACK).performClick()
+        until("the card again") { !shows("chat p") }
+        rule.onNode(button).performClick()
+        until("a second message") { shows("chat p") && server.sent.map { it["id"] }.distinct().size == 2 && inChat() == 2 }
+    }
+    @Test fun aButtonOfItsCardSpeaksInItsConversation() = aButtonSpeaks(beside = false)
+    @Test @Config(qualifiers = TABLET) fun aButtonOfItsCardSpeaksInTheConversationBesideIt() = aButtonSpeaks(beside = true)
+
+    /** Offline its words wait in the conversation, and go once when the server is there again. */
+    @Test fun aButtonTappedOfflineIsSentOnceLater() {
+        cardOnScreen(writes = true)
+        rule.node(ContentTags.SIDEBAR).performClick()
+        until("its conversation, read") { shows("chat p") && session.conversations.peek("p")?.state?.value?.synced == true }
+        rule.node(ConversationScreenTags.BACK).performClick()
+        until("the card again") { !shows("chat p") }
+        server.offline = true
+        rule.onNode(button).performClick()
+        until("its words, waiting") { inChat() == 1 }
+        assertEquals(emptyList<Any>(), said())
+        server.offline = false
+        until("it went") { server.sent.isNotEmpty() }
+        aWhile()
+        assertEquals(1, server.sent.map { it["id"] }.distinct().size)
+        assertEquals(1, inChat())
+    }
+
+    /** Its conversation opens with the tap, so nothing goes before it knows the model its agent runs on; then it goes, the page left or not. */
+    private fun waitsForItsConversation(leaves: Boolean) {
+        cardOnScreen(writes = true)
+        val read = CompletableDeferred<Unit>()
+        server.slow = read
+        rule.onNode(button).performClick()
+        until("its conversation") { shows("chat p") }
+        aWhile()
+        assertEquals("not before it is read", 0, server.sent.size + inChat())
+        if (leaves) {
+            rule.runOnIdle { nav.popBackStack() }
+            until("the page before") { stack() == listOf("home") }
+        }
+        server.slow = null
+        read.complete(Unit)
+        until("it went") { server.sent.isNotEmpty() }
+        aWhile()
+        assertEquals(listOf("openai/gpt-5.6-sol"), server.sent.map { (it["mode"] as JsonObject)["modelId"].let { id -> (id as JsonPrimitive).content } })
+    }
+    @Test fun aButtonWaitsForItsConversationsModel() = waitsForItsConversation(leaves = false)
+    @Test fun aButtonsWordsGoThoughThePageIsLeft() = waitsForItsConversation(leaves = true)
+
+    /** Written by an agent of another task, which nobody here may be able to see: nothing asks for that one or names it, and what is done on it is this task's. */
+    @Test fun aVersionAnotherTasksAgentWroteIsThisTasks() {
+        artifactsAlone()
+        server.talks = true
+        server.put(artifact, "p", "Third quarter", owner = "u2")
+        server.publish("p", card().by("stranger"))
+        connect()
+        host(open("p"))
+        until("the card") { rule.onAllNodes(button).fetchSemanticsNodes().isNotEmpty() }
+        server.publish("p", card().by("stranger"))
+        until("its history") { server.calls.count { it.endsWith("/versions/latest") } > 1 }
+        until("the menu has it") { runCatching { rule.node(ContentTags.MORE).performClick() }; shows(ArtifactHistoryTags.ACTION) }
+        rule.node(ArtifactHistoryTags.ACTION).performClick()
+        until("its versions, each with its time") { rule.onAllNodes(hasTestTag(ArtifactHistoryTags.ROW), useUnmergedTree = true).fetchSemanticsNodes().size == 2 }
+        shot("artifact-history-another-agent")
+        assertFalse(says("stranger") || says("null"))
+        rule.onAllNodes(hasTestTag(ArtifactHistoryTags.ROW), useUnmergedTree = true)[0].performClick()
+        until("the card again") { !shows(ArtifactHistoryTags.SHEET) }
+        rule.onNode(button).assertIsEnabled().performClick()
+        until("said in this task's chat") { shows("chat p") && inChat() == 1 }
+        assertTrue("${server.calls} ${agent.calls}", (server.calls + agent.calls).none { "stranger" in it })
+    }
+
+    /** Who only reads has the button, off, and it turns on and off with their right to write. */
+    @Test fun aReadersButtonIsOff() {
+        cardOnScreen(writes = false)
+        rule.onNode(button).assertIsNotEnabled().performClick()
+        aWhile()
+        assertFalse(shows("chat p"))
+        assertEquals(emptyList<Any>(), said())
+        fun on() = rule.onAllNodes(button and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        server.change("p", writes = true)
+        until("on") { on() }
+        server.change("p", writes = false)
+        until("off") { !on() }
+    }
+
+    /** A policy says nothing of what it takes: the page's streams end, and the snapshot read again finds it gone. */
+    @Test fun anArtifactAPolicyTakesCloses() {
+        artifactsAlone()
+        server.put(artifact, "p", "Launch plan", owner = "u2")
+        server.publish("p", md("# First draft"))
+        connect()
+        host(open("p"))
+        until("the artifact") { says("First draft") }
+        server.hide("p")
+        server.tell("policies.changed", JsonObject(emptyMap()))
+        until("it closed") { stack() == listOf("home") && says("“Launch plan” is no longer available") }
+        assertFalse("p" in session.catalog.value.agents)
+    }
+
+    /** Lost, it closes with the page of a file of it, and what was staged of it for other apps goes; a catalog artifact's of the same ID stays. */
+    @Test fun aLostArtifactClosesAndLeavesNothing() {
+        artifactsAlone()
+        server.put(artifact, "p", "Launch plan", owner = "u2")
+        server.publish("p", md("# First draft"))
+        connect()
+        host(open("p"), com.slopus.happy.ui.artifacts.TaskArtifactFileRoute("c", "p", 1, "notes.md"))
+        until("a file of it") { stack() == listOf("home", "p", "file") }
+        val staged = listOf("task-artifact-p-1", "task-artifact-pq-1", "artifact-p-1").map { File(staging, it).apply { mkdirs(); File(this, "a.md").writeText("x") } }
+        server.change("p", private = true)
+        until("it closed") { stack() == listOf("home") && says("“Launch plan” is no longer available") }
+        until("nothing of it is left") { staged.map(File::exists) == listOf(false, true, true) }
+        assertFalse("p" in session.catalog.value.agents)
+    }
+
     // The sidebar.
 
     /** On a tablet it is a column at the end, both at once; the same icon shuts it, and losing the document closes both. */
@@ -517,16 +914,6 @@ class ContentScreensTest {
         assertTrue("from writing to reading it stays", shows("chat a"))
         server.change("a", private = true)
         until("it closed") { stack() == listOf("home") && !shows(ContentTags.SIDEBAR_COLUMN) && says("“Launch plan” is no longer available") }
-    }
-
-    /** Beside only on a tablet whose page has room for both. */
-    @Test fun theSidebarNeedsRoom() {
-        fun fits(window: Int, page: Int) = ContentSidebarSpec.fits(WindowLayout.of(window.dp, 800.dp), page.dp)
-        assertTrue(fits(1280, 920))
-        assertTrue("the other sidebar hidden", fits(840, 840))
-        assertFalse("the other sidebar shown", fits(840, 500))
-        assertFalse("an unfolded foldable is no tablet", fits(832, 832))
-        assertFalse(fits(411, 411))
     }
 
     // Its name.
@@ -844,9 +1231,25 @@ class ContentScreensTest {
     // Pictures.
 
     /** The whole screen as people see it, light and dark, a writer's and a reader's. */
-    private fun picture(kind: ContentKind, name: String, reads: Boolean = false, dark: Boolean = false, empty: Boolean = false, custom: CustomTheme? = null, chat: Boolean = false) {
+    /** The empty chat was a fixed page: its last suggestions lay under the composer of a phone on its side. */
+    @Test @Config(qualifiers = "w891dp-h411dp-land-xhdpi", fontScale = 1.3f) fun everySuggestionIsReachedInALowWindow() {
+        server.put(list, "x", "Offsite", owner = "u1", writes = true)
+        connect()
+        host(open("x"))
+        until("the page") { shows(ContentTags.SIDEBAR) }
+        rule.node(ContentTags.SIDEBAR).performClick()
+        until("its conversation") { shows("chat x") }
+        val composer = rule.onNodeWithText("Type a message ...", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        for (words in listOf("What should be done first?", "Tidy up this list", "Split big todos into smaller ones")) {
+            rule.onNodeWithText(words).performScrollTo().assertIsDisplayed()
+            val at = rule.onNodeWithText(words).fetchSemanticsNode().boundsInRoot
+            assertTrue("$words at $at, the composer at $composer", at.height > 0 && at.bottom <= composer.top)
+        }
+    }
+
+    private fun picture(kind: ContentKind, name: String, reads: Boolean = false, dark: Boolean = false, empty: Boolean = false, custom: CustomTheme? = null, chat: Boolean = false, title: String? = null) {
         org.junit.Assume.assumeTrue(dir != null)
-        server.put(kind, "x", if (empty) null else if (kind == doc) "Launch plan" else "Offsite", owner = if (reads) "u2" else "u1", writes = !reads, draft = empty)
+        server.put(kind, "x", if (empty) null else title ?: if (kind == doc) "Launch plan" else "Offsite", owner = if (reads) "u2" else "u1", writes = !reads, draft = empty)
         server.emptyDocuments = empty
         if (!empty) {
             server.todos = listOf("Book the venue", "Send the invitations", "# Food", "Oat milk", "Bread and butter", "# Travel", "Trains for the team", "Find a hotel near the station, with breakfast", "Pick a date", "Ask who is coming")
@@ -857,7 +1260,8 @@ class ContentScreensTest {
         until("private tasks") { session.privateTasksAvailable.value }
         host(open("x"), dark = dark, custom = custom)
         until("the page") { shows(if (kind == doc) DocumentScreenTags.TEXT else if (empty) "todo.rows" else "todo.row.todo0") }
-        if (kind == list && !empty) {
+        // What is done lies below a low window's end.
+        if (kind == list && !empty && title == null) {
             until("those done") { shows("todo.completed") }
             rule.node("todo.completed").performClick()
             until("what is done") { shows("todo.row.todo9") }
@@ -882,6 +1286,71 @@ class ContentScreensTest {
     @Test fun emptyTodoListDark() = picture(list, "todo-list-empty-dark", empty = true, dark = true)
     @Test fun sidebarOnAPhone() = picture(doc, "sidebar-phone-light", chat = true)
     @Test @Config(qualifiers = TABLET) fun todoListTablet() = picture(list, "todo-list-tablet-sidebar", chat = true)
+    // Real windows: a Galaxy Z Fold7 either way up, a Pixel Fold and Pixel 9 Pro Fold on their sides, small tablets.
+    @Test @Config(qualifiers = FOLD7_SIDE) fun documentFold7Sideways() = picture(doc, "document-fold7-832x750", chat = true)
+    @Test @Config(qualifiers = FOLD7_UP) fun documentFold7Upright() = picture(doc, "document-fold7-750x832", chat = true)
+    @Test @Config(qualifiers = PIXEL_FOLD_SIDE) fun todoListPixelFold() = picture(list, "todo-list-pixelfold-841x701", chat = true)
+    @Test @Config(qualifiers = PIXEL_FOLD_UP) fun todoListPixelFoldUpright() = picture(list, "todo-list-pixelfold-674x841", chat = true)
+    @Test @Config(qualifiers = TABLET_UP) fun documentTabletUpright() = picture(doc, "document-tablet-800x1280", chat = true)
+    @Test @Config(qualifiers = TABLET) fun documentTabletDark() = picture(doc, "document-tablet-dark-1280x800", chat = true, dark = true)
+    @Test @Config(qualifiers = SMALL_PHONE) fun documentSmallPhone() = picture(doc, "document-small-phone-360x640", empty = true)
+    @Test @Config(qualifiers = FOLD7_SIDE, fontScale = 1.5f) fun documentFold7LargeText() = picture(doc, "document-fold7-large-text", chat = true)
+    @Test @Config(qualifiers = "ar-rXB-ldrtl-w832dp-h750dp-xhdpi") fun documentFold7Rtl() = picture(doc, "document-fold7-rtl", chat = true)
+    // Where a bar is crowded: text at its largest, a long name, a phone on its side.
+    private val long = "Weekend in the mountains with everyone from the Lisbon office"
+    @Test @Config(fontScale = 2f) fun documentLargestText() = picture(doc, "document-largest-text", title = long)
+    @Test @Config(fontScale = 2f) fun viewOnlyListLargestText() = picture(list, "view-only-todo-list-largest-text", reads = true, title = long)
+    @Test @Config(fontScale = 2f) fun untitledLargestText() = picture(doc, "document-untitled-largest-text", empty = true)
+    @Test @Config(qualifiers = "w891dp-h411dp-land-xhdpi") fun documentPhoneSideways() = picture(doc, "document-phone-sideways", title = long)
+    @Test @Config(qualifiers = "w891dp-h411dp-land-xhdpi") fun todoListPhoneSidewaysChat() = picture(list, "todo-list-phone-sideways-chat", chat = true, title = long)
+    @Test @Config(qualifiers = SMALL_PHONE) fun todoListSmallPhoneLongTitle() = picture(list, "todo-list-small-phone-long-title", title = long)
+    @Test @Config(qualifiers = FOLD7_UP, fontScale = 2f) fun todoListFold7LargestText() = picture(list, "todo-list-fold7-largest-text", chat = true, title = long)
+    @Test @Config(qualifiers = PIXEL_FOLD_SIDE) fun questPixelFold() = questPicture("quest-pixelfold-841x701", chat = true)
+
+    /** What the home list's button does on an open foldable, where the list gave way to a page and its chat. */
+    @Test @Config(qualifiers = PIXEL_FOLD_SIDE) fun theHomeButtonBringsTheListBack() {
+        server.put(list, "x", "Offsite", owner = "u1", writes = true)
+        server.todos = listOf("Book the venue", "Send the invitations", "# Food", "Oat milk", "Bread and butter", "# Travel", "Trains for the team")
+        connect()
+        host(shell = true)
+        until("the list") { says("Offsite") }
+        rule.onNodeWithText("Offsite").performClick()
+        until("the page") { shows("todo.row.todo0") && shows(SidebarTags.SIDEBAR) }
+        shot("choice-home-button-1-list-and-page")
+        rule.node(ContentTags.SIDEBAR).performClick()
+        until("its conversation") { shows("chat x") }
+        assertFalse("the list gave way", shows(SidebarTags.SIDEBAR))
+        assertTrue(shows("todo.row.todo0"))
+        shot("choice-home-button-2-page-and-conversation")
+        rule.node(MainPanelTags.TOGGLE).performClick()
+        until("the list again") { shows(SidebarTags.SIDEBAR) && !shows("chat x") }
+        assertTrue(shows("todo.row.todo0"))
+        shot("choice-home-button-3-after-the-home-button")
+    }
+
+    private fun questPicture(name: String, chat: Boolean = false, dark: Boolean = false, own: Boolean = true) {
+        org.junit.Assume.assumeTrue(dir != null)
+        questsAlone()
+        server.put(quest, "q", "Website relaunch", owner = "u2", avatar = rocket.takeIf { own })
+        rows = listOf(
+            Message("m1", "user", 1_000, listOf(Block.Text("Can we ship the new pricing page first?"))),
+            Message("m2", "agent", 2_000, listOf(Block.Text("Yes. It has no open dependencies, so I moved it to the front and asked Sam for the final copy."))),
+        ).flatMap { ConversationRowBuilder.build(it, "q", null, false) }.asReversed()
+        connect()
+        host(open("q"), dark = dark)
+        until("the quest") { shows(QuestTags.NAME) && says("Owned by Ada Lovelace") }
+        if (chat) {
+            rule.node(ContentTags.SIDEBAR).performClick()
+            until("its chat") { shows("chat q") }
+        }
+        shot(name)
+    }
+    @Test fun questLight() = questPicture("quest-tab-light")
+    @Test fun questDark() = questPicture("quest-tab-dark", dark = true)
+    @Test fun questPlaceholder() = questPicture("quest-tab-placeholder-light", own = false)
+    @Test fun questChatPhone() = questPicture("quest-tab-chat-phone", chat = true)
+    @Test @Config(qualifiers = TABLET) fun questTablet() = questPicture("quest-tab-chat-tablet", chat = true)
+    @Test @Config(qualifiers = TABLET) fun questTabletDark() = questPicture("quest-tab-chat-tablet-dark", chat = true, dark = true)
     /** A library theme's own ground and cards. */
     @Test fun customThemeTodoList() = picture(list, "todo-list-custom-theme", custom = CustomTheme("t", "Gruvbox", dark = true, mapOf(
         "surface" to "#282828", "surface-high" to "#32302f", "channel-background" to "#1d2021", "text" to "#ebdbb2", "text-secondary" to "#a89984",
@@ -889,6 +1358,12 @@ class ContentScreensTest {
 
     private companion object {
         const val TABLET = "w1280dp-h800dp-xhdpi"
+        const val TABLET_UP = "w800dp-h1280dp-xhdpi"
+        const val FOLD7_SIDE = "w832dp-h750dp-xhdpi"
+        const val FOLD7_UP = "w750dp-h832dp-xhdpi"
+        const val PIXEL_FOLD_SIDE = "w841dp-h701dp-xhdpi"
+        const val PIXEL_FOLD_UP = "w674dp-h841dp-xhdpi"
+        const val SMALL_PHONE = "w360dp-h640dp-xhdpi"
         val SECRET = listOf("Aardvark milk", "Quokka bread")
         val PEOPLE = listOf("u1" to "Sam Rivers", "u2" to "Ada Lovelace", "u3" to "Grace Hopper", "u4" to "Linus Pauling")
     }

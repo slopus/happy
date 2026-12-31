@@ -117,7 +117,7 @@ final class HappyLinkTests: XCTestCase {
         XCTAssertEqual(HappyLink.SettingsPage.allCases.map(\.rawValue), [
             "general", "account", "sharing", "servers", "instructions", "secrets", "providers", "providers/import",
             "providers/add", "providers/add/openai", "providers/add/anthropic", "providers/add/api-key",
-            "usage", "voice", "mobile-access", "members", "roles", "policy", "mcp", "computes", "permissions",
+            "usage", "voice", "notifications", "mobile-access", "members", "roles", "policy", "mcp", "computes", "permissions",
             "devices", "browser", "teams", "policies", "compute", "tunnels", "repositories", "plugins", "skills",
             "administration", "payments", "danger", "system-monitor", "file-tiers", "experimental", "debug",
         ])
@@ -125,6 +125,11 @@ final class HappyLinkTests: XCTestCase {
             let url = "happy://settings/\(page.rawValue)"
             XCTAssertEqual(HappyLink(url), HappyLink(.settings(page)), url)
             XCTAssertEqual(HappyLink(.settings(page)).url, url)
+            if page == .notifications {
+                XCTAssertNil(HappyLink("happy://\(instance)/settings/notifications"))
+                XCTAssertNil(HappyLink(.settings(page), instanceId: instance).url)
+                continue
+            }
             XCTAssertEqual(HappyLink("happy://\(instance)/settings/\(page.rawValue)"), HappyLink(.settings(page), instanceId: instance))
         }
         for url in [
@@ -153,7 +158,7 @@ final class HappyLinkTests: XCTestCase {
         // One nothing has is still a link: its page just opens.
         XCTAssertEqual(HappyLink("happy://settings/voice?setting=no-such-2")?.setting, "no-such-2")
         for page in HappyLink.SettingsPage.allCases {
-            XCTAssertEqual(HappyLink("happy://settings/\(page.rawValue)?setting=theme") != nil, !page.rawValue.contains("/"), page.rawValue)
+            XCTAssertEqual(HappyLink("happy://settings/\(page.rawValue)?setting=theme") != nil, page != .notifications && !page.rawValue.contains("/"), page.rawValue)
         }
         for query in [
             "setting=", "setting", "setting=Hide", "setting=hide_subtasks", "setting=-a", "setting=a-", "setting=a--b", "setting=a%20b",

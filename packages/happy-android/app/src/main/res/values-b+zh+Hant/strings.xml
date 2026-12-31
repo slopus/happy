@@ -10,6 +10,8 @@
     <string name="cloud_settings_owner_team">伺服器</string>
     <string name="cloud_settings_owner_mine">我的</string>
     <string name="cloud_settings_owner_agent">代理</string>
+    <string name="cloud_settings_general">一般</string>
+    <string name="cloud_settings_happy_mcp_footer">成員可以連接外部應用程式來讀取任務。經授權後，應用程式還可以建立任務和傳送訊息。關閉此選項會中斷這些應用程式的連線。安裝 MCP 伺服器需另行設定。</string>
 
     <string name="voice_status_bar_tap_to_end">點按結束</string>
     <string name="voice_status_bar_connecting">連接中…</string>

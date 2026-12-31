@@ -223,7 +223,7 @@ final class AgentsPageTests: XCTestCase {
         XCTAssertEqual(fields.map(\.detail), ["Default (Auto)", "Default (Opus 5.5)", "Default (Medium)"])
         XCTAssertEqual(fields.map(\.codeDefaultName), ["Auto", "Opus 5.5", "Medium"])
         XCTAssertEqual(fields.map(\.hasOverride), [false, false, false])
-        XCTAssertEqual(fields[1].options.count, 7)
+        XCTAssertEqual(fields[1].options.map(\.name), ["Fable 5.2", "Fable 5.1", "Fable 5", "Opus 5.6", "Opus 5.5", "Opus 5", "Sonnet 5.6", "Sonnet 5.5", "Haiku 5.5"])
         XCTAssertFalse(fields[1].offersCustomModel)
     }
 

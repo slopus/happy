@@ -120,7 +120,7 @@ extension References {
                 }
                 guard let name = channels[named.id].map(Self.trimmed), !name.isEmpty else { return noAccess(kind) }
                 return card(kind, "# " + name)
-            case .workspace, .project, .service, .folder:
+            case .workspace, .project, .quest, .service, .folder:
                 return nil
             }
         }

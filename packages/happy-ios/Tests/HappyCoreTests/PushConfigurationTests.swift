@@ -30,7 +30,7 @@ final class PushConfigurationTests: XCTestCase {
         // and signs in to Happy Cloud with Apple.
         let cloud = ["applinks:happybases.com", "applinks:*.happybases.com", "applinks:join.happy.engineering"]
         XCTAssertEqual(try plist("App/Happy.entitlements") as NSDictionary,
-                       ["aps-environment": "development", "com.apple.developer.applesignin": ["Default"],
+                       ["aps-environment": "development", "com.apple.developer.usernotifications.time-sensitive": true, "com.apple.developer.applesignin": ["Default"],
                         "com.apple.developer.associated-domains": cloud] as NSDictionary)
         let production = try plist("App/Happy-Production.entitlements")
         XCTAssertEqual(production["aps-environment"] as? String, "development")
@@ -43,6 +43,16 @@ final class PushConfigurationTests: XCTestCase {
         // The claims are the hosts the app parses invite and server links on.
         XCTAssertEqual(HappyCloud.web, "happybases.com")
         XCTAssertEqual(HappyCloud.join, "join.happy.engineering")
+    }
+
+    func testTimeSensitiveIsOnTheFullAppOnlyIncludingSigningOverlays() throws {
+        let key = "com.apple.developer.usernotifications.time-sensitive"
+        for variant in ["App/Happy", "App/Happy-Production", "Share/App", "Share/App-Production", "AppClip/FullApp", "AppClip/Preview-Parent"] {
+            XCTAssertEqual(try plist("\(variant).entitlements")[key] as? Bool, true, variant)
+        }
+        for other in ["Share/Share", "AppClip/Clip", "AppClip/Preview-Clip", "AppClip/Host", "Mac/HappyMac"] {
+            XCTAssertNil(try plist("\(other).entitlements")[key], other)
+        }
     }
 
     func testBuildFilesSignWithTheEntitlements() throws {

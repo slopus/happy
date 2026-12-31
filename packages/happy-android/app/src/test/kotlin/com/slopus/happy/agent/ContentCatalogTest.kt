@@ -25,7 +25,7 @@ class ContentCatalogTest {
     private fun json(text: String) = AgentClient.json.parseToJsonElement(text)
     private fun bootstrap(vararg tasks: JsonObject, memberships: List<JsonObject> = listOf(joined)) =
         empty.withBootstrap(AgentClient.json.decodeFromJsonElement(WireDesktopBootstrap.serializer(), Wire.bootstrap(tasks = tasks.toList(), memberships = memberships)))
-    private fun rows(catalog: AgentCatalog, contents: Boolean = true) = AgentFeed.derive(catalog, contents = contents, recent = true).conversations
+    private fun rows(catalog: AgentCatalog, contents: Set<ContentKind> = ContentKind.entries.toSet()) = AgentFeed.derive(catalog, contents = contents, recent = true).conversations
 
     /** Everything it may come by: the snapshot, an event, a read of it, and a kept catalog read again. */
     private fun brought(task: JsonObject): List<AgentCatalog> = listOf(
@@ -36,12 +36,12 @@ class ContentCatalogTest {
     )
 
     @Test fun itIsItsTasksRowMarkedWithItsKind() {
-        for ((wire, kind) in listOf("document" to ContentKind.Document, "todo_list" to ContentKind.TodoList)) {
+        for ((wire, kind) in listOf("document" to ContentKind.Document, "todo_list" to ContentKind.TodoList, "quest" to ContentKind.Quest, "artifact" to ContentKind.Artifact)) {
             for (catalog in brought(FakeContentServer.wire("a", "Launch plan", wire))) {
                 val row = rows(catalog).single()
                 assertEquals(listOf("Launch plan", "task-a", kind), listOf(row.title, row.taskId, row.content))
                 assertEquals(kind, catalog.contentOf("a"))
-                assertEquals("the flag off, the plain task", null, rows(catalog, contents = false).single().content)
+                assertEquals("its flag off, the plain task", null, rows(catalog, contents = ContentKind.entries.toSet() - kind).single().content)
             }
         }
         // Said on the agent alone, as a tapped notification reads it.
@@ -143,15 +143,24 @@ class ContentCatalogTest {
     @Test fun whatIsOfferedIsWhatTheServerSaysAndThisAppKnows() {
         fun offer(config: String) = ContentOffer.of(json(config) as JsonObject)
         val on = """"featureFlags":["documents"]"""
+        val shown = setOf(ContentKind.Document, ContentKind.TodoList)
         assertEquals(
             listOf(ContentKind.TodoList, ContentKind.Document),
             offer("""{$on,"taskContentKinds":[{"kind":"keynote","format":1},{"kind":"todo_list","format":1},{"kind":"document","format":1}]}""").kinds,
         )
         assertEquals("not in a format it would damage", listOf(ContentKind.TodoList), offer("""{$on,"taskContentKinds":[{"kind":"document","format":2},{"kind":"todo_list","format":1}]}""").kinds)
-        assertEquals("an older server", ContentOffer(true), offer("{$on}"))
-        assertEquals(ContentOffer(true), offer("""{$on,"taskContentKinds":[]}"""))
-        assertEquals("what it can't read is nothing", ContentOffer(true), offer("""{$on,"taskContentKinds":{"kind":"document"}}"""))
-        assertEquals(ContentOffer(true, listOf(ContentKind.Document)), offer("""{$on,"taskContentKinds":["document",null,{"kind":"document","format":1},{"kind":"document","format":1}]}"""))
-        assertEquals("off, whatever it lists", ContentOffer(false), offer("""{"featureFlags":[],"taskContentKinds":[{"kind":"document","format":1}]}"""))
+        assertEquals("an older server", ContentOffer(shown), offer("{$on}"))
+        assertEquals(ContentOffer(shown), offer("""{$on,"taskContentKinds":[]}"""))
+        assertEquals("what it can't read is nothing", ContentOffer(shown), offer("""{$on,"taskContentKinds":{"kind":"document"}}"""))
+        assertEquals(ContentOffer(shown, listOf(ContentKind.Document)), offer("""{$on,"taskContentKinds":["document",null,{"kind":"document","format":1},{"kind":"document","format":1}]}"""))
+        assertEquals("off, whatever it lists", ContentOffer(emptySet()), offer("""{"featureFlags":[],"taskContentKinds":[{"kind":"document","format":1}]}"""))
+        // Each flag its own kinds: quests alone, both, and one listed though its flag is off.
+        val all = """"taskContentKinds":[{"kind":"document","format":1},{"kind":"todo_list","format":1},{"kind":"quest","format":1}]"""
+        assertEquals(ContentOffer(setOf(ContentKind.Quest), listOf(ContentKind.Quest)), offer("""{"featureFlags":["quests"],$all}"""))
+        val both = listOf(ContentKind.Document, ContentKind.TodoList, ContentKind.Quest)
+        assertEquals(ContentOffer(both.toSet(), both), offer("""{"featureFlags":["quests","documents"],$all}"""))
+        // An artifact is shown by its flag alone, and nobody is offered to make one.
+        assertEquals(ContentOffer(setOf(ContentKind.Artifact)), offer("""{"featureFlags":["task_artifacts"],$all}"""))
+        assertEquals(ContentOffer(shown, listOf(ContentKind.Document, ContentKind.TodoList)), offer("""{$on,$all}"""))
     }
 }

@@ -25,8 +25,6 @@ extension Search {
         case channelMessage(channelId: String, messageId: String, title: String)
         /// A channel or DM; one the reader isn't in opens as its preview, to join.
         case channel(id: String, title: String)
-        /// A Happy Cloud server's project (`ServerProject`), its screen.
-        case serverProject(id: String, title: String)
         /// One of the app's own pages, as a New Tab's Go to opens it (`PlaceRows.page`).
         case page(id: String)
     }
@@ -42,7 +40,7 @@ extension Search {
         /// The words a content match was found in, which a row the phone
         /// holds shows under its title too.
         public var snippet: String?
-        /// Its own face in place of the glyph: a project's avatar.
+        /// Its own face in place of the glyph: a quest's picture, or its placeholder.
         public var mark: Row.Mark?
     }
 
@@ -64,20 +62,19 @@ extension Search {
         /// conversations are in no workspace, and whose message results
         /// name the message.
         public var v2: Bool
-        /// The server has projects on (`ServerProject.featureFlag`): its
-        /// `project` results are its projects, shown; off, they are passed over.
-        public var serverProjects: Bool
-        /// The server has documents and todo lists on (`ServerDocument`): a
-        /// task that is one says so.
-        public var documents: Bool
+        /// The server has quests on (`Quest.featureFlag`): its page of them is found.
+        public var quests: Bool
+        /// The kinds of `ServerDocument` the server has on: a task that is
+        /// one says so.
+        public var kinds: Set<ServerDocument.Kind>
 
         /// A Happy Cluster's results: its vaults have no apps, so every file goes by its whole name.
         public var cluster: Bool
 
         public init(surfaces: [String: AgentWire.Surface] = [:], artifacts: [String: String] = [:], conversations: [String: String] = [:], channels: [String: Row] = [:], people: [String: String] = [:], timeZone: TimeZone = .current, locale: Locale = AppLocalization.locale,
-                    v2: Bool = false, serverProjects: Bool = false, cluster: Bool = false, documents: Bool = false) {
-            self.documents = documents
-            self.serverProjects = serverProjects
+                    v2: Bool = false, quests: Bool = false, cluster: Bool = false, kinds: Set<ServerDocument.Kind> = []) {
+            self.kinds = kinds
+            self.quests = quests
             self.cluster = cluster
             self.surfaces = surfaces
             self.artifacts = artifacts
@@ -168,7 +165,7 @@ extension Search {
     /// One thing the computer found, as the row that opens it here (desktop's
     /// `remoteRow`); nil for what the phone has nowhere to open: a skill,
     /// Happy Agent's project or a workspace, which have no screen on the
-    /// phone (a Happy Cloud server's project has, while its flag is on), anything
+    /// phone, anything
     /// archived, a conversation, or a message of one, in no workspace, and
     /// a vault's file or folder, or a Surface, the phone doesn't show
     /// (`SurfaceKinds`). A document, a todo or an event opens its artifact.
@@ -179,7 +176,7 @@ extension Search {
             let line = parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
             return line.isEmpty ? nil : line
         }
-        let content = names.documents ? result.about?.document?.kind : nil
+        let content = (result.about?.document?.kind).flatMap { names.kinds.contains($0) ? $0 : nil }
         let surfaceName = result.vault.flatMap { names.surfaces[$0]?.name }
         var shown: Shown
         switch result.type {
@@ -258,6 +255,9 @@ extension Search {
             let title = result.title ?? ""
             let state = result.archived == true ? L.native_searchShown_archived : result.draft == true ? L.native_searchShown_draft : result.joined == false ? L.native_searchShown_notJoined : nil
             shown = Shown(title: ServerDocument.isUnnamed(title) ? content?.untitled ?? title : title, detail: joined([content?.label ?? L.native_searchShown_task, state]), glyph: content?.glyph ?? "agents", opens: .conversation(agentId: agentId, title: title))
+            if content == .quest {
+                shown.mark = result.taskId.flatMap { AgentWire.Avatar.icon(result.avatar, path: EntityIconTarget.task($0).path) } ?? ServerDocument.Kind.quest.unpictured(agentId)
+            }
         case "bot", "automaton":
             // One the reader has no conversation with has nowhere to open.
             guard let agentId = result.agentId else { return nil }
@@ -273,15 +273,9 @@ extension Search {
             // A channel's name under its hash, as the sidebar draws it.
             shown = Shown(title: name, detail: joined([dm ? L.native_searchShown_directMessage : L.native_searchShown_channel, state]), glyph: dm ? "people-outline" : "hash",
                           opens: .channel(id: channelId, title: dm ? name : "# " + name))
-        case "project":
-            // Only a Happy Cloud server's, with projects on; Happy Agent's open nowhere here.
-            guard names.serverProjects, let id = result.id else { return nil }
-            let project = ServerProject(id: id, name: result.name ?? result.title ?? "", avatar: result.avatar, ownerUserId: result.ownerUserId)
-            let name = project.name.isEmpty ? L.native_serverProjects_untitled : project.name
-            shown = Shown(title: name, detail: L.native_serverProjects_untitled, glyph: "folder-outline", opens: .serverProject(id: id, title: name), mark: project.mark)
         case "page":
             // One of the app's own pages, in the person's language; one this build doesn't know isn't shown.
-            guard let id = result.pageId, let row = PlaceRows.page(id) else { return nil }
+            guard let id = result.pageId, id != Quest.pageKind || names.quests, let row = PlaceRows.page(id) else { return nil }
             let glyph = if case .glyph(let name) = row.mark { name } else { "doc" }
             shown = Shown(title: row.label, glyph: glyph, opens: .page(id: id))
         case "agent":

@@ -1,0 +1,27 @@
+{
+ "request": {
+  "as": "alex",
+  "method": "GET",
+  "path": "/v0/task-artifacts/h5wqay2se39ut9fxr62b3t1s/api/v1/users?ids=yyoun4226jo0r4h87lwqoxpj"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "cache-control": "no-store",
+   "content-length": "135",
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "users": [
+    {
+     "id": "yyoun4226jo0r4h87lwqoxpj",
+     "kind": "user",
+     "name": "Kirill Test",
+     "firstName": "Kirill",
+     "lastName": "Test",
+     "photoUrl": null
+    }
+   ]
+  }
+ }
+}

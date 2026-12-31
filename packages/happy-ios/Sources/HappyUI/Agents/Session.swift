@@ -125,9 +125,9 @@ final class Session {
     private(set) var home = HomeSnapshot()
     /// The channels and DMs home lists, as links in messages read them.
     private var channels: [String: References.Channel] = [:]
-    /// The server's projects home lists, by ID, as named (`ServerProject`);
-    /// nil while its `projects` flag is off.
-    private var serverProjects: [String: String]?
+    /// The server's quests home lists, by ID, as named (`Quest`);
+    /// nil while its `quests` flag is off.
+    private var quests: [String: String]?
     private var links = false
     /// Automata named by what was opened from (the inbox, a search), by
     /// agent, for a chat opened before home has read them.
@@ -307,7 +307,7 @@ final class Session {
                 var snapshot = snapshot
                 // Its links name the person's channels and DMs too, as home lists them.
                 snapshot.references.chats = self.channels
-                snapshot.references.serverProjects = self.serverProjects
+                snapshot.references.quests = self.quests
                 snapshot.references.genUIServed.links = self.links
                 self.snapshot = snapshot
                 for watcher in self.watchers.values { watcher(snapshot) }
@@ -669,13 +669,13 @@ final class Session {
         for agentId in lost { warm.forget(agentId) }
         if automata { warm.automataChanged() }
         let channels = References.Channel.all(in: snapshot.allRows)
-        let serverProjects = snapshot.serverProjects.map { Dictionary($0.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }) }
-        if channels != self.channels || serverProjects != self.serverProjects || snapshot.links != links {
+        let quests = snapshot.quests.map { Dictionary($0.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }) }
+        if channels != self.channels || quests != self.quests || snapshot.links != links {
             self.channels = channels
-            self.serverProjects = serverProjects
+            self.quests = quests
             links = snapshot.links
             self.snapshot.references.chats = channels
-            self.snapshot.references.serverProjects = serverProjects
+            self.snapshot.references.quests = quests
             self.snapshot.references.genUIServed.links = links
             for watcher in watchers.values { watcher(self.snapshot) }
         }

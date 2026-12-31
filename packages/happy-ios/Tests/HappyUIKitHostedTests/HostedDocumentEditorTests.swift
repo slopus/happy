@@ -1,6 +1,7 @@
 #if canImport(UIKit)
 import Foundation
 import HappyCore
+import HappyLayout
 import HappyStore
 import HappyWire
 @testable import HappyUI
@@ -331,6 +332,94 @@ final class HostedDocumentEditorTests: XCTestCase {
         guard let fragment = manager.textLayoutFragment(for: location) as? DocumentLayoutFragment, let target = fragment.checkTarget else { return nil }
         return CGPoint(x: fragment.layoutFragmentFrame.minX + target.midX + textView.textContainerInset.left,
                        y: fragment.layoutFragmentFrame.minY + target.midY + textView.textContainerInset.top)
+    }
+
+    /// Every kind of line, in both directions and both layouts of the app:
+    /// what stands beside a line's words is at the side they start from and
+    /// off them, and a tap on a task's box finds it.
+    func testMarkersStandBesideTheTextInBothDirections() async throws {
+        func line(_ type: String, _ text: String, depth: Int = 0) -> DocumentLine {
+            DocumentLine(block: DocumentBlock(id: DocumentEditor.newID(), type: type, content: .inline(text.isEmpty ? [] : [DocumentRun(text)])), depth: depth)
+        }
+        let long = " " + String(repeating: "שלום עולם ", count: 14)
+        let lines: [(DocumentLine, Bool?)] = [
+            (line("bulletListItem", "Buy milk"), false), (line("bulletListItem", "לקנות חלב"), true), (line("bulletListItem", "קינון" + long, depth: 1), true),
+            (line("bulletListItem", "Nested deeper", depth: 2), false), (line("numberedListItem", "أولا ثم iOS"), true), (line("numberedListItem", "Second, then שלום"), false),
+            (line("numberedListItem", "ثالثا", depth: 1), true), (line("checkListItem", "Ship it"), false), (line("checkListItem", "לשלוח"), true), (line("checkListItem", "מקונן" + long, depth: 1), true),
+            (line("checkListItem", ""), nil), (line("quote", "ציטוט" + long), true), (line("quote", "A quote"), false), (line("codeBlock", "let x = 1"), false), (line("codeBlock", "// שלום"), false),
+        ]
+        for direction in [UITraitEnvironmentLayoutDirection.leftToRight, .rightToLeft] {
+            let traits = UITraitCollection { $0.layoutDirection = direction; $0.displayScale = 3 }
+            let style = DocumentStyle(traits: traits)
+            let view = DocumentTextView()
+            view.frame = CGRect(x: 0, y: 0, width: 390, height: 1200)
+            view.textContainerInset = UIEdgeInsets(top: 16, left: 20, bottom: 40, right: 20)
+            let window = hostedKeyWindow(in: try await hostedActiveScene(), root: UIViewController())
+            defer { window.isHidden = true }
+            window.rootViewController?.view.addSubview(view)
+            var number = 0
+            view.textStorage.setAttributedString(style.document(lines.map { line, _ in
+                guard line.block.type == "numberedListItem" else { return line }
+                var line = line
+                number += 47
+                line.number = number
+                return line
+            }))
+            window.layoutIfNeeded()
+            let manager = try XCTUnwrap(view.textLayoutManager)
+            manager.ensureLayout(for: manager.documentRange)
+            var fragments: [DocumentLayoutFragment] = []
+            manager.enumerateTextLayoutFragments(from: manager.documentRange.location) { if let one = $0 as? DocumentLayoutFragment { fragments.append(one) }; return true }
+            XCTAssertGreaterThanOrEqual(fragments.count, lines.count)
+            for ((line, rtl), fragment) in zip(lines, fragments) {
+                // An empty item goes on as the one above it does.
+                let rtl = rtl ?? true, label = "\(line.block.type) “\(line.block.plainText.prefix(16))”, app \(direction == .rightToLeft ? "rtl" : "ltr")"
+                XCTAssertEqual(fragment.info?.id, line.id)
+                XCTAssertEqual(fragment.info?.rightToLeft, rtl, label)
+                let layout = try XCTUnwrap(fragment.markerForTesting, label)
+                let text = fragment.textLineFragments.map(\.typographicBounds).filter { $0.width > 0 }.reduce(CGRect.null) { $0.union($1) }
+                let origin = fragment.layoutFragmentFrame.minX, width = CGFloat(350)
+                if line.block.type != "codeBlock", !text.isNull {
+                    let beside = try XCTUnwrap(layout.marker ?? layout.decoration, label)
+                    if rtl { XCTAssertGreaterThanOrEqual(beside.minX, text.maxX + 1.5, label) } else { XCTAssertLessThanOrEqual(beside.maxX, text.minX - 1.5, label) }
+                    // The words' own start is where the indent puts it.
+                    let indent = DocumentIndent(kind: fragment.info!.kind, depth: line.depth).head
+                    XCTAssertEqual(rtl ? width - (text.maxX + origin) : text.minX + origin, indent, accuracy: 1, label)
+                    XCTAssertTrue((-20...(width + 20)).contains(beside.minX + origin) && (-20...(width + 20)).contains(beside.maxX + origin), label)
+                }
+                if line.block.type == "checkListItem" {
+                    let box = try XCTUnwrap(layout.marker)
+                    let point = CGPoint(x: box.midX + origin + 20, y: box.midY + fragment.layoutFragmentFrame.minY + 16)
+                    XCTAssertEqual(view.task(at: point), line.id, label)
+                    if !text.isNull { XCTAssertNil(view.task(at: CGPoint(x: text.midX + origin + 20, y: point.y)), "a tap on the words of \(label)") }
+                }
+            }
+            capture(window, "document-directions-\(direction == .rightToLeft ? "rtl" : "ltr")")
+        }
+    }
+
+    /// Words typed into an empty line say which side it starts from.
+    func testTypingTurnsALineToItsWordsSide() async throws {
+        let opened = try await open(DocumentComputer(base: Self.seed()))
+        let textView = opened.screen.textViewForTesting
+        let controller = try XCTUnwrap(opened.screen.textControllerForTesting)
+        func direction(_ i: Int) -> NSWritingDirection? {
+            (textView.textStorage.attribute(.paragraphStyle, at: DocumentText.starts(controller.lines)[i], effectiveRange: nil) as? NSParagraphStyle)?.baseWritingDirection
+        }
+        textView.becomeFirstResponder()
+        textView.selectedRange = NSRange(location: DocumentText.starts(controller.lines)[5] - 1, length: 0)
+        await type("\n", into: textView)
+        XCTAssertEqual(direction(5), .leftToRight)
+        await type("שלום", into: textView)
+        XCTAssertEqual(controller.lines[5].block.type, "bulletListItem")
+        XCTAssertEqual(controller.lines[5].block.plainText, "שלום")
+        XCTAssertEqual(direction(5), .rightToLeft)
+        await type("\n", into: textView)
+        XCTAssertEqual(direction(6), .rightToLeft, "the next item goes on at the same side")
+        XCTAssertEqual((textView.typingAttributes[.paragraphStyle] as? NSParagraphStyle)?.baseWritingDirection, .rightToLeft)
+        await type("Milk", into: textView)
+        XCTAssertEqual(direction(6), .leftToRight)
+        textView.resignFirstResponder()
     }
 
     func testADesktopEditMergesWithoutMovingTheCaret() async throws {

@@ -8,9 +8,9 @@
     <string name="handbook_untitled_folder">Dossier sans titre</string>
     <string name="handbook_always_in_context">Toujours en contexte</string>
     <string name="handbook_security">Document de sécurité</string>
-    <string name="handbook_unapplied">Modifications non appliquées</string>
-    <string name="handbook_unapplied_note">Cette page a des modifications pas encore appliquées. Voici ce qui est appliqué.</string>
-    <string name="handbook_draft_only">Cette page n’est pas encore appliquée. Voici son brouillon.</string>
+    <string name="handbook_behind">Les agents ne suivent pas encore le dernier texte de cette page.</string>
+    <string name="handbook_behind_context_limit">Les agents ne suivent pas encore le dernier texte de cette page. Les pages toujours en contexte dépassent ensemble leur limite de taille.</string>
+    <string name="handbook_behind_security_limit">Les agents ne suivent pas encore le dernier texte de cette page. Les documents de sécurité dépassent ensemble leur limite de taille.</string>
     <string name="handbook_empty_title">Le manuel est vide</string>
     <string name="handbook_empty_body">Les pages écrites par votre équipe et ses agents apparaissent ici.</string>
     <string name="handbook_no_results">Aucune page ne correspond à « %1$s »</string>

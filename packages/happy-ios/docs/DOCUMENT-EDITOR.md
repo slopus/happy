@@ -104,6 +104,14 @@ Frames come from HappyLayout (`DocumentIndent`, `DocumentMarkerLayout`,
 TextKit starts an indented paragraph's fragment at its indent, so markers
 are placed left of the fragment's origin.
 
+**Each line has its own direction.** `DocumentStyle` sets a paragraph's
+`baseWritingDirection` outright: the side of its first strong letter, else
+the line above's, else the app's. Code is always left to right. Left to
+itself, TextKit puts right-to-left words at the right but leaves their
+indent at the left, and the markers end up over the letters. A line that
+reads right to left has its markers mirrored to the right of its words. A
+number too wide for its indent goes further out, never over the text.
+
 ## Typing
 
 `DocumentTextController` keeps the text view and the editor saying the

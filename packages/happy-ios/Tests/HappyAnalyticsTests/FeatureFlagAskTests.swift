@@ -262,7 +262,7 @@ final class FeatureFlagAskTests: XCTestCase {
 
     /// An install is new until analytics has kept anything on the phone:
     /// its id, or an opt-out, which deletes that id.
-    func testANewInstallIsOneThatKeptNothing() {
+    func testANewInstallIsOneThatKeptNothing() async {
         XCTAssertTrue(Analytics.isNewInstall(InMemoryKeyValueStore()))
         XCTAssertFalse(Analytics.isNewInstall(InMemoryKeyValueStore([AnalyticsEngine.installKey: "id"])))
         XCTAssertFalse(Analytics.isNewInstall(InMemoryKeyValueStore([AnalyticsConsent.deviceKey: "1"])))
@@ -270,7 +270,7 @@ final class FeatureFlagAskTests: XCTestCase {
 
     /// PostHog's v1 answer, a variant name counting as on; and a key xtool
     /// left unexpanded is no key.
-    func testTheOlderAnswerAndTheKey() {
+    func testTheOlderAnswerAndTheKey() async {
         let keys = [FeatureFlag.migrationNoteKey, "other-flag"]
         func answer(_ body: String) -> [String: FlagAnswer]? { FeatureFlagAsk.answer(keys: keys, status: 200, body: Data(body.utf8)) }
         XCTAssertEqual(answer(#"{"featureFlags":{"direct-connection-migration-note":true}}"#),

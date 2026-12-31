@@ -152,8 +152,20 @@ class ShareCliFlowTest {
     private fun photo() = files.put("1", png, "holiday.png", "image/png")
     private fun pdf() = files.put("2", "%PDF".toByteArray(), "plan.pdf", "application/pdf")
 
+    /**
+     * Waits for [check] as the app goes on, for 20 s of waiting. The time its frames take to draw isn't counted:
+     * the first of a JVM loads the whole app, which on a busy machine took longer than that by itself.
+     */
     private fun waitFor(what: String, check: () -> Boolean) = try {
-        rule.waitUntil(20_000) { rule.waitForIdle(); check() }
+        var waited = 0
+        rule.waitForIdle()
+        while (!check()) {
+            if (waited >= 20_000) throw AssertionError("waited $waited ms")
+            rule.mainClock.advanceTimeByFrame()
+            Thread.sleep(10)
+            waited += 10
+            rule.waitForIdle()
+        }
     } catch (e: Throwable) {
         runCatching { shot("failed") }
         throw AssertionError("$what; at ${nav?.currentBackStackEntry?.destination?.route}, waiting ${SharedInbox.pending.value != null}", e)

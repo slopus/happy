@@ -122,7 +122,11 @@ public final class OnboardingInferenceSearch {
     private var pending: [String: Task<Void, Never>] = [:]
 
     private let refresh: @MainActor () async -> Void
-    public init(client: AgentClient, refresh: @escaping @MainActor () async -> Void = {}) {
+    /// Reads nothing. Stored, never an async closure in the default itself:
+    /// see `InvalidateSync.taskSleep`.
+    public static let noRefresh: @MainActor () async -> Void = {}
+
+    public init(client: AgentClient, refresh: @escaping @MainActor () async -> Void = OnboardingInferenceSearch.noRefresh) {
         self.client = client
         self.refresh = refresh
     }

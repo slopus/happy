@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentClient
+import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.genui.Action
 import com.slopus.happy.genui.ActionOutcome
 import com.slopus.happy.genui.GenUiActionResult
@@ -127,10 +128,10 @@ class GenUiSecretApi(private val client: AgentClient) {
     }
 
     /**
-     * Saves [form] for [element] of [artifactId]'s [version], under the
+     * Saves [form] for [element] of [source]'s [version], under the
      * retry key [id]. A `404` marks this computer as not running the action.
      */
-    suspend fun save(artifactId: String, version: Int, element: String, id: String, form: SecretForm): SecretSaved {
+    suspend fun save(source: ArtifactSource, version: Int, element: String, id: String, form: SecretForm): SecretSaved {
         val body = buildJsonObject {
             put("id", id)
             put("element", element)
@@ -138,7 +139,7 @@ class GenUiSecretApi(private val client: AgentClient) {
             form.ifMatch?.let { put("ifMatch", it) }
             put("mutationId", AgentClient.newId())
         }
-        val path = "/v0/artifacts/${AgentClient.escape(artifactId)}/versions/$version/actions"
+        val path = "${source.route}/versions/$version/actions"
         val answer = try {
             AgentClient.json.parseToJsonElement(client.send("POST", path, body).text).asObject()
         } catch (e: AgentApiException) {
@@ -165,8 +166,8 @@ class GenUiSecretApi(private val client: AgentClient) {
      * its `secret-request.json` says `"change": "owner"`. No such file
      * (`404`) is the ordinary terms.
      */
-    suspend fun ownerChangeOnly(artifactId: String, version: Int): Boolean = try {
-        val path = "/v0/artifacts/${AgentClient.escape(artifactId)}/versions/$version/files/secret-request.json"
+    suspend fun ownerChangeOnly(source: ArtifactSource, version: Int): Boolean = try {
+        val path = "${source.route}/versions/$version/files/secret-request.json"
         ((AgentClient.json.parseToJsonElement(client.send("GET", path).text) as? JsonObject)?.get("change") as? JsonPrimitive)?.content == "owner"
     } catch (e: AgentApiException) {
         if (e.status == 404) false else throw e
@@ -244,7 +245,7 @@ class GenUiSecretForm internal constructor(
 
     fun open(key: String, action: Action.Secret) {
         val version = card as? GenUiCard.Version ?: return
-        asking = SecretAsk(version.artifactId, version.version, key, action.secret, state.saved(key))
+        asking = SecretAsk(version.source, version.version, key, action.secret, state.saved(key))
     }
 
     fun open(key: String, action: Action.ClusterSecret) {
@@ -271,11 +272,11 @@ class GenUiSecretForm internal constructor(
     }
 }
 
-/** [artifactId]'s [version]'s secret form, or null where there is no computer to save to. */
+/** [source]'s [version]'s secret form, or null where there is no computer to save to. */
 @Composable
-fun rememberGenUiSecretForm(api: GenUiSecretApi?, artifactId: String, version: Int, state: GenUiState, results: GenUiResults? = null): GenUiSecretForm? {
+fun rememberGenUiSecretForm(api: GenUiSecretApi?, source: ArtifactSource, version: Int, state: GenUiState, results: GenUiResults? = null): GenUiSecretForm? {
     LaunchedEffect(api) { api?.check() }
-    return remember(api, artifactId, version, state, results) { api?.let { GenUiSecretForm(it, GenUiCard.Version(artifactId, version), state, results) } }
+    return remember(api, source, version, state, results) { api?.let { GenUiSecretForm(it, GenUiCard.Version(source, version), state, results) } }
 }
 
 /** An inline [card]'s secret form (a tool call's, `request_secret`'s), or null where there is no computer to save to. */

@@ -33,7 +33,7 @@ object HappyReferences {
     }
 
     /** The kinds a reader resolves; any other well-formed kind reads as inert text. */
-    val knownKinds: Set<String> = setOf("artifact", "agent", "workspace", "project", "service", "surface", "vault", "user", "channel")
+    val knownKinds: Set<String> = setOf("artifact", "agent", "workspace", "project", "quest", "service", "surface", "vault", "user", "channel")
 
     internal const val MAX_TAG_LENGTH = 512
     internal const val MAX_VALUE_LENGTH = 256
@@ -341,6 +341,7 @@ object HappyReferences {
             HappyReferenceKind.Agent -> "agent"
             HappyReferenceKind.Workspace -> "workspace"
             HappyReferenceKind.Project -> "project"
+            HappyReferenceKind.Quest -> "quest"
             HappyReferenceKind.Service -> "service"
             HappyReferenceKind.Surface -> "surface"
             HappyReferenceKind.Vault -> "vault"

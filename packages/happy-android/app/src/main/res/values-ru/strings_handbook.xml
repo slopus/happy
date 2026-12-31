@@ -8,9 +8,9 @@
     <string name="handbook_untitled_folder">Папка без названия</string>
     <string name="handbook_always_in_context">Всегда в контексте</string>
     <string name="handbook_security">Документ безопасности</string>
-    <string name="handbook_unapplied">Непримененные изменения</string>
-    <string name="handbook_unapplied_note">На этой странице есть ещё не примененные изменения. Здесь показано то, что уже применено.</string>
-    <string name="handbook_draft_only">Эта страница ещё не применена. Это её черновик.</string>
+    <string name="handbook_behind">Агенты пока не следуют последнему тексту этой страницы.</string>
+    <string name="handbook_behind_context_limit">Агенты пока не следуют последнему тексту этой страницы. Страницы, которые всегда в контексте, вместе превышают предел размера.</string>
+    <string name="handbook_behind_security_limit">Агенты пока не следуют последнему тексту этой страницы. Документы безопасности вместе превышают предел размера.</string>
     <string name="handbook_empty_title">Справочник пуст</string>
     <string name="handbook_empty_body">Здесь появятся страницы, которые пишут ваша команда и её агенты.</string>
     <string name="handbook_no_results">Нет страниц по запросу «%1$s»</string>

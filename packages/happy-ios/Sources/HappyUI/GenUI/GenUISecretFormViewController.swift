@@ -18,7 +18,7 @@ final class GenUISecretFormViewController: SettingsPageViewController, UITextFie
     typealias Text = Strings.GenUISecret
 
     private let client: AgentClient
-    private let artifactId: String
+    private let source: ArtifactSource
     private let version: Int
     private let element: String
     private let onSaved: (GenUISecretSaved) -> Void
@@ -34,9 +34,9 @@ final class GenUISecretFormViewController: SettingsPageViewController, UITextFie
     private var saved: GenUISecretSaved?
 
     /// `name`: the secret this element saved before, which it opens on.
-    init(client: AgentClient, artifactId: String, version: Int, element: String, prefill: GenUISecretPrefill, name: String?, onSaved: @escaping (GenUISecretSaved) -> Void) {
+    init(client: AgentClient, artifact source: ArtifactSource, version: Int, element: String, prefill: GenUISecretPrefill, name: String?, onSaved: @escaping (GenUISecretSaved) -> Void) {
         self.client = client
-        self.artifactId = artifactId
+        self.source = source
         self.version = version
         self.element = element
         self.onSaved = onSaved
@@ -284,9 +284,9 @@ final class GenUISecretFormViewController: SettingsPageViewController, UITextFie
         let (secret, ifMatch) = draft.form()
         let changing = draft.changing
         let name = draft.name
-        Task { @MainActor [weak self, client, artifactId, version, element] in
+        Task { @MainActor [weak self, client, source, version, element] in
             do {
-                let done = try await client.saveSecretAction(artifactId: artifactId, version: version, element: element, id: id, secret: secret, ifMatch: ifMatch)
+                let done = try await client.saveSecretAction(source, version: version, element: element, id: id, secret: secret, ifMatch: ifMatch)
                 guard let self else { return }
                 self.finish(done)
             } catch {

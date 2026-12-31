@@ -592,7 +592,8 @@ final class HostedListResizeTests: XCTestCase {
         return found.joined(separator: "; ")
     }
 
-    func testAgentChatKeepsItsRowsDrawnAndItsPlaceThroughWidthChanges() async throws {
+    /// The computer's agent open in a window, its turns in.
+    private func agentChat() async throws -> (chat: ChatViewController, window: UIWindow, close: () async -> Void) {
         let computer = ResizeComputer()
         let controller = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
@@ -618,6 +619,65 @@ final class HostedListResizeTests: XCTestCase {
         let came = try await until(seconds: 30) { chat.plans.count >= 100 }
         XCTAssertTrue(came, "the turns never came in: \(chat.plans.count)")
         try await Task.sleep(for: .milliseconds(800))
+        return (chat, window, { try? await controller.agentConnections.remove(pairing.id) })
+    }
+
+    /// A panel beside the chat opening, closing or settling: what a message
+    /// stands by goes with its row's box, whose width is the panel's, and
+    /// never leaps to where the new width puts it.
+    func testMessagesGoWithTheirRowAsAPanelChangesWidth() async throws {
+        let (chat, window, close) = try await agentChat()
+        let transcript = try XCTUnwrap(Self.find(AgentChatUltraList.self, in: chat.view))
+        let full = window.bounds.width
+        let widths = UIDevice.current.userInterfaceIdiom == .pad ? [full - 80, 700, 420, 620, full] : [320, full, 360, full]
+        for reading in [false, true] {
+            if reading {
+                transcript.list.scrollTo(.init(index: 20, identity: transcript.list.items[20].identity), transition: .none)
+                try await Task.sleep(for: .milliseconds(600))
+            }
+            for width in widths {
+                typealias Edges = (minX: CGFloat, maxX: CGFloat, row: CGFloat)
+                func edges(_ view: AgentChatRowView, shown: Bool) -> Edges {
+                    let row = shown ? view.layer.presentation() ?? view.layer : view.layer
+                    let canvas = shown ? view.canvas.layer.presentation() ?? view.canvas.layer : view.canvas.layer
+                    let x = canvas.position.x - canvas.bounds.width / 2, frame = view.plan.messageFrame
+                    return (x + frame.minX, x + frame.maxX, row.bounds.width)
+                }
+                var before: [String: Edges] = [:]
+                for case let view as AgentChatRowView in transcript.list.loadedItemViews { before[view.row.identity] = edges(view, shown: false) }
+                let old = transcript.list.bounds.width
+                var bubbles = 0, words = 0
+                try await resize(window, to: .size(CGSize(width: width, height: window.bounds.height)), "chat \(old) to \(width)") {
+                    var problems: [String] = []
+                    for case let view as AgentChatRowView in transcript.list.loadedItemViews {
+                        guard let was = before[view.row.identity], let box = view.layer.presentation() else { continue }
+                        // The list drops a row that ends well above the screen and may
+                        // make it again, with no slide: the last of it is under the header.
+                        if let host = transcript.layer.presentation(), !box.convert(box.bounds, to: host).intersects(transcript.rowsBand) { continue }
+                        let now = edges(view, shown: true), end = edges(view, shown: false)
+                        guard abs(end.row - was.row) > 1 else { continue }
+                        let share = (now.row - was.row) / (end.row - was.row)
+                        // Until its box moves, nothing of the change is on screen.
+                        guard share > 0.001, share <= 1 else { continue }
+                        let mine = view.plan.mine
+                        let from = mine ? was.maxX : was.minX, to = mine ? end.maxX : end.minX, at = mine ? now.maxX : now.minX
+                        if mine { bubbles += 1 } else { words += 1 }
+                        let due = from + (to - from) * share
+                        if abs(at - due) > 4 { problems.append("\(view.row.identity) at \(at), due at \(due) (\(from) to \(to))") }
+                    }
+                    if !reading, transcript.distanceFromNewest > 1 { problems.append("left the newest row by \(transcript.distanceFromNewest)") }
+                    return problems
+                }
+                XCTAssertGreaterThan(bubbles, 0, "no bubble seen moving")
+                XCTAssertGreaterThan(words, 0, "no words seen moving")
+                for case let view as AgentChatRowView in transcript.list.loadedItemViews { XCTAssertEqual(view.slideOffset, 0, accuracy: 0.1) }
+            }
+        }
+        await close()
+    }
+
+    func testAgentChatKeepsItsRowsDrawnAndItsPlaceThroughWidthChanges() async throws {
+        let (chat, window, close) = try await agentChat()
         let transcript = try XCTUnwrap(Self.find(AgentChatUltraList.self, in: chat.view))
         let list = transcript.list
         func shownPlans() -> [String: ChatRowPlan] {
@@ -664,7 +724,7 @@ final class HostedListResizeTests: XCTestCase {
                 if reading, let read { Self.assertHolds(read, list, leg) }
             }
         }
-        try? await controller.agentConnections.remove(pairing.id)
+        await close()
     }
 }
 #endif

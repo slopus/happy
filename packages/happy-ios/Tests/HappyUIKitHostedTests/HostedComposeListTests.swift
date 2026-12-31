@@ -274,7 +274,7 @@ final class HostedComposeListTests: XCTestCase {
     /// The list as it is where the server has documents, heard while it is open.
     private func offered() {
         var home = session.home
-        home.documents = .init(on: true, kinds: [.document, .todoList])
+        home.documents = .init(shown: [.document, .todoList], kinds: [.document, .todoList])
         session.receive(home: home)
         list.view.layoutIfNeeded()
     }
@@ -293,7 +293,7 @@ final class HostedComposeListTests: XCTestCase {
     func testTheListHoldsTheKindsTheServerOffersInItsOrder() async throws {
         for (kinds, ids) in [([ServerDocument.Kind.todoList, .document], ["new-tab-todoList", "new-tab-document"]), ([.document], ["new-tab-document"]), ([], [])] {
             var home = session.home
-            home.documents = .init(on: true, kinds: kinds)
+            home.documents = .init(shown: Set(ServerDocument.Kind.allCases), kinds: kinds + [.quest])
             session.receive(home: home)
             list.view.layoutIfNeeded()
             func all(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap(all) }

@@ -1,0 +1,18 @@
+{
+ "cursor": "01a2c73f-d7a1-7000-8000-0002c1000000",
+ "type": "task.updated",
+ "occurredAt": 1798639179680,
+ "payload": {
+  "taskId": "jjzoaiukaye4wb96b1zfiaoo",
+  "previousVersion": "01a2c73f-d64c-719b-abe6-7ea2f0639d2b",
+  "version": "01a2c73f-d79e-72e6-b115-b44b95d35fc8",
+  "changes": {
+   "about": {
+    "kind": "artifact",
+    "id": "h5wqay2se39ut9fxr62b3t1s",
+    "format": 1
+   },
+   "updatedAt": 1798639179678
+  }
+ }
+}

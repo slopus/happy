@@ -44,6 +44,7 @@
     <string name="server_settings_title">Server</string>
     <string name="server_settings_failed">Couldn\'t load the server\'s settings.</string>
     <string name="server_settings_save_failed">Couldn\'t save the change. Try again.</string>
+    <string name="server_happy_mcp" translatable="false">Happy MCP</string>
     <string name="server_receipts_footer">Show people when their messages were read, by the agent or by others. Off, every message shows one tick.</string>
     <string name="server_read_times">Keep read times</string>
     <string name="server_read_times_footer">How long the time someone read a message is kept. Older reads still count; only their time goes.</string>

@@ -82,6 +82,7 @@ final class SidebarTilesView: ListRowView {
     /// The tiles, one for each of `rows`, each its item's own view: moved
     /// in its grid, it glides there.
     private var tiles: [SidebarTileView] = []
+    private var visibleRect: CGRect = .null
     private var keys: [String] = []
     private var handle: SidebarHandleView?
     /// The tile under a finger, lit.
@@ -138,10 +139,11 @@ final class SidebarTilesView: ListRowView {
             if let kept = left.removeValue(forKey: key) { return kept }
             made.insert(index)
             let tile = SidebarTileView()
-            tile.onScreen = window != nil
+            tile.onScreen = false
             addSubview(tile)
             return tile
         }
+        updateTileVisibility()
         for (tile, row) in zip(tiles, rows) {
             tile.apply(row, look: next.entry.row.avatars ? .avatar : .icon, selected: row.id == item.owner?.selectedRowId, images: item.owner?.images)
             tile.accessibilityCustomActions = item.owner?.actions(forTile: row)
@@ -202,9 +204,24 @@ final class SidebarTilesView: ListRowView {
         for (tile, frame) in zip(tiles, frames) { tile.frame = frame }
     }
 
+    override func visibleRectUpdated(_ rect: CGRect?) {
+        super.visibleRectUpdated(rect)
+        let next = rect ?? .null
+        guard next != visibleRect else { return }
+        visibleRect = next
+        updateTileVisibility()
+    }
+
+    /// The grid is one list item, but its lines scroll out of sight separately.
+    private func updateTileVisibility() {
+        for (tile, frame) in zip(tiles, frames) {
+            let visible = !frame.intersection(visibleRect).isEmpty
+            if tile.onScreen != visible { tile.onScreen = visible }
+        }
+    }
+
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        for tile in tiles { tile.onScreen = window != nil }
         if window == nil { setPressed(nil) }
     }
 

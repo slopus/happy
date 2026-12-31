@@ -199,6 +199,7 @@ public actor CloudPush {
         public var ids: CloudPushIDs
         public var transport: any HTTPTransport
         public var permission: @Sendable () async -> PushPermission
+        public var status: (@Sendable () async -> CloudPushStatus)?
         public var requestPermission: @Sendable () async -> PushPermission
         public var apnsToken: @Sendable () async throws -> Data
         /// This install's PushKit token, for Happy Calls' ringing; nil where
@@ -218,8 +219,10 @@ public actor CloudPush {
         public init(device: CloudPushDevice, ids: CloudPushIDs, transport: any HTTPTransport,
                     permission: @escaping @Sendable () async -> PushPermission, requestPermission: @escaping @Sendable () async -> PushPermission,
                     apnsToken: @escaping @Sendable () async throws -> Data,
+                    status: (@Sendable () async -> CloudPushStatus)? = nil,
                     voipToken: @escaping @Sendable () async -> Data? = Source.noVoipToken,
                     leaving: any CloudPushUnregisterStore = InMemoryCloudPushUnregisterStore()) {
+            self.status = status
             self.voipToken = voipToken
             self.leaving = leaving
             self.device = device
@@ -252,7 +255,11 @@ public actor CloudPush {
     private var source: Source
     private var token: (apns: Data, happy: HappyPushToken)?
     private var callToken: (voip: Data, happy: HappyPushToken)?
+    // Deliberately process-local. A registration kept from an earlier build
+    // needs one successful PUT to bind it to this sign-in before status uses it.
     private var renewed: [String: Date] = [:]
+    private var reporting: [String: Task<Void, Never>] = [:]
+    private var pendingStatus: [String: AgentClient] = [:]
     /// The registration on its way for a connection. A server gives each
     /// one it takes a new version and takes off only the latest, so two
     /// sent at once could leave the phone holding the older: one is sent at
@@ -284,6 +291,13 @@ public actor CloudPush {
     /// these routes 404, and is never asked), and shows the prompt while
     /// iOS still would, which is once.
     public func register(connection: String, client: AgentClient, ask: Bool, cloud: Bool, now: Date = Date()) async throws -> Outcome {
+        defer {
+            if cloud, CloudPushDevice.appIds.contains(source.device.appId) { scheduleStatus(connection, client: client) }
+        }
+        return try await registerToken(connection: connection, client: client, ask: ask, cloud: cloud, now: now)
+    }
+
+    private func registerToken(connection: String, client: AgentClient, ask: Bool, cloud: Bool, now: Date) async throws -> Outcome {
         guard !left.contains(connection) else { return .leaving }
         // A connection that comes up says so more than once at the same
         // moment: the second is answered as the first is. A tap is never
@@ -322,6 +336,38 @@ public actor CloudPush {
         renewed[connection] = now
         return .registered
     }
+
+    /// Serialize per connection so a slow earlier report cannot overwrite
+    /// a change made in Settings. Only the latest pending read is needed.
+    private func scheduleStatus(_ connection: String, client: AgentClient) {
+        guard let read = source.status, !left.contains(connection) else { return }
+        pendingStatus[connection] = client
+        guard reporting[connection] == nil else { return }
+        reporting[connection] = Task {
+            defer { reporting[connection] = nil }
+            while let client = pendingStatus.removeValue(forKey: connection) {
+                let status = await read()
+                guard !Task.isCancelled else { return }
+                let registered = renewed[connection] != nil && PushPermission(system: status.authorization).granted
+                let id = registered ? source.ids.registration(for: connection) : nil
+                do {
+                    try await client.reportPushStatus(status, registrationId: id)
+                } catch AgentClientError.status(409, _, _) where registered && !Task.isCancelled {
+                    // The server may have gained status support since the last
+                    // renewal. Bind the registration and retry once, quietly.
+                    renewed[connection] = nil
+                    let outcome = try? await registerToken(connection: connection, client: client, ask: false, cloud: true, now: Date())
+                    guard !Task.isCancelled else { return }
+                    let current = await read()
+                    guard !Task.isCancelled else { return }
+                    let bound = outcome == .registered && PushPermission(system: current.authorization).granted
+                    try? await client.reportPushStatus(current, registrationId: bound ? id : nil)
+                } catch { /* Best effort, including 404 on older servers. */ }
+            }
+        }
+    }
+
+    func waitForStatus(_ connection: String) async { await reporting[connection]?.value }
 
     /// The relay's token for this install, asked of the relay again only
     /// when the APNs token changed.
@@ -385,6 +431,8 @@ public actor CloudPush {
     /// with it, and a server not told throws as before.
     public func unregister(connection: String, client: AgentClient, credentials: AgentConnectionCredentials? = nil) async throws {
         left.insert(connection)
+        reporting[connection]?.cancel()
+        pendingStatus[connection] = nil
         // One on its way lands first: its version is the one to take off.
         while let running = registering[connection] { _ = await running.task.result }
         renewed[connection] = nil

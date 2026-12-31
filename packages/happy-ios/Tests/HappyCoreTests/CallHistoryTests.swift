@@ -13,7 +13,7 @@ final class MemoryHistoryStore: CallHistoryStore, @unchecked Sendable {
 @MainActor
 final class CallHistoryTests: XCTestCase {
     /// Thirty slots, the interruptions among them; the oldest go first.
-    func testThirtySlotsRollWithTheInterruptionsCounted() {
+    func testThirtySlotsRollWithTheInterruptionsCounted() async {
         let history = CallHistory(store: nil)
         for index in 0..<20 { history.heard("ask \(index)", at: Double(index)) }
         for index in 0..<10 { history.ended(.dropped, at: Double(20 + index)) }
@@ -25,7 +25,7 @@ final class CallHistoryTests: XCTestCase {
     }
 
     /// Written after every slot, a correction too: the next launch reads it whole.
-    func testItIsKeptAcrossLaunchesAfterEverySlot() {
+    func testItIsKeptAcrossLaunchesAfterEverySlot() async {
         let store = MemoryHistoryStore()
         let history = CallHistory(store: store)
         history.began()
@@ -44,7 +44,7 @@ final class CallHistoryTests: XCTestCase {
         XCTAssertEqual(store.writes, 4)
     }
 
-    func testOnlyTheUnaskedEndsSound() {
+    func testOnlyTheUnaskedEndsSound() async {
         XCTAssertEqual(CallEnding.allCases.filter(\.isUnexpected), [.dropped, .callLimit, .timeUsed, .silence])
     }
 

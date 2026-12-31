@@ -38,22 +38,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.slopus.happy.R
-import com.slopus.happy.agent.TeamUser
 import com.slopus.happy.chat.markdown.parseMarkdownDocument
+import com.slopus.happy.chat.str
 import com.slopus.happy.handbook.HandbookItem
 import com.slopus.happy.handbook.HandbookSection
 import com.slopus.happy.handbook.HandbookText
@@ -67,11 +63,8 @@ import com.slopus.happy.ui.components.ItemGroup
 import com.slopus.happy.ui.components.Screen
 import com.slopus.happy.ui.components.StackHeader
 import com.slopus.happy.ui.components.StatePage
-import com.slopus.happy.ui.components.avatar.PlaceholderAvatar
 import com.slopus.happy.ui.components.barInsetTop
 import com.slopus.happy.ui.components.hairline
-import com.slopus.happy.ui.connection.LocalAgentPictures
-import com.slopus.happy.ui.messaging.PersonFace
 import com.slopus.happy.ui.connection.RowTile
 import com.slopus.happy.ui.connection.networkProblem
 import com.slopus.happy.ui.knowledge.KnowledgeSource
@@ -92,10 +85,9 @@ object HandbookTags {
     const val EMPTY = "handbook.empty"
     const val PAGE = "handbook.page"
     const val BODY = "handbook.page.body"
-    const val DRAFT = "handbook.page.draft"
+    const val BEHIND = "handbook.page.behind"
     fun section(key: String) = "handbook.section.$key"
     fun row(id: String) = "handbook.row.$id"
-    fun pending(id: String) = "handbook.row.$id.pending"
     fun badge(id: String, kind: String) = "handbook.row.$id.badge.$kind"
 }
 
@@ -111,35 +103,22 @@ object HandbookSpec {
     val badgeTop = 8.dp
     val badgePaddingH = 7.dp
     val badgePaddingV = 2.dp
-    val face = 20.dp
-    /** Faces overlap by this much. */
-    val faceOverlap = 6.dp
-    val dot = 8.dp
-    val trailingGap = 12.dp
     val title = happyTextStyle(fontSize = 16, lineHeight = 22, weight = FontWeight.Medium)
     val description = happyTextStyle(fontSize = 14, lineHeight = 19)
     val badge = happyTextStyle(fontSize = 11, lineHeight = 14, weight = FontWeight.SemiBold)
     val search = happyTextStyle(fontSize = 16, lineHeight = 21)
-    /** The most faces a row shows; the rest are a count. */
-    const val FACES = 3
 }
-
-/** The handbook's colour for unapplied changes: iOS's systemOrange. */
-private val Unapplied = Color(0xFFFF9500)
 
 /**
  * The Handbook's home: the search, then its sections read down the screen
  * ([HandbookSection.of]): the pages in no folder, each category, the
  * reader's private folder last. Each section is a hairline-bordered card
- * of rows, a page's title over its description, its flags as small badges
- * (Always in context, Security document) and, where a draft holds changes
- * nobody applied yet, the faces of who made them and an orange dot. A row
- * opens its page.
+ * of rows, a page's title over its description and its flags as small badges
+ * (Always in context, Security document). A row opens its page.
  */
 @Composable
 fun HandbookScreen(
     tree: Live<HandbookTree>,
-    people: Map<String, TeamUser>,
     onBack: () -> Unit,
     onOpen: (HandbookItem) -> Unit,
 ) {
@@ -191,7 +170,7 @@ fun HandbookScreen(
                         ) {
                             section.items.forEachIndexed { index, item ->
                                 if (index > 0) HorizontalDivider(Modifier.padding(start = HandbookSpec.rowPaddingH), thickness = hairline(), color = HappyTheme.colors.divider)
-                                HandbookRow(item, people) { onOpen(item) }
+                                HandbookRow(item) { onOpen(item) }
                             }
                         }
                     }
@@ -251,29 +230,23 @@ private fun HandbookSearch(query: String, onChange: (String) -> Unit) {
     }
 }
 
-/** One page's row: its title, its description, its badges; on the end, who left changes unapplied and the orange dot. */
+/** One page's row: its title, its description, its badges. */
 @Composable
-private fun HandbookRow(item: HandbookItem, people: Map<String, TeamUser>, onClick: () -> Unit) {
+private fun HandbookRow(item: HandbookItem, onClick: () -> Unit) {
     val colors = HappyTheme.colors
-    Row(
+    Column(
         Modifier
             .fillMaxWidth()
             .clickable(indication = ripple(color = colors.text), interactionSource = null, role = Role.Button, onClick = onClick)
             .padding(horizontal = HandbookSpec.rowPaddingH, vertical = HandbookSpec.rowPaddingV)
             .testTag(HandbookTags.row(item.id)),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(HandbookSpec.rowGap),
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(HandbookSpec.rowGap)) {
-            Text(item.title.ifBlank { stringResource(R.string.handbook_untitled) }, style = HandbookSpec.title, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (item.description.isNotBlank()) {
-                Text(item.description, style = HandbookSpec.description, color = colors.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            HandbookBadges(item, Modifier.padding(top = HandbookSpec.badgeTop - HandbookSpec.rowGap))
+        Text(item.title.ifBlank { stringResource(R.string.handbook_untitled) }, style = HandbookSpec.title, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (item.description.isNotBlank()) {
+            Text(item.description, style = HandbookSpec.description, color = colors.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        if (item.pending) {
-            Spacer(Modifier.width(HandbookSpec.trailingGap))
-            PendingMark(item, people)
-        }
+        HandbookBadges(item, Modifier.padding(top = HandbookSpec.badgeTop - HandbookSpec.rowGap))
     }
 }
 
@@ -306,59 +279,16 @@ private fun Badge(text: String, tone: RowTile, tag: String, glyph: Ionicon? = nu
     }
 }
 
-/** Who made the changes nobody applied (people, then agents; [HandbookSpec.FACES] at most) and the orange dot. */
-@Composable
-private fun PendingMark(item: HandbookItem, people: Map<String, TeamUser>) {
-    val description = stringResource(R.string.handbook_unapplied)
-    Row(
-        Modifier.semantics { contentDescription = description }.testTag(HandbookTags.pending(item.id)),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Faces(item.pendingUserIds, item.pendingAgentIds, people, HandbookSpec.face)
-        Spacer(Modifier.width(8.dp))
-        Box(Modifier.size(HandbookSpec.dot).clip(CircleShape).background(Unapplied))
-    }
-}
-
-/** Overlapping faces, each ringed in the card's colour, then "+N" for the rest. */
-@Composable
-private fun Faces(users: List<String>, agents: List<String>, people: Map<String, TeamUser>, size: Dp) {
-    val colors = HappyTheme.colors
-    val all = users.map { it to true } + agents.map { it to false }
-    if (all.isEmpty()) return
-    val shown = all.take(HandbookSpec.FACES)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(-HandbookSpec.faceOverlap)) {
-        shown.forEach { (id, person) ->
-            Box(
-                Modifier
-                    .size(size + 3.dp)
-                    .clip(CircleShape)
-                    .background(colors.surfaceHigh),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (person) PersonFace(people[id], id, size) else PlaceholderAvatar(id, size, shape = CircleShape)
-            }
-        }
-        if (all.size > shown.size) {
-            Text(
-                "+${all.size - shown.size}", // i18n-ignore: a count
-                style = HandbookSpec.badge, color = colors.textSecondary,
-                modifier = Modifier.padding(start = HandbookSpec.faceOverlap + 4.dp),
-            )
-        }
-    }
-}
-
 /**
  * One page of the handbook: its description and badges over its Markdown
- * as a document. A page with changes nobody applied says so with their
- * faces; one never applied shows its draft, saying it is one.
+ * as a document. Where agents don't follow its latest text yet
+ * ([HandbookItem.behind]) one quiet line says so, and why where the server
+ * said.
  */
 @Composable
 fun HandbookPageScreen(
     title: String,
     page: Live<HandbookText>,
-    people: Map<String, TeamUser>,
     onBack: () -> Unit,
 ) {
     val colors = HappyTheme.colors
@@ -391,26 +321,18 @@ fun HandbookPageScreen(
                         Text(text.item.description, style = happyTextStyle(fontSize = 15, lineHeight = 21), color = colors.textSecondary)
                     }
                     HandbookBadges(text.item, Modifier.padding(top = 10.dp))
-                    if (text.draft || text.item.pending) {
-                        Row(
-                            Modifier
-                                .padding(top = 12.dp)
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Unapplied.copy(alpha = if (colors.dark) 0.18f else 0.1f))
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
-                                .testTag(HandbookTags.DRAFT),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(Modifier.size(HandbookSpec.dot).clip(CircleShape).background(Unapplied))
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                stringResource(if (text.draft) R.string.handbook_draft_only else R.string.handbook_unapplied_note),
-                                style = HandbookSpec.description, color = colors.text, modifier = Modifier.weight(1f),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Faces(text.item.pendingUserIds, text.item.pendingAgentIds, people, HandbookSpec.face)
-                        }
+                    if (text.item.behind) {
+                        Text(
+                            stringResource(
+                                when (text.item.publishError) {
+                                    HandbookItem.CONTEXT_LIMIT -> R.string.handbook_behind_context_limit
+                                    HandbookItem.SECURITY_LIMIT -> R.string.handbook_behind_security_limit
+                                    else -> R.string.handbook_behind
+                                },
+                            ),
+                            style = HandbookSpec.description, color = colors.textSecondary,
+                            modifier = Modifier.padding(top = 10.dp).testTag(HandbookTags.BEHIND),
+                        )
                     }
                     Spacer(Modifier.size(8.dp))
                     CompositionLocalProvider(LocalMarkdownHeadings provides MarkdownSpec.documentHeaders) {
@@ -427,15 +349,13 @@ fun HandbookPageScreen(
 @Composable
 fun HandbookHome(source: KnowledgeSource, onBack: () -> Unit, onOpen: (HandbookItem) -> Unit) {
     val tree by rememberLive(source, HandbookTree.PATH, KEPT, changes = { HandbookTree.changes(it.type) }, parse = HandbookTree::parse)
-    val people by source.people.collectAsStateWithLifecycle()
-    CompositionLocalProvider(LocalAgentPictures provides source.pictures) {
-        HandbookScreen(tree, people, onBack, onOpen)
-    }
+    HandbookScreen(tree, onBack, onOpen)
 }
 
 /**
- * One page over [source], live: as applied, or its draft where it was
- * never applied (`?seq=` its draft's head).
+ * One page over [source], live: its latest text. Where agents don't follow
+ * that yet the plain read answers what they do follow, or nothing, so it is
+ * read by its place (`?seq=`).
  */
 @Composable
 fun HandbookItemPage(source: KnowledgeSource, itemId: String, title: String, onBack: () -> Unit) {
@@ -443,27 +363,20 @@ fun HandbookItemPage(source: KnowledgeSource, itemId: String, title: String, onB
     val reading = remember(source, path) {
         KnowledgeSource(
             get = { _ ->
-                val applied = source.get(path)
-                val markdown = applied["markdown"] as? JsonPrimitive
-                val seq = (applied["item"] as? JsonObject)?.get("draftSeq") as? JsonPrimitive
-                if ((markdown == null || !markdown.isString) && seq != null) {
-                    JsonObject(source.get("$path?seq=${seq.content}") + ("draft" to JsonPrimitive(true)))
-                } else {
-                    applied
-                }
+                val followed = source.get(path)
+                val item = (followed["item"] as? JsonObject)?.let(HandbookItem::parse)
+                val seq = item?.draftSeq?.takeIf { item.behind || followed["markdown"].str == null }
+                if (seq == null) followed else source.get("$path?seq=$seq")
             },
-            events = source.events, people = source.people, pictures = source.pictures,
+            events = source.events,
         )
     }
     val page by rememberLive(
         reading, path, keepAs = null,
         changes = { event -> HandbookTree.changes(event.type) && (event.data["itemId"] as? JsonPrimitive)?.content.let { it == null || it == itemId } },
-        parse = { json -> HandbookText.parse(json, draft = (json["draft"] as? JsonPrimitive)?.content == "true") },
+        parse = HandbookText::parse,
     )
-    val people by source.people.collectAsStateWithLifecycle()
-    CompositionLocalProvider(LocalAgentPictures provides source.pictures) {
-        HandbookPageScreen(title, page, people, onBack)
-    }
+    HandbookPageScreen(title, page, onBack)
 }
 
 /** What the phone keeps of the handbook's list, for offline use. */

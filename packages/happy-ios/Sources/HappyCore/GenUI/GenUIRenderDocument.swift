@@ -58,7 +58,7 @@ public struct GenUIRenderDocument: Equatable, Sendable {
             root: json["root"]?.stringValue,
             viewers: viewers,
             elements: json["elements"]?.objectValue ?? [:]
-        )
+        ).withoutHandbookApply()
     }
 
     /// The drawable tree from `root`, or nil when nothing can be drawn: no
@@ -130,18 +130,29 @@ public struct GenUIRenderDocument: Equatable, Sendable {
 }
 
 extension GenUIRenderDocument {
-    /// A handbook review's approval: the element that applies its pages,
-    /// and the pages. A card holds one.
-    public var handbookApproval: (key: String, pages: [GenUIHandbookPage])? {
-        for key in elements.keys.sorted() {
-            if case .handbookApply(let pages)? = GenUIAction(elements[key]?["props"]?["action"]) { return (key, pages) }
-        }
-        return nil
+    /// An old handbook review without its Apply button: an edit takes effect
+    /// once made, so there is nothing left to apply. The rest stays readable.
+    func withoutHandbookApply() -> GenUIRenderDocument {
+        let buttons = elements.filter { _, element in
+            element["type"]?.stringValue == "button" && element["props"]?["action"]?["type"]?.stringValue == "handbook_apply"
+        }.keys
+        return buttons.reduce(self) { $0.removing($1) }
     }
 
-    /// The document without `key`, for someone who may not press it; a
+    /// The document with `label` on the button `key`, if it has one.
+    func relabeling(_ key: String, _ label: String) -> GenUIRenderDocument {
+        guard var element = elements[key]?.objectValue, element["type"]?.stringValue == "button",
+              var props = element["props"]?.objectValue else { return self }
+        var document = self
+        props["label"] = .string(label)
+        element["props"] = .object(props)
+        document.elements[key] = .object(element)
+        return document
+    }
+
+    /// The document without `key`; a
     /// box left holding nothing goes too, so no empty row stays behind.
-    public func removing(_ key: String) -> GenUIRenderDocument {
+    func removing(_ key: String) -> GenUIRenderDocument {
         var document = self
         var gone = [key]
         while let removed = gone.popLast() {

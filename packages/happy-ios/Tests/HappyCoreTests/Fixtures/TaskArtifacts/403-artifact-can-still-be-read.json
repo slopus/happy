@@ -1,0 +1,60 @@
+{
+ "request": {
+  "as": "alex",
+  "method": "GET",
+  "path": "/v0/task-artifacts/h5wqay2se39ut9fxr62b3t1s"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "cache-control": "no-store",
+   "content-length": "802",
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "artifact": {
+    "id": "h5wqay2se39ut9fxr62b3t1s",
+    "type": "html",
+    "title": "Status page",
+    "status": "active",
+    "latestVersion": 2,
+    "latestMajor": 1,
+    "latestMinor": 1,
+    "entry": {
+     "path": "index.html",
+     "mimeType": "text/html",
+     "size": 223,
+     "sha256": "c351c89489cda14211f8d39388c9235971c8b042c8fe797956a43fb6c08fe7e7"
+    },
+    "fileCount": 1,
+    "size": 223,
+    "background": null,
+    "display": null,
+    "live": null,
+    "source": null,
+    "createdBy": {
+     "kind": "agent",
+     "botId": null,
+     "agentId": "h5wqay2se39ut9fxr62b3t1s"
+    },
+    "createdAt": 1798639179676,
+    "updatedBy": {
+     "kind": "agent",
+     "botId": null,
+     "agentId": "h5wqay2se39ut9fxr62b3t1s"
+    },
+    "updatedSource": null,
+    "updatedAt": 1798639181757,
+    "deletedBy": null,
+    "deletedSource": null,
+    "deletedAt": null,
+    "version": "01a2c73f-dfbe-745d-afb8-30f100f1839d",
+    "image": null,
+    "avatar": null,
+    "cover": null,
+    "summary": "Where the launch stands.",
+    "canEdit": false
+   }
+  }
+ }
+}

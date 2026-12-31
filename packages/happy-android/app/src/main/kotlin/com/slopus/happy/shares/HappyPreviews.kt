@@ -22,7 +22,7 @@ import kotlinx.serialization.json.JsonElement
 @Immutable
 data class HappyPreview(
     val url: String,
-    /** agent, message, channel, vault (surface before vaults had their own), vaultFile, user, artifact, space, workspace, project, file or settings. */
+    /** agent, message, channel, vault (surface before vaults had their own), vaultFile, user, artifact, space, workspace, project, quest, file or settings. */
     val type: String,
     val access: Boolean,
     val title: String? = null,

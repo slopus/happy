@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_quests.xml in ja: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="quests_title">クエスト</string>
+    <string name="quests_loading">クエストを読み込み中…</string>
+    <string name="quests_none_title">クエストはまだありません</string>
+    <string name="quests_none_body">エージェントに作成を頼むと、ここに表示されます。</string>
+    <string name="quests_failed_title">クエストを読み込めませんでした</string>
+    <string name="quests_failed_body">接続を確認して、もう一度お試しください。</string>
+    <string name="quest_untitled">無題のクエスト</string>
+    <string name="quest_owner">オーナー: %1$s</string>
+    <string name="content_chat_quest">このクエストについて質問できます。</string>
+    <string name="content_ask_quest_next">次に何をすべきですか？</string>
+    <string name="content_ask_quest_plan">計画を提案して</string>
+    <string name="content_ask_quest_summary">このクエストを要約して</string>
+</resources>

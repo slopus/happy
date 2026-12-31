@@ -455,9 +455,13 @@ class DocumentSync internal constructor(
         onUnsaved(surfaceId, runCatching { DocumentMarkdown.markdown(DocumentReader.edited(replica, meta.localClients, meta.serverVector)) }.getOrDefault(""))
     }
 
-    /** It is gone, as the connection's list says ([gone]). */
-    internal suspend fun forget() = withContext(confined) { if (!closed && !forgotten) gone() }
+    /**
+     * It is no longer the person's, as its task says: it leaves the phone whether or not the server serves
+     * documents now, and also while it closes, when its files are still here and its goodbye is on its way.
+     */
+    internal suspend fun forget() = withContext(confined) { left() }
 
+    /** The server answered that it isn't there, which says nothing of it while documents are off. */
     private fun gone() {
         if (forgotten) return
         if (!served()) {
@@ -465,6 +469,12 @@ class DocumentSync internal constructor(
             scope.launch { shutDown() }
             return
         }
+        left()
+    }
+
+    /** Takes it off the phone; changes the computer never took are handed over first. */
+    private fun left() {
+        if (forgotten) return
         if (meta.unsent || sending != null) reportUnsaved()
         forgotten = true
         keep?.forget()

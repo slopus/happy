@@ -117,7 +117,7 @@ class ArtifactsTest {
             val end = minOf(to, bytes.size - 1)
             TransportResponse(206, mapOf("content-range" to "bytes $from-$end/${bytes.size}"), bytes.copyOfRange(from, end + 1))
         }
-        val read = ArtifactClient(AgentClient(routes, "t")).bytes("a1", 2, "images/plot #1.png")
+        val read = ArtifactClient(AgentClient(routes, "t")).bytes(ArtifactSource.Catalog("a1"), 2, "images/plot #1.png")
         assertArrayEquals(bytes, read)
         assertEquals(3, routes.asked.size)
         // Each segment is escaped on its own; the separators stay.
@@ -133,7 +133,7 @@ class ArtifactsTest {
             TransportResponse(206, mapOf("content-range" to "bytes $from-$end/${bytes.size}"), bytes.copyOfRange(from, end + 1))
         }
         val heard = ArrayList<Pair<Long, Long>>()
-        val read = ArtifactClient(AgentClient(routes, "t")).bytes("a1", 1, "paper.pdf", chunk = ArtifactClient.PROGRESS_CHUNK) { done, total -> heard += done to total }
+        val read = ArtifactClient(AgentClient(routes, "t")).bytes(ArtifactSource.Catalog("a1"), 1, "paper.pdf", chunk = ArtifactClient.PROGRESS_CHUNK) { done, total -> heard += done to total }
         assertArrayEquals(bytes, read)
         val total = bytes.size.toLong()
         assertEquals(listOf(524_288L to total, 1_048_576L to total, total to total), heard)
@@ -146,17 +146,17 @@ class ArtifactsTest {
             else json(200, """{"versions":[{"artifactId":"a1","number":3,"major":2,"minor":0,"title":"Plan","files":[],"createdAt":3000,"createdBy":{"kind":"agent","agentId":"x"}},{"artifactId":"a1","number":2,"title":"Plan","files":[]}],"nextPageCursor":"p2"}""")
         }
         val client = ArtifactClient(AgentClient(routes, "t"))
-        val (first, next) = client.versions("a1")
+        val (first, next) = client.versions(ArtifactSource.Catalog("a1"))
         assertEquals(listOf("2.0", "2"), first.map { it.label })
         assertEquals(listOf(3000L, 0L), first.map { it.createdAt })
         assertTrue(first[0].byAgent)
         assertEquals("p2", next)
-        val (second, end) = client.versions("a1", next)
+        val (second, end) = client.versions(ArtifactSource.Catalog("a1"), next)
         assertEquals(listOf(1), second.map { it.number })
         assertNull(end)
         assertEquals("/v0/artifacts/a1/versions?limit=50", routes.asked[0].first)
         val gone = ArtifactClient(AgentClient(Routes { _, _ -> json(404, """{"error":"gone"}""") }, "t"))
-        assertTrue(runCatching { gone.versions("a1") }.exceptionOrNull() is ArtifactGoneException)
+        assertTrue(runCatching { gone.versions(ArtifactSource.Catalog("a1")) }.exceptionOrNull() is ArtifactGoneException)
     }
 
     /** API.md `POST /v0/artifacts/:id/delete`: If-Match names the artifact's version; one that lost a race deletes the newer one. */
@@ -216,15 +216,15 @@ class ArtifactsTest {
 
     @Test fun aServerThatIgnoresRangesAndAnEmptyFile() = runBlocking {
         val whole = ArtifactClient(AgentClient(Routes { _, _ -> TransportResponse(200, body = byteArrayOf(1, 2, 3)) }, "t"))
-        assertArrayEquals(byteArrayOf(1, 2, 3), whole.bytes("a1", 1, "a.bin"))
+        assertArrayEquals(byteArrayOf(1, 2, 3), whole.bytes(ArtifactSource.Catalog("a1"), 1, "a.bin"))
         val empty = Routes { _, range -> if (range != null) json(416, """{"error":"range"}""") else TransportResponse(200, body = ByteArray(0)) }
-        assertArrayEquals(ByteArray(0), ArtifactClient(AgentClient(empty, "t")).bytes("a1", 1, "empty.txt"))
+        assertArrayEquals(ByteArray(0), ArtifactClient(AgentClient(empty, "t")).bytes(ArtifactSource.Catalog("a1"), 1, "empty.txt"))
         assertEquals(listOf<String?>("bytes=0-${ArtifactClient.RANGE_CHUNK - 1}", null), empty.asked.map { it.second })
     }
 
     @Test fun aDeletedArtifactIsGone() = runBlocking {
         val missing = ArtifactClient(AgentClient(Routes { _, _ -> json(404, """{"error":"not found"}""") }, "t"))
-        assertTrue(runCatching { missing.version("a1", null) }.exceptionOrNull() is ArtifactGoneException)
+        assertTrue(runCatching { missing.version(ArtifactSource.Catalog("a1"), null) }.exceptionOrNull() is ArtifactGoneException)
         // Refused another way, but its entry is a tombstone.
         val tombstone = ArtifactClient(
             AgentClient(
@@ -234,7 +234,7 @@ class ArtifactsTest {
                 "t",
             ),
         )
-        assertTrue(runCatching { tombstone.version("a1", 2) }.exceptionOrNull() is ArtifactGoneException)
+        assertTrue(runCatching { tombstone.version(ArtifactSource.Catalog("a1"), 2) }.exceptionOrNull() is ArtifactGoneException)
         assertTrue(ArtifactClient.isDeleted(obj("""{"deletedAt":1700000000}""")))
         assertFalse(ArtifactClient.isDeleted(obj("""{"status":"active","deletedAt":null}""")))
     }
@@ -242,8 +242,8 @@ class ArtifactsTest {
     @Test fun theLatestOrANumberedVersion() = runBlocking {
         val routes = Routes { _, _ -> json(200, """{"version":{"number":5,"title":"T","entry":{"path":"a.md"},"files":[{"path":"a.md","mimeType":"text/markdown","size":1}]}}""") }
         val client = ArtifactClient(AgentClient(routes, "t"))
-        assertEquals(5, client.version("a1", null).number)
-        client.version("a1", 2)
+        assertEquals(5, client.version(ArtifactSource.Catalog("a1"), null).number)
+        client.version(ArtifactSource.Catalog("a1"), 2)
         assertEquals(listOf("/v0/artifacts/a1/versions/latest", "/v0/artifacts/a1/versions/2"), routes.asked.map { it.first })
     }
 }
