@@ -177,9 +177,11 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         }
         #if compiler(>=6.4.1)
         if #available(iOS 27.1, *) {
-            registerForTraitChanges(UITraitCollection.systemTraitsAffectingVerticalBarEdge) { (self: Self, previous: UITraitCollection) in
-                guard self.traitCollection.verticalBarEdge != previous.verticalBarEdge else { return }
-                self.applyChrome()
+            registerForTraitChanges(UITraitCollection.systemTraitsAffectingVerticalBarEdge) { (self: Self, _) in
+                // Going under a pushed screen home is on no side for a
+                // moment: nothing of it changes, or an open search would
+                // close (`viewIsAppearing`).
+                if self.standing { self.followBarSide() }
             }
         }
         #endif
@@ -374,6 +376,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     /// header and toolbar, or, as the iPad's sidebar, the bar at the foot.
     /// Moving between them closes an open search.
     private func applyChrome() {
+        shownBarSide = barSide
         let sidebar = traitCollection.isSidebarColumn
         search.end(animated: false)
         search.form = sidebar ? .sidebar : .phone
@@ -416,11 +419,28 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     /// iOS 27.1 stands the status bar up the window's side on a device
     /// that has one (an iPhone Duo, folded or open), and runs a toolbar
     /// down that side under it.
-    private var hasVerticalBar: Bool {
+    private var hasVerticalBar: Bool { shownBarSide != .none }
+
+    private enum BarSide { case none, leading, trailing }
+    private var barSide: BarSide {
         #if compiler(>=6.4.1)
-        if #available(iOS 27.1, *) { return traitCollection.verticalBarEdge != .unspecified }
+        if #available(iOS 27.1, *) {
+            // The stack's: home's own is none for a moment as it comes back
+            // from under a screen, and its toolbar would come with it.
+            return switch (navigationController ?? self).traitCollection.verticalBarEdge {
+            case .unspecified: .none
+            case .leading: .leading
+            default: .trailing
+            }
+        }
         #endif
-        return false
+        return .none
+    }
+    /// As the chrome was last put for.
+    private var shownBarSide = BarSide.none
+
+    private func followBarSide() {
+        if barSide != shownBarSide { applyChrome() }
     }
 
     /// Home's toolbar keeps to the foot: the microphone's recording bar
@@ -632,6 +652,13 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     }
     #endif
 
+    /// Home's traits are its own again here: the bar may have gone or
+    /// changed sides under the screen that was over it.
+    override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        followBarSide()
+    }
+
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         Analytics.shared.screenViewed(.home)
@@ -672,10 +699,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     /// The side the vertical bar stands on: the right upright, the left
     /// turned sideways (its leading or trailing edge, as the trait says).
     private var railSide: RailComposeLayout.Side {
-        var leading = false
-        #if compiler(>=6.4.1)
-        if #available(iOS 27.1, *) { leading = traitCollection.verticalBarEdge == .leading }
-        #endif
+        let leading = barSide == .leading
         let rightToLeft = traitCollection.layoutDirection == .rightToLeft
         return leading != rightToLeft ? .left : .right
     }
@@ -761,9 +785,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     }
 
     private func searchLayout(chromeTop: CGFloat, scrolled: CGFloat) -> HomeSearchLayout {
-        // The sides the list's cards keep (`SidebarList`), even on an open Duo.
-        let sides = ChatScreenLayout.sides(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets))
-        let home = HomeLayout(size: view.bounds.size, contentTop: 0, chromeTop: 0, listBottom: 0, maxWidth: ContentWidth.maxWidth, sides: sides)
+        let home = listLayout
         let scopesHeight = search.scopes.height
         return HomeSearchLayout(
             column: home.column, headerTop: searchHeader.top(in: view) ?? chromeTop, chromeTop: chromeTop, scrolled: scrolled,
@@ -781,23 +803,37 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         let list = v2.homeList
         let scrolled = searchRides ? 0 : listScrolled
         search.isHidden = showsSignedOut || (list.isHidden && !search.isActive)
+        // The list is narrower than home on a wide screen, and its head's
+        // coordinates are the list's: over all of home from there too.
+        let bounds = searchRides ? overHome : view.bounds
         guard !traitCollection.isSidebarColumn else {
             v2.listLift = 0
             search.apply(SidebarSearchLayout(
                 width: view.bounds.width, chromeTop: v2.contentInsets.chromeTop, scrolled: scrolled,
                 pinned: search.isActive, cancelWidth: search.cancelWidth, scopesHeight: search.scopes.height
-            ), in: view.bounds)
+            ), in: bounds)
             return
         }
         let layout = searchLayout(chromeTop: v2.contentInsets.chromeTop, scrolled: scrolled)
         // Less motion: the header and the list only fade.
         let lift = UIAccessibility.isReduceMotionEnabled ? 0 : layout.lift
-        search.apply(layout, in: view.bounds)
+        search.apply(layout, in: bounds)
         v2.listLift = lift
         guard !headerWaits else { return }
         searchHeader.place(lift: lift, alpha: layout.homeAlpha)
         placeAnnouncement()
     }
+
+    /// Where the list stands across home, as it will be laid out: home
+    /// places what is in its head before the list has its frame.
+    private var listLayout: HomeLayout {
+        // The sides the list's cards keep (`SidebarList`), even on an open Duo.
+        let sides = ChatScreenLayout.sides(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets))
+        return HomeLayout(size: view.bounds.size, contentTop: 0, chromeTop: 0, listBottom: 0, maxWidth: ContentWidth.maxWidth, sides: sides)
+    }
+
+    /// Home's bounds in the coordinates of its list's head.
+    private var overHome: CGRect { view.bounds.offsetBy(dx: -listLayout.content.minX, dy: 0) }
 
     /// How far home's list is read down from its rest.
     private var listScrolled: CGFloat { v2.homeList.contentOffsetY + v2.homeList.contentInsets.top }
@@ -808,7 +844,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         guard let announcement else { return }
         let list = v2.homeList
         let layout = searchLayout(chromeTop: v2.contentInsets.chromeTop, scrolled: 0)
-        announcement.place(over: view, in: list.isHidden ? view : list.head, top: layout.listTop)
+        announcement.place(over: view, in: list.isHidden ? view : list.head, bounds: list.isHidden ? nil : overHome, top: layout.listTop)
     }
 
     /// The bar's compose: new work, over home.

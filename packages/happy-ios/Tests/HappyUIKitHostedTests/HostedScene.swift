@@ -42,6 +42,16 @@ func hostedUncommitted(_ layer: CALayer) -> Bool {
     return false
 }
 
+extension UITraitCollection {
+    /// The system stands the bars up the window's side: an iPhone Duo.
+    var verticalBarEdgeIsSet: Bool {
+        #if compiler(>=6.4.1)
+        if #available(iOS 27.1, *) { return verticalBarEdge != .unspecified }
+        #endif
+        return false
+    }
+}
+
 /// Calls back on every display frame, so a blocked main thread shows as a gap.
 @MainActor
 final class TickRecorder: NSObject {
