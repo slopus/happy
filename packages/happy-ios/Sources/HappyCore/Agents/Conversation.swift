@@ -354,11 +354,26 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
 
     public static func == (lhs: ChatItem, rhs: ChatItem) -> Bool {
         if lhs.revision != 0, lhs.revision == rhs.revision { return true }
-        return lhs.id == rhs.id && lhs.role == rhs.role && lhs.pieces == rhs.pieces && lhs.delivery == rhs.delivery && lhs.turn == rhs.turn && lhs.time == rhs.time && lhs.author == rhs.author && lhs.madeAt == rhs.madeAt
-            && lhs.mentions == rhs.mentions && lhs.mentionsChannel == rhs.mentionsChannel && lhs.edited == rhs.edited && lhs.deleted == rhs.deleted && lhs.continues == rhs.continues && lhs.endsRun == rhs.endsRun && lhs.closesAgent == rhs.closesAgent && lhs.opensAgent == rhs.opensAgent
-            && lhs.reactions == rhs.reactions && lhs.reactionsOn == rhs.reactionsOn && lhs.receipt == rhs.receipt
-            && lhs.presentationMessageId == rhs.presentationMessageId && lhs.fromManager == rhs.fromManager && lhs.unfinished == rhs.unfinished && lhs.canAnswerWhileWorking == rhs.canAnswerWhileWorking
-            && lhs.agentOwner == rhs.agentOwner && lhs.withAI == rhs.withAI && lhs.quoted == rhs.quoted && lhs.ended == rhs.ended && lhs.forwarded == rhs.forwarded
+        return lhs.says(rhs) && lhs.stands(as: rhs) && lhs.tells(rhs)
+    }
+
+    // Three, for their stack (`Conversation.wholeRows`).
+
+    @inline(never)
+    private func says(_ rhs: ChatItem) -> Bool {
+        id == rhs.id && role == rhs.role && pieces == rhs.pieces && delivery == rhs.delivery && turn == rhs.turn && time == rhs.time && author == rhs.author && madeAt == rhs.madeAt
+    }
+
+    @inline(never)
+    private func stands(as rhs: ChatItem) -> Bool {
+        mentions == rhs.mentions && mentionsChannel == rhs.mentionsChannel && edited == rhs.edited && deleted == rhs.deleted && continues == rhs.continues && endsRun == rhs.endsRun && closesAgent == rhs.closesAgent && opensAgent == rhs.opensAgent
+            && reactions == rhs.reactions && reactionsOn == rhs.reactionsOn && receipt == rhs.receipt
+    }
+
+    @inline(never)
+    private func tells(_ rhs: ChatItem) -> Bool {
+        presentationMessageId == rhs.presentationMessageId && fromManager == rhs.fromManager && unfinished == rhs.unfinished && canAnswerWhileWorking == rhs.canAnswerWhileWorking
+            && agentOwner == rhs.agentOwner && withAI == rhs.withAI && quoted == rhs.quoted && ended == rhs.ended && forwarded == rhs.forwarded
     }
 
     /// Stamps unique across the app, so items of two conversations are never
@@ -3380,71 +3395,7 @@ public actor Conversation {
     /// word arriving makes again only the row it lands in.
     private func items(_ message: AgentWire.Message, old: MadeMessage?, made: inout MadeMessage, shown: inout [String: Media]) {
         let turn = made.turn
-        if let problem = message.unreadable {
-            made.items = [ChatItem(id: message.id, role: .unreadable(ChatItem.Unreadable(messageId: message.id, problem: problem)), pieces: [], delivery: .sent, turn: turn).stamped()]
-            return
-        }
-        if message.role == "service" {
-            // A compaction is a step of its run, as desktop's projection
-            // makes it a `compact` call.
-            let compactions = message.content.compactMap { block -> AgentWire.Compaction? in
-                guard case .compaction(let compaction) = block else { return nil }
-                return compaction
-            }.enumerated().map { index, compaction in
-                ChatItem(id: index == 0 ? message.id : "\(message.id)/\(index)", role: .tool(Self.compactionTool(compaction, startedAt: message.createdAt)), pieces: [], delivery: .sent, turn: turn, madeAt: message.createdAt).stamped()
-            }
-            if !compactions.isEmpty { made.items = compactions; return }
-            // A configuration change is a line per setting that changed.
-            let changes = message.content.flatMap { block -> [ConfigurationChange] in
-                guard case .configuration(let configuration) = block else { return [] }
-                return ConfigurationChange.of(configuration)
-            }
-            if !changes.isEmpty {
-                made.items = changes.map { ChatItem(id: $0.id(messageId: message.id), role: .configuration($0), pieces: [], delivery: .sent, turn: turn, madeAt: message.createdAt).stamped() }
-                return
-            }
-            // Only a failure is shown, as desktop's card; other service
-            // messages are the daemon's housekeeping.
-            guard let failure = Failure.of(message) else { return }
-            made.items = [ChatItem(id: message.id, role: .failure(failure), pieces: [.text(failure.reason)], delivery: .sent, turn: turn, madeAt: message.createdAt).stamped()]
-            return
-        }
-        if message.role == "user", message.metadata?.senderAgentId == agentId {
-            // Stamped with this agent as its sender: never the person's words.
-            let text = message.content.compactMap { block -> String? in if case .text(let text) = block { text } else { nil } }.joined(separator: "\n")
-            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            let explanation = message.metadata?.senderAgentExplanation.flatMap { $0.isEmpty ? nil : $0 }
-            made.items = [ChatItem(id: message.id, role: .own(explanation: explanation, pipelineRun: message.metadata?.pipelineRun),
-                                   pieces: trimmed.isEmpty ? [] : [.text(trimmed)], delivery: .sent, turn: turn, madeAt: message.createdAt).stamped()]
-            return
-        }
-        if message.role == "user", message.metadata?.senderAgentId == nil, let answer = message.metadata?.genUiForm {
-            // The answer the server wrote for the person: the card above shows the values.
-            let text = message.content.compactMap { block -> String? in if case .text(let text) = block { text } else { nil } }.joined(separator: "\n")
-            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            made.items = [ChatItem(id: message.id, role: .formAnswer(answer), pieces: trimmed.isEmpty ? [] : [.text(trimmed)],
-                                   delivery: message.status == "pending" ? .pending : .sent, turn: turn, time: message.createdAt,
-                                   author: message.metadata?.userId ?? answer.submittedBy, madeAt: message.createdAt).stamped()]
-            return
-        }
-        if message.role == "user", message.metadata?.senderAgentId == nil, let action = message.metadata?.genUiAction, action.isKnown {
-            // The person's own words to the agent, drawn as what they tell of.
-            let text = message.content.compactMap { block -> String? in if case .text(let text) = block { text } else { nil } }.joined(separator: "\n")
-            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            made.items = [ChatItem(id: message.id, role: .actionResult(action), pieces: trimmed.isEmpty ? [] : [.text(trimmed)],
-                                   delivery: message.status == "pending" ? .pending : .sent, turn: turn, time: message.createdAt,
-                                   author: message.metadata?.userId, madeAt: message.createdAt).stamped()]
-            return
-        }
-        if message.role == "user" || message.role == "agent", let sender = Self.collaborator(message, agentId: agentId, parentAgentId: parentAgentId) {
-            // Its words as they came, read only when opened; desktop trims the
-            // daemon's addressing line from an agent-role message alone.
-            let text = message.content.compactMap { block -> String? in if case .text(let text) = block { text } else { nil } }.joined(separator: "\n")
-            let body = message.role == "agent" ? Self.inboundText(text, agentId: sender.agentId) : text
-            let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
-            made.items = [ChatItem(id: message.id, role: .collaborator(agentId: sender.agentId, explanation: sender.explanation), pieces: trimmed.isEmpty ? [] : [.text(trimmed)], delivery: .sent, turn: turn, madeAt: message.createdAt).stamped()]
-            return
-        }
+        if let whole = wholeRows(message, turn: turn) { made.items = whole; return }
         // The agent that manages this one gives it its work: desktop reads
         // that as dialogue, in the lane the person's own words take.
         let manager = message.role == "agent" ? message.metadata?.senderAgentId.flatMap { $0 == agentId ? nil : $0 } : nil
@@ -3523,29 +3474,7 @@ public actor Conversation {
         // model, are never shown.
         let forwarded = role == .user && manager == nil ? message.metadata?.forwarded : nil
         if let forwarded {
-            let quoted = message.content.prefix(max(0, forwarded.blocks))
-            var files: [Media] = []
-            var pictures: [ChatItem.Piece] = []
-            for (index, block) in quoted.enumerated() {
-                switch block {
-                case .file(let file): files.append(Media(file: file))
-                case .imageBlob(let mime, let blob): files.append(Media(messageId: message.id, index: index, mimeType: mime, blob: blob))
-                case .image(let mime, let data):
-                    if let bytes = Data(base64Encoded: data) { pictures.append(.picture(id: "\(message.id):\(index)", mimeType: mime, data: bytes)) }
-                default: break
-                }
-            }
-            pictures += MessageForward.embeds(forwarded.embeds, messageId: message.id, inAgent: true)
-            let commented = message.content.dropFirst(quoted.count).contains { block in
-                if case .text(let text) = block { return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-                return true
-            }
-            var item = ChatItem(id: commented ? ChatItem.forwardId(message.id) : message.id, role: role, pieces: MessageForward.pieces(text: forwarded.text, files: files, cards: pictures), delivery: delivery,
-                                turn: turn, time: time, author: author)
-            item.forwarded = .init(forwarded.from)
-            // As it was made last: the row is planned again only when it changed.
-            let row = old?.items.first.flatMap { $0 == item ? $0 : nil } ?? item.stamped()
-            made.items.append(row)
+            made.items.append(forwardRow(message, forwarded, role: role, delivery: delivery, turn: turn, time: time, author: author, old: old))
         }
         let hidden = message.role == "user" ? (message.metadata?.hiddenBlocks ?? 0) : 0
         for (index, block) in message.content.enumerated() where index >= hidden {
@@ -3658,6 +3587,103 @@ public actor Conversation {
             item.replyTo = reply.quote
             made.items[0] = old?.items.first.flatMap { $0 == item ? $0 : nil } ?? item.stamped()
         }
+    }
+
+    // The two below stand apart for their stack: a row is a large value, and
+    // an unoptimized build keeps room for every one a function makes, more
+    // than a background thread's half a megabyte with all of them in `items`.
+
+    /// The rows of a message that is one thing whole; nil for one read
+    /// block by block, empty for one that shows nothing.
+    @inline(never)
+    private func wholeRows(_ message: AgentWire.Message, turn: String?) -> [ChatItem]? {
+        if let problem = message.unreadable {
+            return [ChatItem(id: message.id, role: .unreadable(ChatItem.Unreadable(messageId: message.id, problem: problem)), pieces: [], delivery: .sent, turn: turn).stamped()]
+        }
+        if message.role == "service" {
+            // A compaction is a step of its run, as desktop's projection
+            // makes it a `compact` call.
+            let compactions = message.content.compactMap { block -> AgentWire.Compaction? in
+                guard case .compaction(let compaction) = block else { return nil }
+                return compaction
+            }.enumerated().map { index, compaction in
+                ChatItem(id: index == 0 ? message.id : "\(message.id)/\(index)", role: .tool(Self.compactionTool(compaction, startedAt: message.createdAt)), pieces: [], delivery: .sent, turn: turn, madeAt: message.createdAt).stamped()
+            }
+            if !compactions.isEmpty { return compactions }
+            // A configuration change is a line per setting that changed.
+            let changes = message.content.flatMap { block -> [ConfigurationChange] in
+                guard case .configuration(let configuration) = block else { return [] }
+                return ConfigurationChange.of(configuration)
+            }
+            if !changes.isEmpty {
+                return changes.map { ChatItem(id: $0.id(messageId: message.id), role: .configuration($0), pieces: [], delivery: .sent, turn: turn, madeAt: message.createdAt).stamped() }
+            }
+            // Only a failure is shown, as desktop's card; other service
+            // messages are the daemon's housekeeping.
+            guard let failure = Failure.of(message) else { return [] }
+            return [ChatItem(id: message.id, role: .failure(failure), pieces: [.text(failure.reason)], delivery: .sent, turn: turn, madeAt: message.createdAt).stamped()]
+        }
+        if message.role == "user", message.metadata?.senderAgentId == agentId {
+            // Stamped with this agent as its sender: never the person's words.
+            let text = message.content.compactMap { block -> String? in if case .text(let text) = block { text } else { nil } }.joined(separator: "\n")
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            let explanation = message.metadata?.senderAgentExplanation.flatMap { $0.isEmpty ? nil : $0 }
+            return [ChatItem(id: message.id, role: .own(explanation: explanation, pipelineRun: message.metadata?.pipelineRun),
+                                   pieces: trimmed.isEmpty ? [] : [.text(trimmed)], delivery: .sent, turn: turn, madeAt: message.createdAt).stamped()]
+        }
+        if message.role == "user", message.metadata?.senderAgentId == nil, let answer = message.metadata?.genUiForm {
+            // The answer the server wrote for the person: the card above shows the values.
+            let text = message.content.compactMap { block -> String? in if case .text(let text) = block { text } else { nil } }.joined(separator: "\n")
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return [ChatItem(id: message.id, role: .formAnswer(answer), pieces: trimmed.isEmpty ? [] : [.text(trimmed)],
+                                   delivery: message.status == "pending" ? .pending : .sent, turn: turn, time: message.createdAt,
+                                   author: message.metadata?.userId ?? answer.submittedBy, madeAt: message.createdAt).stamped()]
+        }
+        if message.role == "user", message.metadata?.senderAgentId == nil, let action = message.metadata?.genUiAction, action.isKnown {
+            // The person's own words to the agent, drawn as what they tell of.
+            let text = message.content.compactMap { block -> String? in if case .text(let text) = block { text } else { nil } }.joined(separator: "\n")
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return [ChatItem(id: message.id, role: .actionResult(action), pieces: trimmed.isEmpty ? [] : [.text(trimmed)],
+                                   delivery: message.status == "pending" ? .pending : .sent, turn: turn, time: message.createdAt,
+                                   author: message.metadata?.userId, madeAt: message.createdAt).stamped()]
+        }
+        if message.role == "user" || message.role == "agent", let sender = Self.collaborator(message, agentId: agentId, parentAgentId: parentAgentId) {
+            // Its words as they came, read only when opened; desktop trims the
+            // daemon's addressing line from an agent-role message alone.
+            let text = message.content.compactMap { block -> String? in if case .text(let text) = block { text } else { nil } }.joined(separator: "\n")
+            let body = message.role == "agent" ? Self.inboundText(text, agentId: sender.agentId) : text
+            let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
+            return [ChatItem(id: message.id, role: .collaborator(agentId: sender.agentId, explanation: sender.explanation), pieces: trimmed.isEmpty ? [] : [.text(trimmed)], delivery: .sent, turn: turn, madeAt: message.createdAt).stamped()]
+        }
+        return nil
+    }
+
+    /// What a person forwarded here, over their own words or alone.
+    @inline(never)
+    private func forwardRow(_ message: AgentWire.Message, _ forwarded: AgentWire.ForwardedMessage, role: ChatItem.Role, delivery: ChatItem.Delivery, turn: String?,
+                            time: Double?, author: String?, old: MadeMessage?) -> ChatItem {
+        let quoted = message.content.prefix(max(0, forwarded.blocks))
+        var files: [Media] = []
+        var pictures: [ChatItem.Piece] = []
+        for (index, block) in quoted.enumerated() {
+            switch block {
+            case .file(let file): files.append(Media(file: file))
+            case .imageBlob(let mime, let blob): files.append(Media(messageId: message.id, index: index, mimeType: mime, blob: blob))
+            case .image(let mime, let data):
+                if let bytes = Data(base64Encoded: data) { pictures.append(.picture(id: "\(message.id):\(index)", mimeType: mime, data: bytes)) }
+            default: break
+            }
+        }
+        pictures += MessageForward.embeds(forwarded.embeds, messageId: message.id, inAgent: true)
+        let commented = message.content.dropFirst(quoted.count).contains { block in
+            if case .text(let text) = block { return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            return true
+        }
+        var item = ChatItem(id: commented ? ChatItem.forwardId(message.id) : message.id, role: role, pieces: MessageForward.pieces(text: forwarded.text, files: files, cards: pictures), delivery: delivery,
+                            turn: turn, time: time, author: author)
+        item.forwarded = .init(forwarded.from)
+        // As it was made last: the row is planned again only when it changed.
+        return old?.items.first.flatMap { $0 == item ? $0 : nil } ?? item.stamped()
     }
 
     static func compactionTool(_ compaction: AgentWire.Compaction, startedAt: Double? = nil) -> ChatItem.Tool {

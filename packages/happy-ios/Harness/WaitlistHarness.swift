@@ -163,13 +163,14 @@ final class WaitlistHarness {
         // and has none, so Create a server is the handle's form.
         let driver = CloudScreens.driver(for: context)
         driver.makeFlow = { try ServerSignInFlow.cloud($0, http: cloud, makeTransport: { _ in daemon }) }
+        // Signed in first: Your servers with nobody signed in goes back to the slides as it appears.
+        _ = try? await account.cloudDirectory?.keep(CloudAccount.preview(token: "harness", refreshToken: "harness", http: cloud))
         let navigation = UINavigationController(rootViewController: StartViewController(context: context))
         let servers = ServersViewController(context: context)
         navigation.pushViewController(servers, animated: false)
         AppCoordinator.applyAppearance(to: navigation.navigationBar)
         window.rootViewController = navigation
         window.makeKeyAndVisible()
-        _ = try? await account.cloudDirectory?.keep(CloudAccount.preview(token: "harness", refreshToken: "harness", http: cloud))
         for _ in 0..<40 where !servers.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
         servers.sections.first?.open(nil)
         for _ in 0..<40 where !(navigation.topViewController is CloudWaitlistViewController) { try? await Task.sleep(for: .milliseconds(250)) }

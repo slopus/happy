@@ -201,15 +201,15 @@ private struct AgentChatComputer: AgentTransport {
             return HTTP1Response(status: 200, body: UIImage(cgImage: Self.pictureImage(width: size.0, height: size.1)).pngData() ?? Data())
         } else if slash, path.hasSuffix("/slash-commands/code-review/image") {
             return HTTP1Response(status: 200, body: Self.picture)
+        } else if let answer = try KnownHome.answer(path, agentId: "harness", title: "Cache") {
+            return answer
         } else {
             throw URLError(.cannotConnectToHost)
         }
         return HTTP1Response(status: 200, body: try JSONEncoder().encode(value))
     }
 
-    func stream(path: String, credential: String, headers: [String: String]) async throws -> HTTP1Stream {
-        throw URLError(.cannotConnectToHost)
-    }
+    func stream(path: String, credential: String, headers: [String: String]) async throws -> HTTP1Stream { KnownHome.stream(path) }
 
     func reset() async {}
     func close() async {}
@@ -339,6 +339,7 @@ final class AgentChatHarness {
             AppCoordinator.applyAppearance(to: navigation.navigationBar)
             window.rootViewController = navigation
             window.layoutIfNeeded()
+            await KnownHome.read(account, session: session, agentId: "harness")
             let chat = ChatViewController(session: session, agentId: "harness", title: "Cache", spaceId: nil, intro: nil)
             navigation.pushViewController(chat, animated: false)
             let probe = ChatScrollProbe(window: window, chat: chat)

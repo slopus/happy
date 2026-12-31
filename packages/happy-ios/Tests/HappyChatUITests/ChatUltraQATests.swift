@@ -474,6 +474,21 @@ final class ChatUltraQATests: XCTestCase {
         return hits(report).filter { $0.action.hasPrefix(prefix) && reachable($0.frame, in: report) }.max { $0.frame.minY < $1.frame.minY }
     }
 
+    /// A chat has no copy buttons: holding a reply's words offers Copy.
+    /// The pasteboard isn't read: that would raise the paste prompt.
+    private func copyByHold(_ what: String, moves: Int, shots: (String, String)) {
+        guard let held = find(what, moves: moves, older: false, hold: true, { $0.action == "markdownSelectable" || $0.action == "copyMenu" }) else { return }
+        step("hold to \(what)", quiet: 1.2, requireWindow: false) { hold(held.center) }
+        screenshot(shots.0)
+        let copy = app.descendants(matching: .any)["Copy"].firstMatch
+        require(what, copy.exists, "a hold offers Copy")
+        guard copy.exists else { return }
+        copy.tap()
+        Thread.sleep(forTimeInterval: 1)
+        screenshot(shots.1)
+        XCTAssertFalse(copy.exists, "\(what): the menu closed")
+    }
+
     // MARK: Smoke
 
     /// Device, signing and capture: the long chat on UltraList, a fling
@@ -642,16 +657,7 @@ final class ChatUltraQATests: XCTestCase {
             drag(CGPoint(x: size.width / 2, y: size.height * 0.3), CGPoint(x: size.width / 2, y: size.height - 4), velocity: 1500)
         }
         screenshot("07-keyboard-dismissed")
-        if let copy = find("copy the streamed reply", moves: 3, older: false, { $0.action.hasPrefix("copy:") }) {
-            mark("copy the newest reply")
-            tap(copy.center)
-            Thread.sleep(forTimeInterval: 0.3)
-            screenshot("08-copy-tick")
-            Thread.sleep(forTimeInterval: 1.8)
-            screenshot("09-copy-reset")
-            step("copy settles", quiet: 0.3, requireWindow: false) {}
-            actedVisually("copy the streamed reply", "08-copy-tick, 09-copy-reset")
-        }
+        copyByHold("copy the streamed reply", moves: 3, shots: ("08-hold-menu", "09-hold-menu-closed"))
     }
 
     // MARK: C3 Tools and permissions
@@ -913,18 +919,8 @@ final class ChatUltraQATests: XCTestCase {
         assertReady("open")
         screenshot("01-newest")
 
-        if let copy = newest("copy:") {
-            mark("copy the newest reply")
-            tap(copy.center)
-            Thread.sleep(forTimeInterval: 0.3)
-            screenshot("02-copy-tick")
-            Thread.sleep(forTimeInterval: 1.8)
-            screenshot("03-copy-reset")
-            step("copy settles", quiet: 0.3) {}
-            actedVisually("copy a reply", "02-copy-tick, 03-copy-reset (the pasteboard isn't read: that would raise the paste prompt)")
-        } else {
-            require("copy a reply", false, "no copy button on the newest reply")
-        }
+        require("no copy buttons", newest("copy:") == nil, "a reply has a copy button")
+        copyByHold("copy a reply", moves: 3, shots: ("02-hold-menu", "03-hold-menu-closed"))
         if let held = find("long-press a message", moves: 3, hold: true, { $0.action == "markdownSelectable" || $0.action == "copyMenu" }) {
             step("long press \(held.action)", quiet: 1.2) { hold(held.center) }
             screenshot("04-long-press-menu")

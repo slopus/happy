@@ -14,6 +14,8 @@ private struct ChatHeaderSockets: WebSocketConnector {
 
 /// Unreachable but for its models, so the detail has the permission modes.
 private struct ChatHeaderUnreachable: AgentTransport {
+    /// The conversation's name, as home lists it.
+    let title: String
     private static let config = """
     {"config": {
         "defaults": {"providerId": "claude", "modelId": "anthropic/opus-5", "effort": "high", "permissionMode": "auto"},
@@ -23,12 +25,11 @@ private struct ChatHeaderUnreachable: AgentTransport {
     """
 
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
+        if let answer = try KnownHome.answer(path, agentId: "chat-header", title: title) { return answer }
         guard method == "GET", path == "/v0/config" else { throw URLError(.cannotConnectToHost) }
         return HTTP1Response(status: 200, body: Data(Self.config.utf8))
     }
-    func stream(path: String, credential: String, headers: [String: String]) async throws -> HTTP1Stream {
-        throw URLError(.cannotConnectToHost)
-    }
+    func stream(path: String, credential: String, headers: [String: String]) async throws -> HTTP1Stream { KnownHome.stream(path) }
     func reset() async {}
     func close() async {}
 }
@@ -65,7 +66,7 @@ final class ChatHeaderHarness {
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/chat-header",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
-            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in ChatHeaderUnreachable() },
+            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in ChatHeaderUnreachable(title: title) },
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }, transport: ChatHeaderHTTP(), connector: ChatHeaderSockets()
         )
         self.account = account
@@ -79,6 +80,7 @@ final class ChatHeaderHarness {
             AppCoordinator.applyAppearance(to: navigation.navigationBar)
             window.rootViewController = navigation
             window.layoutIfNeeded()
+            await KnownHome.read(account, session: session, agentId: "chat-header")
             let chat = ChatViewController(session: session, agentId: "chat-header", title: title, spaceId: nil, intro: nil)
             navigation.pushViewController(chat, animated: false)
             window.layoutIfNeeded()

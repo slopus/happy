@@ -113,6 +113,7 @@ final class ClientToolsUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         let privacy = app.descendants(matching: .any)["settings:privacy-settings"].firstMatch
         for _ in 0..<6 where !privacy.exists || !privacy.isHittable { app.swipeUp() }
+        privacy.waitToSettle()
         privacy.tap()
         let row = app.descendants(matching: .any)["settings:agent-actions"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10))

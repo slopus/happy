@@ -1617,7 +1617,8 @@ final class ClusterHarness {
         ))
         #if DEBUG
         // `-online` stays so: the check of this Mac's network ten seconds in finds nothing to blame.
-        if arguments.contains("-online") { HappyCore.Connectivity.shared.stub(.failed(nil)) }
+        // `-accounts` too: whether this machine's network reaches Happy Cloud is no part of it.
+        if arguments.contains("-online") || arguments.contains("-accounts") { HappyCore.Connectivity.shared.stub(.failed(nil)) }
         #endif
         do {
             // `-waitlisted`: a Happy Cloud server on the waitlist besides
