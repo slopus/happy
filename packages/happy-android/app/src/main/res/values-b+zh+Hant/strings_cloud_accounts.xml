@@ -36,10 +36,9 @@
     <string name="cloud_key_rate_limited">請求頻率受限</string>
     <string name="cloud_key_usage_limit">已達用量上限</string>
     <string name="cloud_key_cooling">冷卻中</string>
-    <string name="cloud_key_per_use">按量計費</string>
     <string name="cloud_key_until">直到 %1$s</string>
-    <string name="cloud_key_error">供應商上次發生錯誤的時間 %1$s</string>
-    <string name="cloud_key_last_used">上次使用時間 %1$s</string>
-    <string name="cloud_key_reported">透過 Happy 回報的費用 %1$s · 30 天</string>
-    <string name="cloud_key_partial">透過 Happy 回報的費用 %1$s · 30 天（部分資料）</string>
+    <string name="cloud_key_error_network">網路錯誤</string>
+    <string name="cloud_key_error_transient">供應商暫時發生錯誤</string>
+    <string name="cloud_key_error_invalid_response">回應無效</string>
+    <string name="cloud_key_error">供應商錯誤</string>
 </resources>

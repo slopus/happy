@@ -30,12 +30,10 @@ data class CloudCredential(
     val state: String?,
     val reason: String? = null,
     val coolingUntil: Long? = null,
-    val lastUsedAt: Long? = null,
     val lastErrorAt: Long? = null,
-    val spend30d: Spend? = null,
+    val lastErrorKind: ErrorKind? = null,
 ) {
-    /** USD reported through Happy only. Missing spend is unknown, even for an unused key. */
-    data class Spend(val usd: Double, val partial: Boolean)
+    enum class ErrorKind { Network, Transient, InvalidResponse }
 
     val needsAttention: Boolean get() = state == "invalid"
     val isKey: Boolean get() = kind == "api_key" || kind == "aws_keys"
@@ -101,12 +99,12 @@ data class CloudConnection(
                         state = c["state"].str,
                         reason = c["reason"].str,
                         coolingUntil = c["coolingUntil"].long,
-                        lastUsedAt = c["lastUsedAt"].long,
                         lastErrorAt = c["lastErrorAt"].long,
-                        spend30d = c["spend30d"].obj?.let { spend ->
-                            val usd = spend["usd"].num?.takeIf { it >= 0 } ?: return@let null
-                            val partial = spend["partial"].bool ?: return@let null
-                            CloudCredential.Spend(usd, partial)
+                        lastErrorKind = when (c["lastErrorKind"].str) {
+                            "network" -> CloudCredential.ErrorKind.Network
+                            "transient" -> CloudCredential.ErrorKind.Transient
+                            "invalid_response" -> CloudCredential.ErrorKind.InvalidResponse
+                            else -> null
                         },
                     )
                 },

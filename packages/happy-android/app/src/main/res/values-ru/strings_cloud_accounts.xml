@@ -48,10 +48,9 @@
     <string name="cloud_key_rate_limited">Лимит частоты запросов</string>
     <string name="cloud_key_usage_limit">Лимит использования</string>
     <string name="cloud_key_cooling">Временно недоступен</string>
-    <string name="cloud_key_per_use">Оплата по факту</string>
     <string name="cloud_key_until">До %1$s</string>
-    <string name="cloud_key_error">Последняя ошибка провайдера %1$s</string>
-    <string name="cloud_key_last_used">Последнее использование %1$s</string>
-    <string name="cloud_key_reported">По данным Happy за 30 дней · %1$s</string>
-    <string name="cloud_key_partial">По данным Happy за 30 дней · %1$s (неполные данные)</string>
+    <string name="cloud_key_error_network">Ошибка сети</string>
+    <string name="cloud_key_error_transient">Временная ошибка провайдера</string>
+    <string name="cloud_key_error_invalid_response">Некорректный ответ</string>
+    <string name="cloud_key_error">Ошибка провайдера</string>
 </resources>

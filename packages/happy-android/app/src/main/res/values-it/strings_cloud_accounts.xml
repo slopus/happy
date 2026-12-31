@@ -44,10 +44,9 @@
     <string name="cloud_key_rate_limited">Limite di richieste</string>
     <string name="cloud_key_usage_limit">Limite di utilizzo</string>
     <string name="cloud_key_cooling">In attesa</string>
-    <string name="cloud_key_per_use">Pagamento a consumo</string>
     <string name="cloud_key_until">Fino a %1$s</string>
-    <string name="cloud_key_error">Ultimo errore del fornitore %1$s</string>
-    <string name="cloud_key_last_used">Ultimo utilizzo %1$s</string>
-    <string name="cloud_key_reported">%1$s registrati tramite Happy · 30 giorni</string>
-    <string name="cloud_key_partial">%1$s registrati tramite Happy · 30 giorni (parziale)</string>
+    <string name="cloud_key_error_network">Errore di rete</string>
+    <string name="cloud_key_error_transient">Errore temporaneo del fornitore</string>
+    <string name="cloud_key_error_invalid_response">Risposta non valida</string>
+    <string name="cloud_key_error">Errore del fornitore</string>
 </resources>

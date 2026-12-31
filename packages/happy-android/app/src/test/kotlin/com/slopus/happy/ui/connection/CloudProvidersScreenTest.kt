@@ -32,6 +32,8 @@ import com.slopus.happy.ui.assertDp
 import com.slopus.happy.ui.bounds
 import com.slopus.happy.ui.home.formatLocaleDateTime
 import com.slopus.happy.ui.setHappyContent
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -81,20 +83,19 @@ class CloudProvidersScreenTest {
         rule.onNodeWithText("Old key").assertExists()
         rule.onNodeWithText("API key · Invalid key").assertIsDisplayed()
         rule.onNodeWithText("signed out", substring = true, ignoreCase = true).assertDoesNotExist()
-        rule.onNodeWithText("reported via Happy", substring = true).assertDoesNotExist()
         rule.onNodeWithTag(CloudProvidersTags.ADD).performClick()
         assertEquals(1, adds)
     }
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun keyHealthAndReportedSpendStaySeparateFromSubscriptionStatus() {
+    fun keyHealthAndLatestErrorStaySeparateFromSubscriptionStatus() {
         val now = 1_765_000_000_000L
         val key = CloudCredential("a", "openai", "api_key", "Production", true, "ready")
         val keys = listOf(
-            key.copy(lastUsedAt = now, lastErrorAt = now - 60_000, spend30d = CloudCredential.Spend(4.25, true)),
+            key.copy(lastErrorAt = now - 60_000, lastErrorKind = CloudCredential.ErrorKind.Network),
             key.copy(id = "b", label = "Development", state = "cooling", reason = "rate_limited", coolingUntil = now + 60_000,
-                lastErrorAt = now, spend30d = CloudCredential.Spend(0.00001, false)),
+                lastErrorAt = now, lastErrorKind = CloudCredential.ErrorKind.Transient),
             key.copy(id = "c", label = "Daily jobs", state = "cooling", reason = "usage_limit"),
             key.copy(id = "d", label = "Backup", state = "cooling"),
             key.copy(id = "e", label = "Old key", state = "invalid"),
@@ -107,24 +108,42 @@ class CloudProvidersScreenTest {
             CloudProvidersScreen(CloudProvidersSource.State.Loaded(listOf(team)), canAdd = true, onAdd = {}, onRetry = {}, onBack = {}, now = now)
         }
         val status = rule.onNodeWithText("API key · Ready").assertIsDisplayed()
-        val error = rule.onNodeWithText("Last provider error ${formatLocaleDateTime(now - 60_000)}").assertIsDisplayed()
+        val error = rule.onNodeWithText("Network error · ${formatLocaleDateTime(now - 60_000)}").assertIsDisplayed()
         assertDp("Key detail spacing", 2, error.bounds.top - status.bounds.bottom)
-        assertEquals(1, rule.onAllNodesWithText("Last provider error", substring = true).fetchSemanticsNodes().size)
-        rule.onNodeWithText("Last used ${formatLocaleDateTime(now)}").assertIsDisplayed()
-        rule.onNodeWithText("$4.25 reported via Happy · 30 days (partial)").assertIsDisplayed()
-        rule.onNodeWithText("< $0.01 reported via Happy · 30 days").assertIsDisplayed()
+        rule.onNodeWithText("Temporary provider error", substring = true).assertDoesNotExist()
         rule.onNodeWithText("Until ${formatLocaleDateTime(now + 60_000)}").assertIsDisplayed()
-        for (label in listOf("Rate limited", "Usage limit", "Cooling down", "Invalid key", "Billed per use")) {
+        for (label in listOf("Rate limited", "Usage limit", "Cooling down", "Invalid key")) {
             rule.onNodeWithText("API key · $label").assertIsDisplayed()
         }
+        rule.onNodeWithText("API key").assertIsDisplayed()
         rule.onNodeWithText("AWS keys · Disabled").assertIsDisplayed()
         rule.onNodeWithText("Signed out").assertIsDisplayed()
         rule.onNodeWithText("1 signed out", substring = true).assertExists()
         System.getenv("HAPPY_SHOTS_DIR")?.let { dir ->
-            File(dir, "android-key-health.png").outputStream().use {
+            File(dir, "android-key-status.png").outputStream().use {
                 rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
             }
         }
+    }
+
+    @Test
+    fun readyKeysShowOnlySafeErrorLabelsWithATimestamp() {
+        val at = 1_765_000_000_000L
+        val json = """{"id":"openai","credentials":[
+            {"id":"a","vendor":"openai","state":"ready","lastErrorAt":$at,"lastErrorKind":"transient"},
+            {"id":"b","vendor":"openai","state":"ready","lastErrorAt":$at,"lastErrorKind":"invalid_response"},
+            {"id":"c","vendor":"openai","state":"ready","lastErrorAt":$at,"lastErrorKind":"private upstream text","lastError":"private details"},
+            {"id":"d","vendor":"openai","state":"ready","lastErrorKind":"network"}
+        ]}"""
+        val team = requireNotNull(CloudConnection.parse(Json.parseToJsonElement(json).jsonObject))
+        rule.setHappyContent {
+            CloudProvidersScreen(CloudProvidersSource.State.Loaded(listOf(team)), canAdd = false, onAdd = {}, onRetry = {}, onBack = {})
+        }
+        for (label in listOf("Temporary provider error", "Invalid response", "Provider error")) {
+            rule.onNodeWithText("$label · ${formatLocaleDateTime(at)}").assertIsDisplayed()
+        }
+        rule.onNodeWithText("Network error", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("private", substring = true).assertDoesNotExist()
     }
 
     @Test

@@ -47,10 +47,9 @@
     <string name="cloud_key_rate_limited">Débit limité</string>
     <string name="cloud_key_usage_limit">Limite d’utilisation</string>
     <string name="cloud_key_cooling">En attente</string>
-    <string name="cloud_key_per_use">Facturation à l’usage</string>
     <string name="cloud_key_until">Jusqu’au %1$s</string>
-    <string name="cloud_key_error">Dernière erreur du fournisseur le %1$s</string>
-    <string name="cloud_key_last_used">Dernière utilisation le %1$s</string>
-    <string name="cloud_key_reported">%1$s signalés via Happy · 30 jours</string>
-    <string name="cloud_key_partial">%1$s signalés via Happy · 30 jours (partiel)</string>
+    <string name="cloud_key_error_network">Erreur réseau</string>
+    <string name="cloud_key_error_transient">Erreur temporaire du fournisseur</string>
+    <string name="cloud_key_error_invalid_response">Réponse non valide</string>
+    <string name="cloud_key_error">Erreur du fournisseur</string>
 </resources>
