@@ -100,8 +100,8 @@ class ProviderMarksShots {
         }
     }
 
-    private fun chooserSheet(dark: Boolean) = sheet(dark) {
-        CloudAddChooserPage(ProviderFamily.offered(CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = true), custom = true), null, onOpen = {}, onPick = {})
+    private fun chooserSheet(dark: Boolean, gemini: Boolean = true) = sheet(dark) {
+        CloudAddChooserPage(ProviderFamily.offered(CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = true, geminiApiKey = gemini), custom = true), null, onOpen = {}, onPick = {})
     }
 
     private fun chooser(dark: Boolean) {
@@ -112,7 +112,7 @@ class ProviderMarksShots {
     private fun pluginChooser(dark: Boolean) {
         sheet(dark) {
             CloudAddChooserPage(
-                ProviderFamily.offered(CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = true), custom = true), null, onOpen = {}, onPick = {},
+                ProviderFamily.offered(CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = true, geminiApiKey = true), custom = true), null, onOpen = {}, onPick = {},
                 plugins = PluginProviderFixtures.pluginProviders().filter { !it.added },
             )
         }
@@ -156,17 +156,17 @@ class ProviderMarksShots {
     }
 
     /** The chooser and the key page on Gemini's tab, as [name] in the test's language and size. */
-    private fun geminiChooser(name: String, dark: Boolean = false) {
-        chooserSheet(dark)
+    private fun geminiChooser(name: String, dark: Boolean = false, on: Boolean = true) {
+        chooserSheet(dark, on)
         write("chooser-$name")
     }
 
-    private fun geminiKey(name: String, dark: Boolean = false) {
+    private fun geminiKey(name: String, dark: Boolean = false, on: Boolean = true, vendor: String? = com.slopus.happy.agent.CloudProviders.GEMINI) {
         assumeTrue(dir != null)
         dir!!.mkdirs()
         val client = com.slopus.happy.agent.AgentClient(com.slopus.happy.connection.agentTransport("", 0, null, tailcatAvailable = false), "shots")
         val both = listOf(com.slopus.happy.agent.CloudDestination.Private, com.slopus.happy.agent.CloudDestination.Team)
-        rule.setHappyContent(dark) { CloudApiKeyFlow(client, both, null, com.slopus.happy.agent.CloudProviders.GEMINI, androidx.navigation.compose.rememberNavController()) }
+        rule.setHappyContent(dark) { CloudApiKeyFlow(client, both, null, vendor, androidx.navigation.compose.rememberNavController(), CloudCapabilities.Permissive.copy(geminiApiKey = on)) }
         write("key-$name")
     }
 
@@ -177,6 +177,13 @@ class ProviderMarksShots {
     @Test @Config(qualifiers = SMALL) fun geminiKeySmallDark() = geminiKey("small-dark", dark = true)
     @Test @Config(qualifiers = "de-$SMALL") fun geminiKeyGerman() = geminiKey("small-german")
     @Test @Config(qualifiers = "de-w320dp-h568dp-xhdpi") fun geminiKeyGermanSmallest() = geminiKey("smallest-german")
+
+    /** The same where the server has Gemini off. */
+    @Test @Config(qualifiers = SMALL) fun chooserSmallOff() = geminiChooser("small-off", on = false)
+    @Test @Config(qualifiers = SMALL) fun keySmallOff() = geminiKey("small-off", on = false, vendor = null)
+    @Test fun keyPhoneOff() = geminiKey("phone-off", on = false, vendor = null)
+    @Test @Config(qualifiers = SMALL) fun geminiKeySmallAskedButOff() = geminiKey("small-asked-but-off", on = false)
+
     private fun setupToken(name: String, dark: Boolean = false) {
         assumeTrue(dir != null)
         dir!!.mkdirs()

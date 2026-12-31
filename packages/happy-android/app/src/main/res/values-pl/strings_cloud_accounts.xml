@@ -53,4 +53,6 @@
     <string name="cloud_key_error_transient">Tymczasowy błąd dostawcy</string>
     <string name="cloud_key_error_invalid_response">Nieprawidłowa odpowiedź</string>
     <string name="cloud_key_error">Błąd dostawcy</string>
+    <string name="cloud_key_remove_own">Klucz zostanie usunięty z Twojego konta, a Twoi agenci nie będą mogli go już używać.</string>
+    <string name="cloud_key_remove_team">Klucz zostanie usunięty dla wszystkich na tym serwerze, a agenci nie będą mogli go już używać.</string>
 </resources>

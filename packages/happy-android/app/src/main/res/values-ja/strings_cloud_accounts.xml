@@ -41,4 +41,6 @@
     <string name="cloud_key_error_transient">プロバイダーの一時的なエラー</string>
     <string name="cloud_key_error_invalid_response">無効な応答</string>
     <string name="cloud_key_error">プロバイダーエラー</string>
+    <string name="cloud_key_remove_own">このキーはあなたのアカウントから削除され、あなたのエージェントは使えなくなります。</string>
+    <string name="cloud_key_remove_team">このキーはこのサーバーの全員から削除され、エージェントは使えなくなります。</string>
 </resources>

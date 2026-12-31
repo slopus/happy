@@ -49,4 +49,6 @@
     <string name="cloud_key_error_transient">Errore temporaneo del fornitore</string>
     <string name="cloud_key_error_invalid_response">Risposta non valida</string>
     <string name="cloud_key_error">Errore del fornitore</string>
+    <string name="cloud_key_remove_own">La chiave viene eliminata dal tuo account e i tuoi agenti non potranno più usarla.</string>
+    <string name="cloud_key_remove_team">La chiave viene eliminata per tutte le persone su questo server e gli agenti non potranno più usarla.</string>
 </resources>

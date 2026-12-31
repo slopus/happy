@@ -49,4 +49,6 @@
     <string name="cloud_key_error_transient">Error temporal del proveïdor</string>
     <string name="cloud_key_error_invalid_response">Resposta no vàlida</string>
     <string name="cloud_key_error">Error del proveïdor</string>
+    <string name="cloud_key_remove_own">La clau s’elimina del teu compte i els teus agents ja no la podran fer servir.</string>
+    <string name="cloud_key_remove_team">La clau s’elimina per a tothom en aquest servidor i els agents ja no la podran fer servir.</string>
 </resources>

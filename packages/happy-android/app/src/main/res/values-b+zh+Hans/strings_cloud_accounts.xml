@@ -41,4 +41,6 @@
     <string name="cloud_key_error_transient">提供商暂时出错</string>
     <string name="cloud_key_error_invalid_response">响应无效</string>
     <string name="cloud_key_error">提供商错误</string>
+    <string name="cloud_key_remove_own">该密钥将从你的账户中删除，你的智能体将无法再使用它。</string>
+    <string name="cloud_key_remove_team">该密钥将为此服务器上的所有人删除，智能体将无法再使用它。</string>
 </resources>

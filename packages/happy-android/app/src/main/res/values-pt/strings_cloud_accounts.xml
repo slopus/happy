@@ -49,4 +49,6 @@
     <string name="cloud_key_error_transient">Erro temporário do provedor</string>
     <string name="cloud_key_error_invalid_response">Resposta inválida</string>
     <string name="cloud_key_error">Erro do provedor</string>
+    <string name="cloud_key_remove_own">A chave é apagada da sua conta, e seus agentes não podem mais usá-la.</string>
+    <string name="cloud_key_remove_team">A chave é apagada para todo mundo neste servidor, e os agentes não podem mais usá-la.</string>
 </resources>

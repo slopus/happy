@@ -44,4 +44,6 @@
     <string name="cloud_key_error_transient">Vorübergehender Anbieterfehler</string>
     <string name="cloud_key_error_invalid_response">Ungültige Antwort</string>
     <string name="cloud_key_error">Anbieterfehler</string>
+    <string name="cloud_key_remove_own">Der Schlüssel wird aus deinem Konto gelöscht, und deine Agenten können ihn nicht mehr verwenden.</string>
+    <string name="cloud_key_remove_team">Der Schlüssel wird für alle auf diesem Server gelöscht, und Agenten können ihn nicht mehr verwenden.</string>
 </resources>

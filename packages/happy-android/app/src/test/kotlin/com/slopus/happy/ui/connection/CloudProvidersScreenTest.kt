@@ -154,7 +154,7 @@ class CloudProvidersScreenTest {
 
     @Test
     fun theChooserListsTheFamiliesInIosOrderEachWithItsWays() {
-        rule.setHappyContent { CloudAddChooser(CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = true), onPick = {}, onDismiss = {}, custom = true) }
+        rule.setHappyContent { CloudAddChooser(CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = true, geminiApiKey = true), onPick = {}, onDismiss = {}, custom = true) }
         rule.onNodeWithText("Add a provider").assertIsDisplayed()
         val rows = listOf(
             ProviderFamily.Kind.ChatGpt to "Sign in or API key",
@@ -171,12 +171,20 @@ class CloudProvidersScreenTest {
     @Test
     fun theChooserOffersOnlyWhatTheServerDoes() {
         // ChatGPT's sign-in and keys, no setup token; Custom only for those who may define it.
-        rule.setHappyContent { CloudAddChooser(CloudCapabilities(apiKeys = true, claudeSetupToken = false, codexSignIn = true), onPick = {}, onDismiss = {}) }
+        rule.setHappyContent { CloudAddChooser(CloudCapabilities(apiKeys = true, claudeSetupToken = false, codexSignIn = true, geminiApiKey = true), onPick = {}, onDismiss = {}) }
         rule.onNodeWithText("Sign in or API key").assertIsDisplayed()
         rule.onNodeWithText("API key").assertIsDisplayed()
         rule.onNodeWithText("xAI API key").assertIsDisplayed()
         rule.onNodeWithText("Gemini API key").assertIsDisplayed()
         assertEquals(0, rule.onAllNodesWithTag(CloudProvidersTags.CUSTOM).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun theChooserHasNoGeminiWhereItIsOff() {
+        rule.setHappyContent { CloudAddChooser(CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = true), onPick = {}, onDismiss = {}, custom = true) }
+        rule.onNodeWithTag(CloudProvidersTags.family(ProviderFamily.Kind.Gemini)).assertDoesNotExist()
+        rule.onNodeWithText("Gemini", substring = true).assertDoesNotExist()
+        for (kind in ProviderFamily.Kind.entries - ProviderFamily.Kind.Gemini) rule.onNodeWithTag(CloudProvidersTags.family(kind)).assertIsDisplayed()
     }
 
     @Test

@@ -52,4 +52,6 @@
     <string name="cloud_key_error_transient">Erreur temporaire du fournisseur</string>
     <string name="cloud_key_error_invalid_response">Réponse non valide</string>
     <string name="cloud_key_error">Erreur du fournisseur</string>
+    <string name="cloud_key_remove_own">La clé est supprimée de votre compte, et vos agents ne peuvent plus l’utiliser.</string>
+    <string name="cloud_key_remove_team">La clé est supprimée pour tout le monde sur ce serveur, et les agents ne peuvent plus l’utiliser.</string>
 </resources>

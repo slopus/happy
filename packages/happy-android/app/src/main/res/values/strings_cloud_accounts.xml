@@ -45,4 +45,6 @@
     <string name="cloud_key_error_transient">Temporary provider error</string>
     <string name="cloud_key_error_invalid_response">Invalid response</string>
     <string name="cloud_key_error">Provider error</string>
+    <string name="cloud_key_remove_own">The key is deleted from your account, and your agents can’t use it anymore.</string>
+    <string name="cloud_key_remove_team">The key is deleted for everyone on this server, and agents can’t use it anymore.</string>
 </resources>

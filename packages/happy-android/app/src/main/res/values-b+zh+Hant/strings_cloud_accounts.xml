@@ -41,4 +41,6 @@
     <string name="cloud_key_error_transient">供應商暫時發生錯誤</string>
     <string name="cloud_key_error_invalid_response">回應無效</string>
     <string name="cloud_key_error">供應商錯誤</string>
+    <string name="cloud_key_remove_own">此金鑰將從你的帳號中刪除，你的代理將無法再使用它。</string>
+    <string name="cloud_key_remove_team">此金鑰將為這個伺服器上的所有人刪除，代理將無法再使用它。</string>
 </resources>

@@ -44,4 +44,6 @@
     <string name="cloud_key_error_transient">일시적인 제공업체 오류</string>
     <string name="cloud_key_error_invalid_response">잘못된 응답</string>
     <string name="cloud_key_error">제공업체 오류</string>
+    <string name="cloud_key_remove_own">이 키가 내 계정에서 삭제되며, 내 에이전트가 더 이상 사용할 수 없습니다.</string>
+    <string name="cloud_key_remove_team">이 키가 이 서버의 모든 사람에게서 삭제되며, 에이전트가 더 이상 사용할 수 없습니다.</string>
 </resources>

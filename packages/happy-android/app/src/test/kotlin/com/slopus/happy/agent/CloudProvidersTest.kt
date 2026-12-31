@@ -115,6 +115,20 @@ class CloudProvidersTest {
     }
 
     @Test
+    fun geminiIsOnOnlyWhereTheServerSaysTrue() = runBlocking {
+        fun said(capabilities: String) = AgentClient(Server(mapOf("GET /v0/cloud/providers" to listOf(200 to """{"providers":[]$capabilities}"""))), "t")
+        assertTrue(CloudProviders.capabilities(said(""","capabilities":{"apiKeys":true,"geminiApiKey":true}""")).geminiApiKey)
+        for (off in listOf(""","capabilities":{"apiKeys":true,"geminiApiKey":false}""", ""","capabilities":{"apiKeys":true}""", ""","capabilities":{"apiKeys":true,"geminiApiKey":null}""", ""","capabilities":null""", "")) {
+            val read = CloudProviders.capabilities(said(off))
+            assertFalse(off, read.geminiApiKey)
+            assertTrue(off, read.apiKeys)
+        }
+        // Never by the server's flags.
+        assertFalse(CloudProviders.capabilities(said(""","featureFlags":{"geminiApiKey":true}""")).geminiApiKey)
+        assertEquals(CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = true, geminiApiKey = false), CloudCapabilities.Permissive)
+    }
+
+    @Test
     fun theSourceReadsOnlyTheProvidersAndTriesAgainThenOffersEverything() = runTest {
         val server = Server(
             mapOf(

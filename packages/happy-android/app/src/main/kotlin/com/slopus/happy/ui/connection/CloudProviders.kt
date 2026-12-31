@@ -74,6 +74,9 @@ import com.slopus.happy.agent.ServerPermissions
 import com.slopus.happy.text.pluralResource
 import com.slopus.happy.ui.components.ProviderIcon
 import com.slopus.happy.model.ProviderIconKind
+import com.slopus.happy.ui.components.Alert
+import com.slopus.happy.ui.components.AlertButton
+import com.slopus.happy.ui.components.HappyAlert
 import com.slopus.happy.ui.components.HappyTextField
 import com.slopus.happy.ui.components.Item
 import com.slopus.happy.ui.components.ItemGroup
@@ -136,6 +139,9 @@ object CloudProvidersTags {
     const val PERSONAL = "cloudProviders.group.personal"
     fun section(connectionId: String, vendor: String) = "cloudProviders.section.$connectionId.$vendor"
     fun account(id: String) = "cloudProviders.account.$id"
+    /** A key's Remove, and why it couldn't be: with its connection, since every team container's first key has the same ID. */
+    fun removeKey(connectionId: String, id: String) = "cloudProviders.removeKey.$connectionId.$id"
+    fun removeKeyFailed(connectionId: String, id: String) = "cloudProviders.removeKey.$connectionId.$id.failed"
     fun connection(id: String) = "cloudProviders.connection.$id"
     internal fun family(kind: ProviderFamily.Kind) = if (kind == ProviderFamily.Kind.Custom) CUSTOM else "cloudProviders.family.${kind.name}"
     fun way(flow: CloudProviderFlow) = "cloudProviders.way." + if (flow is CloudProviderFlow.ApiKey) "key.${flow.vendor}" else flow.toString()
@@ -251,6 +257,12 @@ private fun CloudProvidersPage(graph: AppGraph, nav: NavHostController, connecti
         onRetry = { Analytics.control(Control.Retry); source.retry() },
         onBack = { nav.popBackStack() }, usage = usage, allowed = allowed, now = now,
         onPluginProvider = { Analytics.control(Control.ProviderModels, providerKind = ProviderKind.Other); managing = it.id },
+        onRemoveKey = { connection, key ->
+            Analytics.control(Control.ProviderDisconnect, providerKind = providerKind(key.vendor))
+            configuring(ConfigAction.ProviderDisconnect, providerKind(key.vendor)) {
+                source.remove(connection.id, key.id) { CloudProviders.removeCredential(session.client, connection.id, key.id) }
+            }
+        },
     )
     plugins.firstOrNull { it.id == managing && it.added }?.let { provider ->
         PluginModelsSheet(provider, onSave = { offer(provider.id, it) }, onDismiss = { managing = null })
@@ -300,9 +312,10 @@ private const val USAGE_REFRESH_MILLIS = 60_000L
  * these) and Personal (only the reader's), each with one table per vendor:
  * the vendor's mark and name with what its pool's tightest window has left,
  * then every account, "Steve · Max · Sign-in", and what is left of each of
- * its windows and when it resets, or that it is signed out or paused. Read
- * only: nothing here moves, orders or edits an account. Add below, where
- * the person may add any. Happy (free) is no group of its own.
+ * its windows and when it resets, or that it is signed out or paused.
+ * Nothing here moves, orders or edits an account; a Gemini key alone can be
+ * removed ([removable]), asked first. Add below, where the person may add
+ * any. Happy (free) is no group of its own.
  */
 @Composable
 internal fun CloudProvidersScreen(
@@ -318,7 +331,10 @@ internal fun CloudProvidersScreen(
     now: Long = System.currentTimeMillis(),
     /** An added plugin provider tapped: its models to manage. */
     onPluginProvider: (com.slopus.happy.agent.PluginProvider) -> Unit = {},
+    /** Removes a key for good, done when it returns; what it throws is said under the key, which stays. Without it no key has Remove. */
+    onRemoveKey: (suspend (CloudConnection, CloudCredential) -> Unit)? = null,
 ) {
+    val removal = onRemoveKey?.let { rememberKeyRemoval(allowed, it) }
     Screen(header = { StackHeader(stringResource(R.string.cloud_providers_title), onBack) }) {
         ItemList(modifier = Modifier.testTag(CloudProvidersTags.LIST)) {
             when (state) {
@@ -336,13 +352,13 @@ internal fun CloudProvidersScreen(
                     if (team.isNotEmpty() || CloudDestination.Team in allowed) {
                         AccountGroup(
                             CloudProvidersTags.TEAM, stringResource(R.string.cloud_accounts_team), stringResource(R.string.cloud_accounts_team_meta),
-                            stringResource(R.string.cloud_accounts_team_empty), team, usage, now,
+                            stringResource(R.string.cloud_accounts_team_empty), team, usage, now, removal,
                         )
                     }
                     if (personal.isNotEmpty() || CloudDestination.Private in allowed) {
                         AccountGroup(
                             CloudProvidersTags.PERSONAL, stringResource(R.string.cloud_accounts_personal), stringResource(R.string.cloud_accounts_personal_meta),
-                            stringResource(R.string.cloud_accounts_personal_empty), personal, usage, now,
+                            stringResource(R.string.cloud_accounts_personal_empty), personal, usage, now, removal,
                         )
                     }
                     PluginProviderGroup(state.pluginProviders.filter { it.canManage && it.added }, onPluginProvider)
@@ -363,12 +379,75 @@ internal fun CloudProvidersScreen(
     }
 }
 
+/**
+ * Whether [credential] of [connection] has Remove: a Gemini key, by the
+ * credential's own vendor, where the person may change that connection
+ * ([allowed]). Never by the connection: its ID is `private` for a key of the
+ * person's own, a team's own endpoint may be called `gemini`, and while
+ * Gemini is off its `vendors` are empty though the key can still go.
+ */
+internal fun removable(connection: CloudConnection, credential: CloudCredential, allowed: List<CloudDestination>): Boolean =
+    credential.vendor == CloudProviders.GEMINI && credential.kind == "api_key" && !connection.included &&
+        (if (connection.private) CloudDestination.Private else CloudDestination.Team) in allowed
+
+/** The keys being removed and those that couldn't be, by connection and credential. */
+private class KeyRemoval(private val allowed: List<CloudDestination>, private val phases: Map<Pair<String, String>, Phase>, val ask: (CloudConnection, CloudCredential) -> Unit) {
+    sealed interface Phase {
+        data object Busy : Phase
+        /** The server's sentence, or null for ours. */
+        data class Failed(val message: String?) : Phase
+    }
+
+    fun offered(connection: CloudConnection, key: CloudCredential) = removable(connection, key, allowed)
+    fun phase(connection: CloudConnection, key: CloudCredential): Phase? = phases[connection.id to key.id]
+}
+
+/** Remove as the list offers it: asked first, then [remove], one run a key. */
+@Composable
+private fun rememberKeyRemoval(allowed: List<CloudDestination>, remove: suspend (CloudConnection, CloudCredential) -> Unit): KeyRemoval {
+    val scope = rememberCoroutineScope()
+    var phases by remember { mutableStateOf(emptyMap<Pair<String, String>, KeyRemoval.Phase>()) }
+    var asking by remember { mutableStateOf<Pair<CloudConnection, CloudCredential>?>(null) }
+    asking?.let { (connection, key) ->
+        val id = connection.id to key.id
+        HappyAlert(
+            Alert(
+                stringResource(R.string.plugins_remove_title, CloudAccountUsage.accountName(key.label.orEmpty(), key.vendor) ?: stringResource(R.string.cloud_accounts_unlabeled)),
+                stringResource(if (connection.private) R.string.cloud_key_remove_own else R.string.cloud_key_remove_team),
+                listOf(
+                    AlertButton(stringResource(R.string.common_cancel)),
+                    AlertButton(stringResource(R.string.plugins_remove), destructive = true) {
+                        if (phases[id] != KeyRemoval.Phase.Busy) {
+                            phases = phases + (id to KeyRemoval.Phase.Busy)
+                            scope.launch {
+                                val failed = try {
+                                    remove(connection, key)
+                                    null
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: CloudProviderException) {
+                                    KeyRemoval.Phase.Failed(e.message)
+                                } catch (_: Exception) {
+                                    KeyRemoval.Phase.Failed(null)
+                                }
+                                phases = if (failed == null) phases - id else phases + (id to failed)
+                            }
+                        }
+                    },
+                ),
+            ),
+            onDismiss = { asking = null },
+        )
+    }
+    return KeyRemoval(allowed, phases) { connection, key -> asking = connection to key }
+}
+
 /** One vendor's accounts in a group: [connection] holds them, [name] says whose they are. */
 private data class AccountSection(val connection: CloudConnection, val vendor: String, val name: String, val credentials: List<CloudCredential>)
 
 /** A group's header says whose it is and what it holds; under it a table per vendor, or why there is none. */
 @Composable
-private fun AccountGroup(tag: String, title: String, whose: String, empty: String, connections: List<CloudConnection>, usage: Map<String, CloudAccountUsage>, now: Long) {
+private fun AccountGroup(tag: String, title: String, whose: String, empty: String, connections: List<CloudConnection>, usage: Map<String, CloudAccountUsage>, now: Long, removal: KeyRemoval?) {
     val subscriptions = connections.flatMap { it.credentials }.filterNot { it.isKey }
     val count = connections.sumOf { it.credentialCount }
     val signedOut = subscriptions.count { it.needsAttention }
@@ -393,7 +472,7 @@ private fun AccountGroup(tag: String, title: String, whose: String, empty: Strin
         }
         sections.forEachIndexed { index, section ->
             if (index > 0) AccountDivider()
-            VendorSection(section, usage[section.connection.id], now)
+            VendorSection(section, usage[section.connection.id], now, removal)
         }
         for (connection in hidden) {
             if (sections.isNotEmpty() || connection != hidden.first()) AccountDivider()
@@ -429,7 +508,7 @@ internal object CloudAccountsSpec {
 
 /** The vendor's mark and name and its pool's dial, then each account. */
 @Composable
-private fun VendorSection(section: AccountSection, usage: CloudAccountUsage?, now: Long) {
+private fun VendorSection(section: AccountSection, usage: CloudAccountUsage?, now: Long, removal: KeyRemoval?) {
     val colors = HappyTheme.colors
     val reads = usage?.accounts.orEmpty().associateBy { it.id }
     // Every window's name one column as wide as the widest, so the resets line up as desktop's table does.
@@ -452,13 +531,21 @@ private fun VendorSection(section: AccountSection, usage: CloudAccountUsage?, no
         if (pool != null && pool.accounts >= 2) {
             Text(pluralStringResource(R.plurals.cloud_accounts_average, pool.accounts, pool.accounts), style = CloudAccountsSpec.line, color = colors.textSecondary)
         }
-        for (credential in section.credentials) AccountRow(credential, reads[credential.id], now, labelWidth)
+        for (credential in section.credentials) {
+            AccountRow(credential, reads[credential.id], now, labelWidth) { name, auth ->
+                if (removal?.offered(section.connection, credential) == true) {
+                    RemovableKeyRow(section.connection, credential, name, auth, removal)
+                } else {
+                    KeyRow(credential, name, auth)
+                }
+            }
+        }
     }
 }
 
 /** "Steve", "Max · Sign-in", then each window: "Weekly  resets Fri 9:00 AM  53% left ◔"; or that it is signed out or paused. */
 @Composable
-private fun AccountRow(credential: CloudCredential, read: CloudAccountUsage.Account?, now: Long, labelWidth: androidx.compose.ui.unit.Dp) {
+private fun AccountRow(credential: CloudCredential, read: CloudAccountUsage.Account?, now: Long, labelWidth: androidx.compose.ui.unit.Dp, keyRow: @Composable (name: String, auth: String) -> Unit) {
     val colors = HappyTheme.colors
     val name = CloudAccountUsage.accountName(credential.label ?: read?.label.orEmpty(), credential.vendor) ?: stringResource(R.string.cloud_accounts_unlabeled)
     val auth = stringResource(
@@ -470,7 +557,7 @@ private fun AccountRow(credential: CloudCredential, read: CloudAccountUsage.Acco
         },
     )
     if (credential.isKey) {
-        KeyRow(credential, name, auth)
+        keyRow(name, auth)
         return
     }
     val sub = listOfNotNull(read?.plan?.let(CloudAccountUsage::planName), auth).joinToString(" · ")
@@ -493,6 +580,38 @@ private fun AccountRow(credential: CloudCredential, read: CloudAccountUsage.Acco
         if (!signedOut && !paused) {
             val windows = CloudAccountUsage.WINDOWS.mapNotNull { id -> read?.window(id) }
             for (window in windows) WindowLine(window, now, labelWidth)
+        }
+    }
+}
+
+/** A key with Remove at its end, and under it why the last try failed. */
+@Composable
+private fun RemovableKeyRow(connection: CloudConnection, key: CloudCredential, name: String, auth: String, removal: KeyRemoval) {
+    val colors = HappyTheme.colors
+    val phase = removal.phase(connection, key)
+    val busy = phase == KeyRemoval.Phase.Busy
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { KeyRow(key, name, auth) }
+            Text(
+                stringResource(R.string.plugins_remove),
+                style = happyTextStyle(fontSize = 15, lineHeight = 20),
+                color = colors.textDestructive,
+                modifier = Modifier
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
+                    .clickable(enabled = !busy, role = Role.Button) { removal.ask(connection, key) }
+                    .alpha(if (busy) 0.4f else 1f)
+                    .padding(horizontal = 8.dp, vertical = 14.dp)
+                    .testTag(CloudProvidersTags.removeKey(connection.id, key.id)),
+            )
+        }
+        if (phase is KeyRemoval.Phase.Failed) {
+            Text(
+                phase.message ?: stringResource(R.string.cloud_failed),
+                style = CloudAccountsSpec.line,
+                color = colors.textDestructive,
+                modifier = Modifier.testTag(CloudProvidersTags.removeKeyFailed(connection.id, key.id)),
+            )
         }
     }
 }
@@ -630,7 +749,7 @@ internal data class ProviderFamily(val kind: Kind, val ways: List<CloudProviderF
                 ProviderFamily(Kind.ChatGpt, listOfNotNull(CloudProviderFlow.ChatGpt.takeIf { capabilities.codexSignIn }, CloudProviderFlow.ApiKey(CloudProviders.OPENAI).takeIf { keys })),
                 ProviderFamily(Kind.Claude, listOfNotNull(CloudProviderFlow.Claude.takeIf { capabilities.claudeSetupToken }, CloudProviderFlow.ApiKey(CloudProviders.ANTHROPIC).takeIf { keys })),
                 ProviderFamily(Kind.Grok, listOfNotNull(CloudProviderFlow.ApiKey(CloudProviders.GROK).takeIf { keys })),
-                ProviderFamily(Kind.Gemini, listOfNotNull(CloudProviderFlow.ApiKey(CloudProviders.GEMINI).takeIf { keys })),
+                ProviderFamily(Kind.Gemini, listOfNotNull(CloudProviderFlow.ApiKey(CloudProviders.GEMINI).takeIf { keys && capabilities.geminiApiKey })),
                 ProviderFamily(Kind.Custom, listOfNotNull(CloudProviderFlow.Custom.takeIf { custom })),
             ).filter { it.ways.isNotEmpty() }
         }
@@ -1086,16 +1205,12 @@ private fun SecretField(value: String, onChange: (String) -> Unit, placeholder: 
 
 // ---- API keys and setup tokens --------------------------------------------------------------
 
-/** The vendors whose API key the key page takes, in its tabs' order. */
+/** The vendors whose API key the app can take, in the key page's tabs' order; what a server takes is [apiKeyVendors]. */
 internal val API_KEY_VENDORS = listOf(CloudProviders.OPENAI, CloudProviders.ANTHROPIC, CloudProviders.GROK, CloudProviders.GEMINI)
 
-/**
- * The tab the key page opens on: [asked]'s, or the first where none was
- * asked for. A vendor the page has no tab for is null: nothing is picked
- * and nothing can be sent until the person picks, so a key never goes as
- * another vendor's.
- */
-internal fun apiKeyVendor(asked: String?): String? = if (asked == null) API_KEY_VENDORS.first() else asked.takeIf { it in API_KEY_VENDORS }
+/** The key page's tabs: every vendor's but Gemini, and Gemini where the server says it is on; off until [capabilities] are known. */
+internal fun apiKeyVendors(capabilities: CloudCapabilities?): List<String> =
+    API_KEY_VENDORS.filter { it != CloudProviders.GEMINI || capabilities?.geminiApiKey == true }
 
 /** Where [vendor] makes its keys, by the site's name and address; null where the page has no link. */
 private fun keySite(vendor: String?): Pair<String, String>? = when (vendor) {
@@ -1106,12 +1221,22 @@ private fun keySite(vendor: String?): Pair<String, String>? = when (vendor) {
 @Composable
 private fun CloudApiKeyPage(graph: AppGraph, nav: NavHostController, connectionId: String, vendor: String?, asked: CloudDestination?) {
     val session = remember(connectionId) { graph.agentSessions.session(connectionId) } ?: return
-    CloudApiKeyFlow(session.client, remember(session) { destinations(session) }, asked, vendor, nav)
+    val scope = rememberCoroutineScope()
+    // Read again here: Gemini may be turned off while the page is open.
+    val source = remember(session, scope) { CloudProvidersSource({ CloudProviders.read(session.client) }, session.events, scope) }
+    val capabilities by source.capabilities.collectAsStateWithLifecycle()
+    CloudApiKeyFlow(session.client, remember(session) { destinations(session) }, asked, vendor, nav, capabilities)
 }
 
-/** The key page over [client]: the key is sent as the vendor whose tab is picked, [vendor]'s first ([apiKeyVendor]). */
+/**
+ * The key page over [client]: the key is sent as the vendor whose tab is
+ * picked, [vendor]'s first, or the first tab where none was asked for. While
+ * the page has no tab for it (one the app doesn't know, or Gemini until
+ * [capabilities] say it is on) nothing is picked and nothing can be sent
+ * until the person picks, so a key never goes as another vendor's.
+ */
 @Composable
-internal fun CloudApiKeyFlow(client: com.slopus.happy.agent.AgentClient, allowed: List<CloudDestination>, asked: CloudDestination?, vendor: String?, nav: NavHostController) {
+internal fun CloudApiKeyFlow(client: com.slopus.happy.agent.AgentClient, allowed: List<CloudDestination>, asked: CloudDestination?, vendor: String?, nav: NavHostController, capabilities: CloudCapabilities?) {
     var destination by rememberSaveable { mutableStateOf(destinationFor(allowed, asked)) }
     CloudSecretFlow(
         title = stringResource(R.string.cloud_providers_add_key),
@@ -1121,8 +1246,8 @@ internal fun CloudApiKeyFlow(client: com.slopus.happy.agent.AgentClient, allowed
         allowed = allowed,
         destination = destination,
         onDestination = { destination = it },
-        vendors = API_KEY_VENDORS,
-        initialVendor = apiKeyVendor(vendor),
+        vendors = apiKeyVendors(capabilities),
+        initialVendor = vendor ?: API_KEY_VENDORS.first(),
         add = { picked, secret, to ->
             configuring(ConfigAction.ProviderConnect, providerKind(picked)) {
                 CloudProviders.addCredential(client, CloudProviders.container(to, picked), picked, "api_key", secret)
@@ -1134,7 +1259,7 @@ internal fun CloudApiKeyFlow(client: com.slopus.happy.agent.AgentClient, allowed
 
 /**
  * One secret checked and kept by the server: an API key of one of [vendors],
- * [initialVendor]'s tab picked first (none where it is null), or with no
+ * [initialVendor]'s tab picked first (none while it has no tab), or with no
  * [vendors] to pick from [initialVendor]'s own, a Claude setup token.
  */
 @Composable
@@ -1149,10 +1274,11 @@ private fun CloudSecretFlow(
     vendors: List<String>,
     add: suspend (vendor: String, secret: String, to: CloudDestination) -> Unit,
     nav: NavHostController,
-    initialVendor: String?,
+    initialVendor: String,
 ) {
     val scope = rememberCoroutineScope()
-    var vendor by rememberSaveable { mutableStateOf(initialVendor) }
+    var wanted by rememberSaveable { mutableStateOf(initialVendor) }
+    val vendor = wanted.takeIf { vendors.isEmpty() || it in vendors }
     var phase by remember { mutableStateOf<SecretPhase>(SecretPhase.Editing) }
     LeaveWhenDone(phase == SecretPhase.Done, nav)
     CloudSecretScreen(
@@ -1165,7 +1291,7 @@ private fun CloudSecretFlow(
         onDestination = onDestination,
         vendors = vendors,
         vendor = vendor,
-        onVendor = { vendor = it },
+        onVendor = { wanted = it },
         phase = phase,
         onSubmit = submit@{ secret ->
             val picked = vendor ?: return@submit

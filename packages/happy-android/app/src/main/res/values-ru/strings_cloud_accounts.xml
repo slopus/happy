@@ -53,4 +53,6 @@
     <string name="cloud_key_error_transient">Временная ошибка провайдера</string>
     <string name="cloud_key_error_invalid_response">Некорректный ответ</string>
     <string name="cloud_key_error">Ошибка провайдера</string>
+    <string name="cloud_key_remove_own">Ключ будет удалён из вашего аккаунта, и ваши агенты больше не смогут его использовать.</string>
+    <string name="cloud_key_remove_team">Ключ будет удалён для всех на этом сервере, и агенты больше не смогут его использовать.</string>
 </resources>

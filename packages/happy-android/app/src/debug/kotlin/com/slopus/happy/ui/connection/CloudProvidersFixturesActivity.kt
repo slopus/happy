@@ -4,6 +4,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,7 +38,10 @@ import kotlinx.serialization.Serializable
  * `adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.connection.CloudProvidersFixturesActivity`.
  * `--es cloudProviders.server http://127.0.0.1:8099` sends an added API key, as the app's own client
  * makes the request, to a server on the computer (`adb reverse tcp:8099 tcp:8099`); without it
- * every key is taken and goes nowhere. `--es cloudProviders.vendor gemini` starts on the key page.
+ * every key is taken and goes nowhere. The list, what may be added and a removed key are that
+ * server's too (`GET /v0/cloud/providers`, `DELETE …/credentials/…`), else this activity's own: a
+ * Gemini key of the person's and one of the team's, with Gemini off by `--ez cloudProviders.gemini false`.
+ * `--es cloudProviders.vendor gemini` starts on the key page.
  * `--ez cloudProviders.chatgpt true` opens Add's sheet on ChatGPT's sign-in, the
  * real run, listener, service and Custom Tab over [ChatGptFixtureServer]:
  * its "authorize" page is the loopback's own callback, so the browser
@@ -53,6 +58,7 @@ class CloudProvidersFixturesActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        val client = com.slopus.happy.agent.AgentClient(KeyFixtureServer(intent.getStringExtra("cloudProviders.server"), intent.getBooleanExtra("cloudProviders.gemini", true)), "fixture")
         val connections = listOf(
             CloudConnection("operator:openai", "Happy (free)", "team", "operator", listOf("openai"), listOf("m"), 0, emptyList(), true),
             CloudConnection("grok", "Grok", "team", "tenant", listOf("grok"), listOf("m"), 1, emptyList(), true),
@@ -70,6 +76,9 @@ class CloudProvidersFixturesActivity : ComponentActivity() {
                 RetainedNavHost(nav, first, rememberNavMotion(), modifier = Modifier.backdrop(nav)) {
                     page<FixtureListRoute> {
                         var choosing by rememberSaveable { mutableStateOf(false) }
+                        val source = rememberSource(client)
+                        val listed by source.connections.collectAsState()
+                        val capabilities by source.capabilities.collectAsState()
                         var plugins by remember { mutableStateOf(PluginProviderFixtures.pluginProviders()) }
                         var managing by remember { mutableStateOf<String?>(null) }
                         suspend fun offer(id: String, modelIds: List<String>) {
@@ -78,7 +87,10 @@ class CloudProvidersFixturesActivity : ComponentActivity() {
                         }
                         androidx.compose.runtime.CompositionLocalProvider(LocalAgentPictures provides pictures) {
                             CloudProvidersScreen(
-                                CloudProvidersSource.State.Loaded(connections, plugins), canAdd = true, onAdd = { choosing = true }, onRetry = {}, onBack = ::finish,
+                                (listed as? CloudProvidersSource.State.Loaded)?.copy(pluginProviders = plugins) ?: listed, canAdd = true, onAdd = { choosing = true }, onRetry = source::retry, onBack = ::finish,
+                                onRemoveKey = { connection, key ->
+                                    source.remove(connection.id, key.id) { com.slopus.happy.agent.CloudProviders.removeCredential(client, connection.id, key.id) }
+                                },
                                 onPluginProvider = { managing = it.id },
                             )
                             plugins.firstOrNull { it.id == managing && it.added }?.let { provider ->
@@ -86,7 +98,7 @@ class CloudProvidersFixturesActivity : ComponentActivity() {
                             }
                             if (choosing) {
                                 CloudAddChooser(
-                                    CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = true),
+                                    capabilities ?: CloudCapabilities.Permissive,
                                     custom = true,
                                     plugins = plugins.filter { !it.added },
                                     savePlugin = { id, modelIds -> offer(id, modelIds) },
@@ -104,8 +116,8 @@ class CloudProvidersFixturesActivity : ComponentActivity() {
                         }
                     }
                     page<FixtureKeyRoute> { entry ->
-                        val client = remember { com.slopus.happy.agent.AgentClient(KeyFixtureServer(intent.getStringExtra("cloudProviders.server")), "fixture") }
-                        CloudApiKeyFlow(client, listOf(CloudDestination.Private, CloudDestination.Team), null, entry.toRoute<FixtureKeyRoute>().vendor, nav)
+                        val capabilities by rememberSource(client).capabilities.collectAsState()
+                        CloudApiKeyFlow(client, listOf(CloudDestination.Private, CloudDestination.Team), null, entry.toRoute<FixtureKeyRoute>().vendor, nav, capabilities)
                     }
                     page<FixtureChatGptRoute> {
                         val context = androidx.compose.ui.platform.LocalContext.current
@@ -163,8 +175,29 @@ internal val RIVER_MODELS = listOf(
     "moonshotai/Kimi-K3", "moonshotai/Kimi-K3.1-Pro", "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4", "zai-org/GLM-5.3-Flash",
 )
 
-/** Sends each request to [server] over plain HTTP, as given; with none, a key is taken after a moment. Logs nothing. */
-private class KeyFixtureServer(private val server: String?) : com.slopus.happy.connection.Transport {
+/** The list as the app itself reads it, again each time the page comes back. */
+@Composable
+private fun rememberSource(client: com.slopus.happy.agent.AgentClient): CloudProvidersSource {
+    val scope = rememberCoroutineScope()
+    return remember(client, scope) { CloudProvidersSource({ com.slopus.happy.agent.CloudProviders.read(client) }, kotlinx.coroutines.flow.MutableSharedFlow(), scope) }
+}
+
+/**
+ * Sends each request to [server] over plain HTTP, as given; with none, it
+ * lists two saved Gemini keys ([gemini]: whether Gemini is on), removes them
+ * and takes every key after a moment. Logs nothing.
+ */
+private class KeyFixtureServer(private val server: String?, private val gemini: Boolean) : com.slopus.happy.connection.Transport {
+    private val saved = java.util.concurrent.CopyOnWriteArrayList(listOf("gemini" to "default", "private" to "own-gemini"))
+
+    private fun listing(): String {
+        val keys = saved.joinToString("") { (connection, id) ->
+            val serving = if (gemini) "\"gemini\"" else ""
+            ""","id":"$connection","name":"$connection","scope":"${if (connection == "private") "private" else "team"}","vendors":[$serving],"models":[],"enabled":$gemini,"credentialCount":1,"credentials":[{"id":"$id","vendor":"gemini","kind":"api_key","label":"Google Gemini key","enabled":true,"state":"ready"}]}""".replaceFirst(",", ",{")
+        }
+        return """{"providers":[{"id":"grok","name":"Grok","vendors":["grok"],"models":["m"],"credentialCount":1},{"id":"acme","name":"Acme vLLM","vendors":["openai_compatible"],"models":["m"],"credentialCount":1}$keys],"capabilities":{"apiKeys":true,"claudeSetupToken":true,"codexSignIn":true,"geminiApiKey":$gemini}}"""
+    }
+
     override suspend fun request(
         method: String,
         path: String,
@@ -175,8 +208,10 @@ private class KeyFixtureServer(private val server: String?) : com.slopus.happy.c
     ): com.slopus.happy.connection.TransportResponse {
         val json = mapOf("content-type" to "application/json")
         if (server == null) {
+            if (method == "GET") return com.slopus.happy.connection.TransportResponse(200, json, listing().toByteArray())
             delay(900)
-            return com.slopus.happy.connection.TransportResponse(201, json, "{}".toByteArray())
+            if (method == "DELETE") saved.removeIf { (connection, id) -> path == "/v0/cloud/providers/$connection/credentials/$id" }
+            return com.slopus.happy.connection.TransportResponse(if (method == "DELETE") 200 else 201, json, "{}".toByteArray())
         }
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val call = java.net.URL(server.trimEnd('/') + path).openConnection() as java.net.HttpURLConnection

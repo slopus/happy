@@ -118,8 +118,8 @@ data class CloudConnection(
     }
 }
 
-/** Why a credential, a sign-in or a code didn't go: the server's own [kind] and words. */
-class CloudProviderException(val kind: String, override val message: String) : Exception(message)
+/** Why a credential, a sign-in or a code didn't go: the server's own [kind] and words, and its answer's [status]. */
+class CloudProviderException(val kind: String, override val message: String, val status: Int? = null) : Exception(message)
 
 /**
  * A subscription sign-in under way (onboarding contract §4/§5, the
@@ -180,11 +180,15 @@ data class CloudSignIn(
  * connections). Where a server doesn't say, or can't be read, everything
  * the app knows is offered ([Permissive]): the server refuses what it
  * can't do. Claude connects only through a setup token or an API key.
+ * Gemini alone is the other way round ([geminiApiKey]): the operator turns it
+ * on server by server, so it is offered only where the server says it is on.
  */
 data class CloudCapabilities(
     val apiKeys: Boolean,
     val claudeSetupToken: Boolean,
     val codexSignIn: Boolean,
+    /** A Gemini API key may be added: false unless the server says true, [Permissive] included. */
+    val geminiApiKey: Boolean = false,
 ) {
     companion object {
         fun parse(json: JsonObject?): CloudCapabilities? = json?.let {
@@ -192,10 +196,11 @@ data class CloudCapabilities(
                 apiKeys = it["apiKeys"].bool == true,
                 claudeSetupToken = it["claudeSetupToken"].bool == true,
                 codexSignIn = it["codexSignIn"].bool == true,
+                geminiApiKey = it["geminiApiKey"].bool == true,
             )
         }
 
-        /** Every way the app knows, until or unless the server says otherwise (Kirill, 2026-12-15). */
+        /** Every way the app knows but Gemini, until or unless the server says otherwise (Kirill, 2026-12-15). */
         val Permissive = CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = true)
     }
 }
@@ -410,6 +415,17 @@ object CloudProviders {
     }
 
     /**
+     * Deletes credential [credentialId] of connection [connectionId] for good
+     * (`DELETE …/credentials/:id`): both IDs exactly as the list gives them.
+     * A refusal is a [CloudProviderException] in the server's words.
+     */
+    suspend fun removeCredential(client: AgentClient, connectionId: String, credentialId: String) {
+        refusals {
+            client.send("DELETE", "/v0/cloud/providers/${AgentClient.escape(connectionId)}/credentials/${AgentClient.escape(credentialId)}")
+        }
+    }
+
+    /**
      * Which subscription sign-ins this server runs: `codex` and `claude`, as
      * `GET /v0/provider-clis` lists them. None where it answers 404 or 501
      * (not mounted yet, or no Claude service): the buttons are left out.
@@ -583,7 +599,7 @@ object CloudProviders {
         val error = (e.body as? JsonObject)?.get("error")
         val kind = (error as? JsonObject)?.get("code").str ?: (error as? JsonObject)?.get("kind").str ?: e.code
         val message = (error as? JsonObject)?.get("message").str ?: e.message
-        if (kind != null && !message.isNullOrBlank() && (e.status in 400..499 || e.status == 501)) throw CloudProviderException(kind, message) else throw e
+        if (kind != null && !message.isNullOrBlank() && (e.status in 400..499 || e.status == 501)) throw CloudProviderException(kind, message, e.status) else throw e
     }
 }
 
@@ -629,6 +645,35 @@ class CloudProvidersSource(
 
     fun retry() {
         scope.launch { reload() }
+    }
+
+    /**
+     * Takes credential [credentialId] out of connection [connectionId] with
+     * [delete]: it leaves the list once that is done, and the list is read
+     * again. A 404 says someone removed it already: the list is read again
+     * and nothing is said, unless the credential is still there. Any other
+     * failure is thrown and the list stays as it was.
+     */
+    suspend fun remove(connectionId: String, credentialId: String, delete: suspend () -> Unit) {
+        try {
+            delete()
+        } catch (e: Exception) {
+            val status = (e as? CloudProviderException)?.status ?: (e as? AgentApiException)?.status
+            if (status != 404) throw e
+            reload()
+            val listed = (state.value as? State.Loaded)?.connections.orEmpty().any { c -> c.id == connectionId && c.credentials.any { it.id == credentialId } }
+            if (listed) throw e
+            return
+        }
+        (state.value as? State.Loaded)?.let { loaded ->
+            state.value = loaded.copy(
+                connections = loaded.connections.map { connection ->
+                    if (connection.id != connectionId || connection.credentials.none { it.id == credentialId }) return@map connection
+                    connection.copy(credentials = connection.credentials.filter { it.id != credentialId }, credentialCount = (connection.credentialCount - 1).coerceAtLeast(0))
+                },
+            )
+        }
+        retry()
     }
 
     private suspend fun reload() {

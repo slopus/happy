@@ -49,4 +49,6 @@
     <string name="cloud_key_error_transient">Error temporal del proveedor</string>
     <string name="cloud_key_error_invalid_response">Respuesta no válida</string>
     <string name="cloud_key_error">Error del proveedor</string>
+    <string name="cloud_key_remove_own">La clave se borra de tu cuenta y tus agentes ya no podrán usarla.</string>
+    <string name="cloud_key_remove_team">La clave se borra para todo el servidor y los agentes ya no podrán usarla.</string>
 </resources>

@@ -619,7 +619,8 @@ win:
   the quartiles of the days shown; a tapped day says its amount under its
   month. Kept simple on purpose: no provider filter or shade key.
 - **Settings › Inference on Happy Cloud** (`ui/connection/CloudProviders.kt`,
-  `agent/CloudAccountUsage.kt`) is desktop's cloud accounts, **read only**:
+  `agent/CloudAccountUsage.kt`) is desktop's cloud accounts, read only but for
+  removing a Gemini key:
   Team and Personal groups (Happy (free) is none), each a table per vendor
   with its pool's tightest window left, and every account by its own name
   (`CloudAccountUsage.accountName`, desktop's: "Claude Code Steve" is
@@ -628,6 +629,17 @@ win:
   /v0/account-usage/{connectionId}` for each connection whose credentials
   are listed, as the list loads and every minute. No reordering, moving,
   renaming or members' groups on the phone. Add stays.
+  - **A Gemini key can be removed, no other** (`removable`): Remove on its
+    row, asked first, then `DELETE
+    /v0/cloud/providers/{connection}/credentials/{credential}` by the IDs the
+    list gives. It goes by the credential's own `vendor`, never the
+    connection's ID or `vendors`: a key of the person's own is in `private`, a
+    team endpoint may be called `gemini`, and both lists are empty while
+    Gemini is off, when the key must still go. A refusal is said under the
+    key, which stays; a 404 reads the list again. `CloudKeyRemovalTest`.
+  - **Gemini is offered only where `capabilities.geminiApiKey` is true** in
+    `GET /v0/cloud/providers`: not in `CloudCapabilities.Permissive`, and not
+    before the answer. Saved keys are listed either way.
   - **A plugin's providers** (`pluginProviders[]`, `PluginProvider`,
     `ui/connection/CloudPluginProviders.kt`), only for those with its
     `canManage`: one not added yet (no `modelIds`) is a row in Add's sheet
@@ -643,8 +655,9 @@ win:
     `android-plugin-*`, `CloudProvidersFixturesActivity`).
   - **An API key goes as the vendor whose tab is picked**: OpenAI,
     Anthropic, Grok and Gemini (`API_KEY_VENDORS`), the same keys the chooser
-    offers. A new vendor goes in both; one the page has no tab for picks
-    none and can't be sent (`apiKeyVendor`), never another's.
+    offers. A new vendor goes in both; one the page has no tab for
+    (`apiKeyVendors`: Gemini too while it is off) picks none and can't be
+    sent, never another's.
     `CloudApiKeyVendorTest` pins each request. The tabs wrap into even
     columns where they don't fit (`SegmentedTabs(wrap)`).
   - **ChatGPT's plan is one button** (Steve), the app's own large
