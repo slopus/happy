@@ -175,7 +175,7 @@ internal val RIVER_MODELS = listOf(
     "moonshotai/Kimi-K3", "moonshotai/Kimi-K3.1-Pro", "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4", "zai-org/GLM-5.3-Flash",
 )
 
-/** The list as the app itself reads it, again each time the page comes back. */
+/** The list as the app itself reads it, but with no events: a key added here shows once the page is started again. */
 @Composable
 private fun rememberSource(client: com.slopus.happy.agent.AgentClient): CloudProvidersSource {
     val scope = rememberCoroutineScope()

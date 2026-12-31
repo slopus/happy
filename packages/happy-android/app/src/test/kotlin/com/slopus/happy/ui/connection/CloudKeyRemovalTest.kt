@@ -5,6 +5,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
@@ -21,6 +23,7 @@ import androidx.compose.ui.test.performClick
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.AgentClient
+import com.slopus.happy.agent.AgentEvent
 import com.slopus.happy.agent.CloudDestination
 import com.slopus.happy.agent.CloudProviders
 import com.slopus.happy.agent.CloudProvidersSource
@@ -28,6 +31,7 @@ import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.serialization.json.JsonObject
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.RecordedRequest
@@ -52,6 +56,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CloudKeyRemovalTest {
     @get:Rule val rule = createComposeRule()
+
+    private val events = MutableSharedFlow<AgentEvent>(extraBufferCapacity = 8)
 
     private data class Key(val connection: String, val id: String, val vendor: String, val label: String, val kind: String = "api_key")
 
@@ -93,7 +99,7 @@ class CloudKeyRemovalTest {
         server.dispatcher = cloud
         rule.setHappyContent(dark) {
             val scope = rememberCoroutineScope()
-            val source = remember { CloudProvidersSource({ CloudProviders.read(client) }, MutableSharedFlow(), scope, retryMillis = 1) }
+            val source = remember { CloudProvidersSource({ CloudProviders.read(client) }, events, scope, retryMillis = 1) }
             val state by source.connections.collectAsStateWithLifecycle()
             CloudProvidersScreen(
                 state, canAdd = true, onAdd = {}, onRetry = {}, onBack = {}, allowed = allowed,
@@ -160,6 +166,29 @@ class CloudKeyRemovalTest {
             gone(own)
             rule.onNodeWithText(team.label).assertIsDisplayed()
             assertEquals(listOf("DELETE /v0/cloud/providers/private/credentials/own-key"), cloud.removals)
+        }
+    }
+
+    @Test
+    fun removeIsSaidWithItsKeysNameAfterTheKeyAndItsState() {
+        page(Cloud(own)) {
+            rule.node(removeTag(own)).assertContentDescriptionEquals("Remove My Gemini key").assertHasClickAction()
+            // The key and its state are one stop.
+            rule.onNode(hasText(own.label) and hasText("API key · Ready")).assertExists()
+        }
+    }
+
+    /** The server says `config.updated` once a key is stored or removed, here or on another device. */
+    @Test
+    fun theListFollowsKeysAddedAndRemovedElsewhere() {
+        val cloud = Cloud(own, on = true)
+        page(cloud) {
+            cloud.keys += team
+            events.tryEmit(AgentEvent(null, "config.updated", JsonObject(emptyMap())))
+            rule.waitUntil(20_000) { rule.onAllNodes(hasText(team.label)).fetchSemanticsNodes().isNotEmpty() }
+            cloud.keys.remove(own)
+            events.tryEmit(AgentEvent(null, "config.updated", JsonObject(emptyMap())))
+            gone(own)
         }
     }
 

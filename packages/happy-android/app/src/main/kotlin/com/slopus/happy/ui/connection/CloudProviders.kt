@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.background
@@ -590,9 +591,12 @@ private fun RemovableKeyRow(connection: CloudConnection, key: CloudCredential, n
     val colors = HappyTheme.colors
     val phase = removal.phase(connection, key)
     val busy = phase == KeyRemoval.Phase.Busy
+    // Said with the key's name: a list of several would say only "Remove" for each.
+    val said = stringResource(R.string.genui_secret_remove_variable, name)
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { KeyRow(key, name, auth) }
+            // One stop for TalkBack, its state before Remove.
+            androidx.compose.foundation.layout.Box(Modifier.weight(1f).semantics(mergeDescendants = true) {}) { KeyRow(key, name, auth) }
             Text(
                 stringResource(R.string.plugins_remove),
                 style = happyTextStyle(fontSize = 15, lineHeight = 20),
@@ -602,6 +606,7 @@ private fun RemovableKeyRow(connection: CloudConnection, key: CloudCredential, n
                     .clickable(enabled = !busy, role = Role.Button) { removal.ask(connection, key) }
                     .alpha(if (busy) 0.4f else 1f)
                     .padding(horizontal = 8.dp, vertical = 14.dp)
+                    .semantics { contentDescription = said }
                     .testTag(CloudProvidersTags.removeKey(connection.id, key.id)),
             )
         }
