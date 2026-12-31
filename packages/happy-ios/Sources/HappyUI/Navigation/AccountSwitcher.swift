@@ -122,6 +122,14 @@ final class AccountSwitcher: NSObject {
         set { button.maximumWidth = newValue }
     }
 
+    /// The title of a screen whose content stands in the safe area's middle
+    /// (onboarding's steps and their cover): over `screen`'s.
+    func centre(overSafeAreaOf screen: UIView) {
+        button.safeScreen = screen
+        button.centreOnContent()
+        button.centreSoon()
+    }
+
     private func name(_ account: AccountSummary) -> String {
         if account.isAgentConnection, let connection = context.account.agentConnections.accounts.first(where: { $0.id == account.id }) {
             return connection.name
@@ -518,6 +526,10 @@ final class AccountSwitcherButton: UIButton {
         didSet { if screen !== oldValue { centreOnContent() } }
     }
 
+    /// Set, the title stands over the middle of its safe area, not over the
+    /// rows of `screen` (`AccountSwitcher.centre(overSafeAreaOf:)`).
+    fileprivate weak var safeScreen: UIView?
+
     override var center: CGPoint {
         didSet { if center != oldValue { moved() } }
     }
@@ -553,11 +565,12 @@ final class AccountSwitcherButton: UIButton {
     }
 
     fileprivate func centreOnContent() {
-        guard centresOnContent, let screen, let superview, isDescendant(of: screen) else {
+        guard centresOnContent, let screen = safeScreen ?? screen, let superview, isDescendant(of: screen) else {
             if transform != .identity { transform = .identity }
             return
         }
-        let content = ChatScreenLayout.sides(size: screen.bounds.size, safeArea: LayoutInsets(screen.safeAreaInsets)).sides(of: screen.bounds.size)
+        let safeArea = LayoutInsets(screen.safeAreaInsets)
+        let content = (safeScreen == nil ? ChatScreenLayout.sides(size: screen.bounds.size, safeArea: safeArea) : safeArea).sides(of: screen.bounds.size)
         let placed = superview.convert(center, to: screen).x
         let shift = (content.midX - placed).rounded()
         let moved = CGAffineTransform(translationX: shift, y: 0)
