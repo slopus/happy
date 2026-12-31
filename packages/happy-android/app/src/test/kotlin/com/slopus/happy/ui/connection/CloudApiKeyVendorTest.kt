@@ -190,8 +190,14 @@ class CloudApiKeyVendorTest {
             val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             rule.onNode(androidx.compose.ui.test.hasText(vendorName(vendor)) and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("cloudProviders.vendor.$vendor")), useUnmergedTree = true)
                 .fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(layouts)
-            assertEquals("$vendor on one line", 1, layouts.single().lineCount)
-            assertTrue("$vendor whole", !layouts.single().hasVisualOverflow)
+            val text = layouts.single()
+            assertEquals("$vendor on one line", 1, text.lineCount)
+            // Not hasVisualOverflow: it holds the words' box to the whole tab's width, so it is true of any centred label.
+            val drawn = text.getLineRight(0) - text.getLineLeft(0)
+            val seen = "$vendor: words $drawn in ${text.size}, line ${text.getLineBottom(0)} high, paragraph ${text.multiParagraph.width}, overflow width ${text.didOverflowWidth} height ${text.didOverflowHeight}"
+            println(seen)
+            assertTrue(seen, drawn <= text.size.width + 1f && text.getLineBottom(0) <= text.size.height + 1f)
+            assertEquals("$vendor's last letter", vendorName(vendor).length, text.getLineEnd(0, visibleEnd = true))
         }
         if (rows == 2) assertDp("two even columns", tabs[1].left, tabs[3].left)
         // In large text the link may be further down the page.
