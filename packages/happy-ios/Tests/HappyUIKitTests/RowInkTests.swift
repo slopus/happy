@@ -15,10 +15,10 @@ final class RowInkTests: XCTestCase {
         var centroid: CGPoint
     }
 
-    /// `draw`'s ink in a `size` canvas at 3x, in points.
-    static func ink(_ size: CGSize, _ draw: () -> Void) -> Ink {
+    /// `draw`'s ink in a `size` canvas at `scale`, in points.
+    static func ink(_ size: CGSize, scale: CGFloat = 3, _ draw: () -> Void) -> Ink {
         let format = UIGraphicsImageRendererFormat()
-        format.scale = 3
+        format.scale = scale
         let cg = UIGraphicsImageRenderer(size: size, format: format).image { _ in draw() }.cgImage!
         let width = cg.width, height = cg.height
         var data = [UInt8](repeating: 0, count: width * height * 4)
@@ -34,22 +34,22 @@ final class RowInkTests: XCTestCase {
                 sum += a; sx += a * (Double(x) + 0.5); sy += a * (Double(y) + 0.5)
             }
         }
-        let box = CGRect(x: CGFloat(minX) / 3, y: CGFloat(minY) / 3, width: CGFloat(maxX - minX + 1) / 3, height: CGFloat(maxY - minY + 1) / 3)
-        return Ink(box: box, centroid: CGPoint(x: sx / sum / 3, y: sy / sum / 3))
+        let box = CGRect(x: CGFloat(minX) / scale, y: CGFloat(minY) / scale, width: CGFloat(maxX - minX + 1) / scale, height: CGFloat(maxY - minY + 1) / scale)
+        return Ink(box: box, centroid: CGPoint(x: sx / sum / scale, y: sy / sum / scale))
     }
 
     /// A glyph as the row's image view draws it: centred in `frame`.
-    static func draw(_ name: String, size: CGFloat, in frame: CGRect) {
-        let image = Glyphs.image(name, size: size).withTintColor(.black, renderingMode: .alwaysOriginal)
+    static func draw(_ name: String, size: CGFloat, in frame: CGRect, scale: CGFloat? = nil) {
+        let image = (scale.map { UIImage.icon(Glyphs.icon(name), size: size, scale: $0) } ?? Glyphs.image(name, size: size)).withTintColor(.black, renderingMode: .alwaysOriginal)
         image.draw(at: CGPoint(x: frame.midX - image.size.width / 2, y: frame.midY - image.size.height / 2))
     }
 
-    /// The tokens say where the chevrons' ink weighs: measured, it does.
+    /// The tokens say where the chevrons' ink weighs at 3x: measured, it does.
     func testTheChevronsInkWeighsWhereTheTokensSay() {
         let size = Metrics.chevronGlyph
         let square = CGRect(x: 0, y: 0, width: 3 * size, height: 3 * size)
         for (name, ink) in [("chevron-down", Metrics.chevronDownInk), ("chevron-right", Metrics.chevronRightInk)] {
-            let measured = Self.ink(square.size) { Self.draw(name, size: size, in: square) }
+            let measured = Self.ink(square.size) { Self.draw(name, size: size, in: square, scale: 3) }
             XCTAssertEqual(measured.centroid.x - square.midX, ink.dx, accuracy: 0.02, name)
             XCTAssertEqual(measured.centroid.y - square.midY, ink.dy, accuracy: 0.02, name)
         }
@@ -60,8 +60,9 @@ final class RowInkTests: XCTestCase {
     /// all on the row's middle, the marks 24 in from each side.
     func testARowsEndsAndTitleShareItsMiddle() {
         typealias M = Metrics
+        let scale = deviceScale, pixel = 1 / scale + 0.001
         for closed in [false, true] {
-            let frame = SidebarLayout.layout([.init(kind: .row, hasFold: true, foldClosed: closed)], width: 402).frames[0]
+            let frame = SidebarLayout.layout([.init(kind: .row, hasFold: true, foldClosed: closed)], width: 402, scale: scale).frames[0]
             let box = frame.box
             func local(_ rect: CGRect) -> CGRect { rect.offsetBy(dx: -box.minX, dy: -box.minY) }
             let middle = box.height / 2
@@ -69,19 +70,19 @@ final class RowInkTests: XCTestCase {
             let label = SidebarTitleLabel(frame: local(frame.label))
             label.attributedText = NSAttributedString(string: "xxxx", attributes: [.font: Fonts.ui(.medium, size: M.labelSize)])
             label.textColor = .black
-            let title = Self.ink(box.size) {
+            let title = Self.ink(box.size, scale: scale) {
                 UIGraphicsGetCurrentContext()!.translateBy(x: label.frame.minX, y: label.frame.minY)
                 label.drawText(in: label.bounds)
             }
-            XCTAssertEqual(title.box.midY, middle, accuracy: 1.0 / 3, "the title's x-height isn't on the row's middle")
+            XCTAssertEqual(title.box.midY, middle, accuracy: pixel, "the title's x-height isn't on the row's middle")
             // The leading glyph: its ink box centred 24 in, 24 down.
-            let mark = Self.ink(box.size) { Self.draw("doc", size: M.glyph, in: local(frame.mark!)) }
-            XCTAssertEqual(mark.box.midX, M.endInset, accuracy: 1.0 / 3)
-            XCTAssertEqual(mark.box.midY, middle, accuracy: 1.0 / 3)
+            let mark = Self.ink(box.size, scale: scale) { Self.draw("doc", size: M.glyph, in: local(frame.mark!)) }
+            XCTAssertEqual(mark.box.midX, M.endInset, accuracy: pixel)
+            XCTAssertEqual(mark.box.midY, middle, accuracy: pixel)
             // The fold: its ink's weight 24 in from the right, 24 down.
-            let fold = Self.ink(box.size) { Self.draw(closed ? "chevron-right" : "chevron-down", size: M.chevronGlyph, in: local(frame.chevronGlyph!)) }
-            XCTAssertEqual(box.width - fold.centroid.x, M.endInset, accuracy: 1.0 / 6 + 0.02, "closed: \(closed)")
-            XCTAssertEqual(fold.centroid.y, middle, accuracy: 1.0 / 6 + 0.02, "closed: \(closed)")
+            let fold = Self.ink(box.size, scale: scale) { Self.draw(closed ? "chevron-right" : "chevron-down", size: M.chevronGlyph, in: local(frame.chevronGlyph!)) }
+            XCTAssertEqual(box.width - fold.centroid.x, M.endInset, accuracy: pixel / 2 + 0.02, "closed: \(closed)")
+            XCTAssertEqual(fold.centroid.y, middle, accuracy: pixel / 2 + 0.02, "closed: \(closed)")
         }
     }
 

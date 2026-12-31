@@ -16,7 +16,7 @@ final class ServerDocumentSidebarTests: XCTestCase {
     private static let list = #""draft":true,"private":true,"about":{"kind":"todo_list","id":"list1","format":1},"agent":{"id":"list1","status":"idle"}"#
 
     func testEachIsItsTasksRowWithItsMark() throws {
-        let rows = SidebarRows.make(try desktop(Self.plan, Self.list), settings: [:], documents: true)
+        let rows = SidebarRows.make(try desktop(Self.plan, Self.list), settings: [:], shown: Set(ServerDocument.Kind.allCases))
         let plan = try XCTUnwrap(rows.first { $0.agentId == "doc1" }), list = try XCTUnwrap(rows.first { $0.agentId == "list1" })
         XCTAssertEqual(plan.about, .init(.document, "doc1"))
         XCTAssertEqual(plan.targetKind, "task")
@@ -30,7 +30,7 @@ final class ServerDocumentSidebarTests: XCTestCase {
     /// All but the mark, the placeholder and what it opens is the plain task's.
     func testOnlyItsMarkTellsItFromThePlainTask() throws {
         let desktop = try desktop(Self.plan)
-        let off = SidebarRows.make(desktop, settings: [:]), on = SidebarRows.make(desktop, settings: [:], documents: true)
+        let off = SidebarRows.make(desktop, settings: [:]), on = SidebarRows.make(desktop, settings: [:], shown: Set(ServerDocument.Kind.allCases))
         XCTAssertNil(off.first { $0.agentId == "doc1" }?.about)
         let same = on.map { row in
             var row = row
@@ -42,7 +42,7 @@ final class ServerDocumentSidebarTests: XCTestCase {
     }
 
     func testAPictureOfItsOwnStands() throws {
-        let rows = SidebarRows.make(try desktop(Self.plan + #","avatar":{"kind":"emoji","emoji":"🚀"}"#), settings: [:], documents: true)
+        let rows = SidebarRows.make(try desktop(Self.plan + #","avatar":{"kind":"emoji","emoji":"🚀"}"#), settings: [:], shown: Set(ServerDocument.Kind.allCases))
         let plan = try XCTUnwrap(rows.first { $0.agentId == "doc1" })
         XCTAssertNotEqual(plan.mark, .glyph("doc"))
         XCTAssertNotNil(plan.about)
@@ -50,12 +50,12 @@ final class ServerDocumentSidebarTests: XCTestCase {
 
     /// Its content belongs to the task's own agent, never another's.
     func testAnAboutNamingAnotherAgentIsNoContent() throws {
-        let rows = SidebarRows.make(try desktop(#""name":"Odd","about":{"kind":"document","id":"other","format":1},"agent":{"id":"doc1","status":"idle"}"#), settings: [:], documents: true)
+        let rows = SidebarRows.make(try desktop(#""name":"Odd","about":{"kind":"document","id":"other","format":1},"agent":{"id":"doc1","status":"idle"}"#), settings: [:], shown: Set(ServerDocument.Kind.allCases))
         XCTAssertNil(try XCTUnwrap(rows.first { $0.agentId == "doc1" }).about)
     }
 
     func testARenameOnItsWayIsNoPlaceholder() throws {
-        let rows = SidebarRows.make(try desktop(Self.list), settings: [:], documents: true)
+        let rows = SidebarRows.make(try desktop(Self.list), settings: [:], shown: Set(ServerDocument.Kind.allCases))
         let renamed = IntentOverlay([Intent(id: "i", kind: .rename, target: "t0", value: .object(["title": .string("Groceries"), "kind": .string("task")]), createdAt: 1)]).apply(rows)
         let row = try XCTUnwrap(renamed.first { $0.agentId == "list1" })
         XCTAssertEqual(row.label, "Groceries")

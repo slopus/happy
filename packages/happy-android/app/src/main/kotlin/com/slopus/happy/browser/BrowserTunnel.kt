@@ -2,6 +2,7 @@ package com.slopus.happy.browser
 
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentClient
+import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.connection.SignInRule
 import com.slopus.happy.connection.transientStatus
 import kotlinx.coroutines.withTimeout
@@ -229,6 +230,12 @@ class BrowserNetwork private constructor(val path: String, val destinations: Bro
 
         private fun checked(id: String) = id.takeIf(BrowserPolicy::validId) ?: throw BrowserException(BrowserException.Kind.Forbidden)
     }
+}
+
+/** The network a page of [source] reaches the web through: a catalog artifact's source's, or that of the task's own agent. */
+suspend fun AgentClient.browserNetwork(source: ArtifactSource): BrowserNetwork = when (source) {
+    is ArtifactSource.Catalog -> browserNetwork(artifactId = source.id)
+    is ArtifactSource.Task -> browserNetwork(agentId = source.id)
 }
 
 /**

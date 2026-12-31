@@ -1,0 +1,50 @@
+{
+ "request": {
+  "as": "the task's owner",
+  "method": "GET",
+  "path": "/v0/task-artifacts/zck8ko5e2e7qz0pno1ae4yj6/versions/latest"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "cache-control": "no-store",
+   "content-length": "608",
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "version": {
+    "artifactId": "zck8ko5e2e7qz0pno1ae4yj6",
+    "number": 2,
+    "major": 1,
+    "minor": 1,
+    "title": "Launch gen_ui",
+    "entry": {
+     "path": "index.genui.json",
+     "mimeType": "application/json",
+     "size": 575,
+     "sha256": "247848e191582c836d9191ca476768fcd539cc6cfd2400c20eb9429a015a05cc"
+    },
+    "files": [
+     {
+      "path": "index.genui.json",
+      "mimeType": "application/json",
+      "size": 575,
+      "sha256": "247848e191582c836d9191ca476768fcd539cc6cfd2400c20eb9429a015a05cc"
+     }
+    ],
+    "background": null,
+    "display": null,
+    "live": null,
+    "createdBy": {
+     "kind": "agent",
+     "botId": null,
+     "agentId": "rnbcr8m3dixx892la9ly8xax"
+    },
+    "source": null,
+    "createdAt": 1798637934316,
+    "cover": null,
+    "summary": null
+   }
+  }
+ }
+}

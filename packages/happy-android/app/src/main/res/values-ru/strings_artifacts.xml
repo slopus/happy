@@ -71,6 +71,7 @@
     <string name="reference_unavailable_agent">недоступный агент</string>
     <string name="reference_unavailable_workspace">недоступная рабочая область</string>
     <string name="reference_unavailable_project">недоступный проект</string>
+    <string name="reference_unavailable_quest">недоступный квест</string>
     <string name="reference_unavailable_service">недоступный сервис</string>
     <string name="reference_unavailable_user">недоступный пользователь</string>
     <string name="reference_unavailable_surface">недоступное пространство</string>

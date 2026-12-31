@@ -1,0 +1,30 @@
+{
+ "request": {
+  "as": "the task's owner",
+  "method": "PUT",
+  "path": "/v0/task-artifacts/h5wqay2se39ut9fxr62b3t1s/api/v1/kv/entry?key=score",
+  "body": {
+   "value": 7
+  }
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "cache-control": "no-store",
+   "content-length": "197",
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "entry": {
+    "key": "score",
+    "value": 7,
+    "deleted": false,
+    "version": "01a2c73f-ef2b-7983-9a68-07e5d40fb3a9",
+    "updatedBy": "yyoun4226jo0r4h87lwqoxpj",
+    "updatedAt": 1798639185707,
+    "writeId": null
+   },
+   "replayed": false
+  }
+ }
+}

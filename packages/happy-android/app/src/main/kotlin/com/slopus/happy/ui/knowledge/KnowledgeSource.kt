@@ -10,7 +10,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.slopus.happy.AppGraph
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentEvent
-import com.slopus.happy.agent.AgentPictures
 import com.slopus.happy.agent.TeamUser
 import com.slopus.happy.agent.decode
 import kotlinx.coroutines.CancellationException
@@ -31,7 +30,7 @@ import kotlinx.serialization.json.JsonObject
 /**
  * What the Handbook, Memory and policy pages read through, for one connection: its
  * routes ([get]), its events, what the phone kept of them for offline use,
- * the team's people and pictures for faces, and [onNotInstalled], told when
+ * the team's people, and [onNotInstalled], told when
  * a route says the person's feature plugin is gone. A debug fixture passes
  * its own.
  */
@@ -42,7 +41,6 @@ class KnowledgeSource(
     val kept: suspend (key: String) -> JsonObject? = { null },
     val keep: suspend (key: String, value: JsonObject) -> Unit = { _, _ -> },
     val people: StateFlow<Map<String, TeamUser>> = MutableStateFlow(emptyMap()),
-    val pictures: AgentPictures? = null,
     val onNotInstalled: (feature: String) -> Unit = {},
 ) {
     companion object {
@@ -56,7 +54,6 @@ class KnowledgeSource(
                 kept = { key -> withContext(Dispatchers.IO) { session.cachedResource(key) } },
                 keep = { key, value -> withContext(Dispatchers.IO) { session.keepResource(key, value) } },
                 people = session.people,
-                pictures = session.pictures,
                 onNotInstalled = { feature -> session.features.note(feature, available = false) },
             )
         }

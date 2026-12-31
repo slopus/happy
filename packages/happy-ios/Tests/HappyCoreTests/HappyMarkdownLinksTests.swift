@@ -11,6 +11,17 @@ final class HappyMarkdownLinksTests: XCTestCase {
 
     private func sources(_ text: String) -> [String] { HappyMarkdownLinks.matches(text).map(\.source) }
 
+    func testSystemNotificationsIsAnExactTapLinkInChatAndGenUI() {
+        let url = "happy://settings/notifications"
+        XCTAssertEqual(SettingsLinkPlace.place(.notifications, server: nil), .systemNotifications)
+        XCTAssertTrue(ChatLinks.opens(url, references: references, server: nil))
+        XCTAssertTrue(GenUIMessage.enables(.open(url)))
+        for suffix in ["/", "?setting=theme", "?enabled=true", "#top", "\n"] {
+            XCTAssertNil(HappyLink(url + suffix))
+            XCTAssertFalse(GenUIMessage.enables(.open(url + suffix)))
+        }
+    }
+
     func testFindsInlineLinksOutsideCode() {
         XCTAssertEqual(sources("See [the plan](happy://artifacts/r1) and [x](https://a.b)."), ["[the plan](happy://artifacts/r1)"])
         XCTAssertEqual(sources("`[a](happy://agents/a1)` and\n```\n[b](happy://agents/a2)\n```\n[c](happy://agents/a3)"), ["[c](happy://agents/a3)"])

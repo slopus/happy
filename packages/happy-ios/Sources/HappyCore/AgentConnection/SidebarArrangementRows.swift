@@ -8,8 +8,7 @@ import Foundation
 /// they stand. A bot or task carries its subtasks wherever it goes.
 ///
 /// Only what the layout places is drawn: a page, the Inbox or a vault it
-/// doesn't place is drawn nowhere (the server places them by default). The
-/// server's Projects section (`undrawnItem`) is drawn nowhere at all.
+/// doesn't place is drawn nowhere (the server places them by default).
 public enum SidebarArrangementRows {
     /// The heading-less gap between two cards.
     static func gap(_ id: String) -> Row { Row(id: "arrangement:gap:\(id)", nodeId: "arrangement:gap:\(id)", kind: .separator, label: "") }
@@ -151,8 +150,6 @@ public enum SidebarArrangementRows {
         case "space": return row.targetId.map { "space:\($0)" }
         case folderKind: return row.targetId.map(SidebarArrangement.folderItem)
         case "automaton": return row.targetId.map { "automaton:\($0)" }
-        // A server project's tab (`ServerProject`), not Happy Agent's.
-        case ServerProject.rowKind: return row.targetId.map { "project:\($0)" }
         case "feed": return "nav:activity"
         case "artifacts": return "nav:artifacts"
         case "automations": return "nav:automations"
@@ -161,6 +158,7 @@ public enum SidebarArrangementRows {
         case "handbook": return Handbook.navItem
         case "memory": return Memory.navItem
         case "files": return Files.navItem
+        case Quest.pageKind: return Quest.navItem
         case "plugins": return "nav:plugins"
         case "inbox": return "nav:inbox"
         case "vault": return row.targetId.map(Vaults.item)
@@ -178,9 +176,7 @@ public enum SidebarArrangementRows {
     }
 
     /// The items the server keeps in the recents on its own: bots, tasks,
-    /// channels and direct messages. A server project's tab
-    /// (`project:<id>`) isn't one: it stands where the layout placed it,
-    /// its owner's recents on its making, anyone else's once they place it.
+    /// channels and direct messages.
     public static func listed(_ item: String) -> Bool {
         item.hasPrefix("bot:") || item.hasPrefix("task:") || item.hasPrefix("channel:")
     }
@@ -191,11 +187,6 @@ public enum SidebarArrangementRows {
         var blocks: [String: [Row]] = [:]
         var listed: [String] = []
     }
-
-    /// The server's Projects section, which it places by default and the
-    /// phone draws nowhere: it keeps its place in the layout, unseen. A
-    /// project's own tab (`project:<id>`) is drawn as any item.
-    static let undrawnItem = "nav:projects"
 
     static func entries(_ rows: [Row]) -> Entries {
         var entries = Entries()
@@ -267,9 +258,8 @@ public enum SidebarArrangementRows {
             if blocks.isEmpty {
                 // An empty widget is still a place a carried row can land, and
                 // one to take away; an empty avatars widget draws nothing, no
-                // gap either, until a bot is pinned in it (desktop's), nor
-                // does one holding only what the phone never draws.
-                if widget.kind != .avatars, widget.items != [undrawnItem] { card(drawnId, [empty(widget.id, kind: widget.kind, drawnId: drawnId)]) }
+                // gap either, until a bot is pinned in it (desktop's).
+                if widget.kind != .avatars { card(drawnId, [empty(widget.id, kind: widget.kind, drawnId: drawnId)]) }
                 continue
             }
             switch widget.kind {

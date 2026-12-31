@@ -392,14 +392,26 @@ final class DocumentViewController: UIViewController {
         super.viewDidLayoutSubviews()
         let isPad = traitCollection.userInterfaceIdiom == .pad
         let room = server?.contentFrame(view.bounds) ?? view.bounds
-        let layout = DocumentScreenLayout(size: room.size, safeArea: LayoutInsets(view.safeAreaInsets), keyboard: keyboard,
+        let layout = DocumentScreenLayout(size: room.size, safeArea: LayoutInsets(server?.contentSafeArea(view.safeAreaInsets) ?? view.safeAreaInsets), keyboard: keyboard,
                                           maxWidth: ContentWidthLimit.maxWidth(isPad: isPad), status: Measurable { [status] width in status.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)) })
-        textView.frame = layout.text
+        let place = layout.text.offsetBy(dx: room.minX, dy: room.minY)
         let inset = UIEdgeInsets(top: layout.inset.top, left: layout.inset.left, bottom: layout.inset.bottom, right: layout.inset.right)
-        if textView.textContainerInset != inset { textView.textContainerInset = inset }
+        let lay = {
+            self.textView.frame = place
+            if self.textView.textContainerInset != inset { self.textView.textContainerInset = inset }
+        }
+        // Made narrower in an animation, a text view keeps its old lines, cut
+        // off, until it is over. At its new width at once, they are wrapped
+        // for it from the first frame and dissolve (`ServerDocumentPage.laidOut`).
+        if textView.frame.width != place.width, UIView.inheritedAnimationDuration > 0 {
+            UIView.performWithoutAnimation {
+                lay()
+                textView.layoutIfNeeded()
+            }
+        } else { lay() }
         textView.verticalScrollIndicatorInsets.bottom = layout.scrollBottom
         if textView.contentInset.bottom != layout.scrollBottom { textView.contentInset.bottom = layout.scrollBottom }
-        status.frame = layout.status
+        status.frame = layout.status.offsetBy(dx: room.minX, dy: room.minY)
         cursors.frame = CGRect(origin: .zero, size: textView.contentSize)
         cursors.update()
         server?.laidOut()

@@ -7,7 +7,7 @@ import XCTest
 final class HostedBrowserFailureTests: XCTestCase {
     func testLocalValidationHasDistinctStatusesAndNeverReachesDaemon() async throws {
         let daemon = FailingBrowserTransport(partial: false)
-        let proxy = BrowserProxy(client: AgentClient(transport: daemon, token: "fixture-token"), scope: .artifact(id: "art1", version: 1, authority: BrowserPolicy.Authority(url: URL(string: "http://artifact.invalid")!)!, workspaceID: nil))
+        let proxy = BrowserProxy(client: AgentClient(transport: daemon, token: "fixture-token"), scope: .artifact(.catalog("art1"), version: 1, authority: BrowserPolicy.Authority(url: URL(string: "http://artifact.invalid")!)!, workspaceID: nil))
         let port = try await proxy.start()
         defer { Task { await proxy.stop() } }
         for (fields, status, code) in [
@@ -26,7 +26,7 @@ final class HostedBrowserFailureTests: XCTestCase {
 
     func testTransportFailureIs502AndDoesNotRetryWrite() async throws {
         let daemon = FailingBrowserTransport(partial: false)
-        let proxy = BrowserProxy(client: AgentClient(transport: daemon, token: "fixture-token"), scope: .artifact(id: "art1", version: 1, authority: BrowserPolicy.Authority(url: URL(string: "http://artifact.invalid")!)!, workspaceID: nil))
+        let proxy = BrowserProxy(client: AgentClient(transport: daemon, token: "fixture-token"), scope: .artifact(.catalog("art1"), version: 1, authority: BrowserPolicy.Authority(url: URL(string: "http://artifact.invalid")!)!, workspaceID: nil))
         let port = try await proxy.start()
         defer { Task { await proxy.stop() } }
         let response = try await probe(proxy, port: port)
@@ -38,7 +38,7 @@ final class HostedBrowserFailureTests: XCTestCase {
 
     func testPartialResponseIsClosedWithoutAppendingAnErrorResponse() async throws {
         let daemon = FailingBrowserTransport(partial: true)
-        let proxy = BrowserProxy(client: AgentClient(transport: daemon, token: "fixture-token"), scope: .artifact(id: "art1", version: 1, authority: BrowserPolicy.Authority(url: URL(string: "http://artifact.invalid")!)!, workspaceID: nil))
+        let proxy = BrowserProxy(client: AgentClient(transport: daemon, token: "fixture-token"), scope: .artifact(.catalog("art1"), version: 1, authority: BrowserPolicy.Authority(url: URL(string: "http://artifact.invalid")!)!, workspaceID: nil))
         let port = try await proxy.start()
         defer { Task { await proxy.stop() } }
         let response = try await probe(proxy, port: port)

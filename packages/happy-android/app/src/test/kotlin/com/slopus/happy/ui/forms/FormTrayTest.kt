@@ -112,6 +112,30 @@ class FormTrayTest {
     }
 
     @Test
+    fun anOldHandbookReviewIsReadAndPutAwayWithNothingToApply() {
+        val submits = """"apply":{"type":"button","props":{"label":"Approve & Apply","variant":"primary","action":{"type":"submit","values":{}}}},"dismiss":{"type":"button","props":{"label":"Dismiss","action":{"type":"submit","values":{}}}}"""
+        val document = """"document":{"genuiRender":1,"root":"row","elements":{"row":{"type":"box","props":{"role":"actions","direction":"row"},"children":["apply","dismiss"]},$submits}}"""
+        val review = """"agentId":"a","title":"Apply 1 handbook page?","origin":"system","kind":"handbook_apply","bodyMarkdown":"A step for emulators.""""
+        val listed = form("""{"id":"h1",$review,$document,"actions":[{"id":"apply","label":"Approve & Apply","style":"primary"},{"id":"dismiss","label":"Dismiss"}]}""")
+        // The same with its buttons in the document alone, and one that nobody here could answer.
+        val drawn = form("""{"id":"h2",$review,$document}""")
+        val waiting = listed.copy(id = "h3", canAnswer = false)
+        var shown by androidx.compose.runtime.mutableStateOf(listed)
+        val tray = FormTrayState(Source())
+        rule.setHappyContent { FormTray(listOf(shown), tray) }
+        for (review in listOf(listed, drawn, waiting)) {
+            shown = review
+            rule.waitForIdle()
+            rule.node(FormTags.card(review.id)).assertExists()
+            rule.onNodeWithText("Apply 1 handbook page?", useUnmergedTree = true).assertExists()
+            rule.onNodeWithText("A step for emulators.", useUnmergedTree = true).assertExists()
+            rule.onNodeWithText("Approve & Apply", useUnmergedTree = true).assertDoesNotExist()
+            rule.onNodeWithText("Waiting for someone who can answer", useUnmergedTree = true).assertDoesNotExist()
+            rule.onAllNodesWithText("Dismiss", useUnmergedTree = true).assertCountEquals(if (review.canAnswer) 1 else 0)
+        }
+    }
+
+    @Test
     fun theTrayShowsOneFormAndPagesThroughThem() {
         val tray = FormTrayState(Source())
         val pending = FormOrder.pending(listOf(question, impostor, join), "a")

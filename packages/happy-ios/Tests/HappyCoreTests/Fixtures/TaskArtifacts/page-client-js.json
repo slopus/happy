@@ -1,0 +1,18 @@
+{
+ "request": {
+  "as": "alex",
+  "method": "GET",
+  "path": "/v0/task-artifacts/h5wqay2se39ut9fxr62b3t1s/api/v1/client.js"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "cache-control": "no-cache",
+   "content-length": "66265",
+   "content-type": "text/javascript; charset=utf-8",
+   "etag": "\"e3d32103f9f98ae704c1e7a9bce19740\"",
+   "x-content-type-options": "nosniff"
+  },
+  "body": "/* Happy artifact data SDK, served by Happy Agent. */\n(function (global) {\n    \"use strict\";\n    if (global.happy && global.happy.kv) return;\n\n    var BASE = \"/api/v1\";\n    var HEARTBEAT_TIMEOUT_MS = 45000;\n    var MIN_RETRY_MS = 500;\n    var MAX_RETRY_MS = 30000;\n    var LOG_DELAY_MS = 2000;\n    var LOG_BATCH = 20;\n    var LOG_QUEUE = 100;\n    var LOG_PER_MINUTE = 60;\n    var LOG_MESSAGE_LENGTH = 4096;\n    var LOG_DATA_LENGTH = 8000;\n\n    /** The made-up person a development page acts as, from '?as=<name>'. */\n    var DEV_USER = (function () {\n        try {\n            var match = /[?&]as=([^&#]*)/.exec(global.location.search);\n            return match ? decodeURIComponent(match[1].replace(/\\+/g, \" \")) || null : null;\n        } catch (error) { return null; }\n    })();\n\n    // ---- small helpers ----------------------------------------------------------------------\n\n    function randomId() {\n        var bytes = new Uint8Array(16);\n        if (global.crypto && global.crypto.getRandomValues) global.crypto.getRandomValues(bytes);\n        else for (var i = 0; i < 16; i++) bytes[i] = Math.floor(Math.random() * 256);\n        var out = \"w\";\n        for (var j = 0; j < 16; j++) out += (bytes[j] + 256).toString(16).slice(1);\n        return out;\n    }\n\n    function backoff(attempt) {\n        var base = Math.min(MAX_RETRY_MS, MIN_RETRY_MS * Math.pow(2, attempt));\n        return Math.round(base / 2 + Math.random() * (base / 2));\n    }\n\n    function sleep(ms) {\n        return new Promise(… (cut here)"
+ }
+}

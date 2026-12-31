@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Foreground/native-token/network triggers; never requests OS permission.
@@ -36,7 +37,11 @@ class CloudPushSync(
     private val registered: (CloudPushAccount) -> Unit = {},
     /** A forgotten pairing's own way to its daemon, made for one farewell; none means farewells stay queued. */
     private val farewell: ((CloudPushFarewellRoute) -> CloudPushFarewellLink)? = null,
+    private val status: (() -> CloudPushStatus)? = null,
 ) {
+    // Only reuse a registration confirmed for these exact inputs in this process. The ledger
+    // survives upgrades, but contains neither the relay capability nor the current sign-in.
+    private val accepted = java.util.concurrent.ConcurrentHashMap<CloudPushAccount, CloudPushRenewal>()
     private data class Trigger(val sequence: Long, val native: Boolean = false)
     private val revision = MutableStateFlow(Trigger(0))
     private val farewells = MutableStateFlow(0L)
@@ -98,22 +103,65 @@ class CloudPushSync(
                 combine(accounts, foreground, revision) { current, front, changed -> Triple(current, front, changed) }
                     .collectLatest { (current, front, trigger) ->
                         val nativeChange = trigger.native && trigger.sequence > handledNative
+                        accepted.keys.retainAll(current.toSet())
                         if ((!front && !nativeChange) || current.isEmpty()) return@collectLatest
-                        if (nativeChange) handledNative = trigger.sequence
+                        if (nativeChange) {
+                            handledNative = trigger.sequence
+                            accepted.clear()
+                        }
                         // Authenticated cleanup does not depend on OS notification permission.
                         for (account in current) client(account)?.let { client -> attempt { registrations.cleanup(account, client, ::renewal) } }
-                        if (!notificationsAllowed()) {
-                            for (account in current) client(account)?.let { client -> attempt { registrations.remove(account, client, ::renewal) } }
-                            return@collectLatest
-                        }
-                        renewal() ?: return@collectLatest
-                        val token = wrapper ?: return@collectLatest
-                        for (account in current) client(account)?.let { client ->
-                            // Not taken may be "its connection went meanwhile": that registration is then a farewell owed.
-                            attempt { if (registrations.register(account, client, token, appId, locale())) registered(account) else retire() }
+                        val allowed = notificationsAllowed()
+                        val renewal = if (allowed) renewal() else null
+                        coroutineScope {
+                            for (account in current) client(account)?.let { client ->
+                                var id: String? = null
+                                if (!allowed) {
+                                    accepted.remove(account)
+                                    attempt { registrations.remove(account, client, ::renewal) }
+                                } else if (renewal != null) {
+                                    attempt { id = ensureRegistered(account, client, renewal) }
+                                }
+                                // Never hold up another login's registration on this optional endpoint.
+                                if (status != null) launch { attempt { report(account, id, renewal) } }
+                            }
                         }
                     }
             }
+        }
+    }
+
+    private suspend fun ensureRegistered(account: CloudPushAccount, client: CloudPushApi, renewal: CloudPushRenewal): String? {
+        if (accepted[account] == renewal) {
+            val previous = registrations.confirmed(account)
+            if (previous != null && previous.expiresAt > System.currentTimeMillis() + RENEW_BEFORE) return previous.id
+        }
+        accepted.remove(account)
+        val token = HappyPushToken.parse(renewal.token) ?: return null
+        if (!registrations.register(account, client, token, renewal.appId, renewal.locale)) {
+            retire()
+            return null
+        }
+        registered(account)
+        accepted[account] = renewal
+        return registrations.confirmed(account)?.id
+    }
+
+    private suspend fun report(account: CloudPushAccount, id: String?, renewal: CloudPushRenewal?) {
+        val snapshot = status?.invoke() ?: return
+        val bound = id.takeIf { snapshot.authorization == CloudPushStatus.Authorization.Authorized }
+        suspend fun send(registrationId: String?) {
+            val api = client(account) ?: return
+            withTimeoutOrNull(5_000) { api.report(snapshot, registrationId) }
+        }
+        try {
+            send(bound)
+        } catch (e: CloudPushException) {
+            // A server upgraded after the app may have accepted the PUT before it bound sign-in families.
+            if (e.status != 409 || bound == null || renewal == null || !notificationsAllowed()) return
+            val api = client(account) ?: return
+            accepted.remove(account)
+            ensureRegistered(account, api, renewal)?.let { send(it) }
         }
     }
 
@@ -132,6 +180,7 @@ class CloudPushSync(
     catch (_: Exception) { null }
 
     private companion object {
+        const val RENEW_BEFORE = 24L * 60 * 60 * 1000
         const val FAREWELL_FIRST_WAIT = 2_000L
         const val FAREWELL_LONGEST_WAIT = 300_000L
     }

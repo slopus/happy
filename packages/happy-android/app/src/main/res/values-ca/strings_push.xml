@@ -50,4 +50,5 @@
     <string name="push_delete_failed">No s\'ha pogut suprimir el testimoni push.</string>
     <string name="notification_channel_default">Per defecte</string>
     <string name="notification_channel_messages">Missatges</string>
+    <string name="notification_channel_urgent">Avisos urgents</string>
 </resources>

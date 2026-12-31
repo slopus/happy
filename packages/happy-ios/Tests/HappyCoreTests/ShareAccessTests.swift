@@ -239,7 +239,7 @@ final class ShareAccessTests: XCTestCase {
 
     // MARK: The list
 
-    func testTheListIsReadAgainWithoutMoving() throws {
+    func testTheListIsReadAgainWithoutMoving() async throws {
         func joined(_ id: String, _ last: String) throws -> MessagingWire.JoinedChannel {
             let json = #"{"channel":{"id":"\#(id)","kind":"channel","name":"\#(id)","topic":"","visibility":"public","createdBy":"olga","createdAt":1,"version":"v","lastSeq":1,"lastMessageAt":5},"membership":{"channelId":"\#(id)","userId":"u1","role":"member","notify":"default","joinedAt":1},"read":{"channelId":"\#(id)","lastReadSeq":1,"unread":0,"mentions":0},"lastMessage":{"id":"m-\#(id)","channelId":"\#(id)","seq":1,"authorUserId":"olga","text":"\#(last)","createdAt":5,"version":"v"}}"#
             return try JSONDecoder().decode(MessagingWire.JoinedChannel.self, from: Data(json.utf8))

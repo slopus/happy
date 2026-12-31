@@ -134,6 +134,7 @@ private fun tabName(tab: String): String = when (tab) {
     MainPanelKey.WIDGETS -> stringResource(R.string.widgets_title)
     MainPanelKey.PLUGINS -> stringResource(R.string.plugins_title)
     MainPanelKey.PIPELINES -> stringResource(R.string.pipelines_title)
+    MainPanelKey.QUESTS -> teamPageTitle(AgentFeedRow.Quests)
     MainPanelKey.HANDBOOK -> teamPageTitle(AgentFeedRow.Handbook)
     MainPanelKey.MEMORY -> teamPageTitle(AgentFeedRow.Memory)
     MainPanelKey.FILES -> teamPageTitle(AgentFeedRow.Files)

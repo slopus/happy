@@ -269,14 +269,19 @@ final class AgentChatUltraList: UIView {
                 list.applyChanges(newInsets: .init(top: insets.top, bottom: insets.bottom), anchorMode: .preserveVisibleContent,
                                   compensatesInsetChange: keyboard?.compensates ?? false, transition: keyboard?.transition ?? .none)
             }
+            let shown = shownRows()
             list.resize(to: frame)
             viewportSize = size
+            slideRows(from: shown)
             flight?.follow(in: list)
             return
         }
         self.insets = insets
         viewportSize = size
-        if list.frame.origin != frame.origin { list.frame.origin = frame.origin }
+        // Another height alone (an iPad turned with this panel as wide as it
+        // was): the list has to be that high itself, or its next layout
+        // takes the old height back and its end stands under the composer.
+        if sizeChanged { list.resize(to: frame) } else if list.frame.origin != frame.origin { list.frame.origin = frame.origin }
         guard changed else {
             if keyboard?.finishes == true { list.finishViewportTransition() }
             return
@@ -287,6 +292,54 @@ final class AgentChatUltraList: UIView {
                           compensatesInsetChange: keyboard?.compensates ?? !list.isTracking,
                           transition: keyboard?.transition ?? .none)
         flight?.follow(in: list)
+    }
+
+    /// What a row view showed before a new width: its plan, how far a slide
+    /// still under way had it from its place, and a picture of it if its
+    /// words wrap anew.
+    fileprivate struct ShownRow {
+        var plan: ChatRowPlan
+        var offset: CGFloat = 0
+        var picture: UIView?
+    }
+
+    private func shownRows() -> [String: ShownRow] {
+        guard window != nil, UIView.inheritedAnimationDuration > 0 else { return [:] }
+        var shown: [String: ShownRow] = [:]
+        for case let view as AgentChatRowView in list.loadedItemViews {
+            shown[view.row.identity] = ShownRow(plan: view.plan, offset: view.slideOffset, picture: inPlacePlan(for: view.row).flatMap { view.picture(before: $0, in: self) })
+        }
+        return shown
+    }
+
+    /// Another width in an animation: each row draws itself for it at once,
+    /// while its box still grows or narrows on the panel's curve. What a
+    /// message stands by (its bubble's trailing edge, an agent's words'
+    /// leading one) starts from where it was and goes with the box.
+    private func slideRows(from shown: [String: ShownRow]) {
+        let timing = window != nil && UIView.inheritedAnimationDuration > 0 ? resizeTiming : nil
+        for case let view as AgentChatRowView in list.loadedItemViews {
+            guard let timing else { view.stopSliding(); continue }
+            // A row the new width brings on was laid out, unseen, at the old one.
+            view.slide(from: shown[view.row.identity] ?? ShownRow(plan: view.row.plan), timing: timing)
+        }
+    }
+
+    /// The curve the list's rows change width on, which is that of its own
+    /// change (UltraView's `inheritedResizeTransition`).
+    private var resizeTiming: CABasicAnimation {
+        let own = (list.layer.animationKeys() ?? []).lazy.compactMap { self.list.layer.animation(forKey: $0) as? CABasicAnimation }
+            .first { ["bounds", "bounds.size", "position"].contains($0.keyPath ?? "") && $0.duration > 0 }
+        if let copy = own?.copy() as? CABasicAnimation {
+            copy.delegate = nil
+            copy.beginTime = 0
+            copy.timeOffset = 0
+            return copy
+        }
+        let plain = CABasicAnimation()
+        plain.duration = UIView.inheritedAnimationDuration
+        plain.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        return plain
     }
 
     /// The conversation's rows, oldest first as the screen plans them,
@@ -816,6 +869,7 @@ final class AgentChatRowView: ListRowView, UIGestureRecognizerDelegate {
         if row.identity != self.row.identity || row.plan.id != plan.id {
             self.row.transcript?.replySwipe.losing(self)
             canvas.layer.removeAnimation(forKey: "transform")
+            stopSliding()
             slideReply(0)
             for layer in [canvas.layer, reveal.overlay, reveal.ground.layer] {
                 layer.removeAnimation(forKey: "arrival")
@@ -904,6 +958,94 @@ final class AgentChatRowView: ListRowView, UIGestureRecognizerDelegate {
         }
     }
 
+    private static let slideKey = "width.slide"
+    private static let appearKey = "width.appear"
+    /// The drawing before a width change, dissolving over the one after.
+    private var leaving: UIView?
+
+    /// How far a width change's slide has the drawing from its place now.
+    var slideOffset: CGFloat {
+        guard canvas.layer.animation(forKey: Self.slideKey) != nil, let shown = canvas.layer.presentation() else { return 0 }
+        return shown.position.x - canvas.layer.position.x
+    }
+
+    /// The part of the drawing on screen, before `next` takes its place;
+    /// nil where the two are the same lines.
+    fileprivate func picture(before next: ChatRowPlan, in host: UIView) -> UIView? {
+        guard ChatRowSlide.rewraps(from: plan.messageFrame, to: next.messageFrame), !reveal.isActive, !isLifted else { return nil }
+        // The host is as wide as it will be already: only its height counts.
+        let band = canvas.convert(host.bounds, from: host)
+        let shown = canvas.bounds.intersection(CGRect(x: 0, y: band.minY, width: canvas.bounds.width, height: band.height)).integral
+        guard !shown.isEmpty, let picture = canvas.resizableSnapshotView(from: shown, afterScreenUpdates: false, withCapInsets: .zero) else { return nil }
+        picture.frame = shown
+        picture.isUserInteractionEnabled = false
+        picture.accessibilityElementsHidden = true
+        return picture
+    }
+
+    fileprivate func stopSliding() {
+        for layer in [canvas.layer, reveal.overlay, reveal.ground.layer] { layer.removeAnimation(forKey: Self.slideKey) }
+        canvas.layer.removeAnimation(forKey: Self.appearKey)
+        leaving?.removeFromSuperview()
+        leaving = nil
+    }
+
+    /// The drawing goes from where `before` had it, in a row whose box is
+    /// changing width on `timing`'s curve, to its own place. Words that
+    /// wrap anew come through what they were, the edge they stand by the
+    /// same in both.
+    fileprivate func slide(from before: AgentChatUltraList.ShownRow, timing: CABasicAnimation) {
+        stopSliding()
+        guard before.plan !== plan else { return }
+        let apart = ChatRowSlide.offset(from: before.plan.messageFrame, to: plan.messageFrame, width: plan.size.width)
+        var moving = [canvas.layer, reveal.overlay, reveal.ground.layer]
+        if let picture = before.picture {
+            UIView.performWithoutAnimation {
+                picture.frame.origin.x -= apart
+                picture.alpha = 0
+                insertSubview(picture, aboveSubview: canvas)
+            }
+            leaving = picture
+            moving.append(picture.layer)
+            if let fade = timing.copy() as? CABasicAnimation {
+                fade.keyPath = "opacity"
+                fade.isAdditive = false
+                fade.fromValue = 1
+                fade.toValue = 0
+                fade.byValue = nil
+                CATransaction.begin()
+                CATransaction.setCompletionBlock { [weak self, weak picture] in
+                    picture?.removeFromSuperview()
+                    if let self, leaving === picture { leaving = nil }
+                }
+                picture.layer.add(fade, forKey: "width.dissolve")
+                CATransaction.commit()
+            }
+            // In by half the way, over which the old one is still most of it:
+            // the bubble never thins out, nor shows both shapes at once at first.
+            if let appear = timing.copy() as? CABasicAnimation {
+                appear.keyPath = "opacity"
+                appear.isAdditive = false
+                appear.fromValue = 0
+                appear.toValue = canvas.layer.opacity
+                appear.byValue = nil
+                appear.duration = timing.duration / 2
+                canvas.layer.add(appear, forKey: Self.appearKey)
+            }
+        }
+        let from = apart + before.offset
+        guard abs(from) > 0.1 else { return }
+        for layer in moving {
+            guard let slide = timing.copy() as? CABasicAnimation else { continue }
+            slide.keyPath = "position.x"
+            slide.isAdditive = true
+            slide.fromValue = from
+            slide.toValue = 0
+            slide.byValue = nil
+            layer.add(slide, forKey: Self.slideKey)
+        }
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         layoutCanvas()
@@ -921,8 +1063,14 @@ final class AgentChatRowView: ListRowView, UIGestureRecognizerDelegate {
         let frame = CGRect(x: 0, y: 0, width: bounds.width, height: max(bounds.height, plan.size.height))
         // Not by its `frame`, which a reply swipe's slide moves: setting that would put the row back mid-swipe.
         let center = CGPoint(x: frame.midX, y: frame.midY)
-        if canvas.bounds.size != frame.size { canvas.bounds.size = frame.size }
-        if canvas.center != center { canvas.center = center }
+        guard canvas.bounds.size != frame.size || canvas.center != center else { return reveal.layout(frame) }
+        // At once, what is in it too, in a panel's animation as well: what
+        // moves is the row's box and the drawing's slide in it (`slide`).
+        UIView.performWithoutAnimation {
+            canvas.bounds.size = frame.size
+            canvas.center = center
+            if window != nil { canvas.layoutIfNeeded() }
+        }
         reveal.layout(frame)
     }
 

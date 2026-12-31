@@ -101,6 +101,7 @@ final class CloudScreensTests: XCTestCase {
         window?.isHidden = true
         window = nil
         CloudScreens.account = nil
+        CloudScreens.apple = nil
         super.tearDown()
     }
 
@@ -135,8 +136,10 @@ final class CloudScreensTests: XCTestCase {
     }
 
     /// Your servers listing acme, and a tap on its row: the flow's Connecting.
-    private func connecting(http: CloudHTTP, daemon: CloudDaemon, origin: String) async throws -> (UINavigationController, CloudConnectingViewController) {
+    /// `apple`: the name Apple gave the account's sign-in.
+    private func connecting(http: CloudHTTP, daemon: CloudDaemon, origin: String, apple: String? = nil) async throws -> (UINavigationController, CloudConnectingViewController) {
         let (list, navigation) = try await self.connect(http, daemon: daemon, servers: [CloudServer(id: "s1", name: "acme", url: origin + "/", role: .member)])
+        if let apple, let account = list.sections.last?.entry.session { _ = try await CloudScreens.claimAppleName(apple) { account } }
         try row("s1", in: list).tapped()
         await settle { navigation.viewControllers.contains { $0 is CloudConnectingViewController } }
         return (navigation, try XCTUnwrap(navigation.viewControllers.last { $0 is CloudConnectingViewController } as? CloudConnectingViewController))
@@ -286,8 +289,7 @@ final class CloudScreensTests: XCTestCase {
         await daemon.answer("/v0/health", #"{"ready":true}"#)
         await daemon.answer("/v0/profile", #"{"profile":{"name":"Steve K","email":"s@example.com","updatedAt":0,"version":"v0"}}"#)
         func connect(apple: String?) async throws -> (CloudConnectingViewController, CloudProfileViewController, UINavigationController) {
-            CloudScreens.appleName = apple
-            let (navigation, screen) = try await connecting(http: http, daemon: daemon, origin: origin)
+            let (navigation, screen) = try await connecting(http: http, daemon: daemon, origin: origin, apple: apple)
             await settle { navigation.topViewController is CloudProfileViewController && navigation.transitionCoordinator == nil }
             let profile = try XCTUnwrap(navigation.topViewController as? CloudProfileViewController, "no profile step")
             profile.view.layoutIfNeeded()
@@ -352,6 +354,27 @@ final class CloudScreensTests: XCTestCase {
         window?.isHidden = true
     }
 
+    /// Apple says a name once: a sign-in that fails after it leaves it for the
+    /// next try, and it is that account's alone, whichever was there before.
+    func testApplesNameStaysWithItsAccount() async throws {
+        let first = CloudAccount.preview(token: "first", http: CloudHTTP()), second = CloudAccount.preview(token: "second", http: CloudHTTP())
+        CloudScreens.account = first
+        let failed = try? await CloudScreens.claimAppleName("Olga") { throw URLError(.notConnectedToInternet) }
+        XCTAssertNil(failed)
+        XCTAssertNil(CloudScreens.appleName, "nobody signed in with it yet")
+        _ = try await CloudScreens.claimAppleName(nil) { second }
+        XCTAssertNil(CloudScreens.appleName, "the account there before has no part in it")
+        CloudScreens.account = second
+        XCTAssertEqual(CloudScreens.appleName, "Olga", "added beside another account")
+        CloudScreens.account = first
+        XCTAssertNil(CloudScreens.appleName)
+        CloudScreens.savedName()
+        CloudScreens.account = second
+        XCTAssertEqual(CloudScreens.appleName, "Olga", "another account's saved name leaves it")
+        CloudScreens.savedName()
+        XCTAssertNil(CloudScreens.appleName)
+    }
+
     /// A picture that doesn't upload never holds the person up: the server
     /// is kept, and it is said once they have landed.
     func testAPictureThatDoesntUploadIsSaidAfterLanding() async throws {
@@ -363,7 +386,7 @@ final class CloudScreensTests: XCTestCase {
         await daemon.answer("/v0/health", #"{"ready":true}"#)
         await daemon.answer("/v0/profile", #"{"profile":{"name":null,"updatedAt":0,"version":"v0"}}"#)
         await daemon.refuse("PUT /v0/profile/photo", 500)
-        CloudScreens.appleName = nil
+        CloudScreens.apple = nil
         let (navigation, _) = try await connecting(http: http, daemon: daemon, origin: origin)
         await settle { navigation.topViewController is CloudProfileViewController && navigation.transitionCoordinator == nil }
         let profile = try XCTUnwrap(navigation.topViewController as? CloudProfileViewController)
@@ -866,7 +889,7 @@ final class CloudScreensTests: XCTestCase {
             let (screen, _) = try await self.connect(http, context: self.context(.production), servers: servers)
             XCTAssertEqual(screen.isEmpty, servers.isEmpty)
             words = Self.texts(in: screen.view)
-            XCTAssertTrue(words.isSuperset(of: ["Your servers", "Create from computer", "Create from this phone", "alex@example.com"]), "\(words)")
+            XCTAssertTrue(words.isSuperset(of: ["Your servers", "Create from computer", UIDevice.current.userInterfaceIdiom == .pad ? "Create from this device" : "Create from this phone", "alex@example.com"]), "\(words)")
             XCTAssertTrue(words.isDisjoint(with: steps), "\(words)")
             XCTAssertEqual(words.contains(Strings.CloudConnect.serversMessage), !servers.isEmpty)
             if servers.isEmpty { XCTAssertEqual(screen.sections.first?.status.configuration?.title, "No servers yet") }

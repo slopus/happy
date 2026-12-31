@@ -110,6 +110,12 @@ class MainPanel internal constructor(internal val nav: NavHostController) {
         internal set
     var sidebarHidden by mutableStateOf(false)
         internal set
+
+    /** How wide the sidebar is to be beside this panel, before [pair] has its say; null where there is none, or the person hid it. */
+    internal var home by mutableStateOf<androidx.compose.ui.unit.Dp?>(null)
+
+    /** The conversation of the content on screen: open, the two of them may need the sidebar's room ([com.slopus.happy.ui.layout.PanelRules.home]). */
+    internal var pair by mutableStateOf<com.slopus.happy.ui.content.ContentSidebar?>(null)
     internal var onToggleSidebar: () -> Unit = {}
 
     /** The last open's change of top page, which [NavMotion] makes at once. */
@@ -266,6 +272,7 @@ object MainPanelKey {
     const val PIPELINES = "pipelines"
     const val AUTOMATIONS = "automations"
     const val WIDGETS = "widgets"
+    const val QUESTS = "quests"
     const val HANDBOOK = "handbook"
     const val MEMORY = "memory"
     const val FILES = "files"
@@ -279,8 +286,6 @@ object MainPanelKey {
     fun space(id: String) = "space:$id"
     fun surface(id: String) = "surface:$id"
     fun vault(id: String) = "vault:$id"
-    /** A Happy Cloud server's project's page (not Happy Agent's projects, which have none). */
-    fun serverProject(id: String) = "server-project:$id"
     fun channel(id: String) = "channel:$id"
     fun machine(id: String) = "machine:$id"
     fun info(id: String) = "info:$id"
@@ -298,13 +303,13 @@ object MainPanelKey {
             destination.hasRoute<ConversationRoute>() -> entry.toRoute<ConversationRoute>().agentId?.let(::conversation)
             destination.hasRoute<com.slopus.happy.ui.vaults.VaultRoute>() -> vault(entry.toRoute<com.slopus.happy.ui.vaults.VaultRoute>().vaultId)
             destination.hasRoute<SurfaceRoute>() -> surface(entry.toRoute<SurfaceRoute>().surfaceId)
-            destination.hasRoute<com.slopus.happy.ui.serverprojects.ServerProjectRoute>() -> serverProject(entry.toRoute<com.slopus.happy.ui.serverprojects.ServerProjectRoute>().id)
             destination.hasRoute<AgentArtifactsRoute>() -> ARTIFACTS
             destination.hasRoute<com.slopus.happy.ui.spaces.SpaceRoute>() -> space(entry.toRoute<com.slopus.happy.ui.spaces.SpaceRoute>().id)
             destination.hasRoute<com.slopus.happy.ui.plugins.PluginsRoute>() -> PLUGINS
             destination.hasRoute<com.slopus.happy.ui.pipelines.PipelinesRoute>() -> PIPELINES
             destination.hasRoute<com.slopus.happy.ui.automations.AutomationsRoute>() -> AUTOMATIONS
             destination.hasRoute<com.slopus.happy.ui.widgets.WidgetsRoute>() -> WIDGETS
+            destination.hasRoute<com.slopus.happy.ui.quests.QuestsRoute>() -> QUESTS
             destination.hasRoute<com.slopus.happy.ui.knowledge.HandbookRoute>() -> HANDBOOK
             destination.hasRoute<com.slopus.happy.ui.knowledge.MemoryRoute>() -> MEMORY
             destination.hasRoute<com.slopus.happy.ui.vaults.FilesRoute>() -> FILES

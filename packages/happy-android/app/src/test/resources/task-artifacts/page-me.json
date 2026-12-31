@@ -1,0 +1,37 @@
+{
+ "request": {
+  "as": "alex",
+  "method": "GET",
+  "path": "/v0/task-artifacts/h5wqay2se39ut9fxr62b3t1s/api/v1/me"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "cache-control": "no-store",
+   "content-length": "313",
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "user": {
+    "id": "s6u6s9lxcziioglr6vuo28rm",
+    "kind": "user",
+    "name": "Alex Test",
+    "firstName": "Alex",
+    "lastName": "Test",
+    "photoUrl": null
+   },
+   "environment": {
+    "location": null,
+    "deviceKind": "desktop",
+    "calendar": "gregory",
+    "timeZone": "America/Los_Angeles",
+    "locale": "en-US",
+    "languages": [
+     "en-US"
+    ],
+    "hourCycle": "h12",
+    "firstDayOfWeek": 7
+   }
+  }
+ }
+}

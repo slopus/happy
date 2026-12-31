@@ -1,0 +1,27 @@
+{
+ "request": {
+  "as": "alex",
+  "method": "POST",
+  "path": "/v0/task-artifacts/h5wqay2se39ut9fxr62b3t1s/api/v1/topics/publish",
+  "body": {
+   "messages": [
+    {
+     "topic": "a",
+     "data": 1
+    }
+   ]
+  }
+ },
+ "response": {
+  "status": 403,
+  "headers": {
+   "cache-control": "no-store",
+   "content-length": "169",
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "error": "The server's policies let you read this agent but not change it. An owner can allow it in Settings › Policies (happy://settings/policy).",
+   "code": "forbidden"
+  }
+ }
+}

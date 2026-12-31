@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_quests.xml in zh-Hans: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="quests_title">征程</string>
+    <string name="quests_loading">正在加载征程…</string>
+    <string name="quests_none_title">还没有征程</string>
+    <string name="quests_none_body">请智能体创建一个，它就会出现在这里。</string>
+    <string name="quests_failed_title">无法加载征程</string>
+    <string name="quests_failed_body">请检查网络连接后重试。</string>
+    <string name="quest_untitled">未命名征程</string>
+    <string name="quest_owner">所有者：%1$s</string>
+    <string name="content_chat_quest">询问此征程的情况。</string>
+    <string name="content_ask_quest_next">接下来该做什么？</string>
+    <string name="content_ask_quest_plan">提出一个计划</string>
+    <string name="content_ask_quest_summary">总结这个征程</string>
+</resources>

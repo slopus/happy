@@ -1,0 +1,20 @@
+{
+ "request": {
+  "as": "alex",
+  "method": "GET",
+  "path": "/v0/task-artifacts/h5wqay2se39ut9fxr62b3t1s/api/v1/memory/access"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "cache-control": "no-store",
+   "content-length": "52",
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "access": "write",
+   "maySeekWrite": false,
+   "grant": null
+  }
+ }
+}

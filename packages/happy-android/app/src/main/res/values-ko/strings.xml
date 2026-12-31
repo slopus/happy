@@ -10,6 +10,8 @@
     <string name="cloud_settings_owner_team">서버</string>
     <string name="cloud_settings_owner_mine">내 항목</string>
     <string name="cloud_settings_owner_agent">에이전트</string>
+    <string name="cloud_settings_general">일반</string>
+    <string name="cloud_settings_happy_mcp_footer">멤버는 외부 앱을 연결해 작업을 읽을 수 있습니다. 권한을 부여하면 앱에서 작업을 만들고 메시지를 보낼 수도 있습니다. 이 설정을 끄면 해당 앱의 연결이 해제됩니다. MCP 서버 설치는 별도입니다.</string>
 
     <string name="voice_status_bar_tap_to_end">탭하여 종료</string>
     <string name="voice_status_bar_connecting">연결 중…</string>

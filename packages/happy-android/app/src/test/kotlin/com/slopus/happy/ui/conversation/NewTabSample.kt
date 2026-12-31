@@ -43,6 +43,7 @@ internal class NewTabSample(private val messaging: Boolean = true, private val c
         place(NewTabTags.goTo("widgets"), "Widgets", "Glance at live info", NewTabAnimation.Widgets, enabled = false),
         place(NewTabTags.goTo("artifacts"), "Artifacts", "Docs, pages and files", NewTabAnimation.Artifacts),
         place(NewTabTags.goTo("activity"), "Activity", "What your agents are doing", NewTabAnimation.Activity),
+        place(NewTabTags.goTo("quests"), "Quests", "See every quest here", NewTabAnimation.Quests),
         place(NewTabTags.goTo("handbook"), "Handbook", "How work is done here", NewTabAnimation.Handbook),
         place(NewTabTags.goTo("memory"), "Memory", "What your team remembers", NewTabAnimation.Memory),
         place(NewTabTags.goTo("files"), "Files", "Your team’s vaults", NewTabAnimation.Files),
@@ -117,6 +118,6 @@ internal class NewTabSample(private val messaging: Boolean = true, private val c
         /** Gboard's with its suggestion strip, over the gesture bar. */
         const val KEYBOARD = 300
         val rows = listOf(NewTabTags.THREAD, NewTabTags.CHANNEL, NewTabTags.DM, NewTabTags.make(ContentKind.Document), NewTabTags.make(ContentKind.TodoList)) +
-            listOf("spaces", "plugins", "automations", "widgets", "artifacts", "activity", "handbook", "memory", "files").map(NewTabTags::goTo)
+            listOf("spaces", "plugins", "automations", "widgets", "artifacts", "activity", "quests", "handbook", "memory", "files").map(NewTabTags::goTo)
     }
 }

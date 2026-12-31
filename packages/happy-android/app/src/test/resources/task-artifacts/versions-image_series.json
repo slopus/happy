@@ -1,0 +1,67 @@
+{
+ "request": {
+  "as": "the task's owner",
+  "method": "GET",
+  "path": "/v0/task-artifacts/f75uk0di20uyv4fw8i1zjwfv/versions?limit=50"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "cache-control": "no-store",
+   "content-length": "816",
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "versions": [
+    {
+     "artifactId": "f75uk0di20uyv4fw8i1zjwfv",
+     "number": 1,
+     "major": 1,
+     "minor": 0,
+     "title": "Launch album",
+     "entry": {
+      "path": "chart.png",
+      "mimeType": "image/png",
+      "size": 7658,
+      "sha256": "5504e24ead8f012208ecae1d3d85986e6c4c2f7ba4e49abac1cc32c42a3e76a3",
+      "width": 600,
+      "height": 400,
+      "thumbhash": "pbcFPYRwd3dwiHiHeHh3h4BwBwh4",
+      "preview": {
+       "width": 600,
+       "height": 400
+      }
+     },
+     "files": [
+      {
+       "path": "chart.png",
+       "mimeType": "image/png",
+       "size": 7658,
+       "sha256": "5504e24ead8f012208ecae1d3d85986e6c4c2f7ba4e49abac1cc32c42a3e76a3",
+       "width": 600,
+       "height": 400,
+       "thumbhash": "pbcFPYRwd3dwiHiHeHh3h4BwBwh4",
+       "preview": {
+        "width": 600,
+        "height": 400
+       }
+      }
+     ],
+     "background": null,
+     "display": null,
+     "live": null,
+     "createdBy": {
+      "kind": "agent",
+      "botId": null,
+      "agentId": "f75uk0di20uyv4fw8i1zjwfv"
+     },
+     "source": null,
+     "createdAt": 1798639184373,
+     "cover": null,
+     "summary": null
+    }
+   ],
+   "nextPageCursor": null
+  }
+ }
+}

@@ -58,7 +58,7 @@ final class HostedDeadProxyTests: XCTestCase {
     }
 
     private func page(_ daemon: BrowserStateDaemon) async throws -> BrowserPage {
-        try await BrowserPage.artifact(client: Self.cloudClient(daemon), id: "art1", version: 1, entry: "index.html")
+        try await BrowserPage.artifact(client: Self.cloudClient(daemon), .catalog("art1"), version: 1, entry: "index.html")
     }
 
     private func text(_ web: WKWebView?) async -> String? {
@@ -97,7 +97,7 @@ final class HostedDeadProxyTests: XCTestCase {
 
     private func sleep(killing: Bool) async throws {
         let page = try await page(BrowserStateDaemon())
-        let browser = BrowserViewController(url: page.url, artifactID: "art1", page: page)
+        let browser = BrowserViewController(url: page.url, artifact: .catalog("art1"), page: page)
         let window = hostedKeyWindow(in: try await hostedActiveScene(), root: UINavigationController(rootViewController: browser))
         defer { window.isHidden = true }
         try await until("the page") { await text(browser.web) == "ready" && browser.web?.isLoading == false }

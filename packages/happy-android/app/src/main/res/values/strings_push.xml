@@ -54,4 +54,5 @@
     <!-- Android notification channel names, as Settings lists them. -->
     <string name="notification_channel_default">Default</string>
     <string name="notification_channel_messages">Messages</string>
+    <string name="notification_channel_urgent">Urgent alerts</string>
 </resources>

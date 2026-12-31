@@ -315,14 +315,14 @@ final class ChatRowsTextSizeTests: XCTestCase {
     /// at the row's font in the room measured for it.
     func testTheCanvasDrawsItsPlanAsPlanned() throws {
         for category in [UIContentSizeCategory.large, .accessibilityMedium, .accessibilityExtraExtraExtraLarge] {
-            let environment = environment(category)
-            for row in rows(text(category)) {
+            let environment = environment(category, scale: deviceScale)
+            for row in rows(text(category, scale: deviceScale)) {
                 let plan = ChatRowRenderer.plan(row.input, width: width)
                 // A row's view, with the list's traits, around its canvas.
                 let host = UIView(frame: CGRect(origin: .zero, size: plan.size))
                 host.traitOverrides.followsTextSize = true
                 host.traitOverrides.preferredContentSizeCategory = category
-                host.traitOverrides.displayScale = 3
+                host.traitOverrides.displayScale = deviceScale
                 let canvas = ChatPlanView(frame: host.bounds)
                 host.addSubview(canvas)
                 host.updateTraitsIfNeeded()
@@ -339,7 +339,7 @@ final class ChatRowsTextSizeTests: XCTestCase {
                 XCTAssertEqual(texts.count, planned.count, at)
                 for (view, (layout, frame)) in zip(texts, planned) {
                     XCTAssertTrue(view.layout === layout, at)
-                    assertSameFrame(view.frame, PixelGrid.snap(frame, scale: 3), at)
+                    assertSameFrame(view.frame, PixelGrid.snap(frame, scale: deviceScale), at)
                 }
                 for label in shown.compactMap({ $0 as? ChatElapsedLabel }) {
                     XCTAssertEqual(label.environment, environment, at)

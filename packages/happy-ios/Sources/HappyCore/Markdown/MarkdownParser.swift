@@ -102,6 +102,8 @@ public enum LegacyMarkdown {
 
     /// `joiningSoftBreaks`: the cluster's pass, run again inside a quote,
     /// whose lines it can't see through their markers.
+    /// `frontmatter`: a document's file, not something said: it may open with
+    /// YAML, and has quotes as a conversation does.
     static func parseBlocks(_ markdown: String, frontmatter: Bool = false, chatFences: Bool = false, joiningSoftBreaks: Bool = false) -> [MarkdownBlock] {
         var blocks: [MarkdownBlock] = []
         let lines = markdown.jsSplit("\n")
@@ -148,7 +150,7 @@ public enum LegacyMarkdown {
 
             // A quote runs while its lines have the marker; a blank line or
             // one without ends it. What is inside is read as its own text.
-            if chatFences, trimmed.hasPrefix(">") {
+            if chatFences || frontmatter, trimmed.hasPrefix(">") {
                 var quoted = [unquote(trimmed)]
                 while index < lines.count {
                     let next = trim(lines[index])
@@ -157,8 +159,9 @@ public enum LegacyMarkdown {
                     index += 1
                 }
                 let text = trim(quoted.joined(separator: "\n"))
-                let inner = joiningSoftBreaks ? Markdown.joiningSoftBreaks(text, chatFences: true) : text
-                blocks.append(.quote(parseBlocks(inner, chatFences: true, joiningSoftBreaks: joiningSoftBreaks), text: text))
+                let joins = joiningSoftBreaks || frontmatter
+                let inner = joins ? Markdown.joiningSoftBreaks(text, chatFences: true) : text
+                blocks.append(.quote(parseBlocks(inner, chatFences: true, joiningSoftBreaks: joins), text: text))
                 continue
             }
 

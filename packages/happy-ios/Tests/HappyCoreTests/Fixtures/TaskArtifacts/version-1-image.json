@@ -1,0 +1,64 @@
+{
+ "request": {
+  "as": "the task's owner",
+  "method": "GET",
+  "path": "/v0/task-artifacts/y3t0qq0hltl61qep0wb38tme/versions/1"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "cache-control": "no-store",
+   "content-length": "793",
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "version": {
+    "artifactId": "y3t0qq0hltl61qep0wb38tme",
+    "number": 1,
+    "major": 1,
+    "minor": 0,
+    "title": "Launch image",
+    "entry": {
+     "path": "poster.png",
+     "mimeType": "image/png",
+     "size": 5845,
+     "sha256": "ab68558964dcb22ff11f15f3121b46bfad286fc55b09e573aadd3116f5931d60",
+     "width": 480,
+     "height": 320,
+     "thumbhash": "4bYCPYZ5dWhwiHh3d6iIdo9/+PeI",
+     "preview": {
+      "width": 480,
+      "height": 320
+     }
+    },
+    "files": [
+     {
+      "path": "poster.png",
+      "mimeType": "image/png",
+      "size": 5845,
+      "sha256": "ab68558964dcb22ff11f15f3121b46bfad286fc55b09e573aadd3116f5931d60",
+      "width": 480,
+      "height": 320,
+      "thumbhash": "4bYCPYZ5dWhwiHh3d6iIdo9/+PeI",
+      "preview": {
+       "width": 480,
+       "height": 320
+      }
+     }
+    ],
+    "background": null,
+    "display": null,
+    "live": null,
+    "createdBy": {
+     "kind": "agent",
+     "botId": null,
+     "agentId": "y3t0qq0hltl61qep0wb38tme"
+    },
+    "source": null,
+    "createdAt": 1798637827236,
+    "cover": null,
+    "summary": null
+   }
+  }
+ }
+}

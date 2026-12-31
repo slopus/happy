@@ -1,4 +1,5 @@
 import Foundation
+import HappyCore
 
 extension Strings {
     /// The Handbook page and the pages it opens.
@@ -8,15 +9,20 @@ extension Strings {
         static var personal: String { L.native_handbook_private }
         static var alwaysInContext: String { L.native_handbook_alwaysInContext }
         static var security: String { L.native_handbook_security }
-        static var unapplied: String { L.native_handbook_unapplied }
         static var loading: String { L.native_handbook_loading }
         static var empty: String { L.native_handbook_empty }
         static var emptyDetail: String { L.native_handbook_emptyDetail }
         static var noResults: String { L.native_handbook_noResults }
         static var failed: String { L.native_handbook_failed }
         static var unavailable: String { L.native_handbook_unavailable }
-        static var draft: String { L.native_handbook_draft }
-        static var pending: String { L.native_handbook_pending }
+        /// Over a page whose latest text agents don't follow yet, with why where it's known.
+        static func notFollowed(_ error: HandbookPublishError?) -> String {
+            switch error?.code {
+            case HandbookPublishError.handbookBudget: L.native_handbook_notFollowed_handbookBudget
+            case HandbookPublishError.securityBudget: L.native_handbook_notFollowed_securityBudget
+            default: L.native_handbook_notFollowed
+            }
+        }
         static var pageEmpty: String { L.native_handbook_pageEmpty }
         static var pageFailed: String { L.native_handbook_pageFailed }
     }

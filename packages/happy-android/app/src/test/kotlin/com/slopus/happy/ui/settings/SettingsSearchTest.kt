@@ -174,8 +174,9 @@ class SettingsSearchTest {
         rule.node(SettingsTags.APPEARANCE).assertExists()
     }
 
+    /** The server is renamed by its picture's Edit alone, on the page: search offers no way of its own. Appearance changes in place. */
     @Test
-    fun agentSettingsFindThePicturesAsksAndChangeAppearanceInPlace() {
+    fun agentSettingsOfferNoRenameInSearchAndChangeAppearanceInPlace() {
         val themes = mutableListOf<ThemePreference>()
         rule.setHappyContent {
             AgentConnectionSettingsScreen(
@@ -187,12 +188,12 @@ class SettingsSearchTest {
             )
         }
         search("name")
-        assertEquals(listOf("Change agent name"), resultTitles())
-        rule.onNodeWithText("Change agent name").performClick()
-        assertEquals(listOf("Change your name to "), done)
-        rule.node(SettingsPageTags.PICTURE).assertExists()
+        assertEquals(emptyList<String>(), resultTitles())
+        rule.node(SettingsSearchTags.NOTHING_FOUND).assertExists()
+        rule.node(AgentSearchTags.FIELD).performTextReplacement("avatar")
+        assertEquals(emptyList<String>(), resultTitles())
 
-        search("dark")
+        rule.node(AgentSearchTags.FIELD).performTextReplacement("dark")
         rule.node(AgentPagesTags.theme(ThemePreference.Dark)).performClick()
         assertEquals(listOf(ThemePreference.Dark), themes)
         // In place: the search stays open.
@@ -200,6 +201,9 @@ class SettingsSearchTest {
 
         rule.node(AgentSearchTags.FIELD).performTextReplacement("hide")
         rule.node(AgentPagesTags.HIDE_PROJECTS).assertIsOn()
+        assertEquals("nothing asked of the Chief of Staff", emptyList<String>(), done)
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.node(SettingsPageTags.PICTURE).assertExists()
     }
 
     @Test

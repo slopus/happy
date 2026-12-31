@@ -97,7 +97,7 @@ class GenUiClusterSecretFormTest {
     ).also { it.noteHealth(Json.parseToJsonElement("""{"capabilities":$capabilities}""").jsonObject) }
 
     private fun open(cloud: Boolean = true): GenUiArtifactFixture {
-        val fixture = GenUiArtifactFixture(server(cloud), "s1", 3)
+        val fixture = GenUiArtifactFixture(server(cloud), com.slopus.happy.artifacts.ArtifactSource.Catalog("s1"), 3)
         rule.setHappyContent { GenUiArtifactBlock(fixture) }
         rule.waitUntil(5_000) { fixture.ui != null }
         if (cloud && "\"artifactSecretActions\":true" in capabilities) rule.waitUntil(5_000) { fixture.secrets.served }

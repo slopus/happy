@@ -17,8 +17,11 @@ final class DocumentLineInfo: NSObject, @unchecked Sendable {
     let kind: DocumentLineKind
     /// A numbered item's number as drawn.
     let number: String?
+    /// The paragraph starts at the right, and so does its marker.
+    let rightToLeft: Bool
 
-    init(line: DocumentLine, kind: DocumentLineKind, number: String?) {
+    init(line: DocumentLine, kind: DocumentLineKind, number: String?, rightToLeft: Bool = false) {
+        self.rightToLeft = rightToLeft
         self.line = line
         self.kind = kind
         self.number = number
@@ -28,7 +31,7 @@ final class DocumentLineInfo: NSObject, @unchecked Sendable {
 
     override func isEqual(_ object: Any?) -> Bool {
         guard let other = object as? DocumentLineInfo else { return false }
-        return other.line == line
+        return other.line == line && other.rightToLeft == rightToLeft
     }
 
     override var hash: Int { line.id.hashValue }
@@ -122,15 +125,30 @@ struct DocumentStyle: @unchecked Sendable {
 
     func numberText(_ line: DocumentLine) -> String? { line.number.map { "\($0)." } }
 
+    /// Whether `line` starts at the right: as its own words do, else as the
+    /// line above does (a new item in a list), else as the app does. Code
+    /// always starts at the left. Said outright on every paragraph: left to
+    /// itself, TextKit puts a right-to-left paragraph's words at the right
+    /// and its indent, which keeps the marker's room, at the left.
+    func rightToLeft(_ line: DocumentLine, previous: DocumentLine?) -> Bool {
+        if line.block.type == "codeBlock" { return false }
+        func own(_ line: DocumentLine) -> Bool? { line.block.runs.lazy.compactMap { DocumentDirection.isRightToLeft($0.text) }.first }
+        if let own = own(line) { return own }
+        if let previous, line.block.isInline, previous.block.type != "codeBlock", let above = own(previous) { return above }
+        return traits.layoutDirection == .rightToLeft
+    }
+
     /// One line as its paragraph, its "\n" included.
     func paragraph(_ line: DocumentLine, previous: DocumentLine?) -> NSAttributedString {
         let number = numberText(line)
         let numberWidth = number.map { ceil(($0 as NSString).size(withAttributes: [.font: numberFont]).width) } ?? 0
         let kind = kind(line, numberWidth: numberWidth)
-        let info = DocumentLineInfo(line: line, kind: kind, number: number)
+        let rightToLeft = rightToLeft(line, previous: previous)
+        let info = DocumentLineInfo(line: line, kind: kind, number: number, rightToLeft: rightToLeft)
         let indent = DocumentIndent(kind: kind, depth: line.depth)
         let style = NSMutableParagraphStyle()
         let height = lineHeight(line)
+        style.baseWritingDirection = rightToLeft ? .rightToLeft : .leftToRight
         style.minimumLineHeight = height
         style.maximumLineHeight = height
         style.firstLineHeadIndent = indent.firstLine

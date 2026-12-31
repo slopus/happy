@@ -81,6 +81,7 @@
     <string name="reference_unavailable_agent">an unavailable agent</string>
     <string name="reference_unavailable_workspace">an unavailable workspace</string>
     <string name="reference_unavailable_project">an unavailable project</string>
+    <string name="reference_unavailable_quest">an unavailable quest</string>
     <string name="reference_unavailable_service">an unavailable service</string>
     <string name="reference_unavailable_user">an unavailable user</string>
     <string name="reference_unavailable_surface">an unavailable surface</string>

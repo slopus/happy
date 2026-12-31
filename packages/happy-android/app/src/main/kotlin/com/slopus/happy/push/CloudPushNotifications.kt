@@ -207,7 +207,7 @@ suspend fun presentCloudPush(
     // A message from a person goes to their channel, whatever the push names.
     val channel = if (notice.channelId != null) NotificationChannels.HUMANS else push.channelId
     val words = push.message?.let { pushWords(context, it, references(account.id)) }
-    presentNotification(context, push.copy(tag = cloudPushTag(notice.key), channelId = channel, message = words), cloudPushTapIntent(context, notice), notice.extras())
+    presentNotification(context, push.copy(tag = cloudPushTag(notice.key), channelId = channel, message = words), cloudPushTapIntent(context, notice), notice.extras(), agent = notice.agentId != null)
 }
 
 /**

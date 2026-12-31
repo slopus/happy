@@ -6,7 +6,6 @@
     <string name="forms_kind_question">问题</string>
     <string name="forms_kind_permission">需要权限</string>
     <string name="forms_kind_join_computer">需要批准</string>
-    <string name="forms_kind_handbook_apply">需要审查</string>
     <string name="forms_kind_secret">请求密钥</string>
     <string name="forms_kind_other">需要你处理</string>
     <string name="forms_time_left">剩余 %1$s 可回答</string>

@@ -11,6 +11,7 @@ extension UIViewController {
     /// can't. False for a link that is no Happy link.
     func openHappyLink(_ text: String, references: References, rows: [Row], session: Session,
                        file: ((HappyLink.File) -> Void)? = nil, contextFile: ((ContextFile) -> Void)? = nil) -> Bool {
+        if SettingsLinks.openNotificationsOnTap(text) { return true }
         // A Happy Cloud invite, in either form, is neither this
         // installation's link nor a page for the browser: its invite.
         if let invite = CloudInviteLink(text) {
@@ -114,10 +115,9 @@ extension UIViewController {
             openArtifact(artifact, session: session)
             return
         }
-        if reference.kind == "project", references.serverProjects != nil {
-            // A Happy Cloud server's project (`ServerProject`), not Happy Agent's.
-            let name = references.serverProjects?[reference.id] ?? ""
-            navigationController?.pushViewController(ServerProjectViewController(session: session, projectId: reference.id, title: name), animated: true)
+        if reference.kind == "quest" {
+            guard references.quests != nil else { return }
+            ServerDocumentScreens.openQuest(reference.id, session: session, from: self)
             return
         }
         if reference.kind == "vault" {

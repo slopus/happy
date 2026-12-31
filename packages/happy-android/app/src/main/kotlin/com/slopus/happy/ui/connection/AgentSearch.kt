@@ -421,8 +421,8 @@ class AgentSearchWords(
     val directMessage: String = "Direct message",
     val archived: String = "Archived",
     val draft: String = "Draft",
-    /** A Happy Cloud server's project. */
-    val project: String = "Project",
+    /** A Happy Cloud server's quest. */
+    val quest: String = "Quest",
     /** One of the app's own pages' name ([SearchHit.Page.pageId]), as home names its row. */
     val page: (String) -> String? = { null },
 )
@@ -515,6 +515,9 @@ private fun localSearch(
         candidates += Local(SearchHit.fusionKey(automaton), automaton.name, listOfNotNull(words.automaton, automaton.username), 0, hit = automaton, scope = SearchScope.Agents) { null }
     }
     val folders = conversationFolders(feed)
+    // One with no task, from before they had any, opens nothing.
+    val quests = feed.questList.filter { it.taskId != null }.associateBy { it.id }
+    val listed = HashSet<String>()
     // The depth of the bot or task the rows under it are subtasks of, and the titles they add to what finds it.
     var owner: Pair<Int, MutableList<String>>? = null
     for (row in feed.rows) {
@@ -533,29 +536,33 @@ private fun localSearch(
         val flat = row.copy(depth = 0)
         val kind = when (row.kind) {
             ConversationKind.Bot -> words.bot
-            ConversationKind.Task -> words.task
+            ConversationKind.Task -> if (row.agentId in quests) words.quest else words.task
             ConversationKind.Subtask -> words.subtask
             ConversationKind.Project -> folders[row.agentId] ?: words.chat
         }
         val keywords = ArrayList<String>()
+        if (row.agentId in quests) keywords += words.quest
         // A project's conversation is one of its tabs on desktop, after what the sidebar lists.
         val local = Local("agent:${row.agentId}", title, keywords, if (row.kind == ConversationKind.Project) 1 else 0, kind, row.activityAt, scope = SearchScope.Agents) { place ->
             AgentSearchResult.Home(AgentHomeItem.Row(flat, place.first, place.last))
         }
         if (row.kind == ConversationKind.Bot || row.kind == ConversationKind.Task) owner = row.depth to keywords
         candidates += local
+        listed += local.key
     }
     // A task the person isn't in opens its conversation without joining it, as on desktop (c6982095).
     for (task in sources.tasks) {
+        if (task.agentId in quests) continue
         val row = AgentFeedRow.Conversation(task.agentId, task.name, ConversationKind.Task, 0, seed = task.id, activityAt = task.updatedAt)
         candidates += Local("agent:${task.agentId}", task.name, emptyList(), 1, words.taskNotJoined, task.updatedAt, scope = SearchScope.Agents) { place ->
             AgentSearchResult.Home(AgentHomeItem.Row(row, place.first, place.last))
         }
     }
-    // A Happy Cloud server's projects, by name, as its Projects section lists them (each also a sidebar tab); keyed as the server finds them.
-    for (row in feed.rows) {
-        if (row !is AgentFeedRow.ServerProject || row.tab) continue
-        candidates += Local("project:${row.id}", label(row) ?: row.name, listOf(words.project), 0, words.project) { place ->
+    // A Happy Cloud server's quests, those in no row of home too: each is its task, under its conversation's key.
+    for (quest in quests.values) {
+        if ("agent:${quest.id}" in listed) continue
+        val row = questRow(quest.id, quest.name, quest.icon)
+        candidates += Local("agent:${quest.id}", label(row) ?: quest.name, listOf(words.quest), 0, words.quest, quest.updatedAt, scope = SearchScope.Agents) { place ->
             AgentSearchResult.Home(AgentHomeItem.Row(row, place.first, place.last))
         }
     }
@@ -596,6 +603,20 @@ private fun localSearch(
         .map { it.second }
         .distinctBy { it.key }
 }
+
+/** A quest home has no row of, drawn as home would draw its task. */
+private fun questRow(agentId: String, name: String, icon: com.slopus.happy.agent.EntityIcon?) = AgentFeedRow.Conversation(
+    agentId, name.ifBlank { null }, ConversationKind.Task, 0, picture = icon?.path, thumbhash = icon?.thumbhash, seed = agentId, ownIcon = icon != null, icon = icon,
+    content = com.slopus.happy.content.ContentKind.Quest,
+)
+
+/** Whether the daemon found a quest, where the server shows them ([on]); off, it is the plain task it is. */
+private fun SearchHit.quest(on: Boolean): Boolean = on && this is SearchHit.Task && content == com.slopus.happy.content.ContentKind.Quest
+
+/** [hit] drawn as a quest where it is one the phone holds nothing of (an archived one); null for anything else. */
+private fun questDrawn(hit: SearchHit, feed: AgentFeed, place: HomeCardPlace): AgentSearchResult? =
+    if (hit !is SearchHit.Task || !hit.quest(feed.quests)) null
+    else AgentSearchResult.Home(AgentHomeItem.Row(questRow(hit.agentId, hit.title, hit.icon), place.first, place.last))
 
 /** The app's own page [row] is ([SearchHit.Page.pageId]); null for a row no New Tab offers (the inbox, Pipelines, a Space). */
 internal fun searchPageId(row: AgentFeedRow): String? = when (row) {
@@ -705,7 +726,7 @@ fun agentSearchResults(
         val snippet = hit?.let(::searchHitSnippet)
         found += AgentSearchResult.Found(
             one.key,
-            mine?.result?.invoke(place),
+            mine?.result?.invoke(place) ?: hit?.let { questDrawn(it, feed, place) },
             hit,
             place,
             title = mine?.title ?: hit?.let(names::title).orEmpty(),
@@ -780,7 +801,7 @@ private fun scopedResults(
             // One the person isn't in is drawn as those they are in beside it.
             hit is SearchHit.Channel && hit.kind != "dm" ->
                 AgentSearchResult.Found(key, AgentSearchResult.Home(AgentHomeItem.Row(AgentFeedRow.Channel(hit.channelId, hit.name), place.first, place.last)), hit, place, hit.name, names.detail(hit))
-            else -> AgentSearchResult.Found(key, null, hit, place, names.title(hit), searchHitSnippet(hit) ?: names.detail(hit))
+            else -> AgentSearchResult.Found(key, questDrawn(hit, feed, place), hit, place, names.title(hit), searchHitSnippet(hit) ?: names.detail(hit))
         }
     }
     return out
@@ -788,6 +809,7 @@ private fun scopedResults(
 
 /** What the phone holds to name what the daemon found by ID, and the words for it. */
 private class SearchNames(feed: AgentFeed, label: (AgentFeedRow) -> String?, sources: AgentSearchSources, private val words: AgentSearchWords, private val cloud: Boolean) {
+    private val quests = feed.quests
     private val surfaces: Map<String, AgentFeedRow.Surface> = sources.surfaces.associate { it.row.id to it.row }
     private val vaults: Map<String, String> = sources.vaults.associate { it.row.id to it.row.name }
     private val artifacts: Map<String, String> = sources.artifacts.associate { it.ref.id to it.ref.title }
@@ -846,7 +868,7 @@ private class SearchNames(feed: AgentFeed, label: (AgentFeedRow) -> String?, sou
                 hit.projectId?.let(projects::get),
             )
             is SearchHit.Task -> joined(
-                words.task,
+                if (hit.quest(quests)) words.quest else words.task,
                 when {
                     hit.archived -> words.archived
                     hit.draft -> words.draft
@@ -864,7 +886,6 @@ private class SearchNames(feed: AgentFeed, label: (AgentFeedRow) -> String?, sou
                     else -> null
                 },
             )
-            is SearchHit.ServerProject -> words.project
             is SearchHit.Project, is SearchHit.Workspace, is SearchHit.User, is SearchHit.Page -> null
         }
     }
@@ -1049,25 +1070,14 @@ fun AgentSearchResults(
                                         onClick = { open?.invoke(row) }, mark = { PlaceMark(row) },
                                     )
                                 }
-                                is AgentFeedRow.ServerProject -> {
-                                    val open = LocalTeamPageOpener.current
-                                    AgentSearchEntryRow(
-                                        result.title.ifBlank { stringResource(R.string.server_project_untitled) }, Ionicon.FolderOutline, result.place, tag, result.detail,
-                                        onClick = { open?.invoke(row) }, mark = { PlaceMark(row) },
-                                    )
-                                }
                                 else -> Unit
                             }
                             is AgentSearchResult.Artifact -> AgentSearchEntryRow(result.title.ifBlank { untitled }, artifactGlyph(local.artifact.type), result.place, tag, result.detail) {
                                 onOpenArtifact(local.artifact)
                             }
                             is AgentSearchResult.Entry -> AgentSearchEntryRow(result.title, local.entry.icon, result.place, tag, result.detail, onClick = local.entry.run)
-                            else -> if (hit is SearchHit.ServerProject) AgentSearchEntryRow(
-                                result.title.ifBlank { stringResource(R.string.server_project_untitled) }, Ionicon.FolderOutline, result.place, tag, result.detail,
-                                onClick = onOpenHit(hit), mark = { ServerProjectMark(hit.projectId, hit.icon, AgentHomeSpec.mark) },
-                            )
                             // A page home has no row of, with its row's mark.
-                            else if (hit is SearchHit.Page) AgentSearchEntryRow(result.title, searchHitGlyph(hit), result.place, tag, onClick = onOpenHit(hit), mark = { PageMark(hit.pageId) })
+                            else -> if (hit is SearchHit.Page) AgentSearchEntryRow(result.title, searchHitGlyph(hit), result.place, tag, onClick = onOpenHit(hit), mark = { PageMark(hit.pageId) })
                             else if (hit != null) AgentSearchEntryRow(result.title.ifBlank { untitled }, searchHitGlyph(hit), result.place, tag, result.detail, onClick = onOpenHit(hit))
                         }
                     }
@@ -1154,7 +1164,6 @@ internal fun searchHitTitle(hit: SearchHit): String = when (hit) {
     is SearchHit.Vault -> hit.name
     is SearchHit.Agent -> hit.title
     is SearchHit.Project -> hit.name
-    is SearchHit.ServerProject -> hit.name
     is SearchHit.Workspace -> hit.name
     is SearchHit.User -> hit.name
     is SearchHit.Task -> hit.title
@@ -1194,7 +1203,7 @@ private fun searchHitGlyph(hit: SearchHit): Ionicon = when (hit) {
     is SearchHit.Surface -> RowTile.surface(hit.surfaceType).first
     is SearchHit.Vault -> RowTile.Vault.first
     is SearchHit.Agent -> if (hit.kind == "bot") Ionicon.PersonCircleOutline else Ionicon.ChatbubbleEllipsesOutline
-    is SearchHit.Project, is SearchHit.Workspace, is SearchHit.ServerProject -> Ionicon.FolderOutline
+    is SearchHit.Project, is SearchHit.Workspace -> Ionicon.FolderOutline
     is SearchHit.User -> Ionicon.PersonCircleOutline
     is SearchHit.Task -> Ionicon.ChatbubbleEllipsesOutline
     is SearchHit.Bot -> Ionicon.PersonCircleOutline

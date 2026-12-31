@@ -9,6 +9,8 @@ import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.connection.TransportResponse
 import com.slopus.happy.pipelines.PipelineRunNotice
 import com.slopus.happy.pipelines.PipelineRunState
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -25,6 +27,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertSame
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -2348,6 +2351,24 @@ class ConversationTest {
         assertEquals(sends.first(), sends.last())
         assertEquals("\"Attached file.\"", sends.last()["text"].toString())
         assertEquals(Delivery.Pending, chat.state.value.rows.filterIsInstance<ConversationRow.User>().single().delivery)
+    }
+
+    /** Who waits for a conversation on the thread that makes it resumes before [HeldConversations.hold] returns: the one it holds is that one, not a second. */
+    @Test
+    fun whoWaitsForAConversationHoldsTheSameOne() = runTest {
+        val held = held()
+        val made = java.util.concurrent.atomic.AtomicInteger()
+        fun make() = conversation(FakeAgent()).also { made.incrementAndGet() }
+        var waited: Conversation? = null
+        val waiting = launch(kotlinx.coroutines.Dispatchers.Unconfined) {
+            held.loadedConversations.first { "a1" in it }
+            waited = held.hold("a1", ::make).conversation
+        }
+        val hold = held.hold("a1", ::make)
+        waiting.join()
+        assertEquals(1, made.get())
+        assertSame(hold.conversation, waited)
+        assertSame(hold.conversation, held.peek("a1"))
     }
 
     private fun TestScope.held() = HeldConversations(CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob().also { jobs += it }))

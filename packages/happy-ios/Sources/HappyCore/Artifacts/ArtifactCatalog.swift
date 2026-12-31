@@ -281,13 +281,13 @@ public struct ArtifactSummary: Codable, Equatable, Sendable, Identifiable {
     }
 
     private func served(_ route: String, _ file: String) -> String {
-        Self.served(id: id, version: latestVersion, route: route, file: file)
+        Self.served(.catalog(id), version: latestVersion, route: route, file: file)
     }
 
-    /// `/v0/artifacts/:id/versions/:n/<route>/<path>`, each segment escaped.
-    public static func served(id: String, version: Int, route: String, file: String) -> String {
+    /// `<the artifact's routes>/versions/:n/<route>/<path>`, each segment escaped.
+    public static func served(_ source: ArtifactSource, version: Int, route: String, file: String) -> String {
         let path = file.split(separator: "/", omittingEmptySubsequences: false).map { AgentClient.escape(String($0)) }.joined(separator: "/")
-        return "/v0/artifacts/\(AgentClient.escape(id))/versions/\(version)/\(route)/\(path)"
+        return "\(source.path)/versions/\(version)/\(route)/\(path)"
     }
 
     /// What the artifact viewer opens: always the latest version.

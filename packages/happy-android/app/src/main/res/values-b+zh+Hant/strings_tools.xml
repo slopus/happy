@@ -49,6 +49,7 @@
     <string name="tool_title_list_tasks">列出任務</string>
     <string name="tool_title_list_workspaces">列出工作區</string>
     <string name="tool_title_list_projects">列出專案</string>
+    <string name="tool_title_list_quests">列出征程</string>
     <string name="tool_title_list_workflows">列出工作流程</string>
     <string name="tool_title_list_scheduled_messages">列出已排程的訊息</string>
     <string name="tool_title_list_presences">列出上線狀態</string>

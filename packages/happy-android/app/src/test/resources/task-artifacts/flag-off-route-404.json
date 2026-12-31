@@ -1,0 +1,13 @@
+{
+ "request": {
+  "method": "GET",
+  "path": "/v0/task-artifacts/kiv15cv5dt1391p8wtsebiip"
+ },
+ "response": {
+  "status": 404,
+  "body": {
+   "error": "No such agent.",
+   "code": "not_found"
+  }
+ }
+}

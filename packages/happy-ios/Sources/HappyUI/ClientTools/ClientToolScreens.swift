@@ -165,6 +165,9 @@ final class ClientToolScreens: ClientToolHost {
             if chat.unmadeChoice != nil || chat.shownAgentId.isEmpty { return ClientToolView(kind: "new_task", title: Strings.ClientTools.newTask) }
             return ClientToolView(url: reference(.agent, chat.shownAgentId), kind: "conversation", title: known(chat.shownAgentId) ?? title)
         case let channel as ChannelViewController: return ClientToolView(url: reference(.channel, channel.channelId), kind: "channel", title: title)
+        case let viewer as ArtifactViewController where viewer.source.isTask:
+            // A file of a task's artifact: its task's.
+            return ClientToolView(url: reference(.agent, viewer.source.id), kind: ServerDocument.Kind.artifact.wire, title: known(viewer.source.id) ?? title)
         case let viewer as ArtifactViewController: return ClientToolView(url: reference(.artifact, viewer.artifact.id), kind: "artifact", title: viewer.artifact.title.isEmpty ? title : viewer.artifact.title)
         case let content as any ServerDocumentShowing where content.server != nil:
             guard let page = content.server else { return ClientToolView(kind: "other", title: title) }
@@ -185,6 +188,7 @@ final class ClientToolScreens: ClientToolHost {
         case is HandbookViewController: return place("handbook")
         case is MemoryViewController: return place("memory")
         case is FilesViewController: return place("files")
+        case is QuestsViewController: return place(Quest.pageKind)
         default: return ClientToolView(kind: "other", title: title)
         }
         func place(_ tab: String) -> ClientToolView { ClientToolView(kind: tab, title: tabs.first { $0.id == tab }?.label ?? title) }
@@ -212,6 +216,7 @@ final class ClientToolScreens: ClientToolHost {
     private func opens(_ link: HappyLink) -> Bool {
         let references = session.snapshot.references
         switch link.target {
+        case .settings(.notifications): return false
         case .settings, .message: return true
         case .file(let file): if case .workspace = file.target { return false } else { return true }
         case .reference(let named):
@@ -220,6 +225,7 @@ final class ClientToolScreens: ClientToolHost {
             case .agent: return known(named.id) != nil
             case .space: return references.servesSpaces
             case .user: return UserProfileViewController.offered(session)
+            case .quest: return references.quests != nil
             case .workspace, .project, .service: return false
             // Joined or shown in the sidebar, where the server keeps folders.
             case .folder: return session.home.serves(SidebarArrangementStore.foldersCapability)

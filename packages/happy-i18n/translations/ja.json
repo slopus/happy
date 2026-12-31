@@ -8,6 +8,8 @@
     "cloudSettings.ownerTeam": "サーバー",
     "cloudSettings.ownerMine": "自分",
     "cloudSettings.ownerAgent": "エージェント",
+    "cloudSettings.general": "一般",
+    "cloudSettings.happyMcpFooter": "メンバーは外部アプリを接続してタスクを閲覧できます。許可を与えると、アプリはタスクの作成やメッセージの送信もできます。オフにすると、これらのアプリとの接続が解除されます。MCP サーバーのインストールは別の設定です。",
     "voiceStatusBar.tapToEnd": "タップして終了",
     "voiceStatusBar.connecting": "接続中…",
     "voiceStatusBar.error": "接続エラー",

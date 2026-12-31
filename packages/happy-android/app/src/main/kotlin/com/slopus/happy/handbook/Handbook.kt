@@ -7,7 +7,6 @@ import com.slopus.happy.chat.bool
 import com.slopus.happy.chat.long
 import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
-import com.slopus.happy.chat.strings
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -33,8 +32,9 @@ data class HandbookFolder(
 
 /**
  * One page of the handbook (an item, `hc_handbook::items::View::to_api`):
- * where it stands, what it is about, its flags, and whether a draft holds
- * changes nobody applied yet ([pending]), by whom.
+ * where it stands, what it is about and its flags. An edit takes effect by
+ * itself; [pending] is the rare page whose latest text agents don't follow
+ * yet, and [publishError] the limit that keeps it so, by the server's code.
  */
 @Immutable
 data class HandbookItem(
@@ -47,15 +47,23 @@ data class HandbookItem(
     val order: String,
     val private: Boolean,
     val pending: Boolean,
-    val pendingUserIds: List<String>,
-    val pendingAgentIds: List<String>,
+    val publishError: String?,
     val updatedAt: Long,
-    /** The draft's head, to read a page that was never applied. */
+    /** The latest text's place in the page's edits, to read one agents don't follow yet. */
     val draftSeq: Long?,
-    /** Its latest applied revision; null for a page never applied. */
+    /** The latest revision agents follow; null where there is none. */
     val revision: Int?,
 ) {
+    /** Whether agents follow something older than the page's latest text, or nothing of it. */
+    val behind: Boolean get() = pending || publishError != null
+
     companion object {
+        /** The [publishError] of the always-in-context pages, together over their limit. */
+        const val CONTEXT_LIMIT = "handbook_budget"
+
+        /** The [publishError] of the security documents, together over their limit. */
+        const val SECURITY_LIMIT = "security_budget"
+
         fun parse(json: JsonObject): HandbookItem? {
             val id = json["id"].str ?: return null
             if (json["removedAt"].long != null) return null
@@ -69,8 +77,7 @@ data class HandbookItem(
                 order = json["order"].str.orEmpty(),
                 private = json["private"].bool == true,
                 pending = json["pending"].bool == true,
-                pendingUserIds = json["pendingUserIds"].strings.orEmpty(),
-                pendingAgentIds = json["pendingAgentIds"].strings.orEmpty(),
+                publishError = json["publishError"].obj?.let { it["code"].str.orEmpty() },
                 updatedAt = json["updatedAt"].long ?: 0L,
                 draftSeq = json["draftSeq"].long,
                 revision = json["applied"].obj?.get("revision").long?.toInt(),
@@ -103,14 +110,14 @@ data class HandbookTree(val folders: List<HandbookFolder>, val items: List<Handb
     }
 }
 
-/** One page as `GET /v0/handbook/:id` answers it: its Markdown, applied, or the draft's when it was never applied ([draft]). */
+/** One page as `GET /v0/handbook/:id` answers it: its Markdown, the latest text. */
 @Immutable
-data class HandbookText(val item: HandbookItem, val markdown: String, val draft: Boolean) {
+data class HandbookText(val item: HandbookItem, val markdown: String) {
     companion object {
-        fun parse(json: JsonObject, draft: Boolean): HandbookText? {
+        fun parse(json: JsonObject): HandbookText? {
             val item = json["item"].obj?.let(HandbookItem::parse) ?: return null
             val markdown = json["markdown"].str ?: return null
-            return HandbookText(item, markdown, draft)
+            return HandbookText(item, markdown)
         }
     }
 }

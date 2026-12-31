@@ -55,6 +55,7 @@ class HappyLinks internal constructor(
     private val openConnection: String?,
     /** Where a page that asks the server first (Billing) asks. */
     private val scope: kotlinx.coroutines.CoroutineScope = kotlinx.coroutines.MainScope(),
+    private val openNotifications: () -> Unit = {},
     /** Opens a web page outside the app: a settings link's page in Happy Cloud's web app. */
     private val openWeb: (String) -> Unit = {},
 ) {
@@ -92,6 +93,10 @@ class HappyLinks internal constructor(
         }
         if (!HappyUrls.owns(url)) return false
         val parsed = HappyUrls.parse(url) ?: return true
+        if (parsed.instanceId == null && parsed.link == HappyLink.Settings("notifications")) {
+            openNotifications()
+            return true
+        }
         val instanceId = parsed.instanceId
         if (instanceId == null) go(connectionId, parsed.link) else open(instanceId, parsed.link)
         return true
@@ -161,13 +166,9 @@ class HappyLinks internal constructor(
             if (session != null) return nav.openSurface(graph, connectionId, link.id)
         }
         if (link is HappyLink.Reference && link.kind == HappyReferenceKind.Vault) return nav.openVault(graph, connectionId, link.id)
-        // A project on a Happy Cloud server that shows them is its page (not Happy Agent's projects, which the phone has none of).
-        if (link is HappyLink.Reference && link.kind == HappyReferenceKind.Project) {
-            val projects = graph.agentSessions.session(connectionId)?.serverProjects?.projects?.value
-            if (projects != null) {
-                return nav.navigate(com.slopus.happy.ui.serverprojects.ServerProjectRoute(connectionId, link.id, projects.firstOrNull { it.id == link.id }?.name.orEmpty()))
-            }
-        }
+        // A quest from before they were tasks has no conversation to open.
+        if (link is HappyLink.Reference && link.kind == HappyReferenceKind.Quest &&
+            graph.agentSessions.session(connectionId)?.quests?.quests?.value?.any { it.id == link.id && it.taskId == null } == true) return
         nav.openHappyLink(connectionId, link)
     }
 
@@ -200,7 +201,9 @@ fun rememberHappyLinks(graph: AppGraph, nav: NavHostController, openConnection: 
     val dark by androidx.compose.runtime.rememberUpdatedState(com.slopus.happy.ui.theme.HappyTheme.colors.dark)
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val links = remember(graph, nav, openConnection, context) {
-        HappyLinks(graph, nav, openConnection, scope) { url -> com.slopus.happy.ui.browser.openCustomTab(context, url, dark) }
+        HappyLinks(graph, nav, openConnection, scope, openNotifications = {
+            com.slopus.happy.push.openUrgentNotificationSettings(context)
+        }) { url -> com.slopus.happy.ui.browser.openCustomTab(context, url, dark) }
     }
     links.unknownCloudServer?.let { server ->
         HappyAlert(
@@ -227,7 +230,7 @@ fun rememberHappyLinks(graph: AppGraph, nav: NavHostController, openConnection: 
 }
 
 /**
- * [link] on [connectionId]: an artifact, a conversation, a vault, a channel,
+ * [link] on [connectionId]: an artifact, a conversation (a quest is its task's), a vault, a channel,
  * a workspace's file at its line, a vault's file by its path, a person's
  * profile. What the phone has no screen for (a workspace, project or
  * service) opens the connection's home.
@@ -238,7 +241,7 @@ fun NavHostController.openHappyLink(connectionId: String, link: HappyLink) {
             HappyReferenceKind.Artifact -> navigate(
                 ArtifactRoute(connectionId, link.id, version = link.version ?: 1, followsLatest = link.version == null, pinned = link.version != null),
             )
-            HappyReferenceKind.Agent -> openConversation(connectionId, link.id)
+            HappyReferenceKind.Agent, HappyReferenceKind.Quest -> openConversation(connectionId, link.id)
             HappyReferenceKind.Surface -> navigate(com.slopus.happy.ui.surfaces.SurfaceRoute(connectionId, link.id))
             HappyReferenceKind.Vault -> navigate(VaultRoute(connectionId, link.id))
             HappyReferenceKind.Channel -> openChannel(connectionId, link.id)

@@ -28,6 +28,7 @@
     <string name="share_kind_settings">설정</string>
     <string name="share_kind_workspace">작업 공간</string>
     <string name="share_kind_project">프로젝트</string>
+    <string name="share_kind_quest">퀘스트</string>
     <plurals name="share_preview_members">
         <item quantity="other">멤버 %d명</item>
     </plurals>

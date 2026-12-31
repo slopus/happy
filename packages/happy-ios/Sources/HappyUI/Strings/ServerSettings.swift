@@ -1,10 +1,11 @@
 import Foundation
 
-// The server's own settings, in desktop's Settings › Administration words.
-// English only, as desktop is.
 extension Strings {
     enum ServerSettings {
         static var title: String { L.native_serverSettings_title }
+        static var general: String { L.cloudSettings_general }
+        static let happyMcp = "Happy MCP" // localization: ignore (product name)
+        static var happyMcpFooter: String { L.cloudSettings_happyMcpFooter }
         static var readReceipts: String { L.native_serverSettings_readReceipts }
         static var readReceiptsFooter: String { L.native_serverSettings_readReceiptsFooter }
         static var keepReadTimes: String { L.native_serverSettings_keepReadTimes }

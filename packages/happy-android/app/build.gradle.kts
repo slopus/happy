@@ -299,6 +299,11 @@ android {
     // Happy Cloud's connect flow is one Lean model for every client (packages/happy-cloud-flow): its
     // vectors are read where the model writes them, never copied here (CloudFlowVectorsTest).
     sourceSets.getByName("test").resources.srcDir("../../happy-cloud-flow/vectors")
+    // The in-memory servers a device test draws the app's screens over too (ContentPanelsDeviceTest).
+    for (name in listOf("test", "androidTest")) sourceSets.getByName(name).apply {
+        kotlin.srcDir("src/sharedTest/kotlin")
+        resources.srcDir("src/sharedTest/resources")
+    }
 
     // Happy Calls' media transport is the shared Rust core (packages/happy-calls-core), the one
     // happy-ios runs: its committed UniFFI bindings compile here, and its libraries come from

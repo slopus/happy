@@ -8,8 +8,10 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -20,11 +22,13 @@ import com.slopus.happy.ui.assertActionsLabelled
 import com.slopus.happy.ui.assertDp
 import com.slopus.happy.ui.bounds
 import com.slopus.happy.ui.chat.NewWorkArt
+import com.slopus.happy.ui.chat.NewWorkSpec
 import com.slopus.happy.ui.chat.NewWorkTags
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -98,18 +102,21 @@ class StateAnimationTest {
     }
 
     /**
-     * New work's pictures are read in the composition that first shows
-     * them, cold, and drawn in that first frame: no blank frame while
-     * Lottie reads the file on another thread. The other kind's is read
-     * with it, so switching is as quick.
+     * New work's pictures are decoded in the composition that first shows
+     * them, cold, from their rendered WebP ([AnimatedArt]), and drawn in that
+     * first frame: no blank frame, and nothing for Lottie to read. The other
+     * kind's stands under it, so switching is as quick.
      */
     @Test
     fun newWorksPicturesAreThereInTheirFirstFrame() {
         StateCompositions.forget()
         rule.mainClock.autoAdvance = false
         rule.setHappyContent { NewWorkArt(StateArt.Action) }
-        assertNotNull("the magic wand read as it is composed", StateCompositions.peek(StateArt.Action.raw))
-        assertNotNull("and the robot under it", StateCompositions.peek(StateArt.Ready.raw))
+        for (art in listOf(StateArt.Action, StateArt.Ready, StateArt.Private)) {
+            assertNotNull("$art ships rendered", AnimatedArt.webp(art.raw, NewWorkSpec.art))
+            assertNull("$art isn't read by Lottie", StateCompositions.peek(art.raw))
+        }
+        rule.onAllNodesWithTag(StateAnimationTags.ANIMATION, useUnmergedTree = true).assertCountEquals(2)
         val pixels = rule.node(NewWorkTags.art(StateArt.Action)).captureToImage().toPixelMap()
         val ground = pixels[0, 0]
         val drawn = (0 until pixels.width step 4).sumOf { x -> (0 until pixels.height step 4).count { y -> pixels[x, y] != ground } }

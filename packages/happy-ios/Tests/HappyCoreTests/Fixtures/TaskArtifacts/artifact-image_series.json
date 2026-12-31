@@ -1,0 +1,67 @@
+{
+ "request": {
+  "as": "the task's owner",
+  "method": "GET",
+  "path": "/v0/task-artifacts/f75uk0di20uyv4fw8i1zjwfv"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "cache-control": "no-store",
+   "content-length": "894",
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "artifact": {
+    "id": "f75uk0di20uyv4fw8i1zjwfv",
+    "type": "image_series",
+    "title": "Launch album",
+    "status": "active",
+    "latestVersion": 1,
+    "latestMajor": 1,
+    "latestMinor": 0,
+    "entry": {
+     "path": "chart.png",
+     "mimeType": "image/png",
+     "size": 7658,
+     "sha256": "5504e24ead8f012208ecae1d3d85986e6c4c2f7ba4e49abac1cc32c42a3e76a3",
+     "width": 600,
+     "height": 400,
+     "thumbhash": "pbcFPYRwd3dwiHiHeHh3h4BwBwh4",
+     "preview": {
+      "width": 600,
+      "height": 400
+     }
+    },
+    "fileCount": 1,
+    "size": 7658,
+    "background": null,
+    "display": null,
+    "live": null,
+    "source": null,
+    "createdBy": {
+     "kind": "agent",
+     "botId": null,
+     "agentId": "f75uk0di20uyv4fw8i1zjwfv"
+    },
+    "createdAt": 1798639184373,
+    "updatedBy": {
+     "kind": "agent",
+     "botId": null,
+     "agentId": "f75uk0di20uyv4fw8i1zjwfv"
+    },
+    "updatedSource": null,
+    "updatedAt": 1798639184373,
+    "deletedBy": null,
+    "deletedSource": null,
+    "deletedAt": null,
+    "version": "01a2c73f-e9f6-74a4-93c9-b950557fe8de",
+    "image": null,
+    "avatar": null,
+    "cover": null,
+    "summary": null,
+    "canEdit": true
+   }
+  }
+ }
+}

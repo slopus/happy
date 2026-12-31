@@ -6,7 +6,6 @@
     <string name="forms_kind_question">질문</string>
     <string name="forms_kind_permission">권한 필요</string>
     <string name="forms_kind_join_computer">승인 필요</string>
-    <string name="forms_kind_handbook_apply">검토 필요</string>
     <string name="forms_kind_secret">시크릿 요청</string>
     <string name="forms_kind_other">확인 필요</string>
     <string name="forms_time_left">답변까지 %1$s 남음</string>

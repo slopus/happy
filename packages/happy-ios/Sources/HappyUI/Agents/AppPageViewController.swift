@@ -17,7 +17,7 @@ import UIKit
 /// seconds. With a keyboard, Esc and ⌘W close it too.
 final class AppPageViewController: UIViewController, UIGestureRecognizerDelegate {
     private let session: Session
-    private let artifactID: String
+    private let artifact: ArtifactSource
     private let version: Int
     private let entry: String
     /// Where the page asked for the close button.
@@ -42,9 +42,9 @@ final class AppPageViewController: UIViewController, UIGestureRecognizerDelegate
     static let revealEdge: CGFloat = 24
     static let revealDistance: CGFloat = 24
 
-    init(session: Session, artifactID: String, version: Int, entry: String, close: ArtifactAppClose = .topStart, title: String) {
+    init(session: Session, artifact: ArtifactSource, version: Int, entry: String, close: ArtifactAppClose = .topStart, title: String) {
         self.session = session
-        self.artifactID = artifactID
+        self.artifact = artifact
         self.version = version
         self.entry = entry
         corner = close
@@ -66,12 +66,14 @@ final class AppPageViewController: UIViewController, UIGestureRecognizerDelegate
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        sidebarVisited(.item("artifact:\(artifactID)"), session: session)
+        // A task's artifact is its task's in the sidebar and the Feed, which its screen under this one says.
+        if case .catalog(let id) = artifact {
+            sidebarVisited(.item("artifact:\(id)"), session: session)
+            Task { [feed = session.engine.feed] in await feed.seen(FeedSubject(type: "artifact", id: id)) }
+        }
         // Black until the page paints: a game never flashes white.
         view.backgroundColor = .black
         view.accessibilityIdentifier = "artifact-app"
-        let subject = FeedSubject(type: "artifact", id: artifactID)
-        Task { [feed = session.engine.feed] in await feed.seen(subject) }
         spinner.color = .white
         spinner.hidesWhenStopped = true
         spinner.startAnimating()
@@ -127,9 +129,9 @@ final class AppPageViewController: UIViewController, UIGestureRecognizerDelegate
 
     private func load() async {
         do {
-            let page = try await BrowserPage.artifact(client: session.client, id: artifactID, version: version, entry: entry)
+            let page = try await BrowserPage.artifact(client: session.client, artifact, version: version, entry: entry)
             try Task.checkCancellation()
-            let browser = BrowserViewController(url: page.url, session: session, artifactID: artifactID, page: page, app: true)
+            let browser = BrowserViewController(url: page.url, session: session, artifact: artifact, page: page, app: true)
             browser.appClose = AppPageScripts.Close(
                 corner: corner, box: AppCloseButton.margin * 2 + AppCloseButton.size,
                 rightToLeft: view.effectiveUserInterfaceLayoutDirection == .rightToLeft
@@ -276,8 +278,8 @@ extension UIViewController {
     /// anything else, or not known yet, in its viewer, pushed on
     /// `navigation` (which presents an app it finds full screen).
     func openArtifact(_ artifact: Artifact, session: Session, on navigation: UINavigationController? = nil) {
-        if let app = session.client.pageModes.app(artifact.id, version: artifact.version, opensLatest: artifact.opensLatest) {
-            present(AppPageViewController(session: session, artifactID: artifact.id, version: app.version, entry: app.entry, close: app.close, title: artifact.title), animated: true)
+        if let app = session.client.pageModes.app(.catalog(artifact.id), version: artifact.version, opensLatest: artifact.opensLatest) {
+            present(AppPageViewController(session: session, artifact: .catalog(artifact.id), version: app.version, entry: app.entry, close: app.close, title: artifact.title), animated: true)
             return
         }
         (navigation ?? navigationController)?.pushViewController(ArtifactScreens.make(session: session, artifact: artifact), animated: true)

@@ -34,7 +34,7 @@ final class PlaceLinkTests: XCTestCase {
     }
 
     func testTheFlagIsReadFromTheConfig() throws {
-        XCTAssertTrue(PlaceLink.flagOn(config: try json(#"{"featureFlags":["projects","links"]}"#)))
+        XCTAssertTrue(PlaceLink.flagOn(config: try json(#"{"featureFlags":["quests","links"]}"#)))
         XCTAssertTrue(PlaceLink.flagOn(config: try json(#"{"config":{"featureFlags":["links"]}}"#)))
         XCTAssertFalse(PlaceLink.flagOn(config: try json(#"{"featureFlags":["documents"]}"#)))
         XCTAssertFalse(PlaceLink.flagOn(config: nil))

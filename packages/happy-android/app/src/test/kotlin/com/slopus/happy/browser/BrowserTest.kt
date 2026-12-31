@@ -1,6 +1,7 @@
 package com.slopus.happy.browser
 
 import com.slopus.happy.agent.AgentClient
+import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.Transport
@@ -168,20 +169,20 @@ class BrowserTest {
     }
 
     @Test fun artifactBoundaryAndQueryArePreserved() {
-        assertEquals("/v0/artifacts/art1/api/v1/kv/entry?key=a%2Fb", BrowserPolicy.artifactPath("/api/v1/kv/entry?key=a%2Fb", "art1", 2))
-        assertEquals("/v0/artifacts/art1/versions/2/files/nested/app.js", BrowserPolicy.artifactPath("/nested/app.js", "art1", 2))
+        assertEquals("/v0/artifacts/art1/api/v1/kv/entry?key=a%2Fb", BrowserPolicy.artifactPath("/api/v1/kv/entry?key=a%2Fb", ArtifactSource.Catalog("art1"), 2))
+        assertEquals("/v0/artifacts/art1/versions/2/files/nested/app.js", BrowserPolicy.artifactPath("/nested/app.js", ArtifactSource.Catalog("art1"), 2))
         for (target in listOf("//other/api/v1", "/api/../agents", "/api/%2e%2e/agents", "/api/%252e%252e/agents", "/api/a%2fb", "/api/a%5cb", "/api/a%00", "/api/a\r\nX:yes", "http://other/")) {
-            throwsBrowser(BrowserException.Kind.Forbidden) { BrowserPolicy.artifactPath(target, "art1", 2) }
+            throwsBrowser(BrowserException.Kind.Forbidden) { BrowserPolicy.artifactPath(target, ArtifactSource.Catalog("art1"), 2) }
         }
-        throwsBrowser(BrowserException.Kind.Forbidden) { BrowserPolicy.artifactPath("/a.js", "../agents", 2) }
+        throwsBrowser(BrowserException.Kind.Forbidden) { BrowserPolicy.artifactPath("/a.js", ArtifactSource.Catalog("../agents"), 2) }
     }
 
     @Test fun vaultArtifactsHaveOnlyTheirFiles() {
         val vault = "/v0/surfaces/vault/s1/files/e1"
-        assertEquals("$vault/versions/3/artifact/index.html?x=1", BrowserPolicy.artifactPath("/index.html?x=1", "e1", 3, vault))
-        assertEquals("$vault/versions/3/artifact/api/v1/kv", BrowserPolicy.artifactPath("/api/v1/kv", "e1", 3, vault))
+        assertEquals("$vault/versions/3/artifact/index.html?x=1", BrowserPolicy.artifactPath("/index.html?x=1", ArtifactSource.Catalog("e1"), 3, vault))
+        assertEquals("$vault/versions/3/artifact/api/v1/kv", BrowserPolicy.artifactPath("/api/v1/kv", ArtifactSource.Catalog("e1"), 3, vault))
         for (target in listOf("/", "//other/a.js", "/a/../../agents", "/%2e%2e/agents", "/a%00")) {
-            throwsBrowser(BrowserException.Kind.Forbidden) { BrowserPolicy.artifactPath(target, "e1", 3, vault) }
+            throwsBrowser(BrowserException.Kind.Forbidden) { BrowserPolicy.artifactPath(target, ArtifactSource.Catalog("e1"), 3, vault) }
         }
     }
 
@@ -189,7 +190,7 @@ class BrowserTest {
         val raw = "PUT /api/v1/kv/entry?key=a HTTP/1.1\r\nHost: page\r\nAuthorization: attacker\r\nProxy-Authorization: local\r\nX-Happy-Proxy-Route: attacker\r\n" +
             "If-Match: version1\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}"
         val (head, rest) = HttpHead.parse(raw.toByteArray())!!
-        val translated = head.artifactRequest("art1", 3, "native-token")
+        val translated = head.artifactRequest(ArtifactSource.Catalog("art1"), 3, "native-token")
         assertEquals("PUT /v0/artifacts/art1/api/v1/kv/entry?key=a HTTP/1.1", translated.line)
         assertEquals("Bearer native-token", translated.value("Authorization"))
         assertEquals("version1", translated.value("If-Match"))
@@ -197,7 +198,7 @@ class BrowserTest {
         assertNull(translated.value("Proxy-Authorization"))
         assertNull(translated.value("X-Happy-Proxy-Route"))
         assertArrayEquals("{}".toByteArray(), rest)
-        throwsBrowser(BrowserException.Kind.Malformed) { head("CONNECT x:80 HTTP/1.1\r\n\r\n").artifactRequest("art1", 3, "t") }
+        throwsBrowser(BrowserException.Kind.Malformed) { head("CONNECT x:80 HTTP/1.1\r\n\r\n").artifactRequest(ArtifactSource.Catalog("art1"), 3, "t") }
     }
 
     @Test fun responsePreservesErrorStatusAndDuplicateCookies() {

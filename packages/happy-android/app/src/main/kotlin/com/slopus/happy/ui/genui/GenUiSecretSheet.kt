@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentClient
+import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.genui.GenUiActions
 import com.slopus.happy.genui.SecretPrefill
 import com.slopus.happy.ui.components.HappyTextField
@@ -96,7 +97,7 @@ object GenUiSecretTags {
 
 /** A secret button tapped: which version and element, and what its form starts with. */
 @Immutable
-data class SecretAsk(val artifactId: String, val version: Int, val element: String, val prefill: SecretPrefill, val name: String?)
+data class SecretAsk(val source: ArtifactSource, val version: Int, val element: String, val prefill: SecretPrefill, val name: String?)
 
 internal object SecretSheetSpec {
     val title = happyTextStyle(fontSize = 17, lineHeight = 22, weight = FontWeight.SemiBold)
@@ -184,7 +185,7 @@ fun GenUiSecretSheet(ask: SecretAsk, api: GenUiSecretApi, onSaved: (SecretSaved)
         val changing = draft.changing
         scope.launch {
             try {
-                val done = api.save(ask.artifactId, ask.version, ask.element, id, draft.form())
+                val done = api.save(ask.source, ask.version, ask.element, id, draft.form())
                 draft.forget()
                 retry = null
                 saved = done

@@ -8,9 +8,9 @@
     <string name="handbook_untitled_folder">無題のフォルダ</string>
     <string name="handbook_always_in_context">常にコンテキストに含む</string>
     <string name="handbook_security">セキュリティ文書</string>
-    <string name="handbook_unapplied">未適用の変更</string>
-    <string name="handbook_unapplied_note">このページにはまだ適用されていない変更があります。表示しているのは適用済みの内容です。</string>
-    <string name="handbook_draft_only">このページはまだ適用されていません。これは下書きです。</string>
+    <string name="handbook_behind">エージェントはまだこのページの最新のテキストに従っていません。</string>
+    <string name="handbook_behind_context_limit">エージェントはまだこのページの最新のテキストに従っていません。常にコンテキストに含まれるページの合計がサイズの上限を超えています。</string>
+    <string name="handbook_behind_security_limit">エージェントはまだこのページの最新のテキストに従っていません。セキュリティ文書の合計がサイズの上限を超えています。</string>
     <string name="handbook_empty_title">ハンドブックは空です</string>
     <string name="handbook_empty_body">チームとそのエージェントが書いたページがここに表示されます。</string>
     <string name="handbook_no_results">「%1$s」に一致するページはありません</string>

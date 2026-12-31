@@ -8,9 +8,9 @@
     <string name="handbook_untitled_folder">无标题文件夹</string>
     <string name="handbook_always_in_context">始终在上下文中</string>
     <string name="handbook_security">安全文档</string>
-    <string name="handbook_unapplied">未应用的更改</string>
-    <string name="handbook_unapplied_note">此页面有尚未应用的更改。这里显示的是已应用的内容。</string>
-    <string name="handbook_draft_only">此页面尚未应用。这是它的草稿。</string>
+    <string name="handbook_behind">智能体尚未遵循此页面的最新内容。</string>
+    <string name="handbook_behind_context_limit">智能体尚未遵循此页面的最新内容。始终在上下文中的页面总大小超出上限。</string>
+    <string name="handbook_behind_security_limit">智能体尚未遵循此页面的最新内容。安全文档的总大小超出上限。</string>
     <string name="handbook_empty_title">手册为空</string>
     <string name="handbook_empty_body">你的团队及其智能体编写的页面会显示在这里。</string>
     <string name="handbook_no_results">没有与“%1$s”匹配的页面</string>

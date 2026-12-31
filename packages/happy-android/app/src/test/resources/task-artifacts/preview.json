@@ -1,0 +1,20 @@
+{
+ "request": {
+  "as": "the task's owner",
+  "method": "GET",
+  "path": "/v0/task-artifacts/f75uk0di20uyv4fw8i1zjwfv/versions/1/previews/chart.png"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "cache-control": "private, no-store",
+   "content-disposition": "inline; filename=\"chart.webp\"",
+   "content-length": "103562",
+   "content-security-policy": "sandbox allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads allow-pointer-lock",
+   "content-type": "image/webp",
+   "etag": "\"22bdf6889a1b880bf183ef1854d151db58d5a3ee94fb9e7148e493bf8e1a26b2\"",
+   "x-content-type-options": "nosniff"
+  },
+  "body": "(binary, not saved)"
+ }
+}

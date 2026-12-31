@@ -183,13 +183,13 @@ class HomeRowOpeners(
     val onOpenAutomations: () -> Unit = {},
     /** The Widgets page, on the widget given (a `widget:` entry's own) or at its top. */
     val onOpenWidgets: (String?) -> Unit = {},
-    /** Handbook, Memory, Files, a vault or a server's project. */
+    /** Quests, Handbook, Memory, Files or a vault. */
     val onOpenTeamPage: (AgentFeedRow) -> Unit = {},
 ) {
     /** [shared] opens a Space or automaton shared with the person ([LocalSharedRowActions]). */
     fun open(row: AgentFeedRow, shared: SharedRowActions? = null) {
         when (row) {
-            AgentFeedRow.Handbook, AgentFeedRow.Memory, AgentFeedRow.Files, is AgentFeedRow.ServerProject, is AgentFeedRow.Artifact, is AgentFeedRow.Vault, is AgentFeedRow.Link, AgentFeedRow.SpacesCatalog -> onOpenTeamPage(row)
+            AgentFeedRow.Quests, AgentFeedRow.Handbook, AgentFeedRow.Memory, AgentFeedRow.Files, is AgentFeedRow.Artifact, is AgentFeedRow.Vault, is AgentFeedRow.Link, AgentFeedRow.SpacesCatalog -> onOpenTeamPage(row)
             is AgentFeedRow.Conversation -> onOpen(row.agentId)
             is AgentFeedRow.AgentEntry -> onOpen(row.agentId)
             AgentFeedRow.Artifacts -> onOpenArtifacts()
@@ -831,7 +831,6 @@ internal fun tileLabel(row: AgentFeedRow): String = when (row) {
     is AgentFeedRow.Channel -> "#${row.name}"
     is AgentFeedRow.DirectMessage -> com.slopus.happy.ui.messaging.dmTitle(row.people)
     is AgentFeedRow.OpenSpace -> row.title
-    is AgentFeedRow.ServerProject -> row.name
     is AgentFeedRow.Artifact -> row.summary.title.ifBlank { stringResource(R.string.agent_artifacts_untitled) }
     AgentFeedRow.SpacesCatalog -> stringResource(R.string.spaces_title)
     is AgentFeedRow.AgentEntry -> row.title.ifBlank { stringResource(R.string.session_new_chat) }
@@ -842,7 +841,7 @@ internal fun tileLabel(row: AgentFeedRow): String = when (row) {
     AgentFeedRow.Pipelines -> stringResource(R.string.pipelines_title)
     AgentFeedRow.Automations -> stringResource(R.string.automations_title)
     AgentFeedRow.Widgets -> stringResource(R.string.widgets_title)
-    AgentFeedRow.Handbook, AgentFeedRow.Memory, AgentFeedRow.Files -> teamPageTitle(row)
+    AgentFeedRow.Quests, AgentFeedRow.Handbook, AgentFeedRow.Memory, AgentFeedRow.Files -> teamPageTitle(row)
     is AgentFeedRow.Widget -> row.widget.name
     is AgentFeedRow.Shared -> row.title.ifBlank { stringResource(sharedKindWord(row.item)) }
     AgentFeedRow.Plugins -> stringResource(R.string.plugins_title)

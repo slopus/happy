@@ -10,6 +10,7 @@ import HappyWire
 public enum SettingsLinkPlace: Equatable, Sendable {
     /// The connection's Settings.
     case general
+    case systemNotifications
     case profile
     /// The computer's Voice page.
     case voice
@@ -50,6 +51,7 @@ public enum SettingsLinkPlace: Equatable, Sendable {
         let web = HappyCloud.webSettings(server: server, page: page, setting: setting).map(SettingsLinkPlace.web)
         switch page {
         case .general: return .general
+        case .notifications: return .systemNotifications
         case .account: return .profile
         case .voice: return .voice
         case .servers: return cloud ? .servers : .general

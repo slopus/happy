@@ -49,7 +49,7 @@ object HappyShareLinks {
     private sealed interface Target {
         data class Agent(val id: String, val role: HappyShareRole? = null) : Target
         data class Artifact(val id: String, val version: Int? = null) : Target
-        /** A workspace, project, surface or user: [host] is its plural. */
+        /** A workspace, project, quest, surface or user: [host] is its plural. */
         data class Entity(val host: String, val id: String) : Target
         data class Service(val workspaceId: String, val id: String) : Target
         /** [owner] is `agents` or `workspaces`; [path] is decoded, relative to the workspace root. */
@@ -68,7 +68,7 @@ object HappyShareLinks {
     private const val NUMBER = "[1-9][0-9]{0,8}"
     private const val INSTANCE = "[a-z][a-z0-9]{23}"
     private const val ENCODED_PATH = "[A-Za-z0-9\\-._~!$&'*+,;=:@%/]+"
-    private const val HOSTS = "agents|artifacts|workspaces|projects|surfaces|users"
+    private const val HOSTS = "agents|artifacts|workspaces|projects|quests|surfaces|users"
 
     // matchEntire throughout: Java's `$` would also match before a final line break, JavaScript's doesn't.
     private val VERSIONED = Regex("^([0-9]+)/")
@@ -227,7 +227,7 @@ object HappyShareLinks {
         return url
     }
 
-    private val ENTITY_HOSTS = setOf("workspaces", "projects", "surfaces", "users")
+    private val ENTITY_HOSTS = setOf("workspaces", "projects", "quests", "surfaces", "users")
 
     /** An instance link as a share link, or null for anything that is not exactly one. */
     private fun instanceUrlParse(url: String, role: HappyShareRole?): Link? {

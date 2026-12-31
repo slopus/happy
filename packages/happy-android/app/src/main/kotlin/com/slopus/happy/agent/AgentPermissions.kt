@@ -59,8 +59,8 @@ object Permission {
  * nothing is granted, so no control shows only to be refused. Any other
  * server decides for itself: nothing gated. Controls follow [granted],
  * not [owner] or [teams]: owners are granted everything. The one
- * exception is the server's read receipts, which the server lets only
- * its [owner] change (Settings › Server).
+ * exception is Settings › Server, where only the [owner] may change
+ * Happy MCP or the server's read receipts.
  */
 data class ServerPermissions(
     val gated: Boolean,

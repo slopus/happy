@@ -28,7 +28,7 @@ private val READ_TOOLS = setOf(
     "Read", "read", "NotebookRead", "LS", "read_file", "read_agent_history", "view_image", "get_provider_usage", "get_goal", "agent_info",
 )
 private val SEARCH_TOOLS = setOf(
-    "Grep", "Glob", "grep", "search", "WebSearch", "list_dir", "list_agents", "list_projects", "list_workspaces",
+    "Grep", "Glob", "grep", "search", "WebSearch", "list_dir", "list_agents", "list_projects", "list_quests", "list_workspaces",
     "list_workspace_sessions", "TaskList",
 )
 private val WEB_TOOLS = setOf("WebFetch")
@@ -67,7 +67,7 @@ val HappyToolDisplay: Map<String, Pair<ToolCategory, Int>> = buildMap {
     )
     t(
         ToolCategory.Search,
-        "list_tasks" to R.string.tool_title_list_tasks, "list_workspaces" to R.string.tool_title_list_workspaces, "list_projects" to R.string.tool_title_list_projects,
+        "list_tasks" to R.string.tool_title_list_tasks, "list_workspaces" to R.string.tool_title_list_workspaces, "list_projects" to R.string.tool_title_list_projects, "list_quests" to R.string.tool_title_list_quests,
         "list_workflows" to R.string.tool_title_list_workflows, "list_scheduled_messages" to R.string.tool_title_list_scheduled_messages,
         "list_presences" to R.string.tool_title_list_presences, "list_secrets" to R.string.tool_title_list_secrets, "list_mcp_servers" to R.string.tool_title_list_mcp_servers,
         "list_mcp_tools" to R.string.tool_title_list_mcp_tools, "list_mcp_resources" to R.string.tool_title_list_mcp_resources,

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.artifacts.ArtifactClient
+import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.auth.ExpoSecureStore
 import com.slopus.happy.connection.AgentConnectionCredentials
 import com.slopus.happy.connection.AgentConnections
@@ -267,16 +268,14 @@ class AgentSessionTest {
         val releaseChat = java.util.concurrent.CountDownLatch(1)
         val used = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
         val opened = java.util.concurrent.atomic.AtomicInteger()
-        val streamAsked = java.util.concurrent.atomic.AtomicBoolean()
+        val handoffs = java.util.concurrent.CopyOnWriteArrayList<String>()
         val warms = java.util.concurrent.atomic.AtomicInteger()
         val manager = sessions { object : Transport by agent {
             override suspend fun stream(path: String, credential: String, headers: Map<String, String>, silenceMillis: Long): TransportStream {
-                streamAsked.set(true)
                 releaseStreamHead.await()
                 return agent.stream(path, credential, headers, silenceMillis)
             }
             override suspend fun warm(count: Int) {
-                if (warms.get() == 0) assertFalse(streamAsked.get()) else assertTrue(streamAsked.get())
                 assertEquals(2, count)
                 pool.warm(count) {
                     val number = opened.incrementAndGet()
@@ -311,9 +310,14 @@ class AgentSessionTest {
             override suspend fun close() { pool.shut(); agent.close() }
         } }
         try {
+            // Its asks are watched from before it connects: the transport's own turn at each comes whenever its thread runs.
+            foreground.value = false
             val session = manager.session(id)!!
+            session.client.observeAsk = { method, path -> if (method == "WARM" || method == "STREAM") handoffs += "$method $path" }
+            foreground.value = true
             // The first warm starts before the stream; later connects still warm after handoff.
             withTimeout(10_000) { warmed.await() }
+            eventually({ handoffs.toList() }) { it == listOf("WARM 2", "STREAM /v0/events/stream") }
             releaseStreamHead.complete(Unit)
             withTimeout(10_000) { homeStarted.await() }
             assertEquals(2, pool.count)
@@ -337,6 +341,7 @@ class AgentSessionTest {
             agent.frames = Channel(Channel.UNLIMITED)
             old.close()
             eventually({ warms.get() }) { it == 2 }
+            assertEquals(listOf("STREAM /v0/events/stream", "WARM 2"), handoffs.drop(2))
             assertEquals(2, pool.count)
             assertEquals(2, opened.get())
         } finally { releaseChat.countDown(); pool.shut() }
@@ -374,7 +379,7 @@ class AgentSessionTest {
         active.emit(true)
         eventually({ session.catalog.value.loaded }) { it }
         eventually({ handoffs.toList() }) { "STREAM /v0/events/stream" in it }
-        assertEquals("warm 2", events.first())
+        eventually({ events.toList() }) { "warm 2" in it }
         assertEquals(listOf(false), cacheAtWarm.toList())
         assertEquals(listOf("WARM 2", "STREAM /v0/events/stream"), handoffs.toList())
         assertFalse(releaseWarm.isCompleted)
@@ -652,10 +657,10 @@ class AgentSessionTest {
                 }
             }
         }
-        ArtifactClient(sessions.session(other)!!.client).file("r1", 2, "images/plot #1.png")
+        ArtifactClient(sessions.session(other)!!.client).file(ArtifactSource.Catalog("r1"), 2, "images/plot #1.png")
         assertEquals(listOf(Triple("other-addr", "other-token", "/v0/artifacts/r1/versions/2/files/images/plot%20%231.png")), seen)
         seen.clear()
-        ArtifactClient(sessions.session(id)!!.client).file("r1", 2, "report.md")
+        ArtifactClient(sessions.session(id)!!.client).file(ArtifactSource.Catalog("r1"), 2, "report.md")
         assertEquals(listOf(Triple("addr", "token", "/v0/artifacts/r1/versions/2/files/report.md")), seen)
     }
 

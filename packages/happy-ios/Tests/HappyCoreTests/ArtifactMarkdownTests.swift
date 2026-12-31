@@ -120,4 +120,15 @@ final class ArtifactMarkdownTests: XCTestCase {
             .text([MarkdownSpan(text: "one two")]),
         ])
     }
+
+    /// A document's quotes are quotes, as a conversation's are.
+    func testAQuoteInADocumentIsAQuote() {
+        func plain(_ text: String) -> [MarkdownSpan] { [MarkdownSpan(text: text)] }
+        XCTAssertEqual(LegacyMarkdown.parse("Before\n\n> Small and\n> **finished**\n\nAfter", frontmatter: true), [
+            .text(plain("Before")),
+            .quote([.text([MarkdownSpan(text: "Small and "), MarkdownSpan(styles: [.bold], text: "finished")])], text: "Small and\n**finished**"),
+            .text(plain("After")),
+        ])
+        XCTAssertEqual(LegacyMarkdown.parse("> said"), [.text(plain("> said"))], "what isn't a document is read as it was")
+    }
 }

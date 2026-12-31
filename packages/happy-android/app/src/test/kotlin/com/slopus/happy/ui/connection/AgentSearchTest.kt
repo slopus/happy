@@ -18,8 +18,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.slopus.happy.agent.SurfaceType
-import org.junit.Assume.assumeFalse
-import org.junit.Assume.assumeTrue
 
 /**
  * Home's search: what an empty search shows (happy-ios SearchTests), the
@@ -45,13 +43,13 @@ class AgentSearchTest {
             is AgentFeedRow.Folder -> row.name
             is AgentFeedRow.Surface -> row.name
             is AgentFeedRow.Vault -> row.name
-            is AgentFeedRow.ServerProject -> row.name
             AgentFeedRow.Artifacts -> "Artifacts"
             is AgentFeedRow.OpenSpace -> null
             AgentFeedRow.Plugins -> "Plugins"
             AgentFeedRow.Pipelines -> "Pipelines"
             AgentFeedRow.Automations -> "Automations"
             AgentFeedRow.Widgets -> "Widgets"
+            AgentFeedRow.Quests -> "Quests"
             AgentFeedRow.Handbook -> "Handbook"
             AgentFeedRow.Memory -> "Memory"
             AgentFeedRow.Files -> "Files"
@@ -211,10 +209,30 @@ class AgentSearchTest {
         ),
     )
 
+    /** A quest in no row of home is found from the list the feed carries, one home has as its row, each under its conversation's key; and their page. */
+    @Test
+    fun aServersQuestsAndTheirPageAreFoundByName() {
+        val quests = listOf(com.slopus.happy.quests.Quest("q1", "Bridge", taskId = "t1"), com.slopus.happy.quests.Quest("q2", "Tower", taskId = "t2"), com.slopus.happy.quests.Quest("q3", "Old tower"))
+        val shown = AgentFeed.derive(catalog(sample), quests = true, questList = quests)
+        fun found(feed: AgentFeed, query: String) = agentSearchResults(feed, query, label, words, emptyList(), emptyList()).map { it.key }
+        assertEquals("one with no task opens nothing", listOf("agent:q2"), found(shown, "tower"))
+        // The daemon's is the same one, and one the phone doesn't hold is a quest by what it says it is.
+        fun hit(agent: String, title: String) = com.slopus.happy.search.SearchHit.parse(
+            kotlinx.serialization.json.Json.parseToJsonElement("""{"type":"task","key":"task:t-$agent","rank":1,"taskId":"t-$agent","agentId":"$agent","title":"$title","archived":true,"about":{"kind":"quest","id":"$agent","format":1},"avatar":{"kind":"emoji","emoji":"🚀"}}"""), cloud = true,
+        )!!
+        fun drawn(feed: AgentFeed) = agentSearchResults(feed, "tower", label, words, emptyList(), emptyList(), remote = com.slopus.happy.search.SearchAnswer("tower", listOf(hit("q2", "Tower"), hit("q9", "Tower 9"))), cloud = true)
+            .filterIsInstance<AgentSearchResult.Found>().map { found ->
+                Triple(found.key, found.detail, ((found.local as? AgentSearchResult.Home)?.item as? AgentHomeItem.Row)?.row?.let { (it as AgentFeedRow.Conversation).content?.wire })
+            }
+        assertEquals(listOf(Triple("agent:q2", "Quest", "quest"), Triple("agent:q9", "Quest · Archived", "quest")), drawn(shown))
+        assertEquals(listOf(null, null), drawn(AgentFeed.derive(catalog(sample))).map { it.third })
+        assertEquals("home:quests", found(shown, "quests").first())
+        val off = AgentFeed.derive(catalog(sample), quests = false, questList = quests)
+        assertEquals(emptyList<String>(), found(off, "tower") + found(off, "quests"))
+    }
+
     @Test
     fun aQueryFindsArtifactsAndSurfacesRankedAsDesktopRanksThem() {
-        // Searches chats and vaults, hidden for now (desktop ce24ec454 skips its own).
-        assumeTrue(SurfaceType.VAULTS_ENABLED)
         assertEquals(
             listOf(
                 // Names that start with it: the person's own, the latest changed first; then a Surface they aren't in.
@@ -238,13 +256,12 @@ class AgentSearchTest {
     }
 
     /**
-     * Chats and vaults are hidden for now, and a system monitor is in
-     * Settings (desktop ce24ec454): none is found, nor any vault's files
-     * and folders the daemon finds.
+     * People talk in channels, so a chat Surface is hidden, and a system
+     * monitor is in Settings (desktop ce24ec454): neither is found, by the
+     * phone or by the daemon. A vault is, with its files and folders.
      */
     @Test
-    fun chatsVaultsAndSystemMonitorsAreNotFound() {
-        assumeFalse(SurfaceType.VAULTS_ENABLED)
+    fun chatsAndSystemMonitorsAreNotFoundAndVaultsAre() {
         val hidden = AgentSearchSources(
             surfaces = listOf(
                 AgentSearchSources.Surface(AgentFeedRow.Surface("v1", "Plan vault", "vault"), joined = true),
@@ -262,16 +279,13 @@ class AgentSearchTest {
                 SearchHit.Agent("agent:at3", 5, "at3", "Plan the launch", "task", workspaceId = "wt3"),
             ),
         )
-        assertEquals(listOf("agent:at3"), found("plan", hidden, remote))
-        assertEquals(emptyList<String>(), found("vault", hidden))
-        assertFalse(SurfaceType.shown("system_monitor"))
+        assertEquals(setOf("agent:at3", "surface:v1", "vault_file:f1", "vault_folder:p1"), found("plan", hidden, remote).toSet())
+        for (kind in listOf("system_monitor", "chat")) assertFalse(kind, SurfaceType.shown(kind))
         assertTrue(SurfaceType.shown("artifact"))
     }
 
     @Test
     fun theDaemonsResultsFuseWithThePhonesByKey() {
-        // Searches chats and vaults, hidden for now (desktop ce24ec454 skips its own).
-        assumeTrue(SurfaceType.VAULTS_ENABLED)
         val remote = SearchAnswer(
             "plan",
             listOf(
@@ -325,8 +339,6 @@ class AgentSearchTest {
 
     @Test
     fun theDaemonsResultsSayWhatAndWhereTheyAreAsOnDesktop() {
-        // Searches chats and vaults, hidden for now (desktop ce24ec454 skips its own).
-        assumeTrue(SurfaceType.VAULTS_ENABLED)
         val remote = SearchAnswer(
             "launch",
             listOf(
@@ -442,8 +454,6 @@ class AgentSearchTest {
      */
     @Test
     fun launchListsAsDesktopListsIt() {
-        // Searches chats and vaults, hidden for now (desktop ce24ec454 skips its own).
-        assumeTrue(SurfaceType.VAULTS_ENABLED)
         val launch = AgentSearchSources(
             surfaces = listOf(
                 AgentSearchSources.Surface(AgentFeedRow.Surface("drive", "Company Drive", "vault"), joined = true, updatedAt = 1_794_160_538_338),

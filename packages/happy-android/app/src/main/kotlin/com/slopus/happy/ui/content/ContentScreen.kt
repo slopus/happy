@@ -64,6 +64,7 @@ import com.slopus.happy.agent.HappyUrls
 import com.slopus.happy.content.ContentTask
 import com.slopus.happy.text.errorText
 import com.slopus.happy.todos.TodoListState
+import com.slopus.happy.ui.artifacts.ArtifactMenuItems
 import com.slopus.happy.ui.artifacts.PlaceScaffold
 import com.slopus.happy.ui.chat.rememberCopyText
 import com.slopus.happy.ui.components.Alert
@@ -80,6 +81,7 @@ import com.slopus.happy.ui.connection.placeholderColor
 import com.slopus.happy.ui.connection.rememberTaskIconActions
 import com.slopus.happy.ui.conversation.ConversationDetailsRoute
 import com.slopus.happy.ui.documents.DocumentScreen
+import com.slopus.happy.ui.references.ReferenceOpener
 import com.slopus.happy.ui.shares.LocalShareSheet
 import com.slopus.happy.ui.shares.Shareable
 import com.slopus.happy.ui.theme.HappyTheme
@@ -101,7 +103,15 @@ object ContentSpec {
 }
 
 /** Where a task's page with content goes from it. */
-internal class ContentPlaces(val connectionId: String, val onBack: () -> Unit, val open: (Any) -> Unit)
+internal class ContentPlaces(
+    val connectionId: String,
+    val onBack: () -> Unit,
+    val open: (Any) -> Unit,
+    /** The app's own links in the content. */
+    val opener: ReferenceOpener,
+    /** Brings the task's conversation into view at its newest end, where what the content is about to send it shows. */
+    val converse: () -> Unit,
+)
 
 /** What a kind's page ([ContentLook.page]) is given: whose content it draws, and the bar every kind has. */
 internal class ContentPage(
@@ -116,8 +126,8 @@ internal class ContentPage(
     val room: ViewersRoom,
     /** The bar's picture and title, over what the kind says under them. */
     val heading: @Composable (subtitle: String?) -> Unit,
-    /** The bar's end, but for who else is on the page. */
-    val actions: @Composable () -> Unit,
+    /** The bar's end, but for who else is on the page; its menu has the kind's own [ArtifactMenuItems] too, where the page has some. */
+    val actions: @Composable (own: ArtifactMenuItems?) -> Unit,
     val places: ContentPlaces,
 )
 
@@ -138,7 +148,7 @@ internal fun ContentScreen(session: AgentSession, content: ContentTask, fresh: B
     val icons = session.entityIconsAvailable.collectAsStateWithLifecycle().value
     val edits = rememberTaskIconActions(session, pictures, icons, away = true)
     val edit: (() -> Unit)? = content.taskId?.takeIf { content.writes && pictures && edits.editable(it) }?.let { taskId ->
-        { edits.edit(taskId, content.title.orEmpty()) { size, radius -> ContentMark(content.kind, size, radius) } }
+        { edits.edit(taskId, content.title.orEmpty()) { size, radius -> ContentMark(content.kind, content.agentId, size, radius) } }
     }
     // Typed over once: coming back to the page doesn't take the title up again.
     var naming by rememberSaveable { mutableStateOf(fresh) }
@@ -149,7 +159,7 @@ internal fun ContentScreen(session: AgentSession, content: ContentTask, fresh: B
         label = if (content.writes) null else stringResource(R.string.content_view_only),
         room = room,
         heading = { subtitle -> ContentHeading(content, naming, subtitle, room, onNamed = { naming = false }, onPicture = edit, onTitle = { session.retitle(content, it) }) },
-        actions = { ContentActions(session, content, edit, places, sidebar) },
+        actions = { own -> ContentActions(session, content, edit, places, sidebar, own) },
         places = places,
     )
     content.kind.look.page(page)
@@ -159,7 +169,7 @@ internal fun ContentScreen(session: AgentSession, content: ContentTask, fresh: B
 @Composable
 internal fun DocumentContent(page: ContentPage) = DocumentScreen(
     page.session, page.content.agentId, page.title, page.places.onBack,
-    menu = { page.actions() },
+    menu = { page.actions(null) },
     library = page.session.ownDocuments,
     viewing = ViewerTarget.agent(page.content.agentId),
     editable = page.content.writes,
@@ -178,7 +188,7 @@ internal fun TodoListTaskContent(page: ContentPage) {
     val actions = rememberTodoActions(session, id, page.places.open, session.todoLists) { todo -> TaskTodoRoute(page.places.connectionId, id, todo.id, todo.heading ?: todo.text) }
     PlaceScaffold(page.title, page.places.onBack, tag = ContentTags.SCREEN, heading = { page.heading(page.label) }, actions = {
         ViewersSlot(session, ViewerTarget.agent(id), room = page.room)
-        page.actions()
+        page.actions(null)
     }, wallpaper = true) { TodoListContent(todos, actions, readOnly = !page.content.writes, rings = page.content.writes, underBar = true, takesFocus = page.takesFocus) }
 }
 
@@ -199,7 +209,7 @@ internal fun ContentHeading(content: ContentTask, naming: Boolean, subtitle: Str
             Modifier.padding(end = ContentSpec.pictureGap).size(ContentSpec.picture)
                 .then(if (onPicture != null) Modifier.clickable(role = Role.Button, onClickLabel = editWords, onClick = onPicture).semantics { contentDescription = editWords } else Modifier)
                 .testTag(ContentTags.PICTURE),
-        ) { content.icon?.let { EntityIconMark(it, ContentSpec.picture) } ?: ContentMark(content.kind, ContentSpec.picture) }
+        ) { content.icon?.let { EntityIconMark(it, ContentSpec.picture) } ?: ContentMark(content.kind, content.agentId, ContentSpec.picture) }
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ContentSpec.lockGap)) {
                 if (content.private && !content.draft) com.slopus.happy.ui.components.Icon(Ionicon.LockClosed, ContentSpec.lock, colors.text, Modifier.testTag(ContentTags.LOCK))
@@ -312,7 +322,7 @@ private fun TitleField(content: ContentTask, naming: Boolean, room: ViewersRoom,
 
 /** The bar's end: a draft's Shared or Private, the sidebar's button, and the menu. */
 @Composable
-internal fun ContentActions(session: AgentSession, content: ContentTask, onEdit: (() -> Unit)?, places: ContentPlaces, sidebar: ContentSidebar) {
+internal fun ContentActions(session: AgentSession, content: ContentTask, onEdit: (() -> Unit)?, places: ContentPlaces, sidebar: ContentSidebar, own: ArtifactMenuItems? = null) {
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
@@ -325,8 +335,8 @@ internal fun ContentActions(session: AgentSession, content: ContentTask, onEdit:
     LaunchedEffect(content.private) { if (picked == content.private) picked = null }
     ContentMenu(
         content = content.copy(private = picked ?: content.private),
-        sidebarShown = sidebar.open,
-        onSidebar = { if (sidebar.open) sidebar.close() else sidebar.open() },
+        sidebarShown = sidebar.shown,
+        onSidebar = { if (sidebar.shown) sidebar.close() else sidebar.open() },
         onPrivate = if (!content.draft || !content.writes || !privates || content.taskId == null) null else { private ->
             haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
             picked = private
@@ -344,8 +354,9 @@ internal fun ContentActions(session: AgentSession, content: ContentTask, onEdit:
         },
         onEdit = onEdit,
         onLink = { HappyLink.Reference(HappyReferenceKind.Agent, content.agentId).let { link -> copy(sheet?.linkOf(Shareable(link, "")) ?: HappyUrls.format(link)) } },
-        onPast = { places.open(content.kind.look.pastRoute(places.connectionId, content.agentId)) },
+        onPast = { past -> places.open(past.route(places.connectionId, content.agentId)) },
         onDetails = { places.open(ConversationDetailsRoute(places.connectionId, content.agentId)) },
+        own = own,
     )
     failed?.let { HappyAlert(it) { failed = null } }
 }
@@ -358,9 +369,10 @@ internal fun ContentMenu(
     onPrivate: ((Boolean) -> Unit)?,
     onEdit: (() -> Unit)?,
     onLink: () -> Unit,
-    onPast: () -> Unit,
+    onPast: (ContentPast) -> Unit,
     onDetails: () -> Unit,
     sidebarShown: Boolean = false,
+    own: ArtifactMenuItems? = null,
 ) {
     if (onPrivate != null) ContentPrivacy(content.private, onPrivate)
     IconButton(onSidebar, Modifier.testTag(ContentTags.SIDEBAR)) {
@@ -374,7 +386,8 @@ internal fun ContentMenu(
             fun ColumnScope.entry(words: Int, tag: String, run: () -> Unit) = HappyMenuItem(stringResource(words), onClick = { menu = false; run() }, modifier = Modifier.testTag(tag))
             onEdit?.let { entry(R.string.entity_icon_edit, ContentTags.EDIT, it) }
             entry(R.string.sidebar_layout_copy_link, ContentTags.LINK, onLink)
-            entry(content.kind.look.past, ContentTags.PAST, onPast)
+            content.kind.look.past?.let { past -> entry(past.words, ContentTags.PAST) { onPast(past) } }
+            own?.invoke(this) { menu = false }
             // Everything else a task has: private for good, archiving, its members and files.
             entry(R.string.conversation_details, ContentTags.DETAILS, onDetails)
         }

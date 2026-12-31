@@ -10,6 +10,8 @@
     <string name="cloud_settings_owner_team">サーバー</string>
     <string name="cloud_settings_owner_mine">自分</string>
     <string name="cloud_settings_owner_agent">エージェント</string>
+    <string name="cloud_settings_general">一般</string>
+    <string name="cloud_settings_happy_mcp_footer">メンバーは外部アプリを接続してタスクを閲覧できます。許可を与えると、アプリはタスクの作成やメッセージの送信もできます。オフにすると、これらのアプリとの接続が解除されます。MCP サーバーのインストールは別の設定です。</string>
 
     <string name="voice_status_bar_tap_to_end">タップして終了</string>
     <string name="voice_status_bar_connecting">接続中…</string>

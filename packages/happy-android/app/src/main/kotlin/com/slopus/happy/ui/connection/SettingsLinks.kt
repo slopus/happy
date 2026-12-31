@@ -25,6 +25,7 @@ import kotlinx.coroutines.CoroutineScope
 sealed interface SettingsPlace {
     /** The connection's Settings, which lists every account on the phone too. */
     data object General : SettingsPlace
+    data object Notifications : SettingsPlace
     data object Profile : SettingsPlace
     data object Sharing : SettingsPlace
     data object Voice : SettingsPlace
@@ -68,6 +69,7 @@ object SettingsLinks {
      */
     fun place(page: String, server: String?, cloud: Boolean, query: Map<String, String> = emptyMap(), setting: String? = null): SettingsPlace? = when (page) {
         "general" -> SettingsPlace.General
+        "notifications" -> SettingsPlace.Notifications
         "account" -> SettingsPlace.Profile
         "sharing" -> SettingsPlace.Sharing
         "voice" -> SettingsPlace.Voice
@@ -158,6 +160,7 @@ fun NavHostController.openSettingsLink(graph: AppGraph, connectionId: String, li
         HappyCloud.webSettings(server, link.page, setting = link.setting)?.let(openWeb) ?: navigate(SettingsRoute())
     }
     when (val place = SettingsLinks.place(graph, connectionId, link.page, link.query, link.setting)) {
+        SettingsPlace.Notifications -> Unit // Only an in-app tap in HappyLinks.open may launch system settings.
         SettingsPlace.General -> openGeneralSettings(connectionId, link.setting?.takeIf {
             // Appearance leaves these out where the server has none.
             when (it) {

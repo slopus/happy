@@ -33,6 +33,15 @@ class CloudPushApiTest {
     }
     private fun api(server: Server) = CloudPushApi(AgentClient(server, "server-bearer", cloud = true))
 
+    @Test fun statusIsAuthenticatedAndCarriesOnlyOsFactsAndOptionalRegistration() = runTest {
+        val server = Server()
+        val status = CloudPushStatus(CloudPushStatus.Authorization.Denied, CloudPushStatus.Channel.Unknown, null)
+        api(server).report(status, null)
+        assertEquals(Asked("PUT", "/v0/cloud/push/status", """{"platform":"android","authorization":"denied","urgentChannel":"unknown","bypassDnd":null}""", emptyMap()), server.asked.single())
+        api(server).report(CloudPushStatus(CloudPushStatus.Authorization.Authorized, CloudPushStatus.Channel.Disabled, false), id)
+        assertEquals("""{"platform":"android","authorization":"authorized","urgentChannel":"disabled","bypassDnd":false,"registrationId":"$id"}""", server.asked.last().body)
+    }
+
     @Test fun registrationExposesOnlyWrapperAndContractMetadata() = runTest {
         val server = Server().apply { body = registered() }
         assertEquals(registration, api(server).register(id, HappyPushToken.parse(token)!!, "com.slopus.happy.dev", "en-US"))

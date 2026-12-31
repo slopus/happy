@@ -69,6 +69,7 @@
     <string name="reference_unavailable_agent">un agent no disponible</string>
     <string name="reference_unavailable_workspace">un espai de treball no disponible</string>
     <string name="reference_unavailable_project">un projecte no disponible</string>
+    <string name="reference_unavailable_quest">una missió no disponible</string>
     <string name="reference_unavailable_service">un servei no disponible</string>
     <string name="reference_unavailable_user">una persona no disponible</string>
     <string name="reference_unavailable_surface">un espai no disponible</string>

@@ -30,6 +30,7 @@ class CloudWebLinksTest {
             "happy://agents/a1" to "https://acme.happybases.com/agents/a1",
             "happy://workspaces/w1" to "https://acme.happybases.com/workspaces/w1",
             "happy://projects/p1" to "https://acme.happybases.com/projects/p1",
+            "happy://quests/q1" to "https://acme.happybases.com/quests/q1",
             "happy://surfaces/s1" to "https://acme.happybases.com/surfaces/s1",
             "happy://users/u1" to "https://acme.happybases.com/users/u1",
             "happy://workspaces/w1/services/s1" to "https://acme.happybases.com/workspaces/w1/services/s1",

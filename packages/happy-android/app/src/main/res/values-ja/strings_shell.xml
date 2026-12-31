@@ -21,5 +21,8 @@
     <string name="account_kind_restore_another_footer">別の Happy CLI アカウントに、そのシークレットキーか、そのアカウントがあるスマートフォンでサインインします。このアカウントはここに残ります。</string>
     <string name="tablet_hide_sidebar">サイドバーを非表示</string>
     <string name="tablet_show_sidebar">サイドバーを表示</string>
+    <string name="panel_resize_sidebar">サイドバーの幅を変更</string>
+    <string name="panel_resize_conversation">会話の幅を変更</string>
+    <string name="panel_reset">幅をリセット</string>
     <string name="drawer_open">メニューを開く</string>
 </resources>

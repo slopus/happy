@@ -16,5 +16,8 @@
     <string name="account_kind_restore_another_footer">비밀 키나 해당 계정이 있는 휴대폰으로 다른 Happy CLI 계정에 로그인하세요. 이 계정은 그대로 유지됩니다.</string>
     <string name="tablet_hide_sidebar">사이드바 가리기</string>
     <string name="tablet_show_sidebar">사이드바 보기</string>
+    <string name="panel_resize_sidebar">사이드바 너비 조절</string>
+    <string name="panel_resize_conversation">대화 너비 조절</string>
+    <string name="panel_reset">너비 재설정</string>
     <string name="drawer_open">메뉴 열기</string>
 </resources>

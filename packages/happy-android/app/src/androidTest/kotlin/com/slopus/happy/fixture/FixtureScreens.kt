@@ -18,6 +18,7 @@ import androidx.navigation.compose.rememberNavController
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.artifacts.ArtifactClient
 import com.slopus.happy.artifacts.ArtifactRef
+import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.Transport
 import com.slopus.happy.connection.TransportResponse
@@ -100,7 +101,7 @@ fun FixtureScreens(transport: FixtureTransport, scope: CoroutineScope, onConvers
                     ArtifactActions(
                         onBack = { nav.popBackStack() },
                         link = loader::link,
-                        fileReader = { file, progress -> files(transport).bytes(artifactId, loader.version!!.number, file.path, progress = progress) },
+                        fileReader = { file, progress -> files(transport).bytes(ArtifactSource.Catalog(artifactId), loader.version!!.number, file.path, progress = progress) },
                         artifactKey = "artifact-$artifactId",
                     )
                 },

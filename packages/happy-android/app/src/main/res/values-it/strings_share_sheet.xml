@@ -28,6 +28,7 @@
     <string name="share_kind_settings">Impostazioni</string>
     <string name="share_kind_workspace">Area di lavoro</string>
     <string name="share_kind_project">Progetto</string>
+    <string name="share_kind_quest">Missione</string>
     <plurals name="share_preview_members">
         <item quantity="one">%d membro</item>
         <item quantity="many">%d membri</item>

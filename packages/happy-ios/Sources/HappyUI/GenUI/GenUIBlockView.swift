@@ -101,7 +101,7 @@ final class GenUIAnswers {
             told.setObject(held, forKey: client)
             return held
         }()
-        let now = Dictionary(grouping: results) { $0.card.answersKey }
+        let now = Dictionary(grouping: results.filter { $0.card.isTold(by: agentId) }) { $0.card.answersKey }
         let before = held.by[agentId] ?? [:]
         held.by[agentId] = now.isEmpty ? nil : now
         for key in Set(before.keys).union(now.keys) {
@@ -151,11 +151,18 @@ final class GenUIAnswers {
         var order: [String] = []
     }
 
-    /// `artifactId`'s `version` on `client`: the same answers wherever it
+    /// `source`'s `version` on `client`: the same answers wherever it
     /// shows. A version never changes, so they are kept while it is among
     /// the client's latest `limit`.
-    static func of(_ client: AnyObject, artifactId: String, version: Int) -> GenUIAnswers {
-        of(client, key: GenUICard.version(artifactId: artifactId, version: version).answersKey)
+    static func of(_ client: AnyObject, _ source: ArtifactSource, version: Int) -> GenUIAnswers {
+        of(client, key: GenUICard.version(source, version: version).answersKey)
+    }
+
+    /// Drops the answers of every version of `source`, which the person may no longer read.
+    static func forget(_ client: AnyObject, _ source: ArtifactSource) {
+        guard let versions = clients.object(forKey: client) else { return }
+        versions.order.removeAll { $0.hasPrefix(source.key + "/") }
+        versions.answers = versions.answers.filter { !$0.key.hasPrefix(source.key + "/") }
     }
 
     static func message(_ client: AnyObject, identity: String) -> GenUIAnswers {
@@ -249,11 +256,9 @@ final class GenUIInteraction {
 
     /// A done element keeps its label and colours, its leading glyph a
     /// check (a failed one's an `x` in the danger tone); a pressable row
-    /// that is done takes the accent's soft ground, as does an applied
-    /// handbook button, which takes no more presses. VoiceOver hears "Set
-    /// up" (a plugin), "Applied" (handbook pages), "Saved" (a secret) or
-    /// "Failed". Its state can go back to none: an optimistic mark the
-    /// server didn't take.
+    /// that is done takes the accent's soft ground. VoiceOver hears "Set
+    /// up" (a plugin), "Saved" (a secret) or "Failed". Its state can go back
+    /// to none: an optimistic mark the server didn't take.
     fileprivate func showSaved(_ key: String) {
         guard let mark = secrets[key] else { return }
         let state = answers.state(key)
@@ -267,19 +272,9 @@ final class GenUIInteraction {
                 glyph.state = state
                 redraw?()
             }
-            // Applied pages are done for good: the button keeps the chosen look and takes no more presses.
-            if mark.applies, state == .done {
-                mark.node.onPress = nil
-                mark.node.pressedOpacity = nil
-                mark.node.updateStyle { style in
-                    style.backgroundColor = Color(GenUITone.accent.fill)
-                    style.borderColor = Color(GenUITone.accent.ink)
-                }
-                choose(mark)
-            }
         }
         mark.node.accessibility.hint = switch state {
-        case .done: mark.plugin ? Strings.GenUI.setUp : mark.applies ? Strings.GenUI.applied : Strings.GenUI.saved
+        case .done: mark.plugin ? Strings.GenUI.setUp : Strings.GenUI.saved
         case .failed: Strings.GenUI.failed
         case .none: nil
         }

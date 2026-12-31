@@ -25,12 +25,43 @@ public enum SplitRule {
         showsHome && isRegularWidth && width >= minWidth
     }
 
-    /// The sidebar's width: 30% of the window, as happy-app's sidebar, held
-    /// between 340 and 360. 340 is the least that keeps the account's pill
-    /// whole beside its two buttons while it says "Connecting…"; the
-    /// system's own 320 cut it.
-    public static func sidebarWidth(windowWidth: CGFloat) -> CGFloat {
-        min(360, max(340, (windowWidth * 0.3).rounded()))
+    /// The least the sidebar takes: what keeps the account's pill whole
+    /// beside its two buttons while it says "Connecting…"; the system's own
+    /// 320 cut it.
+    public static let sidebarMin: CGFloat = 340
+    /// The most: past it rows are only wider.
+    public static let sidebarMax: CGFloat = 480
+    /// The least the main panel keeps as the sidebar is drawn wider.
+    static let mainMin: CGFloat = 400
+    /// The least height of a window whose sidebar gives way.
+    static let givingHeight: CGFloat = 480
+
+    /// Whether the sidebar goes while a document and its conversation are
+    /// side by side in the main panel (`pair`): where the window holds the
+    /// two, and not the narrowest sidebar with them.
+    public static func givesWay(window: CGSize, pair: Bool) -> Bool {
+        pair && window.height >= givingHeight && window.width >= SidePanelLayout.Metrics.both
+            && window.width - sidebarMin < SidePanelLayout.Metrics.both
+    }
+
+    /// The main panel's width with the sidebar as narrow as it goes, or gone where it gives way.
+    public static func pairRoom(window: CGSize) -> CGFloat {
+        givesWay(window: window, pair: true) ? window.width : max(0, window.width - sidebarMin)
+    }
+
+    /// How narrow and how wide the sidebar may be drawn. Beside a pair it
+    /// leaves them the least they take.
+    public static func sidebarWidths(windowWidth: CGFloat, pair: Bool = false) -> ClosedRange<CGFloat> {
+        let main = pair ? SidePanelLayout.Metrics.both : mainMin
+        return sidebarMin ... max(sidebarMin, min(sidebarMax, windowWidth - main))
+    }
+
+    /// The sidebar's width where `wanted` was asked for; by nobody yet, 30%
+    /// of the window, as happy-app's sidebar, held between 340 and 360.
+    public static func sidebarWidth(windowWidth: CGFloat, wanted: CGFloat? = nil, pair: Bool = false) -> CGFloat {
+        let allowed = sidebarWidths(windowWidth: windowWidth, pair: pair)
+        let width = wanted ?? min(360, max(sidebarMin, windowWidth * 0.3))
+        return min(allowed.upperBound, max(allowed.lowerBound, width.rounded()))
     }
 }
 

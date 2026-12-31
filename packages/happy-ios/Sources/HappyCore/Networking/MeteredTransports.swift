@@ -229,7 +229,7 @@ public struct MeteredAgentTransport: AgentTransport {
     static func channel(path: String) -> ConnectionChannel {
         let route = path.split(separator: "?", maxSplits: 1).first ?? ""
         if route.contains("/tool-calls/") && route.contains("/media/") { return .media }
-        if route.hasPrefix("/v0/artifacts/") && route.contains("/files/") { return .media }
+        if route.hasPrefix("/v0/artifacts/") || route.hasPrefix("/v0/task-artifacts/"), route.contains("/files/") { return .media }
         return .tailcat
     }
 

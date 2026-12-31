@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  A task that is an artifact (`/v0/task-artifacts`): the Android-only words of the
+  conversation beside it. Not in happy-app's catalogs. Translated in values-*/
+  (AndroidStringsTranslatedTest); keep every language in step.
+-->
+<resources>
+    <string name="content_chat_artifact">Ask about this artifact, or have the agent change it.</string>
+    <string name="content_chat_artifact_reader">Ask the agent about this artifact.</string>
+    <string name="content_ask_artifact_summary">Summarize this artifact</string>
+    <string name="content_ask_artifact_improve">Improve this artifact</string>
+    <string name="content_ask_artifact_made">How was this made?</string>
+</resources>

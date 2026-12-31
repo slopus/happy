@@ -3,6 +3,8 @@
 <plist version="1.0">
 <dict>
 	<!-- App/Happy-Production.entitlements, and the App Group. Change both together (Share/FullApp.yml). -->
+	<key>com.apple.developer.usernotifications.time-sensitive</key>
+	<true/>
 	<key>aps-environment</key>
 	<string>development</string>
 	<key>com.apple.developer.applesignin</key>

@@ -45,6 +45,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import com.slopus.happy.artifacts.ArtifactSource
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -95,6 +96,7 @@ import com.slopus.happy.genui.Direction
 import com.slopus.happy.genui.Divide
 import com.slopus.happy.genui.Element
 import com.slopus.happy.genui.Gap
+import com.slopus.happy.genui.GenUiActions
 import com.slopus.happy.genui.GenUiMark
 import com.slopus.happy.genui.IconName
 import com.slopus.happy.genui.IconRole
@@ -242,8 +244,6 @@ class GenUiHost(
     val key: (path: String) -> String? = { null },
     /** A secret or plugin element's result by its key, where the computer keeps them; read in composition. Null: none, or not kept. */
     val mark: (key: String) -> GenUiMark? = { null },
-    /** Where a `handbook_apply` element's press stands, by its key; read in composition. Null: not pressed. */
-    val handbook: (key: String) -> HandbookPress? = { null },
     /** Whether this action still uses the older form's device-local saved state. */
     val usesLocalSave: (Action) -> Boolean = { it is Action.Secret || it is Action.ClusterSecret },
     /** A chosen action that can open again without changing the group's choice. */
@@ -299,13 +299,21 @@ class GenUiState(
         private val shared = java.util.WeakHashMap<Any, android.util.LruCache<String, GenUiState>>()
 
         /**
-         * [artifactId]'s [version] on [computer] (its client): the same state
+         * [source]'s [version] on [computer] (its client): the same state
          * in the chat's card and on the artifact screen, so a secret saved or
          * a choice made in one shows in the other. A version never changes,
          * so its state is kept for the process.
          */
-        fun of(computer: Any?, artifactId: String, version: Int): GenUiState {
-            return state(computer, "$artifactId/$version")
+        fun of(computer: Any?, source: ArtifactSource, version: Int): GenUiState {
+            return state(computer, "${source.key}/$version")
+        }
+
+        /** Nothing [source]'s versions had chosen or saved is kept: it is no longer the person's to read. */
+        fun forget(computer: Any, source: ArtifactSource) {
+            synchronized(shared) {
+                val versions = shared[computer] ?: return
+                versions.snapshot().keys.filter { it.startsWith("${source.key}/") }.forEach(versions::remove)
+            }
         }
 
         fun message(computer: Any, agentId: String, identity: String): GenUiState = state(computer, "message/$agentId/$identity")
@@ -374,7 +382,9 @@ internal val LocalRailReach = staticCompositionLocalOf { 0.dp }
  * size (RENDER.md "Measuring"). A document with nothing drawable shows its
  * `fallback` as text. [framed] draws the whole document in one card frame
  * (a divider hairline, the card radius, the card padding on every side),
- * unless its root is a card already, which keeps its own frame alone.
+ * unless its root is a card already, which keeps its own frame alone. An old
+ * handbook review is drawn without its approval, on every host
+ * ([GenUiActions.withoutHandbookApproval]).
  */
 @Composable
 fun GenUiView(
@@ -385,6 +395,8 @@ fun GenUiView(
     inset: Dp = GenUiSpec.chatInset,
     framed: Boolean = false,
 ) {
+    @Suppress("NAME_SHADOWING")
+    val document = remember(document) { GenUiActions.withoutHandbookApproval(document) }
     val scope = remember(document, host, state) { GenUiScope(document, host, state) }
     val shared = if (HappyTheme.colors.dark) GenUiColors.Dark else GenUiColors.Light
     val root = document.root
@@ -871,10 +883,7 @@ private fun ButtonView(key: String, e: Element.Button, modifier: Modifier) {
     val scope = LocalGenUi.current ?: return
     val submit = e.action is Action.Submit
     val runs = submit || scope.host.supports(e.action)
-    // A handbook approval holds while it is sent, and for good once applied.
-    val approval = if (e.action is Action.HandbookApply) scope.host.handbook(key) else null
-    val settled = approval == HandbookPress.Pending || approval == HandbookPress.Applied
-    val state = if (submit) submitState(key) else choiceState(key, e.group, e.action).let { if (runs && !settled) it else it.copy(enabled = false) }
+    val state = if (submit) submitState(key) else choiceState(key, e.group, e.action).let { if (runs) it else it.copy(enabled = false) }
     // A neutral button is the app's own text colour; a toned one takes the tone's ink for its fill
     // and glyph, and the tone's text colour for its word.
     val shared = LocalGenUiColors.current
@@ -892,8 +901,6 @@ private fun ButtonView(key: String, e: Element.Button, modifier: Modifier) {
     val glyph = e.icon ?: if (secret) IconName.Lock else if (plugin) IconName.Link else null
     val result = when {
         secret || plugin -> scope.host.mark(key) ?: GenUiMark.Done.takeIf { scope.host.usesLocalSave(e.action) && key in scope.state.saved }
-        approval == HandbookPress.Applied -> GenUiMark.Done
-        approval is HandbookPress.Failed -> GenUiMark.Failed
         else -> null
     }
     val saved = result == GenUiMark.Done
@@ -902,7 +909,6 @@ private fun ButtonView(key: String, e: Element.Button, modifier: Modifier) {
     // A plugin's check means set up alone: choosing one only opened its page, which its outline shows.
     val icon = when {
         submit && marked -> IconName.Check
-        approval != null && result != null -> if (failed) IconName.X else IconName.Check
         glyph == null -> null
         failed -> IconName.X
         saved || marked && !plugin -> IconName.Check
@@ -914,7 +920,6 @@ private fun ButtonView(key: String, e: Element.Button, modifier: Modifier) {
         when {
             failed -> R.string.genui_failed
             plugin -> R.string.genui_plugin_set_up
-            approval != null -> R.string.genui_handbook_applied
             else -> R.string.genui_saved
         },
     )
@@ -933,17 +938,6 @@ private fun ButtonView(key: String, e: Element.Button, modifier: Modifier) {
     }
     val faded = (if (!state.enabled && !state.chosen) modifier.alpha(0.4f) else modifier)
         .then(if (saved || failed) Modifier.semantics { stateDescription = said } else Modifier)
-    // A refused approval says why under its button, in the server's words where it gave them.
-    if (approval is HandbookPress.Failed) {
-        Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            ButtonBody(e, Modifier.then(if (!state.enabled && !state.chosen) Modifier.alpha(0.4f) else Modifier).semantics { stateDescription = said }, onClick, state, toneColor, marked, content)
-            Text(
-                approval.message ?: stringResource(R.string.genui_handbook_refused),
-                style = roleStyle(TextRole.Note, LocalSurface.current).style, color = shared.text(Tone.Danger),
-            )
-        }
-        return
-    }
     ButtonBody(e, faded, onClick, state, toneColor, marked, content)
 }
 
@@ -989,8 +983,7 @@ private fun PressView(key: String, e: Element.Press, modifier: Modifier) {
     val scope = LocalGenUi.current ?: return
     val submit = e.action is Action.Submit
     val state = if (submit) submitState(key) else choiceState(key, e.group, e.action)
-    val approval = if (e.action is Action.HandbookApply) scope.host.handbook(key) else null
-    val action = if (submit) e.action else e.action?.takeIf(scope.host.supports)?.takeIf { approval != HandbookPress.Pending && approval != HandbookPress.Applied }
+    val action = if (submit) e.action else e.action?.takeIf(scope.host.supports)
     val (reach, radius) = when (e.role) {
         PressRole.Plain -> 0.dp to 8.dp
         PressRole.Item -> 8.dp to 10.dp

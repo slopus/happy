@@ -150,10 +150,10 @@ class ContentLiveScreensTest {
 
     private fun ids() = NewTask(AgentClient.newId(), AgentClient.newId(), AgentClient.newId(), AgentClient.newId())
 
-    /** Bob writes to [agentId], whose agent then makes [calls]; full access, as the fake model gives no verdict as Auto's reviewer. */
-    private fun ask(agentId: String, calls: String) = runBlocking {
-        val chat = bob.session.conversations.hold(agentId) { bob.session.makeConversation(agentId, null) }.conversation
-        LivePhone.eventually("his chat") { chat.state.value.synced && chat.state.value.canSend }
+    /** [phone]'s person, Bob unless said, writes to [agentId], whose agent then makes [calls]; full access, as the fake model gives no verdict as Auto's reviewer. */
+    private fun ask(agentId: String, calls: String, phone: LivePhone = bob) = runBlocking {
+        val chat = phone.session.conversations.hold(agentId) { phone.session.makeConversation(agentId, null) }.conversation
+        LivePhone.eventually("their chat") { chat.state.value.synced && chat.state.value.canSend }
         if (chat.state.value.mode == null) {
             chat.send("Hello\n#fake: say Hello back")
             LivePhone.eventually("its first answer") { "Hello back" in chat.state.value.rows.toString() && chat.state.value.mode != null }
@@ -295,26 +295,8 @@ class ContentLiveScreensTest {
         assertTrue("never sent", "plane" !in stored())
     }
 
-    private enum class Away { No, Offline, Behind }
-
-    /** A policy takes the reading away from someone who has it open, as they look, with no connection, or with the app behind: the page closes, home has it no more, and nothing of it is left on the phone. */
-    private fun readingGoes(kind: ContentKind, away: Away) {
-        val document = kind == ContentKind.Document
-        val (id, taskId) = runBlocking {
-            val id = ann.session.createContent(kind, ids())
-            ann.session.retitle(ann.shown(id)!!, "Quokka offsite")
-            LivePhone.eventually("his") { bob.shown(id)?.writes == true }
-            if (document) DocumentRoutes.sendUpdate(ann.client, id, AgentClient.newId(), DocumentFixtures.withoutIDs("Aardvark venue"), DocumentHome.Own)
-            else ann.session.todoLists.add(id, "Aardvark venue")
-            // Its conversation is on his phone too.
-            val hers = ann.session.conversations.hold(id) { ann.session.makeConversation(id, null) }
-            LivePhone.eventually("her chat") { hers.conversation.state.value.let { it.synced && it.canSend } }
-            hers.conversation.send("Numbat question\n#fake: say Numbat answer")
-            val his = bob.session.conversations.hold(id) { bob.session.makeConversation(id, null) }
-            LivePhone.eventually("the answer, kept") { "Numbat answer" in his.conversation.state.value.rows.toString() && bob.keeps("Numbat answer") }
-            his.release()
-            id to ann.shown(id)!!.taskId!!
-        }
+    /** [id]'s page on Bob's screen, home behind it. */
+    private fun openFromHome(id: String) {
         shown = bob
         rule.setHappyContent {
             root = LocalView.current
@@ -328,12 +310,36 @@ class ContentLiveScreensTest {
             }
         }
         rule.runOnIdle { nav.navigate(ConversationRoute("c", id)) }
+    }
+
+    private enum class Away { No, Offline, Behind }
+
+    /** A policy takes the reading away from someone who has it open, as they look, with no connection, or with the app behind: the page closes, home has it no more, and nothing of it is left on the phone. */
+    private fun readingGoes(kind: ContentKind, away: Away) {
+        val document = kind == ContentKind.Document
+        val (name, words, chat) = listOf("Quokka", "Aardvark", "Numbat").map(LivePhone::only)
+        val (id, taskId) = runBlocking {
+            val id = ann.session.createContent(kind, ids())
+            ann.session.retitle(ann.shown(id)!!, "$name offsite")
+            LivePhone.eventually("his") { bob.shown(id)?.writes == true }
+            if (document) DocumentRoutes.sendUpdate(ann.client, id, AgentClient.newId(), DocumentFixtures.withoutIDs("$words venue"), DocumentHome.Own)
+            else ann.session.todoLists.add(id, "$words venue")
+            // Its conversation is on his phone too.
+            val hers = ann.session.conversations.hold(id) { ann.session.makeConversation(id, null) }
+            LivePhone.eventually("her chat") { hers.conversation.state.value.let { it.synced && it.canSend } }
+            hers.conversation.send("$chat question\n#fake: say $chat answer")
+            val his = bob.session.conversations.hold(id) { bob.session.makeConversation(id, null) }
+            LivePhone.eventually("the answer, kept", { "he has ${his.conversation.state.value.rows}, kept ${bob.keeping(chat)}, asked ${bob.wire.asked.takeLast(25)}; hers ${hers.conversation.state.value.rows}" }) { "$chat answer" in his.conversation.state.value.rows.toString() && bob.keeps("$chat answer") }
+            his.release()
+            id to ann.shown(id)!!.taskId!!
+        }
+        openFromHome(id)
         fun has(words: String) = if (document) reads(words) else says(words)
-        until("open") { has("Aardvark venue") && !says("at home") }
+        until("open") { has("$words venue") && !says("at home") }
         fun listed() = bob.session.feed.value.conversations.any { it.agentId == id }
         assertTrue(listed())
         // A document is kept as its update, whose words are in it as they are.
-        until("kept to read offline") { bob.keeps("Aardvark") }
+        until("kept to read offline") { bob.keeps(words) }
 
         assertTrue("live", bob.wire.linked)
         when (away) {
@@ -351,14 +357,14 @@ class ContentLiveScreensTest {
         }
         if (away != Away.No) {
             aWhile(500)
-            assertTrue("it can't know yet", has("Aardvark venue"))
+            assertTrue("it can't know yet", has("$words venue"))
         }
         bob.wire.offline = false
         bob.front.value = true
-        until("it closed, and says so", { bob.wire.asked.drop(from).toString() }) { says("at home") && says("“Quokka offsite” is no longer available") }
+        until("it closed, and says so", { bob.wire.asked.drop(from).toString() }) { says("at home") && says("“$name offsite” is no longer available") }
         assertTrue("the agent says why: ${bob.wire.asked.drop(from)}", bob.wire.asked.drop(from).any { it == "GET /v0/agents/$id 403" })
         until("home has it no more") { !listed() && taskId !in bob.session.catalog.value.tasks && id !in bob.session.catalog.value.agents }
-        until("nothing left on his phone") { listOf("Aardvark", "Quokka", "Numbat").none(bob::keeps) }
+        until("nothing left on his phone", { "kept ${bob.keeping(name, words, chat)}, ${bob.wire.asked.drop(from)}" }) { bob.keeping(name, words, chat).isEmpty() }
         assertTrue("hers goes on", ann.shown(id)!!.writes)
     }
     @Test fun aPolicyTakesAnOpenDocument() = readingGoes(ContentKind.Document, Away.No)
@@ -367,6 +373,36 @@ class ContentLiveScreensTest {
     @Test fun aPolicyTakesATodoListWhileOffline() = readingGoes(ContentKind.TodoList, Away.Offline)
     @Test fun aPolicyTakesADocumentWhileBehind() = readingGoes(ContentKind.Document, Away.Behind)
     @Test fun aPolicyTakesATodoListWhileBehind() = readingGoes(ContentKind.TodoList, Away.Behind)
+
+    /** A task he has open turns into an artifact under his eyes, a new version takes the first one's place, he may only read it, and as its owner makes it private the page closes (`task_artifacts` on). */
+    @Test fun anArtifactComesInLiveAndClosesOnceItIsPrivate() {
+        assumeTrue("task_artifacts is off", bob.contents.shows(ContentKind.Artifact))
+        val ids = ids()
+        val (name, one, two) = listOf("Quokka", "Aardvark", "Numbat").map(LivePhone::only)
+        val id = ids.agentId
+        runBlocking {
+            ann.client.send("POST", "/v0/tasks", buildJsonObject { put("id", ids.taskId); put("agentId", id); put("mutationId", ids.mutationId); put("name", "$name launch") })
+            LivePhone.eventually("both have it") { listOf(ann, bob).all { ids.taskId in it.session.catalog.value.tasks } }
+        }
+        openFromHome(id)
+        until("his conversation") { shows("chat $id") && !shows(ContentTags.SIDEBAR_COLUMN) }
+        ask(id, """call turn_task_into {"kind":"artifact","artifact":{"type":"markdown","content":"$one one"}}""", phone = ann)
+        until("it turned") { shows(ContentTags.SIDEBAR_COLUMN) && bob.shown(id)?.kind == ContentKind.Artifact }
+        rule.node(ConversationScreenTags.BACK).performClick()
+        until("its first version") { shows(ContentTags.SCREEN) && !shows("chat $id") && says("$one one") && titled("$name launch") }
+        ask(id, """call write_artifact_file {"taskArtifactId":"$id","path":"index.md","content":"$one one\n\n$two two"}""", phone = ann)
+        until("the second, live") { says("$two two") }
+
+        runBlocking {
+            val body = """{"targets":{"kind":"agent","ids":["${ids.taskId}"]},"mode":"deny","description":"Read only.","rules":{"rules":[{"users":["${bob.me}"],"actions":["write"]}]}}"""
+            ann.client.send("POST", "/v0/policies", AgentClient.json.parseToJsonElement(body).jsonObject)
+        }
+        until("he only reads", millis = PROMPT) { says("View only") && says("$two two") }
+
+        runBlocking { ann.session.setTaskPrivate(ids.taskId, true) }
+        until("it closed, and says so") { says("at home") && says("“$name launch” is no longer available") }
+        until("nothing left of it", { "kept ${bob.keeping(one, name, two)}" }) { !says(one) && !says(two) && id !in bob.session.catalog.value.agents && bob.keeping(one, name, two).isEmpty() }
+    }
 
     @Test fun aPolicyTakesOnlyTheWritingOfADocument() = writingComesAndGoes(ContentKind.Document)
     @Test fun aPolicyTakesOnlyTheWritingOfATodoList() = writingComesAndGoes(ContentKind.TodoList)

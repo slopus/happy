@@ -127,6 +127,8 @@ extension SimplifiedChineseText {
         "给 \(email) 的邀请将失效。你之后可以重新发送邀请。"
     }
     public var cloudInvites_revokeTitle: String { "撤销此邀请？" }
+    public var cloudSettings_general: String { "通用" }
+    public var cloudSettings_happyMcpFooter: String { "成员可以连接外部应用来读取任务。经授权后，应用还可以创建任务和发送消息。关闭此选项会断开这些应用的连接。安装 MCP 服务器需另行设置。" }
     public var cloudSettings_loadFailed: String { "无法加载列表" }
     public var cloudSettings_noSecrets: String { "没有可显示的机密" }
     public var cloudSettings_ownerAgent: String { "代理" }
@@ -1386,7 +1388,6 @@ extension SimplifiedChineseText {
     public var native_genui_expandChart: String { "展开图表" }
     public var native_genui_collapseChart: String { "收起图表" }
     public var native_genui_failed: String { "失败" }
-    public var native_genui_applied: String { "已应用" }
     public func native_genui_result_setUp(title: String) -> String {
         "\(title) 已设置"
     }
@@ -5283,6 +5284,9 @@ extension SimplifiedChineseText {
     public var native_tablet_replayIllustration: String { "再次播放插图" }
     public var native_tablet_hideSidebar: String { "隐藏边栏" }
     public var native_tablet_showSidebar: String { "显示边栏" }
+    public var native_tablet_sidebarWidth: String { "边栏宽度" }
+    public var native_tablet_conversationWidth: String { "对话宽度" }
+    public var native_tablet_resetWidth: String { "重置宽度" }
     public var native_taskDrafts_marker: String { "草稿" }
     public var native_tasks_heading: String { "任务" }
     public var native_tasks_composerKind: String { "任务" }
@@ -6143,7 +6147,6 @@ extension SimplifiedChineseText {
     public var native_networkPath_lowDataMode: String { "低数据模式" }
     public var native_formPresentation_actionBlockedJoinA: String { "操作被阻止：请加入一台私有电脑" }
     public var native_formPresentation_actionBlockedNeedsUnlock: String { "操作被阻止：需要解锁" }
-    public var native_formPresentation_actionBlockedTheAgent: String { "操作被阻止：智能体正在等待审核" }
     public var native_formPresentation_actionBlockedTheAgent_2: String { "操作被阻止：智能体正在等待密钥" }
     public var native_formPresentation_theAgentIsWaiting: String { "智能体正在等待你的回答" }
     public var native_formPresentation_actionBlockedUntilYou: String { "操作被阻止，直到你作出回答" }
@@ -6213,6 +6216,7 @@ extension SimplifiedChineseText {
     public var native_toolTitle_archiveWorkspace: String { "归档工作区" }
     public var native_toolTitle_readBranchMetadata: String { "读取分支元数据" }
     public var native_toolTitle_listProjects: String { "列出项目" }
+    public var native_toolTitle_listQuests: String { "列出征程" }
     public var native_toolTitle_setProjectAvatar: String { "设置项目头像" }
     public var native_toolTitle_runWorkflow: String { "运行工作流" }
     public var native_toolTitle_listWorkflows: String { "列出工作流" }
@@ -6590,15 +6594,15 @@ extension SimplifiedChineseText {
     public var native_handbook_private: String { "私人" }
     public var native_handbook_alwaysInContext: String { "始终在上下文中" }
     public var native_handbook_security: String { "安全文档" }
-    public var native_handbook_unapplied: String { "未应用的更改" }
     public var native_handbook_loading: String { "正在加载手册…" }
     public var native_handbook_empty: String { "手册是空的" }
     public var native_handbook_emptyDetail: String { "团队关于工作方式的页面会显示在这里。" }
     public var native_handbook_noResults: String { "没有匹配的页面" }
     public var native_handbook_failed: String { "无法加载手册" }
     public var native_handbook_unavailable: String { "此服务器没有手册" }
-    public var native_handbook_draft: String { "尚未应用。这是草稿。" }
-    public var native_handbook_pending: String { "此页面的更改尚未应用。" }
+    public var native_handbook_notFollowed: String { "智能体尚未遵循此页面的最新内容。" }
+    public var native_handbook_notFollowed_handbookBudget: String { "智能体尚未遵循此页面的最新内容：它们始终读取的页面会过长。" }
+    public var native_handbook_notFollowed_securityBudget: String { "智能体尚未遵循此页面的最新内容：安全文档会过长。" }
     public var native_handbook_pageEmpty: String { "此页面还没有内容。" }
     public var native_handbook_pageFailed: String { "无法加载此页面" }
     public var native_memory_title: String { "记忆" }
@@ -6631,6 +6635,7 @@ extension SimplifiedChineseText {
     public var native_files_readOnly: String { "只读" }
     public var native_newTab_handbookDetail: String { "了解这里的工作方式" }
     public var native_newTab_memoryDetail: String { "查看团队记住的内容" }
+    public var native_newTab_questsDetail: String { "查看团队正在努力的目标" }
     public var native_newTab_filesDetail: String { "浏览团队的保管库" }
     public var native_setupSteps_phoneTitle: String { "设置 Happy" }
     public var native_setupSteps_phoneBody: String { "在此手机上完成设置。" }
@@ -6766,9 +6771,19 @@ extension SimplifiedChineseText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name)（使用 AI）"
     }
-    public var native_serverProjects_untitled: String { "项目" }
-    public var native_serverProjects_empty: String { "这里还没有内容。" }
-    public func native_serverProjects_owner(name: String) -> String {
+    public var native_quests_untitled: String { "征程" }
+    public var native_quests_title: String { "征程" }
+    public var native_quests_loading: String { "正在加载征程…" }
+    public var native_quests_none: String { "还没有征程" }
+    public var native_quests_noneDetail: String { "让智能体创建一个，它就会显示在这里。" }
+    public var native_quests_failed: String { "无法加载征程" }
+    public var native_quests_unavailable: String { "此服务器没有征程" }
+    public var native_quests_tryAgain: String { "重试" }
+    public var native_quests_chat: String { "询问有关此征程的问题，或让智能体继续推进。" }
+    public var native_quests_chatRead: String { "询问有关此征程的任何问题。" }
+    public var native_quests_askStatus: String { "这个征程进展到哪一步了？" }
+    public var native_quests_askPlan: String { "规划接下来的步骤" }
+    public func native_quests_owner(name: String) -> String {
         "所有者：\(name)"
     }
     public var native_serverDocuments_untitledDocument: String { "未命名文档" }
@@ -6808,6 +6823,10 @@ extension SimplifiedChineseText {
     public var native_serverDocuments_askLeft: String { "总结还剩哪些" }
     public var native_serverDocuments_askSplit: String { "把最大的待办拆成几步" }
     public var native_serverDocuments_askGroup: String { "把待办按标题分组" }
+    public var native_taskArtifacts_chat: String { "询问有关此工件的问题，或让智能体修改它。" }
+    public var native_taskArtifacts_chatRead: String { "询问有关此工件的任何问题。" }
+    public var native_taskArtifacts_askExplain: String { "解释一下这个工件" }
+    public var native_taskArtifacts_askImprove: String { "提出改进建议" }
     public var native_sidebarArrangement_addToFolder: String { "添加到文件夹" }
     public var native_sidebarArrangement_moveToFolder: String { "移到文件夹" }
     public var native_sidebarArrangement_newFolder: String { "新建文件夹" }

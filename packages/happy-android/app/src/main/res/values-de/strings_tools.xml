@@ -49,6 +49,7 @@
     <string name="tool_title_list_tasks">Aufgaben auflisten</string>
     <string name="tool_title_list_workspaces">Arbeitsbereiche auflisten</string>
     <string name="tool_title_list_projects">Projekte auflisten</string>
+    <string name="tool_title_list_quests">Quests auflisten</string>
     <string name="tool_title_list_workflows">Workflows auflisten</string>
     <string name="tool_title_list_scheduled_messages">Geplante Nachrichten auflisten</string>
     <string name="tool_title_list_presences">Präsenzstatus auflisten</string>

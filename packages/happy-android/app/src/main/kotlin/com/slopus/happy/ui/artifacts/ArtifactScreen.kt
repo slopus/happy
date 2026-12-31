@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -87,7 +88,6 @@ import com.slopus.happy.ui.genui.GenUiState
 import com.slopus.happy.ui.genui.rememberGenUiResults
 import com.slopus.happy.ui.genui.rememberGenUiSecretForm
 import com.slopus.happy.ui.genui.rememberGenUiArtifactHost
-import com.slopus.happy.ui.genui.genUiArtifactDocument
 import com.slopus.happy.ui.components.Alert
 import com.slopus.happy.ui.connection.BarIconButton
 import com.slopus.happy.ui.components.AlertButton
@@ -161,6 +161,8 @@ class ArtifactActions(
     val onOpenPlugin: ((plugin: Action.Plugin, submit: String?) -> Unit)? = null,
     /** Opens a computer link through its computer; null where the server's links are off. */
     val onOpenComputer: ((link: com.slopus.happy.links.PlaceLink.Computer, agentId: String?) -> Unit)? = null,
+    /** Sends a Gen UI `message` button's words to the conversation of the task whose artifact it is; null for a catalog artifact, and for who may not write. */
+    val onMessage: ((String) -> Unit)? = null,
     /** Opens the connection's Billing for a Gen UI `billing` button (Settings, where it isn't offered); null where there is no connection. */
     val onOpenBilling: (() -> Unit)? = null,
     /** Where a Gen UI version's action results are read and submitted; null where there is no computer. */
@@ -177,6 +179,24 @@ class ArtifactActions(
      */
     val more: (@Composable (start: ArtifactMenuItems?, end: ArtifactMenuItems?) -> Unit)? = null,
 )
+
+/**
+ * The bar of a task's page over the artifact it holds
+ * ([com.slopus.happy.ui.content.ContentPage]): its [heading] and [actions]
+ * in place of the artifact's own title, share, delete and More, whose
+ * History and Files its menu has. [version] is the one on screen: another
+ * takes its place live, a web page then opened anew.
+ */
+@Stable
+class ArtifactChrome(
+    val tag: String,
+    val version: Int,
+    val heading: @Composable () -> Unit,
+    val actions: @Composable (items: ArtifactMenuItems?) -> Unit,
+)
+
+/** The pictures the viewer is open on, with the version they are of: a newer one that comes under it takes nothing away. */
+private class Viewing(val items: List<ArtifactMediaItem>, val index: Int, val media: ArtifactMedia)
 
 /**
  * One artifact, or one file of it a link opened (iOS's
@@ -201,9 +221,12 @@ fun ArtifactScreen(
     files: List<com.slopus.happy.artifacts.ArtifactFile> = emptyList(),
     /** The agent connection's link: what waits for it is tried at once when it is back. */
     agentStatus: AgentLinkStatus? = null,
+    /** On a task's page, that page's bar. */
+    chrome: ArtifactChrome? = null,
 ) {
     val link = BrowserLink.of(agentStatus, rememberNetworkAvailable())
-    var viewing by remember { mutableStateOf<Pair<List<ArtifactMediaItem>, Int>?>(null) }
+    var viewing by remember { mutableStateOf<Viewing?>(null) }
+    val view: (List<ArtifactMediaItem>, Int) -> Unit = { items, index -> if (media != null) viewing = Viewing(items, index, media) }
     var missing by remember { mutableStateOf(false) }
     var versions by remember { mutableStateOf(false) }
     var filesOpen by remember { mutableStateOf(false) }
@@ -211,14 +234,15 @@ fun ArtifactScreen(
     val scope = rememberCoroutineScope()
     val named = title.ifBlank { stringResource(R.string.artifact_untitled) }
     // A page's browser buttons go in this bar, and the artifact's title stays (iOS 34aa464e1).
-    val browser = rememberBrowserState()
+    val browser = key(chrome?.version) { rememberBrowserState() }
     PlaceScaffold(
         title.ifBlank { stringResource(R.string.artifact_untitled) },
         actions.onBack,
-        ArtifactTags.SCREEN,
+        chrome?.tag ?: ArtifactTags.SCREEN,
+        heading = chrome?.heading,
         solid = ui is ArtifactUi.Page,
         actions = {
-            if (ui is ArtifactUi.Page && ui.app == null) BrowserControls(browser)
+            if (chrome == null && ui is ArtifactUi.Page && ui.app == null) BrowserControls(browser)
             // A page shares its link from the browser's own menu.
             val link = actions.shareLink?.takeIf { ui !is ArtifactUi.Page && ui !is ArtifactUi.Message }?.invoke()
             val context = LocalContext.current
@@ -238,7 +262,8 @@ fun ArtifactScreen(
                     else -> null
                 }
             }
-            if (export != null) com.slopus.happy.ui.conversation.MediaExportButton(export, tag = ArtifactTags.EXPORT)
+            // A task's bar has its Files instead.
+            if (export != null && chrome == null) com.slopus.happy.ui.conversation.MediaExportButton(export, tag = ArtifactTags.EXPORT)
             // Share: the Share menu on its link (Copy link, Send to…, Share); Copy link alone outside an account's stack.
             val sheet = com.slopus.happy.ui.shares.LocalShareSheet.current
             val shareable = link?.let { com.slopus.happy.ui.shares.ShareSheet.shareableOf(it, named) }?.takeIf { sheet != null }
@@ -253,7 +278,7 @@ fun ArtifactScreen(
                 )
             }
             // Desktop's More: Copy link and History, the picture's items, then Delete past a divider.
-            val ready = ui !is ArtifactUi.Message && ui != ArtifactUi.Loading && ui != ArtifactUi.Waiting
+            val ready = ui !is ArtifactUi.Message && ui != ArtifactUi.Unknown && ui != ArtifactUi.Loading && ui != ArtifactUi.Waiting
             val showsHistory = history?.hasVersions == true
             val deletes = actions.onDelete != null && ready
             val listsFiles = ready && files.isNotEmpty()
@@ -272,14 +297,15 @@ fun ArtifactScreen(
                 )
             })
             val more = actions.more
-            if (more != null && ready) more(start, end) else if (start != null || end != null) ArtifactMoreMenu(start, end)
+            if (chrome != null) chrome.actions(start) else if (more != null && ready) more(start, end) else if (start != null || end != null) ArtifactMoreMenu(start, end)
         },
     ) {
         Column(Modifier.fillMaxSize()) {
             if (history?.older == true) ArtifactOlderBanner(history)
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 CompositionLocalProvider(LocalLinkReturns provides rememberLinkReturns(link)) { when (ui) {
-                    ArtifactUi.Loading, ArtifactUi.Waiting ->
+                    // An unknown one's page is about to be its task's.
+                    ArtifactUi.Loading, ArtifactUi.Waiting, ArtifactUi.Unknown ->
                         ConnectionWait(waiting = ui == ArtifactUi.Waiting, offline = link == BrowserLink.NoNetwork, modifier = Modifier.testTag(PlaceTags.LOADER))
                     is ArtifactUi.Message -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                         PlaceMessage(stringResource(if (ui.deleted) R.string.artifact_deleted else R.string.artifact_unavailable))
@@ -289,11 +315,12 @@ fun ArtifactScreen(
                         media,
                         references = actions.references?.collectAsStateWithLifecycle()?.value,
                         resolve = actions.resolve,
-                        onPicture = { item -> viewing = ui.order to ui.order.indexOfFirst { it.key == item.key }.coerceAtLeast(0) },
+                        opensOnDiff = chrome == null,
+                        onPicture = { item -> view(ui.order, ui.order.indexOfFirst { it.key == item.key }.coerceAtLeast(0)) },
                         onLink = onLink@{ raw ->
                             if (actions.openApp(raw)) return@onLink
                             when (val link = actions.link(raw, ui.path)) {
-                                is ArtifactLink.View -> viewing = listOf(link.item) to 0
+                                is ArtifactLink.View -> view(listOf(link.item), 0)
                                 is ArtifactLink.File -> actions.onOpenFile(link.version, link.path)
                                 is ArtifactLink.Web -> actions.onOpenWeb(link.url)
                                 is ArtifactLink.External -> actions.onOpenExternal(link.url)
@@ -302,25 +329,29 @@ fun ArtifactScreen(
                             }
                         },
                     )
-                    is ArtifactUi.Gallery -> if (media != null) ArtifactGallery(ui.items, media) { index -> viewing = ui.items to index }
+                    is ArtifactUi.Gallery -> if (media != null) ArtifactGallery(ui.items, media) { index -> view(ui.items, index) }
                     // An app goes full screen over everything; closing it leaves the artifact.
-                    is ArtifactUi.Page -> if (ui.app != null) {
+                    is ArtifactUi.Page -> if (ui.app != null && chrome != null) {
+                        key(chrome.version) { ArtifactAppInPlace(browser, ui.prepare, computer, onClose = actions.onBack, onOpenElsewhere = actions.onOpenWeb, agentStatus = agentStatus) }
+                    } else if (ui.app != null) {
                         ArtifactAppPage(browser, ui.prepare, computer, ui.app, onClose = actions.onBack, onOpenElsewhere = actions.onOpenWeb, artifactLink = actions.artifactLink, agentStatus = agentStatus)
                     } else {
-                        BrowserView(browser, prepare = ui.prepare, computer = computer, agentStatus = agentStatus, onOpenElsewhere = actions.onOpenWeb, artifactLink = actions.artifactLink, persistent = true)
+                        key(chrome?.version) {
+                            BrowserView(browser, prepare = ui.prepare, computer = computer, agentStatus = agentStatus, onOpenElsewhere = actions.onOpenWeb, artifactLink = actions.artifactLink, persistent = true)
+                        }
                     }
                     is ArtifactUi.Openable -> ArtifactOpenable(ui.file, actions)
                     is ArtifactUi.Model -> ArtifactModel(ui.file, ui.format, actions)
                     is ArtifactUi.GenUi -> if (media != null) {
                         // The chat's card of this version shares it: a secret saved here is marked there.
-                        val state = remember(ui) { GenUiState.of(actions.genUiSecrets?.computer, media.artifactId, ui.version) }
-                        val results = rememberGenUiResults(actions.genUiActions, media.artifactId, ui.version, ui.origin)
-                        val secrets = rememberGenUiSecretForm(actions.genUiSecrets, media.artifactId, ui.version, state, results)
+                        val state = remember(ui) { GenUiState.of(actions.genUiSecrets?.computer, media.source, ui.version) }
+                        val results = rememberGenUiResults(actions.genUiActions, media.source, ui.version, ui.origin)
+                        val secrets = rememberGenUiSecretForm(actions.genUiSecrets, media.source, ui.version, state, results)
                         val host = rememberGenUiArtifactHost(
-                            ui, media, actions.onOpenWeb, onView = { items, index -> viewing = items to index }, secrets = secrets, onPlugin = actions.onOpenPlugin, onOpenComputer = actions.onOpenComputer, results = results,
+                            ui, media, actions.onOpenWeb, onView = view, onMessage = actions.onMessage, secrets = secrets, onPlugin = actions.onOpenPlugin, onOpenComputer = actions.onOpenComputer, results = results,
                             onBilling = actions.onOpenBilling,
                         )
-                        GenUiArtifactView(ui, host, state, document = genUiArtifactDocument(ui, results))
+                        GenUiArtifactView(ui, host, state)
                         secrets?.Sheet()
                     }
                 } }
@@ -330,7 +361,7 @@ fun ArtifactScreen(
     if (versions && history != null) ArtifactHistorySheet(history) { versions = false }
     if (filesOpen) ArtifactFilesSheet(files, actions.artifactKey, read = { file -> actions.fileReader(file) { _, _ -> } }) { filesOpen = false }
     val shown = viewing
-    if (shown != null && media != null) ArtifactViewer(shown.first, shown.second, media) { viewing = null }
+    if (shown != null) ArtifactViewer(shown.items, shown.index, shown.media) { viewing = null }
     val delete = actions.onDelete
     when (deleting) {
         DeleteStep.Asking -> if (delete != null) {
@@ -385,18 +416,22 @@ private fun ArtifactDocument(
     media: ArtifactMedia?,
     references: References?,
     resolve: (String, References) -> String,
+    /** A fresh version opens on what changed in it; else on itself, with Diff beside it. */
+    opensOnDiff: Boolean,
     onPicture: (ArtifactMediaItem) -> Unit,
     onLink: (String) -> Unit,
 ) {
     val links = remember(ui) { { raw: String -> onLink(raw) } }
     // Its Happy links follow what they name, read again off the main thread as that changes.
-    val blocks by produceState(ui.blocks, ui, references) {
+    // Kept with what they are of: another version takes this one's place where it is scrolled to.
+    val read by produceState(ui to ui.blocks, ui, references) {
         if (references != null && References.mayHold(ui.text)) {
-            value = withContext(Dispatchers.Default) { parseMarkdownDocument(resolve(ui.text, references)) }
+            value = ui to withContext(Dispatchers.Default) { parseMarkdownDocument(resolve(ui.text, references)) }
         }
     }
+    val blocks = read.takeIf { it.first === ui }?.second ?: ui.blocks
     val previous = ui.previous
-    var diff by rememberSaveable(ui.path, previous != null) { mutableStateOf(previous != null) }
+    var diff by rememberSaveable(ui.path, previous != null) { mutableStateOf(previous != null && opensOnDiff) }
     Column(Modifier.fillMaxSize()) {
         if (previous != null) {
             Row(

@@ -248,7 +248,7 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
         }
         when {
             botId != null -> botEdits.edit(botId, name, state.icon, wears)
-            taskId != null -> taskEdits.edit(taskId, name, wears)
+            taskId != null -> taskEdits.edit(taskId, name, wears = wears)
             automaton != null -> com.slopus.happy.ui.automations.editAutomaton(session, edits, automaton)
         }
     })

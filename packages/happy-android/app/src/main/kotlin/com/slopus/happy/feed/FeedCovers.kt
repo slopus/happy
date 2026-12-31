@@ -4,6 +4,7 @@ import android.util.LruCache
 import com.slopus.happy.artifacts.ArtifactClient
 import com.slopus.happy.artifacts.ArtifactFile
 import com.slopus.happy.artifacts.ArtifactMedia
+import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.media.MediaLibrary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -71,7 +72,7 @@ class FeedCovers(
         /** Covers through [files], kept in [library] where the connection keeps media; previews through the preview route. */
         fun of(files: ArtifactClient, library: MediaLibrary?) = FeedCovers(
             fetch = { cover ->
-                val media = ArtifactMedia(files, cover.artifactId, cover.version, library) { null }
+                val media = ArtifactMedia(files, ArtifactSource.Catalog(cover.artifactId), cover.version, library) { null }
                 try {
                     val file = ArtifactFile(cover.path, cover.mimeType, 0)
                     media.data(media.media(file, file.name).key)
@@ -79,7 +80,7 @@ class FeedCovers(
                     media.close()
                 }
             },
-            previews = { artifactId, version, path -> files.preview(artifactId, version, path) },
+            previews = { artifactId, version, path -> files.preview(ArtifactSource.Catalog(artifactId), version, path) },
         )
     }
 }

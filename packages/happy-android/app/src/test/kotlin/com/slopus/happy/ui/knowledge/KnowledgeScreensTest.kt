@@ -1,5 +1,8 @@
 package com.slopus.happy.ui.knowledge
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -10,6 +13,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.AgentApiException
 
 import com.slopus.happy.agent.VaultAccess
+import com.slopus.happy.handbook.HandbookItem
 import com.slopus.happy.handbook.HandbookSection
 import com.slopus.happy.handbook.HandbookText
 import com.slopus.happy.handbook.HandbookTree
@@ -17,9 +21,9 @@ import com.slopus.happy.memory.MemoryEntityPage
 import com.slopus.happy.memory.MemoryGraph
 import com.slopus.happy.sidebar.SidebarItem
 import com.slopus.happy.ui.PHONE
-import com.slopus.happy.ui.PHONE_WIDTH
 import com.slopus.happy.ui.assertDp
 import com.slopus.happy.ui.bounds
+import com.slopus.happy.ui.handbook.HandbookItemPage
 import com.slopus.happy.ui.handbook.HandbookPageScreen
 import com.slopus.happy.ui.handbook.HandbookScreen
 import com.slopus.happy.ui.handbook.HandbookTags
@@ -53,7 +57,7 @@ class KnowledgeScreensTest {
              "items":[
               {"id":"core","title":"Core rules","description":"Don't open PRs unless asked.","alwaysInContext":true,"order":"a0"},
               {"id":"sec","folderId":"f-eng","title":"Policies","description":"Default deny","security":true,"order":"a0"},
-              {"id":"rel","folderId":"f-eng","title":"Releasing","description":"How we ship","order":"a1","pending":true,"pendingUserIds":["u1","u2"],"pendingAgentIds":["a1","a2"]},
+              {"id":"rel","folderId":"f-eng","title":"Releasing","description":"How we ship","order":"a1","pending":true},
               {"id":"mine","folderId":"f-me","title":"My checklist","order":"a0","private":true}
              ]}
             """,
@@ -62,7 +66,7 @@ class KnowledgeScreensTest {
 
     @Test fun theHandbookReadsDownLooseThenCategoriesThenPrivate() {
         val opened = mutableListOf<String>()
-        rule.setHappyContent { HandbookScreen(Live.Ready(tree, fresh = true), emptyMap(), onBack = {}, onOpen = { opened += it.id }) }
+        rule.setHappyContent { HandbookScreen(Live.Ready(tree, fresh = true), onBack = {}, onOpen = { opened += it.id }) }
         val loose = rule.node(HandbookTags.section("loose")).bounds
         val eng = rule.node(HandbookTags.section("f-eng")).bounds
         val mine = rule.node(HandbookTags.section("f-me")).bounds
@@ -70,22 +74,19 @@ class KnowledgeScreensTest {
         assertTrue("the search comes first", rule.node(HandbookTags.SEARCH).bounds.top < loose.top)
         rule.onNodeWithText("ENGINEERING").assertIsDisplayed()
         rule.onNodeWithText("PRIVATE").assertIsDisplayed()
-        // A row is its title over its description, its flags as badges, unapplied changes as faces and a dot.
+        // A row is its title over its description, its flags as badges.
         val title = rule.onNodeWithText("Core rules", useUnmergedTree = true).bounds
         val description = rule.onNodeWithText("Don't open PRs unless asked.", useUnmergedTree = true).bounds
         assertTrue(title.bottom <= description.top)
         assertDp("rows start 16 in the card, 16 + 12 from the edge", 32, title.left)
         rule.node(HandbookTags.badge("core", "context")).assertIsDisplayed()
         rule.node(HandbookTags.badge("sec", "security")).assertIsDisplayed()
-        rule.node(HandbookTags.pending("rel")).assertIsDisplayed()
-        rule.node(HandbookTags.pending("core")).assertDoesNotExist()
-        assertTrue("the pending mark ends the row", rule.node(HandbookTags.pending("rel")).bounds.right <= (PHONE_WIDTH - 28).toFloat().let { androidx.compose.ui.unit.Dp(it) } + 1.dp)
         rule.node(HandbookTags.row("rel")).performClick()
         assertEquals(listOf("rel"), opened)
     }
 
     @Test fun searchingKeepsMatchingPagesAndSaysWhenNoneDo() {
-        rule.setHappyContent { HandbookScreen(Live.Ready(tree, fresh = true), emptyMap(), onBack = {}, onOpen = {}) }
+        rule.setHappyContent { HandbookScreen(Live.Ready(tree, fresh = true), onBack = {}, onOpen = {}) }
         rule.node(HandbookTags.SEARCH).performTextInput("ship")
         rule.node(HandbookTags.row("rel")).assertIsDisplayed()
         rule.node(HandbookTags.row("core")).assertDoesNotExist()
@@ -95,18 +96,50 @@ class KnowledgeScreensTest {
         assertTrue(HandbookSection.of(tree, "shipzzz").isEmpty())
     }
 
-    @Test fun aPageNeverAppliedSaysItIsADraft() {
-        val text = HandbookText(tree.item("rel")!!, "# Releasing\n\nShip it.", draft = true)
-        rule.setHappyContent { HandbookPageScreen("Releasing", Live.Ready(text, fresh = true), emptyMap(), onBack = {}) }
-        rule.node(HandbookTags.DRAFT).assertIsDisplayed()
-        rule.onNodeWithText("This page isn’t applied yet. This is its draft.").assertIsDisplayed()
+    private fun page(publishError: String? = null, pending: Boolean = true) =
+        HandbookText(tree.item("rel")!!.copy(pending = pending, publishError = publishError), "# Releasing\n\nShip it.")
+
+    @Test fun aPageAgentsFollowSaysNothingOfIt() {
+        rule.setHappyContent { HandbookPageScreen("Releasing", Live.Ready(page(pending = false), fresh = true), onBack = {}) }
+        rule.node(HandbookTags.BEHIND).assertDoesNotExist()
         // The page's Markdown is parsed off the main thread: its body is empty until that lands.
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Ship it.", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         rule.node(HandbookTags.BODY).assertIsDisplayed()
     }
 
+    @Test fun aPageAgentsDoNotFollowYetSaysSoAndWhyWhenKnown() {
+        var shown by mutableStateOf(page())
+        rule.setHappyContent { HandbookPageScreen("Releasing", Live.Ready(shown, fresh = true), onBack = {}) }
+        val note = "Agents don’t follow the latest text of this page yet."
+        rule.onNodeWithText(note).assertIsDisplayed()
+        shown = page(HandbookItem.CONTEXT_LIMIT)
+        rule.onNodeWithText("$note The pages that are always in context are together over their size limit.").assertIsDisplayed()
+        shown = page(HandbookItem.SECURITY_LIMIT)
+        rule.onNodeWithText("$note The security documents are together over their size limit.").assertIsDisplayed()
+        shown = page("a_new_limit")
+        rule.onNodeWithText(note).assertIsDisplayed()
+    }
+
+    @Test fun aPageReadsItsLatestTextWhereAgentsDoNotFollowIt() {
+        val asked = mutableListOf<String>()
+        var pending by mutableStateOf(true)
+        fun answer(path: String) = Json.parseToJsonElement(
+            """{"item":{"id":"rel","title":"Releasing","draftSeq":12,"pending":$pending},"markdown":"${if ("seq=" in path) "The latest." else "What agents follow."}"}""",
+        ).jsonObject
+        val source = { KnowledgeSource(get = { asked += it; answer(it) }) }
+        var from by mutableStateOf(source())
+        rule.setHappyContent { HandbookItemPage(from, "rel", "Releasing", onBack = {}) }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("The latest.", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(listOf("/v0/handbook/rel", "/v0/handbook/rel?seq=12"), asked)
+        asked.clear()
+        pending = false
+        from = source()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("What agents follow.", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(listOf("/v0/handbook/rel"), asked)
+    }
+
     @Test fun aHandbookTheServerDoesNotKeepSaysSo() {
-        rule.setHappyContent { HandbookScreen(Live.Failed(AgentApiException(404, null, null)), emptyMap(), onBack = {}, onOpen = {}) }
+        rule.setHappyContent { HandbookScreen(Live.Failed(AgentApiException(404, null, null)), onBack = {}, onOpen = {}) }
         rule.onNodeWithText("No handbook here").assertIsDisplayed()
     }
 

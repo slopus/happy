@@ -10,6 +10,8 @@
     <string name="cloud_settings_owner_team">Сервер</string>
     <string name="cloud_settings_owner_mine">Мои секреты</string>
     <string name="cloud_settings_owner_agent">Агент</string>
+    <string name="cloud_settings_general">Основные</string>
+    <string name="cloud_settings_happy_mcp_footer">Участники могут подключать внешние приложения для чтения задач. С разрешения участника приложение также может создавать задачи и отправлять сообщения. Если выключить эту настройку, приложения отключатся. Установка MCP-серверов настраивается отдельно.</string>
 
     <string name="voice_status_bar_tap_to_end">нажмите, чтобы завершить</string>
     <string name="voice_status_bar_connecting">Подключение…</string>

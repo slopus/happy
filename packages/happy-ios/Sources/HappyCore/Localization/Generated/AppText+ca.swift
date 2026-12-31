@@ -127,6 +127,8 @@ extension CatalanText {
         "La invitació per a \(email) deixarà de ser vàlida. Més endavant en podràs enviar una altra."
     }
     public var cloudInvites_revokeTitle: String { "Vols revocar aquesta invitació?" }
+    public var cloudSettings_general: String { "General" }
+    public var cloudSettings_happyMcpFooter: String { "Els membres poden connectar aplicacions externes per llegir tasques i, amb permís, crear tasques i enviar missatges. Si desactives aquesta opció, les aplicacions es desconnectaran. La instal·lació de servidors MCP és independent." }
     public var cloudSettings_loadFailed: String { "No s’ha pogut carregar la llista" }
     public var cloudSettings_noSecrets: String { "No hi ha secrets per mostrar" }
     public var cloudSettings_ownerAgent: String { "Agent" }
@@ -1386,7 +1388,6 @@ extension CatalanText {
     public var native_genui_expandChart: String { "Amplia el gràfic" }
     public var native_genui_collapseChart: String { "Redueix el gràfic" }
     public var native_genui_failed: String { "Error" }
-    public var native_genui_applied: String { "Aplicat" }
     public func native_genui_result_setUp(title: String) -> String {
         "\(title): configurat"
     }
@@ -5283,6 +5284,9 @@ extension CatalanText {
     public var native_tablet_replayIllustration: String { "Torna a reproduir la il·lustració" }
     public var native_tablet_hideSidebar: String { "Amaga la barra lateral" }
     public var native_tablet_showSidebar: String { "Mostra la barra lateral" }
+    public var native_tablet_sidebarWidth: String { "Amplada de la barra lateral" }
+    public var native_tablet_conversationWidth: String { "Amplada de la conversa" }
+    public var native_tablet_resetWidth: String { "Restableix l’amplada" }
     public var native_taskDrafts_marker: String { "Esborrany" }
     public var native_tasks_heading: String { "Tasques" }
     public var native_tasks_composerKind: String { "Tasca" }
@@ -6143,7 +6147,6 @@ extension CatalanText {
     public var native_networkPath_lowDataMode: String { "Mode de dades baixes" }
     public var native_formPresentation_actionBlockedJoinA: String { "Acció bloquejada: uneix-te a un ordinador privat" }
     public var native_formPresentation_actionBlockedNeedsUnlock: String { "Acció bloquejada: cal desbloquejar" }
-    public var native_formPresentation_actionBlockedTheAgent: String { "Acció bloquejada: l’agent espera la revisió" }
     public var native_formPresentation_actionBlockedTheAgent_2: String { "Acció bloquejada: l’agent espera el secret" }
     public var native_formPresentation_theAgentIsWaiting: String { "L’agent està esperant la teva resposta" }
     public var native_formPresentation_actionBlockedUntilYou: String { "Acció bloquejada fins que responguis" }
@@ -6213,6 +6216,7 @@ extension CatalanText {
     public var native_toolTitle_archiveWorkspace: String { "Arxiva l’espai de treball" }
     public var native_toolTitle_readBranchMetadata: String { "Llegeix les metadades de la branca" }
     public var native_toolTitle_listProjects: String { "Llista els projectes" }
+    public var native_toolTitle_listQuests: String { "Llista les missions" }
     public var native_toolTitle_setProjectAvatar: String { "Defineix l’avatar del projecte" }
     public var native_toolTitle_runWorkflow: String { "Executa el flux de treball" }
     public var native_toolTitle_listWorkflows: String { "Llista els fluxos de treball" }
@@ -6590,15 +6594,15 @@ extension CatalanText {
     public var native_handbook_private: String { "Privat" }
     public var native_handbook_alwaysInContext: String { "Sempre en context" }
     public var native_handbook_security: String { "Document de seguretat" }
-    public var native_handbook_unapplied: String { "Canvis sense aplicar" }
     public var native_handbook_loading: String { "Carregant el manual…" }
     public var native_handbook_empty: String { "El manual és buit" }
     public var native_handbook_emptyDetail: String { "Aquí apareixen les pàgines que el teu equip escriu sobre com es treballa." }
     public var native_handbook_noResults: String { "Cap pàgina coincideix" }
     public var native_handbook_failed: String { "No s’ha pogut carregar el manual" }
     public var native_handbook_unavailable: String { "Aquest servidor no té manual" }
-    public var native_handbook_draft: String { "Encara no s’ha aplicat. Aquest n’és l’esborrany." }
-    public var native_handbook_pending: String { "Els canvis d’aquesta pàgina encara no s’han aplicat." }
+    public var native_handbook_notFollowed: String { "Els agents encara no segueixen el text més recent d’aquesta pàgina." }
+    public var native_handbook_notFollowed_handbookBudget: String { "Els agents encara no segueixen el text més recent d’aquesta pàgina: les pàgines que sempre llegeixen serien massa llargues." }
+    public var native_handbook_notFollowed_securityBudget: String { "Els agents encara no segueixen el text més recent d’aquesta pàgina: els documents de seguretat serien massa llargs." }
     public var native_handbook_pageEmpty: String { "Aquesta pàgina encara no té res escrit." }
     public var native_handbook_pageFailed: String { "No s’ha pogut carregar aquesta pàgina" }
     public var native_memory_title: String { "Memòria" }
@@ -6631,6 +6635,7 @@ extension CatalanText {
     public var native_files_readOnly: String { "Només lectura" }
     public var native_newTab_handbookDetail: String { "Llegeix com es treballa aquí" }
     public var native_newTab_memoryDetail: String { "Mira què recorda el teu equip" }
+    public var native_newTab_questsDetail: String { "Mira quins objectius té el teu equip" }
     public var native_newTab_filesDetail: String { "Explora les caixes fortes del teu equip" }
     public var native_setupSteps_phoneTitle: String { "Configura Happy" }
     public var native_setupSteps_phoneBody: String { "Acaba la configuració en aquest telèfon." }
@@ -6766,9 +6771,19 @@ extension CatalanText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name) (amb IA)"
     }
-    public var native_serverProjects_untitled: String { "Projecte" }
-    public var native_serverProjects_empty: String { "Encara no hi ha res aquí." }
-    public func native_serverProjects_owner(name: String) -> String {
+    public var native_quests_untitled: String { "Missió" }
+    public var native_quests_title: String { "Missions" }
+    public var native_quests_loading: String { "S’estan carregant les missions…" }
+    public var native_quests_none: String { "Encara no hi ha missions" }
+    public var native_quests_noneDetail: String { "Demana a un agent que en creï una i apareixerà aquí." }
+    public var native_quests_failed: String { "No s’han pogut carregar les missions" }
+    public var native_quests_unavailable: String { "Aquest servidor no té missions" }
+    public var native_quests_tryAgain: String { "Torna-ho a provar" }
+    public var native_quests_chat: String { "Pregunta sobre aquesta missió o demana que la faci avançar." }
+    public var native_quests_chatRead: String { "Pregunta el que vulguis sobre aquesta missió." }
+    public var native_quests_askStatus: String { "En quin punt està aquesta missió?" }
+    public var native_quests_askPlan: String { "Planifica els passos següents" }
+    public func native_quests_owner(name: String) -> String {
         "Propietari: \(name)"
     }
     public var native_serverDocuments_untitledDocument: String { "Document sense títol" }
@@ -6808,6 +6823,10 @@ extension CatalanText {
     public var native_serverDocuments_askLeft: String { "Resumeix què queda" }
     public var native_serverDocuments_askSplit: String { "Divideix la tasca més gran en passos" }
     public var native_serverDocuments_askGroup: String { "Agrupa les tasques sota encapçalaments" }
+    public var native_taskArtifacts_chat: String { "Pregunta sobre aquest artefacte o demana que el canviï." }
+    public var native_taskArtifacts_chatRead: String { "Pregunta el que vulguis sobre aquest artefacte." }
+    public var native_taskArtifacts_askExplain: String { "Explica'm aquest artefacte" }
+    public var native_taskArtifacts_askImprove: String { "Suggereix com millorar-lo" }
     public var native_sidebarArrangement_addToFolder: String { "Afegeix a la carpeta" }
     public var native_sidebarArrangement_moveToFolder: String { "Mou a la carpeta" }
     public var native_sidebarArrangement_newFolder: String { "Carpeta nova" }

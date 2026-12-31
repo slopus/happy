@@ -127,6 +127,8 @@ extension FrenchText {
         "L’invitation destinée à \(email) ne sera plus valable. Vous pourrez en envoyer une autre plus tard."
     }
     public var cloudInvites_revokeTitle: String { "Révoquer cette invitation ?" }
+    public var cloudSettings_general: String { "Général" }
+    public var cloudSettings_happyMcpFooter: String { "Les membres peuvent connecter des applications externes pour lire les tâches et, avec leur autorisation, en créer et envoyer des messages. Désactiver cette option déconnecte ces applications. L’installation de serveurs MCP est indépendante." }
     public var cloudSettings_loadFailed: String { "Impossible de charger cette liste" }
     public var cloudSettings_noSecrets: String { "Aucun secret à afficher" }
     public var cloudSettings_ownerAgent: String { "Agent" }
@@ -1386,7 +1388,6 @@ extension FrenchText {
     public var native_genui_expandChart: String { "Agrandir le graphique" }
     public var native_genui_collapseChart: String { "Réduire le graphique" }
     public var native_genui_failed: String { "Échec" }
-    public var native_genui_applied: String { "Appliqué" }
     public func native_genui_result_setUp(title: String) -> String {
         "\(title) : configuration effectuée"
     }
@@ -5283,6 +5284,9 @@ extension FrenchText {
     public var native_tablet_replayIllustration: String { "Relancer l’illustration" }
     public var native_tablet_hideSidebar: String { "Masquer la barre latérale" }
     public var native_tablet_showSidebar: String { "Afficher la barre latérale" }
+    public var native_tablet_sidebarWidth: String { "Largeur de la barre latérale" }
+    public var native_tablet_conversationWidth: String { "Largeur de la conversation" }
+    public var native_tablet_resetWidth: String { "Réinitialiser la largeur" }
     public var native_taskDrafts_marker: String { "Brouillon" }
     public var native_tasks_heading: String { "Tâches" }
     public var native_tasks_composerKind: String { "Tâche" }
@@ -6143,7 +6147,6 @@ extension FrenchText {
     public var native_networkPath_lowDataMode: String { "Mode économie de données" }
     public var native_formPresentation_actionBlockedJoinA: String { "Action bloquée : rejoignez un ordinateur privé" }
     public var native_formPresentation_actionBlockedNeedsUnlock: String { "Action bloquée : déverrouillage requis" }
-    public var native_formPresentation_actionBlockedTheAgent: String { "Action bloquée : l’agent attend la vérification" }
     public var native_formPresentation_actionBlockedTheAgent_2: String { "Action bloquée : l’agent attend le secret" }
     public var native_formPresentation_theAgentIsWaiting: String { "L’agent attend votre réponse" }
     public var native_formPresentation_actionBlockedUntilYou: String { "Action bloquée jusqu’à votre réponse" }
@@ -6213,6 +6216,7 @@ extension FrenchText {
     public var native_toolTitle_archiveWorkspace: String { "Archiver l’espace de travail" }
     public var native_toolTitle_readBranchMetadata: String { "Lire les métadonnées de la branche" }
     public var native_toolTitle_listProjects: String { "Lister les projets" }
+    public var native_toolTitle_listQuests: String { "Lister les quêtes" }
     public var native_toolTitle_setProjectAvatar: String { "Définir l’avatar du projet" }
     public var native_toolTitle_runWorkflow: String { "Exécuter le workflow" }
     public var native_toolTitle_listWorkflows: String { "Lister les workflows" }
@@ -6590,15 +6594,15 @@ extension FrenchText {
     public var native_handbook_private: String { "Privé" }
     public var native_handbook_alwaysInContext: String { "Toujours en contexte" }
     public var native_handbook_security: String { "Document de sécurité" }
-    public var native_handbook_unapplied: String { "Modifications non appliquées" }
     public var native_handbook_loading: String { "Chargement du manuel…" }
     public var native_handbook_empty: String { "Le manuel est vide" }
     public var native_handbook_emptyDetail: String { "Les pages que votre équipe écrit sur la façon de travailler apparaissent ici." }
     public var native_handbook_noResults: String { "Aucune page ne correspond" }
     public var native_handbook_failed: String { "Impossible de charger le manuel" }
     public var native_handbook_unavailable: String { "Ce serveur n’a pas de manuel" }
-    public var native_handbook_draft: String { "Pas encore appliquée. Voici son brouillon." }
-    public var native_handbook_pending: String { "Les modifications de cette page ne sont pas encore appliquées." }
+    public var native_handbook_notFollowed: String { "Les agents ne suivent pas encore le dernier texte de cette page." }
+    public var native_handbook_notFollowed_handbookBudget: String { "Les agents ne suivent pas encore le dernier texte de cette page : les pages qu’ils lisent toujours seraient trop longues." }
+    public var native_handbook_notFollowed_securityBudget: String { "Les agents ne suivent pas encore le dernier texte de cette page : les documents de sécurité seraient trop longs." }
     public var native_handbook_pageEmpty: String { "Rien n’est encore écrit sur cette page." }
     public var native_handbook_pageFailed: String { "Impossible de charger cette page" }
     public var native_memory_title: String { "Mémoire" }
@@ -6631,6 +6635,7 @@ extension FrenchText {
     public var native_files_readOnly: String { "Lecture seule" }
     public var native_newTab_handbookDetail: String { "Découvrez comment on travaille ici" }
     public var native_newTab_memoryDetail: String { "Voyez ce que votre équipe a retenu" }
+    public var native_newTab_questsDetail: String { "Voir les objectifs de votre équipe" }
     public var native_newTab_filesDetail: String { "Parcourez les coffres de votre équipe" }
     public var native_setupSteps_phoneTitle: String { "Configurer Happy" }
     public var native_setupSteps_phoneBody: String { "Terminez la configuration sur ce téléphone." }
@@ -6766,9 +6771,19 @@ extension FrenchText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name) (avec IA)"
     }
-    public var native_serverProjects_untitled: String { "Projet" }
-    public var native_serverProjects_empty: String { "Rien ici pour l’instant." }
-    public func native_serverProjects_owner(name: String) -> String {
+    public var native_quests_untitled: String { "Quête" }
+    public var native_quests_title: String { "Quêtes" }
+    public var native_quests_loading: String { "Chargement des quêtes…" }
+    public var native_quests_none: String { "Aucune quête pour le moment" }
+    public var native_quests_noneDetail: String { "Demandez à un agent d’en créer une et elle apparaîtra ici." }
+    public var native_quests_failed: String { "Impossible de charger les quêtes" }
+    public var native_quests_unavailable: String { "Ce serveur n’a pas de quêtes" }
+    public var native_quests_tryAgain: String { "Réessayer" }
+    public var native_quests_chat: String { "Posez une question sur cette quête ou faites-la avancer." }
+    public var native_quests_chatRead: String { "Posez toute question sur cette quête." }
+    public var native_quests_askStatus: String { "Où en est cette quête ?" }
+    public var native_quests_askPlan: String { "Planifie les prochaines étapes" }
+    public func native_quests_owner(name: String) -> String {
         "Propriétaire : \(name)"
     }
     public var native_serverDocuments_untitledDocument: String { "Document sans titre" }
@@ -6808,6 +6823,10 @@ extension FrenchText {
     public var native_serverDocuments_askLeft: String { "Résume ce qui reste" }
     public var native_serverDocuments_askSplit: String { "Découpe le plus gros to-do en étapes" }
     public var native_serverDocuments_askGroup: String { "Regroupe les to-do sous des titres" }
+    public var native_taskArtifacts_chat: String { "Posez une question sur cet artefact ou faites-le modifier." }
+    public var native_taskArtifacts_chatRead: String { "Posez toute question sur cet artefact." }
+    public var native_taskArtifacts_askExplain: String { "Explique-moi cet artefact" }
+    public var native_taskArtifacts_askImprove: String { "Propose des améliorations" }
     public var native_sidebarArrangement_addToFolder: String { "Ajouter au dossier" }
     public var native_sidebarArrangement_moveToFolder: String { "Déplacer vers un dossier" }
     public var native_sidebarArrangement_newFolder: String { "Nouveau dossier" }

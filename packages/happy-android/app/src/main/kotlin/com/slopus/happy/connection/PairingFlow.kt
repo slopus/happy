@@ -15,8 +15,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 
 /** How a pairing code reached the phone: scanned, pasted, or a link that opened the app. */
+@Serializable
 enum class PairingStart { Scan, PasteLink, OpenedLink }
 
 /** Where one pairing stands, as the pairing screen draws it. */

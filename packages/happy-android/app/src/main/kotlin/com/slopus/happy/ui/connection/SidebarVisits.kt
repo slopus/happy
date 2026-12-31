@@ -72,12 +72,12 @@ object SidebarVisits {
             kind == "space" -> SidebarItem.space(id)
             kind == "channel" -> SidebarItem.channel(id)
             kind == "vault" -> SidebarItem.vault(id)
-            kind == "server-project" -> SidebarItem.project(id).takeIf { feed.serverProjects }
             key == MainPanelKey.ARTIFACTS -> SidebarItem.ARTIFACTS
             key == MainPanelKey.PLUGINS -> SidebarItem.PLUGINS
             key == MainPanelKey.PIPELINES -> SidebarItem.PIPELINES
             key == MainPanelKey.AUTOMATIONS -> SidebarItem.AUTOMATIONS
             key == MainPanelKey.WIDGETS -> SidebarItem.WIDGETS
+            key == MainPanelKey.QUESTS -> SidebarItem.QUESTS.takeIf { feed.quests }
             key == MainPanelKey.HANDBOOK -> SidebarItem.HANDBOOK
             key == MainPanelKey.MEMORY -> SidebarItem.MEMORY
             key == MainPanelKey.FILES -> SidebarItem.FILES

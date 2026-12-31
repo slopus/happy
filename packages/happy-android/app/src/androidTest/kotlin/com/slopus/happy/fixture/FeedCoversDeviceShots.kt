@@ -27,6 +27,7 @@ import com.slopus.happy.agent.IntentOutbox
 import com.slopus.happy.agent.MemoryIntentStorage
 import com.slopus.happy.agent.WireDesktopBootstrap
 import com.slopus.happy.artifacts.ArtifactClient
+import com.slopus.happy.artifacts.ArtifactSource
 import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.Transport
 import com.slopus.happy.connection.TransportResponse
@@ -130,7 +131,7 @@ class FeedCoversDeviceShots {
     private fun list(dark: Boolean) {
         rule.runOnUiThread { rule.activity.enableEdgeToEdge() }
         val files = ArtifactClient(AgentClient(daemon, "fixture"))
-        val catalog = com.slopus.happy.artifacts.ArtifactCatalogFeed(scope, { files.catalog(it) }, { files.artifact(it) }, kept = { null }, keep = {})
+        val catalog = com.slopus.happy.artifacts.ArtifactCatalogFeed(scope, { files.catalog(it) }, { files.artifact(ArtifactSource.Catalog(it)) }, kept = { null }, keep = {})
         rule.runOnUiThread { catalog.start(kotlinx.coroutines.flow.emptyFlow()) }
         val thumbnails = com.slopus.happy.ui.artifacts.ArtifactThumbnails(files, scope)
         val covers = FeedCovers.of(files, null)
@@ -176,7 +177,7 @@ class FeedCoversDeviceShots {
         val client = AgentClient(daemon, "fixture")
         val catalog = AgentCatalog().withBootstrap(AgentClient.json.decodeFromString(WireDesktopBootstrap.serializer(), BOOTSTRAP))
         val library = FeedLibrary(scope, AgentFeedRoutes(client), IntentOutbox(scope, MemoryIntentStorage()), kept = { null }, keep = {})
-        val lookups = FeedLookups.of(scope, client) { ArtifactClient(client).artifact(it) }
+        val lookups = FeedLookups.of(scope, client) { ArtifactClient(client).artifact(ArtifactSource.Catalog(it)) }
         val covers = FeedCovers.of(ArtifactClient(client), null)
         rule.runOnUiThread {
             library.start()

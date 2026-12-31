@@ -9,8 +9,7 @@ import UltraView
 /// the screen (`HandbookSections`): the pages in no folder, each of the
 /// team's folders, the reader's private folder last. Each section is a
 /// hairline card whose rows say a page's title with its description under
-/// it, "Always in context" and "Security document" as small badges, and
-/// unapplied changes as the faces of who made them and an orange dot. A
+/// it, "Always in context" and "Security document" as small badges. A
 /// row pushes the page (`HandbookPageViewController`). The handbook is
 /// kept on the phone and read again on every `handbook.` event, so the
 /// page is never refreshed by hand.
@@ -22,9 +21,8 @@ final class HandbookViewController: UIViewController, UISearchResultsUpdating {
     private var pipeline: ApplyPipeline<HandbookListInput, Applied, Output>?
     private var following: Task<Void, Never>?
     private var headerWatch: Watch?
-    /// What the rows on screen show, by row ID, and each face's mark.
+    /// What the rows on screen show, by row ID.
     private var items: [String: HandbookItem] = [:]
-    private var faces: [String: Row.Mark] = [:]
 
     struct Applied: Sendable {
         var items: [String: CardItem] = [:]
@@ -35,7 +33,6 @@ final class HandbookViewController: UIViewController, UISearchResultsUpdating {
     struct Output: Sendable {
         var items: [CardItem]
         var pages: [String: HandbookItem]
-        var faces: [String: Row.Mark]
         var width: CGFloat
         var replan: @Sendable (CGFloat) -> [CardItem]
     }
@@ -70,7 +67,6 @@ final class HandbookViewController: UIViewController, UISearchResultsUpdating {
         view.addSubview(list)
         HeaderBar.edge(list.edge, in: self)
         list.onSelect = { [weak self] id in self?.open(id) }
-        list.makeOverlay = { [weak self] overlay, _ in self?.makeFace(overlay) }
         searchController.searchResultsUpdater = self
         searchController.obscuresBackgroundDuringPresentation = false
         searchController.searchBar.placeholder = Strings.Handbook.search
@@ -88,7 +84,7 @@ final class HandbookViewController: UIViewController, UISearchResultsUpdating {
             apply: { [weak self] output in self?.show(output) ?? false }
         )
         self.pipeline = pipeline
-        let (resource, engine) = (resource, session.engine)
+        let resource = resource
         following = Task { [weak pipeline] in
             let states = await resource.states()
             pipeline?.follow(ifChanged: states) { input, state in
@@ -97,10 +93,6 @@ final class HandbookViewController: UIViewController, UISearchResultsUpdating {
                 return true
             }
             await resource.start()
-        }
-        Task { [weak pipeline] in
-            let users = await engine.teammates()
-            pipeline?.update { $0.users = users }
         }
         registerForTraitChanges(UIView.textSizeTraits + [UITraitUserInterfaceStyle.self, ThemeTrait.self, UITraitDisplayScale.self]) { (self: Self, _) in
             self.updateInput()
@@ -163,25 +155,14 @@ final class HandbookViewController: UIViewController, UISearchResultsUpdating {
             input.width = width
             return HandbookListItems.items(input).items
         }
-        return (Output(items: items, pages: next.pages, faces: next.faces, width: input.width, replan: replan), state)
+        return (Output(items: items, pages: next.pages, width: input.width, replan: replan), state)
     }
 
     private func show(_ output: Output) -> Bool {
         guard output.width == list.contentWidth else { return false }
         items = output.pages
-        faces = output.faces
         list.apply(output.items, animated: true, replan: output.replan)
         return true
-    }
-
-    private func makeFace(_ overlay: CardOverlay) -> UIView? {
-        guard overlay.kind == HandbookListItems.faceKind, let mark = faces[overlay.key] else { return nil }
-        let face = FeedFaceView(face: .mark(mark, round: true), radius: overlay.radius, ringed: false, side: overlay.frame.width, images: session.images)
-        // A ring of the card's ground parts overlapping faces.
-        face.layer.borderWidth = 1.5
-        face.layer.borderColor = UIColor(Palette.surface).resolvedColor(with: traitCollection).cgColor
-        face.layer.cornerRadius = overlay.radius
-        return face
     }
 
     // MARK: Opening
@@ -196,8 +177,6 @@ final class HandbookViewController: UIViewController, UISearchResultsUpdating {
 /// What the Handbook's list derives from.
 struct HandbookListInput: Sendable {
     var state = ServerResource<Handbook>.State()
-    /// The team, by user ID: the faces of unapplied changes.
-    var users: [String: TeamUser] = [:]
     var words = HandbookWords()
     var query = ""
     var width: CGFloat = 0
@@ -211,12 +190,12 @@ struct HandbookListInput: Sendable {
 
 /// The Handbook's words, read on the main thread for the list's derivation.
 struct HandbookWords: Equatable, Sendable {
-    var personal = "", alwaysInContext = "", security = "", unapplied = "", loading = "", empty = "", emptyDetail = ""
+    var personal = "", alwaysInContext = "", security = "", loading = "", empty = "", emptyDetail = ""
     var noResults = "", failed = "", unavailable = ""
 
     @MainActor static var current: HandbookWords {
         typealias S = Strings.Handbook
-        return HandbookWords(personal: S.personal, alwaysInContext: S.alwaysInContext, security: S.security, unapplied: S.unapplied, loading: S.loading,
+        return HandbookWords(personal: S.personal, alwaysInContext: S.alwaysInContext, security: S.security, loading: S.loading,
                              empty: S.empty, emptyDetail: S.emptyDetail, noResults: S.noResults, failed: S.failed, unavailable: S.unavailable)
     }
 }
@@ -224,18 +203,15 @@ struct HandbookWords: Equatable, Sendable {
 /// The list's slots, worked out off the main thread: each section's
 /// heading over its hairline card of pages, or one note in their place.
 enum HandbookListItems {
-    static let faceKind = "face"
-
     static func rowId(_ item: HandbookItem) -> String { "page:\(item.id)" }
 
     struct Made {
         var items: [CardItem]
         var pages: [String: HandbookItem]
-        var faces: [String: Row.Mark]
     }
 
     nonisolated static func items(_ input: HandbookListInput) -> Made {
-        guard input.width > 0 else { return Made(items: [], pages: [:], faces: [:]) }
+        guard input.width > 0 else { return Made(items: [], pages: [:]) }
         let words = input.words
         func note(_ id: String, _ text: String, size: CGFloat = CardListMetrics.noteSize, padding: CGFloat = 12, scene: StateScene? = nil, fill: Bool = false) -> CardItem {
             CardItems.note("handbook:note:\(id)", text, size: size, padding: padding, scene: scene, fill: fill ? input.height : nil, width: input.width,
@@ -243,18 +219,17 @@ enum HandbookListItems {
         }
         let state = input.state
         guard let handbook = state.value else {
-            if !state.loaded { return Made(items: [note("loading", words.loading, padding: 24, scene: .snail, fill: true)], pages: [:], faces: [:]) }
+            if !state.loaded { return Made(items: [note("loading", words.loading, padding: 24, scene: .snail, fill: true)], pages: [:]) }
             let text = state.unavailable ? words.unavailable : words.failed
-            return Made(items: [note("failed", text, size: 17, padding: 24, scene: .owl, fill: true)], pages: [:], faces: [:])
+            return Made(items: [note("failed", text, size: 17, padding: 24, scene: .owl, fill: true)], pages: [:])
         }
         guard !handbook.items.isEmpty else {
-            return Made(items: [note("empty", words.empty, size: 17, padding: 24, scene: .wand), note("detail", words.emptyDetail, padding: 0)], pages: [:], faces: [:])
+            return Made(items: [note("empty", words.empty, size: 17, padding: 24, scene: .wand), note("detail", words.emptyDetail, padding: 0)], pages: [:])
         }
         let sections = HandbookSections.make(handbook, query: input.query)
-        guard !sections.isEmpty else { return Made(items: [note("none", words.noResults, padding: 24, scene: .owl)], pages: [:], faces: [:]) }
+        guard !sections.isEmpty else { return Made(items: [note("none", words.noResults, padding: 24, scene: .owl)], pages: [:]) }
         var out: [CardItem] = []
         var pages: [String: HandbookItem] = [:]
-        var faces: [String: Row.Mark] = [:]
         for (index, section) in sections.enumerated() {
             let title = section.kind == .personal ? words.personal : section.title
             if let title {
@@ -266,27 +241,14 @@ enum HandbookListItems {
             }
             for (item, place) in zip(section.items, CardPlace.run(section.items.count)) {
                 let made = row(item, place: place, input: input)
-                out.append(made.item)
-                pages[made.item.id] = item
-                for (key, mark) in made.faces { faces[key] = mark }
+                out.append(made)
+                pages[made.id] = item
             }
         }
-        return Made(items: out, pages: pages, faces: faces)
+        return Made(items: out, pages: pages)
     }
 
-    /// Who made a page's unapplied changes, the people first: their
-    /// pictures where the team says, else their placeholders.
-    nonisolated static func pendingFaces(_ item: HandbookItem, users: [String: TeamUser]) -> [(key: String, mark: Row.Mark)] {
-        guard item.pending else { return [] }
-        let people = item.pendingUserIds.map { id -> (String, Row.Mark) in
-            guard let photo = users[id]?.photo else { return ("user:\(id)", .placeholder(seed: id)) }
-            return ("user:\(id)", .image(path: TeamUser.photoPath(id), thumbhash: photo.thumbhash))
-        }
-        let agents = item.pendingAgentIds.map { ("agent:\($0)", Row.Mark.placeholder(seed: $0)) }
-        return Array((people + agents).prefix(HandbookRowMetrics.mostFaces)).map { (key: $0.0, mark: $0.1) }
-    }
-
-    nonisolated static func row(_ item: HandbookItem, place: CardPlace, input: HandbookListInput) -> (item: CardItem, faces: [String: Row.Mark]) {
+    nonisolated static func row(_ item: HandbookItem, place: CardPlace, input: HandbookListInput) -> CardItem {
         typealias M = CardListMetrics
         typealias H = HandbookRowMetrics
         let words = input.words
@@ -298,12 +260,11 @@ enum HandbookListItems {
         if item.alwaysInContext { badges.append((words.alwaysInContext, Palette.tileBlue, Palette.tileBlueFill)) }
         if item.security { badges.append((words.security, Palette.tileRed, Palette.tileRedFill)) }
         let badgeSizes = badges.map { CardText.measure($0.text, font: badgeFont, width: input.width, maxLines: 1, scale: input.displayScale) }
-        let pending = pendingFaces(item, users: input.users)
         let layout = HandbookRowLayout(
             width: input.width, maxWidth: input.maxWidth, place: place,
-            title: CardText.measurable(item.title, font: titleFont, maxLines: 2, scale: input.displayScale), titleLine: CardText.line(titleFont, scale: input.displayScale),
+            title: CardText.measurable(item.title, font: titleFont, maxLines: 2, scale: input.displayScale),
             description: description.isEmpty ? nil : CardText.measurable(description, font: small, maxLines: H.descriptionLines, scale: input.displayScale),
-            badges: badgeSizes, faces: pending.count, pending: item.pending, hairline: 1 / max(1, input.displayScale), scale: input.displayScale
+            badges: badgeSizes, hairline: 1 / max(1, input.displayScale), scale: input.displayScale
         )
         var drawing = CardDrawing(dark: input.dark, displayScale: input.displayScale)
         drawing.text(item.title, titleFont, Palette.text, layout.title, wraps: true)
@@ -312,14 +273,12 @@ enum HandbookListItems {
             drawing.marks.append(.tile(pill, radius: pill.height / 2, badge.fill))
             drawing.text(badge.text, badgeFont, badge.ink, text)
         }
-        if let dot = layout.dot { drawing.marks.append(.tile(dot, radius: dot.width / 2, Palette.tileOrange)) }
         drawing.rule(layout.separator)
         var card = CardItem(id: rowId(item), kind: .row, size: layout.size, card: layout.card, place: place, drawing: drawing, opens: true)
         card.bordered = true
-        card.overlays = zip(pending, layout.faces).map { face, frame in CardOverlay(kind: faceKind, key: face.key, frame: frame, radius: frame.width / 2) }
         card.accessibilityLabel = item.title
-        card.accessibilityValue = ([description] + badges.map(\.text) + (item.pending ? [words.unapplied] : [])).filter { !$0.isEmpty }.joined(separator: ", ")
-        return (card, Dictionary(pending.map { ($0.key, $0.mark) }, uniquingKeysWith: { first, _ in first }))
+        card.accessibilityValue = ([description] + badges.map(\.text)).filter { !$0.isEmpty }.joined(separator: ", ")
+        return card
     }
 }
 #endif

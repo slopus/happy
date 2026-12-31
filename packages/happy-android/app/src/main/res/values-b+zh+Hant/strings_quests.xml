@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_quests.xml in zh-Hant: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="quests_title">征程</string>
+    <string name="quests_loading">正在載入征程…</string>
+    <string name="quests_none_title">還沒有征程</string>
+    <string name="quests_none_body">請代理建立一個，它就會出現在這裡。</string>
+    <string name="quests_failed_title">無法載入征程</string>
+    <string name="quests_failed_body">請檢查網路連線後再試一次。</string>
+    <string name="quest_untitled">未命名征程</string>
+    <string name="quest_owner">擁有者：%1$s</string>
+    <string name="content_chat_quest">詢問這個征程的情況。</string>
+    <string name="content_ask_quest_next">接下來該做什麼？</string>
+    <string name="content_ask_quest_plan">提出一個計畫</string>
+    <string name="content_ask_quest_summary">總結這個征程</string>
+</resources>

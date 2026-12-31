@@ -381,8 +381,11 @@ final class CloudRecoveryTests: XCTestCase {
         await engine.start()
         try await eventually("connected") { await LinkState.home(Self.home(engine)) == .online }
         try await Task.sleep(for: .milliseconds(1100))
+        let before = await engine.streamHeard
         await computer.emit(": keep-")
         await computer.emit("alive\n\n")
+        // It is noted beside the stream, which must not end before that.
+        try await eventually("the comment is heard") { await engine.streamHeard != before }
         await computer.close()
         try await eventually("resumed") { await computer.cursors.count > 1 }
         let cursors = await computer.cursors

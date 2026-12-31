@@ -418,7 +418,7 @@ final class OnboardingPresenter {
             // save is what completes the gate, as Create your profile on
             // the way in and Android's step save it.
             _ = try await client.renameProfile(name, email: profile.email, version: profile.version)
-            CloudScreens.appleName = nil
+            CloudScreens.savedName()
             guard let photo else { return true }
             return (try? await client.setProfilePhoto(photo, contentType: "image/jpeg")) != nil
         }

@@ -51,4 +51,5 @@
     <string name="push_delete_failed">푸시 토큰을 삭제하지 못했습니다.</string>
     <string name="notification_channel_default">기본</string>
     <string name="notification_channel_messages">메시지</string>
+    <string name="notification_channel_urgent">긴급 알림</string>
 </resources>

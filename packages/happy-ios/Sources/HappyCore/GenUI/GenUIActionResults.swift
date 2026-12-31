@@ -2,27 +2,34 @@ import Foundation
 import HappyWire
 
 /// The card a Gen UI action sits in (the cluster's API.md, "Gen UI action
-/// results"): a stored artifact version, or the inline card a tool call
+/// results"): a stored version of an artifact, the catalog's or a task's, or the inline card a tool call
 /// showed and the server recorded with its result (`request_secret`'s).
 /// Results, answers and submissions are keyed by it.
 public enum GenUICard: Hashable, Sendable {
-    case version(artifactId: String, version: Int)
+    case version(ArtifactSource, version: Int)
     case toolCall(agentId: String, callId: String)
 
     /// Where the card's elements are submitted.
     public var actionsPath: String {
         switch self {
-        case .version(let artifactId, let version): "/v0/artifacts/\(AgentClient.escape(artifactId))/versions/\(version)/actions"
+        case .version(let source, let version): "\(source.path)/versions/\(version)/actions"
         case .toolCall(let agentId, let callId): "/v0/agents/\(AgentClient.escape(agentId))/tool-calls/\(AgentClient.escape(callId))/actions"
         }
     }
 
+    /// Whether `agentId`'s chat says what came of it. A task's artifact is
+    /// its own agent's alone, whoever wrote the version.
+    public func isTold(by agentId: String) -> Bool {
+        if case .version(.task(let id), _) = self { return id == agentId }
+        return true
+    }
+
     /// The name its answers are kept under on a client: a version's
-    /// `<artifact>/<version>`, a tool call's the same identity its chat
+    /// `<ArtifactSource.key>/<version>`, a tool call's the same identity its chat
     /// block draws under (`message/<agent>/<call>`).
     public var answersKey: String {
         switch self {
-        case .version(let artifactId, let version): "\(artifactId)/\(version)"
+        case .version(let source, let version): "\(source.key)/\(version)"
         case .toolCall(let agentId, let callId): "message/\(agentId)/\(callId)"
         }
     }
@@ -59,7 +66,7 @@ public struct GenUIActionResult: Equatable, Sendable, Codable {
 
     public var card: GenUICard
     public var element: String
-    /// The action's type: `plugin`, `cluster_secret` or `handbook_apply`.
+    /// The action's type: `plugin`, `cluster_secret`, or an old review's `handbook_apply`.
     public var kind: String
     /// The plugin's or the secret's name, or the handbook pages' titles.
     public var title: String?
@@ -93,20 +100,25 @@ public struct GenUIActionResult: Equatable, Sendable, Codable {
         return nil
     }
 
-    private enum CodingKeys: String, CodingKey { case artifactId, version, toolCall, element, kind, title, userId, at, messageId, outcome }
+    private enum CodingKeys: String, CodingKey { case artifactId, taskArtifactId, version, toolCall, element, kind, title, userId, at, messageId, outcome }
     private enum ToolCallKeys: String, CodingKey { case agentId, callId }
     private enum OutcomeKeys: String, CodingKey { case type, plugin, secret, code, message }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        // An inline card is named by its tool call, an artifact's by its version; a result has one or the other.
-        if c.contains(.toolCall) {
+        // An inline card is named by its tool call, an artifact's by its version, the
+        // catalog's or a task's: a result has exactly one of the three. One that
+        // names more is no card's, or a chosen ID could mark another's.
+        let named = [CodingKeys.artifactId, .taskArtifactId, .toolCall].filter { c.contains($0) && (try? c.decodeNil(forKey: $0)) != true }
+        guard named.count == 1 else { throw DecodingError.dataCorrupted(.init(codingPath: c.codingPath, debugDescription: "names \(named.count) cards")) }
+        if named[0] == .toolCall {
             let call = try c.nestedContainer(keyedBy: ToolCallKeys.self, forKey: .toolCall)
             let agentId = try call.decode(String.self, forKey: .agentId), callId = try call.decode(String.self, forKey: .callId)
             guard !agentId.isEmpty, !callId.isEmpty else { throw DecodingError.dataCorruptedError(forKey: .toolCall, in: c, debugDescription: "empty tool call") }
             card = .toolCall(agentId: agentId, callId: callId)
         } else {
-            card = .version(artifactId: try c.decode(String.self, forKey: .artifactId), version: try c.decode(Int.self, forKey: .version))
+            let id = try c.decode(String.self, forKey: named[0])
+            card = .version(named[0] == .taskArtifactId ? .task(id) : .catalog(id), version: try c.decode(Int.self, forKey: .version))
         }
         element = try c.decode(String.self, forKey: .element)
         kind = try c.decode(String.self, forKey: .kind)
@@ -129,8 +141,8 @@ public struct GenUIActionResult: Equatable, Sendable, Codable {
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         switch card {
-        case .version(let artifactId, let version):
-            try c.encode(artifactId, forKey: .artifactId)
+        case .version(let source, let version):
+            try c.encode(source.id, forKey: source.isTask ? .taskArtifactId : .artifactId)
             try c.encode(version, forKey: .version)
         case .toolCall(let agentId, let callId):
             var call = c.nestedContainer(keyedBy: ToolCallKeys.self, forKey: .toolCall)
@@ -245,29 +257,17 @@ public enum GenUIActionAnswer: Equatable, Sendable {
 
 extension AgentClient {
     /// Submits an element that carries nothing of its own: a `plugin` once
-    /// its plugin is set up, a `handbook_apply`. The server reads what it
-    /// names from the stored document.
+    /// its plugin is set up. The server reads what it names from the stored
+    /// document.
     public func submitAction(_ submission: GenUIActionSubmission) async throws -> GenUIActionResult? {
         struct Answer: Decodable { var action: Lossy<GenUIActionResult>? }
         let body: JSONValue = .object(["id": .string(submission.id), "element": .string(submission.element), "messageId": .string(submission.messageId)])
         let answer = try await decode(Answer.self, "POST", submission.card.actionsPath, json: body)
         return answer.action?.value
     }
-
-    /// What the reader may do in the team's handbook (`GET /v0/handbook`'s
-    /// `access`, which the handbook's policies decide); nil from a server
-    /// that doesn't say.
-    public func handbookRights() async throws -> GenUIHandbookRights? {
-        struct Answer: Decodable {
-            struct Access: Decodable { var apply: Bool?; var security: Bool? }
-            var access: Access?
-        }
-        guard let access = try await decode(Answer.self, "GET", "/v0/handbook").access else { return nil }
-        return GenUIHandbookRights(apply: access.apply == true, security: access.security == true)
-    }
 }
 
-/// Each `plugin` or `handbook_apply` element's submission on one client:
+/// Each `plugin` element's submission on one client:
 /// its IDs kept for every try, one request at a time, and none once it was
 /// stored. A failed try is tried again after each of `delays`; past them,
 /// the next call tries again under the same IDs.
@@ -290,6 +290,14 @@ public actor GenUIActionSubmissions {
         let submission = GenUIActionSubmission(card: card, element: element)
         made[key] = submission
         return submission
+    }
+
+    /// Drops what was sent from the cards of an artifact the person may no longer read.
+    public func forget(_ source: ArtifactSource) {
+        func of(_ key: Key) -> Bool { if case .version(source, _) = key.card { true } else { false } }
+        for key in running.keys where of(key) { running[key]?.cancel() }
+        made = made.filter { !of($0.key) }
+        stored = stored.filter { !of($0.key) }
     }
 
     /// Sends `submission`, unless it was stored; a call while one runs waits for that one.

@@ -127,6 +127,8 @@ extension RussianText {
         "Приглашение для \(email) перестанет действовать. Позже можно будет отправить новое приглашение."
     }
     public var cloudInvites_revokeTitle: String { "Отозвать это приглашение?" }
+    public var cloudSettings_general: String { "Основные" }
+    public var cloudSettings_happyMcpFooter: String { "Участники могут подключать внешние приложения для чтения задач. С разрешения участника приложение также может создавать задачи и отправлять сообщения. Если выключить эту настройку, приложения отключатся. Установка MCP-серверов настраивается отдельно." }
     public var cloudSettings_loadFailed: String { "Не удалось загрузить список" }
     public var cloudSettings_noSecrets: String { "Нет секретов для отображения" }
     public var cloudSettings_ownerAgent: String { "Агент" }
@@ -1386,7 +1388,6 @@ extension RussianText {
     public var native_genui_expandChart: String { "Развернуть график" }
     public var native_genui_collapseChart: String { "Свернуть график" }
     public var native_genui_failed: String { "Ошибка" }
-    public var native_genui_applied: String { "Применено" }
     public func native_genui_result_setUp(title: String) -> String {
         "\(title): настроено"
     }
@@ -5283,6 +5284,9 @@ extension RussianText {
     public var native_tablet_replayIllustration: String { "Воспроизвести иллюстрацию ещё раз" }
     public var native_tablet_hideSidebar: String { "Скрыть боковую панель" }
     public var native_tablet_showSidebar: String { "Показать боковую панель" }
+    public var native_tablet_sidebarWidth: String { "Ширина боковой панели" }
+    public var native_tablet_conversationWidth: String { "Ширина беседы" }
+    public var native_tablet_resetWidth: String { "Сбросить ширину" }
     public var native_taskDrafts_marker: String { "Черновик" }
     public var native_tasks_heading: String { "Задачи" }
     public var native_tasks_composerKind: String { "Задача" }
@@ -6143,7 +6147,6 @@ extension RussianText {
     public var native_networkPath_lowDataMode: String { "Режим экономии данных" }
     public var native_formPresentation_actionBlockedJoinA: String { "Действие заблокировано: подключитесь к личному компьютеру" }
     public var native_formPresentation_actionBlockedNeedsUnlock: String { "Действие заблокировано: нужна разблокировка" }
-    public var native_formPresentation_actionBlockedTheAgent: String { "Действие заблокировано: агент ждёт проверки" }
     public var native_formPresentation_actionBlockedTheAgent_2: String { "Действие заблокировано: агент ждёт секрет" }
     public var native_formPresentation_theAgentIsWaiting: String { "Агент ждёт вашего ответа" }
     public var native_formPresentation_actionBlockedUntilYou: String { "Действие заблокировано, пока вы не ответите" }
@@ -6213,6 +6216,7 @@ extension RussianText {
     public var native_toolTitle_archiveWorkspace: String { "Архивировать рабочее пространство" }
     public var native_toolTitle_readBranchMetadata: String { "Прочитать метаданные ветки" }
     public var native_toolTitle_listProjects: String { "Список проектов" }
+    public var native_toolTitle_listQuests: String { "Список квестов" }
     public var native_toolTitle_setProjectAvatar: String { "Задать аватар проекта" }
     public var native_toolTitle_runWorkflow: String { "Запустить рабочий процесс" }
     public var native_toolTitle_listWorkflows: String { "Список рабочих процессов" }
@@ -6590,15 +6594,15 @@ extension RussianText {
     public var native_handbook_private: String { "Личное" }
     public var native_handbook_alwaysInContext: String { "Всегда в контексте" }
     public var native_handbook_security: String { "Документ безопасности" }
-    public var native_handbook_unapplied: String { "Неприменённые изменения" }
     public var native_handbook_loading: String { "Загрузка справочника…" }
     public var native_handbook_empty: String { "Справочник пуст" }
     public var native_handbook_emptyDetail: String { "Здесь появляются страницы, где ваша команда описывает, как здесь работают." }
     public var native_handbook_noResults: String { "Нет подходящих страниц" }
     public var native_handbook_failed: String { "Не удалось загрузить справочник" }
     public var native_handbook_unavailable: String { "На этом сервере нет справочника" }
-    public var native_handbook_draft: String { "Ещё не применена. Это черновик." }
-    public var native_handbook_pending: String { "Изменения на этой странице ещё не применены." }
+    public var native_handbook_notFollowed: String { "Агенты пока не следуют последней версии этой страницы." }
+    public var native_handbook_notFollowed_handbookBudget: String { "Агенты пока не следуют последней версии этой страницы: страницы, которые они читают всегда, стали бы слишком длинными." }
+    public var native_handbook_notFollowed_securityBudget: String { "Агенты пока не следуют последней версии этой страницы: документы безопасности стали бы слишком длинными." }
     public var native_handbook_pageEmpty: String { "На этой странице пока ничего нет." }
     public var native_handbook_pageFailed: String { "Не удалось загрузить страницу" }
     public var native_memory_title: String { "Память" }
@@ -6631,6 +6635,7 @@ extension RussianText {
     public var native_files_readOnly: String { "Только чтение" }
     public var native_newTab_handbookDetail: String { "Узнайте, как здесь работают" }
     public var native_newTab_memoryDetail: String { "Посмотрите, что помнит команда" }
+    public var native_newTab_questsDetail: String { "Посмотрите, к чему идёт ваша команда" }
     public var native_newTab_filesDetail: String { "Просматривайте хранилища команды" }
     public var native_setupSteps_phoneTitle: String { "Настройка Happy" }
     public var native_setupSteps_phoneBody: String { "Завершите настройку на этом телефоне." }
@@ -6766,9 +6771,19 @@ extension RussianText {
     public func native_messaging_nameWithAI(name: String) -> String {
         "\(name) (с ИИ)"
     }
-    public var native_serverProjects_untitled: String { "Проект" }
-    public var native_serverProjects_empty: String { "Здесь пока ничего нет." }
-    public func native_serverProjects_owner(name: String) -> String {
+    public var native_quests_untitled: String { "Квест" }
+    public var native_quests_title: String { "Квесты" }
+    public var native_quests_loading: String { "Загрузка квестов…" }
+    public var native_quests_none: String { "Квестов пока нет" }
+    public var native_quests_noneDetail: String { "Попросите агента создать квест, и он появится здесь." }
+    public var native_quests_failed: String { "Не удалось загрузить квесты" }
+    public var native_quests_unavailable: String { "На этом сервере нет квестов" }
+    public var native_quests_tryAgain: String { "Повторить" }
+    public var native_quests_chat: String { "Спросите об этом квесте или попросите продвинуть его дальше." }
+    public var native_quests_chatRead: String { "Спросите что угодно об этом квесте." }
+    public var native_quests_askStatus: String { "На каком этапе этот квест?" }
+    public var native_quests_askPlan: String { "Составь план следующих шагов" }
+    public func native_quests_owner(name: String) -> String {
         "Владелец: \(name)"
     }
     public var native_serverDocuments_untitledDocument: String { "Документ без названия" }
@@ -6808,6 +6823,10 @@ extension RussianText {
     public var native_serverDocuments_askLeft: String { "Кратко расскажи, что осталось" }
     public var native_serverDocuments_askSplit: String { "Разбей самое большое дело на шаги" }
     public var native_serverDocuments_askGroup: String { "Сгруппируй дела под заголовками" }
+    public var native_taskArtifacts_chat: String { "Спросите об этом артефакте или попросите его изменить." }
+    public var native_taskArtifacts_chatRead: String { "Спросите что угодно об этом артефакте." }
+    public var native_taskArtifacts_askExplain: String { "Объясни этот артефакт" }
+    public var native_taskArtifacts_askImprove: String { "Предложи улучшения" }
     public var native_sidebarArrangement_addToFolder: String { "Добавить в папку" }
     public var native_sidebarArrangement_moveToFolder: String { "Переместить в папку" }
     public var native_sidebarArrangement_newFolder: String { "Новая папка" }

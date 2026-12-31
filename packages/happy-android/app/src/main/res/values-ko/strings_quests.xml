@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_quests.xml in ko: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="quests_title">퀘스트</string>
+    <string name="quests_loading">퀘스트 불러오는 중…</string>
+    <string name="quests_none_title">아직 퀘스트가 없어요</string>
+    <string name="quests_none_body">에이전트에게 만들어 달라고 하면 여기에 표시돼요.</string>
+    <string name="quests_failed_title">퀘스트를 불러오지 못했어요</string>
+    <string name="quests_failed_body">연결을 확인하고 다시 시도하세요.</string>
+    <string name="quest_untitled">제목 없는 퀘스트</string>
+    <string name="quest_owner">소유자: %1$s</string>
+    <string name="content_chat_quest">이 퀘스트에 대해 물어보세요.</string>
+    <string name="content_ask_quest_next">다음에 무엇을 해야 해?</string>
+    <string name="content_ask_quest_plan">계획을 제안해 줘</string>
+    <string name="content_ask_quest_summary">이 퀘스트를 요약해 줘</string>
+</resources>
