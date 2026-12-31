@@ -38,4 +38,15 @@
         <item quantity="many">%1$d en pausa</item>
         <item quantity="other">%1$d en pausa</item>
     </plurals>
+    <string name="cloud_key_ready">Lista</string>
+    <string name="cloud_key_invalid">Clave no válida</string>
+    <string name="cloud_key_disabled">Desactivada</string>
+    <string name="cloud_key_rate_limited">Límite de solicitudes</string>
+    <string name="cloud_key_usage_limit">Límite de uso</string>
+    <string name="cloud_key_cooling">En espera</string>
+    <string name="cloud_key_until">Hasta %1$s</string>
+    <string name="cloud_key_error_network">Error de red</string>
+    <string name="cloud_key_error_transient">Error temporal del proveedor</string>
+    <string name="cloud_key_error_invalid_response">Respuesta no válida</string>
+    <string name="cloud_key_error">Error del proveedor</string>
 </resources>

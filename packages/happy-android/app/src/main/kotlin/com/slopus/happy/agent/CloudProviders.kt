@@ -2,6 +2,7 @@ package com.slopus.happy.agent
 
 import com.slopus.happy.chat.arr
 import com.slopus.happy.chat.bool
+import com.slopus.happy.chat.long
 import com.slopus.happy.chat.num
 import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
@@ -26,10 +27,17 @@ data class CloudCredential(
     val kind: String,
     val label: String?,
     val enabled: Boolean,
-    /** `invalid` when the vendor refused it last; anything else serves. */
     val state: String?,
+    val reason: String? = null,
+    val coolingUntil: Long? = null,
+    val lastErrorAt: Long? = null,
+    val lastErrorKind: ErrorKind? = null,
 ) {
+    enum class ErrorKind { Network, Transient, InvalidResponse }
+
     val needsAttention: Boolean get() = state == "invalid"
+    val isKey: Boolean get() = kind == "api_key" || kind == "aws_keys"
+    val disabled: Boolean get() = !enabled || state == "disabled"
 }
 
 /**
@@ -89,6 +97,15 @@ data class CloudConnection(
                         label = c["label"].str,
                         enabled = c["enabled"].bool != false,
                         state = c["state"].str,
+                        reason = c["reason"].str,
+                        coolingUntil = c["coolingUntil"].long,
+                        lastErrorAt = c["lastErrorAt"].long,
+                        lastErrorKind = when (c["lastErrorKind"].str) {
+                            "network" -> CloudCredential.ErrorKind.Network
+                            "transient" -> CloudCredential.ErrorKind.Transient
+                            "invalid_response" -> CloudCredential.ErrorKind.InvalidResponse
+                            else -> null
+                        },
                     )
                 },
                 // #8: the server will always send it; until then, a connection with nothing to run is off.
