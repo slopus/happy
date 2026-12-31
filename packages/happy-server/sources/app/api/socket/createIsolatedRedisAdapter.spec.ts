@@ -74,6 +74,31 @@ describe('createIsolatedRedisAdapter', () => {
         } finally { adapter.close(); }
     });
 
+    it('hands off a slot in FIFO order and charges queue time to the original deadline', async () => {
+        vi.useFakeTimers();
+        let finish!: () => void;
+        const pending = new Promise<unknown[]>(resolve => { finish = () => resolve([]); });
+        const page = vi.fn(() => pending).mockImplementationOnce(() => pending);
+        const writer = redisConnection({ exec: async () => [[null, 'gA==']], xrange: page });
+        const adapter = new Server({ adapter: createIsolatedRedisAdapter(writer.client, redisConnection().client, {}) }).of('/').adapter;
+        try {
+            const first = Promise.allSettled([adapter.restoreSession('a', '1-0'), adapter.restoreSession('b', '1-0')]);
+            let release!: () => void;
+            page.mockImplementation(() => new Promise<unknown[]>(resolve => { release = () => resolve([]); }));
+            const result = Promise.allSettled([adapter.restoreSession('c', '1-0')]);
+            await vi.advanceTimersByTimeAsync(2000);
+            expect(page).toHaveBeenCalledTimes(2);
+            finish();
+            await first;
+            await vi.advanceTimersByTimeAsync(999);
+            expect(page).toHaveBeenCalledTimes(3);
+            await vi.advanceTimersByTimeAsync(1);
+            expect(await result).toEqual([{ status: 'rejected', reason: new Error('restoreSession timed out') }]);
+            release();
+            await flush();
+        } finally { adapter.close(); vi.useRealTimers(); }
+    });
+
     it('keeps both slots across buses until timed-out reads settle and never fetches another page', async () => {
         vi.useFakeTimers();
         let finish!: (rows: unknown[]) => void;
@@ -94,7 +119,11 @@ describe('createIsolatedRedisAdapter', () => {
                 expect(read.disconnect).toHaveBeenCalledOnce();
                 expect(writer.disconnect).not.toHaveBeenCalled();
             }
+            const waiting = Promise.allSettled(Array.from({ length: 192 }, () => adapters[0].restoreSession('pid', '1-0')));
             await expect(adapters[0].restoreSession('pid', '1-0')).rejects.toThrow('busy');
+            await vi.advanceTimersByTimeAsync(RESTORE_SESSION_TIMEOUT_MS);
+            const expired = await waiting;
+            expect(expired.every(r => r.status === 'rejected' && r.reason.message === 'recovery queue timed out')).toBe(true);
             finish([['1-0', []]]);
             await vi.advanceTimersByTimeAsync(1);
             expect(page).toHaveBeenCalledTimes(2);

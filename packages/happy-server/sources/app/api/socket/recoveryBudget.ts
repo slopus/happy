@@ -11,6 +11,41 @@ type Budget = {
 };
 const current = new AsyncLocalStorage<Budget>();
 let active = 0;
+const queue = new Set<() => void>();
+
+function releaseSlot() {
+    const next = queue.values().next().value;
+    if (next) next();
+    else recoveryActive.set(--active);
+}
+
+function waitForSlot(timeout: number): Promise<number> {
+    if (queue.size >= 192) {
+        recoveryResults.inc({ result: 'busy' });
+        return Promise.reject(new Error('recovery busy'));
+    }
+    const deadline = performance.now() + timeout;
+    return new Promise((resolve, reject) => {
+        const expire = () => {
+            queue.delete(resume);
+            recoveryResults.inc({ result: 'queue_timeout' });
+            reject(new Error('recovery queue timed out'));
+        };
+        const resume = () => {
+            clearTimeout(timer);
+            const remaining = deadline - performance.now();
+            if (remaining <= 0) {
+                expire();
+                releaseSlot();
+                return;
+            }
+            queue.delete(resume);
+            resolve(remaining);
+        };
+        const timer = setTimeout(expire, timeout);
+        queue.add(resume);
+    });
+}
 
 function stop(budget: Budget, reason: string): never {
     budget.reason ??= reason;
@@ -67,11 +102,10 @@ export function boundRecoveryReads(writer: Redis) {
 }
 
 export async function boundedRecovery<T>(restore: () => Promise<T>, timeout: number, onTimeout: () => void): Promise<T> {
-    if (active >= 2) {
-        recoveryResults.inc({ result: 'busy' });
-        throw new Error('recovery busy');
-    }
-    recoveryActive.set(++active);
+    // Reserve the slot before yielding. A release transfers ownership
+    // directly to the oldest waiter without admitting a third read.
+    if (active >= 2) timeout = await waitForSlot(timeout);
+    else recoveryActive.set(++active);
     const budget: Budget = { pages: 0, entries: 0, bytes: 0 };
     let timer: NodeJS.Timeout | undefined;
     const deadline = new Promise<never>((_, reject) => {
@@ -89,7 +123,7 @@ export async function boundedRecovery<T>(restore: () => Promise<T>, timeout: num
             return await restore();
         } finally {
             budget.connection?.disconnect();
-            recoveryActive.set(--active);
+            releaseSlot();
         }
     });
     try {
