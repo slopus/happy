@@ -750,6 +750,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         if session.localSettings.alwaysBubbles != bubbles {
             bubbles = session.localSettings.alwaysBubbles
             showGround()
+            ShellViewController.over(self)?.followGround(of: self)
             replan()
         }
         ultraKeyboard?.activate()
