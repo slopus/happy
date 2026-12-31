@@ -3067,6 +3067,7 @@
   "native.providers.contextWindow": "Контекст: ${formatted} токенов",
   "native.providers.customFooter": "Доступно всем на этом сервере. Ключ отправляется один раз и хранится на сервере, не на этом телефоне.",
   "native.providers.customFailed": "Не удалось добавить провайдера",
+  "native.providers.customNameTaken": "Это или слишком похожее имя уже занято другим провайдером. Выберите другое имя.",
   "native.providers.addAction": "Добавить",
   "native.providers.saveTo": "Сохранить в",
   "native.providers.destinationRefused": "Нельзя добавить к этому подключению",

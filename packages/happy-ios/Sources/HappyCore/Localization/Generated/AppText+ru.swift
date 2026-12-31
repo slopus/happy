@@ -4806,6 +4806,7 @@ extension RussianText {
     }
     public var native_providers_customFooter: String { "Доступно всем на этом сервере. Ключ отправляется один раз и хранится на сервере, не на этом телефоне." }
     public var native_providers_customFailed: String { "Не удалось добавить провайдера" }
+    public var native_providers_customNameTaken: String { "Это или слишком похожее имя уже занято другим провайдером. Выберите другое имя." }
     public var native_providers_addAction: String { "Добавить" }
     public var native_providers_saveTo: String { "Сохранить в" }
     public var native_providers_destinationRefused: String { "Нельзя добавить к этому подключению" }

@@ -4806,6 +4806,7 @@ extension JapaneseText {
     }
     public var native_providers_customFooter: String { "このサーバーの全員と共有されます。キーは一度だけ送信されてサーバーに保管され、この iPhone には残りません。" }
     public var native_providers_customFailed: String { "プロバイダを追加できませんでした" }
+    public var native_providers_customNameTaken: String { "この名前、またはよく似た名前のプロバイダがすでにあります。別の名前を選んでください。" }
     public var native_providers_addAction: String { "追加" }
     public var native_providers_saveTo: String { "保存先" }
     public var native_providers_destinationRefused: String { "この接続には追加できません" }

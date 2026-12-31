@@ -4806,6 +4806,7 @@ extension CatalanText {
     }
     public var native_providers_customFooter: String { "Compartit amb tothom en aquest servidor. La clau s’envia una sola vegada i es desa al servidor, mai en aquest telèfon." }
     public var native_providers_customFailed: String { "No s’ha pogut afegir el proveïdor" }
+    public var native_providers_customNameTaken: String { "Un proveïdor ja fa servir aquest nom o un de massa semblant. Tria’n un altre." }
     public var native_providers_addAction: String { "Afegeix" }
     public var native_providers_saveTo: String { "Desa a" }
     public var native_providers_destinationRefused: String { "No es pot afegir a aquesta connexió" }

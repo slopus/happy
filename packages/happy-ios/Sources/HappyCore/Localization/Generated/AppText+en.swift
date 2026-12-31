@@ -4806,6 +4806,7 @@ extension EnglishText {
     }
     public var native_providers_customFooter: String { "Shared with everyone on this server. The key is sent once and kept on the server, never on this phone." }
     public var native_providers_customFailed: String { "Couldn’t add the provider" }
+    public var native_providers_customNameTaken: String { "A provider already uses this name or one too similar. Choose another name." }
     public var native_providers_addAction: String { "Add" }
     public var native_providers_saveTo: String { "Save to" }
     public var native_providers_destinationRefused: String { "Can’t add to this connection" }

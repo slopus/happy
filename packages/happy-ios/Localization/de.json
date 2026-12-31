@@ -2959,6 +2959,7 @@
   "native.providers.contextWindow": "${formatted} Tokens Kontext",
   "native.providers.customFooter": "Mit allen auf diesem Server geteilt. Der Schlüssel wird einmal gesendet und auf dem Server aufbewahrt, nie auf diesem iPhone.",
   "native.providers.customFailed": "Der Anbieter konnte nicht hinzugefügt werden",
+  "native.providers.customNameTaken": "Ein Anbieter verwendet diesen oder einen zu ähnlichen Namen bereits. Wähle einen anderen Namen.",
   "native.providers.addAction": "Hinzufügen",
   "native.providers.saveTo": "Speichern in",
   "native.providers.destinationRefused": "Zu dieser Verbindung kann nichts hinzugefügt werden",

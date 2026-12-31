@@ -4806,6 +4806,7 @@ extension PortugueseText {
     }
     public var native_providers_customFooter: String { "Compartilhado com todos neste servidor. A chave é enviada uma vez e guardada no servidor, nunca neste iPhone." }
     public var native_providers_customFailed: String { "Não foi possível adicionar o provedor" }
+    public var native_providers_customNameTaken: String { "Um provedor já usa este nome ou um muito parecido. Escolha outro nome." }
     public var native_providers_addAction: String { "Adicionar" }
     public var native_providers_saveTo: String { "Salvar em" }
     public var native_providers_destinationRefused: String { "Não é possível adicionar a esta conexão" }

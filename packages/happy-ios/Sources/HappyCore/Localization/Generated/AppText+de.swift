@@ -4806,6 +4806,7 @@ extension GermanText {
     }
     public var native_providers_customFooter: String { "Mit allen auf diesem Server geteilt. Der Schlüssel wird einmal gesendet und auf dem Server aufbewahrt, nie auf diesem iPhone." }
     public var native_providers_customFailed: String { "Der Anbieter konnte nicht hinzugefügt werden" }
+    public var native_providers_customNameTaken: String { "Ein Anbieter verwendet diesen oder einen zu ähnlichen Namen bereits. Wähle einen anderen Namen." }
     public var native_providers_addAction: String { "Hinzufügen" }
     public var native_providers_saveTo: String { "Speichern in" }
     public var native_providers_destinationRefused: String { "Zu dieser Verbindung kann nichts hinzugefügt werden" }

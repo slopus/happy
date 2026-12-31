@@ -3028,6 +3028,7 @@
   "native.providers.contextWindow": "${formatted} tokens de contexto",
   "native.providers.customFooter": "Compartido con todas las personas de este servidor. La clave se envía una sola vez y se guarda en el servidor, nunca en este teléfono.",
   "native.providers.customFailed": "No se pudo añadir el proveedor",
+  "native.providers.customNameTaken": "Un proveedor ya usa este nombre o uno demasiado parecido. Elige otro nombre.",
   "native.providers.addAction": "Añadir",
   "native.providers.saveTo": "Guardar en",
   "native.providers.destinationRefused": "No se puede añadir a esta conexión",

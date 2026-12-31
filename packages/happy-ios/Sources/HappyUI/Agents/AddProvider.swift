@@ -69,7 +69,7 @@ struct ProviderFlows {
         ], footer: Text.customFooter, choices: choices, action: Text.addAction, failure: Text.customFailed, words: Self.words) { values in
             // What was typed, then each pick, one a line.
             let models = (values["model"] ?? "").split(separator: "\n").map { EndpointModel(id: String($0), contextWindow: listed.windows[String($0)]) }
-            try await client.putCustomProvider(CustomProvider(name: values["name"] ?? "", baseUrl: values["baseUrl"] ?? "", models: models, apiKey: values["apiKey"] ?? ""))
+            try await client.addCustomProvider(CustomProvider(name: values["name"] ?? "", baseUrl: values["baseUrl"] ?? "", models: models, apiKey: values["apiKey"] ?? ""))
             added()
         }
     }
@@ -130,10 +130,16 @@ struct ProviderFlows {
     static func words(_ error: any Error) -> String {
         switch error {
         case let refusal as CloudCredentialRefusal: refusal.message
+        case is CustomProviderNameTaken: Strings.Providers.customNameTaken
         case AgentClientError.status(_, _, let message?): message
         default: error.localizedDescription
         }
     }
+}
+
+/// The form says it under the name, with everything typed still there.
+extension CustomProviderNameTaken: FieldsRefusal {
+    var fields: [String: String] { ["name": Strings.Providers.customNameTaken] }
 }
 
 /// The pieces a sign-in screen is made of: a column of text and

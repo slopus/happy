@@ -2917,6 +2917,7 @@
   "native.providers.contextWindow": "${formatted} 個權杖的上下文",
   "native.providers.customFooter": "與此伺服器上的所有人共用。金鑰只會傳送一次並保存在伺服器上，不會留在這支手機上。",
   "native.providers.customFailed": "無法新增供應商",
+  "native.providers.customNameTaken": "已有供應商使用此名稱或過於相似的名稱。請換一個名稱。",
   "native.providers.addAction": "新增",
   "native.providers.saveTo": "儲存到",
   "native.providers.destinationRefused": "無法新增到此連線",

@@ -6600,6 +6600,7 @@
   "native.providers.contextWindow": "${formatted} tokens of context",
   "native.providers.customFooter": "Shared with everyone on this server. The key is sent once and kept on the server, never on this phone.",
   "native.providers.customFailed": "Couldn’t add the provider",
+  "native.providers.customNameTaken": "A provider already uses this name or one too similar. Choose another name.",
   "native.providers.addAction": "Add",
   "native.providers.saveTo": "Save to",
   "native.providers.destinationRefused": "Can’t add to this connection",

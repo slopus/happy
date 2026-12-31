@@ -93,6 +93,7 @@ extension Strings {
         static func contextWindow(_ tokens: Int) -> String { L.native_providers_contextWindow(formatted: "\(tokens.formatted(.number.locale(AppLocalization.locale)))") }
         static var customFooter: String { L.native_providers_customFooter }
         static var customFailed: String { L.native_providers_customFailed }
+        static var customNameTaken: String { L.native_providers_customNameTaken }
         static var addAction: String { L.native_providers_addAction }
         static var saveTo: String { L.native_providers_saveTo }
         static var destinationRefused: String { L.native_providers_destinationRefused }

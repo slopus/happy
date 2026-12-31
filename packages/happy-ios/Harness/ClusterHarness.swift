@@ -1327,6 +1327,8 @@ actor ClusterServer: AgentTransport {
         case ("GET", "/v0/cloud/providers"):
             let own = custom.map { #",{"id":"\#($0)","name":"\#($0)","scope":"team","source":"tenant","vendors":["openai_compatible"],"models":[],"credentialCount":1}"# } ?? ""
             return ok(#"{"providers":[{"id":"operator:openai","name":"Happy (free)","scope":"team","source":"operator","vendors":["openai"],"models":[],"credentialCount":0}\#(own)],"capabilities":{"apiKeys":true,"claudeSetupToken":true,"codexSignIn":true,"claudeSignIn":false}}"#)
+        case ("GET", let path) where custom != nil && path == "/v0/providers/\(custom ?? "")":
+            return ok(#"{"provider":{"name":"\#(custom ?? "")"}}"#)
         case ("PUT", let path) where path.hasPrefix("/v0/providers/"):
             guard sent?["baseUrl"]?.stringValue?.hasPrefix("https://") == true else { return refuse(400, "invalid", "`baseUrl` must be an https URL.") }
             custom = String(path.dropFirst("/v0/providers/".count))

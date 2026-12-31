@@ -3029,6 +3029,7 @@
   "native.providers.contextWindow": "${formatted} tokens de contexte",
   "native.providers.customFooter": "Partagé avec tout le monde sur ce serveur. La clé est envoyée une seule fois et conservée sur le serveur, jamais sur ce téléphone.",
   "native.providers.customFailed": "Impossible d’ajouter le fournisseur",
+  "native.providers.customNameTaken": "Un fournisseur utilise déjà ce nom ou un nom trop proche. Choisissez un autre nom.",
   "native.providers.addAction": "Ajouter",
   "native.providers.saveTo": "Enregistrer dans",
   "native.providers.destinationRefused": "Impossible d’ajouter à cette connexion",

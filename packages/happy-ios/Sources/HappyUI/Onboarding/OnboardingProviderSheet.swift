@@ -528,7 +528,7 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
         case (.endpoint, _):
             let custom = CustomProvider(name: value("name"), baseUrl: value("baseUrl"), model: value("model"), apiKey: value("apiKey"))
             guard custom.isComplete else { return problem.text = Strings.Providers.customBaseUrlHelp }
-            send = { try await client.putCustomProvider(custom) }
+            send = { try await client.addCustomProvider(custom) }
         case (_, .bedrock) where awsKeys:
             let id = value("accessKeyId"), secret = value("secretAccessKey"), region = value("region")
             guard !id.isEmpty, !secret.isEmpty else { return }

@@ -2917,6 +2917,7 @@
   "native.providers.contextWindow": "コンテキスト ${formatted} トークン",
   "native.providers.customFooter": "このサーバーの全員と共有されます。キーは一度だけ送信されてサーバーに保管され、この iPhone には残りません。",
   "native.providers.customFailed": "プロバイダを追加できませんでした",
+  "native.providers.customNameTaken": "この名前、またはよく似た名前のプロバイダがすでにあります。別の名前を選んでください。",
   "native.providers.addAction": "追加",
   "native.providers.saveTo": "保存先",
   "native.providers.destinationRefused": "この接続には追加できません",

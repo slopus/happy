@@ -3060,6 +3060,7 @@
   "native.providers.contextWindow": "${formatted} tokenów kontekstu",
   "native.providers.customFooter": "Współdzielone ze wszystkimi na tym serwerze. Klucz jest wysyłany raz i przechowywany na serwerze, nigdy na tym telefonie.",
   "native.providers.customFailed": "Nie udało się dodać dostawcy",
+  "native.providers.customNameTaken": "Inny dostawca już używa tej nazwy lub zbyt podobnej. Wybierz inną nazwę.",
   "native.providers.addAction": "Dodaj",
   "native.providers.saveTo": "Zapisz w",
   "native.providers.destinationRefused": "Nie można dodać do tego połączenia",

@@ -4806,6 +4806,7 @@ extension ItalianText {
     }
     public var native_providers_customFooter: String { "Condiviso con tutti su questo server. La chiave viene inviata una sola volta e conservata sul server, mai su questo telefono." }
     public var native_providers_customFailed: String { "Impossibile aggiungere il provider" }
+    public var native_providers_customNameTaken: String { "Un provider usa già questo nome o uno troppo simile. Scegli un altro nome." }
     public var native_providers_addAction: String { "Aggiungi" }
     public var native_providers_saveTo: String { "Salva in" }
     public var native_providers_destinationRefused: String { "Impossibile aggiungere a questa connessione" }

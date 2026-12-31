@@ -4806,6 +4806,7 @@ extension PolishText {
     }
     public var native_providers_customFooter: String { "Współdzielone ze wszystkimi na tym serwerze. Klucz jest wysyłany raz i przechowywany na serwerze, nigdy na tym telefonie." }
     public var native_providers_customFailed: String { "Nie udało się dodać dostawcy" }
+    public var native_providers_customNameTaken: String { "Inny dostawca już używa tej nazwy lub zbyt podobnej. Wybierz inną nazwę." }
     public var native_providers_addAction: String { "Dodaj" }
     public var native_providers_saveTo: String { "Zapisz w" }
     public var native_providers_destinationRefused: String { "Nie można dodać do tego połączenia" }

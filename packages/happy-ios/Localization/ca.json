@@ -3013,6 +3013,7 @@
   "native.providers.contextWindow": "${formatted} tokens de context",
   "native.providers.customFooter": "Compartit amb tothom en aquest servidor. La clau s’envia una sola vegada i es desa al servidor, mai en aquest telèfon.",
   "native.providers.customFailed": "No s’ha pogut afegir el proveïdor",
+  "native.providers.customNameTaken": "Un proveïdor ja fa servir aquest nom o un de massa semblant. Tria’n un altre.",
   "native.providers.addAction": "Afegeix",
   "native.providers.saveTo": "Desa a",
   "native.providers.destinationRefused": "No es pot afegir a aquesta connexió",

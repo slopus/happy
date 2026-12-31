@@ -94,6 +94,12 @@ public struct EndpointModel: Equatable, Sendable {
     }
 }
 
+/// The team already has a provider under the ID this one's name makes,
+/// which two different names can share ("River AI", "river-ai").
+public struct CustomProviderNameTaken: Error, Equatable, Sendable {
+    public init() {}
+}
+
 /// What an endpoint's model list said (`POST /v0/providers/models`): its
 /// models, sorted, or why it couldn't be read, in the server's words.
 public enum EndpointModelList: Equatable, Sendable {
@@ -104,9 +110,20 @@ public enum EndpointModelList: Equatable, Sendable {
 }
 
 extension AgentClient {
-    /// Adds (or replaces) the team's own provider and its key.
-    public func putCustomProvider(_ provider: CustomProvider) async throws {
-        _ = try await send("PUT", "/v0/providers/\(Self.escape(provider.id))", json: provider.body)
+    /// Adds the team's own provider and its key. PUT replaces, so an ID
+    /// already taken is refused here first (`CustomProviderNameTaken`)
+    /// rather than overwritten; a check that fails sends nothing.
+    public func addCustomProvider(_ provider: CustomProvider) async throws {
+        let path = "/v0/providers/\(Self.escape(provider.id))"
+        let taken: Bool
+        do {
+            _ = try await send("GET", path)
+            taken = true
+        } catch AgentClientError.status(404, _, _) {
+            taken = false
+        }
+        if taken { throw CustomProviderNameTaken() }
+        _ = try await send("PUT", path, json: provider.body)
     }
 
     /// The models an endpoint serves, read by the server: an unsaved form's

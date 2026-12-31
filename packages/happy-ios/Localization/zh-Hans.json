@@ -2917,6 +2917,7 @@
   "native.providers.contextWindow": "${formatted} 个 token 的上下文",
   "native.providers.customFooter": "与此服务器上的所有人共享。密钥只发送一次并保存在服务器上，绝不会保存在这部手机上。",
   "native.providers.customFailed": "无法添加提供商",
+  "native.providers.customNameTaken": "已有提供商使用此名称或过于相似的名称。请换一个名称。",
   "native.providers.addAction": "添加",
   "native.providers.saveTo": "保存到",
   "native.providers.destinationRefused": "无法添加到此连接",

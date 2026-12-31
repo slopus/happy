@@ -4806,6 +4806,7 @@ extension FrenchText {
     }
     public var native_providers_customFooter: String { "Partagé avec tout le monde sur ce serveur. La clé est envoyée une seule fois et conservée sur le serveur, jamais sur ce téléphone." }
     public var native_providers_customFailed: String { "Impossible d’ajouter le fournisseur" }
+    public var native_providers_customNameTaken: String { "Un fournisseur utilise déjà ce nom ou un nom trop proche. Choisissez un autre nom." }
     public var native_providers_addAction: String { "Ajouter" }
     public var native_providers_saveTo: String { "Enregistrer dans" }
     public var native_providers_destinationRefused: String { "Impossible d’ajouter à cette connexion" }

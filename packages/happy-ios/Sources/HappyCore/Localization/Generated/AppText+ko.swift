@@ -4806,6 +4806,7 @@ extension KoreanText {
     }
     public var native_providers_customFooter: String { "이 서버의 모든 사람과 공유됩니다. 키는 한 번 전송되어 서버에 보관되며 이 휴대폰에는 저장되지 않습니다." }
     public var native_providers_customFailed: String { "제공업체를 추가할 수 없습니다" }
+    public var native_providers_customNameTaken: String { "이 이름 또는 너무 비슷한 이름을 쓰는 제공업체가 이미 있습니다. 다른 이름을 선택하세요." }
     public var native_providers_addAction: String { "추가" }
     public var native_providers_saveTo: String { "저장 위치" }
     public var native_providers_destinationRefused: String { "이 연결에는 추가할 수 없습니다" }

@@ -4806,6 +4806,7 @@ extension SimplifiedChineseText {
     }
     public var native_providers_customFooter: String { "与此服务器上的所有人共享。密钥只发送一次并保存在服务器上，绝不会保存在这部手机上。" }
     public var native_providers_customFailed: String { "无法添加提供商" }
+    public var native_providers_customNameTaken: String { "已有提供商使用此名称或过于相似的名称。请换一个名称。" }
     public var native_providers_addAction: String { "添加" }
     public var native_providers_saveTo: String { "保存到" }
     public var native_providers_destinationRefused: String { "无法添加到此连接" }

@@ -3008,6 +3008,7 @@
   "native.providers.contextWindow": "${formatted} tokens de contexto",
   "native.providers.customFooter": "Compartilhado com todos neste servidor. A chave é enviada uma vez e guardada no servidor, nunca neste iPhone.",
   "native.providers.customFailed": "Não foi possível adicionar o provedor",
+  "native.providers.customNameTaken": "Um provedor já usa este nome ou um muito parecido. Escolha outro nome.",
   "native.providers.addAction": "Adicionar",
   "native.providers.saveTo": "Salvar em",
   "native.providers.destinationRefused": "Não é possível adicionar a esta conexão",

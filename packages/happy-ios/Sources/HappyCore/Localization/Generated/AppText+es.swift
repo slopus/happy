@@ -4806,6 +4806,7 @@ extension SpanishText {
     }
     public var native_providers_customFooter: String { "Compartido con todas las personas de este servidor. La clave se envía una sola vez y se guarda en el servidor, nunca en este teléfono." }
     public var native_providers_customFailed: String { "No se pudo añadir el proveedor" }
+    public var native_providers_customNameTaken: String { "Un proveedor ya usa este nombre o uno demasiado parecido. Elige otro nombre." }
     public var native_providers_addAction: String { "Añadir" }
     public var native_providers_saveTo: String { "Guardar en" }
     public var native_providers_destinationRefused: String { "No se puede añadir a esta conexión" }

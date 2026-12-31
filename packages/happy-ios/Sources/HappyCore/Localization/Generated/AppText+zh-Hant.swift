@@ -4806,6 +4806,7 @@ extension TraditionalChineseText {
     }
     public var native_providers_customFooter: String { "與此伺服器上的所有人共用。金鑰只會傳送一次並保存在伺服器上，不會留在這支手機上。" }
     public var native_providers_customFailed: String { "無法新增供應商" }
+    public var native_providers_customNameTaken: String { "已有供應商使用此名稱或過於相似的名稱。請換一個名稱。" }
     public var native_providers_addAction: String { "新增" }
     public var native_providers_saveTo: String { "儲存到" }
     public var native_providers_destinationRefused: String { "無法新增到此連線" }
