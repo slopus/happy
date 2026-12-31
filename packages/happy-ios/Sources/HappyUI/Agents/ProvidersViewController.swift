@@ -142,8 +142,10 @@ final class ProvidersViewController: SettingsPageViewController {
         let status = row.keyHealth?.status
         var line = SettingsRow(id: "cloud-account-\(row.id)", title: row.name ?? Text.unlabeled, value: status.map(Strings.KeyHealth.status) ?? row.note.map(Text.note), accessory: .none,
                                destructive: row.note == .signedOut || status == .invalid, dimmed: row.note == .paused)
-        let details = row.keyHealth.map { Strings.KeyHealth.details($0, now: now) } ?? []
-        line.subtitle = ([Text.detail(row, now: now)] + details + row.windows.map { Text.window($0, now: now) }).joined(separator: "\n")
+        var details = [Text.detail(row, now: now)]
+        if let key = row.keyHealth, let error = Strings.KeyHealth.latestError(key, now: now) { details.append(error) }
+        details += row.windows.map { Text.window($0, now: now) }
+        line.subtitle = details.joined(separator: "\n")
         line.subtitleLines = 0
         return line
     }

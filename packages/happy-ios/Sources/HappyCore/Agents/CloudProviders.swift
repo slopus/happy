@@ -18,22 +18,19 @@ public struct CloudProvider: Decodable, Equatable, Sendable {
         public var label: String?
         public var enabled: Bool
         public var state: String?
-        public struct Spend: Decodable, Equatable, Sendable {
-            public let usd: Double
-            public let partial: Bool
+        public enum ErrorKind: String, Decodable, Sendable {
+            case network, transient, invalidResponse = "invalid_response"
         }
 
         public var reason: String?
-        public var lastUsedAt: Date?
         public var lastErrorAt: Date?
-        /// Reported for this key through Happy, never the vendor's entire bill.
-        public var spend30d: Spend?
+        public var lastErrorKind: ErrorKind?
         /// Until when a `cooling` one is set aside, where the server says.
         public var coolingUntil: Date?
         /// A sign-in copied from one of the person's computers (`type: imported_oauth`).
         public var imported: Bool
 
-        enum CodingKeys: String, CodingKey { case id, credentialId, vendor, kind, label, enabled, state, coolingUntil, type, reason, lastUsedAt, lastErrorAt, spend30d }
+        enum CodingKeys: String, CodingKey { case id, credentialId, vendor, kind, label, enabled, state, coolingUntil, type, reason, lastErrorAt, lastErrorKind }
 
         public init(id: String, vendor: String? = nil, kind: String? = nil, label: String? = nil, enabled: Bool = true, state: String? = nil,
                     coolingUntil: Date? = nil, imported: Bool = false) {
@@ -55,9 +52,8 @@ public struct CloudProvider: Decodable, Equatable, Sendable {
             }
             coolingUntil = date(.coolingUntil)
             reason = try? c.decode(String.self, forKey: .reason)
-            lastUsedAt = date(.lastUsedAt)
             lastErrorAt = date(.lastErrorAt)
-            if let spend = try? c.decode(Spend.self, forKey: .spend30d), spend.usd >= 0 { spend30d = spend }
+            lastErrorKind = try? c.decode(ErrorKind.self, forKey: .lastErrorKind)
             imported = ((try? c.decodeIfPresent(String.self, forKey: .type)) ?? nil) == "imported_oauth"
         }
 

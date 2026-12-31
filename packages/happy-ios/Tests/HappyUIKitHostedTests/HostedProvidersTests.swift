@@ -113,23 +113,22 @@ final class HostedProvidersTests: XCTestCase {
         let now = Int(Date().timeIntervalSince1970) * 1000
         let server = CloudProvidersServer(listing: #"""
         {"providers":[{"id":"anthropic","name":"Anthropic","credentialCount":4,"credentials":[
-          {"id":"k1","vendor":"anthropic","kind":"api_key","label":"Production","state":"ready","lastUsedAt":\#(now - 60000),"lastErrorAt":\#(now - 600000),"spend30d":{"usd":4.25,"partial":true}},
+          {"id":"k1","vendor":"anthropic","kind":"api_key","label":"Production","state":"ready","lastErrorAt":\#(now - 600000),"lastErrorKind":"network"},
           {"id":"k2","vendor":"anthropic","kind":"api_key","label":"Research","state":"cooling","reason":"rate_limited","coolingUntil":\#(now + 600000),"lastErrorAt":\#(now)},
-          {"id":"k3","vendor":"anthropic","kind":"api_key","label":"Staging","state":"invalid","spend30d":null},
+          {"id":"k3","vendor":"anthropic","kind":"api_key","label":"Staging","state":"invalid"},
           {"id":"k4","vendor":"anthropic","kind":"api_key","label":"Backup","state":"disabled"}]},
           {"id":"private","scope":"private","credentialCount":1,"credentials":[
-          {"id":"sub","vendor":"codex","kind":"oauth","label":"Personal","state":"invalid","spend30d":{"usd":5,"partial":false}}]}]}
+          {"id":"sub","vendor":"codex","kind":"oauth","label":"Personal","state":"invalid"}]}]}
         """#)
         let (list, _, window, _) = try await host(server)
         XCTAssertEqual(list.shownRow("cloud-account-k1")?.value, "Ready")
         let detail = try XCTUnwrap(list.shownRow("cloud-account-k1")?.subtitle)
-        XCTAssertTrue(detail.contains("Last used"))
-        XCTAssertTrue(detail.contains("Last provider error"))
-        XCTAssertTrue(detail.contains("$4.25 reported via Happy · 30 days (partial)"))
+        XCTAssertTrue(detail.hasPrefix("API key\nNetwork error · "))
+        XCTAssertEqual(detail.split(separator: "\n").count, 2)
         XCTAssertEqual(list.shownRow("cloud-account-k2")?.value, "Rate limited")
         let cooling = try XCTUnwrap(list.shownRow("cloud-account-k2")?.subtitle)
         XCTAssertTrue(cooling.contains("Resting until"))
-        XCTAssertFalse(cooling.contains("provider error"))
+        XCTAssertFalse(cooling.contains("error"))
         XCTAssertEqual(list.shownRow("cloud-account-k3")?.value, "Invalid key")
         XCTAssertEqual(list.shownRow("cloud-account-k3")?.subtitle, "API key")
         XCTAssertEqual(list.shownRow("cloud-account-k4")?.value, "Disabled")

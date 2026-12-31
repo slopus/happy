@@ -18,19 +18,17 @@ extension Strings {
             count == 1 ? "1 invalid key" : "\(count) invalid keys"
         }
 
-        static func details(_ key: CloudAccountGroup.Row.KeyHealth, now: Date) -> [String] {
-            func timestamp(_ date: Date) -> String {
-                let day: Date.FormatStyle.DateStyle = Calendar.current.isDate(date, inSameDayAs: now) ? .omitted : .abbreviated
-                return date.formatted(Date.FormatStyle(date: day, time: .shortened).locale(AppLocalization.locale))
+        static func latestError(_ key: CloudAccountGroup.Row.KeyHealth, now: Date) -> String? {
+            guard let date = key.lastErrorAt else { return nil }
+            let label = switch key.lastErrorKind {
+            case .network: "Network error"
+            case .transient: "Temporary provider error"
+            case .invalidResponse: "Invalid response"
+            case nil: "Provider error"
             }
-            var lines: [String] = []
-            if let used = key.lastUsedAt { lines.append("\(L.native_providerAccounts_lastUsed) \(timestamp(used))") }
-            if let error = key.lastErrorAt { lines.append("Last provider error \(timestamp(error))") }
-            if let spend = key.spend30d {
-                let amount = spend.usd > 0 && spend.usd < 0.01 ? "<$0.01" : String(format: "$%.2f", spend.usd)
-                lines.append("\(amount) reported via Happy · 30 days" + (spend.partial ? " (partial)" : ""))
-            }
-            return lines
+            let day: Date.FormatStyle.DateStyle = Calendar.current.isDate(date, inSameDayAs: now) ? .omitted : .abbreviated
+            let when = date.formatted(Date.FormatStyle(date: day, time: .shortened).locale(AppLocalization.locale))
+            return "\(label) · \(when)"
         }
     }
 }

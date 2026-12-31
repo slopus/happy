@@ -307,9 +307,8 @@ public struct CloudAccountGroup: Equatable, Sendable {
         public struct KeyHealth: Equatable, Sendable {
             public enum Status: Sendable { case ready, invalid, disabled, rateLimited, usageLimit, cooling }
             public var status: Status?
-            public var lastUsedAt: Date?
             public var lastErrorAt: Date?
-            public var spend30d: CloudProvider.Credential.Spend?
+            public var lastErrorKind: CloudProvider.Credential.ErrorKind?
 
             init(_ key: CloudProvider.Credential) {
                 if key.state == "invalid" { status = .invalid }
@@ -322,15 +321,14 @@ public struct CloudAccountGroup: Equatable, Sendable {
                     default: .cooling
                     }
                 }
-                lastUsedAt = key.lastUsedAt
                 lastErrorAt = status == .ready ? key.lastErrorAt : nil
-                spend30d = key.spend30d
+                lastErrorKind = lastErrorAt == nil ? nil : key.lastErrorKind
             }
         }
 
         public var keyHealth: KeyHealth?
         /// Why its windows aren't shown, when they aren't.
-        public enum Note: Equatable, Sendable { case signedOut, paused, billedPerUse, noUsage }
+        public enum Note: Equatable, Sendable { case signedOut, paused, noUsage }
 
         public var id: String
         /// Its own name; nil for a label that names nothing more ("Unlabeled").
@@ -412,16 +410,15 @@ public struct CloudAccountGroup: Equatable, Sendable {
         case (_, "oauth_token"): .setupToken
         default: .signIn
         }
-        let windows = CloudAccountUsage.WindowID.columns.compactMap { read?.window($0) }
         let key = auth == .apiKey || auth == .awsKeys ? Row.KeyHealth(credential) : nil
+        let windows = key == nil ? CloudAccountUsage.WindowID.columns.compactMap { read?.window($0) } : []
         let note: Row.Note? = if credential.state == "invalid" { key == nil ? .signedOut : nil }
             else if !credential.enabled || credential.state == "disabled" { .paused }
-            else if !windows.isEmpty { nil }
-            else if let key { key.status == nil ? .billedPerUse : nil }
+            else if key != nil || !windows.isEmpty { nil }
             else { .noUsage }
         return Row(
             keyHealth: key, id: credential.id, name: CloudAccountName.name(credential.label ?? "", vendor: credential.vendor ?? ""),
-            plan: read?.plan.map(CloudAccountName.plan), auth: auth, note: note,
+            plan: key == nil ? read?.plan.map(CloudAccountName.plan) : nil, auth: auth, note: note,
             restingUntil: credential.state == "cooling" && credential.enabled ? credential.coolingUntil : nil,
             windows: windows
         )

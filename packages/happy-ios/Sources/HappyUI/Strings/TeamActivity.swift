@@ -98,7 +98,6 @@ extension Strings {
             switch note {
             case .signedOut: L.native_cloudAccounts_note_signedOut
             case .paused: L.native_cloudAccounts_note_paused
-            case .billedPerUse: L.native_cloudAccounts_note_billedPerUse
             case .noUsage: L.native_cloudAccounts_note_noUsage
             }
         }
