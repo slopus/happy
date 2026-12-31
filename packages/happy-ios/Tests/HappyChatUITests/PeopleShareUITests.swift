@@ -27,6 +27,15 @@ final class PeopleShareUITests: XCTestCase {
         add(shot)
     }
 
+    /// The sheet says with how many and closes itself 0.9 seconds later,
+    /// which a slow look misses; a refusal leaves it up, under an alert.
+    private func sent(_ app: XCUIApplication) {
+        XCTAssertTrue(app.buttons["share-send"].waitForNonExistence(timeout: 20), "the sheet closes")
+        XCTAssertFalse(app.alerts.firstMatch.exists, "nothing was refused")
+        XCTAssertTrue(app.staticTexts["Share folder"].waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Share document"].waitForNonExistence(timeout: 10))
+    }
+
     func testAPrivateDocumentIsSharedFromItsRowWithPeopleAlone() {
         let app = launch(["-messaging", "-replies", "-sidebar", "-serverdocuments", "-peopleshares"])
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'row:' AND label == 'Launch plan'")).firstMatch
@@ -49,7 +58,7 @@ final class PeopleShareUITests: XCTestCase {
         XCTAssertTrue(send.isEnabled)
         keep("document-picked")
         send.tap()
-        XCTAssertTrue(any(app, "Shared with 1 person").waitForExistence(timeout: 5))
+        sent(app)
         XCTAssertTrue(row.waitForExistence(timeout: 10))
     }
 
@@ -94,7 +103,7 @@ final class PeopleShareUITests: XCTestCase {
         ben.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         keep("old-folder-picked")
         app.buttons["share-send"].tap()
-        XCTAssertTrue(any(app, "Shared with 1 person").waitForExistence(timeout: 10))
+        sent(app)
     }
 
     func testBackspaceTakesAChipWhole() {
