@@ -202,6 +202,9 @@ final class HostedStickerPanelMotionTests: XCTestCase {
         XCTAssertTrue(chat.stickers.isOpen)
         let first = try await move("then keyboard", sampler) { chat.stickers.toggle() }
         assertEases(first)
+        // Opened with no keyboard seen yet, the panel has the height the app
+        // knows this screen's keyboard by (`StickerPanelLayout.estimate`).
+        XCTAssertLessThanOrEqual(first.travel, 0.5, "the panel's first height isn't the keyboard's\n\(first.line)")
         print(heights(chat))
         for index in 0..<4 {
             let next = try await move("after \(index + 1)", sampler) { chat.stickers.toggle() }
