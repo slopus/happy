@@ -195,7 +195,6 @@ class CloudApiKeyVendorTest {
             // Not hasVisualOverflow: it holds the words' box to the whole tab's width, so it is true of any centred label.
             val drawn = text.getLineRight(0) - text.getLineLeft(0)
             val seen = "$vendor: words $drawn in ${text.size}, line ${text.getLineBottom(0)} high, paragraph ${text.multiParagraph.width}, overflow width ${text.didOverflowWidth} height ${text.didOverflowHeight}"
-            println(seen)
             assertTrue(seen, drawn <= text.size.width + 1f && text.getLineBottom(0) <= text.size.height + 1f)
             assertEquals("$vendor's last letter", vendorName(vendor).length, text.getLineEnd(0, visibleEnd = true))
         }
@@ -204,7 +203,7 @@ class CloudApiKeyVendorTest {
         rule.node(CloudProvidersTags.GET_KEY).assertExists()
     }
 
-    @Test fun theTabsFitAPhone() = tabsFit(rows = 2, width = 411)
+    @Test fun theTabsFitAPhone() = tabsFit(rows = 1, width = 411)
     @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun theTabsFitASmallPhone() = tabsFit(rows = 2, width = 360)
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun theTabsFitTheSmallestPhone() = tabsFit(rows = 2, width = 320)
     @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun theTabsFitASmallPhoneInLargeText() = tabsFit(rows = 4, width = 360, fontScale = 2f)
