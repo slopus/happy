@@ -135,7 +135,7 @@ final class ChannelRepliesUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Forward message"].exists)
         XCTAssertLessThan(chat(app, "channel-general").frame.minY, chat(app, "channel-olga").frame.minY)
         XCTAssertLessThan(chat(app, "channel-olga").frame.minY, chat(app, "channel-launch").frame.minY)
-        XCTAssertTrue(chat(app, "channel-launch").label.hasPrefix("launch, Happy: Done."), chat(app, "channel-launch").label)
+        XCTAssertTrue(chat(app, "channel-launch").label.hasPrefix("launch, Chief of Staff: Done."), chat(app, "channel-launch").label)
         app.buttons["chat-picker-cancel"].tap()
         XCTAssertTrue(picker(app).waitForNonExistence(timeout: 5))
         app.terminate()

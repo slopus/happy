@@ -3,7 +3,7 @@ import XCTest
 /// A channel's and a DM's header is an agent conversation's
 /// (`-screen cluster -messaging -shell`): Back, the name and a grey line
 /// on the glass capsule, each where the agent conversation has it, and
-/// nothing else in the bar: compose is home's alone. The name is "# name" for a channel
+/// Share after them, nothing else in the bar: compose is home's alone. The name is "# name" for a channel
 /// and the person for a DM; a tap on it opens the channel's page, where
 /// its members and settings are. With `HAPPY_PREVIEW_DIR` set
 /// (`TEST_RUNNER_HAPPY_PREVIEW_DIR` through xcodebuild), it writes what it
@@ -55,13 +55,12 @@ final class ChannelHeaderUITests: XCTestCase {
         XCTAssertTrue(capsule.exists, "no capsule in \(label)")
         // The bar the name is in: on an iPad home's sidebar has one too.
         let bar = app.navigationBars.containing(.any, identifier: "chat-title").firstMatch
-        let back = bar.buttons.element(boundBy: 0)
+        let back = app.toolbars.buttons["BackButton"].firstMatch.exists ? app.barButton : bar.buttons.element(boundBy: 0)
         XCTAssertTrue(back.exists, "no Back in \(label)")
-        // Back and the name: no Compose, no members button, nothing else.
+        // Back, the name and Share: no Compose, no members button, nothing else.
         XCTAssertFalse(app.buttons["channel-members"].exists, "a members button in \(label)")
         XCTAssertFalse(bar.buttons["compose"].exists, "Compose in \(label)")
-        let others = bar.buttons.allElementsBoundByIndex.filter { ![back.identifier, "chat-title"].contains($0.identifier) && $0.frame != back.frame }
-        XCTAssertEqual(others.map(\.identifier), [], "more than Back and the name in \(label)")
+        XCTAssertEqual(app.barExtras(bar: bar, back: back), [open == "chat" ? "chat-share" : "channel-share"], "not Back, the name and Share in \(label)")
         if let status {
             let line = app.descendants(matching: .any)["chat-status"]
             XCTAssertTrue(line.waitForExistence(timeout: 5), "no status in \(label)")

@@ -3266,6 +3266,9 @@ extension XCUIApplication {
             let glass = buttons[id].firstMatch
             if glass.exists, glass.isHittable { return glass.tap() }
         }
+        // An open Duo keeps its bar's buttons at the window's side, in a toolbar.
+        let side = toolbars.buttons["BackButton"].firstMatch
+        if side.exists { return side.tap() }
         navigationBars.buttons.element(boundBy: 0).tap()
     }
 }

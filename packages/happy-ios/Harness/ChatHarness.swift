@@ -869,7 +869,11 @@ final class ChatScrollProbe: NSObject {
             // The composer's shape (`ComposerOneRowUITests`) and where it stands.
             value["composerOneRow"] = agent.card.configuration.compact
             value["card"] = rect(agent.card.convert(agent.card.bounds, to: window)) as Any
-            value["dockBelow"] = ChatScreenLayout.CardPlacement.glass.gap
+            let glass = ChatScreenLayout.CardPlacement.glass
+            value["dockBelow"] = glass.gap
+            // With the keyboard down the glass card stands over the screen's
+            // foot, down in the home indicator's band.
+            value["dockRest"] = window.bounds.height - (glass.fromBottom ?? safe.bottom + glass.gap)
         } else {
             value["dockBelow"] = 0
         }

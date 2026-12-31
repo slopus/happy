@@ -128,6 +128,34 @@ final class AgentForwardTests: XCTestCase {
         }
     }
 
+    /// The server's word on a forward already shown makes its rows again
+    /// beside the ones it has, the most stack a message takes: on a phone's
+    /// background thread, half a megabyte, it once ran out.
+    func testAForwardSaidAgainIsTheSameRows() async throws {
+        let message = try JSONDecoder().decode(JSONValue.self, from: Data(#"{"id":"s1","role":"user","createdAt":9,"status":"accepted","delivery":"steer","mode":null,"runId":"r1","content":[{"type":"text","text":"[Forwarded message, written elsewhere.]\n> We ship on Monday."},{"type":"text","text":"Can we?"}],"metadata":{"userId":"steve","quotedBlocks":1,"forwarded":{"from":{"authorUserId":"olga","agent":null,"createdAt":5,"channelId":null,"messageId":null},"text":"We ship on Monday.","blocks":1}}}"#.utf8))
+        let client = AgentClient(transport: SlashServer(catalog: [], invoke: .status(500)), token: "t")
+        let engine = SyncEngine(client: client, directory: TestScratch.directory.appendingPathComponent(UUID().uuidString))
+        let conversation = Conversation(client: client, store: engine.spaces, agentId: "a")
+        let updates = Updates(conversation.updates)
+        await conversation.start()
+        _ = await updates.next { $0.loaded }
+        func say(_ type: String, _ payload: [String: JSONValue]) async {
+            await engine.spaces.externalEvent(.object(["type": .string(type), "payload": .object(payload.merging(["agentId": .string("a")]) { $1 })]))
+        }
+        await say("message.created", ["runId": .string("r1"), "message": message])
+        let first = await updates.next { $0.items.contains { $0.id == "s1" } }
+        await say("run.started", ["run": .object(["id": .string("r1"), "status": .string("running"), "startedAt": .number(9)]), "acceptedMessageIds": .array([.string("s1")])])
+        await say("message.updated", ["runId": .string("r1"), "message": message])
+        await say("run.finished", ["run": .object(["id": .string("r1"), "status": .string("completed"), "startedAt": .number(9), "endedAt": .number(10), "reason": .string("completed")])])
+        let last = await updates.next { !$0.working && $0.items.contains { if case .turnEnd = $0.role { true } else { false } } }
+        for shown in [first, last] {
+            let items = (shown?.items ?? []).filter { $0.role == .user }
+            XCTAssertEqual(items.map(\.id), ["s1/forward", "s1"])
+            XCTAssertEqual(items.map(\.text), ["We ship on Monday.", "Can we?"])
+        }
+        await conversation.stop()
+    }
+
     func testAForwardWaitsBesideTheDraftOnThisPhone() async {
         let drafts = Drafts(offline: nil)
         await drafts.keep("a", Draft(text: "Typed", updatedAt: 1, synced: true))

@@ -73,7 +73,7 @@ final class GenUIFormsUITests: XCTestCase {
     private func inView(_ element: XCUIElement) -> Bool {
         guard element.isHittable else { return false }
         let frame = element.frame, bar = app.navigationBars.firstMatch.frame
-        return frame.minY > bar.maxY && frame.maxY < app.frame.height * 0.8
+        return frame.minY > bar.maxY && frame.maxY < app.textViews["composer"].firstMatch.frame.minY - 12
     }
 
     /// Opens the start date's calendar, picks a day in it, and closes it

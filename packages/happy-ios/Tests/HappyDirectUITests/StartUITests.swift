@@ -78,7 +78,7 @@ final class StartUITests: XCTestCase {
         XCTAssertTrue(controls.allSatisfy(\.isHittable))
     }
 
-    private func back() { app.navigationBars.buttons.element(boundBy: 0).tap() }
+    private func back() { app.tapBack() }
 
     private var next: XCUIElement { app.buttons["intro-continue"] }
     private var scan: XCUIElement { app.buttons["connect-scan"] }
@@ -104,7 +104,8 @@ final class StartUITests: XCTestCase {
         XCTAssertEqual(next.label, "Continue")
         XCTAssertFalse(app.buttons["Scan QR code"].exists)
         XCTAssertFalse(app.buttons["cloud-apple"].exists)
-        XCTAssertEqual(app.navigationBars.buttons.count, 1)
+        // The menu alone, at the side on an open Duo.
+        XCTAssertEqual(app.navigationBars.buttons.count + app.toolbars.buttons.count, 1)
         let primary = next.frame
         swipeThroughTheSlides(over: [next], "slides")
         next.tap()

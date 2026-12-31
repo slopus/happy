@@ -115,6 +115,9 @@ private actor AppModeComputer: AgentTransport {
                 return HTTP1Response(status: 206, headers: ["content-range": "bytes 0-\(bytes.count - 1)/\(bytes.count)"], body: bytes)
             }
             text = path.contains("/versions/") ? Self.version(id, title: title, size: file(id).utf8.count) : Self.artifact(id, title: title)
+        } else if path == "/v0/workspaces" {
+            // No workspace of its own: the page shows on its files alone.
+            text = #"{"workspaces":[]}"#
         } else {
             throw URLError(.cannotConnectToHost)
         }
