@@ -10,7 +10,7 @@ import { createRedisClient, isRedisConfigured } from "@/storage/createRedisClien
 import { log } from "@/utils/log";
 import { auth } from "@/app/auth/auth";
 import { BROWSER_SYNC_EXPIRES_AT, armBrowserSyncDeadline, authenticateBrowserSyncSocket } from "./socket/browserSyncSocketAuth";
-import { getMetricsLabelsFromSocket, redisStreamInfoFailuresCounter, redisStreamLagMsGauge, redisStreamReaderFencesCounter, redisStreamWriteFailuresCounter, redisStreamWriteDuration, socketioClusterPeersGauge, websocketConnectionsGauge, websocketEventsCounter, workMachinePacketGuardDuration } from "../monitoring/metrics2";
+import { monitorSocketMemory, getMetricsLabelsFromSocket, redisStreamInfoFailuresCounter, redisStreamLagMsGauge, redisStreamReaderFencesCounter, redisStreamWriteFailuresCounter, redisStreamWriteDuration, socketioClusterPeersGauge, websocketConnectionsGauge, websocketEventsCounter, workMachinePacketGuardDuration } from "../monitoring/metrics2";
 import { createLogThrottle, instrumentStreamWrites, readClusterPeerCount } from "../monitoring/redisHealth";
 import { busReaderFenceEnabled, createBusReaderFence } from "../monitoring/busReaderFence";
 import { BUS_READER_HEALTH_KEY, countHealthyPeerReaders, staleReaderFields } from "../monitoring/busReaderHealth";
@@ -450,6 +450,8 @@ export function startSocket(app: Fastify, managedControl: ManagedControlRuntime 
             }) as never
             : undefined,
     });
+    monitorSocketMemory(io.engine);
+    if (managedIo) monitorSocketMemory(managedIo.engine);
     setManagedRpcServer(managedIo);
     // The one runtime the API built. Registered rather than rebuilt: a second
     // construction would derive a second key and accept tokens the first would

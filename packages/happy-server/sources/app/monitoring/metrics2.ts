@@ -342,3 +342,42 @@ export const redisClientErrorsCounter = new Counter({
 
 // Export the register for combining metrics
 export { register };
+
+new Gauge({
+    name: 'happy_process_memory_bytes',
+    help: 'Node process memory by kind. Array buffers are included in external.',
+    labelNames: ['kind'],
+    collect() {
+        for (const [kind, bytes] of Object.entries(process.memoryUsage())) this.set({ kind }, bytes);
+    },
+});
+export const recoveryActive = new Gauge({ name: 'socket_recovery_active', help: 'In-flight restores including timed-out reads' });
+export const recoveryBytes = new Counter({ name: 'socket_recovery_bytes_total', help: 'XRANGE field and ID bytes before filtering' });
+export const recoveryResults = new Counter({ name: 'socket_recovery_total', help: 'Session recovery outcomes', labelNames: ['result'] });
+export const queuedBytes = new Gauge({ name: 'socket_send_pending_bytes', help: 'Engine.IO payload bytes awaiting flush' });
+export const sentSize = new Histogram({
+    name: 'socket_send_payload_bytes', help: 'Engine.IO outgoing packet payload size',
+    buckets: [1024, 65536, 1048576, 8388608, 33554432, 104857600],
+});
+
+// Engine.IO flush transfers ownership to the transport. This gauge excludes
+// bytes already handed to ws or the kernel.
+export function monitorSocketMemory(engine: import('socket.io').Server['engine']) {
+    engine.on('connection', socket => {
+        let pending = 0;
+        socket.on('packetCreate', ({ data }: { data?: unknown }) => {
+            const bytes = typeof data === 'string' ? Buffer.byteLength(data)
+                : ArrayBuffer.isView(data) || data instanceof ArrayBuffer ? data.byteLength : 0;
+            if (!bytes) return;
+            pending += bytes;
+            queuedBytes.inc(bytes);
+            sentSize.observe(bytes);
+        });
+        const release = () => {
+            if (pending) queuedBytes.dec(pending);
+            pending = 0;
+        };
+        socket.on('flush', release);
+        socket.once('close', release);
+    });
+}

@@ -21,6 +21,7 @@ function redisConnection(restore: { exec: () => Promise<unknown>; xrange: () => 
     // mock's returned promise to record how it settled, which would mark a
     // rejection as handled and make the assertion below vacuous.
     const setCalls: unknown[][] = [];
+    const xrange = vi.fn(restore.xrange as (...args: unknown[]) => Promise<unknown>);
     const client = {
         set: (...args: unknown[]) => { setCalls.push(args); return setResult(); },
         xread: vi.fn(() => { blocked = true; return pendingRead; }),
@@ -31,7 +32,12 @@ function redisConnection(restore: { exec: () => Promise<unknown>; xrange: () => 
         }),
         disconnect: vi.fn(() => unblock()),
         multi: () => ({ get() { return this; }, del() { return this; }, exec: restore.exec }),
-        xrange: vi.fn(restore.xrange),
+        exists: vi.fn(async () => 1),
+        xrange,
+        duplicate: vi.fn(() => ({
+            eval: vi.fn((_script, _keys, key, start, end, count) => xrange(key, start, end, 'COUNT', count)),
+            disconnect: vi.fn(),
+        })),
     };
     return { client: client as unknown as Redis, xread: client.xread,
         disconnect: client.disconnect, published, setCalls,
@@ -40,6 +46,109 @@ function redisConnection(restore: { exec: () => Promise<unknown>; xrange: () => 
 const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
 
 describe('createIsolatedRedisAdapter', () => {
+    it('checks the configured session prefix before allocating a socket or queuing a missing pid', async () => {
+        const writer = redisConnection();
+        vi.mocked(writer.client.exists).mockResolvedValue(0);
+        const adapter = new Server({ adapter: createIsolatedRedisAdapter(writer.client, redisConnection().client, { sessionKeyPrefix: 'test:' }) }).of('/').adapter;
+        try {
+            await expect(adapter.restoreSession('missing', '1-0')).rejects.toBe('session or offset not found');
+            expect(writer.client.exists).toHaveBeenCalledWith('test:missing');
+            expect(writer.client.duplicate).not.toHaveBeenCalled();
+        } finally { adapter.close(); }
+    });
+
+    it('pages through the real adapter and rejects incomplete replay instead of reporting recovery', async () => {
+        const page = vi.fn(async () => [['1-0', ['nsp', '/other']]]);
+        const writer = redisConnection({ exec: async () => [[null, 'gA==']], xrange: page });
+        const io = new Server({ adapter: createIsolatedRedisAdapter(writer.client, redisConnection().client, {}) });
+        const adapter = io.of('/').adapter;
+        try {
+            page.mockResolvedValueOnce([['1-0', []]]).mockResolvedValueOnce([['1-1', []]]).mockResolvedValueOnce([]);
+            await expect(adapter.restoreSession('pid', '1-0')).resolves.toMatchObject({ missedPackets: [] });
+            expect(writer.client.duplicate).toHaveBeenCalledWith(expect.objectContaining({ commandTimeout: undefined, retryStrategy: expect.any(Function) }));
+            expect(page).toHaveBeenCalledWith('socket.io', '1-1', '+', 'COUNT', 32);
+            await expect(adapter.restoreSession('pid', '1-0')).rejects.toThrow('page limit');
+            page.mockResolvedValueOnce([['1-0', ['data', '가'.repeat(6 * 1024 * 1024)]]]);
+            await expect(adapter.restoreSession('pid', '1-0')).rejects.toThrow('byte limit');
+            page.mockResolvedValue(Array.from({ length: 32 }, () => ['1-1', ['nsp', '/other']]));
+            await expect(adapter.restoreSession('pid', '1-0')).rejects.toThrow('entry limit');
+        } finally { adapter.close(); }
+    });
+
+    it('rejects Redis byte-limit replies and counts script failures separately from missing sessions', async () => {
+        const page = vi.fn().mockResolvedValueOnce(-1).mockRejectedValueOnce(new Error('NOPERM'));
+        const writer = redisConnection({ exec: async () => [[null, 'gA==']], xrange: page });
+        const adapter = new Server({ adapter: createIsolatedRedisAdapter(writer.client, redisConnection().client, {}) }).of('/').adapter;
+        try {
+            await expect(adapter.restoreSession('pid', '1-0')).rejects.toThrow('byte limit');
+            await expect(adapter.restoreSession('pid', '1-0')).rejects.toThrow('NOPERM');
+            expect(await register.getSingleMetricAsString('socket_recovery_total')).toContain('result="read_error"');
+        } finally { adapter.close(); }
+    });
+
+    it('hands off a slot in FIFO order and charges queue time to the original deadline', async () => {
+        vi.useFakeTimers();
+        let finish!: () => void;
+        const pending = new Promise<unknown[]>(resolve => { finish = () => resolve([]); });
+        const page = vi.fn(() => pending).mockImplementationOnce(() => pending);
+        const writer = redisConnection({ exec: async () => [[null, 'gA==']], xrange: page });
+        const adapter = new Server({ adapter: createIsolatedRedisAdapter(writer.client, redisConnection().client, {}) }).of('/').adapter;
+        try {
+            const first = Promise.allSettled([adapter.restoreSession('a', '1-0'), adapter.restoreSession('b', '1-0')]);
+            await flush();
+            let release!: () => void;
+            page.mockImplementation(() => new Promise<unknown[]>(resolve => { release = () => resolve([]); }));
+            const result = Promise.allSettled([adapter.restoreSession('c', '1-0')]);
+            await vi.advanceTimersByTimeAsync(2000);
+            expect(page).toHaveBeenCalledTimes(2);
+            finish();
+            await first;
+            await vi.advanceTimersByTimeAsync(999);
+            expect(page).toHaveBeenCalledTimes(3);
+            await vi.advanceTimersByTimeAsync(1);
+            expect(await result).toEqual([{ status: 'rejected', reason: new Error('restoreSession timed out') }]);
+            release();
+            await flush();
+        } finally { adapter.close(); vi.useRealTimers(); }
+    });
+
+    it('keeps both slots across buses until timed-out reads settle and never fetches another page', async () => {
+        vi.useFakeTimers();
+        let finish!: (rows: unknown[]) => void;
+        const pending = new Promise<unknown[]>(resolve => { finish = resolve; });
+        const page = vi.fn(() => pending);
+        const connections: Redis[] = [];
+        const adapters = ['socket.io', 'socket.io.managed'].map(streamName => {
+            const writer = redisConnection({ exec: async () => [[null, 'gA==']], xrange: page });
+            connections.push(writer.client);
+            return new Server({ adapter: createIsolatedRedisAdapter(writer.client, redisConnection().client, { streamName }) }).of('/').adapter;
+        });
+        try {
+            const stalled = Promise.allSettled(adapters.map(a => a.restoreSession('pid', '1-0')));
+            await vi.advanceTimersByTimeAsync(RESTORE_SESSION_TIMEOUT_MS);
+            await stalled;
+            for (const writer of connections) {
+                const read = vi.mocked(writer.duplicate).mock.results[0].value;
+                expect(read.disconnect).toHaveBeenCalledOnce();
+                expect(writer.disconnect).not.toHaveBeenCalled();
+            }
+            const waiting = Promise.allSettled(Array.from({ length: 192 }, () => adapters[0].restoreSession('pid', '1-0')));
+            await expect(adapters[0].restoreSession('pid', '1-0')).rejects.toThrow('busy');
+            await vi.advanceTimersByTimeAsync(RESTORE_SESSION_TIMEOUT_MS);
+            const expired = await waiting;
+            expect(expired.every(r => r.status === 'rejected' && r.reason.message === 'recovery queue timed out')).toBe(true);
+            finish([['1-0', []]]);
+            await vi.advanceTimersByTimeAsync(1);
+            expect(page).toHaveBeenCalledTimes(2);
+            page.mockResolvedValue([]);
+            await expect(adapters[0].restoreSession('pid', '1-0')).rejects.toBe('session or offset not found');
+        } finally {
+            finish([]);
+            vi.useRealTimers();
+            adapters.forEach(a => a.close());
+        }
+    }, 10000);
+
     it.each(['success', 'failure'] as const)('observes %s XADD through the actual streams adapter publish path', async (result) => {
         const writer = redisConnection(), reader = redisConnection();
         let now = 0;
@@ -350,11 +459,11 @@ describe('createIsolatedRedisAdapter', () => {
             xrange: async () => [],
         });
         const reader = redisConnection();
+        const xrange = writer.client.xrange as unknown as ReturnType<typeof vi.fn>;
         const io = new Server({
             connectionStateRecovery: { maxDisconnectionDuration: 120_000 },
             adapter: createIsolatedRedisAdapter(writer.client, reader.client, {}),
         });
-        const xrange = writer.client.xrange as unknown as ReturnType<typeof vi.fn>;
         try {
             await expect(io.of('/').adapter.restoreSession('pid', `${now - 120_001}-0`)).rejects.toBeDefined();
             expect(xrange).not.toHaveBeenCalled();

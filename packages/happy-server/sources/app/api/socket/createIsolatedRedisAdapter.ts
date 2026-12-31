@@ -1,7 +1,8 @@
+import { boundRecoveryReads, boundedRecovery } from './recoveryBudget';
 import { installRpcPeerDiagnostics } from './rpcPeerDiagnostics';
 import { log } from '@/utils/log';
 import { createLogThrottle, instrumentStreamReads, redisErrorCode } from '@/app/monitoring/redisHealth';
-import { redisStreamReadDuration, redisStreamReadFailuresCounter } from '@/app/monitoring/metrics2';
+import { recoveryResults, redisStreamReadDuration, redisStreamReadFailuresCounter } from '@/app/monitoring/metrics2';
 import { createAdapter } from '@socket.io/redis-streams-adapter';
 import type { Redis } from 'ioredis';
 
@@ -93,6 +94,7 @@ export function createIsolatedRedisAdapter(
         });
         return written;
     }) as unknown as Redis['set'];
+    boundRecoveryReads(writer);
     const create = createAdapter(writer, options);
     const shouldLogRestoreTimeout = createLogThrottle(60_000);
     return function (namespace) {
@@ -100,7 +102,7 @@ export function createIsolatedRedisAdapter(
         const restoreSession = adapter.restoreSession.bind(adapter);
         adapter.restoreSession = (pid, offset) => {
             /*
-             * The adapter XRANGEs from the client's offset to the end of the
+             * The upstream adapter XRANGEs from the client's offset to the end of the
              * stream with no COUNT, and a client whose rooms stayed quiet keeps
              * an old offset. On 2026-11-25 one 21-minute-old offset pulled
              * 1.45GB in a single reply and the replica was OOMKilled. The
@@ -110,21 +112,16 @@ export function createIsolatedRedisAdapter(
             const maxDisconnectionDuration = namespace.server.opts.connectionStateRecovery?.maxDisconnectionDuration;
             if (maxDisconnectionDuration !== undefined
                 && Number(offset.split('-')[0]) < Date.now() - maxDisconnectionDuration) {
+                recoveryResults.inc({ result: 'stale' });
                 return Promise.reject('offset older than maxDisconnectionDuration');
             }
-            let timer: NodeJS.Timeout | undefined;
-            // Rejecting is how the adapter itself reports "nothing to restore";
-            // socket.io catches it and connects the client fresh.
-            const deadline = new Promise<never>((_, reject) => {
-                timer = setTimeout(() => {
-                    if (shouldLogRestoreTimeout('restore')) {
-                        log({ module: 'websocket', level: 'warn' },
-                            `restoreSession exceeded ${RESTORE_SESSION_TIMEOUT_MS}ms (throttled to 1/min) — connecting without recovery; Redis may be stalled`);
-                    }
-                    reject(new Error('restoreSession timed out'));
-                }, RESTORE_SESSION_TIMEOUT_MS);
+            const key = (options?.sessionKeyPrefix ?? 'sio:session:') + pid;
+            return boundedRecovery(() => writer.exists(key), () => restoreSession(pid, offset), RESTORE_SESSION_TIMEOUT_MS, () => {
+                if (shouldLogRestoreTimeout('restore')) {
+                    log({ module: 'websocket', level: 'warn' },
+                        `restoreSession exceeded ${RESTORE_SESSION_TIMEOUT_MS}ms (throttled to 1/min) — connecting without recovery; Redis may be stalled`);
+                }
             });
-            return Promise.race([restoreSession(pid, offset), deadline]).finally(() => clearTimeout(timer));
         };
         installRpcPeerDiagnostics(adapter, row => log({ module: 'rpc-peer-diagnostics' }, JSON.stringify(row)));
         active.add(adapter);
