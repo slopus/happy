@@ -185,7 +185,7 @@ private struct AgentChatComputer: AgentTransport {
         let value: JSONValue
         if path.contains("/agents/harness/messages?") {
             value = .object(["hasMore": .bool(false), "runs": .array(history + (slash ? [Self.compaction] : []) + (endpointFailure ? [Self.endpointRefusal] : []))])
-        } else if path.hasSuffix("/agents/harness/bootstrap") {
+        } else if path.prefix(while: { $0 != "?" }).hasSuffix("/agents/harness/bootstrap") {
             var agent: [String: JSONValue] = ["id": .string("harness"), "workspaceId": .string("w"), "status": .string("idle")]
             if ask { agent["pendingQuestionId"] = .string("ask-migrate") }
             value = .object(["agent": .object(agent), "pending": .array([]),

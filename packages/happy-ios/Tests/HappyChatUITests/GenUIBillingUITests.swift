@@ -85,7 +85,7 @@ final class GenUIBillingUITests: XCTestCase {
         XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
         XCTAssertTrue(row("subscription-enable").waitForExistence(timeout: 10))
         XCTAssertFalse(stop.exists)
-        app.navigationBars.firstMatch.buttons.firstMatch.tap()
+        app.barButton.tap()
         XCTAssertTrue(plan.waitForExistence(timeout: 5))
         XCTAssertTrue(plan.label.contains("Canceled"))
         shoot("billing-canceled")
@@ -98,7 +98,7 @@ final class GenUIBillingUITests: XCTestCase {
         open.doubleTap()
         XCTAssertTrue(app.otherElements["billing"].waitForExistence(timeout: 10), "no Billing page")
         sleep(2)
-        app.navigationBars["Billing"].buttons.firstMatch.tap()
+        app.barButton.tap()
         XCTAssertTrue(open.waitForExistence(timeout: 5))
         sleep(1)
         XCTAssertTrue(open.isHittable, "a second Billing was under the first")
@@ -143,7 +143,7 @@ final class GenUIBillingUITests: XCTestCase {
         XCTAssertTrue(app.otherElements["billing"].waitForExistence(timeout: 10), "no Billing page")
         sleep(2)
         shoot("billing-sheet")
-        let close = app.navigationBars["Billing"].buttons.firstMatch
+        let close = app.barButton
         XCTAssertTrue(close.exists, "no Close")
         close.tap()
         XCTAssertTrue(open.waitForExistence(timeout: 5))

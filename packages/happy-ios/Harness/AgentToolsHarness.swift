@@ -165,7 +165,7 @@ private struct AgentToolsComputer: AgentTransport {
         let data: Data
         if path.contains("/agents/tools/messages?") {
             data = Data(#"{"hasMore":false,"runs":["#.utf8) + Data(Self.run.utf8) + Data("]}".utf8)
-        } else if path.hasSuffix("/agents/tools/bootstrap") {
+        } else if path.prefix(while: { $0 != "?" }).hasSuffix("/agents/tools/bootstrap") {
             let status = working ? "running_tools" : "idle"
             data = Data(#"{"agent":{"id":"tools","workspaceId":"w","status":"\#(status)"},"pending":[],"slashCommands":[]}"#.utf8)
         } else if path.hasSuffix("/workspaces/w/git") {

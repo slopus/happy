@@ -382,7 +382,7 @@ private struct GenUIChatComputer: AgentTransport {
         if path.contains("/agents/harness/messages?") {
             return try Self.json(.object(["hasMore": .bool(false), "runs": .array(runs)]))
         }
-        if path.hasSuffix("/agents/harness/bootstrap") {
+        if path.prefix(while: { $0 != "?" }).hasSuffix("/agents/harness/bootstrap") {
             return try Self.json(.object(["agent": .object(["id": .string("harness"), "workspaceId": .string("w"), "status": .string("idle")]), "pending": .array([]), "slashCommands": .array([])]))
         }
         let parts = path.split(separator: "/").map(String.init)

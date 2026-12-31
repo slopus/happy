@@ -87,12 +87,12 @@ enum ClusterAutomata {
             return json(.object([:]))
         case ("GET", "/v0/activities/act-android"):
             return json(.object(["activity": activity]))
-        case ("GET", agent + "/bootstrap"):
+        case ("GET", let path) where path.prefix(while: { $0 != "?" }) == agent + "/bootstrap":
             return json(.object(["agent": .object(["id": .string(captainAgent), "workspaceId": .string("w-release"), "status": .string("running"), "title": .string(captain.name)]),
                                  "pending": .array([]), "slashCommands": .array([])]))
         case ("GET", let path) where path.hasPrefix(agent + "/messages?"):
             return json(.object(["hasMore": .bool(false), "runs": .array(ClusterAutomataLooks.served ? await ClusterAutomataLooks.shared.runs(captainAgent) : runs)]))
-        case ("GET", "/v0/agents/\(ClusterAutomataLooks.ordinaryId)/bootstrap") where ClusterAutomataLooks.served:
+        case ("GET", let path) where ClusterAutomataLooks.served && path.prefix(while: { $0 != "?" }) == "/v0/agents/\(ClusterAutomataLooks.ordinaryId)/bootstrap":
             return json(.object(["agent": .object(["id": .string(ClusterAutomataLooks.ordinaryId), "workspaceId": .string("w-ordinary"), "status": .string("idle"), "title": .string("Ship 2026.12.6")]),
                                  "pending": .array([]), "slashCommands": .array([])]))
         case ("GET", let path) where ClusterAutomataLooks.served && path.hasPrefix("/v0/agents/\(ClusterAutomataLooks.ordinaryId)/messages?"):
