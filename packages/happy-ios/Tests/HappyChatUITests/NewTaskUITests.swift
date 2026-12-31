@@ -62,7 +62,7 @@ final class NewTaskUITests: XCTestCase {
         XCTAssertTrue(send.waitForExistence(timeout: 5))
         // A quick double tap, where Send stands: it may be gone by the second.
         sleep(1)
-        let place = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: send.frame.midX, dy: send.frame.midY))
+        let place = app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: send.frame.midX, dy: send.frame.midY))
         place.tap()
         place.tap()
         let title = "Half a thought about billing"

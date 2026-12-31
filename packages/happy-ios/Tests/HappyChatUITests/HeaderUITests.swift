@@ -23,12 +23,12 @@ final class HeaderUITests: XCTestCase {
         app.launch()
         let switcher = app.buttons["account-switcher"]
         XCTAssertTrue(switcher.waitForExistence(timeout: 20))
-        // An iPhone's settings is the drawer's, behind ☰.
-        XCTAssertTrue(app.buttons["drawer-menu"].exists)
+        // An iPhone's settings is the drawer's, behind ☰; an iPad's is at the sidebar's foot.
+        XCTAssertTrue(app.buttons[app.hasDrawer ? "drawer-menu" : "settings"].exists)
         let style = ProcessInfo.processInfo.environment["HAPPY_STYLE"] ?? "light"
         sleep(1)
         keep("legacy-home-\(style)")
-        app.swipeUp()
+        app.screen.swipeUp()
         sleep(1)
         keep("legacy-home-scrolled-\(style)")
         switcher.tap()

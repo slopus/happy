@@ -48,7 +48,7 @@ final class ComposerPanelKeyboardUITests: XCTestCase {
         }
         let ready = try waitForState { $0["ready"] as? Bool == true }
         let editor = try rectangle(ready["editorFrame"])
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: editor.midX, dy: editor.midY)).tap()
+        app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: editor.midX, dy: editor.midY)).tap()
         app.typeKey("a", modifierFlags: .command)
         app.typeText(draft)
         let baseline = try waitForState { $0["firstResponder"] as? Bool == true && $0["keyboardVisible"] as? Bool == true && $0["selectionSeeded"] as? Bool == true }
@@ -129,7 +129,7 @@ final class ComposerPanelKeyboardUITests: XCTestCase {
         let chips = try XCTUnwrap(state["chips"] as? [[String: Any]])
         let chip = try XCTUnwrap(chips.first { $0["kind"] as? String == kind })
         let frame = try rectangle(chip["frame"])
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
+        app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
     }
 
     private func hasPanel(_ id: String, _ state: [String: Any]) -> Bool {
@@ -140,7 +140,7 @@ final class ComposerPanelKeyboardUITests: XCTestCase {
         let panel = try XCTUnwrap((state["panels"] as? [[String: Any]])?.first { $0["id"] as? String == id })
         let frame = try rectangle(panel["visibleFrame"])
         let safe = try XCTUnwrap(state["safeArea"] as? [Double])
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: safe[1] + 2, dy: frame.midY)).tap()
+        app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: safe[1] + 2, dy: frame.midY)).tap()
     }
 
     func testTapAfterModelControlsFocusesDraft() throws {
@@ -160,7 +160,7 @@ final class ComposerPanelKeyboardUITests: XCTestCase {
         let send = try rectangle(ready["primaryFrame"])
         XCTAssertGreaterThan(send.minX, end)
         let gap = CGVector(dx: (end + send.minX) / 2, dy: send.midY)
-        app.coordinate(withNormalizedOffset: .zero).withOffset(gap).tap()
+        app.screen.coordinate(withNormalizedOffset: .zero).withOffset(gap).tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "Gap tap left the keyboard closed")
         let focused = try read()
         XCTAssertEqual(focused["firstResponder"] as? Bool, true)
@@ -207,7 +207,7 @@ final class ComposerPanelKeyboardUITests: XCTestCase {
         let frame = try rectangle(sheet["visibleFrame"])
         let top = try XCTUnwrap((reopened["safeArea"] as? [Double])?.first)
         XCTAssertGreaterThan(frame.minY, top)
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: (top + frame.minY) / 2)).tap()
+        app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: (top + frame.minY) / 2)).tap()
         _ = try waitForState { !self.hasPanel("attach-sheet", $0) && $0["keyboardVisible"] as? Bool == true }
         try restored(baseline, phase: "attachment outside dismissal")
     }
@@ -262,7 +262,7 @@ final class ComposerPanelKeyboardUITests: XCTestCase {
         XCTAssertTrue(app.buttons[key].waitForExistence(timeout: 3))
         XCTAssertTrue(app.buttons[key].isSelected, "the chosen permission must be checked on reopening")
         keep("detail permission checked")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+        app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
         RunLoop.current.run(until: Date().addingTimeInterval(0.6))
         app.barButton.tap()
         let back = try waitForState { $0["ready"] as? Bool == true }

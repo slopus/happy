@@ -26,6 +26,10 @@ final class LanguageSwitchUITests: XCTestCase {
     /// Settings, the drawer's foot, whatever language names it. The
     /// drawer's row says Settings only in English.
     private func openSettings(_ app: XCUIApplication, _ language: String, shot: Bool = false) {
+        guard app.hasDrawer else {
+            app.openSettingsPlace()
+            return XCTAssertTrue(app.settingsPage.waitForExistence(timeout: 5))
+        }
         app.buttons["drawer-menu"].firstMatch.tap()
         let rows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'row:space:'"))
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5))
@@ -36,7 +40,7 @@ final class LanguageSwitchUITests: XCTestCase {
             keep("\(language)-drawer")
         }
         settings.tap()
-        XCTAssertTrue(any(app, "settings").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.settingsPage.waitForExistence(timeout: 5))
     }
 
     /// Opens Settings › Language from home.
@@ -47,7 +51,7 @@ final class LanguageSwitchUITests: XCTestCase {
             keep("\(language)-settings")
         }
         let row = any(app, "settings:language")
-        for _ in 0..<6 where !row.isHittable { app.swipeUp() }
+        for _ in 0..<6 where !row.isHittable { app.screen.swipeUp() }
         row.tap()
         XCTAssertTrue(any(app, "settings:app-language:auto").waitForExistence(timeout: 5))
     }
@@ -58,7 +62,7 @@ final class LanguageSwitchUITests: XCTestCase {
         openLanguage(app, language)
         any(app, "settings:app-language:\(code)").tap()
         XCTAssertTrue(app.buttons["account-switcher"].waitForExistence(timeout: 10))
-        XCTAssertFalse(any(app, "settings").exists, "still on Settings after choosing \(code)")
+        XCTAssertFalse(app.settingsPage.exists, "still on Settings after choosing \(code)")
     }
 
     /// Home, the drawer, Settings, the Language page and a chat, in the
@@ -69,13 +73,15 @@ final class LanguageSwitchUITests: XCTestCase {
         openLanguage(app, language, shot: true)
         sleep(1)
         keep("\(language)-language")
-        // Back to Settings, home from the drawer, then into a chat.
+        // Back to Settings, home from the drawer (an iPad has it in view), then into a chat.
         app.barButton.tap()
         sleep(1)
-        app.buttons["drawer-menu"].firstMatch.tap()
-        let rows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'row:space:'"))
-        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5))
-        rows.allElementsBoundByIndex.min { $0.frame.minY < $1.frame.minY }!.tap()
+        if app.hasDrawer {
+            app.buttons["drawer-menu"].firstMatch.tap()
+            let rows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'row:space:'"))
+            XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5))
+            rows.allElementsBoundByIndex.min { $0.frame.minY < $1.frame.minY }!.tap()
+        }
         XCTAssertTrue(app.buttons["account-switcher"].waitForExistence(timeout: 5))
         // The seeded chats' titles are theirs, in every language.
         let chat = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Opening a chat'")).firstMatch

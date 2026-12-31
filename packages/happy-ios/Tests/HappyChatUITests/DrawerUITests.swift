@@ -36,8 +36,8 @@ final class DrawerUITests: XCTestCase {
     /// A swipe in from the leading edge, as a thumb makes it, or from
     /// `from` of the way across.
     private func swipeIn(_ app: XCUIApplication, from: CGFloat = 0) {
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.5)).withOffset(CGVector(dx: from == 0 ? 2 : 0, dy: 0))
-        start.press(forDuration: 0.01, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)), withVelocity: .fast, thenHoldForDuration: 0.05)
+        let start = app.screen.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.5)).withOffset(CGVector(dx: from == 0 ? 2 : 0, dy: 0))
+        start.press(forDuration: 0.01, thenDragTo: app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)), withVelocity: .fast, thenHoldForDuration: 0.05)
     }
 
     /// An account's row in the switcher's menu, whose label goes on to its kind.

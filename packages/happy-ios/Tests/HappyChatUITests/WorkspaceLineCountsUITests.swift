@@ -17,7 +17,7 @@ final class WorkspaceLineCountsUITests: XCTestCase {
             expectation(for: counts, evaluatedWith: task)
             waitForExpectations(timeout: 15)
             let child = app.descendants(matching: .any)["row:session:Write the regression test"]
-            if !child.isHittable { app.swipeUp() }
+            if !child.isHittable { app.screen.swipeUp() }
             XCTAssertTrue(child.waitForExistence(timeout: 5))
             XCTAssertTrue((child.value as? String)?.contains("≈ +12345 −1234") == true)
             let clean = app.descendants(matching: .any)["row:space:Quarterly report"]

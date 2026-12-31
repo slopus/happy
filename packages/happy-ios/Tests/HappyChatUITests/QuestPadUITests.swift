@@ -54,8 +54,8 @@ final class QuestPadUITests: XCTestCase {
         app.typeText("Half a thought")
         // Up, away from the end, the keyboard still there.
         let words = { (text: String) in app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch }
-        let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.2))
-        for _ in 0..<3 { middle.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.45))) }
+        let middle = app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.2))
+        for _ in 0..<3 { middle.press(forDuration: 0.05, thenDragTo: app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.45))) }
         sleep(1)
         let seen = (1...29).filter { words("Question \($0)").exists && words("Question \($0)").isHittable }
         XCTAssertFalse(seen.isEmpty)

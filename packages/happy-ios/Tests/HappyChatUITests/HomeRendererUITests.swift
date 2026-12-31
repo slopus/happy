@@ -128,7 +128,7 @@ final class HomeRendererUITests: XCTestCase {
             var scrolled = false
             for _ in 0..<30 {
                 if toggle.exists && toggle.isHittable { break }
-                app.swipeUp(); scrolled = true
+                app.screen.swipeUp(); scrolled = true
             }
             if scrolled {
                 // A touch during physics deceleration deliberately stops
@@ -240,10 +240,8 @@ final class HomeRendererUITests: XCTestCase {
         // it opens Settings at once. Settings' bar has no title; its root
         // is "settings".
         for _ in 0..<4 { list.swipeUp(velocity: .fast) }
-        // Settings is the drawer's, behind ☰.
-        app.buttons["drawer-menu"].firstMatch.tap()
-        app.descendants(matching: .any)["row:space:Settings"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["settings"].waitForExistence(timeout: 5))
+        app.openSettingsPlace()
+        XCTAssertTrue(app.settingsPage.waitForExistence(timeout: 5))
     }
 
     func testGroupedHomeOpensChat() {

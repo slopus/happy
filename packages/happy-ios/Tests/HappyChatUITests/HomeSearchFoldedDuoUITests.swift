@@ -29,7 +29,7 @@ final class HomeSearchFoldedDuoUITests: XCTestCase {
         let places = [row.frame, open.frame, menu.frame]
 
         for scrolled in [false, true] {
-            let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.6))
+            let middle = app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.6))
             if scrolled {
                 middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: -60)), withVelocity: .slow, thenHoldForDuration: 0.4)
                 sleep(1)

@@ -41,6 +41,9 @@ final class ChatUltraQATests: XCTestCase {
     private var flungLast = false
     private var coverage: [[String: String]] = []
     private static var aimThroughSpringboard = true
+    /// An open Duo's window, which SpringBoard's and the app's own frames
+    /// don't match (`XCUIApplication.screen`). Read once: touches read nothing.
+    private lazy var liesOnItsSide = app.liesOnItsSide
 
     /// The start of every test.
     private func prepare() {
@@ -284,7 +287,7 @@ final class ChatUltraQATests: XCTestCase {
     private func at(_ point: CGPoint) -> XCUICoordinate {
         // Face up or unknown counts as portrait: only a rotation this suite
         // made moves the app's frame off SpringBoard's.
-        let root: XCUIElement = Self.aimThroughSpringboard && !XCUIDevice.shared.orientation.isLandscape ? springboard : app
+        let root: XCUIElement = liesOnItsSide ? app.screen : Self.aimThroughSpringboard && !XCUIDevice.shared.orientation.isLandscape ? springboard : app
         return root.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y))
     }
 

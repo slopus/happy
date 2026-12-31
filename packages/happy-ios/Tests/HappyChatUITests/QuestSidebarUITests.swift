@@ -143,7 +143,7 @@ final class QuestSidebarUITests: XCTestCase {
         let row = element(app, "new-tab-go-quests")
         XCTAssertTrue(row.waitForExistence(timeout: 10), "New Tab has no Quests")
         for made in ["quest", "document", "todoList"] { XCTAssertFalse(element(app, "new-tab-\(made)").exists, "\(made): nothing to make") }
-        for _ in 0..<4 where !row.isHittable { app.swipeUp() }
+        for _ in 0..<4 where !row.isHittable { app.screen.swipeUp() }
         sleep(1)
         shot("6-new-tab")
         row.tap()
@@ -178,7 +178,7 @@ final class QuestSidebarUITests: XCTestCase {
     func testTheOldListHasQuestsAmongTheTasks() {
         let app = launch(sidebar: false)
         XCTAssertTrue(named(app, "general").firstMatch.waitForExistence(timeout: 30), "home")
-        for _ in 0..<8 where !named(app, "Website relaunch").firstMatch.exists { app.swipeUp() }
+        for _ in 0..<8 where !named(app, "Website relaunch").firstMatch.exists { app.screen.swipeUp() }
         XCTAssertEqual(named(app, "Website relaunch").count, 1)
         for name in ["Q1 launch", "Hiring"] { XCTAssertEqual(named(app, name).count, 0, name) }
         shot("4-old-list")

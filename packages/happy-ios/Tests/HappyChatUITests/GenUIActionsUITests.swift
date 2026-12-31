@@ -54,7 +54,7 @@ final class GenUIActionsUITests: XCTestCase {
     /// button may already be visible.
     private func reach(_ element: XCUIElement) {
         XCTAssertTrue(element.waitForExistence(timeout: 20), "\(element) never drawn")
-        for _ in 0..<6 where !element.isHittable { app.swipeDown() }
+        for _ in 0..<6 where !element.isHittable { app.screen.swipeDown() }
         XCTAssertTrue(element.isHittable)
         sleep(2)
     }

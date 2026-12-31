@@ -64,7 +64,7 @@ final class GenUIBillingUITests: XCTestCase {
         billing.tap()
         let plan = row("subscription-3")
         reach(plan)
-        if !plan.isHittable { app.swipeUp() }
+        if !plan.isHittable { app.screen.swipeUp() }
         XCTAssertTrue(plan.label.contains("+14155550101"))
         plan.tap()
         let stop = row("subscription-cancel")

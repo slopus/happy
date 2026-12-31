@@ -160,7 +160,7 @@ final class SidebarLayoutUITests: XCTestCase {
         shot("folder-5-carried-out")
 
         // Read down and back: the pill goes with the rows and returns.
-        let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+        let middle = app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
         // Both from one snapshot. A short list springs back on its own; the
         // rows are read where they land and search where it is, so it is let rest.
         func places() throws -> (pill: CGFloat, folder: CGFloat) {
@@ -193,7 +193,7 @@ final class SidebarLayoutUITests: XCTestCase {
         XCTAssertTrue(landing.waitForExistence(timeout: 30))
         Thread.sleep(forTimeInterval: 1.5)
         func point(_ element: XCUIElement, _ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: element.frame.minX + element.frame.width * x, y: element.frame.minY + element.frame.height * y) }
-        let width = app.frame.width
+        let width = app.screen.frame.width
 
         // Along the line, over each form and back: a normal row.
         var line = point(crash, 0.3, 0.05)
@@ -236,7 +236,7 @@ final class SidebarLayoutUITests: XCTestCase {
         shot("line-4-section-first")
 
         // Down into the list: unpinned, with no target for it.
-        let low = CGPoint(x: width * 0.35, y: app.frame.height * 0.8)
+        let low = CGPoint(x: width * 0.35, y: app.screen.frame.height * 0.8)
         try Finger.play(from: point(tile, 0.5, 0.5), holds: 0.8, legs: [.init(to: low, takes: 1.6), .init(to: low, takes: 0.5)])
         XCTAssertTrue(wait { landing.exists && !tile.exists }, "it wasn't unpinned")
         let settled = landing.frame.minY
