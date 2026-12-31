@@ -27,6 +27,17 @@ final class ProviderKeysUITests: XCTestCase {
         element.tap()
     }
 
+    /// Taps until `next` shows: a tap while a list still scrolls or a sheet
+    /// still opens can go nowhere.
+    private func tap(_ element: XCUIElement, _ what: String, until next: XCUIElement) {
+        XCTAssertTrue(element.waitForExistence(timeout: 20), "no \(what)\n\(app.debugDescription)")
+        for _ in 0..<5 {
+            if element.exists, element.isHittable { element.tap() }
+            if next.waitForExistence(timeout: 4) { return }
+        }
+        XCTFail("\(what) opened nothing\n\(app.debugDescription)")
+    }
+
     private func keep(_ name: String) {
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
@@ -48,7 +59,7 @@ final class ProviderKeysUITests: XCTestCase {
         let row = element("settings:providers")
         XCTAssertTrue(row.waitForExistence(timeout: 20), "no Inference in Settings")
         for _ in 0..<5 where !row.isHittable { app.swipeUp() }
-        row.tap()
+        tap(row, "Inference in Settings", until: element("settings:providers-add"))
     }
 
     /// Everything the server was sent, without the keys.
@@ -75,17 +86,16 @@ final class ProviderKeysUITests: XCTestCase {
         for step in steps {
             tap(element("settings:providers-add"), "Add a provider")
             tap(element("settings:provider-family-\(step.family)"), "\(step.family) in the chooser")
-            tap(app.buttons[step.place].firstMatch, "\(step.place) to save to")
+            let field = app.secureTextFields[step.family == "chatgpt" ? "provider-sheet-key" : "provider-secret"]
+            tap(app.buttons[step.place].firstMatch, "\(step.place) to save to", until: field)
             if step.family == "chatgpt" {
                 // ChatGPT's own sheet, on its API key.
-                let field = app.secureTextFields["provider-sheet-key"]
                 tap(field, "key field")
                 field.typeText(key)
                 tap(app.buttons["provider-sheet-submit"], "Add key")
                 XCTAssertTrue(element("provider-sheet-connected").waitForExistence(timeout: 20), "not connected")
                 tap(app.buttons["provider-sheet-close"], "close")
             } else {
-                let field = app.secureTextFields["provider-secret"]
                 tap(field, "key field")
                 field.typeText(key)
                 tap(app.alerts.buttons["Connect"], "Connect")
@@ -112,8 +122,7 @@ final class ProviderKeysUITests: XCTestCase {
             XCTAssertTrue(gemini.waitForExistence(timeout: 20), "no Gemini in the chooser")
             keep("chooser-\(name)")
             gemini.tap()
-            tap(app.buttons[mine].firstMatch, "\(mine) to save to")
-            XCTAssertTrue(app.secureTextFields["provider-secret"].waitForExistence(timeout: 20), "no key field")
+            tap(app.buttons[mine].firstMatch, "\(mine) to save to", until: app.secureTextFields["provider-secret"])
             keep("key-\(name)")
             app.terminate()
         }
