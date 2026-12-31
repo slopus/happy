@@ -189,7 +189,7 @@ final class HostedCloudDirectoryTests: DirectoryTestCase {
     func testALaunchIsWhereTheAccountsBelong() async throws {
         let api = DirectoryAPI()
         let (_, first, slides) = try await launch(api, saved: [])
-        XCTAssertTrue(first.viewControllers.count == 1 && first.topViewController is StartViewController)
+        XCTAssertTrue(first.stack.count == 1 && first.topViewController is StartViewController)
         slides.isHidden = true
         for reply in [DirectoryAPI.Reply.empty, .waitlisted, .normal, .unfinished, .offline] {
             await api.answer("maya", reply)

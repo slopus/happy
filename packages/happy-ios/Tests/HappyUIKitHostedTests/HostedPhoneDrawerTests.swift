@@ -500,7 +500,7 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         let home = LegacyHomeViewController(context: context, session: session)
         let navigation = UINavigationController(rootViewController: home)
         AppCoordinator.applyAppearance(to: navigation.navigationBar)
-        let shell = ShellViewController(context: context, phone: navigation, splits: splits)
+        let shell = ShellViewController(context: context, phone: navigation, splits: false)
         let scene = try await hostedActiveScene()
         let previous = scene.keyWindow
         let window = hostedKeyWindow(in: scene, root: shell)
