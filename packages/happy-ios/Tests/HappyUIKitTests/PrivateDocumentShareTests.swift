@@ -15,7 +15,7 @@ final class PrivateDocumentShareTests: XCTestCase {
                 row.about = ServerDocument.Ref(kind, "a1")
                 row.isPrivate = isPrivate
                 XCTAssertEqual(ShareActions.isPrivateDocument(row), kind == .document && isPrivate, "\(kind) \(isPrivate)")
-                XCTAssertNotNil(AgentHomeViewController.shareSubject(row))
+                XCTAssertNotNil(HomeViewController.shareSubject(row))
             }
         }
         XCTAssertFalse(ShareActions.isPrivateDocument(nil))
