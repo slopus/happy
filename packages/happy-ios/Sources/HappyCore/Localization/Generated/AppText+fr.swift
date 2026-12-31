@@ -4825,6 +4825,10 @@ extension FrenchText {
     public var native_providers_keyAdded: String { "Clé d’API ajoutée" }
     public var native_providers_signInFailed: String { "Échec de la connexion" }
     public var native_providers_couldNotAddKey: String { "Impossible d’ajouter la clé" }
+    public var native_providers_removeKey: String { "Retirer la clé" }
+    public var native_providers_removeKeyDetail_team: String { "Plus personne sur ce serveur n’utilisera cette clé. Cette action est irréversible." }
+    public var native_providers_removeKeyDetail_mine: String { "Vos agents n’utiliseront plus cette clé. Cette action est irréversible." }
+    public var native_providers_couldNotRemoveKey: String { "Impossible de retirer la clé" }
     public var native_providers_tryAgain: String { "Réessayer" }
     public var native_providers_notAvailable: String { "Ce serveur ne propose pas encore cette connexion." }
     public var native_receipts_info: String { "Infos" }

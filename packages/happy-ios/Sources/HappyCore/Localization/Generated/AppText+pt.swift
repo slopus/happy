@@ -4825,6 +4825,10 @@ extension PortugueseText {
     public var native_providers_keyAdded: String { "Chave de API adicionada" }
     public var native_providers_signInFailed: String { "Falha no login" }
     public var native_providers_couldNotAddKey: String { "Não foi possível adicionar a chave" }
+    public var native_providers_removeKey: String { "Remover chave" }
+    public var native_providers_removeKeyDetail_team: String { "Ninguém neste servidor usará mais esta chave. Não é possível desfazer." }
+    public var native_providers_removeKeyDetail_mine: String { "Seus agentes deixarão de usar esta chave. Não é possível desfazer." }
+    public var native_providers_couldNotRemoveKey: String { "Não foi possível remover a chave" }
     public var native_providers_tryAgain: String { "Tentar de novo" }
     public var native_providers_notAvailable: String { "Este servidor ainda não oferece este login." }
     public var native_receipts_info: String { "Informações" }

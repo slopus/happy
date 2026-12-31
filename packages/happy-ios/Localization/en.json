@@ -6619,6 +6619,10 @@
   "native.providers.keyAdded": "API key added",
   "native.providers.signInFailed": "Sign-in failed",
   "native.providers.couldNotAddKey": "Couldn’t add the key",
+  "native.providers.removeKey": "Remove key",
+  "native.providers.removeKeyDetail.team": "Everyone on this server stops using this key. This can’t be undone.",
+  "native.providers.removeKeyDetail.mine": "Your agents stop using this key. This can’t be undone.",
+  "native.providers.couldNotRemoveKey": "Couldn’t remove the key",
   "native.providers.tryAgain": "Try Again",
   "native.providers.notAvailable": "This server doesn’t offer this sign-in yet.",
   "native.receipts.info": {

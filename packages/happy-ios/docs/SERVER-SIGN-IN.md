@@ -1044,8 +1044,11 @@ ported from happy-agent-client's `happyLinks.ts`.
   Happy Cloud). `providers` opens the native Inference list (the AI providers) on Cloud.
   Its `add` chooser offers the server's ChatGPT sign-in, a Claude setup
   token when enabled (Claude's only way in: no browser sign-in, whatever
-  the server says), and OpenAI, Anthropic, Grok and Google
-  Gemini API keys.
+  the server says), and OpenAI, Anthropic and Grok API keys;
+  a Google Gemini key only while `capabilities.geminiApiKey` is `true`
+  (missing means off). A Gemini key already saved stays listed either way and
+  is removed there (`DELETE /v0/cloud/providers/:id/credentials/:credentialId`);
+  other accounts are managed on desktop.
   `providers/add/api-key?vendor=openai|anthropic|grok` opens the
   secure key form (without a vendor, the chooser). Every add link accepts `to=private|team`, subject to
   the member's permissions. Bedrock setup remains on desktop.

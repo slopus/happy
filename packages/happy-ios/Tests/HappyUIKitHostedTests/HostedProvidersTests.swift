@@ -19,7 +19,10 @@ private struct NoSocket: WebSocketConnector {
 /// which ends once its callback is forwarded. Without `browser`, an older
 /// server's device code only.
 private actor CloudProvidersServer: AgentTransport {
-    let listing: String?
+    private(set) var listing: String?
+    /// What each `DELETE` answers, and the list once one succeeded or said 404.
+    private let removal: (status: Int, body: String), afterRemoval: String?
+    private(set) var removals: [String] = []
     let grants: [String]
     let startFailure: Int?
     let browser: Bool
@@ -29,8 +32,10 @@ private actor CloudProvidersServer: AgentTransport {
     private(set) var cancellations = 0
     private(set) var callbacks: [JSONValue] = []
 
-    init(grants: [String] = ["providers.own", "providers.manage", "content.write", "bots.manage", "config.manage"], startFailure: Int? = nil, browser: Bool = true, listing: String? = nil) {
+    init(grants: [String] = ["providers.own", "providers.manage", "content.write", "bots.manage", "config.manage"], startFailure: Int? = nil, browser: Bool = true, listing: String? = nil,
+         removal: (status: Int, body: String) = (200, #"{"removed":true}"#), afterRemoval: String? = nil) {
         self.listing = listing
+        self.removal = removal; self.afterRemoval = afterRemoval
         self.grants = grants; self.startFailure = startFailure; self.browser = browser
     }
 
@@ -46,8 +51,12 @@ private actor CloudProvidersServer: AgentTransport {
               {"id":"operator:openai","name":"Happy (free)","scope":"team","source":"operator","vendors":["openai"],"models":["openai/gpt-6.1-terra"],"credentialCount":0},
               {"id":"anthropic","name":"Anthropic","scope":"team","source":"tenant","vendors":["anthropic"],"models":[],"credentialCount":1,
                "credentials":[{"id":"k1","vendor":"anthropic","kind":"api_key","label":"Team key","enabled":true,"state":"invalid"}]}
-            ],"capabilities":{"apiKeys":true,"claudeSetupToken":true,"codexSignIn":true,"claudeSignIn":false}}
+            ],"capabilities":{"apiKeys":true,"claudeSetupToken":true,"codexSignIn":true,"claudeSignIn":false,"geminiApiKey":true}}
             """#)
+        case ("DELETE", let path) where path.hasPrefix("/v0/cloud/providers/"):
+            removals.append(path)
+            if let afterRemoval { listing = afterRemoval }
+            return .init(status: removal.status, headers: ["content-type": "application/json"], body: Data(removal.body.utf8))
         case ("GET", "/v0/provider-clis"):
             return ok(#"{"providerClis":[{"id":"codex"},{"id":"claude"}]}"#)
         case ("POST", "/v0/provider-clis/codex/sign-in"):
@@ -225,17 +234,145 @@ final class HostedProvidersTests: XCTestCase {
             field.text = "test-key"
             capture(window, "providers-\(vendor)-\(container)")
             let connect = try XCTUnwrap(form.actions.first { $0.title == "Connect" })
-            // UIAlertAction exposes no public invocation API to hosted tests.
-            typealias Handler = @convention(block) (UIAlertAction) -> Void
-            let handler = unsafeBitCast(try XCTUnwrap(connect.value(forKey: "handler") as AnyObject?), to: Handler.self)
-            await withCheckedContinuation { done in list.dismiss(animated: false) { done.resume() } }
-            handler(connect)
+            try await press(connect, over: list)
             _ = try await until { (list.presentedViewController as? UIAlertController)?.title == "API key added" ? true : nil }
             _ = try await until { list.presentedViewController?.transitionCoordinator == nil ? true : nil }
             let sent = await server.keys["/v0/cloud/providers/\(container)/credentials"]
             XCTAssertEqual(sent, .object(["vendor": .string(vendor), "kind": .string("api_key"), "secret": .string("test-key")]))
             await withCheckedContinuation { done in list.dismiss(animated: false) { done.resume() } }
         }
+    }
+
+    /// A key's list: Anthropic's and Gemini's on the server and Gemini's own
+    /// one, as the server answers while Gemini is off, without `gone`.
+    private static func saved(gemini: String? = "false", without gone: Set<String> = []) -> String {
+        func connection(_ id: String, _ scope: String, _ vendor: String, _ key: String, label: String) -> String? {
+            gone.contains(key) ? nil : #"{"id":"\#(id)","name":"\#(id == "gemini" ? "Google Gemini" : "Anthropic")","scope":"\#(scope)","source":"tenant","vendors":[],"models":[],"enabled":false,"credentialCount":1,"credentials":[{"id":"\#(key)","vendor":"\#(vendor)","kind":"api_key","label":"\#(label)","enabled":true,"state":"ready"}]}"#
+        }
+        let connections = [
+            connection("anthropic", "team", "anthropic", "k1", label: "Team key"), connection("gemini", "team", "gemini", "default", label: "Google Gemini key"),
+            connection("private", "private", "gemini", "mine", label: "Google Gemini key"),
+        ].compactMap { $0 }.joined(separator: ",")
+        let said = gemini.map { #","geminiApiKey":\#($0)"# } ?? ""
+        return #"{"providers":[\#(connections)],"capabilities":{"apiKeys":true,"claudeSetupToken":true,"codexSignIn":true,"claudeSignIn":false\#(said)}}"#
+    }
+
+    /// Off, or not said: no Gemini in the chooser, its key form can't be
+    /// opened, and the other vendors are as they were.
+    func testGeminiIsNotOfferedUnlessTheServerSaysSo() async throws {
+        for gemini in ["true", "false", nil] {
+            let on = gemini == "true"
+            let (list, _, window, _) = try await host(CloudProvidersServer(listing: Self.saved(gemini: gemini)))
+            _ = try await until { list.adding.families.contains { $0.methods.contains(.signIn) } ? true : nil }
+            XCTAssertEqual(list.adding.families.map(\.kind), [.chatGPT, .claude, .grok] + (on ? [.gemini] : []) + [.custom])
+            list.open(.providersAddAPIKey, vendor: "gemini", destination: .mine)
+            let shown = try await until { list.presentedViewController }
+            _ = try await until { shown.transitionCoordinator == nil ? true : nil }
+            XCTAssertEqual(shown is UIAlertController, on, "the key form")
+            if !on {
+                let chooser = try XCTUnwrap((shown as? UINavigationController)?.topViewController as? SettingsPageViewController)
+                XCTAssertNil(chooser.shownRow("provider-family-gemini"))
+                XCTAssertNotNil(chooser.shownRow("provider-family-grok"))
+            }
+            capture(window, "providers-gemini-switch-\(gemini ?? "missing")")
+            await withCheckedContinuation { done in list.dismiss(animated: false) { done.resume() } }
+        }
+    }
+
+    /// While Gemini is off its saved keys are listed with Remove, no other
+    /// vendor's has it; Cancel sends nothing, and confirming removes that key
+    /// alone, by its connection's ID and its own.
+    func testASavedGeminiKeyIsRemovedOnlyOnceConfirmed() async throws {
+        for (connection, key, other, detail) in [
+            ("gemini", "default", "private/mine", "Everyone on this server stops using this key. This can’t be undone."),
+            ("private", "mine", "gemini/default", "Your agents stop using this key. This can’t be undone."),
+        ] {
+            let server = CloudProvidersServer(listing: Self.saved(), afterRemoval: Self.saved(without: [key]))
+            let (list, _, window, _) = try await host(server)
+            let row = "cloud-remove-\(connection)/\(key)"
+            XCTAssertEqual(list.shownRowIDs.joined().filter { $0.hasPrefix("cloud-remove-") }, ["cloud-remove-gemini/default", "cloud-remove-private/mine"])
+            XCTAssertEqual(list.shownRow(row)?.title, "Remove key")
+            capture(window, "providers-gemini-saved")
+
+            list.tapRow(row)
+            var question = try await alert(over: list)
+            XCTAssertEqual(question.title, "Remove Google Gemini key?")
+            XCTAssertEqual(question.message, detail)
+            capture(window, "providers-gemini-remove-\(connection)")
+            try await press("Cancel", in: question, over: list)
+            try await Task.sleep(for: .milliseconds(200))
+            let none = await server.removals
+            XCTAssertEqual(none, [])
+            XCTAssertNotNil(list.shownRow("cloud-account-\(key)"))
+
+            list.tapRow(row)
+            question = try await alert(over: list)
+            try await press("Remove key", in: question, over: list)
+            _ = try await until { list.shownRow("cloud-account-\(key)") == nil ? true : nil }
+            let sent = await server.removals
+            XCTAssertEqual(sent, ["/v0/cloud/providers/\(connection)/credentials/\(key)"])
+            XCTAssertNil(list.shownRow(row))
+            XCTAssertNotNil(list.shownRow("cloud-remove-\(other)"), "the other Gemini key stays")
+            XCTAssertNotNil(list.shownRow("cloud-account-k1"))
+            XCTAssertNil(list.presentedViewController)
+        }
+    }
+
+    /// A refusal is said in the server's words and the key stays; one that
+    /// says the key is gone takes it off, unless the list still has it.
+    func testAKeyTheServerKeepsStaysAndOneAlreadyGoneLeaves() async throws {
+        let missing = #"{"error":"No such credential.","code":"not_found"}"#
+        for (status, body, after, said) in [
+            (500, #"{"error":"The server could not remove it.","code":"internal"}"#, Self.saved(), "The server could not remove it." as String?),
+            (404, missing, Self.saved(), "No such credential."), (404, missing, Self.saved(without: ["mine"]), nil),
+        ] {
+            let server = CloudProvidersServer(listing: Self.saved(), removal: (status, body), afterRemoval: after)
+            let (list, _, window, _) = try await host(server)
+            list.tapRow("cloud-remove-private/mine")
+            try await press("Remove key", in: try await alert(over: list), over: list)
+            if let said {
+                let refusal = try await alert(over: list)
+                XCTAssertEqual(refusal.title, "Couldn’t remove the key")
+                XCTAssertEqual(refusal.message, said)
+                XCTAssertNotNil(list.shownRow("cloud-account-mine"))
+                XCTAssertNotNil(list.shownRow("cloud-remove-private/mine")?.action, "to try again")
+                capture(window, "providers-gemini-remove-refused")
+                await withCheckedContinuation { done in list.dismiss(animated: false) { done.resume() } }
+            } else {
+                _ = try await until { list.shownRow("cloud-account-mine") == nil ? true : nil }
+                XCTAssertNil(list.presentedViewController)
+            }
+            let sent = await server.removals
+            XCTAssertEqual(sent, ["/v0/cloud/providers/private/credentials/mine"])
+        }
+    }
+
+    /// Remove follows the role: the person's own with `providers.own`, the
+    /// server's with `providers.manage`.
+    func testRemoveIsOfferedWhereTheRoleAllowsIt() async throws {
+        for (grant, row) in [("providers.own", "cloud-remove-private/mine"), ("providers.manage", "cloud-remove-gemini/default")] {
+            let (list, _, _, _) = try await host(CloudProvidersServer(grants: [grant], listing: Self.saved()))
+            XCTAssertEqual(list.shownRowIDs.joined().filter { $0.hasPrefix("cloud-remove-") }, [row])
+        }
+    }
+
+    private func alert(over list: UIViewController) async throws -> UIAlertController {
+        let alert = try await until { list.presentedViewController as? UIAlertController }
+        _ = try await until { alert.transitionCoordinator == nil ? true : nil }
+        return alert
+    }
+
+    private func press(_ title: String, in alert: UIAlertController, over list: UIViewController) async throws {
+        try await press(try XCTUnwrap(alert.actions.first { $0.title == title }), over: list)
+    }
+
+    /// Closes the alert and runs `action`, as a finger on it would:
+    /// UIAlertAction exposes no public invocation API to hosted tests.
+    private func press(_ action: UIAlertAction, over list: UIViewController) async throws {
+        typealias Handler = @convention(block) (UIAlertAction) -> Void
+        let handler = unsafeBitCast(try XCTUnwrap(action.value(forKey: "handler") as AnyObject?), to: Handler.self)
+        await withCheckedContinuation { done in list.dismiss(animated: false) { done.resume() } }
+        handler(action)
     }
 
     func testPrivateLinksNeverFallBackToTheTeam() async throws {

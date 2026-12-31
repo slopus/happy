@@ -128,6 +128,12 @@ extension Strings {
         static var chatGPTConnected: String { L.native_providers_chatGPTConnected }
         static var claudeConnected: String { L.native_providers_claudeConnected }
         static var keyAdded: String { L.native_providers_keyAdded }
+        /// Removing a key: the row and its button, what goes with it, and a refusal's title.
+        static var removeKey: String { L.native_providers_removeKey }
+        static func removeKeyDetail(_ kind: CloudAccountGroup.Kind) -> String {
+            kind == .team ? L.native_providers_removeKeyDetail_team : L.native_providers_removeKeyDetail_mine
+        }
+        static var couldNotRemoveKey: String { L.native_providers_couldNotRemoveKey }
         static var signInFailed: String { L.native_providers_signInFailed }
         static var couldNotAddKey: String { L.native_providers_couldNotAddKey }
         static var tryAgain: String { L.native_providers_tryAgain }

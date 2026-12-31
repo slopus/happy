@@ -75,7 +75,7 @@ final class CloudProvidersTests: XCTestCase {
     }
 
     func testTheChooserReadsAsFamiliesWithTheWaysTheServerRuns() {
-        let everything = ProviderFamily.offered(CloudAddOffer(apiKeys: true, setupToken: true, signIns: [.codex, .claude]), custom: true)
+        let everything = ProviderFamily.offered(CloudAddOffer(apiKeys: true, setupToken: true, signIns: [.codex, .claude], gemini: true), custom: true)
         XCTAssertEqual(everything.map(\.kind), [.chatGPT, .claude, .grok, .gemini, .custom])
         XCTAssertEqual(everything[0].methods, [.signIn, .apiKey(vendor: "openai")])
         XCTAssertEqual(everything[1].methods, [.setupToken, .apiKey(vendor: "anthropic")], "Claude's sign-in has no way on the phone")
@@ -204,7 +204,7 @@ final class CloudProvidersTests: XCTestCase {
     func testEachVendorsKeyGoesOutAsItsOwn() async throws {
         let server = ProvidersServer()
         let client = AgentClient(transport: server, token: "t")
-        let vendors = ProviderFamily.offered(CloudAddOffer(), custom: true).flatMap(\.methods).compactMap { method -> String? in
+        let vendors = ProviderFamily.offered(CloudAddOffer(gemini: true), custom: true).flatMap(\.methods).compactMap { method -> String? in
             if case .apiKey(let vendor) = method { vendor } else { nil }
         }
         XCTAssertEqual(vendors, ["openai", "anthropic", "grok", "gemini"])
@@ -219,6 +219,103 @@ final class CloudProvidersTests: XCTestCase {
         }
         XCTAssertEqual(CloudProvider.Credential(id: "k", vendor: "grok", kind: "api_key").title, "Grok API key")
         XCTAssertEqual(CloudProvider.Credential(id: "k", vendor: "gemini", kind: "api_key").title, "Gemini API key")
+    }
+
+    /// Gemini's key is offered only while the server says `true`; whatever
+    /// else it says, or doesn't, the other vendors stay as they were.
+    func testGeminiIsOfferedOnlyWhileTheServerSaysSo() async throws {
+        let server = ProvidersServer(), client = AgentClient(transport: server, token: "t")
+        let others: [ProviderFamily.Kind] = [.chatGPT, .claude, .grok, .custom]
+        for (said, on) in [(#""geminiApiKey":true"#, true), (#""geminiApiKey":false"#, false), (#""geminiApiKey":null"#, false), (#""geminiApiKey":"true""#, false),
+                           (#""claudeSignIn":false"#, false)] {
+            await server.answer("GET /v0/cloud/providers", 200, #"{"providers":[],"capabilities":{"apiKeys":true,\#(said)},"featureFlags":["gemini_api_key"]}"#)
+            let listing = try await client.cloudProviderListing()
+            let offer = try XCTUnwrap(listing.offer)
+            XCTAssertEqual(offer.takesKey(vendor: "gemini"), on, said)
+            XCTAssertTrue(["openai", "anthropic", "grok"].allSatisfy(offer.takesKey), said)
+            let kinds = ProviderFamily.offered(offer, custom: true).map(\.kind)
+            XCTAssertEqual(kinds.contains(.gemini), on, said)
+            XCTAssertEqual(kinds.filter { $0 != .gemini }, others, said)
+        }
+        // No `capabilities`, before the answer, and where every way shows.
+        for offer in [CloudAddOffer(), .everything] {
+            XCTAssertFalse(offer.takesKey(vendor: "gemini"))
+            XCTAssertEqual(ProviderFamily.offered(offer, custom: true).map(\.kind), others)
+        }
+        let keysOff = try XCTUnwrap(CloudAddOffer(capabilities: .object(["geminiApiKey": .bool(true)])))
+        XCTAssertFalse(keysOff.takesKey(vendor: "gemini"), "no API keys at all")
+    }
+
+    /// While Gemini is off its connections serve nothing, and its keys are
+    /// still listed, each removable by its own vendor; a key of the team's
+    /// own endpoint called `gemini` isn't one, nor is any other vendor's.
+    func testASavedGeminiKeyStaysListedAndRemovableWhileItIsOff() throws {
+        func key(_ id: String, _ vendor: String, _ kind: String = "api_key") -> String {
+            #"{"id":"\#(id)","label":"\#(vendor) key","vendor":"\#(vendor)","kind":"\#(kind)","enabled":true,"state":"ready"}"#
+        }
+        let providers = try XCTUnwrap(CloudProvider.listed(Data(#"""
+        {"providers":[
+          {"id":"gemini","name":"Google Gemini","scope":"team","source":"tenant","vendors":[],"models":[],"enabled":false,"credentialCount":1,"credentials":[\#(key("default", "gemini"))]},
+          {"id":"private","name":"My account","scope":"private","source":"tenant","vendors":["openai"],"models":[],"enabled":true,"credentialCount":3,
+           "credentials":[\#(key("mine", "gemini")),\#(key("o1", "openai")),\#(key("s1", "codex", "oauth"))]},
+          {"id":"research","name":"Research","scope":"team","source":"tenant","vendors":[],"models":[],"credentialCount":1,"credentials":[\#(key("named", "gemini"))]}
+        ]}
+        """#.utf8)))
+        let groups = CloudAccountGroup.build(providers, usage: [:])
+        let rows = groups.flatMap(\.sections).flatMap(\.rows)
+        XCTAssertEqual(rows.map(\.id), ["default", "named", "mine", "o1", "s1"])
+        let removable = rows.compactMap(\.removal)
+        XCTAssertEqual(removable.map(\.connection), ["gemini", "research", "private"])
+        XCTAssertEqual(removable.map(\.credential), ["default", "named", "mine"])
+        XCTAssertEqual(removable.map(\.kind), [.team, .team, .personal])
+
+        let endpoint = try XCTUnwrap(CloudProvider.listed(Data(#"""
+        {"providers":[{"id":"gemini","name":"Our gateway","scope":"team","source":"tenant","vendors":["gemini"],"credentialCount":2,
+          "credentials":[\#(key("default", "openai_compatible")),{"id":"bare","kind":"api_key","label":"Gateway"}]}]}
+        """#.utf8)))
+        let own = CloudAccountGroup.build(endpoint, usage: [:]).flatMap(\.sections).flatMap(\.rows)
+        XCTAssertEqual(own.count, 2)
+        XCTAssertEqual(own.compactMap(\.removal), [])
+    }
+
+    /// Removing names the connection and the credential, and nothing else.
+    func testAKeyIsRemovedByItsTwoIDs() async throws {
+        let server = ProvidersServer(), client = AgentClient(transport: server, token: "t")
+        await server.answer("DELETE /v0/cloud/providers/private/credentials/k1", 200, #"{"providerId":"private","credentialId":"k1","removed":true}"#)
+        try await client.removeCloudCredential(connection: "private", credential: "k1")
+        await server.answer("DELETE /v0/cloud/providers/gemini/credentials/default", 403, #"{"error":"Ask an owner.","code":"forbidden"}"#)
+        do {
+            try await client.removeCloudCredential(connection: "gemini", credential: "default")
+            XCTFail("a refusal went unsaid")
+        } catch AgentClientError.status(let status, _, let message) {
+            XCTAssertEqual(status, 403)
+            XCTAssertEqual(message, "Ask an owner.")
+        }
+        let routes = await server.routes, bodies = await server.rawBodies
+        XCTAssertEqual(routes, ["DELETE /v0/cloud/providers/private/credentials/k1", "DELETE /v0/cloud/providers/gemini/credentials/default"])
+        XCTAssertTrue(bodies.isEmpty)
+    }
+
+    /// The pickers offer no Gemini model while it is off, with a key saved or
+    /// not, though the catalog still names the models for older chats; the
+    /// team's own endpoint `gemini` goes on being offered.
+    func testThePickersOfferNoGeminiModelWhileItIsOff() throws {
+        func menus(_ gemini: String, connections: String) throws -> [String] {
+            let config = #"""
+            {"config":{"defaults":{"providerId":"openai","modelId":"openai/m","effort":"low","permissionMode":"auto"},
+             "models":{"openai/m":{"name":"M","efforts":["low"]},"google/gemini-4-carbon":{"name":"Gemini 4 Carbon","efforts":["low"],"enabled":false},"gemini/old-model":{"name":"Old","efforts":["low"]}},
+             "providers":{"openai":{"type":"openai","enabled":true,"models":[{"id":"openai/m","enabled":true}]},"gemini":\#(gemini)}}}
+            """#
+            let openai = #"{"id":"openai","name":"OpenAI","scope":"team","vendors":["openai"],"models":["openai/m"],"enabled":true}"#
+            let listed = try XCTUnwrap(CloudProvider.listed(Data(#"{"providers":[\#(openai)\#(connections)]}"#.utf8)))
+            let catalog = try XCTUnwrap(ModelCatalog(response: Data(config.utf8))).connections(listed)
+            return ModelMenus(catalog: catalog, selection: catalog.defaultMode()).services.flatMap(\.accounts).flatMap(\.models).map(\.id)
+        }
+        let connection = #",{"id":"gemini","name":"Google Gemini","scope":"team","vendors":\#(#"["gemini"]"#),"models":["google/gemini-4-carbon"],"enabled":true}"#
+        XCTAssertEqual(try menus(#"{"type":"gemini","enabled":true,"models":[{"id":"google/gemini-4-carbon","enabled":true}]}"#, connections: connection), ["openai/m", "google/gemini-4-carbon"])
+        XCTAssertEqual(try menus(#"{"type":"gemini","enabled":false,"models":[]}"#,
+                                 connections: #",{"id":"gemini","name":"Google Gemini","scope":"team","vendors":[],"models":[],"enabled":false,"credentialCount":1}"#), ["openai/m"])
+        XCTAssertEqual(try menus(#"{"type":"openai_compatible","enabled":true,"models":[{"id":"gemini/old-model","enabled":true}]}"#, connections: ""), ["openai/m", "gemini/old-model"])
     }
 
     func testJoiningASignInCannotChangeItsDestination() async throws {

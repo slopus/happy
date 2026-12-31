@@ -4825,6 +4825,10 @@ extension ItalianText {
     public var native_providers_keyAdded: String { "Chiave API aggiunta" }
     public var native_providers_signInFailed: String { "Accesso non riuscito" }
     public var native_providers_couldNotAddKey: String { "Impossibile aggiungere la chiave" }
+    public var native_providers_removeKey: String { "Rimuovi chiave" }
+    public var native_providers_removeKeyDetail_team: String { "Nessuno su questo server userà più questa chiave. L’operazione non può essere annullata." }
+    public var native_providers_removeKeyDetail_mine: String { "I tuoi agenti non useranno più questa chiave. L’operazione non può essere annullata." }
+    public var native_providers_couldNotRemoveKey: String { "Impossibile rimuovere la chiave" }
     public var native_providers_tryAgain: String { "Riprova" }
     public var native_providers_notAvailable: String { "Questo server non offre ancora questo tipo di accesso." }
     public var native_receipts_info: String { "Info" }

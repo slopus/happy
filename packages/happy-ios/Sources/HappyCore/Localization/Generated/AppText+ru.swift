@@ -4825,6 +4825,10 @@ extension RussianText {
     public var native_providers_keyAdded: String { "Ключ API добавлен" }
     public var native_providers_signInFailed: String { "Не удалось войти" }
     public var native_providers_couldNotAddKey: String { "Не удалось добавить ключ" }
+    public var native_providers_removeKey: String { "Удалить ключ" }
+    public var native_providers_removeKeyDetail_team: String { "Все на этом сервере перестанут использовать этот ключ. Это действие нельзя отменить." }
+    public var native_providers_removeKeyDetail_mine: String { "Ваши агенты перестанут использовать этот ключ. Это действие нельзя отменить." }
+    public var native_providers_couldNotRemoveKey: String { "Не удалось удалить ключ" }
     public var native_providers_tryAgain: String { "Повторить" }
     public var native_providers_notAvailable: String { "Этот сервер пока не поддерживает такой вход." }
     public var native_receipts_info: String { "Инфо" }

@@ -4825,6 +4825,10 @@ extension KoreanText {
     public var native_providers_keyAdded: String { "API 키가 추가되었습니다" }
     public var native_providers_signInFailed: String { "로그인 실패" }
     public var native_providers_couldNotAddKey: String { "키를 추가할 수 없습니다" }
+    public var native_providers_removeKey: String { "키 제거" }
+    public var native_providers_removeKeyDetail_team: String { "이 서버의 모든 사람이 더 이상 이 키를 사용하지 않게 됩니다. 이 작업은 취소할 수 없습니다." }
+    public var native_providers_removeKeyDetail_mine: String { "내 에이전트가 더 이상 이 키를 사용하지 않게 됩니다. 이 작업은 취소할 수 없습니다." }
+    public var native_providers_couldNotRemoveKey: String { "키를 제거할 수 없습니다" }
     public var native_providers_tryAgain: String { "다시 시도" }
     public var native_providers_notAvailable: String { "이 서버는 아직 이 로그인 방식을 제공하지 않습니다." }
     public var native_receipts_info: String { "정보" }

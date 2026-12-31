@@ -7,10 +7,10 @@ import UIKit
 /// Settings › Inference on a Happy Cloud server (ONBOARDING-API §1): the
 /// accounts its chats run on, as desktop groups them, Team and Personal,
 /// one card per vendor, each account with what its quota windows have left
-/// and when they start over (`GET /v0/account-usage/{connection}`). Read
-/// only: accounts are managed on desktop; the ways to add one the role
-/// allows stay first. Read again on `config.updated`, usage events and
-/// whenever it shows.
+/// and when they start over (`GET /v0/account-usage/{connection}`).
+/// Accounts are managed on desktop, but a Gemini API key can be removed
+/// here; the ways to add one the role allows stay first. Read again on
+/// `config.updated`, usage events and whenever it shows.
 final class ProvidersViewController: SettingsPageViewController {
     override var analyticsScreen: AnalyticsEvent.Screen? { .modelProviders }
 
@@ -18,6 +18,11 @@ final class ProvidersViewController: SettingsPageViewController {
     private var providers: [CloudProvider]?
     private var usage: [String: CloudAccountUsage] = [:]
     private var failed = false
+    /// The reads started, and the last one shown: an earlier read that ends
+    /// after a later one says nothing.
+    private var reads = 0, shownRead = 0
+    /// Keys being removed.
+    private var removing: Set<CloudAccountGroup.Removal> = []
     private let now: @MainActor () -> Date
     /// The ways to add one, offering what the server runs.
     private(set) lazy var adding = ProviderChooser(session: session, host: self, added: { [weak self] in self?.load() },
@@ -57,9 +62,13 @@ final class ProvidersViewController: SettingsPageViewController {
     /// lets people add.
     func load() {
         let client = session.client
+        reads += 1
+        let read = reads
         Task { @MainActor [weak self] in
             do {
                 let listing = try await client.cloudProviderListing()
+                guard let shown = self?.shownRead, read > shown else { return }
+                self?.shownRead = read
                 self?.providers = listing.providers
                 self?.failed = false
                 self?.adding.plugins = listing.plugins
@@ -110,13 +119,19 @@ final class ProvidersViewController: SettingsPageViewController {
             return cards
         }
         let groups = CloudAccountGroup.build(providers, usage: usage, team: destinations.contains(.team), personal: destinations.contains(.mine))
-        for group in groups { cards += Self.cards(group, now: now()) }
+        for group in groups {
+            // The server refuses what the role doesn't allow; it isn't offered either.
+            let allowed = destinations.contains(group.kind == .team ? .team : .mine)
+            cards += Self.cards(group, now: now(), removing: removing, remove: allowed ? { [weak self] in self?.confirmRemove($0) } : nil)
+        }
         return cards
     }
 
     /// One group: a card per vendor, the group's name over the first and
-    /// whose it is under the last.
-    static func cards(_ group: CloudAccountGroup, now: Date) -> [[SettingsRow]] {
+    /// whose it is under the last. Under a key that can be removed, its
+    /// Remove, where `remove` is there.
+    static func cards(_ group: CloudAccountGroup, now: Date, removing: Set<CloudAccountGroup.Removal> = [],
+                      remove: ((CloudAccountGroup.Removal) -> Void)? = nil) -> [[SettingsRow]] {
         typealias Text = Strings.CloudAccounts
         let name = group.kind == .team ? Text.team : Text.personal
         var cards: [[SettingsRow]] = group.sections.map { section in
@@ -125,7 +140,11 @@ final class ProvidersViewController: SettingsPageViewController {
             guard !section.hidden else {
                 return [head, SettingsRow(id: "cloud-hidden-\(section.id)", title: Text.hidden, accessory: .none, dimmed: true)]
             }
-            return [head] + section.rows.map { row($0, now: now) }
+            return [head] + section.rows.flatMap { account in
+                [row(account, now: now)] + (account.removal.flatMap { key in
+                    remove.map { remove in removeRow(key, removing: removing.contains(key)) { remove(key) } }
+                }.map { [$0] } ?? [])
+            }
         }
         if cards.isEmpty {
             cards = [[SettingsRow(id: "cloud-\(group.kind.rawValue)-empty", title: group.kind == .team ? Text.emptyTeam : Text.emptyPersonal, accessory: .none, dimmed: true)]]
@@ -148,6 +167,67 @@ final class ProvidersViewController: SettingsPageViewController {
         line.subtitle = details.joined(separator: "\n")
         line.subtitleLines = 0
         return line
+    }
+
+    private static func removeRow(_ key: CloudAccountGroup.Removal, removing: Bool, remove: @escaping () -> Void) -> SettingsRow {
+        var row = SettingsRow(id: "cloud-remove-\(key.connection)/\(key.credential)", title: Strings.Providers.removeKey, accessory: .none, destructive: !removing, dimmed: removing)
+        if removing {
+            let spinner = UIActivityIndicatorView(style: .medium)
+            spinner.startAnimating()
+            spinner.sizeToFit()
+            row.valueView = spinner
+        } else {
+            row.action = remove
+        }
+        return row
+    }
+
+    private func confirmRemove(_ key: CloudAccountGroup.Removal) {
+        typealias Text = Strings.Providers
+        Task { @MainActor [weak self] in
+            guard let self, await Alerts.confirm(Text.removeTitle(key.title), Text.removeKeyDetail(key.kind), confirmTitle: Text.removeKey, destructive: true,
+                                                 on: self, dialog: .providerRemoveConfirm) else { return }
+            remove(key)
+        }
+    }
+
+    /// Removes the key by its two IDs. One the server no longer has goes
+    /// too, once the list says so; any other refusal leaves it and says why.
+    private func remove(_ key: CloudAccountGroup.Removal) {
+        guard removing.insert(key).inserted else { return }
+        reload()
+        let client = session.client
+        Task { @MainActor [weak self] in
+            var refusal: (any Error)?
+            do {
+                try await SettingsAnalytics.change(.providerDisconnect, on: .providerRemoveConfirm) {
+                    try await client.removeCloudCredential(connection: key.connection, credential: key.credential)
+                }
+            } catch AgentClientError.status(404, let code, let message) {
+                // Someone else may have removed it: the list knows.
+                let listed = try? await client.cloudProviders()
+                if listed?.contains(where: { $0.id == key.connection && $0.credentials?.contains { $0.id == key.credential } == true }) ?? true {
+                    refusal = AgentClientError.status(404, code: code, message: message)
+                }
+            } catch {
+                refusal = error
+            }
+            guard let self else { return }
+            removing.remove(key)
+            if refusal == nil { forget(key) }
+            reload()
+            load()
+            if let refusal { Alerts.show(Strings.Providers.couldNotRemoveKey, ProviderFlows.words(refusal), on: self) }
+        }
+    }
+
+    /// Takes a removed key off the list, before the server is read again.
+    private func forget(_ key: CloudAccountGroup.Removal) {
+        // A read already out may still have it.
+        shownRead = reads
+        guard let index = providers?.firstIndex(where: { $0.id == key.connection }) else { return }
+        providers?[index].credentials?.removeAll { $0.id == key.credential }
+        providers?[index].credentialCount = providers?[index].credentials?.count ?? 0
     }
 
     /// A plugin's provider's models: saved or removed, back here, read again.

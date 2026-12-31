@@ -333,21 +333,26 @@ public struct CloudSignIn: Equatable, Sendable {
 /// What a server lets people add (`GET /v0/cloud/providers`'
 /// `capabilities`, ONBOARDING-API §2): each way shows only when on. A
 /// server that doesn't say offers API keys, the sign-ins its
-/// `/v0/provider-clis` lists, and no setup token.
+/// `/v0/provider-clis` lists, no setup token, and no Gemini key.
 public struct CloudAddOffer: Equatable, Sendable {
     public var apiKeys: Bool
     public var setupToken: Bool
     public var signIns: Set<CloudSignIn.CLI>
+    /// Google Gemini's API key (`geminiApiKey`), which the server's operator
+    /// switches: on only where the server says so.
+    public var gemini: Bool
 
-    public init(apiKeys: Bool = true, setupToken: Bool = false, signIns: Set<CloudSignIn.CLI> = []) {
+    public init(apiKeys: Bool = true, setupToken: Bool = false, signIns: Set<CloudSignIn.CLI> = [], gemini: Bool = false) {
         self.apiKeys = apiKeys
         self.setupToken = setupToken
         self.signIns = signIns
+        self.gemini = gemini
     }
 
     /// Every way the app knows: onboarding's AI step until the server's
     /// `capabilities` are read, or where they can't be. The server refuses
-    /// what it doesn't run, in its own words.
+    /// what it doesn't run, in its own words. Not Gemini's key, which is
+    /// offered nowhere before the server says it is on.
     public static let everything = CloudAddOffer(apiKeys: true, setupToken: true, signIns: [.codex])
 
     /// From the server's `capabilities`; nil when it sent none.
@@ -355,8 +360,11 @@ public struct CloudAddOffer: Equatable, Sendable {
         guard let capabilities, capabilities.objectValue != nil else { return nil }
         func on(_ key: String) -> Bool { capabilities[key]?.boolValue == true }
         self.init(apiKeys: on("apiKeys"), setupToken: on("claudeSetupToken"),
-                  signIns: Set([on("codexSignIn") ? .codex : nil, on("claudeSignIn") ? .claude : nil].compactMap { $0 }))
+                  signIns: Set([on("codexSignIn") ? .codex : nil, on("claudeSignIn") ? .claude : nil].compactMap { $0 }), gemini: on("geminiApiKey"))
     }
+
+    /// Whether it takes an API key of `vendor`.
+    public func takesKey(vendor: String) -> Bool { apiKeys && (vendor != "gemini" || gemini) }
 }
 
 /// The chooser's rows: one per vendor family, in this order, each with
@@ -374,7 +382,7 @@ public struct ProviderFamily: Equatable, Sendable {
             ProviderFamily(kind: .chatGPT, methods: [offer.signIns.contains(.codex) ? .signIn : nil, keys ? .apiKey(vendor: "openai") : nil].compactMap { $0 }),
             ProviderFamily(kind: .claude, methods: [offer.setupToken ? .setupToken : nil, keys ? .apiKey(vendor: "anthropic") : nil].compactMap { $0 }),
             ProviderFamily(kind: .grok, methods: keys ? [.apiKey(vendor: "grok")] : []),
-            ProviderFamily(kind: .gemini, methods: keys ? [.apiKey(vendor: "gemini")] : []),
+            ProviderFamily(kind: .gemini, methods: offer.takesKey(vendor: "gemini") ? [.apiKey(vendor: "gemini")] : []),
             ProviderFamily(kind: .custom, methods: custom ? [.custom] : []),
         ]
         return all.filter { !$0.methods.isEmpty }
@@ -433,6 +441,12 @@ extension AgentClient {
         } catch AgentClientError.status(let status, let code, let message) where (400..<500).contains(status) && status != 403 {
             throw CloudCredentialRefusal(kind: code ?? "invalid", message: message ?? "The credential could not be added.")
         }
+    }
+
+    /// Removes one credential from the connection that holds it, by their two
+    /// IDs and nothing else: no other key can go with it.
+    public func removeCloudCredential(connection: String, credential: String) async throws {
+        _ = try await send("DELETE", "/v0/cloud/providers/\(Self.escape(connection))/credentials/\(Self.escape(credential))")
     }
 
     /// Where a sign-in or import stores its result.

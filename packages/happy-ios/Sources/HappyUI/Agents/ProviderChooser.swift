@@ -184,7 +184,7 @@ final class ProviderChooser {
         case .providersAddOpenAI: offer.signIns.contains(.codex) || offer.apiKeys
         case .providersAddAnthropic: offer.setupToken
         // Without its vendor there is no saying whose key it is: the chooser asks.
-        case .providersAddAPIKey: offer.apiKeys && vendor != nil
+        case .providersAddAPIKey: vendor.map(offer.takesKey) ?? false
         default: false
         }
         guard offered else { return choose(destination: destination) }

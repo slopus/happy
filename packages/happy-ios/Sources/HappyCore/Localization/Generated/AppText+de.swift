@@ -4825,6 +4825,10 @@ extension GermanText {
     public var native_providers_keyAdded: String { "API-Schlüssel hinzugefügt" }
     public var native_providers_signInFailed: String { "Anmeldung fehlgeschlagen" }
     public var native_providers_couldNotAddKey: String { "Der Schlüssel konnte nicht hinzugefügt werden" }
+    public var native_providers_removeKey: String { "Schlüssel entfernen" }
+    public var native_providers_removeKeyDetail_team: String { "Niemand auf diesem Server nutzt diesen Schlüssel dann noch. Das kann nicht rückgängig gemacht werden." }
+    public var native_providers_removeKeyDetail_mine: String { "Deine Agents nutzen diesen Schlüssel dann nicht mehr. Das kann nicht rückgängig gemacht werden." }
+    public var native_providers_couldNotRemoveKey: String { "Der Schlüssel konnte nicht entfernt werden" }
     public var native_providers_tryAgain: String { "Erneut versuchen" }
     public var native_providers_notAvailable: String { "Dieser Server bietet diese Anmeldung noch nicht an." }
     public var native_receipts_info: String { "Info" }

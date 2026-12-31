@@ -4825,6 +4825,10 @@ extension EnglishText {
     public var native_providers_keyAdded: String { "API key added" }
     public var native_providers_signInFailed: String { "Sign-in failed" }
     public var native_providers_couldNotAddKey: String { "Couldn’t add the key" }
+    public var native_providers_removeKey: String { "Remove key" }
+    public var native_providers_removeKeyDetail_team: String { "Everyone on this server stops using this key. This can’t be undone." }
+    public var native_providers_removeKeyDetail_mine: String { "Your agents stop using this key. This can’t be undone." }
+    public var native_providers_couldNotRemoveKey: String { "Couldn’t remove the key" }
     public var native_providers_tryAgain: String { "Try Again" }
     public var native_providers_notAvailable: String { "This server doesn’t offer this sign-in yet." }
     public var native_receipts_info: String { "Info" }

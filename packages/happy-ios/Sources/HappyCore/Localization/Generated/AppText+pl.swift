@@ -4825,6 +4825,10 @@ extension PolishText {
     public var native_providers_keyAdded: String { "Dodano klucz API" }
     public var native_providers_signInFailed: String { "Logowanie nie powiodło się" }
     public var native_providers_couldNotAddKey: String { "Nie udało się dodać klucza" }
+    public var native_providers_removeKey: String { "Usuń klucz" }
+    public var native_providers_removeKeyDetail_team: String { "Nikt na tym serwerze nie będzie już używać tego klucza. Tej operacji nie można cofnąć." }
+    public var native_providers_removeKeyDetail_mine: String { "Twoi agenci przestaną używać tego klucza. Tej operacji nie można cofnąć." }
+    public var native_providers_couldNotRemoveKey: String { "Nie udało się usunąć klucza" }
     public var native_providers_tryAgain: String { "Spróbuj ponownie" }
     public var native_providers_notAvailable: String { "Ten serwer nie oferuje jeszcze takiego logowania." }
     public var native_receipts_info: String { "Informacje" }

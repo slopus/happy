@@ -4825,6 +4825,10 @@ extension SimplifiedChineseText {
     public var native_providers_keyAdded: String { "已添加 API 密钥" }
     public var native_providers_signInFailed: String { "登录失败" }
     public var native_providers_couldNotAddKey: String { "无法添加密钥" }
+    public var native_providers_removeKey: String { "移除密钥" }
+    public var native_providers_removeKeyDetail_team: String { "此服务器上的所有人都将不再使用此密钥。此操作无法撤销。" }
+    public var native_providers_removeKeyDetail_mine: String { "你的智能体将不再使用此密钥。此操作无法撤销。" }
+    public var native_providers_couldNotRemoveKey: String { "无法移除密钥" }
     public var native_providers_tryAgain: String { "重试" }
     public var native_providers_notAvailable: String { "此服务器暂未提供这种登录方式。" }
     public var native_receipts_info: String { "信息" }

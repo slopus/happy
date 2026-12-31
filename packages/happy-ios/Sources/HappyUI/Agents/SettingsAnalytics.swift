@@ -42,7 +42,7 @@ enum SettingsAnalytics {
         return switch screen {
         case .modelProviders:
             has("providers-add") ? u(.providerAdd) : has("cloud-account-") ? u(.open, .screen(.providerAccount))
-                : has("providers-failed") ? u(.retry) : nil
+                : has("cloud-remove-") ? u(.providerDisconnect) : has("providers-failed") ? u(.retry) : nil
         case .providerAccounts, .providerAccount:
             has("provider-account-") ? u(.open, .screen(.providerAccount)) : has("provider-sign-in-") ? u(.providerSignIn)
                 : has("provider-token-") ? u(.providerConnect) : has("provider-accounts-failed") ? u(.retry) : nil

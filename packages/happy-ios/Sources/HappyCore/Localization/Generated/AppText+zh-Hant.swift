@@ -4825,6 +4825,10 @@ extension TraditionalChineseText {
     public var native_providers_keyAdded: String { "已新增 API 金鑰" }
     public var native_providers_signInFailed: String { "登入失敗" }
     public var native_providers_couldNotAddKey: String { "無法新增金鑰" }
+    public var native_providers_removeKey: String { "移除金鑰" }
+    public var native_providers_removeKeyDetail_team: String { "此伺服器上的所有人都將不再使用此金鑰。此操作無法復原。" }
+    public var native_providers_removeKeyDetail_mine: String { "你的代理將不再使用此金鑰。此操作無法復原。" }
+    public var native_providers_couldNotRemoveKey: String { "無法移除金鑰" }
     public var native_providers_tryAgain: String { "再試一次" }
     public var native_providers_notAvailable: String { "此伺服器目前還不支援這種登入。" }
     public var native_receipts_info: String { "資訊" }

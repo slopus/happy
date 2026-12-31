@@ -297,7 +297,7 @@ public enum CloudVendor {
     static let defaultConnections: Set<String> = ["openai", "anthropic", "codex", "grok", "gemini", "bedrock", "claude-code", "antigravity", CloudProvider.personal]
 }
 
-/// Settings › Inference's accounts, read-only, as desktop groups them:
+/// Settings › Inference's accounts, as desktop groups them:
 /// Team (every team connection) and Personal (the person's own), each with
 /// one table per vendor, every account with what each of its windows has
 /// left and when it starts over.
@@ -342,6 +342,30 @@ public struct CloudAccountGroup: Equatable, Sendable {
         public var restingUntil: Date?
         /// Its windows in the vendor's columns, those read.
         public var windows: [CloudAccountUsage.Window]
+        /// What Remove takes out; nil for an account managed on desktop.
+        public var removal: Removal?
+    }
+
+    /// A key the phone can remove, named by its connection's ID and its own.
+    public struct Removal: Hashable, Sendable {
+        public var connection: String
+        public var credential: String
+        /// What the question calls it.
+        public var title: String
+        /// Whose it is: everyone's on the server, or the person's own.
+        public var kind: Kind
+
+        /// Gemini API keys only, by the key's own vendor: the connection's ID
+        /// doesn't say (`private` holds any vendor's, and an endpoint of the
+        /// team's may be called `gemini`), nor do its `vendors`, empty while
+        /// the server has Gemini off.
+        init?(_ key: CloudProvider.Credential, in connection: CloudProvider) {
+            guard key.vendor == "gemini", key.kind == "api_key" else { return nil }
+            self.connection = connection.id
+            credential = key.id
+            title = key.title
+            kind = connection.scope == .team ? .team : .personal
+        }
     }
 
     public struct Section: Equatable, Sendable {
@@ -400,11 +424,11 @@ public struct CloudAccountGroup: Equatable, Sendable {
             let own = credentials.filter { ($0.vendor ?? "") == vendor }
             let name = named ? "\(connection.name) · \(CloudVendor.name(vendor))" : connection.scope == .team ? connection.name : CloudVendor.name(vendor)
             let pool = vendors.count == 1 && (usage?.pool?.accounts ?? 0) >= 2 ? usage?.pool : nil
-            return Section(id: "\(connection.id):\(vendor)", name: name, pool: pool, rows: own.map { row($0, usage?.account($0.id)) }, hidden: false)
+            return Section(id: "\(connection.id):\(vendor)", name: name, pool: pool, rows: own.map { row($0, usage?.account($0.id), in: connection) }, hidden: false)
         }
     }
 
-    private static func row(_ credential: CloudProvider.Credential, _ read: CloudAccountUsage.Account?) -> Row {
+    private static func row(_ credential: CloudProvider.Credential, _ read: CloudAccountUsage.Account?, in connection: CloudProvider) -> Row {
         let auth: Row.Auth = switch (credential.imported, credential.kind) {
         case (true, _): .imported
         case (_, "api_key"): .apiKey
@@ -422,7 +446,7 @@ public struct CloudAccountGroup: Equatable, Sendable {
             keyHealth: key, id: credential.id, name: CloudAccountName.name(credential.label ?? "", vendor: credential.vendor ?? ""),
             plan: key == nil ? read?.plan.map(CloudAccountName.plan) : nil, auth: auth, note: note,
             restingUntil: credential.state == "cooling" && credential.enabled ? credential.coolingUntil : nil,
-            windows: windows
+            windows: windows, removal: Removal(credential, in: connection)
         )
     }
 }

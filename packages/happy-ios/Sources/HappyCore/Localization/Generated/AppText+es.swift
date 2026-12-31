@@ -4825,6 +4825,10 @@ extension SpanishText {
     public var native_providers_keyAdded: String { "Clave de API añadida" }
     public var native_providers_signInFailed: String { "Falló el inicio de sesión" }
     public var native_providers_couldNotAddKey: String { "No se pudo añadir la clave" }
+    public var native_providers_removeKey: String { "Quitar clave" }
+    public var native_providers_removeKeyDetail_team: String { "Nadie en este servidor podrá seguir usando esta clave. Esto no se puede deshacer." }
+    public var native_providers_removeKeyDetail_mine: String { "Tus agentes dejarán de usar esta clave. Esto no se puede deshacer." }
+    public var native_providers_couldNotRemoveKey: String { "No se pudo quitar la clave" }
     public var native_providers_tryAgain: String { "Reintentar" }
     public var native_providers_notAvailable: String { "Este servidor aún no ofrece este inicio de sesión." }
     public var native_receipts_info: String { "Info" }

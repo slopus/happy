@@ -4825,6 +4825,10 @@ extension CatalanText {
     public var native_providers_keyAdded: String { "Clau d’API afegida" }
     public var native_providers_signInFailed: String { "Ha fallat l’inici de sessió" }
     public var native_providers_couldNotAddKey: String { "No s’ha pogut afegir la clau" }
+    public var native_providers_removeKey: String { "Treu la clau" }
+    public var native_providers_removeKeyDetail_team: String { "Tothom en aquest servidor deixarà de fer servir aquesta clau. Això no es pot desfer." }
+    public var native_providers_removeKeyDetail_mine: String { "Els teus agents deixaran de fer servir aquesta clau. Això no es pot desfer." }
+    public var native_providers_couldNotRemoveKey: String { "No s’ha pogut treure la clau" }
     public var native_providers_tryAgain: String { "Torna-ho a provar" }
     public var native_providers_notAvailable: String { "Aquest servidor encara no ofereix aquest inici de sessió." }
     public var native_receipts_info: String { "Informació" }

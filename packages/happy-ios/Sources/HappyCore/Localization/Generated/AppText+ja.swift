@@ -4825,6 +4825,10 @@ extension JapaneseText {
     public var native_providers_keyAdded: String { "API キーを追加しました" }
     public var native_providers_signInFailed: String { "サインインに失敗しました" }
     public var native_providers_couldNotAddKey: String { "キーを追加できませんでした" }
+    public var native_providers_removeKey: String { "キーを削除" }
+    public var native_providers_removeKeyDetail_team: String { "このサーバーの全員がこのキーを使えなくなります。この操作は取り消せません。" }
+    public var native_providers_removeKeyDetail_mine: String { "あなたのエージェントはこのキーを使えなくなります。この操作は取り消せません。" }
+    public var native_providers_couldNotRemoveKey: String { "キーを削除できませんでした" }
     public var native_providers_tryAgain: String { "再試行" }
     public var native_providers_notAvailable: String { "このサーバーでは、まだこのサインインに対応していません。" }
     public var native_receipts_info: String { "情報" }
