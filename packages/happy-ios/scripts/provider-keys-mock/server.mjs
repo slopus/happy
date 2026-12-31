@@ -33,8 +33,6 @@ const server = createServer(async (request, response) => {
     const path = request.url.split('?')[0];
     if (path === '/v0/events/stream') {
         response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-        // Padded past the first bytes URLSession may hold back while it sniffs the type.
-        response.write(`: ${' '.repeat(2048)}\n\n`);
         response.write('event: hello\ndata: {"cursor":"c1","resumed":true}\n\n');
         const heartbeat = setInterval(() => response.write(': heartbeat\n\n'), 3000);
         response.on('close', () => clearInterval(heartbeat));

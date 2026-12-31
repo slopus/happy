@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// Settings › Inference on a Happy Cloud server, end to end over HTTP
@@ -17,7 +18,6 @@ final class ProviderKeysUITests: XCTestCase {
             throw XCTSkip("no provider keys mock")
         }
         (self.key, self.port, self.token) = (key, port, token)
-        addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
     }
 
     private func element(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
@@ -38,18 +38,31 @@ final class ProviderKeysUITests: XCTestCase {
         XCTFail("\(what) opened nothing\n\(app.debugDescription)")
     }
 
-    private func keep(_ name: String) {
+    @discardableResult
+    private func keep(_ name: String) -> UIImage {
         RunLoop.current.run(until: Date().addingTimeInterval(1))
-        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        let screenshot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+        return screenshot.image
+    }
+
+    /// The picture's mean brightness, 0 black to 1 white.
+    private func brightness(_ image: UIImage) throws -> Double {
+        var pixel: [UInt8] = [0]
+        let context = try XCTUnwrap(CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 1,
+                                              space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.interpolationQuality = .high
+        context.draw(try XCTUnwrap(image.cgImage), in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return Double(try XCTUnwrap(context.data).load(as: UInt8.self)) / 255
     }
 
     /// The app from its home to Inference, by its own buttons.
-    private func openInference(language: String = "en") {
+    private func openInference(language: String = "en", dark: Bool = false) {
         app.launchArguments = ["-screen", "live", "-api", "http://127.0.0.1:\(port)", "-token", token, "-user", "steve", "-name", "Acme",
-                               "-AppleLanguages", "(\(language))"]
+                               "-AppleLanguages", "(\(language))"] + (dark ? ["-dark"] : [])
         app.launch()
         // Settings is the drawer's foot, whatever language names it.
         tap(app.buttons["drawer-menu"].firstMatch, "drawer on the home")
@@ -112,15 +125,13 @@ final class ProviderKeysUITests: XCTestCase {
 
     /// The chooser and Gemini's key prompt, for review: light, dark and German.
     func testTheChooserAndGeminisPromptForReview() throws {
-        for (name, language, appearance, mine) in [
-            ("light", "en", XCUIDevice.Appearance.light, "My account"), ("dark", "en", .dark, "My account"), ("de", "de", .light, "Mein Konto"),
-        ] {
-            XCUIDevice.shared.appearance = appearance
-            openInference(language: language)
+        for (name, language, dark, mine) in [("light", "en", false, "My account"), ("dark", "en", true, "My account"), ("de", "de", false, "Mein Konto")] {
+            openInference(language: language, dark: dark)
             tap(element("settings:providers-add"), "Add a provider")
             let gemini = element("settings:provider-family-gemini")
             XCTAssertTrue(gemini.waitForExistence(timeout: 20), "no Gemini in the chooser")
-            keep("chooser-\(name)")
+            let shown = try brightness(keep("chooser-\(name)"))
+            XCTAssertEqual(shown < 0.4, dark, "\(name) is drawn at brightness \(shown)")
             gemini.tap()
             tap(app.buttons[mine].firstMatch, "\(mine) to save to", until: app.secureTextFields["provider-secret"])
             keep("key-\(name)")
