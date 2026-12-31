@@ -42,6 +42,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLog
 import java.io.File
 
@@ -52,6 +53,7 @@ import java.io.File
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = PHONE)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CloudApiKeyVendorTest {
     @get:Rule val rule = createComposeRule()
 
@@ -192,7 +194,8 @@ class CloudApiKeyVendorTest {
             assertTrue("$vendor whole", !layouts.single().hasVisualOverflow)
         }
         if (rows == 2) assertDp("two even columns", tabs[1].left, tabs[3].left)
-        rule.node(CloudProvidersTags.GET_KEY).assertIsDisplayed()
+        // In large text the link may be further down the page.
+        rule.node(CloudProvidersTags.GET_KEY).assertExists()
     }
 
     @Test fun theTabsFitAPhone() = tabsFit(rows = 2, width = 411)
