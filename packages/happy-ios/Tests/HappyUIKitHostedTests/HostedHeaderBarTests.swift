@@ -120,7 +120,7 @@ final class HostedHeaderBarTests: XCTestCase {
         // Right to left: Settings, then the call; an iPhone's Settings is
         // its drawer's.
         XCTAssertEqual(right, UIDevice.current.userInterfaceIdiom == .phone ? ["voice-call"] : ["settings", "voice-call"])
-        XCTAssertTrue(home.toolbarItems?.contains { $0.accessibilityIdentifier == "compose" } == true)
+        try Self.assertCompose(home)
         let bar = try XCTUnwrap(home.navigationController?.navigationBar)
         Self.assertClear(bar)
     }
@@ -162,7 +162,8 @@ final class HostedHeaderBarTests: XCTestCase {
             XCTAssertLessThan(bar.transform.ty, 0)
             XCTAssertFalse(navigation.isNavigationBarHidden)
             XCTAssertTrue(navigation.isToolbarHidden)
-            XCTAssertEqual(home.navigationItem.rightBarButtonItems ?? [], [])
+            // Up the side, the bar is beside the field and keeps its buttons.
+            XCTAssertEqual(home.navigationItem.rightBarButtonItems?.compactMap(\.accessibilityIdentifier) ?? [], home.keepsBarInSearch ? ["voice-call"] : [])
             let field = home.search.field.convert(home.search.field.bounds, to: window)
             let lift = sidebar.frame.minY
             XCTAssertLessThan(lift, 0, "the list goes up as it fades")
@@ -216,7 +217,7 @@ final class HostedHeaderBarTests: XCTestCase {
             XCTAssertFalse(results.showsResults)
             XCTAssertEqual(bar.alpha, 1)
             XCTAssertEqual(bar.transform, .identity)
-            XCTAssertFalse(navigation.isToolbarHidden)
+            try Self.assertCompose(home)
             XCTAssertEqual(home.navigationItem.accountSwitcher?.accessibilityIdentifier, "account-switcher")
             XCTAssertEqual(home.navigationItem.rightBarButtonItems?.first?.accessibilityIdentifier, outermost)
             XCTAssertEqual(state(sidebar), before, "closing search moved home")
@@ -315,8 +316,23 @@ final class HostedHeaderBarTests: XCTestCase {
         XCTAssertEqual(bar.alpha, 1)
         XCTAssertEqual(bar.transform, .identity)
         XCTAssertEqual(home.navigationItem.accountSwitcher?.accessibilityIdentifier, "account-switcher")
-        XCTAssertFalse(navigation.isToolbarHidden)
+        try Self.assertCompose(home)
         XCTAssertEqual(state(sidebar), before)
+    }
+
+    /// Compose where home has it: in the toolbar at the foot, or, with the
+    /// bar up an iPhone Duo's side, home's own button at that bar's foot and
+    /// no toolbar.
+    static func assertCompose(_ home: AgentHomeViewController, file: StaticString = #filePath, line: UInt = #line) throws {
+        let navigation = try XCTUnwrap(home.navigationController, file: file, line: line)
+        let inToolbar = home.toolbarItems?.contains { $0.accessibilityIdentifier == "compose" } == true
+        XCTAssertEqual(inToolbar, !home.keepsBarInSearch, file: file, line: line)
+        XCTAssertEqual(navigation.isToolbarHidden, home.keepsBarInSearch, file: file, line: line)
+        guard home.keepsBarInSearch else { return }
+        let button = try XCTUnwrap(navigation.view.subviews.first { $0.accessibilityIdentifier == "compose" }, "no compose beside the bar", file: file, line: line)
+        XCTAssertFalse(button.isHidden, file: file, line: line)
+        XCTAssertEqual(button.alpha, 1, file: file, line: line)
+        XCTAssertTrue(navigation.view.bounds.contains(button.frame), "\(button.frame)", file: file, line: line)
     }
 
     func testChatAndSettingsHaveTheClearBar() async throws {
