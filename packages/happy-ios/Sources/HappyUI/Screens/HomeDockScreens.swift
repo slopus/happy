@@ -217,11 +217,12 @@ final class HomeDockController: NSObject {
     private func start(_ resolve: () async -> Result<NewSessionLaunch, NewSessionLaunch.Refusal>) async -> String? {
         guard !launching else { return nil }
         let composer = composer
+        launching = true
+        render()
+        await composer.waitForIdle()
         let started = composer.drafts.draft
         let bot = composer.drafts.bot
         let createsTask = composer.drafts.createsTask
-        launching = true
-        render()
         let resolved = await resolve()
         launching = false
         guard composer.isCurrentTarget(started, bot: bot, createsTask: createsTask) else {
