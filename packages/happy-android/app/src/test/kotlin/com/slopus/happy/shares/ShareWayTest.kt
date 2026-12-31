@@ -43,6 +43,7 @@ class ShareWayTest {
         assertEquals(ShareWay.SendTo, way(task("")))
         assertEquals(ShareWay.SendTo, way(task(""","private":false""")))
         assertEquals(ShareWay.SendTo, way(task(""","private":true""", about = "todo_list")))
+        assertEquals(ShareWay.SendTo, way(task(""","private":true""", about = "artifact")))
         for (link in listOf(
             HappyLink.Reference(HappyReferenceKind.Artifact, "r1"), HappyLink.Reference(HappyReferenceKind.Surface, "c1"),
             HappyLink.Space("abcdefghijklmnopqrstuvwx"), HappyLink.VaultFile("v1", "a.md"), HappyLink.Settings("members"),

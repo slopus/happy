@@ -25,7 +25,7 @@ class ComposerChipsTest {
     private val kinds = listOf(
         "agents/a1", "artifacts/a1", "artifacts/a1?version=2", "quests/q1", "spaces/abcdefghijklmnopqrstuvwx", "surfaces/s1", "vaults/v1",
         "vaults/v1/files/notes/Q3%20plan.md", "agents/a1/files/src/main.kt#L4-L9", "users/u1", "agents/a1/messages/m1", "channels/c1/messages/m1",
-        "settings/members", "folders/f1", "workspaces/w1", "projects/p1", "workspaces/w1/services/s1",
+        "settings/members", "settings/notifications", "folders/f1", "workspaces/w1", "projects/p1", "workspaces/w1/services/s1",
     )
 
     @Test fun everyKindIsAChipOnThisServerHoweverItIsAddressed() {
