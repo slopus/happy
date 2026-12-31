@@ -226,6 +226,10 @@ final class HostedHeaderSteadyTests: XCTestCase {
         let window = hostedKeyWindow(in: try await hostedActiveScene(), root: navigation)
         defer { window.isHidden = true }
         window.layoutIfNeeded()
+        // The states are given by hand below: this computer, which answers
+        // nothing, would say its own again each time it is tried.
+        let session = try XCTUnwrap(Session.session(for: connection.id, context: AppContext(account: account, variant: .preview, version: "test")))
+        await session.engine.stop()
         let sidebar = try XCTUnwrap(Self.subviews(SidebarList.self, in: home.view).first)
         let rows = (0..<30).map { Row(id: "s:\($0)", nodeId: "n\($0)", kind: .space, label: "Work \($0)", mark: .happy, agentId: "a\($0)", spaceId: "s\($0)") }
         let content = try XCTUnwrap(home.children.compactMap { $0 as? HomeViewController }.first)
@@ -242,12 +246,17 @@ final class HostedHeaderSteadyTests: XCTestCase {
         let name = switcher.nameLabel
         /// The switcher's width follows its title; its place doesn't: an
         /// item's left edge, a centred title's (an iPhone's) middle.
+        var middle: CGFloat?
         func frames() -> [CGRect] {
             window.layoutIfNeeded()
             // The bar's glass round it is placed in fractions of a point.
             let exact = switcher.convert(switcher.bounds, to: window)
             let switcherFrame = exact.rounded()
-            let x = home.navigationItem.titleView === switcher ? exact.midX.rounded() : switcherFrame.minX
+            // A middle to the point of where it first stood: one that stands
+            // on half a point (an open iPhone Duo's) rounds either way.
+            let first = middle ?? exact.midX
+            middle = first
+            let x = home.navigationItem.titleView === switcher ? (exact.midX - first).rounded() : switcherFrame.minX
             // The name in its lane: the lane lifts it away as the status comes.
             return [navigation.navigationBar, sidebar].map { $0.convert($0.bounds, to: window) } + [name.frame.rounded()]
                 + [CGRect(x: x, y: switcherFrame.minY, width: 0, height: switcherFrame.height)]

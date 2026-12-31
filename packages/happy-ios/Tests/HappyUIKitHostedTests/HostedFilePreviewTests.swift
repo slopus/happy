@@ -75,17 +75,18 @@ final class HostedFilePreviewTests: XCTestCase {
     /// A file link to a picture reads its bytes and shows the picture under
     /// the path, fitted to the screen and zoomable, rather than "Binary File".
     func testAPictureFileLinkShowsThePictureFittedAndZoomable() async throws {
-        let png = UIGraphicsImageRenderer(size: CGSize(width: 800, height: 400), format: Self.pointFormat).pngData { context in
+        // Wider than any screen: one smaller than the screen is shown at its own size.
+        let png = UIGraphicsImageRenderer(size: CGSize(width: 1600, height: 800), format: Self.pointFormat).pngData { context in
             UIColor.systemTeal.setFill()
-            context.fill(CGRect(x: 0, y: 0, width: 800, height: 400))
+            context.fill(CGRect(x: 0, y: 0, width: 1600, height: 800))
             UIColor.systemOrange.setFill()
-            context.fill(CGRect(x: 300, y: 100, width: 200, height: 200))
+            context.fill(CGRect(x: 600, y: 200, width: 400, height: 400))
         }
         let (viewer, link) = try await open("shots/wide.png", png)
         try await until { viewer.picture?.shownImage != nil }
         let page = try XCTUnwrap(viewer.picture)
         XCTAssertNil(viewer.stateView, "a picture is not binary")
-        XCTAssertEqual(page.shownImage?.size, CGSize(width: 800, height: 400))
+        XCTAssertEqual(page.shownImage?.size, CGSize(width: 1600, height: 800))
         // Fitted to the width under the header, centred, in its proportions.
         XCTAssertGreaterThan(page.frame.minY, viewer.view.safeAreaInsets.top, "under the path")
         XCTAssertEqual(page.frame.maxY, viewer.view.bounds.maxY)

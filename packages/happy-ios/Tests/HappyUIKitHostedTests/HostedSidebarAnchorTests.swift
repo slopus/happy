@@ -57,7 +57,10 @@ final class HostedSidebarAnchorTests: XCTestCase {
         var updated = rows
         let index = try XCTUnwrap(updated.firstIndex { $0.id == first.id })
         let removed = updated.remove(at: index)
-        if move { updated.insert(removed, at: index + 8) }
+        // Down past most of what is on screen: the list stays with the rows
+        // most of the screen shows (`SidebarScrollAnchor`), and a taller
+        // screen shows more of them.
+        if move { updated.insert(removed, at: index + list.visibleRows.count * 2 / 3) }
         list.apply(updated)
         list.layoutIfNeeded()
         XCTAssertEqual(view.convert(.zero, to: window).y, position.y, accuracy: 0.01)

@@ -151,6 +151,13 @@ final class HostedLinkTitleTests: XCTestCase {
         var switcherPlace: CGPoint
         var picture: CGRect
         var items: [CGRect]
+
+        /// A centred title's middle may stand on half a point (an open
+        /// iPhone Duo's), which rounds either way: within half a point.
+        static func == (a: Header, b: Header) -> Bool {
+            a.bar == b.bar && a.picture == b.picture && a.items == b.items
+                && abs(a.switcherPlace.x - b.switcherPlace.x) <= 0.5 && a.switcherPlace.y == b.switcherPlace.y
+        }
     }
 
     private func header(_ navigation: UINavigationController, _ switcher: AccountSwitcherButton, items: [String]) throws -> Header {
@@ -175,7 +182,7 @@ final class HostedLinkTitleTests: XCTestCase {
         let centred = navigation.topViewController?.navigationItem.titleView === switcher
         return Header(
             bar: r(bar.convert(bar.bounds, to: window)),
-            switcherPlace: centred ? CGPoint(x: frame.midX.rounded(), y: frame.minY) : frame.origin,
+            switcherPlace: centred ? CGPoint(x: frame.midX, y: frame.minY) : frame.origin,
             picture: r(centred ? picture.frame : picture.convert(picture.bounds, to: window)),
             items: found.map(r)
         )

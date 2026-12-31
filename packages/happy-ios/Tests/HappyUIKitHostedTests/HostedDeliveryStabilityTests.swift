@@ -69,6 +69,14 @@ final class HostedDeliveryStabilityTests: XCTestCase {
         var retry: CGRect?
     }
 
+    /// `rect` in the window, to a thousandth of a point: a conversion adds
+    /// and takes away the same offsets, and the last bit of a sum isn't a move.
+    private func place(_ view: UIView, _ rect: CGRect, in window: UIWindow) -> CGRect {
+        func rounded(_ value: CGFloat) -> CGFloat { (value * 1000).rounded() / 1000 }
+        let shown = view.convert(rect, to: window)
+        return CGRect(x: rounded(shown.minX), y: rounded(shown.minY), width: rounded(shown.width), height: rounded(shown.height))
+    }
+
     /// Reads a step off the row view now on screen and checks its mark
     /// draws inside the mark's view.
     private func read(_ view: UIView, plan: ChatRowPlan, canvas: UIView, window: UIWindow, label: String) throws -> (Step, MessageDelivery?) {
@@ -88,14 +96,14 @@ final class HostedDeliveryStabilityTests: XCTestCase {
         }
         let retry = plan.hits.first { if case .retry = $0.action { $0.frame.size == CGSize(width: markFrame.width + 16, height: markFrame.height + 16) } else { false } }
         let step = Step(
-            row: view.convert(view.bounds, to: window),
-            bubble: view.convert(flight.bubble.frame, to: window),
-            text: view.convert(try XCTUnwrap(flight.text), to: window),
-            time: view.convert(timeFrame, to: window),
+            row: place(view, view.bounds, in: window),
+            bubble: place(view, flight.bubble.frame, in: window),
+            text: place(view, try XCTUnwrap(flight.text), in: window),
+            time: place(view, timeFrame, in: window),
             timeString: timeLayout.string.string,
-            mark: view.convert(markFrame, to: window),
-            markView: delivery.convert(delivery.bounds, to: window),
-            retry: retry.map { view.convert($0.frame, to: window) }
+            mark: place(view, markFrame, in: window),
+            markView: place(delivery, delivery.bounds, in: window),
+            retry: retry.map { place(view, $0.frame, in: window) }
         )
         return (step, delivery.mark?.state)
     }

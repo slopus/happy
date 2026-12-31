@@ -46,10 +46,12 @@ final class HostedAttachGestureTests: XCTestCase {
     private var pace: Double { ProcessInfo.processInfo.environment["HAPPY_RECORD_PACE"].flatMap(Double.init) ?? 0 }
 
     /// `plus` stands in for the composer's "+": the sheet grows out of it.
-    private func present(_ library: FixtureAttachLibrary = FixtureAttachLibrary(access: .authorized, count: 60), style: UIUserInterfaceStyle = .unspecified, plus: Bool = false) async throws -> AttachSheetViewController {
+    /// `drags`: a window with the sheet a finger drags, narrow on an iPad;
+    /// in a wide one the menu is a card, which stays where it is.
+    private func present(_ library: FixtureAttachLibrary = FixtureAttachLibrary(access: .authorized, count: 60), style: UIUserInterfaceStyle = .unspecified, plus: Bool = false, drags: Bool = false) async throws -> AttachSheetViewController {
         root = UIViewController()
         root.view.backgroundColor = .systemBackground
-        let window = hostedKeyWindow(in: try await hostedActiveScene(), root: root)
+        let window = hostedKeyWindow(in: try await hostedActiveScene(), root: root, narrow: drags)
         window.overrideUserInterfaceStyle = style
         self.window = window
         let sheet = AttachSheetViewController(limit: 10, library: library, camera: true)
@@ -111,7 +113,7 @@ final class HostedAttachGestureTests: XCTestCase {
     /// At rest a flick up expands it on the spring; a slow pull past half
     /// way down from expanded brings it back to rest.
     func testAFlickUpExpandsAndAPullPastHalfCollapses() async throws {
-        let sheet = try await present()
+        let sheet = try await present(drags: true)
         let layout = try XCTUnwrap(sheet.sheet)
         XCTAssertFalse(sheet.expanded)
         XCTAssertEqual(sheet.top, layout.restTop)
@@ -121,9 +123,11 @@ final class HostedAttachGestureTests: XCTestCase {
         XCTAssertEqual(sheet.top, layout.expandedTop)
         XCTAssertEqual(sheet.drop, 0)
 
-        // Down 150 of 217 slowly: past half, so to rest.
-        try await drag(sheet, at: try middle(sheet), by: Array(repeating: 15, count: 10), speed: 0, each: { [unowned sheet] index in
-            XCTAssertEqual(sheet.top, layout.expandedTop + CGFloat(index + 1) * 15, accuracy: 0.5, "the top doesn't follow the finger")
+        // Down seven tenths of the way slowly (150 of 217 points on an
+        // iPhone, more in a taller window): past half, so to rest.
+        let step = ((layout.restTop - layout.expandedTop) * 0.07).rounded()
+        try await drag(sheet, at: try middle(sheet), by: Array(repeating: step, count: 10), speed: 0, each: { [unowned sheet] index in
+            XCTAssertEqual(sheet.top, layout.expandedTop + CGFloat(index + 1) * step, accuracy: 0.5, "the top doesn't follow the finger")
         })
         XCTAssertFalse(sheet.expanded)
         try await Task.sleep(for: .milliseconds(600) + .seconds(pace))
@@ -138,7 +142,7 @@ final class HostedAttachGestureTests: XCTestCase {
     /// Down past rest the whole sheet drops; 60 lets it go, with the
     /// finger's speed. A flick down from expanded with nothing dropped also does.
     func testDraggedDownPastRestItGoes() async throws {
-        let sheet = try await present()
+        let sheet = try await present(drags: true)
         let layout = try XCTUnwrap(sheet.sheet)
         try await drag(sheet, at: try middle(sheet), by: Array(repeating: 10, count: 7), speed: 200, each: { [unowned sheet] index in
             XCTAssertEqual(sheet.top, layout.restTop)
@@ -149,7 +153,7 @@ final class HostedAttachGestureTests: XCTestCase {
     }
 
     func testABarelyDroppedSheetComesBack() async throws {
-        let sheet = try await present()
+        let sheet = try await present(drags: true)
         let layout = try XCTUnwrap(sheet.sheet)
         try await drag(sheet, at: try middle(sheet), by: [10, 10, 10, 10], speed: 50)
         XCTAssertEqual(sheet.drop, 0)
@@ -159,7 +163,7 @@ final class HostedAttachGestureTests: XCTestCase {
     }
 
     func testAHardFlickDownFromExpandedGoes() async throws {
-        let sheet = try await present()
+        let sheet = try await present(drags: true)
         sheet.setExpanded(true)
         try await Task.sleep(for: .milliseconds(600))
         try await drag(sheet, at: try middle(sheet), by: [6, 6], speed: 2000)
@@ -171,7 +175,7 @@ final class HostedAttachGestureTests: XCTestCase {
     /// its top first while the sheet stays; from there the sheet takes the
     /// finger and the grid is held at its top.
     func testTheGridHandsTheFingerToTheSheetAtItsTop() async throws {
-        let sheet = try await present()
+        let sheet = try await present(drags: true)
         let layout = try XCTUnwrap(sheet.sheet)
         sheet.setExpanded(true)
         try await Task.sleep(for: .milliseconds(600))
@@ -193,7 +197,7 @@ final class HostedAttachGestureTests: XCTestCase {
 
     /// With pictures picked, a pull that would let the sheet go asks first.
     func testWithPicksAPullAsks() async throws {
-        let sheet = try await present()
+        let sheet = try await present(drags: true)
         sheet.toggle("fixture-0")
         try await drag(sheet, at: try middle(sheet), by: Array(repeating: 10, count: 8), speed: 900)
         try await wait { self.root.presentedViewController?.presentedViewController is UIAlertController }
@@ -231,7 +235,7 @@ final class HostedAttachGestureTests: XCTestCase {
     /// into the "+": its first frame after the finger lifts is the dropped
     /// one, then it shrinks over frames onto the button.
     func testDraggedAwayItShrinksIntoThePlusFromTheFinger() async throws {
-        let sheet = try await present(plus: true)
+        let sheet = try await present(plus: true, drags: true)
         let layout = try XCTUnwrap(sheet.sheet)
         let button = try XCTUnwrap(sheet.button?()).frame
         let clip = try XCTUnwrap(views(sheet.view).first { $0.accessibilityIdentifier == "attach-sheet" })
