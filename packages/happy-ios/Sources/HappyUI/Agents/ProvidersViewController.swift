@@ -225,9 +225,10 @@ final class ProvidersViewController: SettingsPageViewController {
     private func forget(_ key: CloudAccountGroup.Removal) {
         // A read already out may still have it.
         shownRead = reads
-        guard let index = providers?.firstIndex(where: { $0.id == key.connection }) else { return }
-        providers?[index].credentials?.removeAll { $0.id == key.credential }
-        providers?[index].credentialCount = providers?[index].credentials?.count ?? 0
+        guard var connection = providers?.first(where: { $0.id == key.connection }) else { return }
+        connection.credentials?.removeAll { $0.id == key.credential }
+        connection.credentialCount = connection.credentials?.count ?? 0
+        providers = providers?.map { $0.id == key.connection ? connection : $0 }
     }
 
     /// A plugin's provider's models: saved or removed, back here, read again.
