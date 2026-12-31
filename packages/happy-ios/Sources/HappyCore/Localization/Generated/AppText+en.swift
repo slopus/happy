@@ -4790,6 +4790,8 @@ extension EnglishText {
     public var native_providers_method_4: String { "Billed to your xAI account" }
     public var native_providers_method_5: String { "OpenAI API key" }
     public var native_providers_method_6: String { "Billed to your OpenAI account" }
+    public var native_providers_method_gemini: String { "Gemini API key" }
+    public var native_providers_method_geminiBilling: String { "Billed to your Google account" }
     public var native_providers_customName: String { "Name" }
     public var native_providers_customNamePlaceholder: String { "Together AI" }
     public var native_providers_customBaseUrl: String { "Base URL" }

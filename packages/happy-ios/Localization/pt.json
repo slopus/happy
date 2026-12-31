@@ -2994,6 +2994,8 @@
   "native.providers.method_4": "Cobrado na sua conta da xAI",
   "native.providers.method_5": "Chave de API da OpenAI",
   "native.providers.method_6": "Cobrado na sua conta da OpenAI",
+  "native.providers.method.gemini": "Chave de API do Gemini",
+  "native.providers.method.geminiBilling": "Cobrado na sua conta do Google",
   "native.providers.customName": "Nome",
   "native.providers.customNamePlaceholder": "Together AI",
   "native.providers.customBaseUrl": "URL base",

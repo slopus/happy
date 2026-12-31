@@ -4790,6 +4790,8 @@ extension CatalanText {
     public var native_providers_method_4: String { "Es factura al teu compte de xAI" }
     public var native_providers_method_5: String { "Clau d’API d’OpenAI" }
     public var native_providers_method_6: String { "Es factura al teu compte d’OpenAI" }
+    public var native_providers_method_gemini: String { "Clau d’API de Gemini" }
+    public var native_providers_method_geminiBilling: String { "Es factura al teu compte de Google" }
     public var native_providers_customName: String { "Nom" }
     public var native_providers_customNamePlaceholder: String { "Together AI" }
     public var native_providers_customBaseUrl: String { "URL base" }

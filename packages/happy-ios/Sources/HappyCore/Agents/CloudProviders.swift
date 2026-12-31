@@ -70,6 +70,7 @@ public struct CloudProvider: Decodable, Equatable, Sendable {
             case ("openai", _): return L.native_cloudProviders_openaiApiKey
             case ("anthropic", _): return L.native_cloudProviders_anthropicApiKey
             case ("grok", _): return "Grok API key"
+            case ("gemini", _): return L.native_providers_method_gemini
             default: return vendor ?? L.native_cloudProviders_credential
             }
         }
@@ -362,7 +363,7 @@ public struct CloudAddOffer: Equatable, Sendable {
 /// the ways this server offers to add it. A family it offers no way for
 /// isn't shown; Custom only where the role may add for the team.
 public struct ProviderFamily: Equatable, Sendable {
-    public enum Kind: String, Sendable { case chatGPT = "chatgpt", claude, grok, custom }
+    public enum Kind: String, Sendable { case chatGPT = "chatgpt", claude, grok, gemini, custom }
     public enum Method: Equatable, Sendable { case signIn, setupToken, apiKey(vendor: String), custom }
     public var kind: Kind
     public var methods: [Method]
@@ -373,6 +374,7 @@ public struct ProviderFamily: Equatable, Sendable {
             ProviderFamily(kind: .chatGPT, methods: [offer.signIns.contains(.codex) ? .signIn : nil, keys ? .apiKey(vendor: "openai") : nil].compactMap { $0 }),
             ProviderFamily(kind: .claude, methods: [offer.setupToken ? .setupToken : nil, keys ? .apiKey(vendor: "anthropic") : nil].compactMap { $0 }),
             ProviderFamily(kind: .grok, methods: keys ? [.apiKey(vendor: "grok")] : []),
+            ProviderFamily(kind: .gemini, methods: keys ? [.apiKey(vendor: "gemini")] : []),
             ProviderFamily(kind: .custom, methods: custom ? [.custom] : []),
         ]
         return all.filter { !$0.methods.isEmpty }

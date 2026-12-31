@@ -229,6 +229,7 @@ public enum CloudAccountName {
         "codex": ["ChatGPT", "OpenAI", "Codex"],
         "openai": ["ChatGPT", "OpenAI"],
         "grok": ["Grok", "xAI"],
+        "gemini": ["Google Gemini", "Gemini", "Google"],
         "bedrock": ["Amazon Bedrock", "Bedrock", "AWS"],
     ]
     static let plans: Set<String> = ["free", "plus", "pro", "max", "team", "business", "enterprise"]
@@ -276,6 +277,7 @@ public enum CloudVendor {
         case "codex": "ChatGPT"
         case "claude-code": "Claude"
         case "grok": "Grok"
+        case "gemini": "Google Gemini"
         case "bedrock": "Amazon Bedrock"
         default: vendor
         }
@@ -292,7 +294,7 @@ public enum CloudVendor {
 
     /// A vendor's own team connection, or the person's default one: anything
     /// else is a connection someone named.
-    static let defaultConnections: Set<String> = ["openai", "anthropic", "codex", "grok", "bedrock", "claude-code", "antigravity", CloudProvider.personal]
+    static let defaultConnections: Set<String> = ["openai", "anthropic", "codex", "grok", "gemini", "bedrock", "claude-code", "antigravity", CloudProvider.personal]
 }
 
 /// Settings › Inference's accounts, read-only, as desktop groups them:

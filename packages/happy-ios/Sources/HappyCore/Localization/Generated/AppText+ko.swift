@@ -4790,6 +4790,8 @@ extension KoreanText {
     public var native_providers_method_4: String { "내 xAI 계정으로 청구됩니다" }
     public var native_providers_method_5: String { "OpenAI API 키" }
     public var native_providers_method_6: String { "내 OpenAI 계정으로 청구됩니다" }
+    public var native_providers_method_gemini: String { "Gemini API 키" }
+    public var native_providers_method_geminiBilling: String { "내 Google 계정으로 청구됩니다" }
     public var native_providers_customName: String { "이름" }
     public var native_providers_customNamePlaceholder: String { "Together AI" }
     public var native_providers_customBaseUrl: String { "기본 URL" }

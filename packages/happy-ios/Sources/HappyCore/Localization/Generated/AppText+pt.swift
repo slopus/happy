@@ -4790,6 +4790,8 @@ extension PortugueseText {
     public var native_providers_method_4: String { "Cobrado na sua conta da xAI" }
     public var native_providers_method_5: String { "Chave de API da OpenAI" }
     public var native_providers_method_6: String { "Cobrado na sua conta da OpenAI" }
+    public var native_providers_method_gemini: String { "Chave de API do Gemini" }
+    public var native_providers_method_geminiBilling: String { "Cobrado na sua conta do Google" }
     public var native_providers_customName: String { "Nome" }
     public var native_providers_customNamePlaceholder: String { "Together AI" }
     public var native_providers_customBaseUrl: String { "URL base" }

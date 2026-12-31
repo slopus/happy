@@ -3053,6 +3053,8 @@
   "native.providers.method_4": "Оплата с вашего аккаунта xAI",
   "native.providers.method_5": "Ключ API OpenAI",
   "native.providers.method_6": "Оплата с вашего аккаунта OpenAI",
+  "native.providers.method.gemini": "Ключ API Gemini",
+  "native.providers.method.geminiBilling": "Оплата с вашего аккаунта Google",
   "native.providers.customName": "Имя",
   "native.providers.customNamePlaceholder": "Together AI",
   "native.providers.customBaseUrl": "Базовый URL",

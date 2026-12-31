@@ -4790,6 +4790,8 @@ extension GermanText {
     public var native_providers_method_4: String { "Wird deinem xAI-Konto berechnet" }
     public var native_providers_method_5: String { "OpenAI-API-Schlüssel" }
     public var native_providers_method_6: String { "Wird deinem OpenAI-Konto berechnet" }
+    public var native_providers_method_gemini: String { "Gemini-API-Schlüssel" }
+    public var native_providers_method_geminiBilling: String { "Wird deinem Google-Konto berechnet" }
     public var native_providers_customName: String { "Name" }
     public var native_providers_customNamePlaceholder: String { "Together AI" }
     public var native_providers_customBaseUrl: String { "Basis-URL" }

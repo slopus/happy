@@ -3014,6 +3014,8 @@
   "native.providers.method_4": "Se factura a tu cuenta de xAI",
   "native.providers.method_5": "Clave de API de OpenAI",
   "native.providers.method_6": "Se factura a tu cuenta de OpenAI",
+  "native.providers.method.gemini": "Clave de API de Gemini",
+  "native.providers.method.geminiBilling": "Se factura a tu cuenta de Google",
   "native.providers.customName": "Nombre",
   "native.providers.customNamePlaceholder": "Together AI",
   "native.providers.customBaseUrl": "URL base",

@@ -2903,6 +2903,8 @@
   "native.providers.method_4": "xAI アカウントに請求されます",
   "native.providers.method_5": "OpenAI API キー",
   "native.providers.method_6": "OpenAI アカウントに請求されます",
+  "native.providers.method.gemini": "Gemini API キー",
+  "native.providers.method.geminiBilling": "Google アカウントに請求されます",
   "native.providers.customName": "名前",
   "native.providers.customNamePlaceholder": "Together AI",
   "native.providers.customBaseUrl": "ベース URL",

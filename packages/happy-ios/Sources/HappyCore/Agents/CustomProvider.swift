@@ -27,7 +27,7 @@ public struct CustomProvider: Equatable, Sendable {
 
     /// The IDs the server keeps for its own providers and their types: a
     /// team's never takes one.
-    static let reserved: Set<String> = ["openai", "anthropic", "grok", "bedrock", "codex", "claude-code", "openai-compatible", "private", "team"]
+    static let reserved: Set<String> = ["openai", "anthropic", "grok", "gemini", "bedrock", "codex", "claude-code", "openai-compatible", "private", "team"]
 
     /// Its ID, made from its name as desktop does: lowercase, runs of
     /// anything else as one `-`, 2 to 32 long, starting with a letter, never

@@ -2902,6 +2902,8 @@
   "native.providers.method_4": "내 xAI 계정으로 청구됩니다",
   "native.providers.method_5": "OpenAI API 키",
   "native.providers.method_6": "내 OpenAI 계정으로 청구됩니다",
+  "native.providers.method.gemini": "Gemini API 키",
+  "native.providers.method.geminiBilling": "내 Google 계정으로 청구됩니다",
   "native.providers.customName": "이름",
   "native.providers.customNamePlaceholder": "Together AI",
   "native.providers.customBaseUrl": "기본 URL",

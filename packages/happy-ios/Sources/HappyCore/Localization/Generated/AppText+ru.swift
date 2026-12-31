@@ -4790,6 +4790,8 @@ extension RussianText {
     public var native_providers_method_4: String { "Оплата с вашего аккаунта xAI" }
     public var native_providers_method_5: String { "Ключ API OpenAI" }
     public var native_providers_method_6: String { "Оплата с вашего аккаунта OpenAI" }
+    public var native_providers_method_gemini: String { "Ключ API Gemini" }
+    public var native_providers_method_geminiBilling: String { "Оплата с вашего аккаунта Google" }
     public var native_providers_customName: String { "Имя" }
     public var native_providers_customNamePlaceholder: String { "Together AI" }
     public var native_providers_customBaseUrl: String { "Базовый URL" }

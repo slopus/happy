@@ -3046,6 +3046,8 @@
   "native.providers.method_4": "Rozliczane na Twoim koncie xAI",
   "native.providers.method_5": "Klucz API OpenAI",
   "native.providers.method_6": "Rozliczane na Twoim koncie OpenAI",
+  "native.providers.method.gemini": "Klucz API Gemini",
+  "native.providers.method.geminiBilling": "Rozliczane na Twoim koncie Google",
   "native.providers.customName": "Nazwa",
   "native.providers.customNamePlaceholder": "Together AI",
   "native.providers.customBaseUrl": "Bazowy adres URL",

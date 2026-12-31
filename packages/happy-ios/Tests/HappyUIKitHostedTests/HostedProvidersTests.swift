@@ -76,7 +76,7 @@ private actor CloudProvidersServer: AgentTransport {
         case ("POST", "/v0/provider-clis/codex/cancel"):
             cancellations += 1
             return ok("{}")
-        case ("POST", "/v0/cloud/providers/private/credentials"), ("POST", "/v0/cloud/providers/grok/credentials"):
+        case ("POST", let path) where path.hasPrefix("/v0/cloud/providers/") && path.hasSuffix("/credentials"):
             keys[path] = try JSONValue.decode(body ?? Data())
             return ok("{}")
         default:
@@ -137,7 +137,7 @@ final class HostedProvidersTests: XCTestCase {
         capture(window, "providers-key-health")
     }
 
-    func testTheListChatGPTsSignInAndGrokKeys() async throws {
+    func testTheListChatGPTsSignInAndEachVendorsKey() async throws {
         let server = CloudProvidersServer()
         let (list, navigation, window, session) = try await host(server)
 
@@ -193,28 +193,37 @@ final class HostedProvidersTests: XCTestCase {
         let chooserSheet = try XCTUnwrap(list.presentedViewController as? UINavigationController)
         _ = try await until { chooserSheet.transitionCoordinator == nil ? true : nil }
         let chooser = try XCTUnwrap(chooserSheet.topViewController as? SettingsPageViewController)
-        XCTAssertEqual(chooser.shownRowIDs, [["provider-family-chatgpt", "provider-family-claude", "provider-family-grok", "provider-family-custom"]])
+        XCTAssertEqual(chooser.shownRowIDs, [["provider-family-chatgpt", "provider-family-claude", "provider-family-grok", "provider-family-gemini", "provider-family-custom"]])
         XCTAssertEqual(chooser.shownRow("provider-family-chatgpt")?.subtitle, "Sign in or API key")
         XCTAssertEqual(chooser.shownRow("provider-family-grok")?.subtitle, "xAI API key")
+        XCTAssertEqual(chooser.shownRow("provider-family-gemini")?.title, "Google Gemini")
+        XCTAssertEqual(chooser.shownRow("provider-family-gemini")?.subtitle, "Gemini API key")
         capture(window, "providers-chooser")
         // ChatGPT goes straight to its sheet, which holds both its ways; the
         // chooser goes first, and with both places allowed it asks where.
         chooser.tapRow("provider-family-chatgpt")
         _ = try await until { (list.presentedViewController as? UIAlertController)?.title == "Save to" ? true : nil }
         await withCheckedContinuation { done in list.dismiss(animated: false) { done.resume() } }
-        for (destination, container) in [(CloudProvider.Destination.mine, "private"), (.team, "grok")] {
-            if destination == .mine {
+        let keys: [(vendor: String, name: String, destination: CloudProvider.Destination)] = [
+            ("grok", "Grok", .mine), ("grok", "Grok", .team), ("gemini", "Google Gemini", .mine), ("gemini", "Google Gemini", .team),
+            ("anthropic", "Anthropic", .team), ("openai", "OpenAI", .team),
+        ]
+        for (vendor, name, destination) in keys {
+            let container = destination.container(vendor: vendor)
+            if vendor == "grok", destination == .mine {
                 try openLink("happy://settings/providers/add/api-key?vendor=grok", session: session, from: list)
             } else {
-                list.open(.providersAddAPIKey, vendor: "grok", destination: destination)
+                list.open(.providersAddAPIKey, vendor: vendor, destination: destination)
             }
             let form = try await until { list.presentedViewController as? UIAlertController }
             _ = try await until { form.transitionCoordinator == nil ? true : nil }
-            XCTAssertEqual(form.message, "Grok")
+            XCTAssertEqual(form.message, name)
+            // Only Gemini's prompt opens the page its keys are made on.
+            XCTAssertEqual(form.actions.map(\.title), ["Cancel", "Connect"] + (vendor == "gemini" ? ["Open Google AI Studio"] : []))
             let field = try XCTUnwrap(form.textFields?.first)
             XCTAssertTrue(field.isSecureTextEntry)
-            field.text = "xai-test"
-            capture(window, "providers-grok-\(container)")
+            field.text = "test-key"
+            capture(window, "providers-\(vendor)-\(container)")
             let connect = try XCTUnwrap(form.actions.first { $0.title == "Connect" })
             // UIAlertAction exposes no public invocation API to hosted tests.
             typealias Handler = @convention(block) (UIAlertAction) -> Void
@@ -224,7 +233,7 @@ final class HostedProvidersTests: XCTestCase {
             _ = try await until { (list.presentedViewController as? UIAlertController)?.title == "API key added" ? true : nil }
             _ = try await until { list.presentedViewController?.transitionCoordinator == nil ? true : nil }
             let sent = await server.keys["/v0/cloud/providers/\(container)/credentials"]
-            XCTAssertEqual(sent, .object(["vendor": .string("grok"), "kind": .string("api_key"), "secret": .string("xai-test")]))
+            XCTAssertEqual(sent, .object(["vendor": .string(vendor), "kind": .string("api_key"), "secret": .string("test-key")]))
             await withCheckedContinuation { done in list.dismiss(animated: false) { done.resume() } }
         }
     }

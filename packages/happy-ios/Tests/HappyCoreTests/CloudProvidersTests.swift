@@ -76,10 +76,11 @@ final class CloudProvidersTests: XCTestCase {
 
     func testTheChooserReadsAsFamiliesWithTheWaysTheServerRuns() {
         let everything = ProviderFamily.offered(CloudAddOffer(apiKeys: true, setupToken: true, signIns: [.codex, .claude]), custom: true)
-        XCTAssertEqual(everything.map(\.kind), [.chatGPT, .claude, .grok, .custom])
+        XCTAssertEqual(everything.map(\.kind), [.chatGPT, .claude, .grok, .gemini, .custom])
         XCTAssertEqual(everything[0].methods, [.signIn, .apiKey(vendor: "openai")])
         XCTAssertEqual(everything[1].methods, [.setupToken, .apiKey(vendor: "anthropic")], "Claude's sign-in has no way on the phone")
         XCTAssertEqual(everything[2].methods, [.apiKey(vendor: "grok")])
+        XCTAssertEqual(everything[3].methods, [.apiKey(vendor: "gemini")])
         let signInsOnly = ProviderFamily.offered(CloudAddOffer(apiKeys: false, setupToken: false, signIns: [.codex]), custom: false)
         XCTAssertEqual(signInsOnly, [ProviderFamily(kind: .chatGPT, methods: [.signIn])])
         XCTAssertEqual(ProviderFamily.offered(CloudAddOffer(apiKeys: false), custom: false), [])
@@ -198,16 +199,26 @@ final class CloudProvidersTests: XCTestCase {
         XCTAssertEqual(done.providerId, "private")
     }
 
-    func testGrokKeysGoToMyAccountOrTheTeamsGrokConnection() async throws {
+    /// Each family's key is sent as its own vendor's, to the person's own
+    /// account or that vendor's team connection.
+    func testEachVendorsKeyGoesOutAsItsOwn() async throws {
         let server = ProvidersServer()
         let client = AgentClient(transport: server, token: "t")
-        for (destination, expected) in [(CloudProvider.Destination.mine, "private"), (.team, "grok")] {
-            await server.answer("POST /v0/cloud/providers/\(expected)/credentials", 201, "{}")
-            try await client.addCloudCredential(container: destination.container(vendor: "grok"), vendor: "grok", kind: "api_key", secret: "xai-test")
-            let sent = await server.bodies.last
-            XCTAssertEqual(sent, ["vendor": "grok", "kind": "api_key", "secret": "xai-test"])
+        let vendors = ProviderFamily.offered(CloudAddOffer(), custom: true).flatMap(\.methods).compactMap { method -> String? in
+            if case .apiKey(let vendor) = method { vendor } else { nil }
+        }
+        XCTAssertEqual(vendors, ["openai", "anthropic", "grok", "gemini"])
+        for vendor in vendors {
+            for (destination, expected) in [(CloudProvider.Destination.mine, "private"), (.team, vendor)] {
+                await server.answer("POST /v0/cloud/providers/\(expected)/credentials", 201, "{}")
+                try await client.addCloudCredential(container: destination.container(vendor: vendor), vendor: vendor, kind: "api_key", secret: "test-key")
+                let sent = await server.bodies.last, route = await server.routes.last
+                XCTAssertEqual(sent, ["vendor": vendor, "kind": "api_key", "secret": "test-key"])
+                XCTAssertEqual(route, "POST /v0/cloud/providers/\(expected)/credentials")
+            }
         }
         XCTAssertEqual(CloudProvider.Credential(id: "k", vendor: "grok", kind: "api_key").title, "Grok API key")
+        XCTAssertEqual(CloudProvider.Credential(id: "k", vendor: "gemini", kind: "api_key").title, "Gemini API key")
     }
 
     func testJoiningASignInCannotChangeItsDestination() async throws {

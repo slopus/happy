@@ -151,12 +151,13 @@ final class ProviderChooser {
     }
 
     /// ChatGPT's, Claude's and Grok's own marks on a tile
-    /// (`ProviderAccountMark`); Custom a glyph.
+    /// (`ProviderAccountMark`); Gemini and Custom a glyph.
     private static func mark(_ kind: ProviderFamily.Kind, on row: inout SettingsRow) {
         switch kind {
         case .chatGPT: row.icon = ("sparkles-outline", .green); row.image = ProviderAccountMark.codex
         case .claude: row.icon = ("sparkles-outline", .orange); row.image = ProviderAccountMark.claude
         case .grok: row.icon = ("sparkles-outline", .gray); row.image = ProviderAccountMark.grok
+        case .gemini: row.icon = ("sparkles-outline", .indigo)
         case .custom: row.icon = ("code-slash-outline", .blue)
         }
         row.squareImage = row.image != nil
@@ -182,7 +183,8 @@ final class ProviderChooser {
         let offered = switch page {
         case .providersAddOpenAI: offer.signIns.contains(.codex) || offer.apiKeys
         case .providersAddAnthropic: offer.setupToken
-        case .providersAddAPIKey: offer.apiKeys
+        // Without its vendor there is no saying whose key it is: the chooser asks.
+        case .providersAddAPIKey: offer.apiKeys && vendor != nil
         default: false
         }
         guard offered else { return choose(destination: destination) }
@@ -198,7 +200,7 @@ final class ProviderChooser {
         case .providersAddAnthropic:
             host.navigationController?.pushViewController(ClaudeSignInViewController(flows: flows), animated: true)
         case .providersAddAPIKey:
-            flows.addKey(vendor: vendor ?? "openai")
+            if let vendor { flows.addKey(vendor: vendor) }
         default:
             break
         }

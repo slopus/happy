@@ -2995,6 +2995,8 @@
   "native.providers.method_4": "Addebitato al tuo account xAI",
   "native.providers.method_5": "Chiave API OpenAI",
   "native.providers.method_6": "Addebitato al tuo account OpenAI",
+  "native.providers.method.gemini": "Chiave API Gemini",
+  "native.providers.method.geminiBilling": "Addebitato al tuo account Google",
   "native.providers.customName": "Nome",
   "native.providers.customNamePlaceholder": "Together AI",
   "native.providers.customBaseUrl": "URL di base",

@@ -6586,6 +6586,8 @@
   "native.providers.method_4": "Billed to your xAI account",
   "native.providers.method_5": "OpenAI API key",
   "native.providers.method_6": "Billed to your OpenAI account",
+  "native.providers.method.gemini": "Gemini API key",
+  "native.providers.method.geminiBilling": "Billed to your Google account",
   "native.providers.customName": "Name",
   "native.providers.customNamePlaceholder": "Together AI",
   "native.providers.customBaseUrl": "Base URL",

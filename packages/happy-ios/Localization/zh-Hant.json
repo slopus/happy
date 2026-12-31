@@ -2903,6 +2903,8 @@
   "native.providers.method_4": "向你的 xAI 帳戶計費",
   "native.providers.method_5": "OpenAI API 金鑰",
   "native.providers.method_6": "向你的 OpenAI 帳戶計費",
+  "native.providers.method.gemini": "Gemini API 金鑰",
+  "native.providers.method.geminiBilling": "向你的 Google 帳戶計費",
   "native.providers.customName": "名稱",
   "native.providers.customNamePlaceholder": "Together AI",
   "native.providers.customBaseUrl": "基礎 URL",

@@ -1,0 +1,117 @@
+import XCTest
+
+/// Settings › Inference on a Happy Cloud server, end to end over HTTP
+/// against scripts/provider-keys-mock: each vendor's key added from the
+/// chooser, and what the app really sent for it. Runs only through
+/// `scripts/run-mock-test.sh provider-keys-mock`; the key is a made-up one.
+@MainActor
+final class ProviderKeysUITests: XCTestCase {
+    private let app = XCUIApplication()
+    private var port = "", token = "", key = ""
+
+    override func setUp() async throws {
+        continueAfterFailure = false
+        _ = skipsQuiescence
+        let environment = ProcessInfo.processInfo.environment
+        guard let key = environment["PROVIDER_KEY"], let port = environment["AGENT_PORT"], let token = environment["AGENT_TOKEN"] else {
+            throw XCTSkip("no provider keys mock")
+        }
+        (self.key, self.port, self.token) = (key, port, token)
+        addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
+    }
+
+    private func element(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
+
+    private func tap(_ element: XCUIElement, _ what: String) {
+        XCTAssertTrue(element.waitForExistence(timeout: 20), "no \(what)\n\(app.debugDescription)")
+        element.tap()
+    }
+
+    private func keep(_ name: String) {
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    /// The app from its home to Inference, by its own buttons.
+    private func openInference(language: String = "en") {
+        app.launchArguments = ["-screen", "live", "-api", "http://127.0.0.1:\(port)", "-token", token, "-user", "steve", "-name", "Acme",
+                               "-AppleLanguages", "(\(language))"]
+        app.launch()
+        tap(app.buttons["settings"].firstMatch, "settings on the home")
+        let row = element("settings:providers")
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "no Inference in Settings")
+        for _ in 0..<5 where !row.isHittable { app.swipeUp() }
+        row.tap()
+    }
+
+    /// Everything the server was sent, without the keys.
+    private func captured() async throws -> [[String: Any]] {
+        var request = URLRequest(url: try XCTUnwrap(URL(string: "http://127.0.0.1:\(port)/captured")))
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.connectionProxyDictionary = [:]
+        let (data, _) = try await URLSession(configuration: configuration).data(for: request)
+        let attachment = XCTAttachment(string: String(decoding: data, as: UTF8.self))
+        attachment.name = "captured-requests"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        return try XCTUnwrap((JSONSerialization.jsonObject(with: data) as? [String: Any])?["captured"] as? [[String: Any]])
+    }
+
+    func testEachVendorsKeyIsSentAsItsOwn() async throws {
+        openInference()
+        let before = try await captured().count
+        let steps: [(family: String, vendor: String, place: String, container: String)] = [
+            ("gemini", "gemini", "My account", "private"), ("gemini", "gemini", "Server", "gemini"),
+            ("chatgpt", "openai", "Server", "openai"), ("claude", "anthropic", "Server", "anthropic"), ("grok", "grok", "Server", "grok"),
+        ]
+        for step in steps {
+            tap(element("settings:providers-add"), "Add a provider")
+            tap(element("settings:provider-family-\(step.family)"), "\(step.family) in the chooser")
+            tap(app.buttons[step.place].firstMatch, "\(step.place) to save to")
+            if step.family == "chatgpt" {
+                // ChatGPT's own sheet, on its API key.
+                let field = app.secureTextFields["provider-sheet-key"]
+                tap(field, "key field")
+                field.typeText(key)
+                tap(app.buttons["provider-sheet-submit"], "Add key")
+                XCTAssertTrue(element("provider-sheet-connected").waitForExistence(timeout: 20), "not connected")
+                tap(app.buttons["provider-sheet-close"], "close")
+            } else {
+                let field = app.secureTextFields["provider-secret"]
+                tap(field, "key field")
+                field.typeText(key)
+                tap(app.alerts.buttons["Connect"], "Connect")
+                let done = app.alerts["API key added"]
+                XCTAssertTrue(done.waitForExistence(timeout: 20), "the key wasn't added")
+                done.buttons.firstMatch.tap()
+            }
+        }
+        let sent = try await captured().dropFirst(before)
+        XCTAssertEqual(sent.compactMap { $0["path"] as? String }, steps.map { "/v0/cloud/providers/\($0.container)/credentials" })
+        XCTAssertEqual(sent.compactMap { $0["body"] as? [String: String] }, steps.map { ["vendor": $0.vendor, "kind": "api_key"] })
+        XCTAssertEqual(sent.compactMap { $0["secretIsTheTestKey"] as? Bool }, steps.map { _ in true })
+    }
+
+    /// The chooser and Gemini's key prompt, for review: light, dark and German.
+    func testTheChooserAndGeminisPromptForReview() throws {
+        for (name, language, appearance, mine) in [
+            ("light", "en", XCUIDevice.Appearance.light, "My account"), ("dark", "en", .dark, "My account"), ("de", "de", .light, "Mein Konto"),
+        ] {
+            XCUIDevice.shared.appearance = appearance
+            openInference(language: language)
+            tap(element("settings:providers-add"), "Add a provider")
+            let gemini = element("settings:provider-family-gemini")
+            XCTAssertTrue(gemini.waitForExistence(timeout: 20), "no Gemini in the chooser")
+            keep("chooser-\(name)")
+            gemini.tap()
+            tap(app.buttons[mine].firstMatch, "\(mine) to save to")
+            XCTAssertTrue(app.secureTextFields["provider-secret"].waitForExistence(timeout: 20), "no key field")
+            keep("key-\(name)")
+            app.terminate()
+        }
+    }
+}

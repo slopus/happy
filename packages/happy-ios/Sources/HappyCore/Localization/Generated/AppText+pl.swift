@@ -4790,6 +4790,8 @@ extension PolishText {
     public var native_providers_method_4: String { "Rozliczane na Twoim koncie xAI" }
     public var native_providers_method_5: String { "Klucz API OpenAI" }
     public var native_providers_method_6: String { "Rozliczane na Twoim koncie OpenAI" }
+    public var native_providers_method_gemini: String { "Klucz API Gemini" }
+    public var native_providers_method_geminiBilling: String { "Rozliczane na Twoim koncie Google" }
     public var native_providers_customName: String { "Nazwa" }
     public var native_providers_customNamePlaceholder: String { "Together AI" }
     public var native_providers_customBaseUrl: String { "Bazowy adres URL" }

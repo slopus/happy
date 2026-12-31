@@ -4790,6 +4790,8 @@ extension JapaneseText {
     public var native_providers_method_4: String { "xAI アカウントに請求されます" }
     public var native_providers_method_5: String { "OpenAI API キー" }
     public var native_providers_method_6: String { "OpenAI アカウントに請求されます" }
+    public var native_providers_method_gemini: String { "Gemini API キー" }
+    public var native_providers_method_geminiBilling: String { "Google アカウントに請求されます" }
     public var native_providers_customName: String { "名前" }
     public var native_providers_customNamePlaceholder: String { "Together AI" }
     public var native_providers_customBaseUrl: String { "ベース URL" }

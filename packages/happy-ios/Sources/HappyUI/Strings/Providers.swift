@@ -53,6 +53,7 @@ extension Strings {
             case .chatGPT: "ChatGPT"
             case .claude: "Claude"
             case .grok: grok
+            case .gemini: CloudVendor.name("gemini")
             case .custom: L.native_providers_family_custom
             }
         }
@@ -62,7 +63,12 @@ extension Strings {
                 switch method {
                 case .signIn: L.native_providers_ways_signIn
                 case .setupToken: L.native_providers_ways_setupToken
-                case .apiKey: family.methods.count == 1 && family.kind == .grok ? L.native_providers_ways_apiKey : L.native_providers_ways_apiKey_2
+                case .apiKey:
+                    switch family.kind {
+                    case .grok: L.native_providers_ways_apiKey
+                    case .gemini: L.native_providers_method_gemini
+                    case .chatGPT, .claude, .custom: L.native_providers_ways_apiKey_2
+                    }
                 case .custom: ""
                 }
             }
@@ -73,11 +79,21 @@ extension Strings {
             case .signIn: (signInChatGPT, L.native_providers_method_signIn)
             case .setupToken: (L.native_providers_method_setupToken, L.native_providers_method_setupToken_2)
             case .apiKey(let vendor):
-                vendor == "anthropic" ? (L.native_providers_method, L.native_providers_method_2)
-                    : vendor == "grok" ? (L.native_providers_method_3, L.native_providers_method_4)
-                    : (L.native_providers_method_5, L.native_providers_method_6)
+                switch vendor {
+                case "openai": (L.native_providers_method_5, L.native_providers_method_6)
+                case "anthropic": (L.native_providers_method, L.native_providers_method_2)
+                case "grok": (L.native_providers_method_3, L.native_providers_method_4)
+                case "gemini": (L.native_providers_method_gemini, L.native_providers_method_geminiBilling)
+                // One without words of its own keeps its own name, never another vendor's.
+                default: (L.native_providers_ways_apiKey_2, CloudVendor.name(vendor))
+                }
             case .custom: (custom, customBaseUrlHelp)
             }
+        }
+        /// Where a vendor's keys are made, for the key prompt to open.
+        static func keyPage(_ vendor: String) -> (title: String, url: URL)? {
+            guard vendor == "gemini", let url = URL(string: "https://aistudio.google.com/apikey") else { return nil }
+            return (L.native_cloudOnboarding_provider_open(provider: "Google AI Studio"), url)
         }
         static var customName: String { L.native_providers_customName }
         static var customNamePlaceholder: String { L.native_providers_customNamePlaceholder }

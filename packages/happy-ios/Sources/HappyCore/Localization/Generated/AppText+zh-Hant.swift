@@ -4790,6 +4790,8 @@ extension TraditionalChineseText {
     public var native_providers_method_4: String { "向你的 xAI 帳戶計費" }
     public var native_providers_method_5: String { "OpenAI API 金鑰" }
     public var native_providers_method_6: String { "向你的 OpenAI 帳戶計費" }
+    public var native_providers_method_gemini: String { "Gemini API 金鑰" }
+    public var native_providers_method_geminiBilling: String { "向你的 Google 帳戶計費" }
     public var native_providers_customName: String { "名稱" }
     public var native_providers_customNamePlaceholder: String { "Together AI" }
     public var native_providers_customBaseUrl: String { "基礎 URL" }

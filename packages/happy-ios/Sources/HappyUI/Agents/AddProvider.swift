@@ -21,10 +21,18 @@ struct ProviderFlows {
         self.unavailable = unavailable
     }
 
-    /// An API key for `vendor` (`openai`, `anthropic`, `grok`).
+    /// An API key for `vendor` (`openai`, `anthropic`, `grok`,
+    /// `gemini`), sent as that vendor's. Where `keyPage` has one, the prompt
+    /// opens the vendor's page to make a key, and is there on the way back.
     func addKey(vendor: String) {
         let name = CloudVendor.name(vendor)
-        ask(title: Strings.Providers.addAPIKey, message: name, placeholder: Strings.Providers.apiKey) { secret in
+        let page = Strings.Providers.keyPage(vendor).map { page in
+            UIAlertAction(title: page.title, style: .default) { _ in
+                UIApplication.shared.open(page.url)
+                addKey(vendor: vendor)
+            }
+        }
+        ask(title: Strings.Providers.addAPIKey, message: name, placeholder: Strings.Providers.apiKey, other: page) { secret in
             store(vendor: vendor, kind: "api_key", secret: secret, done: Strings.Providers.keyAdded) { addKey(vendor: vendor) }
         }
     }
@@ -82,7 +90,7 @@ struct ProviderFlows {
         }
     }
 
-    private func ask(title: String, message: String, placeholder: String, then: @escaping (String) -> Void) {
+    private func ask(title: String, message: String, placeholder: String, other: UIAlertAction? = nil, then: @escaping (String) -> Void) {
         guard let host else { return }
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
         alert.addTextField { field in
@@ -100,6 +108,7 @@ struct ProviderFlows {
             guard !secret.isEmpty else { return }
             then(secret)
         })
+        if let other { alert.addAction(other) }
         host.present(alert, animated: true)
     }
 

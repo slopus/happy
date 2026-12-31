@@ -4790,6 +4790,8 @@ extension ItalianText {
     public var native_providers_method_4: String { "Addebitato al tuo account xAI" }
     public var native_providers_method_5: String { "Chiave API OpenAI" }
     public var native_providers_method_6: String { "Addebitato al tuo account OpenAI" }
+    public var native_providers_method_gemini: String { "Chiave API Gemini" }
+    public var native_providers_method_geminiBilling: String { "Addebitato al tuo account Google" }
     public var native_providers_customName: String { "Nome" }
     public var native_providers_customNamePlaceholder: String { "Together AI" }
     public var native_providers_customBaseUrl: String { "URL di base" }

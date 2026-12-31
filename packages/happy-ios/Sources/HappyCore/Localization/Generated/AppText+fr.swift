@@ -4790,6 +4790,8 @@ extension FrenchText {
     public var native_providers_method_4: String { "Facturé sur votre compte xAI" }
     public var native_providers_method_5: String { "Clé d’API OpenAI" }
     public var native_providers_method_6: String { "Facturé sur votre compte OpenAI" }
+    public var native_providers_method_gemini: String { "Clé d’API Gemini" }
+    public var native_providers_method_geminiBilling: String { "Facturé sur votre compte Google" }
     public var native_providers_customName: String { "Nom" }
     public var native_providers_customNamePlaceholder: String { "Together AI" }
     public var native_providers_customBaseUrl: String { "URL de base" }

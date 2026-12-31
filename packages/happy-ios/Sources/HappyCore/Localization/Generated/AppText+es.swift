@@ -4790,6 +4790,8 @@ extension SpanishText {
     public var native_providers_method_4: String { "Se factura a tu cuenta de xAI" }
     public var native_providers_method_5: String { "Clave de API de OpenAI" }
     public var native_providers_method_6: String { "Se factura a tu cuenta de OpenAI" }
+    public var native_providers_method_gemini: String { "Clave de API de Gemini" }
+    public var native_providers_method_geminiBilling: String { "Se factura a tu cuenta de Google" }
     public var native_providers_customName: String { "Nombre" }
     public var native_providers_customNamePlaceholder: String { "Together AI" }
     public var native_providers_customBaseUrl: String { "URL base" }
