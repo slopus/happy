@@ -101,7 +101,30 @@ export function boundRecoveryReads(writer: Redis) {
     }) as Redis['xrange'];
 }
 
-export async function boundedRecovery<T>(restore: () => Promise<T>, timeout: number, onTimeout: () => void): Promise<T> {
+export async function boundedRecovery<T>(exists: () => Promise<number>, restore: () => Promise<T>, timeout: number, onTimeout: () => void): Promise<T> {
+    // This runs before Socket.IO authentication. An unknown pid must not
+    // open a TCP connection or occupy a replay slot. GETDEL remains authoritative.
+    const started = performance.now();
+    let probeTimer: NodeJS.Timeout | undefined;
+    try {
+        const found = await Promise.race([exists(), new Promise<never>((_, reject) => {
+            probeTimer = setTimeout(() => reject(new Error('restoreSession timed out')), timeout);
+        })]);
+        if (!found) {
+            recoveryResults.inc({ result: 'missing' });
+            return Promise.reject('session or offset not found');
+        }
+    } catch (error) {
+        recoveryResults.inc({ result: 'probe_error' });
+        throw error;
+    } finally {
+        clearTimeout(probeTimer);
+    }
+    timeout -= performance.now() - started;
+    if (timeout <= 0) {
+        recoveryResults.inc({ result: 'timeout' });
+        throw new Error('restoreSession timed out');
+    }
     // Reserve the slot before yielding. A release transfers ownership
     // directly to the oldest waiter without admitting a third read.
     if (active >= 2) timeout = await waitForSlot(timeout);

@@ -115,7 +115,8 @@ export function createIsolatedRedisAdapter(
                 recoveryResults.inc({ result: 'stale' });
                 return Promise.reject('offset older than maxDisconnectionDuration');
             }
-            return boundedRecovery(() => restoreSession(pid, offset), RESTORE_SESSION_TIMEOUT_MS, () => {
+            const key = (options?.sessionKeyPrefix ?? 'sio:session:') + pid;
+            return boundedRecovery(() => writer.exists(key), () => restoreSession(pid, offset), RESTORE_SESSION_TIMEOUT_MS, () => {
                 if (shouldLogRestoreTimeout('restore')) {
                     log({ module: 'websocket', level: 'warn' },
                         `restoreSession exceeded ${RESTORE_SESSION_TIMEOUT_MS}ms (throttled to 1/min) — connecting without recovery; Redis may be stalled`);

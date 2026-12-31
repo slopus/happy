@@ -32,6 +32,7 @@ function redisConnection(restore: { exec: () => Promise<unknown>; xrange: () => 
         }),
         disconnect: vi.fn(() => unblock()),
         multi: () => ({ get() { return this; }, del() { return this; }, exec: restore.exec }),
+        exists: vi.fn(async () => 1),
         xrange,
         duplicate: vi.fn(() => ({
             eval: vi.fn((_script, _keys, key, start, end, count) => xrange(key, start, end, 'COUNT', count)),
@@ -45,6 +46,17 @@ function redisConnection(restore: { exec: () => Promise<unknown>; xrange: () => 
 const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
 
 describe('createIsolatedRedisAdapter', () => {
+    it('checks the configured session prefix before allocating a socket or queuing a missing pid', async () => {
+        const writer = redisConnection();
+        vi.mocked(writer.client.exists).mockResolvedValue(0);
+        const adapter = new Server({ adapter: createIsolatedRedisAdapter(writer.client, redisConnection().client, { sessionKeyPrefix: 'test:' }) }).of('/').adapter;
+        try {
+            await expect(adapter.restoreSession('missing', '1-0')).rejects.toBe('session or offset not found');
+            expect(writer.client.exists).toHaveBeenCalledWith('test:missing');
+            expect(writer.client.duplicate).not.toHaveBeenCalled();
+        } finally { adapter.close(); }
+    });
+
     it('pages through the real adapter and rejects incomplete replay instead of reporting recovery', async () => {
         const page = vi.fn(async () => [['1-0', ['nsp', '/other']]]);
         const writer = redisConnection({ exec: async () => [[null, 'gA==']], xrange: page });
@@ -83,6 +95,7 @@ describe('createIsolatedRedisAdapter', () => {
         const adapter = new Server({ adapter: createIsolatedRedisAdapter(writer.client, redisConnection().client, {}) }).of('/').adapter;
         try {
             const first = Promise.allSettled([adapter.restoreSession('a', '1-0'), adapter.restoreSession('b', '1-0')]);
+            await flush();
             let release!: () => void;
             page.mockImplementation(() => new Promise<unknown[]>(resolve => { release = () => resolve([]); }));
             const result = Promise.allSettled([adapter.restoreSession('c', '1-0')]);
