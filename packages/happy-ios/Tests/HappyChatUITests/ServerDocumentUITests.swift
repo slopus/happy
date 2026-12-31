@@ -96,33 +96,53 @@ final class ServerDocumentUITests: XCTestCase {
 
     private func back(_ app: XCUIApplication) { app.navigationBars.buttons["BackButton"].firstMatch.tap() }
 
+    /// The conversation is beside the content where there is room for both,
+    /// on an iPad, and a screen over it on a phone.
+    private func isBeside(_ app: XCUIApplication) -> Bool { any(app, "server-document-sidebar-panel").exists }
+
+    /// Away from the conversation, back to the content alone: the icon that
+    /// opened it closes it beside the content, Back leaves its screen.
+    private func closeChat(_ app: XCUIApplication) {
+        if isBeside(app) { any(app, "server-document-sidebar").tap() } else { back(app) }
+    }
+
     private func edgeSwipe(_ app: XCUIApplication) {
         let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
         from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
     }
 
     /// On a phone it is a screen of its own over the content: Back and the
-    /// edge's swipe go back to it, and what was being written is there the next time.
-    func testTheAgentsChatIsAScreenOverTheList() {
+    /// edge's swipe go back to it. On an iPad it is beside the content, and
+    /// its icon closes it. Either way what was being written is there the
+    /// next time.
+    func testTheAgentsChatIsAScreenOverTheListOrBesideIt() {
         let app = launch(["-open", "todolist:listlaunch"])
         let icon = any(app, "server-document-sidebar")
         XCTAssertTrue(icon.waitForExistence(timeout: 60))
         icon.tap()
         XCTAssertTrue(any(app, "chat-about-0").waitForExistence(timeout: 20), "what to ask first")
-        XCTAssertTrue(any(app, "todo:t0" + String(repeating: "x", count: 22)).waitForNonExistence(timeout: 5), "the whole screen")
+        let first = any(app, "todo:t0" + String(repeating: "x", count: 22))
+        let beside = UIDevice.current.userInterfaceIdiom == .pad
+        XCTAssertEqual(isBeside(app), beside)
+        if beside {
+            XCTAssertTrue(first.isHittable, "the list is still there")
+        } else {
+            XCTAssertTrue(first.waitForNonExistence(timeout: 5), "the whole screen")
+        }
         shot("chat-screen")
         app.textViews["composer"].tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         app.typeText("Half a thought")
-        back(app)
-        let first = any(app, "todo:t0" + String(repeating: "x", count: 22))
+        closeChat(app)
+        XCTAssertTrue(app.textViews["composer"].waitForNonExistence(timeout: 10), "its conversation is closed")
         XCTAssertTrue(first.waitForExistence(timeout: 10), "the list")
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         icon.tap()
         XCTAssertTrue(app.textViews["composer"].waitForExistence(timeout: 10))
         let kept = expectation(for: NSPredicate(format: "value == 'Half a thought'"), evaluatedWith: app.textViews["composer"])
         wait(for: [kept], timeout: 10)
-        edgeSwipe(app)
+        if beside { closeChat(app) } else { edgeSwipe(app) }
+        XCTAssertTrue(app.textViews["composer"].waitForNonExistence(timeout: 10), "closed again")
         XCTAssertTrue(first.waitForExistence(timeout: 10), "the list, by the swipe")
         XCTAssertTrue(first.isHittable)
         first.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 43, dy: 0)).tap()
@@ -143,7 +163,8 @@ final class ServerDocumentUITests: XCTestCase {
         shot("scrolled-before")
         any(app, "server-document-sidebar").tap()
         XCTAssertTrue(any(app, "chat-about-0").waitForExistence(timeout: 20))
-        back(app)
+        closeChat(app)
+        XCTAssertTrue(app.textViews["composer"].waitForNonExistence(timeout: 10))
         XCTAssertTrue(any(app, "server-document-sidebar").waitForExistence(timeout: 10))
         sleep(2)
         shot("scrolled-after")
@@ -198,7 +219,7 @@ final class ServerDocumentUITests: XCTestCase {
         let asks = app.staticTexts["Ask anything about this list."]
         XCTAssertTrue(asks.waitForExistence(timeout: 30), "what a reader may ask")
         shot("viewer-chat")
-        back(app)
+        closeChat(app)
         XCTAssertTrue(any(app, "server-document-note").waitForExistence(timeout: 10))
         XCTAssertEqual(any(app, "server-document-note").label, "View only")
     }
@@ -307,7 +328,7 @@ final class ServerDocumentUITests: XCTestCase {
         app.typeText(" more")
         XCTAssertEqual(field.value as? String, "Half a thought more")
         shot("becomes-after")
-        back(app)
+        closeChat(app)
         let title = app.textFields["server-document-title"]
         XCTAssertTrue(title.waitForExistence(timeout: 10), "the document")
         XCTAssertEqual(title.value as? String, "Offsite")

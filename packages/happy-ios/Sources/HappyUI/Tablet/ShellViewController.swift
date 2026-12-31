@@ -390,6 +390,7 @@ public final class ShellViewController: UIViewController {
         pairChanged()
         placeToggle()
         updateTopEdges()
+        followGround(of: main.topViewController)
         placeDivider()
         let root = isExpanded ? main.viewControllers.first.flatMap { $0 === placeholder ? nil : $0 } : nil
         let home = isExpanded ? sidebar.viewControllers.first : phone.viewControllers.first
@@ -407,6 +408,14 @@ public final class ShellViewController: UIViewController {
     /// window a phone's, the panel is the whole width and the shade comes back.
     private func updateTopEdges() {
         topEdges.hide(in: showsSidebar ? main.viewControllers.map(\.viewIfLoaded) : [])
+    }
+
+    /// The floating sidebar lies over the ground of the screen beside it:
+    /// a conversation on the wallpaper is on the wallpaper's colour, and the
+    /// column's own white would end in a line at the panel's edge.
+    func followGround(of screen: UIViewController?) {
+        guard let screen, screen === main.topViewController else { return }
+        column.ground = screen.viewIfLoaded?.backgroundColor
     }
 
     // MARK: A document and its conversation side by side
@@ -717,7 +726,10 @@ extension ShellViewController: UINavigationControllerDelegate {
     public func navigationController(_ navigationController: UINavigationController, willShow viewController: UIViewController, animated: Bool) {
         Self.minimalBackButtons(in: navigationController)
         // Before the screen slides in, so its top never flashes the shade.
-        if navigationController === main { updateTopEdges() }
+        if navigationController === main {
+            updateTopEdges()
+            followGround(of: viewController)
+        }
     }
 
     public func navigationController(_ navigationController: UINavigationController, didShow viewController: UIViewController, animated: Bool) {
@@ -760,6 +772,14 @@ final class MainColumnViewController: UIViewController {
     let main: UINavigationController
     /// The panel was placed: the sidebar came, went or changed its width.
     var placed: () -> Void = {}
+    /// The ground of the panel's screen, which the floating sidebar lies
+    /// over too; the surface under one that has none.
+    var ground: UIColor? {
+        didSet {
+            guard isViewLoaded else { return }
+            view.backgroundColor = ground.flatMap { $0.cgColor.alpha == 1 ? $0 : nil } ?? UIColor(Palette.surface)
+        }
+    }
 
     init(main: UINavigationController) {
         self.main = main

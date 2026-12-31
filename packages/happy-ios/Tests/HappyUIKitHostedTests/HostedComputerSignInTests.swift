@@ -155,7 +155,7 @@ final class HostedComputerSignInTests: XCTestCase {
     private struct App {
         let account: AccountController
         let context: AppContext
-        let navigation: UINavigationController
+        let shell: ShellViewController
         let window: UIWindow
         let coordinator: AppCoordinator
         @MainActor var connections: AgentConnections { account.agentConnections }
@@ -169,16 +169,6 @@ final class HostedComputerSignInTests: XCTestCase {
         }
         XCTFail("never: \(what)", file: file, line: line)
         throw CancellationError()
-    }
-
-    private func stack(in window: UIWindow) -> UINavigationController? {
-        var queue = [window.rootViewController].compactMap { $0 }
-        while !queue.isEmpty {
-            let next = queue.removeFirst()
-            if let navigation = next as? UINavigationController { return navigation }
-            queue += next.children
-        }
-        return nil
     }
 
     override func setUp() async throws {
@@ -219,10 +209,10 @@ final class HostedComputerSignInTests: XCTestCase {
             window.isHidden = true
             hostWindow?.makeKey()
         }
-        let navigation = try XCTUnwrap(stack(in: window))
-        try await until("a root") { !navigation.viewControllers.isEmpty }
+        let shell = try XCTUnwrap(window.rootViewController as? ShellViewController)
+        try await until("a root") { !shell.stack.isEmpty }
         try await Task.sleep(for: .milliseconds(400))
-        return App(account: account, context: context, navigation: navigation, window: window, coordinator: coordinator)
+        return App(account: account, context: context, shell: shell, window: window, coordinator: coordinator)
     }
 
     @discardableResult
@@ -234,7 +224,7 @@ final class HostedComputerSignInTests: XCTestCase {
                                                    access: .init(token: CloudNetwork.token(for: name, sub: sub), expiresAt: .distantFuture), name: name.capitalized, select: select).id
     }
 
-    private func home(_ app: App) -> AgentHomeViewController? { app.navigation.viewControllers.first as? AgentHomeViewController }
+    private func home(_ app: App) -> AgentHomeViewController? { app.shell.stack.first as? AgentHomeViewController }
 
     private func walk(over app: App) -> OnboardingNavigationController? {
         guard let flow = home(app)?.presentedViewController as? OnboardingNavigationController, !flow.isBeingDismissed, !flow.isBeingPresented else { return nil }
@@ -853,7 +843,7 @@ final class HostedComputerSignInTests: XCTestCase {
             _ = try await signedIn(to: "acme", app, user: user, sub: sub, select: false)
         }
         CloudScreens.account = CloudAccount.preview(token: "account", http: network)
-        let top = try XCTUnwrap(app.navigation.topViewController)
+        let top = try XCTUnwrap(app.shell.topViewController)
         try await askedToOpenFirst(app, network, on: top)
         try await opensAndScansAgain(app, network, "@acme (open account)")
     }
@@ -870,7 +860,7 @@ final class HostedComputerSignInTests: XCTestCase {
         await app.connections.sessionEnded(first)
         XCTAssertTrue(app.connections.signedOut(first))
         CloudScreens.account = CloudAccount.preview(token: "account", http: network)
-        let top = try XCTUnwrap(app.navigation.topViewController)
+        let top = try XCTUnwrap(app.shell.topViewController)
         try await askedToOpenFirst(app, network, on: top)
         try await opensAndScansAgain(app, network, "@acme (open account)")
     }
@@ -947,7 +937,7 @@ final class HostedComputerSignInTests: XCTestCase {
     func testAnyScanApprovesForTheServerOnScreenOrSaysThereIsNone() async throws {
         let network = CloudNetwork()
         let app = try await launch(Server(#"{"finished":true,"completed":true,"blocking":[],"gates":[]}"#), network)
-        let top = try XCTUnwrap(app.navigation.topViewController)
+        let top = try XCTUnwrap(app.shell.topViewController)
         let original = OnboardingScan.confirm
         defer { OnboardingScan.confirm = original }
         OnboardingScan.confirm = { destination, _ in

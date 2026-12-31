@@ -292,9 +292,16 @@ final class HostedComposeTargetTests: XCTestCase {
         let composerTop = card.convert(CGPoint.zero, to: chat.view).y
         let bar = navigation.navigationBar.frame.maxY
         XCTAssertFalse(panel.isHidden, "the task's computer is on screen")
+        // The kind and its rows never shrink: with no room for them even
+        // over the note, an open iPhone Duo's with the keyboard up, they run
+        // on up under the bar, still over the composer (`NewWorkLayout`).
+        typealias M = NewWorkLayout.Metrics
+        let needs = panel.kind.bounds.height + M.kindToRows + 3 * M.rowHeight + 2 * M.rowGap + M.margin
+        let hasRoom = composerTop - bar >= needs
+        XCTAssertEqual(hasRoom, !navigation.traitCollection.verticalBarEdgeIsSet, "room of \(composerTop - bar) for \(needs)")
         for row in [panel.kind, panel.machine] as [UIView] {
             let frame = row.convert(row.bounds, to: chat.view)
-            XCTAssertGreaterThanOrEqual(frame.minY, bar - 0.5, "\(row) under the bar")
+            if hasRoom { XCTAssertGreaterThanOrEqual(frame.minY, bar - 0.5, "\(row) under the bar") }
             XCTAssertLessThan(frame.maxY, composerTop, "\(row) over the composer")
         }
     }

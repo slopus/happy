@@ -281,7 +281,7 @@ final class HostedBrowserStatesTests: XCTestCase {
         let web = try XCTUnwrap(browser.web)
         XCTAssertEqual(web.frame, browser.view.bounds, "The page runs under the header and the home indicator")
         XCTAssertEqual(web.scrollView.adjustedContentInset.top, browser.view.safeAreaInsets.top)
-        XCTAssertEqual(web.obscuredContentInsets, UIEdgeInsets(top: browser.view.safeAreaInsets.top, left: 0, bottom: 0, right: 0), "The page is told the header covers its top")
+        XCTAssertEqual(web.obscuredContentInsets, UIEdgeInsets(top: browser.view.safeAreaInsets.top, left: browser.view.safeAreaInsets.left, bottom: 0, right: browser.view.safeAreaInsets.right), "The page is told the header covers its top, and an open iPhone Duo's bar its side")
         XCTAssertEqual(web.isOpaque, true, "Once it is there the page's ground is its own")
         XCTAssertEqual(browser.navigationItem.title, "Remote preview")
         XCTAssertEqual(browser.navigationItem.subtitle, "localhost")
@@ -316,7 +316,8 @@ final class HostedBrowserStatesTests: XCTestCase {
         let context = try XCTUnwrap(CGContext(data: &pixels, width: cg.width, height: cg.height, bitsPerComponent: 8, bytesPerRow: cg.width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
         let scale = CGFloat(cg.width) / image.size.width
-        let x = Int((image.size.width - 6) * scale)
+        // Clear of the clock and Back at an open iPhone Duo's side.
+        let x = Int((image.size.width - web.obscuredContentInsets.right - 6) * scale)
         let row = try XCTUnwrap((0..<cg.height).first { y in
             let i = (y * cg.width + x) * 4
             return pixels[i] > 215 && pixels[i + 1] > 215 && pixels[i + 2] < 40
@@ -339,7 +340,8 @@ final class HostedBrowserStatesTests: XCTestCase {
             let web = try XCTUnwrap(browser.web)
             let header = browser.view.safeAreaInsets.top
             XCTAssertGreaterThan(header, 0)
-            XCTAssertEqual(web.obscuredContentInsets, UIEdgeInsets(top: header, left: 0, bottom: 0, right: 0))
+            let safe = browser.view.safeAreaInsets
+            XCTAssertEqual(web.obscuredContentInsets, UIEdgeInsets(top: header, left: safe.left, bottom: 0, right: safe.right))
             let read = try await web.evaluateJavaScript("(s => [innerHeight, parseFloat(s.paddingTop), parseFloat(s.paddingBottom)])(getComputedStyle(document.getElementById('safe')))")
             let viewport = try XCTUnwrap(read as? [Double])
             XCTAssertEqual(CGFloat(viewport[0]), web.bounds.height - header, "The page's viewport starts under the header (\(path))")

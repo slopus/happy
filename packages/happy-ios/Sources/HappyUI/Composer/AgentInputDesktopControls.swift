@@ -79,7 +79,7 @@ final class AgentInputDesktopControlsView: UIView {
     private let left = UIView()
     private let settingsButton = DesktopSettingsButton()
     private let stopButton = DesktopActionButton(glyph: StopGlyphView(glyphSize: M.actionIconSize), tint: Palette.buttonSecondaryTint)
-    private let imageButton = DesktopActionButton(icon: .ionicons("image-outline"), size: M.actionIconSize, tint: Palette.buttonSecondaryTint)
+    let imageButton = DesktopActionButton(icon: .ionicons("image-outline"), size: M.actionIconSize, tint: Palette.buttonSecondaryTint)
     private let sendButton = DesktopSendButton()
 
     private(set) var configuration: AgentInputDesktopConfiguration?

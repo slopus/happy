@@ -199,16 +199,6 @@ final class HostedInstantSignOutTests: XCTestCase {
         LegacyFonts.registerBundledFonts()
     }
 
-    private func stack(in window: UIWindow) -> UINavigationController? {
-        var queue = [window.rootViewController].compactMap { $0 }
-        while !queue.isEmpty {
-            let next = queue.removeFirst()
-            if let navigation = next as? UINavigationController { return navigation }
-            queue += next.children
-        }
-        return nil
-    }
-
     @discardableResult
     private func until(_ seconds: Double = 5, _ condition: () -> Bool) async throws -> Bool {
         let deadline = ContinuousClock.now + .milliseconds(Int(seconds * 1000))
@@ -220,7 +210,7 @@ final class HostedInstantSignOutTests: XCTestCase {
         var phone: Phone
         var account: AccountController
         var coordinator: AppCoordinator
-        var navigation: UINavigationController
+        var shell: ShellViewController
         var window: UIWindow
         /// The Happy accounts and the agents, in the order added.
         var happy: [AccountSummary.ID]
@@ -260,14 +250,14 @@ final class HostedInstantSignOutTests: XCTestCase {
             hostWindow?.makeKey()
             await phone.end()
         }
-        let navigation = try XCTUnwrap(stack(in: window))
-        var app = App(phone: phone, account: account, coordinator: coordinator, navigation: navigation, window: window, happy: happyIDs, agents: agentIDs)
+        let shell = try XCTUnwrap(window.rootViewController as? ShellViewController)
+        var app = App(phone: phone, account: account, coordinator: coordinator, shell: shell, window: window, happy: happyIDs, agents: agentIDs)
         let wanted = active(app)
         if account.accounts.first(where: \.isActive)?.id != wanted || account.agentConnections.activeID.map({ $0 != wanted }) == true {
             try await account.switchAccount(to: wanted)
         }
-        let home = try await until { self.homeAccount(navigation) == wanted }
-        XCTAssertTrue(home, "the window never showed \(wanted)'s home: \(navigation.viewControllers)")
+        let home = try await until { self.homeAccount(shell) == wanted }
+        XCTAssertTrue(home, "the window never showed \(wanted)'s home: \(shell.stack)")
         try await Task.sleep(for: .milliseconds(600))
         // From here on, nothing answers.
         phone.network.blackHole = true
@@ -276,17 +266,17 @@ final class HostedInstantSignOutTests: XCTestCase {
     }
 
     private func openSettings(_ app: App) async throws -> SettingsViewController {
-        let home = try XCTUnwrap(app.navigation.viewControllers.first)
+        let home = try XCTUnwrap(app.shell.stack.first)
         SettingsViewController.open(context: app.coordinator.context, computer: nil, from: home)
-        let settings = try XCTUnwrap(app.navigation.topViewController as? SettingsViewController)
-        try await until { app.navigation.transitionCoordinator == nil }
+        let settings = try XCTUnwrap(app.shell.topViewController as? SettingsViewController)
+        try await until { app.shell.stackTransition == nil }
         try await Task.sleep(for: .milliseconds(300))
         return settings
     }
 
     /// The account the root's home is for; "start" for the first screen.
-    private func homeAccount(_ navigation: UINavigationController) -> String? {
-        guard let root = navigation.viewControllers.first else { return nil }
+    private func homeAccount(_ shell: ShellViewController) -> String? {
+        guard let root = shell.stack.first else { return nil }
         if root is StartViewController { return "start" }
         let fields = Mirror(reflecting: root).children
         if root is LegacyHomeViewController {
@@ -325,9 +315,9 @@ final class HostedInstantSignOutTests: XCTestCase {
         var longest = 0.0
         let gone = { [unowned self] in
             // Off the card, or the card itself gone with the old root.
-            (!settings.shownRowIDs.joined().contains("account:\(id)") || !app.navigation.viewControllers.contains(settings))
+            (!settings.shownRowIDs.joined().contains("account:\(id)") || !app.shell.stack.contains(settings))
                 && !app.account.accounts.contains { $0.id == id }
-                && (next == nil || self.homeAccount(app.navigation) == next)
+                && (next == nil || self.homeAccount(app.shell) == next)
         }
         let ticks = TickRecorder { _ in
             let now = CACurrentMediaTime()
@@ -379,7 +369,7 @@ final class HostedInstantSignOutTests: XCTestCase {
         let timing = try await signOut(app.happy[0], direct: false, settings: settings, app: app, next: nil)
         assertInstant(timing)
         XCTAssertTrue(app.account.session === open)
-        XCTAssertEqual(homeAccount(app.navigation), app.happy[1])
+        XCTAssertEqual(homeAccount(app.shell), app.happy[1])
         try await assertRelaunchForgets(app.happy[0], app: app, opens: app.happy[1], pushToken: "ExponentPushToken[0]")
     }
 
@@ -419,7 +409,7 @@ final class HostedInstantSignOutTests: XCTestCase {
         let timing = try await signOut(app.agents[0], direct: true, settings: settings, app: app, next: nil)
         assertInstant(timing)
         XCTAssertEqual(app.account.agentConnections.activeID, app.agents[1])
-        XCTAssertEqual(homeAccount(app.navigation), app.agents[1])
+        XCTAssertEqual(homeAccount(app.shell), app.agents[1])
         try await assertRelaunchForgets(app.agents[0], app: app, opens: nil)
     }
 

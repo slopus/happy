@@ -227,11 +227,18 @@ final class HostedComposeAttachTests: XCTestCase {
     private func sendPhotoFromTheMenu() async throws {
         let plus = try XCTUnwrap(card.addControl as? UIControl, "the + is no control")
         XCTAssertFalse(plus.isHidden, "the empty chat hides its +")
+        let button = plus.convert(plus.bounds, to: nil)
+        XCTAssertTrue(card.convert(card.bounds, to: nil).contains(button) && button.width > 0, "the + isn't in the composer: \(button)")
         plus.sendActions(for: .touchUpInside)
         try await wait { self.navigation.presentedViewController is AttachSheetViewController }
         let sheet = try XCTUnwrap(navigation.presentedViewController as? AttachSheetViewController)
         try await Task.sleep(for: .milliseconds(600))
         sheet.view.layoutIfNeeded()
+        // A wide window's card hangs over the button that opened it.
+        if let menu = sheet.sheet?.card {
+            XCTAssertTrue(menu.minX < button.midX && button.midX < menu.maxX, "the card (\(menu)) isn't over the + (\(button))")
+            XCTAssertLessThanOrEqual(menu.maxY, button.minY, "the card covers the +")
+        }
         let grid = try XCTUnwrap(view("attach-grid", in: sheet.view) as? UICollectionView)
         try await wait { grid.visibleCells.count >= 2 }
         try XCTUnwrap(grid.cellForItem(at: IndexPath(item: 0, section: 0)) as? AttachGridCell).check.sendActions(for: .touchUpInside)

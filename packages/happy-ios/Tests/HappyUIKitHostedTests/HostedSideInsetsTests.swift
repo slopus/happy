@@ -156,8 +156,11 @@ final class HostedSideInsetsTests: XCTestCase {
             // Its size and centre: it may still be springing in.
             let frame = CGRect(x: bar.center.x - bar.bounds.width / 2, y: bar.center.y - bar.bounds.height / 2, width: bar.bounds.width, height: bar.bounds.height)
             let safe = page.view.safeAreaInsets
-            XCTAssertEqual(frame.minX, safe.left + 12, accuracy: 0.51)
-            XCTAssertEqual(frame.maxX, page.view.bounds.width - safe.right - 12, accuracy: 0.51)
+            // 12 in from the controls, and no wider than the messages, in the middle, on a screen wider than those.
+            let room = page.view.bounds.width - safe.left - safe.right
+            let side = max(12, (room - ContentWidth.maxWidth) / 2)
+            XCTAssertEqual(frame.minX, safe.left + side, accuracy: 0.51)
+            XCTAssertEqual(frame.maxX, page.view.bounds.width - safe.right - side, accuracy: 0.51)
             return frame
         }
         let none = lay()

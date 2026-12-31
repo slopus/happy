@@ -105,15 +105,15 @@ final class HostedPairingSetupWaitTests: XCTestCase {
         var installed: [Installed] = []
         nonisolated(unsafe) private var token: NSObjectProtocol?
 
-        init(window: UIWindow, navigation: UINavigationController) {
-            token = NotificationCenter.default.addObserver(forName: AppCoordinator.rootDidChange, object: window, queue: nil) { [weak self, weak navigation] _ in
+        init(window: UIWindow, shell: ShellViewController) {
+            token = NotificationCenter.default.addObserver(forName: AppCoordinator.rootDidChange, object: window, queue: nil) { [weak self, weak shell] _ in
                 MainActor.assumeIsolated {
-                    guard let self, let navigation else { return }
-                    let layer = navigation.view.layer
+                    guard let self, let shell else { return }
+                    let layer = shell.crossfadeView.layer
                     let fades = (layer.animationKeys() ?? []).compactMap { layer.animation(forKey: $0) as? CATransition }.filter { $0.type == .fade }.count
                     // The wait coming up over home is a transition too; a push is one whose destination is on the stack.
-                    let arriving = navigation.transitionCoordinator?.viewController(forKey: .to)
-                    self.installed.append(Installed(stack: navigation.viewControllers, pushed: arriving.map { navigation.viewControllers.contains($0) } ?? false, fades: fades))
+                    let arriving = shell.stackTransition?.viewController(forKey: .to)
+                    self.installed.append(Installed(stack: shell.stack, pushed: arriving.map { shell.stack.contains($0) } ?? false, fades: fades))
                 }
             }
         }
@@ -124,7 +124,7 @@ final class HostedPairingSetupWaitTests: XCTestCase {
     private struct App {
         let account: AccountController
         let context: AppContext
-        let navigation: UINavigationController
+        let shell: ShellViewController
         let window: UIWindow
         let coordinator: AppCoordinator
         let roots: Roots
@@ -138,16 +138,6 @@ final class HostedPairingSetupWaitTests: XCTestCase {
         }
         XCTFail("never: \(what)", file: file, line: line)
         throw CancellationError()
-    }
-
-    private func stack(in window: UIWindow) -> UINavigationController? {
-        var queue = [window.rootViewController].compactMap { $0 }
-        while !queue.isEmpty {
-            let next = queue.removeFirst()
-            if let navigation = next as? UINavigationController { return navigation }
-            queue += next.children
-        }
-        return nil
     }
 
     private func directory() throws -> URL {
@@ -179,21 +169,21 @@ final class HostedPairingSetupWaitTests: XCTestCase {
             window.isHidden = true
             hostWindow?.makeKey()
         }
-        let navigation = try XCTUnwrap(stack(in: window))
-        try await until("a root") { !navigation.viewControllers.isEmpty }
+        let shell = try XCTUnwrap(window.rootViewController as? ShellViewController)
+        try await until("a root") { !shell.stack.isEmpty }
         try await Task.sleep(for: .milliseconds(400))
-        return App(account: account, context: context, navigation: navigation, window: window, coordinator: coordinator, roots: Roots(window: window, navigation: navigation))
+        return App(account: account, context: context, shell: shell, window: window, coordinator: coordinator, roots: Roots(window: window, shell: shell))
     }
 
     /// The pairing screen over the first screen, its emoji up.
     private func scan(_ app: App, _ computer: Computer) async throws -> (AgentPairingViewController, AgentPairingView) {
-        XCTAssertTrue(app.navigation.viewControllers.first is StartViewController, "\(app.navigation.viewControllers)")
+        XCTAssertTrue(app.shell.stack.first is StartViewController, "\(app.shell.stack)")
         let payload: [String: Any] = ["v": 1, "a": "tcFixedVectorAddress", "p": 24781, "t": CanonicalBase64URL.encode(Data(repeating: 3, count: 32)),
                                       "n": "Kirill’s MacBook Pro", "e": Date().addingTimeInterval(60).timeIntervalSince1970 * 1000]
         let link = try PairingLink(PairingLink.prefix + CanonicalBase64URL.encode(JSONSerialization.data(withJSONObject: payload)))
         let service = PairingService(link: link, transport: computer, crypto: try PairingCrypto(privateKey: Data(repeating: 1, count: 32), nonce: Data(repeating: 4, count: 32)))
         let pairing = AgentPairingViewController(context: app.context, link: link, start: .scan, service: service)
-        app.navigation.pushViewController(pairing, animated: false)
+        app.shell.topViewController?.navigationController?.pushViewController(pairing, animated: false)
         let screen = try XCTUnwrap(pairing.view as? AgentPairingView)
         try await until("the emoji") { !screen.accept.isHidden && screen.accept.isEnabled }
         XCTAssertEqual(screen.emoji.string, "🌀 👗 ⏳ 👟")
@@ -205,7 +195,7 @@ final class HostedPairingSetupWaitTests: XCTestCase {
         return own + view.subviews.flatMap { $0.isHidden ? [] : labels(in: $0) }
     }
 
-    private func home(_ app: App) -> AgentHomeViewController? { app.navigation.viewControllers.first as? AgentHomeViewController }
+    private func home(_ app: App) -> AgentHomeViewController? { app.shell.stack.first as? AgentHomeViewController }
 
     /// Continue setup on your computer, standing over home.
     private func wait(over app: App) -> OnboardingNoticeViewController? {
@@ -229,13 +219,13 @@ final class HostedPairingSetupWaitTests: XCTestCase {
                        "one line while it finishes: no success, nothing to press")
 
         // Its home takes the pairing screen's place, dissolving, never pushed, with nothing between.
-        try await until("the computer's home alone on the stack") { self.home(app) != nil && app.navigation.viewControllers.count == 1 }
+        try await until("the computer's home alone on the stack") { self.home(app) != nil && app.shell.stack.count == 1 }
         XCTAssertEqual(app.roots.installed.count, 1, "\(app.roots.installed.map(\.stack))")
         let shown = try XCTUnwrap(app.roots.installed.first)
         XCTAssertEqual(shown.stack.count, 1)
         XCTAssertFalse(shown.pushed, "home was pushed forward")
         XCTAssertGreaterThan(shown.fades, 0, "the pairing screen didn't dissolve into what follows")
-        XCTAssertFalse(app.navigation.viewControllers.contains(pairing))
+        XCTAssertFalse(app.shell.stack.contains(pairing))
 
         // The computer said its setup isn't complete: the wait, at once, with a way past it.
         XCTAssertEqual(mark(app), .waiting)
@@ -260,7 +250,7 @@ final class HostedPairingSetupWaitTests: XCTestCase {
         await computer.say(Self.complete)
         try await until("home, with nothing over it") { self.home(app)?.presentedViewController == nil }
         XCTAssertNil(mark(app))
-        XCTAssertEqual(app.navigation.viewControllers.count, 1)
+        XCTAssertEqual(app.shell.stack.count, 1)
         // Never asked again, and never completed from the phone.
         let after = await computer.requests("/v0/onboarding").count
         try await Task.sleep(for: .milliseconds(500))
@@ -280,7 +270,7 @@ final class HostedPairingSetupWaitTests: XCTestCase {
             let app = try await launch(computer)
             let (_, screen) = try await scan(app, computer)
             screen.accept.onTap?()
-            try await until("the computer's home") { self.home(app) != nil && app.navigation.viewControllers.count == 1 }
+            try await until("the computer's home") { self.home(app) != nil && app.shell.stack.count == 1 }
             XCTAssertNil(mark(app), setup ?? "no route")
             try await Task.sleep(for: .milliseconds(700))
             XCTAssertNil(home(app)?.presentedViewController, "\(setup ?? "no route"): something came up over home")
@@ -301,12 +291,12 @@ final class HostedPairingSetupWaitTests: XCTestCase {
         let (pairing, screen) = try await scan(app, computer)
         screen.accept.onTap?()
         try await Task.sleep(for: .milliseconds(600))
-        XCTAssertTrue(app.navigation.topViewController === pairing, "it went on before the computer answered")
+        XCTAssertTrue(app.shell.topViewController === pairing, "it went on before the computer answered")
         XCTAssertTrue(app.account.agentConnections.accounts.isEmpty, "paired before the computer's proof")
         XCTAssertTrue(labels(in: screen).contains(AgentPairingView.waiting))
         XCTAssertFalse(screen.accept.isEnabled)
         await computer.answerThere()
-        try await until("the computer's home") { self.home(app) != nil && app.navigation.viewControllers.count == 1 }
+        try await until("the computer's home") { self.home(app) != nil && app.shell.stack.count == 1 }
         let confirms = await computer.requests("/handshake/confirm")
         XCTAssertEqual(confirms.count, 1)
         XCTAssertNil(home(app)?.presentedViewController)
@@ -424,8 +414,8 @@ final class HostedPairingSetupWaitTests: XCTestCase {
         let app = try await launch(computer)
         let (pairing, screen) = try await scan(app, computer)
         screen.decline.onTap?()
-        try await until("back on the first screen") { !app.navigation.viewControllers.contains(pairing) }
-        XCTAssertTrue(app.navigation.viewControllers.first is StartViewController)
+        try await until("back on the first screen") { !app.shell.stack.contains(pairing) }
+        XCTAssertTrue(app.shell.stack.first is StartViewController)
         try await until("the computer is told") { await !computer.requests("/handshake/reject").isEmpty }
         XCTAssertTrue(app.account.agentConnections.accounts.isEmpty)
         let confirms = await computer.requests("/handshake/confirm")
@@ -440,11 +430,11 @@ final class HostedPairingSetupWaitTests: XCTestCase {
         try await until("the refusal") { screen.question.string == PairingError.rejected.localizedDescription }
         XCTAssertTrue(screen.accept.isHidden)
         XCTAssertEqual(screen.decline.title, "Back")
-        XCTAssertTrue(app.navigation.topViewController === pairing)
+        XCTAssertTrue(app.shell.topViewController === pairing)
         XCTAssertTrue(app.account.agentConnections.accounts.isEmpty)
         XCTAssertEqual(app.roots.installed.count, 0)
         screen.decline.onTap?()
-        try await until("back on the first screen") { !app.navigation.viewControllers.contains(pairing) }
+        try await until("back on the first screen") { !app.shell.stack.contains(pairing) }
     }
 }
 #endif

@@ -94,6 +94,10 @@ final class HostedStickerPanelMotionTests: XCTestCase {
             try? await controller.agentConnections.remove(pairing.id)
             withExtendedLifetime(controller) {}
         }
+        // As the app does as it launches (`AppCoordinator`): it hears every
+        // keyboard from here, and knows none from an earlier run.
+        KeyboardHeightWatch.shared.start(in: window)
+        KeyboardHeightWatch.shared.forget()
         window.layoutIfNeeded()
         let list = try XCTUnwrap(find(AgentChatUltraList.self, in: chat.view)).list
         let loaded = try await until { chat.plans.count > 20 && list.newestLoadedView != nil }
