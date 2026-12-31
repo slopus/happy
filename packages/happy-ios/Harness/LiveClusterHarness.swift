@@ -169,11 +169,14 @@ final class LiveClusterHarness {
             kept = directory
         }
         let credentials: any AgentConnectionCredentialStore = if let kept { KeptCredentials(kept) } else { InMemoryAgentConnectionCredentialStore() }
+        let dark = arguments.contains("-dark")
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/live",
             credentialStore: InMemoryCredentialStore(), storeDirectory: kept,
             agentConnectionCredentialStore: credentials, agentTransport: { _ in transport() },
-            rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }
+            rnServerImport: { .confirmed(ServerConfig.defaultServerURL) },
+            // Each account's own setting, as picked in Appearance: the coordinator applies it over the window's style.
+            localSettingsFactory: { _ in InMemoryKeyValueStore(dark ? ["themePreference": "dark"] : [:]) }
         )
         self.account = account
         // As the app names this phone, so what it sends and the tools it registers are one device's.
@@ -202,7 +205,6 @@ final class LiveClusterHarness {
                     MainActor.assumeIsolated { coordinator?.appStateChanged(active: active) }
                 }
             }
-            if arguments.contains("-dark") { window.overrideUserInterfaceStyle = .dark }
             if let link = Self.value("-link", arguments).flatMap(URL.init(string:)) {
                 try? await Task.sleep(for: .seconds(3))
                 _ = coordinator.open(link)
