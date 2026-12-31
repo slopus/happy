@@ -1040,7 +1040,12 @@ private fun Outcome(title: String, message: String?, onRetry: (() -> Unit)?) {
 @Composable
 private fun CloudClaudePage(graph: AppGraph, nav: NavHostController, connectionId: String, asked: CloudDestination?) {
     val session = remember(connectionId) { graph.agentSessions.session(connectionId) } ?: return
-    val allowed = remember(session) { destinations(session) }
+    CloudClaudeFlow(session.client, remember(session) { destinations(session) }, asked, nav)
+}
+
+/** The setup token page over [client]: always sent as Claude's. */
+@Composable
+internal fun CloudClaudeFlow(client: com.slopus.happy.agent.AgentClient, allowed: List<CloudDestination>, asked: CloudDestination?, nav: NavHostController) {
     var destination by rememberSaveable { mutableStateOf(destinationFor(allowed, asked)) }
     CloudSecretFlow(
         title = stringResource(R.string.cloud_providers_add_setup_token),
@@ -1054,7 +1059,7 @@ private fun CloudClaudePage(graph: AppGraph, nav: NavHostController, connectionI
         initialVendor = CloudProviders.CLAUDE_CODE,
         add = { _, secret, to ->
             configuring(ConfigAction.ProviderConnect, providerKind(CloudProviders.CLAUDE_CODE)) {
-                CloudProviders.addCredential(session.client, CloudProviders.container(to, CloudProviders.CLAUDE_CODE), CloudProviders.CLAUDE_CODE, "oauth_token", secret.filterNot(Char::isWhitespace))
+                CloudProviders.addCredential(client, CloudProviders.container(to, CloudProviders.CLAUDE_CODE), CloudProviders.CLAUDE_CODE, "oauth_token", secret.filterNot(Char::isWhitespace))
             }
         },
         nav = nav,
@@ -1212,7 +1217,7 @@ internal fun CloudSecretScreen(
     // Held only while the page is up; never saved with its state.
     var secret by remember { mutableStateOf("") }
     val busy = phase == SecretPhase.Checking || phase == SecretPhase.Done
-    Screen(header = { StackHeader(title, onBack) }) {
+    Screen(header = { StackHeader(title, onBack) }, avoidKeyboard = true) {
         ItemList {
             SaveTo(allowed, destination, enabled = !busy, onPick = onDestination)
             when (phase) {

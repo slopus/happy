@@ -23,21 +23,21 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** On a small phone the key's field comes over the keyboard as it is typed in, and Add can be scrolled over it. */
+/** On a small phone the key's (or Claude setup token's) field comes over the keyboard as it is typed in, and Add can be scrolled over it. */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "w360dp-h640dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CloudApiKeyKeyboardTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
-    private fun typing() {
+    private fun typing(vendors: List<String> = API_KEY_VENDORS, vendor: String = CloudProviders.GEMINI) {
         rule.runOnUiThread { WindowCompat.setDecorFitsSystemWindows(rule.activity.window, false) }
         rule.setContent {
             HappyTheme {
                 CloudSecretScreen(
                     title = "Add API key", field = "API key", hint = null, done = "",
                     allowed = listOf(CloudDestination.Private, CloudDestination.Team), destination = CloudDestination.Private, onDestination = {},
-                    vendors = API_KEY_VENDORS, vendor = CloudProviders.GEMINI, onVendor = {}, phase = SecretPhase.Editing, onSubmit = {}, onRetry = {}, onBack = {},
+                    vendors = vendors, vendor = vendor, onVendor = {}, phase = SecretPhase.Editing, onSubmit = {}, onRetry = {}, onBack = {},
                 )
             }
         }
@@ -61,6 +61,8 @@ class CloudApiKeyKeyboardTest {
     }
 
     @Test fun theFieldAndAddClearTheKeyboard() = typing()
+
+    @Test fun theSetupTokensFieldAndAddClearTheKeyboard() = typing(emptyList(), CloudProviders.CLAUDE_CODE)
 
     @Test
     fun theFieldAndAddClearTheKeyboardInLargeText() {

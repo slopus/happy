@@ -144,6 +144,14 @@ class CloudApiKeyVendorTest {
     }
 
     @Test
+    fun aSetupTokenStillGoesAsClaudes() = served { server, client ->
+        rule.setHappyContent { CloudClaudeFlow(client, listOf(CloudDestination.Private), null, rememberNavController()) }
+        for (vendor in API_KEY_VENDORS) rule.node("cloudProviders.vendor.$vendor").assertDoesNotExist()
+        rule.node(CloudProvidersTags.GET_KEY).assertDoesNotExist()
+        assertEquals("""POST /v0/cloud/providers/private/credentials {"vendor":"claude-code","kind":"oauth_token","secret":"fake-token"}""", add(server, "fake-token"))
+    }
+
+    @Test
     fun aVendorThePageHasNoTabForIsNeverSentAsAnother() = served { server, client ->
         rule.setHappyContent { CloudApiKeyFlow(client, listOf(CloudDestination.Private), null, "mistral", rememberNavController()) }
         for (vendor in API_KEY_VENDORS) rule.node("cloudProviders.vendor.$vendor").assertIsNotSelected()

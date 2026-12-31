@@ -177,6 +177,17 @@ class ProviderMarksShots {
     @Test @Config(qualifiers = SMALL) fun geminiKeySmallDark() = geminiKey("small-dark", dark = true)
     @Test @Config(qualifiers = "de-$SMALL") fun geminiKeyGerman() = geminiKey("small-german")
     @Test @Config(qualifiers = "de-w320dp-h568dp-xhdpi") fun geminiKeyGermanSmallest() = geminiKey("smallest-german")
+    private fun setupToken(name: String, dark: Boolean = false) {
+        assumeTrue(dir != null)
+        dir!!.mkdirs()
+        val client = com.slopus.happy.agent.AgentClient(com.slopus.happy.connection.agentTransport("", 0, null, tailcatAvailable = false), "shots")
+        val both = listOf(com.slopus.happy.agent.CloudDestination.Private, com.slopus.happy.agent.CloudDestination.Team)
+        rule.setHappyContent(dark) { CloudClaudeFlow(client, both, null, androidx.navigation.compose.rememberNavController()) }
+        write("setup-token-$name")
+    }
+
+    @Test @Config(qualifiers = SMALL) fun setupTokenSmall() = setupToken("small-light")
+    @Test @Config(qualifiers = SMALL) fun setupTokenSmallDark() = setupToken("small-dark", dark = true)
     @Test fun geminiKeyPhone() = geminiKey("phone-light")
 
     @Test fun chooserLight() = chooser(dark = false)
