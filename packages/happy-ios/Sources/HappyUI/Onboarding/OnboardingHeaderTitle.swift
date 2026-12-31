@@ -56,6 +56,7 @@ final class OnboardingHeaderTitle {
             barWidth: navigation.navigationBar.bounds.width, safeArea: LayoutInsets(navigation.navigationBar.safeAreaInsets),
             leadingItems: leading + back, trailingItems: item?.rightBarButtonItems?.count ?? 0
         )
+        switcher.centre(overSafeAreaOf: navigation.view)
     }
 }
 #endif
