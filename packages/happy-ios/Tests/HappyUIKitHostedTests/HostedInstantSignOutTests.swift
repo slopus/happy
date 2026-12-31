@@ -426,7 +426,12 @@ final class HostedInstantSignOutTests: XCTestCase {
 
         await phone.kill()
         // What the relaunch deletes has nothing open on it, as after a kill.
-        XCTAssertEqual(openFiles(under: [folder] + [agentFolder].compactMap { $0 }), [], line: line)
+        // An agent's folder goes in the background once its engine has
+        // stopped (`Session.forget`), its many media files with it: that is
+        // let end. A database left open stays open.
+        let folders = [folder] + [agentFolder].compactMap { $0 }
+        try await until(10) { openFiles(under: folders).isEmpty }
+        XCTAssertEqual(openFiles(under: folders), [], line: line)
         let relaunched = phone.launch()
         await relaunched.restore()
         XCTAssertFalse(relaunched.accounts.contains { $0.id == id }, "the account came back after a relaunch", line: line)
