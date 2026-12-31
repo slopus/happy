@@ -326,11 +326,11 @@ public final class ShellViewController: UIViewController {
         phone.transitionCoordinator ?? main.transitionCoordinator ?? sidebar.transitionCoordinator
     }
 
-    /// What an account switch dissolves: the whole split beside the
-    /// sidebar, the phone's stack otherwise.
-    var crossfadeView: UIView {
-        isExpanded ? (split?.view ?? phone.view) : phone.view
-    }
+    /// What an account switch dissolves: the whole split where there is
+    /// one, the phone's stack otherwise. The split even while it is one
+    /// stack: the first account's home unfolds it, and the stack leaves the
+    /// window then, its dissolve with it.
+    var crossfadeView: UIView { split?.view ?? phone.view }
 
     /// The sidebar is beside the main panel, rather than hidden.
     var showsSidebar: Bool {
