@@ -205,14 +205,6 @@ final class HostedSidebarArrangeTests: XCTestCase {
         @objc private func tick(_ link: CADisplayLink) {
             if began == 0 { began = link.timestamp }
             let uncommitted = home.list.list.loadedItemViews.contains { hostedUncommitted($0.layer) }
-            let early = HostedSidebarArrangeTests.rows(home), stamp = link.timestamp - began
-            let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, false, 2_000_001) { [home] _, _ in
-                MainActor.assumeIsolated {
-                    let late = HostedSidebarArrangeTests.rows(home)
-                    for (id, box) in late { if let was = early[id], abs(was.minY - box.minY) > 8 { print("DBGR \(String(format: "%.3f", stamp)) \(id) before=\(was.minY) after=\(box.minY) uncommitted=\(uncommitted)") } }
-                }
-            }
-            CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
             if !uncommitted {
                 let picture = home.list.arranger.picture.map { HostedSidebarArrangeTests.place($0, $0.bounds, in: home.window) }
                 frames.append(Frame(time: link.timestamp, read: CACurrentMediaTime(), finger: point, picture: picture, rows: HostedSidebarArrangeTests.rows(home), released: released != nil, covered: HostedSidebarArrangeTests.covered(home),

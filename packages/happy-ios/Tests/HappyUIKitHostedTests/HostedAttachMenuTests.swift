@@ -693,7 +693,9 @@ final class HostedAttachMenuTests: XCTestCase {
         let rest = try XCTUnwrap(opening.last).clip
         XCTAssertEqual(rest.midX, card.midX, accuracy: 0.5)
         XCTAssertEqual(rest.midY, card.midY, accuracy: 0.5)
-        XCTAssertTrue(rest.minX < button.midX && button.midX < rest.maxX && rest.maxY <= button.minY, "the card (\(rest)) isn't over the + (\(button))")
+        XCTAssertTrue(rest.minX < button.midX && button.midX < rest.maxX
+                        // Whole above it, unless the window is too short for that (an iPhone Duo open): then from its top.
+                        && (rest.maxY <= button.minY || rest.minY == sheet.view.safeAreaInsets.top + AttachMenuMetrics.cardMargin), "the card (\(rest)) isn't over the + (\(button))")
         let shown = opening.filter { $0.clip.width > 0 }
         XCTAssertTrue(shown.allSatisfy { abs($0.clip.width - rest.width) < 0.5 }, "it grew: \(shown.prefix(12).map { Int($0.clip.width) })")
         XCTAssertGreaterThanOrEqual(Set(shown.map { Int($0.clip.minY) }).count, 5, "it didn't slide in")

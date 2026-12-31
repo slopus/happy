@@ -239,7 +239,10 @@ final class HostedComposeAttachTests: XCTestCase {
         if let menu = sheet.sheet?.card {
             let button = plus.convert(plus.bounds, to: nil)
             XCTAssertTrue(menu.minX < button.midX && button.midX < menu.maxX, "the card (\(menu)) isn't over the + (\(button))")
-            XCTAssertLessThanOrEqual(menu.maxY, button.minY, "the card covers the +")
+            // Whole above it, unless the window is too short for that (an iPhone Duo open): then from its top.
+            if menu.minY > sheet.view.safeAreaInsets.top + AttachMenuMetrics.cardMargin {
+                XCTAssertLessThanOrEqual(menu.maxY, button.minY, "the card covers the +")
+            }
         }
         let grid = try XCTUnwrap(view("attach-grid", in: sheet.view) as? UICollectionView)
         try await wait { grid.visibleCells.count >= 2 }
