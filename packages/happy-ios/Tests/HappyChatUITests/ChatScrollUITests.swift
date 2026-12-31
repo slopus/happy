@@ -1,6 +1,18 @@
 import ObjectiveC
 import XCTest
 
+extension XCUIApplication {
+    /// The bar's first button: Back, where something is pushed. An open Duo
+    /// keeps its bar's buttons at the window's side, in a toolbar outside
+    /// the navigation bar.
+    var barButton: XCUIElement {
+        let side = toolbars.buttons["BackButton"].firstMatch
+        if side.exists { return side }
+        let first = navigationBars.buttons.firstMatch
+        return first.exists || !toolbars.buttons.firstMatch.exists ? first : toolbars.buttons.firstMatch
+    }
+}
+
 /// XCUITest waits for the app to be idle before and after every action, and
 /// gives up only after a minute. The harness's chat never goes idle for it,
 /// so each action would wait out the minute. Best effort: the wait is

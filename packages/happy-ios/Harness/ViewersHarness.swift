@@ -105,7 +105,7 @@ private actor ViewersServer: AgentTransport {
         }
         if let picture = Self.picture(path) { return HTTP1Response(status: 200, headers: ["content-type": "image/png"], body: picture) }
         if path.contains("/agents/launch-agent/messages") { return ok(Self.transcript) }
-        if path.hasSuffix("/agents/launch-agent/bootstrap") {
+        if path.prefix(while: { $0 != "?" }).hasSuffix("/agents/launch-agent/bootstrap") {
             return ok(#"{"agent":{"id":"launch-agent","workspaceId":"w1","status":"idle"},"pending":[],"slashCommands":[]}"#)
         }
         if path.hasPrefix("/v0/artifacts/todos/todos?") { return ok(Self.todos) }

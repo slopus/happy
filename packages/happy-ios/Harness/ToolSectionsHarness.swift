@@ -112,7 +112,7 @@ private struct ToolSectionsComputer: AgentTransport {
                 ]),
             ])
             value = .object(["hasMore": .bool(false), "runs": .array(streams ? [live] : [earlier, live])])
-        } else if path.hasSuffix("/agents/sections/bootstrap") {
+        } else if path.prefix(while: { $0 != "?" }).hasSuffix("/agents/sections/bootstrap") {
             value = .object(["agent": .object(["id": .string("sections"), "workspaceId": .string("w"), "status": .string("working")]), "pending": .array([])])
         } else if chief, path.hasPrefix("/v0/health") {
             value = Self.health

@@ -35,7 +35,7 @@ final class ComposeListUITests: XCTestCase {
     }
 
     private func back() {
-        app.navigationBars.buttons.firstMatch.tap()
+        app.barButton.tap()
         sleep(1)
     }
 

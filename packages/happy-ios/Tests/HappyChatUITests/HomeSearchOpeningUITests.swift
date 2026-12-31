@@ -131,7 +131,7 @@ final class HomeSearchOpeningUITests: XCTestCase {
             found.tap()
             XCTAssertTrue(app.textViews["composer"].waitForExistence(timeout: 10))
             sleep(1)
-            let back = app.navigationBars.buttons.firstMatch
+            let back = app.barButton
             XCTAssertTrue(back.isHittable, "no way back in the header")
             XCTAssertTrue(app.descendants(matching: .any)["chat-title"].isHittable, "no title in the header")
             if swipes {
@@ -177,7 +177,7 @@ final class HomeSearchOpeningUITests: XCTestCase {
         let composer = app.textViews["composer"]
         XCTAssertTrue(composer.waitForExistence(timeout: 10))
         sleep(1)
-        let back = app.navigationBars.buttons.firstMatch, title = app.descendants(matching: .any)["chat-title"]
+        let back = app.barButton, title = app.descendants(matching: .any)["chat-title"]
         let places = [back.frame, title.frame]
         for _ in 0..<2 {
             edgeSwipe(to: 0.15)

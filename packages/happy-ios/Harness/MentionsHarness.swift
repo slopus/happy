@@ -138,7 +138,7 @@ private struct MentionsServer: AgentTransport {
         if path.contains("/agents/launch-agent/messages") {
             return HTTP1Response(status: 200, body: try JSONEncoder().encode(Self.history))
         }
-        if path.hasSuffix("/agents/launch-agent/bootstrap") {
+        if path.prefix(while: { $0 != "?" }).hasSuffix("/agents/launch-agent/bootstrap") {
             return ok(#"{"agent":{"id":"launch-agent","workspaceId":"w1","status":"idle"},"pending":[],"slashCommands":[]}"#)
         }
         return HTTP1Response(status: 404, body: Data(#"{"error":"Not here.","code":"not_found"}"#.utf8))

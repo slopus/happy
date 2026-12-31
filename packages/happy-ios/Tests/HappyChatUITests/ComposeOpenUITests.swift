@@ -80,11 +80,11 @@ final class ComposeOpenUITests: XCTestCase {
     }
 
     private func back(thread: Bool = false) {
-        app.navigationBars.buttons.firstMatch.tap()
+        app.barButton.tap()
         if thread {
             XCTAssertTrue(app.buttons["new-tab-thread"].waitForExistence(timeout: 10), "Back didn't come back to the New Tab page")
             sleep(1)
-            app.navigationBars.buttons.firstMatch.tap()
+            app.barButton.tap()
         }
         XCTAssertTrue(app.buttons["compose"].waitForExistence(timeout: 10))
         sleep(1)

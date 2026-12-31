@@ -162,7 +162,7 @@ private actor DemoComputer: AgentTransport {
             }
         } else if path.contains("/messages?") {
             value = .object(["hasMore": .bool(false), "runs": .array(history(String(path.split(separator: "/")[2])))])
-        } else if path.hasSuffix("/bootstrap"), path.hasPrefix("/v0/agents/") {
+        } else if path.prefix(while: { $0 != "?" }).hasSuffix("/bootstrap"), path.hasPrefix("/v0/agents/") {
             let id = String(path.split(separator: "/")[2])
             value = .object(["agent": .object(["id": .string(id), "workspaceId": .string("w"), "status": .string(status(id))]), "pending": .array([]),
                              "mode": .object(["providerId": .string("claude"), "modelId": .string("anthropic/sonnet-5"), "effort": .string("medium"),

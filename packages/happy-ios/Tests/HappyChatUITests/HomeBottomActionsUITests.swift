@@ -40,7 +40,7 @@ final class HomeBottomActionsUITests: XCTestCase {
         compose.tap()
         XCTAssertTrue(app.buttons["new-tab-thread"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.searchFields["search-field"].exists)
-        app.navigationBars.buttons.firstMatch.tap()
+        app.barButton.tap()
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         XCTAssertTrue(compose.exists)
         capture("home-bottom-actions-restored")

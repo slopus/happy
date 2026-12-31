@@ -71,7 +71,7 @@ final class ServerDocumentUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 20))
         app.typeText("Groceries\n")
         sleep(1)
-        app.navigationBars.buttons.firstMatch.tap()
+        app.barButton.tap()
         XCTAssertTrue(any(app, "compose").waitForExistence(timeout: 10), "home")
         XCTAssertFalse(any(app, "new-tab-thread").exists, "not the list")
         func rows(_ name: String) -> Int { app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'row:' AND label CONTAINS %@", name)).count }
@@ -94,7 +94,7 @@ final class ServerDocumentUITests: XCTestCase {
         XCTAssertTrue(app.textFields["server-document-title"].waitForExistence(timeout: 20))
     }
 
-    private func back(_ app: XCUIApplication) { app.navigationBars.buttons["BackButton"].firstMatch.tap() }
+    private func back(_ app: XCUIApplication) { app.barButton.tap() }
 
     private func edgeSwipe(_ app: XCUIApplication) {
         let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
@@ -248,7 +248,7 @@ final class ServerDocumentUITests: XCTestCase {
             XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 20), "\(id): being typed in")
             sleep(3)
             XCTAssertEqual(updates(app), "0", "\(id): open, with a caret in it")
-            app.navigationBars.buttons.firstMatch.tap()
+            app.barButton.tap()
             XCTAssertTrue(any(app, "compose").waitForExistence(timeout: 20), "home")
             sleep(3)
             XCTAssertEqual(updates(app), "0", "\(id): closed again")
