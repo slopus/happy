@@ -82,8 +82,8 @@ final class HostedHomeInsetsTests: XCTestCase {
         let pill = try XCTUnwrap(app.field)
         XCTAssertEqual(pill.minY, app.navigation.navigationBar.frame.maxY + HomeSearchLayout.Metrics.top, "search is first under the bar")
         XCTAssertGreaterThanOrEqual(loaded.top, pill.maxY + HomeSearchLayout.Metrics.gap, "rows start under search")
-        let microphone = try XCTUnwrap(app.microphone)
-        XCTAssertGreaterThanOrEqual(loaded.bottom, app.window.bounds.height - microphone.minY, "the list ends above the toolbar's buttons")
+        let foot = try app.foot()
+        XCTAssertGreaterThanOrEqual(loaded.bottom, app.window.bounds.height - foot, "the list ends above the toolbar's buttons")
         capture(app.window, "computer-1-loaded")
 
         for scrolled in [false, true] {
@@ -92,7 +92,7 @@ final class HostedHomeInsetsTests: XCTestCase {
                 if scrolled { try await scrollToEnd(sidebar) } else { sidebar.setContentOffsetY(-loaded.top); try await Task.sleep(for: .milliseconds(100)) }
                 let last = app.frame(of: Self.rows.last!.id) ?? .null
                 if scrolled {
-                    XCTAssertLessThanOrEqual(last.maxY, microphone.minY, "\(leg): the last row is under the toolbar before leaving")
+                    XCTAssertLessThanOrEqual(last.maxY, foot, "\(leg): the last row is under the toolbar before leaving")
                 } else {
                     XCTAssertEqual(app.frame(of: "space:0"), first, leg)
                 }
@@ -108,8 +108,8 @@ final class HostedHomeInsetsTests: XCTestCase {
                 if scrolled {
                     let after = try XCTUnwrap(app.frame(of: Self.rows.last!.id), leg)
                     XCTAssertEqual(after.minY, last.minY, accuracy: 0.5, "\(leg): the list moved")
-                    let microphone = try XCTUnwrap(app.microphone, leg)
-                    XCTAssertLessThanOrEqual(after.maxY, microphone.minY, "\(leg): the last row went under the toolbar")
+                    XCTAssertEqual(try app.foot(), foot, leg)
+                    XCTAssertLessThanOrEqual(after.maxY, foot, "\(leg): the last row went under the toolbar")
                     if way == .back { capture(app.window, "computer-2-end-after-back") }
                 } else {
                     XCTAssertEqual(app.frame(of: "space:0"), first, "\(leg): the first row isn't where it first showed")
@@ -131,7 +131,7 @@ final class HostedHomeInsetsTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertEqual(sidebar.contentInsets, loaded)
         let last = try XCTUnwrap(app.frame(of: Self.rows.last!.id))
-        XCTAssertLessThanOrEqual(last.maxY, try XCTUnwrap(app.microphone).minY)
+        XCTAssertLessThanOrEqual(last.maxY, try app.foot())
         capture(app.window, "computer-2-end-after-back")
         sidebar.setContentOffsetY(-loaded.top)
         try await Task.sleep(for: .milliseconds(200))
@@ -146,7 +146,12 @@ final class HostedHomeInsetsTests: XCTestCase {
         let list = try XCTUnwrap(app.legacyList)
         let loaded = list.viewportInsets
         XCTAssertFalse(app.navigation.isToolbarHidden, "the legacy home shows compose in its toolbar")
-        XCTAssertGreaterThan(loaded.bottom, app.window.safeAreaInsets.bottom, "the list ends above the toolbar")
+        // A toolbar that runs down an iPhone Duo's side takes no room at the foot.
+        if app.navigation.traitCollection.verticalBarEdgeIsSet {
+            XCTAssertEqual(loaded.bottom, app.window.safeAreaInsets.bottom, "the list ends above the home indicator")
+        } else {
+            XCTAssertGreaterThan(loaded.bottom, app.window.safeAreaInsets.bottom, "the list ends above the toolbar")
+        }
         let first = try XCTUnwrap(list.settledFrame(at: 0))
         capture(app.window, "legacy-1-loaded")
 
@@ -315,6 +320,15 @@ struct HomeApp {
     var microphone: CGRect? {
         guard let button = subview(RecordButton.self, in: window), button.bounds.height > 0 else { return nil }
         return button.convert(button.bounds, to: window)
+    }
+
+    /// Where a computer's home has its foot, in the window: the toolbar's
+    /// buttons, or, beside an iPhone Duo's vertical bar, where home has no
+    /// toolbar, the home indicator's room.
+    func foot() throws -> CGFloat {
+        guard navigation.traitCollection.verticalBarEdgeIsSet else { return try XCTUnwrap(microphone).minY }
+        XCTAssertTrue(navigation.isToolbarHidden, "a toolbar beside the vertical bar")
+        return window.bounds.height - window.safeAreaInsets.bottom
     }
 
     /// Search's pill, at the head of the list.

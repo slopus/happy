@@ -133,7 +133,9 @@ final class HostedPhotoEditorTests: XCTestCase {
         XCTAssertEqual(preview.chromeAlpha, 1)
         // Fitted to the whole screen, as Telegram's gallery fits it.
         let picture = page.pictureFrame(in: preview.view, natural: nil)
-        XCTAssertEqual(picture.width, preview.view.bounds.width, accuracy: 1)
+        let screen = preview.view.bounds.size
+        XCTAssertTrue(abs(picture.width - screen.width) <= 1 && picture.height <= screen.height + 1
+                        || abs(picture.height - screen.height) <= 1 && picture.width <= screen.width + 1, "\(picture) in \(screen)")
     }
 
     func testDismissingThePresenterRemovesViewer() async throws {

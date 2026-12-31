@@ -106,7 +106,7 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
     }
 
     /// The drawer is an iPhone's: an iPad has the same places, and Settings,
-    /// in its sidebar (`testAnIPadsSidebarHasThePlacesAndEachOpensBesideIt`,
+    /// in its sidebar (`testAnIPadsPlacesOpenFromNewTabBesideTheSidebar`,
     /// `HostedSidebarChromeTests.testAnAgentsSettingsAndComposeAreAtTheFoot`).
     private func rig(splits: Bool = false) async throws -> Rig {
         if !splits { try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "an iPad keeps its sidebar") }
@@ -434,32 +434,31 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         XCTAssertEqual(drawer.shownId, Drawer.homeId)
     }
 
-    /// An iPad's counterpart of the drawer: its places are rows of the
-    /// sidebar, each opens in the main panel with home still beside it, a
+    /// An iPad's counterpart of the drawer: its places open from compose's
+    /// New Tab, in the main panel with home still beside them, a
     /// call's way home reaches that home from any of them, and another root
     /// takes the home away.
-    func testAnIPadsSidebarHasThePlacesAndEachOpensBesideIt() async throws {
+    func testAnIPadsPlacesOpenFromNewTabBesideTheSidebar() async throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "an iPhone has the drawer")
         let rig = try await rig(splits: true)
         try await wait("split") { rig.shell.isExpanded }
         XCTAssertNil(PhoneDrawer.of(rig.navigation), "a drawer beside the sidebar")
         let list = try XCTUnwrap(Self.subview(SidebarList.self, in: rig.home.view))
-        let places = ["direct:artifacts", "direct:plugins", "direct:pipelines", "direct:memory"]
-        try await wait("the sidebar's places") { Set(places).isSubset(of: self.drawn(list)) }
-        for id in places {
-            try await wait("\(id) drawn") { list.view(for: id) != nil }
-            let row = try XCTUnwrap(list.view(for: id))
-            list.tap(row, at: CGPoint(x: row.box.midX, y: row.box.midY))
-            try await wait("\(id) opened") { rig.shell.stack.count == 2 && rig.shell.stackTransition == nil && list.selectedRowId == id }
-            let page = try XCTUnwrap(rig.shell.topViewController)
-            switch id {
-            case "direct:artifacts": XCTAssertTrue(page is ArtifactsViewController, "\(page)")
-            case "direct:plugins": XCTAssertTrue(page is PluginsViewController, "\(page)")
-            case "direct:pipelines": XCTAssertTrue(page is PipelinesViewController, "\(page)")
-            default: XCTAssertTrue(page is MemoryViewController, "\(page)")
-            }
+        XCTAssertTrue(drawn(list).contains("task:notes"), "\(drawn(list))")
+        XCTAssertFalse(drawn(list).contains { ["direct:artifacts", "direct:plugins", "direct:pipelines", "direct:memory"].contains($0) }, "a place among the sidebar's rows")
+        let places: [(NewTabViewController.Option, UIViewController.Type)] = [
+            (.artifacts, ArtifactsViewController.self), (.plugins, PluginsViewController.self),
+            (.activity, FeedViewController.self), (.memory, MemoryViewController.self),
+        ]
+        for (place, kind) in places {
+            XCTAssertFalse(rig.home.bottomBar.compose.isHidden)
+            rig.home.bottomBar.compose.sendActions(for: .primaryActionTriggered)
+            try await wait("New Tab for \(place)") { rig.shell.topViewController is NewTabViewController && rig.shell.stackTransition == nil }
+            (rig.shell.topViewController as? NewTabViewController)?.open(place)
+            try await wait("\(place) opened") { rig.shell.topViewController.map { type(of: $0) == kind } == true && rig.shell.stackTransition == nil }
+            XCTAssertEqual(rig.shell.stack.count, 2, "\(place): \(rig.shell.stack)")
             XCTAssertTrue(rig.shell.agentHome === rig.home)
-            XCTAssertNotNil(rig.home.viewIfLoaded?.window, "home isn't beside \(id)")
+            XCTAssertNotNil(rig.home.viewIfLoaded?.window, "home isn't beside \(place)")
         }
         rig.shell.topViewController?.navigationController?.pushViewController(UIViewController(), animated: false)
         XCTAssertTrue(rig.shell.agentHome === rig.home)

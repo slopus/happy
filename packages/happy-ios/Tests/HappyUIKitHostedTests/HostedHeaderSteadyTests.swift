@@ -116,7 +116,7 @@ final class HostedHeaderSteadyTests: XCTestCase {
             let first = try XCTUnwrap(rows.min { $0.frame.minY < $1.frame.minY })
             return Where(
                 bar: navigation.navigationBar.convert(navigation.navigationBar.bounds, to: window),
-                switcher: switcher.convert(switcher.bounds, to: window).integral,
+                switcher: switcher.convert(switcher.bounds, to: window),
                 // In its lane: the lane lifts it away as the status comes.
                 // Rounded past float noise from a fractional width.
                 name: name.frame.rounded(),
@@ -137,7 +137,11 @@ final class HostedHeaderSteadyTests: XCTestCase {
             let seen = try now()
             if index < 2 { capture(window, "\(index + 2)-legacy-home-\(state)") }
             XCTAssertEqual(seen.bar, live.bar, "the bar moved at \(state)")
-            XCTAssertEqual(seen.switcher.origin, live.switcher.origin, "the switcher moved at \(state)")
+            // A centred title grows about its middle, where the screen is
+            // wider than its name and status need (an iPhone Duo open).
+            let centred = home.navigationItem.titleView === switcher
+            XCTAssertEqual(centred ? seen.switcher.midX : seen.switcher.minX, centred ? live.switcher.midX : live.switcher.minX, accuracy: 0.5, "the switcher moved at \(state)")
+            XCTAssertEqual(seen.switcher.minY, live.switcher.minY, "the switcher moved at \(state)")
             XCTAssertEqual(seen.switcher.height, live.switcher.height)
             XCTAssertEqual(seen.name.origin, live.name.origin, "the account's name moved at \(state)")
             XCTAssertEqual(seen.list, live.list, "the list moved at \(state)")
@@ -246,12 +250,17 @@ final class HostedHeaderSteadyTests: XCTestCase {
         let name = switcher.nameLabel
         /// The switcher's width follows its title; its place doesn't: an
         /// item's left edge, a centred title's (an iPhone's) middle.
+        var middle: CGFloat?
         func frames() -> [CGRect] {
             window.layoutIfNeeded()
             // The bar's glass round it is placed in fractions of a point.
             let exact = switcher.convert(switcher.bounds, to: window)
             let switcherFrame = exact.rounded()
-            let x = home.navigationItem.titleView === switcher ? exact.midX.rounded() : switcherFrame.minX
+            // A middle to the point of where it first stood: one that stands
+            // on half a point (an open iPhone Duo's) rounds either way.
+            let first = middle ?? exact.midX
+            middle = first
+            let x = home.navigationItem.titleView === switcher ? (exact.midX - first).rounded() : switcherFrame.minX
             // The name in its lane: the lane lifts it away as the status comes.
             return [navigation.navigationBar, sidebar].map { $0.convert($0.bounds, to: window) } + [name.frame.rounded()]
                 + [CGRect(x: x, y: switcherFrame.minY, width: 0, height: switcherFrame.height)]

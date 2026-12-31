@@ -480,7 +480,9 @@ final class HostedLandingTests: DirectoryTestCase {
                 await api.resume()
                 // Longer than it waits for a menu to go.
                 try await Task.sleep(for: .milliseconds(2600))
-                let adds = meanwhile == .nothing || meanwhile == .newerLink
+                // Beside the sidebar a screen pushed in the main panel leaves
+                // home where it was, still on screen: it adds over them.
+                let adds = meanwhile == .nothing || meanwhile == .newerLink || (meanwhile == .pushed && shell.isExpanded)
                 XCTAssertEqual(presented() is CloudNavigationController, adds, "\(what): \(String(describing: presented()))")
                 if !adds { XCTAssertTrue(presented() === over, what) }
                 XCTAssertEqual(context.account.isAddingAccount, adds, what)

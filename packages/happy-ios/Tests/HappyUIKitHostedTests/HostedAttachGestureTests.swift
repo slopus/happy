@@ -123,9 +123,11 @@ final class HostedAttachGestureTests: XCTestCase {
         XCTAssertEqual(sheet.top, layout.expandedTop)
         XCTAssertEqual(sheet.drop, 0)
 
-        // Down 150 of 217 slowly: past half, so to rest.
-        try await drag(sheet, at: try middle(sheet), by: Array(repeating: 15, count: 10), speed: 0, each: { [unowned sheet] index in
-            XCTAssertEqual(sheet.top, layout.expandedTop + CGFloat(index + 1) * 15, accuracy: 0.5, "the top doesn't follow the finger")
+        // Down seven tenths of the way slowly (150 of 217 points on an
+        // iPhone, more in a taller window): past half, so to rest.
+        let step = ((layout.restTop - layout.expandedTop) * 0.07).rounded()
+        try await drag(sheet, at: try middle(sheet), by: Array(repeating: step, count: 10), speed: 0, each: { [unowned sheet] index in
+            XCTAssertEqual(sheet.top, layout.expandedTop + CGFloat(index + 1) * step, accuracy: 0.5, "the top doesn't follow the finger")
         })
         XCTAssertFalse(sheet.expanded)
         try await Task.sleep(for: .milliseconds(600) + .seconds(pace))
