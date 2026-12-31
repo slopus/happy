@@ -5,6 +5,31 @@ import { SandboxConfigSchema } from '@/persistence';
 import { eventually, SessionWriteScopeFixture } from '@/testing/sessionWriteScopeFixture';
 import type { ScopeRequest } from './sessionWriteScope';
 
+// Use the real daemon, SDK and encrypted message history. Only the model is a loopback fixture.
+it.skipIf(process.env.HAPPY_SCOPE_PROJECT_SMOKE !== '1')('protected Claude Project completes first and follow-up messages on the same worker', async () => {
+    expect(process.platform).toBe('darwin');
+    const fixture = new SessionWriteScopeFixture({ provider: 'claude', encryptionVariant: 'dataKey' });
+    try {
+        await fixture.start();
+        await fixture.waitDaemonConnection(true);
+        const id = await fixture.spawnSession(fixture.project, SandboxConfigSchema.parse({ sessionIsolation: 'workspace', networkMode: 'allowed' }));
+        const worker = async () => (await fixture.children()).find(child => child.happySessionId === id)?.pid;
+        const pid = await worker();
+        expect(pid).toBeTruthy();
+        for (const marker of ['scope-marker-first', 'scope-marker-followup']) {
+            await fixture.send(id, marker);
+            await fixture.waitReply(id, marker, marker === 'scope-marker-first' ? 90_000 : undefined);
+            expect(await worker()).toBe(pid);
+        }
+        // A normal, unprotected session cannot produce an authenticated scope request.
+        expect(await fixture.scopeRequest(id, fixture.tools)).toMatchObject({ sessionId: id, generation: String(pid), state: 'pending' });
+        expect(fixture.failures).toEqual([]);
+    } catch (error) {
+        console.error(await fixture.diagnostics().catch(() => 'Project startup diagnostics unavailable'));
+        throw error;
+    } finally { await fixture.close(); }
+});
+
 describe.skipIf(process.env.HAPPY_SCOPE_SERVER_INTEGRATION !== '1' || !['darwin', 'linux'].includes(process.platform)).each([
     { provider: 'codex' as const, encryptionVariant: 'legacy' as const },
     { provider: 'codex' as const, encryptionVariant: 'dataKey' as const },

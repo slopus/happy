@@ -343,7 +343,7 @@ export class SessionWriteScopeFixture {
     }
     async messages(id: string): Promise<StoredMessage[]> { return (await this.http(`/v3/sessions/${id}/messages?limit=500`)).body.messages; }
     decode(content: string, id: string) { return decrypt(this.sessionKey(id), this.options.encryptionVariant, Buffer.from(content, 'base64')); }
-    async waitReply(id: string, marker: string) {
+    async waitReply(id: string, marker: string, timeout?: number) {
         return eventually(async () => {
             const messages = await this.messages(id);
             const reply = messages.find(message => {
@@ -354,7 +354,7 @@ export class SessionWriteScopeFixture {
             });
             return reply && messages.some(message => message.seq > reply.seq && this.decode(message.content.c, id)?.content?.ev?.t === 'turn-end')
                 ? reply : undefined;
-        }, `stored reply and completed turn ${marker}`);
+        }, `stored reply and completed turn ${marker}`, timeout);
     }
     async session(id: string) {
         const sessions = (await this.http('/v1/sessions')).body.sessions;

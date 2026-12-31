@@ -35,7 +35,7 @@ import { deliverAutomationConversation } from './automations/automationConversat
 import { scopeResumeSelection } from './sessionWriteScopeRestart';
 import { applySimulatorLaunch, simulatorLaunch } from '@/sandbox/iosSimulator';
 import { readMachineSandboxPolicyMode } from '@/sandbox/sandboxPolicy';
-import { createSessionWriteScopeRuntime, isSessionWriteScopeLaunch, type SessionWriteScopeRuntime } from './sessionWriteScopeRuntime';
+import { scopedMacLaunchRefusal, createSessionWriteScopeRuntime, isSessionWriteScopeLaunch, type SessionWriteScopeRuntime } from './sessionWriteScopeRuntime';
 import { CheckpointRetention } from '@/checkpoint/checkpointRetention';
 import { CheckpointRetentionSchedule } from '@/checkpoint/checkpointRetentionSchedule';
 /** Happy daemon lifecycle, child-session spawning and resumption, and browser attention delivery. */
@@ -3134,6 +3134,11 @@ export async function startDaemon(): Promise<void> {
       }
       // Its launcher takes no extra pipe, so the launch capability could not reach the child (not advertised there).
       if (appWarmLaunchToken && standaloneWindows) return { type: 'error', errorMessage: 'A warm app session cannot start on this launcher' };
+      const sandboxRefusal = await scopedMacLaunchRefusal(env.HAPPY_WRITE_SCOPE_SESSION);
+      if (sandboxRefusal) {
+        logger.debug('[DAEMON RUN] PROJECT_SANDBOX_APPLY_DENIED');
+        return sandboxRefusal;
+      }
       const workspaceReservation = contextWorkspace && !onOwnedChild
         ? await contextWorkspace.beginManualLaunch([cwd, ...readAdditionalDirectoriesEnvironment(env)]) : null;
       if (workspaceReservation && !workspaceReservation.acquired) return manualLaunchRefusal(workspaceReservation);
