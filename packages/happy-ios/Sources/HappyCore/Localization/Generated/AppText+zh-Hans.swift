@@ -2561,8 +2561,6 @@ extension SimplifiedChineseText {
     public var native_chatGPTSignIn_notMatched: String { "ChatGPT 的响应与此次登录不匹配。请重试。" }
     public var native_chatPages_setting: String { "聊天页面（预览）" }
     public var native_chatPages_settingFooter: String { "从聊天界面滑动即可查看其动态、更改和浏览器，消息栏下方有小标签页。适用于你接下来打开的聊天。" }
-    public var native_chatPages_contextRing: String { "上下文环" }
-    public var native_chatPages_contextRingFooter: String { "启用聊天页面后，上下文的占用情况会显示为模型名称后的小圆环，或消息栏下方的一条线。" }
     public var native_chatPages_subtleSend: String { "柔和发送按钮" }
     public var native_chatPages_subtleSendFooter: String { "启用聊天页面后，发送和麦克风按钮的颜色会与消息栏略有差异，或显示为白色。" }
     public var native_chatPages_chat: String { "聊天" }

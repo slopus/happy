@@ -1117,8 +1117,6 @@
   "native.chatGPTSignIn.notMatched": "ChatGPT からの応答がこのサインインと一致しませんでした。もう一度お試しください。",
   "native.chatPages.setting": "チャットページ（プレビュー）",
   "native.chatPages.settingFooter": "チャットからスワイプすると、アクティビティ、変更、ブラウザに移動できます。メッセージ欄の下に小さなタブが表示されます。次に開くチャットから適用されます。",
-  "native.chatPages.contextRing": "コンテキストリング",
-  "native.chatPages.contextRingFooter": "チャットページでは、コンテキストの使用量が、モデル名の後ろの小さなリング、またはメッセージ欄の下のラインで表示されます。",
   "native.chatPages.subtleSend": "控えめな送信ボタン",
   "native.chatPages.subtleSendFooter": "チャットページでは、送信ボタンとマイクボタンが、メッセージ欄よりわずかに濃い色、または白になります。",
   "native.chatPages.chat": "チャット",

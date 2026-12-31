@@ -2561,8 +2561,6 @@ extension KoreanText {
     public var native_chatGPTSignIn_notMatched: String { "ChatGPT의 응답이 이 로그인과 일치하지 않습니다. 다시 시도하십시오." }
     public var native_chatPages_setting: String { "채팅 페이지(미리 보기)" }
     public var native_chatPages_settingFooter: String { "채팅에서 스와이프하여 활동, 변경 사항, 브라우저로 이동합니다. 메시지 필드 아래에 작은 탭이 표시됩니다. 다음에 여는 채팅부터 적용됩니다." }
-    public var native_chatPages_contextRing: String { "컨텍스트 링" }
-    public var native_chatPages_contextRingFooter: String { "채팅 페이지를 사용하면 컨텍스트가 얼마나 찼는지가 모델 뒤의 작은 링으로 표시되거나 메시지 필드 아래의 선으로 표시됩니다." }
     public var native_chatPages_subtleSend: String { "은은한 전송 버튼" }
     public var native_chatPages_subtleSendFooter: String { "채팅 페이지를 사용하면 전송 및 마이크 버튼이 메시지 필드와 약간 다른 색조이거나 흰색으로 표시됩니다." }
     public var native_chatPages_chat: String { "채팅" }

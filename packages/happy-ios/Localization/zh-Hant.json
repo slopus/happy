@@ -1117,8 +1117,6 @@
   "native.chatGPTSignIn.notMatched": "ChatGPT 的回應與此次登入不符。請再試一次。",
   "native.chatPages.setting": "對話頁面（預覽）",
   "native.chatPages.settingFooter": "從對話滑動即可查看其動態、變更和瀏覽器，小標籤位於訊息欄下方。適用於你接下來開啟的對話。",
-  "native.chatPages.contextRing": "上下文環",
-  "native.chatPages.contextRingFooter": "啟用對話頁面後，上下文的使用量會以模型名稱後方的小圓環顯示，或以訊息欄下方的一條線顯示。",
   "native.chatPages.subtleSend": "低調的傳送按鈕",
   "native.chatPages.subtleSendFooter": "啟用對話頁面後，傳送和麥克風按鈕會是與訊息欄略有差異的色調，或是白色。",
   "native.chatPages.chat": "對話",

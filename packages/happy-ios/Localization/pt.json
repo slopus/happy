@@ -1155,8 +1155,6 @@
   "native.chatGPTSignIn.notMatched": "A resposta do ChatGPT não correspondeu a este login. Tente de novo.",
   "native.chatPages.setting": "Páginas do chat (prévia)",
   "native.chatPages.settingFooter": "Deslize de um chat para a atividade, as alterações e o navegador, com pequenas abas abaixo do campo de mensagem. Vale para os chats que você abrir a seguir.",
-  "native.chatPages.contextRing": "Anel de contexto",
-  "native.chatPages.contextRingFooter": "Com as páginas do chat, o quanto o contexto está cheio aparece como um pequeno anel após o modelo, ou como uma linha abaixo do campo de mensagem.",
   "native.chatPages.subtleSend": "Botão de envio discreto",
   "native.chatPages.subtleSendFooter": "Com as páginas do chat, o botão de enviar e de microfone fica num tom diferente do campo de mensagem, ou branco.",
   "native.chatPages.chat": "Chat",

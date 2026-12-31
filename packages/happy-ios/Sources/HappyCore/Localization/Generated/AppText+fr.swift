@@ -2561,8 +2561,6 @@ extension FrenchText {
     public var native_chatGPTSignIn_notMatched: String { "La réponse de ChatGPT ne correspondait pas à cette connexion. Réessayez." }
     public var native_chatPages_setting: String { "Pages de discussion (aperçu)" }
     public var native_chatPages_settingFooter: String { "Balayez depuis une discussion pour accéder à son activité, ses modifications et son navigateur, avec de petits onglets sous le champ de message. S’applique aux discussions que vous ouvrirez ensuite." }
-    public var native_chatPages_contextRing: String { "Anneau de contexte" }
-    public var native_chatPages_contextRingFooter: String { "Avec les pages de discussion, le remplissage du contexte s’affiche sous forme de petit anneau après le modèle, ou de ligne sous le champ de message." }
     public var native_chatPages_subtleSend: String { "Bouton d’envoi discret" }
     public var native_chatPages_subtleSendFooter: String { "Avec les pages de discussion, le bouton d’envoi et du micro est d’une nuance différente du champ de message, ou blanc." }
     public var native_chatPages_chat: String { "Discussion" }

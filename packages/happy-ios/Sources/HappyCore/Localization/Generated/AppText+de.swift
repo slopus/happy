@@ -2561,8 +2561,6 @@ extension GermanText {
     public var native_chatGPTSignIn_notMatched: String { "Die Antwort von ChatGPT passte nicht zu dieser Anmeldung. Versuche es erneut." }
     public var native_chatPages_setting: String { "Chat-Seiten (Vorschau)" }
     public var native_chatPages_settingFooter: String { "Wechselt per Wischen von einem Chat zu Aktivität, Änderungen und Browser, mit kleinen Tabs unter dem Nachrichtenfeld. Gilt für Chats, die du als Nächstes öffnest." }
-    public var native_chatPages_contextRing: String { "Kontextring" }
-    public var native_chatPages_contextRingFooter: String { "Mit Chat-Seiten zeigt ein kleiner Ring nach dem Modell oder eine Linie unter dem Nachrichtenfeld, wie voll der Kontext ist." }
     public var native_chatPages_subtleSend: String { "Dezente Senden-Taste" }
     public var native_chatPages_subtleSendFooter: String { "Mit Chat-Seiten ist die Taste zum Senden und für das Mikrofon leicht vom Nachrichtenfeld abgesetzt oder weiß." }
     public var native_chatPages_chat: String { "Chat" }

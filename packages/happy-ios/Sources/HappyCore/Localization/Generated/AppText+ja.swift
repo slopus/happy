@@ -2561,8 +2561,6 @@ extension JapaneseText {
     public var native_chatGPTSignIn_notMatched: String { "ChatGPT からの応答がこのサインインと一致しませんでした。もう一度お試しください。" }
     public var native_chatPages_setting: String { "チャットページ（プレビュー）" }
     public var native_chatPages_settingFooter: String { "チャットからスワイプすると、アクティビティ、変更、ブラウザに移動できます。メッセージ欄の下に小さなタブが表示されます。次に開くチャットから適用されます。" }
-    public var native_chatPages_contextRing: String { "コンテキストリング" }
-    public var native_chatPages_contextRingFooter: String { "チャットページでは、コンテキストの使用量が、モデル名の後ろの小さなリング、またはメッセージ欄の下のラインで表示されます。" }
     public var native_chatPages_subtleSend: String { "控えめな送信ボタン" }
     public var native_chatPages_subtleSendFooter: String { "チャットページでは、送信ボタンとマイクボタンが、メッセージ欄よりわずかに濃い色、または白になります。" }
     public var native_chatPages_chat: String { "チャット" }
