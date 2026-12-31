@@ -84,7 +84,10 @@ final class HostedSearchResultsListTests: XCTestCase {
         for style in [UIUserInterfaceStyle.light, .dark] {
             let (window, root) = try await host(style)
             // Clear of the status bar, whose soft edge would shade the top row.
-            let frame = CGRect(x: 0, y: 120, width: window.bounds.width, height: 700)
+            // Between the safe area's sides: the list keeps its rows off an
+            // iPhone Duo's vertical bar itself, which the old one didn't.
+            let safe = window.bounds.inset(by: window.safeAreaInsets)
+            let frame = CGRect(x: safe.minX, y: 120, width: safe.width, height: 700)
             let rows = Self.rows()
             let old = SidebarView(frame: frame)
             old.style = .grouped

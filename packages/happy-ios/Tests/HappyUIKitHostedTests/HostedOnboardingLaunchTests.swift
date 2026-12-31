@@ -275,7 +275,9 @@ final class HostedOnboardingLaunchTests: XCTestCase {
         XCTAssertTrue(switcher.view.accessibilityValue?.contains("Acme") == true, "\(switcher.view.accessibilityValue ?? "")")
         XCTAssertTrue(switcher.view.showsMenuAsPrimaryAction)
         let face = switcher.view.convert(switcher.view.bounds, to: navigation.view)
-        XCTAssertEqual(face.midX, navigation.view.bounds.midX, accuracy: 1)
+        // Over the step, which stands in the safe area's middle (off an
+        // iPhone Duo's vertical bar).
+        XCTAssertEqual(face.midX, navigation.view.safeAreaLayoutGuide.layoutFrame.midX, accuracy: 1)
         XCTAssertTrue(navigation.navigationBar.frame.contains(face), "\(face) in the bar")
         XCTAssertNil(navigation.view.viewWithAccessibilityIdentifier("onboarding-progress"), "the switcher, not the progress")
 

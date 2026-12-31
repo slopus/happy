@@ -486,7 +486,10 @@ final class HostedProfileSettingsTests: XCTestCase {
         let buttonFrame = button.convert(button.bounds, to: window)
         let headingFrame = heading.convert(heading.bounds, to: window)
         XCTAssertEqual(buttonFrame.size, AgentEditButtonLayout().size)
-        XCTAssertEqual(buttonFrame.midX, window.bounds.midX, accuracy: 0.5, "the picture isn't centred")
+        // The page's content stands in the safe area, off an iPhone Duo's
+        // vertical bar.
+        XCTAssertEqual(buttonFrame.midX, settings.view.convert(settings.view.safeAreaLayoutGuide.layoutFrame, to: window).midX, accuracy: 0.5, "the picture isn't centred")
+        XCTAssertEqual(buttonFrame.midX, headingFrame.midX, accuracy: 0.5, "the picture isn't over the middle of the name")
         XCTAssertLessThan(buttonFrame.maxY, headingFrame.minY, "the picture isn't over the name")
         XCTAssertGreaterThanOrEqual(buttonFrame.minY, navigation.navigationBar.convert(navigation.navigationBar.bounds, to: window).maxY, "the picture is under the bar")
 

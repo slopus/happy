@@ -442,7 +442,9 @@ final class HostedSettingsSwitchTests: XCTestCase {
         // A computer's home searches from the head of its list; a Happy account's
         // has none to show.
         let search = (home as? AgentHomeViewController).map { home in
-            home.search.field.window != nil && !home.search.isHidden && home.search.alpha == 1 && !app.navigation.isToolbarHidden
+            home.search.field.window != nil && !home.search.isHidden && home.search.alpha == 1
+                // Beside a vertical bar (an iPhone Duo's) home has no toolbar.
+                && app.navigation.isToolbarHidden == app.navigation.traitCollection.verticalBarEdgeIsSet
         } ?? true
         var content = home.isViewLoaded && home.view.window != nil && home.view.bounds.size == app.navigation.view.bounds.size
         if home is LegacyHomeViewController {

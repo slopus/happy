@@ -116,6 +116,9 @@ final class HostedSidebarArrangeTests: XCTestCase {
 
     private struct Frame {
         var time: CFTimeInterval
+        /// When it was read. An animation is read where it is at that
+        /// moment: a tick that comes late reads it further along.
+        var read: CFTimeInterval
         var finger: CGPoint
         var picture: CGRect?
         /// Each row and tile the list draws, where it is on the display.
@@ -212,7 +215,7 @@ final class HostedSidebarArrangeTests: XCTestCase {
             CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
             if !uncommitted {
                 let picture = home.list.arranger.picture.map { HostedSidebarArrangeTests.place($0, $0.bounds, in: home.window) }
-                frames.append(Frame(time: link.timestamp, finger: point, picture: picture, rows: HostedSidebarArrangeTests.rows(home), released: released != nil, covered: HostedSidebarArrangeTests.covered(home),
+                frames.append(Frame(time: link.timestamp, read: CACurrentMediaTime(), finger: point, picture: picture, rows: HostedSidebarArrangeTests.rows(home), released: released != nil, covered: HostedSidebarArrangeTests.covered(home),
                                     astray: home.list.tilesViews.flatMap(\.tileViews).map(\.nameAstray).max() ?? 0))
             }
             if let released {
@@ -276,7 +279,7 @@ final class HostedSidebarArrangeTests: XCTestCase {
         var row: (far: CGFloat, id: String, at: Double) = (0, "", 0), picture: (far: CGFloat, at: Double) = (0, 0), gone: Set<String> = []
         guard let first = frames.first else { return XCTFail("no frames", file: file, line: line) }
         for (was, now) in zip(frames, frames.dropFirst()) {
-            let steps = max(1, CGFloat((now.time - was.time) * 60))
+            let steps = max(1, CGFloat(max(now.time - was.time, now.read - was.read) * 60))
             for (id, box) in now.rows {
                 guard let before = was.rows[id], !before.isNull, !box.isNull else { continue }
                 let far = max(abs(box.minY - before.minY), abs(box.minX - before.minX)) / steps

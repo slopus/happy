@@ -234,8 +234,10 @@ final class HostedComposeAttachTests: XCTestCase {
         let sheet = try XCTUnwrap(navigation.presentedViewController as? AttachSheetViewController)
         try await Task.sleep(for: .milliseconds(600))
         sheet.view.layoutIfNeeded()
-        // A wide window's card hangs over the button that opened it.
+        // A wide window's card hangs over the button that opened it, where
+        // it stands once the keyboard has gone.
         if let menu = sheet.sheet?.card {
+            let button = plus.convert(plus.bounds, to: nil)
             XCTAssertTrue(menu.minX < button.midX && button.midX < menu.maxX, "the card (\(menu)) isn't over the + (\(button))")
             XCTAssertLessThanOrEqual(menu.maxY, button.minY, "the card covers the +")
         }

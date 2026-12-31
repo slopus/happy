@@ -52,6 +52,7 @@ final class OnboardingCoverView: UIView {
         switcher.maximumWidth = AccountSwitcherLayout.centredWidth(
             barWidth: layout.bar.width, safeArea: LayoutInsets(bar.safeAreaInsets), leadingItems: 0, trailingItems: 1
         )
+        switcher.centre(overSafeAreaOf: self)
     }
 }
 #endif

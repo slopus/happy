@@ -92,7 +92,13 @@ public final class ShellViewController: UIViewController {
         split = splits ? UISplitViewController(style: .doubleColumn) : nil
         super.init(nibName: nil, bundle: nil)
         sidebar.shell = self
-        column.placed = { [weak self] in self?.placeDivider() }
+        column.placed = { [weak self] in
+            guard let self else { return }
+            placeDivider()
+            // A sidebar brought back while it was still leaving changes its
+            // mode later than it says it will.
+            if showsSidebar != edgesBesideSidebar { updateTopEdges() }
+        }
     }
 
     @available(*, unavailable)
@@ -320,11 +326,11 @@ public final class ShellViewController: UIViewController {
         phone.transitionCoordinator ?? main.transitionCoordinator ?? sidebar.transitionCoordinator
     }
 
-    /// What an account switch dissolves: the whole split beside the
-    /// sidebar, the phone's stack otherwise.
-    var crossfadeView: UIView {
-        isExpanded ? (split?.view ?? phone.view) : phone.view
-    }
+    /// What an account switch dissolves: the whole split where there is
+    /// one, the phone's stack otherwise. The split even while it is one
+    /// stack: the first account's home unfolds it, and the stack leaves the
+    /// window then, its dissolve with it.
+    var crossfadeView: UIView { split?.view ?? phone.view }
 
     /// The sidebar is beside the main panel, rather than hidden.
     var showsSidebar: Bool {
@@ -407,8 +413,11 @@ public final class ShellViewController: UIViewController {
     /// column's own ground right across. With the sidebar hidden or the
     /// window a phone's, the panel is the whole width and the shade comes back.
     private func updateTopEdges() {
+        edgesBesideSidebar = showsSidebar
         topEdges.hide(in: showsSidebar ? main.viewControllers.map(\.viewIfLoaded) : [])
     }
+    /// The sidebar was beside the panel when its top edges were last put.
+    private var edgesBesideSidebar = false
 
     /// The floating sidebar lies over the ground of the screen beside it:
     /// a conversation on the wallpaper is on the wallpaper's colour, and the
