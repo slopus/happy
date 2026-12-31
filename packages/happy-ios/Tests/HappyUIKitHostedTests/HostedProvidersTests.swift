@@ -19,6 +19,7 @@ private struct NoSocket: WebSocketConnector {
 /// which ends once its callback is forwarded. Without `browser`, an older
 /// server's device code only.
 private actor CloudProvidersServer: AgentTransport {
+    let listing: String?
     let grants: [String]
     let startFailure: Int?
     let browser: Bool
@@ -28,7 +29,8 @@ private actor CloudProvidersServer: AgentTransport {
     private(set) var cancellations = 0
     private(set) var callbacks: [JSONValue] = []
 
-    init(grants: [String] = ["providers.own", "providers.manage", "content.write", "bots.manage", "config.manage"], startFailure: Int? = nil, browser: Bool = true) {
+    init(grants: [String] = ["providers.own", "providers.manage", "content.write", "bots.manage", "config.manage"], startFailure: Int? = nil, browser: Bool = true, listing: String? = nil) {
+        self.listing = listing
         self.grants = grants; self.startFailure = startFailure; self.browser = browser
     }
 
@@ -38,6 +40,7 @@ private actor CloudProvidersServer: AgentTransport {
         case ("GET", "/v0/permissions"):
             return .init(status: 200, body: try JSONEncoder().encode(["granted": grants]))
         case ("GET", "/v0/cloud/providers"):
+            if let listing { return ok(listing) }
             return ok(#"""
             {"providers":[
               {"id":"operator:openai","name":"Happy (free)","scope":"team","source":"operator","vendors":["openai"],"models":["openai/gpt-6.1-terra"],"credentialCount":0},
@@ -106,6 +109,35 @@ final class HostedProvidersTests: XCTestCase {
         ChatGPTSignIn.pageForTests = nil
     }
 
+    func testKeyHealthWithoutSubscriptionUsage() async throws {
+        let now = Int(Date().timeIntervalSince1970) * 1000
+        let server = CloudProvidersServer(listing: #"""
+        {"providers":[{"id":"anthropic","name":"Anthropic","credentialCount":4,"credentials":[
+          {"id":"k1","vendor":"anthropic","kind":"api_key","label":"Production","state":"ready","lastUsedAt":\#(now - 60000),"lastErrorAt":\#(now - 600000),"spend30d":{"usd":4.25,"partial":true}},
+          {"id":"k2","vendor":"anthropic","kind":"api_key","label":"Research","state":"cooling","reason":"rate_limited","coolingUntil":\#(now + 600000),"lastErrorAt":\#(now)},
+          {"id":"k3","vendor":"anthropic","kind":"api_key","label":"Staging","state":"invalid","spend30d":null},
+          {"id":"k4","vendor":"anthropic","kind":"api_key","label":"Backup","state":"disabled"}]},
+          {"id":"private","scope":"private","credentialCount":1,"credentials":[
+          {"id":"sub","vendor":"codex","kind":"oauth","label":"Personal","state":"invalid","spend30d":{"usd":5,"partial":false}}]}]}
+        """#)
+        let (list, _, window, _) = try await host(server)
+        XCTAssertEqual(list.shownRow("cloud-account-k1")?.value, "Ready")
+        let detail = try XCTUnwrap(list.shownRow("cloud-account-k1")?.subtitle)
+        XCTAssertTrue(detail.contains("Last used"))
+        XCTAssertTrue(detail.contains("Last provider error"))
+        XCTAssertTrue(detail.contains("$4.25 reported via Happy · 30 days (partial)"))
+        XCTAssertEqual(list.shownRow("cloud-account-k2")?.value, "Rate limited")
+        let cooling = try XCTUnwrap(list.shownRow("cloud-account-k2")?.subtitle)
+        XCTAssertTrue(cooling.contains("Resting until"))
+        XCTAssertFalse(cooling.contains("provider error"))
+        XCTAssertEqual(list.shownRow("cloud-account-k3")?.value, "Invalid key")
+        XCTAssertEqual(list.shownRow("cloud-account-k3")?.subtitle, "API key")
+        XCTAssertEqual(list.shownRow("cloud-account-k4")?.value, "Disabled")
+        XCTAssertEqual(list.shownRow("cloud-account-sub")?.value, "Signed out")
+        XCTAssertEqual(list.shownRow("cloud-account-sub")?.subtitle, "Sign-in")
+        capture(window, "providers-key-health")
+    }
+
     func testTheListChatGPTsSignInAndGrokKeys() async throws {
         let server = CloudProvidersServer()
         let (list, navigation, window, session) = try await host(server)
@@ -113,7 +145,7 @@ final class HostedProvidersTests: XCTestCase {
         // Desktop's groups, read only: Team, a card per vendor, then Personal; the operator's free connection is none.
         XCTAssertEqual(list.shownRowIDs, [["providers-add"], ["cloud-section-anthropic:anthropic", "cloud-account-k1"], ["cloud-personal-empty"]])
         XCTAssertEqual(list.shownRow("cloud-account-k1")?.title, "Team key")
-        XCTAssertEqual(list.shownRow("cloud-account-k1")?.value, "Signed out")
+        XCTAssertEqual(list.shownRow("cloud-account-k1")?.value, "Invalid key")
         XCTAssertEqual(list.shownRow("cloud-account-k1")?.subtitle, "API key")
         XCTAssertEqual(list.shownFooters.last, "Only your agents use these")
         capture(window, "providers-list")
@@ -395,7 +427,7 @@ final class HostedProvidersTests: XCTestCase {
         window.layoutIfNeeded()
 
         let deadline = Date().addingTimeInterval(5)
-        while list.shownRow("provider-anthropic") == nil || list.shownRow("providers-add") == nil, Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        while list.shownRow("cloud-account-k1") == nil || list.shownRow("providers-add") == nil, Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }
         return (list, navigation, window, session)
     }
 

@@ -80,6 +80,7 @@ extension Strings {
             return ([whose]
                 + (group.accounts == 0 ? [] : [L.native_cloudAccounts_meta(accounts: group.accounts)])
                 + (group.signedOut > 0 ? [L.native_cloudAccounts_meta_2(signedOut: "\(group.signedOut)")] : [])
+                + (group.invalidKeys > 0 ? [Strings.KeyHealth.invalid(group.invalidKeys)] : [])
                 + (group.paused > 0 ? [L.native_cloudAccounts_meta_3(paused: "\(group.paused)")] : [])).joined(separator: " · ")
         }
 
