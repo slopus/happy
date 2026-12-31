@@ -33,4 +33,16 @@
     <plurals name="cloud_accounts_paused_count">
         <item quantity="other">%1$d개 일시 중지됨</item>
     </plurals>
+    <string name="cloud_key_ready">사용 가능</string>
+    <string name="cloud_key_invalid">유효하지 않은 키</string>
+    <string name="cloud_key_disabled">비활성화됨</string>
+    <string name="cloud_key_rate_limited">요청 빈도 제한</string>
+    <string name="cloud_key_usage_limit">사용량 한도</string>
+    <string name="cloud_key_cooling">대기 중</string>
+    <string name="cloud_key_per_use">사용량에 따라 청구</string>
+    <string name="cloud_key_until">%1$s까지</string>
+    <string name="cloud_key_error">최근 제공업체 오류 %1$s</string>
+    <string name="cloud_key_last_used">최근 사용 %1$s</string>
+    <string name="cloud_key_reported">Happy를 통해 보고된 금액 %1$s · 30일</string>
+    <string name="cloud_key_partial">Happy를 통해 보고된 금액 %1$s · 30일 (일부)</string>
 </resources>

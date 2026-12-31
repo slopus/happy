@@ -42,4 +42,16 @@
         <item quantity="many">приостановлено: %1$d</item>
         <item quantity="other">приостановлено: %1$d</item>
     </plurals>
+    <string name="cloud_key_ready">Готов к работе</string>
+    <string name="cloud_key_invalid">Недействительный ключ</string>
+    <string name="cloud_key_disabled">Отключён</string>
+    <string name="cloud_key_rate_limited">Лимит частоты запросов</string>
+    <string name="cloud_key_usage_limit">Лимит использования</string>
+    <string name="cloud_key_cooling">Временно недоступен</string>
+    <string name="cloud_key_per_use">Оплата по факту</string>
+    <string name="cloud_key_until">До %1$s</string>
+    <string name="cloud_key_error">Последняя ошибка провайдера %1$s</string>
+    <string name="cloud_key_last_used">Последнее использование %1$s</string>
+    <string name="cloud_key_reported">По данным Happy за 30 дней · %1$s</string>
+    <string name="cloud_key_partial">По данным Happy за 30 дней · %1$s (неполные данные)</string>
 </resources>

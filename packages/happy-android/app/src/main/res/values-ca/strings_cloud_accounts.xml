@@ -38,4 +38,16 @@
         <item quantity="many">%1$d en pausa</item>
         <item quantity="other">%1$d en pausa</item>
     </plurals>
+    <string name="cloud_key_ready">A punt</string>
+    <string name="cloud_key_invalid">Clau no vàlida</string>
+    <string name="cloud_key_disabled">Desactivada</string>
+    <string name="cloud_key_rate_limited">Límit de sol·licituds</string>
+    <string name="cloud_key_usage_limit">Límit d’ús</string>
+    <string name="cloud_key_cooling">En espera</string>
+    <string name="cloud_key_per_use">Pagament per ús</string>
+    <string name="cloud_key_until">Fins a %1$s</string>
+    <string name="cloud_key_error">Últim error del proveïdor %1$s</string>
+    <string name="cloud_key_last_used">Últim ús %1$s</string>
+    <string name="cloud_key_reported">%1$s registrats a través de Happy · 30 dies</string>
+    <string name="cloud_key_partial">%1$s registrats a través de Happy · 30 dies (parcial)</string>
 </resources>

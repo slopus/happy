@@ -38,4 +38,16 @@
         <item quantity="many">%1$d in pausa</item>
         <item quantity="other">%1$d in pausa</item>
     </plurals>
+    <string name="cloud_key_ready">Pronta</string>
+    <string name="cloud_key_invalid">Chiave non valida</string>
+    <string name="cloud_key_disabled">Disattivata</string>
+    <string name="cloud_key_rate_limited">Limite di richieste</string>
+    <string name="cloud_key_usage_limit">Limite di utilizzo</string>
+    <string name="cloud_key_cooling">In attesa</string>
+    <string name="cloud_key_per_use">Pagamento a consumo</string>
+    <string name="cloud_key_until">Fino a %1$s</string>
+    <string name="cloud_key_error">Ultimo errore del fornitore %1$s</string>
+    <string name="cloud_key_last_used">Ultimo utilizzo %1$s</string>
+    <string name="cloud_key_reported">%1$s registrati tramite Happy · 30 giorni</string>
+    <string name="cloud_key_partial">%1$s registrati tramite Happy · 30 giorni (parziale)</string>
 </resources>

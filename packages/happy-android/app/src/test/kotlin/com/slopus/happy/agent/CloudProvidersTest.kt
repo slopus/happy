@@ -52,6 +52,30 @@ class CloudProvidersTest {
     private val device = """{"method":"device","url":"https://auth.openai.com/codex/device","userCode":"ABCD-1234","acceptsCode":false,"expiresAt":1755400600000}"""
 
     @Test
+    fun credentialsCarryReportedSpendAndMillisecondHistoryOnlyWhenKnown() = runBlocking {
+        val keys = """{"providers":[{"id":"openai","credentials":[
+            {"id":"a","kind":"api_key","state":"cooling","reason":"usage_limit","coolingUntil":1765000030000,
+             "lastUsedAt":1765000000000,"lastErrorAt":1765000001000,"spend30d":{"usd":4.25,"partial":true}},
+            {"id":"b","kind":"aws_keys","spend30d":{"usd":0,"partial":false}},
+            {"id":"c","lastErrorAt":null,"spend30d":null},
+            {"id":"d","spend30d":{"usd":1}},
+            {"id":"e","spend30d":{"usd":-2,"partial":false}},
+            {"id":"f"}
+        ]}]}"""
+        val server = Server(mapOf("GET /v0/cloud/providers" to listOf(200 to keys)))
+        val credentials = CloudProviders.list(AgentClient(server, "t")).single().credentials
+        val first = credentials.first()
+        assertEquals("usage_limit", first.reason)
+        assertEquals(1765000030000L, first.coolingUntil)
+        assertEquals(1765000000000L, first.lastUsedAt)
+        assertEquals(1765000001000L, first.lastErrorAt)
+        assertEquals(CloudCredential.Spend(4.25, true), first.spend30d)
+        assertEquals(CloudCredential.Spend(0.0, false), credentials[1].spend30d)
+        assertEquals(6, credentials.size)
+        assertTrue(credentials.drop(2).all { it.spend30d == null && it.lastErrorAt == null })
+    }
+
+    @Test
     fun connectionsListAsTheServerNamesThem() = runBlocking {
         val connections = CloudProviders.list(AgentClient(Server(mapOf("GET /v0/cloud/providers" to listOf(200 to listing))), "t"))
         assertEquals(listOf("operator:openai", "private", "anthropic"), connections.map { it.id })

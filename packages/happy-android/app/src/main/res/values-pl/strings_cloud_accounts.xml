@@ -42,4 +42,16 @@
         <item quantity="many">%1$d wstrzymanych</item>
         <item quantity="other">%1$d wstrzymanego</item>
     </plurals>
+    <string name="cloud_key_ready">Gotowy</string>
+    <string name="cloud_key_invalid">Nieprawidłowy klucz</string>
+    <string name="cloud_key_disabled">Wyłączony</string>
+    <string name="cloud_key_rate_limited">Limit częstotliwości żądań</string>
+    <string name="cloud_key_usage_limit">Limit użycia</string>
+    <string name="cloud_key_cooling">Przerwa w użyciu</string>
+    <string name="cloud_key_per_use">Płatność za użycie</string>
+    <string name="cloud_key_until">Do %1$s</string>
+    <string name="cloud_key_error">Ostatni błąd dostawcy %1$s</string>
+    <string name="cloud_key_last_used">Ostatnie użycie %1$s</string>
+    <string name="cloud_key_reported">%1$s według danych z Happy · 30 dni</string>
+    <string name="cloud_key_partial">%1$s według danych z Happy · 30 dni (dane częściowe)</string>
 </resources>
