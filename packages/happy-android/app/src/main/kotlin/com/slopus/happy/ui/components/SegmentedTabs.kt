@@ -52,9 +52,13 @@ data class Segment(val label: String, val tag: String, val enabled: Boolean = tr
  * track as wide as they are, no wider (onboarding's provider sheet,
  * Kirill): where that is more than the room, they share it evenly and a
  * label too long for its share takes a second line.
+ *
+ * With [wrap], segments that don't fit side by side go into as many even
+ * columns as hold the widest label and leave no gap (four are two by two,
+ * else one under another), so none is cut on a small phone or in large text.
  */
 @Composable
-fun SegmentedTabs(segments: List<Segment>, selected: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier, equal: Boolean = false) {
+fun SegmentedTabs(segments: List<Segment>, selected: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier, equal: Boolean = false, wrap: Boolean = false) {
     val colors = HappyTheme.colors
     val haptics = LocalHapticFeedback.current
     val track = modifier
@@ -87,11 +91,12 @@ fun SegmentedTabs(segments: List<Segment>, selected: Int, onPick: (Int) -> Unit,
                     style = BotKindSpec.segmentLabel,
                     color = (if (picked) colors.text else colors.textSecondary).let { if (segment.enabled) it else it.copy(alpha = 0.4f) },
                     textAlign = TextAlign.Center,
-                    maxLines = if (equal) 2 else 1,
+                    maxLines = if (equal || wrap) 2 else 1,
                 )
             }
         }
     }
+    if (wrap) return WrappedSegments(track, items)
     if (!equal) return Row(track) { items() }
     Layout(items, track) { measurables, constraints ->
         // The widest label's segment, unless that leaves the room: then the room's share.
@@ -101,5 +106,30 @@ fun SegmentedTabs(segments: List<Segment>, selected: Int, onPick: (Int) -> Unit,
         val height = maxOf(constraints.minHeight, measurables.maxOfOrNull { it.minIntrinsicHeight(width) } ?: 0)
         val even = measurables.map { it.measure(Constraints.fixed(width, height)) }
         layout(width * even.size, height) { even.forEachIndexed { i, it -> it.place(i * width, 0) } }
+    }
+}
+
+/** [SegmentedTabs]' segments in one row, each as wide as its label needs, or where they don't fit in even columns. */
+@Composable
+private fun WrappedSegments(track: Modifier, items: @Composable () -> Unit) {
+    Layout(items, track) { measurables, constraints ->
+        val count = measurables.size
+        val natural = measurables.map { it.maxIntrinsicWidth(Constraints.Infinity) }
+        val room = constraints.maxWidth
+        val widest = natural.maxOrNull() ?: 0
+        val columns = if (natural.sum() <= room) count else (count - 1 downTo 1).firstOrNull { count % it == 0 && widest * it <= room } ?: 1
+        val widths = if (columns == count) natural else List(count) { minOf(widest, room / columns) }
+        val height = measurables.indices.maxOfOrNull { measurables[it].minIntrinsicHeight(widths[it]) } ?: 0
+        val placed = measurables.mapIndexed { i, it -> it.measure(Constraints.fixed(widths[i], height)) }
+        val rows = placed.chunked(columns.coerceAtLeast(1))
+        layout(rows.maxOfOrNull { row -> row.sumOf { it.width } } ?: 0, maxOf(constraints.minHeight, rows.size * height)) {
+            rows.forEachIndexed { y, row ->
+                var x = 0
+                for (segment in row) {
+                    segment.placeRelative(x, y * height)
+                    x += segment.width
+                }
+            }
+        }
     }
 }

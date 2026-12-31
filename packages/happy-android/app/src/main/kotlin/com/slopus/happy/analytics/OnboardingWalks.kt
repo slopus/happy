@@ -161,6 +161,7 @@ class OnboardingWalks(
             CloudProviders.OPENAI -> ProviderKind.OpenAi
             CloudProviders.CODEX -> ProviderKind.Codex
             CloudProviders.GROK -> ProviderKind.Grok
+            CloudProviders.GEMINI -> ProviderKind.Gemini
             CloudProviders.BEDROCK, CloudProviders.AWS_KEYS -> ProviderKind.Bedrock
             else -> ProviderKind.Other
         }

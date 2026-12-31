@@ -12,10 +12,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import com.slopus.happy.agent.CloudCapabilities
 import com.slopus.happy.agent.CloudConnection
 import com.slopus.happy.agent.CloudDestination
-import com.slopus.happy.agent.CloudProviders
 import com.slopus.happy.agent.CloudProvidersSource
 import com.slopus.happy.ui.RetainedNavHost
 import com.slopus.happy.ui.backdrop
@@ -34,6 +34,9 @@ import kotlinx.serialization.Serializable
  * ([PluginProviderFixtures]) are there too: Happy added and listed, Acme in
  * Add's sheet, each with its picture; choosing models keeps them in memory. Start it with
  * `adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.connection.CloudProvidersFixturesActivity`.
+ * `--es cloudProviders.server http://127.0.0.1:8099` sends an added API key, as the app's own client
+ * makes the request, to a server on the computer (`adb reverse tcp:8099 tcp:8099`); without it
+ * every key is taken and goes nowhere. `--es cloudProviders.vendor gemini` starts on the key page.
  * `--ez cloudProviders.chatgpt true` opens Add's sheet on ChatGPT's sign-in, the
  * real run, listener, service and Custom Tab over [ChatGptFixtureServer]:
  * its "authorize" page is the loopback's own callback, so the browser
@@ -43,7 +46,7 @@ import kotlinx.serialization.Serializable
  */
 class CloudProvidersFixturesActivity : ComponentActivity() {
     @Serializable private data object FixtureListRoute
-    @Serializable private data object FixtureKeyRoute
+    @Serializable private data class FixtureKeyRoute(val vendor: String? = null)
     @Serializable private data object FixtureCustomRoute
     @Serializable private data object FixtureChatGptRoute
 
@@ -59,7 +62,11 @@ class CloudProvidersFixturesActivity : ComponentActivity() {
         setContent {
             HappyTheme {
                 val nav = rememberNavController()
-                val first: Any = if (intent.getBooleanExtra("cloudProviders.chatgpt", false)) FixtureChatGptRoute else FixtureListRoute
+                val first: Any = when {
+                    intent.getBooleanExtra("cloudProviders.chatgpt", false) -> FixtureChatGptRoute
+                    intent.hasExtra("cloudProviders.vendor") -> FixtureKeyRoute(intent.getStringExtra("cloudProviders.vendor"))
+                    else -> FixtureListRoute
+                }
                 RetainedNavHost(nav, first, rememberNavMotion(), modifier = Modifier.backdrop(nav)) {
                     page<FixtureListRoute> {
                         var choosing by rememberSaveable { mutableStateOf(false) }
@@ -86,7 +93,7 @@ class CloudProvidersFixturesActivity : ComponentActivity() {
                                     onPick = { flow ->
                                         choosing = false
                                         when (flow) {
-                                            is CloudProviderFlow.ApiKey -> nav.navigate(FixtureKeyRoute)
+                                            is CloudProviderFlow.ApiKey -> nav.navigate(FixtureKeyRoute(flow.vendor))
                                             CloudProviderFlow.Custom -> nav.navigate(FixtureCustomRoute)
                                             else -> Unit
                                         }
@@ -96,15 +103,9 @@ class CloudProvidersFixturesActivity : ComponentActivity() {
                             }
                         }
                     }
-                    page<FixtureKeyRoute> {
-                        var vendor by rememberSaveable { mutableStateOf(CloudProviders.GROK) }
-                        CloudSecretScreen(
-                            title = getString(com.slopus.happy.R.string.cloud_providers_add_key), field = getString(com.slopus.happy.R.string.cloud_providers_key), hint = null,
-                            done = getString(com.slopus.happy.R.string.cloud_providers_key_done),
-                            allowed = listOf(CloudDestination.Private, CloudDestination.Team), destination = CloudDestination.Team, onDestination = {},
-                            vendors = listOf(CloudProviders.OPENAI, CloudProviders.ANTHROPIC, CloudProviders.GROK), vendor = vendor, onVendor = { vendor = it },
-                            phase = SecretPhase.Editing, onSubmit = {}, onRetry = {}, onBack = { nav.popBackStack() },
-                        )
+                    page<FixtureKeyRoute> { entry ->
+                        val client = remember { com.slopus.happy.agent.AgentClient(KeyFixtureServer(intent.getStringExtra("cloudProviders.server")), "fixture") }
+                        CloudApiKeyFlow(client, listOf(CloudDestination.Private, CloudDestination.Team), null, entry.toRoute<FixtureKeyRoute>().vendor, nav)
                     }
                     page<FixtureChatGptRoute> {
                         val context = androidx.compose.ui.platform.LocalContext.current
@@ -161,6 +162,42 @@ internal val RIVER_MODELS = listOf(
     "GLM-5.3", "Qwen/Qwen3.5-9B", "Qwen/Qwen3.8-27B-FP8", "deepseek-ai/DeepSeek-V4.1-Flash", "deepseek-ai/DeepSeek-V4.1-Flash-1017",
     "moonshotai/Kimi-K3", "moonshotai/Kimi-K3.1-Pro", "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4", "zai-org/GLM-5.3-Flash",
 )
+
+/** Sends each request to [server] over plain HTTP, as given; with none, a key is taken after a moment. Logs nothing. */
+private class KeyFixtureServer(private val server: String?) : com.slopus.happy.connection.Transport {
+    override suspend fun request(
+        method: String,
+        path: String,
+        credential: String,
+        body: ByteArray?,
+        headers: Map<String, String>,
+        category: com.slopus.happy.connection.RequestCategory,
+    ): com.slopus.happy.connection.TransportResponse {
+        val json = mapOf("content-type" to "application/json")
+        if (server == null) {
+            delay(900)
+            return com.slopus.happy.connection.TransportResponse(201, json, "{}".toByteArray())
+        }
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val call = java.net.URL(server.trimEnd('/') + path).openConnection() as java.net.HttpURLConnection
+            try {
+                call.requestMethod = method
+                headers.forEach(call::setRequestProperty)
+                if (body != null) {
+                    call.doOutput = true
+                    call.outputStream.use { it.write(body) }
+                }
+                val status = call.responseCode
+                val answer = (if (status < 400) call.inputStream else call.errorStream)?.use { it.readBytes() } ?: ByteArray(0)
+                com.slopus.happy.connection.TransportResponse(status, json, answer)
+            } finally {
+                call.disconnect()
+            }
+        }
+    }
+
+    override suspend fun close() {}
+}
 
 /**
  * The contract's ChatGPT browser sign-in in memory: the loopback at 1455

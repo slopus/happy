@@ -41,6 +41,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
+private const val SMALL = "w360dp-h640dp-xhdpi"
+
 /**
  * The vendors' marks where providers are added and listed, written only when
  * HAPPY_SHOTS_DIR is set: the add chooser's sheet and Settings › Inference's
@@ -98,10 +100,12 @@ class ProviderMarksShots {
         }
     }
 
+    private fun chooserSheet(dark: Boolean) = sheet(dark) {
+        CloudAddChooserPage(ProviderFamily.offered(CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = true), custom = true), null, onOpen = {}, onPick = {})
+    }
+
     private fun chooser(dark: Boolean) {
-        sheet(dark) {
-            CloudAddChooserPage(ProviderFamily.offered(CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = true), custom = true), null, onOpen = {}, onPick = {})
-        }
+        chooserSheet(dark)
         write("android-chooser${if (dark) "-dark" else ""}")
     }
 
@@ -150,6 +154,30 @@ class ProviderMarksShots {
         rule.setHappyContent(dark) { ProviderAccountsScreen(accounts, emptyMap(), 1_764_000_000_000L) }
         write("android-accounts${if (dark) "-dark" else ""}")
     }
+
+    /** The chooser and the key page on Gemini's tab, as [name] in the test's language and size. */
+    private fun geminiChooser(name: String, dark: Boolean = false) {
+        chooserSheet(dark)
+        write("chooser-$name")
+    }
+
+    private fun geminiKey(name: String, dark: Boolean = false) {
+        assumeTrue(dir != null)
+        dir!!.mkdirs()
+        val client = com.slopus.happy.agent.AgentClient(com.slopus.happy.connection.agentTransport("", 0, null, tailcatAvailable = false), "shots")
+        val both = listOf(com.slopus.happy.agent.CloudDestination.Private, com.slopus.happy.agent.CloudDestination.Team)
+        rule.setHappyContent(dark) { CloudApiKeyFlow(client, both, null, com.slopus.happy.agent.CloudProviders.GEMINI, androidx.navigation.compose.rememberNavController()) }
+        write("key-$name")
+    }
+
+    @Test @Config(qualifiers = SMALL) fun geminiChooserSmall() = geminiChooser("small-light")
+    @Test @Config(qualifiers = SMALL) fun geminiChooserSmallDark() = geminiChooser("small-dark", dark = true)
+    @Test @Config(qualifiers = "de-$SMALL") fun geminiChooserGerman() = geminiChooser("small-german")
+    @Test @Config(qualifiers = SMALL) fun geminiKeySmall() = geminiKey("small-light")
+    @Test @Config(qualifiers = SMALL) fun geminiKeySmallDark() = geminiKey("small-dark", dark = true)
+    @Test @Config(qualifiers = "de-$SMALL") fun geminiKeyGerman() = geminiKey("small-german")
+    @Test @Config(qualifiers = "de-w320dp-h568dp-xhdpi") fun geminiKeyGermanSmallest() = geminiKey("smallest-german")
+    @Test fun geminiKeyPhone() = geminiKey("phone-light")
 
     @Test fun chooserLight() = chooser(dark = false)
 

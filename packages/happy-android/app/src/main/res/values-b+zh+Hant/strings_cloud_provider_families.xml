@@ -4,6 +4,7 @@
     <string name="cloud_families_chatgpt">ChatGPT</string>
     <string name="cloud_families_claude">Claude</string>
     <string name="cloud_families_grok">Grok</string>
+    <string name="cloud_families_gemini">Google Gemini</string>
     <string name="cloud_families_custom">自訂</string>
     <string name="cloud_families_either">%1$s或%2$s</string>
     <string name="cloud_families_sign_in">登入</string>
@@ -16,7 +17,9 @@
     <string name="cloud_families_openai_key">OpenAI API 金鑰</string>
     <string name="cloud_families_anthropic_key">Anthropic API 金鑰</string>
     <string name="cloud_families_xai_key">xAI API 金鑰</string>
+    <string name="cloud_families_gemini_key">Gemini API 金鑰</string>
     <string name="cloud_families_openai_billed">費用計入你的 OpenAI 帳戶</string>
     <string name="cloud_families_anthropic_billed">費用計入你的 Anthropic 帳戶</string>
     <string name="cloud_families_xai_billed">費用計入你的 xAI 帳戶</string>
+    <string name="cloud_families_gemini_billed">費用計入你的 Google 帳戶</string>
 </resources>

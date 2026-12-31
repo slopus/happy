@@ -102,7 +102,7 @@ import kotlinx.serialization.Serializable
 /** Claude's setup token, kept in [to] when it says. */
 @Serializable data class CloudClaudeRoute(val connectionId: String, val to: String? = null)
 
-/** An OpenAI, Anthropic or Grok API key; [vendor] picks the vendor first. */
+/** An API key of one of [API_KEY_VENDORS]; [vendor] picks the vendor first. */
 @Serializable data class CloudApiKeyRoute(val connectionId: String, val vendor: String? = null, val to: String? = null)
 
 /** The team's own endpoint, with its models and key. */
@@ -126,6 +126,7 @@ object CloudProvidersTags {
     const val OPEN = "cloudProviders.open"
     const val FIELD = "cloudProviders.field"
     const val SUBMIT = "cloudProviders.submit"
+    const val GET_KEY = "cloudProviders.getKey"
     const val SAVE_TO = "cloudProviders.saveTo"
     const val DONE = "cloudProviders.done"
     const val FAILED = "cloudProviders.failed"
@@ -604,6 +605,7 @@ internal fun vendorName(vendor: String): String = when (vendor) {
     CloudProviders.CODEX -> "ChatGPT"
     CloudProviders.CLAUDE_CODE -> "Claude"
     CloudProviders.GROK -> "Grok"
+    CloudProviders.GEMINI -> "Google Gemini"
     "bedrock" -> "Bedrock"
     // A team's own endpoint (Add your own endpoint), by the protocol it speaks.
     "openai_compatible" -> "OpenAI-compatible"
@@ -618,7 +620,7 @@ internal fun vendorName(vendor: String): String = when (vendor) {
  * endpoint ([custom]).
  */
 internal data class ProviderFamily(val kind: Kind, val ways: List<CloudProviderFlow>) {
-    enum class Kind { ChatGpt, Claude, Grok, Custom }
+    enum class Kind { ChatGpt, Claude, Grok, Gemini, Custom }
 
     companion object {
         fun offered(capabilities: CloudCapabilities?, custom: Boolean): List<ProviderFamily> {
@@ -628,6 +630,7 @@ internal data class ProviderFamily(val kind: Kind, val ways: List<CloudProviderF
                 ProviderFamily(Kind.ChatGpt, listOfNotNull(CloudProviderFlow.ChatGpt.takeIf { capabilities.codexSignIn }, CloudProviderFlow.ApiKey(CloudProviders.OPENAI).takeIf { keys })),
                 ProviderFamily(Kind.Claude, listOfNotNull(CloudProviderFlow.Claude.takeIf { capabilities.claudeSetupToken }, CloudProviderFlow.ApiKey(CloudProviders.ANTHROPIC).takeIf { keys })),
                 ProviderFamily(Kind.Grok, listOfNotNull(CloudProviderFlow.ApiKey(CloudProviders.GROK).takeIf { keys })),
+                ProviderFamily(Kind.Gemini, listOfNotNull(CloudProviderFlow.ApiKey(CloudProviders.GEMINI).takeIf { keys })),
                 ProviderFamily(Kind.Custom, listOfNotNull(CloudProviderFlow.Custom.takeIf { custom })),
             ).filter { it.ways.isNotEmpty() }
         }
@@ -748,7 +751,7 @@ private fun ChooserTitle(title: String, onBack: (() -> Unit)?) {
 
 /**
  * ChatGPT's, Claude's and Grok's own marks on a tile, desktop's vectors at
- * one size; Custom a glyph (iOS's ProviderChooser.mark).
+ * one size; Gemini and Custom a glyph (iOS's ProviderChooser.mark).
  */
 @Composable
 private fun FamilyMark(kind: ProviderFamily.Kind) {
@@ -756,6 +759,7 @@ private fun FamilyMark(kind: ProviderFamily.Kind) {
         ProviderFamily.Kind.ChatGpt -> MarkTile(R.drawable.ai_mark_openai, SettingsTiles.green)
         ProviderFamily.Kind.Claude -> MarkTile(R.drawable.ai_mark_claude, SettingsTiles.orange)
         ProviderFamily.Kind.Grok -> MarkTile(R.drawable.ai_mark_grok, SettingsTiles.gray)
+        ProviderFamily.Kind.Gemini -> SettingsTile(com.slopus.happy.ui.components.Ionicon.SparklesOutline, SettingsTiles.indigo)
         ProviderFamily.Kind.Custom -> SettingsTile(com.slopus.happy.ui.components.Ionicon.CodeSlashOutline, SettingsTiles.blue)
     }
 }
@@ -782,11 +786,12 @@ private fun familyName(kind: ProviderFamily.Kind): String = stringResource(
         ProviderFamily.Kind.ChatGpt -> R.string.cloud_families_chatgpt
         ProviderFamily.Kind.Claude -> R.string.cloud_families_claude
         ProviderFamily.Kind.Grok -> R.string.cloud_families_grok
+        ProviderFamily.Kind.Gemini -> R.string.cloud_families_gemini
         ProviderFamily.Kind.Custom -> R.string.cloud_families_custom
     },
 )
 
-/** The family's line: its ways, "Sign in or API key"; Grok's one key is xAI's, Custom any OpenAI-speaking endpoint. */
+/** The family's line: its ways, "Sign in or API key"; Grok's one key is xAI's, Gemini's its own, Custom any OpenAI-speaking endpoint. */
 @Composable
 private fun familyWays(family: ProviderFamily): String {
     if (family.kind == ProviderFamily.Kind.Custom) return stringResource(R.string.cloud_families_custom_ways)
@@ -794,7 +799,13 @@ private fun familyWays(family: ProviderFamily): String {
         when (way) {
             CloudProviderFlow.ChatGpt -> stringResource(R.string.cloud_families_sign_in)
             CloudProviderFlow.Claude -> stringResource(R.string.cloud_families_setup_token)
-            else -> stringResource(if (family.kind == ProviderFamily.Kind.Grok) R.string.cloud_families_xai_key else R.string.cloud_families_api_key)
+            else -> stringResource(
+                when (family.kind) {
+                    ProviderFamily.Kind.Grok -> R.string.cloud_families_xai_key
+                    ProviderFamily.Kind.Gemini -> R.string.cloud_families_gemini_key
+                    else -> R.string.cloud_families_api_key
+                },
+            )
         }
     }
     return if (ways.size == 2) stringResource(R.string.cloud_families_either, ways[0], ways[1]) else ways.joinToString()
@@ -808,7 +819,10 @@ private fun wayWords(way: CloudProviderFlow): Pair<String, String?> = when (way)
     is CloudProviderFlow.ApiKey -> when (way.vendor) {
         CloudProviders.ANTHROPIC -> stringResource(R.string.cloud_families_anthropic_key) to stringResource(R.string.cloud_families_anthropic_billed)
         CloudProviders.GROK -> stringResource(R.string.cloud_families_xai_key) to stringResource(R.string.cloud_families_xai_billed)
-        else -> stringResource(R.string.cloud_families_openai_key) to stringResource(R.string.cloud_families_openai_billed)
+        CloudProviders.GEMINI -> stringResource(R.string.cloud_families_gemini_key) to stringResource(R.string.cloud_families_gemini_billed)
+        CloudProviders.OPENAI -> stringResource(R.string.cloud_families_openai_key) to stringResource(R.string.cloud_families_openai_billed)
+        // Never another vendor's words.
+        else -> stringResource(R.string.cloud_families_api_key) to way.vendor?.let(::vendorName)
     }
     else -> stringResource(R.string.cloud_custom_add) to null
 }
@@ -1037,6 +1051,7 @@ private fun CloudClaudePage(graph: AppGraph, nav: NavHostController, connectionI
         destination = destination,
         onDestination = { destination = it },
         vendors = emptyList(),
+        initialVendor = CloudProviders.CLAUDE_CODE,
         add = { _, secret, to ->
             configuring(ConfigAction.ProviderConnect, providerKind(CloudProviders.CLAUDE_CODE)) {
                 CloudProviders.addCredential(session.client, CloudProviders.container(to, CloudProviders.CLAUDE_CODE), CloudProviders.CLAUDE_CODE, "oauth_token", secret.filterNot(Char::isWhitespace))
@@ -1066,10 +1081,32 @@ private fun SecretField(value: String, onChange: (String) -> Unit, placeholder: 
 
 // ---- API keys and setup tokens --------------------------------------------------------------
 
+/** The vendors whose API key the key page takes, in its tabs' order. */
+internal val API_KEY_VENDORS = listOf(CloudProviders.OPENAI, CloudProviders.ANTHROPIC, CloudProviders.GROK, CloudProviders.GEMINI)
+
+/**
+ * The tab the key page opens on: [asked]'s, or the first where none was
+ * asked for. A vendor the page has no tab for is null: nothing is picked
+ * and nothing can be sent until the person picks, so a key never goes as
+ * another vendor's.
+ */
+internal fun apiKeyVendor(asked: String?): String? = if (asked == null) API_KEY_VENDORS.first() else asked.takeIf { it in API_KEY_VENDORS }
+
+/** Where [vendor] makes its keys, by the site's name and address; null where the page has no link. */
+private fun keySite(vendor: String?): Pair<String, String>? = when (vendor) {
+    CloudProviders.GEMINI -> "Google AI Studio" to "https://aistudio.google.com/apikey"
+    else -> null
+}
+
 @Composable
 private fun CloudApiKeyPage(graph: AppGraph, nav: NavHostController, connectionId: String, vendor: String?, asked: CloudDestination?) {
     val session = remember(connectionId) { graph.agentSessions.session(connectionId) } ?: return
-    val allowed = remember(session) { destinations(session) }
+    CloudApiKeyFlow(session.client, remember(session) { destinations(session) }, asked, vendor, nav)
+}
+
+/** The key page over [client]: the key is sent as the vendor whose tab is picked, [vendor]'s first ([apiKeyVendor]). */
+@Composable
+internal fun CloudApiKeyFlow(client: com.slopus.happy.agent.AgentClient, allowed: List<CloudDestination>, asked: CloudDestination?, vendor: String?, nav: NavHostController) {
     var destination by rememberSaveable { mutableStateOf(destinationFor(allowed, asked)) }
     CloudSecretFlow(
         title = stringResource(R.string.cloud_providers_add_key),
@@ -1079,18 +1116,22 @@ private fun CloudApiKeyPage(graph: AppGraph, nav: NavHostController, connectionI
         allowed = allowed,
         destination = destination,
         onDestination = { destination = it },
-        vendors = listOf(CloudProviders.OPENAI, CloudProviders.ANTHROPIC, CloudProviders.GROK),
-        initialVendor = vendor,
+        vendors = API_KEY_VENDORS,
+        initialVendor = apiKeyVendor(vendor),
         add = { picked, secret, to ->
             configuring(ConfigAction.ProviderConnect, providerKind(picked)) {
-                CloudProviders.addCredential(session.client, CloudProviders.container(to, picked), picked, "api_key", secret)
+                CloudProviders.addCredential(client, CloudProviders.container(to, picked), picked, "api_key", secret)
             }
         },
         nav = nav,
     )
 }
 
-/** One secret checked and kept by the server: an API key (OpenAI, Anthropic or Grok), or a Claude setup token. */
+/**
+ * One secret checked and kept by the server: an API key of one of [vendors],
+ * [initialVendor]'s tab picked first (none where it is null), or with no
+ * [vendors] to pick from [initialVendor]'s own, a Claude setup token.
+ */
 @Composable
 private fun CloudSecretFlow(
     title: String,
@@ -1103,10 +1144,10 @@ private fun CloudSecretFlow(
     vendors: List<String>,
     add: suspend (vendor: String, secret: String, to: CloudDestination) -> Unit,
     nav: NavHostController,
-    initialVendor: String? = null,
+    initialVendor: String?,
 ) {
     val scope = rememberCoroutineScope()
-    var vendor by rememberSaveable { mutableStateOf(initialVendor?.takeIf { it in vendors } ?: vendors.firstOrNull().orEmpty()) }
+    var vendor by rememberSaveable { mutableStateOf(initialVendor) }
     var phase by remember { mutableStateOf<SecretPhase>(SecretPhase.Editing) }
     LeaveWhenDone(phase == SecretPhase.Done, nav)
     CloudSecretScreen(
@@ -1121,12 +1162,13 @@ private fun CloudSecretFlow(
         vendor = vendor,
         onVendor = { vendor = it },
         phase = phase,
-        onSubmit = { secret ->
+        onSubmit = submit@{ secret ->
+            val picked = vendor ?: return@submit
             Analytics.control(Control.Save)
             phase = SecretPhase.Checking
             scope.launch {
                 phase = try {
-                    add(vendor, secret.trim(), destination)
+                    add(picked, secret.trim(), destination)
                     SecretPhase.Done
                 } catch (e: CancellationException) {
                     throw e
@@ -1159,7 +1201,8 @@ internal fun CloudSecretScreen(
     destination: CloudDestination,
     onDestination: (CloudDestination) -> Unit,
     vendors: List<String>,
-    vendor: String,
+    /** Whose secret it is; null until one of [vendors] is picked, and nothing can be sent. */
+    vendor: String?,
     onVendor: (String) -> Unit,
     phase: SecretPhase,
     onSubmit: (String) -> Unit,
@@ -1180,19 +1223,36 @@ internal fun CloudSecretScreen(
                         if (vendors.size > 1) {
                             SegmentedTabs(
                                 segments = vendors.map { Segment(vendorName(it), "cloudProviders.vendor.$it") },
-                                selected = vendors.indexOf(vendor).coerceAtLeast(0),
+                                selected = vendors.indexOf(vendor),
                                 onPick = { if (!busy) onVendor(vendors[it]) },
+                                wrap = true,
                             )
                         }
                         SecretField(secret, { secret = it }, field, enabled = !busy, hidden = true)
                         RoundButton(
                             title = stringResource(R.string.cloud_providers_add),
                             onClick = { onSubmit(secret) },
-                            enabled = secret.isNotBlank(),
+                            enabled = secret.isNotBlank() && vendor != null,
                             loading = phase == SecretPhase.Checking,
                             loadingTitle = stringResource(R.string.cloud_providers_checking),
                             modifier = Modifier.testTag(CloudProvidersTags.SUBMIT),
                         )
+                        // Under the button, so it stays where it is as the tabs change.
+                        keySite(vendor)?.let { (site, url) ->
+                            val context = LocalContext.current
+                            val dark = HappyTheme.colors.dark
+                            Text(
+                                stringResource(R.string.cloud_ai_get_key, site) + " ↗",
+                                style = happyTextStyle(fontSize = 14, lineHeight = 19, weight = FontWeight.SemiBold),
+                                color = HappyTheme.colors.textLink,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
+                                    .clickable(role = Role.Button) { openSignInPage(context, url, dark) }
+                                    .padding(4.dp)
+                                    .testTag(CloudProvidersTags.GET_KEY),
+                            )
+                        }
                     }
                 }
             }

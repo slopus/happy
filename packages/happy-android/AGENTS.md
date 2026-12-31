@@ -641,6 +641,12 @@ win:
     groups and both plugins with their drawn pictures
     (`ModelPickerTest`'s `model-picker-groups`, `ProviderMarksShots`'
     `android-plugin-*`, `CloudProvidersFixturesActivity`).
+  - **An API key goes as the vendor whose tab is picked**: OpenAI,
+    Anthropic, Grok and Gemini (`API_KEY_VENDORS`), the same keys the chooser
+    offers. A new vendor goes in both; one the page has no tab for picks
+    none and can't be sent (`apiKeyVendor`), never another's.
+    `CloudApiKeyVendorTest` pins each request. The tabs wrap into even
+    columns where they don't fit (`SegmentedTabs(wrap)`).
   - **ChatGPT's plan is one button** (Steve), the app's own large
     `RoundButton`, inline where ChatGPT is chosen: in Settings it is
     ChatGPT's family page in Add's sheet (`ChatGptSignIn`, no pushed page of

@@ -352,6 +352,8 @@ object CloudProviders {
     /** A Claude subscription's credentials, setup tokens among them. */
     const val CLAUDE_CODE = "claude-code"
     const val GROK = "grok"
+    /** Google's Gemini API, by an API key alone. */
+    const val GEMINI = "gemini"
     /** Amazon Bedrock: a Bedrock API key, or AWS access keys ([AWS_KEYS]); the team's only. */
     const val BEDROCK = "bedrock"
     /** AWS access keys, sent as the JSON text of `{accessKeyId, secretAccessKey, region?}`. */

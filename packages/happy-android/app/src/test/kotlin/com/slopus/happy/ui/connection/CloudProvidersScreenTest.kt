@@ -160,6 +160,7 @@ class CloudProvidersScreenTest {
             ProviderFamily.Kind.ChatGpt to "Sign in or API key",
             ProviderFamily.Kind.Claude to "Setup token or API key",
             ProviderFamily.Kind.Grok to "xAI API key",
+            ProviderFamily.Kind.Gemini to "Gemini API key",
             ProviderFamily.Kind.Custom to "Any endpoint that speaks OpenAI’s API",
         )
         for ((kind, ways) in rows) rule.onNodeWithText(ways).assertIsDisplayed()
@@ -174,6 +175,7 @@ class CloudProvidersScreenTest {
         rule.onNodeWithText("Sign in or API key").assertIsDisplayed()
         rule.onNodeWithText("API key").assertIsDisplayed()
         rule.onNodeWithText("xAI API key").assertIsDisplayed()
+        rule.onNodeWithText("Gemini API key").assertIsDisplayed()
         assertEquals(0, rule.onAllNodesWithTag(CloudProvidersTags.CUSTOM).fetchSemanticsNodes().size)
     }
 
