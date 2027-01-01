@@ -270,3 +270,20 @@ test "recent work restores authorized typed identities and timestamps only" {
     assert recent[1].title == "Fresh" && recent[1].visited_at == 1057
     assert decode_view(encoded, "b", "inbox").visits.is_empty()
 }
+
+test "revocation fences every late save without clearing a different server" {
+    let s = new()
+    s.session = Session { account: "account", server: "one", loaded: true, scope: "key", last: "old" }
+    assert defer_save(mut s.session, 10) && s.session.due == 160
+    revoke_view(mut s, "other", "one")
+    revoke_view(mut s, "account", "two")
+    revoke_view(mut s, "", "")
+    assert s.session.dirty && s.session.scope == "key" && s.session.due == 160
+    revoke_view(mut s, "account", "one")
+    assert !s.session.dirty && s.session.scope.is_empty() && s.session.due == 0 && s.session.last.is_empty()
+    assert !defer_save(mut s.session, 170) && !s.session.dirty
+    s.session = Session { account: "account", server: "two", loaded: true, scope: "second" }
+    assert defer_save(mut s.session, 200)
+    revoke_view(mut s, "account", "")
+    assert !defer_save(mut s.session, 600) && s.session.due == 0 && !s.session.dirty
+}
