@@ -10,19 +10,29 @@ priv fn allowed_tab(tab: Tab) -> bool {
     true
 }
 
-priv fn prune_documents(mut docs: Vec<Tab>, active: u64) -> u64 {
+/// Only sidebar link placements depend on the current links capability. A
+/// search hit for an ordinary task can legitimately be outside the layout.
+priv fn available_in(tab: Tab, side: Sidebar) -> bool {
+    if !allowed_tab(tab) { return false }
+    if !side.ready { return true }
+    if tab.kind == .Link && !side.identities.contains(entity_key(.Link, tab.id)) { return false }
+    if tab.destination is .Some(hit) && hit.kind == .Link && !side.identities.contains(entity_key(.Link, hit.id)) { return false }
+    true
+}
+
+priv fn prune_documents(mut docs: Vec<Tab>, active: u64, side: Sidebar) -> u64 {
     let selected = active
     let i = docs.len()
     while i > 0 {
         i -= 1
-        if allowed_tab(docs[i]) { continue }
+        if available_in(docs[i], side) { continue }
         let _ = docs.remove(i) catch { std.NotFound { .. } => { continue } }
         if selected > i { selected -= 1 }
     }
     if docs.is_empty() { 0 } else { std.num.min(selected, docs.len() - 1) }
 }
 
-priv fn prune_history(mut stack: Vec<Route>) {
+priv fn prune_history(mut stack: Vec<Route>, side: Sidebar) {
     let i = stack.len()
     while i > 0 {
         i -= 1
@@ -30,19 +40,21 @@ priv fn prune_history(mut stack: Vec<Route>) {
         // destination must not manufacture another Home along the way.
         if stack[i].documents.is_empty() { continue }
         let active = stack[i].active
-        let next = prune_documents(mut stack[i].documents, active)
+        let next = prune_documents(mut stack[i].documents, active, side)
         if stack[i].documents.is_empty() {
             let _ = stack.remove(i) catch { std.NotFound { .. } => { continue } }
         } else { stack[i].active = next }
     }
 }
 
-priv fn prune_unavailable(mut tabs: Tabs) {
+priv fn prune_unavailable(mut tabs: Tabs) { prune_projected(mut tabs, Sidebar {}) }
+
+priv fn prune_projected(mut tabs: Tabs, side: Sidebar) {
     let count = tabs.items.len() + tabs.visits.len() + tabs.back.len() + tabs.forward.len()
     let active = tabs.active
-    tabs.active = prune_documents(mut tabs.items, active)
-    let _ = prune_documents(mut tabs.visits, 0)
-    prune_history(mut tabs.back)
-    prune_history(mut tabs.forward)
+    tabs.active = prune_documents(mut tabs.items, active, side)
+    let _ = prune_documents(mut tabs.visits, 0, side)
+    prune_history(mut tabs.back, side)
+    prune_history(mut tabs.forward, side)
     if count != tabs.items.len() + tabs.visits.len() + tabs.back.len() + tabs.forward.len() { tabs.route_revision += 1 }
 }

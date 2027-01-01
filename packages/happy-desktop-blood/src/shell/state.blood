@@ -203,6 +203,7 @@ priv fn show_search(mut s: State, mut store: happy.workspace.Store, e: happy.ui.
 }
 
 priv fn activate_tab(mut s: State, store: happy.workspace.Store, e: happy.ui.Event, move tab: Tab) needs { happy.Platform } {
+    if !available_in(tab, s.side) { return }
     s.surface = .Workspace
     visit(mut s.tabs, move tab, happy.io.wall_ms())
     geometry_changed(mut s, store, e)
