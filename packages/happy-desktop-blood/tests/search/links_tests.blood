@@ -1,0 +1,51 @@
+namespace happy.workspace
+
+pub fn search_test_link(id: str, item: str, label: str) -> Row {
+    Row { kind: .Link, id: id.clone(), item: item.clone(), title: label.clone(), icon: "link" }
+}
+
+namespace happy.search
+
+priv fn former_link() -> happy.workspace.Hit {
+    happy.workspace.Hit { id: "nav:pipelines", key: "nav:pipelines", kind: .Link, title: "Pipelines" }
+}
+
+test "obsolete navigation cannot reappear through recent or restored palette visits" {
+    let store = studio()
+    let old = former_link()
+    let visits: Vec<Recent> = [
+        Recent { kind: .Link, id: old.id.clone(), title: "A renamed legacy link", hit: .Some(old.clone()) },
+        Recent { kind: .Link, id: old.id.clone(), title: "Pipelines" },
+        Recent { kind: .Task, id: "task1", title: "Pipelines" },
+        Recent { kind: .Link, id: "external", title: "Pipelines" },
+    ]
+    let rows = project(store, index_for(store), visits, false, true, "", .Everything)
+    assert rows.lines.len() == 2 && rows.numbered.len() == 2
+    assert rows.lines[0].choice.key == "task:task1" && rows.lines[0].choice.shortcut == "⌘1"
+    assert rows.lines[1].choice.key == "link:external" && rows.lines[1].choice.shortcut == "⌘2"
+}
+
+test "remote replies cannot expose discarded navigation even under another display name" {
+    let store = studio()
+    let old = former_link()
+    old.title = "Automation center"
+    store.search = happy.workspace.Search {
+        query: "automation center", phase: .Ready, results: [old],
+    }
+    let rows = project(store, index_for(store), [], false, true, "automation center", .Everything)
+    assert rows.lines.is_empty() && rows.numbered.is_empty()
+}
+
+test "a loaded task and a real custom link can share the old navigation label" {
+    let store = studio()
+    store.rows.push(happy.workspace.search_test_link("nav:pipelines", "nav:pipelines", "Pipelines"))
+    store.rows.push(happy.workspace.search_test_link("external", "link:external", "Pipelines"))
+    store.rows.push(happy.workspace.search_test_task("builds", "Pipelines", "builds-chat", ""))
+    let rows = project(store, index_for(store), [], false, true, "pipelines", .Everything)
+    assert rows.lines.len() == 2 && rows.numbered.len() == 2
+    assert rows.seen.contains("link:external") && rows.seen.contains("task:builds")
+    for row in rows.lines {
+        let .Open(hit) = row.choice.action else { assert false; continue }
+        assert (hit.kind == .Task && hit.id == "builds") || (hit.kind == .Link && hit.id == "external")
+    }
+}
