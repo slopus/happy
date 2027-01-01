@@ -30,7 +30,7 @@ const sam = { id: 'u44444444444444444444444', name: 'Sam Rivera', username: 'sam
 const general = { id: 'c11111111111111111111111', name: 'general', kind: 'channel', joined: true, archived: false };
 const key = i => `a${String(i).padStart(6, '0')}`;
 
-export function createModel(server, { rows = 5, now = Date.now(), mentionPageSize = 1000, extraMentions = 0 } = {}) {
+export function createModel(server, { rows = 5, now = Date.now(), mentionPageSize = 1000, extraMentions = 0, accountDevices = true } = {}) {
   const { userId, name, email } = scopes[server];
   const studio = server === 'Studio';
   const tasks = new Map();
@@ -90,9 +90,18 @@ export function createModel(server, { rows = 5, now = Date.now(), mentionPageSiz
     if (studio) spaces.push({ id: 'work', name: 'Work', orderKey: 'a1', widgets: [] });
     return structuredClone({
       taskScope: 'sidebar', cursor: position, config: { node: { name: server } },
+      health: { capabilities: { accountDevices: accountDevices !== false, searchV2: true } },
       profile: { userId, name, email, photo: null, saved: true, version: cursor(1), updatedAt: now },
-      permissions: { owner: true, granted: [] }, teammates: studio ? [sam] : [], bots: [],
-      messagingChannels: studio ? [general] : [], userSettings: [...settings.values()],
+      permissions: { owner: true, granted: [] }, bots: [],
+      teammates: [{ id: userId, name, photo: null }, ...(studio ? [sam] : [])].map(member => ({
+        ...member, kind: 'member', canLogIn: true, version: cursor(1), updatedAt: now,
+      })),
+      messagingChannels: studio ? [{
+        channel: { id: general.id, name: general.name, kind: general.kind, visibility: 'public',
+          dmUserIds: null, updatedAt: now, archivedAt: null, avatar: null },
+        membership: { role: 'member', hidden: false },
+        read: { readSeq: 0, lastSeq: 0, unread: 0, mentions: 0, markedUnread: false, updatedAt: 0 },
+      }] : [], userSettings: [...settings.values()],
       inboxUnread: 0, feedHighlightsUnread: feedUnread, tasks: items,
       sidebar: { cursor: position, revision, spaces, hidden: [], splits: [], folders: [], links: [],
         entries: items.map((task, i) => ({ item: `task:${task.id}`, spaceId: 'home',
@@ -140,5 +149,14 @@ export function createModel(server, { rows = 5, now = Date.now(), mentionPageSiz
     }
     return { results: results.slice(0, limit), truncated: results.length > limit, partial: false };
   }
-  return { seedTasks, orderedTasks, snapshot, mentions, apply, search };
+  function devices() {
+    if (accountDevices === 'empty') return { devices: [] };
+    return { devices: [{
+      id: `i-${id('d', 0)}`, current: true, name: 'Test notebook', kind: 'desktop', platform: 'macos',
+      model: 'Notebook', osVersion: '15.1', appVersion: '1.0', account: true,
+      servers: [{ id: scopes[server].serverId, name: server }],
+      createdAt: new Date(now - 86400000).toISOString(), lastUsedAt: new Date(now).toISOString(),
+    }] };
+  }
+  return { seedTasks, orderedTasks, snapshot, mentions, apply, search, devices };
 }
