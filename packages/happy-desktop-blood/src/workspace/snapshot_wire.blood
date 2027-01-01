@@ -245,8 +245,14 @@ priv struct SidebarSplit { priv id: str, priv space_id: str, priv items: Vec<str
 priv struct SidebarLink {
     priv id: str,
     priv title: str,
-    priv link: Option<SidebarLinkTarget> = .None,
+    @std.Json(raw)
+    priv link: str = "null",
 }
 
 @derive(std.Json)
-priv struct SidebarLinkTarget { priv type: str = "" }
+@std.Json(rename_all: "camelCase")
+priv struct SidebarLinkTarget {
+    priv type: str,
+    priv url: str,
+    priv computer_id: str = "",
+}

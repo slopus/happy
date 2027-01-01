@@ -1,0 +1,124 @@
+namespace happy.workspace
+
+// Target data is private to the live workspace. Persist only icon, target
+// kind and computer identity. One bad target must not lose the whole layout.
+priv fn sidebar_personal_link(mut urls: Map<str, str>, link: SidebarLink) -> Row {
+    let row = Row {
+        id: link.id.clone(), kind: .Link, title: link.title.clone(), icon: "globe",
+        archived: true, link_target: .Unsupported,
+    }
+    let target: SidebarLinkTarget = std.json.decode(link.link) catch { std.json.Bad { .. } => return move row }
+    if target.type == "computer" && sidebar_computer_id(target.computer_id) && sidebar_address(target.url, true) {
+        row.link_target = .Computer
+        row.icon = "computer"
+        row.link_computer_id = target.computer_id.clone()
+        row.archived = false
+    } else if target.type == "web" && sidebar_address(target.url, false) {
+        row.link_target = .Web
+        row.archived = false
+        if target.url.starts_with("https://") { urls.insert(link.id.clone(), target.url.clone()) }
+    }
+    return move row
+}
+
+/// Resolve only an explicit selection from the current, live workspace.
+/// Restoring a saved page never grants a URL, even when its row is visible.
+pub fn web_link(s: Store, row: Row) -> Option<str> {
+    if s.phase != .Ready || s.account_id.is_empty() || s.server_id.is_empty() || s.user_id.is_empty() || s.instance_id.is_empty() { return .None }
+    if row.kind != .Link || row.link_target != .Web || row.archived || !row.item.starts_with("link:") || !row_available(s, row) { return .None }
+    if row.space_id.is_empty() || s.space_id != row.space_id { return .None }
+    let .Some(url) = s.web_links.get_view(row.id) else { return .None }
+    if !url.starts_with("https://") || !sidebar_address(url, false) { return .None }
+    for active in s.rows {
+        if active.kind == .Link && active.id == row.id && active == row { return .Some(url.to_owned()) }
+    }
+    return .None
+}
+
+priv fn sidebar_computer_id(id: str) -> bool {
+    if id.len() != 36 { return false }
+    for i in 0..36 {
+        let b = id.byte(i)
+        if i == 8 || i == 13 || i == 18 || i == 23 {
+            if b != 45 { return false }
+        } else if !((b >= 48 && b <= 57) || (b >= 65 && b <= 70) || (b >= 97 && b <= 102)) { return false }
+    }
+    return true
+}
+
+// Cloud sends HTTP(S) addresses. Only the three literal loopback hosts are
+// computer targets. Web addresses cannot contain credentials or local hosts.
+priv fn sidebar_address(url: str, computer: bool) -> bool {
+    if url.len() > 8192 { return false }
+    let start: u64 = if url.starts_with("https://") { 8 } else if url.starts_with("http://") { 7 } else { return false }
+    let length: u64 = 0
+    for c in url.chars() {
+        length += if c > 65535 { 2 } else { 1 }
+        if length > 2048 || c <= 32 || c == 92 || (c >= 127 && c <= 160) || c == 5760 || (c >= 8192 && c <= 8202) || c == 8232 || c == 8233 || c == 8239 || c == 8287 || c == 12288 || c == 65279 { return false }
+    }
+    let end = url.len()
+    for i in start..end {
+        let b = url.byte(i)
+        if b == 47 || b == 63 || b == 35 { end = i; break }
+    }
+    if end == start { return false }
+    let authority = url[start..end]
+    let host_end = authority.len()
+    let bracket = authority.starts_with("[")
+    for i in 0..authority.len() {
+        let b = authority.byte(i)
+        if b == 64 { return false }
+        if b == 58 && (!bracket || (i > 0 && authority.byte(i - 1) == 93)) { host_end = i; break }
+    }
+    if host_end == 0 { return false }
+    if host_end < authority.len() {
+        let port = authority[(host_end + 1)..]
+        if port.is_empty() { return false }
+        for b in port.chars() { if b < 48 || b > 57 { return false } }
+        let number = std.num.parse_u64(port) catch { Malformed { .. } => return false, std.Overflow { .. } => return false }
+        if number > 65535 || (computer && (number == 3128 || number == 28975)) { return false }
+    }
+    let host = authority[0..host_end]
+    if computer { return host == "localhost" || host == "127.0.0.1" || host == "[::1]" }
+    return sidebar_web_host(host)
+}
+
+priv fn sidebar_web_host(host: str) -> bool {
+    if host.len() > 254 { return false }
+    let parts = host.split(".")
+    let last = parts.len() - 1
+    if parts[last].is_empty() && last > 0 { last -= 1 }
+    let numeric = true
+    for i in 0..=last {
+        let part = parts[i]
+        if part.is_empty() || part.len() > 63 || part.starts_with("-") || part.ends_with("-") { return false }
+        for c in part.chars() {
+            if c >= 48 && c <= 57 { continue }
+            if !((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 45 || c == 95) { return false }
+            numeric = false
+        }
+    }
+    if numeric {
+        if last != 3 || parts[0] == "127" || parts[0] == "0" { return false }
+        for i in 0..4 {
+            let part = parts[i]
+            if part.len() > 3 || (part.len() > 1 && part.starts_with("0")) { return false }
+            let n = std.num.parse_u64(part) catch { Malformed { .. } => return false, std.Overflow { .. } => return false }
+            if n > 255 { return false }
+        }
+        return true
+    }
+    let name = parts[last]
+    if name.len() == 9 {
+        let local = for i in 0..9 {
+            let c = name.byte(i)
+            if c != "localhost".byte(i) && c != "LOCALHOST".byte(i) { break false }
+        } else { true }
+        if local { return false }
+    }
+    // Reject noncanonical numeric IP spellings that a URL parser might
+    // otherwise interpret as a different address.
+    if name.starts_with("0x") || name.starts_with("0X") { return false }
+    for c in name.chars() { if c < 48 || c > 57 { return true } }
+    return false
+}

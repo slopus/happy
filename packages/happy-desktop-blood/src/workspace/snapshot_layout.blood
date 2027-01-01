@@ -22,12 +22,12 @@ priv fn sidebar_layout(mut result: Snapshot, mut items: SidebarItems, layout: Si
         items.rows.insert(key.clone(), move row)
         items.children.insert(move key, folder.items.clone())
     }
+    if layout.links.len() > 200 { return false }
     for link in layout.links {
         let key = "link:${link.id}"
         if link.id.is_empty() || items.rows.contains(key) { return false }
-        let icon = "globe"
-        if link.link is .Some(target) && target.type == "computer" { icon = "computer" }
-        items.rows.insert(move key, Row { id: link.id.clone(), kind: .Link, title: link.title.clone(), icon: move icon })
+        let row = sidebar_personal_link(mut result.web_links, link)
+        items.rows.insert(move key, move row)
     }
     for split in layout.splits {
         let key = "split:${split.id}"
