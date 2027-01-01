@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createIO} from '../../../platform/web/io.mjs';
 const origin = 'https://studio.happybases.com';
 globalThis.location = new URL(origin + '/');
-for (const key of ['localStorage', 'sessionStorage']) Object.defineProperty(globalThis, key, {value:{length:0, getItem:() => null}});
+for (const key of ['localStorage', 'sessionStorage']) Object.defineProperty(globalThis, key, {value:{length:0, getItem:name => name.endsWith('signal.session') ? 'a'.repeat(32) : null}});
 const memory = new WebAssembly.Memory({initial:2});
 const encoder = new TextEncoder(), data = new Uint8Array(memory.buffer);
 let offset = 0, request, reply = 412;
@@ -17,6 +17,7 @@ const body = JSON.stringify({name:'Fixture', email:null, mutationId:'test'});
 const path = '/v0/profile';
 const events = [];
 const io = createIO({memory:() => memory, receive:(...event) => events.push(event)});
+assert.ok(io.hb_bind_signal(...input('a'.repeat(32))));
 function send(url = path, version = revision, token = '', payload = body) {
     offset = 0;
     return io.hb_profile_patch(...input(url), ...input(token), ...input(version), ...input(payload));

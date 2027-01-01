@@ -54,3 +54,34 @@ assert.equal(go(studio + '/' + hash), 1);
 assert.equal(navigation, studio + '/' + hash);
 assert.equal(go('/auth/login?provider=google'), 1);
 assert.equal(navigation, apex + '/auth/login?provider=google');
+
+location.origin = studio;
+assert.equal(go(apex + '/'), 1);
+assert.equal(navigation, apex + '/');
+for (const bad of [apex + '/?x', apex + '/#pick=x', apex + ':443/', 'https://other.happybases.com/']) {
+    assert.equal(go(bad), 0);
+}
+location.origin = 'https://unrelated.invalid';
+assert.equal(go(apex + '/'), 0);
+
+const hints = new Map();
+globalThis.sessionStorage = {
+    length:0, getItem:key => hints.get(key) ?? null, setItem:(k,v) => hints.set(k,v), removeItem:k => hints.delete(k),
+};
+globalThis.location = new URL(apex + '/');
+globalThis.self = globalThis.top = globalThis;
+function switchHint(referrer) {
+    globalThis.document = {referrer};
+    const host = createIO({memory:() => mem});
+    const name = new TextEncoder().encode('cloud.switch');
+    data.set(name);
+    const n = host.hb_load(2, 0, name.length, 128, 4);
+    return new TextDecoder().decode(data.subarray(128, 128 + n));
+}
+for (const referrer of ['', 'https://unrelated.invalid/', 'https://nested.studio.happybases.com/', 'http://studio.happybases.com/', 'https://studio.happybases.com:8080/']) assert.equal(switchHint(referrer), '');
+globalThis.top = {};
+assert.equal(switchHint(studio + '/'), '');
+globalThis.top = globalThis;
+assert.equal(switchHint(studio + '/'), '1');
+assert.equal(switchHint(apex + '/auth/handoff'), '1');
+console.log('Top-level workspace return preserves the switch hint across login');

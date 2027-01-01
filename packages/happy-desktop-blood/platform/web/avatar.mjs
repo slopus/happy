@@ -1,6 +1,28 @@
-// Workers receive a validated relative route. Handles and decoded bitmaps are
-// scoped to this app, and the worker never receives an origin or credential.
-export function createAvatars({context, invalidate}, read) {
+const limit = 1024 * 1024;
+
+export async function downloadAvatar(path, signal) {
+    if (typeof path !== 'string' || !/^\/v0\/(?:node|(?:tasks|bots|sidebar\/folders|messaging\/channels)\/[a-z][a-z0-9]{1,95})\/avatar\?size=64&theme=(?:light|dark)$/.test(path)) throw Error();
+    const response = await fetch(path, {
+        method: 'GET', signal, mode: 'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+        headers: {Accept: 'image/png,image/jpeg,image/webp'}, referrerPolicy: 'no-referrer',
+    });
+    const mime = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+    if (response.status !== 200 || response.redirected || Number(response.headers.get('content-length')) > limit ||
+        !['image/png', 'image/jpeg', 'image/webp'].includes(mime)) throw Error();
+    const reader = response.body.getReader();
+    const data = new Uint8Array(limit);
+    let count = 0;
+    for (;;) {
+        const {value, done} = await reader.read();
+        if (done) break;
+        if (count + value.length > limit) { await reader.cancel(); throw Error(); }
+        data.set(value, count);
+        count += value.length;
+    }
+    return {bytes:data.slice(0, count), mime};
+}
+
+export function createAvatars({context, invalidate, capture, current}, read) {
     const entries = new Map();
     const idle = [];
     let sequence = 0, loading = 0, scheduled = false;
@@ -16,6 +38,7 @@ export function createAvatars({context, invalidate}, read) {
         for (const [handle, entry] of entries) {
             if (loading >= 2) return;
             if (!entry.queued) continue;
+            if (!current(entry.permission)) return;
             entry.queued = false;
             loading++;
             let finished = false;
@@ -23,6 +46,7 @@ export function createAvatars({context, invalidate}, read) {
                 if (finished) { bitmap?.close(); return; }
                 finished = true;
                 clearTimeout(entry.timer);
+                entry.control?.abort();
                 const worker = entry.worker;
                 if (worker && bitmap && entries.get(handle) === entry) {
                     worker.onmessage = worker.onerror = worker.onmessageerror = null;
@@ -40,7 +64,21 @@ export function createAvatars({context, invalidate}, read) {
                 const worker = idle.pop() ?? new Worker(new URL('./avatar-worker.mjs', import.meta.url), {type: 'module'});
                 entry.worker = worker;
                 const finish = entry.finish;
-                worker.onmessage = ({data}) => finish(data);
+                worker.onmessage = async ({data}) => {
+                    const valid = () => !finished && current(entry.permission);
+                    if (!valid()) { data?.close?.(); return; }
+                    try {
+                        if (data?.step === 'download') {
+                            if (entry.onlyLocal || entry.control) { finish(); return; }
+                            entry.control = new AbortController();
+                            const fresh = await downloadAvatar(entry.path, entry.control.signal);
+                            if (valid()) worker.postMessage(fresh, [fresh.bytes.buffer]);
+                        } else if (data?.step === 'store') {
+                            if (!entry.control || entry.onlyLocal) { finish(); return; }
+                            worker.postMessage(true);
+                        } else finish(data);
+                    } catch { finish(); }
+                };
                 worker.onerror = worker.onmessageerror = () => finish();
                 entry.timer = setTimeout(() => finish(), 20000);
                 worker.postMessage(entry.name ? {path:entry.path, name:entry.name, onlyLocal:entry.onlyLocal} : entry.path);
@@ -52,6 +90,8 @@ export function createAvatars({context, invalidate}, read) {
 
     function prepare(p, n, tp, tn, scope, onlyLocal) {
         if (tn || !context || !invalidate || entries.size >= 192) return 0;
+        const permission = capture(onlyLocal);
+        if (!permission) return 0;
         let path;
         try {
             const input = read(p, n, 1024);
@@ -62,7 +102,7 @@ export function createAvatars({context, invalidate}, read) {
         } catch { return 0; }
         do { sequence = (sequence + 1) >>> 0; } while (!sequence || entries.has(sequence));
         const name = scope && [scope.a, scope.s, path, scope.revision];
-        entries.set(sequence, {path, name, onlyLocal, queued:true});
+        entries.set(sequence, {path, name, onlyLocal, permission, queued:true});
         schedule();
         return sequence;
     }
@@ -74,7 +114,7 @@ export function createAvatars({context, invalidate}, read) {
     }
     function revoke(a, s) {
         for (const [handle, {name}] of entries) {
-            if (name && (!a || name[0] === a && (!s || name[1] === s))) release(handle);
+            if (!a || name && name[0] === a && (!s || name[1] === s)) release(handle);
         }
     }
     return {

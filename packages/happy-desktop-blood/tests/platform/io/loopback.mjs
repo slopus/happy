@@ -75,6 +75,8 @@ async function web() {
         return [p, bytes.length];
     }
     const io = createIO({memory: () => memory, receive: (...args) => receive(...args)});
+    storage.set('engineering.happy.desktop.blood.signal.session', 'a'.repeat(32));
+    if (!io.hb_bind_signal(...input('a'.repeat(32)))) throw Error('Synthetic session binding failed');
     const request = (mode, path, method = 'GET', body = '', token = '') =>
         io.hb_request(mode, ...input(method), ...input(path), ...input(token), ...input(body));
     function next(start, kind, expected, check) {

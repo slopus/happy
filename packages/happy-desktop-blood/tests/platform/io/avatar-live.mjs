@@ -72,6 +72,9 @@ try {
         let count = 0, resolve;
         const ready = new Promise(r => { resolve = r; });
         const io = createIO({memory: () => memory, context: () => ctx, invalidate: () => { count++; resolve(); }});
+        localStorage.setItem('engineering.happy.desktop.blood.signal.session', 'a'.repeat(32));
+        new Uint8Array(memory.buffer).fill(97, 0, 32);
+        if (!io.hb_bind_signal(0, 32)) throw Error('Synthetic session binding failed');
         const prepare = (theme, token = 0) => {
             const data = new TextEncoder().encode(location.origin + `/v0/node/avatar?size=64&theme=${theme}`);
             new Uint8Array(memory.buffer).set(data, 0);
