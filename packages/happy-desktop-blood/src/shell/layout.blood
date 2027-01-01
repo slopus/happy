@@ -49,7 +49,7 @@ priv fn append_band(mut side: Sidebar, store: happy.workspace.Store, view: happy
         if i >= store.rows.len() { continue }
         let row = store.rows[i]
         let depth = happy.workspace.sidebar_depth(view, position, row.depth)
-        if row.archived || row.space_id != store.space_id { continue }
+        if row.archived || row.space_id != store.space_id || !happy.workspace.destination_available(row.kind, row.id) { continue }
         let key = row_key(row)
         side.identities.insert(key.clone(), i)
         if (depth != 0 && (row.parent_kind == .Split || tile != .None)) || depth > hidden { continue }

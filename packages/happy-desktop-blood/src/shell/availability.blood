@@ -1,0 +1,48 @@
+namespace happy.shell
+
+/// A navigation alias can disappear between a saved view and bootstrap. Titles
+/// are never identity. In particular a custom link and a real task may share
+/// the name of a retired built-in route.
+priv fn allowed_tab(tab: Tab) -> bool {
+    if tab.id.is_empty() { return true }
+    if !happy.workspace.destination_available(tab.kind, tab.id) { return false }
+    if tab.destination is .Some(hit) { return happy.workspace.destination_available(hit.kind, hit.id) }
+    true
+}
+
+priv fn prune_documents(mut docs: Vec<Tab>, active: u64) -> u64 {
+    let selected = active
+    let i = docs.len()
+    while i > 0 {
+        i -= 1
+        if allowed_tab(docs[i]) { continue }
+        let _ = docs.remove(i) catch { std.NotFound { .. } => { continue } }
+        if selected > i { selected -= 1 }
+    }
+    if docs.is_empty() { 0 } else { std.num.min(selected, docs.len() - 1) }
+}
+
+priv fn prune_history(mut stack: Vec<Route>) {
+    let i = stack.len()
+    while i > 0 {
+        i -= 1
+        // A deliberately empty route means Home. Discarding an unavailable
+        // destination must not manufacture another Home along the way.
+        if stack[i].documents.is_empty() { continue }
+        let active = stack[i].active
+        let next = prune_documents(mut stack[i].documents, active)
+        if stack[i].documents.is_empty() {
+            let _ = stack.remove(i) catch { std.NotFound { .. } => { continue } }
+        } else { stack[i].active = next }
+    }
+}
+
+priv fn prune_unavailable(mut tabs: Tabs) {
+    let count = tabs.items.len() + tabs.visits.len() + tabs.back.len() + tabs.forward.len()
+    let active = tabs.active
+    tabs.active = prune_documents(mut tabs.items, active)
+    let _ = prune_documents(mut tabs.visits, 0)
+    prune_history(mut tabs.back)
+    prune_history(mut tabs.forward)
+    if count != tabs.items.len() + tabs.visits.len() + tabs.back.len() + tabs.forward.len() { tabs.route_revision += 1 }
+}

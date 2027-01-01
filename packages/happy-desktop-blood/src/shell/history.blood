@@ -29,7 +29,7 @@ priv fn take_route(mut tabs: Tabs) -> Route {
 }
 
 priv fn visit(mut tabs: Tabs, move destination: Tab, now: u64) {
-    if destination.id.is_empty() && draft_selected(tabs) { return }
+    if !allowed_tab(destination) || (destination.id.is_empty() && draft_selected(tabs)) { return }
     if selected(tabs, destination.id, destination.kind) {
         if destination.destination is .Some(hit) {
             tabs.items[tabs.active].destination = .Some(hit.clone())
@@ -46,6 +46,7 @@ priv fn visit(mut tabs: Tabs, move destination: Tab, now: u64) {
 }
 
 priv fn history_step(mut tabs: Tabs, forward: bool, now: u64) -> bool {
+    prune_unavailable(mut tabs)
     let route = try { if forward { tabs.forward.pop()? } else { tabs.back.pop()? } } catch { std.NotFound { .. } => { return false } }
     let current = take_route(mut tabs)
     if forward { remember_route(mut tabs.back, move current) }
