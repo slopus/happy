@@ -102,8 +102,8 @@ final class ServerDocumentUITests: XCTestCase {
     }
 
     /// On a phone it is a screen of its own over the content, Back and the
-    /// edge's swipe going back to it; on an open Duo it stands beside the
-    /// content, which is ticked there. What was being written is there the next time.
+    /// edge's swipe going back to it; on an open Duo and an iPad it stands
+    /// beside the content, which is ticked there. What was being written is there the next time.
     func testTheAgentsChatIsAScreenOverTheList() {
         let app = launch(["-open", "todolist:listlaunch"])
         let icon = any(app, "server-document-sidebar")
@@ -112,7 +112,7 @@ final class ServerDocumentUITests: XCTestCase {
         XCTAssertTrue(any(app, "chat-about-0").waitForExistence(timeout: 20), "what to ask first")
         let todo = any(app, "todo:t0" + String(repeating: "x", count: 22))
         let beside = app.chatIsBeside
-        XCTAssertEqual(beside, app.liesOnItsSide, "beside the list only where there is room for both")
+        XCTAssertEqual(beside, app.liesOnItsSide || !app.hasDrawer, "beside the list only where there is room for both")
         if beside {
             XCTAssertLessThanOrEqual(todo.frame.maxX, any(app, "server-document-sidebar-panel").frame.minX + 1, "beside the list, not over it")
             XCTAssertTrue(todo.isHittable, "the list is in reach")

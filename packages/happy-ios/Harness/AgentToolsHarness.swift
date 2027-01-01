@@ -272,7 +272,15 @@ final class AgentToolsHarness {
             account.localSettings.subtleSendButton = !arguments.contains("-whiteSend")
             await KnownHome.read(account, session: session, agentId: "tools")
             let chat = ChatViewController(session: session, agentId: "tools", title: "Flaky cache test", spaceId: nil, intro: nil)
-            navigation.pushViewController(chat, animated: false)
+            if let shell = window.rootViewController as? ShellViewController, shell.isExpanded {
+                // An iPad's shell has taken the stack apart: the chat goes in
+                // the panel beside home, over a page it goes back to.
+                let under = UIViewController()
+                under.view.backgroundColor = .systemBackground
+                shell.setStack(shell.stack + [under, chat], animated: false)
+            } else {
+                navigation.pushViewController(chat, animated: false)
+            }
             // `-page activity|changes|browser`: swiped to that page. Swiped
             // there before the history arrives, its replies count as new.
             let page = arguments.firstIndex(of: "-page").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }

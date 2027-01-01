@@ -29,10 +29,18 @@ final class ChatPagesUITests: XCTestCase {
         return app
     }
 
+    /// A place in the chat by its share of it: the whole screen's, or on an
+    /// iPad the panel's beside home.
+    private func place(_ app: XCUIApplication, _ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
+        guard !app.hasDrawer else { return app.screen.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+        let panel = app.descendants(matching: .any)["chat-pages"].firstMatch.frame
+        return app.point(panel.minX + panel.width * x, panel.minY + panel.height * y)
+    }
+
     /// A thumb's swipe across the middle of the transcript.
     private func swipe(_ app: XCUIApplication, from: CGFloat, to: CGFloat) {
-        let start = app.screen.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.45))
-        start.press(forDuration: 0.01, thenDragTo: app.screen.coordinate(withNormalizedOffset: CGVector(dx: to, dy: 0.47)), withVelocity: .fast, thenHoldForDuration: 0.05)
+        let start = place(app, from, 0.45)
+        start.press(forDuration: 0.01, thenDragTo: place(app, to, 0.47), withVelocity: .fast, thenHoldForDuration: 0.05)
         sleep(1)
     }
 
@@ -82,8 +90,15 @@ final class ChatPagesUITests: XCTestCase {
         sleep(1)
     }
 
-    /// A swipe back as `SwipeBackUITests` makes it: slow, across the window.
+    /// A swipe back as `SwipeBackUITests` makes it: slow, across the window,
+    /// or on an iPad the panel.
     private func back(_ app: XCUIApplication, from: CGFloat) {
+        guard app.hasDrawer else {
+            print("[pages] panel \(app.descendants(matching: .any)["chat-pages"].firstMatch.frame) window \(app.windows.firstMatch.frame)")
+            place(app, from, 0.5).press(forDuration: 0.05, thenDragTo: place(app, 0.95, 0.5), withVelocity: .slow, thenHoldForDuration: 0.1)
+            sleep(1)
+            return
+        }
         let window = app.windows.firstMatch
         window.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.5)).press(
             forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)),

@@ -39,7 +39,7 @@ final class ShareLinksUITests: XCTestCase {
         // Back home: the detail, then the conversation.
         app.barButton.tap()
         pause(1)
-        app.barButton.tap()
+        app.leaveForHome()
         pause(1.5)
 
         // The reply's links: Happy's and the task's by their live names.

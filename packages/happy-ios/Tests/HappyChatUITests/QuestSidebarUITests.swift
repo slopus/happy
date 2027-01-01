@@ -178,7 +178,7 @@ final class QuestSidebarUITests: XCTestCase {
     func testTheOldListHasQuestsAmongTheTasks() {
         let app = launch(sidebar: false)
         XCTAssertTrue(named(app, "general").firstMatch.waitForExistence(timeout: 30), "home")
-        for _ in 0..<8 where !named(app, "Website relaunch").firstMatch.exists { app.screen.swipeUp() }
+        for _ in 0..<8 where !named(app, "Website relaunch").firstMatch.exists { element(app, "home-list").swipeUp() }
         XCTAssertEqual(named(app, "Website relaunch").count, 1)
         for name in ["Q1 launch", "Hiring"] { XCTAssertEqual(named(app, name).count, 0, name) }
         shot("4-old-list")

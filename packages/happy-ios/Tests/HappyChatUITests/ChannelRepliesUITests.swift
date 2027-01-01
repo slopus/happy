@@ -196,7 +196,7 @@ final class ChannelRepliesUITests: XCTestCase {
         // #release again, with no bar of its own.
         XCTAssertTrue(element(app, "See you at the demo.").waitForExistence(timeout: 5))
         XCTAssertFalse(bar(app).isHittable)
-        app.barButton.tap()
+        app.leaveForHome()
         let general = element(app, "general")
         XCTAssertTrue(general.waitForExistence(timeout: 5))
         general.tap()
@@ -455,7 +455,7 @@ final class ChannelRepliesUITests: XCTestCase {
         XCTAssertTrue(bar(app).waitForExistence(timeout: 8))
         app.barButton.tap()
         XCTAssertTrue(element(app, "See you at the demo.").waitForExistence(timeout: 5))
-        app.barButton.tap()
+        app.leaveForHome()
         let task = element(app, "Plan the launch")
         XCTAssertTrue(task.waitForExistence(timeout: 5))
         task.tap()
