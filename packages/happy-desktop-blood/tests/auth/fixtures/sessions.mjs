@@ -80,7 +80,7 @@ function makeRail(rail) {
 }
 
 export function createSessions({ picker, webServer, sharedStudio = false, avatars = false, scale, rail,
-    persistentSession = false }) {
+    persistentSession = false, thirdStudio = false }) {
     if (typeof persistentSession !== 'boolean' || (picker && persistentSession)) {
         throw new Error('Persistent sessions are for workspace restart checks only');
     }
@@ -116,6 +116,14 @@ export function createSessions({ picker, webServer, sharedStudio = false, avatar
     const members = new Map([[host.account.accountId, host.server]]);
     if (sharedStudio && slug(host.server) === 'studio') {
         members.set(find('harbor').account.accountId, { ...host.server, userId: 'u55555555555555555555555' });
+    }
+    // A third hosted member is opt-in for the in-memory three-owner race.
+    // Neither the HTTP fixture nor the ordinary Studio pair enables it.
+    const guest = { accountId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', name: 'Casey Example',
+        email: 'casey@example.test', servers: [] };
+    if (thirdStudio) {
+        if (!sharedStudio || picker || slug(host.server) !== 'studio') throw new Error('Expected shared Studio');
+        members.set(guest.accountId, { ...host.server, userId: 'u66666666666666666666666' });
     }
     let selected = host;
     let outcome = 'allow';
@@ -283,7 +291,7 @@ export function createSessions({ picker, webServer, sharedStudio = false, avatar
     }
 
     return {
-        select(name) { selected = find(name); },
+        select(name) { selected = thirdStudio && name === 'casey' ? { account: guest } : find(name); },
         roster(mode) {
             if (!group) throw new Error('No populated fixture');
             group.change(mode);
