@@ -325,6 +325,8 @@ uint32_t hb_random(uint8_t *out, size_t length) {
 }
 
 double hb_wall_ms(void) { return floor(NSDate.date.timeIntervalSince1970 * 1000); }
+// Native sessions use scoped bearers. Only web may bind a cookie marker.
+uint32_t hb_bind_signal(const uint8_t *value, size_t len) { (void)value; return len == 0; }
 uint32_t hb_origin(uint8_t *out, size_t capacity) { (void)out; (void)capacity; return 0; }
 uint32_t hb_navigate(const uint8_t *p, size_t n) { (void)p; (void)n; return 0; }
 
