@@ -14,9 +14,10 @@ priv fn route_icon(row: happy.workspace.Row) -> str {
     match row.kind {
         .Task => "tasks", .Agent => "branch", .Folder => "folder", .Document => "doc",
         .Bot => "bot", .Channel => "hash", .Automaton => "zap", .Space => "space",
-        .Quest => "globe", .User => "person", .Split => "sidebar-collapse", .Message => "chat",
+        .Quest => "folder", .User => "person", .Split => "sidebar-collapse", .Message => "chat",
         .Artifact => "doc", .Vault => "vault", .Link => match row.icon {
-            "activity" => "feed", "artifacts" => "doc", "spaces" => "space", "quests" => "globe",
+            "activity" => "feed", "artifacts" => "doc", "spaces" => "space", "quests" => "folder",
+            "globe" => "globe", "computer" => "computer",
             "files" => "files", "widgets" => "widget", "memory" => "memory", "handbook" => "book",
             "calendar" => "calendar", "plugins" => "plugin", "automations" => "zap", "inbox" => "inbox",
             _ => "link",
@@ -33,11 +34,16 @@ priv fn row_face(s: State, row: happy.workspace.Row, cx: f64, cy: f64, size: f64
         let handle = s.pictures.get(row.item) ?? 0
         if handle != 0 && happy.ui.avatar(handle, cx - half, cy - half, size, happy.controls.face_radius(size, person)) { return }
     }
+    let still = content_still(row)
+    if !still.is_empty() {
+        happy.ui.image(still, cx - half, cy - half, size, size, 1.0)
+        return
+    }
     let seed = row_seed(row)
     if !seed.is_empty() {
         happy.controls.generated_face(seed, cx, cy, size, person)
-    } else if row.content_kind == "todo_list" {
-        happy.controls.icon("tasks", cx, cy, size * 0.8, p.secondary)
+    } else if row.kind == .Link && (row.icon == "quests" || row.icon == "globe" || row.icon == "computer") {
+        happy.controls.icon(route_icon(row), cx, cy, size * 0.8, p.info)
     } else if row.kind == .Channel {
         let icon = if row.channel_kind == "group_dm" { "users" } else if row.channel_visibility == "private" { "lock" } else { "hash" }
         happy.controls.icon(icon, cx, cy, size * 0.8, p.secondary)
