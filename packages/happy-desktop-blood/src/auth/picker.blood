@@ -47,8 +47,15 @@ priv fn pick_login(mut s: State, retry: bool) -> bool needs { happy.Platform } {
     let marker = happy.io.tab_get(PICK_ARRIVAL)
     if marker.is_empty() { return false }
     let now = happy.io.wall_ms()
-    if workspace_host(s.origin).is_none() || !valid_pick(marker, now) {
+    if workspace_host(s.origin).is_none() {
         show_error(mut s, PICK_FAILED)
+        return true
+    }
+    if !valid_pick(marker, now) {
+        // A closed or expired attempt cannot become valid by replaying it.
+        // Keep it in this tab to block an older workspace on Back or reload.
+        // Only a new explicit choice can replace it.
+        if retry { navigate(mut s, "$PICKER/") } else { show_error(mut s, PICK_FAILED) }
         return true
     }
     // Never read a former profile while the server-issued handoff is pending.
