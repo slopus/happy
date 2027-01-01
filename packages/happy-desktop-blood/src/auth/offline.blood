@@ -21,6 +21,7 @@ priv fn first_lookup(mut s: State) needs { happy.Platform } {
         sign_out(mut s)
         return
     }
+    if pick_login(mut s, false) { return }
     let id = read_web_profile(s.origin)
     if id == 0 { restore(mut s); return }
     wait_for(mut s, .LocalProfile, id)

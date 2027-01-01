@@ -65,6 +65,7 @@ priv fn response(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
         return
     }
     if op == .Authorize || op == .Digest { browser_received(mut s, op, e); return }
+    if op == .PickSend || op == .PickVerify { pick_digest(mut s, op, e); return }
     if op == .LocalProfile { local_received(mut s, e); return }
     if e.kind == .Secret {
         if op == .Load && e.status == 2 { signed_out(mut s); return }

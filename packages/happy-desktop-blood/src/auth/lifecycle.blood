@@ -177,7 +177,7 @@ priv fn choose(mut s: State) needs { happy.Platform } {
     let .Some(server) = selected(s.roster, s.target) else { no_server(mut s); return }
     s.target = server.id.clone()
     if !s.native {
-        navigate(mut s, "${web_origin(server.name)}/")
+        choose_web(mut s, server)
         return
     }
     if s.switching && pop_recent(mut s, server.id, happy.io.wall_ms()) {
@@ -280,6 +280,7 @@ pub fn retry(mut s: State) needs { happy.Platform } {
     s.phase = .Connecting
     happy.ui.invalidate()
     if s.previous == .Erase || s.previous == .WebLogout { sign_out(mut s); return }
+    if !s.native && pick_login(mut s, true) { return }
     if !s.native || s.previous == .Load {
         restore(mut s)
         return

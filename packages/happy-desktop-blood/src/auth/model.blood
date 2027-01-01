@@ -42,6 +42,7 @@ pub struct State {
     priv previous: Operation = .Idle
     priv provider: Provider = .Cloud
     priv state: str = ""
+    priv pick: Pick = Pick {}
     priv verifier: str = ""
     priv origin: str = ""
     priv profile: Account = Account {}
@@ -80,6 +81,8 @@ priv enum Operation {
     Load
     LocalProfile
     Digest
+    PickSend
+    PickVerify
     Authorize
     Identity
     Session
@@ -127,6 +130,7 @@ priv fn advance(mut s: State) {
     s.request = 0
     s.verifier = ""
     s.state = ""
+    s.pick = Pick {}
     s.error = ""
 }
 
@@ -154,7 +158,7 @@ priv fn response_matches(s: State, e: happy.ui.Event) -> bool {
     match s.operation {
         .Load | .Save | .Erase => e.kind == .Secret
         .LocalProfile => e.kind == .Local
-        .Digest => e.kind == .Digest
+        .Digest | .PickSend | .PickVerify => e.kind == .Digest
         .Authorize => e.kind == .Auth
         .Navigation | .Idle | .Backoff => false
         _ => e.kind == .Http

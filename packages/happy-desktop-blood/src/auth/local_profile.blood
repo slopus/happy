@@ -42,7 +42,7 @@ priv fn install_profile(mut s: State, profile: LocalProfile) -> bool {
 }
 
 priv fn web_signal(origin: str) -> str needs { happy.Platform } {
-    if workspace_host(origin).is_none() || !happy.io.tab_get(LOGIN_MARK).is_empty() { return "" }
+    if workspace_host(origin).is_none() || !happy.io.tab_get(LOGIN_MARK).is_empty() || !happy.io.tab_get(PICK_ARRIVAL).is_empty() { return "" }
     let signal = happy.io.get(SESSION_SIGNAL)
     if signal.len() == 32 && url_safe(signal) { signal } else { "" }
 }
