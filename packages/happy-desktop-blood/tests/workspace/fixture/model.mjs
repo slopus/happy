@@ -8,6 +8,12 @@ export const scopes = {
   Harbor: { ...mina,  serverId: '33333333-3333-4333-8333-333333333333', userId: 'u33333333333333333333333' },
 };
 
+// An instance is created independently of the Cloud directory entry and shared by its members.
+export function authority(server) {
+  const slug = server === 'MinaStudio' ? 'studio' : server.toLowerCase();
+  return { instanceId: 'i' + scopes[server].serverId[0].repeat(23), webOrigin: `https://${slug}.happybases.com` };
+}
+
 // Use an increasing UUIDv7 per durable change. Live frames have their own subpositions.
 const epoch = Date.UTC(2027, 0, 1);
 export function cursor(n) {
@@ -129,7 +135,9 @@ export function createModel(server, {
     }));
     return structuredClone({
       taskScope: 'sidebar', cursor: position, config: { node: { name: serverName } },
-      health: { capabilities: { accountDevices: accountDevices !== false, searchV2: true, sidebarLayout: true, userStatus: true } },
+      health: { ...authority(server), capabilities: {
+        accountDevices: accountDevices !== false, searchV2: true, taskDrafts: true, sidebarLayout: true, userStatus: true,
+      } },
       profile: { userId, name, email, status, photo: null, saved: true, version: profileVersion, updatedAt: profileUpdatedAt },
       permissions: { owner: true, granted: [] }, bots: [],
       teammates: [{ id: userId, name, photo: null, status, version: profileVersion, updatedAt: profileUpdatedAt }, ...(studio ? [sam] : [])].map(member => ({
