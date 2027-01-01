@@ -102,3 +102,46 @@ test "shared Space results are content and layout spaces never appear as command
     let .Open(hit) = cloud.lines[0].choice.action else { assert false; return }
     assert hit.kind == .Space && hit.id == "shared"
 }
+
+test "interrupted scans discard the previous query and a late prefix displaces 50 word matches" {
+    let store = studio()
+    for i in 2..1000 {
+        store.rows.push(happy.workspace.search_test_task("$i", "Roundup pollen $i", "", ""))
+    }
+    store.rows[180].title = "Seagrass"
+    store.rows[997].title = "Pollen forecast"
+    let s = State { field: happy.controls.field("seagrass"), text: "seagrass", scope: .Agents }
+    rebuild(mut s, store, window(), true)
+    assert advance(mut s.index, store)
+    assert scanning(s.index) && s.index.more.matches.len() == 1
+    s.text = "pollen"
+    rebuild(mut s, store, window(), true)
+    assert s.index.more.matches.is_empty() && s.index.more.cursor == 0
+    assert s.results.lines.len() == 50 && active_key(s) == "task:2"
+    assert settle(mut s, store) == 7
+    assert s.results.lines[0].choice.key == "task:997" && active_key(s) == "task:2"
+    assert s.results.lines.len() == 50 && s.index.more.matches.len() == 50
+    s.scope = .People
+    rebuild(mut s, store, window(), true)
+    assert s.results.lines.is_empty() && s.index.more.matches.is_empty()
+    let _ = settle(mut s, store)
+    assert s.results.lines.is_empty() && s.results.notice == "No results"
+}
+
+test "a directory match beyond the immediate batch is removed when the membership changes" {
+    let store = studio()
+    for i in 2..410 {
+        store.directory.push(happy.workspace.Hit { kind: .User, id: "$i", title: "Alan $i" })
+    }
+    store.directory[409].title = "Nora"
+    let s = State { field: happy.controls.field("nora"), text: "nora", scope: .People }
+    rebuild(mut s, store, window(), true)
+    assert settle(mut s, store) == 3 && active_key(s) == "user:409"
+    store.directory = store.directory.slice(0, 409)
+    store.directory_revision += 1
+    assert needs_results(mut s, store)
+    rebuild(mut s, store, window(), false)
+    assert s.results.lines.is_empty()
+    let _ = settle(mut s, store)
+    assert s.results.lines.is_empty() && s.results.notice == "No results"
+}

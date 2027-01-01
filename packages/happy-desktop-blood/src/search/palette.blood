@@ -21,6 +21,8 @@ pub struct State {
     priv search_revision: u64 = 0,
     priv index: Index = Index {},
     priv directory_revision: u64 = 0,
+    priv devices: bool = false,
+    priv ready: bool = false,
 }
 
 pub fn new() -> State { State { field: happy.controls.field("") } }
@@ -54,6 +56,8 @@ priv fn rebuild(mut s: State, store: happy.workspace.Store, e: happy.ui.Event, r
     s.results = project(store, s.index, s.recent, s.hidden, e.native, s.text, s.scope)
     s.search_revision = store.search.revision
     s.directory_revision = store.directory_revision
+    s.devices = store.devices.available
+    s.ready = store.phase == .Ready
     if reset || s.results.lines.is_empty() {
         s.selected = 0
         s.offset = 0.0
@@ -89,7 +93,8 @@ priv fn needs_results(mut s: State, store: happy.workspace.Store) -> bool {
     if s.scope == .Everything && s.text.is_empty() { return false }
     let changed = sync_index(mut s.index, store, s.scope, s.text)
     let current = s.scope == store.search.scope && store.search.query == s.text
-    changed || (current && s.search_revision != store.search.revision) || s.directory_revision != store.directory_revision
+    let capabilities = s.scope == .Everything && (s.devices != store.devices.available || s.ready != (store.phase == .Ready))
+    changed || capabilities || (current && s.search_revision != store.search.revision) || s.directory_revision != store.directory_revision
 }
 
 priv fn scope_change(mut s: State, mut store: happy.workspace.Store, scope: happy.workspace.SearchScope, e: happy.ui.Event) needs { happy.Platform } {
@@ -112,20 +117,35 @@ priv fn navigate(mut s: State, up: bool, viewport: f64) {
     reveal(mut s, viewport)
 }
 
-priv fn commit(s: State, mut store: happy.workspace.Store, index: u64) -> Action needs { happy.Platform } {
+priv fn commit(s: State, mut store: happy.workspace.Store, index: u64, e: happy.ui.Event) -> Action needs { happy.Platform } {
     if index >= s.results.lines.len() { return .None }
     if s.results.lines[index].choice.more {
         if store.search.can_load_more { happy.workspace.search_more(mut store) }
         return .None
     }
-    s.results.lines[index].choice.action.clone()
+    let row = s.results.lines[index]
+    if row.choice.preference is .Some(pref) {
+        if !happy.settings.available(store, pref) { return .None }
+        let next = (happy.settings.value(store, pref) + 1) % happy.settings.choice_count(pref)
+        if e.kind == .Up {
+            let f = frame(e, s.results.height)
+            let cy = f.body_y - s.offset + row.top + 20.0
+            next = happy.settings.control_hit(store, pref, f.x + 133.0, cy, f.width - 162.0, e) ?? next
+        }
+        happy.settings.select(mut store, pref, next)
+        return .None
+    }
+    if row.choice.action is .Settings(page) {
+        if !happy.settings.pages(store, e.native).contains(page) { return .None }
+    }
+    row.choice.action.clone()
 }
 
 priv fn key_press(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event, f: Frame) -> Action needs { happy.Platform } {
     if e.text == "Escape" { return .Close }
     if (e.cmd || e.ctrl) && !e.shift && !e.alt {
         if e.text == "k" || e.text == "K" { return .Close }
-        if number_index(s, e.text) is .Some(at) { return commit(s, mut store, at) }
+        if number_index(s, e.text) is .Some(at) { return commit(s, mut store, at, e) }
     }
     if !e.cmd && !e.ctrl && !e.alt {
         if e.text == "Tab" {
@@ -137,7 +157,7 @@ priv fn key_press(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Ev
             navigate(mut s, e.text == "ArrowUp", f.viewport)
             return .None
         }
-        if e.text == "Enter" { return commit(s, mut store, s.selected) }
+        if e.text == "Enter" { return commit(s, mut store, s.selected, e) }
     }
     edit(mut s, mut store, e, f)
     .None
@@ -199,7 +219,7 @@ priv fn pointer(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Even
     } else if hit is .Some(at) {
         let key = s.results.lines[at].choice.key.clone()
         if e.kind == .Down { s.pressed = key.clone() }
-        else if pressed == key { return commit(s, mut store, at) }
+        else if pressed == key { return commit(s, mut store, at, e) }
     }
     .None
 }

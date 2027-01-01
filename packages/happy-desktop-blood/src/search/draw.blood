@@ -74,11 +74,16 @@ priv fn words(title: str, detail: str, x: f64, cy: f64, end: f64, notice: bool, 
     }
 }
 
-priv fn draw_row(row: Choice, f: Frame, cy: f64, active: bool, p: happy.controls.Palette) needs { happy.Platform } {
+priv fn draw_row(row: Choice, store: happy.workspace.Store, f: Frame, cy: f64, active: bool, p: happy.controls.Palette) needs { happy.Platform } {
     if active { happy.ui.rect(f.x + 9.0, cy - 20.0, f.width - 26.0, 40.0, 6.0, p.selected) }
     if !row.avatar.is_empty() { happy.controls.avatar(row.avatar, f.x + 31.0, cy, 20.0, p) }
     else { happy.controls.icon(row.icon, f.x + 31.0, cy, 16.0, if active { p.text } else { p.secondary }) }
     let end = f.x + f.width - 29.0
+    if row.preference is .Some(pref) {
+        let width = std.num.max(0.0, f.width - 162.0)
+        happy.settings.draw_control(store, pref, f.x + 133.0, cy, width, false, p)
+        end -= std.num.min(width, happy.settings.width(pref)) + 12.0
+    }
     if !row.shortcut.is_empty() {
         let w = happy.controls.keycap_width(row.shortcut)
         happy.controls.keycap(row.shortcut, end - w / 2.0, cy, p)
@@ -93,7 +98,7 @@ priv fn draw_row(row: Choice, f: Frame, cy: f64, active: bool, p: happy.controls
     words(row.title, row.detail, f.x + 53.0, cy, end, false, p)
 }
 
-priv fn body(s: State, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
+priv fn body(s: State, store: happy.workspace.Store, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
     let top = f.body_y - s.offset
     happy.ui.clip(f.x + 1.0, f.body_y, f.width - 2.0, f.viewport)
     let first = first_line(s.results.lines, s.offset)
@@ -107,7 +112,7 @@ priv fn body(s: State, f: Frame, p: happy.controls.Palette) needs { happy.Platfo
             happy.ui.text(s.results.lines[i].heading, f.x + 21.0, top + y - 14.0, 12.0, 500, p.secondary, 0)
         }
         if y >= s.offset + f.viewport { break }
-        draw_row(s.results.lines[i].choice, f, top + y + 20.0, s.selected == i, p)
+        draw_row(s.results.lines[i].choice, store, f, top + y + 20.0, s.selected == i, p)
         drawn += 1
     }
     if !s.results.notice.is_empty() && s.results.height - 48.0 < s.offset + f.viewport {
@@ -129,7 +134,7 @@ pub fn draw(s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { h
     card(f, p)
     happy.ui.clip(f.x + 1.0, f.y + 1.0, f.width - 2.0, f.height - 2.0)
     header(s, f, p)
-    body(s, f, p)
+    body(s, store, f, p)
     footer(f, p)
     happy.ui.restore()
     if happy.controls.hit(e, f.x + 53.0, f.y + 9.0, f.width - 74.0, 40.0) { happy.ui.cursor(2) }
