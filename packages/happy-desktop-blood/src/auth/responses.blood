@@ -1,6 +1,11 @@
 namespace happy.auth
 
 priv fn save(mut s: State) needs { happy.Platform } {
+    if s.choice_write != 0 {
+        happy.io.cancel(s.choice_write)
+        s.choice_write = 0
+        s.choice_dirty = false
+    }
     let id = happy.io.secret(1, STORAGE_KEY, std.json.encode(s.saved))
     wait_for(mut s, .Save, id)
 }
@@ -20,6 +25,7 @@ priv fn ready(mut s: State, expires: u64) needs { happy.Platform } {
     let email = s.profile.email.clone() ?? ""
     let name = s.profile.name.clone() ?? email.clone()
     s.epoch += 1
+    if s.principal_epoch == 0 { s.principal_epoch = s.epoch }
     s.active = happy.session.Connection {
         account_id: s.profile.id.clone()
         account_name: name
@@ -30,6 +36,8 @@ priv fn ready(mut s: State, expires: u64) needs { happy.Platform } {
         base_url: if s.native { server_origin(server.name) } else { s.origin.clone() }
         token: if s.native { s.saved.server.access_token.clone() } else { "" }
         epoch: s.epoch
+        principal_epoch: s.principal_epoch
+        warm_grant: s.reuse
         credential_revision: 1
     }
     s.phase = .Ready
@@ -55,6 +63,7 @@ priv fn directory_received(mut s: State, text: str) needs { happy.Platform } {
     if list.account.id.is_empty() || list.account.id != s.saved.account_id { show_error(mut s, BAD_RESPONSE); return }
     s.profile = list.account.clone()
     s.roster = eligible(list.servers)
+    if !s.recent.is_empty() { prune_recent(mut s, happy.io.wall_ms()) }
     let .Some(server) = selected(s.roster, s.target) else { no_server(mut s); return }
     s.target = server.id.clone()
     if s.native && server.id == s.saved.server_id && server.name == s.saved.server_name && valid_grant(s.saved.server, "${server_origin(server.name)}/", s.saved.account_id) {
@@ -107,10 +116,20 @@ priv fn grant_received(mut s: State, op: Operation, text: str) needs { happy.Pla
     if op == .Issue && !s.saved.server.refresh_token.is_empty() && s.saved.server.refresh_token != grant.refresh_token {
         revoke(s.saved.server.refresh_token)
     }
+    supersede_recent(mut s, server.id, grant.refresh_token)
     s.saved.server_id = server.id.clone()
     s.saved.server_name = server.name.clone()
     s.saved.server_expires = now + grant.expires_in * 1000
     s.saved.server = move grant
+    if s.switching && op == .Issue {
+        if !s.queued_server.is_empty() {
+            park_server(mut s, now)
+            follow_selection(mut s)
+        } else {
+            finish_switch(mut s)
+        }
+        return
+    }
     s.after_save = .Idle
     save(mut s)
 }

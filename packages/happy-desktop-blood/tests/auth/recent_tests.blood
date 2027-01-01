@@ -1,0 +1,91 @@
+namespace happy.auth
+
+priv fn sample_lease() -> RecentGrant {
+    RecentGrant { account: "owner", id: "one", name: "studio", expires: 50000, grant: Grant {} }
+}
+
+priv fn sample_directory() -> State {
+    State {
+        native: true
+        phase: .Ready
+        profile: Account { id: "owner" }
+        saved: Saved { account_id: "owner", account_expires: 60000 }
+        roster: [Membership { id: "one", name: "studio" }, Membership { id: "two", name: "orbit" }]
+    }
+}
+
+test "Recent grants require the exact current account and eligible server" {
+    let s = sample_directory()
+    let entry = sample_lease()
+    assert reusable(s, entry, 1000)
+    assert !reusable(s, entry, 35000)
+    s.native = false
+    assert !reusable(s, entry, 1000)
+    s.native = true
+    s.profile.id = "different"
+    assert !reusable(s, entry, 1000)
+    s.profile.id = "owner"
+    s.saved.account_id = "different"
+    assert !reusable(s, entry, 1000)
+    s.saved.account_id = "owner"
+    s.saved.account_expires = 16000
+    assert !reusable(s, entry, 1000)
+    s.saved.account_expires = 60000
+    s.roster[0].name = "renamed"
+    assert !reusable(s, entry, 1000)
+    s.roster[0].name = "studio"
+    s.roster[0].onboarding_chat_open = true
+    assert !reusable(s, entry, 1000)
+    s.roster = [Membership { id: "two", name: "studio" }]
+    assert !reusable(s, entry, 1000)
+}
+
+test "The pending destination tracks the latest click while one grant is in flight" {
+    let s = sample_directory()
+    s.target = "two"
+    s.switching = true
+    for i in 0..20 { queue_selection(mut s, if i % 2 == 0 { "two" } else { "one" }) }
+    assert s.queued_server == "one"
+    queue_selection(mut s, "two")
+    assert s.queued_server.is_empty()
+}
+
+test "Logout discards recent grants and queued writes while normal switches retain the principal" {
+    let s = sample_directory()
+    s.principal_epoch = 9
+    s.choice_write = 13
+    s.choice_dirty = true
+    s.recent.push(sample_lease())
+    begin_switch(mut s)
+    assert s.principal_epoch == 9 && s.recent.len() == 1
+    s.switching = true
+    s.queued_server = "two"
+    forget(mut s)
+    assert s.recent.is_empty() && s.principal_epoch == 0
+    assert s.choice_write == 0 && !s.choice_dirty && !s.switching && s.queued_server.is_empty()
+}
+
+test "A long directory remains fully selectable beyond the recent grant limit" {
+    let all: Vec<Membership> = []
+    for i in 0..50 { all.push(Membership { id: "id-$i", name: "server-$i" }) }
+    let roster = eligible(all)
+    assert roster.len() == 50 && roster.len() > RECENT_LIMIT
+    for i in 0..50 {
+        let id = "id-$i"
+        assert selected(roster, id) is .Some(server) && server.id == id
+    }
+}
+
+test "Only an explicit switch can expose a pending destination on the rail" {
+    let s = sample_directory()
+    s.target = "two"
+    assert switch_target(s).is_empty()
+    begin_switch(mut s)
+    assert !switching(s) && switch_target(s).is_empty()
+    s.switching = true
+    assert switching(s) && switch_target(s) == "two"
+    queue_selection(mut s, "one")
+    assert switch_target(s) == "one" && connection(s).is_none()
+    forget(mut s)
+    assert !switching(s) && switch_target(s).is_empty()
+}
