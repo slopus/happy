@@ -1,0 +1,30 @@
+namespace happy.search
+
+test "title results lead word, substring and metadata matches" {
+    let q = query("  DEsign  ")
+    assert rank("design review", "", q) == 0
+    assert rank("update design tokens", "", q) == 1
+    assert rank("redesign", "", q) == 2
+    assert rank("retire preview", "design", q) == 3
+    assert rank("design review", "", query("review design")) == 1
+    assert rank("design review", "", query("review xyzzy")) == 6
+    assert rank("hide sidebar", "toggle navigation", query("toggle sidebar")) < 6
+    assert rank("résumé 你好", "", query("RÉSUMÉ")) == 0
+    assert rank("résumé 你好", "", query("你好")) == 1
+}
+
+test "scope cycling wraps and splits message destinations" {
+    let scope = happy.workspace.SearchScope.Everything
+    assert scope_step(scope, true) == .Artifacts
+    for i in 0..5 {
+        assert scope_at(i) == scope
+        assert !scope_label(scope).is_empty()
+        scope = scope_step(scope, false)
+    }
+    assert scope == .Everything
+    let chat = happy.workspace.Hit { kind: .Message, agent_id: "chat" }
+    let post = happy.workspace.Hit { kind: .Message, channel_id: "general" }
+    assert in_scope(.Agents, chat) && !in_scope(.Channels, chat)
+    assert in_scope(.Channels, post) && !in_scope(.Agents, post)
+    assert !in_scope(.People, post) && !in_scope(.Artifacts, chat)
+}

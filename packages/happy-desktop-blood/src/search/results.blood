@@ -1,0 +1,219 @@
+namespace happy.search
+
+/// Provided in visit order by the shell for this server, excluding the active tab.
+pub struct Recent {
+    pub id: str,
+    pub kind: happy.workspace.Kind,
+    pub title: str,
+    pub agent_id: str = "",
+    pub visited_at: u64 = 0,
+}
+
+pub enum Action {
+    None, Close, Open(happy.workspace.Hit), Page(str), Settings(happy.settings.Page),
+    Space(str), SidebarToggle, NewTask,
+}
+
+priv struct Choice {
+    key: str,
+    title: str,
+    action: Action,
+    icon: str = "",
+    avatar: str = "",
+    detail: str = "",
+    shortcut: str = "",
+    visited_at: u64 = 0,
+    more: bool = false,
+}
+
+priv struct Line {
+    choice: Choice,
+    heading: str,
+    top: f64,
+}
+
+priv struct Results {
+    lines: Vec<Line> = [],
+    numbered: Vec<u64> = [],
+    seen: Set<str> = Set.new(),
+    height: f64 = 16.0,
+    notice: str = "",
+    detail: str = "",
+    failed: bool = false,
+}
+
+// All input paths use this same flattened order. A caption belongs to its first
+// row, so skipping a duplicate cannot leave a section with just a heading.
+priv fn append(mut out: Results, caption: str, numbered: bool, move choice: Choice) {
+    if !out.seen.insert(choice.key.clone()) { return }
+    if !caption.is_empty() {
+        if !out.lines.is_empty() { out.height += 8.0 }
+        out.height += 28.0
+    }
+    if numbered && out.numbered.len() < 9 {
+        out.numbered.push(out.lines.len())
+        choice.shortcut = "⌘${out.numbered.len()}"
+    }
+    out.lines.push(Line { choice: move choice, top: out.height - 8.0, heading: caption.clone() })
+    out.height += 40.0
+}
+
+priv fn next_heading(out: Results, start: u64, caption: str) -> str {
+    if out.lines.len() == start { caption.clone() } else { "" }
+}
+
+priv fn notice(mut out: Results, title: str, detail: str, failed: bool) {
+    out.notice = title.clone()
+    out.detail = detail.clone()
+    out.failed = failed
+    out.height += 40.0
+}
+
+priv fn icon_for(kind: happy.workspace.Kind) -> str {
+    match kind {
+        .Task => "tasks",
+        .Agent => "chat",
+        .Bot => "bot",
+        .Automaton => "zap",
+        .Channel => "hash",
+        .User => "person",
+        .Message => "chat",
+        .Folder => "folder",
+        .Quest => "folder",
+        .Vault => "vault",
+        .VaultFolder => "folder",
+        .VaultFile => "doc",
+        .CalendarEvent => "calendar",
+        .Todo => "tasks",
+        .Space => "space",
+        _ => "doc",
+    }
+}
+
+priv fn identity(hit: happy.workspace.Hit) -> str {
+    let id = hit.id
+    match hit.kind {
+        .Task => "task:$id",
+        .Agent => "agent:$id",
+        .Bot => "bot:$id",
+        .Automaton => "automaton:$id",
+        .Channel => "channel:$id",
+        .User => "user:$id",
+        .Message => "message:${hit.channel_id}:${hit.agent_id}:$id",
+        .Space => "space:$id",
+        .Artifact => "artifact:$id",
+        .Document => "document:$id",
+        .Quest => "quest:$id",
+        .Vault => "vault:$id",
+        .VaultFile => "file:${hit.vault_id}:$id",
+        .VaultFolder => "folder:${hit.vault_id}:$id",
+        .Page => "page:$id",
+        .Todo => "todo:$id",
+        .CalendarEvent => "event:$id",
+        _ => "hit:${hit.key}",
+    }
+}
+
+priv fn destination(hit: happy.workspace.Hit) -> Action {
+    match hit.kind {
+        .Space => .Space(hit.id.clone()),
+        .Page => .Page(hit.id.clone()),
+        _ => .Open(hit.clone()),
+    }
+}
+
+priv fn choice_for(hit: happy.workspace.Hit, visited_at: u64) -> Choice {
+    let avatar = if hit.kind == .User { hit.title.clone() } else { hit.owner_name.clone() }
+    let detail = if !hit.snippet.is_empty() { hit.snippet.clone() }
+        else if hit.archived { "Archived" }
+        else if hit.kind == .User { "Person" }
+        else if hit.kind == .Channel { "Channel" }
+        else if hit.kind == .Bot { "Bot" }
+        else { "" }
+    Choice {
+        key: identity(hit), title: hit.title.clone(), action: destination(hit),
+        icon: icon_for(hit.kind), avatar, detail, visited_at,
+    }
+}
+
+priv struct Ranked {
+    choice: Choice,
+    score: u64,
+    updated_at: u64 = 0,
+    order: u64,
+}
+
+priv fn offer(mut items: Vec<Ranked>, q: Query, move choice: Choice, keywords: str) {
+    let score = rank(std.text.lower(choice.title), std.text.lower(keywords), q)
+    if score < 6 {
+        let order = items.len()
+        items.push(Ranked { choice: move choice, score, order })
+    }
+}
+
+priv fn sorted(mut items: Vec<Ranked>) {
+    items.sort_by { a, b =>
+        if a.score < b.score { .Less }
+        else if a.score > b.score { .Greater }
+        else if a.choice.visited_at > b.choice.visited_at { .Less }
+        else if a.choice.visited_at < b.choice.visited_at { .Greater }
+        else if a.updated_at > b.updated_at { .Less }
+        else if a.updated_at < b.updated_at { .Greater }
+        else if a.order < b.order { .Less }
+        else if a.order > b.order { .Greater }
+        else { .Equal }
+    }
+}
+
+priv fn action_rows(q: Query, hidden: bool) -> Vec<Ranked> {
+    let rows: Vec<Ranked> = []
+    offer(mut rows, q, Choice {
+        key: "new", title: "New Tab", icon: "tasks", shortcut: "⌘N", action: .NewTask,
+    }, "create start work task thread tab channel message dm")
+    offer(mut rows, q, Choice {
+        key: "sidebar", title: if hidden { "Show sidebar" } else { "Hide sidebar" },
+        icon: if hidden { "sidebar-expand" } else { "sidebar-collapse" },
+        shortcut: "⌘S", action: .SidebarToggle,
+    }, "fold unfold collapse expand toggle navigation left")
+    offer(mut rows, q, Choice {
+        key: "settings", title: "Open settings", icon: "settings", shortcut: "⌘,",
+        action: .Settings(.General),
+    }, "preferences")
+    sorted(mut rows)
+    rows
+}
+
+priv fn setting_rows(store: happy.workspace.Store, native: bool, q: Query) -> Vec<Ranked> {
+    let rows: Vec<Ranked> = []
+    for page in happy.settings.pages(store, native) {
+        let title = happy.settings.title(page)
+        offer(mut rows, q, Choice {
+            key: "settings:$title", title: title.clone(), icon: happy.settings.icon(page),
+            detail: "Settings", action: .Settings(page),
+        }, happy.settings.keywords(page))
+    }
+    sorted(mut rows)
+    rows
+}
+
+priv fn section(mut out: Results, label: str, rows: Vec<Ranked>, limit: u64, numbered: bool) {
+    let start = out.lines.len()
+    for row in rows {
+        if out.lines.len() - start >= limit { break }
+        let caption = next_heading(out, start, label)
+        append(mut out, caption, numbered, row.choice.clone())
+    }
+}
+
+priv fn suggestions(mut out: Results, recent: Vec<Recent>, hidden: bool) {
+    for r in recent {
+        if out.lines.len() >= 50 { break }
+        if r.title.is_empty() || r.id.is_empty() { continue }
+        let hit = happy.workspace.Hit {
+            kind: r.kind, id: r.id.clone(), title: r.title.clone(), agent_id: r.agent_id.clone(),
+        }
+        let caption = next_heading(out, 0, "Recent")
+        append(mut out, caption, true, choice_for(hit, r.visited_at))
+    }
+    if out.lines.is_empty() { section(mut out, "Actions", action_rows(query(""), hidden), 6, false) }
+}

@@ -1,0 +1,89 @@
+namespace happy.search
+
+priv fn scope_at(index: u64) -> happy.workspace.SearchScope {
+    match index {
+        1 => .Channels,
+        2 => .People,
+        3 => .Agents,
+        4 => .Artifacts,
+        _ => .Everything,
+    }
+}
+
+priv fn scope_step(scope: happy.workspace.SearchScope, backwards: bool) -> happy.workspace.SearchScope {
+    for i in 0..5 {
+        if scope_at(i) == scope {
+            let step: u64 = if backwards { 4 } else { 1 }
+            return scope_at((i + step) % 5)
+        }
+    }
+    .Everything
+}
+
+priv fn scope_label(scope: happy.workspace.SearchScope) -> str {
+    match scope {
+        .Everything => "Everything",
+        .Channels => "Channels",
+        .People => "People",
+        .Agents => "Agents",
+        .Artifacts => "Artifacts",
+    }
+}
+
+priv fn in_scope(scope: happy.workspace.SearchScope, hit: happy.workspace.Hit) -> bool {
+    match scope {
+        .Everything => true,
+        .Channels => hit.kind == .Channel || (hit.kind == .Message && !hit.channel_id.is_empty()),
+        .People => hit.kind == .User,
+        .Agents => hit.kind == .Task || hit.kind == .Agent || hit.kind == .Bot ||
+            hit.kind == .Automaton || (hit.kind == .Message && hit.channel_id.is_empty() && !hit.agent_id.is_empty()),
+        .Artifacts => hit.kind == .Artifact || hit.kind == .Document ||
+            hit.kind == .Todo || hit.kind == .CalendarEvent,
+    }
+}
+
+priv struct Query {
+    text: str,
+    words: Vec<str>,
+}
+
+priv fn query(value: str) -> Query {
+    let text = std.text.lower(value.trim())
+    let words = std.text.split_whitespace(text)
+    Query { text, words }
+}
+
+// A title prefix wins over the start of a later word, then any occurrence.
+// Supporting text sorts after every title match. Six means no match.
+priv fn occurrence(haystack: str, needle: str) -> u64 {
+    if haystack.starts_with(needle) { return 0 }
+    let best: u64 = 6
+    let start: u64 = 0
+    while start < haystack.len() {
+        let at = haystack.find_from(needle, start) ?? haystack.len()
+        if at == haystack.len() { break }
+        if !std.text.is_ascii_alnum(haystack.byte(at - 1)) { return 1 }
+        best = 2
+        start = at + needle.len()
+    }
+    best
+}
+
+priv fn rank(text: str, support: str, q: Query) -> u64 {
+    let primary = occurrence(text, q.text)
+    if primary < 6 { return primary }
+    if q.words.len() > 1 {
+        let best: u64 = 1
+        for word in q.words {
+            let at = occurrence(text, word)
+            if at < 6 { best = std.num.max(best, at) }
+            else {
+                let secondary = occurrence(support, word)
+                if secondary == 6 { return 6 }
+                best = std.num.max(best, secondary + 3)
+            }
+        }
+        return best
+    }
+    std.num.min(6, occurrence(support, q.text) + 3)
+}

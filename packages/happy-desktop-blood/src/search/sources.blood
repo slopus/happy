@@ -1,0 +1,138 @@
+namespace happy.search
+
+// Only the first window of locally available rows is searched synchronously.
+// Remote search remains authoritative for the rest of the server.
+priv fn local_limit(store: happy.workspace.Store) -> u64 {
+    std.num.min(store.rows.len(), 128)
+}
+
+priv fn visit_time(recent: Vec<Recent>, hit: happy.workspace.Hit) -> u64 {
+    for r in recent {
+        if r.id == hit.id && r.kind == hit.kind { return r.visited_at }
+    }
+    0
+}
+
+priv fn row_hit(row: happy.workspace.Row) -> happy.workspace.Hit {
+    happy.workspace.Hit {
+        id: row.id.clone(), kind: row.kind, title: row.title.clone(),
+        agent_id: row.agent_id.clone(), archived: row.archived, owner_name: row.owner_name.clone(),
+        channel_id: if row.kind == .Channel { row.id.clone() } else { "" },
+    }
+}
+
+priv fn local_kind(kind: happy.workspace.Kind) -> bool {
+    kind is .Task | .Agent | .Bot | .Automaton | .Channel | .User | .Document |
+        .Artifact | .Vault | .Quest | .Space | .Todo | .CalendarEvent
+}
+
+priv fn add_hit(mut rows: Vec<Ranked>, hit: happy.workspace.Hit, recent: Vec<Recent>, score: u64, updated_at: u64) {
+    let order = rows.len()
+    rows.push(Ranked { choice: choice_for(hit, visit_time(recent, hit)), score, updated_at, order })
+}
+
+priv fn local_rows(store: happy.workspace.Store, recent: Vec<Recent>, scope: happy.workspace.SearchScope, q: Query) -> Vec<Ranked> {
+    let rows: Vec<Ranked> = []
+    for i in 0..local_limit(store) {
+        let row = store.rows[i]
+        if !local_kind(row.kind) || row.id.is_empty() || row.title.is_empty() || row.archived { continue }
+        let score = rank(std.text.lower(row.title), "", q)
+        if score == 6 { continue }
+        let hit = row_hit(row)
+        if in_scope(scope, hit) { add_hit(mut rows, hit, recent, score, row.updated_at) }
+    }
+    if scope is .Everything | .People | .Channels {
+        for i in 0..std.num.min(128, store.directory.len()) {
+            let hit = store.directory[i]
+            if !in_scope(scope, hit) || hit.id.is_empty() || hit.title.is_empty() { continue }
+            let score = rank(std.text.lower(hit.title), std.text.lower(hit.snippet), q)
+            if score < 6 { add_hit(mut rows, hit, recent, score, 0) }
+        }
+    }
+    if scope == .Everything {
+        for i in 0..std.num.min(32, store.spaces.len()) {
+            let space = store.spaces[i]
+            if space.id.is_empty() || space.name.is_empty() { continue }
+            let score = rank(std.text.lower(space.name), "space", q)
+            if score == 6 { continue }
+            let hit = happy.workspace.Hit { kind: .Space, id: space.id.clone(), title: space.name.clone(), snippet: "Space" }
+            add_hit(mut rows, hit, recent, score, 0)
+        }
+    }
+    sorted(mut rows)
+    rows
+}
+
+// Only rows actually available on this account can appear here. The server
+// supplies the page IDs, including their visibility rules, in its search reply.
+priv fn pages(mut rows: Vec<Ranked>, answer: happy.workspace.Search, q: Query) {
+    for hit in answer.results {
+        if hit.kind != .Page || !known_page(hit.id) { continue }
+        let score = rank(std.text.lower(hit.title), std.text.lower(hit.snippet), q)
+        add_hit(mut rows, hit, [], std.num.min(score, 5), 0)
+    }
+    sorted(mut rows)
+}
+
+priv fn known_page(id: str) -> bool {
+    id is "spaces" | "plugins" | "automations" | "widgets" | "artifacts" |
+        "activity" | "handbook" | "memory" | "files" | "quests"
+}
+
+priv fn heading_order(mut out: Results, rows: Vec<Ranked>, actions: Vec<Ranked>, settings: Vec<Ranked>) {
+    for score in 0..6 {
+        if !rows.is_empty() && rows[0].score == score { section(mut out, "Results", rows, 12, true) }
+        if !actions.is_empty() && actions[0].score == score { section(mut out, "Actions", actions, 6, false) }
+        if !settings.is_empty() && settings[0].score == score { section(mut out, "Settings", settings, 6, false) }
+    }
+}
+
+priv fn remote_rows(mut out: Results, answer: happy.workspace.Search, recent: Vec<Recent>) {
+    let archived: Vec<Ranked> = []
+    let more: Vec<Ranked> = []
+    let mentions: Vec<Ranked> = []
+    for hit in answer.results {
+        if hit.kind is .Page | .Other || hit.id.is_empty() || hit.title.is_empty() { continue }
+        if !in_scope(answer.scope, hit) || out.seen.contains(identity(hit)) { continue }
+        if hit.archived { add_hit(mut archived, hit, recent, 0, 0) }
+        else if hit.kind is .Message | .Document { add_hit(mut mentions, hit, recent, 0, 0) }
+        else { add_hit(mut more, hit, recent, 0, 0) }
+    }
+    section(mut out, "Archived", archived, 100, true)
+    section(mut out, "More results", more, 100, true)
+    section(mut out, "In messages and documents", mentions, 100, true)
+    if answer.can_load_more {
+        append(mut out, "", false, Choice {
+            key: "more", title: "Show more results", icon: "search", action: .None, more: true,
+        })
+    }
+}
+
+priv fn project(store: happy.workspace.Store, recent: Vec<Recent>, hidden: bool, native: bool, text: str, scope: happy.workspace.SearchScope) -> Results {
+    let out = Results {}
+    if text.is_empty() && scope == .Everything {
+        suggestions(mut out, recent, hidden)
+        return out
+    }
+    let q = query(text)
+    let rows = local_rows(store, recent, scope, q)
+    let current = !text.is_empty() && store.search.query == text && store.search.scope == scope
+    let ready = current && store.search.phase == .Ready
+    if scope == .Everything {
+        if ready { pages(mut rows, store.search, q) }
+        heading_order(mut out, rows, action_rows(q, hidden), setting_rows(store, native, q))
+    } else {
+        section(mut out, scope_label(scope), rows, 50, true)
+    }
+    if ready { remote_rows(mut out, store.search, recent) }
+    if current && store.search.phase == .Failed {
+        notice(mut out, "Search unavailable", store.search.error, true)
+    } else if ready && store.search.partial {
+        notice(mut out, "Some results are unavailable", "", false)
+    } else if out.lines.is_empty() {
+        if text.is_empty() { notice(mut out, "Nothing recent yet", "", false) }
+        else if current && store.search.phase == .Loading { notice(mut out, "Searching…", "", false) }
+        else { notice(mut out, "No results", "Try a different search.", false) }
+    }
+    out
+}
