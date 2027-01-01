@@ -34,10 +34,13 @@ export function createIO(options, logical = 'https://studio.happybases.com', des
         hb_navigate(p, n) {
             try {
                 if (n < 1 || n > 16384) return 0;
-                const target = pickerDestination(logical, decoder.decode(new Uint8Array(options.memory().buffer, p >>> 0, n)));
+                const value = decoder.decode(new Uint8Array(options.memory().buffer, p >>> 0, n));
+                const target = logical !== 'https://happybases.com' && value === 'https://happybases.com/'
+                    ? {slug:'picker', hash:''} : pickerDestination(logical, value);
                 if (target) {
                     const origin = Object.hasOwn(destinations, target.slug) && destinations[target.slug];
                     if (!/^http:\/\/(?:localhost|127\.0\.0\.1):[1-9][0-9]{0,4}$/.test(origin) || new URL(origin).hostname === location.hostname) return 0;
+                    base.hb_bind_signal(0, 0);
                     location.assign(origin + '/' + target.hash);
                     return 1;
                 }

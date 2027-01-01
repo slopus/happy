@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {createAvatars} from '../../../platform/web/avatar.mjs';
+import {createAvatars, downloadAvatar} from '../../../platform/web/avatar.mjs';
 import {prepareAvatar} from '../../../platform/web/avatar-worker.mjs';
 
 const path = '/v0/node/avatar?size=64&theme=light';
@@ -11,7 +11,7 @@ globalThis.Worker = class {
     postMessage(route) { assert.equal(route, path); }
     terminate() { this.terminated = true; }
 };
-const io = createAvatars({context: () => null, invalidate: () => { paints++; }}, input => input);
+const io = createAvatars({capture:() => true, current:() => true, context: () => null, invalidate: () => { paints++; }}, input => input);
 function prepare(url, tokenLength = 0) { return io.hb_avatar_prepare(url, url.length, 0, tokenLength); }
 assert.equal(prepare(path, 1), 0);
 for (const bad of ['https://example.invalid' + path, path + '#', path + '&extra=1', '/other']) assert.equal(prepare(bad), 0);
@@ -54,12 +54,12 @@ globalThis.OffscreenCanvas = class {
     getContext() { return {drawImage(img, ...args) { assert.deepEqual(args, [80, 0, 160, 160, 0, 0, 108, 108]); }}; }
     transferToImageBitmap() { return 'cropped'; }
 };
-assert.equal(await prepareAvatar(path), 'cropped');
-await assert.rejects(prepareAvatar('bad'));
+assert.equal(await prepareAvatar(path, () => downloadAvatar(path)), 'cropped');
+await assert.rejects(downloadAvatar('bad'));
 header.setUint32(16, 4097);
-await assert.rejects(prepareAvatar(path));
+await assert.rejects(prepareAvatar(path, () => downloadAvatar(path)));
 body = new Uint8Array(1024 * 1024 + 1);
-await assert.rejects(prepareAvatar(path));
+await assert.rejects(prepareAvatar(path, () => downloadAvatar(path)));
 assert.equal(decodes, 1);
 console.log('Web avatar scope, worker cancellation, bounded preflight and center crop passed');
 

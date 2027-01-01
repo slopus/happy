@@ -64,6 +64,8 @@ try {
                 return [p, data.length];
             }
             const io = createIO({memory: () => memory, receive: (...args) => progress(...args)});
+            localStorage.setItem('engineering.happy.desktop.blood.signal.session', 'a'.repeat(32));
+            if (!io.hb_bind_signal(...input('a'.repeat(32)))) throw Error('Synthetic session binding failed');
             const origin = new TextDecoder().decode(buffer.subarray(0, io.hb_origin(0, 512)));
             const url = (path) => input(origin + path);
             window.login = () => io.hb_navigate(...url('/auth/login?provider=google&return=%2F&prompt=login'));

@@ -1,20 +1,30 @@
 // Run only during an approved loopback window, using the shared browser dependency.
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
-import {readFileSync} from 'node:fs';
+import {readFileSync, existsSync} from 'node:fs';
 import {createServer} from 'node:http';
 import {createRequire} from 'node:module';
 import {join} from 'node:path';
 
 const {chromium} = createRequire(import.meta.url)('playwright');
 const root = new URL('../../../platform/web/', import.meta.url);
-const fixture = readFileSync(join(process.env.TMPDIR, 'avatar.png'));
+const png = join(process.env.TMPDIR, 'avatar.png');
+const fixture = existsSync(png) ? readFileSync(png) : (() => {
+    const {PNG} = createRequire(import.meta.url)('pngjs');
+    const image = new PNG({width:160, height:80});
+    for (let i = 0; i < image.data.length; i += 4) {
+        image.data[i + 1] = 255;
+        image.data[i + 3] = 255;
+    }
+    return PNG.sync.write(image);
+})();
 const path = '/v0/node/avatar?size=64&theme=light';
-let images = 0, external = 0;
+let images = 0, external = 0, blocked = 0;
 const server = createServer((req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'self'");
     if (req.method !== 'GET' || `http://${req.headers.host}` !== origin) return res.writeHead(400).end();
+    if (req.url === '/v0/guard') blocked++;
     const file = req.url.split('?')[0];
     if (file === '/') return res.writeHead(200, {'Content-Type':'text/html'}).end('<canvas width="108" height="108"></canvas>');
     if (['/io.mjs','/local.mjs','/local-worker.mjs','/avatar.mjs','/avatar-worker.mjs','/local-qa-worker.mjs'].includes(file)) {
@@ -60,8 +70,10 @@ async function phase(action) {
             offset += bytes.length;
             return [p, bytes.length];
         };
+        let changes = 0;
         const options = {memory:() => memory, context:() => ctx, invalidate:() => pictureReady?.(),
             receive(kind, id, status, text) {
+                if (kind === 16 && text === 'signal.session') { changes++; return; }
                 const job = jobs.get(id);
                 check(kind === 18 && job, 'unexpected callback');
                 if (status === 4) job.rows.push(text);
@@ -74,6 +86,8 @@ async function phase(action) {
             return worker;
         };
         const io = createIO(options);
+        localStorage.setItem('engineering.happy.desktop.blood.signal.session', 'a'.repeat(32));
+        check(io.hb_bind_signal(...input((action === 'seed' ? '' : 'local:') + 'a'.repeat(32))), 'synthetic session binding');
         const submit = (op, a, s, k = '', v = '') => {
             offset = 0;
             const id = io.hb_local(op, ...input(a), ...input(s), ...input(k), ...input(v));
@@ -106,8 +120,14 @@ async function phase(action) {
             check(empty.text === '0', 'initial generation');
             await verify(submit(1, '', 'auth', 'profile', 'fixture'), 1);
             await verify(submit(4, account, scope, '0', batch), 1);
-            await picture(0);
-            return {phase:action, picture:true};
+            const handle = await picture(0);
+            offset = 0;
+            const guard = io.hb_request(0, ...input('GET'), ...input('/v0/guard'), 0, 0, 0, 0);
+            check(guard, 'guard request rejected before dispatch');
+            localStorage.setItem('engineering.happy.desktop.blood.signal.session', 'b'.repeat(32));
+            await new Promise(resolve => setTimeout(resolve, 10));
+            check(changes === 1 && !io.hb_avatar(handle, 0, 0, 108, 28), 'peer change did not revoke');
+            return {phase:action, picture:true, changes};
         }
         const canceled = submit(3, account, scope);
         io.hb_cancel(canceled.id);
@@ -168,6 +188,7 @@ try {
     for (const step of ['seed', 'fault', 'restore']) await phase(step);
     assert.equal(images, 1);
     assert.equal(external, 0);
+    assert.equal(blocked, 0);
     console.log('IndexedDB process restart, forced rollback, incremental changes, scoped pictures and revocation passed with one image request');
 } finally {
     await context?.close();

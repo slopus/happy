@@ -39,7 +39,7 @@ function createPreferences(storageName, valueCap, countCap, byteCap) {
             store = globalThis[storageName];
             if (storageName === 'sessionStorage') {
                 // Pending login or picker state must survive a crowded tab.
-                for (const key of [arrivalKey, prefix + 'cloud.login']) {
+                for (const key of [arrivalKey, prefix + 'cloud.login', prefix + 'cloud.switch']) {
                     const value = store.getItem(key);
                     if (value != null) accept(key, value);
                 }
@@ -144,12 +144,12 @@ function hostedURL(input) {
 }
 
 // Normalize line endings only. Event fields and application payloads belong to Blood.
-async function stream(reader, activity, emit, signal) {
+async function stream(reader, activity, emit, signal, valid) {
     let frame = new Uint8Array(1024), used = 0, line = 0, cr = false, first = true;
     let count = 0, start = performance.now();
     for (;;) {
         const {done, value} = await reader.read();
-        if (done || signal.aborted) return;
+        if (done || signal.aborted || !valid()) return;
         activity();
         for (const byte of value) {
             if (cr && byte === 10) { cr = false; continue; }
@@ -171,6 +171,7 @@ async function stream(reader, activity, emit, signal) {
                             else await new Promise(resolve => setTimeout(resolve, 0));
                             count = 0;
                             start = performance.now();
+                            if (!valid()) return;
                         }
                         if (signal.aborted) return;
                     }
@@ -231,18 +232,83 @@ function capturePicker(tab, origin) {
     } catch { return true; }
 }
 
+// A referrer is a display hint for the picker. It never authorizes a session.
+function captureSwitch(tab) {
+    if (globalThis.location?.href !== 'https://happybases.com/' || globalThis.top !== globalThis.self) return;
+    try {
+        const source = new URL(document.referrer);
+        if (!source.username && !source.password && workspaceRoot.test(source.origin + '/')) {
+            tab.update(prefix + 'cloud.switch', '1');
+        }
+    } catch { /* Referrer policy or session storage may suppress this hint. */ }
+}
+
 export function createIO({memory, receive, context, invalidate, storageWorker}, hostOrigin = globalThis.location?.origin) {
     const pending = new Map();
-    const {revoke, ...avatars} = createAvatars({context, invalidate}, text);
+    let binding, announced, queuedRecheck;
+    const {revoke, ...avatars} = createAvatars({context, invalidate, capture, current}, text);
     const preferences = createPreferences('localStorage', maxValue, maxPreferences, maxPreferenceBytes);
     const tab = createPreferences('sessionStorage', 1024, 16, 16 * 1024);
+    captureSwitch(tab);
     let blockedArrival = capturePicker(tab, hostOrigin);
+    // Only Blood can authorize a session. The stored signal can invalidate a
+    // permission, but reading a new value must never grant it to this instance.
+    function liveSignal() {
+        try {
+            const store = globalThis.localStorage;
+            const marker = store.getItem(sessionSignalKey);
+            return marker && /^[a-f0-9]{32}$/.test(marker) && !store.getItem(logoutKey) ? marker : '';
+        } catch { return ''; }
+    }
+    function unbind() {
+        binding = undefined;
+        for (const [id, control] of pending) if (control.permission) cancel(id);
+        revoke();
+    }
+    function mismatch() {
+        unbind();
+        if (queuedRecheck) return;
+        const ticket = queuedRecheck = {};
+        queueMicrotask(() => {
+            if (ticket !== queuedRecheck) return;
+            queuedRecheck = undefined;
+            announced = liveSignal();
+            receive(16, 0, 0, 'signal.session');
+        });
+    }
+    function capture(onlyLocal) {
+        return binding && (binding.online || onlyLocal) ? binding : null;
+    }
+    function current(permission) {
+        if (!permission || binding !== permission) return false;
+        if (permission.marker === liveSignal()) return true;
+        mismatch();
+        return false;
+    }
+    function bind(value) {
+        if (!value) { unbind(); return 1; }
+        const online = !value.startsWith('local:');
+        const marker = online ? value : value.slice(6);
+        if (!/^[a-f0-9]{32}$/.test(marker) || marker !== liveSignal()) { mismatch(); return 0; }
+        if (binding?.marker !== marker || binding.online && !online) unbind();
+        if (binding) binding.online = online;
+        else binding = {marker, online};
+        queuedRecheck = undefined;
+        announced = undefined;
+        return 1;
+    }
     globalThis.addEventListener?.('storage', event => {
         const key = preferences.peerChange(event);
-        if (key) { revoke(); receive(16, 0, 0, key); }
+        if (key) {
+            if (binding && current(binding)) return;
+            if (queuedRecheck || announced !== undefined && announced === liveSignal()) return;
+            unbind();
+            receive(16, 0, 0, key);
+        } else if (binding && (event.key === null || event.key === logoutKey)) current(binding);
     });
     globalThis.addEventListener?.('pageshow', event => {
         if (!event.persisted) return;
+        if (binding) current(binding);
         preferences.reload();
         tab.reload();
         blockedArrival = capturePicker(tab, hostOrigin);
@@ -268,10 +334,11 @@ export function createIO({memory, receive, context, invalidate, storageWorker}, 
         pending.delete(id >>> 0);
         current?.abort();
     }
-    function begin(kind, perform) {
+    function begin(kind, perform, permission) {
         if (pending.size >= 32) return 0;
         do { sequence = (sequence + 1) >>> 0; } while (!sequence || pending.has(sequence));
         const id = sequence, control = new AbortController();
+        control.permission = permission;
         pending.set(id, control);
         function emit(status, body = '') {
             if (pending.get(id) === control) receive(kind, id, status, body);
@@ -282,13 +349,17 @@ export function createIO({memory, receive, context, invalidate, storageWorker}, 
             let result;
             try { result = await perform(control, emit); }
             catch { result = [0]; }
-            if (pending.get(id) !== control) return;
+            if (pending.get(id) !== control || (permission && !current(permission))) return;
             cancel(id);
             receive(kind, id, result[0], result[1] ?? '');
         });
         return id;
     }
     function send(method, url, headers, body, sse) {
+        const protectedRoute = /^\/v0(?:\/|$)/.test(url.pathname);
+        const permission = protectedRoute ? capture(false) : null;
+        if (protectedRoute && !permission) return 0;
+        const valid = () => !protectedRoute || current(permission);
         return begin(sse ? 13 : 9, async (control, emit) => {
             const {signal} = control;
             let timer;
@@ -298,22 +369,27 @@ export function createIO({memory, receive, context, invalidate, storageWorker}, 
             }
             activity();
             try {
+                if (!valid()) return [0];
                 const res = await fetch(url, {method, headers, body: body || undefined, signal, mode: 'same-origin',
                     cache: 'no-store', redirect: 'error', credentials: 'same-origin', referrerPolicy: 'same-origin'});
-                if (signal.aborted || res.redirected || (res.status >= 300 && res.status < 400)) return [0];
+                if (signal.aborted || !valid() || res.redirected || (res.status >= 300 && res.status < 400)) return [0];
                 if (!sse) return [res.status, await readBody(res.body?.getReader())];
                 if (res.status >= 400) return [res.status];
                 if (res.status !== 200 || !/^text\/event-stream(?:;|$)/i.test(res.headers.get('Content-Type'))) return [0];
                 emit(200);
-                await stream(res.body.getReader(), activity, emit, signal);
+                await stream(res.body.getReader(), activity, emit, signal, valid);
                 return [0];
             } finally { clearTimeout(timer); }
-        });
+        }, permission);
     }
     const {hb_local, cancelLocal} = createLocal({begin, bytes, text, storageWorker, onClear:revoke});
     return {
         hb_local,
         ...avatars,
+        hb_bind_signal(p, n) {
+            try { return bind(text(p, n, 38)); }
+            catch { unbind(); return 0; }
+        },
         hb_cancel(id) { cancelLocal(id >>> 0); cancel(id); },
         hb_flush_preferences() {
             const local = preferences.flush();
@@ -377,7 +453,10 @@ export function createIO({memory, receive, context, invalidate, storageWorker}, 
             try {
                 const dest = text(p, n, 16384);
                 const server = pickerDestination(location.origin, dest);
-                location.assign(server ? dest : hostedURL(dest).href);
+                const picker = workspaceRoot.test(location.origin + '/') && dest === 'https://happybases.com/';
+                const target = server || picker ? dest : hostedURL(dest).href;
+                if (server || picker) unbind();
+                location.assign(target);
                 return 1;
             } catch { return 0; }
         },

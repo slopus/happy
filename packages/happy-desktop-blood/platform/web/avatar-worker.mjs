@@ -33,28 +33,6 @@ function bounded(w, h) {
     return w > 0 && h > 0 && w <= 4096 && h <= 4096 && w * h <= 4 * limit;
 }
 
-async function download(path) {
-    if (typeof path !== 'string' || !/^\/v0\/(?:node|(?:tasks|bots|sidebar\/folders|messaging\/channels)\/[a-z][a-z0-9]{1,95})\/avatar\?size=64&theme=(?:light|dark)$/.test(path)) throw Error();
-    const response = await fetch(path, {
-        method: 'GET', mode: 'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
-        headers: {Accept: 'image/png,image/jpeg,image/webp'}, referrerPolicy: 'no-referrer',
-    });
-    const mime = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
-    if (response.status !== 200 || response.redirected || Number(response.headers.get('content-length')) > limit ||
-        !['image/png', 'image/jpeg', 'image/webp'].includes(mime)) throw Error();
-    const reader = response.body.getReader();
-    const data = new Uint8Array(limit);
-    let count = 0;
-    for (;;) {
-        const {value, done} = await reader.read();
-        if (done) break;
-        if (count + value.length > limit) { await reader.cancel(); throw Error(); }
-        data.set(value, count);
-        count += value.length;
-    }
-    return {bytes:data.slice(0, count), mime};
-}
-
 async function decode({bytes, mime}) {
     if (!bytes.length || bytes.length > limit) throw Error();
     if (!bounded(...dimensions(bytes, mime))) throw Error();
@@ -71,33 +49,48 @@ async function decode({bytes, mime}) {
     } finally { input.close(); }
 }
 
-export async function prepareAvatar(input) {
-    if (typeof input === 'string') return decode(await download(input));
+export async function prepareAvatar(input, ask) {
+    if (typeof input === 'string') return decode(await ask('download'));
     const {path, name, onlyLocal} = input;
     if (!name || name[2] !== path) throw Error();
     let cached;
     try { cached = await readPicture(name); }
-    catch { if (onlyLocal) throw Error(); return decode(await download(path)); }
+    catch { if (onlyLocal) throw Error(); return decode(await ask('download')); }
     let bitmap, fresh;
     if (cached.picture) {
         try { bitmap = await decode(cached.picture); } catch { /* Retry corrupt image online. */ }
     }
     if (!bitmap) {
         if (onlyLocal) throw Error();
-        fresh = await download(path);
+        fresh = await ask('download');
         bitmap = await decode(fresh);
     }
     try {
-        if (await finishPicture(name, cached.generation, fresh)) return bitmap;
+        if ((!fresh || await ask('store')) && await finishPicture(name, cached.generation, fresh)) return bitmap;
     } catch { /* No verified access after a database failure. */ }
     bitmap.close();
     throw Error();
 }
 
+// One decode at a time per worker. The window owns all cookie-bearing fetches
+// and revalidates permission before decoded bytes may enter the durable store.
 if (typeof WorkerGlobalScope !== 'undefined') {
+    let reply;
+    function ask(step) {
+        return new Promise(resolve => {
+            reply = resolve;
+            self.postMessage({step});
+        });
+    }
     self.onmessage = async ({data}) => {
+        if (reply) {
+            const resolve = reply;
+            reply = undefined;
+            resolve(data);
+            return;
+        }
         try {
-            const bitmap = await prepareAvatar(data);
+            const bitmap = await prepareAvatar(data, ask);
             self.postMessage(bitmap, [bitmap]);
         } catch { self.postMessage(null); }
     };
