@@ -6,7 +6,8 @@ priv fn draw_rail(s: State, store: happy.workspace.Store, e: happy.ui.Event, p: 
     happy.ui.clip(0.0, top - 4.0, 56.0, std.num.max(0.0, e.height - top - 36.0))
     let i = rail_start(s, e)
     while i <= n {
-        let y = top + i.to_f64() * 44.0 - s.rail_offset
+        if s.rail_press.moving && i == s.rail_press.origin { i += 1; continue }
+        let y = top + i.to_f64() * 44.0 - s.rail_offset + rail_shift(s.rail_press, i)
         if y >= e.height - 40.0 { break }
         let plus = i == n
         let focused = s.focus == .Rail && s.keyboard && i == s.rail_index && !s.searching
@@ -28,6 +29,11 @@ priv fn draw_rail(s: State, store: happy.workspace.Store, e: happy.ui.Event, p: 
         }
         if focused { happy.ui.stroke(12.0, y - 2.0, 40.0, 40.0, 12.0, 1.5, p.focus) }
         i += 1
+    }
+    if s.rail_press.moving && rail_valid(s.rail_press, store) {
+        let held = s.rail_press.origin
+        let y = top + held.to_f64() * 44.0 - s.rail_offset + s.rail_press.delta
+        server_tile(store.servers[held], s.rail_press.id == store.server_id, y, p)
     }
     happy.ui.restore()
 }
