@@ -53,6 +53,9 @@ priv struct ShellFrame {
     priv ground: u32 = 0
     priv settings_ready: bool = false
     priv saved_prefs_applied: bool = false
+    priv local_draft: bool = false
+    priv draft_selected: bool = false
+    priv draft_y: f64 = -1.0
 }
 
 priv fn inspect_tabs(mut frame: ShellFrame, s: State, e: happy.ui.Event) {
@@ -62,7 +65,7 @@ priv fn inspect_tabs(mut frame: ShellFrame, s: State, e: happy.ui.Event) {
         let tab = s.tabs.items[i]
         frame.tabs.push(tab.id.clone())
         let right = x + tab.width
-        let shown = !frame.settings_visible && strip_visible(s.tabs) && x < width && right > 0.0 && tab.width > 0.0
+        let shown = !frame.settings_visible && shell_strip(s) && x < width && right > 0.0 && tab.width > 0.0
         if shown { frame.workspace_tabs_visible = true }
         if i == s.tabs.active {
             frame.selected_id = tab.id.clone()
@@ -82,6 +85,7 @@ priv fn inspect_sidebar(mut frame: ShellFrame, s: State, store: happy.workspace.
         let slot = s.side.slots[i]
         let y = slot_top(s.side, slot) - s.side.offset
         if y >= viewport(e) { break }
+        if slot.kind == .Draft { frame.draft_y = y + body_top(e) }
         if slot.kind == .Row && slot.row < store.rows.len() {
             let row = store.rows[slot.row]
             if frame.visible_rows.is_empty() {
@@ -110,6 +114,7 @@ pub fn frame_info(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> 
     let theme = match store.settings.theme { .System => "system", .Light => "light", .Dark => "dark", .Midnight => "midnight" }
     let settings = s.surface == .Settings
     let frame = ShellFrame {
+        local_draft: s.side.local_draft, draft_selected: draft_selected(s.tabs),
         pointer_held: s.gesture.held, dragging: s.gesture.moving, target_valid: s.gesture.valid,
         drag_widget: s.gesture.source.widget.clone(), drag_item: s.gesture.source.item.clone(),
         drop_widget: s.gesture.destination.intent.widget.clone(), drop_after: s.gesture.destination.intent.after.clone(),

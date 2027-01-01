@@ -212,6 +212,9 @@ priv fn activate_tab(mut s: State, store: happy.workspace.Store, e: happy.ui.Eve
 }
 
 priv fn new_tab(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
+    if store.task_drafts && !s.side.local_draft {
+        change_draft_layout(mut s, store, e, true)
+    }
     activate_tab(mut s, store, e, Tab { id: "", title: "New Tab" })
 }
 

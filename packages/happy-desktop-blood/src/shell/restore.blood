@@ -22,6 +22,7 @@ priv struct SavedView {
     priv preferred: f64 = 288.0
     priv hidden: bool = false
     priv tabs: Vec<SavedTab> = []
+    priv local_draft: bool = false
     priv panels: Vec<SavedPanel> = []
     priv visits: Vec<SavedVisit> = []
     priv back: Vec<str> = []
@@ -158,7 +159,7 @@ priv fn load_history(mut stack: Vec<Route>, keys: Vec<str>, side: Sidebar, store
 
 priv fn save_view(s: State) -> SavedView {
     let saved = SavedView {
-        panels: s.quest.saved.clone(),
+        panels: s.quest.saved.clone(), local_draft: s.side.local_draft,
         scope: s.session.scope.clone(), space: s.session.space.clone(), preferred: s.preferred,
         hidden: s.hidden, active: s.tabs.active, focus: focus_name(s.focus), row: s.side.focus_id.clone(),
         keyboard: s.keyboard, footer: s.footer_index, rail_focus: s.rail_focus_id.clone(),
@@ -168,6 +169,7 @@ priv fn save_view(s: State) -> SavedView {
     if s.side.focus < s.side.slots.len() {
         let kind = s.side.slots[s.side.focus].kind
         if kind == .Create { saved.control = "create" }
+        if kind == .Draft { saved.control = "draft" }
     }
     for item in s.tabs.visits {
         let id = entity_key(item.kind, item.id)
@@ -232,12 +234,12 @@ priv fn apply_view(mut s: State, store: happy.workspace.Store, saved: SavedView,
     s.focus = match saved.focus {
         "rail" => .Rail, "sidebar" => .Sidebar, "tabs" => .Tabs, "toggle" => .Toggle, "footer" => .Footer, "reveal" => .Reveal, _ => .Content,
     }
-    s.side = Sidebar { space: store.space_id.clone(), focus_id: saved.row.clone() }
+    s.side = Sidebar { space: store.space_id.clone(), focus_id: saved.row.clone(), local_draft: saved.local_draft }
     for id in saved.folded { let _ = s.side.folded.insert(id.clone()) }
     reindex(mut s.side, store)
-    if saved.control == "create" && !s.side.bands.is_empty() {
+    if (saved.control == "create" || saved.control == "draft") && !s.side.bands.is_empty() {
         let recent = s.side.bands[s.side.bands.len() - 1]
-        s.side.focus = recent.first - 1
+        s.side.focus = recent.first - (if saved.control == "create" && s.side.local_draft { 2 } else { 1 })
     }
     restore_tabs(mut s, store, saved)
     prune_projected(mut s.tabs, s.side)
@@ -252,7 +254,7 @@ priv fn apply_view(mut s: State, store: happy.workspace.Store, saved: SavedView,
     restore_anchor(mut s.side, height)
     capture_anchor(mut s.side, store, height)
     if s.hidden && (s.focus == .Sidebar || s.focus == .Rail || s.focus == .Reveal || s.focus == .Footer) { s.focus = .Toggle }
-    if s.focus == .Tabs && !strip_visible(s.tabs) { s.focus = .Content }
+    if s.focus == .Tabs && !shell_strip(s) { s.focus = .Content }
 }
 
 priv fn load_view(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {

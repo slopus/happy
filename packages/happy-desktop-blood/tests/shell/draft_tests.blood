@@ -1,0 +1,78 @@
+namespace happy.shell
+
+priv fn draft_store() -> happy.workspace.Store {
+    let store = long_store(80)
+    store.task_drafts = true
+    store.spaces[0].widgets = [
+        happy.workspace.Widget { id: "small", kind: "icons", row_end: 2 },
+        happy.workspace.Widget { id: "pinned", kind: "list", row_start: 2, row_end: 3 },
+    ]
+    store.spaces[0].recents_start = 3
+    store.rows[3].kind = .Quest
+    for i in 4..8 {
+        store.rows[i].kind = .Agent
+        store.rows[i].parent_kind = .Quest
+        store.rows[i].parent_id = store.rows[3].id.clone()
+        store.rows[i].depth = 1
+    }
+    store
+}
+
+priv fn draft_hit(s: State, store: happy.workspace.Store, y: f64) -> Slot {
+    let e = pointer(217.0, y)
+    e.height = 1200.0
+    let hit = target_at(s, store, e)
+    s.side.slots[hit.index]
+}
+
+test "an unsent draft inserts once below New Tab and preserves sibling and quest identity" {
+    let store = draft_store()
+    let s = new()
+    s.session.scope = "member"
+    s.session.space = "inbox"
+    reindex(mut s.side, store)
+    assert draft_hit(s, store, 309.0).row == 4 && draft_hit(s, store, 225.0).kind == .Create
+    visit(mut s.tabs, row_tab(store.rows[4]), 1)
+    s.side.local_draft = true
+    reindex(mut s.side, store)
+    visit(mut s.tabs, Tab { id: "", title: "New Tab" }, 2)
+    let back = s.tabs.back.len()
+    visit(mut s.tabs, Tab { id: "", title: "New Tab" }, 3)
+    assert s.tabs.back.len() == back && draft_selected(s.tabs)
+    assert draft_hit(s, store, 267.0).kind == .Draft && draft_hit(s, store, 225.0).kind == .Create
+    assert draft_hit(s, store, 477.0).row == 7 && draft_hit(s, store, 351.0).row == 4
+    assert draft_hit(s, store, 309.0).row == 3 && store.rows.len() == 80
+    let pos = current_slot(s) ?? 0
+    focus_row(mut s.side, store, pos)
+    assert draft_focused(s.side)
+    let profile = std.json.encode(save_view(s))
+    let restored = new()
+    apply_view(mut restored, store, decode_view(profile, "member", "inbox"), 1112.0)
+    assert draft_selected(restored.tabs) && draft_focused(restored.side)
+    visit(mut restored.tabs, row_tab(store.rows[7]), 4)
+    visit(mut restored.tabs, row_tab(store.rows[4]), 5)
+    visit(mut restored.tabs, row_tab(store.rows[3]), 6)
+    assert active_quest(restored.tabs) == store.rows[3].id && restored.side.local_draft
+    discard_draft(mut restored.tabs, 7)
+    assert active_quest(restored.tabs) == store.rows[3].id
+    while history_step(mut restored.tabs, false, 8) { assert !draft_selected(restored.tabs) }
+    assert !decode_view(profile, "other", "inbox").local_draft
+}
+
+test "adding or closing a draft above the viewport retains the current scroll anchor" {
+    let store = draft_store()
+    let side = Sidebar {}
+    reindex(mut side, store)
+    side.offset = 617.5
+    capture_anchor(mut side, store, 720.0)
+    let id = side.anchor.clone()
+    let delta = side.anchor_delta
+    side.local_draft = true
+    reindex(mut side, store)
+    restore_anchor(mut side, 720.0)
+    assert side.offset == 659.5 && side.anchor == id && side.anchor_delta == delta
+    side.local_draft = false
+    reindex(mut side, store)
+    restore_anchor(mut side, 720.0)
+    assert side.offset == 617.5
+}

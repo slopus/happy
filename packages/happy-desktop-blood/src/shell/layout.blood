@@ -173,6 +173,10 @@ priv fn build_layout(mut side: Sidebar, store: happy.workspace.Store) {
     }
     if side.slots.len() > 1 { y += 19.0 }
     side.slots.push(Slot { kind: .Create, top: y, band: side.bands.len() })
+    if side.local_draft {
+        y += 42.0
+        side.slots.push(Slot { kind: .Draft, top: y, band: side.bands.len() })
+    }
     side.extent = append_band(mut side, store, view, recent, end, "", .None, y + 42.0)
 }
 
