@@ -47,6 +47,23 @@ test "picker keyboard and pointer can reach the final server among fifty" {
     assert c.first == 0 && c.focus == 1
 }
 
+test "The first and last choices stay on servers when an arrow repeats" {
+    let counts: Vec<u64> = [2, 17, 50]
+    for count in counts {
+        let c = Chooser { active: true }
+        let rows = std.num.min(count, chooser_capacity(800.0))
+        assert chooser_key(mut c, count, rows, happy.ui.Event { text: "End" }) == 0
+        for _ in 0..30 { assert chooser_key(mut c, count, rows, happy.ui.Event { text: "ArrowDown" }) == 0 }
+        assert chooser_key(mut c, count, rows, happy.ui.Event { text: "Enter" }) == count
+        assert chooser_key(mut c, count, rows, happy.ui.Event { text: "Home" }) == 0
+        assert chooser_key(mut c, count, rows, happy.ui.Event { text: "ArrowUp" }) == 0
+        assert chooser_key(mut c, count, rows, happy.ui.Event { text: " " }) == 1
+    }
+    let empty = Chooser {}
+    assert chooser_key(mut empty, 0, 0, happy.ui.Event { text: "End" }) == 0
+    assert chooser_key(mut empty, 0, 0, happy.ui.Event { text: "Enter" }) == 0
+}
+
 test "Directory hit targets use the displayed account and rows at Desktop dimensions" {
     let e = happy.ui.Event { width: 1280.0, height: 800.0, x: 640.0, y: 304.0 }
     assert chooser_hit(0, 2, e) == 1
