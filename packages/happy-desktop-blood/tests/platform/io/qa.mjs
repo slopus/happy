@@ -4,7 +4,7 @@ import {createIO as createBase} from './io-base.mjs';
 
 export function createIO(options, logical = 'https://studio.happybases.com') {
     if (!/^http:\/\/127\.0\.0\.1:[1-9][0-9]*$/.test(location.origin) ||
-        !/^https:\/\/(?:(?:studio|orbit|harbor)\.)?happybases\.com$/.test(logical)) throw Error('Expected isolated QA origin');
+        !/^https:\/\/(?:(?:studio|orbit|harbor|scale(?:0[1-9]|[1-4][0-9]|50))\.)?happybases\.com$/.test(logical)) throw Error('Expected isolated QA origin');
     const base = createBase(options);
     const decoder = new TextDecoder('utf-8', {fatal: true});
     const origin = new TextEncoder().encode(logical);
@@ -23,6 +23,10 @@ export function createIO(options, logical = 'https://studio.happybases.com') {
             return origin.length;
         },
         hb_open() { return 0; },
+        hb_avatar_prepare(p, n, tp, tn) {
+            const mapped = route(p, n);
+            return mapped && !tn ? base.hb_avatar_prepare(...mapped, tp, tn) : 0;
+        },
         hb_navigate(p, n) {
             const mapped = route(p, n);
             return mapped ? base.hb_navigate(...mapped) : 0;

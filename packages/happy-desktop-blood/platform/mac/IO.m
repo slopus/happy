@@ -578,7 +578,8 @@ static NSURL *fixture(NSURL *url) {
     if ([parts.host isEqualToString:@"auth.happy.engineering"] && [path isEqualToString:@"/token"]) path = @"/idp/token";
     else if (![parts.host isEqualToString:@"api.happy-clusters.com"]) {
         NSString *slug = [parts.host componentsSeparatedByString:@"."].firstObject;
-        if (![@[@"studio", @"orbit", @"harbor"] containsObject:slug] || ![path hasPrefix:@"/v0/"] ||
+        BOOL scale = [slug rangeOfString:@"^scale(0[1-9]|[1-4][0-9]|50)$" options:NSRegularExpressionSearch].location != NSNotFound;
+        if ((!scale && ![@[@"studio", @"orbit", @"harbor"] containsObject:slug]) || ![path hasPrefix:@"/v0/"] ||
             ![parts.host isEqualToString:[slug stringByAppendingString:@".happy-clusters.com"]]) return nil;
         path = [NSString stringWithFormat:@"/s/%@%@", slug, path];
     }
@@ -588,6 +589,8 @@ static NSURL *fixture(NSURL *url) {
     return target.URL;
 }
 #endif
+
+#include "Avatar.h"
 
 uint32_t hb_request(uint32_t mode, const uint8_t *mp, size_t mn, const uint8_t *up, size_t un,
                     const uint8_t *tp, size_t tn, const uint8_t *bp, size_t bn) {

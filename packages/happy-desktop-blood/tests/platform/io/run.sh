@@ -10,7 +10,7 @@ unset HAPPY_BLOOD_QA_ORIGIN
 if [[ $(uname) == Darwin ]]; then
     for qa in 0 1; do
         clang -std=gnu11 -O2 -Wall -Wextra -Werror -fobjc-arc -mmacosx-version-min=13.0 -DHB_QA="$qa" \
-            -framework AppKit -framework Security -framework AuthenticationServices \
+            -framework AppKit -framework Security -framework AuthenticationServices -framework ImageIO \
             platform/mac/IO.m tests/platform/io/native.m -o "$TMPDIR/mac-$qa"
     done
     nm -u "$TMPDIR/mac-1" > "$TMPDIR/imports"
@@ -19,6 +19,10 @@ if [[ $(uname) == Darwin ]]; then
         exit 1
     fi
     echo 'Mac QA binary imports no Keychain item or external browser launch APIs'
+    clang -std=gnu11 -O2 -Wall -Wextra -Werror -fobjc-arc -mmacosx-version-min=13.0 -DHB_QA=1 \
+        -framework AppKit -framework Security -framework AuthenticationServices -framework ImageIO \
+        tests/platform/io/avatar.m -o "$TMPDIR/avatar"
+    "$TMPDIR/avatar"
     "$TMPDIR/mac-0" seed
     HAPPY_BLOOD_PROFILE="$TMPDIR/other" "$TMPDIR/mac-1" empty
     "$TMPDIR/mac-1" restore
@@ -28,5 +32,6 @@ if [[ $(uname) == Darwin ]]; then
 fi
 node tests/platform/io/preferences.mjs
 node tests/platform/io/tabs.mjs
+node tests/platform/io/avatar.mjs
 if [[ ${1:-} == --offline ]]; then exit 0; fi
 node tests/platform/io/loopback.mjs

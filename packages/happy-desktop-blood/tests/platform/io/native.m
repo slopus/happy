@@ -8,6 +8,7 @@
 static uint32_t expected, kind, status, events, heartbeats, opens;
 static NSString *text;
 static BOOL done, cancelOnFrame;
+void hb_invalidate(void) {}
 
 void hb_receive(uint32_t which, uint32_t number, uint32_t code, const uint8_t *p, size_t n) {
     assert([NSThread isMainThread]);

@@ -1,3 +1,5 @@
+import {createAvatars} from './avatar.mjs';
+
 const MiB = 1024 * 1024;
 const maxValue = MiB, maxBody = 16 * MiB, maxFrame = 2 * MiB;
 const encoder = new TextEncoder();
@@ -170,7 +172,7 @@ async function readBody(reader) {
     }
 }
 
-export function createIO({memory, receive}) {
+export function createIO({memory, receive, context, invalidate}) {
     const pending = new Map();
     const preferences = createPreferences('localStorage', maxValue, maxPreferences, maxPreferenceBytes);
     const tab = createPreferences('sessionStorage', 1024, 16, 16 * 1024);
@@ -225,6 +227,7 @@ export function createIO({memory, receive}) {
         return id;
     }
     return {
+        ...createAvatars({context, invalidate}, text),
         hb_cancel: cancel,
         hb_flush_preferences() {
             const local = preferences.flush();
