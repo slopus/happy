@@ -79,3 +79,15 @@ test "scopes use the available directory without a query and failures keep local
     let pending = project(store, index_for(store), [], false, false, "xyzzy", .Everything)
     assert pending.lines.is_empty() && pending.notice == "Searching…"
 }
+
+test "recent message revisits retain the channel and exact message target" {
+    let store = studio()
+    let hit = happy.workspace.Hit {
+        kind: .Message, id: "reply", channel_id: "quiet", message_id: "reply", title: "Old title",
+    }
+    let visit = Recent { kind: .Message, id: "reply", title: "Updated title", hit: .Some(hit) }
+    let out = project(store, index_for(store), [visit], false, true, "", .Everything)
+    let .Open(message) = out.lines[0].choice.action else { assert false; return }
+    assert message.channel_id == "quiet" && message.message_id == "reply"
+    assert message.title == "Updated title" && out.lines[0].choice.shortcut == "⌘1"
+}

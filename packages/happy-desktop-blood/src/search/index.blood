@@ -1,7 +1,7 @@
 namespace happy.search
 
 // The first rows in the selected space, plus the shell's separately bounded
-// visit list, are immediately available. The server covers every other row.
+// visit list, are immediately available. Scan the rest incrementally.
 priv struct Indexed {
     hit: happy.workspace.Hit,
     title: str,
@@ -14,6 +14,8 @@ priv struct Index {
     space_id: str = "",
     layout: u64 = 0,
     changes: u64 = 0,
+    end: u64 = 0,
+    more: Scan = Scan {},
 }
 
 priv fn indexed(row: happy.workspace.Row) -> Indexed {
@@ -33,6 +35,7 @@ priv fn index_for(store: happy.workspace.Store) -> Index {
             break
         }
     }
+    index.end = end
     end = std.num.min(index.first + 128, end)
     for i in index.first..end { index.rows.push(indexed(store.rows[i])) }
     index
@@ -43,7 +46,8 @@ priv fn eligible(hit: happy.workspace.Hit, scope: happy.workspace.SearchScope) -
 }
 
 priv fn patch(mut index: Index, store: happy.workspace.Store, row: u64, scope: happy.workspace.SearchScope, text: str) -> bool {
-    if row < index.first || row - index.first >= index.rows.len() { return false }
+    if row < index.first || row >= index.end { return false }
+    if row - index.first >= index.rows.len() { return patch_scanned(mut index, store, row) }
     let at = row - index.first
     let old = index.rows[at].hit
     let live = store.rows[row]
@@ -61,7 +65,7 @@ priv fn patch(mut index: Index, store: happy.workspace.Store, row: u64, scope: h
 
 priv fn sync_index(mut index: Index, store: happy.workspace.Store, scope: happy.workspace.SearchScope, text: str) -> bool {
     if !index.ready || index.layout != store.rows_revision || index.space_id != store.space_id ||
-        index.first + index.rows.len() > store.rows.len() {
+        index.end > store.rows.len() {
         index = index_for(store)
         return true
     }
@@ -74,6 +78,10 @@ priv fn sync_index(mut index: Index, store: happy.workspace.Store, scope: happy.
             if patch(mut index, store, at, scope, text) { changed = true }
         }
     } else {
+        if index.more.cursor > 0 {
+            index.more = Scan {}
+            changed = true
+        }
         let end = index.first + index.rows.len()
         for at in index.first..end {
             if patch(mut index, store, at, scope, text) { changed = true }
