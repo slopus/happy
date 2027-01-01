@@ -1,0 +1,142 @@
+namespace happy.workspace
+
+// The disk coordinator calls this with a scoped candidate. Validate every
+// relationship and construct all indexes before moving any data into it.
+priv fn offline_install(mut s: Store, move p: OfflinePages, rows: u64, hits: u64) -> bool {
+    if p.rows.len() != rows || p.hits.len() != hits { return false }
+    let .Some(meta) = p.meta else { return false }
+    if meta.scope != offline_scope(s) || meta.members > hits { return false }
+    let index = RowIndex {}
+    if !offline_layout(mut index, meta, p.rows) || !offline_directory(mut index, meta.members, p.hits) { return false }
+    let cards: Map<str, SidebarCard> = Map.new()
+    for card in meta.cards {
+        if !index.widget_rows.contains(card.id) || cards.contains(card.id) { return false }
+        if card.name.is_empty() || card.version.is_empty() || card.render.len() > 512 * 1024 { return false }
+        cards.insert(card.id.clone(), card.clone())
+    }
+    s.account_name = meta.name.clone()
+    s.email = meta.email.clone()
+    s.avatar = meta.avatar.clone()
+    s.server_name = meta.server_name.clone()
+    s.node_avatar_revision = meta.node_avatar.clone()
+    s.task_drafts = meta.task_drafts
+    s.sidebar_revision = meta.revision
+    s.member_count = meta.members
+    s.inbox_unread = meta.inbox
+    s.feed_unread = meta.feed
+    s.space_id = meta.active.clone()
+    s.spaces = meta.spaces.clone()
+    s.cards = move cards
+    s.engine.mentions = MentionPages { after: meta.after.clone(), floor: meta.floor.clone() }
+    s.engine.config = offline_optional(meta.config_due)
+    s.engine.sidebar = offline_optional(meta.sidebar_due)
+    s.engine.sidebar_target = meta.sidebar_target
+    s.engine.cards = offline_optional(meta.cards_due)
+    s.index = move index
+    std.mem.swap(mut s.rows, mut p.rows)
+    std.mem.swap(mut s.directory, mut p.hits)
+    return true
+}
+
+priv fn offline_optional(cursor: Option<str>) -> OptionalRead {
+    if cursor is .Some(value) { return OptionalRead { cursor: value.clone(), due: 1 } }
+    return OptionalRead {}
+}
+
+priv fn offline_layout(mut index: RowIndex, meta: OfflineMeta, rows: Vec<Row>) -> bool {
+    let spaces: Set<str> = Set.new()
+    let next: u64 = 0
+    for space in meta.spaces {
+        if space.id.is_empty() || space.name.is_empty() || !spaces.insert(space.id.clone()) || space.widgets.len() > 16 { return false }
+        if space.row_start != next || space.row_end > rows.len() || space.recents_start > space.row_end { return false }
+        let ids: Set<str> = Set.new()
+        for widget in space.widgets {
+            if widget.id.is_empty() || !ids.insert(widget.id.clone()) { return false }
+            if widget.kind != "list" && widget.kind != "icons" && widget.kind != "avatars" { return false }
+            if widget.row_start != next || widget.row_end < next || widget.row_end > space.recents_start { return false }
+            if !offline_section(mut index, rows, space.id, widget) { return false }
+            next = widget.row_end
+        }
+        if next != space.recents_start { return false }
+        let loose = Widget { row_start: next, row_end: space.row_end }
+        if !offline_section(mut index, rows, space.id, loose) { return false }
+        next = space.row_end
+    }
+    return next == rows.len() && spaces.contains(meta.active)
+}
+
+priv fn offline_section(mut index: RowIndex, rows: Vec<Row>, space: str, widget: Widget) -> bool {
+    if widget.row_start == widget.row_end { return true }
+    // A depth-first walk needs only the last row seen at each nesting level.
+    let ancestors: Vec<u64> = Vec.filled(35, 0)
+    let depth: u64 = 0
+    for i in widget.row_start..widget.row_end {
+        let row = rows[i]
+        if row.space_id != space || row.section != widget.id || row.widget_kind != widget.kind { return false }
+        if row.pinned == widget.id.is_empty() || row.depth > depth || row.depth > 34 || row.id.is_empty() { return false }
+        if row.depth == 0 {
+            if !row.parent_id.is_empty() || row.parent_kind != .Other { return false }
+        } else {
+            let parent = rows[ancestors[row.depth - 1]]
+            if parent.kind != row.parent_kind || parent.id != row.parent_id { return false }
+            if parent.kind != .Folder && parent.kind != .Split && (row.kind != .Agent || row.group_id != parent.group_id) { return false }
+        }
+        ancestors[row.depth] = i
+        depth = row.depth + 1
+        if !offline_item(row) { return false }
+        if row.item.starts_with("task:") { index.tasks.push_entry(row.id.clone(), i) }
+        if row.kind == .Channel { index.channels.push_entry(row.id.clone(), i) }
+        if row.kind == .Widget { index.widget_rows.push_entry(row.id.clone(), i) }
+        if !row.agent_id.is_empty() { index.agents.push_entry(row.agent_id.clone(), i) }
+        if row.item == "nav:inbox" { index.inbox_rows.push(i) }
+        if row.item == "nav:activity" { index.feed_rows.push(i) }
+    }
+    return true
+}
+
+priv fn offline_item(row: Row) -> bool {
+    if row.item.starts_with("task:") {
+        if row.group_id != row.id || row.item != "task:${row.id}" { return false }
+        return row.kind == .Task || row.kind == .Quest || row.kind == .Document || row.kind == .Artifact
+    }
+    return match row.kind {
+        .Bot => row.item == "bot:${row.id}" && row.group_id == row.id,
+        .Agent => row.item == "agent:${row.id}" && row.agent_id == row.id && !row.group_id.is_empty(),
+        .Channel => row.item == "channel:${row.id}",
+        .Folder => row.item == "folder:${row.id}",
+        .Split => row.item == "split:${row.id}",
+        .Link => row.item == "link:${row.id}" || (row.item.starts_with("nav:") && row.item == row.id && sidebar_extra(row.item).is_some()),
+        .Automaton => row.item == "automaton:${row.id}",
+        .Space => row.item == "space:${row.id}",
+        .Widget => row.item == "widget:${row.id}",
+        .Artifact => row.item == "artifact:${row.id}",
+        .Vault => row.item == "vault:${row.id}",
+        .Other => row.item == "surface:${row.id}",
+        _ => false,
+    }
+}
+
+priv fn offline_directory(mut index: RowIndex, members: u64, hits: Vec<Hit>) -> bool {
+    let keys: Set<str> = Set.new()
+    let summaries = false
+    for i in 0..hits.len() {
+        let hit = hits[i]
+        if hit.id.is_empty() || !keys.insert(hit.key.clone()) || (i < members) != (hit.kind == .User) { return false }
+        if hit.kind == .User {
+            if hit.key != "user:${hit.id}" { return false }
+        } else if hit.kind == .Channel {
+            if summaries || hit.key != "channel:${hit.id}" || hit.channel_id != hit.id { return false }
+            index.directory_channels.insert(hit.id.clone(), i)
+        } else {
+            summaries = true
+            let valid = match hit.kind {
+                .Agent => hit.key == "agent:${hit.id}" && hit.agent_id == hit.id,
+                .Bot => hit.key == "bot:${hit.id}",
+                .Task | .Quest | .Artifact | .Document => hit.key == "task:${hit.id}",
+                _ => false,
+            }
+            if !valid { return false }
+        }
+    }
+    return true
+}
