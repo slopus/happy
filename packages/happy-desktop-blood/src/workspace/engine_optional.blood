@@ -100,6 +100,10 @@ priv fn config_result(mut s: Store, e: happy.ui.Event) {
     let changed = s.node_avatar_revision != features.node_avatar_revision || s.node_emoji != features.node_emoji
     s.node_avatar_revision = features.node_avatar_revision.clone()
     s.node_emoji = features.node_emoji.clone()
+    if s.links_offered != features.links_offered {
+        s.links_offered = features.links_offered
+        changed = true
+    }
     if !features.server_name.is_empty() && features.server_name != s.server_name {
         s.server_name = features.server_name.clone()
         changed = true
