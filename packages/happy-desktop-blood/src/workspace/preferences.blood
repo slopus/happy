@@ -135,6 +135,7 @@ priv fn preferences_publish(mut s: Store) {
         subtask_unread: local.subtask_unread,
         status_bar_theme: local.status_bar_theme,
         scrollbars_always: local.scrollbars_always,
+        title_shimmer: local.title_shimmer,
         saving: !p.edits.is_empty() || s.actions.journal.settings != 0,
         pending_sync: !p.edits.is_empty() && s.actions.journal.settings == 0,
         error: p.error.clone(),

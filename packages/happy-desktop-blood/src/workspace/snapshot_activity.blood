@@ -1,0 +1,62 @@
+namespace happy.workspace
+
+@derive(Copy, Eq)
+pub enum SidebarActivity { Idle, Running, Waiting, AwaitingInput }
+
+/// A chat keeps the activity of its descendants even while folded or pinned.
+/// A split draws its two faces independently. Only walk the chosen tree.
+pub fn sidebar_activity(rows: Vec<Row>, index: u64) -> SidebarActivity {
+    if index >= rows.len() || rows[index].archived { return .Idle }
+    let row = rows[index]
+    if row.kind != .Agent && row.kind != .Bot && !row.item.starts_with("task:") { return .Idle }
+    let start = index + 1
+    if row.parent_kind == .Split {
+        // Both faces come before their child trees. The trailing face may
+        // need to pass the leading tree to reach its own first subtask.
+        if start < rows.len() && rows[start].parent_kind == .Split && rows[start].parent_id == row.parent_id {
+            start += 1
+        } else {
+            while start < rows.len() && rows[start].depth > row.depth {
+                if rows[start].depth == row.depth + 1 && rows[start].parent_kind == row.kind && rows[start].parent_id == row.id { break }
+                start += 1
+            }
+        }
+    }
+    return sidebar_activity_tree(rows, index, start).activity
+}
+
+@derive(Copy)
+priv struct SidebarActivityTree {
+    priv activity: SidebarActivity,
+    priv end: u64,
+}
+
+priv fn sidebar_activity_tree(rows: Vec<Row>, index: u64, first: u64) -> SidebarActivityTree {
+    let root = rows[index]
+    let pending = root.awaiting_input
+    let working = root.running && !root.waiting
+    let waiting = root.running && root.waiting
+    let active: u64 = 0
+    let next = first
+    while root.depth < 34 && next < rows.len() && rows[next].depth == root.depth + 1 {
+        let child = rows[next]
+        if child.kind != .Agent || child.parent_kind != root.kind || child.parent_id != root.id { break }
+        let tree = sidebar_activity_tree(rows, next, next + 1)
+        next = tree.end
+        if child.archived { continue }
+        if child.running { active += 1 }
+        match tree.activity {
+            .AwaitingInput => pending = true,
+            .Running => working = true,
+            .Waiting => waiting = true,
+            .Idle => {},
+        }
+    }
+    // The server includes visible children in its direct delegate count.
+    // Counting them twice would animate a child waiting for its timer.
+    let result: SidebarActivity = if pending { .AwaitingInput }
+        else if working || root.active_subagents > active { .Running }
+        else if waiting { .Waiting }
+        else { .Idle }
+    return SidebarActivityTree { activity: result, end: next }
+}

@@ -232,6 +232,7 @@ priv fn sidebar_root(mut items: SidebarItems, directory: Vec<Hit>, root: Sidebar
         owner_left: root.owner_left_at.is_some(), system_key: (root.system_key ?? "").clone(),
         joined: bot || membership.is_some(), bot_tree: bot, unread_marker: membership ?? false,
     }
+    if !bot && root.about is .Some(content) { row.content_kind = content.kind.clone() }
     sidebar_picture(mut row, root.avatar)
     if root.owner_user_id is .Some(owner) && items.people.lookup(owner) is .Some(index) {
         row.owner_name = directory[index].title.clone()
@@ -240,7 +241,7 @@ priv fn sidebar_root(mut items: SidebarItems, directory: Vec<Hit>, root: Sidebar
         if agent.archived_at.is_some() || agent.archiving_at.is_some() { return true }
         if agent.id.is_empty() { return false }
         row.agent_id = agent.id.clone()
-        row.running = agent.status == "running"
+        sidebar_agent_activity(mut row, agent)
         if agent.last_activity_at > 0 { row.updated_at = agent.last_activity_at }
         if bot { row.unread_marker = agent.unread.is_some() }
         if !sidebar_subtasks(mut items, key, row, agent.subtasks, 1) { return false }
@@ -249,6 +250,15 @@ priv fn sidebar_root(mut items: SidebarItems, directory: Vec<Hit>, root: Sidebar
     if items.rows.contains(key) { return false }
     items.rows.insert(move key, move row)
     return true
+}
+
+// A tool call may still be executing while the chat awaits a decision. Keep
+// both facts so the activity projection can give questions precedence.
+priv fn sidebar_agent_activity(mut row: Row, agent: SidebarAgent) {
+    row.running = agent_running(agent.status)
+    row.waiting = agent.wait.is_some()
+    row.awaiting_input = agent.pending_question_id.is_some()
+    row.active_subagents = agent.subagents.running
 }
 
 // The owning task or bot stays the tab group at every depth. A folder or
@@ -262,9 +272,10 @@ priv fn sidebar_subtasks(mut items: SidebarItems, parent: str, root: Row, childr
         let row = Row {
             id: child.id.clone(), agent_id: child.id.clone(), title: (child.title ?? "Subtask").clone(),
             group_id: root.id.clone(), joined: root.joined, bot_tree: root.bot_tree,
-            kind: .Agent, running: child.status == "running", updated_at: child.last_activity_at,
+            kind: .Agent, updated_at: child.last_activity_at,
             unread_marker: child.unread.is_some(), unread: if child.unread.is_some() { 1 } else { 0 },
         }
+        sidebar_agent_activity(mut row, child)
         items.rows.insert(key.clone(), move row)
         items.children.push_entry(parent.clone(), key.clone())
         if !sidebar_subtasks(mut items, key, root, child.subtasks, depth + 1) { return false }

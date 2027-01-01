@@ -319,7 +319,19 @@ pub fn update(mut s: Store, connection: happy.session.Connection, e: happy.ui.Ev
     if s.blocked == .Unavailable { return }
     disk_step(mut s, connection, e)
     session_step(mut s, connection, e)
+    activity_refresh(mut s)
     if s.blocked != .Unavailable { disk_pump(mut s, e) }
+}
+
+// Saved activity is useful on recovery but may have finished while offline.
+// Resume motion only after a validated hello on the current stream.
+priv fn activity_refresh(mut s: Store) {
+    let current = s.restored && s.phase == .Ready && s.blocked == .Allowed && !s.engine.paused &&
+        s.engine.stream.id != 0 && s.engine.stream.hello
+    if current != s.live_activity {
+        s.live_activity = current
+        s.revision += 1
+    }
 }
 
 // A server admission decision is authoritative only for an active request

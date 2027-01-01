@@ -7,6 +7,7 @@ priv struct DevicePreferences {
     priv subtask_unread: bool = false,
     priv status_bar_theme: bool = true,
     priv scrollbars_always: bool = false,
+    priv title_shimmer: bool = true,
 }
 
 priv fn preference_storage_key(s: Store) -> str {
@@ -50,5 +51,13 @@ pub fn scrollbars_always_update(mut s: Store, value: bool) needs { happy.Platfor
     if s.actions.local.scrollbars_always == value { return }
     let next = s.actions.local.clone()
     next.scrollbars_always = value
+    if preference_store(mut s, next) { preference_changed(mut s) }
+}
+
+/// A device-only motion preference. No user-setting mutation is emitted.
+pub fn title_shimmer_update(mut s: Store, value: bool) needs { happy.Platform } {
+    if !s.restored || s.actions.local.title_shimmer == value { return }
+    let next = s.actions.local.clone()
+    next.title_shimmer = value
     if preference_store(mut s, next) { preference_changed(mut s) }
 }

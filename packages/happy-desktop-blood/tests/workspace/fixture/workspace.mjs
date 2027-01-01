@@ -92,6 +92,32 @@ function createServer(name, options, pause) {
     if (savedLayout) result.sidebar = { ...structuredClone(savedLayout), cursor: latest() };
     return result;
   }
+  // Publish the same versioned status and direct-child count updates consumed by
+  // the app. Return the batch for delayed replay without advancing the journal.
+  function activity(target, status) {
+    if (name !== 'Studio' || (!owners && !options.populated)) throw Error('Select a Studio activity fixture');
+    if (!['idle', 'thinking', 'working', 'running_tools'].includes(status)) throw Error('Invalid agent stage');
+    const ids = { root: 'a10000000000000000000002', large: 'a10000000000000000000001',
+      small: 'a10000000000000000000006', child: owners ? 'a10000000000000000900001' : 'a10000000000000000999999' };
+    const roots = snapshot().tasks.map(task => task.agent);
+    const row = roots.flatMap(a => [a, ...a.subtasks]).find(a => a.id === ids[target]);
+    if (!row || (['large', 'small'].includes(target) && !options.populated)) throw Error('No such activity target');
+    if (row.status === status) return [];
+    const batch = [];
+    function update(agent, changes) {
+      const n = sequence + batch.length + 1;
+      batch.push(envelope(n, 'agent.updated', { agentId: agent.id, previousVersion: agent.version,
+        version: cursor(n), changes: { ...changes, updatedAt: options.now + n } }));
+    }
+    update(row, { status });
+    const parent = roots.find(a => a.id === row.parentAgentId);
+    if (parent && (row.status === 'idle') !== (status === 'idle')) {
+      const running = parent.subtasks.filter(a => (a.id === row.id ? status : a.status) !== 'idle').length;
+      update(parent, { subagents: { running, total: parent.subtasks.length } });
+    }
+    publish(batch);
+    return batch;
+  }
   function taskAvatar(mode) {
     if (!owners || !['original', 'replacement', 'missing'].includes(mode)) throw Error('Expected the two-owner Studio fixture');
     const current = snapshot().tasks.find(item => item.id === pictureTask);
@@ -514,7 +540,7 @@ function createServer(name, options, pause) {
     disconnect();
   }
   const controls = { snapshot, insertActivity, metrics, publish, replay, disconnect, gap, holdNext, failNext, mismatchNext,
-    avatar, taskAvatar, delay, offline, offlineChanges, loseNextAck, timings: () => structuredClone(log),
+    avatar, taskAvatar, activity, delay, offline, offlineChanges, loseNextAck, timings: () => structuredClone(log),
     orderedTasks: space => model().orderedTasks(space), seedTasks: count => model().seedTasks(count), sequence: () => sequence,
     heartbeat: () => { for (const res of streams) write(res, ': keepalive\n\n'); } };
   function resume(from) {

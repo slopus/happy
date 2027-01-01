@@ -393,3 +393,40 @@ test('hiding an item twice is idempotent and moving it back clears its hidden ma
   assert.equal(restored.json().hidden.length, 0);
   assert.equal(restored.json().entries.filter(e => e.item === item).length, 1);
 });
+
+
+test('the same live activity controls work for roots, nested rows and both pin sizes', async t => {
+  for (const options of [{ multiOwner: true }, { populated: true }]) {
+    const { studio, request } = capture(t, options);
+    const stream = await request('events/stream');
+    const rows = () => studio.snapshot().tasks.flatMap(t => [t.agent, ...t.agent.subtasks]);
+    const ids = rows().map(a => a.id);
+    const stages = [['root', 'Fix notification badges'], ['child', 'Check keyboard shortcuts']];
+    if (options.populated) stages.push(['large', 'Design review'], ['small', 'Review onboarding']);
+    for (const [key, name] of stages) {
+      const current = () => rows().find(a => a.title === name);
+      studio.activity(key, 'idle');
+      const on = studio.activity(key, 'thinking');
+      assert.equal(on[0].payload.agentId, current().id);
+      assert.equal(on.length, key === 'child' ? 2 : 1);
+      assert.ok(stream.chunks.at(-1).includes('"status":"thinking"'));
+      assert.equal(current().status, 'thinking');
+      assert.equal(current().version, on[0].cursor);
+      assert.deepEqual(studio.activity(key, 'thinking'), []);
+      studio.activity(key, 'running_tools');
+      assert.equal(current().status, 'running_tools');
+      studio.activity(key, 'working');
+      assert.equal(current().status, 'working');
+      assert.ok(studio.snapshot().tasks.every(t => t.status === 'active'));
+      assert.ok(stream.chunks.at(-1).includes('"status":"working"'));
+      const off = studio.activity(key, 'idle');
+      assert.equal(current().version, off[0].cursor);
+      const state = studio.snapshot();
+      studio.replay(on);
+      assert.equal(current().status, 'idle');
+      assert.deepEqual(studio.snapshot(), state);
+    }
+    assert.deepEqual(rows().map(a => a.id), ids);
+    assert.throws(() => studio.activity('root', 'paused'));
+  }
+});

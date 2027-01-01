@@ -167,6 +167,9 @@ priv struct SidebarAgent {
     priv id: str,
     priv title: Option<str> = .None,
     priv status: str,
+    priv wait: Option<SidebarAgentWait> = .None,
+    priv pending_question_id: Option<str> = .None,
+    priv subagents: SidebarDelegates = SidebarDelegates {},
     priv user_visible: bool = true,
     priv unread: Option<SidebarUnread> = .None,
     priv last_activity_at: u64 = 0,
@@ -174,6 +177,13 @@ priv struct SidebarAgent {
     priv archiving_at: Option<u64> = .None,
     priv subtasks: Vec<SidebarAgent> = [],
 }
+
+@derive(std.Json, Copy)
+@std.Json(rename_all: "camelCase")
+priv struct SidebarAgentWait { priv started_at: u64 = 0 }
+
+@derive(std.Json, Copy)
+priv struct SidebarDelegates { priv running: u64 = 0 }
 
 @derive(std.Json)
 priv struct SidebarLayout {

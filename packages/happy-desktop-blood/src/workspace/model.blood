@@ -108,6 +108,9 @@ pub struct Row {
     priv mention_cursor: str = "",
     priv unread_marker: bool = false,
     pub running: bool = false,
+    pub waiting: bool = false,
+    pub awaiting_input: bool = false,
+    pub active_subagents: u64 = 0,
     pub archived: bool = false,
     pub updated_at: u64 = 0,
     @std.Json(omit_empty)
@@ -184,19 +187,19 @@ pub struct Hit {
     @std.Json(omit_empty)
     pub content_kind: str = "",
     pub owner_left: bool = false,
-    priv joined: bool = false,
-    priv bot_tree: bool = false,
+    pub joined: bool = false,
+    pub bot_tree: bool = false,
     @std.Json(omit_empty)
-    priv notify: str = "",
-    priv channel_hidden: bool = false,
-    priv unread: u64 = 0,
-    priv mentions: u64 = 0,
-    priv marked_unread: bool = false,
+    pub notify: str = "",
+    pub channel_hidden: bool = false,
+    pub unread: u64 = 0,
+    pub mentions: u64 = 0,
+    pub marked_unread: bool = false,
     @std.Json(omit_empty)
-    priv mention_cursor: str = "",
-    priv unread_marker: bool = false,
+    pub mention_cursor: str = "",
+    pub unread_marker: bool = false,
     @std.Json(omit_empty)
-    priv group_id: str = "",
+    pub group_id: str = "",
 }
 
 @derive(Eq)
@@ -222,6 +225,7 @@ pub struct Settings {
     pub auto_join_surfaces: bool = true,
     pub send_receipts: bool = true,
     pub subtask_unread: bool = false,
+    pub title_shimmer: bool = true,
     pub status_bar_theme: bool = true,
     pub scrollbars_always: bool = false,
     pub saving: bool = false,
@@ -323,6 +327,7 @@ pub struct Store {
     priv actions: Actions = Actions {},
     priv index: RowIndex = RowIndex {},
     priv dirty: Dirty = Dirty {},
+    priv live_activity: bool = false,
     priv unread_main: u64 = 0,
     priv unread_children: u64 = 0,
     priv event_cursor: str = "",
@@ -331,6 +336,10 @@ pub struct Store {
 }
 
 pub fn new() -> Store { Store {} }
+
+/// Saved execution states may predate a disconnection. Animate only while
+/// the active account is verified and the resumed stream has caught up.
+pub fn activity_current(s: Store) -> bool { s.live_activity }
 
 /// Notification dot for the active server, independent of sidebar placement.
 pub fn server_unread(s: Store) -> bool {
