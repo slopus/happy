@@ -1,5 +1,36 @@
 namespace happy.shell
 
+test "member and search pictures stay with the currently authorized visible surface" {
+    let store = happy.workspace.new()
+    store.account_id = "account"
+    store.server_id = "server"
+    store.user_id = "member"
+    store.instance_id = "instance"
+    let s = new()
+    s.session = Session { loaded: true, account: "account", server: "server", member: "member", instance: "instance", scope: scope_key(store) }
+    s.surface = .Settings
+    assert !can_enroll_pictures(s, store)
+    store.restored = true
+    assert can_enroll_pictures(s, store)
+    store.epoch += 1
+    assert can_enroll_pictures(s, store)
+    s.surface = .Workspace
+    assert !can_enroll_pictures(s, store)
+    s.searching = true
+    assert can_enroll_pictures(s, store)
+    store.user_id = "other"
+    assert !can_enroll_pictures(s, store)
+    store.user_id = "member"
+    s.switch_id = "other-server"
+    assert !can_enroll_pictures(s, store)
+    s.switch_id = ""
+    s.sign_out = true
+    assert !can_enroll_pictures(s, store)
+    s.sign_out = false
+    revoke_view(mut s, "account", "server")
+    assert !can_enroll_pictures(s, store)
+}
+
 priv fn long_store(count: u64) -> happy.workspace.Store {
     let store = happy.workspace.new()
     store.space_id = "inbox"
