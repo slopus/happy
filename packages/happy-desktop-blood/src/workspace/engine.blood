@@ -35,6 +35,7 @@ priv struct Engine {
     priv profile: OptionalRead = OptionalRead {},
     priv order: OptionalRead = OptionalRead {},
     priv task_repositories: bool = false,
+    priv repositories_unknown: bool = false,
     priv task_gaps: Vec<str> = [],
     priv task_repair: OptionalRead = OptionalRead {},
     priv order_parent: str = "",
