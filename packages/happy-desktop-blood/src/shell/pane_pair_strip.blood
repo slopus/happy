@@ -1,0 +1,54 @@
+namespace happy.pane
+
+priv fn panel_button(s: SplitState, t: SplitTarget, part: PairPart, x: f64, y: f64, w: f64, h: f64, p: happy.controls.Palette) needs { happy.Platform } {
+    if w <= 0.0 { return }
+    if s.hover == part {
+        let pressed = s.pressed is .Some(old) && old.part == part
+        happy.ui.rect(x, y, w, h, 6.0, if pressed { p.selected } else { p.hover })
+    }
+    if s.focus == part && s.keyboard && t.focused { happy.ui.stroke(x, y, w, h, 6.0, 2.0, p.focus) }
+}
+
+priv fn panel_tab(s: SplitState, t: SplitTarget, f: PanelTabs, right: bool, key: PanelPart, x: f64, w: f64, e: happy.ui.Event, p: happy.controls.Palette) needs { happy.Platform } {
+    if w <= 0.0 { return }
+    panel_button(s, t, .Panel(right, key), x + 2.0, 13.0, w - 4.0, 30.0, p)
+    let active = f.active == key
+    if active { happy.ui.rect(x, 46.0, w, 2.0, 0.0, p.text) }
+    if w < 26.0 { return }
+    let color = if active { p.text } else { p.secondary }
+    let name = if key == .Activity { "Activity" } else if key == .Files { "Files" } else { "New Tab" }
+    let start = if key == .Start { 10.0 } else { 32.0 }
+    let cy = if e.native { 27.45 } else { 28.0 }
+    if key != .Start { happy.controls.icon(if key == .Activity { "feed" } else { "folder" }, x + 18.0, 28.0, 16.0, color) }
+    if w > start + 28.0 { happy.controls.label(happy.controls.tr(e.locale, name), x + start, cy, w - start - 28.0, 13.0, 500, color) }
+    if w < 45.0 { return }
+    if key == .Activity {
+        happy.controls.icon("pushpin", x + w - 17.0, 28.0, 14.0, p.secondary)
+    } else {
+        let close: PanelPart = if key == .Files { .CloseFiles } else { .CloseStart }
+        panel_button(s, t, .Panel(right, close), x + w - 22.0, 18.0, 20.0, 20.0, p)
+        happy.controls.icon("close", x + w - 12.0, 28.0, 14.0, p.secondary)
+    }
+}
+
+priv fn panel_strip(s: SplitState, t: SplitTarget, f: PanelTabs, right: bool, e: happy.ui.Event, p: happy.controls.Palette) needs { happy.Platform } {
+    if f.width <= 0.0 { return }
+    let x = f.x
+    panel_tab(s, t, f, right, .Activity, x, f.activity, e, p)
+    x += f.activity
+    panel_tab(s, t, f, right, .Files, x, f.files, e, p)
+    x += f.files
+    panel_tab(s, t, f, right, .Start, x, f.start, e, p)
+    x += f.start
+    if f.width >= 28.0 {
+        panel_button(s, t, .Panel(right, .Add), x, 14.0, 28.0, 28.0, p)
+        happy.controls.icon("plus", x + 14.0, 28.0, 14.0, p.button_secondary_tint)
+    }
+    if f.active == .Activity && f.row_width >= 48.0 {
+        let part = PairPart.Panel(right, .OpenFiles)
+        panel_button(s, t, part, f.x + 6.0, 60.0, f.row_width, 32.0, p)
+        let ink = if s.hover == part { p.text } else { p.secondary }
+        happy.controls.icon("folder", f.x + 26.0, 76.0, 16.0, ink)
+        happy.controls.label(happy.controls.tr(e.locale, "Files"), f.x + 44.0, if e.native { 75.45 } else { 76.0 }, f.row_width - 48.0, 13.0, 400, ink)
+    }
+}

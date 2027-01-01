@@ -1,0 +1,94 @@
+namespace happy.pane
+
+@derive(Copy, Eq)
+priv enum PanelPart { Activity, Files, OpenFiles, Add, Start, CloseFiles, CloseStart }
+
+@derive(Copy)
+priv struct PanelTabs {
+    x: f64, width: f64, row_width: f64, toggle: f64, activity: f64, files: f64, start: f64,
+    active: PanelPart,
+}
+
+// A secondary panel narrower than the readable chat and its side minimum
+// takes over this card only. The other half keeps its own layout and focus.
+priv fn panel_tabs(s: SplitState, t: SplitTarget, right: bool) -> PanelTabs {
+    let edge = divider_x(s, t)
+    let x = if right { edge + 8.0 } else { t.x }
+    let width = if right { t.width + t.x - x } else { edge - x }
+    let flags = split_panel(s, right)
+    let open = has_toggle(t, right) && flags % 2 == 1
+    let main = if !open { width } else if width < 708.0 { 0.0 }
+        else { main_width(Target { width, sidebar_width: t.sidebar_width }, Split {}) }
+    let beside = open && main > 0.0
+    let left = if beside { x + main + 8.0 } else { x }
+    let tabs = if !open { 0.0 } else { std.num.max(0.0, x + width - left - if beside { 0.0 } else { 40.0 }) }
+    let start = if right { s.second_start } else { s.first_start }
+    let files = flags >= 2 || (if right { s.second_added } else { s.first_added })
+    let front = if right { s.second_front } else { s.first_front }
+    let room = std.num.max(0.0, tabs - 28.0)
+    let total = 112.0 + (if files { 92.0 } else { 0.0 }) + (if start { 96.0 } else { 0.0 })
+    let scale = std.num.min(1.0, room / total)
+    PanelTabs {
+        x: left, width: tabs, row_width: std.num.max(0.0, x + width - left - 14.0), toggle: x + (if beside { main } else { width }) - 20.0,
+        activity: 112.0 * scale, files: if files { 92.0 * scale } else { 0.0 },
+        start: if start { 96.0 * scale } else { 0.0 },
+        active: if front && start { .Start } else if flags >= 2 { .Files } else { .Activity },
+    }
+}
+
+priv fn panel_hit(f: PanelTabs, e: happy.ui.Event) -> Option<PanelPart> {
+    if f.width <= 0.0 { return .None }
+    if f.active == .Activity && f.row_width >= 48.0 && happy.controls.hit(e, f.x + 6.0, 60.0, f.row_width, 32.0) { return .Some(.OpenFiles) }
+    if !happy.controls.hit(e, f.x, 8.0, f.width, 40.0) { return .None }
+    let x = e.x - f.x
+    if x < f.activity { return .Some(.Activity) }
+    x -= f.activity
+    if x < f.files { return .Some(if f.files >= 45.0 && x >= f.files - 24.0 { .CloseFiles } else { .Files }) }
+    x -= f.files
+    if x < f.start { return .Some(if f.start >= 45.0 && x >= f.start - 24.0 { .CloseStart } else { .Start }) }
+    if f.width >= 28.0 && happy.controls.hit(e, f.x + f.activity + f.files + f.start, 14.0, 28.0, 28.0) { return .Some(.Add) }
+    .None
+}
+
+priv fn choose_panel(mut s: SplitState, right: bool, pick: PanelPart) {
+    let files = split_panel(s, right) >= 2
+    let start = if right { s.second_start } else { s.first_start }
+    let front = if right { s.second_front } else { s.first_front }
+    let added = files || (if right { s.second_added } else { s.first_added })
+    match pick {
+        .Activity => { files = false; front = false },
+        .Files | .OpenFiles => { files = true; added = true; front = false },
+        .Start | .Add => { start = true; front = true },
+        .CloseFiles => { files = false; added = false },
+        .CloseStart => { start = false; front = false },
+    }
+    if right { s.second_files = files; s.second_start = start; s.second_front = front; s.second_added = added }
+    else { s.first_files = files; s.first_start = start; s.first_front = front; s.first_added = added }
+    s.focus = .Panel(right, if front { .Start } else if files { .Files } else { .Activity })
+}
+
+priv fn panel_stops(mut stops: Vec<PairPart>, s: SplitState, t: SplitTarget, right: bool) {
+    if !has_toggle(t, right) { return }
+    stops.push(.Toggle(right))
+    let f = panel_tabs(s, t, right)
+    if f.width <= 0.0 { return }
+    stops.push(.Panel(right, f.active))
+    stops.push(.Panel(right, .Add))
+    if f.active == .Activity { stops.push(.Panel(right, .OpenFiles)) }
+}
+
+priv fn panel_key(mut s: SplitState, t: SplitTarget, right: bool, pick: PanelPart, key: str) -> bool {
+    if right != t.selected_trailing || !has_toggle(t, right) { return false }
+    let f = panel_tabs(s, t, right)
+    if f.width <= 0.0 { return false }
+    if key is "Enter" | " " { choose_panel(mut s, right, pick); return true }
+    if !(pick is .Activity | .Files | .Start) { return false }
+    let last = if f.start > 0.0 { PanelPart.Start } else if f.files > 0.0 { PanelPart.Files } else { PanelPart.Activity }
+    let tab: PanelPart = if key == "Home" { PanelPart.Activity } else if key == "End" { last }
+        else if key == "ArrowRight" { if pick == last { .Activity } else if pick == .Activity && f.files > 0.0 { .Files } else { .Start } }
+        else if key == "ArrowLeft" { if pick == .Activity { last } else if pick == .Start && f.files > 0.0 { .Files } else { .Activity } }
+        else if key == "Delete" && pick == .Files { .CloseFiles }
+        else if key == "Delete" && pick == .Start { .CloseStart } else { return false }
+    choose_panel(mut s, right, tab)
+    true
+}

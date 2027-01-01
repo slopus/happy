@@ -93,3 +93,72 @@ test "the layout owner can restore split panels independently across a side swap
     split_restore_panel(mut s, true, 999)
     assert split_panel(s, true) == 0 && split_panel(s, false) == 1
 }
+
+test "each narrow split task takes over its own width with Activity, Files and a real plus target" {
+    let t = test_pair()
+    let s = split_new()
+    let e = happy.ui.Event { width: 1280.0, height: 800.0, x: 768.0, y: 12.0 }
+    assert pair_part(s, t, e) == .Toggle(false)
+    e.x = 800.0
+    assert pair_part(s, t, e) == .Body(false)
+    pair_toggle(mut s, false)
+    let f = panel_tabs(s, t, false)
+    assert f.toggle == 784.0 && f.width == 420.0 && f.x == 344.0 && f.row_width == 446.0
+    e.x = 350.0
+    e.y = 60.0
+    assert pair_part(s, t, e) == .Panel(false, .OpenFiles)
+    e.x = 796.0
+    assert pair_part(s, t, e) == .Body(false)
+    e.x = 470.0
+    e.y = 28.0
+    assert pair_part(s, t, e) == .Panel(false, .Add)
+    e.x = 456.0
+    e.y = 13.0
+    assert pair_part(s, t, e) == .Body(false)
+    e.x = 455.99
+    assert pair_part(s, t, e) == .Panel(false, .Activity)
+    e.x = 829.0
+    assert pair_part(s, t, e) == .Body(true)
+    pair_toggle(mut s, true)
+    assert pair_part(s, t, e) == .Panel(true, .Activity)
+    e.x = 853.0
+    e.y = 76.0
+    assert pair_part(s, t, e) == .Panel(true, .OpenFiles)
+    assert panel_tabs(s, t, true).toggle == 1252.0
+    let ratio = pointer_share(t, 4.0, 864.0)
+    s.ratio = stored_share(ratio)
+    assert divider_x(s, t) == 860.0
+    assert panel_tabs(s, t, false).toggle == 840.0 && panel_tabs(s, t, true).x == 868.0
+    assert split_panel(s, false) == 1 && split_panel(s, true) == 1
+}
+
+test "switching and closing tabs never changes the other task and Escape keeps the panel open" {
+    let t = test_pair()
+    let s = split_new()
+    let shortcut = happy.ui.Event { kind: .Key, cmd: true, text: "j" }
+    assert pair_key(mut s, t, shortcut) == .Handled
+    assert pair_key(mut s, t, happy.ui.Event { text: "Escape" }) == .None
+    assert s.first_open && !s.second_open
+    choose_panel(mut s, false, .OpenFiles)
+    assert panel_tabs(s, t, false).active == .Files
+    assert panel_key(mut s, t, false, .Files, "Home")
+    assert panel_tabs(s, t, false).active == .Activity
+    assert panel_key(mut s, t, false, .Activity, "ArrowRight")
+    assert panel_tabs(s, t, false).active == .Files
+    assert pair_key(mut s, t, shortcut) == .Handled && !s.first_open
+    assert pair_key(mut s, t, shortcut) == .Handled && s.first_open && s.first_files
+    t.selected_trailing = true
+    assert pair_key(mut s, t, shortcut) == .Handled
+    assert !panel_key(mut s, t, false, .Files, "Delete")
+    choose_panel(mut s, true, .Add)
+    assert panel_tabs(s, t, true).active == .Start
+    assert panel_key(mut s, t, true, .Start, "Delete")
+    assert panel_tabs(s, t, true).active == .Activity
+    assert panel_tabs(s, t, false).active == .Files
+    t.width = 1700.0
+    assert panel_tabs(s, t, false).toggle < divider_x(s, t) - 280.0
+    assert panel_tabs(s, t, false).x > t.x + 420.0
+    t.trailing.archived = true
+    assert panel_tabs(s, t, true).width == 0.0
+    assert pair_key(mut s, t, shortcut) == .None
+}

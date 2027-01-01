@@ -19,7 +19,7 @@ pub struct SplitTarget {
 pub enum SplitAction { None, Handled, Focus(bool) }
 
 @derive(Copy, Eq)
-priv enum PairPart { None, Body(bool), Toggle(bool), Divider }
+priv enum PairPart { None, Body(bool), Toggle(bool), Panel(bool, PanelPart), Divider }
 
 priv struct PairPress {
     part: PairPart
@@ -43,6 +43,12 @@ pub struct SplitState {
     priv second_open: bool = false
     priv first_files: bool = false
     priv second_files: bool = false
+    priv first_start: bool = false
+    priv second_start: bool = false
+    priv first_front: bool = false
+    priv second_front: bool = false
+    priv first_added: bool = false
+    priv second_added: bool = false
 }
 
 pub fn split_new() -> SplitState { SplitState {} }
@@ -118,8 +124,11 @@ priv fn pair_part(s: SplitState, t: SplitTarget, e: happy.ui.Event) -> PairPart 
     let boundary = divider_x(s, t)
     if e.x >= boundary && e.x < boundary + 8.0 { return .Divider }
     let right = e.x >= boundary + 8.0
-    let edge = if right { t.x + t.width } else { boundary }
-    if has_toggle(t, right) && happy.controls.hit(e, edge - 34.0, 14.0, 28.0, 28.0) { return .Toggle(right) }
+    if has_toggle(t, right) {
+        let tabs = panel_tabs(s, t, right)
+        if happy.controls.hit(e, tabs.toggle - 16.0, 12.0, 32.0, 32.0) { return .Toggle(right) }
+        if panel_hit(tabs, e) is .Some(pick) { return .Panel(right, pick) }
+    }
     .Body(right)
 }
 
@@ -129,9 +138,9 @@ priv fn pair_toggle(mut s: SplitState, right: bool) {
 
 priv fn pair_tab(mut s: SplitState, t: SplitTarget, reverse: bool) -> SplitAction {
     let stops: Vec<PairPart> = []
-    if has_toggle(t, false) { stops.push(.Toggle(false)) }
+    panel_stops(mut stops, s, t, false)
     stops.push(.Divider)
-    if has_toggle(t, true) { stops.push(.Toggle(true)) }
+    panel_stops(mut stops, s, t, true)
     let next = if reverse { stops.len() - 1 } else { 0 }
     for i in 0..stops.len() {
         if stops[i] != s.focus { continue }
@@ -145,16 +154,19 @@ priv fn pair_tab(mut s: SplitState, t: SplitTarget, reverse: bool) -> SplitActio
     s.focus = stops[next]
     s.keyboard = true
     if s.focus is .Toggle(right) { return .Focus(right) }
+    if s.focus is .Panel(right, _) { return .Focus(right) }
     .Handled
 }
 
 priv fn pair_key(mut s: SplitState, t: SplitTarget, e: happy.ui.Event) -> SplitAction {
     if (e.cmd || e.ctrl) && !e.shift && !e.alt && e.text == "j" && has_toggle(t, t.selected_trailing) {
         pair_toggle(mut s, t.selected_trailing)
+        s.focus = .Toggle(t.selected_trailing)
         return .Handled
     }
     if !t.focused || e.cmd || e.ctrl || e.alt { return .None }
     if e.text == "Tab" { return pair_tab(mut s, t, e.shift) }
+    if s.focus is .Panel(right, pick) && panel_key(mut s, t, right, pick, e.text) { s.keyboard = true; return .Handled }
     if s.focus == .Divider && pair_key_ratio(s.ratio, e.text) is .Some(next) {
         s.ratio = next
         s.keyboard = true
@@ -207,15 +219,18 @@ pub fn split_update(mut s: SplitState, t: SplitTarget, e: happy.ui.Event) -> Spl
     let part = pair_part(s, t, e)
     if s.hover != part {
         if part == .Divider { happy.ui.cursor(3) }
-        else if part is .Toggle(_) { happy.ui.cursor(1) }
-        else if s.hover is .Divider | .Toggle(_) { happy.ui.cursor(0) }
+        else if part is .Toggle(_) | .Panel(_, _) { happy.ui.cursor(1) }
+        else if s.hover is .Divider | .Toggle(_) | .Panel(_, _) { happy.ui.cursor(0) }
         s.hover = part
         happy.ui.invalidate()
     }
     if e.kind == .Move { return if part == .None && !s.pressed.is_some() { .None } else { .Handled } }
     if e.kind == .Up {
         let .Some(held) = s.pressed else { return .None }
-        if held.part == part && part is .Toggle(right) && !e.secondary { pair_toggle(mut s, right) }
+        if held.part == part && !e.secondary {
+            if part is .Toggle(right) { pair_toggle(mut s, right) }
+            if part is .Panel(right, pick) { choose_panel(mut s, right, pick) }
+        }
         s.pressed = .None
         return .Handled
     }
@@ -241,5 +256,6 @@ pub fn split_update(mut s: SplitState, t: SplitTarget, e: happy.ui.Event) -> Spl
     }
     if part is .Body(side) { return .Focus(side) }
     if part is .Toggle(side) { return .Focus(side) }
+    if part is .Panel(side, _) { return .Focus(side) }
     .Handled
 }
