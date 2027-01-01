@@ -11,6 +11,7 @@ priv struct Application {
     published_title: str = ""
     appearance: Appearance = Appearance {}
     rail: RailImages = RailImages {}
+    pictures: RowImages = RowImages {}
     transition: Transition = Transition {}
     monitor: Monitor = Monitor {}
     session: happy.auth.State = happy.auth.new()
@@ -18,6 +19,8 @@ priv struct Application {
 
 priv fn clear_workspace(mut app: Application) needs { Platform } {
     if app.store.phase == .Idle { return }
+    release_rows(mut app.pictures)
+    app.reconciled_epoch = 0
     happy.shell.flush(mut app.shell)
     happy.workspace.reset(mut app.store)
     app.shell = happy.shell.new()
@@ -147,6 +150,7 @@ pub fn event(raw: u32, width: f64, height: f64, x: f64, y: f64, dx: f64, dy: f64
         }
         if screen == .Workspace {
             rail_images(mut app.rail, mut app.store, app.shell, app.session, e)
+            row_images(mut app.pictures, mut app.shell, app.store, app.session.active, e)
         } else if app.transition.target.is_empty() && !app.rail.account.is_empty() {
             release_rail(mut app.rail)
         }

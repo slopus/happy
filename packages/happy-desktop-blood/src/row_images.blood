@@ -1,0 +1,140 @@
+namespace happy
+
+// Only the current account and visible items may own image handles. A regular
+// search, selection or stream update with no picture changes does no I/O.
+priv struct Picture {
+    key: str = ""
+    handle: u32 = 0
+}
+
+priv struct RowImages {
+    epoch: u64 = 0
+    credential: u64 = 0
+    current: u64 = 0
+    rows: u64 = 0
+    directory: u64 = 0
+    layout: u64 = 0
+    paused: bool = false
+    dark: bool = false
+    visible: Set<u64> = Set.new()
+    handles: Vec<Picture> = []
+}
+
+priv fn release_rows(mut images: RowImages) needs { Platform } {
+    for entry in images.handles { happy.io.avatar_release(entry.handle) }
+    images = RowImages {}
+}
+
+priv fn photo_id(id: str, external: bool) -> bool {
+    let start: u64 = if external && id.starts_with("ext_") { 4 } else { 0 }
+    if start == 0 && (id.len() < 2 || id.len() > 96 || id.byte(0) < 97 || id.byte(0) > 122) { return false }
+    if start == 4 && (id.len() < 5 || id.len() > 68) { return false }
+    for i in start..id.len() {
+        let c = id.byte(i)
+        if (c < 97 || c > 122) && (c < 48 || c > 57) { return false }
+    }
+    true
+}
+
+priv fn photo_route(row: happy.workspace.Row, dark: bool) -> str {
+    if row.item.is_empty() || row.avatar.is_empty() || row.avatar.len() > 256 || !row.emoji.is_empty() { return "" }
+    if !row.avatar_user_id.is_empty() {
+        if !photo_id(row.avatar_user_id, true) { return "" }
+        return "/v0/users/${row.avatar_user_id}/photo"
+    }
+    if !photo_id(row.id, false) { return "" }
+    let group = match row.kind {
+        .Task => "tasks", .Bot => "bots", .Folder => "sidebar/folders",
+        .Channel => "messaging/channels", _ => return "",
+    }
+    let theme = if dark { "dark" } else { "light" }
+    "/v0/$group/${row.id}/avatar?size=64&theme=$theme"
+}
+
+priv fn affected_rows(images: RowImages, store: happy.workspace.Store) -> bool {
+    if images.current == store.revision { return false }
+    if store.revision != images.current + 1 || store.changed_rows_revision != store.revision || store.changed_rows.is_empty() { return true }
+    for index in store.changed_rows { if images.visible.contains(index) { return true } }
+    false
+}
+
+priv fn row_images(mut images: RowImages, mut shell: happy.shell.State, store: happy.workspace.Store, c: happy.session.Connection, e: happy.ui.Event) needs { Platform } {
+    let layout = happy.shell.visible_revision(shell)
+    let dark = store.settings.theme == .Dark || store.settings.theme == .Midnight || (store.settings.theme == .System && e.dark)
+    let scoped = images.epoch == store.epoch && images.credential == c.credential_revision && images.paused == c.paused
+    let update = !scoped || images.layout != layout || images.dark != dark || images.rows != store.rows_revision || images.directory != store.directory_revision || affected_rows(images, store)
+    images.current = store.revision
+    if !update { return }
+    let visible = happy.shell.visible_rows(shell, e)
+    let next = RowImages { epoch: store.epoch, credential: c.credential_revision, paused: c.paused, current: store.revision, layout, dark, rows: store.rows_revision, directory: store.directory_revision }
+    let indices: Map<str, u64> = Map.new()
+    let assignments: Map<str,u32> = Map.new()
+    let pending: Vec<u64> = []
+    let routes: Vec<str> = []
+    for i in visible {
+        if i >= store.rows.len() { continue }
+        let _ = next.visible.insert(i)
+        let row = store.rows[i]
+        if row.avatar.is_empty() { continue }
+        let path = photo_route(row, dark)
+        if path.is_empty() { continue }
+        let key = "$path:${row.avatar}"
+        if indices.lookup(key).is_none() {
+            if next.handles.len() >= 96 { continue }
+            indices.insert(key.clone(), next.handles.len())
+            next.handles.push(Picture { key: key.clone() })
+            pending.push(i)
+            routes.push(move path)
+        }
+    }
+    // Retire stale generations before allocating replacements. Different
+    // placements of one photo share one decoder and one retained handle.
+    for image in images.handles {
+        if scoped && indices.lookup(image.key) is .Some(index) {
+            next.handles[index].handle = image.handle
+        } else { happy.io.avatar_release(image.handle) }
+    }
+    if !pending.is_empty() {
+        let scope = happy.io.cache_scope(c.server_id, c.base_url)
+        for i in 0..pending.len() {
+            if next.handles[i].handle != 0 { continue }
+            let row = store.rows[pending[i]]
+            let url = "${c.base_url}${routes[i]}"
+            next.handles[i].handle = happy.io.avatar_cached(url, c.token, c.account_id, scope, row.avatar, c.paused)
+        }
+        for i in visible {
+            if i >= store.rows.len() { continue }
+            let row = store.rows[i]
+            if row.avatar.is_empty() { continue }
+            let path = photo_route(row, dark)
+            if indices.lookup("$path:${row.avatar}") is .Some(index) {
+                assignments.insert(row.item.clone(), next.handles[index].handle)
+            }
+        }
+    }
+    shell.pictures = move assignments
+    images = move next
+}
+
+test "picture paths are limited to signed workspace entities and approved member references" {
+    let row: happy.workspace.Row = std.json.decode("{}")?
+    row.kind = .Task
+    row.item = "task:a1"
+    row.id = "a1"
+    row.avatar = "revision"
+    row.owner_id = "untrusted"
+    assert photo_route(row, false) == "/v0/tasks/a1/avatar?size=64&theme=light"
+    row.id = "a1/other"
+    assert photo_route(row, true).is_empty()
+    row.avatar_user_id = "ext_abcd8"
+    assert photo_route(row, true) == "/v0/users/ext_abcd8/photo"
+    row.avatar_user_id = "a1?"
+    assert photo_route(row, false).is_empty()
+    row.id = "a1"
+    row.avatar_user_id = ""
+    row.kind = .Agent
+    assert photo_route(row, true).is_empty()
+    row.kind = .Bot
+    row.emoji = "🐞"
+    assert photo_route(row, false).is_empty()
+}

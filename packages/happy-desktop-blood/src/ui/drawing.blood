@@ -35,6 +35,12 @@ pub fn invalidate() needs { happy.Platform } { happy.Platform.invalidate() }
 pub fn wake(delay_ms: u32) needs { happy.Platform } { happy.Platform.wake(delay_ms) }
 pub fn drag() needs { happy.Platform } { happy.Platform.drag() }
 
+// Missing/failed, pending, or ready. Reading a handle never initiates I/O.
+pub fn avatar_state(handle: u32) -> u32 needs { happy.Platform } {
+    if handle == 0 { return 0 }
+    happy.Platform.avatar_state(handle)
+}
+
 pub fn avatar(handle: u32, x: f64, y: f64, size: f64, radius: f64) -> bool needs { happy.Platform } {
     handle != 0 && happy.Platform.avatar(handle, x, y, size, radius) != 0
 }

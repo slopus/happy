@@ -63,6 +63,10 @@ pub fn avatar_cached(url: str, token: str, account: str, scope: str, revision: s
     happy.Platform.avatar_prepare_scoped(url, token, account, scope, revision, 0)
 }
 
+pub fn avatar_thumb(handle: u32, value: str) -> bool needs { happy.Platform } {
+    handle != 0 && !value.is_empty() && value.len() <= 256 && happy.Platform.avatar_thumb(handle, value) != 0
+}
+
 pub fn avatar_release(handle: u32) needs { happy.Platform } {
     if handle != 0 { happy.Platform.avatar_release(handle) }
 }

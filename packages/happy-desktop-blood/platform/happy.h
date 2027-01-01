@@ -33,6 +33,8 @@ uint32_t hb_profile_patch(const uint8_t *url, size_t un, const uint8_t *token, s
 uint32_t hb_avatar_prepare_scoped(const uint8_t *url, size_t url_len, const uint8_t *token, size_t token_len,
                                   const uint8_t *account, size_t account_len, const uint8_t *scope, size_t scope_len,
                                   const uint8_t *revision, size_t revision_len, uint32_t only_local);
+uint32_t hb_avatar_state(uint32_t handle);
+uint32_t hb_avatar_thumb(uint32_t handle, const uint8_t *value, size_t len);
 void hb_avatar_release(uint32_t handle);
 uint32_t hb_avatar(uint32_t handle, double x, double y, double size, double radius);
 void hb_clip(double x, double y, double w, double h);
