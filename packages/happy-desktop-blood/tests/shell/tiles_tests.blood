@@ -5,3 +5,21 @@ test "server avatar selection matches Desktop for ASCII and Unicode identities" 
     assert tile_path("orbit") == "avatars/145.png"
     assert tile_path("東京") == "avatars/56.png"
 }
+
+test "only visible server tiles are requested, including the selected fiftieth server" {
+    let store = happy.workspace.new()
+    for i in 0..50 { store.servers.push(happy.session.Server { id: "srv-$i", name: "Team" }) }
+    let e = pointer(0.0, 0.0)
+    let s = new()
+    assert rail_start(s, e) == 0 && rail_end(s, store, e) == 17
+    s.rail_offset = 40.0
+    assert rail_start(s, e) == 1 && rail_end(s, store, e) == 18
+    store.server_id = "srv-49"
+    reveal_server(mut s, store, e)
+    assert s.rail_index == 49 && rail_start(s, e) == 33 && rail_end(s, store, e) == 50
+    assert rail_target(s, store, pointer(32.0, 742.0)).index == 49
+    s.hidden = true
+    assert rail_start(s, e) == 0 && rail_end(s, store, e) == 0
+    s.surface = .Settings
+    assert rail_start(s, e) == 33 && rail_end(s, store, e) == 50
+}

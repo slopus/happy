@@ -13,3 +13,32 @@ priv fn tile_number(seed: str) -> u32 {
 }
 
 priv fn tile_path(seed: str) -> str { "avatars/${tile_number(seed)}.png" }
+
+/// One half-open range for avatar preparation and drawing. The add button is
+/// outside the server range and never requests an image.
+pub fn rail_start(s: State, e: happy.ui.Event) -> u64 {
+    if (s.hidden && s.surface != .Settings) || e.height <= rail_top(e) + 40.0 { return 0 }
+    ((s.rail_offset + 4.0) / 44.0).to_u64()
+}
+
+pub fn rail_end(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> u64 {
+    if s.hidden && s.surface != .Settings { return 0 }
+    let limit = e.height - 40.0 - rail_top(e) + s.rail_offset
+    let i = std.num.min(rail_start(s, e), store.servers.len())
+    while i < store.servers.len() && i.to_f64() * 44.0 < limit { i += 1 }
+    i
+}
+
+priv fn reveal_server(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) {
+    let i: u64 = 0
+    for server in store.servers {
+        if server.id == store.server_id {
+            s.rail_index = i
+            let top = i.to_f64() * 44.0
+            let height = std.num.max(0.0, e.height - 40.0 - rail_top(e))
+            s.rail_offset = happy.controls.reveal(s.rail_offset, top, top + 36.0, height)
+            return
+        }
+        i += 1
+    }
+}
