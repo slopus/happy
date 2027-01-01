@@ -1,0 +1,43 @@
+#!/bin/bash
+source "$(dirname "$0")/env"
+source scripts/compile
+out=${HB_OUTPUT:-"$TOOLS/out"}
+[[ $out == /* ]] || { echo 'Set HB_OUTPUT to an absolute directory.' >&2; exit 1; }
+qa=${HB_QA:-0}
+[[ $qa == 0 || $qa == 1 ]] || exit 2
+mkdir -p "$out"
+package="$TMPDIR/Happy Blood.app"
+contents="$package/Contents"
+resources="$contents/Resources"
+exe="$contents/MacOS/Happy Blood"
+mkdir -p "$contents/MacOS" "$resources" "$TMPDIR/native" "$TMPDIR/web"
+compile_both "$ROOT/src" "$TMPDIR/native"
+cp platform/web/{index.html,surface.mjs,io.mjs} "$TMPDIR/web/"
+cp "$TMPDIR/native/happy.wasm" "$TMPDIR/web/"
+cp -R assets "$TMPDIR/web/"
+cp -R assets "$resources/"
+cp platform/mac/Info.plist "$contents/Info.plist"
+# Reuse the checked-in PNG icon set. ICNS wraps these without resampling.
+python3 - "$resources/Happy.icns" <<'PYICON'
+from pathlib import Path
+import struct, sys
+icons = Path('../happy-ios/Mac/Assets.xcassets/AppIcon.appiconset')
+def record(tag, data):
+    return struct.pack('>4sI', tag.encode(), len(data) + 8) + data
+sizes = [('icp4', 16), ('icp5', 32), ('icp6', 64), ('ic07', 128), ('ic08', 256), ('ic09', 512), ('ic10', 1024)]
+chunks = [record(key, (icons / f'icon-{size}.png').read_bytes()) for key, size in sizes]
+Path(sys.argv[1]).write_bytes(record('icns', b''.join(chunks)))
+PYICON
+"$BLOOD_CC" -O2 -fobjc-arc -Wall -Werror -arch arm64 -mmacosx-version-min=15.0 -DHB_QA="$qa" \
+    -framework AppKit -framework CoreText -framework CoreGraphics -framework ImageIO \
+    -framework Security -framework AuthenticationServices -Wl,-dead_strip \
+    platform/mac/Surface.m platform/mac/IO.m "$TMPDIR/native/happy.a" -o "$exe"
+plutil -lint "$contents/Info.plist"
+codesign --force --sign - --timestamp=none "$package"
+codesign --verify --strict --verbose=2 "$package"
+# Only ship the app bundle and the static web root. No generated headers, test
+# harnesses, scratch profiles or toolchain are included.
+ditto -c -k --keepParent --norsrc --noextattr "$package" "$TMPDIR/Happy-Blood.zip"
+ditto -c -k --norsrc --noextattr "$TMPDIR/web" "$TMPDIR/web.zip"
+for archive in Happy-Blood.zip web.zip; do mv "$TMPDIR/$archive" "$out/$archive"; done
+(cd "$out" && shasum -a 256 Happy-Blood.zip web.zip && wc -c Happy-Blood.zip web.zip)

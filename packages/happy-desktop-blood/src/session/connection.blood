@@ -14,6 +14,8 @@ pub struct Connection {
     pub base_url: str = ""
     pub token: str = ""
     pub epoch: u64 = 0
+    pub credential_revision: u64 = 0
+    pub paused: bool = false
     pub account_name: str = ""
     pub server_name: str = ""
     pub email: str = ""
