@@ -67,6 +67,11 @@ priv fn navigate(mut s: State, url: str) needs { happy.Platform } {
 
 pub fn begin(mut s: State, provider: Provider) needs { happy.Platform } {
     if !accepts_login(s) { return }
+    if !s.native && !happy.io.get(LOGOUT_MARK).is_empty() {
+        s.previous = .WebLogout
+        sign_out(mut s)
+        return
+    }
     forget(mut s)
     s.provider = provider
     s.phase = .Authorizing
@@ -114,11 +119,19 @@ pub fn sign_out(mut s: State) needs { happy.Platform } {
     if s.operation == .Erase || s.operation == .WebLogout { return }
     happy.io.cancel(s.request)
     if !can_sign_out(s) { signed_out(mut s); return }
+    clear_account(s)
     if s.native {
         happy.io.cancel(s.choice_write)
         for entry in s.recent { revoke(entry.grant.refresh_token) }
         revoke(s.saved.server.refresh_token)
         revoke(s.saved.account.refresh_token)
+    } else {
+        let first = happy.io.get(LOGOUT_MARK).is_empty()
+        let marked = happy.io.set(LOGOUT_MARK, "pending")
+        clear_web_profile()
+        // Commit the local sign-out boundary before any network response.
+        // A retry after a failed POST or reload must not repeat the signal.
+        if first && marked { notify_peers() }
     }
     forget(mut s)
     s.phase = .Boot
@@ -173,7 +186,7 @@ priv fn choose(mut s: State) needs { happy.Platform } {
     let .Some(server) = selected(s.roster, s.target) else { no_server(mut s); return }
     s.target = server.id.clone()
     if !s.native {
-        navigate(mut s, "${web_origin(server.name)}/")
+        choose_web(mut s, server)
         return
     }
     if s.switching && pop_recent(mut s, server.id, happy.io.wall_ms()) {
@@ -198,7 +211,10 @@ priv fn discard_server(mut s: State) {
 }
 
 priv fn remove_target(mut s: State) needs { happy.Platform } {
-    if !s.native { no_server(mut s); return }
+    if selected(s.roster, s.target) is .Some(server) && server.id == s.target {
+        clear_member(s, server.id, server.name)
+    }
+    if !s.native { retire_web_profile(); no_server(mut s); return }
     let revoked = s.target == s.saved.server_id && !s.saved.server_id.is_empty()
     s.roster = s.roster.filter { server => server.id != s.target }
     prune_recent(mut s, happy.io.wall_ms())
@@ -243,17 +259,20 @@ pub fn switch_server(mut s: State, id: str) needs { happy.Platform } {
     park_server(mut s, happy.io.wall_ms())
     happy.io.cancel(s.request)
     begin_switch(mut s)
-    s.switching = true
     s.target = server.id.clone()
     s.attempts = 0
     s.recovery = false
     s.last_refresh = 0
-    happy.ui.invalidate()
-    choose(mut s)
+    let now = happy.io.wall_ms()
+    s.reuse = pop_recent(mut s, server.id, now)
+    s.local_switch = true
+    s.local_wait = true
+    ready(mut s, 0)
+    if s.phase == .Ready { save_choice(mut s) }
 }
 
 pub fn unauthorized(mut s: State, epoch: u64) needs { happy.Platform } {
-    if s.phase != .Ready || s.epoch != epoch || checking(s) { return }
+    if s.phase != .Ready || s.epoch != epoch || checking(s) || s.local_wait || s.reconciling { return }
     s.active.paused = true
     if s.operation != .Idle { return }
     if s.last_refresh != 0 && s.now_ms < s.last_refresh + 30000 {
@@ -273,6 +292,7 @@ pub fn retry(mut s: State) needs { happy.Platform } {
     s.phase = .Connecting
     happy.ui.invalidate()
     if s.previous == .Erase || s.previous == .WebLogout { sign_out(mut s); return }
+    if !s.native && pick_login(mut s, true) { return }
     if !s.native || s.previous == .Load {
         restore(mut s)
         return

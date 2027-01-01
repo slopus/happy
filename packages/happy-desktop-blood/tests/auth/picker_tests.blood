@@ -1,0 +1,21 @@
+namespace happy.auth
+
+test "Picker references bind exactly one workspace and account" {
+    let origin = "https://studio.happybases.com"
+    let stamp = "1700000000000.00000000000000000000000000000001"
+    let material = pick_input(origin, stamp, "avery")
+    assert material == "happy-pick-v1\nhttps://studio.happybases.com\n1700000000000.00000000000000000000000000000001\navery"
+    assert material != pick_input(origin, stamp, "mina")
+    assert material != pick_input("https://orbit.happybases.com", stamp, "avery")
+}
+
+test "A pending server selection expires and rejects invalid marker formats" {
+    let valid = "1700000000000.00000000000000000000000000000001.0123456789012345678901234567890123456789012"
+    assert valid_pick(valid, 1700000000000)
+    assert valid_pick(valid, 1700000599999)
+    assert !valid_pick(valid, 1700000600000)
+    assert !valid_pick(valid, 1699999999999)
+    for bad in ["", "blocked", "$valid=", valid[1..90].clone(), "${valid[0..89]}/", "${valid[0..14]}G${valid[15..90]}"] {
+        assert !valid_pick(bad, 1700000000001)
+    }
+}

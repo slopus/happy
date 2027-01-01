@@ -3,9 +3,14 @@ import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {createInterface} from 'node:readline';
 import {startCloud} from '../fixtures/cloud.mjs';
+import {readFileSync} from 'node:fs';
 import {action, bounded, counter, harbor, orbit, phase, studio} from './common.mjs';
 
 const launch = 10, enter = 11, deferSave = 12, finishSave = 13, held = 9000;
+const barrier = 14, drained = 9001;
+const deferGrant = 16, deliverGrant = 17, heldGrant = 9002;
+const fixture = JSON.parse(readFileSync(new URL('../fixtures/accounts.json', import.meta.url)));
+const requestTarget = index => `15 ${fixture[0].servers[index].serverId}`;
 const cold = {authorize: 1, identity: 1, session: 1, servers: 1, grant: 1};
 const cloud = await startCloud();
 const check = counter(cloud);
@@ -58,10 +63,27 @@ try {
     send(enter, ...Array(30).fill(action.login));
     const first = await waitFor(studio, [phase.authorizing, phase.connecting]);
     check('One login despite thirty extra attempts', cold);
+    const fetch = cloud.hold('grant');
     send(action.switch);
-    const switched = await waitFor(orbit, [phase.boot]);
+    await bounded(fetch.reached, 'new server grant');
+    send(requestTarget(0));
+    await expectNext(phase.boot, 2);
+    fetch.release();
+    const returned = await waitFor(studio, [phase.boot]);
+    assert.notEqual(Math.floor(first / 10000), Math.floor(returned / 10000));
+    check('A late grant does not replace the latest selection', {grant: 1});
+    send(...Array.from({length: 21}, (_, i) => requestTarget(i % 2 === 0 ? 1 : 0)));
+    let switched = 0;
+    for (let i = 0; i < 21; i++) {
+        switched = await waitFor(i % 2 === 0 ? orbit : studio, [phase.ready]);
+    }
     assert.notEqual(Math.floor(first / 10000), Math.floor(switched / 10000));
-    check('Switch to Orbit', {grant: 1});
+    // The latest selection may be coalesced behind one pending write.
+    for (let i = 0; i < 2; i++) {
+        send(barrier);
+        await waitFor(drained, [phase.ready]);
+    }
+    check('Twenty-one warm switches end on Orbit without issuing more grants', {});
 
     const slow = cloud.hold('servers');
     await restart();
@@ -164,6 +186,63 @@ try {
     await restart();
     await waitFor(phase.signedOut, [phase.boot]);
     check('A delayed storage completion cannot undo logout', {refresh: 1});
+
+    send(enter);
+    await waitFor(studio);
+    send(deferGrant, action.switch);
+    await waitFor(heldGrant, [phase.boot]);
+    send(action.logout);
+    await waitFor(phase.signedOut, [phase.boot]);
+    cloud.select('harbor');
+    send(enter);
+    const second = await waitFor(harbor, [phase.authorizing, phase.connecting]);
+    send(deliverGrant);
+    await expectNext(second);
+    check('A grant delivered after logout and another login leaves the new identity intact',
+        {authorize: 2, identity: 2, session: 2, servers: 2, grant: 3});
+
+    send(action.logout);
+    await waitFor(phase.signedOut);
+    cloud.select('studio');
+    send(enter);
+    await waitFor(studio);
+    send(deferSave, action.switch);
+    await waitFor(orbit, [phase.boot]);
+    await waitFor(held, [phase.ready]);
+    send(requestTarget(0));
+    await waitFor(studio, [phase.ready]);
+    send(action.logout);
+    await waitFor(phase.signedOut, [phase.boot]);
+    cloud.select('harbor');
+    send(enter);
+    const latest = await waitFor(harbor, [phase.authorizing, phase.connecting]);
+    send(finishSave);
+    await expectNext(latest);
+    await restart();
+    await waitFor(harbor, [phase.boot]);
+    check('An old write cannot persist a queued switch across logout and account change',
+        {authorize: 2, identity: 2, session: 2, servers: 3, grant: 3});
+
+    send(action.logout);
+    await waitFor(phase.signedOut);
+    cloud.select('studio');
+    send(enter);
+    await waitFor(studio);
+    send(action.switch);
+    await waitFor(orbit, [phase.boot]);
+    cloud.expire('server');
+    send(requestTarget(0));
+    await waitFor(studio, [phase.ready]);
+    send(action.rejected);
+    await waitFor(studio + 100, [phase.ready]);
+    check('A rejected warm grant requires a fresh credential without another login', {...cold, grant: 2, refresh: 1});
+    send(action.removed);
+    await waitFor(orbit, [phase.boot]);
+    send(requestTarget(0), barrier);
+    await waitFor(drained, [phase.ready]);
+    send(action.inspect);
+    await waitFor(orbit, [phase.ready]);
+    check('A removed member cannot return from recent grants', {grant: 1});
 } finally {
     try { await stop(); } finally { await cloud.close(); }
 }

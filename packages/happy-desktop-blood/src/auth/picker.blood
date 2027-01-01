@@ -1,0 +1,104 @@
+namespace happy.auth
+
+// A picker and a workspace have independent HttpOnly cookies. The fragment
+// can only constrain which verified account may open. It cannot sign in.
+priv const PICK_ARRIVAL: str = "cloud.pick.arrival"
+priv const PICK_SENT: str = "cloud.pick.sent"
+priv const PICK_FAILED: str = "Choose the server again from Happy Cloud."
+priv const PICK_WRONG: str = "Sign in with the account that chose this server."
+
+priv struct Pick {
+    marker: str = ""
+    destination: str = ""
+    profile: Account = Account {}
+    expires: u64 = 0
+}
+
+priv fn pick_input(origin: str, stamp: str, account: str) -> str {
+    "happy-pick-v1\n$origin\n$stamp\n$account"
+}
+
+priv fn valid_pick(marker: str, now: u64) -> bool {
+    if marker.len() != 90 || marker.byte(13) != 46 || marker.byte(46) != 46 { return false }
+    for i in 0..46 {
+        if i == 13 { continue }
+        let b = marker.byte(i)
+        if !(b >= 48 && b <= 57) && !(i > 13 && b >= 97 && b <= 102) { return false }
+    }
+    let started = std.num.parse_u64(marker[0..13]) ?? 0
+    started != 0 && started <= now && now - started < 600000 && url_safe(marker[47..90])
+}
+
+priv fn choose_web(mut s: State, member: Membership) needs { happy.Platform } {
+    if s.origin != PICKER || !server_slug(member.name) || s.profile.id.is_empty() || s.profile.id != s.saved.account_id {
+        show_error(mut s, BAD_RESPONSE)
+        return
+    }
+    let nonce = happy.io.random_hex(16)
+    if nonce.len() != 32 { show_error(mut s, PICK_FAILED); return }
+    let stamp = "${happy.io.wall_ms()}.$nonce"
+    let destination = web_origin(member.name)
+    let digest = happy.io.digest(pick_input(destination, stamp, s.profile.id))
+    s.pick = Pick { marker: stamp, destination: destination }
+    wait_for(mut s, .PickSend, digest)
+}
+
+priv fn pick_login(mut s: State, retry: bool) -> bool needs { happy.Platform } {
+    let marker = happy.io.tab_get(PICK_ARRIVAL)
+    if marker.is_empty() { return false }
+    let now = happy.io.wall_ms()
+    if workspace_host(s.origin).is_none() || !valid_pick(marker, now) {
+        show_error(mut s, PICK_FAILED)
+        return true
+    }
+    // Never read a former profile while the server-issued handoff is pending.
+    if !retry && happy.io.tab_get(PICK_SENT) == marker {
+        restore(mut s)
+        return true
+    }
+    if !happy.io.tab_set(PICK_SENT, marker) || !happy.io.tab_set(LOGIN_MARK, "$now") {
+        show_error(mut s, STORAGE_FAILURE)
+        return true
+    }
+    let prompt = if retry { "&prompt=login" } else { "" }
+    navigate(mut s, "${s.origin}/auth/login?return=%2F$prompt")
+    true
+}
+
+priv fn match_pick(mut s: State, profile: Account, expires: u64) -> bool needs { happy.Platform } {
+    let marker = happy.io.tab_get(PICK_ARRIVAL)
+    if marker.is_empty() { return false }
+    let now = happy.io.wall_ms()
+    if !valid_pick(marker, now) || workspace_host(s.origin).is_none() || happy.io.tab_get(PICK_SENT) != marker || expires <= now {
+        show_error(mut s, PICK_FAILED)
+        return true
+    }
+    let digest = happy.io.digest(pick_input(s.origin, marker[0..46], profile.id))
+    s.pick = Pick { marker: marker, profile: profile.clone(), expires: expires }
+    wait_for(mut s, .PickVerify, digest)
+    true
+}
+
+priv fn pick_digest(mut s: State, op: Operation, e: happy.ui.Event) needs { happy.Platform } {
+    let pick = s.pick.clone()
+    s.pick = Pick {}
+    if e.status != 1 || e.text.len() != 43 || !url_safe(e.text) { show_error(mut s, PICK_FAILED); return }
+    let now = happy.io.wall_ms()
+    if op == .PickSend {
+        let marker = "${pick.marker}.${e.text}"
+        if s.origin != PICKER || workspace_host(pick.destination).is_none() || !valid_pick(marker, now) {
+            show_error(mut s, PICK_FAILED)
+            return
+        }
+        navigate(mut s, "${pick.destination}/#pick=$marker")
+        return
+    }
+    if !valid_pick(pick.marker, now) || pick.marker != happy.io.tab_get(PICK_ARRIVAL) || pick.marker != happy.io.tab_get(PICK_SENT) || pick.expires <= now {
+        show_error(mut s, PICK_FAILED)
+        return
+    }
+    if pick.marker[47..90] != e.text { show_error(mut s, PICK_WRONG); return }
+    if !happy.io.tab_remove(PICK_SENT) || !happy.io.tab_remove(PICK_ARRIVAL) { show_error(mut s, STORAGE_FAILURE); return }
+    let _ = consume_login()
+    accept_web(mut s, pick.profile, pick.expires, true)
+}

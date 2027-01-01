@@ -1,0 +1,74 @@
+namespace happy.auth
+
+test "Only the first local frame of the current restored workspace can start confirmation" {
+    let s = State { phase: .Ready, local_wait: true, epoch: 7 }
+    s.active = happy.session.Connection { account_id: "saved", server_id: "one", epoch: 7, paused: true }
+    assert can_reconcile(s, 7)
+    assert !can_reconcile(s, 6)
+    assert s.active.paused && s.active.token.is_empty()
+    s.operation = .Directory
+    assert !can_reconcile(s, 7)
+    s.operation = .Idle
+    s.local_wait = false
+    assert !can_reconcile(s, 7)
+    forget(mut s)
+    assert !can_reconcile(s, 7) && s.active.account_id.is_empty()
+}
+
+test "An unavailable network keeps an authorized local workspace paused, but peer uncertainty has a finite limit" {
+    let s = State { phase: .Ready, attempts: 4, reconciling: true }
+    s.active.paused = true
+    assert retry_delay(s, .Directory) == 60000 && retry_delay(s, .WebSession) == 60000
+    assert !renewal_due(s) && next_deadline(s) == 0
+    s.reconciling = false
+    s.checking_account = true
+    assert retry_delay(s, .WebSession) == 0
+}
+
+test "A browser profile reply never crosses a sign-out or replacement epoch" {
+    let s = State { operation: .LocalProfile, request: 2, epoch: 5, request_epoch: 5 }
+    let result = happy.ui.Event { kind: .Local, id: 2, status: 1 }
+    assert response_matches(s, result)
+    assert !response_matches(s, happy.ui.Event { kind: .Http, id: 2, status: 1 })
+    forget(mut s)
+    assert !response_matches(s, result)
+}
+
+test "Expired cookies allow one recovery only for the matching locally restored host" {
+    let origin = "https://studio.happybases.com"
+    let s = State { phase: .Ready, origin: origin.clone(), reconciling: true }
+    s.active = happy.session.Connection { account_id: "owner", server_id: origin.clone(), base_url: origin, paused: true }
+    s.saved.account_id = "owner"
+    assert saved_cookie_scope(s)
+    s.recovery = true
+    assert !saved_cookie_scope(s)
+    s.recovery = false
+    s.checking_account = true
+    assert !saved_cookie_scope(s)
+    s.checking_account = false
+    s.saved.account_id = "other"
+    assert !saved_cookie_scope(s)
+    s.saved.account_id = "owner"
+    s.origin = "https://happybases.com"
+    assert !saved_cookie_scope(s)
+}
+
+test "A directory change refreshes presentation without changing the selected session" {
+    let s = sample_directory()
+    s.target = "one"
+    s.active = happy.session.Connection { account_id: "owner", server_id: "one", epoch: 7, credential_revision: 2 }
+    s.saved.local = snapshot_profile(s)
+    assert !directory_changed(s)
+    s.roster[0].displayName = .Some("New name")
+    s.profile.name = .Some("Profile name")
+    assert directory_changed(s)
+    let member = s.roster[0].clone()
+    refresh_display(mut s, member)
+    assert s.active.servers.len() == 2 && s.active.server_name == "New name"
+    assert s.active.account_name == "Profile name"
+    assert s.active.epoch == 7 && s.active.credential_revision == 2
+    s.saved.local = snapshot_profile(s)
+    assert !directory_changed(s)
+    s.roster = [member]
+    assert directory_changed(s)
+}

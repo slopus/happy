@@ -14,7 +14,9 @@ priv fn observe(s: happy.auth.State) -> u32 {
     }
     let host = s.active.base_url
     let server: u32 = if host.starts_with("https://studio.") { 1 } else if host.starts_with("https://orbit.") { 2 } else if host.starts_with("https://harbor.") { 3 } else { 0 }
-    phase + server * 10 + s.active.credential_revision.to_u32() * 100 + s.active.epoch.to_u32() * 10000
+    // A saved workspace can render locally with no network credential.
+    let held: u32 = if s.active.paused && s.active.token.is_empty() && s.active.credential_revision == 1 { 5000 } else { 0 }
+    held + phase + server * 10 + s.active.credential_revision.to_u32() * 100 + s.active.epoch.to_u32() * 10000
 }
 
 priv fn slot() -> u64 needs { happy.Platform } {
@@ -54,8 +56,19 @@ pub fn action(op: u32) -> u32 needs { happy.Platform } {
             6 => happy.auth.retry(mut s)
             7 => happy.auth.begin(mut s, .Apple)
             8 => happy.auth.unauthorized(mut s, 0)
+            9 => happy.auth.reconcile(mut s, epoch)
+            18 => happy.auth.reconcile(mut s, 0)
             _ => {}
         }
+        observe(s)
+    }
+}
+
+@export("hb_test_target")
+pub fn target(id: [u8]) -> u32 needs { happy.Platform } {
+    let server = std.text.from_utf8_slice(id) ?? ""
+    std.hot.with_box_mut<happy.auth.State, u32>(slot()) { mut s =>
+        happy.auth.switch_server(mut s, server)
         observe(s)
     }
 }

@@ -5,25 +5,29 @@ import { createHash, randomFillSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test, { before, after } from 'node:test';
 import { createSessions } from './fixtures/sessions.mjs';
+import { checkProfiles } from './integration-profiles.mjs';
+import { checkPicker } from './integration-picker.mjs';
 
 const wasm = new WebAssembly.Module(readFileSync(process.argv[2]));
 const [avery, mina] = JSON.parse(readFileSync(new URL('./fixtures/accounts.json', import.meta.url)));
 const [studio, orbit] = avery.servers;
-const origin = 'https://studio.happybases.com';
+const studioOrigin = 'https://studio.happybases.com';
+const pickerOrigin = 'https://happybases.com';
 const api = 'https://api.happy-clusters.com';
 const phases = ['boot', 'signedOut', 'authorizing', 'connecting', 'noServer', 'failed', 'ready'];
-const actions = ['none', 'begin', 'cancel', 'retry', 'signOut', 'switch', 'unauthorized', 'unavailable'];
+const actions = ['none', 'begin', 'cancel', 'retry', 'signOut', 'switch', 'unauthorized', 'unavailable', 'reconcile'];
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 const clock = Date.now;
 before(() => { Date.now = () => 1700000000000; });
 after(() => { Date.now = clock; });
 
 function profile(sharedStudio = false) {
-    return { sessions: createSessions({ webServer: 'studio', sharedStudio }), secrets: new Map(), cookie: '', signals: 0 };
+    return { sessions: createSessions({ webServer: 'studio', sharedStudio }), secrets: new Map(), cookie: '', signals: 0, removals: 0, signal: '', descriptor: '', logout: '', purges: [] };
 }
 
 function controller({ saved = profile(), native = true, tab = new Map() } = {}) {
     const { sessions, secrets } = saved;
+    const origin = saved.origin ?? studioOrigin;
     const queue = [], calls = [], history = [], avatars = [];
     const revoked = new Set(), revocations = [], issued = new Map(), access = new Map();
     let exports, slot = 0n, sequence = 0, now = 1, alarm = Infinity;
@@ -58,6 +62,7 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
             [`POST ${api}/token`]: 'refresh',
             [`POST ${api}/revoke`]: 'revoke',
         } : {
+            [`GET ${pickerOrigin}/v1/servers`]: 'servers',
             [`GET ${origin}/auth/session`]: 'webSession',
             [`POST ${origin}/auth/refresh`]: 'webRefresh',
             [`POST ${origin}/auth/logout`]: 'logout',
@@ -65,7 +70,7 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
         const grant = native && url.origin === api && method === 'POST' && /^\/v1\/servers\/[^/]+\/token$/.test(url.pathname);
         const name = grant ? 'grant' : routes[key];
         assert.ok(name && !url.search && !url.hash && !url.username && !url.password, 'Unexpected auth destination');
-        assert.equal(tn > 0, name === 'servers' || name === 'grant');
+        assert.equal(tn > 0, native && (name === 'servers' || name === 'grant'));
         assert.equal(mode, ['identity', 'refresh', 'revoke'].includes(name) ? 1 : 0);
         const headers = tn ? { authorization: `Bearer ${text(tp, tn)}` } : { cookie: saved.cookie };
         const body = mode ? Object.fromEntries(new URLSearchParams(text(bp, bn))) : JSON.parse(text(bp, bn) || '{}');
@@ -73,6 +78,8 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
             revoked.add(body.token);
             revocations.push(issued.get(body.token) ?? 'other');
         }
+        // An offline logout must also be safe when the server never saw it.
+        if (name === 'logout' && saved.offlineLogout) return enqueue(name, 9, 0);
         const reply = sessions.respond(name, url, headers, body);
         if (grant && reply.body?.refresh_token) {
             const server = url.pathname.split('/')[3];
@@ -100,6 +107,22 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
             if (request) request.canceled = true;
         },
         hb_request: http,
+        hb_avatar_prepare_scoped(p, n, tp, tn, ap, an, sp, sn, vp, vn, onlyLocal) {
+            const url = new URL(text(p, n));
+            const id = url.pathname.split('/')[3];
+            const server = avery.servers.find(value => value.serverId === id);
+            const origin = `https://${server.name.toLowerCase()}.happy-clusters.com`;
+            assert.equal(text(ap, an), avery.accountId);
+            assert.equal(text(sp, sn), `${id.length}:${id}${origin}`);
+            const digest = text(vp, vn);
+            assert.equal(url.search, `?v=${digest}`);
+            if (onlyLocal) {
+                assert.equal(tn, 0, 'Local picture used a bearer before reconciliation');
+                avatars.push({ id, digest, local: true });
+                return avatars.length;
+            }
+            return env.hb_avatar_prepare(p, n, tp, tn);
+        },
         hb_avatar_prepare(p, n, tp, tn) {
             assert.ok(native && tn, 'Directory image has no account credential');
             const url = new URL(text(p, n));
@@ -113,8 +136,10 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
             return avatars.length;
         },
         hb_load(mode, kp, kn, out, cap) {
-            assert.equal(mode, 2);
-            const value = Buffer.from(tab.get(text(kp, kn)) ?? '');
+            const key = text(kp, kn);
+            if (mode === 2) assert.ok(key.startsWith('cloud.'));
+            else assert.ok(mode === 0 && ['signal.session', 'cloud.logout'].includes(key));
+            const value = Buffer.from(mode === 2 ? tab.get(key) ?? '' : key === 'cloud.logout' ? saved.logout : saved.signal);
             if (value.length <= cap) bytes(out, value.length).set(value);
             return value.length;
         },
@@ -122,20 +147,62 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
             assert.ok(!native);
             const key = text(kp, kn);
             if (mode === 2) {
-                assert.equal(key, 'cloud.login');
+                assert.ok(key.startsWith('cloud.'));
                 tab.set(key, text(vp, vn));
             } else {
                 assert.equal(mode, 0);
+                if (key === 'cloud.logout') { saved.logout = text(vp, vn); return 1; }
                 assert.equal(key, 'signal.session');
                 assert.ok(/^[\da-f]{32}$/.test(text(vp, vn)));
+                saved.signal = text(vp, vn);
+                saved.logoutAtSignal = !!saved.logout;
                 saved.signals++;
             }
             return 1;
         },
         hb_remove(mode, kp, kn) {
+            if (mode === 0 && text(kp, kn) === 'cloud.logout') { saved.logout = ''; return 1; }
+            if (mode === 0 && text(kp, kn) === 'signal.session') {
+                if (saved.signal) saved.removals++;
+                saved.signal = '';
+                return 1;
+            }
+            if (mode === 3) {
+                assert.ok(text(kp, kn).length > 0);
+                return 1;
+            }
             assert.equal(mode, 2);
             tab.delete(text(kp, kn));
             return 1;
+        },
+        hb_local(op, ap, an, sp, sn, kp, kn, vp, vn) {
+            const account = text(ap, an), scope = text(sp, sn);
+            if (op === 5 || op === 6) {
+                assert.ok(account === avery.accountId || account === mina.accountId);
+                assert.equal(!!scope, op === 5);
+                assert.ok(!kn && !vn);
+                saved.purges.push({ account, scope });
+                return enqueue(op === 5 ? 'clearServer' : 'clearAccount', 18, 1);
+            }
+            assert.ok(!native && !account && scope === 'auth' && text(kp, kn) === 'profile');
+            if (op === 0) return enqueue('localRead', 18, saved.descriptor ? 1 : 2, saved.descriptor);
+            if (op !== 2) {
+                assert.equal(op, 1);
+                const value = text(vp, vn);
+                assert.ok(vn <= 65536 && !/(?:access_token|refresh_token|id_token|bearer |fixture_session|authorization)/i.test(value));
+                assert.ok(!saved.cookie || !value.includes(saved.cookie));
+                const profile = JSON.parse(value);
+                assert.equal(profile.origin, origin);
+                assert.ok(profile.signal === saved.signal);
+            }
+            // Commit in request order by default. A delayed callback and a very
+            // late physical write from a different tab are distinct tests.
+            const previous = saved.descriptor;
+            saved.descriptor = op === 1 ? text(vp, vn) : '';
+            const id = enqueue(op === 1 ? 'localWrite' : 'localRemove', 18, 1);
+            queue.at(-1).commit = saved.descriptor;
+            queue.at(-1).previous = previous;
+            return id;
         },
         hb_secret(op, kp, kn, vp, vn) {
             assert.ok(native, 'Browser attempted secret storage');
@@ -159,15 +226,27 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
         hb_navigate(p, n) {
             assert.ok(!native);
             const url = new URL(text(p, n));
+            if (origin === pickerOrigin && url.origin === studioOrigin) {
+                assert.ok(url.pathname === '/' && !url.search && url.hash.startsWith('#pick='));
+                saved.intent = url.hash.slice(6);
+                calls.push('pick');
+                return 1;
+            }
             assert.equal(url.origin, origin);
             assert.equal(url.pathname, '/auth/login');
-            assert.equal(url.searchParams.get('provider'), 'github');
             assert.equal(url.searchParams.get('return'), '/');
+            if (tab.has('cloud.pick.arrival')) {
+                assert.ok(['?return=%2F', '?return=%2F&prompt=login'].includes(url.search));
+                calls.push(url.searchParams.has('prompt') ? 'pickRetry' : 'pickLogin');
+            } else {
+                assert.equal(url.searchParams.get('provider'), 'github');
+                calls.push('login');
+            }
             const login = sessions.respond('login', url, {}, {});
+            if (login.headers.Location === '/') return 1;
             const proof = `${saved.cookie}; ${login.headers['Set-Cookie'].split(';')[0]}`;
             const handoff = sessions.respond('handoff', new URL(login.headers.Location, origin), { cookie: proof }, {});
             saved.cookie = handoff.headers['Set-Cookie'][0].split(';')[0];
-            calls.push('login');
             return 1;
         },
     };
@@ -246,11 +325,11 @@ function signedIn(native = true) {
         login.ready();
         return login;
     }
-    assert.deepEqual(login.calls, ['webSession', 'login']);
+    assert.deepEqual(login.calls.filter(op => !op.startsWith('local')), ['webSession', 'login']);
     const hosted = controller({ native, saved: login.saved, tab: login.tab });
     hosted.settle();
     hosted.ready();
-    assert.deepEqual(hosted.calls, ['webSession']);
+    assert.deepEqual(hosted.calls, ['webSession', 'localWrite']);
     assert.equal(hosted.saved.signals, 1);
     assert.equal(hosted.tab.size, 0);
     return hosted;
@@ -261,14 +340,29 @@ for (const native of [true, false]) {
     test(`${target}: delayed restore is silent, logout survives relaunch`, () => {
         const first = signedIn(native);
         const app = controller({ native, saved: first.saved });
-        while (app.queue.length) {
-            app.advance(2000);
-            assert.equal(app.snapshot(), 'boot');
-            app.deliver();
-        }
+        app.advance(2000);
+        assert.equal(app.snapshot(), 'boot');
+        app.deliver(native ? 'load' : 'localRead');
+        assert.equal(app.snapshot(), 'ready');
+        const epoch = app.observe(1);
+        assert.equal(app.observe(3), 1n);
+        assert.equal(app.observe(6), 1n);
+        assert.equal(app.observe(4, avery.accountId), 1n);
+        app.action('reconcile', '', epoch + 1n);
+        app.advance(60000);
+        assert.deepEqual(app.calls, [native ? 'load' : 'localRead']);
+        assert.equal(app.queue.length, 0);
+        app.action('reconcile');
+        app.action('reconcile');
+        app.advance(2000);
+        assert.equal(app.observe(3), 1n);
+        assert.equal(app.observe(6), 1n);
+        assert.equal(app.observe(1), epoch);
+        assert.deepEqual(app.calls, native ? ['load', 'servers'] : ['localRead', 'webSession']);
+        app.settle();
         app.ready();
+        assert.equal(app.observe(1), epoch);
         assert.deepEqual(app.history, ['boot', 'ready']);
-        assert.deepEqual(app.calls, native ? ['load', 'servers'] : ['webSession']);
         app.action('signOut');
         assert.equal(app.settle(), 'signedOut');
         assert.equal(app.saved.secrets.size, 0);
@@ -398,10 +492,14 @@ test('a delayed old refresh cannot replace a newer server or reopen it after log
     const app = signedIn();
     const epoch = app.observe(1);
     app.action('unauthorized');
-    app.action('switch', orbit.serverId);
-    assert.equal(app.snapshot(), 'boot');
+    select(app, orbit.serverId);
+    assert.equal(app.snapshot(), 'ready');
+    assert.equal(app.observe(3), 1n);
     app.deliver('grant');
-    app.deliver('save');
+    app.deliver('save'); // selected local profile
+    assert.equal(app.observe(3), 1n);
+    assert.equal(app.observe(6), 1n);
+    app.deliver('save'); // authorized server grant
     app.ready(avery, orbit);
     app.deliver('refresh');
     app.settle();
@@ -424,12 +522,14 @@ test('a delayed old refresh cannot replace a newer server or reopen it after log
 
 test('the previous server never becomes ready during a slow selected-server restore', () => {
     const first = signedIn();
-    first.action('switch', orbit.serverId);
+    select(first, orbit.serverId);
     first.settle();
     first.ready(avery, orbit);
     const app = controller({ saved: first.saved });
     app.advance(9000);
     app.deliver('load');
+    assert.equal(app.observe(5, orbit.serverId), 1n);
+    app.action('reconcile');
     app.advance(9000);
     app.deliver('servers');
     assert.deepEqual(app.history, ['boot', 'ready']);
@@ -450,6 +550,8 @@ test('two tabs recheck the shared cookie before showing any old or replacement w
     averyPage.ready();
     const epoch = averyPage.observe(1);
     const reloaded = load(first.tab);
+    reloaded.settle();
+    reloaded.action('reconcile');
     reloaded.settle();
     reloaded.ready();
     assert.equal(saved.signals, 1, 'Same-account reload announced a session change');
@@ -492,6 +594,20 @@ test('two tabs recheck the shared cookie before showing any old or replacement w
     assert.equal(averyPage.queue.length, 0);
     assert.equal(saved.signals, 3);
 });
+
+function select(app, id) {
+    const previous = app.observe(1);
+    const before = app.calls.filter(op => op === 'grant').length;
+    app.action('switch', id);
+    if (previous === app.observe(1)) return;
+    assert.equal(app.snapshot(), 'ready');
+    assert.equal(app.observe(3), 1n);
+    assert.equal(app.observe(6), 1n);
+    assert.equal(app.observe(5, id), 1n);
+    app.action('reconcile', '', previous);
+    assert.equal(app.calls.filter(op => op === 'grant').length, before, 'Wrong epoch opened a transport');
+    app.action('reconcile');
+}
 
 function awaitingDirectory(saved = profile()) {
     const app = controller({ saved });
@@ -548,6 +664,8 @@ test('failed peer validation hides the former account through bounded retries', 
     first.ready();
     const second = controller({ saved, native: false });
     second.settle();
+    second.action('reconcile');
+    second.settle();
     second.ready();
     const count = first.calls.length + second.calls.length;
     // No idle reads in either tab between readiness and scheduled renewal.
@@ -580,27 +698,35 @@ test('a held cold switch keeps only the final choice and reuses grants on return
     const app = signedIn();
     const principal = app.observe(11);
     const grantCount = () => app.calls.filter(name => name === 'grant').length;
-    app.action('switch', orbit.serverId);
-    assert.equal(app.snapshot(), 'boot');
+    select(app, orbit.serverId);
+    assert.equal(app.snapshot(), 'ready');
+    assert.equal(app.observe(3), 1n);
     app.advance(100);
     for (let i = 0; i < 100; i++) app.action('switch', i % 2 ? studio.serverId : orbit.serverId);
     assert.equal(grantCount(), 2);
-    assert.equal(app.observe(8), 0n);
+    assert.equal(app.observe(3), 1n);
+    assert.equal(app.observe(6), 1n);
+    app.action('reconcile');
     app.advance(50);
     app.deliver('grant');
     app.ready();
     assert.equal(app.observe(11), principal);
-    app.action('switch', orbit.serverId);
+    select(app, orbit.serverId);
+    // The first Orbit request was superseded. Its completion must not be
+    // treated as a credential for the newly selected workspace.
+    assert.equal(grantCount(), 3);
+    app.advance(150);
+    app.settle();
     app.ready(avery, orbit);
-    assert.equal(app.observe(10), 1n);
+    assert.equal(app.observe(10), 0n);
     assert.equal(app.observe(11), principal);
-    assert.equal(grantCount(), 2);
+    assert.equal(grantCount(), 3);
     app.advance(35);
     app.settle();
-    app.action('switch', studio.serverId);
+    select(app, studio.serverId);
     app.ready();
     assert.equal(app.observe(10), 1n);
-    assert.equal(grantCount(), 2);
+    assert.equal(grantCount(), 3);
     app.advance(35);
     app.settle();
     assert.equal(app.calls.filter(name => name === 'servers').length, 1);
@@ -623,7 +749,7 @@ test('active account pictures are fetched only when explicitly requested and mat
     assert.equal(app.avatars.length, 0);
     const pictures = JSON.parse(readFileSync(new URL('./fixtures/avatars/metadata.json', import.meta.url)));
     for (const server of [studio, orbit, studio]) {
-        app.action('switch', server.serverId);
+        select(app, server.serverId);
         app.settle();
         app.ready(avery, server);
         assert.ok(app.observe(12, server.serverId) > 0n);
@@ -649,7 +775,7 @@ if (process.env.HAPPY_BLOOD_TEST_SCALE) {
         const grantCount = () => app.calls.filter(name => name === 'grant').length;
         for (const [index, server] of scale.entries()) {
             if (index) {
-                app.action('switch', server.serverId);
+                select(app, server.serverId);
                 app.advance(150);
                 app.deliver('grant');
                 app.advance(35);
@@ -667,15 +793,19 @@ if (process.env.HAPPY_BLOOD_TEST_SCALE) {
         assert.equal(app.revokedCount(), 41);
         const restored = controller({ saved: { ...saved, secrets: new Map(saved.secrets) } });
         restored.settle();
+        assert.equal(restored.observe(5, scale.at(-1).serverId), 1n);
+        assert.equal(restored.observe(6), 1n);
+        restored.action('reconcile');
+        restored.settle();
         restored.ready(avery, scale.at(-1));
         assert.deepEqual(restored.calls, ['load', 'servers']);
-        app.action('switch', scale[0].serverId);
+        select(app, scale[0].serverId);
         assert.equal(grantCount(), 51, 'Evicted server reused an old grant');
         app.settle();
         app.ready(avery, scale[0]);
         app.verifyGrant(scale[0]);
         assert.equal(app.revocations.at(-1), scale[41].serverId);
-        app.action('switch', scale.at(-1).serverId);
+        select(app, scale.at(-1).serverId);
         app.settle();
         app.ready(avery, scale.at(-1));
         app.verifyGrant(scale.at(-1));
@@ -697,14 +827,38 @@ test('a stale inactive grant is revoked before revisiting the former server', ()
     app.queue[0].body = JSON.stringify(grant);
     app.settle();
     app.ready();
-    app.action('switch', orbit.serverId);
+    select(app, orbit.serverId);
     app.settle();
     app.ready(avery, orbit);
     app.advance(61000);
-    app.action('switch', studio.serverId);
+    select(app, studio.serverId);
     assert.deepEqual(app.revocations, [studio.serverId]);
     app.settle();
     app.ready();
     assert.equal(app.observe(10), 0n);
     assert.equal(app.calls.filter(op => op === 'grant').length, 3);
 });
+
+test('offline pictures stay local until account revalidation finishes', () => {
+    const saved = profile();
+    saved.sessions = createSessions({ avatars: true });
+    const app = awaitingDirectory(saved);
+    app.settle();
+    const reloaded = controller({ saved });
+    reloaded.deliver('load');
+    for (const stage of ['offline', 'reconciling', 'verified']) {
+        if (stage === 'reconciling') reloaded.action('reconcile');
+        if (stage === 'verified') reloaded.settle();
+        for (const server of [studio, orbit]) {
+            assert.ok(reloaded.observe(12, server.serverId) > 0n);
+            const image = reloaded.avatars.at(-1);
+            assert.equal(image.id, server.serverId);
+            assert.equal(!!image.local, stage !== 'verified');
+        }
+    }
+    reloaded.action('signOut');
+    assert.equal(reloaded.observe(12, orbit.serverId), 0n);
+});
+
+checkPicker({ controller, profile, avery, mina, pickerOrigin, studioOrigin });
+checkProfiles({ controller, profile, avery, mina, studio, orbit, signedIn, select });
