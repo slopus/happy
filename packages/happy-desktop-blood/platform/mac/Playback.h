@@ -19,7 +19,68 @@ uint32_t hb_frame_enabled(void) {
     return diagnosticPath && [options[@"HAPPY_BLOOD_FRAMES"] isEqual:@"1"];
 }
 
-// Copy on the drawing path and defer parsing until the capture is complete.
+// Optional visual QA. Select a boolean field in the shared draw marker without
+// interpreting any app state. The captured bitmap is also the one composited
+// into the window. Do not replay a draw or run the image encoder on this path.
+static NSString *paintPath, *paintKey;
+static CGContextRef paintBuffer;
+static CGImageRef firstPaint;
+static NSDictionary *paintInfo;
+
+static BOOL configurePaintCapture(void) {
+    paintPath = options[@"HAPPY_BLOOD_FIRST_PAINT"];
+    if (!paintPath) return YES;
+    paintKey = options[@"HAPPY_BLOOD_PAINT_WHEN"];
+    return hb_frame_enabled() && paintPath.isAbsolutePath && paintKey.length &&
+           ![paintPath isEqual:diagnosticPath] && ![paintPath isEqual:capturePath] && ![paintPath isEqual:projectionPath];
+}
+
+static void beginPaintCapture(void) {
+    if (!paintPath || paintInfo) return;
+    NSSize size = [surface convertSizeToBacking:surface.bounds.size];
+    if (size.width <= 0 || size.height <= 0 || size.width * size.height > 16777216) exit(EXIT_FAILURE);
+    CGColorSpaceRef rgb = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    paintBuffer = CGBitmapContextCreate(NULL, lround(size.width), lround(size.height), 8, 0, rgb,
+        kCGBitmapByteOrder32Little | kCGImageAlphaPremultipliedFirst);
+    CGColorSpaceRelease(rgb);
+    if (!paintBuffer) exit(EXIT_FAILURE);
+    CGFloat scale = surface.window.backingScaleFactor;
+    CGContextTranslateCTM(paintBuffer, 0, CGBitmapContextGetHeight(paintBuffer));
+    CGContextScaleCTM(paintBuffer, scale, -scale);
+    [NSGraphicsContext saveGraphicsState];
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:paintBuffer flipped:YES];
+}
+
+static void endPaintCapture(void) {
+    if (!paintBuffer) return;
+    [NSGraphicsContext restoreGraphicsState];
+    CGImageRef image = CGBitmapContextCreateImage(paintBuffer);
+    CGContextRelease(paintBuffer);
+    paintBuffer = NULL;
+    if (!image) exit(EXIT_FAILURE);
+    CGContextRef window = NSGraphicsContext.currentContext.CGContext;
+    CGContextSaveGState(window);
+    CGContextSetInterpolationQuality(window, kCGInterpolationNone);
+    CGContextTranslateCTM(window, 0, NSHeight(surface.bounds));
+    CGContextScaleCTM(window, 1, -1);
+    CGContextDrawImage(window, surface.bounds, image);
+    CGContextRestoreGState(window);
+    if (paintInfo) firstPaint = image;
+    else CGImageRelease(image);
+}
+
+static BOOL savePaintCapture(NSMutableDictionary *report) {
+    if (!paintPath) return YES;
+    if (!firstPaint) return NO;
+    report[@"firstPaint"] = paintInfo;
+    NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithCGImage:firstPaint];
+    CGImageRelease(firstPaint);
+    firstPaint = NULL;
+    NSData *png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+    return [png writeToFile:paintPath atomically:YES];
+}
+
+// Defer parsing for ordinary marker-only diagnostics.
 void hb_frame(const uint8_t *json, size_t length) {
     if (!hb_frame_enabled()) return;
     if (!length || length > 4096 || frameData.count >= 4096) {
@@ -28,6 +89,13 @@ void hb_frame(const uint8_t *json, size_t length) {
     }
     if (!frameData) frameData = [NSMutableArray array];
     [frameData addObject:[NSData dataWithBytes:json length:length]];
+    if (paintBuffer && !paintInfo) {
+        id marker = [NSJSONSerialization JSONObjectWithData:frameData.lastObject options:0 error:nil];
+        if ([marker isKindOfClass:NSDictionary.class] && [marker[paintKey] isEqual:@YES]) {
+            paintInfo = @{@"draw":@(drawCount + 1), @"markerIndex":@(frameData.count - 1),
+                          @"atMS":@(clockMS() - started), @"scale":@(surface.window.backingScaleFactor)};
+        }
+    }
 }
 
 static NSArray *frameMarkers(void) {
