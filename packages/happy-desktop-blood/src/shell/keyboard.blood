@@ -1,12 +1,12 @@
 namespace happy.shell
 
-priv fn next_focus(s: State, backwards: bool) -> Focus {
+priv fn next_focus(s: State, e: happy.ui.Event, backwards: bool) -> Focus {
     let has_tabs = strip_visible(s.tabs)
     if backwards {
         return match s.focus {
             .Content => if has_tabs { .Tabs } else if s.hidden { .Toggle } else { .Footer },
             .Tabs => if s.hidden { .Toggle } else { .Footer },
-            .Footer => .Sidebar, .Sidebar => .Toggle,
+            .Footer => if arrow_y(s, e) != 0.0 { .Reveal } else { .Projects }, .Reveal => .Projects, .Projects => .Sidebar, .Sidebar => .Toggle,
             .Toggle => if s.hidden { .Content } else { .Rail },
             .Rail => .Content,
         }
@@ -15,7 +15,9 @@ priv fn next_focus(s: State, backwards: bool) -> Focus {
         .Content => if s.hidden { .Toggle } else { .Rail },
         .Rail => .Toggle,
         .Toggle => if !s.hidden { .Sidebar } else if has_tabs { .Tabs } else { .Content },
-        .Sidebar => .Footer,
+        .Sidebar => .Projects,
+        .Projects => if arrow_y(s, e) != 0.0 { .Reveal } else { .Footer },
+        .Reveal => .Footer,
         .Footer => if has_tabs { .Tabs } else { .Content },
         .Tabs => .Content,
     }
@@ -42,6 +44,8 @@ priv fn tab_command(mut tabs: Tabs, e: happy.ui.Event, now: u64) -> bool {
 priv fn focused_control(s: State, store: happy.workspace.Store) -> Target {
     match s.focus {
         .Rail => Target { control: if s.rail_index == store.servers.len() { .Add } else { .Server }, index: s.rail_index },
+        .Reveal => Target { control: .Reveal },
+        .Projects => Target { control: .Projects },
         .Toggle => Target { control: .Toggle },
         .Sidebar => Target { control: .Row, index: s.side.focus },
         .Tabs => Target { control: .Tab, index: s.tabs.active },
@@ -103,7 +107,8 @@ priv fn workspace_key(mut s: State, mut store: happy.workspace.Store, e: happy.u
     }
     if e.text == "Escape" { s.focus = .Content; s.keyboard = false; return }
     if e.text == "Tab" {
-        s.focus = next_focus(s, e.shift)
+        s.focus = next_focus(s, e, e.shift)
+        if s.focus == .Projects { s.side.offset = happy.controls.reveal(s.side.offset, s.side.projects_y, s.side.projects_y + 26.0, viewport(e)) }
         if s.focus == .Rail { let i = s.rail_index; reveal_rail_index(mut s, e, i) }
         if s.focus == .Sidebar { let i = s.side.focus; reveal_slot(mut s.side, i, viewport(e)) }
         return

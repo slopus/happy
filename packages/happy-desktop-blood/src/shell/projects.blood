@@ -22,6 +22,7 @@ priv fn draw_empty(panel: f64, width: f64, height: f64, p: happy.controls.Palett
 
 priv fn draw_projects(s: State, y: f64, w: f64, p: happy.controls.Palette) needs { happy.Platform } {
     let hot = s.hover.control == .Projects
+    if s.keyboard && s.focus == .Projects && !s.searching { happy.ui.stroke(62.0, y, w - 12.0, 24.0, 6.0, 1.5, p.focus) }
     if hot { happy.ui.rect(62.0, y, w - 12.0, 24.0, 6.0, p.hover) }
     happy.ui.text("PROJECTS", 72.0, y + 11.0, 11.0, 600, p.secondary, 3)
     if hot || s.side.projects_closed {

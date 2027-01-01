@@ -38,6 +38,8 @@ priv fn sidebar_target(s: State, store: happy.workspace.Store, e: happy.ui.Event
         return Target {}
     }
     if e.x < 62.0 || e.x >= edge - 6.0 { return Target {} }
+    let arrow = arrow_y(s, e)
+    if arrow > 0.0 && happy.controls.hit(e, (edge + 56.0) / 2.0 - 16.0, arrow - 16.0, 32.0, 32.0) { return Target { control: .Reveal } }
     let y = e.y - 48.0 + s.side.offset
     if s.side.ready && y >= s.side.projects_y && y < s.side.projects_y + 24.0 { return Target { control: .Projects } }
     let i = first_visible(s.side)
@@ -125,9 +127,12 @@ priv fn activate(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Eve
         .Search => show_search(mut s, mut store),
         .Server => { s.focus = .Rail; rail_focus(mut s, store, i); server_select(mut s, store, i) },
         .Add => { s.focus = .Rail; rail_focus(mut s, store, i); open_menu(mut s, .Account) },
+        .Reveal => reveal_destination(mut s, store, e),
         .Projects => {
+            s.focus = .Projects
             s.side.projects_closed = !s.side.projects_closed
             s.side.extent = s.side.projects_y + (if s.side.projects_closed { 32.0 } else { 74.0 })
+            s.side.offset = happy.controls.scroll(s.side.offset, 0.0, s.side.extent, viewport(e))
         },
         .Row => slot_activate(mut s, mut store, e, target),
         .Fold => slot_activate(mut s, mut store, e, target),

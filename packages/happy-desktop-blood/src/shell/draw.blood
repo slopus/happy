@@ -99,6 +99,7 @@ pub fn draw(s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { h
     } else {
         if !s.hidden {
             draw_list(s, store, e, p)
+            draw_arrow(s, e, p)
             draw_footer(s, store, e, p)
         }
         draw_tabs(s, e, p)

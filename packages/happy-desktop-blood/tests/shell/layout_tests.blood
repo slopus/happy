@@ -68,13 +68,16 @@ test "the tallest pin caption places all later bands at measured Desktop positio
     assert target_at(s, store, pointer(298.0, 200.0)) == Target { control: .Row, index: 3 }
 }
 
-test "explicit search reaches task 5000 and refresh retains a different scroll position" {
+test "Scroll to current reaches task 5000 and refresh retains a different scroll position" {
     let s = new()
     let store = long_store(5000)
     let e = pointer(150.0, 230.0)
     reindex(mut s.side, store)
     visit(mut s.tabs, row_tab(store.rows[4999]), 24)
+    assert arrow_y(s, e) == 732.0 && s.side.offset == 0.0
+    assert target_at(s, store, pointer(200.0, 732.0)).control == .Reveal
     reveal_destination(mut s, store, e)
+    assert arrow_y(s, e) == 0.0
     assert selected_title(s) == "Task 4999" && s.focus == .Sidebar
     assert row_visible(s.side, 4999, viewport(e)) && s.side.focus_id == "task:task-4999"
     scroll_list(mut s.side, -900.0, viewport(e))
@@ -107,4 +110,33 @@ test "caption reflow repositions a 5000 row band without touching its slots" {
     assert caption_changed(s.side, store)
     store.changed_rows = [1, 4900]
     assert !caption_changed(s.side, store)
+}
+
+test "partly visible active rows have no arrow, wholly hidden ones use the correct edge" {
+    let s = new()
+    let store = long_store(80)
+    let e = pointer(105.0, 300.0)
+    reindex(mut s.side, store)
+    visit(mut s.tabs, row_tab(store.rows[23]), 30)
+    let .Some(i) = current_slot(s) else { assert false; return }
+    let y = slot_top(s.side, s.side.slots[i])
+    s.side.offset = y + 39.5
+    assert arrow_y(s, e) == 0.0
+    s.side.offset = y + 40.0
+    assert arrow_y(s, e) == 76.0
+    assert reveal_target(s.side, i, viewport(e)) == y - 210.0
+    s.side.offset = y - viewport(e)
+    assert arrow_y(s, e) == 732.0
+    assert reveal_target(s.side, i, viewport(e)) == y + 250.0 - viewport(e)
+    s.side.offset += 0.2
+    assert arrow_y(s, e) == 0.0
+    s.focus = .Sidebar
+    assert next_focus(s, e, false) == .Projects
+    s.focus = .Projects
+    assert focused_control(s, store).control == .Projects
+    assert next_focus(s, e, false) == .Footer
+    s.side.offset = 0.0
+    assert next_focus(s, e, false) == .Reveal
+    s.focus = .Reveal
+    assert focused_control(s, store).control == .Reveal
 }

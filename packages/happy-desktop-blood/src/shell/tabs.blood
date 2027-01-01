@@ -199,6 +199,6 @@ priv fn reveal_destination(mut s: State, store: happy.workspace.Store, e: happy.
     let .Some(row) = s.side.identities.lookup(entity_key(tab.kind, tab.id)) else { return }
     let .Some(slot) = s.side.positions.lookup(row) else { return }
     focus_row(mut s.side, store, slot)
-    reveal_slot(mut s.side, slot, viewport(e))
+    s.side.offset = reveal_target(s.side, slot, viewport(e))
     s.focus = .Sidebar
 }
