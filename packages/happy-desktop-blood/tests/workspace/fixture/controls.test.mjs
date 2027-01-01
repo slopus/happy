@@ -831,6 +831,37 @@ test('New Tab reuses an empty owned draft and leaves a newer composer intact', a
   assert.equal((await request(`agents/${empty.agent.id}/messages`)).json().messages.length, 0);
 });
 
+test('Desktop claims the requested draft IDs even with an empty draft, then replays without a second write', async t => {
+  const { studio, request } = capture(t, { drafts: 'empty', sharedStudio: true });
+  const original = studio.snapshot();
+  const id = 'd12345678912345678912345', agentId = 'a12345678912345678912345';
+  const body = { id, agentId, mutationId: id, draft: true };
+  const open = (change = {}) => request('tasks', scopes.Studio, { ...body, ...change });
+  const created = await open();
+  assert.equal(created.status, 201);
+  const { task, membership } = created.json();
+  assert.equal(task.id, id);
+  assert.equal(task.agent.id, agentId);
+  assert.equal(membership.taskId, id);
+  assert.equal(membership.userId, scopes.Studio.userId);
+  assert.equal(studio.snapshot().tasks.length, original.tasks.length + 1);
+  const cursor = studio.metrics().cursor;
+  const replay = await open();
+  assert.equal(replay.status, 201);
+  assert.deepEqual(replay.json().task, studio.snapshot().tasks.find(task => task.id === id));
+  assert.deepEqual(replay.json().membership, membership);
+  assert.equal((await request(`tasks/${id}`, scopes.MinaStudio)).status, 404);
+  assert.equal((await open({ id: 'invalid!' })).status, 400);
+  assert.equal((await open({ agentId: id })).status, 409);
+  assert.equal((await open({ id: 'other' })).status, 409);
+  assert.equal((await open({ id: 'alike', agentId: 'alike' })).status, 409);
+  assert.equal(studio.metrics().cursor, cursor);
+  assert.equal(studio.metrics().operations.draft.commits, 1);
+  const reuse = await request('tasks', scopes.Studio, { draft: true });
+  assert.equal(reuse.status, 200);
+  assert.equal(reuse.json().task.id, id);
+});
+
 test('creating an owned draft announces one creation and replay never duplicates it', async t => {
   const { studio, request } = capture(t, { drafts: 'nonempty' });
   const original = studio.snapshot();

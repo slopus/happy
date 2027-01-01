@@ -522,10 +522,12 @@ function createServer(name, options, pause) {
           op.ordinaryTasks = (op.ordinaryTasks ?? 0) + 1;
           return invalid();
         }
-        if (Object.keys(body).some(key => !['draft', 'mutationId'].includes(key)) ||
+        if (Object.keys(body).some(key => !['draft', 'mutationId', 'id', 'agentId'].includes(key)) ||
+            [body.id, body.agentId].some(id => id != null && (typeof id !== 'string' || !/^[a-z][a-z0-9]{1,95}$/.test(id))) ||
             (body.mutationId !== undefined && typeof body.mutationId !== 'string')) return invalid();
-        const result = model().openDraft(options.now + sequence);
+        const result = model().openDraft(options.now + sequence, body);
         if (!result) return send(404, { code: 'not_found' });
+        if (result.conflict) return send(409, { code: 'conflict' });
         const state = snapshot();
         const task = state.tasks.find(t => t.id === result.id);
         const membership = state.taskMemberships.find(m => m.taskId === result.id);
@@ -535,7 +537,7 @@ function createServer(name, options, pause) {
             envelope(sequence + 2, 'task.joined', { membership, ...echo }),
             envelope(sequence + 3, 'agent.created', { agent: task.agent, ...echo })]);
         }
-        return send(result.created ? 201 : 200, { task, membership });
+        return send(result.status, { task, membership });
       }
       case 'composer': case 'history': case 'detail': {
         const [_, kind, id] = draftRead;

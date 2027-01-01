@@ -145,8 +145,8 @@ export function createModel(server, {
     child(root, 4, 'Test navigation', 2);
   }
 
-  function addDraft(createdAt, text = '') {
-    const task = addTask('New Task', createdAt);
+  function addDraft(createdAt, text = '', supplied) {
+    const task = addTask('New Task', createdAt, supplied);
     task.draft = true;
     task.createdAt = task.agent.createdAt = createdAt;
     task.agent.lastActivityAt = createdAt;
@@ -157,12 +157,24 @@ export function createModel(server, {
     return task;
   }
 
-  function openDraft(createdAt) {
+  function openDraft(createdAt, { id: taskId, agentId } = {}) {
     if (!draftMode) return null;
-    const existing = home.findLast(task => task.draft && task.ownerUserId === userId && task.status === 'active' &&
+    // Desktop supplies both IDs. An explicit task ID bypasses empty-draft
+    // lookup, and a repeat of that creation returns the same pair with 201.
+    if (taskId && tasks.has(taskId)) {
+      const task = tasks.get(taskId);
+      if (!task.draft || task.ownerUserId !== userId || (agentId && task.agent.id !== agentId)) return { conflict: true };
+      return { id: taskId, created: false, status: 201 };
+    }
+    const existing = !taskId && home.findLast(task => task.draft && task.ownerUserId === userId && task.status === 'active' &&
       !task.archivedAt && !task.private && !task.about && task.name === 'New Task' && task.agent.lastActivityAt === task.createdAt &&
       !composers.get(task.agent.id)?.value?.text);
-    return { id: (existing ?? addDraft(createdAt)).id, created: !existing };
+    if (existing) return { id: existing.id, created: false, status: 200 };
+    const claimed = key => tasks.has(key) || agents.has(key);
+    if ((taskId && claimed(taskId)) || (agentId && claimed(agentId)) || (taskId && taskId === agentId)) return { conflict: true };
+    while (claimed(id('t', nextId)) || claimed(id('a', nextId)) || id('t', nextId) === agentId || id('a', nextId) === taskId) nextId++;
+    const task = addDraft(createdAt, '', { taskId, agentId });
+    return { id: task.id, created: true, status: 201 };
   }
 
   function seedTasks(count) {
