@@ -92,6 +92,7 @@ priv struct Delta {
     priv teams_changed: bool = false,
     priv repository_update: bool = false,
     priv repository_access: bool = false,
+    priv skills_changed: bool = false,
     priv id: str = "",
     priv title: Option<str> = .None,
     priv task_version: str = "",
@@ -281,8 +282,10 @@ priv fn decode_delta(doc: std.json.Cursor, user_id: str, id: str, event: str) ->
     let d = Delta { cursor: move cursor, teams_changed: name == "member.updated" ||
         name == "member.removed" || name == "team.created" || name == "team.removed" || name == "team.updated" }
     d.repository_update = name == "repository.updated"
-    d.repository_access = name == "repository.deleted" || name == "policies.changed" ||
-        name.starts_with("role.") || name.starts_with("team.") || d.teams_changed
+    let access_changed = name == "policies.changed" || name.starts_with("role.") ||
+        name.starts_with("team.") || d.teams_changed
+    d.repository_access = access_changed || name == "repository.deleted"
+    d.skills_changed = access_changed || name == "skills.updated" || name == "plugins.changed"
     if name == "user_settings.updated" {
         d.change = .Settings
         d.settings = std.text.from_utf8_slice(doc.raw()?) ?? ""

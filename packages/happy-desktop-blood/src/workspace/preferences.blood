@@ -9,6 +9,7 @@ priv struct Actions {
     priv devices: DeviceRead = DeviceRead {},
     priv teams: TeamRead = TeamRead {},
     priv repositories: RepositoryRead = RepositoryRead {},
+    priv skills: SkillRead = SkillRead {},
     priv profile: ProfileAction = ProfileAction {},
     priv status: StatusAction = StatusAction {},
     priv layout: SidebarWrite = SidebarWrite {},
@@ -23,6 +24,7 @@ priv fn actions_begin(mut s: Store, native: bool) needs { happy.Platform } {
     s.actions.storage_key = preference_storage_key(s)
     teams_begin(mut s)
     s.repositories.available = !s.server_id.is_empty() && !s.user_id.is_empty() && !s.instance_id.is_empty()
+    s.skills.available = !s.server_id.is_empty() && !s.user_id.is_empty() && !s.instance_id.is_empty()
 }
 
 // Cookies can change in another tab while a request is in flight. Retire all
@@ -33,6 +35,8 @@ priv fn actions_pause(mut s: Store) needs { happy.Platform } {
     happy.io.cancel(s.actions.devices.id)
     happy.io.cancel(s.actions.teams.id)
     happy.io.cancel(s.actions.repositories.id)
+    happy.io.cancel(s.actions.skills.id)
+    if s.actions.skills.watching { skills_refresh(mut s) }
     happy.io.cancel(s.actions.profile.id)
     happy.io.cancel(s.actions.status.id)
     happy.io.cancel(s.actions.layout.id)
@@ -55,6 +59,10 @@ priv fn actions_retire(mut a: Actions) {
         a.repositories.id = 0
         a.repositories.pending = true
     }
+    if a.skills.id != 0 {
+        a.skills.id = 0
+        a.skills.pending = a.skills.watching
+    }
     a.profile.id = 0
     if a.status.id != 0 {
         a.status.id = 0
@@ -73,6 +81,7 @@ priv fn actions_reset(mut s: Store) needs { happy.Platform } {
     s.profile = Profile {}
     s.teams = TeamDirectory {}
     s.repositories = RepositoryDirectory {}
+    s.skills = SkillDirectory {}
     s.actions = Actions {}
 }
 
@@ -97,6 +106,11 @@ priv fn actions_update(mut s: Store, connection: happy.session.Connection, e: ha
         actions_pause(mut s)
         return
     }
+    if s.skills.loading_more && (s.phase != .Ready || !s.restored || !s.local_checked || s.blocked != .Allowed) {
+        happy.io.cancel(s.actions.skills.id)
+        s.actions.skills.id = 0
+        skills_refresh(mut s)
+    }
     if s.actions.search_unreachable && e.kind == .Stream && e.id != 0 && e.id == s.engine.stream.id && s.engine.stream.hello {
         s.actions.search_unreachable = false
         if !s.search.query.is_empty() { s.search.revision += 1; s.revision += 1 }
@@ -113,6 +127,8 @@ priv fn actions_update(mut s: Store, connection: happy.session.Connection, e: ha
             teams_response(mut s, e, connection.credential_revision)
         } else if e.id == s.actions.repositories.id {
             repositories_response(mut s, e, connection.credential_revision)
+        } else if e.id == s.actions.skills.id {
+            skills_response(mut s, e, connection.credential_revision)
         } else if e.id == s.actions.profile.id {
             profile_response(mut s, e, connection.credential_revision)
         } else if e.id == s.actions.status.id {
@@ -133,6 +149,7 @@ priv fn actions_update(mut s: Store, connection: happy.session.Connection, e: ha
     if s.devices.phase == .Loading || s.actions.devices.refresh { devices_dispatch(mut s, connection, e) }
     if s.actions.teams.watching { teams_dispatch(mut s, connection, e) }
     if s.actions.repositories.watching { repositories_dispatch(mut s, connection, e) }
+    if s.actions.skills.watching { skills_dispatch(mut s, connection, e) }
     if s.profile.saving && s.actions.journal.profile == 0 { profile_dispatch(mut s, connection, e) }
     if s.status.saving && s.actions.journal.status == 0 { status_dispatch(mut s, connection, e) }
     if s.sidebar_edit.saving && s.actions.journal.layout == 0 { sidebar_dispatch(mut s, connection, e) }

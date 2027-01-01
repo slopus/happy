@@ -1,0 +1,103 @@
+namespace happy.workspace
+
+priv fn sample_skills() -> str {
+    r#"{"skills":[{"id":"team.z","path":"team/z","name":"Zulu","description":"Reviewed","status":"ready","pack":{"id":"team","title":"Team","source":"private-path"},"pickedBy":["private-member"]},{"id":"personal.a","path":"personal/a","name":"Alpha","description":"","error":"private-error","status":"invalid","pack":{"id":"personal","title":"Mine"}}],"nextPageCursor":"2","cursor":"private-cursor"}"#
+}
+
+priv fn sample_more_skills() -> str {
+    r#"{"skills":[{"id":"team.b","path":"team/b","name":"Bravo","description":"New","status":"ready","pack":{"id":"team","title":"Team"}}],"nextPageCursor":null,"cursor":"private-later"}"#
+}
+
+priv fn skill_directory_sample() -> Store {
+    let s = action_sample()
+    s.restored = true
+    s.local_checked = true
+    s.phase = .Ready
+    s.engine.credential = 3
+    s.skills.available = true
+    s.actions.skills = SkillRead { id: 2, credential_revision: 3, watching: true }
+    skills_response(mut s, happy.ui.Event { kind: .Http, status: 200, id: 2, text: sample_skills() }, 3)
+    s
+}
+
+test "A Skills page preserves rank, invalid entries and only authorized summary fields" {
+    let s = skill_directory_sample()
+    assert s.skills.phase == .Ready && s.skills.can_load_more && s.skills.items.len() == 2
+    assert s.skills.items[0].name == "Zulu" && s.skills.items[0].description == "Reviewed"
+    assert s.skills.items[1].status == "invalid" && s.skills.items[1].pack_title == "Mine"
+    let revision = s.revision
+    let serial = s.disk.serial
+    s.actions.skills.id = 3
+    skills_response(mut s, happy.ui.Event { kind: .Http, status: 200, id: 3, text: sample_skills() }, 3)
+    assert s.revision == revision && s.disk.serial == serial
+    s.actions.skills.id = 4
+    s.skills.loading_more = true
+    skills_response(mut s, happy.ui.Event { kind: .Http, status: 200, id: 4, text: sample_more_skills() }, 3)
+    assert !s.skills.loading_more && !s.skills.can_load_more && s.skills.items.len() == 3
+    assert s.skills.items[2].id == "team.b" && s.disk.serial == serial + 1
+    let bytes = actions_encode(s)
+    assert !bytes.contains("private-") && !bytes.contains("nextPageCursor") && !bytes.contains("pickedBy")
+    let target = action_sample()
+    let .Some(record) = decode_actions(target, bytes) else { assert false; return }
+    assert restore_actions(mut target, move record)
+    assert target.skills.items == s.skills.items && target.skills.available && target.skills.phase == .Ready
+    assert !target.skills.can_load_more && !target.actions.skills.watching && !target.actions.skills.pending
+    target.user_id = "other"
+    assert decode_actions(target, bytes).is_none()
+}
+
+test "An overlapping Skills page or repeated offset never appends a duplicate or loops" {
+    let stale = sample_more_skills().replace("team.b", "team.z")
+    let repeat = sample_more_skills().replace("null", "\"2\"")
+    let malformed = sample_more_skills().replace("null", "\"3&order=path\"")
+    for text in [stale, repeat, malformed, r#"{"skills":[],"nextPageCursor":"2"}"#] {
+        let s = skill_directory_sample()
+        let before = actions_encode(s)
+        s.actions.skills.id = 3
+        s.skills.loading_more = true
+        skills_response(mut s, happy.ui.Event { kind: .Http, status: 200, id: 3, text: text.clone() }, 3)
+        assert s.skills.items.len() == 2 && actions_encode(s) == before
+        assert !s.skills.error.is_empty() && !s.skills.can_load_more && !s.skills.loading_more && !s.actions.skills.pending
+    }
+}
+
+test "A Skills invalidation fences a late page and clears the previous record once" {
+    let s = skill_directory_sample()
+    s.actions.skills.id = 3
+    s.skills.loading_more = true
+    let serial = s.disk.serial
+    for _ in 0..10000 { skills_changed(mut s) }
+    assert s.skills.phase == .Loading && s.skills.items.is_empty() && s.disk.serial == serial + 1
+    assert !s.skills.can_load_more && !s.skills.loading_more && s.actions.skills.pending
+    skills_response(mut s, happy.ui.Event { kind: .Http, status: 200, id: 3, text: sample_more_skills() }, 3)
+    assert s.actions.skills.pending && !s.actions.skills.known && !actions_encode(s).contains("team.z")
+    s.actions.skills.id = 4
+    s.actions.skills.pending = false
+    skills_response(mut s, happy.ui.Event { kind: .Http, status: 200, id: 4, text: r#"{"skills":[],"nextPageCursor":null}"# }, 3)
+    assert s.skills.phase == .Ready && s.actions.skills.known && saved_skills(s).is_some()
+    s.actions.skills.watching = false
+    skills_changed(mut s)
+    assert !s.actions.skills.pending && s.skills.phase == .Idle && saved_skills(s).is_none()
+}
+
+test "Skills handles transient errors, revoked access and retired credentials separately" {
+    for status in [403u32, 404] {
+        let s = skill_directory_sample()
+        s.actions.skills.id = 3
+        assert action_current(s, 3)
+        s.skills.loading_more = true
+        skills_response(mut s, happy.ui.Event { kind: .Http, status: 503, id: 3, text: "private-detail" }, 3)
+        assert s.skills.phase == .Ready && s.skills.can_load_more && !s.skills.loading_more
+        assert !s.skills.error.is_empty() && !s.skills.error.contains("private-")
+        s.actions.skills.id = 4
+        skills_response(mut s, happy.ui.Event { kind: .Http, status, id: 4 }, 4)
+        assert s.skills.available && s.actions.skills.pending && !s.skills.can_load_more
+        s.actions.skills.id = 5
+        skills_response(mut s, happy.ui.Event { kind: .Http, status, id: 5 }, 3)
+        assert !s.skills.available && s.skills.items.is_empty() && saved_skills(s).is_none()
+    }
+    let s = skill_directory_sample()
+    s.actions.skills.id = 3
+    skills_response(mut s, happy.ui.Event { kind: .Http, status: 401, id: 3 }, 3)
+    assert s.actions.skills.pending && take_unauthorized(mut s) && s.skills.available
+}

@@ -103,3 +103,18 @@ test "repository access hints invalidate authority without turning a rename into
     let unrelated = example_delta("inbox.updated", r#"{"unread":8}"#)?
     assert !unrelated.repository_update && !unrelated.repository_access
 }
+
+test "skill hints refresh only the affected catalog and shared access changes retire both" {
+    for name in ["skills.updated", "plugins.changed"] {
+        let d = example_delta(name, "{}")?
+        assert d.skills_changed && !d.repository_access && !d.repository_update && d.change == .Ignore
+    }
+    for name in ["repository.updated", "repository.deleted", "sidebar.updated"] {
+        let d = example_delta(name, "{}")?
+        assert !d.skills_changed
+    }
+    for name in ["policies.changed", "team.removed", "role.updated", "member.updated"] {
+        let d = example_delta(name, "{}")?
+        assert d.skills_changed && d.repository_access
+    }
+}
