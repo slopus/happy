@@ -22,7 +22,6 @@ priv fn actions_begin(mut s: Store, native: bool) needs { happy.Platform } {
             }
         }
     }
-    preferences_publish(mut s)
 }
 
 priv fn actions_reset(mut s: Store) needs { happy.Platform } {
@@ -45,8 +44,17 @@ priv fn actions_update(mut s: Store, connection: happy.session.Connection, e: ha
     if s.settings.saving { preference_dispatch(mut s, connection, e) }
 }
 
-priv fn actions_snapshot(mut s: Store, text: str) needs { happy.Platform } {
-    if preference_snapshot(mut s.actions.preferences, text) { preferences_publish(mut s) }
+priv fn actions_snapshot(mut s: Store, items: Vec<PreferenceValue>, account_devices: bool) needs { happy.Platform } {
+    preferences_install(mut s, items)
+    if s.devices.available != account_devices {
+        s.devices = DeviceDirectory { available: account_devices }
+        s.revision += 1
+    }
+}
+
+priv fn preferences_install(mut s: Store, items: Vec<PreferenceValue>) {
+    for item in items { let _ = preference_accept(mut s.actions.preferences, item) }
+    preferences_publish(mut s)
 }
 
 priv fn actions_event(mut s: Store, text: str) needs { happy.Platform } {

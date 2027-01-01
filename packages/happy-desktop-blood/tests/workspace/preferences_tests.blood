@@ -17,21 +17,20 @@ test "Scoped device choices cannot collide across accounts, members or servers" 
 test "Bootstrap settings apply defaults, ignore unrelated keys and reject old server echoes" {
     let s = Store {}
     let body = """
-        {"userSettings":[
+        [
             {"key":"sidebar.hideSubtasks","value":true,"updatedAt":5,"version":"v5"},
             {"key":"tasks.autoJoin","value":false,"updatedAt":7,"version":"v7"},
             {"key":"surfaces.autoJoin","value":null,"updatedAt":8,"version":"v8"},
             {"key":"receipts.send","value":false,"updatedAt":9,"version":"v9"},
             {"key":"other","value":"ignored","updatedAt":10,"version":"v10"}
-        ]}
+        ]
         """
-    assert preference_snapshot(mut s.actions.preferences, body)
-    preferences_publish(mut s)
+    preferences_install(mut s, preference_decode(body) ?? [])
     assert s.settings.hide_subtasks && !s.settings.auto_join_tasks
     assert s.settings.auto_join_surfaces && !s.settings.send_receipts
     assert s.settings.theme == .System && !s.settings.subtask_unread
     assert s.settings.status_bar_theme && !s.settings.scrollbars_always
-    assert !preference_snapshot(mut s.actions.preferences, body)
+    preferences_install(mut s, preference_decode(body) ?? [])
     assert s.actions.preferences.saved.len() == 4
     let old = PreferenceValue { key: .JoinTasks, value: .Bool(true), version: "v1", updated_at: 1 }
     assert !preference_accept(mut s.actions.preferences, old)
@@ -71,12 +70,12 @@ test "Rapid settings edits coalesce and a late acknowledgement preserves the lat
 test "Device then platform then default determines the theme and Midnight remains local" {
     let s = Store {}
     let body = """
-        {"userSettings":[
+        [
             {"key":"ui.theme","value":"light","updatedAt":1,"version":"one"},
             {"key":"ui.theme.overrides","value":{"version":1,"platforms":{"desktop":"dark","web":"system"},"devices":{"i-one":"light","i-two":"dark"},"unknown":true},"updatedAt":2,"version":"two"}
-        ]}
+        ]
         """
-    assert preference_snapshot(mut s.actions.preferences, body)
+    preferences_install(mut s, preference_decode(body) ?? [])
     assert theme_resolution(s.actions.preferences, true, "").theme == .Dark
     assert theme_resolution(s.actions.preferences, false, "").theme == .System
     assert theme_resolution(s.actions.preferences, false, "i-one").theme == .Light
@@ -107,4 +106,46 @@ test "Preference retries reuse the original intent and contain no transient stat
     assert json.field("mutationId")?.as_str()? == "attempt"
     assert json.field("value")?.as_bool()?
     assert json.field("updatedAt")?.as_u64()? == 42
+}
+
+test "An empty preference array is ready but malformed or ambiguous snapshots fail closed" {
+    assert preference_decode("[]").is_some()
+    assert preference_decode(" \n [] \t ").is_some()
+    assert preference_decode("").is_none()
+    assert preference_decode("null").is_none()
+    assert preference_decode("{}").is_none()
+    assert preference_decode("[] []").is_none()
+    assert preference_decode("[{}]").is_none()
+    assert preference_decode("[{\"key\":\"tasks.autoJoin\"}]").is_none()
+    let invalid = """
+        [{"key":"tasks.autoJoin","value":"no","updatedAt":2,"version":"v"}]
+        """
+    assert preference_decode(invalid).is_none()
+    let duplicates = """
+        [{"key":"ui.theme","value":"dark","version":"v1","updatedAt":1},
+         {"key":"ui.theme","value":"light","version":"v2","updatedAt":2}]
+        """
+    assert preference_decode(duplicates).is_none()
+}
+
+test "The first projection includes both device and server settings and survives late snapshots" {
+    let s = Store {}
+    s.actions.storage_key = "scoped"
+    s.actions.local = DevicePreferences { midnight: true, status_bar_theme: false, scrollbars_always: true }
+    let saved = """
+        [{"key":"ui.theme","value":"dark","version":"v3","updatedAt":3},
+         {"key":"sidebar.hideSubtasks","value":true,"version":"v2","updatedAt":2}]
+        """
+    preferences_install(mut s, preference_decode(saved) ?? [])
+    assert s.revision == 1 && s.settings.theme == .Midnight
+    assert s.settings.hide_subtasks && !s.settings.status_bar_theme && s.settings.scrollbars_always
+    let delayed = """
+        [{"key":"ui.theme","value":"light","version":"v1","updatedAt":1}]
+        """
+    preferences_install(mut s, preference_decode(delayed) ?? [])
+    assert s.revision == 1 && s.settings.theme == .Midnight
+    preference_queue(mut s.actions.preferences, .Theme, .Str("light"))
+    preferences_publish(mut s)
+    preferences_install(mut s, preference_decode(saved) ?? [])
+    assert s.revision == 2 && s.settings.theme == .Light && s.settings.saving
 }

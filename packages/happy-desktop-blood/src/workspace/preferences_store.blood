@@ -29,7 +29,7 @@ priv fn preference_key(name: str) -> Option<PreferenceKey> {
 priv struct PreferenceValue {
     priv key: PreferenceKey,
     priv value: std.json.Value,
-    priv updated_at: u64 = 0,
+    priv updated_at: i64 = 0,
     priv version: str = "",
 }
 
@@ -97,7 +97,7 @@ priv fn preference_accept(mut p: Preferences, item: PreferenceValue) -> bool {
 priv fn preference_read(entry: std.json.Cursor) -> Option<PreferenceValue> fails { std.json.Bad } {
     let .Some(key) = preference_key(entry.field("key")?.as_str()?) else { return .None }
     let version = entry.field("version")?.as_str()?
-    let updated = entry.field("updatedAt")?.as_u64()?
+    let updated = entry.field("updatedAt")?.as_i64()?
     let wire = entry.field("value")?
     if version.is_empty() || version.len() > 128 || wire.raw()?.len() > 65536 { return .None }
     let value: std.json.Value = match key {
@@ -111,14 +111,28 @@ priv fn preference_read(entry: std.json.Cursor) -> Option<PreferenceValue> fails
     .Some(PreferenceValue { key: key, value: move value, updated_at: updated, version: move version })
 }
 
-priv fn preference_snapshot(mut p: Preferences, text: str) -> bool {
-    let list = std.json.Cursor.new(text).field("userSettings") ?? return false
-    let changed = false
-    while (list.next_elem() ?? .None) is .Some(entry) {
-        let .Some(item) = preference_read(entry) ?? .None else { continue }
-        if preference_accept(mut p, item) { changed = true }
+// Bootstrap passes the raw userSettings array. Reject the whole snapshot before
+// publishing any preferences if its shape is malformed. Unrelated keys stay out
+// of the workspace model and never become pending writes.
+priv fn preference_decode(text: str) -> Option<Vec<PreferenceValue>> {
+    if text.len() > 2097152 { return .None }
+    preference_list(text) ?? .None
+}
+
+priv fn preference_list(text: str) -> Option<Vec<PreferenceValue>> fails { std.json.Bad } {
+    let list = std.json.Cursor.new(text)
+    let values: Vec<PreferenceValue> = []
+    while list.next_elem()? is .Some(entry) {
+        let key = entry.field("key")?.as_str()?
+        let _ = entry.field("value")?
+        if key.is_empty() { return .None }
+        if preference_key(key).is_none() { continue }
+        let .Some(item) = preference_read(entry)? else { return .None }
+        for seen in values { if item.key == seen.key { return .None } }
+        values.push(move item)
     }
-    changed
+    if !list.at_end() { return .None }
+    .Some(move values)
 }
 
 priv fn preference_event(text: str) -> Option<PreferenceValue> {
