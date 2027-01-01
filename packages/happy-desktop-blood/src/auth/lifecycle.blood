@@ -123,6 +123,7 @@ pub fn can_sign_out(s: State) -> bool {
 
 pub fn sign_out(mut s: State) needs { happy.Platform } {
     release_choice_images(mut s)
+    cancel_directory_check(mut s)
     if s.operation == .Erase || s.operation == .WebLogout { return }
     if displaced(mut s) { return }
     happy.io.cancel(s.request)
@@ -164,6 +165,7 @@ pub fn cancel(mut s: State) needs { happy.Platform } {
 }
 
 priv fn refresh(mut s: State, account: bool) needs { happy.Platform } {
+    cancel_directory_check(mut s)
     if !s.native {
         if displaced(mut s) { return }
         wait_for(mut s, .WebRefresh, happy.io.http("POST", "${s.origin}/auth/refresh", "", ""))
@@ -276,6 +278,7 @@ pub fn unavailable(mut s: State, epoch: u64) needs { happy.Platform } {
     if s.phase != .Ready || s.epoch != epoch || checking(s) { return }
     if displaced(mut s) { return }
     if !s.native { let _ = happy.io.bind_signal("") }
+    cancel_directory_check(mut s)
     happy.io.cancel(s.request)
     begin_switch(mut s)
     remove_target(mut s)
@@ -295,6 +298,7 @@ pub fn switch_server(mut s: State, id: str) needs { happy.Platform } {
     if (!s.switching && s.phase != .Ready) || id.is_empty() || s.active.server_id == id { return }
     let .Some(server) = selected(s.roster, id) else { return }
     if server.id != id { return }
+    cancel_directory_check(mut s)
     if s.switching {
         queue_selection(mut s, id)
         happy.ui.invalidate()

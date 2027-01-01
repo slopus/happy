@@ -133,3 +133,26 @@ test "Escape dismisses a denied or offline add once and leaves unrelated recover
     assert add_failure(s).is_empty() && s.operation == .Backoff && s.recovery
     assert s.saved.server_id == "two" && s.target == "two"
 }
+
+test "Only a verified and active Mac account may check the directory on menu open" {
+    let s = link_state()
+    s.phase = .Ready
+    s.active.account_id = "owner"
+    s.active.server_id = s.target.clone()
+    s.saved.account.access_token = "fixture"
+    assert can_check_directory(s)
+    s.active.paused = true
+    assert !can_check_directory(s)
+    s.active.paused = false
+    s.reconciling = true
+    assert !can_check_directory(s)
+    s.reconciling = false
+    s.operation = .Add
+    assert !can_check_directory(s)
+    s.operation = .Idle
+    s.active.account_id = "other"
+    assert !can_check_directory(s)
+    s.active.account_id = "owner"
+    s.native = false
+    assert !can_check_directory(s)
+}
