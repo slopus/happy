@@ -15,6 +15,9 @@ priv struct Tab {
 }
 
 priv struct Tabs {
+    priv back: Vec<Route> = []
+    priv forward: Vec<Route> = []
+    priv route_revision: u64 = 0
     priv items: Vec<Tab> = []
     priv active: u64 = 0
     priv offset: f64 = 0.0
@@ -145,6 +148,7 @@ priv fn position_tabs(mut tabs: Tabs, width: f64) {
 }
 
 priv fn layout_tabs(mut tabs: Tabs, side: Sidebar, store: happy.workspace.Store, width: f64) needs { happy.Platform } {
+    let shown = strip_visible(tabs)
     for item in mut tabs.items {
         if side.identities.lookup(entity_key(item.kind, item.id)) is .Some(i) {
             if item.kind == .Split {
@@ -155,7 +159,8 @@ priv fn layout_tabs(mut tabs: Tabs, side: Sidebar, store: happy.workspace.Store,
                 item.natural = 0.0
             }
         }
-        if item.natural <= 0.0 {
+        if item.id.is_empty() { item.natural = 72.0 }
+        else if item.natural <= 0.0 && shown {
             let natural = happy.ui.measure(item.title, 13.0, 500, 0) + 44.0
             item.natural = std.num.clamp((natural + 0.5).to_u64().to_f64(), 88.0, 288.0)
         }

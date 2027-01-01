@@ -10,6 +10,7 @@ test "pointer targets align with the Desktop rail, rows, tabs and footer" {
     let s = new()
     reindex(mut s.side, store)
     s.tabs.items.push(Tab { id: "task-0", title: "Design review", width: 126.0 })
+    s.tabs.items.push(Tab { id: "file", title: "File", left: 126.0, width: 90.0 })
     assert target_at(s, store, pointer(32.0, 62.0)).control == .Server
     assert target_at(s, store, pointer(32.0, 106.0)).index == 1
     assert target_at(s, store, pointer(32.0, 150.0)).control == .Add
@@ -21,7 +22,7 @@ test "pointer targets align with the Desktop rail, rows, tabs and footer" {
     assert target_at(s, store, pointer(344.0, 320.0)).control == .Resize
     assert target_at(s, store, pointer(453.0, 28.0)).control == .Close
     assert target_at(s, store, pointer(355.0, 28.0)).control == .Tab
-    assert target_at(s, store, pointer(510.0, 28.0)).control == .Drag
+    assert target_at(s, store, pointer(570.0, 28.0)).control == .Drag
     assert sidebar_width(0.0, pointer(0.0, 0.0)) == 220.0
     assert sidebar_width(800.0, pointer(0.0, 0.0)) == 480.0
 }

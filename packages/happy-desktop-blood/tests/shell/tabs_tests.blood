@@ -1,5 +1,30 @@
 namespace happy.shell
 
+test "plain task clicks replace the conversation while Back and Forward retain drafts and position" {
+    let store = long_store(100)
+    let s = new()
+    reindex(mut s.side, store)
+    scroll_list(mut s.side, 998.5, 720.0)
+    assert !strip_visible(s.tabs) && !history_step(mut s.tabs, false, 0)
+    visit(mut s.tabs, row_tab(store.rows[0]), 1)
+    visit(mut s.tabs, row_tab(store.rows[2]), 2)
+    visit(mut s.tabs, row_tab(store.rows[2]), 3)
+    assert s.tabs.items.len() == 1 && s.tabs.back.len() == 2 && !strip_visible(s.tabs)
+    assert target_at(s, store, pointer(286.0, 28.0)).control == .Back
+    assert history_step(mut s.tabs, false, 4) && selected(s.tabs, "task-0", .Task)
+    assert target_at(s, store, pointer(318.0, 28.0)).control == .Forward
+    assert history_step(mut s.tabs, true, 5) && selected(s.tabs, "task-2", .Task)
+    visit(mut s.tabs, Tab { id: "", title: "New Tab" }, 6)
+    visit(mut s.tabs, Tab { id: "", title: "New Tab" }, 7)
+    assert strip_visible(s.tabs) && draft_selected(s.tabs) && s.tabs.back.len() == 3
+    assert history_step(mut s.tabs, false, 8) && selected(s.tabs, "task-2", .Task)
+    assert history_step(mut s.tabs, true, 9) && draft_selected(s.tabs)
+    assert history_step(mut s.tabs, false, 10)
+    visit(mut s.tabs, row_tab(store.rows[15]), 11)
+    assert !history_step(mut s.tabs, true, 12) && s.side.offset == 998.5
+    assert !strip_visible(s.tabs) && s.tabs.items.len() == 1
+}
+
 test "revisiting an entity focuses one tab and closing preserves its neighbor" {
     let tabs = Tabs {}
     open_tab(mut tabs, Tab { id: "a", title: "First", kind: .Task }, 10)

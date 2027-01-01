@@ -25,20 +25,26 @@ priv fn route_icon(row: happy.workspace.Row) -> str {
     }
 }
 
-priv fn row_face(row: happy.workspace.Row, cx: f64, cy: f64, p: happy.controls.Palette) needs { happy.Platform } {
+priv fn row_face(s: State, row: happy.workspace.Row, cx: f64, cy: f64, size: f64, p: happy.controls.Palette) needs { happy.Platform } {
+    let half = size * 0.5
+    if !row.item.is_empty() && !row.avatar.is_empty() {
+        let handle = s.pictures.get(row.item) ?? 0
+        if happy.ui.avatar(handle, cx - half, cy - half, size, size * 0.28) { return }
+    }
     if !row.emoji.is_empty() {
-        happy.controls.center(row.emoji, cx, cy, 14.0, 400, p.text)
-    } else if !row.owner_name.is_empty() && (row.kind == .Task || row.kind == .Agent || row.kind == .User) {
-        happy.controls.tile_initials(row.owner_name, cx, cy, p)
+        happy.controls.center(row.emoji, cx, cy, size * 0.7, 400, p.text)
+    } else if row.kind == .Task || row.kind == .Agent || row.kind == .Bot || row.kind == .User {
+        let seed = if row.owner_id.is_empty() { row.id } else { row.owner_id }
+        happy.ui.image(tile_path(seed), cx - half, cy - half, size, size, 1.0)
     } else {
-        happy.controls.icon(route_icon(row), cx, cy, 16.0, p.secondary)
+        happy.controls.icon(route_icon(row), cx, cy, size * 0.8, p.secondary)
     }
 }
 
 priv fn row_draw(s: State, store: happy.workspace.Store, slot: Slot, x: f64, cy: f64, w: f64, hot: bool, now: u64, p: happy.controls.Palette) needs { happy.Platform } {
     let row = store.rows[slot.row]
     let active = selected(s.tabs, row.id, row.kind)
-    let unread = row.unread > 0 && (store.settings.subtask_unread || (row.parent_kind != .Task && row.parent_kind != .Agent))
+    let unread = !active && row.unread > 0 && (store.settings.subtask_unread || (row.parent_kind != .Task && row.parent_kind != .Agent))
     let color = if active || unread { p.text } else { p.secondary }
     let fill = if active { p.selected } else if hot { p.hover } else { p.ground }
     if active || hot { happy.ui.rect(x, cy - 20.0, w, 40.0, 10.0, fill) }
@@ -48,10 +54,10 @@ priv fn row_draw(s: State, store: happy.workspace.Store, slot: Slot, x: f64, cy:
         happy.ui.rect(cx - 18.0, cy - 21.0, 1.0, 21.0, 0.0, p.divider)
         happy.ui.rect(cx - 18.0, cy, 6.0, 1.0, 0.0, p.divider)
     }
-    row_face(row, cx, cy, p)
+    row_face(s, row, cx, cy, 20.0, p)
     if unread {
         happy.ui.rect(cx + 4.5, cy - 14.5, 10.0, 10.0, 5.0, fill)
-        happy.ui.rect(cx + 6.0, cy - 13.0, 7.0, 7.0, 3.5, p.danger)
+        happy.ui.rect(cx + 6.0, cy - 13.0, 7.0, 7.0, 3.5, if p.dark { 0x36b0caff } else { 0x1a7f99ff })
     }
     let right = x + w - 10.0
     if slot.children {

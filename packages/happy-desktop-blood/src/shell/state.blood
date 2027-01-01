@@ -10,7 +10,7 @@ priv enum Surface { Workspace, Settings }
 priv enum Menu { None, Theme, Account }
 
 @derive(Copy, Eq)
-priv enum Control { None, Server, Add, Toggle, Search, Create, Row, Fold, Resize, Feedback, Theme, Settings, Tab, Close, MenuItem, Drag }
+priv enum Control { None, Server, Add, Toggle, Back, Forward, Search, Create, Row, Fold, Resize, Feedback, Theme, Settings, Tab, Close, MenuItem, Drag }
 
 @derive(Copy, Eq)
 priv struct Target {
@@ -19,10 +19,13 @@ priv struct Target {
 }
 
 pub struct State {
+    pub pictures: Map<str, u32> = Map.new()
+    priv visible_version: u64 = 0
     priv side: Sidebar = Sidebar {}
     priv tabs: Tabs = Tabs {}
     priv search: happy.search.State
     priv settings: happy.settings.State
+    priv settings_opened: bool = false
     priv surface: Surface = .Workspace
     priv searching: bool = false
     priv menu: Menu = .None
@@ -65,11 +68,11 @@ priv fn rail_top(e: happy.ui.Event) -> f64 {
 }
 
 priv fn toggle_x(e: happy.ui.Event) -> f64 {
-    if e.native && !e.fullscreen { std.num.max(84.0, e.traffic_width) } else { 68.0 }
+    if e.native && !e.fullscreen { std.num.max(92.0, e.traffic_width + 8.0) } else { 68.0 }
 }
 
 priv fn pane_x(s: State, e: happy.ui.Event) -> f64 {
-    if s.hidden { toggle_x(e) + 72.0 } else { 56.0 + sidebar_width(s.preferred, e) }
+    if s.hidden { toggle_x(e) + 136.0 } else { 56.0 + sidebar_width(s.preferred, e) }
 }
 
 priv fn pane_width(s: State, e: happy.ui.Event) -> f64 {
@@ -83,6 +86,7 @@ priv fn geometry_changed(mut s: State, store: happy.workspace.Store, e: happy.ui
 
 priv fn refresh_index(mut s: State, store: happy.workspace.Store) needs { happy.Platform } {
     reindex(mut s.side, store)
+    s.visible_version += 1
     happy.ui.work(0, 0, s.side.visited)
 }
 
@@ -139,7 +143,16 @@ priv fn show_settings(mut s: State, page: happy.settings.Page) {
     s.menu = .None
     s.hover = Target {}
     s.surface = .Settings
+    s.settings_opened = true
     happy.settings.open(mut s.settings, page)
+}
+
+priv fn search_settings(mut s: State) {
+    s.menu = .None
+    s.hover = Target {}
+    s.surface = .Settings
+    s.settings_opened = true
+    happy.settings.open_search(mut s.settings)
 }
 
 priv fn show_search(mut s: State, mut store: happy.workspace.Store) needs { happy.Platform } {
@@ -152,7 +165,7 @@ priv fn show_search(mut s: State, mut store: happy.workspace.Store) needs { happ
 
 priv fn activate_tab(mut s: State, store: happy.workspace.Store, e: happy.ui.Event, move tab: Tab) needs { happy.Platform } {
     s.surface = .Workspace
-    open_tab(mut s.tabs, move tab, happy.io.wall_ms())
+    visit(mut s.tabs, move tab, happy.io.wall_ms())
     geometry_changed(mut s, store, e)
 }
 

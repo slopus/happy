@@ -1,7 +1,7 @@
 namespace happy.shell
 
 priv fn next_focus(s: State, backwards: bool) -> Focus {
-    let has_tabs = !s.tabs.items.is_empty()
+    let has_tabs = strip_visible(s.tabs)
     if backwards {
         return match s.focus {
             .Content => if has_tabs { .Tabs } else if s.hidden { .Toggle } else { .Footer },
@@ -87,12 +87,16 @@ priv fn move_focus(mut s: State, store: happy.workspace.Store, e: happy.ui.Event
 priv fn workspace_key(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
     let command = e.cmd || e.ctrl
     s.keyboard = true
+    if (command && (e.text == "[" || e.text == "]")) || (e.alt && (e.text == "ArrowLeft" || e.text == "ArrowRight")) {
+        navigate_history(mut s, store, e, e.text == "]" || e.text == "ArrowRight")
+        return
+    }
     if command {
         if e.text == "k" || e.text == "K" { show_search(mut s, mut store) }
-        else if e.text == "," { show_settings(mut s, .General) }
+        else if e.text == "," { search_settings(mut s) }
         else if e.text == "s" || e.text == "S" { toggle_sidebar(mut s, store, e) }
-        else if e.text == "n" || e.text == "N" || e.text == "t" { new_tab(mut s, store, e) }
-        else if tab_command(mut s.tabs, e, happy.io.wall_ms()) { geometry_changed(mut s, store, e) }
+        else if e.text == "n" || e.text == "N" { new_tab(mut s, store, e) }
+        else if strip_visible(s.tabs) && tab_command(mut s.tabs, e, happy.io.wall_ms()) { geometry_changed(mut s, store, e) }
         return
     }
     if e.text == "Escape" { s.focus = .Content; s.keyboard = false; return }
