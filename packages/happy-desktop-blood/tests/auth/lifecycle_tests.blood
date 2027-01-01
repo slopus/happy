@@ -36,3 +36,19 @@ test "Automatic retry never replays a completed authorization code" {
     assert !retryable(.Session) && !retryable(.Identity) && !retryable(.Authorize)
     assert retryable(.Directory) && retryable(.WebSession)
 }
+
+test "A pre-login failure has no account to sign out" {
+    let s = State { phase: .Failed, origin: "http://127.0.0.1:5678" }
+    assert !can_sign_out(s)
+    s.profile.id = "first"
+    assert !can_sign_out(s)
+    s.origin = "https://studio.happybases.com"
+    assert can_sign_out(s)
+    s.previous = .WebLogout
+    s.profile = Account {}
+    assert can_sign_out(s)
+    s.native = true
+    assert !can_sign_out(s)
+    s.saved.account_id = "second"
+    assert can_sign_out(s)
+}

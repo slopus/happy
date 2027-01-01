@@ -94,9 +94,17 @@ priv fn revoke(refresh: str) needs { happy.Platform } {
     }
 }
 
+pub fn can_sign_out(s: State) -> bool {
+    if s.native {
+        return !s.saved.account_id.is_empty() || s.previous == .Load || s.previous == .Erase
+    }
+    (s.origin == PICKER || workspace_host(s.origin).is_some()) && (!s.profile.id.is_empty() || s.previous == .WebLogout)
+}
+
 pub fn sign_out(mut s: State) needs { happy.Platform } {
     if s.operation == .Erase || s.operation == .WebLogout { return }
     happy.io.cancel(s.request)
+    if !can_sign_out(s) { signed_out(mut s); return }
     if s.native {
         revoke(s.saved.server.refresh_token)
         revoke(s.saved.account.refresh_token)
@@ -212,7 +220,11 @@ pub fn retry(mut s: State) needs { happy.Platform } {
     s.phase = .Connecting
     happy.ui.invalidate()
     if s.previous == .Erase || s.previous == .WebLogout { sign_out(mut s); return }
-    if !s.native || s.previous == .Load { restore(mut s); return }
+    if !s.native || s.previous == .Load {
+        restore(mut s)
+        return
+    }
+    if s.previous == .Save { save(mut s); return }
     if s.saved.account_id.is_empty() {
         s.phase = .SignedOut
         let provider = s.provider
