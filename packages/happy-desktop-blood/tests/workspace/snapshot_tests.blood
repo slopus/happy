@@ -195,3 +195,23 @@ test "reject missing placement targets instead of accepting a partial layout" {
     assert snapshot_decode(text.replace("\"id\":\"heads\"", "\"id\":\"tiles\""), "avery").is_none()
     assert snapshot_decode(text.replace("\"id\":\"empty\"", "\"id\":\"home\""), "avery").is_none()
 }
+
+test "profile status is scoped to this member and clears independently of the capability" {
+    let status = "{\"emoji\":\"🌿\",\"text\":\"In a meeting\",\"updatedAt\":1234}"
+    let text = sidebar_example().replace("\"profile\":{", "\"health\":{\"capabilities\":{\"userStatus\":true}},\"profile\":{\"status\":$status,")
+    let decoded = snapshot_decode(text, "avery")
+    assert decoded.is_some()
+    let .Some(s) = decoded else { return }
+    assert s.user_status && !s.account_devices
+    assert s.status_emoji == "🌿" && s.status_text == "In a meeting" && s.status_updated_at == 1234
+    let plain = snapshot_decode(text.replace("\"🌿\"", "null"), "avery")
+    assert plain.is_some()
+    let .Some(no_emoji) = plain else { return }
+    assert no_emoji.status_emoji.is_empty() && no_emoji.status_text == "In a meeting"
+    let empty = snapshot_decode(text.replace(status, "null"), "avery")
+    assert empty.is_some()
+    let .Some(cleared) = empty else { return }
+    assert cleared.user_status && cleared.status_emoji.is_empty() && cleared.status_text.is_empty()
+    assert cleared.status_updated_at == 0
+    assert snapshot_decode(text, "sam").is_none()
+}

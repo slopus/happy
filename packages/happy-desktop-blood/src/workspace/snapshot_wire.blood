@@ -29,7 +29,10 @@ priv struct SidebarHealth { priv capabilities: SidebarCapabilities }
 
 @derive(std.Json, Copy)
 @std.Json(rename_all: "camelCase")
-priv struct SidebarCapabilities { priv account_devices: bool = false }
+priv struct SidebarCapabilities {
+    priv account_devices: bool = false,
+    priv user_status: bool = false,
+}
 
 @derive(std.Json)
 priv struct SidebarConfig { priv node: Option<SidebarNode> = .None }
@@ -43,7 +46,16 @@ priv struct SidebarProfile {
     priv user_id: str,
     priv name: str,
     priv email: Option<str> = .None,
+    priv status: Option<SidebarProfileStatus> = .None,
     priv photo: Option<SidebarPicture> = .None,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct SidebarProfileStatus {
+    priv emoji: Option<str>,
+    priv text: str,
+    priv updated_at: u64,
 }
 
 @derive(std.Json)
