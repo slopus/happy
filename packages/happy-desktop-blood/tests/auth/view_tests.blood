@@ -1,0 +1,47 @@
+namespace happy.auth
+
+test "launch skips dropped frames and holds the final pose" {
+    assert splash_frame(0, false) == 0
+    assert splash_frame(33, false) == 0
+    assert splash_frame(34, false) == 1
+    assert splash_frame(500, false) == 15
+    assert splash_frame(2999, false) == 89
+    assert splash_frame(3000, false) == 90
+    assert splash_frame(std.u64.MAX, false) == 90
+    assert splash_frame(0, true) == 90
+}
+
+test "only visible controls can receive a sign-in click" {
+    let e = happy.ui.Event { width: 1280.0, height: 800.0, x: 640.0, y: 586.0 }
+    assert view_hit(.Boot, e) == 0
+    assert view_hit(.SignedOut, e) == 1
+    assert view_hit(.Authorizing, e) == 0
+    assert view_hit(.Connecting, e) == 0
+    assert view_hit(.NoServer, e) == 0
+    assert view_hit(.Failed, e) == 0
+    assert view_hit(.Ready, e) == 0
+    e.y = 608.0
+    assert view_hit(.SignedOut, e) == 0
+    e.y = 620.0
+    assert view_hit(.SignedOut, e) == 2
+    e.y = 698.0
+    assert view_hit(.SignedOut, e) == 3
+    assert view_hit(.Failed, e) == 1
+    e.y = 754.0
+    assert view_hit(.SignedOut, e) == 4
+    assert view_hit(.NoServer, e) == 2
+    assert view_hit(.Authorizing, e) == 1
+    e.x = 499.0
+    assert view_hit(.SignedOut, e) == 0
+    e.x = 780.0
+    assert view_hit(.SignedOut, e) == 0
+}
+
+test "provider hit targets remain centered when resized" {
+    let e = happy.ui.Event { width: 1024.0, height: 720.0, x: 372.0, y: 484.0 }
+    for i in 0..4 {
+        assert view_hit(.SignedOut, e) == i + 1
+        e.y += 56.0
+    }
+    assert view_hit(.SignedOut, e) == 0
+}

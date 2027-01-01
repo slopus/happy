@@ -1,0 +1,202 @@
+namespace happy.auth
+
+/// Only visual state lives here. The session owns every transition and request.
+@derive(Copy)
+pub struct ViewState {
+    priv phase: Phase = .Boot
+    priv frame: u64 = 0
+    priv wake_at: u64 = 0
+    priv focus: u64 = 1
+    priv pressed: u64 = 0
+    priv hover: u64 = 0
+    priv keyboard: bool = true
+}
+
+priv fn view_count(phase: Phase) -> u64 {
+    match phase {
+        .SignedOut => 4,
+        .Authorizing | .Connecting => 1,
+        .NoServer | .Failed => 2,
+        .Boot | .Ready => 0,
+    }
+}
+
+priv fn view_top(height: f64, count: u64) -> f64 {
+    height - 12.0 - count.to_f64() * 56.0
+}
+
+priv fn view_hit(phase: Phase, e: happy.ui.Event) -> u64 {
+    let count = view_count(phase)
+    let left = e.width * 0.5 - 140.0
+    if e.x < left || e.x >= left + 280.0 { return 0 }
+    let top = view_top(e.height, count)
+    for row in 0..count {
+        let y = top + row.to_f64() * 56.0
+        if e.y >= y && e.y < y + 44.0 { return row + 1 }
+    }
+    0
+}
+
+priv fn view_activate(mut s: State, row: u64) needs { happy.Platform } {
+    if row == 0 || row > view_count(s.phase) { return }
+    match s.phase {
+        .SignedOut => {
+            let provider: Provider = match row {
+                1 => .Apple,
+                2 => .Google,
+                3 => .GitHub,
+                _ => .Email,
+            }
+            begin(mut s, provider)
+        },
+        .Authorizing | .Connecting => cancel(mut s),
+        .NoServer | .Failed => {
+            if row == 1 { retry(mut s) } else { sign_out(mut s) }
+        },
+        .Boot | .Ready => {},
+    }
+}
+
+priv fn view_sync(mut s: State) needs { happy.Platform } {
+    if s.view.phase == s.phase { return }
+    s.view.phase = s.phase
+    s.view.pressed = 0
+    s.view.hover = 0
+    s.view.focus = 1
+    s.view.keyboard = true
+    happy.ui.invalidate()
+}
+
+pub fn view_update(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
+    view_sync(mut s)
+    if s.phase is .Ready { return }
+    splash_update(mut s.view, s.started_ms, e)
+    let count = view_count(s.phase)
+    if count == 0 { return }
+    let action: u64 = 0
+    if e.kind is .Move || e.kind is .Down || e.kind is .Up || e.kind is .Resize {
+        let hit = view_hit(s.phase, e)
+        if hit != s.view.hover {
+            s.view.hover = hit
+            happy.ui.invalidate()
+        }
+        if e.kind is .Down {
+            s.view.pressed = hit
+            if hit != 0 { s.view.focus = hit }
+            s.view.keyboard = false
+            happy.ui.invalidate()
+        } else if e.kind is .Up && s.view.pressed != 0 {
+            if hit == s.view.pressed { action = hit }
+            s.view.pressed = 0
+            happy.ui.invalidate()
+        }
+    } else if e.kind is .Blur {
+        s.view.pressed = 0
+        s.view.hover = 0
+        happy.ui.invalidate()
+    } else if e.kind is .Key && !e.cmd && !e.ctrl && !e.alt {
+        let key = e.text
+        if key == "Tab" || key == "ArrowUp" || key == "ArrowDown" {
+            let reverse = key == "ArrowUp" || (key == "Tab" && e.shift)
+            let focus = s.view.focus
+            if reverse {
+                s.view.focus = if focus == 1 { count } else { focus - 1 }
+            } else {
+                s.view.focus = if focus == count { 1 } else { focus + 1 }
+            }
+            s.view.keyboard = true
+            s.view.pressed = 0
+            happy.ui.invalidate()
+        } else if key == "Enter" || key == " " {
+            action = s.view.focus
+        } else if key == "Escape" && (s.phase is .Authorizing || s.phase is .Connecting) {
+            action = 1
+        }
+    }
+    if action != 0 {
+        view_activate(mut s, action)
+        view_sync(mut s)
+    }
+}
+
+priv fn view_center(label: str, x: f64, y: f64, size: f64, weight: u32, color: u32) needs { happy.Platform } {
+    let w = happy.ui.measure(label, size, weight, 0)
+    happy.ui.text(label, x - w * 0.5, y, size, weight, color, 0)
+}
+
+priv fn view_label(phase: Phase, row: u64) -> str {
+    match phase {
+        .SignedOut => match row {
+            1 => "Sign in with Apple",
+            2 => "Continue with Google",
+            3 => "Sign in with GitHub",
+            _ => "Continue with email",
+        },
+        .Authorizing | .Connecting => "Cancel",
+        .NoServer | .Failed => if row == 1 { "Try again" } else { "Sign out" },
+        .Boot | .Ready => "",
+    }
+}
+
+priv fn view_button(s: State, x: f64, y: f64, row: u64, ink: u32, dark: bool) needs { happy.Platform } {
+    let hovering = s.view.hover == row
+    let fill: u32 = if hovering && s.view.pressed == row { 0x30 } else if hovering { 0x1f } else { 0x0f }
+    let rgb = ink & 0xffffff00
+    happy.ui.rect(x, y, 280.0, 44.0, 22.0, rgb | fill)
+    happy.ui.stroke(x + 0.5, y + 0.5, 279.0, 43.0, 21.5, 1.0, rgb | 0x29)
+    if s.view.keyboard && s.view.focus == row {
+        happy.ui.stroke(x - 3.0, y - 3.0, 286.0, 50.0, 25.0, 2.0, if dark { 0x409cffff } else { 0x0066ffff })
+    }
+    let label = view_label(s.phase, row)
+    if s.phase is .SignedOut {
+        // Ionicons logo-apple, logo-google, logo-github and mail-outline.
+        let icon = match row { 1 => "", 2 => "", 3 => "", _ => "" }
+        happy.ui.text(icon, x + 57.0, y + 22.0, 18.0, 400, ink, 1)
+        happy.ui.text(label, x + 85.0, y + 22.0, 14.0, 700, ink, 0)
+    } else {
+        view_center(label, x + 140.0, y + 22.0, 14.0, 700, ink)
+    }
+}
+
+priv fn view_copy(s: State, x: f64, y: f64, ink: u32) needs { happy.Platform } {
+    if s.phase is .SignedOut {
+        view_center("A hardened, high-performance control plane for your", x, y, 16.0, 400, ink)
+        view_center("agents, hosted by Happy.", x, y + 24.0, 16.0, 400, ink)
+        return
+    }
+    let label = match s.phase {
+        .Authorizing => "Finish signing in with your browser.",
+        .Connecting => "Connecting to your server…",
+        .NoServer => "No server is ready for this account.",
+        .Failed => if s.error.is_empty() { "Happy Cloud couldn’t connect." } else { s.error.clone() },
+        _ => "",
+    }
+    view_center(label, x, y, 16.0, 400, ink)
+}
+
+pub fn draw(s: State, e: happy.ui.Event) needs { happy.Platform } {
+    if s.phase is .Ready { return }
+    splash_draw(s.view.frame, e)
+    let center = e.width * 0.5
+    let ink: u32 = if e.dark { 0xffffffff } else { 0x14112eff }
+    let hero = std.num.clamp((e.height * 0.12).to_u64().to_f64(), 64.0, 144.0)
+    let title = std.num.min(hero + 204.0, e.height - 330.0)
+    let size = std.num.clamp(title - 48.0, 0.0, 208.0)
+    if size > 0.0 {
+        happy.ui.image("auth/cloud.png", center - size * 0.5, title - 20.0 - size, size, size, 1.0)
+    }
+    if s.phase is .Boot { return }
+    if title >= 28.0 {
+        view_center("Happy Cloud", center, title, 30.4, 700, ink)
+        let badge = (ink & 0xffffff00) | 0xc7
+        happy.ui.stroke(center + 97.5, title - 16.5, 37.0, 17.0, 3.5, 1.0, (ink & 0xffffff00) | 0x66)
+        view_center("BETA", center + 116.0, title - 8.0, 10.0, 700, badge)
+    }
+    view_copy(s, center, std.num.max(title + 44.0, 20.0), ink)
+    let count = view_count(s.phase)
+    let top = view_top(e.height, count)
+    for index in 0..count {
+        view_button(s, center - 140.0, top + index.to_f64() * 56.0, index + 1, ink, e.dark)
+    }
+    happy.ui.cursor(if s.view.hover == 0 { 0 } else { 1 })
+}
