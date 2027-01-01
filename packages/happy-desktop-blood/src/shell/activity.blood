@@ -17,6 +17,7 @@ priv struct Working {
     priv spinner_damage: u64 = 0
     priv now: u64 = 0
     priv reduced: bool = false
+    priv native: bool = false
     priv live: bool = false
     priv version: u64 = 0
     priv revision: u64 = 0
@@ -36,7 +37,7 @@ priv fn collect_mark(mut next: Working, old: Working, store: happy.workspace.Sto
 }
 
 priv fn visible_activity(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> Working {
-    let next = Working { now: e.now_ms, reduced: e.reduced_motion, live: true, version: s.visible_version, revision: store.revision }
+    let next = Working { now: e.now_ms, native: e.native, reduced: e.reduced_motion, live: true, version: s.visible_version, revision: store.revision }
     let i = first_visible(s.side)
     let end = s.side.offset + viewport(e)
     while i < s.side.slots.len() {
@@ -179,7 +180,10 @@ priv fn row_label(value: str, left: f64, cy: f64, right: f64, weight: u32, color
         highlight = happy.controls.mix_color(color, surface, 0.85)
     }
     happy.ui.clip(left, cy - 12.0, right - left, 24.0)
-    happy.ui.ramp_text(value, left, cy - 0.4, 14.0, weight, color, 0, center, radius, highlight, right - 14.0, right)
+    // Figtree's 14px line box places the baseline four points below its
+    // centre. The native text primitive already contributes 0.35 em.
+    let label_y = if working.native { cy + 4.0 - 14.0 * 0.35 } else { cy - 0.4 }
+    happy.ui.ramp_text(value, left, label_y, 14.0, weight, color, 0, center, radius, highlight, right - 14.0, right)
     happy.ui.restore()
 }
 
