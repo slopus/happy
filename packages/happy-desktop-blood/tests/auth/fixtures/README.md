@@ -1,5 +1,11 @@
 # Local Cloud verification
 
+## Shared controller
+
+After the package toolchain setup, run `bash tests/auth/integration-check.sh` from the package. This compiles the real shared controller as optimized Wasm in an isolated test entry. The in-memory platform drives the native and hosted flows with a simulated clock and deliberately reordered replies. It checks every controller transition. Separate platform and app runs are needed to check actual storage, browser cookies and rendered frames.
+
+## HTTP contract
+
 Run from the repository root with Node 24+ and permission to connect to this run's loopback listener.
 
 ```sh

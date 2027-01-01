@@ -1,0 +1,66 @@
+namespace happy.auth_test
+
+// Separate test entry point. The host sees request arguments through the
+// normal platform service, and only these non-secret state observations.
+priv fn slot() -> u64 needs { happy.Platform } {
+    let id = happy.Platform.slot(0)
+    if id != 0 { return id }
+    happy.Platform.slot(std.hot.box_new(happy.auth.new()))
+}
+
+@export("hb_auth_event")
+pub fn event(kind: u32, native: u32, now: f64, id: u32, status: u32, text: [u8]) needs { happy.Platform } {
+    let e = happy.ui.Event {
+        kind: happy.ui.kind(kind)
+        native: native != 0
+        now_ms: now.to_u64()
+        reduced_motion: true
+        width: 1280.0
+        height: 800.0
+        id: id
+        status: status
+        text: std.text.from_utf8_slice(text) ?? ""
+    }
+    std.hot.with_box_mut<happy.auth.State, ()>(slot()) { mut state => happy.auth.update(mut state, e) }
+}
+
+@export("hb_auth_action")
+pub fn action(code: u32, epoch: u64, text: [u8]) needs { happy.Platform } {
+    let value = std.text.from_utf8_slice(text) ?? ""
+    std.hot.with_box_mut<happy.auth.State, ()>(slot()) { mut state =>
+        match code {
+            1 => happy.auth.begin(mut state, .GitHub)
+            2 => happy.auth.cancel(mut state)
+            3 => happy.auth.retry(mut state)
+            4 => happy.auth.sign_out(mut state)
+            5 => happy.auth.switch_server(mut state, value)
+            6 => happy.auth.unauthorized(mut state, epoch)
+            7 => happy.auth.unavailable(mut state, epoch)
+            _ => {}
+        }
+    }
+}
+
+@export("hb_auth_observe")
+pub fn observe(field: u32, expected: [u8]) -> u64 needs { happy.Platform } {
+    let value = std.text.from_utf8_slice(expected) ?? ""
+    std.hot.with_box<happy.auth.State, u64>(slot()) { state =>
+        match field {
+            1 => state.active.epoch
+            2 => state.active.credential_revision
+            3 => if state.active.paused { 1 } else { 0 }
+            4 => if state.active.account_id == value { 1 } else { 0 }
+            5 => if state.active.server_id == value { 1 } else { 0 }
+            6 => if state.active.token.is_empty() { 1 } else { 0 }
+            _ => match state.phase {
+                .Boot => 0
+                .SignedOut => 1
+                .Authorizing => 2
+                .Connecting => 3
+                .NoServer => 4
+                .Failed => 5
+                .Ready => 6
+            }
+        }
+    }
+}
