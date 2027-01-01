@@ -61,3 +61,14 @@ test "off layout members retain root ownership, read fences and initial mentions
     assert root.avatar_dark_color == "#abcdef" && root.owner_left && root.group_id == "same"
     assert restored.directory[6].joined && !restored.directory[6].bot_tree && restored.directory[6].group_id == "same"
 }
+
+test "checklists retain their content mark and the same task identity across a split lift" {
+    let body = sidebar_example().replace("\"kind\":\"document\"", "\"kind\":\"todo_list\",\"id\":\"noteagent\",\"format\":1")
+    let .Some(snap) = snapshot_decode(body, "avery") else { assert false; return }
+    let restored = offline_faces_snapshot(snap)
+    let hit = sidebar_hit(restored.rows[9])
+    assert hit.key == "task:notes" && hit.kind == .Task && hit.content_kind == "todo_list"
+    assert hit.avatar.is_empty() && hit.icon.is_empty() && hit.emoji.is_empty()
+    let .Some(moved) = sidebar_reproject(restored.rows, sidebar_move_reply(), 0, 0) else { assert false; return }
+    assert moved.rows[8].parent_kind == .Folder && sidebar_hit(moved.rows[8]) == hit
+}

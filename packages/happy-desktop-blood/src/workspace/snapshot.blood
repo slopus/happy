@@ -232,6 +232,7 @@ priv fn sidebar_root(mut items: SidebarItems, directory: Vec<Hit>, root: Sidebar
         owner_left: root.owner_left_at.is_some(), system_key: (root.system_key ?? "").clone(),
         joined: bot || membership.is_some(), bot_tree: bot, unread_marker: membership ?? false,
     }
+    if !bot && root.about is .Some(content) { row.content_kind = content.kind.clone() }
     sidebar_picture(mut row, root.avatar)
     if root.owner_user_id is .Some(owner) && items.people.lookup(owner) is .Some(index) {
         row.owner_name = directory[index].title.clone()
