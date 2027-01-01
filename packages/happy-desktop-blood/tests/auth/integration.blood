@@ -40,6 +40,7 @@ pub fn action(code: u32, epoch: u64, text: [u8]) needs { happy.Platform } {
             9 => happy.auth.open_picker(mut state)
             10 => happy.auth.cancel_add(mut state)
             11 => happy.auth.directory_opened(mut state)
+            12 => happy.auth.note_discarded(mut state, epoch, value == "pending")
             _ => {}
         }
     }
@@ -75,6 +76,7 @@ pub fn observe(field: u32, expected: [u8]) -> u64 needs { happy.Platform } {
             17 => if happy.auth.adding_server(state) == value { 1 } else { 0 }
             18 => if happy.auth.add_failure(state).is_empty() { 0 } else { 1 }
             19 => state.active.roster_revision
+            20 => if happy.auth.discarded(state) { 1 } else { 0 }
             _ => match state.phase {
                 .Boot => 0
                 .SignedOut => 1

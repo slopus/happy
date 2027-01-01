@@ -8,7 +8,7 @@ BLOOD_DB=$(mktemp -d "$CACHE/db/cloud.XXXXXXXX")
 export BLOOD_DB
 trap 'rm -rf "$BLOOD_DB" "$TMPDIR"' EXIT
 mkdir -p "$TMPDIR/pkg/src"
-cp -R src/{auth,io,ui,session,platform.blood,shell/motion.blood,shell/placeholders.blood} tests/auth/integration.blood "$TMPDIR/pkg/src/"
+cp -R src/{auth,io,ui,session,platform.blood,shell/motion.blood,shell/placeholders.blood,shell/locale.blood,shell/locale_catalog.blood} tests/auth/integration.blood "$TMPDIR/pkg/src/"
 sed '/symbols: /a\
         common: Link { ld_flags: ["--allow-undefined"] }\
 ' package.blood > "$TMPDIR/pkg/package.blood"
