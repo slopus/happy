@@ -23,8 +23,22 @@ for (const family of ['tasks', 'bots', 'sidebar/folders', 'messaging/channels'])
         assert.equal(prepare(path.replace('node', `${family}/${bad}`)), 0);
     }
 }
+function member(url) {
+    return io.hb_avatar_prepare_scoped(url, url.length, 0, 0, 'account', 7, 'scope', 5, 'rev', 3, 0);
+}
+for (const id of ['u1', 'ext_a1']) {
+    const photo = `/v0/users/${id}/photo`;
+    assert.equal(prepare(photo), 0);
+    const scoped = member(photo);
+    assert.ok(scoped);
+    io.hb_avatar_release(scoped);
+    assert.equal(member(photo + '?size=64'), 0);
+}
+for (const id of ['u', 'ext_', 'ext_A', 'u1/avatar', 'a-b', 'a%2Fb', 'ext_' + 'a'.repeat(65)]) {
+    assert.equal(member(`/v0/users/${id}/photo`), 0);
+}
 const id = prepare(path);
-assert.ok(id && !io.hb_avatar(id, 0, 0, 32, 4));
+assert.ok(id && io.hb_avatar_state(id) === 1 && !io.hb_avatar(id, 0, 0, 32, 4));
 await Promise.resolve();
 io.hb_avatar_release(id);
 assert.ok(workers[0].terminated);
@@ -34,7 +48,19 @@ const next = prepare(location.origin + path);
 await Promise.resolve();
 workers[1].onmessage({data:{close: () => closes++}});
 assert.equal(paints, 1);
+assert.equal(io.hb_avatar_state(next), 2);
 io.hb_avatar_release(next);
+assert.equal(io.hb_avatar_state(next), 0);
+const failed = prepare(path);
+assert.equal(io.hb_avatar_state(failed), 1);
+await Promise.resolve();
+const failure = workers.at(-1).onmessage;
+await failure({data:null});
+await failure({data:null});
+assert.equal(io.hb_avatar_state(failed), 0);
+assert.equal(io.hb_avatar(failed, 0, 0, 32, 0), 0);
+assert.equal(paints, 2);
+io.hb_avatar_release(failed);
 assert.equal(closes, 2);
 const png = new Uint8Array(24);
 const header = new DataView(png.buffer);

@@ -138,7 +138,7 @@ values.set(key, a);
 await finishing.onmessage({data:{close() { closed++; }}});
 await waitTurn();
 assert.equal(closed, 1);
-assert.equal(paints, 0);
+assert.equal(paints, 1); // One retained local-only failure, no stale image completion.
 checkRevalidation();
 assert.ok(bind(a));
 assert.ok(get());

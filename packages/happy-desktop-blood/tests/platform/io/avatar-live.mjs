@@ -71,7 +71,7 @@ try {
         const memory = new WebAssembly.Memory({initial: 1});
         let count = 0, resolve;
         const ready = new Promise(r => { resolve = r; });
-        const io = createIO({memory: () => memory, context: () => ctx, invalidate: () => { count++; resolve(); }});
+        const io = createIO({memory: () => memory, context: () => ctx, invalidate: () => { count++; if (count === 2) resolve(); }});
         localStorage.setItem('engineering.happy.desktop.blood.signal.session', 'a'.repeat(32));
         new Uint8Array(memory.buffer).fill(97, 0, 32);
         if (!io.hb_bind_signal(0, 32)) throw Error('Synthetic session binding failed');
@@ -99,7 +99,7 @@ try {
     await browserRedirect.promise;
     clearTimeout(timeout);
     await page.evaluate(() => window.releaseRejected());
-    assert.equal(status.count, 1);
+    assert.equal(status.count, 2);
     assert.equal(status.corner[3], 0);
     assert.ok(status.inner[1] > 240 && status.inner[0] < 15 && status.inner[3] === 255);
     assert.ok(status.fallback);
