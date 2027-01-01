@@ -6,9 +6,15 @@ for per-file provenance and its notes about unconfirmed upstream licensing for
 cloud-variation, closed-lock, llama and tree. Both original MIT notices travel
 with the artwork. These files are local test build assets.
 
-- `sky-{light,dark}.png` are the grain backdrop's original first frame and its
-  two CSS overlays (`styles/onboarding-sky.css`), rasterized at 1280 × 800
-  in Chromium 149. They contain no text, branding, UI or controls.
+- `sky-{light,dark}{,-2x}.webp` retain the original VP8 color data from
+  `assets/backdrops/onboarding-sky-*`. A lossless alpha channel combines the
+  two fades from `styles/onboarding-sky.css` in one draw over `#f4f2ff` or
+  `#06050f`. At each normalized pixel center `(u,v)`, set `r` to the length
+  of `((u - 0.5) / 0.44, (v - 0.52) / 0.52)`. The halo `a` interpolates from
+  0.72 at the center to 0.40 at `r = 0.6` and zero at `r = 1`. The top fade
+  `b = 0.56 * max(0, 1 - v / 0.16)` scales the original 128 px fade with
+  window height, calibrated at 800 px. Pack `round(255 * (1-a) * (1-b))`
+  into the WebP ALPH chunk, preserving the original VP8 chunk and dimensions.
 - `cloud.png` is the transparent 416 px `assets/brand/cloud-liquid-metal-still.webp`
   decoded to PNG. Its native display size is 208 px.
 - Each of the six `CLOUD_DRIFT` scenes uses its own `assets/animations/<name>.json`.
