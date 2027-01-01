@@ -1,5 +1,15 @@
 namespace happy.auth
 
+test "the source sky keeps drifting after the six scenes settle and freezes at reduced motion" {
+    let clock = LaunchClock { elapsed_ms: 1500 }
+    assert grain_time(clock) == 0.5
+    clock.settled = true
+    clock.elapsed_ms = 90000
+    assert grain_time(clock) == 30.0
+    clock.reduced = true
+    assert grain_time(clock) == 0.0
+}
+
 test "the still mark samples the original shader at the requested density" {
     assert still_mark(208.0, 1.0) == "auth/cloud-208.png"
     assert still_mark(208.0, 1.5) == "auth/cloud.png"
