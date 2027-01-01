@@ -104,3 +104,16 @@ test "Canceling an add during rotation forgets the destination without losing th
     assert s.operation == .AddRefresh && s.request == 9
     assert s.saved.server_id == "two" && s.target == "two"
 }
+
+test "Escape dismisses a denied or offline add once and leaves unrelated recovery alone" {
+    let s = link_state()
+    s.add_error = "This server is no longer available."
+    assert dismiss_add_error(mut s)
+    assert add_failure(s).is_empty() && !dismiss_add_error(mut s)
+    s.operation = .Backoff
+    s.recovery = true
+    s.add_error = "Connect to Happy Cloud to open another server."
+    assert dismiss_add_error(mut s)
+    assert add_failure(s).is_empty() && s.operation == .Backoff && s.recovery
+    assert s.saved.server_id == "two" && s.target == "two"
+}

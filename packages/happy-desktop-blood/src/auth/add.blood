@@ -16,8 +16,17 @@ priv fn clear_add(mut s: State) {
     s.recovery = false
 }
 
+priv fn dismiss_add_error(mut s: State) -> bool {
+    if s.add_error.is_empty() { return false }
+    s.add_error = ""
+    true
+}
+
 pub fn cancel_add(mut s: State) needs { happy.Platform } {
-    if s.operation != .Add && s.operation != .AddRefresh { return }
+    if s.operation != .Add && s.operation != .AddRefresh {
+        if dismiss_add_error(mut s) { happy.ui.invalidate() }
+        return
+    }
     // A rotating account token may already have changed on the server.
     // Finish storing it even when the requested workspace is no longer wanted.
     if s.operation == .Add {
