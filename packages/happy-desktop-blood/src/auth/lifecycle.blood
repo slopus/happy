@@ -210,12 +210,22 @@ priv fn discard_server(mut s: State) {
     s.saved.server_expires = 0
 }
 
+priv fn saved_membership(s: State) -> bool {
+    if s.target.is_empty() { return false }
+    if s.saved.server_id == s.target || s.choice_write != 0 { return true }
+    for member in s.saved.local.servers {
+        if member.id == s.target { return true }
+    }
+    false
+}
+
 priv fn remove_target(mut s: State) needs { happy.Platform } {
     if selected(s.roster, s.target) is .Some(server) && server.id == s.target {
         clear_member(s, server.id, server.name)
     }
     if !s.native { retire_web_profile(); no_server(mut s); return }
     let revoked = s.target == s.saved.server_id && !s.saved.server_id.is_empty()
+    let persist = saved_membership(s)
     s.roster = s.roster.filter { server => server.id != s.target }
     prune_recent(mut s, happy.io.wall_ms())
     s.last_refresh = 0
@@ -224,10 +234,13 @@ priv fn remove_target(mut s: State) needs { happy.Platform } {
     s.target = s.queued_server.clone()
     s.queued_server = ""
     if revoked {
-        // Erase the revoked grant even if no eligible replacement exists or
-        // acquiring the next one fails before we could persist it.
         revoke(s.saved.server.refresh_token)
         discard_server(mut s)
+    }
+    if persist {
+        // A selection can be saved before it has a server grant. Retire it
+        // before requesting a replacement that may be delayed indefinitely.
+        if selected(s.roster, s.target) is .Some(next) { s.target = next.id.clone() }
         s.after_save = .Issue
         save(mut s)
         return
