@@ -8,7 +8,8 @@ pub fn server_placeholder(server: happy.session.Server) -> str {
 /// Resolve each visible server directly, never by a shared display name.
 priv fn server_tile(server: happy.session.Server, selected: bool, y: f64, p: happy.controls.Palette) needs { happy.Platform } {
     if !happy.ui.avatar(server.avatar_handle, 14.0, y, 36.0, 10.0) {
-        happy.ui.image(server_placeholder(server), 14.0, y, 36.0, 36.0, 1.0)
+        let seed = if server.slug.is_empty() { server.id } else { server.slug }
+        happy.controls.generated_tile(seed, 14.0, y, 36.0, 10.0, true)
     }
     if selected { happy.ui.rect(4.0, y + 15.5, 5.0, 5.0, 2.5, p.text) }
 }

@@ -21,9 +21,7 @@ pub fn generated_face(seed: str, cx: f64, cy: f64, size: f64, person: bool) need
     if seed.is_empty() { return }
     let left = cx - size * 0.5
     let top = cy - size * 0.5
-    happy.ui.round_clip(left, top, size, size, face_radius(size, person))
-    happy.ui.image(tile_path(seed), left, top, size, size, 1.0)
-    happy.ui.restore()
+    generated_tile(seed, left, top, size, face_radius(size, person), false)
 }
 
 pub fn emoji_face(value: str, cx: f64, cy: f64, size: f64, p: Palette) needs { happy.Platform } {

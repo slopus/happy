@@ -84,3 +84,10 @@ test "warm launch range equals visible roster at first paint, including a distan
     e.native = false
     assert launch_rail(50, 49, e).end == 0
 }
+
+
+test "live shader indices and licensed still numbers use the same UTF-8 seeds" {
+    assert happy.controls.generated_index("Studio") == 66
+    assert happy.controls.generated_index("orbit") == 144
+    assert happy.controls.generated_index("東京") == 55
+}
