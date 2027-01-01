@@ -1,0 +1,10 @@
+namespace happy.auth
+
+test "Directory pictures survive decoding and eligible server selection" {
+    let data = r#"{"account":{"id":"avery"},"servers":[{"id":"a","name":"studio","displayName":"Studio Lab","image":{"width":64,"height":64,"thumbhash":"synthetic","url":"https://api.happy-clusters.com/v1/servers/a/image?v=0000111122223333444455556666777788889999aaaabbbbccccddddeeeeffff"}},{"id":"b","name":"orbit","image":null}]}"#
+    let directory = std.json.decode<Directory>(data) catch { _ => { assert false; return } }
+    let servers = eligible(directory.servers)
+    assert servers.len() == 2 && servers[0].name == "studio" && display_name(servers[0]) == "Studio Lab"
+    assert std.json.encode(servers[0]).contains("/v1/servers/a/image?v=")
+    assert !std.json.encode(servers[1]).contains("/v1/servers/")
+}
