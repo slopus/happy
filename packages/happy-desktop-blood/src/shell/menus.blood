@@ -1,5 +1,7 @@
 namespace happy.shell
 
+pub fn is_add_open(s: State) -> bool { s.menu == .Account }
+
 priv fn menu_count(menu: Menu, store: happy.workspace.Store) -> u64 {
     match menu {
         .Theme => 4,
