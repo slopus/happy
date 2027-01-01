@@ -305,10 +305,10 @@ class CloudVaultsTest {
         eventually({ HappyReferences.markdown(text, session.references.references.value) }) {
             it == "[core](happy://computers/c1 \"mention\") [web](happy://repositories/r1 \"mention\")"
         }
-        // Held for the links, and still not offered; the server turning it on offers them.
+        // Held for the links, and still not offered; the server turning it on offers them once its snapshot is read again.
         assertEquals(emptyList<String>(), offered(session))
         agent.bootstrap = bootstrap("vaultsApi" to true, "computeLinks" to true)
-        connect()
+        agent.frames.send(Wire.hello("c0", gap = true))
         eventually({ offered(session).size }) { it == 3 }
     }
 
