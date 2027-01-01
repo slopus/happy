@@ -23,6 +23,10 @@ if [[ $(uname) == Darwin ]]; then
         -framework AppKit -framework Security -framework AuthenticationServices -framework ImageIO \
         tests/platform/io/avatar.m -o "$TMPDIR/avatar"
     "$TMPDIR/avatar"
+    if [[ ${1:-} == --avatars ]]; then
+        node tests/platform/io/avatar-live.mjs
+        exit 0
+    fi
     "$TMPDIR/mac-0" seed
     HAPPY_BLOOD_PROFILE="$TMPDIR/other" "$TMPDIR/mac-1" empty
     "$TMPDIR/mac-1" restore

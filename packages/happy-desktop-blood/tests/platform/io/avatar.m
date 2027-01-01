@@ -58,6 +58,13 @@ int main(int argc, const char **argv) {
         NSString *version = [@"a" stringByPaddingToLength:64 withString:@"a" startingAtIndex:0];
         NSString *directory = [@"https://api.happy-clusters.com/v1/servers/11111111-1111-4111-8111-111111111111/image?v=" stringByAppendingString:version];
         assert(avatarEndpoint(url) && avatarEndpoint(directory));
+        for (NSString *family in @[@"tasks", @"bots", @"messaging/channels", @"sidebar/folders"]) {
+            NSString *row = [url stringByReplacingOccurrencesOfString:@"node" withString:[family stringByAppendingString:@"/a12"]];
+            assert(avatarEndpoint(row));
+            for (NSString *bad in @[@"1a", @"x", @"a/b", @"../t1", @"a%2fb", @"T1", @"task:t1"]) {
+                assert(!avatarEndpoint([row stringByReplacingOccurrencesOfString:@"a12" withString:bad]));
+            }
+        }
         assert(!avatarEndpoint([url stringByAppendingString:@"&extra=1"]));
         assert(!avatarEndpoint([url stringByReplacingOccurrencesOfString:@"studio." withString:@"api."]));
         assert(!avatarEndpoint([url stringByReplacingOccurrencesOfString:@"studio." withString:@"user@studio."]));

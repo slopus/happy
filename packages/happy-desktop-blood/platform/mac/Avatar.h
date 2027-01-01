@@ -8,7 +8,7 @@ static BOOL avatarEndpoint(NSString *input) {
     static NSRegularExpression *allowed;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        NSString *node = @"(?!api\\.)[a-z0-9][a-z0-9-]{1,30}[a-z0-9]\\.happy-clusters\\.com/v0/node/avatar\\?size=64&theme=(?:light|dark)";
+        NSString *node = @"(?!api\\.)[a-z0-9][a-z0-9-]{1,30}[a-z0-9]\\.happy-clusters\\.com/v0/(?:node|(?:tasks|bots|sidebar/folders|messaging/channels)/[a-z][a-z0-9]{1,95})/avatar\\?size=64&theme=(?:light|dark)";
         NSString *account = @"api\\.happy-clusters\\.com/v1/servers/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/image\\?v=[0-9a-f]{64}";
         allowed = [NSRegularExpression regularExpressionWithPattern:
             [NSString stringWithFormat:@"\\Ahttps://(?:%@|%@)\\z", node, account] options:0 error:nil];
@@ -139,7 +139,7 @@ static void startAvatars(void) {
 
 uint32_t hb_avatar_prepare(const uint8_t *up, size_t un, const uint8_t *tp, size_t tn) {
     NSString *input = string(up, un, 1024);
-    if (!avatarEndpoint(input) || !tp || !tn || tn > 65536 || avatars.count >= 64) return 0;
+    if (!avatarEndpoint(input) || !tp || !tn || tn > 65536 || avatars.count >= 192) return 0;
     for (size_t i = 0; i < tn; i++) if (tp[i] < 33 || tp[i] > 126) return 0;
     NSURL *url = [NSURL URLWithString:input];
 #if HB_QA

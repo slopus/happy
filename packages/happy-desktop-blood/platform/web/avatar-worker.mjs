@@ -32,9 +32,9 @@ function bounded(w, h) {
     return w > 0 && h > 0 && w <= 4096 && h <= 4096 && w * h <= 4 * limit;
 }
 
-export async function prepareAvatar(theme) {
-    if (theme !== 'light' && theme !== 'dark') throw Error();
-    const response = await fetch(`/v0/node/avatar?size=64&theme=${theme}`, {
+export async function prepareAvatar(path) {
+    if (typeof path !== 'string' || !/^\/v0\/(?:node|(?:tasks|bots|sidebar\/folders|messaging\/channels)\/[a-z][a-z0-9]{1,95})\/avatar\?size=64&theme=(?:light|dark)$/.test(path)) throw Error();
+    const response = await fetch(path, {
         method: 'GET', mode: 'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
         headers: {Accept: 'image/png,image/jpeg,image/webp'}, referrerPolicy: 'no-referrer',
     });
