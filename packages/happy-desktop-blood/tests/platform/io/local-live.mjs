@@ -19,11 +19,22 @@ const fixture = existsSync(png) ? readFileSync(png) : (() => {
     return PNG.sync.write(image);
 })();
 const path = '/v0/node/avatar?size=64&theme=light';
+const previewOnly = process.argv.includes('--previews');
+const hold = [Promise.withResolvers(), Promise.withResolvers()];
 let images = 0, external = 0, blocked = 0;
 const server = createServer((req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'self'");
     if (req.method !== 'GET' || `http://${req.headers.host}` !== origin) return res.writeHead(400).end();
+    if (previewOnly) {
+        for (const [i, id] of ['u1', 'ext_a1'].entries()) {
+            if (req.url === `/qa/release/${i}`) { hold[i].resolve(); return res.writeHead(204).end(); }
+            if (req.url === `/v0/users/${id}/photo` && !req.headers.authorization) {
+                images++;
+                return hold[i].promise.then(() => i ? res.writeHead(404).end() : res.writeHead(200, {'Content-Type':'image/png'}).end(fixture));
+            }
+        }
+    }
     if (req.url === '/v0/guard') blocked++;
     const file = req.url.split('?')[0];
     if (file === '/') return res.writeHead(200, {'Content-Type':'text/html'}).end('<canvas width="108" height="108"></canvas>');
@@ -87,7 +98,44 @@ async function phase(action) {
         };
         const io = createIO(options);
         localStorage.setItem('engineering.happy.desktop.blood.signal.session', 'a'.repeat(32));
-        check(io.hb_bind_signal(...input((action === 'seed' ? '' : 'local:') + 'a'.repeat(32))), 'synthetic session binding');
+        check(io.hb_bind_signal(...input((['seed', 'previews'].includes(action) ? '' : 'local:') + 'a'.repeat(32))), 'synthetic session binding');
+        if (action === 'previews') {
+            const states = [];
+            const hash = 'nvgJPJpwd3eAh4d3d4eAcAj4eA==';
+            for (const [i, id] of ['u1', 'ext_a1'].entries()) {
+                const path = `/v0/users/${id}/photo`;
+                const identity = ['A', 'workspace', path, 'revision'];
+                const handle = io.hb_avatar_prepare_scoped(...input(path), ...input(''), ...input('A'),
+                    ...input('workspace'), ...input('revision'), 0);
+                check(handle && io.hb_avatar_state(handle) === 1, 'pending photo');
+                const visible = () => {
+                    ctx.clearRect(0, 0, 108, 108);
+                    return io.hb_avatar(handle, 0, 0, 108, 28);
+                };
+                const deadline = new Promise((_, reject) => setTimeout(() => reject(Error('preview timeout')), 4500));
+                const waiting = Promise.withResolvers();
+                pictureReady = waiting.resolve;
+                check(!visible() && io.hb_avatar_thumb(handle, ...input(hash)), 'cannot set preview');
+                await Promise.race([waiting.promise, deadline]);
+                check(io.hb_avatar_state(handle) === 1 && visible(), 'missing loading preview');
+                const preview = [...ctx.getImageData(54, 54, 1, 1).data];
+                check(preview[3] === 255 && preview[1] < 240 && ctx.getImageData(0, 0, 1, 1).data[3] === 0, 'preview pixels');
+                check(!(await readPicture(identity)).picture, 'preview persisted');
+                const done = Promise.withResolvers();
+                pictureReady = done.resolve;
+                await fetch(`/qa/release/${i}`);
+                await Promise.race([done.promise, deadline]);
+                const state = io.hb_avatar_state(handle), painted = visible();
+                const pixel = [...ctx.getImageData(54, 54, 1, 1).data];
+                const stored = !!(await readPicture(identity)).picture;
+                if (!i) check(state === 2 && painted && stored && pixel[1] > 240, 'confirmed photo missing');
+                else check(state === 0 && !painted && !stored && pixel[3] === 0, 'failed preview visible');
+                states.push({state, painted, stored, preview, pixel});
+                io.hb_avatar_release(handle);
+                check(!io.hb_avatar_state(handle) && !visible(), 'released photo remained');
+            }
+            return {phase:action, states};
+        }
         const submit = (op, a, s, k = '', v = '') => {
             offset = 0;
             const id = io.hb_local(op, ...input(a), ...input(s), ...input(k), ...input(v));
@@ -185,11 +233,12 @@ async function phase(action) {
     console.log(JSON.stringify(evidence));
 }
 try {
-    for (const step of ['seed', 'fault', 'restore']) await phase(step);
-    assert.equal(images, 1);
+    for (const step of previewOnly ? ['previews'] : ['seed', 'fault', 'restore']) await phase(step);
+    assert.equal(images, previewOnly ? 2 : 1);
     assert.equal(external, 0);
     assert.equal(blocked, 0);
-    console.log('IndexedDB process restart, forced rollback, incremental changes, scoped pictures and revocation passed with one image request');
+    if (previewOnly) console.log('Loading-only previews passed in both confirmed and failed worker paths');
+    else console.log('IndexedDB process restart, forced rollback, incremental changes, scoped pictures and revocation passed with one image request');
 } finally {
     await context?.close();
     server.close();
