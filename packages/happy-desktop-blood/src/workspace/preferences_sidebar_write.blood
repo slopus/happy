@@ -27,12 +27,17 @@ priv fn sidebar_body(cmd: SidebarCommand, mutation: str) -> str {
     let body = std.json.object()
     body.push("mutationId", .Str(mutation.clone()))
     match cmd.op {
-        .Move | .Hide => {
+        .Move | .Hide | .Folder | .SplitLeading | .SplitTrailing => {
             body.push("spaceId", .Str(cmd.space.clone()))
             body.push("item", .Str(cmd.item.clone()))
             if cmd.op == .Move {
                 body.push("widgetId", sidebar_nullable(cmd.widget))
                 body.push("afterItem", sidebar_nullable(cmd.after))
+            } else if cmd.op == .Folder {
+                body.push("afterItem", sidebar_nullable(cmd.after))
+            } else if cmd.op == .SplitLeading || cmd.op == .SplitTrailing {
+                body.push("onto", .Str(cmd.target.clone()))
+                body.push("side", .Str(if cmd.op == .SplitLeading { "leading" } else { "trailing" }))
             }
         },
         .Reorder => { body.push("afterWidgetId", sidebar_nullable(cmd.after)) },
@@ -47,6 +52,8 @@ priv fn sidebar_path(cmd: SidebarCommand) -> str {
     match cmd.op {
         .Move => "/v0/sidebar/entries/move",
         .Hide => "/v0/sidebar/entries/remove",
+        .Folder => "/v0/sidebar/folders/${cmd.target}/items/move",
+        .SplitLeading | .SplitTrailing => "/v0/sidebar/splits",
         .Reorder => "/v0/sidebar/widgets/${cmd.widget}",
         .Create => "/v0/sidebar/spaces/${cmd.space}/widgets",
         .MarkRead => "/v0/tasks/${cmd.item}/read",

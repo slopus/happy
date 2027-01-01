@@ -177,6 +177,18 @@ pub struct Settings {
 }
 
 @derive(Eq)
+pub struct Profile {
+    pub available: bool = false,
+    pub saved: bool = false,
+    pub name: str = "",
+    pub email: str = "",
+    pub version: str = "",
+    pub saving: bool = false,
+    pub pending_sync: bool = false,
+    pub error: str = "",
+}
+
+@derive(Eq)
 pub struct ProfileStatus {
     pub available: bool = false,
     pub emoji: str = "",
@@ -251,6 +263,7 @@ pub struct Store {
     pub search: Search = Search {},
     pub settings: Settings = Settings {},
     pub devices: DeviceDirectory = DeviceDirectory {},
+    pub profile: Profile = Profile {},
     pub status: ProfileStatus = ProfileStatus {},
     priv engine: Engine = Engine {},
     priv disk: Disk = Disk {},

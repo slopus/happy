@@ -7,7 +7,7 @@ import { createWorkspace, envelope, scopes } from './workspace.mjs';
 function capture(t, options) {
   const fixture = createWorkspace(options);
   t.after(() => fixture.close());
-  async function request(path, scope = scopes.Studio, body, method = body ? 'POST' : 'GET') {
+  async function request(path, scope = scopes.Studio, body, method = body ? 'POST' : 'GET', headers = {}) {
     const res = Object.assign(new EventEmitter(), {
       chunks: [],
       writeHead(status, headers) { Object.assign(this, { status, headers }); return this; },
@@ -16,7 +16,7 @@ function capture(t, options) {
       end(data) { this.write(data); this.emit('close'); },
       json() { return JSON.parse(this.chunks[0]); },
     });
-    const req = Object.assign(body ? [Buffer.from(JSON.stringify(body))] : [], { method, url: `/v0/${path}` });
+    const req = Object.assign(body ? [Buffer.from(JSON.stringify(body))] : [], { method, headers, url: `/v0/${path}` });
     await fixture.workspace(req, res, scope);
     return res;
   }
@@ -203,4 +203,75 @@ test('the populated layout keeps both pin sizes, grouped entries and a nested ch
   }
   const grouped = [...sidebar.entries.map(e => e.item), ...sidebar.folders[0].items, ...sidebar.splits[0].items];
   assert.deepEqual(grouped.filter(item => item.startsWith('task:')).sort(), tasks.map(t => `task:${t.id}`).sort());
+});
+
+test('a stale conditional profile edit echoes the current version without replacing it', async t => {
+  const { studio, request } = capture(t);
+  const { profile } = (await request('profile')).json();
+  const update = (version, body) => request('profile', scopes.Studio, body, 'PATCH', { 'if-match': `"${version}"` });
+  const stream = await request('events/stream');
+  const changed = (await update(profile.version, { name: 'Avery C.', email: 'git@example.test', mutationId: 'edit' })).json();
+  assert.notEqual(changed.profile.version, profile.version);
+  assert.equal(changed.profile.email, 'git@example.test');
+  assert.equal(changed.profile.name, 'Avery C.');
+  assert.deepEqual(studio.snapshot().profile, changed.profile);
+  assert.equal(studio.snapshot().teammates[0].name, changed.profile.name);
+  assert.equal((await request('profile', scopes.Orbit)).json().profile.name, 'Avery Chen');
+  assert.match(stream.chunks.at(-1), /"mutationId":"edit"/);
+  const stale = await update(profile.version, { name: 'Stale' });
+  assert.equal(stale.status, 409);
+  assert.equal(stale.json().currentVersion, changed.profile.version);
+  assert.deepEqual(stale.json().profile, changed.profile);
+  assert.equal((await update('bad', { name: 'Invalid' })).status, 400);
+  assert.equal(stream.chunks.length, 2);
+  assert.equal((await update(changed.profile.version, { email: null })).json().profile.email, null);
+});
+
+
+test('folder and split changes preserve children, reject invalid moves and replay a lost creation', async t => {
+  const { studio, request } = capture(t, { populated: true });
+  const write = (path, body, method = 'POST') => request(`sidebar/${path}`, scopes.Studio, body, method);
+  const spaceId = 'home';
+  const initial = studio.snapshot().sidebar;
+  const folder = initial.folders[0];
+  const pair = initial.splits[0];
+  const [item, onto] = initial.entries.slice(-2).map(e => e.item);
+  const split = { spaceId, item, onto, side: 'leading', mutationId: 'pair' };
+  studio.loseNextAck('layout');
+  assert.equal((await write('splits', split)).destroyed, true);
+  const retry = (await write('splits', split)).json();
+  assert.deepEqual(retry.splits.find(s => s.id === retry.splitId).items, [item, onto]);
+  assert.equal(retry.revision, 2);
+  assert.equal(studio.metrics().operations.layout.commits, 1);
+  assert.equal(studio.metrics().endpoints['POST /v0/sidebar/splits'].distinctMutations, 1);
+  const invalid = await write('entries/move', { spaceId, item: `split:${pair.id}`, widgetId: 'empty' });
+  assert.equal(invalid.status, 400);
+  const path = `splits/${retry.splitId}`;
+  assert.equal((await write(path, { ratio: 0.81 }, 'PATCH')).status, 400);
+  const swapped = (await write(path, { items: [onto, item], ratio: 0.2 }, 'PATCH')).json();
+  assert.equal(swapped.revision, 3);
+  assert.deepEqual(swapped.splits.at(-1).items, [onto, item]);
+  const loose = (await write(path, {}, 'DELETE')).json();
+  assert.deepEqual(loose.entries.slice(-2).map(e => e.item), [onto, item]);
+  const nested = (await write(`folders/${folder.id}/items/move`, { spaceId, item, afterItem: null })).json();
+  assert.deepEqual(nested.folders[0].items, [item, ...folder.items]);
+  assert.equal(nested.entries.some(e => e.item === item), false);
+  const child = (await write('entries/move', { spaceId, item, widgetId: 'empty', afterItem: null })).json();
+  assert.deepEqual(child.folders[0].items, folder.items);
+  assert.equal(child.entries.find(e => e.widgetId === 'empty').item, item);
+  const dissolved = (await write('entries/remove', { spaceId, item: pair.items[0] })).json();
+  assert.equal(dissolved.splits.length, 0);
+  assert.ok(dissolved.entries.some(e => e.item === pair.items[1]));
+  assert.ok(dissolved.hidden.some(e => e.item === pair.items[0]));
+  const ungrouped = (await write(`folders/${folder.id}`, {}, 'DELETE')).json();
+  const joined = { spaceId, items: folder.items, name: 'Review', mutationId: 'local-folder' };
+  const saved = (await write('folders', joined)).json();
+  assert.equal(saved.revision, ungrouped.revision + 1);
+  assert.deepEqual((await write('folders', joined)).json(), saved);
+  assert.equal(saved.folders[0].id, saved.folderId);
+  assert.equal(saved.folders[0].createdBy, scopes.Studio.userId);
+  const deleted = (await write('widgets/empty', {}, 'DELETE')).json();
+  assert.equal(deleted.entries.find(e => !e.widgetId).item, item);
+  assert.equal((await write('entries/move', { item, spaceId, widgetId: 'empty' })).status, 400);
+  assert.equal(studio.snapshot().sidebar.revision, deleted.revision);
 });

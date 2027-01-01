@@ -1,0 +1,57 @@
+namespace happy.workspace
+
+// QA entry only. Operation counts and commit state, never identities, values,
+// mutation tokens, selected item names, query text or network coordinates.
+@derive(std.Json)
+priv struct CheckpointProbe {
+    priv localChecked: bool,
+    priv restored: bool,
+    priv generation: str,
+    priv reading: bool,
+    priv writing: bool,
+    priv dirty: bool,
+    priv error: bool,
+    priv pending: u64,
+    priv pendingSettings: u64,
+    priv pendingPlacement: bool,
+    priv pendingStatus: bool,
+    priv savedLocally: bool,
+    priv actionSequence: u64,
+    priv confirmedSequence: u64,
+    priv sidebarRevision: u64,
+    priv cursor: str,
+    priv updateBatches: u64,
+}
+
+pub fn checkpoint_probe(s: Store) -> str {
+    let settings = s.actions.preferences.edits.len()
+    let placement = s.sidebar_edit.saving && s.actions.layout.command.op != .MarkRead
+    let pending = settings
+    if placement { pending += 1 }
+    if s.status.saving { pending += 1 }
+    std.json.encode(CheckpointProbe {
+        localChecked: s.local_checked, restored: s.restored, generation: s.disk.generation.clone(),
+        reading: s.disk.read != 0, writing: s.disk.write != 0, dirty: disk_changed(s), error: !s.local_error.is_empty(),
+        pending, pendingSettings: settings, pendingPlacement: placement, pendingStatus: s.status.saving,
+        savedLocally: s.restored && !s.disk.generation.is_empty() && s.disk.serial == s.disk.confirmed &&
+            !s.disk.dirty.actions && s.disk.flight.actions.is_empty() && s.local_error.is_empty(),
+        actionSequence: s.disk.serial, confirmedSequence: s.disk.confirmed,
+        sidebarRevision: s.sidebar_revision, cursor: s.event_cursor.clone(), updateBatches: s.disk.index.batches,
+    })
+}
+
+test "QA checkpoint counts actions without exposing the account or the edit" {
+    let s = Store { account_id: "private-account", restored: true, local_checked: true }
+    s.status.saving = true
+    s.status.text = "private-status"
+    s.disk.generation = "5"
+    s.disk.serial = 2
+    s.disk.confirmed = 1
+    let text = checkpoint_probe(s)
+    assert !text.contains("private")
+    let pending: CheckpointProbe = std.json.decode(text)?
+    assert pending.pending == 1 && pending.pendingStatus && !pending.savedLocally
+    s.disk.confirmed = 2
+    let saved: CheckpointProbe = std.json.decode(checkpoint_probe(s))?
+    assert saved.savedLocally && saved.pending == 1
+}

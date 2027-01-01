@@ -1,0 +1,72 @@
+namespace happy.workspace
+
+// A large baseline can span several callbacks. Only the final send freezes
+// the cursor, pending actions and metadata. A change to a prepared page drops
+// that page immediately. A move or replacement discards the entire preparation.
+priv struct PreparedPage {
+    priv changes: str,
+    priv size: DiskSize,
+}
+
+priv struct DiskStage {
+    priv pages: Map<u64, PreparedPage> = Map.new(),
+    priv next: u64 = 0,
+    priv bytes: u64 = 0,
+    priv revisit: Vec<u64> = [],
+    priv retry: u64 = 0,
+}
+
+priv fn disk_invalidate(mut stage: DiskStage, key: u64) {
+    if stage.next == 0 { return }
+    let .Some(page) = stage.pages.remove(key) else { return }
+    stage.bytes -= page.changes.len()
+    // A constantly active page cannot postpone the first save indefinitely.
+    // Give each page at most one extra turn before the final pass.
+    if stage.revisit.len() < stage.next { stage.revisit.push(key) }
+}
+
+priv fn disk_prepare_page(mut s: Store, key: u64) -> bool {
+    let text = disk_encode(s, key)
+    if text.is_empty() { return false }
+    let index = DiskIndex {}
+    if s.disk.index.sizes.get_view(key) is .Some(previous) {
+        let _ = disk_size(mut index, key, previous)
+    }
+    let changes = "["
+    if !disk_put(mut changes, mut index, key, text) { return false }
+    let .Some(size) = index.sizes.get_view(key) else { return false }
+    if s.disk.stage.bytes + changes.len() > 41943040 { return false }
+    s.disk.stage.bytes += changes.len()
+    s.disk.stage.pages.insert(key, PreparedPage { changes: move changes, size: size.to_owned() })
+    true
+}
+
+// Return true when the active scope is ready to submit atomically. A normal
+// incremental commit or a small workspace never enters this path.
+priv fn disk_prepared(mut s: Store) -> bool {
+    let rows = if s.disk.dirty.rows { disk_pages(s.rows.len()) } else { 0 }
+    let hits = if s.disk.dirty.hits { disk_pages(s.directory.len()) } else { 0 }
+    if rows + hits <= 12 || rows + hits > 4093 { return true }
+    let bytes = s.disk.stage.bytes
+    let count: u64 = 0
+    while count < 12 && s.disk.stage.bytes - bytes < 393216 {
+        let key: u64 = 0
+        if s.disk.stage.next < rows + hits {
+            let i = s.disk.stage.next
+            s.disk.stage.next += 1
+            key = if i < rows { disk_row_key(i) } else { disk_hit_key(i - rows) }
+        } else if s.disk.stage.retry < s.disk.stage.revisit.len() {
+            key = s.disk.stage.revisit[s.disk.stage.retry]
+            s.disk.stage.retry += 1
+        } else { return true }
+        if !disk_prepare_page(mut s, key) { return true }
+        count += 1
+    }
+    false
+}
+
+priv fn disk_prepared_put(mut body: str, mut index: DiskIndex, key: u64, page: PreparedPage) {
+    if body.len() > 1 { body.push(",") }
+    body.push(page.changes[1..page.changes.len()])
+    let _ = disk_size(mut index, key, page.size)
+}

@@ -1,0 +1,34 @@
+namespace happy.workspace
+
+@derive(std.Json)
+priv struct SidebarProfileReply { priv profile: SidebarProfile }
+
+/// Only a bootstrap may establish the member. Reads and edit acknowledgments
+/// need the same saved, versioned profile the request was issued against.
+priv fn sidebar_profile_decode(text: str, user_id: str) -> Option<Snapshot> {
+    if user_id.is_empty() || text.len() > 1024 * 1024 { return .None }
+    let reply: SidebarProfileReply = std.json.decode(text) catch { std.json.Bad { .. } => return .None }
+    if reply.profile.user_id != user_id || !reply.profile.saved || reply.profile.version.is_empty() { return .None }
+    let result = Snapshot {}
+    sidebar_profile(mut result, reply.profile)
+    return .Some(move result)
+}
+
+priv fn sidebar_profile(mut result: Snapshot, profile: SidebarProfile) {
+    result.user_id = profile.user_id.clone()
+    result.account_name = profile.name.clone()
+    result.email = (profile.email ?? "").clone()
+    result.avatar = sidebar_thumbhash(profile.photo)
+    result.profile_version = profile.version.clone()
+    result.profile_saved = profile.saved
+    result.profile_updated_at = profile.updated_at
+    if profile.status is .Some(status) {
+        result.status_emoji = (status.emoji ?? "").clone()
+        result.status_text = status.text.clone()
+        result.status_updated_at = status.updated_at
+    } else {
+        // A cleared status has no timestamp of its own. The profile write
+        // still orders that clear relative to edits from another device.
+        result.status_updated_at = profile.updated_at
+    }
+}

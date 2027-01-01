@@ -1,25 +1,56 @@
 namespace happy.workspace
 
-/// Project one pending placement without cloning rows or mutating the
-/// confirmed layout. Every slot still indexes the live authoritative row.
+/// Pending splits point at both physical rows. They have no server ID yet.
+@derive(Copy, Eq)
+pub struct SidebarPair { pub leading: u64, pub trailing: u64 }
+
+@derive(Copy)
+priv struct Cut { priv start: u64, priv count: u64 }
+
+/// A placement cuts at most three ranges out of the original projection and
+/// inserts at most one range. No row is copied, including for a long list.
 pub struct SidebarView {
     pub widgets: Vec<Widget> = [],
     pub recents_start: u64 = 0,
     pub row_end: u64 = 0,
+    priv cuts: Vec<Cut> = [],
     priv source: u64 = 0,
     priv length: u64 = 0,
     priv target: u64 = 0,
-    priv hidden: bool = false,
+    priv from_depth: u64 = 0,
+    priv to_depth: u64 = 0,
+    priv lift_start: u64 = 0,
+    priv lift_end: u64 = 0,
+    priv pair: Option<SidebarPair> = .None,
+}
+
+pub fn sidebar_pair(view: SidebarView, position: u64) -> Option<SidebarPair> {
+    if position == view.target { view.pair } else { .None }
 }
 
 pub fn sidebar_row(view: SidebarView, position: u64) -> u64 {
-    if view.length == 0 { return position }
+    if view.cuts.is_empty() { return position }
     let at = position
-    if !view.hidden && position >= view.target {
+    if position >= view.target {
         if position - view.target < view.length { return view.source + (position - view.target) }
         at -= view.length
     }
-    if at >= view.source { at + view.length } else { at }
+    for cut in view.cuts {
+        if cut.start > at { break }
+        at += cut.count
+    }
+    at
+}
+
+pub fn sidebar_depth(view: SidebarView, position: u64, depth: u64) -> u64 {
+    if position >= view.target && position - view.target < view.length {
+        if view.pair.is_some() { return 0 }
+        if depth >= view.from_depth { return depth - view.from_depth + view.to_depth }
+    } else if view.lift_end != 0 && depth != 0 {
+        let index = sidebar_row(view, position)
+        if index >= view.lift_start && index < view.lift_end { return depth - 1 }
+    }
+    depth
 }
 
 priv fn ordered_widgets(widgets: Vec<Widget>, id: str, after: str) -> Vec<Widget> {
@@ -40,52 +71,99 @@ priv fn ordered_widgets(widgets: Vec<Widget>, id: str, after: str) -> Vec<Widget
 
 priv fn subtree_end(rows: Vec<Row>, root: u64, end: u64) -> u64 {
     let at = root + 1
-    while at < end && rows[at].depth != 0 { at += 1 }
+    while at < end && rows[at].depth > rows[root].depth { at += 1 }
     at
 }
 
-// A moved entry carries its full subtree. Only ranges of affected sections
-// change. A newly requested section has no server ID until creation succeeds.
-priv fn preview_entry(mut view: SidebarView, s: Store, space: Space, cmd: SidebarCommand) {
-    let from = space.row_end
-    let anchor = space.row_end
-    for i in space.row_start..space.row_end {
-        if s.rows[i].depth != 0 { continue }
-        if s.rows[i].item == cmd.item { from = i }
-        if !cmd.after.is_empty() && s.rows[i].item == cmd.after && s.rows[i].section == cmd.widget { anchor = i }
-        if from != space.row_end && (cmd.after.is_empty() || anchor != space.row_end) { break }
-    }
-    if from == space.row_end || (!cmd.after.is_empty() && anchor == space.row_end) { return }
-    let count = subtree_end(s.rows, from, space.row_end) - from
-    let target = space.recents_start
-    let destination = cmd.widget.clone()
-    if cmd.op == .Create {
-        destination = "pending:section"
-        view.widgets.push(Widget { id: destination.clone(), kind: pin_name(cmd.style), row_start: target, row_end: target })
-    } else if !destination.is_empty() {
-        let found = false
-        for widget in space.widgets {
-            if widget.id == destination { target = widget.row_start; found = true; break }
+priv fn cut_rows(mut view: SidebarView, start: u64, count: u64) {
+    let item = Cut { start, count }
+    for cut in mut view.cuts {
+        if cut.start > item.start {
+            let next = cut
+            cut = item
+            item = next
         }
-        if !found { return }
     }
-    if anchor != space.row_end { target = subtree_end(s.rows, anchor, space.row_end) }
-    if from < target { target -= count }
-    view.source = from
-    view.length = count
-    view.target = target
-    view.hidden = cmd.op == .Hide
+    view.cuts.push(item)
+}
+
+priv fn resolve_bands(mut view: SidebarView, space: Space, dest: str, before: u64) {
+    view.target = before
+    for cut in view.cuts {
+        if cut.start < before { view.target -= cut.count }
+        view.row_end -= cut.count
+    }
+    view.row_end += view.length
     let at = space.row_start
     for widget in mut view.widgets {
         let n = widget.row_end - widget.row_start
-        if from >= widget.row_start && from < widget.row_end { n -= count }
-        if !view.hidden && widget.id == destination { n += count }
+        for cut in view.cuts {
+            if cut.start >= widget.row_start && cut.start < widget.row_end { n -= cut.count }
+        }
+        if widget.id == dest { n += view.length }
         widget.row_start = at
         at += n
         widget.row_end = at
     }
     view.recents_start = at
-    if view.hidden { view.row_end -= count }
+}
+
+// Compute the insertion boundary using the original section and parent.
+// Removing a split face also removes the old header and promotes its peer.
+priv fn preview_entry(mut view: SidebarView, s: Store, space: Space, cmd: SidebarCommand) {
+    let .Some(from) = sidebar_source(s.rows, space, cmd.item) else { return }
+    let row = s.rows[from]
+    let end = space.row_end
+    let target = space.recents_start
+    let destination = cmd.widget.clone()
+    let pair = cmd.op == .SplitLeading || cmd.op == .SplitTrailing
+    if pair {
+        let .Some(onto) = sidebar_source(s.rows, space, cmd.target) else { return }
+        if s.rows[onto].depth != 0 || onto == from || !split_member(s.rows[onto]) { return }
+        target = onto
+        destination = s.rows[onto].section.clone()
+        view.pair = if cmd.op == .SplitLeading {
+            .Some(SidebarPair { leading: from, trailing: onto })
+        } else { .Some(SidebarPair { leading: onto, trailing: from }) }
+        cut_rows(mut view, onto, subtree_end(s.rows, onto, end) - onto)
+    } else if cmd.op == .Folder {
+        let .Some(folder) = sidebar_source(s.rows, space, "folder:${cmd.target}") else { return }
+        if s.rows[folder].kind != .Folder || s.rows[folder].id != cmd.target { return }
+        target = folder + 1
+        destination = s.rows[folder].section.clone()
+        view.to_depth = 1
+    } else if cmd.op == .Create {
+        destination = "pending:section"
+        view.widgets.push(Widget { id: destination.clone(), kind: pin_name(cmd.style), row_start: target, row_end: target })
+    } else if !destination.is_empty() {
+        let found = for widget in space.widgets {
+            if widget.id == destination { target = widget.row_start; break true }
+        } else { false }
+        if !found { return }
+    }
+    if !cmd.after.is_empty() {
+        let .Some(anchor) = sidebar_source(s.rows, space, cmd.after) else { return }
+        if cmd.op == .Folder {
+            if s.rows[anchor].parent_kind != .Folder || s.rows[anchor].parent_id != cmd.target { return }
+        } else if s.rows[anchor].depth != 0 || s.rows[anchor].section != cmd.widget { return }
+        target = subtree_end(s.rows, anchor, end)
+    }
+    if row.depth == 1 && row.parent_kind == .Split {
+        let parent = from - 1
+        while parent > space.row_start && s.rows[parent].depth > 0 { parent -= 1 }
+        view.lift_start = parent + 1
+        view.lift_end = subtree_end(s.rows, parent, end)
+        cut_rows(mut view, parent, 1)
+    }
+    let count = subtree_end(s.rows, from, end) - from
+    cut_rows(mut view, from, count)
+    view.source = from
+    view.from_depth = row.depth
+    if view.pair is .Some(joined) {
+        view.source = joined.leading
+        view.length = 1
+    } else if cmd.op != .Hide { view.length = count }
+    resolve_bands(mut view, space, destination, target)
 }
 
 pub fn sidebar_view(s: Store, space: Space) -> SidebarView {
@@ -95,7 +173,7 @@ pub fn sidebar_view(s: Store, space: Space) -> SidebarView {
     if cmd.space != space.id || cmd.revision != s.sidebar_revision { return view }
     match cmd.op {
         .Reorder => { view.widgets = ordered_widgets(space.widgets, cmd.widget, cmd.after) },
-        .Move | .Hide | .Create => { preview_entry(mut view, s, space, cmd) },
+        .Move | .Hide | .Create | .Folder | .SplitLeading | .SplitTrailing => { preview_entry(mut view, s, space, cmd) },
         .MarkRead | .Pin => {},
     }
     view

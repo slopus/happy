@@ -84,6 +84,11 @@ priv fn disk_body(s: Store, mut index: DiskIndex, mut flight: DiskFlight, keys: 
         if key >= 3 && key < 5000 && appended { continue }
         let old = index.sizes.get(key) ?? DiskSize { bytes: 0, parts: 0 }
         flight.previous.push(DiskUndo { key, size: old })
+        if s.disk.stage.pages.get_view(key) is .Some(page) {
+            disk_prepared_put(mut body, mut index, key, page)
+            if body.len() > 41943040 { return .None }
+            continue
+        }
         let text = if key == 0 { std.json.encode(header) }
             else if key >= 9500 {
                 if compact { "" } else { disk_updates(s, index.batches) }
@@ -139,6 +144,7 @@ priv fn disk_send(mut s: Store, generation: str) -> bool needs { happy.Platform 
     s.disk.flight = move flight
     s.disk.cursor = s.event_cursor.clone()
     s.disk.write = id
+    s.disk.stage = DiskStage {}
     s.disk.dirty = DiskDirty {}
     s.disk.due = 0
     s.disk.wake = 0
