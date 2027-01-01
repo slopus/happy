@@ -286,6 +286,28 @@ export function createIO({memory, receive, context, invalidate, storageWorker}, 
         });
         return id;
     }
+    function send(method, url, headers, body, sse) {
+        return begin(sse ? 13 : 9, async (control, emit) => {
+            const {signal} = control;
+            let timer;
+            function activity() {
+                clearTimeout(timer);
+                timer = setTimeout(() => control.abort(), sse ? 45000 : 30000);
+            }
+            activity();
+            try {
+                const res = await fetch(url, {method, headers, body: body || undefined, signal, mode: 'same-origin',
+                    cache: 'no-store', redirect: 'error', credentials: 'same-origin', referrerPolicy: 'same-origin'});
+                if (signal.aborted || res.redirected || (res.status >= 300 && res.status < 400)) return [0];
+                if (!sse) return [res.status, await readBody(res.body?.getReader())];
+                if (res.status >= 400) return [res.status];
+                if (res.status !== 200 || !/^text\/event-stream(?:;|$)/i.test(res.headers.get('Content-Type'))) return [0];
+                emit(200);
+                await stream(res.body.getReader(), activity, emit, signal);
+                return [0];
+            } finally { clearTimeout(timer); }
+        });
+    }
     const {hb_local, cancelLocal} = createLocal({begin, bytes, text, storageWorker, onClear:revoke});
     return {
         hb_local,
@@ -357,6 +379,18 @@ export function createIO({memory, receive, context, invalidate, storageWorker}, 
                 return 1;
             } catch { return 0; }
         },
+        hb_profile_patch(up, un, tp, tn, vp, vn, bp, bn) {
+            try {
+                const path = '/v0/profile', input = text(up, un, 1024), version = text(vp, vn, 36);
+                if (tn || input !== path && input !== location.origin + path || !workspaceRoot.test(hostOrigin + '/') ||
+                    !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(version)) return 0;
+                const body = text(bp, bn, 65536);
+                const value = JSON.parse(body);
+                if (!value || typeof value !== 'object' || Array.isArray(value) || !Object.keys(value).length) return 0;
+                return send('PATCH', hostedURL(path), {Accept:'application/json', 'Content-Type':'application/json',
+                    'If-Match':version}, body, false);
+            } catch { return 0; }
+        },
         hb_request(mode, mp, mn, up, un, tp, tn, bp, bn) {
             try {
                 const method = text(mp, mn, 8), url = hostedURL(text(up, un, 16384));
@@ -369,26 +403,7 @@ export function createIO({memory, receive, context, invalidate, storageWorker}, 
                 const headers = {Accept: sse ? 'text/event-stream' : 'application/json'};
                 if (imageRefs) headers['X-Happy-Image-Refs'] = '1';
                 if (method !== 'GET') headers['Content-Type'] = mode === 1 ? 'application/x-www-form-urlencoded' : 'application/json';
-                return begin(sse ? 13 : 9, async (control, emit) => {
-                    const {signal} = control;
-                    let timer;
-                    function activity() {
-                        clearTimeout(timer);
-                        timer = setTimeout(() => control.abort(), sse ? 45000 : 30000);
-                    }
-                    activity();
-                    try {
-                        const res = await fetch(url, {method, headers, body: body || undefined, signal, mode: 'same-origin',
-                            cache: 'no-store', redirect: 'error', credentials: 'same-origin', referrerPolicy: 'same-origin'});
-                        if (signal.aborted || res.redirected || (res.status >= 300 && res.status < 400)) return [0];
-                        if (!sse) return [res.status, await readBody(res.body?.getReader())];
-                        if (res.status >= 400) return [res.status];
-                        if (res.status !== 200 || !/^text\/event-stream(?:;|$)/i.test(res.headers.get('Content-Type'))) return [0];
-                        emit(200);
-                        await stream(res.body.getReader(), activity, emit, signal);
-                        return [0];
-                    } finally { clearTimeout(timer); }
-                });
+                return send(method, url, headers, body, sse);
             } catch { return 0; }
         },
     };

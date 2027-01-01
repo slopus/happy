@@ -673,6 +673,46 @@ uint32_t hb_request(uint32_t mode, const uint8_t *mp, size_t mn, const uint8_t *
     return startRequest(request, mode == 2 ? Stream : Http, nil);
 }
 
+// The sole conditional write allowed by this ABI. No caller-provided method,
+// arbitrary headers, alternate origin or redirect destination is accepted.
+static NSMutableURLRequest *profilePatch(NSString *input, NSString *token, NSString *version, NSData *body) {
+    if (!input || !version || !token.length || !body.length || body.length > 65536 ||
+        [input rangeOfString:@"\\Ahttps://(?!api\\.)[a-z0-9][a-z0-9-]{1,30}[a-z0-9]\\.happy-clusters\\.com/v0/profile\\z"
+                      options:NSRegularExpressionSearch].location == NSNotFound ||
+        [version rangeOfString:@"\\A[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}\\z"
+                        options:NSRegularExpressionSearch].location == NSNotFound) return nil;
+    for (NSUInteger i = 0; i < token.length; i++) {
+        unichar c = [token characterAtIndex:i];
+        if (c < 33 || c > 126) return nil;
+    }
+    NSDictionary *object = [NSJSONSerialization JSONObjectWithData:body options:0 error:nil];
+    if (![object isKindOfClass:NSDictionary.class] || !object.count) return nil;
+    NSURL *url = secureURL(input);
+    if (!url) return nil;
+#if HB_QA
+    url = fixture(url);
+    if (!url) return nil;
+#else
+    if (isolated()) return nil;
+#endif
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
+    request.HTTPMethod = @"PATCH";
+    request.HTTPBody = body;
+    [request setValue:[@"Bearer " stringByAppendingString:token] forHTTPHeaderField:@"Authorization"];
+    [request setValue:version forHTTPHeaderField:@"If-Match"];
+    [request setValue:@"application/json" forHTTPHeaderField:@"Accept"];
+    [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+    return request;
+}
+
+uint32_t hb_profile_patch(const uint8_t *up, size_t un, const uint8_t *tp, size_t tn,
+                          const uint8_t *vp, size_t vn, const uint8_t *bp, size_t bn) {
+    if (!bp || !bn || bn > 65536 || !string(bp, bn, 65536)) return 0;
+    NSMutableURLRequest *request = profilePatch(string(up, un, 1024), string(tp, tn, 65536), string(vp, vn, 36),
+                                        [NSData dataWithBytes:bp length:bn]);
+    return request ? startRequest(request, Http, nil) : 0;
+}
+
 uint32_t hb_authorize(const uint8_t *p, size_t n, const uint8_t *cp, size_t cn) {
     NSURL *url = secureURL(string(p, n, 16384));
     NSString *callback = string(cp, cn, 2048);

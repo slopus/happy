@@ -42,6 +42,10 @@ if [[ $(uname) == Darwin ]]; then
     for phase in before-logout logout after-logout; do
         HAPPY_BLOOD_PROFILE="$TMPDIR/logout" "$TMPDIR/mac-1" "$phase"
     done
+    clang -std=gnu11 -O2 -Wall -Wextra -Werror -fobjc-arc -mmacosx-version-min=13.0 -DHB_QA=1 \
+        -framework AppKit -framework Security -framework AuthenticationServices -framework ImageIO -lsqlite3 \
+        tests/platform/io/profile.m -o "$TMPDIR/profile-request"
+    HAPPY_BLOOD_PROFILE="$TMPDIR/profile-check" "$TMPDIR/profile-request"
     "$TMPDIR/mac-0" seed
     HAPPY_BLOOD_PROFILE="$TMPDIR/other" "$TMPDIR/mac-1" empty
     "$TMPDIR/mac-1" restore
@@ -54,6 +58,7 @@ fi
 node tests/platform/io/preferences.mjs
 node tests/platform/io/tabs.mjs
 node tests/platform/io/picker.mjs
+node tests/platform/io/profile.mjs
 node tests/platform/io/avatar.mjs
 if [[ ${1:-} == --offline ]]; then exit 0; fi
 node tests/platform/io/loopback.mjs

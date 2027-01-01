@@ -45,6 +45,10 @@ export function createIO(options, logical = 'https://studio.happybases.com', des
             const mapped = route(p, n);
             return mapped ? base.hb_navigate(...mapped) : 0;
         },
+        hb_profile_patch(p, n, tp, tn, ...rest) {
+            const mapped = route(p, n);
+            return mapped && !tn ? base.hb_profile_patch(...mapped, tp, tn, ...rest) : 0;
+        },
         hb_request(mode, mp, mn, p, n, tp, tn, bp, bn) {
             const mapped = route(p, n);
             return mapped && !tn ? base.hb_request(mode, mp, mn, ...mapped, tp, tn, bp, bn) : 0;
