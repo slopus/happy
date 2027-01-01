@@ -93,6 +93,10 @@ priv fn update_workspace(mut app: Application, e: happy.ui.Event, revision: u64)
         happy.auth.open_picker(mut app.session)
     } else {
         if e.native && happy.shell.take_cancel_add(mut app.shell) { happy.auth.cancel_add(mut app.session) }
+        if e.native && happy.shell.take_reorder(mut app.shell) is .Some(order) {
+            happy.auth.reorder(mut app.session, order.id, order.after_id)
+            happy.ui.wake(0)
+        }
         let target = happy.shell.take_switch_server(mut app.shell)
         if !target.is_empty() { begin_change(mut app, target, e) }
         if e.native && app.session.phase == .Ready && same_workspace(app.session.active, app.store) {
