@@ -28,9 +28,8 @@ test "obsolete navigation cannot reappear through recent or restored palette vis
         Recent { kind: .Link, id: "external", title: "Pipelines" },
     ]
     let rows = project(store, index_for(store), visits, false, true, "", .Everything)
-    assert rows.lines.len() == 2 && rows.numbered.len() == 2
+    assert rows.lines.len() == 1 && rows.numbered.len() == 1
     assert rows.lines[0].choice.key == "task:task1" && rows.lines[0].choice.shortcut == "⌘1"
-    assert rows.lines[1].choice.key == "link:external" && rows.lines[1].choice.shortcut == "⌘2"
 }
 
 test "remote replies cannot expose discarded navigation even under another display name" {
@@ -44,78 +43,61 @@ test "remote replies cannot expose discarded navigation even under another displ
     assert rows.lines.is_empty() && rows.numbered.is_empty()
 }
 
-test "a loaded task and a real custom link can share the old navigation label" {
-    let store = studio()
-    store.links_offered = true
+test "Pipelines stays one task and one named channel with personal links on or off" {
+    let store = mixed_titles()
+    happy.workspace.search_test_personal_link(mut store)
+    let at = store.rows.len() - 1
+    let link = row_hit(store.rows[at])
     store.rows.push(happy.workspace.search_test_link("nav:pipelines", "nav:pipelines", "Pipelines"))
-    store.rows.push(happy.workspace.search_test_link("external", "link:external", "Pipelines"))
-    store.rows.push(happy.workspace.search_test_task("builds", "Pipelines", "builds-chat", ""))
-    let rows = project(store, index_for(store), [], false, true, "pipelines", .Everything)
-    assert rows.lines.len() == 2 && rows.numbered.len() == 2
-    assert rows.seen.contains("link:external") && rows.seen.contains("task:builds")
-    for row in rows.lines {
-        let .Open(hit) = row.choice.action else { assert false; continue }
-        assert (hit.kind == .Task && hit.id == "builds") || (hit.kind == .Link && hit.id == "external")
+    let visits: Vec<Recent> = [
+        Recent { kind: .Link, id: link.id.clone(), title: link.title.clone(), hit: .Some(link.clone()) },
+        Recent { kind: .Channel, id: "ops", title: "Pipelines", hit: .Some(store.directory[2].clone()) },
+    ]
+    for enabled in [true, false] {
+        store.links_offered = enabled
+        assert happy.workspace.row_available(store, store.rows[at]) == enabled
+        store.search = happy.workspace.Search { query: "pipelines", phase: .Ready, results: [link.clone()] }
+        let rows = project(store, index_for(store), visits, false, true, "pipelines", .Everything)
+        assert rows.lines.len() == 2 && rows.numbered.len() == 2
+        assert rows.lines[0].choice.key == "task:tokens" && rows.lines[1].choice.key == "channel:ops"
+        let channel = project(store, index_for(store), visits, false, true, "#pipelines", .Everything)
+        assert channel.lines.len() == 1 && channel.lines[0].choice.key == "channel:ops"
+        let blank = project(store, index_for(store), visits, false, true, "", .Everything)
+        assert blank.lines[0].choice.action is .NewTask && blank.numbered.is_empty()
     }
 }
 
-test "links disabled on restore hide saved placements and late replies without changing the layout" {
+test "a saved link beyond the local prefix is not a palette provider" {
     let store = studio()
+    for i in 0..180 { store.rows.push(happy.workspace.search_test_task("task$i", "Work $i", "", "")) }
     happy.workspace.search_test_personal_link(mut store)
-    let at = store.rows.len() - 1
-    let old = row_hit(store.rows[at])
-    store.rows.push(happy.workspace.search_test_task("pipelines", "Pipelines", "agent", ""))
-    store.links_offered = false
-    store.search = happy.workspace.Search { query: "pipelines", phase: .Ready, results: [old.clone()] }
-    let visit = Recent { kind: .Link, id: old.id.clone(), title: old.title.clone(), hit: .Some(old.clone()) }
     let s = new()
-    s.recent = [visit]
-    rebuild(mut s, store, window(), true)
-    assert !s.results.seen.contains("link:external") && s.recent.is_empty()
     s.text = "pipelines"
     rebuild(mut s, store, window(), true)
-    assert s.results.lines.len() == 1 && active_key(s) == "task:pipelines"
-    assert store.rows[at].item == old.key && !store.rows[at].archived
-    store.links_offered = true
-    assert needs_results(mut s, store)
+    while scanning(s.index) { let _ = scan_step(mut s.index, store) }
     rebuild(mut s, store, window(), false)
-    assert s.results.seen.contains("link:external") && active_key(s) == "task:pipelines"
+    assert s.results.lines.is_empty() && store.rows[182].item == "link:external"
 }
 
-test "revoking a selected link cannot transfer Enter or a numbered shortcut to another result" {
+test "a cached link cannot transfer Enter or a numbered shortcut to another result" {
     let store = studio()
     happy.workspace.search_test_personal_link(mut store)
     let s = new()
-    s.recent = [
-        Recent { kind: .Link, id: "external", title: "Before rename" },
-        Recent { kind: .Task, id: "task1", title: "Pipelines" },
-    ]
-    rebuild(mut s, store, window(), true)
-    assert s.results.lines[0].choice.title == "Pipelines" && active_key(s) == "link:external"
-    let enter = happy.ui.Event { kind: .Key, text: "Enter" }
-    assert !revoked_key(s, store, enter)
-    store.links_offered = false
-    assert needs_results(mut s, store) && revoked_key(s, store, enter)
-    assert revoked_key(s, store, happy.ui.Event { kind: .Key, cmd: true, text: "1" })
-    assert !revoked_key(s, store, happy.ui.Event { kind: .Key, cmd: true, text: "2" })
-    rebuild(mut s, store, window(), false)
-    assert active_key(s) == "task:task1" && s.results.lines.len() == 1
+    // Simulate an older projection still highlighted on the activation event.
+    append(mut s.results, "Recent", true, choice_for(row_hit(store.rows[2]), 5))
+    append(mut s.results, "", true, choice_for(row_hit(store.rows[0]), 3))
+    assert active_key(s) == "link:external"
+    for enabled in [false, true] {
+        store.links_offered = enabled
+        assert revoked_key(s, store, happy.ui.Event { kind: .Key, text: "Enter" })
+        assert revoked_key(s, store, happy.ui.Event { kind: .Key, cmd: true, text: "1" })
+        assert !revoked_key(s, store, happy.ui.Event { kind: .Key, cmd: true, text: "2" })
+    }
 }
 
-test "saved links need a current unarchived placement and matching canonical key" {
+test "existing built-in navigation retains its canonical key" {
     let store = studio()
-    happy.workspace.search_test_personal_link(mut store)
-    let at = store.rows.len() - 1
-    let hit = row_hit(store.rows[at])
-    assert available(store, hit)
-    assert !available(store, happy.workspace.Hit { key: "link:wrong", ..hit.clone() })
-    assert !available(store, happy.workspace.Hit { archived: true, ..hit.clone() })
-    store.rows[at].archived = true
-    assert !available(store, hit)
-    store.rows[at].archived = false
-    store.rows[at].id = "other"
-    assert !available(store, hit)
-    store.links_offered = false
     assert available(store, happy.workspace.Hit { kind: .Link, key: "nav:settings", id: "nav:settings" })
+    assert !available(store, happy.workspace.Hit { kind: .Link, key: "link:settings", id: "nav:settings" })
     assert !available(store, former_link())
 }

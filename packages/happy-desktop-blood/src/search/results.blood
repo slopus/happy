@@ -226,12 +226,15 @@ priv fn visit_hit(r: Recent) -> happy.workspace.Hit {
     }
 }
 
-priv fn suggestions(mut out: Results, store: happy.workspace.Store, recent: Vec<Recent>, hidden: bool, panel: Option<(str, bool)>) {
+priv fn suggestions(mut out: Results, recent: Vec<Recent>, hidden: bool, panel: Option<(str, bool)>) {
     for r in recent {
         if out.lines.len() >= 50 { break }
         if r.active || r.title.is_empty() || r.id.is_empty() { continue }
+        // Recent consists of visited work sessions and live artifacts only.
+        // Files, channels and individual messages belong to a typed search.
+        if !(r.kind is .Task | .Quest | .Agent | .Document | .Artifact | .Bot) { continue }
         let hit = visit_hit(r)
-        if !available(store, hit) { continue }
+        if hit.archived { continue }
         let caption = next_heading(out, 0, "Recent")
         append(mut out, caption, true, choice_for(hit, r.visited_at))
     }

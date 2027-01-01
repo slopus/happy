@@ -46,7 +46,7 @@ priv fn index_for(store: happy.workspace.Store) -> Index {
 }
 
 priv fn eligible(store: happy.workspace.Store, hit: happy.workspace.Hit, scope: happy.workspace.SearchScope) -> bool {
-    local_kind(hit.kind) && happy.workspace.hit_available(store, hit) &&
+    local_kind(hit.kind) && available(store, hit) &&
         !hit.archived && !hit.id.is_empty() && !hit.title.is_empty() && in_scope(scope, hit)
 }
 
