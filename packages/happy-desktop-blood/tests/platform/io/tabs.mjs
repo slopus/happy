@@ -72,3 +72,15 @@ assert.equal(get(2, 'cloud.login'), 'fresh');
 assert.deepEqual(events[1], [17, 0, 0, '']);
 assert.equal(events.length, 2);
 console.log('Browser tab marker, key-only invalidation, and restored-page refresh passed');
+
+assert.ok(put(0, '雪/a/one', 'one') && put(0, '雪/a/two', 'two') && put(0, '雪/ab/three', 'three'));
+assert.ok(io.hb_flush_preferences());
+assert.equal(io.hb_remove(3, 0, 0), 0);
+assert.equal(get(0, '雪/a/one'), 'one');
+assert.equal(io.hb_remove(3, ...input(0, '雪/a/')), 1);
+assert.equal(get(0, '雪/a/two'), '');
+assert.equal(get(0, '雪/ab/three'), 'three');
+assert.ok(io.hb_flush_preferences());
+assert.equal(local.getItem(prefix + '雪/a/one'), null);
+assert.equal(local.getItem(prefix + '雪/ab/three'), 'three');
+assert.equal(session.getItem(prefix + 'cloud.login'), 'fresh');

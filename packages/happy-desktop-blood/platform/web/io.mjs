@@ -102,7 +102,14 @@ function createPreferences(storageName, valueCap, countCap, byteCap) {
         if (timer === undefined && dirty.size) timer = setTimeout(flush, 100);
         return 1;
     }
-    return {read: key => cache.get(key)?.data, update, flush, reload, peerChange};
+    function removePrefix(match) {
+        if (!store || match.length <= prefix.length) return 0;
+        for (const key of cache.keys()) {
+            if (key.startsWith(match) && key !== signalPrefix + 'session') update(key, undefined);
+        }
+        return 1;
+    }
+    return {read: key => cache.get(key)?.data, update, flush, reload, peerChange, removePrefix};
 }
 
 function hostedURL(input) {
@@ -249,6 +256,7 @@ export function createIO({memory, receive, context, invalidate}) {
         },
         hb_remove(mode, p, n) {
             try {
+                if (mode === 3) return preferences.removePrefix(preferenceKey(p, n));
                 return preferenceStore(mode).update(preferenceKey(p, n), undefined);
             } catch { return 0; }
         },

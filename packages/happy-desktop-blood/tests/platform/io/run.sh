@@ -30,6 +30,8 @@ if [[ $(uname) == Darwin ]]; then
     "$TMPDIR/mac-0" seed
     HAPPY_BLOOD_PROFILE="$TMPDIR/other" "$TMPDIR/mac-1" empty
     "$TMPDIR/mac-1" restore
+    "$TMPDIR/mac-1" purge
+    "$TMPDIR/mac-0" purged
     "$TMPDIR/mac-0" empty
     echo 'Mac preference preload, immediate termination flush, isolation and relaunch passed'
     "$TMPDIR/mac-0"

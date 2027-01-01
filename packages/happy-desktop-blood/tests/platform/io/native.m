@@ -107,6 +107,20 @@ static void checkPreferences(const char *phase) {
         assert([files fileExistsAtPath:file]);
         flush();
         assert(![files fileExistsAtPath:file]);
+        assert(hb_store(0, S("雪/a/one"), S("one")) && hb_store(0, S("雪/a/two"), S("two")));
+        assert(hb_store(0, S("雪/ab/three"), S("three")));
+        flush();
+    } else if (!strcmp(phase, "purge")) {
+        assert(!hb_remove(3, S("")) && !hb_remove(3, S("\xff")));
+        assert(hb_load(0, S("雪/a/one"), buf, sizeof buf) == 3);
+        assert(hb_remove(3, S("雪/a/")));
+        assert(!hb_load(0, S("雪/a/two"), buf, sizeof buf));
+        assert(hb_load(0, S("雪/ab/three"), buf, sizeof buf) == 5);
+        flush();
+    } else if (!strcmp(phase, "purged")) {
+        assert(!hb_load(0, S("雪/a/one"), buf, sizeof buf));
+        assert(!hb_load(0, S("雪/a/two"), buf, sizeof buf));
+        assert(hb_load(0, S("雪/ab/three"), buf, sizeof buf) == 5);
     } else {
         assert(!strcmp(phase, "empty"));
         assert(!hb_load(0, S("layout"), buf, sizeof buf));

@@ -151,6 +151,7 @@ static uint32_t secretValue(uint32_t op, NSString *key, NSData *value, NSData **
 // snapshot. Only immutable values cross between them, never credentials or Blood buffers.
 enum { maxPreferences = 256, maxPreferenceBytes = 4 * MiB };
 static NSMutableDictionary<NSString *, NSData *> *preferences;
+static NSMutableDictionary<NSString *, NSData *> *preferenceNames, *savedNames;
 static NSUInteger preferenceBytes;
 static dispatch_queue_t preferenceQueue;
 static dispatch_group_t preferenceWork;
@@ -166,6 +167,7 @@ static void preloadPreferences(void) {
     DIR *dir = fdopendir(scan);
     if (!dir) { close(scan); return; }
     persisted = [NSMutableDictionary dictionary];
+    savedNames = [NSMutableDictionary dictionary];
     NSUInteger total = 0;
     for (unsigned i = 0; i < 1024 && persisted.count < maxPreferences; i++) {
         struct dirent *entry = readdir(dir);
@@ -174,10 +176,22 @@ static void preloadPreferences(void) {
         if (entry->d_namlen != 45 || strncmp(name, "v-", 2) ||
             strspn(name + 2, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") != 43) continue;
         NSData *value = nil;
-        if (readValue(preferenceDir, name, MIN(maxValue, maxPreferenceBytes - total), &value) == 1) {
-            persisted[@(name)] = value;
-            total += value.length;
+        NSUInteger budget = MIN(maxValue, maxPreferenceBytes - total);
+        if (readValue(preferenceDir, name, budget + 1027, &value) != 1) continue;
+        // Legacy values are raw UTF-8. A leading 0xff unambiguously identifies
+        // a record with its private logical name and value written together.
+        const uint8_t *bytes = value.bytes;
+        if (value.length >= 3 && bytes[0] == 0xff) {
+            NSUInteger n = ((NSUInteger)bytes[1] << 8) | bytes[2];
+            if (!n || n > 1024 || 3 + n > value.length || value.length - n - 3 > budget) continue;
+            NSData *key = [value subdataWithRange:NSMakeRange(3, n)];
+            if (![[@"v-" stringByAppendingString:base64url(sha256(key))] isEqualToString:@(name)]) continue;
+            savedNames[@(name)] = key;
+            value = [value subdataWithRange:NSMakeRange(3 + n, value.length - n - 3)];
         }
+        if (value.length > budget) continue;
+        persisted[@(name)] = value;
+        total += value.length;
     }
     closedir(dir);
 }
@@ -189,9 +203,10 @@ void hb_preferences_preload(void (^ready)(void)) {
         dispatch_group_enter(preferenceWork);
         dispatch_async(preferenceQueue, ^{
             preloadPreferences();
-            NSMutableDictionary *values = [persisted mutableCopy];
+            NSMutableDictionary *values = [persisted mutableCopy], *names = [savedNames mutableCopy];
             dispatch_async(dispatch_get_main_queue(), ^{
                 preferences = values;
+                preferenceNames = names;
                 for (NSData *data in values.allValues) preferenceBytes += data.length;
                 dispatch_group_leave(preferenceWork);
             });
@@ -204,16 +219,26 @@ static void savePreferences(void) {
     if (saving || !changed) return;
     saving = YES;
     changed = NO;
-    NSDictionary<NSString *, NSData *> *snapshot = [preferences copy];
+    NSDictionary<NSString *, NSData *> *snapshot = [preferences copy], *names = [preferenceNames copy];
     dispatch_group_enter(preferenceWork);
     dispatch_async(preferenceQueue, ^{
         for (NSString *name in persisted.allKeys) {
-            if (!snapshot[name] && replaceValue(preferenceDir, name.UTF8String, nil)) [persisted removeObjectForKey:name];
+            if (!snapshot[name] && replaceValue(preferenceDir, name.UTF8String, nil)) {
+                [persisted removeObjectForKey:name];
+                [savedNames removeObjectForKey:name];
+            }
         }
         for (NSString *name in snapshot) {
             NSData *data = snapshot[name];
-            if (![data isEqualToData:persisted[name]] && replaceValue(preferenceDir, name.UTF8String, data)) {
+            NSData *key = names[name];
+            if (!key || (savedNames[name] && [data isEqualToData:persisted[name]])) continue;
+            const uint8_t header[] = {0xff, (uint8_t)(key.length >> 8), (uint8_t)key.length};
+            NSMutableData *record = [NSMutableData dataWithBytes:header length:sizeof(header)];
+            [record appendData:key];
+            [record appendData:data];
+            if (replaceValue(preferenceDir, name.UTF8String, record)) {
                 persisted[name] = data;
+                savedNames[name] = key;
             }
         }
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -250,6 +275,10 @@ uint32_t hb_load(uint32_t secret, const uint8_t *key, size_t n, uint8_t *out, si
     NSString *name = preferenceKey(secret, key, n);
     if (!name) return 0;
     NSData *data = preferences[name];
+    if (data && !preferenceNames[name]) {
+        preferenceNames[name] = [NSData dataWithBytes:key length:n];
+        markPreferencesChanged();
+    }
     if (data.length <= capacity && data.length && out) memcpy(out, data.bytes, data.length);
     return (uint32_t)data.length;
 }
@@ -258,23 +287,36 @@ uint32_t hb_store(uint32_t secret, const uint8_t *key, size_t n, const uint8_t *
     NSString *name = preferenceKey(secret, key, n);
     if (!name || length > maxValue || (length && !value)) return 0;
     NSData *old = preferences[name];
-    if (old && old.length == length && (!length || !memcmp(old.bytes, value, length))) return 1;
+    if (old && preferenceNames[name] && old.length == length && (!length || !memcmp(old.bytes, value, length))) return 1;
     if ((!old && preferences.count >= maxPreferences) || preferenceBytes - old.length + length > maxPreferenceBytes) return 0;
     preferenceBytes = preferenceBytes - old.length + length;
+    preferenceNames[name] = [NSData dataWithBytes:key length:n];
     preferences[name] = [NSData dataWithBytes:value length:length];
     markPreferencesChanged();
     return 1;
 }
 
-uint32_t hb_remove(uint32_t secret, const uint8_t *key, size_t n) {
-    NSString *name = preferenceKey(secret, key, n);
-    if (!name) return 0;
+static void removePreference(NSString *name) {
     NSData *old = preferences[name];
-    if (old) {
-        preferenceBytes -= old.length;
-        [preferences removeObjectForKey:name];
-        markPreferencesChanged();
+    if (!old) return;
+    preferenceBytes -= old.length;
+    [preferences removeObjectForKey:name];
+    [preferenceNames removeObjectForKey:name];
+    markPreferencesChanged();
+}
+
+uint32_t hb_remove(uint32_t mode, const uint8_t *key, size_t n) {
+    if (mode == 3) {
+        if (!preferences || !n || !string(key, n, 1024)) return 0;
+        for (NSString *name in preferenceNames.allKeys) {
+            NSData *raw = preferenceNames[name];
+            if (raw.length >= n && !memcmp(raw.bytes, key, n)) removePreference(name);
+        }
+        return 1;
     }
+    NSString *name = preferenceKey(mode, key, n);
+    if (!name) return 0;
+    removePreference(name);
     return 1;
 }
 
