@@ -16,6 +16,7 @@ priv struct SavedView {
     priv preferred: f64 = 288.0
     priv hidden: bool = false
     priv tabs: Vec<SavedTab> = []
+    priv panels: Vec<SavedPanel> = []
     priv back: Vec<str> = []
     priv forward: Vec<str> = []
     priv active: u64 = 0
@@ -96,7 +97,7 @@ priv fn bounded_record(data: str) -> bool {
         } else if c == 123 || c == 91 {
             depth += 1
             if c == 123 { objects += 1 }
-            if depth > 3 || objects > 257 { return false }
+            if depth > 3 || objects > 289 { return false }
         } else if c == 125 || c == 93 {
             if depth == 0 { return false }
             depth -= 1
@@ -110,6 +111,8 @@ priv fn decode_view(data: str, scope: str, space: str) -> SavedView {
     if !bounded_record(data) { return empty }
     let view = std.json.decode<SavedView>(data) ?? empty.clone()
     if view.scope != scope || view.space != space || view.version != 1 || view.tabs.len() > 256 || view.folded.len() > 512 { return empty }
+    if view.panels.len() > 32 { return empty }
+    for panel in view.panels { if panel.id.len() > 256 || panel.size.len() > 16 || !(panel.side >= 0.0 && panel.side <= 4096.0) { return empty } }
     if view.scope.len() > 1024 || view.space.len() > 256 || view.anchor.len() > 512 || view.row.len() > 512 { return empty }
     if view.rail_focus.len() > 256 || view.alternate.len() > 512 || view.back.len() > 64 || view.forward.len() > 64 { return empty }
     if !(view.alternate_delta >= -4096.0 && view.alternate_delta <= 4096.0) { return empty }
@@ -147,6 +150,7 @@ priv fn load_history(mut stack: Vec<Route>, keys: Vec<str>, side: Sidebar, store
 
 priv fn save_view(s: State) -> SavedView {
     let saved = SavedView {
+        panels: s.quest.saved.clone(),
         scope: s.session.scope.clone(), space: s.session.space.clone(), preferred: s.preferred,
         hidden: s.hidden, active: s.tabs.active, focus: focus_name(s.focus), row: s.side.focus_id.clone(),
         keyboard: s.keyboard, footer: s.footer_index, rail_focus: s.rail_focus_id.clone(),
@@ -213,6 +217,9 @@ priv fn apply_view(mut s: State, store: happy.workspace.Store, saved: SavedView,
     }
     restore_tabs(mut s, store, saved)
     prune_unavailable(mut s.tabs)
+    s.quest = QuestView { saved: saved.panels.clone() }
+    let quest = active_quest(s.tabs)
+    use_quest(mut s.quest, quest)
     s.side.anchor = saved.anchor.clone()
     s.side.anchor_delta = saved.delta
     s.side.alternate = saved.alternate.clone()
@@ -266,6 +273,7 @@ pub fn flush(mut s: State) needs { happy.Platform } {
 /// Track only the persisted scalars that input can change. Comparing them does
 /// not enumerate tabs, clone row strings, or encode preferences on a click.
 priv struct ViewStamp {
+    priv pane_revision: u64
     priv route_revision: u64
     priv width: f64
     priv hidden: bool
@@ -281,7 +289,7 @@ priv struct ViewStamp {
 
 priv fn view_stamp(s: State) -> ViewStamp {
     ViewStamp {
-        route_revision: s.tabs.route_revision,
+        pane_revision: s.quest.changed, route_revision: s.tabs.route_revision,
         width: s.preferred, hidden: s.hidden, active: s.tabs.active, count: s.tabs.items.len(),
         focus: s.focus, slot: s.side.focus, rail: s.rail_index, footer: s.footer_index,
         offset: s.side.offset,
@@ -294,7 +302,7 @@ priv fn viewport_changed(before: ViewStamp, s: State) -> bool {
 }
 
 priv fn view_changed(before: ViewStamp, s: State) -> bool {
-    before.route_revision != s.tabs.route_revision || before.width != s.preferred || before.hidden != s.hidden || before.active != s.tabs.active ||
+    before.pane_revision != s.quest.changed || before.route_revision != s.tabs.route_revision || before.width != s.preferred || before.hidden != s.hidden || before.active != s.tabs.active ||
     before.count != s.tabs.items.len() || before.focus != s.focus || before.slot != s.side.focus ||
     before.rail != s.rail_index || before.footer != s.footer_index || viewport_changed(before, s)
 }

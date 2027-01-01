@@ -1,0 +1,41 @@
+namespace happy.shell
+
+test "selected quest restores the active panel and split width only in its own scoped workspace" {
+    let store = long_store(20)
+    let s = new()
+    store.rows[6].kind = .Quest
+    store.rows[10].kind = .Quest
+    s.session.scope = "local"
+    s.session.space = "inbox"
+    reindex(mut s.side, store)
+    open_tab(mut s.tabs, row_tab(store.rows[6]), 1)
+    use_quest(mut s.quest, active_quest(s.tabs))
+    let stamp = view_stamp(s)
+    happy.pane.restore(mut s.quest.state, happy.pane.Layout { activity: true, size: "fixed", side: 321.0 })
+    remember_quest(mut s.quest)
+    assert view_changed(stamp, s) && !viewport_changed(stamp, s)
+    let saved = std.json.encode(save_view(s))
+    let restored = new()
+    apply_view(mut restored, store, decode_view(saved, "local", "inbox"), 720.0)
+    assert restored.quest.id == store.rows[6].id && !restored.quest.pressed
+    let panel = happy.pane.layout(restored.quest.state)
+    assert panel.activity && panel.side == 321.0 && !panel.collapsed
+    use_quest(mut restored.quest, "task-10")
+    assert !happy.pane.layout(restored.quest.state).activity
+    use_quest(mut restored.quest, "task-6")
+    assert happy.pane.layout(restored.quest.state).activity
+    apply_view(mut restored, store, decode_view(saved, "different", "inbox"), 720.0)
+    assert restored.quest.id.is_empty() && restored.quest.saved.is_empty()
+}
+
+test "pane history is bounded and updates do not accumulate duplicate task entries" {
+    let view = QuestView {}
+    for i in 0..48 {
+        use_quest(mut view, "quest-$i")
+        remember_quest(mut view)
+    }
+    assert view.saved.len() == 32 && view.saved[0].id == "quest-16"
+    use_quest(mut view, "quest-20")
+    remember_quest(mut view)
+    assert view.saved.len() == 32 && view.saved[31].id == "quest-20"
+}
