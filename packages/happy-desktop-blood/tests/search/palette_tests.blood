@@ -54,7 +54,7 @@ test "highlight follows a moved task across replies and loses old sessions" {
 test "visible lookup, wrapped arrows and command numbers stay bounded for many results" {
     let store = studio()
     for i in 0..1000 {
-        store.rows.push(happy.workspace.Row { kind: .Task, id: "$i", title: "Item $i" })
+        store.rows.push(happy.workspace.search_test_task("$i", "Item $i", "", ""))
     }
     let s = State { field: happy.controls.field(""), scope: .Agents }
     rebuild(mut s, store, window(), true)
@@ -100,7 +100,7 @@ test "read and activity events do not rebuild search but matching edits do" {
 test "active space, recent visits and server-only rows all remain reachable" {
     let store = studio()
     for i in 2..400 {
-        store.rows.push(happy.workspace.Row { id: "$i", kind: .Task, title: "Other row $i" })
+        store.rows.push(happy.workspace.search_test_task("$i", "Other row $i", "", ""))
     }
     store.space_id = "current"
     store.spaces = [happy.workspace.Space { id: "current", row_start: 200, row_end: 400 }]
