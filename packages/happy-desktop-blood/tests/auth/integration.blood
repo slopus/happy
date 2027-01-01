@@ -36,6 +36,7 @@ pub fn action(code: u32, epoch: u64, text: [u8]) needs { happy.Platform } {
             5 => happy.auth.switch_server(mut state, value)
             6 => happy.auth.unauthorized(mut state, epoch)
             7 => happy.auth.unavailable(mut state, epoch)
+            8 => happy.auth.reconcile(mut state, epoch)
             _ => {}
         }
     }
