@@ -1,6 +1,6 @@
 // An opt-in visual profile. Identifiers, ownership and task/agent versions are
 // inherited from the two-owner data. New Tab is a user action, never a fake row.
-export function setupTall(tasks, agents, now) {
+export function setupTall(tasks, agents, now, sharedDocument) {
   const quest = tasks[1], root = quest.agent;
   quest.name = root.title = 'Refresh the desktop';
   quest.about = root.about = { kind: 'quest', id: root.id, format: 1 };
@@ -20,16 +20,30 @@ export function setupTall(tasks, agents, now) {
   agents.set(child.id, child);
   folded.subtasks.push(child);
   folded.subagents = { total: 1, running: 0 };
+  // All tasks use server visibility. Sharing is a separate pair of fields.
   tasks[8].private = true;
-  tasks[8].visibility = 'private';
   tasks[8].sharedWith = [tasks[1].ownerUserId];
+  if (sharedDocument) {
+    const task = tasks[8];
+    task.about = task.agent.about = { kind: 'document', id: task.agent.id, format: 1 };
+  }
   tasks[10].private = true;
-  tasks[10].visibility = 'private';
 }
 
-export function tallLayout(snapshot) {
+export function tallConfig(sharedDocument) {
+  const kinds = sharedDocument ? ['document', 'todo_list', 'quest'] : ['quest'];
+  return {
+    featureFlags: sharedDocument ? ['quests', 'documents'] : ['quests'],
+    taskContentKinds: kinds.map(kind => ({ kind, format: 1 })),
+  };
+}
+
+export function tallLayout(snapshot, sharedDocument) {
   snapshot.health.capabilities.taskRepositories = true;
   snapshot.health.capabilities.questMissions = true;
+  if (sharedDocument) {
+    Object.assign(snapshot.health.capabilities, { privateTasks: true, privateDocumentShares: true, sharePeople: true });
+  }
   const { sidebar } = snapshot;
   sidebar.spaces[0].widgets.unshift({ id: 'small', kind: 'icons', orderKey: 'Zz' });
   const pins = sidebar.entries.filter(entry => [snapshot.tasks[4], snapshot.tasks[5]].some(t => entry.item === `task:${t.id}`));
