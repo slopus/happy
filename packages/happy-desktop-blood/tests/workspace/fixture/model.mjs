@@ -94,7 +94,8 @@ export function createModel(server, {
   let profileVersion = cursor(1);
   let profileUpdatedAt = now;
   let revision = 1;
-  const id = (kind, index) => kind + userId[1] + String(index + 1).padStart(22, '0');
+  const namespace = tenant ? userId.slice(1, 3) : userId[1];
+  const id = (kind, index) => kind + namespace + String(index + 1).padStart(23 - namespace.length, '0');
 
   function addTask(title, updatedAt, supplied) {
     const i = nextId++;
@@ -146,6 +147,16 @@ export function createModel(server, {
     home.splice(rich ? groups.length + (studio ? 4 : 0) : studio ? 1 : 0, 0, task);
     revision++;
     return { taskId: task.id, revision };
+  }
+
+  function removeActivity(taskId) {
+    const index = home.findIndex(task => task.id === taskId);
+    if (index === -1) throw Error('Expected an existing Home task');
+    const [removed] = home.splice(index, 1);
+    tasks.delete(removed.id);
+    agents.delete(removed.agent.id);
+    reads.delete(removed.agent.id);
+    return ++revision;
   }
 
   function orderedTasks(space = 'home') {
@@ -259,5 +270,5 @@ export function createModel(server, {
       createdAt: new Date(now - 86400000).toISOString(), lastUsedAt: new Date(now).toISOString(),
     }] };
   }
-  return { seedTasks, insertActivity, orderedTasks, snapshot, mentions, apply, search, devices, setStatus, taskRead };
+  return { seedTasks, insertActivity, removeActivity, orderedTasks, snapshot, mentions, apply, search, devices, setStatus, taskRead };
 }

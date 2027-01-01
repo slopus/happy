@@ -1,6 +1,7 @@
 import { authority, createModel, cursor, envelope, scopes } from './model.mjs';
 import { createRequire } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 export { cursor, envelope, scopes };
 
 const routes = new Map([
@@ -49,6 +50,11 @@ function createServer(name, options, pause) {
     return materialized;
   }
   const endpoints = {};
+  const operations = {};
+  const responses = new Set();
+  const lostAcks = new Set();
+  const mutations = new Map();
+  let disconnected = false;
   const streams = new Set();
   const stamps = new WeakMap();
   const log = [];
@@ -88,7 +94,7 @@ function createServer(name, options, pause) {
     image = mode === 'missing' ? null : imageAsset(mode === 'replacement' ? 'replacement' : original);
     publish([envelope(sequence + 1, 'config.updated', {})]);
   }
-  const metrics = () => structuredClone({ cursor: latest(), endpoints, pages, streams: opened,
+  const metrics = () => structuredClone({ cursor: latest(), endpoints, operations, pages, streams: opened,
     activeStreams: streams.size, closedStreams: opened - streams.size, frames, fetched });
 
   function write(stream, text) {
@@ -135,6 +141,43 @@ function createServer(name, options, pause) {
   function disconnect() {
     for (const stream of streams) stream.end();
     streams.clear();
+  }
+
+  function offline(value = true) {
+    disconnected = value;
+    if (value) {
+      disconnect();
+      for (const res of responses) if (!res.writableEnded) res.destroy();
+    }
+  }
+
+  function loseNextAck(operation) {
+    if (!['write', 'layout', 'status', 'read'].includes(operation)) throw Error('Expected a write operation');
+    lostAcks.add(operation);
+  }
+
+  function offlineChanges({ key = 'sidebar.hideSubtasks', value = true, otherKey = 'receipts.send',
+    otherValue = false, removeTaskId, title = 'Feedback from a teammate' } = {}) {
+    if (!disconnected) throw Error('Disconnect this server before applying offline changes');
+    const loose = snapshot().sidebar.entries.filter(e => e.spaceId === 'home' && !e.widgetId && e.item.startsWith('task:'));
+    const removed = removeTaskId ? loose.find(e => e.item === `task:${removeTaskId}`) : loose.at(-1);
+    if (!removed || ![key, otherKey].every(k => routes.has(`PUT /v0/user-settings/${k}`)) || key === otherKey) {
+      throw Error('Expected a loose task and two different test preferences');
+    }
+    const before = latest();
+    for (const [field, choice] of [[key, value], [otherKey, otherValue]]) {
+      const setting = { key: field, value: choice, updatedAt: Date.now(), version: cursor(sequence + 1) };
+      publish([envelope(sequence + 1, 'user_settings.updated', { setting })]);
+    }
+    const removedId = removed.item.slice(5);
+    const revision = model().removeActivity(removedId);
+    if (savedLayout) {
+      savedLayout.entries = savedLayout.entries.filter(e => e.item !== removed.item);
+      savedLayout.revision = revision;
+    }
+    publish([envelope(sequence + 1, 'sidebar.updated', { revision })]);
+    const insertedId = insertActivity(title);
+    return { removedId, insertedId, before, after: latest() };
   }
 
   function gap(events = []) {
@@ -223,6 +266,24 @@ function createServer(name, options, pause) {
     res.once('close', () => { stamp.doneMs = performance.now(); });
     const counts = endpoints[key] ??= { requests: 0, requestBytes: 0, responseBytes: 0, errors: 0 };
     counts.requests++;
+    const op = operations[stamp.op] ??= { requests: 0, commits: 0, lostAcks: 0, offline: 0 };
+    op.requests++;
+    if (disconnected) {
+      op.offline++;
+      res.destroy();
+      return;
+    }
+    responses.add(res);
+    res.once('close', () => responses.delete(res));
+    function commit(event) {
+      op.commits++;
+      if (lostAcks.delete(operation)) {
+        op.lostAcks++;
+        stamp.lostAck = true;
+        disconnect();
+      }
+      publish([event]);
+    }
     const hold = pause.current;
     if (hold) await hold.promise;
     if (closed || res.destroyed) return;
@@ -250,6 +311,7 @@ function createServer(name, options, pause) {
       return true;
     }
     async function send(status, value) {
+      if (stamp.lostAck) return res.destroy();
       const binary = Buffer.isBuffer(value);
       const text = binary ? value : JSON.stringify(value);
       if (!await release(status)) return;
@@ -273,6 +335,14 @@ function createServer(name, options, pause) {
       if (size > 65536) return invalid();
       try { body = JSON.parse(Buffer.concat(chunks)); } catch { return invalid(); }
       if (!body || typeof body !== 'object') return invalid();
+      if (typeof body.mutationId === 'string' && body.mutationId) {
+        if (!mutations.has(key)) mutations.set(key, new Set());
+        const seen = mutations.get(key);
+        const signature = createHash('sha256').update(body.mutationId).digest('hex');
+        if (seen.size < 4096) seen.add(signature);
+        else if (!seen.has(signature)) counts.mutationOverflow = true;
+        counts.distinctMutations = seen.size;
+      }
     }
     if (fault) return send(fault.status, { code: fault.code });
     const after = params.get('after');
@@ -283,7 +353,7 @@ function createServer(name, options, pause) {
         if (!change) return send(404, { code: 'not_found' });
         if (change.read) {
           if (body.mutationId) change.mutationId = body.mutationId;
-          publish([envelope(sequence + 1, 'conversation.read.updated', change)]);
+          commit(envelope(sequence + 1, 'conversation.read.updated', change));
         }
         const { tasks, taskMemberships } = snapshot();
         return send(200, { task: tasks.find(task => task.id === id), membership: taskMemberships.find(m => m.taskId === id) });
@@ -297,7 +367,7 @@ function createServer(name, options, pause) {
           savedLayout = sidebar;
           const payload = { revision: sidebar.revision };
           if (body.mutationId) payload.mutationId = body.mutationId;
-          publish([envelope(sequence + 1, 'sidebar.updated', payload)]);
+          commit(envelope(sequence + 1, 'sidebar.updated', payload));
         }
         return send(200, result.created ? { ...sidebar, widgetId: result.created } : sidebar);
       }
@@ -359,7 +429,7 @@ function createServer(name, options, pause) {
         model().setStatus(status, cursor(sequence + 1));
         const payload = { userId: (options.tenant ?? scopes[name]).userId };
         if (body?.mutationId) payload.mutationId = body.mutationId;
-        publish([envelope(sequence + 1, 'profile.updated', payload)]);
+        commit(envelope(sequence + 1, 'profile.updated', payload));
         return send(200, { status });
       }
       case 'write': {
@@ -368,7 +438,7 @@ function createServer(name, options, pause) {
         if (key === 'ui.theme' ? typeof value !== 'string' :
             key === 'ui.theme.overrides' ? value?.version !== 1 : typeof value !== 'boolean') return invalid();
         const setting = { key, value, updatedAt: Date.now(), version: cursor(sequence + 1) };
-        publish([envelope(sequence + 1, 'user_settings.updated', { setting })]);
+        commit(envelope(sequence + 1, 'user_settings.updated', { setting }));
         return send(200, { setting });
       }
     }
@@ -383,7 +453,7 @@ function createServer(name, options, pause) {
     disconnect();
   }
   const controls = { snapshot, insertActivity, metrics, publish, replay, disconnect, gap, holdNext, failNext, mismatchNext,
-    avatar, delay, timings: () => structuredClone(log),
+    avatar, delay, offline, offlineChanges, loseNextAck, timings: () => structuredClone(log),
     orderedTasks: space => model().orderedTasks(space), seedTasks: count => model().seedTasks(count), sequence: () => sequence,
     heartbeat: () => { for (const res of streams) write(res, ': keepalive\n\n'); } };
   function resume(from) {
