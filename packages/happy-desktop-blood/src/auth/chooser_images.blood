@@ -29,13 +29,11 @@ priv fn prepare_choice_images(mut s: State, e: happy.ui.Event) needs { happy.Pla
     s.chooser.image_end = end
     let kept: Vec<ChoiceImage> = []
     for image in s.chooser_images {
-        let visible = false
-        for row in first..end {
+        let visible = for row in first..end {
             if image.id == s.roster[row].id && image.version == directory_version(s.roster[row]) {
-                visible = true
-                break
+                break true
             }
-        }
+        } else { false }
         if visible { kept.push(image.clone()) } else { happy.io.avatar_release(image.handle) }
     }
     let local = picture_local(s, happy.io.wall_ms())
