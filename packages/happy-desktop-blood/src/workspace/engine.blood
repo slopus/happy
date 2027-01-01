@@ -34,6 +34,7 @@ priv struct Engine {
     priv config: OptionalRead = OptionalRead {},
     priv profile: OptionalRead = OptionalRead {},
     priv order: OptionalRead = OptionalRead {},
+    priv task_repositories: bool = false,
     priv task_gaps: Vec<str> = [],
     priv task_repair: OptionalRead = OptionalRead {},
     priv order_parent: str = "",
@@ -129,6 +130,8 @@ priv fn start_session(mut s: Store, c: happy.session.Connection, e: happy.ui.Eve
     s.server_name = c.server_name.clone()
     s.email = c.email.clone()
     s.servers = c.servers.clone()
+    s.server_directory = c.server_directory.clone()
+    s.roster_revision = c.roster_revision
     s.engine.base_url = c.base_url.clone()
     s.engine.credential = c.credential_revision
     s.phase = .Loading
@@ -318,6 +321,16 @@ priv fn pump(mut s: Store, c: happy.session.Connection, now: u64, tick: bool) ne
     if delay != 0 { happy.ui.wake(delay) }
 }
 
+// Session changes always replace both lists. Within an epoch only the auth
+// owner advances this marker, so an ordinary input event never walks the rail.
+priv fn roster_update(mut s: Store, c: happy.session.Connection) {
+    if c.roster_revision <= s.roster_revision || c.credential_revision < s.engine.credential { return }
+    s.servers = c.servers.clone()
+    s.server_directory = c.server_directory.clone()
+    s.roster_revision = c.roster_revision
+    s.revision += 1
+}
+
 pub fn update(mut s: Store, connection: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
     if connection.account_id.is_empty() || connection.server_id.is_empty() {
         reset(mut s)
@@ -327,6 +340,7 @@ pub fn update(mut s: Store, connection: happy.session.Connection, e: happy.ui.Ev
         start_session(mut s, connection, e)
     }
     if s.blocked == .Unavailable { return }
+    roster_update(mut s, connection)
     disk_step(mut s, connection, e)
     session_step(mut s, connection, e)
     activity_refresh(mut s)
