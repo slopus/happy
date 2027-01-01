@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createSessions } from './fixtures/sessions.mjs';
 
 // No browser storage or real accounts. Observe the controller while the test
 // store can hold a commit, hold its callback, reject it or never respond.
@@ -14,7 +15,7 @@ export function checkAdoption({ controller, profile, avery, mina }) {
     }
     function returning(saved, account = avery) {
         const login = { ...profile(true), sessions: saved.sessions };
-        login.sessions.select(account === avery ? 'studio' : 'harbor');
+        login.sessions.select(account === avery ? 'studio' : account === mina ? 'harbor' : 'casey');
         const auth = open(login);
         auth.settle();
         auth.action('begin');
@@ -24,8 +25,9 @@ export function checkAdoption({ controller, profile, avery, mina }) {
         closed(app);
         return app;
     }
-    function firstVisit() {
+    function firstVisit(thirdStudio = false) {
         const saved = profile(true);
+        if (thirdStudio) saved.sessions = createSessions({ webServer: 'studio', sharedStudio: true, thirdStudio });
         const app = returning(saved);
         confirm(app);
         closed(app);
@@ -128,38 +130,81 @@ export function checkAdoption({ controller, profile, avery, mina }) {
         assert.ok(!saved.edits.has(avery.accountId));
     });
     for (const committed of [false, true]) {
-        test(`a third principal supersedes a held owner ${committed ? 'callback' : 'write'}`, () => {
-            const { saved } = firstVisit();
+        test(`a third principal supersedes a held owner ${committed ? 'callback' : 'write'}`, t => {
+            const first = firstVisit(true);
+            const { saved } = first;
             const middle = returning(saved, mina);
             confirm(middle);
             closed(middle);
             const item = middle.queue.find(request => request.name === 'localAdopt');
             if (committed) item.commitOwner();
             closed(middle);
-            // A third synthetic session payload exercises ordering only. The
-            // fixture never sends these account details to a workspace API.
             const third = { accountId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' };
-            const newest = returning(saved);
-            const result = newest.queue.find(request => request.name === 'webSession');
-            const body = JSON.parse(result.body);
-            body.account = { id: third.accountId, name: 'Casey Example', email: 'casey@example.test' };
-            result.body = JSON.stringify(body);
+            const newest = returning(saved, third);
             confirm(newest);
             closed(newest);
             newest.deliver('localAdopt');
             newest.ready(third);
-            const { signal, descriptor } = saved;
-            assert.equal(saved.owner, third.accountId);
+            const { signal, signals, descriptor, cookie, removals } = saved;
+            const scope = saved.sessions.scope('/v0/bootstrap/desktop', { cookie });
+            assert.equal(scope.accountId, third.accountId);
+            assert.equal(scope.userId, 'u66666666666666666666666');
+            assert.equal(signals, 3);
             assert.ok(!saved.edits.has(avery.accountId));
+            saved.edits.add(third.accountId);
+            function unchanged() {
+                assert.ok(saved.signal === signal && saved.descriptor === descriptor && saved.cookie === cookie);
+                assert.equal(saved.signals, signals, 'A settled owner was announced again');
+                assert.equal(saved.removals, removals, 'A stale tab removed the new marker');
+                assert.equal(saved.owner, third.accountId);
+                assert.ok(saved.edits.has(third.accountId));
+                assert.equal(newest.binding(), 'online');
+                newest.ready(third);
+            }
+            const before = middle.calls.length;
             middle.deliver('localAdopt');
             closed(middle);
-            assert.ok(saved.signal === signal && saved.descriptor === descriptor);
-            assert.equal(saved.owner, third.accountId);
-            assert.equal(newest.binding(), 'online');
+            unchanged();
+            assert.equal(middle.tab.get('cloud.return'), 'pending');
+            assert.deepEqual(middle.calls.slice(before), ['webSession']);
+            middle.advance(500);
+            confirm(middle);
+            unchanged();
+            closed(middle);
+            assert.equal(middle.tab.get('cloud.return'), 'pending');
+            middle.deliver('localAdopt');
+            middle.ready(third);
+            assert.ok(!middle.tab.has('cloud.return'));
+            assert.equal(middle.queue.length, 0);
+            unchanged();
+            // Let the queued peer signal arrive after the late commit settles.
+            const changed = { kind: 16, body: 'signal.session' };
+            middle.event(changed);
+            first.event(changed);
+            for (const page of [middle, first]) {
+                for (let i = 0; page.queue.length && i < 4; i++) {
+                    page.deliver();
+                    unchanged();
+                    if (page.observe(8)) page.ready(third);
+                }
+                page.ready(third);
+                assert.ok(!page.tab.has('cloud.return'));
+                assert.equal(page.queue.length, 0);
+            }
+            const count = middle.calls.length;
+            for (const page of [first, middle, newest]) {
+                const previous = page.calls.length;
+                page.advance(60000);
+                assert.equal(page.calls.length, previous);
+                page.ready(third);
+            }
+            unchanged();
             const restart = open(saved);
             restart.deliver('localRead');
             assert.equal(restart.observe(4, third.accountId), 1n);
             assert.equal(restart.observe(3), 1n);
+            assert.deepEqual(restart.calls, ['localRead']);
+            t.diagnostic(`Held ${committed ? 'callback' : 'write'} settled with ${count - before} operations including the trailing peer signal, zero extra owner notifications and no return marker`);
         });
     }
 }
