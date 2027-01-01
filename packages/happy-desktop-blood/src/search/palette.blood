@@ -266,16 +266,22 @@ priv fn pointer(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Even
     .None
 }
 
-// A key aimed at a link that just disappeared must not launch the next row
-// after the refresh. Pointer releases already require a matching down key.
-priv fn revoked_key(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> bool {
-    if e.kind != .Key || e.alt { return false }
-    let index: Option<u64> = if e.cmd || e.ctrl { number_index(s, e.text) }
-        else if e.text == "Enter" { .Some(s.selected) } else { .None }
-    let .Some(at) = index else { return false }
-    if at >= s.results.lines.len() { return false }
-    let .Open(hit) = s.results.lines[at].choice.action else { return false }
-    !available(store, hit)
+// A refresh may replace the highlighted row while its activation is being
+// delivered. Follow an unchanged identity through a reorder. Never transfer
+// Enter, a numbered shortcut or a press to a replacement at the old position.
+priv fn activation_key(s: State, e: happy.ui.Event) -> str {
+    if e.kind == .Down && !e.secondary {
+        let f = frame(e, s.results.height)
+        let local = card_event(s.presence, f, e)
+        if line_hit(s.results.lines, f, s.offset, local) is .Some(at) {
+            return s.results.lines[at].choice.key.clone()
+        }
+    }
+    if e.kind != .Key || e.alt { return "" }
+    if e.cmd || e.ctrl {
+        if !e.shift && number_index(s, e.text) is .Some(at) { return s.results.lines[at].choice.key.clone() }
+    } else if e.text == "Enter" { return active_key(s) }
+    ""
 }
 
 pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event) -> Action needs { happy.Platform } {
@@ -298,10 +304,13 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event)
         schedule(s, e.now_ms)
     }
     if needs_results(mut s, store) || e.kind == .Locale {
-        let revoked = revoked_key(s, store, e)
+        let target = activation_key(s, e)
         rebuild(mut s, store, e, false)
         happy.ui.invalidate()
-        if revoked { return .None }
+        if target != activation_key(s, e) {
+            s.pressed = ""
+            return .None
+        }
     }
     if e.kind == .Tick && scanning(s.index) {
         let start = s.index.more.cursor

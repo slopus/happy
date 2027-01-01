@@ -44,3 +44,27 @@ test "a task beyond the first batch survives reordering before the next scan tic
     rebuild(mut s, store, window(), false)
     assert !s.results.seen.contains("task:313")
 }
+
+
+test "activation follows the displayed identity through refresh and never transfers to a replacement" {
+    let store = studio()
+    let s = State { field: happy.controls.field("design"), text: "design" }
+    let enter = happy.ui.Event { kind: .Key, text: "Enter", ..window() }
+    let number = happy.ui.Event { cmd: true, text: "1", ..enter.clone() }
+    let pointer = happy.ui.Event { kind: .Down, x: 416.0, y: 278.0, ..window() }
+    rebuild(mut s, store, window(), true)
+    let original = activation_key(s, enter)
+    assert original == "task:review" && activation_key(s, number) == original
+    assert activation_key(s, pointer) == original
+    store.rows[0].title = "Design"
+    store.changed_rows_revision += 1
+    store.changed_rows = [0]
+    rebuild(mut s, store, window(), false)
+    assert activation_key(s, enter) == original && s.selected == 1
+    assert activation_key(s, number) != original && activation_key(s, pointer) != original
+    store.rows[1].title = "A different topic"
+    store.changed_rows_revision += 1
+    store.changed_rows = [1]
+    rebuild(mut s, store, window(), false)
+    assert activation_key(s, enter) != original && active_key(s) == "task:tokens"
+}
