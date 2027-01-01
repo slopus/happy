@@ -59,6 +59,8 @@
     <string name="artifact_card_version">%1$s · バージョン %2$d</string>
 
     <string name="reference_artifact">アーティファクト</string>
+    <string name="reference_computer">コンピューター</string>
+    <string name="reference_repository">リポジトリ</string>
     <string name="reference_untitled_agent">無題のエージェント</string>
     <string name="reference_untitled_workspace">無題のワークスペース</string>
     <string name="reference_unavailable_artifact">利用できないアーティファクト</string>
@@ -71,6 +73,8 @@
     <string name="reference_unavailable_surface">利用できないスペース</string>
     <string name="reference_unavailable_vault">利用できないボールト</string>
     <string name="reference_unavailable_channel">利用できないチャンネル</string>
+    <string name="reference_unavailable_computer">利用できないコンピューター</string>
+    <string name="reference_unavailable_repository">利用できないリポジトリ</string>
     <string name="reference_unavailable">利用できない参照</string>
     <string name="reference_no_access_agent">アクセス権のないエージェント</string>
     <string name="reference_no_access_agent_note">この会話へのアクセス権がありません。</string>

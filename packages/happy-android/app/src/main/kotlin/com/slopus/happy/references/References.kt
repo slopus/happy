@@ -58,6 +58,10 @@ data class References(
     val vaultsUnread: Boolean = false,
     /** The server's `links` flag ([com.slopus.happy.links.PlaceLink]): without it a link an agent showed is an ordinary call. */
     val links: Boolean = false,
+    /** A Happy Cloud server's computers the reader sees, by ID, as named; null until read, which the first one named asks for. */
+    val computers: Map<String, String>? = emptyMap(),
+    /** A Happy Cloud server's repositories the reader sees, by ID, as named; null until read, as [computers]. */
+    val repositories: Map<String, String>? = emptyMap(),
 ) {
     /** Something a reference can open: a conversation. */
     data class Entity(val label: String, val agentId: String)
@@ -135,6 +139,12 @@ data class References(
                 ?: (artifacts[reference.id] as? Artifact.Active)?.takeIf { cloud }?.let { View.Link(it.title.trim().ifEmpty { words.untitledArtifact }) }
                 ?: inert
             "vault" -> vaults[reference.id]?.let { name -> View.Link(name.trim().ifEmpty { words.untitledSurface }) } ?: inert
+            // One that is hidden reads as one that is gone; until the list is read, as its kind alone.
+            "computer", "repository" -> {
+                val names = if (reference.kind == "computer") computers else repositories
+                if (names == null) View.Text(words.reading[reference.kind] ?: inert.label)
+                else names[reference.id]?.let { name -> View.Link(name.trim().ifEmpty { words.untitledSurface }) } ?: inert
+            }
             // A channel is "#" and its live name, a chip that opens it.
             "channel" -> channels[reference.id]?.trim()?.removePrefix("#")?.takeIf { it.isNotEmpty() }?.let { View.Link("#$it") } ?: inert
             // A Happy Cloud server's quest, where it shows them; Happy Agent's projects aren't on this phone. Services open nowhere yet.
@@ -215,6 +225,12 @@ data class References(
         if (!text.contains("spaces/", ignoreCase = true)) return false
         return HappyMarkdownLinks.matches(text).any { match -> !match.image && (match.link?.link as? com.slopus.happy.agent.HappyLink.Space)?.let { it.id !in spaces } == true }
     }
+
+    /** Whether [text] names a computer [computers] doesn't hold. */
+    fun unknownComputers(text: String): Boolean = named(text, "<happy-computer", "computer") { computers?.containsKey(it) != true }.isNotEmpty()
+
+    /** Whether [text] names a repository [repositories] doesn't hold. */
+    fun unknownRepositories(text: String): Boolean = named(text, "<happy-repository", "repository") { repositories?.containsKey(it) != true }.isNotEmpty()
 
     /** The agents [text] names that neither the lists nor a read by ID hold. */
     fun unknownAgents(text: String): List<String> =
@@ -311,6 +327,8 @@ data class ReferenceWords(
     val untitledSurface: String = "Untitled",
     /** An agent that is there but not the reader's to see, as running words. */
     val noAccessAgent: String = "an agent you don't have access to",
+    /** What a computer or repository is called while its list is being read, by kind. */
+    val reading: Map<String, String> = mapOf("computer" to "computer", "repository" to "repository"),
 ) {
     fun unavailable(kind: String): String = unavailableKinds[kind] ?: unavailableReference
 

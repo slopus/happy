@@ -1682,10 +1682,15 @@ class AgentSession internal constructor(
         val channels = messaging?.let { source -> combine(source.list, source.browsed) { list, browsed -> list.linkable(browsed) } }
             ?: kotlinx.coroutines.flow.flowOf(emptyList())
         val automata = combine(sharesAvailable, shares.state) { on, state -> if (on) state.listed.orEmpty() else emptyList() }.distinctUntilChanged()
+        // Offered only where every app on the server opens their links: an older one shows such a link without its name.
+        val mentionCompute = combine(
+            client.conversationFeatures.map { it.computeLinks }.distinctUntilChanged(),
+            mentionComputers?.items ?: kotlinx.coroutines.flow.flowOf(null), mentionRepositories?.items ?: kotlinx.coroutines.flow.flowOf(null),
+        ) { offered, computers, repositories -> if (offered) computers.orEmpty() to repositories.orEmpty() else emptyList<com.slopus.happy.autocomplete.MentionComputer>() to emptyList() }
         val places = combine(
-            combine(catalog, feed, client.conversationFeatures.map { it.vaultLinks }.distinctUntilChanged(), ::Triple), channels, artifacts.state.map { it.items }.distinctUntilChanged(), mentionSpaces, automata,
-        ) { (catalog, feed, vaultLinks), linkable, artifacts, spaces, automata ->
-            com.slopus.happy.autocomplete.MentionPlaces.of(catalog, feed, linkable, artifacts, spaces, automata, cloud = client.cloud, vaultLinks = vaultLinks)
+            combine(catalog, feed, client.conversationFeatures.map { it.vaultLinks }.distinctUntilChanged(), ::Triple), channels, artifacts.state.map { it.items }.distinctUntilChanged(), mentionSpaces, combine(automata, mentionCompute, ::Pair),
+        ) { (catalog, feed, vaultLinks), linkable, artifacts, spaces, (automata, compute) ->
+            com.slopus.happy.autocomplete.MentionPlaces.of(catalog, feed, linkable, artifacts, spaces, automata, cloud = client.cloud, vaultLinks = vaultLinks, computers = compute.first, repositories = compute.second)
         }
             .distinctUntilChanged()
             .flowOn(Dispatchers.Default)
@@ -1699,9 +1704,25 @@ class AgentSession internal constructor(
                     com.slopus.happy.autocomplete.MentionPlaces.channels(source.list.value.linkable(source.browsed.value))
                 }
             },
-            ask = ::readMentionSpaces,
+            ask = {
+                readMentionSpaces()
+                if (client.conversationFeatures.value.computeLinks) {
+                    mentionComputers?.ask()
+                    mentionRepositories?.ask()
+                }
+            },
         ).also { readMentionSpaces() }
     }
+
+    /** A Happy Cloud server's computers the person sees, read once an `@` or a message names one; null on any other server. */
+    private val mentionComputers: OnDemandList<com.slopus.happy.autocomplete.MentionComputer>? = if (!client.cloud) null else OnDemandList(
+        scope, events, { it.type == "compute.nodes.updated" || it.type == "runners.updated" || OnDemandList.access(it) }, Dispatchers.IO,
+    ) { checkSessionAllowed(); Computers.mentions(client) }
+
+    /** Its repositories, read as [mentionComputers] are. */
+    private val mentionRepositories: OnDemandList<com.slopus.happy.autocomplete.MentionRepository>? = if (!client.cloud) null else OnDemandList(
+        scope, events, { it.type.startsWith("repository.") || OnDemandList.access(it) }, Dispatchers.IO,
+    ) { checkSessionAllowed(); Repositories.mentions(client) }
 
     private val mentionSpacesState = MutableStateFlow<List<com.slopus.happy.spaces.Space>?>(null)
     /** The Spaces the person joined, as Spaces' own list reads them (`GET /v0/spaces?joined=true`): an `@` offers them and their links read by name. Null until read. */
@@ -1749,6 +1770,10 @@ class AgentSession internal constructor(
             spaces = mentionSpaces.map { spaces -> spaces.associate { it.id to it.title } },
             readSpaces = ::readMentionSpaces,
             cloud = client.cloud,
+            computers = mentionComputers?.items?.map { items -> items?.associate { it.id to it.name } } ?: kotlinx.coroutines.flow.flowOf(emptyMap()),
+            repositories = mentionRepositories?.items?.map { items -> items?.associate { it.id to it.name } } ?: kotlinx.coroutines.flow.flowOf(emptyMap()),
+            readComputers = { mentionComputers?.ask() },
+            readRepositories = { mentionRepositories?.ask() },
             quests = quests?.let { com.slopus.happy.quests.QuestsStore.names(it.quests) } ?: kotlinx.coroutines.flow.flowOf(emptyMap()),
             links = links?.on ?: kotlinx.coroutines.flow.flowOf(false),
             // Channels and DMs by ID, as a share link (`surfaces/<id>`) names them.
