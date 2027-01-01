@@ -151,7 +151,7 @@ priv fn commit(mut s: State, mut store: happy.workspace.Store, index: u64, e: ha
     }
     // A result can already be highlighted while a new snapshot is applied.
     if row.choice.action is .Open(hit) {
-        if !happy.workspace.destination_available(hit.kind, hit.id) { return .None }
+        if !available(store, hit) { return .None }
     }
     if row.choice.action is .Settings(page) {
         if !happy.settings.pages(store, e.native).contains(page) { return .None }
@@ -261,6 +261,18 @@ priv fn pointer(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Even
     .None
 }
 
+// A key aimed at a link that just disappeared must not launch the next row
+// after the refresh. Pointer releases already require a matching down key.
+priv fn revoked_key(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> bool {
+    if e.kind != .Key || e.alt { return false }
+    let index: Option<u64> = if e.cmd || e.ctrl { number_index(s, e.text) }
+        else if e.text == "Enter" { .Some(s.selected) } else { .None }
+    let .Some(at) = index else { return false }
+    if at >= s.results.lines.len() { return false }
+    let .Open(hit) = s.results.lines[at].choice.action else { return false }
+    !available(store, hit)
+}
+
 pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event) -> Action needs { happy.Platform } {
     if !same_session(s, store) {
         s = new()
@@ -281,8 +293,10 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event)
         schedule(s, e.now_ms)
     }
     if needs_results(mut s, store) {
+        let revoked = revoked_key(s, store, e)
         rebuild(mut s, store, e, false)
         happy.ui.invalidate()
+        if revoked { return .None }
     }
     if e.kind == .Tick && scanning(s.index) {
         let start = s.index.more.cursor

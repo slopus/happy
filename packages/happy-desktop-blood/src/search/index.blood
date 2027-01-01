@@ -13,6 +13,7 @@ priv struct Index {
     rows: Vec<Indexed> = [],
     space_id: str = "",
     layout: u64 = 0,
+    links: bool = false,
     changes: u64 = 0,
     count: u64 = 0,
     more: Scan = Scan {},
@@ -28,7 +29,7 @@ priv fn indexed(row: happy.workspace.Row) -> Indexed {
 priv fn index_for(store: happy.workspace.Store) -> Index {
     let index = Index {
         ready: true, space_id: store.space_id.clone(), layout: store.rows_revision,
-        changes: store.changed_rows_revision,
+        changes: store.changed_rows_revision, links: store.links_offered,
     }
     let end = store.rows.len()
     for space in store.spaces {
@@ -44,8 +45,8 @@ priv fn index_for(store: happy.workspace.Store) -> Index {
     index
 }
 
-priv fn eligible(hit: happy.workspace.Hit, scope: happy.workspace.SearchScope) -> bool {
-    local_kind(hit.kind) && happy.workspace.destination_available(hit.kind, hit.id) &&
+priv fn eligible(store: happy.workspace.Store, hit: happy.workspace.Hit, scope: happy.workspace.SearchScope) -> bool {
+    local_kind(hit.kind) && happy.workspace.hit_available(store, hit) &&
         !hit.archived && !hit.id.is_empty() && !hit.title.is_empty() && in_scope(scope, hit)
 }
 
@@ -61,16 +62,16 @@ priv fn patch(mut index: Index, store: happy.workspace.Store, row: u64, scope: h
     // the words, availability or destination of a row already on screen.
     if same_result(live, old) { return false }
     let q = query(text)
-    let was = eligible(old, scope) && rank(index.rows[at].title, "", q) < 6
+    let was = eligible(store, old, scope) && rank(index.rows[at].title, "", q) < 6
     let next = indexed(live)
-    let visible = eligible(next.hit, scope) && rank(next.title, "", q) < 6
+    let visible = eligible(store, next.hit, scope) && rank(next.title, "", q) < 6
     index.rows[at] = move next
     was || visible
 }
 
 priv fn sync_index(mut index: Index, store: happy.workspace.Store, scope: happy.workspace.SearchScope, text: str) -> bool {
     if !index.ready || index.layout != store.rows_revision || index.space_id != store.space_id ||
-        index.count != store.rows.len() {
+        index.count != store.rows.len() || index.links != store.links_offered {
         index = index_for(store)
         return true
     }

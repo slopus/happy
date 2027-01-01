@@ -73,6 +73,7 @@ priv fn result_icon(hit: happy.workspace.Hit, remote: bool) -> str {
 }
 
 priv fn same_result(row: happy.workspace.Row, hit: happy.workspace.Hit) -> bool {
+    if row.kind == .Link && (row.item != hit.key || row.link_target != hit.link_target) { return false }
     row.kind == hit.kind && row.id == hit.id && row.title == hit.title && row.archived == hit.archived &&
         row.agent_id == hit.agent_id && row.owner_name == hit.owner_name && row.owner_id == hit.owner_id &&
         row.owner_left == hit.owner_left && row.avatar == hit.avatar && row.avatar_kind == hit.avatar_kind &&
