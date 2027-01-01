@@ -17,6 +17,10 @@ priv fn panel_tab(s: SplitState, t: SplitTarget, f: PanelTabs, right: bool, key:
     if w < 26.0 { return }
     let color = if active { p.text } else { p.secondary }
     let name = if key == .Activity { "Activity" } else if key == .Files { "Files" } else { "New tab" }
+    if key is .Tab(index) {
+        let page = if right { s.trailing.pages[index].kind } else { s.leading.pages[index].kind }
+        name = match page { .Start => "New tab", .Web => "Browser", .Document => "Document" }
+    }
     let start = if key == .Activity { 32.0 } else { 10.0 }
     let cy = if e.native { 27.45 } else { 28.0 }
     if key == .Activity { happy.controls.icon("feed", x + 18.0, 28.0, 16.0, color) }
@@ -25,7 +29,8 @@ priv fn panel_tab(s: SplitState, t: SplitTarget, f: PanelTabs, right: bool, key:
     if key == .Activity {
         happy.controls.icon("pushpin", x + w - 17.0, 28.0, 14.0, p.secondary)
     } else {
-        let close: PanelPart = if key == .Files { .CloseFiles } else { .CloseStart }
+        let close = PanelPart.CloseFiles
+        if key is .Tab(index) { close = .Close(index) }
         if !active && s.hover != .Panel(right, key) && s.hover != .Panel(right, close) { return }
         panel_button(s, t, .Panel(right, close), x + w - 26.0, 19.0, 18.0, 18.0, p)
         happy.controls.icon("close", x + w - 17.0, 28.0, 12.0, p.secondary)
@@ -39,13 +44,19 @@ priv fn panel_strip(s: SplitState, t: SplitTarget, f: PanelTabs, right: bool, e:
     x += f.activity
     panel_tab(s, t, f, right, .Files, x, f.files, e, p)
     x += f.files
-    panel_tab(s, t, f, right, .Start, x, f.start, e, p)
-    x += f.start
+    for index in f.first..(f.first + f.shown) {
+        panel_tab(s, t, f, right, .Tab(index), x, f.start, e, p)
+        x += f.start
+    }
     if f.width >= 28.0 {
         panel_button(s, t, .Panel(right, .Add), x, 14.0, 28.0, 28.0, p)
         happy.controls.icon("plus", x + 14.0, 28.0, 14.0, p.button_secondary_tint)
     }
-    if f.active == .Activity && f.row_width >= 48.0 {
+    if f.active is .Tab(index) {
+        if right { draw_chooser(s, t, f, s.trailing.pages[index], true, e, p) }
+        else { draw_chooser(s, t, f, s.leading.pages[index], false, e, p) }
+    }
+    if f.active == .Activity && f.tools && f.row_width >= 48.0 {
         let part = PairPart.Panel(right, .OpenFiles)
         panel_button(s, t, part, f.x + 6.0, 60.0, f.row_width, 32.0, p)
         let ink = if s.hover == part { p.text } else { p.secondary }

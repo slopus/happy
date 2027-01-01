@@ -1,12 +1,15 @@
 namespace happy.pane
 
 @derive(Copy, Eq)
-priv enum PanelPart { Activity, Files, OpenFiles, Add, Start, CloseFiles, CloseStart }
+priv enum PanelPart {
+    Activity, Files, OpenFiles, Add, CloseFiles, Tab(u64), Close(u64),
+    Address, Web, Document, PickFiles,
+}
 
-@derive(Copy)
 priv struct PanelTabs {
     x: f64, width: f64, row_width: f64, toggle: f64, activity: f64, files: f64, start: f64,
-    active: PanelPart,
+    active: PanelPart, count: u64, first: u64, shown: u64,
+    page: Option<PageKind>, offset: f64, tools: bool,
 }
 
 // A secondary panel narrower than the readable chat and its side minimum
@@ -22,53 +25,52 @@ priv fn panel_tabs(s: SplitState, t: SplitTarget, right: bool) -> PanelTabs {
     let beside = open && main > 0.0
     let left = if beside { x + main + 8.0 } else { x }
     let tabs = if !open { 0.0 } else { std.num.max(0.0, x + width - left - if beside { 0.0 } else { 40.0 }) }
-    let start = if right { s.second_start } else { s.first_start }
-    let files = flags >= 2
-    let front = if right { s.second_front } else { s.first_front }
+    let current = if right { accepts_pages(s.trailing, t.epoch, t.trailing) } else { accepts_pages(s.leading, t.epoch, t.leading) }
+    let pages = if !current { 0 } else if right { s.trailing.pages.len() } else { s.leading.pages.len() }
+    let active = if !current { PanelPart.Activity } else if right { current_tab(s.trailing) } else { current_tab(s.leading) }
+    let tools = if right { !t.trailing.agent_id.is_empty() || t.trailing.kind == .Agent }
+        else { !t.leading.agent_id.is_empty() || t.leading.kind == .Agent }
     let room = std.num.max(0.0, tabs - 28.0)
-    let total = 112.0 + (if files { 70.0 } else { 0.0 }) + (if start { 93.0 } else { 0.0 })
+    let pinned = if flags >= 2 { 182.0 } else { 112.0 }
+    let available = std.num.max(1.0, (room - pinned) / 56.0).to_u64()
+    let shown = std.num.min(available, pages)
+    let first: u64 = 0
+    let page: Option<PageKind> = .None
+    let offset = 0.0
+    if active is .Tab(index) {
+        if index >= shown { first = index + 1 - shown }
+        if right { page = .Some(s.trailing.pages[index].kind); offset = s.trailing.pages[index].scroll }
+        else { page = .Some(s.leading.pages[index].kind); offset = s.leading.pages[index].scroll }
+    }
+    let total = pinned + shown.to_f64() * 93.0
     let scale = std.num.min(1.0, room / total)
     PanelTabs {
         x: left, width: tabs, row_width: std.num.max(0.0, x + width - left - 14.0), toggle: x + (if beside { main } else { width }) - 20.0,
-        activity: 112.0 * scale, files: if files { 70.0 * scale } else { 0.0 },
-        start: if start { 93.0 * scale } else { 0.0 },
-        active: if front && start { .Start } else if flags == 2 || flags == 3 { .Files } else { .Activity },
+        activity: 112.0 * scale, files: if flags >= 2 { 70.0 * scale } else { 0.0 },
+        start: 93.0 * scale, active, count: pages, first, shown, page, offset, tools,
     }
 }
 
 priv fn panel_hit(f: PanelTabs, e: happy.ui.Event) -> Option<PanelPart> {
     if f.width <= 0.0 { return .None }
-    if f.active == .Activity && f.row_width >= 48.0 && happy.controls.hit(e, f.x + 6.0, 60.0, f.row_width, 32.0) { return .Some(.OpenFiles) }
+    if e.y >= 48.0 && f.page.is_some() { return chooser_hit(f, e) }
+    if f.active == .Activity && f.tools && f.row_width >= 48.0 && happy.controls.hit(e, f.x + 6.0, 60.0, f.row_width, 32.0) { return .Some(.OpenFiles) }
     if !happy.controls.hit(e, f.x, 8.0, f.width, 40.0) { return .None }
     let x = e.x - f.x
     if x < f.activity { return .Some(.Activity) }
     x -= f.activity
     if x < f.files { return .Some(if panel_close_hit(x, f.files, e.y) { .CloseFiles } else { .Files }) }
     x -= f.files
-    if x < f.start { return .Some(if panel_close_hit(x, f.start, e.y) { .CloseStart } else { .Start }) }
-    if f.width >= 28.0 && happy.controls.hit(e, f.x + f.activity + f.files + f.start, 14.0, 28.0, 28.0) { return .Some(.Add) }
+    for index in f.first..(f.first + f.shown) {
+        if x < f.start { return .Some(if panel_close_hit(x, f.start, e.y) { .Close(index) } else { .Tab(index) }) }
+        x -= f.start
+    }
+    if f.width >= 28.0 && x < 28.0 && e.y >= 14.0 && e.y < 42.0 { return .Some(.Add) }
     .None
 }
 
 priv fn panel_close_hit(x: f64, w: f64, y: f64) -> bool {
     w >= 45.0 && x >= w - 26.0 && x < w - 8.0 && y >= 19.0 && y < 37.0
-}
-
-priv fn choose_panel(mut s: SplitState, right: bool, pick: PanelPart) {
-    let files = if right { s.second_files } else { s.first_files }
-    let start = if right { s.second_start } else { s.first_start }
-    let front = if right { s.second_front } else { s.first_front }
-    let added = files || (if right { s.second_added } else { s.first_added })
-    match pick {
-        .Activity => { files = false; front = false },
-        .Files | .OpenFiles => { files = true; added = true; front = false },
-        .Start | .Add => { start = true; front = true },
-        .CloseFiles => { files = false; added = false },
-        .CloseStart => { start = false; if front { files = false }; front = false },
-    }
-    if right { s.second_files = files; s.second_start = start; s.second_front = front; s.second_added = added }
-    else { s.first_files = files; s.first_start = start; s.first_front = front; s.first_added = added }
-    s.focus = .Panel(right, if front { .Start } else if files { .Files } else { .Activity })
 }
 
 priv fn panel_stops(mut stops: Vec<PairPart>, s: SplitState, t: SplitTarget, right: bool) {
@@ -78,21 +80,40 @@ priv fn panel_stops(mut stops: Vec<PairPart>, s: SplitState, t: SplitTarget, rig
     if f.width <= 0.0 { return }
     stops.push(.Panel(right, f.active))
     stops.push(.Panel(right, .Add))
-    if f.active == .Activity { stops.push(.Panel(right, .OpenFiles)) }
+    if f.active == .Activity && f.tools { stops.push(.Panel(right, .OpenFiles)) }
+    if f.page == .Some(.Start) || f.page == .Some(.Web) { stops.push(.Panel(right, .Address)) }
+    if f.page == .Some(.Start) {
+        stops.push(.Panel(right, .Web))
+        if f.tools { stops.push(.Panel(right, .Document)); stops.push(.Panel(right, .PickFiles)) }
+    }
 }
 
 priv fn panel_key(mut s: SplitState, t: SplitTarget, right: bool, pick: PanelPart, key: str) -> bool {
     if right != t.selected_trailing || !has_toggle(t, right) { return false }
     let f = panel_tabs(s, t, right)
     if f.width <= 0.0 { return false }
+    if pick == .Address { return false }
+    if !f.tools && pick is .OpenFiles | .Document | .PickFiles { return false }
+    if pick is .Web | .Document | .PickFiles && f.page != .Some(.Start) { return false }
     if key is "Enter" | " " { choose_panel(mut s, right, pick); return true }
-    if !(pick is .Activity | .Files | .Start) { return false }
-    let last = if f.start > 0.0 { PanelPart.Start } else if f.files > 0.0 { PanelPart.Files } else { PanelPart.Activity }
-    let tab: PanelPart = if key == "Home" { PanelPart.Activity } else if key == "End" { last }
-        else if key == "ArrowRight" { if pick == last { .Activity } else if pick == .Activity && f.files > 0.0 { .Files } else { .Start } }
-        else if key == "ArrowLeft" { if pick == .Activity { last } else if pick == .Start && f.files > 0.0 { .Files } else { .Activity } }
-        else if key == "Delete" && pick == .Files { .CloseFiles }
-        else if key == "Delete" && pick == .Start { .CloseStart } else { return false }
-    choose_panel(mut s, right, tab)
+    if !(pick is .Activity | .Files | .Tab(_)) { return false }
+    let fixed: u64 = if f.files > 0.0 { 2 } else { 1 }
+    let count = fixed + f.count
+    let at: u64 = if pick == .Files { 1 } else { 0 }
+    if pick is .Tab(index) { at = index + fixed }
+    if at >= count { return false }
+    if key == "Delete" {
+        if pick == .Files { choose_panel(mut s, right, .CloseFiles); return true }
+        if pick is .Tab(index) { choose_panel(mut s, right, .Close(index)); return true }
+        return false
+    }
+    let next = match key {
+        "Home" => 0, "End" => count - 1,
+        "ArrowRight" => (at + 1) % count,
+        "ArrowLeft" => (at + count - 1) % count,
+        _ => { return false },
+    }
+    let target: PanelPart = if next == 0 { .Activity } else if next < fixed { .Files } else { .Tab(next - fixed) }
+    choose_panel(mut s, right, target)
     true
 }

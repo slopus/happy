@@ -1,0 +1,114 @@
+namespace happy.pane
+
+// BrowserPanel's scrollport starts below the 40 px tab row. The free space
+// splits 2:3 above/below the column, with at least 24 px on either edge.
+@derive(Copy)
+priv struct Chooser {
+    x: f64, y: f64, width: f64, card: f64, contents: f64, viewport: f64,
+    large: bool,
+}
+
+priv fn chooser_bounds(f: PanelTabs, height: f64) -> Chooser {
+    let width = f.row_width + 14.0
+    let large = f.page == .Some(.Start)
+    let viewport = std.num.max(0.0, height - 56.0)
+    let column = if large { std.num.min(520.0, std.num.max(0.0, width - 40.0)) } else { std.num.max(0.0, width - 24.0) }
+    let body = if f.tools { 300.0 } else { 200.0 }
+    let contents = body + 48.0
+    let top = std.num.max(24.0, (viewport - body) * 0.4)
+    let offset = happy.controls.scroll(f.offset, 0.0, contents, viewport)
+    Chooser {
+        x: f.x + (width - column) / 2.0, y: if large { 48.0 + top - offset } else { 56.0 }, width: column,
+        card: std.num.max(0.0, column * 0.5 - 6.0), large, contents, viewport,
+    }
+}
+
+priv fn chooser_hit(f: PanelTabs, e: happy.ui.Event) -> Option<PanelPart> {
+    if f.page == .Some(.Document) || e.y < 48.0 || e.y >= e.height - 8.0 { return .None }
+    let c = chooser_bounds(f, e.height)
+    if c.width < 76.0 { return .None }
+    if happy.controls.hit(e, c.x, c.y, c.width, if c.large { 48.0 } else { 32.0 }) { return .Some(.Address) }
+    if !c.large { return .None }
+    if happy.controls.hit(e, c.x, c.y + 112.0, c.card, 88.0) { return .Some(.Web) }
+    if !f.tools { return .None }
+    if happy.controls.hit(e, c.x + c.card + 12.0, c.y + 112.0, c.card, 88.0) { return .Some(.Document) }
+    if happy.controls.hit(e, c.x, c.y + 212.0, c.card, 88.0) { return .Some(.PickFiles) }
+    .None
+}
+
+priv fn reveal_tool(mut side: SideTabs, pick: PanelPart, height: f64) {
+    let .Some(index) = side.page else { return }
+    if index >= side.pages.len() || side.pages[index].kind != .Start { return }
+    let top = match pick {
+        .Address => 24.0, .Web | .Document => 136.0, .PickFiles => 236.0,
+        _ => { return },
+    }
+    let bottom = top + (if pick == .Address { 48.0 } else { 88.0 })
+    side.pages[index].scroll = happy.controls.reveal(side.pages[index].scroll, top - 4.0, bottom + 4.0, std.num.max(0.0, height - 56.0))
+}
+
+priv fn address_event(mut side: SideTabs, c: Chooser, e: happy.ui.Event) needs { happy.Platform } {
+    let .Some(index) = side.page else { return }
+    if index >= side.pages.len() { return }
+    if e.kind == .Scroll && c.large {
+        let before = side.pages[index].scroll
+        let after = happy.controls.scroll(before, e.dy, c.contents, c.viewport)
+        if before != after { side.pages[index].scroll = after; happy.ui.invalidate() }
+        return
+    }
+    if e.kind == .Key && e.text == "Enter" {
+        if !side.pages[index].address.value.trim().is_empty() {
+            side.pages[index].kind = .Web
+            side.pages[index].scroll = 0.0
+        }
+        return
+    }
+    let size = if c.large { 15.0 } else { 13.0 }
+    let _ = happy.controls.field_update(mut side.pages[index].address, e, c.x + 51.0,
+        c.y + (if c.large { 24.0 } else { 16.0 }), c.width - 72.0, if c.large { 46.0 } else { 30.0 }, size, 500, 2048)
+}
+
+priv fn address_update(mut s: SplitState, t: SplitTarget, right: bool, e: happy.ui.Event) -> bool needs { happy.Platform } {
+    let f = panel_tabs(s, t, right)
+    if f.width <= 0.0 || f.page.is_none() || f.page == .Some(.Document) { return false }
+    let c = chooser_bounds(f, e.height)
+    if right { address_event(mut s.trailing, c, e) }
+    else { address_event(mut s.leading, c, e) }
+    true
+}
+
+priv fn tool_tile(s: SplitState, t: SplitTarget, part: PairPart, x: f64, y: f64, w: f64, icon: str, label: str, p: happy.controls.Palette) needs { happy.Platform } {
+    let focused = s.keyboard && t.focused && s.focus == part
+    if focused { happy.ui.stroke(x - 3.0, y - 3.0, w + 6.0, 94.0, 17.0, 2.0, p.selected) }
+    happy.ui.rect(x, y, w, 88.0, 14.0, if s.hover == part { p.hover } else { p.highest })
+    if w < 48.0 { return }
+    happy.controls.icon(icon, x + 24.0, y + 24.0, 16.0, p.text)
+    happy.controls.label(label, x + 16.0, y + 62.0, w - 32.0, 14.0, 500, p.text)
+}
+
+priv fn draw_chooser(s: SplitState, t: SplitTarget, f: PanelTabs, page: SidePage, right: bool, e: happy.ui.Event, p: happy.controls.Palette) needs { happy.Platform } {
+    if page.kind == .Document { return }
+    let c = chooser_bounds(f, e.height)
+    if c.width < 76.0 || c.viewport <= 0.0 { return }
+    happy.ui.clip(f.x, 48.0, f.row_width + 14.0, c.viewport)
+    let h = if c.large { 48.0 } else { 32.0 }
+    let cy = c.y + h / 2.0
+    let focused = t.focused && t.selected_trailing == right && s.focus == .Panel(right, .Address)
+    if c.large { happy.ui.shadow(c.x, c.y, c.width, h, h / 2.0, 0.0, 4.0, 16.0, p.shadow_activity) }
+    happy.ui.rect(c.x, c.y, c.width, h, h / 2.0, p.surface)
+    happy.ui.stroke(c.x + 0.5, c.y + 0.5, c.width - 1.0, h - 1.0, h / 2.0, 1.0, p.divider)
+    if focused { happy.ui.stroke(c.x - 2.0, c.y - 2.0, c.width + 4.0, h + 4.0, h / 2.0 + 2.0, 2.0, p.focus) }
+    happy.controls.icon("search", c.x + 30.0, cy, 18.0, p.tertiary)
+    let placeholder = if c.large { "Search or enter a URL" } else { "Address and search" }
+    happy.controls.field_draw(page.address, happy.controls.tr(e.locale, placeholder), c.x + 51.0, cy,
+        c.width - 72.0, h - 2.0, if c.large { 15.0 } else { 13.0 }, 500, focused, p)
+    if c.large {
+        happy.controls.label(happy.controls.tr(e.locale, "Open"), c.x + 4.0, c.y + 90.0, c.width - 8.0, 13.0, 500, p.secondary)
+        tool_tile(s, t, .Panel(right, .Web), c.x, c.y + 112.0, c.card, "globe", happy.controls.tr(e.locale, "Web page"), p)
+        if f.tools {
+            tool_tile(s, t, .Panel(right, .Document), c.x + c.card + 12.0, c.y + 112.0, c.card, "doc", happy.controls.tr(e.locale, "Document"), p)
+            tool_tile(s, t, .Panel(right, .PickFiles), c.x, c.y + 212.0, c.card, "files", happy.controls.tr(e.locale, "Files"), p)
+        }
+    }
+    happy.ui.restore()
+}
