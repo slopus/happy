@@ -3,7 +3,6 @@ namespace happy.shell
 priv fn menu_count(menu: Menu, store: happy.workspace.Store) -> u64 {
     match menu {
         .Theme => 4,
-        .Spaces => store.spaces.len(),
         .Account => store.servers.len() + 2,
         .None => 0,
     }
@@ -16,7 +15,6 @@ priv fn menu_theme(index: u64) -> happy.workspace.Theme {
 priv fn menu_label(menu: Menu, index: u64, store: happy.workspace.Store) -> str {
     match menu {
         .Theme => match index { 1 => "Light", 2 => "Dark", 3 => "Midnight", _ => "System" },
-        .Spaces => store.spaces[index].name.clone(),
         .Account => {
             if index < store.servers.len() { return store.servers[index].name.clone() }
             if index == store.servers.len() { "Account settings" } else { "Sign out" }
@@ -32,14 +30,12 @@ priv fn menu_height(menu: Menu, store: happy.workspace.Store, height: f64) -> f6
 priv fn menu_left(s: State, e: happy.ui.Event) -> f64 {
     match s.menu {
         .Account => 54.0,
-        .Spaces => 66.0,
         _ => pane_x(s, e) - 220.0,
     }
 }
 
 priv fn menu_top(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> f64 {
     let bottom = e.height - menu_height(s.menu, store, e.height) - 42.0
-    if s.menu == .Spaces { return std.num.clamp(126.0 - s.side.offset, 42.0, bottom) }
     if s.menu == .Account { return std.num.clamp(rail_top(e) + store.servers.len().to_f64() * 44.0 - s.rail_offset, 42.0, bottom) }
     bottom
 }
@@ -64,10 +60,6 @@ priv fn menu_choose(mut s: State, mut store: happy.workspace.Store, index: u64) 
         .Theme => {
             let theme = menu_theme(index)
             if theme != store.settings.theme { happy.workspace.theme_update(mut store, theme) }
-        },
-        .Spaces => {
-            let id = store.spaces[index].id.clone()
-            happy.workspace.space_select(mut store, id)
         },
         .Account => {
             if index < store.servers.len() { server_select(mut s, store, index) }
@@ -125,7 +117,6 @@ priv fn menu_draw(s: State, store: happy.workspace.Store, e: happy.ui.Event, p: 
         if i == s.menu_index { happy.ui.rect(left + 4.0, cy - 16.0, 200.0, 32.0, 6.0, p.selected) }
         let active = match s.menu {
             .Theme => store.settings.theme == menu_theme(i),
-            .Spaces => store.spaces[i].id == store.space_id,
             .Account => i < store.servers.len() && store.servers[i].id == store.server_id,
             .None => false,
         }

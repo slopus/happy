@@ -170,19 +170,14 @@ priv fn load_view(mut s: State, store: happy.workspace.Store, e: happy.ui.Event)
     happy.ui.work(0, 0, s.side.visited)
 }
 
-priv fn restore_session(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
+priv fn restore_session(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
     if s.session.loaded { return }
     s.session.scope = scope_key(store)
-    if !s.session.scope.is_empty() {
-        let last = happy.io.get("${s.session.scope}.active")
-        if !last.is_empty() && last.len() <= 256 && last != store.space_id { happy.workspace.space_select(mut store, last) }
-    }
     load_view(mut s, store, e)
 }
 
 priv fn change_space(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
     flush(mut s)
-    if !s.session.scope.is_empty() { let _ = happy.io.set("${s.session.scope}.active", store.space_id) }
     load_view(mut s, store, e)
     s.hover = Target {}
 }
