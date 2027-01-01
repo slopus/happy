@@ -47,16 +47,6 @@ priv fn local_rows(store: happy.workspace.Store, index: Index, recent: Vec<Recen
             if score < 6 { add_hit(mut rows, hit, recent, score, 0) }
         }
     }
-    if scope == .Everything {
-        for i in 0..std.num.min(32, store.spaces.len()) {
-            let space = store.spaces[i]
-            if space.id.is_empty() || space.name.is_empty() { continue }
-            let score = rank(std.text.lower(space.name), "space", q)
-            if score == 6 { continue }
-            let hit = happy.workspace.Hit { kind: .Space, id: space.id.clone(), title: space.name.clone(), snippet: "Space" }
-            add_hit(mut rows, hit, recent, score, 0)
-        }
-    }
     sorted(mut rows)
     rows
 }
