@@ -1,0 +1,33 @@
+namespace happy.workspace
+
+test "every Cloud widget keeps its position and an empty one keeps its drop target" {
+    let text = sidebar_example().replace("\"id\":\"heads\"", "\"id\":\"blank\",\"kind\":\"icons\"},{\"id\":\"heads\"")
+    let .Some(s) = snapshot_decode(text, "avery") else { assert false; return }
+    assert s.sidebar_revision == 1 && s.spaces.len() == 3
+    let home = s.spaces[0]
+    assert home.widgets.len() == 4 && home.recents_start == 7
+    assert home.widgets[0] == Widget { id: "tiles", kind: "icons", row_start: 0, row_end: 1 }
+    assert home.widgets[1] == Widget { id: "blank", kind: "icons", row_start: 1, row_end: 1 }
+    assert home.widgets[2] == Widget { id: "heads", kind: "avatars", row_start: 1, row_end: 2 }
+    assert home.widgets[3] == Widget { id: "list", kind: "list", row_start: 2, row_end: 7 }
+    assert s.spaces[1].widgets.is_empty() && s.spaces[1].recents_start == 11
+    assert s.spaces[2].widgets.is_empty() && s.spaces[2].recents_start == 13
+    assert s.rows[0].item == "nav:inbox" && s.rows[1].item == "bot:same"
+    assert s.rows[2].item == "folder:docs" && s.rows[3].item == "task:same"
+    assert s.rows[3].section == "list" && s.rows[4].item == "agent:child"
+    assert s.rows[7].item == "split:pair" && s.rows[7].section.is_empty()
+    assert s.rows[11].item == "task:same" && !s.rows[11].pinned
+}
+
+test "owner identity, icon source and widget card placements survive projection" {
+    let input = sidebar_example().replace("\"kind\":\"icon\"", "\"kind\":\"icon\",\"source\":\"catalog\",\"color\":\"blue\"")
+    let text = input.replace("task:gone", "widget:builds")
+    let .Some(s) = snapshot_decode(text, "avery") else { assert false; return }
+    assert s.rows[2].avatar_kind == "icon" && s.rows[2].avatar_source == "catalog"
+    assert s.rows[2].avatar_color == "blue" && s.rows[2].icon == "book"
+    assert s.rows[3].avatar_kind == "emoji" && s.rows[3].owner_id == "sam"
+    assert s.rows[10].item == "widget:builds" && s.rows[10].kind == .Widget
+    assert s.widget_rows.get("builds")?[0] == 10
+    assert s.widget_rows.len() == 1
+    assert snapshot_decode(input.replace("\"revision\":1", "\"revision\":\"old\""), "").is_none()
+}

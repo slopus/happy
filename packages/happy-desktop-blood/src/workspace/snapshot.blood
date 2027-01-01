@@ -5,6 +5,7 @@ namespace happy.workspace
 priv struct Snapshot {
     priv cursor: str = "",
     priv rows: Vec<Row> = [],
+    priv sidebar_revision: u64 = 0,
     priv spaces: Vec<Space> = [],
     priv directory: Vec<Hit> = [],
     priv user_settings: str = "",
@@ -28,6 +29,7 @@ priv struct Snapshot {
     priv tasks: Map<str, Vec<u64>> = Map.new(),
     priv agents: Map<str, Vec<u64>> = Map.new(),
     priv channels: Map<str, Vec<u64>> = Map.new(),
+    priv widget_rows: Map<str, Vec<u64>> = Map.new(),
     priv inbox_rows: Vec<u64> = [],
     priv feed_rows: Vec<u64> = [],
 }
@@ -49,9 +51,7 @@ priv fn snapshot_decode(text: str, user_id: str) -> Option<Snapshot> {
     if !wire.user_settings.starts_with("[") { return .None }
     if wire.profile.user_id.is_empty() || (!user_id.is_empty() && wire.profile.user_id != user_id) { return .None }
     if wire.health.instance_id.is_empty() { return .None }
-    if wire.sidebar.spaces.is_empty() || wire.sidebar.spaces.len() > 24 { return .None }
     if wire.teammates.len() + wire.messaging_channels.len() > 32768 { return .None }
-    if wire.sidebar.entries.len() + wire.sidebar.hidden.len() > 100000 { return .None }
     if wire.tasks.len() + wire.bots.len() + wire.task_memberships.len() > 100000 { return .None }
     let result = Snapshot {
         cursor: wire.cursor.clone(),
@@ -64,7 +64,6 @@ priv fn snapshot_decode(text: str, user_id: str) -> Option<Snapshot> {
         account_name: wire.profile.name.clone(),
         email: (wire.profile.email ?? "").clone(),
         avatar: sidebar_thumbhash(wire.profile.photo),
-        space_id: wire.sidebar.spaces[0].id.clone(),
         inbox_unread: wire.inbox_unread,
         feed_unread: wire.feed_highlights_unread,
     }
@@ -110,6 +109,9 @@ priv fn sidebar_thumbhash(picture: Option<SidebarPicture>) -> str {
 
 priv fn sidebar_picture(mut row: Row, picture: Option<SidebarPicture>) {
     if picture is .Some(p) {
+        row.avatar_kind = p.kind.clone()
+        row.avatar_source = (p.source ?? "").clone()
+        row.avatar_color = (p.color ?? "").clone()
         row.avatar = (p.thumbhash ?? "").clone()
         row.icon = (p.name ?? "").clone()
         row.emoji = (p.emoji ?? "").clone()
@@ -178,6 +180,7 @@ priv fn sidebar_root(mut items: SidebarItems, directory: Vec<Hit>, root: Sidebar
     let row = Row {
         id: root.id.clone(), title: root.name.clone(), updated_at: root.updated_at,
         group_id: root.id.clone(), draft: !bot && root.draft,
+        owner_id: (root.owner_user_id ?? "").clone(),
         kind: if bot { .Bot } else { sidebar_task_kind(root.about) },
         unread_marker: unread,
     }

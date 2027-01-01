@@ -75,6 +75,9 @@ priv struct SidebarProfileStatus {
 
 @derive(std.Json)
 priv struct SidebarPicture {
+    priv kind: str = "",
+    priv source: Option<str> = .None,
+    priv color: Option<str> = .None,
     priv thumbhash: Option<str> = .None,
     priv name: Option<str> = .None,
     priv emoji: Option<str> = .None,
@@ -161,7 +164,8 @@ priv struct SidebarAgent {
 
 @derive(std.Json)
 priv struct SidebarLayout {
-    priv cursor: str,
+    priv cursor: str = "",
+    priv revision: u64,
     priv spaces: Vec<SidebarSpace>,
     priv entries: Vec<SidebarEntry>,
     priv hidden: Vec<SidebarHidden>,
