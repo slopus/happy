@@ -36,7 +36,7 @@ priv fn prepare_choice_images(mut s: State, e: happy.ui.Event) needs { happy.Pla
         } else { false }
         if visible { kept.push(image.clone()) } else { happy.io.avatar_release(image.handle) }
     }
-    let local = picture_local(s, happy.io.wall_ms())
+    let local = s.chooser.local_only || picture_local(s, happy.io.wall_ms())
     for row in first..end {
         let member = s.roster[row]
         if member.image.is_none() || choice_handle(kept, member.id) != 0 { continue }

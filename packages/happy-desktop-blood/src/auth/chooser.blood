@@ -13,6 +13,7 @@ priv struct Chooser {
     first: u64 = 0
     image_first: u64 = 0
     image_end: u64 = 0
+    local_only: bool = false
     keyboard: bool = false
 }
 
@@ -42,6 +43,10 @@ priv fn show_native_chooser(mut s: State) needs { happy.Platform } {
     s.chooser = Chooser { active: true }
     s.target = ""
     s.phase = .Boot
+    // The account is already signed in. A quit before selecting a server
+    // must not require another provider login or fabricate a first link.
+    s.after_save = .Issue
+    save_choice(mut s)
     happy.ui.invalidate()
 }
 

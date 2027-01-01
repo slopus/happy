@@ -102,6 +102,12 @@ priv fn choice_saved(mut s: State, status: u32) needs { happy.Platform } {
     s.choice_write = 0
     if status == 1 { s.stored_grant = s.writing_grant }
     s.writing_grant = 0
+    if status != 1 && choosing_server(s) {
+        release_choice_images(mut s)
+        s.previous = .Save
+        show_error(mut s, STORAGE_FAILURE)
+        return
+    }
     if s.phase != .Ready { s.choice_dirty = false; return }
     if s.choice_dirty { save_choice(mut s); return }
     if status != 1 { s.previous = .Save; show_error(mut s, STORAGE_FAILURE) }
