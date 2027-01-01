@@ -6,11 +6,10 @@ priv fn offline_install(mut s: Store, move p: OfflinePages, rows: u64, hits: u64
     if p.rows.len() != rows || p.hits.len() != hits { return false }
     let .Some(meta) = p.meta else { return false }
     if meta.scope != offline_scope(s) || meta.members > hits { return false }
-    let index = RowIndex {}
-    if !offline_layout(mut index, meta, p.rows) || !offline_directory(mut index, meta.members, p.hits) { return false }
+    if p.progress.failed || p.progress.expected != rows { return false }
     let cards: Map<str, SidebarCard> = Map.new()
     for card in meta.cards {
-        if !index.widget_rows.contains(card.id) || cards.contains(card.id) { return false }
+        if !p.index.widget_rows.contains(card.id) || cards.contains(card.id) { return false }
         if card.name.is_empty() || card.version.is_empty() || card.render.len() > 512 * 1024 { return false }
         cards.insert(card.id.clone(), card.clone())
     }
@@ -32,7 +31,7 @@ priv fn offline_install(mut s: Store, move p: OfflinePages, rows: u64, hits: u64
     s.engine.sidebar = offline_optional(meta.sidebar_due)
     s.engine.sidebar_target = meta.sidebar_target
     s.engine.cards = offline_optional(meta.cards_due)
-    s.index = move index
+    std.mem.swap(mut s.index, mut p.index)
     std.mem.swap(mut s.rows, mut p.rows)
     std.mem.swap(mut s.directory, mut p.hits)
     return true
@@ -43,62 +42,68 @@ priv fn offline_optional(cursor: Option<str>) -> OptionalRead {
     return OptionalRead {}
 }
 
-priv fn offline_layout(mut index: RowIndex, meta: OfflineMeta, rows: Vec<Row>) -> bool {
+priv fn offline_layout(mut scan: OfflineProgress, meta: OfflineMeta) -> bool {
     let spaces: Set<str> = Set.new()
     let next: u64 = 0
     for space in meta.spaces {
         if space.id.is_empty() || space.name.is_empty() || !spaces.insert(space.id.clone()) || space.widgets.len() > 16 { return false }
-        if space.row_start != next || space.row_end > rows.len() || space.recents_start > space.row_end { return false }
+        if space.row_start != next || space.row_end > 100000 || space.recents_start > space.row_end { return false }
         let ids: Set<str> = Set.new()
         for widget in space.widgets {
             if widget.id.is_empty() || !ids.insert(widget.id.clone()) { return false }
             if widget.kind != "list" && widget.kind != "icons" && widget.kind != "avatars" { return false }
             if widget.row_start != next || widget.row_end < next || widget.row_end > space.recents_start { return false }
-            if !offline_section(mut index, rows, space.id, widget) { return false }
+            if widget.row_end > next {
+                scan.spans.push(OfflineSpan { space: space.id.clone(), section: widget.clone() })
+            }
             next = widget.row_end
         }
         if next != space.recents_start { return false }
-        let loose = Widget { row_start: next, row_end: space.row_end }
-        if !offline_section(mut index, rows, space.id, loose) { return false }
+        if next < space.row_end {
+            let loose = Widget { row_start: next, row_end: space.row_end }
+            scan.spans.push(OfflineSpan { space: space.id.clone(), section: move loose })
+        }
         next = space.row_end
     }
-    return next == rows.len() && spaces.contains(meta.active)
+    scan.expected = next
+    return spaces.contains(meta.active)
 }
 
-priv fn offline_section(mut index: RowIndex, rows: Vec<Row>, space: str, widget: Widget) -> bool {
-    if widget.row_start == widget.row_end { return true }
-    // A depth-first walk needs only the last row seen at each nesting level.
-    let ancestors: Vec<u64> = Vec.filled(35, 0)
-    let depth: u64 = 0
-    for i in widget.row_start..widget.row_end {
-        let row = rows[i]
-        if row.space_id != space || row.section != widget.id || row.widget_kind != widget.kind { return false }
-        if row.pinned == widget.id.is_empty() || row.depth > depth || row.depth > 34 || row.id.is_empty() { return false }
-        if row.depth == 0 {
-            if !row.parent_id.is_empty() || row.parent_kind != .Other { return false }
-        } else {
-            let parent = rows[ancestors[row.depth - 1]]
-            if parent.kind != row.parent_kind || parent.id != row.parent_id { return false }
-            if parent.kind != .Folder && parent.kind != .Split && (row.kind != .Agent || row.group_id != parent.group_id) { return false }
-        }
-        ancestors[row.depth] = i
-        depth = row.depth + 1
-        if !offline_item(row) { return false }
-        if row.item.starts_with("task:") { index.tasks.push_entry(row.id.clone(), i) }
-        if row.kind == .Channel { index.channels.push_entry(row.id.clone(), i) }
-        if row.kind == .Widget { index.widget_rows.push_entry(row.id.clone(), i) }
-        if !row.agent_id.is_empty() { index.agents.push_entry(row.agent_id.clone(), i) }
-        // A mention response may be ahead of the resumed event stream.
-        // Rebuild the newest watermark even for repeated placements.
-        if !row.mention_cursor.is_empty() {
-            if row.agent_id.is_empty() || !valid_cursor(row.mention_cursor) { return false }
-            if (index.mention_cursors.lookup(row.agent_id) ?? "") < row.mention_cursor {
-                index.mention_cursors.insert(row.agent_id.clone(), row.mention_cursor.clone())
-            }
-        }
-        if row.item == "nav:inbox" { index.inbox_rows.push(i) }
-        if row.item == "nav:activity" { index.feed_rows.push(i) }
+// A page may open partway through a folder. Keep the ancestor positions
+// across page boundaries, and reset only at the next logical section.
+priv fn offline_position(mut scan: OfflineProgress, mut index: RowIndex, rows: Vec<Row>, row: Row) -> bool {
+    let i = rows.len()
+    if scan.span >= scan.spans.len() { return false }
+    let part = scan.spans[scan.span]
+    let widget = part.section
+    if i == widget.row_start { scan.depth = 0 }
+    if i + 1 == widget.row_end { scan.span += 1 }
+    if row.space_id != part.space || row.section != widget.id || row.widget_kind != widget.kind { return false }
+    if row.pinned == widget.id.is_empty() || row.depth > scan.depth || row.depth > 34 || row.id.is_empty() { return false }
+    if row.depth == 0 {
+        if !row.parent_id.is_empty() || row.parent_kind != .Other { return false }
+    } else {
+        let parent = rows[scan.ancestors[row.depth - 1]]
+        if parent.kind != row.parent_kind || parent.id != row.parent_id { return false }
+        if parent.kind != .Folder && parent.kind != .Split && (row.kind != .Agent || row.group_id != parent.group_id) { return false }
     }
+    scan.ancestors[row.depth] = i
+    scan.depth = row.depth + 1
+    if !offline_item(row) { return false }
+    if row.item.starts_with("task:") { index.tasks.push_entry(row.id.clone(), i) }
+    if row.kind == .Channel { index.channels.push_entry(row.id.clone(), i) }
+    if row.kind == .Widget { index.widget_rows.push_entry(row.id.clone(), i) }
+    if !row.agent_id.is_empty() { index.agents.push_entry(row.agent_id.clone(), i) }
+    // A mention response may be ahead of the resumed event stream.
+    // Rebuild the newest watermark even for repeated placements.
+    if !row.mention_cursor.is_empty() {
+        if row.agent_id.is_empty() || !valid_cursor(row.mention_cursor) { return false }
+        if (index.mention_cursors.lookup(row.agent_id) ?? "") < row.mention_cursor {
+            index.mention_cursors.insert(row.agent_id.clone(), row.mention_cursor.clone())
+        }
+    }
+    if row.item == "nav:inbox" { index.inbox_rows.push(i) }
+    if row.item == "nav:activity" { index.feed_rows.push(i) }
     return true
 }
 
@@ -124,27 +129,22 @@ priv fn offline_item(row: Row) -> bool {
     }
 }
 
-priv fn offline_directory(mut index: RowIndex, members: u64, hits: Vec<Hit>) -> bool {
-    let keys: Set<str> = Set.new()
-    let summaries = false
-    for i in 0..hits.len() {
-        let hit = hits[i]
-        if hit.id.is_empty() || !keys.insert(hit.key.clone()) || (i < members) != (hit.kind == .User) { return false }
-        if hit.kind == .User {
-            if hit.key != "user:${hit.id}" { return false }
-        } else if hit.kind == .Channel {
-            if summaries || hit.key != "channel:${hit.id}" || hit.channel_id != hit.id { return false }
-            index.directory_channels.insert(hit.id.clone(), i)
-        } else {
-            summaries = true
-            let valid = match hit.kind {
-                .Agent => hit.key == "agent:${hit.id}" && hit.agent_id == hit.id,
-                .Bot => hit.key == "bot:${hit.id}",
-                .Task | .Quest | .Artifact | .Document => hit.key == "task:${hit.id}",
-                _ => false,
-            }
-            if !valid { return false }
+priv fn offline_directory_hit(mut scan: OfflineProgress, mut index: RowIndex, i: u64, hit: Hit) -> bool {
+    if hit.id.is_empty() || !scan.keys.insert(hit.key.clone()) || (i < scan.members) != (hit.kind == .User) { return false }
+    if hit.kind == .User {
+        if hit.key != "user:${hit.id}" { return false }
+    } else if hit.kind == .Channel {
+        if scan.summaries || hit.key != "channel:${hit.id}" || hit.channel_id != hit.id { return false }
+        index.directory_channels.insert(hit.id.clone(), i)
+    } else {
+        scan.summaries = true
+        let valid = match hit.kind {
+            .Agent => hit.key == "agent:${hit.id}" && hit.agent_id == hit.id,
+            .Bot => hit.key == "bot:${hit.id}",
+            .Task | .Quest | .Artifact | .Document => hit.key == "task:${hit.id}",
+            _ => false,
         }
+        if !valid { return false }
     }
     return true
 }

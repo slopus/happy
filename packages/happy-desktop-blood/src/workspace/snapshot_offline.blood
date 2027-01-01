@@ -49,7 +49,26 @@ priv struct OfflineHits {
     priv hits: Vec<Hit>,
 }
 
+priv struct OfflineSpan {
+    priv space: str,
+    priv section: Widget,
+}
+
+priv struct OfflineProgress {
+    priv spans: Vec<OfflineSpan> = [],
+    priv span: u64 = 0,
+    priv depth: u64 = 0,
+    priv ancestors: Vec<u64> = [],
+    priv expected: u64 = 0,
+    priv members: u64 = 0,
+    priv keys: Set<str> = Set.new(),
+    priv summaries: bool = false,
+    priv failed: bool = false,
+}
+
 priv struct OfflinePages {
+    priv progress: OfflineProgress = OfflineProgress {},
+    priv index: RowIndex = RowIndex {},
     priv meta: Option<OfflineMeta> = .None,
     priv scope: Option<OfflineScope> = .None,
     priv rows: Vec<Row> = [],
@@ -120,6 +139,9 @@ priv fn offline_read_meta(mut p: OfflinePages, text: str) -> bool {
         if !cursor.is_empty() && !valid_cursor(cursor) { return false }
     }
     if !offline_bind(mut p, meta.scope) { return false }
+    let progress = OfflineProgress { members: meta.members, ancestors: Vec.filled(35, 0) }
+    if !offline_layout(mut progress, meta) { return false }
+    p.progress = move progress
     p.meta = .Some(move meta)
     return true
 }
@@ -129,7 +151,14 @@ priv fn offline_read_rows(mut p: OfflinePages, page: u64, text: str) -> bool {
     let block: OfflineRows = std.json.decode(text) catch { std.json.Bad { .. } => return false }
     if block.page != page || block.rows.is_empty() || block.rows.len() > 64 || p.rows.len() + block.rows.len() > 100000 { return false }
     if !offline_bind(mut p, block.scope) { return false }
-    for row in block.rows { p.rows.push(row.clone()) }
+    if p.progress.failed || p.rows.len() + block.rows.len() > p.progress.expected { return false }
+    for row in block.rows {
+        if !offline_position(mut p.progress, mut p.index, p.rows, row) {
+            p.progress.failed = true
+            return false
+        }
+        p.rows.push(row.clone())
+    }
     return true
 }
 
@@ -138,6 +167,13 @@ priv fn offline_read_hits(mut p: OfflinePages, page: u64, text: str) -> bool {
     let block: OfflineHits = std.json.decode(text) catch { std.json.Bad { .. } => return false }
     if block.page != page || block.hits.is_empty() || block.hits.len() > 64 || p.hits.len() + block.hits.len() > 100000 { return false }
     if !offline_bind(mut p, block.scope) { return false }
-    for hit in block.hits { p.hits.push(hit.clone()) }
+    if p.progress.failed || p.rows.len() != p.progress.expected { return false }
+    for hit in block.hits {
+        if !offline_directory_hit(mut p.progress, mut p.index, p.hits.len(), hit) {
+            p.progress.failed = true
+            return false
+        }
+        p.hits.push(hit.clone())
+    }
     return true
 }
