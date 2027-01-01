@@ -49,6 +49,15 @@ private actor OrderServer: AgentTransport {
     /// A second message, written after the first read.
     private var answered = false
     func addMessage() { answered = true; cursor = "c0002" }
+    /// The chat's title on home, changed after the first read.
+    private var title = "Chat"
+    func rename(_ title: String) { self.title = title; cursor = "c0002" }
+
+    /// The stream is asked for and its hello held until `answerStream`.
+    private var holdingStream = false
+    private var heldStream: [CheckedContinuation<Void, Never>] = []
+    func holdStream() { holdingStream = true }
+    func answerStream() { holdingStream = false; heldStream.forEach { $0.resume() }; heldStream = [] }
 
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
         try await request(method: method, path: path, credential: credential, body: body, headers: headers, category: .query)
@@ -66,7 +75,7 @@ private actor OrderServer: AgentTransport {
             var bootstrap: [String: JSONValue] = [
                 "cursor": .string(cursor), "profile": ["userId": .null], "userSettings": [], "feedUnread": 0,
                 "projects": [["id": "p", "name": "App", "status": "active", "orderKey": "a",
-                              "agents": [["id": "s", "workspaceId": "p", "title": "Chat", "status": "idle", "version": "v0001"]]]],
+                              "agents": [["id": "s", "workspaceId": "p", "title": .string(title), "status": "idle", "version": "v0001"]]]],
                 "workspaces": [],
             ]
             if holding { await withCheckedContinuation { held.append($0) } }
@@ -94,12 +103,13 @@ private actor OrderServer: AgentTransport {
             log.append("answered " + route)
             return .init(status: 404, body: Data("{}".utf8))
         case "GET /v0/agents/s/messages":
-            if holdingChat { await withCheckedContinuation { heldChat.append($0) } }
             var messages: [JSONValue] = [["id": "a1", "role": "agent", "createdAt": 1, "metadata": [:], "content": [["type": "text", "text": "hello"]]]]
             if answered { messages.append(["id": "a2", "role": "agent", "createdAt": 3, "metadata": [:], "content": [["type": "text", "text": "again"]]]) }
             value = ["cursor": .string(cursor), "hasMore": .bool(false), "runs": [[
                 "id": "r1", "status": "completed", "startedAt": 1, "endedAt": 2, "messages": .array(messages),
             ]]]
+            // Held with what it had when it was asked.
+            if holdingChat { await withCheckedContinuation { heldChat.append($0) } }
         default:
             return .init(status: 404, body: Data("{}".utf8))
         }
@@ -113,8 +123,9 @@ private actor OrderServer: AgentTransport {
     /// Every stream open is lost, as a network change loses it.
     func dropStreams() { streams.forEach { $0.finish(throwing: URLError(.networkConnectionLost)) }; streams = [] }
 
-    func stream(path: String, credential: String, headers: [String: String]) throws -> HTTP1Stream {
+    func stream(path: String, credential: String, headers: [String: String]) async throws -> HTTP1Stream {
         log.append("GET " + path)
+        if holdingStream { await withCheckedContinuation { heldStream.append($0) } }
         let (body, continuation) = AsyncThrowingStream<Data, Error>.makeStream()
         if revokes { continuation.finish(); return .init(status: 401, body: body) }
         streams.append(continuation)
@@ -126,8 +137,10 @@ private actor OrderServer: AgentTransport {
 }
 
 /// The order a connect asks the computer in (the sync order contract):
-/// the stream, then the chat on screen, then home's bootstrap; what waits
-/// for the computer's owner to be checked only after home's answer.
+/// the stream, the chat on screen and home's bootstrap side by side,
+/// whichever reaches it first, with what a read missed before the stream
+/// read again; what waits for the computer's owner to be checked only
+/// after home's answer.
 final class SyncOrderTests: XCTestCase {
     private func folder() -> URL { TestScratch.directory.appendingPathComponent("sync-order-\(UUID().uuidString)") }
 
@@ -198,9 +211,9 @@ final class SyncOrderTests: XCTestCase {
         await engine.stop()
     }
 
-    /// A launch straight into a chat (a link, a push): the stream, then the
-    /// chat's two reads, then home's bootstrap, and the chat read once.
-    func testAColdLaunchIntoAChatAsksTheStreamThenTheChatThenHome() async throws {
+    /// A launch straight into a chat (a link, a push): the stream, the
+    /// chat's two reads and home's bootstrap, each asked once.
+    func testAColdLaunchIntoAChatAsksTheStreamTheChatAndHomeOnce() async throws {
         let server = OrderServer()
         let client = AgentClient(transport: server, token: "t")
         let engine = SyncEngine(client: client, directory: folder())
@@ -216,12 +229,13 @@ final class SyncOrderTests: XCTestCase {
         try await settled(server)
         let log = await server.requests()
         print("SYNC_ORDER chat cold launch: \(log)")
-        // Home is asked once the chat's reads have been (`ChatsFirst`);
-        // the three then race to the computer, so their order is not asserted.
+        // They race to the computer, so their order is not asserted: what a
+        // read that beat the stream missed is read again, which
+        // `testHomeReadBeforeTheStreamBeganTakesWhatChangedBetween` and
+        // `testAChatReadBeforeTheStreamBeganTakesWhatCameBetween` prove.
         let p0: Set = ["GET /v0/events/stream", "GET /v0/agents/s/bootstrap", "GET /v0/agents/s/messages", "GET /v0/bootstrap/desktop"]
         let asked = log.filter(p0.contains)
-        XCTAssertEqual(asked.first, "GET /v0/events/stream")
-        XCTAssertEqual(asked.dropFirst().sorted(), ["GET /v0/agents/s/bootstrap", "GET /v0/agents/s/messages", "GET /v0/bootstrap/desktop"])
+        XCTAssertEqual(asked.sorted(), p0.sorted(), "each once")
         XCTAssertEqual(log.filter { $0 == "GET /v0/agents/s/messages" }.count, 1)
         let (before, after) = Self.split(log)
         XCTAssertEqual(before.filter(Self.waitsForHome.contains), [])
@@ -229,6 +243,85 @@ final class SyncOrderTests: XCTestCase {
         XCTAssertEqual(log.filter(Self.identity.contains), [])
         await conversation.stop()
         await engine.stop()
+    }
+
+    private static func titles(_ engine: SyncEngine) async -> [String] { await home(engine).rows.map(\.label) }
+    private static func count(_ route: String, _ server: OrderServer) async -> Int { await server.requests().filter { $0 == route }.count }
+
+    /// Home's read reaches the computer before the stream does, and home
+    /// changes before the stream begins: no event will say so, so home is
+    /// read again, whether the first read lands before the hello or after.
+    func testHomeReadBeforeTheStreamBeganTakesWhatChangedBetween() async throws {
+        for landsFirst in [true, false] {
+            let server = OrderServer()
+            let engine = SyncEngine(client: AgentClient(transport: server, token: "t"), directory: folder(), rereadInterval: .milliseconds(100))
+            await server.holdStream()
+            if !landsFirst { await server.hold() }
+            await engine.start()
+            try await eventually("home asked") { await server.requests().contains("GET /v0/bootstrap/desktop") }
+            if landsFirst { try await eventually("the first read shown") { await Self.titles(engine) == ["Chat"] } }
+            await server.rename("Renamed")
+            await server.answerStream()
+            try await eventually("hello") { await Self.home(engine).live }
+            if !landsFirst { await server.answer() }
+            try await eventually("what changed between, landing first: \(landsFirst)") { await Self.titles(engine) == ["Renamed"] }
+            try await Task.sleep(for: .milliseconds(600))
+            let reads = await Self.count("GET /v0/bootstrap/desktop", server)
+            XCTAssertEqual(reads, 2, "read again once, landing first: \(landsFirst)")
+            await engine.stop()
+        }
+    }
+
+    /// The same with nothing changed between: the read that beat the stream
+    /// covers it, and home is not read again.
+    func testHomeReadBeforeTheStreamBeganIsNotReadAgainForNothing() async throws {
+        for landsFirst in [true, false] {
+            let server = OrderServer()
+            let engine = SyncEngine(client: AgentClient(transport: server, token: "t"), directory: folder(), rereadInterval: .milliseconds(100))
+            await server.holdStream()
+            if !landsFirst { await server.hold() }
+            await engine.start()
+            try await eventually("home asked") { await server.requests().contains("GET /v0/bootstrap/desktop") }
+            if landsFirst { try await eventually("the first read shown") { await Self.titles(engine) == ["Chat"] } }
+            await server.answerStream()
+            try await eventually("hello") { await Self.home(engine).live }
+            if !landsFirst { await server.answer() }
+            try await eventually("verified") { let home = await Self.home(engine); return home.live && !home.syncing }
+            try await settled(server)
+            try await Task.sleep(for: .milliseconds(600))
+            let reads = await Self.count("GET /v0/bootstrap/desktop", server)
+            XCTAssertEqual(reads, 1, "landing first: \(landsFirst)")
+            await engine.stop()
+        }
+    }
+
+    /// The chat on screen the same: its read beats the stream, a message is
+    /// written before the stream begins, and the chat reads it.
+    func testAChatReadBeforeTheStreamBeganTakesWhatCameBetween() async throws {
+        for landsFirst in [true, false] {
+            let server = OrderServer()
+            let client = AgentClient(transport: server, token: "t")
+            let engine = SyncEngine(client: client, directory: folder())
+            await server.holdStream()
+            if !landsFirst { await server.holdChat() }
+            let (conversation, shown) = await chat(client, engine)
+            await engine.start()
+            await conversation.start()
+            await conversation.setVisible(true)
+            try await eventually("the chat asked") { await server.requests().contains("GET /v0/agents/s/messages") }
+            if landsFirst { try await eventually("the first read shown") { shown.snapshot.items.contains { $0.text == "hello" } } }
+            await server.addMessage()
+            await server.answerStream()
+            try await eventually("hello") { await Self.home(engine).live }
+            if !landsFirst { await server.answerChat() }
+            try await eventually("the message between, landing first: \(landsFirst)") { shown.snapshot.items.contains { $0.text == "again" } }
+            try await eventually("the chat current") { shown.snapshot.synced }
+            try await Task.sleep(for: .milliseconds(300))
+            let reads = await Self.count("GET /v0/agents/s/messages", server)
+            XCTAssertEqual(reads, 2, "read again once, landing first: \(landsFirst)")
+            await conversation.stop()
+            await engine.stop()
+        }
     }
 
     /// Home verified while the chat on screen is still being read: what
