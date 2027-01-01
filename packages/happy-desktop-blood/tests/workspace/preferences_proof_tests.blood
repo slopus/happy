@@ -1,0 +1,75 @@
+namespace happy.workspace
+
+test "Reopening without pending mutations and saving a local choice need no member check" {
+    let s = action_sample()
+    s.restored = true
+    s.local_checked = true
+    s.phase = .Ready
+    s.actions.devices.refresh = true
+    s.actions.search.deferred = true
+    assert !actions_need_proof(s)
+    s.actions.local.title_shimmer = false
+    s.actions.journal.settings = disk_actions(mut s)
+    preferences_publish(mut s)
+    assert s.settings.saving && !actions_need_proof(s)
+    let serial = s.disk.serial
+    assert !action_commit(mut s, serial) && !actions_need_proof(s)
+    let .Some(saved) = decode_actions(s, actions_encode(s)) else { assert false; return }
+    let next = action_sample()
+    assert restore_actions(mut next, move saved) && !actions_need_proof(next)
+}
+
+test "An echoed setting cannot start an unnecessary verification" {
+    let s = merge_sample(.HideSubtasks, "0123456789abcdef0123456789abcdef")
+    s.actions.journal.settings = 8
+    assert !actions_need_proof(s) && !action_commit(mut s, 7)
+    assert action_commit(mut s, 8) && actions_need_proof(s)
+    s.actions.preferences.write.id = 2
+    assert !actions_need_proof(s)
+    actions_retire(mut s.actions)
+    assert actions_need_proof(s)
+    s.actions.preferences.saved = [PreferenceValue { key: .HideSubtasks, value: .Bool(true) }]
+    assert !actions_need_proof(s)
+    s.actions.preferences.edits.push(PreferenceValue { key: .JoinTasks, value: .Bool(false) })
+    assert actions_need_proof(s)
+}
+
+test "Membership proof follows durable profile and status delivery across a pause" {
+    let s = staged_member()
+    s.actions.journal.profile = 3
+    assert !actions_need_proof(s) && action_commit(mut s, 3) && actions_need_proof(s)
+    s.actions.profile.id = 10
+    assert !actions_need_proof(s)
+    actions_retire(mut s.actions)
+    assert actions_need_proof(s)
+    profile_finish(mut s, "Refused")
+    assert !actions_need_proof(s)
+    s.status = ProfileStatus { saving: true, available: true }
+    s.actions.journal.status = 4
+    assert !actions_need_proof(s) && action_commit(mut s, 4) && actions_need_proof(s)
+    s.actions.status.id = 11
+    assert !actions_need_proof(s)
+    actions_retire(mut s.actions)
+    assert actions_need_proof(s) && s.actions.status.verify
+    status_finish(mut s, "Refused")
+    assert !actions_need_proof(s)
+}
+
+test "Read marks require proof but never survive suspension or enter the durable record" {
+    let s = drop_store()
+    s.sidebar_edit.saving = true
+    s.actions.layout.command = SidebarCommand { op: .MarkRead, item: "a" }
+    assert actions_need_proof(s) && saved_placement(s).operation.is_empty()
+    task_read_interrupt(mut s)
+    assert !actions_need_proof(s)
+    let _ = drop_preview(mut s, SidebarDrop { space: "home", revision: 31, kind: .Folder, target: "f", item: "task:a" })
+    s.actions.journal.layout = 5
+    assert !actions_need_proof(s) && action_commit(mut s, 5) && actions_need_proof(s)
+    s.actions.layout.id = 14
+    assert !actions_need_proof(s)
+    actions_retire(mut s.actions)
+    assert actions_need_proof(s)
+    s.actions.layout.command.op = .Subtask
+    s.actions.layout.verifying = true
+    assert !actions_need_proof(s)
+}

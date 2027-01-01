@@ -60,6 +60,20 @@ priv fn actions_reset(mut s: Store) needs { happy.Platform } {
     s.actions = Actions {}
 }
 
+// A disk-only choice, a pending commit and an outstanding response never
+// require a new identity check. The engine owns the proof for this session.
+priv fn actions_need_proof(s: Store) -> bool {
+    let a = s.actions
+    if s.sidebar_edit.saving && a.journal.layout == 0 && a.layout.id == 0 && !a.layout.verifying { return true }
+    if s.profile.saving && a.journal.profile == 0 && a.profile.id == 0 { return true }
+    if s.status.saving && a.journal.status == 0 && a.status.id == 0 { return true }
+    if !s.settings.saving || a.journal.settings != 0 || a.preferences.write.id != 0 { return false }
+    for edit in a.preferences.edits {
+        if preference_saved(a.preferences, edit.key) != edit.value { return true }
+    }
+    false
+}
+
 priv fn actions_update(mut s: Store, connection: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
     s.actions.now_ms = e.now_ms
     if connection.paused {
