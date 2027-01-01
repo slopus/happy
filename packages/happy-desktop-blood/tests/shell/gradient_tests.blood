@@ -1,0 +1,27 @@
+namespace happy.controls
+
+test "source backdrops cover all presets and skip topography's padded fourth color" {
+    let index: u32 = 0
+    while index < 200 {
+        let (first, last) = backdrop(index)
+        assert (first & 255) == 255 && (last & 255) == 255
+        assert first != last
+        index += 1
+    }
+    let (a0, b0) = backdrop(0)
+    assert a0 == 0xe19a1eff && b0 == 0xebc631ff
+    let (a40, b40) = backdrop(40)
+    assert a40 == 0x1df6b2ff && b40 == 0xe69c12ff
+    let (a117, b117) = backdrop(117)
+    assert a117 == 0xec149aff && b117 == 0x15eae3ff
+    let (a120, b120) = backdrop(120)
+    assert a120 == 0xfdcadbff && b120 == 0x790d24ff
+    let (a159, b159) = backdrop(159)
+    assert a159 == 0x96fed5ff && b159 == 0x013370ff
+    let (a172, b172) = backdrop(172)
+    assert a172 == 0x9324ddff && b172 == 0xbb74fcff
+    let (a199, b199) = backdrop(199)
+    assert a199 == 0xf06016ff && b199 == 0xfc9e79ff
+    let (outside, end) = backdrop(200)
+    assert outside == 0 && end == 0
+}
