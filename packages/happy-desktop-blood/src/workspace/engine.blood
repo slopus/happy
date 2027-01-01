@@ -26,6 +26,7 @@ priv struct Stream {
 priv struct Engine {
     priv base_url: str = "",
     priv credential: u64 = 0,
+    priv paused: bool = false,
     priv read: Read = Read { kind: .Bootstrap },
     priv stream: Stream = Stream {},
     priv mentions: MentionPages = MentionPages {},
@@ -42,11 +43,32 @@ priv fn same_session(s: Store, c: happy.session.Connection) -> bool {
         s.engine.base_url == c.base_url && (c.user_id.is_empty() || s.user_id.is_empty() || s.user_id == c.user_id)
 }
 
+priv fn cancel_reads(engine: Engine) needs { happy.Platform } {
+    happy.io.cancel(engine.read.id)
+    happy.io.cancel(engine.stream.id)
+    happy.io.cancel(engine.mentions.id)
+}
+
+// A login change in another tab can invalidate the active principal. Keep the
+// last verified view, discard old request IDs and resume from its cursor. A
+// required bootstrap (initial load or gap) still takes precedence over catch-up.
+priv fn pause_reads(mut engine: Engine) {
+    engine.paused = true
+    engine.stream = Stream {}
+    if engine.read.kind == .None || !engine.refresh.floor.is_empty() {
+        engine.read = Read { kind: .Catchup }
+    }
+    engine.read.id = 0
+    engine.read.expires = 0
+    engine.refresh = Refresh {}
+    engine.mentions.id = 0
+    engine.mentions.expires = 0
+    engine.wake_at = 0
+}
+
 pub fn reset(mut s: Store) needs { happy.Platform } {
     if s.phase == .Idle { return }
-    happy.io.cancel(s.engine.read.id)
-    happy.io.cancel(s.engine.stream.id)
-    happy.io.cancel(s.engine.mentions.id)
+    cancel_reads(s.engine)
     actions_reset(mut s)
     let revision = s.revision + 1
     let rows_revision = s.rows_revision + 1
@@ -212,14 +234,25 @@ pub fn update(mut s: Store, connection: happy.session.Connection, e: happy.ui.Ev
     }
     if s.phase == .Idle || !same_session(s, connection) {
         start_session(mut s, connection)
-    } else if connection.credential_revision > s.engine.credential {
+    }
+    if s.blocked == .Unavailable { return }
+    if connection.paused {
+        if !s.engine.paused {
+            cancel_reads(s.engine)
+            pause_reads(mut s.engine)
+            if s.restored { actions_update(mut s, connection, e) }
+        }
+        return
+    }
+    if connection.credential_revision > s.engine.credential {
         s.engine.credential = connection.credential_revision
+        s.engine.paused = false
         if s.blocked == .Unauthorized {
             s.blocked = .Allowed
             s.pending = .Allowed
         }
     }
-    if s.blocked == .Unavailable { return }
+    if s.engine.paused || connection.credential_revision < s.engine.credential { return }
     if s.user_id.is_empty() && !connection.user_id.is_empty() { s.user_id = connection.user_id.clone() }
     if e.kind == .Http && e.id != 0 && e.id == s.engine.read.id {
         read_result(mut s, connection, e)
