@@ -27,8 +27,9 @@ priv fn clear_workspace(mut app: Application, save: bool) needs { Platform } {
         happy.shell.flush(mut app.shell)
         happy.workspace.reset(mut app.store)
     } else {
-        // Authorization already retired this scope. Never recreate a deleted
-        // checkpoint or saved layout after an explicit logout or revocation.
+        // Authentication may have retired the scope in its own callback.
+        // Disarm any delayed layout before discarding the outgoing store.
+        happy.shell.revoke_view(mut app.shell, app.store.account_id, app.store.server_id)
         happy.workspace.discard(mut app.store)
     }
     app.shell = happy.shell.new()
@@ -56,6 +57,7 @@ priv fn update_workspace(mut app: Application, e: happy.ui.Event, revision: u64)
         }
     }
     if happy.workspace.take_unavailable(mut app.store) {
+        happy.shell.revoke_view(mut app.shell, app.store.account_id, app.store.server_id)
         happy.auth.unavailable(mut app.session, epoch)
     } else if happy.workspace.take_unauthorized(mut app.store) {
         happy.auth.unauthorized(mut app.session, epoch)
@@ -90,6 +92,7 @@ priv fn update_workspace(mut app: Application, e: happy.ui.Event, revision: u64)
         happy.ui.invalidate()
     }
     if happy.shell.take_sign_out(mut app.shell) {
+        happy.shell.revoke_view(mut app.shell, app.store.account_id, "")
         happy.auth.sign_out(mut app.session)
     } else if !e.native && happy.shell.take_picker(mut app.shell) {
         happy.auth.open_picker(mut app.session)

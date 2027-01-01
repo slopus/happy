@@ -362,8 +362,10 @@ priv fn change_pending(mut s: State, e: happy.ui.Event) needs { happy.Platform }
 }
 
 priv fn flush_pending(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
-    if !s.session.dirty { return }
-    if e.kind == .Blur || s.sign_out || !s.switch_id.is_empty() { flush(mut s); return }
+    // Sign-out retires the whole account on this turn. Do not enqueue a
+    // layout that could arrive after the account has been purged.
+    if !s.session.dirty || s.sign_out { return }
+    if e.kind == .Blur || !s.switch_id.is_empty() { flush(mut s); return }
     if e.kind != .Tick || s.session.due == 0 { return }
     if e.now_ms >= s.session.due { flush(mut s) } else { happy.ui.wake((s.session.due - e.now_ms).to_u32()) }
 }

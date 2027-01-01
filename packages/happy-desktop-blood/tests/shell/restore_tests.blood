@@ -1,5 +1,24 @@
 namespace happy.shell
 
+test "retiring a view cancels late layout writes only for the affected owner" {
+    let s = new()
+    s.session.account = "account-a"
+    s.session.server = "server-a"
+    s.session.scope = "saved"
+    s.session.last = "old layout"
+    assert defer_save(mut s.session, 14)
+    revoke_view(mut s, "account-b", "")
+    revoke_view(mut s, "account-a", "server-b")
+    assert s.session.dirty && s.session.due == 164 && s.session.scope == "saved"
+    revoke_view(mut s, "account-a", "server-a")
+    assert !s.session.dirty && s.session.due == 0 && s.session.last.is_empty()
+    assert !defer_save(mut s.session, 101)
+    s.session.scope = "restored"
+    assert defer_save(mut s.session, 110)
+    revoke_view(mut s, "account-a", "")
+    assert !s.session.dirty && !defer_save(mut s.session, 150)
+}
+
 test "restoring resolves current identities, rejects stale titles and retains viewport displacement" {
     let store = long_store(80)
     let s = new()
