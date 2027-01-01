@@ -267,7 +267,7 @@ pub fn draw_launch(s: State, e: happy.ui.Event) needs { happy.Platform } {
     let title = view_title_y(e.height)
     let size = std.num.clamp(title - 48.0, 0.0, 208.0)
     if size > 0.0 {
-        liquid_mark(launch_clock(s, e), center - size * 0.5, title - 20.0 - size, size)
+        liquid_mark(launch_clock(s, e), center - size * 0.5, title - 20.0 - size, size, e.scale)
     }
 }
 

@@ -1,5 +1,12 @@
 namespace happy.auth
 
+test "the still mark samples the original shader at the requested density" {
+    assert still_mark(208.0, 1.0) == "auth/cloud-208.png"
+    assert still_mark(208.0, 1.5) == "auth/cloud.png"
+    assert still_mark(208.0, 2.0) == "auth/cloud.png"
+    assert still_mark(104.0, 2.0) == "auth/cloud-208.png"
+}
+
 test "liquid cloud and sky reverse without jumping across their loops" {
     assert metal_frame(0) == 0
     assert metal_frame(500) == 15
