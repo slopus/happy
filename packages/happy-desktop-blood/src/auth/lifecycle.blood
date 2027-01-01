@@ -51,7 +51,11 @@ priv fn restore(mut s: State) needs { happy.Platform } {
 }
 
 priv fn navigate(mut s: State, url: str) needs { happy.Platform } {
-    if !happy.io.navigate(url) { show_error(mut s, "The sign-in page couldn’t open."); return }
+    if !happy.io.navigate(url) {
+        let _ = happy.io.tab_remove(LOGIN_MARK)
+        show_error(mut s, "The sign-in page couldn’t open.")
+        return
+    }
     s.operation = .Navigation
     s.deadline = s.now_ms + 30000
     happy.ui.wake(30000)
@@ -75,6 +79,7 @@ pub fn begin(mut s: State, provider: Provider) needs { happy.Platform } {
             .Email => "email"
             .Cloud => ""
         }
+        let _ = happy.io.tab_set(LOGIN_MARK, "${happy.io.wall_ms()}")
         navigate(mut s, "${s.origin}/auth/login?provider=$hint&prompt=login&return=%2F")
         return
     }
@@ -121,6 +126,7 @@ pub fn sign_out(mut s: State) needs { happy.Platform } {
 
 pub fn cancel(mut s: State) needs { happy.Platform } {
     if s.phase != .Authorizing && s.phase != .Connecting { return }
+    if !s.native && s.operation == .Navigation { let _ = happy.io.tab_remove(LOGIN_MARK) }
     if s.phase == .Connecting && (!s.native || !s.saved.account_id.is_empty() || s.operation == .Erase) {
         sign_out(mut s)
     } else {
@@ -205,7 +211,7 @@ priv fn begin_switch(mut s: State) {
 }
 
 pub fn unavailable(mut s: State, epoch: u64) needs { happy.Platform } {
-    if s.phase != .Ready || s.epoch != epoch { return }
+    if s.phase != .Ready || s.epoch != epoch || checking(s) { return }
     happy.io.cancel(s.request)
     begin_switch(mut s)
     remove_target(mut s)
@@ -226,7 +232,7 @@ pub fn switch_server(mut s: State, id: str) needs { happy.Platform } {
 }
 
 pub fn unauthorized(mut s: State, epoch: u64) needs { happy.Platform } {
-    if s.phase != .Ready || s.epoch != epoch { return }
+    if s.phase != .Ready || s.epoch != epoch || checking(s) { return }
     s.active.paused = true
     if s.operation != .Idle { return }
     if s.last_refresh != 0 && s.now_ms < s.last_refresh + 30000 {

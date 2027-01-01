@@ -1,0 +1,57 @@
+namespace happy.auth
+
+priv const LOGIN_MARK: str = "cloud.login"
+priv const SESSION_SIGNAL: str = "signal.session"
+
+/// Suppress the workspace and user input while the browser confirms which
+/// account now owns its HttpOnly cookie. The store can stay mounted meanwhile.
+pub fn checking(s: State) -> bool { s.checking_account }
+
+priv fn signal_event(s: State, e: happy.ui.Event) -> bool {
+    if s.native || s.operation == .WebLogout { return false }
+    if e.kind != .Resume && !(e.kind == .Storage && e.text == SESSION_SIGNAL) { return false }
+    s.origin == PICKER || workspace_host(s.origin).is_some()
+}
+
+priv fn notify_peers() needs { happy.Platform } {
+    let marker = happy.io.random_hex(16)
+    if marker.len() == 32 { let _ = happy.io.set(SESSION_SIGNAL, marker) }
+}
+
+priv fn consume_login() -> bool needs { happy.Platform } {
+    let value = happy.io.tab_get(LOGIN_MARK)
+    if value.is_empty() || !happy.io.tab_remove(LOGIN_MARK) { return false }
+    let started = std.num.parse_u64(value) ?? 0
+    let now = happy.io.wall_ms()
+    started != 0 && started <= now && now - started <= 600000
+}
+
+priv fn begin_check(mut s: State) needs { happy.Platform } {
+    if s.operation == .WebSession {
+        // A response sent before the last change cannot reveal a workspace.
+        // One trailing read covers any number of changes during this read.
+        s.check_again = true
+        return
+    }
+    happy.io.cancel(s.request)
+    s.operation = .Idle
+    s.request = 0
+    s.deadline = 0
+    s.refresh_at = 0
+    s.attempts = 0
+    s.checking_account = true
+    if s.phase == .Ready { s.active.paused = true } else { s.phase = .Boot }
+    happy.ui.invalidate()
+    restore(mut s)
+}
+
+priv fn confirm_profile(mut s: State, profile: Account) {
+    if s.phase == .Ready && s.active.account_id != profile.id {
+        forget(mut s)
+        s.phase = .Boot
+    }
+    s.checking_account = false
+    s.check_again = false
+    s.profile = profile.clone()
+    s.saved.account_id = profile.id.clone()
+}
