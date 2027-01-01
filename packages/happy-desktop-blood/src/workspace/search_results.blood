@@ -35,10 +35,26 @@ priv fn search_read(root: std.json.Cursor, scope: SearchScope, limit: u64) -> Op
     .Some(move page)
 }
 
-priv fn search_avatar(item: std.json.Cursor) -> str fails { std.json.Bad } {
-    let .Some(avatar) = item.opt_field("avatar")? else { return "" }
-    if avatar.str_or("kind", "")? == "emoji" { return avatar.str_or("emoji", "")? }
-    ""
+// Only typed artwork metadata belongs in a result. A response cannot inject
+// an image URL, an unrelated member's picture or a private search body.
+priv fn search_picture(mut hit: Hit, item: std.json.Cursor) fails { std.json.Bad } {
+    let .Some(picture) = item.opt_field("avatar")? else { return }
+    if picture.kind()? != .Object { return }
+    let kind = picture.str_or("kind", "")?
+    if kind == "emoji" {
+        hit.emoji = search_preview(picture.str_or("emoji", "")?)
+        hit.avatar_kind = "emoji"
+        return
+    }
+    if kind != "icon" && kind != "art" && kind != "image" { return }
+    hit.avatar_kind = kind.clone()
+    hit.avatar = search_preview(picture.str_or("thumbhash", "")?)
+    hit.avatar_source = search_preview(picture.str_or("source", "")?)
+    if kind == "icon" || kind == "art" { hit.icon = search_preview(picture.str_or("name", "")?) }
+    if kind == "icon" {
+        hit.avatar_color = search_preview(picture.str_or("color", "")?)
+        hit.avatar_dark_color = search_preview(picture.str_or("darkColor", "")?)
+    }
 }
 
 priv fn search_preview(text: str) -> str {
@@ -54,6 +70,9 @@ priv fn search_hit(item: std.json.Cursor, tag: str, scope: SearchScope) -> Optio
         "task" => {
             hit.kind = .Task
             hit.id = item.field("taskId")?.as_str()?
+            if item.opt_field("about")? is .Some(about) {
+                if about.kind()? == .Object { hit.content_kind = search_preview(about.str_or("kind", "")?) }
+            }
             hit.agent_id = item.field("agentId")?.as_str()?
             hit.title = item.field("title")?.as_str()?
         },
@@ -74,6 +93,7 @@ priv fn search_hit(item: std.json.Cursor, tag: str, scope: SearchScope) -> Optio
             hit.kind = .Channel
             hit.id = item.field("channelId")?.as_str()?
             hit.channel_id = hit.id.clone()
+            hit.channel_kind = search_preview(item.str_or("kind", "")?)
             hit.title = item.str_or("name", "")?
         },
         "message" => {
@@ -112,6 +132,7 @@ priv fn search_hit(item: std.json.Cursor, tag: str, scope: SearchScope) -> Optio
                 },
                 _ => {
                     hit.kind = .Artifact
+                    hit.artifact_kind = search_preview(item.str_or("kind", "")?)
                     hit.id = hit.artifact_id.clone()
                     hit.title = item.field("title")?.as_str()?
                 },
@@ -124,6 +145,7 @@ priv fn search_hit(item: std.json.Cursor, tag: str, scope: SearchScope) -> Optio
                 hit.kind = .Vault
                 hit.id = hit.vault_id.clone()
             } else {
+                if tag == "vault_file" { hit.file_kind = search_preview(item.str_or("kind", "")?) }
                 hit.kind = if tag == "vault_file" { .VaultFile } else { .VaultFolder }
                 hit.id = item.field(if tag == "vault_file" { "fileId" } else { "folderId" })?.as_str()?
                 hit.path = item.field("path")?.as_str()?
@@ -141,7 +163,7 @@ priv fn search_hit(item: std.json.Cursor, tag: str, scope: SearchScope) -> Optio
         },
         _ => { return .None },
     }
-    hit.avatar = search_avatar(item)?
+    search_picture(mut hit, item)?
     hit.title = search_preview(hit.title)
     if hit.snippet.is_empty() { hit.snippet = search_preview(item.str_or("snippet", "")?) }
     .Some(move hit)
