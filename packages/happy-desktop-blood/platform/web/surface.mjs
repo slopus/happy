@@ -12,6 +12,15 @@ async function loadFont(family, index) {
   document.fonts.add(await face.load())
 }
 
+async function loadWasm(env) {
+  const response = await fetch(new URL('./happy.wasm', import.meta.url))
+  if (!response.ok) throw new Error('Could not load happy.wasm')
+  const source = response.headers.get('Content-Type') === 'application/wasm'
+    ? await WebAssembly.instantiateStreaming(response, { env })
+    : await WebAssembly.instantiate(await response.arrayBuffer(), { env })
+  return source.instance.exports
+}
+
 function color(value) {
   return '#' + (value >>> 0).toString(16).padStart(8, '0')
 }
@@ -132,8 +141,9 @@ async function boot() {
   const profile = window.happyBloodProfile === true
   const events = profile && timings()
   const draws = profile && timings()
+  let visited = 0, drawn = 0, reindexed = 0, projection
   let wasm, slot = 0n, frame = null, timer, deadline = Infinity
-  let width = 0, height = 0, x = -1, y = -1
+  let width = 0, height = 0, scale = 1, x = -1, y = -1
 
   function read(p, n) {
     return decoder.decode(new Uint8Array(wasm.memory.buffer, p >>> 0, n >>> 0))
@@ -162,6 +172,7 @@ async function boot() {
   function invalidate() {
     if (frame !== null || document.hidden) return
     frame = requestAnimationFrame(() => {
+      if (scale !== window.devicePixelRatio) resize()
       send(0)
       frame = null
       const start = profile && performance.now()
@@ -196,32 +207,45 @@ async function boot() {
     },
     hb_wake: wake,
     hb_drag() {}, // Native window chrome only.
+    hb_work(rows, painted, indexed) {
+      if (!profile) return
+      visited += Number(rows)
+      drawn += Number(painted)
+      reindexed += Number(indexed)
+    },
+    hb_projection(p, n) {
+      if (profile && projection !== undefined) projection = read(p, n)
+    },
     hb_clipboard(p, n) {
       if (!navigator.clipboard?.writeText || !navigator.userActivation?.isActive) return 0
       navigator.clipboard.writeText(read(p, n)).catch(() => {})
       return 1
     },
   }
-  const [response] = await Promise.all([
-    fetch(new URL('./happy.wasm', import.meta.url)),
-    Promise.allSettled(families.map(loadFont)),
-  ])
-  if (!response.ok) throw new Error('Could not load happy.wasm')
-  const source = response.headers.get('Content-Type') === 'application/wasm'
-    ? await WebAssembly.instantiateStreaming(response, { env })
-    : await WebAssembly.instantiate(await response.arrayBuffer(), { env })
-  wasm = source.instance.exports
+  const [exports] = await Promise.all([loadWasm(env), Promise.allSettled(families.map(loadFont))])
+  wasm = exports
   wasm.__wasm_call_ctors?.()
   if (profile) {
-    window.happyBloodProfile = reset => ({
-      event: events.snapshot(reset), draw: draws.snapshot(reset), wasmBytes: wasm.memory.buffer.byteLength,
-    })
+    window.happyBloodProfile = reset => {
+      const work = { visited, drawn, reindexed }
+      if (reset) visited = drawn = reindexed = 0
+      return { event: events.snapshot(reset), draw: draws.snapshot(reset), work, wasmBytes: wasm.memory.buffer.byteLength }
+    }
+    if (wasm.hb_dump) window.happyBloodDump = () => {
+      projection = ''
+      try {
+        wasm.hb_dump()
+        return projection
+      } finally {
+        projection = undefined
+      }
+    }
   }
 
   function resize() {
     width = canvas.clientWidth
     height = canvas.clientHeight
-    const scale = window.devicePixelRatio || 1
+    scale = window.devicePixelRatio || 1
     const w = Math.round(width * scale), h = Math.round(height * scale)
     if (canvas.width !== w) canvas.width = w
     if (canvas.height !== h) canvas.height = h
@@ -252,8 +276,9 @@ async function boot() {
   resize()
 
   const focus = () => input.focus({ preventScroll: true })
-  window.addEventListener('focus', () => { focus(); send(7) })
-  window.addEventListener('blur', () => send(8))
+  // Opening a window can synchronously change focus inside a Wasm import.
+  window.addEventListener('focus', () => { focus(); queueMicrotask(() => send(7)) })
+  window.addEventListener('blur', () => queueMicrotask(() => send(8)))
   focus()
 
   function pointer(kind, e, dx, dy) {
