@@ -16,6 +16,8 @@ priv struct ShellFrame {
     priv pending_sync: bool = false
     priv edit_failed: bool = false
     priv running_slots: u64 = 0
+    priv spinner_damage: u64 = 0
+    priv spinner_deadline: u64 = 0
     priv playing_scenes: u64 = 0
     priv reduced_motion: bool = false
     priv layout: str = "current"
@@ -114,6 +116,7 @@ pub fn frame_info(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> 
         drag_result: match s.gesture.result { .None => "none", .Canceled => "canceled", .Unchanged => "unchanged", .Accepted => "accepted" },
         edit_saving: store.sidebar_edit.saving, pending_sync: store.sidebar_edit.pending_sync, edit_failed: !store.sidebar_edit.error.is_empty(),
         running_slots: s.working.active.len(),
+        spinner_damage: s.working.spinner_damage, spinner_deadline: s.working.deadline,
         playing_scenes: s.scenes.visible.len(), reduced_motion: e.reduced_motion,
         search: happy.search.inspect(s.search), rail_width: rail_width(e),
         server_id: store.server_id.clone(), rail_focus_id: s.rail_focus_id.clone(),

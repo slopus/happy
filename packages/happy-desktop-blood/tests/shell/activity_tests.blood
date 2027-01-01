@@ -3,13 +3,13 @@ namespace happy.shell
 test "working braille advances round the outside and fades over sixty milliseconds" {
     for dot in 0..8 {
         let begin = dot * 100
-        assert dot_opacity(begin, dot, false) == 1.0
-        assert dot_opacity(begin + 30, dot, false) > 0.58 && dot_opacity(begin + 30, dot, false) < 0.60
-        assert dot_opacity(begin + 60, dot, false) == 0.18
-        assert dot_opacity(begin + 99, dot, false) == 0.18
-        assert dot_opacity(begin + 160, dot, false) == 1.0
-        assert dot_opacity(begin + 80, dot, false) == dot_opacity(2 * (begin + 80), dot, true)
-        assert dot_opacity(begin + 800, dot, false) == 1.0
+        assert dot_opacity(begin, dot) == 1.0
+        assert dot_opacity(begin + 30, dot) > 0.58 && dot_opacity(begin + 30, dot) < 0.60
+        assert dot_opacity(begin + 60, dot) == 0.18
+        assert dot_opacity(begin + 99, dot) == 0.18
+        assert dot_opacity(begin + 160, dot) == 1.0
+        assert dot_opacity(begin + 80, dot) == dot_opacity(begin + 880, dot)
+        assert dot_opacity(begin + 800, dot) == 1.0
     }
 }
 
@@ -47,4 +47,15 @@ test "running marks persist across a rename and leave the scheduler after comple
     s.side.offset = 1200.0
     s.working = visible_activity(s, store, e)
     assert s.working.active.is_empty()
+}
+
+test "eight quantized dots hold and restart on independent 800ms cycles" {
+    for offset in 0..8 {
+        let t = 100 * offset
+        assert pulse_changed(t, t + 1) && pulse_changed(t + 59, t + 60)
+        assert !pulse_changed(t + 60, t + 100) && pulse_changed(t + 100, t + 101)
+        assert !pulse_changed(t + 87, t + 887)
+        assert pulse_delay(t + 63) == 38 && pulse_delay(t + 54) == 6
+        assert pulse_changed(t + 40, t + 55) && !pulse_changed(t + 70, t + 85)
+    }
 }

@@ -13,6 +13,8 @@ priv struct Working {
     priv origins: Map<str, u64> = Map.new()
     priv marks: Map<u64, MotionMark> = Map.new()
     priv active: Vec<u64> = []
+    priv deadline: u64 = 0
+    priv spinner_damage: u64 = 0
     priv now: u64 = 0
     priv reduced: bool = false
     priv live: bool = false
@@ -28,7 +30,7 @@ priv fn collect_mark(mut next: Working, old: Working, store: happy.workspace.Sto
         let key = row_key(store.rows[row])
         start = old.origins.get(key) ?? start
         next.origins.insert(move key, start)
-        if !next.reduced || !tile { next.active.push(slot) }
+        if !next.reduced || !tile { next.active.push(row) }
     }
     next.marks.insert(row, MotionMark { state: status, started: start, slot: slot })
 }
@@ -60,25 +62,73 @@ priv fn motion_update(mut s: State, store: happy.workspace.Store, e: happy.ui.Ev
     }
     let refresh = !s.working.live || s.working.version != s.visible_version || s.working.reduced != e.reduced_motion || e.kind == .Resize ||
         (s.working.revision != store.revision && store_visible(s, store, e, s.working.revision))
+    let previous = s.working.now
     if refresh { s.working = visible_activity(s, store, e) }
     s.working.revision = store.revision
-    s.working.now = e.now_ms
-    if s.working.active.is_empty() || (!refresh && e.kind != .Frame) { return }
-    if e.kind == .Frame {
-        for i in s.working.active {
-            if i >= s.side.slots.len() { continue }
-            let slot = s.side.slots[i]
-            let y = body_top(e) + slot_top(s.side, slot) - s.side.offset
-            happy.ui.damage(rail_width(e) + 6.0, y, sidebar_width(s.preferred, e) - 12.0, slot.height)
+    s.working.spinner_damage = 0
+    if s.working.active.is_empty() { return }
+    if !refresh && e.kind != .Tick && e.kind != .Frame && e.kind != .Move && e.kind != .Focus && e.kind != .Resume { return }
+    let before = s.working.deadline
+    let full = false
+    let delay: u64 = 0
+    let left = rail_width(e) + 6.0
+    let width = sidebar_width(s.preferred, e) - 12.0
+    for row in s.working.active {
+        let .Some(mark) = s.working.marks.lookup(row) else { continue }
+        if mark.slot >= s.side.slots.len() || row >= store.rows.len() { continue }
+        let slot = s.side.slots[mark.slot]
+        let y = body_top(e) + slot_top(s.side, slot) - s.side.offset
+        if y + slot.height <= body_top(e) || y >= e.height - 40.0 { continue }
+        let tile = slot.tile != .None
+        if !s.working.reduced && (tile || store.settings.title_shimmer) {
+            full = true
+            if e.kind == .Frame { happy.ui.damage(left, y, width, slot.height) }
+            continue
+        }
+        if tile { continue }
+        let hover = s.hover.index == mark.slot && (s.hover.control == .Row || s.hover.control == .Fold || s.hover.control == .Remove)
+        if hover && (!slot.split || s.hover.trailing == (slot.second_face == row)) && can_remove(store, slot, store.rows[row]) { continue }
+        let from = previous - std.num.min(previous, mark.started)
+        let age = e.now_ms - std.num.min(e.now_ms, mark.started)
+        let next = pulse_delay(age)
+        if delay == 0 || next < delay { delay = next }
+        if !refresh && pulse_changed(from, age) {
+            let right = if slot.split && slot.first_face == row { left + width * 0.5 } else { left + width }
+            happy.ui.damage(right - 21.0, y + 11.0, 10.0, 18.0)
+            s.working.spinner_damage += 1
         }
     }
-    happy.ui.frame()
+    s.working.now = e.now_ms
+    s.working.deadline = 0
+    if full { happy.ui.frame() }
+    else if delay > 0 {
+        s.working.deadline = e.now_ms + delay
+        // A Frame unconditionally paints on Mac. A one-shot Tick can wait
+        // through identical alpha values, including the end of each hold.
+        if before == 0 || before <= e.now_ms || before > s.working.deadline || e.kind == .Tick || refresh {
+            happy.ui.wake(delay.to_u32())
+        }
+    }
+}
+
+priv fn pulse_delay(age: u64) -> u64 {
+    let phase = age % 100
+    if phase < 60 { std.num.min(16, 60 - phase) } else { 101 - phase }
+}
+
+priv fn pulse_alpha(age: u64, dot: u64) -> u32 {
+    (dot_opacity(age, dot) * 255.0 + 0.5).to_u32()
+}
+
+priv fn pulse_changed(before: u64, now: u64) -> bool {
+    if before % 800 == now % 800 { return false }
+    for dot in 0..8 { if pulse_alpha(before, dot) != pulse_alpha(now, dot) { return true } }
+    false
 }
 
 /// Spinner.tsx's braille-2 cell. The dim dot travels down the left side and
 /// up the right. Each 100 ms step fades for 60 ms and holds for 40 ms.
-priv fn dot_opacity(elapsed_ms: u64, dot: u64, reduced: bool) -> f64 {
-    let elapsed = if reduced { elapsed_ms / 2 } else { elapsed_ms }
+priv fn dot_opacity(elapsed: u64, dot: u64) -> f64 {
     let phase = (elapsed % 800 + 800 - dot * 100) % 800
     if phase < 60 { return 1.0 - 0.82 * phase.to_f64() / 60.0 }
     if phase < 100 { return 0.18 }
@@ -96,7 +146,7 @@ priv fn working_mark(working: Working, mark: MotionMark, cx: f64, cy: f64, p: ha
     if mark.state != .Running { return }
     let elapsed_ms = mark_age(working, mark)
     for i in 0..8 {
-        let alpha = (dot_opacity(elapsed_ms, i, working.reduced) * 255.0 + 0.5).to_u32()
+        let alpha = pulse_alpha(elapsed_ms, i)
         let x = if i < 4 { cx - 3.0 } else { cx + 1.0 }
         let y = cy - 7.0 + (if i < 4 { i } else { 7 - i }).to_f64() * 4.0
         happy.ui.rect(x, y, 2.0, 2.0, 1.0, (p.secondary & 0xffffff00) | alpha)
