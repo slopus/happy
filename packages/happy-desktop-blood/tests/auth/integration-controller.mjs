@@ -16,7 +16,7 @@ const studioOrigin = 'https://studio.happybases.com';
 const pickerOrigin = 'https://happybases.com';
 const api = 'https://api.happy-clusters.com';
 const phases = ['boot', 'signedOut', 'authorizing', 'connecting', 'noServer', 'failed', 'ready'];
-const actions = ['none', 'begin', 'cancel', 'retry', 'signOut', 'switch', 'unauthorized', 'unavailable', 'reconcile', 'picker', 'cancelAdd'];
+const actions = ['none', 'begin', 'cancel', 'retry', 'signOut', 'switch', 'unauthorized', 'unavailable', 'reconcile', 'picker', 'cancelAdd', 'directory'];
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 const clock = Date.now;
 before(() => { Date.now = () => 1700000000000; });
@@ -29,7 +29,7 @@ function profile(sharedStudio = false) {
 function controller({ saved = profile(), native = true, tab = new Map() } = {}) {
     const { sessions, secrets } = saved;
     const origin = saved.origin ?? studioOrigin;
-    const queue = [], calls = [], history = [], avatars = [];
+    const queue = [], calls = [], history = [], avatars = [], released = new Set();
     const revoked = new Set(), revocations = [], issued = new Map(), access = new Map();
     let binding = '';
     let exports, slot = 0n, sequence = 0, now = 1, alarm = Infinity;
@@ -120,6 +120,10 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
             if (saved.logout || value.replace(/^local:/, '') !== saved.signal) return 0;
             binding = value;
             return 1;
+        },
+        hb_avatar_release(handle) {
+            assert.ok(handle > 0 && handle <= avatars.length && !released.has(handle));
+            released.add(handle);
         },
         hb_avatar_prepare_scoped(p, n, tp, tn, ap, an, sp, sn, vp, vn, onlyLocal) {
             const url = new URL(text(p, n));
@@ -335,7 +339,7 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
         binding: () => binding && !saved.logout && binding.replace(/^local:/, '') === saved.signal
             ? binding.startsWith('local:') ? 'local' : 'online'
             : 'none',
-        avatars, revocations, revokedCount: () => revoked.size,
+        avatars, released, revocations, revokedCount: () => revoked.size,
         verifyGrant(server) {
             const token = access.get(server.serverId);
             assert.equal(observe(13, token), 1n, 'Active grant does not match the selected resource');
@@ -787,7 +791,7 @@ test('a held cold switch keeps only the final choice and reuses grants on return
     assert.equal(app.queue.length, 0);
 });
 
-test('active account pictures are fetched only when explicitly requested and match their servers', () => {
+test('chooser releases its pictures and visible workspace requests match their servers', () => {
     const saved = profile();
     saved.sessions = createSessions({ avatars: true });
     const app = awaitingDirectory(saved);
@@ -795,7 +799,8 @@ test('active account pictures are fetched only when explicitly requested and mat
     assert.ok(chooseFirst(app));
     app.settle();
     app.ready();
-    assert.equal(app.avatars.length, 0);
+    assert.equal(app.avatars.length, 2);
+    assert.equal(app.released.size, 2);
     const pictures = JSON.parse(readFileSync(new URL('./fixtures/avatars/metadata.json', import.meta.url)));
     for (const server of [studio, orbit, studio]) {
         select(app, server.serverId);
@@ -804,7 +809,7 @@ test('active account pictures are fetched only when explicitly requested and mat
         assert.ok(app.observe(12, server.serverId) > 0n);
         assert.deepEqual(app.avatars.at(-1), { id: server.serverId, digest: pictures[server.name.toLowerCase()].digest });
     }
-    assert.equal(app.avatars.length, 3);
+    assert.equal(app.avatars.length, 5);
     assert.equal(app.observe(12, mina.servers[0].serverId), 0n);
     app.action('signOut');
     app.settle();
@@ -815,8 +820,40 @@ test('active account pictures are fetched only when explicitly requested and mat
 // test runnable in a controller-only checkout without loading any task rows.
 if (process.env.HAPPY_BLOOD_TEST_SCALE) {
     const { servers: scale } = JSON.parse(readFileSync(process.env.HAPPY_BLOOD_TEST_SCALE));
+    test('a fully pictured 50-server chooser requests only its seven visible rows and releases each handle once', () => {
+        const saved = profile();
+        saved.directory = scale;
+        saved.sessions = createSessions({ scale, avatars: true });
+        for (const server of scale) saved.sessions.avatar(server.key, 'replacement');
+        const app = awaitingDirectory(saved);
+        app.settle();
+        const ids = list => list.map(server => server.serverId);
+        assert.equal(app.observe(14), 1n);
+        assert.deepEqual(app.avatars.map(item => item.id), ids(scale.slice(0, 7)));
+        for (let i = 0; i < 100; i++) app.event({ kind: 1 });
+        assert.equal(app.avatars.length, 7);
+        app.event({ kind: 5, body: 'End' });
+        assert.deepEqual(app.avatars.slice(7).map(item => item.id), ids(scale.slice(-7)));
+        assert.equal(app.released.size, 7);
+        app.event({ kind: 5, body: 'ArrowUp' });
+        assert.equal(app.avatars.length, 14);
+        // Moving focus up six more rows reveals one entry above the viewport.
+        for (let i = 0; i < 6; i++) app.event({ kind: 5, body: 'ArrowUp' });
+        assert.deepEqual(app.avatars.slice(14).map(item => item.id), [scale[42].serverId]);
+        assert.equal(app.released.size, 8);
+        app.event({ kind: 5, body: 'Home' });
+        assert.deepEqual(app.avatars.slice(15).map(item => item.id), ids(scale.slice(0, 7)));
+        assert.equal(app.released.size, 15);
+        assert.ok(chooseFirst(app, scale[0].serverId));
+        app.settle();
+        app.ready(avery, scale[0]);
+        assert.equal(app.avatars.length, 22);
+        assert.equal(app.released.size, 22);
+        assert.equal(app.calls.filter(op => op === 'grant').length, 1);
+    });
     test('all 50 selections bind their grants, evict the ninth inactive server and restore the last choice', () => {
         const saved = profile();
+        saved.directory = scale;
         saved.sessions = createSessions({ scale, avatars: true });
         const app = awaitingDirectory(saved);
         app.settle();
@@ -838,7 +875,7 @@ if (process.env.HAPPY_BLOOD_TEST_SCALE) {
             assert.equal(app.revocations.length, Math.max(0, index - 8));
             if (index >= 9) assert.equal(app.revocations.at(-1), scale[index - 9].serverId);
         }
-        assert.equal(app.avatars.length, 0);
+        assert.deepEqual(app.avatars.map(picture => picture.id), scale.slice(0, 2).map(server => server.serverId));
         assert.equal(app.calls.filter(op => op === 'servers').length, 1);
         assert.equal(app.calls.filter(op => op === 'refresh').length, 0);
         assert.equal(app.revokedCount(), 41);
@@ -861,7 +898,7 @@ if (process.env.HAPPY_BLOOD_TEST_SCALE) {
         app.ready(avery, scale.at(-1));
         app.verifyGrant(scale.at(-1));
         assert.equal(grantCount(), 51, 'A recent visit requested a grant again');
-        assert.equal(app.avatars.length, 0);
+        assert.deepEqual(app.avatars.map(picture => picture.id), scale.slice(0, 2).map(server => server.serverId));
         app.action('signOut');
         app.settle();
         assert.equal(app.revokedCount(), 52, 'Expected all 51 server grants and one account grant revoked');

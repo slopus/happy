@@ -16,7 +16,7 @@ export function checkRoster({ controller, profile, avery, awaitingDirectory, cho
         app.settle();
         assert.equal(app.observe(14), 1n);
         assert.equal(app.observe(8), 0n);
-        assert.equal(app.avatars.length, 0);
+        assert.deepEqual(app.avatars.map(item => item.id), [studio, orbit, beacon].map(item => item.serverId));
         assert.ok(!app.calls.includes('grant'));
         app.advance(1000);
         assert.ok(chooseFirst(app));
@@ -73,7 +73,8 @@ export function checkRoster({ controller, profile, avery, awaitingDirectory, cho
         }
         assert.equal(app.calls.filter(c => c === 'grant').length, 7);
         assert.equal(app.calls.filter(c => c === 'servers').length, 1);
-        assert.equal(app.avatars.length, 0);
+        assert.equal(app.avatars.length, 3);
+        assert.equal(app.released.size, 3);
         pictures(app, false);
         const revision = app.observe(19);
         app.reorder(beacon.serverId, studio.serverId);
@@ -136,6 +137,95 @@ export function checkRoster({ controller, profile, avery, awaitingDirectory, cho
         assert.equal(app.calls.filter(c => c === 'grant').length, 3);
         ordered(app, [studio, beacon]);
     });
+    test('only a deliberate directory opening after one minute rechecks the current account', () => {
+        const app = firstVisit();
+        const before = app.calls.length;
+        const epoch = app.observe(1);
+        const credential = app.observe(2);
+        const revision = app.observe(19);
+        app.action('directory');
+        app.advance(58999); // firstVisit spent one second in the chooser.
+        app.action('directory');
+        assert.equal(app.calls.length, before);
+        app.advance(1);
+        assert.equal(app.calls.length, before);
+        for (let i = 0; i < 100; i++) app.action('directory');
+        assert.deepEqual(app.calls.slice(before), ['servers']);
+        app.ready();
+        app.deliver('servers');
+        app.ready();
+        assert.equal(app.observe(1), epoch);
+        assert.equal(app.observe(2), credential);
+        assert.equal(app.observe(19), revision);
+        app.advance(300000);
+        assert.deepEqual(app.calls.slice(before), ['servers']);
+        app.action('directory');
+        app.deliver('servers', 503);
+        app.ready();
+        assert.deepEqual(app.calls.slice(before), ['servers', 'servers']);
+        assert.equal(app.observe(2), credential);
+        const reload = controller({ saved: app.saved });
+        reload.settle();
+        reload.advance(120000);
+        reload.action('directory');
+        assert.deepEqual(reload.calls, ['load']);
+        assert.equal(reload.observe(3), 1n);
+    });
+    for (const operation of ['switch', 'signOut']) {
+        test(`held menu directory does not replace a later ${operation}`, () => {
+            const app = firstVisit();
+            open(app, orbit, studio);
+            app.advance(61000);
+            app.action('directory');
+            const held = app.queue.find(item => item.name === 'servers');
+            assert.ok(held);
+            if (operation === 'switch') select(app, studio.serverId);
+            else app.action('signOut');
+            assert.ok(held.canceled);
+            app.deliver('servers');
+            app.settle();
+            if (operation === 'switch') {
+                app.ready();
+                ordered(app, [studio, orbit]);
+            } else {
+                assert.equal(app.snapshot(), 'signedOut');
+                assert.equal(app.saved.secrets.size, 0);
+            }
+        });
+    }
+    for (const active of [false, true]) {
+        test(`menu handles a replacement membership without exposing the removed one (active ${active})`, () => {
+            const app = firstVisit();
+            open(app, orbit, studio);
+            if (!active) {
+                select(app, studio.serverId);
+                app.settle();
+            }
+            const epoch = app.observe(1);
+            const credential = app.observe(2);
+            app.saved.sessions.roster('changed');
+            app.advance(61000);
+            const before = app.calls.length;
+            app.action('directory');
+            assert.deepEqual(app.calls.slice(before), ['servers']);
+            app.deliver('servers');
+            assert.equal(app.observe(5, orbit.serverId), 0n);
+            app.settle();
+            app.ready();
+            assert.equal(app.observe(9), 17n);
+            ordered(app, [studio]);
+            if (!active) {
+                assert.equal(app.observe(1), epoch);
+                assert.equal(app.observe(2), credential);
+                assert.ok(!app.calls.slice(before).includes('grant'));
+            }
+            assert.ok(app.saved.purges.some(p => p.scope.includes(orbit.serverId)));
+            app.action('switch', orbit.serverId);
+            app.ready();
+            open(app, rail.servers[18], studio);
+            ordered(app, [studio, rail.servers[18]]);
+        });
+    }
     for (const goal of ['cancel', 'current', 'retarget']) {
         test(`a held account renewal preserves the verified active membership during ${goal}`, () => {
             const app = firstVisit();

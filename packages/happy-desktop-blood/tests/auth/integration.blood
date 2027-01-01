@@ -39,6 +39,7 @@ pub fn action(code: u32, epoch: u64, text: [u8]) needs { happy.Platform } {
             8 => happy.auth.reconcile(mut state, epoch)
             9 => happy.auth.open_picker(mut state)
             10 => happy.auth.cancel_add(mut state)
+            11 => happy.auth.directory_opened(mut state)
             _ => {}
         }
     }
