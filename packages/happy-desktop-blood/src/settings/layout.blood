@@ -52,8 +52,7 @@ priv fn group_title(group: Group, store: happy.workspace.Store) -> str {
         .Appearance => "Appearance",
         .Notifications => "Notifications",
         .Cloud => "Happy Cloud",
-        .Profile => "Profile",
-        .Status => "Status",
+        .Profile | .Status => "",
         .Connection => store.server_name.clone(),
         .More => "Settings",
     }
@@ -63,10 +62,9 @@ priv fn entry_width(entry: Entry) -> f64 {
     match entry {
         .Preference(pref) => width(pref),
         .Identity => 44.0,
-        .AuthorName | .GitEmail => 260.0,
-        .Status => 312.0,
+        .AuthorName | .GitEmail | .Status => 260.0,
         .SwitchServer => 104.0,
-        .SignOut => 68.0,
+        .SignOut => 68.90625,
         .Destination(_) => 16.0,
     }
 }
@@ -216,7 +214,7 @@ priv fn layout(items: Vec<Entry>, store: happy.workspace.Store, w: f64, native: 
         }
         if previous != .Some(section) {
             if previous.is_some() { y += 28.0 }
-            y += 26.0
+            if !(section is .Profile | .Status) { y += 26.0 }
             previous = .Some(section)
         }
         let max_text = room - entry_width(entry) - 24.0

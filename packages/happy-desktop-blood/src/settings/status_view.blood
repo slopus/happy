@@ -77,29 +77,25 @@ priv fn draw_status(s: State, store: happy.workspace.Store, g: StatusGeometry, p
     let field = s.focus == .Item(.Status)
     let x = g.x + 40.0
     let width = g.right - x
-    happy.ui.rect(x, g.cy - 16.0, width, 32.0, 7.0, p.surface)
+    happy.ui.rect(x, g.cy - 16.0, width, 32.0, 6.0, p.inset)
     happy.ui.stroke(x, g.cy - 16.0, width, 32.0, 7.0, if field { 1.5 } else { 1.0 }, if field { p.focus } else { p.divider })
     happy.controls.field_draw(s.draft.text, "What are you up to?", x + 10.0, g.cy, width - 20.0, 30.0, 13.0, 400, field && !s.draft.saving, p)
     for part in [StatusControl.Emoji, .Remove, .Clear, .Save] {
-        let (left, y, w) = status_button(g, part)
+        let (left, y, w) = status_button(g, part, s.draft.saving)
         let enabled = status_enabled(s.draft, store, part)
         let over = s.hover.target == .Status(part) && enabled
-        if part == .Save || over || part == .Emoji {
-            let fill = if part == .Save && enabled { p.accent } else if over { p.selected } else if part == .Emoji { p.surface } else { p.inset }
-            happy.ui.rect(left, y - 14.0, w, 28.0, if part == .Emoji { 7.0 } else { 14.0 }, fill)
-        }
-        if focus(s, .Status(part)) { happy.ui.stroke(left - 1.0, y - 15.0, w + 2.0, 30.0, 12.0, 1.5, p.focus) }
-        let ink: u32 = if !enabled { p.tertiary } else if part == .Save { 0xffffffff } else { p.text }
-        let label = match part {
-            .Emoji => "",
-            .Remove => "Remove emoji",
-            .Clear => "Clear status",
-            .Save => if s.draft.saving { "Saving…" } else { "Save" },
-        }
         if part == .Emoji {
+            if over { happy.ui.rect(left, y - 16.0, w, 32.0, 8.0, p.raised) }
+            happy.ui.stroke(left + 0.5, y - 15.5, w - 1.0, 31.0, 7.5, 1.0, p.divider)
+            if focus(s, .Status(part)) { happy.ui.stroke(left - 2.0, y - 18.0, w + 4.0, 36.0, 10.0, 2.0, p.focus) }
+            let ink = if enabled { p.secondary } else { p.tertiary }
             if s.draft.emoji.is_empty() { happy.controls.icon("smile", left + w / 2.0, y, 18.0, ink) }
             else { happy.controls.center(s.draft.emoji, left + w / 2.0, y, 18.0, 400, ink) }
-        } else { happy.controls.center(label, left + w / 2.0, y, 12.0, 600, ink) }
+            continue
+        }
+        let label = if part == .Remove { "Remove emoji" } else if part == .Clear { "Clear status" }
+            else if s.draft.saving { "Saving…" } else { "Save" }
+        action_button(label, part == .Save, enabled, over, focus(s, .Status(part)), left, y, w, p)
     }
     let message = if !store.status.error.is_empty() { store.status.error.clone() }
         else if store.status.pending_sync && store.phase != .Ready { "Saved locally. Waiting to sync." }
