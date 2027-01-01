@@ -27,6 +27,13 @@ priv fn consume_login() -> bool needs { happy.Platform } {
 }
 
 priv fn begin_check(mut s: State) needs { happy.Platform } {
+    // A peer signal supersedes a pending offline restore or retry. An uncertain
+    // identity must stay covered and use the finite verification retry budget.
+    s.local_wait = false
+    s.reconciling = false
+    s.checking_account = true
+    if s.phase == .Ready { s.active.paused = true }
+    happy.ui.invalidate()
     if s.operation == .WebSession {
         // A response sent before the last change cannot reveal a workspace.
         // One trailing read covers any number of changes during this read.
@@ -39,9 +46,7 @@ priv fn begin_check(mut s: State) needs { happy.Platform } {
     s.deadline = 0
     s.refresh_at = 0
     s.attempts = 0
-    s.checking_account = true
-    if s.phase == .Ready { s.active.paused = true } else { s.phase = .Boot }
-    happy.ui.invalidate()
+    if s.phase != .Ready { s.phase = .Boot }
     restore(mut s)
 }
 

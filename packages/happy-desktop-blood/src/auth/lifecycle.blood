@@ -250,13 +250,16 @@ pub fn switch_server(mut s: State, id: str) needs { happy.Platform } {
     park_server(mut s, happy.io.wall_ms())
     happy.io.cancel(s.request)
     begin_switch(mut s)
-    s.switching = true
     s.target = server.id.clone()
     s.attempts = 0
     s.recovery = false
     s.last_refresh = 0
-    happy.ui.invalidate()
-    choose(mut s)
+    let now = happy.io.wall_ms()
+    s.reuse = pop_recent(mut s, server.id, now)
+    s.local_switch = true
+    s.local_wait = true
+    ready(mut s, 0)
+    if s.phase == .Ready { save_choice(mut s) }
 }
 
 pub fn unauthorized(mut s: State, epoch: u64) needs { happy.Platform } {

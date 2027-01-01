@@ -77,11 +77,25 @@ priv fn directory_received(mut s: State, text: str) needs { happy.Platform } {
     s.profile = list.account.clone()
     s.roster = move updated
     if !s.recent.is_empty() { prune_recent(mut s, happy.io.wall_ms()) }
-    let .Some(server) = selected(s.roster, s.target) else { no_server(mut s); return }
+    let .Some(server) = selected(s.roster, s.target) else {
+        if s.native && s.phase == .Ready {
+            begin_switch(mut s)
+            revoke(s.saved.server.refresh_token)
+            discard_server(mut s)
+            s.target = ""
+            s.after_save = .Issue
+            save(mut s)
+        } else { no_server(mut s) }
+        return
+    }
     if s.phase == .Ready && (server.id != s.active.server_id || server_origin(server.name) != s.active.base_url) {
         begin_switch(mut s)
         revoke(s.saved.server.refresh_token)
         discard_server(mut s)
+        s.target = server.id.clone()
+        s.after_save = .Issue
+        save(mut s)
+        return
     }
     s.target = server.id.clone()
     if s.native && server.id == s.saved.server_id && server.name == s.saved.server_name && valid_grant(s.saved.server, "${server_origin(server.name)}/", s.saved.account_id) {
