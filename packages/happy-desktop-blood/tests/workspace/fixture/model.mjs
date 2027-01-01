@@ -67,7 +67,7 @@ function populate(sidebar, tasks, userId, nested) {
 
 export function createModel(server, {
   rows = 5, now = Date.now(), mentionPageSize = 1000, extraMentions = 0,
-  accountDevices = true, multiSpace = false, settings: seedSettings = {}, scale, tenant, populated = false, multiOwner = false, seedPicture, pipelines = false, tallProfile,
+  accountDevices = true, multiSpace = false, settings: seedSettings = {}, scale, tenant, populated = false, multiOwner = false, seedPicture, pipelines = false, tallProfile, matrix,
 } = {}) {
   const { userId } = tenant ?? scopes[server];
   let { name, email } = tenant ? (scale?.account ?? avery) : scopes[server];
@@ -168,13 +168,14 @@ export function createModel(server, {
       }
       seedPicture?.(task, i + 1);
       home.push(task);
-      if (studio && (i === 2 || i < extraMentions)) {
+      if (studio && !matrix && (i === 2 || i < extraMentions)) {
         const agentId = task.agent.id;
         reads.set(agentId, { agentId, taskId: task.id, userId, mentions: 1,
           readMessageId: null, readAt: null, seenAt: null, firstMentionId: id('m', i) });
       }
     }
     tallProfile?.setupTall(home, agents, now);
+    matrix?.seed(home, now);
     if (studio && multiSpace) {
       for (const title of ['Work review', 'Check deployment logs', 'Draft status post']) work.push(addTask(title, now));
     }
@@ -258,6 +259,7 @@ export function createModel(server, {
       conversationMentions: page.reads, conversationMentionsComplete: page.complete,
     });
     tallProfile?.tallLayout(result);
+    matrix?.project(result);
     if (rich) populate(result.sidebar, result.tasks, userId, studio);
     if (legacy) {
       // A built-in page from a pre-migration list is distinct from the member's
@@ -281,6 +283,7 @@ export function createModel(server, {
 
   // This independent snapshot remains authoritative when notifications are missed or replayed.
   function apply({ type, payload }) {
+    matrix?.apply(type, payload);
     if (type === 'task.updated' || type === 'agent.updated') {
       const record = type === 'task.updated' ? tasks.get(payload.taskId) : agents.get(payload.agentId);
       if (record) {
