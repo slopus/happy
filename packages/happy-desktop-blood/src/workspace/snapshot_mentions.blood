@@ -26,31 +26,38 @@ priv fn sidebar_agent_id(id: str) -> bool {
     return true
 }
 
-/// Check the whole page before touching live rows. An unplaced agent can still
-/// be the continuation key, including on a page with no visible hits.
-priv fn sidebar_mentions(mut rows: Vec<Row>, agents: Map<str, Vec<u64>>, reads: Vec<SidebarMention>, complete: bool, user_id: str, after: str) -> Option<str> {
-    if reads.len() > 1000 || (!complete && reads.is_empty()) { return .None }
-    let last = after.clone()
-    for read in reads {
-        if !sidebar_agent_id(read.agent_id) || read.agent_id <= last { return .None }
-        if user_id.is_empty() || user_id != read.user_id { return .None }
-        last = read.agent_id.clone()
+/// An unplaced agent can still be the continuation key. A partially valid
+/// page is never applied, even if some of its mentions are already visible.
+priv fn sidebar_page_valid(reads: Vec<SidebarMention>, complete: bool, user_id: str, after: str) -> bool {
+    if user_id.is_empty() || reads.len() > 1000 || (!complete && reads.is_empty()) { return false }
+    for i in 0..reads.len() {
+        if reads[i].user_id != user_id || !sidebar_agent_id(reads[i].agent_id) { return false }
+        if i == 0 {
+            if reads[i].agent_id <= after { return false }
+        } else if reads[i].agent_id <= reads[i - 1].agent_id { return false }
     }
+    return true
+}
+
+/// Only the initial page is part of the replacement. The engine reconciles
+/// later pages against event cursors after the first usable frame.
+priv fn sidebar_initial_mentions(mut rows: Vec<Row>, agents: Map<str, Vec<u64>>, reads: Vec<SidebarMention>, complete: bool, user_id: str) -> Option<str> {
+    if !sidebar_page_valid(reads, complete, user_id, "") { return .None }
     for read in reads {
         if agents.get_view(read.agent_id) is .Some(indices) {
             for index in indices {
                 rows[index].mentions = read.mentions
-                rows[index].unread = if rows[index].unread_marker && read.mentions == 0 { 1 } else { read.mentions }
+                if rows[index].unread < read.mentions { rows[index].unread = read.mentions }
             }
         }
     }
     if complete { return .Some("") }
-    return .Some(move last)
+    return .Some(reads[reads.len() - 1].agent_id.clone())
 }
 
-priv fn mentions_apply(mut rows: Vec<Row>, agents: Map<str, Vec<u64>>, text: str, user_id: str, after: str) -> Option<str> {
+priv fn mentions_decode(text: str, user_id: str, after: str) -> Option<SidebarMentionPage> {
     if text.len() > 2 * 1024 * 1024 { return .None }
     let page: SidebarMentionPage = std.json.decode(text) catch { std.json.Bad { .. } => return .None }
-    if page.cursor.is_empty() { return .None }
-    return sidebar_mentions(mut rows, agents, page.reads, page.complete, user_id, after)
+    if !valid_cursor(page.cursor) || !sidebar_page_valid(page.reads, page.complete, user_id, after) { return .None }
+    return .Some(move page)
 }

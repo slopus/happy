@@ -7,6 +7,8 @@ priv struct Snapshot {
     priv rows: Vec<Row> = [],
     priv spaces: Vec<Space> = [],
     priv directory: Vec<Hit> = [],
+    priv user_settings: str = "",
+    priv account_devices: bool = false,
     priv space_id: str = "",
     priv inbox_unread: u64 = 0,
     priv feed_unread: u64 = 0,
@@ -35,6 +37,9 @@ priv fn snapshot_decode(text: str, user_id: str) -> Option<Snapshot> {
     if text.len() > 32 * 1024 * 1024 { return .None }
     let wire: SidebarBootstrap = std.json.decode(text) catch { std.json.Bad { .. } => return .None }
     if wire.task_scope != "sidebar" || wire.cursor.is_empty() || wire.sidebar.cursor != wire.cursor { return .None }
+    // The raw field has already passed JSON validation. Preserve it for the
+    // preference decoder so it never has to parse the full bootstrap again.
+    if !wire.user_settings.starts_with("[") { return .None }
     if wire.profile.user_id.is_empty() || (!user_id.is_empty() && wire.profile.user_id != user_id) { return .None }
     if wire.sidebar.spaces.is_empty() || wire.sidebar.spaces.len() > 24 { return .None }
     if wire.teammates.len() + wire.messaging_channels.len() > 32768 { return .None }
@@ -42,6 +47,7 @@ priv fn snapshot_decode(text: str, user_id: str) -> Option<Snapshot> {
     if wire.tasks.len() + wire.bots.len() + wire.task_memberships.len() > 100000 { return .None }
     let result = Snapshot {
         cursor: wire.cursor.clone(),
+        user_settings: wire.user_settings.clone(),
         user_id: wire.profile.user_id.clone(),
         account_name: wire.profile.name.clone(),
         email: (wire.profile.email ?? "").clone(),
@@ -50,6 +56,7 @@ priv fn snapshot_decode(text: str, user_id: str) -> Option<Snapshot> {
         inbox_unread: wire.inbox_unread,
         feed_unread: wire.feed_highlights_unread,
     }
+    if wire.health is .Some(health) { result.account_devices = health.capabilities.account_devices }
     if wire.config is .Some(config) && config.node is .Some(node) { result.server_name = node.name.clone() }
     let items = SidebarItems {}
     if !sidebar_directory(mut result, mut items, wire) { return .None }
@@ -65,7 +72,7 @@ priv fn snapshot_decode(text: str, user_id: str) -> Option<Snapshot> {
         if !sidebar_root(mut items, result.directory, bot, true, false) { return .None }
     }
     if !sidebar_layout(mut result, mut items, wire.sidebar) { return .None }
-    let .Some(after) = sidebar_mentions(mut result.rows, result.agents, wire.conversation_mentions, wire.conversation_mentions_complete, result.user_id, "") else { return .None }
+    let .Some(after) = sidebar_initial_mentions(mut result.rows, result.agents, wire.conversation_mentions, wire.conversation_mentions_complete, result.user_id) else { return .None }
     result.mentions_after = move after
     return .Some(move result)
 }

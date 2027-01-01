@@ -8,6 +8,9 @@ priv struct SidebarBootstrap {
     priv task_scope: str,
     priv cursor: str,
     priv profile: SidebarProfile,
+    @std.Json(raw)
+    priv user_settings: str,
+    priv health: Option<SidebarHealth> = .None,
     priv config: Option<SidebarConfig> = .None,
     priv teammates: Vec<SidebarPerson>,
     priv messaging_channels: Vec<SidebarChannelJoin>,
@@ -20,6 +23,13 @@ priv struct SidebarBootstrap {
     priv conversation_mentions: Vec<SidebarMention>,
     priv conversation_mentions_complete: bool,
 }
+
+@derive(std.Json, Copy)
+priv struct SidebarHealth { priv capabilities: SidebarCapabilities }
+
+@derive(std.Json, Copy)
+@std.Json(rename_all: "camelCase")
+priv struct SidebarCapabilities { priv account_devices: bool = false }
 
 @derive(std.Json)
 priv struct SidebarConfig { priv node: Option<SidebarNode> = .None }
