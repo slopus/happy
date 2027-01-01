@@ -157,6 +157,10 @@ priv fn web_received(mut s: State, text: str) needs { happy.Platform } {
 }
 
 priv fn accept_web(mut s: State, profile: Account, expires: u64, login: bool) needs { happy.Platform } {
+    if pending_return() {
+        if expires <= happy.io.wall_ms() { show_error(mut s, BAD_RESPONSE); return }
+        if !happy.io.tab_remove(RETURN_MARK) { show_error(mut s, STORAGE_FAILURE); return }
+    }
     let peer = checking(s)
     let signal = s.request_signal.clone()
     // A peer that replaced the shared marker already retired its own data.

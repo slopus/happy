@@ -1,6 +1,7 @@
 namespace happy.auth
 
 priv const LOGIN_MARK: str = "cloud.login"
+priv const RETURN_MARK: str = "cloud.return"
 priv const SESSION_SIGNAL: str = "signal.session"
 
 /// Suppress the workspace and user input while the browser confirms which
@@ -38,6 +39,13 @@ priv fn begin_web_login() -> bool needs { happy.Platform } {
     if !happy.io.bind_signal("") || !happy.io.get(LOGOUT_MARK).is_empty() { return false }
     if !happy.io.remove(SESSION_SIGNAL) { return false }
     happy.io.get(SESSION_SIGNAL).is_empty()
+}
+
+// A login opened outside the app can replace the HttpOnly cookie without
+// touching our session marker. Navigation evidence can only suspend access.
+// Keep the tab covered across retries, reloads and an interrupted return.
+priv fn pending_return() -> bool needs { happy.Platform } {
+    !happy.io.tab_get(RETURN_MARK).is_empty()
 }
 
 priv fn same_binding(s: State, signal: str, logout: str) -> bool {
