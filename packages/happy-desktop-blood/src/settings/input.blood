@@ -2,7 +2,7 @@ namespace happy.settings
 
 priv fn category_top(page: Page, index: u64, f: Frame) -> f64 {
     let space: f64 = if page == .Members || page == .Teams { 36.0 } else { 0.0 }
-    f.top + 52.0 + 34.0 * index.to_f64() + space
+    f.navigation_top + 52.0 + 34.0 * index.to_f64() + space
 }
 
 priv fn thumb_height(f: Frame, content: f64) -> f64 {
@@ -16,9 +16,9 @@ priv fn thumb_top(f: Frame, content: f64, scroll: f64) -> f64 {
 }
 
 priv fn pick(s: State, store: happy.workspace.Store, f: Frame, e: happy.ui.Event) -> Hit {
-    if happy.controls.hit(e, f.back, f.top - 34.0, 28.0, 28.0) { return Hit { target: .Back } }
+    if happy.controls.hit(e, f.back, f.back_y - 14.0, 28.0, 28.0) { return Hit { target: .Back } }
     if e.x < f.left {
-        if happy.controls.hit(e, f.rail + 6.0, f.top + 6.0, f.sidebar - 12.0, 40.0) {
+        if happy.controls.hit(e, f.rail + 6.0, f.navigation_top + 6.0, f.sidebar - 12.0, 40.0) {
             return Hit { target: .Search }
         }
         let list = pages(store, e.native)

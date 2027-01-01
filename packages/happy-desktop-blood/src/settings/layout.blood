@@ -5,8 +5,11 @@ namespace happy.settings
 priv struct Frame {
     priv rail: f64
     priv locale: str = "en"
+    priv navigation_top: f64 = 48.0
     priv sidebar: f64
     priv back: f64
+    priv back_y: f64 = 28.0
+    priv title_y: f64 = 28.0
     priv left: f64
     priv panel: f64
     priv x: f64
@@ -16,14 +19,16 @@ priv struct Frame {
 }
 
 priv fn frame(e: happy.ui.Event, rail: f64, sidebar: f64) -> Frame {
-    let top: f64 = if e.native { 48.0 } else { 40.0 }
+    let top: f64 = if e.native { 48.0 } else { 64.0 }
     let left = rail + sidebar
     let panel = std.num.max(0.0, e.width - left - 8.0)
     let lane = std.num.max(0.0, panel - 8.0)
     let column = std.num.min(960.0, lane)
     Frame {
         rail: rail, locale: e.locale.clone(), sidebar: sidebar,
-        back: std.num.max(rail + 12.0, e.traffic_width + 8.0),
+        navigation_top: if e.native { 48.0 } else { 56.0 },
+        back: if e.native { std.num.max(rail + 12.0, e.traffic_width + 8.0) } else { 10.0 },
+        title_y: if e.native { 28.0 } else { 36.0 },
         left: left, panel: panel,
         x: left + (lane - column) / 2.0 + 16.0,
         w: std.num.max(0.0, column - 32.0), h: std.num.max(0.0, e.height - top - 8.0), top,
