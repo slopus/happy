@@ -67,10 +67,19 @@ priv fn view_sync(mut s: State) needs { happy.Platform } {
     happy.ui.invalidate()
 }
 
-pub fn view_update(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
-    view_sync(mut s)
+/// Also used while an authenticated workspace is loading its initial settings.
+/// That frame has no sign-in actions, input focus or running animation.
+pub fn launch_update(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
+    if e.native && e.kind is .Down && e.x >= e.traffic_width && e.y >= 0.0 && e.y < e.titlebar_height {
+        happy.ui.drag()
+    }
     if s.phase is .Ready { return }
     splash_update(mut s.view, s.started_ms, e)
+}
+
+pub fn view_update(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
+    view_sync(mut s)
+    launch_update(mut s, e)
     let count = view_count(s.phase)
     if count == 0 { return }
     let action: u64 = 0
@@ -176,18 +185,34 @@ priv fn view_copy(s: State, x: f64, y: f64, ink: u32) needs { happy.Platform } {
     view_center(label, x, y, 16.0, 400, ink)
 }
 
-pub fn draw(s: State, e: happy.ui.Event) needs { happy.Platform } {
-    if s.phase is .Ready { return }
-    splash_draw(s.view.frame, e)
+priv fn view_title_y(height: f64) -> f64 {
+    let hero = std.num.clamp((height * 0.12).to_u64().to_f64(), 64.0, 144.0)
+    std.num.min(hero + 204.0, height - 330.0)
+}
+
+priv fn launch_frame(s: State, e: happy.ui.Event) -> u64 {
+    if s.phase is .Ready || e.reduced_motion { REST_FRAME } else { s.view.frame }
+}
+
+/// The same mark, placement and sky remain visible from cold start until the
+/// selected server, settings and workspace can be shown together.
+pub fn draw_launch(s: State, e: happy.ui.Event) needs { happy.Platform } {
+    splash_draw(launch_frame(s, e), e)
     let center = e.width * 0.5
-    let ink: u32 = if e.dark { 0xffffffff } else { 0x14112eff }
-    let hero = std.num.clamp((e.height * 0.12).to_u64().to_f64(), 64.0, 144.0)
-    let title = std.num.min(hero + 204.0, e.height - 330.0)
+    let title = view_title_y(e.height)
     let size = std.num.clamp(title - 48.0, 0.0, 208.0)
     if size > 0.0 {
         happy.ui.image("auth/cloud.png", center - size * 0.5, title - 20.0 - size, size, size, 1.0)
     }
-    if s.phase is .Boot { return }
+}
+
+pub fn draw(s: State, e: happy.ui.Event) needs { happy.Platform } {
+    draw_launch(s, e)
+    let count = view_count(s.phase)
+    if count == 0 { return }
+    let title = view_title_y(e.height)
+    let center = e.width * 0.5
+    let ink: u32 = if e.dark { 0xffffffff } else { 0x14112eff }
     if title >= 28.0 {
         view_center("Happy Cloud", center, title, 30.4, 700, ink)
         let badge = (ink & 0xffffff00) | 0xc7
@@ -195,7 +220,6 @@ pub fn draw(s: State, e: happy.ui.Event) needs { happy.Platform } {
         view_center("BETA", center + 116.0, title - 8.0, 10.0, 700, badge)
     }
     view_copy(s, center, std.num.max(title + 44.0, 20.0), ink)
-    let count = view_count(s.phase)
     let top = view_top(e.height, count)
     for index in 0..count {
         view_button(s, center - 140.0, top + index.to_f64() * 56.0, index + 1, ink, e.dark)
