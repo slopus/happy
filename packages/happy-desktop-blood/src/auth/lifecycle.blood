@@ -171,7 +171,8 @@ priv fn refresh(mut s: State, account: bool) needs { happy.Platform } {
     let resource = if account { "$ACCOUNTS/" } else { "${server_origin(s.saved.server_name)}/" }
     let token = if account { form(s.saved.account.refresh_token) } else { form(s.saved.server.refresh_token) }
     let body = "grant_type=refresh_token&client_id=happy&refresh_token=$token&resource=${form(resource)}"
-    wait_for(mut s, if account { .RefreshAccount } else { .RefreshServer }, happy.io.http_form("POST", "$ACCOUNTS/token", "", body))
+    let op: Operation = if !account { .RefreshServer } else if !s.adding.is_empty() { .AddRefresh } else { .RefreshAccount }
+    wait_for(mut s, op, happy.io.http_form("POST", "$ACCOUNTS/token", "", body))
 }
 
 priv fn read_directory(mut s: State) needs { happy.Platform } {
@@ -282,10 +283,11 @@ pub fn unavailable(mut s: State, epoch: u64) needs { happy.Platform } {
 pub fn switch_server(mut s: State, id: str) needs { happy.Platform } {
     if choosing_server(s) { choose_initial(mut s, id); return }
     if !s.native { return }
-    if s.operation == .Add {
+    if s.operation == .Add || s.operation == .AddRefresh {
         if id == s.active.server_id { cancel_add(mut s); return }
         if selected(s.roster, id) is .Some(queued) && queued.id == id {
             s.queued_server = if id == s.adding { "" } else { id.clone() }
+            happy.ui.invalidate()
         }
         return
     }

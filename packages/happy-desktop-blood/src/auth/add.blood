@@ -9,26 +9,45 @@ pub fn adding_server(s: State) -> str {
 
 pub fn add_failure(s: State) -> str { s.add_error.clone() }
 
-pub fn cancel_add(mut s: State) needs { happy.Platform } {
-    if s.operation != .Add { return }
-    happy.io.cancel(s.request)
-    s.request = 0
-    s.deadline = 0
-    s.operation = .Idle
+priv fn clear_add(mut s: State) {
     s.adding = ""
     s.queued_server = ""
     s.add_error = ""
+    s.recovery = false
+}
+
+pub fn cancel_add(mut s: State) needs { happy.Platform } {
+    if s.operation != .Add && s.operation != .AddRefresh { return }
+    // A rotating account token may already have changed on the server.
+    // Finish storing it even when the requested workspace is no longer wanted.
+    if s.operation == .Add {
+        happy.io.cancel(s.request)
+        s.request = 0
+        s.deadline = 0
+        s.operation = .Idle
+    }
+    clear_add(mut s)
     happy.ui.invalidate()
 }
 
 priv fn add_failed(mut s: State, message: str) needs { happy.Platform } {
     let next = s.queued_server.clone()
-    s.queued_server = ""
-    s.adding = ""
+    clear_add(mut s)
     s.add_error = message.clone()
-    s.recovery = false
     if !next.is_empty() { switch_server(mut s, next) }
     happy.ui.invalidate()
+}
+
+priv fn add_refreshed(mut s: State) needs { happy.Platform } {
+    s.stored_grant = 0
+    s.writing_grant = 0
+    save_choice(mut s)
+    if s.phase != .Ready { return }
+    if !s.queued_server.is_empty() {
+        let next = s.queued_server.clone()
+        clear_add(mut s)
+        switch_server(mut s, next)
+    } else if !s.adding.is_empty() { issue_add(mut s) }
 }
 
 priv fn issue_add(mut s: State) needs { happy.Platform } {

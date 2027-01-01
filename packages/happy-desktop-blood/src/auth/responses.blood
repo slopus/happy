@@ -195,17 +195,14 @@ priv fn accept_web(mut s: State, profile: Account, expires: u64, login: bool) ne
 priv fn grant_received(mut s: State, op: Operation, text: str) needs { happy.Platform } {
     let grant = std.json.decode<Grant>(text) catch { std.json.Bad { .. } => { show_error(mut s, BAD_RESPONSE); return } }
     let now = happy.io.wall_ms()
-    if op == .Session || op == .RefreshAccount {
+    if op == .Session || op == .RefreshAccount || op == .AddRefresh {
         if !valid_grant(grant, "$ACCOUNTS/", s.saved.account_id) { show_error(mut s, BAD_RESPONSE); return }
         s.saved.account_id = token_subject(grant.access_token, "$ACCOUNTS/") ?? ""
         s.saved.account_expires = now + grant.expires_in * 1000
         s.saved.account = move grant
-        if op == .RefreshAccount && !s.adding.is_empty() {
-            s.stored_grant = 0
-            s.writing_grant = 0
-            save_choice(mut s)
-            if s.phase == .Ready { issue_add(mut s) }
-        } else if op == .Session { read_directory(mut s) } else { s.after_save = .Directory; save(mut s) }
+        if op == .AddRefresh { add_refreshed(mut s) }
+        else if op == .Session { read_directory(mut s) }
+        else { s.after_save = .Directory; save(mut s) }
         return
     }
     let .Some(server) = selected(s.roster, s.target) else { show_error(mut s, BAD_RESPONSE); return }

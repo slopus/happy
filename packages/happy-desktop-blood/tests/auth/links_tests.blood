@@ -90,3 +90,17 @@ test "A queued first visit never becomes the saved offline workspace" {
     s.target = "one"
     assert profile_for_save(s).target == "one"
 }
+
+test "Canceling an add during rotation forgets the destination without losing the account request" {
+    let s = link_state()
+    s.operation = .AddRefresh
+    s.request = 9
+    s.recovery = true
+    s.adding = "three"
+    s.queued_server = "one"
+    assert adding_server(s) == "one"
+    clear_add(mut s)
+    assert adding_server(s).is_empty() && !s.recovery
+    assert s.operation == .AddRefresh && s.request == 9
+    assert s.saved.server_id == "two" && s.target == "two"
+}
