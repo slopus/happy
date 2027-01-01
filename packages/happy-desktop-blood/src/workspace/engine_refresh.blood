@@ -63,6 +63,19 @@ priv fn apply_snapshot(mut s: Store, move snap: Snapshot, items: Vec<PreferenceV
     std.mem.swap(mut fresh.index.inbox_rows, mut snap.inbox_rows)
     replay_overlay(mut fresh, s.engine.refresh, snap.cursor, e.now_ms)
     let changed = first || s.inbox_unread != fresh.inbox_unread || s.feed_unread != fresh.feed_unread
+    s.engine.instance_id = snap.instance_id.clone()
+    if s.task_drafts != snap.task_drafts {
+        s.task_drafts = snap.task_drafts
+        changed = true
+    }
+    if snap.cursor >= s.engine.config.cursor {
+        happy.io.cancel(s.engine.config.id)
+        s.engine.config = OptionalRead {}
+        if s.node_avatar_revision != snap.node_avatar_revision {
+            s.node_avatar_revision = snap.node_avatar_revision.clone()
+            changed = true
+        }
+    }
     if !same_layout(s, fresh.rows, snap.spaces) { s.rows_revision += 1 }
     s.member_count = fresh.member_count
     if s.directory != fresh.directory {
@@ -114,7 +127,8 @@ priv fn bootstrap_result(mut s: Store, c: happy.session.Connection, e: happy.ui.
         recover(mut s, .Bootstrap, e.now_ms)
         return
     }
-    if !valid_cursor(snap.cursor) || snap.user_id.is_empty() ||
+    if !valid_cursor(snap.cursor) || snap.user_id.is_empty() || snap.instance_id.is_empty() ||
+        (!s.engine.instance_id.is_empty() && snap.instance_id != s.engine.instance_id) ||
         (!s.user_id.is_empty() && snap.user_id != s.user_id) {
         recover(mut s, .Bootstrap, e.now_ms)
         return

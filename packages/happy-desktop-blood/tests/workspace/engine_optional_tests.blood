@@ -1,0 +1,48 @@
+namespace happy.workspace
+
+test "a burst of configuration changes has one pending deadline and one successor" {
+    let state = OptionalRead {}
+    for i in 0..1000 { optional_request(mut state, "c$i", 250 + i) }
+    assert optional_wake(state, true) == 250 && state.cursor == "c999"
+    assert optional_wake(state, false) == 0
+    state.id = 4
+    state.due = 0
+    state.expires = 30000
+    optional_request(mut state, "newer", 450)
+    assert optional_wake(state, true) == 30000
+    assert !optional_response(mut state, happy.ui.Event { status: 200, now_ms: 500 })
+    assert state.due == 450 && state.id == 0
+}
+
+test "server picture hints prefer the image digest and support clearing the old icon" {
+    let body = r#"{"config":{"node":{"avatar":{"digest":"picture","thumbhash":"hint"}}}}"#
+    assert config_revision(body)? == "picture"
+    assert config_revision(r#"{"config":{"node":{"avatar":{"thumbhash":"hint"}}}}"#)? == "hint"
+    assert config_revision(r#"{"config":{"node":{"avatar":null}}}"#)? == ""
+    assert config_revision(r#"{"config":{"node":{"avatar":{"emoji":"+"}}}}"#)? == ""
+    assert (try config_revision("{}")).is_err()
+    let s = new()
+    config_result(mut s, happy.ui.Event { status: 200, text: body.clone() })
+    config_result(mut s, happy.ui.Event { status: 200, text: body.clone() })
+    assert s.node_avatar_revision == "picture" && s.revision == 1 && s.rows_revision == 0
+    config_result(mut s, happy.ui.Event { status: 200, text: r#"{"config":{"node":{"avatar":null}}}"# })
+    assert s.node_avatar_revision.is_empty() && s.revision == 2
+}
+
+test "optional metadata failures stop retrying and stale auth failures do not block the view" {
+    let state = OptionalRead {}
+    for i in 0..3 {
+        state.due = 0
+        optional_retry(mut state, 10)
+        if i < 2 { assert state.due == 10 + 1000 * (i + 1) }
+    }
+    assert state.due == 0 && state.id == 0
+    let s = new()
+    s.engine.credential = 2
+    s.engine.config = OptionalRead { credential: 1, id: 5 }
+    config_result(mut s, happy.ui.Event { status: 401 })
+    assert !take_unauthorized(mut s) && s.engine.config.due != 0
+    s.engine.config = OptionalRead { credential: 2, id: 6 }
+    config_result(mut s, happy.ui.Event { status: 401 })
+    assert take_unauthorized(mut s) && !take_unauthorized(mut s)
+}

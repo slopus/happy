@@ -7,7 +7,7 @@ pub enum Phase { Idle, Loading, Ready, Reconnecting, Failed }
 pub enum Kind {
     Task, Agent, Bot, Automaton, Channel, Folder, Document, Quest, Link,
     Split, Space, User, Message, Artifact, Page, Vault, VaultFile, VaultFolder,
-    Todo, CalendarEvent, Tool, Other,
+    Todo, CalendarEvent, Tool, Widget, Other,
 }
 
 @derive(Copy, Eq)
@@ -23,6 +23,17 @@ pub enum SearchPhase { Idle, Loading, Ready, Failed }
 pub struct SidebarEdit {
     pub saving: bool = false,
     pub error: str = "",
+}
+
+/// Metadata for a live card placed in a sidebar section. Render is inert JSON.
+@derive(Eq)
+pub struct SidebarCard {
+    pub id: str = "",
+    pub name: str = "",
+    pub description: str = "",
+    pub version: str = "",
+    pub updated_at: u64 = 0,
+    pub render: str = "",
 }
 
 /// An ordered sidebar section. An empty section still has a position and ID.
@@ -169,6 +180,8 @@ pub struct Store {
     pub rows_revision: u64 = 0,
     pub sidebar_revision: u64 = 0,
     pub sidebar_edit: SidebarEdit = SidebarEdit {},
+    pub cards: Map<str, SidebarCard> = Map.new(),
+    pub cards_revision: u64 = 0,
     /// Complete for a single consecutive revision only. Empty means redraw everything.
     pub changed_rows: Vec<u64> = [],
     pub changed_rows_revision: u64 = 0,
