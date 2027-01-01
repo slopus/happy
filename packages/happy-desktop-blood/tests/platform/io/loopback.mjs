@@ -94,6 +94,13 @@ async function web() {
     assert.equal(io.hb_navigate(...input('https://example.invalid/')), 0);
     assert.ok(io.hb_navigate(...input('/auth/login')));
     assert.equal(navigated, `${origin}/auth/login`);
+    location.origin = 'https://happybases.com';
+    assert.ok(io.hb_navigate(...input('https://studio.happybases.com/')));
+    for (const dest of ['https://s.happybases.com/', 'https://a.test.happybases.com/',
+        'https://studio.happybases.com/?x', 'https://studio.happybases.com/#', 'https://studio.happybases.com:443/']) {
+        assert.equal(io.hb_navigate(...input(dest)), 0);
+    }
+    location.origin = origin;
     assert.equal(io.hb_store(1, ...input('key'), ...input('private')), 0);
     for (let i = 0; i < 2; i++) assert.ok(io.hb_store(0, ...input('key'), ...input('café')));
     assert.equal(writes, 1);
