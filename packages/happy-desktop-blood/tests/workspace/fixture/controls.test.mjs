@@ -600,3 +600,21 @@ test('a linked rail keeps separate account, server, instance, member and avatar 
   assert.equal((await request('bootstrap/desktop?view=sidebar', { ...cloud, accountId: scopes.Harbor.accountId })).status, 401);
   assert.equal(fixture.server('Orbit').snapshot().tasks[0].name, 'Orbit launch checklist');
 });
+
+test('the selected quest resolves a matching list summary and node, limited to Studio', async t => {
+  const { studio, request } = capture(t, { tall: true });
+  const snapshot = studio.snapshot();
+  const { quests } = (await request('quests')).json();
+  const [quest] = quests;
+  assert.equal(quest.taskId, snapshot.tasks[1].id);
+  assert.equal(quest.id, snapshot.tasks[1].agent.id);
+  assert.equal(quest.summary.progress.total, 0);
+  const path = `quest-nodes/${quest.id}`;
+  const { node } = (await request(path)).json();
+  assert.equal(node.title, quest.name);
+  assert.equal(node.documentId, `${quest.id}.doc`);
+  assert.equal(node.taskVersion, quest.taskVersion);
+  assert.ok(node.view.statuses.quest.some(s => s.id === node.status && s.enabled));
+  assert.equal((await request(path, scopes.Orbit)).status, 404);
+  assert.deepEqual(studio.snapshot(), snapshot);
+});
