@@ -64,9 +64,26 @@ async function assertLinks(expected) {
     await expectNext(7000 + (expected[1] ?? 0));
 }
 
+function signInCalls() {
+    const stats = cloud.stats();
+    return ['authorize', 'identity', 'session', 'servers', 'grant', 'refresh'].map(name => stats[name]?.calls ?? 0);
+}
+
+async function settleChooser(allowed = [phase.authorizing, phase.connecting]) {
+    await waitFor(choosing, allowed);
+    // The account write can repeat the chooser event before the first key.
+    // The ordered read must finish behind it, without another Cloud request.
+    const before = signInCalls();
+    send(barrier);
+    await waitFor(drained, [choosing]);
+    send(action.inspect);
+    await expectNext(choosing);
+    assert.deepEqual(signInCalls(), before, 'Unexpected sign-in request while saving the chooser');
+}
+
 async function openStudio() {
     send(enter);
-    await waitFor(choosing, [phase.authorizing, phase.connecting]);
+    await settleChooser();
     send(enter);
     await waitFor(studio, [phase.connecting]);
     await assertLinks([1]);
@@ -76,9 +93,12 @@ try {
     await restart();
     await waitFor(phase.signedOut, [phase.boot]);
     send(enter, ...Array(30).fill(action.login));
-    await waitFor(choosing, [phase.authorizing, phase.connecting]);
+    await settleChooser();
     check('Thirty extra sign-ins share one directory and no server grant before the chooser',
         {authorize: 1, identity: 1, session: 1, servers: 1});
+    await restart();
+    await settleChooser([phase.boot]);
+    check('The saved chooser reopens without another sign-in, directory read or server grant', {});
     send(enter);
     const first = await waitFor(studio, [phase.connecting]);
     await assertLinks([1]);
@@ -285,7 +305,7 @@ try {
     send(action.logout);
     await waitFor(phase.signedOut);
     send(enter);
-    await waitFor(choosing, [phase.authorizing, phase.connecting]);
+    await settleChooser();
     send(end, enter);
     await waitFor(orbit, [choosing, phase.connecting]);
     await assertLinks([2]);
