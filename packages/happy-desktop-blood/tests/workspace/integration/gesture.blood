@@ -1,0 +1,32 @@
+namespace happy.probe
+
+// Capture the exact space and revision seen at pickup. Neither hover nor drop
+// may silently rebase the gesture onto a newer sidebar.
+@derive(std.Json)
+priv struct Gesture {
+    priv kind: str,
+    priv space: str,
+    priv revision: u64,
+    priv item: str = "",
+    priv widget: str = "",
+    priv after: str = "",
+    priv target: str = "",
+}
+
+pub fn gesture(mut store: happy.workspace.Store, value: str, preview: bool) -> bool needs { happy.Platform } {
+    let decoded = try std.json.decode<Gesture>(value)
+    if decoded is .Ok(g) {
+        let kind: happy.workspace.DropKind = match g.kind {
+            "move" => .Move, "hide" => .Hide, "reorder" => .Reorder,
+            "folder" => .Folder, "leading" => .SplitLeading, "trailing" => .SplitTrailing,
+            _ => return false,
+        }
+        let intent = happy.workspace.SidebarDrop {
+            kind, space: g.space.clone(), revision: g.revision, item: g.item.clone(),
+            widget: g.widget.clone(), after: g.after.clone(), target: g.target.clone(),
+        }
+        if preview { return happy.workspace.sidebar_can_drop(store, intent) }
+        return happy.workspace.sidebar_drop(mut store, intent)
+    }
+    false
+}

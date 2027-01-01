@@ -16,6 +16,8 @@ export async function delayed() {
     hb_slot(value) { if (value) slot = value; return slot; },
     hb_test_report(p, n) { report = JSON.parse(bytes(p, n)); },
     hb_wake(delay) { wakes.push(delay); }, hb_invalidate() {}, hb_load: () => 0, hb_store: () => 1, hb_remove: () => 1,
+    // The cancellation probe runs without a store. Platform runs use actual storage.
+    hb_local: () => 0,
     hb_random: () => 0, hb_wall_ms: () => now,
     hb_request(mode, mp, mn, p, n) {
       const { pathname } = new URL(bytes(p, n));

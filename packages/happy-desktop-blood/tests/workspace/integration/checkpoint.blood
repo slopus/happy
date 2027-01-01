@@ -1,0 +1,9 @@
+namespace happy.workspace
+
+// This probe is compiled only in the test package. Never return record data or credentials.
+pub fn test_committed(s: Store) -> bool {
+    s.local_checked && s.restored && s.local_error.is_empty() && !s.disk.generation.is_empty() &&
+        s.disk.read == 0 && s.disk.write == 0 && !disk_changed(s) && s.disk.serial == s.disk.confirmed
+}
+
+pub fn test_generation(s: Store) -> str { s.disk.generation.clone() }

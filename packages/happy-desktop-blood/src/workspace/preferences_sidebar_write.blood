@@ -11,7 +11,6 @@ priv struct SidebarWrite {
     priv confirmed: str = "",
     priv previous: str = "",
     priv created: bool = false,
-    priv validate: bool = false,
     priv verifying: bool = false,
     priv retry_at: u64 = 0,
     priv backoff: u64 = 0,
@@ -74,7 +73,6 @@ priv fn sidebar_finish(mut s: Store, message: str) {
     let partial = s.actions.layout.created && !message.is_empty()
     let persist = s.sidebar_edit.saving && s.actions.layout.command.op != .MarkRead
     s.actions.journal.layout = 0
-    s.actions.layout.validate = false
     s.actions.layout.verifying = false
     s.actions.layout.retry_at = 0
     s.actions.layout.backoff = 0
@@ -100,8 +98,7 @@ priv fn sidebar_dispatch(mut s: Store, connection: happy.session.Connection, e: 
                 sidebar_finish(mut s, "Could not confirm the read mark. Try again.")
                 return
             }
-            sidebar_finish(mut s, "Saving your sidebar timed out.")
-            layout_changed(mut s, e.now_ms)
+            placement_retry(mut s, e.now_ms, true)
         } else if e.kind == .Tick {
             happy.ui.wake((s.actions.layout.deadline - e.now_ms).to_u32())
         }
@@ -117,7 +114,8 @@ priv fn sidebar_dispatch(mut s: Store, connection: happy.session.Connection, e: 
         if e.kind == .Tick { happy.ui.wake((s.actions.layout.retry_at - e.now_ms).to_u32()) }
         return
     }
-    if (s.actions.layout.validate || s.actions.layout.command.op == .Subtask) && !placement_current(mut s) { return }
+    if placement_waiting(s) { return }
+    if s.actions.layout.command.op != .MarkRead && !placement_current(mut s) { return }
     let cmd = s.actions.layout.command
     if !s.restored || cmd.space != s.space_id || (cmd.op != .Create && cmd.op != .Section && cmd.op != .Subtask && cmd.revision != s.sidebar_revision) {
         sidebar_finish(mut s, "Your sidebar changed. Try again.")
@@ -136,7 +134,8 @@ priv fn sidebar_dispatch(mut s: Store, connection: happy.session.Connection, e: 
     let method = if cmd.op == .Reorder { "PATCH" } else { "POST" }
     let id = happy.io.http(method, "${connection.base_url}${sidebar_path(cmd)}", connection.token, body)
     if id == 0 {
-        sidebar_finish(mut s, "Could not save your sidebar. Try again.")
+        if cmd.op == .MarkRead { sidebar_finish(mut s, "Could not mark this task as read.") }
+        else { placement_retry(mut s, e.now_ms, false) }
         return
     }
     s.actions.layout.id = id
@@ -179,9 +178,14 @@ priv fn sidebar_response(mut s: Store, e: happy.ui.Event, credential_revision: u
         if credential_revision == s.actions.layout.credential_revision { unauthorized(mut s) }
         return
     }
+    if e.status == 0 || e.status == 408 || e.status == 429 || e.status >= 500 {
+        placement_retry(mut s, e.now_ms, e.status != 429)
+        return
+    }
     if e.status != 200 {
+        let grouped = s.actions.layout.command.op == .Subtask
         sidebar_finish(mut s, "Could not save your sidebar. Try again.")
-        if e.status == 0 || e.status == 404 || e.status == 408 || e.status == 409 || e.status >= 500 {
+        if (e.status == 404 || e.status == 409) && !grouped {
             layout_changed(mut s, e.now_ms)
         }
         return
@@ -189,6 +193,12 @@ priv fn sidebar_response(mut s: Store, e: happy.ui.Event, credential_revision: u
     if s.actions.layout.command.op == .Subtask {
         sibling_response(mut s, e)
         return
+    }
+    if (try { std.json.Cursor.new(e.text).field("revision")?.as_u64()? }) is .Ok(revision) {
+        if placement_older(s, revision) {
+            sidebar_finish(mut s, "Your sidebar changed. Try again.")
+            return
+        }
     }
     if !layout_accept(mut s, e.text, e.now_ms) {
         sidebar_finish(mut s, "Could not confirm your sidebar change.")

@@ -4,6 +4,7 @@ namespace happy.workspace
 // complete lists of affected positions, so delivery never scans the sidebar.
 priv struct RowIndex {
     priv tasks: Map<str, Vec<u64>> = Map.new(),
+    priv bots: Map<str, Vec<u64>> = Map.new(),
     priv agents: Map<str, Vec<u64>> = Map.new(),
     priv channels: Map<str, Vec<u64>> = Map.new(),
     priv widget_rows: Map<str, Vec<u64>> = Map.new(),
@@ -29,6 +30,7 @@ pub fn search_row_index(s: Store, kind: Kind, id: str) -> Option<u64> {
     match kind {
         .Task | .Document | .Artifact | .Quest => matching_row(s.rows, s.index.tasks, kind, id),
         .Agent => matching_row(s.rows, s.index.agents, kind, id),
+        .Bot => matching_row(s.rows, s.index.bots, kind, id),
         .Channel => matching_row(s.rows, s.index.channels, kind, id),
         .Widget => matching_row(s.rows, s.index.widget_rows, kind, id),
         _ => .None,
@@ -93,6 +95,7 @@ priv struct Dirty {
     // overlapping positions or overflow into a global redraw.
     priv changed: Vec<u64> = [],
     priv unread: Vec<u64> = [],
+    priv pictures: bool = false,
 }
 
 priv fn mark_row(mut dirty: Dirty, index: u64, now: u64) {
@@ -125,14 +128,12 @@ priv fn patch_channel(mut row: Row, d: Delta) -> bool {
         row.title = title.clone()
         changed = true
     }
-    if !d.channel.subtitle.is_empty() && row.subtitle != d.channel.subtitle {
-        row.subtitle = d.channel.subtitle.clone()
+    if !d.appearance.subtitle.is_empty() && row.subtitle != d.appearance.subtitle {
+        row.subtitle = d.appearance.subtitle.clone()
         changed = true
     }
-    if d.channel.picture && (row.avatar != d.channel.avatar || row.icon != d.channel.icon || row.emoji != d.channel.emoji) {
-        row.avatar = d.channel.avatar.clone()
-        row.icon = d.channel.icon.clone()
-        row.emoji = d.channel.emoji.clone()
+    if !d.appearance.visibility.is_empty() && row.channel_visibility != d.appearance.visibility {
+        row.channel_visibility = d.appearance.visibility.clone()
         changed = true
     }
     changed
@@ -144,12 +145,12 @@ priv fn patch_channel_hit(mut hit: Hit, d: Delta) -> bool {
         hit.title = title.clone()
         changed = true
     }
-    if !d.channel.subtitle.is_empty() && hit.snippet != d.channel.subtitle {
-        hit.snippet = d.channel.subtitle.clone()
+    if !d.appearance.subtitle.is_empty() && hit.snippet != d.appearance.subtitle {
+        hit.snippet = d.appearance.subtitle.clone()
         changed = true
     }
-    if d.channel.picture && hit.avatar != d.channel.avatar {
-        hit.avatar = d.channel.avatar.clone()
+    if !d.appearance.visibility.is_empty() && hit.channel_visibility != d.appearance.visibility {
+        hit.channel_visibility = d.appearance.visibility.clone()
         changed = true
     }
     changed
@@ -211,6 +212,10 @@ priv fn patch_positions(mut rows: Vec<Row>, mut dirty: Dirty, positions: Vec<u64
         let marker = rows[i].unread_marker
         let was_unread = rows[i].unread != 0
         let visible = patch_row(mut rows[i], d)
+        if d.appearance.picture && picture_row(mut rows[i], d.appearance) {
+            dirty.pictures = true
+            visible = true
+        }
         if was_unread != (rows[i].unread != 0) { dirty.unread.push(i) }
         if visible { mark_row(mut dirty, i, now) }
         // Optional pages can observe later data than the global event log.
@@ -243,8 +248,11 @@ priv fn activity_parents(rows: Vec<Row>, index: RowIndex, mut dirty: Dirty, star
     let at = start
     while rows[at].kind == .Agent && !dirty.all {
         let child = rows[at]
-        let positions = if child.parent_kind == .Agent { index.agents.get_view(child.parent_id) }
-            else { index.tasks.get_view(child.parent_id) }
+        let positions = match child.parent_kind {
+            .Agent => index.agents.get_view(child.parent_id),
+            .Bot => index.bots.get_view(child.parent_id),
+            _ => index.tasks.get_view(child.parent_id),
+        }
         let .Some(parents) = positions else { return }
         let next = at
         for parent in parents {
@@ -271,7 +279,9 @@ priv fn project_delta(mut s: Store, d: Delta, now: u64) {
         .ChannelRead => patch_index(mut s.rows, mut s.dirty, s.index.channels, d, now),
         .Channel => {
             if s.index.directory_channels.lookup(d.id) is .Some(at) {
-                if patch_channel_hit(mut s.directory[at], d) {
+                let picture = picture_hit(mut s.directory[at], d.appearance)
+                if picture { s.dirty.pictures = true }
+                if patch_channel_hit(mut s.directory[at], d) || picture {
                     s.directory_revision += 1
                     if s.restored { disk_hit(mut s, at) }
                     s.dirty.all = true
@@ -308,6 +318,11 @@ priv fn project_delta(mut s: Store, d: Delta, now: u64) {
         activity_parents(s.rows, s.index, mut s.dirty, at, now)
     }
     project_directory_conversation(mut s, d, now)
+    if s.dirty.pictures {
+        s.picture_revision += 1
+        s.dirty.pictures = false
+        picture_search(mut s, d, now)
+    }
     if s.restored {
         for i in 0..s.dirty.unread.len() {
             let position = s.dirty.unread[i]

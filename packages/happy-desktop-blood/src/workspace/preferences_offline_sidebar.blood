@@ -80,7 +80,7 @@ priv fn restore_placement(mut s: Store, record: SavedPlacement) -> bool {
     if op == .Section && (!record.widget.is_empty() || (!record.after.is_empty() && !sidebar_segment(record.after))) { return false }
     if record.created && (op != .Move || record.widget.is_empty()) { return false }
     s.actions.layout = SidebarWrite {
-        mutation: record.mutation.clone(), created: record.created, validate: true,
+        mutation: record.mutation.clone(), created: record.created,
         command: SidebarCommand {
             op, style, original: record.original.clone(), check_order: op == .Subtask, space: record.space.clone(), item: record.item.clone(),
             widget: record.widget.clone(), after: record.after.clone(), target: record.target.clone(), revision: record.revision,
@@ -90,13 +90,18 @@ priv fn restore_placement(mut s: Store, record: SavedPlacement) -> bool {
     true
 }
 
-// Recheck against the authorized projection once after catch-up. Retry a
+// Recheck against the authorized projection before every dispatch. Retry a
 // creation with its original identity so that a lost response finds the
 // existing section. A changed layout can satisfy a move without a second POST.
 priv fn placement_current(mut s: Store) -> bool {
     let cmd = s.actions.layout.command
     for space in s.spaces {
         if space.id != cmd.space { continue }
+        if (cmd.op == .Hide && cmd.revision != s.sidebar_revision && placement_satisfied(s, space, cmd)) ||
+            placement_joined(s.rows, space, cmd) {
+            sidebar_finish(mut s, "")
+            return false
+        }
         let plan = if cmd.op == .Reorder {
             sidebar_order(space, cmd)
         } else if cmd.op == .Subtask {
@@ -111,7 +116,6 @@ priv fn placement_current(mut s: Store) -> bool {
             return false
         }
         if plan is .Send(_) && (cmd.op == .Create || cmd.op == .Section || cmd.op == .Subtask || cmd.revision == s.sidebar_revision) {
-            s.actions.layout.validate = false
             return true
         }
         break
@@ -127,6 +131,8 @@ priv fn placement_stage(mut s: Store) needs { happy.Platform } {
         sidebar_finish(mut s, "Could not queue your sidebar change.")
         return
     }
+    s.actions.layout.retry_at = 0
+    s.actions.layout.backoff = 0
     s.sidebar_edit.pending_sync = false
     let seq = disk_actions(mut s)
     s.actions.journal.layout = seq

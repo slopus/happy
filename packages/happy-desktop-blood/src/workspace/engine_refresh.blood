@@ -22,7 +22,9 @@ priv fn record_overlay(mut r: Refresh, d: Delta) -> bool {
         for id in children { r.bytes += 24 + id.len() }
     }
     if d.title is .Some(title) { r.bytes += title.len() }
-    r.bytes += d.channel.subtitle.len() + d.channel.avatar.len() + d.channel.icon.len() + d.channel.emoji.len()
+    let a = d.appearance
+    r.bytes += a.subtitle.len() + a.visibility.len() + a.avatar.len() + a.icon.len() + a.emoji.len() +
+        a.kind.len() + a.source.len() + a.color.len() + a.dark_color.len()
     if r.bytes > 524288 { return false }
     r.overlay.push(d.clone())
     true
@@ -65,6 +67,7 @@ priv fn apply_snapshot(mut s: Store, move snap: Snapshot, items: Vec<PreferenceV
     index_directory(mut fresh)
     std.mem.swap(mut fresh.index.widget_rows, mut snap.widget_rows)
     std.mem.swap(mut fresh.index.tasks, mut snap.tasks)
+    std.mem.swap(mut fresh.index.bots, mut snap.bots)
     std.mem.swap(mut fresh.index.agents, mut snap.agents)
     std.mem.swap(mut fresh.index.channels, mut snap.channels)
     std.mem.swap(mut fresh.index.feed_rows, mut snap.feed_rows)

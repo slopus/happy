@@ -33,8 +33,8 @@ test "an inbox creation is applied once over a delayed snapshot, bounded by 99" 
 
 test "channel activity skips layout reads while joined metadata updates the directory and row" {
     let s = new()
-    s.rows.push(Row { id: "c", kind: .Channel, title: "general", subtitle: "Channel" })
-    s.directory.push(Hit { id: "c", kind: .Channel, title: "general", snippet: "Channel" })
+    s.rows.push(Row { id: "c", kind: .Channel, channel_visibility: "public", title: "general", subtitle: "Channel" })
+    s.directory.push(Hit { id: "c", kind: .Channel, channel_visibility: "public", title: "general", snippet: "Channel" })
     s.index.channels.insert("c", [0])
     s.index.directory_channels.insert("c", 0)
     let ordinary = example_delta("messaging.channel.updated", r#"{"channel":{"id":"c","kind":"channel","name":"general","visibility":"public","archivedAt":null,"avatar":null,"lastSeq":2003}}"#)?

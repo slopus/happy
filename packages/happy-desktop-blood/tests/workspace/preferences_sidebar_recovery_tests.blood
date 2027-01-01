@@ -1,0 +1,88 @@
+namespace happy.workspace
+
+test "Retry delay preserves the original durable mutation without dirtying the projection" {
+    let s = drop_store()
+    let intent = SidebarDrop { space: "home", revision: 31, kind: .Folder, target: "f", item: "task:a" }
+    let _ = drop_preview(mut s, intent)
+    let serial = s.disk.serial
+    let revision = s.revision
+    let identity = s.actions.layout.mutation.clone()
+    let saved = saved_placement(s)
+    s.actions.layout.id = 11
+    assert placement_backoff(mut s.actions.layout, 200) == 1000
+    assert s.actions.layout.retry_at == 1200 && s.actions.layout.id == 0
+    assert saved_placement(s) == saved && s.actions.layout.mutation == identity
+    assert !placement_waiting(s)
+    s.engine.sidebar.due = 250
+    assert placement_waiting(s)
+    s.engine.sidebar.due = 0
+    s.engine.sidebar.id = 44
+    assert placement_waiting(s)
+    s.engine.sidebar.id = 0
+    assert !placement_waiting(s) && placement_current(mut s)
+    assert s.disk.serial == serial && s.revision == revision
+    for _ in 0..10 { let _ = placement_backoff(mut s.actions.layout, 8000) }
+    assert s.actions.layout.retry_at == 38000 && s.actions.layout.mutation == identity
+}
+
+test "The server already applied this ordered split when a creation response was lost" {
+    let s = drop_store()
+    s.actions.layout = SidebarWrite { mutation: "0123456789abcdef0123456789abcdef",
+        command: SidebarCommand { op: .SplitLeading, space: "home", revision: 30, item: "task:d", target: "task:e" } }
+    s.sidebar_edit = SidebarEdit { saving: true, pending_sync: true }
+    assert !placement_older(s, 30)
+    assert !placement_current(mut s)
+    assert !s.sidebar_edit.saving && s.sidebar_edit.error.is_empty() && s.actions.layout.mutation.is_empty()
+    let again = SidebarCommand { op: .SplitTrailing, space: "home", revision: 30, item: "task:d", target: "task:e" }
+    assert !placement_joined(s.rows, s.spaces[0], again)
+    s.actions.layout.command = again.clone()
+    assert placement_older(s, 30)
+    assert !placement_older(s, 31)
+}
+
+test "Lost removal and move acknowledgements never replay across a newer order" {
+    let s = drop_store()
+    let intent = SidebarDrop { space: "home", revision: 31, kind: .Hide, item: "task:a" }
+    let _ = drop_preview(mut s, intent)
+    s.sidebar_revision = 32
+    s.rows[0].item = "task:other"
+    assert !placement_current(mut s) && s.sidebar_edit.error.is_empty()
+    let changed = drop_store()
+    let move_intent = SidebarDrop { space: "home", revision: 31, item: "task:a", widget: "empty" }
+    let _ = drop_preview(mut changed, move_intent)
+    changed.sidebar_revision = 34
+    assert placement_older(changed, 33)
+    assert !placement_current(mut changed) && !changed.sidebar_edit.error.is_empty()
+    let accepted = drop_store()
+    let _ = drop_preview(mut accepted, move_intent)
+    accepted.sidebar_revision = 34
+    accepted.rows[0].section = "empty"
+    assert !placement_older(accepted, 33)
+    assert !placement_current(mut accepted) && accepted.sidebar_edit.error.is_empty()
+}
+
+test "The parent for a reorder is resolved from the active authorized member row" {
+    let s = subtask_store()
+    let intent = SidebarDrop { kind: .Subtask, space: "home", revision: 20, item: "b", target: "t", after: "c" }
+    let .Send(cmd) = drop_plan(s, intent) else { assert false; return }
+    assert sibling_parent_row(s, cmd) == "root"
+    s.rows[0].id = "different"
+    assert sibling_parent_row(s, cmd).is_empty()
+}
+
+test "A queued order hint fences first dispatch as well as a retry" {
+    let s = drop_store()
+    let _ = drop_preview(mut s, SidebarDrop { space: "home", revision: 31, item: "task:b", widget: "list" })
+    assert !placement_waiting(s)
+    s.engine.sidebar.due = 1
+    assert placement_waiting(s)
+    s.engine.sidebar.due = 0
+    s.engine.layout_due = 1
+    assert placement_waiting(s)
+    s.engine.layout_due = 0
+    s.actions.layout.command.op = .Subtask
+    s.engine.order.id = 91
+    assert placement_waiting(s)
+    s.engine.order.id = 0
+    assert !placement_waiting(s)
+}

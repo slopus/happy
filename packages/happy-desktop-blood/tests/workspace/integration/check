@@ -6,12 +6,15 @@ HERE=$ROOT/tests/workspace/integration
 export WORKSPACE_TEST_BUILD=$TMPDIR/build
 mkdir -p "$WORKSPACE_TEST_BUILD" "$TMPDIR/pkg/src" "$TMPDIR/home"
 cp package.blood "$TMPDIR/pkg/"
-cp -R src/{platform.blood,io,session,ui,workspace} tests/workspace/load/probe.blood "$HERE/entry.blood" "$TMPDIR/pkg/src/"
+cp -R src/{platform.blood,io,session,ui,workspace} tests/workspace/load/probe.blood "$HERE/entry.blood" "$HERE/gesture.blood" "$TMPDIR/pkg/src/"
+cp "$HERE/checkpoint.blood" "$TMPDIR/pkg/src/workspace/"
 (
     cd "$TMPDIR/pkg"
     export BLOOD_DB="$TMPDIR/db"
     blood check
     blood lint src/entry.blood
+    blood lint src/gesture.blood
+    blood lint src/workspace/checkpoint.blood
     blood build happy --emit staticlib --emit-header "$WORKSPACE_TEST_BUILD/store.h" --release --opt 2 -o "$WORKSPACE_TEST_BUILD/store.a"
     sed -i '' '/symbols: /a\
         common: Link { ld_flags: ["--allow-undefined"] }\
@@ -20,13 +23,15 @@ cp -R src/{platform.blood,io,session,ui,workspace} tests/workspace/load/probe.bl
 )
 # IO.m includes ../happy.h. Keep the application entry and its ABI out of this test binary.
 mkdir -p "$WORKSPACE_TEST_BUILD/mac"
-cp platform/mac/IO.m "$WORKSPACE_TEST_BUILD/mac/IO.m"
+cp platform/mac/{IO.m,Local.h,Avatar.h} "$WORKSPACE_TEST_BUILD/mac/"
 cat > "$WORKSPACE_TEST_BUILD/happy.h" <<'HEADER'
 #include "store.h"
 void hb_receive(uint32_t kind, uint32_t id, uint32_t status, const uint8_t *text, size_t len);
+void hb_invalidate(void);
+void hb_avatar_release(uint32_t number);
 HEADER
 "$BLOOD_CC" -fobjc-arc -DHB_QA=1 -O2 -I "$WORKSPACE_TEST_BUILD" "$HERE/native.m" "$WORKSPACE_TEST_BUILD/mac/IO.m" \
     "$WORKSPACE_TEST_BUILD/store.a" -framework Foundation -framework AppKit -framework AuthenticationServices \
-    -framework Security -o "$WORKSPACE_TEST_BUILD/store"
+    -framework Security -framework ImageIO -lsqlite3 -o "$WORKSPACE_TEST_BUILD/store"
 export HOME="$TMPDIR/home"
 if (($#)); then node "$@"; else node "$HERE/scenarios.mjs"; fi

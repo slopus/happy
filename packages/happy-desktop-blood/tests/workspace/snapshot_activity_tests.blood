@@ -5,6 +5,7 @@ test "real chat stages and static approval state survive pinning and offline res
     body = body.replace("\"id\":\"botagent\",\"status\":\"idle\"", "\"id\":\"botagent\",\"status\":\"working\"")
     body = body.replace("\"title\":\"Check\",\"status\":\"thinking\"", "\"title\":\"Check\",\"status\":\"running_tools\",\"pendingQuestionId\":\"approval\"")
     let .Some(snap) = snapshot_decode(body, "avery") else { assert false; return }
+    assert snap.bots.get("same")?[0] == 1 && snap.tasks.get("same")?[0] == 3
     let restored = offline_faces_snapshot(snap)
     assert restored.rows[1].running && restored.rows[3].running && restored.rows[5].running
     assert restored.rows[5].awaiting_input && !restored.rows[5].waiting

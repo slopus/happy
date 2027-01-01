@@ -55,8 +55,14 @@ priv fn disk_conflict(mut s: Store, mut r: DiskRead, c: happy.session.Connection
         return
     }
     let .Some(h) = r.header else { return }
+    let peer = Store {
+        account_id: s.account_id.clone(), server_id: s.server_id.clone(),
+        user_id: s.user_id.clone(), instance_id: s.instance_id.clone(),
+    }
+    let pages = OfflinePages {}
+    std.mem.swap(mut pages, mut r.pages)
     if !disk_matches(h, c) || h.member != s.user_id || h.instance != s.instance_id ||
-        h.cursor > s.event_cursor {
+        !offline_install(mut peer, move pages, h.rows, h.hits) || checked_record(s, r.actions).is_none() {
         disk_report(mut s, "A newer saved workspace is in use. Changes are paused.")
         return
     }
@@ -67,11 +73,31 @@ priv fn disk_conflict(mut s: Store, mut r: DiskRead, c: happy.session.Connection
             return
         }
     }
+    let journal = r.actions != actions_encode(s)
     std.mem.swap(mut s.disk.index, mut r.index)
     s.disk.generation = e.text.clone()
     std.mem.swap(mut s.disk.baseline, mut r.actions)
-    disk_full(mut s)
-    s.disk.due = e.now_ms + 100
+    s.disk.cursor = h.cursor.clone()
+    s.disk.stage = DiskStage {}
+    s.disk.dirty = DiskDirty { actions: journal }
+    // Rebase the outstanding projection against the winning generation. No
+    // peer rows become visible here. Only the stream can advance this view.
+    // Save disjoint edits now, even if the peer saw a newer durable event.
+    if s.rows != peer.rows { disk_layout_delta(mut s, peer.rows) }
+    if s.directory != peer.directory { s.disk.dirty.hits = true }
+    if s.disk.dirty.hits || offline_meta(s) != offline_meta(peer) ||
+        h.config != optional_pending(s.engine.config) || h.cards != optional_pending(s.engine.cards) ||
+        h.sidebar != optional_pending(s.engine.sidebar) || h.profile != optional_pending(s.engine.profile) ||
+        h.target != s.engine.sidebar_target || h.layout != s.engine.layout_cursor { disk_meta(mut s) }
+    if !journal && s.disk.serial > s.disk.confirmed {
+        s.disk.confirmed = s.disk.serial
+        let revision = s.disk.confirmed
+        actions_durable(mut s, revision)
+    }
+    s.disk.retry = 0
+    s.disk.due = 0
+    s.disk.wake = 0
+    disk_error(mut s, "")
 }
 
 priv fn disk_pump(mut s: Store, e: happy.ui.Event) needs { happy.Platform } {
@@ -92,7 +118,7 @@ priv fn disk_pump(mut s: Store, e: happy.ui.Event) needs { happy.Platform } {
         s.disk.due = now + delay
     }
     if s.disk.due <= now && e.kind == .Tick {
-        if disk_prepared(mut s) {
+        if disk_journal_only(s) || disk_prepared(mut s) {
             let generation = s.disk.generation.clone()
             if disk_send(mut s, generation) { return }
             disk_backoff(mut s, now)

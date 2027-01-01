@@ -86,6 +86,7 @@ test "a page break between split faces preserves distinct task and bot trees wit
     let edit = sidebar_join_reply().replace("channel:room", "bot:same").replace("\"widgetId\":\"pinned\"", "\"widgetId\":null")
     let .Some(joined) = sidebar_reproject(initial.rows, edit, 0, 0) else { assert false; return }
     assert joined.rows[1].kind == .Task && joined.rows[2].kind == .Bot
+    assert joined.tasks.get("same")?[0] == 1 && joined.bots.get("same")?[0] == 2
     assert joined.rows[3].parent_kind == .Task && joined.rows[4].parent_kind == .Agent && joined.rows[5].parent_kind == .Bot
     let source = offline_test_identity()
     source.space_id = joined.space_id.clone()
@@ -99,6 +100,7 @@ test "a page break between split faces preserves distinct task and bot trees wit
     assert offline_install(mut restored, move p, source.rows.len(), 0)
     assert restored.index.agents.get("child")?[0] == 65 && restored.index.agents.get("botchild")?[0] == 67
     assert restored.rows[63].item == "task:same" && restored.rows[64].item == "bot:same"
+    assert restored.index.tasks.get("same")?[0] == 63 && restored.index.bots.get("same")?[0] == 64
     assert restored.rows[65].parent_id == "same" && restored.rows[67].parent_id == "same"
     assert restored.rows == source.rows
 }

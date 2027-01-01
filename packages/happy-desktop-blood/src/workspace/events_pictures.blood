@@ -1,0 +1,62 @@
+namespace happy.workspace
+
+// A missing avatar leaves the previous image intact. Null clears all metadata,
+// including fields belonging to a previous icon or emoji representation.
+priv fn decode_appearance(mut a: Appearance, fields: std.json.Cursor) fails { std.json.Bad } {
+    let .Some(p) = fields.get_field("avatar")? else { return }
+    a.picture = true
+    if p.kind()? == .Null { return }
+    if p.kind()? != .Object { fail event_error() }
+    a.kind = p.str_or("kind", "")?
+    a.source = p.str_or("source", "")?
+    a.color = p.str_or("color", "")?
+    a.dark_color = p.str_or("darkColor", "")?
+    a.avatar = p.str_or("thumbhash", "")?
+    a.icon = p.str_or("name", "")?
+    a.emoji = p.str_or("emoji", "")?
+}
+
+priv fn picture_row(mut row: Row, a: Appearance) -> bool {
+    if !a.picture || (row.avatar == a.avatar && row.icon == a.icon && row.emoji == a.emoji &&
+        row.avatar_kind == a.kind && row.avatar_source == a.source && row.avatar_color == a.color &&
+        row.avatar_dark_color == a.dark_color) { return false }
+    row.avatar = a.avatar.clone()
+    row.icon = a.icon.clone()
+    row.emoji = a.emoji.clone()
+    row.avatar_kind = a.kind.clone()
+    row.avatar_source = a.source.clone()
+    row.avatar_color = a.color.clone()
+    row.avatar_dark_color = a.dark_color.clone()
+    true
+}
+
+priv fn picture_hit(mut hit: Hit, a: Appearance) -> bool {
+    if !a.picture || (hit.avatar == a.avatar && hit.icon == a.icon && hit.emoji == a.emoji &&
+        hit.avatar_kind == a.kind && hit.avatar_source == a.source && hit.avatar_color == a.color &&
+        hit.avatar_dark_color == a.dark_color) { return false }
+    hit.avatar = a.avatar.clone()
+    hit.icon = a.icon.clone()
+    hit.emoji = a.emoji.clone()
+    hit.avatar_kind = a.kind.clone()
+    hit.avatar_source = a.source.clone()
+    hit.avatar_color = a.color.clone()
+    hit.avatar_dark_color = a.dark_color.clone()
+    true
+}
+
+// Live search results are capped. Only revisit them after an authorized
+// placement or directory record has actually changed its picture.
+priv fn picture_search(mut s: Store, d: Delta, now: u64) {
+    let changed = false
+    for i in 0..s.search.results.len() {
+        if s.search.results[i].id != d.id { continue }
+        let kind = s.search.results[i].kind
+        if (d.change == .Channel && kind == .Channel) || (d.change == .Task && task_conversation(kind)) {
+            if picture_hit(mut s.search.results[i], d.appearance) { changed = true }
+        }
+    }
+    if changed {
+        s.search.revision += 1
+        mark_global(mut s.dirty, now)
+    }
+}

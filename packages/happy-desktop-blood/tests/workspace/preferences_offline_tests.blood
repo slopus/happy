@@ -46,7 +46,7 @@ test "An offline restart restores only scoped choices and outstanding mutations"
     assert restored.settings.hide_subtasks && restored.settings.pending_sync && restored.settings.saving
     assert restored.status.pending_sync && restored.status.text == "On the train" && restored.actions.status.confirmed_text == "Working"
     assert restored.actions.layout.command.item == "task:select" && restored.actions.layout.mutation == s.actions.layout.mutation
-    assert restored.actions.layout.id == 0 && restored.actions.layout.validate && restored.sidebar_edit.pending_sync
+    assert restored.actions.layout.id == 0 && restored.sidebar_edit.pending_sync
     assert restored.devices.items.is_empty() && restored.actions.devices.cache[0].servers[0].name == "Team"
     assert restored.search.query.is_empty() && restored.actions.search.id == 0
     assert actions_encode(restored) == encoded
