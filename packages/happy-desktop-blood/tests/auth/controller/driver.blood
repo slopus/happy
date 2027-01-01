@@ -60,6 +60,15 @@ pub fn action(op: u32) -> u32 needs { happy.Platform } {
     }
 }
 
+@export("hb_test_target")
+pub fn target(id: [u8]) -> u32 needs { happy.Platform } {
+    let server = std.text.from_utf8_slice(id) ?? ""
+    std.hot.with_box_mut<happy.auth.State, u32>(slot()) { mut s =>
+        happy.auth.switch_server(mut s, server)
+        observe(s)
+    }
+}
+
 @export("hb_test_owner")
 pub fn owner() -> u32 needs { happy.Platform } {
     std.hot.with_box<happy.auth.State, u32>(slot()) { s =>
