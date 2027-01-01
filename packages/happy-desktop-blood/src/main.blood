@@ -92,8 +92,14 @@ priv fn update_workspace(mut app: Application, e: happy.ui.Event, revision: u64)
     } else if !e.native && happy.shell.take_picker(mut app.shell) {
         happy.auth.open_picker(mut app.session)
     } else {
+        if e.native && happy.shell.take_cancel_add(mut app.shell) { happy.auth.cancel_add(mut app.session) }
         let target = happy.shell.take_switch_server(mut app.shell)
         if !target.is_empty() { begin_change(mut app, target, e) }
+        if e.native && app.session.phase == .Ready && same_workspace(app.session.active, app.store) {
+            let pending = happy.auth.adding_server(app.session)
+            let failure = happy.auth.add_failure(app.session)
+            if happy.shell.add_status(mut app.shell, pending, failure) { happy.ui.invalidate() }
+        }
     }
 }
 
@@ -148,7 +154,14 @@ pub fn event(raw: u32, width: f64, height: f64, x: f64, y: f64, dx: f64, dy: f64
         }
         let previous = app.session.phase
         let revision = app.store.revision
+        let adding = if e.native && e.kind == .Http { happy.auth.adding_server(app.session) } else { "" }
         happy.auth.update(mut app.session, e)
+        if !adding.is_empty() && app.session.phase == .Ready && app.session.active.server_id == adding &&
+            app.store.account_id == app.session.active.account_id && app.store.server_id != adding {
+            // The grant arrived while the previous workspace was still usable.
+            // Flush its current edits only for this authorized same-account move.
+            clear_workspace(mut app, true)
+        }
         if !app.transition.target.is_empty() { transition_input(mut app, e) }
         if app.session.phase == .Ready { update_workspace(mut app, e, revision) }
         if app.session.phase != .Ready || !same_workspace(app.session.active, app.store) { clear_workspace(mut app, false) }

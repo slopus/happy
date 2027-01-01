@@ -22,6 +22,8 @@ const theme=process.env.HB_SAVED_THEME==='light'?'light':'dark';
 const uploaded=restore && process.env.HB_QA_PICTURES!=='generated';
 const workspace=createWorkspace(restore?{rows:120,populated:true,avatars:uploaded,settings:{'ui.theme':theme}}:{});
 const cloud=await startCloud({workspace:workspace.workspace,avatars:uploaded});
+const sole=process.env.HB_QA_ROSTER==='single';
+if (sole) cloud.servers('studioOnly');
 const root=process.env.TMPDIR;
 async function launch(name,events) {
     const snapshot=join(out,`${name}.state.json`);
@@ -45,7 +47,16 @@ async function launch(name,events) {
     assert.equal(timing.frames.length,state.draws);
     assert.ok(state.rows.length>0, 'missing synthetic workspace rows');
     const first=timing.frames.findIndex(frame=>frame.workspaceVisible);
+    const choices=timing.frames.filter(frame=>frame.route==='chooser');
+    if(name==='signed-in' && !sole) {
+        assert.ok(choices.length>0,'multiple eligible servers must show a deliberate choice');
+        assert.ok(choices.every(frame=>!frame.workspaceVisible),'selector exposed a workspace');
+    } else assert.equal(choices.length,0,'a saved or single server must never flash a chooser');
     assert.ok(first>=0,'the workspace was never visible');
+    assert.equal(timing.frames[first].linkedCount,1);
+    assert.ok(sole?timing.frames[first].directoryCount===1:timing.frames[first].directoryCount>1);
+    assert.ok(timing.frames[first].server===cloud.member('Studio').serverId);
+    assert.equal(timing.frames[first].pictureDeadlineReached,false,'image gate timed out');
     for(const [index,frame] of timing.frames.entries()) {
         assert.equal(frame.frame,index+1);
         if (name==='restored') assert.equal(frame.loginVisible,false,'login appeared on restore');
@@ -75,6 +86,7 @@ async function launch(name,events) {
 try {
     mkdirSync(out,{recursive:true});
     const events=[{ms:350,kind:'click',x:630,y:582}];
+    if (!sole) events.push({ms:820,kind:'key',text:'Enter'});
     if (restore) events.push({ms:1050,kind:'click',x:104,y:132},{ms:1150,kind:'scroll',x:165,y:426,dy:383});
     const signedIn=await launch('signed-in',events);
     for(const route of ['authorize','identity','session','servers','grant']) {
