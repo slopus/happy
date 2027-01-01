@@ -1,0 +1,36 @@
+namespace happy.workspace
+
+test "Search pictures retain typed catalog artwork, dark tint, emoji and intentional blanks" {
+    let data = """
+        {"results":[
+          {"key":"t","type":"task","taskId":"t","agentId":"a","title":"Spec","about":{"kind":"todo_list"},"avatar":{"kind":"icon","name":"rocket","source":"catalog","thumbhash":"tile","color":"#feaabb","darkColor":"#230022"}},
+          {"key":"b","type":"bot","botId":"b","agentId":null,"name":"Notes","avatar":{"kind":"emoji","emoji":"📝"}},
+          {"key":"c","type":"channel","channelId":"c","kind":"dm","name":null,"avatar":null},
+          {"key":"a","type":"automaton","automatonId":"a","agentId":"f","avatar":{"kind":"image","source":"user","thumbhash":"photo"}},
+          {"key":"u","type":"user","userId":"u","name":null,"avatar":{"kind":"other","url":"do-not-persist"}}
+        ],"partial":false,"truncated":false}
+        """
+    let .Some(page) = search_page(data, .Everything, 50) else { assert false; return }
+    let hits = page.results
+    assert hits.len() == 5 && hits[0].content_kind == "todo_list"
+    assert hits[0].icon == "rocket" && hits[0].avatar == "tile" && hits[0].avatar_kind == "icon"
+    assert hits[0].avatar_source == "catalog" && hits[0].avatar_dark_color == "#230022" && hits[0].avatar_color == "#feaabb"
+    assert hits[1].emoji == "📝" && hits[1].avatar.is_empty() && hits[1].agent_id.is_empty()
+    assert hits[2].channel_kind == "dm" && hits[2].channel_visibility.is_empty() && hits[2].avatar_kind.is_empty()
+    assert hits[3].avatar == "photo" && hits[3].avatar_source == "user" && hits[3].icon.is_empty()
+    assert hits[4].avatar.is_empty() && hits[4].avatar_kind.is_empty()
+}
+
+test "File and artifact kinds come only from provider fields" {
+    let data = """
+        {"results":[
+          {"type":"vault_file","key":"f","fileId":"f","vaultId":"v","name":"mock.txt","path":"mock.txt","kind":"artifact"},
+          {"type":"artifact","key":"d","artifactId":"d","title":"Notes","kind":"document"},
+          {"type":"vault_file","key":"g","fileId":"g","vaultId":"v","name":"artifact","path":"artifact","kind":"text"}
+        ],"partial":false,"truncated":false}
+        """
+    let .Some(page) = search_page(data, .Everything, 50) else { assert false; return }
+    assert page.results[0].file_kind == "artifact" && page.results[0].artifact_kind.is_empty()
+    assert page.results[1].artifact_kind == "document" && page.results[1].file_kind.is_empty()
+    assert page.results[2].file_kind == "text"
+}

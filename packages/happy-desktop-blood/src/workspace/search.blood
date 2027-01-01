@@ -180,7 +180,10 @@ priv fn search_response(mut s: Store, e: happy.ui.Event, credential_revision: u6
     }
     let results = page.results
     for hit in mut results {
-        if hit.kind == .Task || hit.kind == .Agent { hit_owner(s, mut hit) }
+        match hit.kind {
+            .Task | .Agent | .Bot | .Automaton | .Channel | .User => hit_owner(s, mut hit),
+            _ => {},
+        }
     }
     s.search.results = move results
     s.search.truncated = page.truncated
