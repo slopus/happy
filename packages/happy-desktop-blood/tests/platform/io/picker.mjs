@@ -85,3 +85,56 @@ globalThis.top = globalThis;
 assert.equal(switchHint(studio + '/'), '1');
 assert.equal(switchHint(apex + '/auth/handoff'), '1');
 console.log('Top-level workspace return preserves the switch hint across login');
+
+const returnKey = 'engineering.happy.desktop.blood.cloud.return';
+function landing({url = studio + '/', count = 0, referrer = '', top = true, denied = false, items = new Map()} = {}) {
+    globalThis.location = new URL(url);
+    globalThis.document = {referrer};
+    globalThis.top = top ? globalThis : {};
+    Object.defineProperty(globalThis, 'performance', {configurable:true, value:{
+        getEntriesByType(type) { assert.equal(type, 'navigation'); return [{redirectCount:count}]; },
+    }});
+    globalThis.sessionStorage = {
+        get length() { return items.size; }, key:i => [...items.keys()][i],
+        getItem:k => items.get(k) ?? null, removeItem:k => items.delete(k),
+        setItem(k, v) { if (denied) throw Error('storage denied'); items.set(k, v); },
+    };
+    const host = createIO({memory:() => mem});
+    const read = () => {
+        const name = new TextEncoder().encode('cloud.return');
+        data.set(name);
+        const length = host.hb_load(2, 0, name.length, 0, 0);
+        assert.equal(host.hb_load(2, 0, name.length, 128, length), length);
+        return new TextDecoder().decode(data.subarray(128, 128 + length));
+    };
+    return {read, clear:() => host.hb_remove(2, 0, 'cloud.return'.length)};
+}
+assert.equal(landing().read(), '');
+assert.equal(landing({count:2}).read(), 'pending');
+for (const path of ['/auth/login?provider=synthetic', '/auth/handoff?ticket=synthetic']) {
+    const items = new Map();
+    assert.equal(landing({items, referrer:studio + path}).read(), 'pending');
+    assert.deepEqual([...items], [[returnKey, 'pending']]);
+}
+for (const config of [{url:apex + '/', count:2}, {url:'https://unrelated.invalid/', count:2}, {top:false, count:1},
+    {referrer:'https://orbit.happybases.com/auth/login'}, {referrer:studio + '/auth/login/nested'},
+    {referrer:studio + '/auth/session'}, {referrer:'not a URL'}]) {
+    assert.equal(landing(config).read(), '');
+}
+const interrupted = new Map(saved);
+const loginKey = 'engineering.happy.desktop.blood.cloud.login';
+interrupted.set(loginKey, 'existing');
+assert.equal(landing({items:interrupted, count:1}).read(), 'pending');
+assert.equal(interrupted.get(returnKey), 'pending');
+const reopened = landing({items:interrupted});
+assert.equal(reopened.read(), 'pending');
+assert.equal(reopened.clear(), 1);
+assert.equal(reopened.read(), '');
+assert.equal(interrupted.get(key), marker);
+assert.equal(interrupted.get(loginKey), 'existing');
+const failed = landing({denied:true, count:1});
+assert.equal(failed.read(), 'pending');
+assert.equal(failed.read(), 'pending');
+assert.equal(failed.clear(), 1);
+assert.equal(failed.read(), '');
+console.log('Direct login return is pending before first lookup and survives interruption or denied storage');
