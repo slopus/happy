@@ -86,3 +86,29 @@ test "personal links hidden by capability leave no folder count or empty split h
     assert side.slots[side.positions.get(1)?].children && side.positions.contains(2)
     assert side.positions.get(4)? == side.positions.get(5)? && side.slots[side.positions.get(5)?].split
 }
+
+test "bottom clearance scrolls above the footer without a phantom target or section drop" {
+    let store = long_store(80)
+    let s = new()
+    reindex(mut s.side, store)
+    let e = pointer(216.0, 690.0)
+    let height = viewport(e)
+    let end = s.side.slots.len() - 1
+    let row = s.side.slots[end]
+    assert row.kind == .Row && row.row == 79 && height == 712.0
+    let bottom = slot_top(s.side, row) + row.height
+    assert s.side.extent == bottom + 232.0
+    focus_row(mut s.side, store, end)
+    reveal_slot(mut s.side, end, height)
+    assert s.side.focus == end && s.side.offset + height >= bottom
+    assert edge_speed(height - 1.0, height) > 0.0
+    scroll_list(mut s.side, 456.0, height)
+    assert s.side.offset + height == bottom + 232.0 && target_at(s, store, e).control == .None
+    assert destination(s.side, store, Pickup { section: true }, 80.0, bottom + 12.0, 276.0, false).mark == .None
+    assert destination(s.side, store, Pickup {}, 80.0, bottom + 90.0, 276.0, false).mark == .None
+    capture_anchor(mut s.side, store, height)
+    let offset = s.side.offset
+    reindex(mut s.side, store)
+    restore_anchor(mut s.side, height)
+    assert s.side.offset == offset && s.side.focus == end
+}

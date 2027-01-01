@@ -169,7 +169,7 @@ test "old sidebar-only project focus and obsolete navigation restore no syntheti
     assert s.focus == .Content
     assert s.side.identities.contains(row_key(store.rows[4])) && !s.side.identities.contains(invalid)
     let last = s.side.slots[s.side.slots.len() - 1]
-    assert s.side.extent == slot_top(s.side, last) + last.height
+    assert s.side.extent == slot_top(s.side, last) + last.height + 232.0
 }
 
 test "a serialized previous Cloud profile ignores the obsolete disclosure and keeps valid tab geometry" {
