@@ -1,0 +1,51 @@
+namespace happy.auth
+
+// A chooser owns its handles only while it is visible. Selecting a row
+// releases them before entering the independently scoped workspace rail.
+priv struct ChoiceImage {
+    id: str
+    version: str
+    handle: u32
+}
+
+priv fn release_choice_images(mut s: State) needs { happy.Platform } {
+    for image in s.chooser_images { happy.io.avatar_release(image.handle) }
+    s.chooser_images.clear()
+    s.chooser.image_first = 0
+    s.chooser.image_end = 0
+}
+
+priv fn choice_handle(images: Vec<ChoiceImage>, id: str) -> u32 {
+    for image in images { if image.id == id { return image.handle } }
+    0
+}
+
+priv fn prepare_choice_images(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
+    if !s.native || e.width <= 0.0 || e.height <= 0.0 || !choosing_server(s) { return }
+    let first = s.chooser.first
+    let end = std.num.min(first + chooser_capacity(e.height), s.roster.len())
+    if first == s.chooser.image_first && end == s.chooser.image_end { return }
+    s.chooser.image_first = first
+    s.chooser.image_end = end
+    let kept: Vec<ChoiceImage> = []
+    for image in s.chooser_images {
+        let visible = false
+        for row in first..end {
+            if image.id == s.roster[row].id && image.version == directory_version(s.roster[row]) {
+                visible = true
+                break
+            }
+        }
+        if visible { kept.push(image.clone()) } else { happy.io.avatar_release(image.handle) }
+    }
+    let local = picture_local(s, happy.io.wall_ms())
+    for row in first..end {
+        let member = s.roster[row]
+        if member.image.is_none() || choice_handle(kept, member.id) != 0 { continue }
+        let picture = member_picture(member)
+        if picture.url.is_empty() { continue }
+        let handle = happy.io.avatar_cached(picture.url, if local { "" } else { s.saved.account.access_token }, s.profile.id, picture.scope, picture.version, local)
+        if handle != 0 { kept.push(ChoiceImage { id: member.id.clone(), version: picture.version, handle: handle }) }
+    }
+    s.chooser_images = move kept
+}

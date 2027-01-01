@@ -40,9 +40,23 @@ test "picker keyboard and pointer can reach the final server among fifty" {
     let rows = chooser_capacity(800.0)
     assert chooser_key(mut c, 50, rows, happy.ui.Event { text: "End" }) == 0
     assert c.focus == 50 && c.first == 50 - rows
-    let y = chooser_top(800.0, rows) + (rows - 1).to_f64() * 56.0 + 20.0
+    let y = chooser_top(800.0) + (rows - 1).to_f64() * CHOICE_HEIGHT + 20.0
     assert chooser_hit(c.first, 50, happy.ui.Event { width: 1280.0, height: 800.0, x: 640.0, y: y }) == 50
     assert chooser_key(mut c, 50, rows, happy.ui.Event { text: "Enter" }) == 50
     assert chooser_key(mut c, 50, rows, happy.ui.Event { text: "Home" }) == 0
     assert c.first == 0 && c.focus == 1
+}
+
+test "Directory hit targets use the displayed account and rows at Desktop dimensions" {
+    let e = happy.ui.Event { width: 1280.0, height: 800.0, x: 640.0, y: 304.0 }
+    assert chooser_hit(0, 2, e) == 1
+    e.y = 366.0
+    assert chooser_hit(0, 2, e) == 2
+    e.y = 250.0
+    assert chooser_hit(0, 2, e) == 0
+    e.x = 884.0
+    assert chooser_hit(0, 2, e) == 3
+    e.y = 398.0
+    assert chooser_hit(0, 2, e) == 0
+    assert choice_initial("avery") == "A" && choice_initial("東京") == "東"
 }

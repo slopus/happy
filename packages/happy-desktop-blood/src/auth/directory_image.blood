@@ -30,18 +30,21 @@ priv struct DirectoryPicture {
     version: str = ""
 }
 
+priv fn member_picture(member: Membership) -> DirectoryPicture {
+    let version = directory_version(member)
+    if version.is_empty() || member.onboarding_chat_open || !server_slug(member.name) { return DirectoryPicture {} }
+    DirectoryPicture {
+        url: "$ACCOUNTS/v1/servers/${member.id}/image?v=$version"
+        scope: happy.io.cache_scope(member.id, server_origin(member.name))
+        version: version
+    }
+}
+
 priv fn picture_ref(s: State, server_id: str) -> DirectoryPicture {
     if !s.native || s.phase != .Ready || checking(s) { return DirectoryPicture {} }
     if s.active.account_id.is_empty() || s.active.account_id != s.saved.account_id { return DirectoryPicture {} }
     for member in s.roster {
-        if member.id != server_id { continue }
-        let version = directory_version(member)
-        if version.is_empty() || member.onboarding_chat_open || !server_slug(member.name) { return DirectoryPicture {} }
-        return DirectoryPicture {
-            url: "$ACCOUNTS/v1/servers/$server_id/image?v=$version"
-            scope: happy.io.cache_scope(member.id, server_origin(member.name))
-            version: version
-        }
+        if member.id == server_id { return member_picture(member) }
     }
     DirectoryPicture {}
 }

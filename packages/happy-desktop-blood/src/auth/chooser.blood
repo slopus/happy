@@ -11,6 +11,8 @@ priv struct Chooser {
     hover: u64 = 0
     pressed: u64 = 0
     first: u64 = 0
+    image_first: u64 = 0
+    image_end: u64 = 0
     keyboard: bool = false
 }
 
@@ -48,6 +50,7 @@ priv fn choose_initial(mut s: State, id: str) needs { happy.Platform } {
     if !choosing_server(s) || id.is_empty() { return }
     let .Some(member) = selected(s.roster, id) else { return }
     if member.id != id { return }
+    release_choice_images(mut s)
     s.chooser = Chooser {}
     s.target = id.clone()
     s.phase = .Connecting
@@ -66,23 +69,29 @@ priv fn select_web(mut s: State, id: str) needs { happy.Platform } {
     choose_web(mut s, member)
 }
 
-priv fn chooser_capacity(height: f64) -> u64 {
-    std.num.clamp((height - 172.0) / 56.0, 1.0, 10.0).to_u64()
+priv const CHOICE_HEIGHT: f64 = 62.0
+
+priv fn chooser_width(width: f64) -> f64 {
+    std.num.clamp(width - if width < 520.0 { 32.0 } else { 80.0 }, 0.0, 560.0)
 }
 
-priv fn chooser_top(height: f64, rows: u64) -> f64 {
-    std.num.max(74.0, (height - rows.to_f64() * 56.0) * 0.5 + 4.0)
+priv fn chooser_top(height: f64) -> f64 {
+    std.num.clamp(height * 0.34, 112.0, 272.0).to_u64().to_f64() + 1.0
+}
+
+priv fn chooser_capacity(height: f64) -> u64 {
+    std.num.clamp((height - chooser_top(height) - 44.0) / CHOICE_HEIGHT, 1.0, 32.0).to_u64()
 }
 
 priv fn chooser_hit(first: u64, count: u64, e: happy.ui.Event) -> u64 {
-    if e.x < e.width * 0.5 - 140.0 || e.x >= e.width * 0.5 + 140.0 { return 0 }
+    let right = (e.width + chooser_width(e.width)) * 0.5
+    let top = chooser_top(e.height)
+    if e.x < e.width - right || e.x >= right { return 0 }
+    if e.y >= top - 39.0 && e.y < top - 7.0 && e.x >= right - 72.0 { return count + 1 }
+    if e.y < top || e.x < e.width - right + 1.0 || e.x >= right - 1.0 { return 0 }
     let rows = std.num.min(count, chooser_capacity(e.height))
-    let top = chooser_top(e.height, rows)
-    for i in 0..(rows + 1) {
-        let y = top + i.to_f64() * 56.0
-        if e.y >= y && e.y < y + 48.0 { return if i == rows { count + 1 } else { first + i + 1 } }
-    }
-    0
+    if e.y >= top + CHOICE_HEIGHT * rows.to_f64() { return 0 }
+    std.num.min(first, count - rows) + ((e.y - top) / CHOICE_HEIGHT).to_u64() + 1
 }
 
 priv fn chooser_reveal(mut c: Chooser, count: u64, rows: u64) {
@@ -149,36 +158,4 @@ priv fn chooser_update(mut s: State, e: happy.ui.Event) needs { happy.Platform }
         choose_initial(mut s, id)
     }
     happy.ui.invalidate()
-}
-
-priv fn chooser_draw(s: State, e: happy.ui.Event) needs { happy.Platform } {
-    let ink: u32 = if e.dark { 0xffffffff } else { 0x14112eff }
-    let rgb = ink & 0xffffff00
-    happy.ui.rect(0.0, 0.0, e.width, e.height, 0.0, if e.dark { 0x14112eff } else { 0xffffffff })
-    let center = e.width * 0.5
-    let left = center - 140.0
-    let count = s.roster.len()
-    let rows = std.num.min(count, chooser_capacity(e.height))
-    let first = std.num.min(count - rows, s.chooser.first)
-    let top = chooser_top(e.height, rows)
-    view_center(if s.native { "Choose a server" } else { "Switch server" }, center, top - 50.0, 24.0, 700, ink)
-    let end = first + rows
-    if count > rows { view_center("${first + 1}–$end of $count", center, top - 20.0, 13.0, 400, rgb | 0xbe) }
-    for i in 0..(rows + 1) {
-        let row = if i == rows { count + 1 } else { first + i + 1 }
-        let y = top + i.to_f64() * 56.0
-        let fill: u32 = if s.chooser.hover == row { 0x1f } else { 0x0f }
-        happy.ui.rect(left, y, 280.0, 48.0, 12.0, rgb | fill)
-        if s.chooser.keyboard && s.chooser.focus == row {
-            happy.ui.stroke(left - 3.0, y - 3.0, 286.0, 54.0, 15.0, 2.0, if e.dark { 0x0a84ffff } else { 0x0066d6ff })
-        }
-        if i == rows { view_center("Sign out", center, y + 24.0, 14.0, 700, ink); continue }
-        let member = s.roster[row - 1]
-        let label = display_name(member)
-        happy.ui.clip(left + 14.0, y, 252.0, 48.0)
-        happy.ui.text(label, left + 14.0, y + 15.0, 15.0, 700, ink, 0)
-        happy.ui.text("@${member.name}", left + 14.0, y + 33.0, 13.0, 400, rgb | 0xbd, 0)
-        happy.ui.restore()
-    }
-    happy.ui.cursor(if s.chooser.hover == 0 { 0 } else { 1 })
 }
