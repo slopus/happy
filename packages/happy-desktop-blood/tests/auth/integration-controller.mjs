@@ -22,7 +22,7 @@ before(() => { Date.now = () => 1700000000000; });
 after(() => { Date.now = clock; });
 
 function profile(sharedStudio = false) {
-    return { sessions: createSessions({ webServer: 'studio', sharedStudio }), secrets: new Map(), cookie: '', signals: 0, removals: 0, signal: '', descriptor: '', logout: '', purges: [] };
+    return { sessions: createSessions({ webServer: 'studio', sharedStudio }), secrets: new Map(), cookie: '', signals: 0, removals: 0, signal: '', descriptor: '', logout: '', purges: [], layouts: new Set(), removedPrefixes: [] };
 }
 
 function controller({ saved = profile(), native = true, tab = new Map() } = {}) {
@@ -81,6 +81,7 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
         }
         // An offline logout must also be safe when the server never saw it.
         if (name === 'logout' && saved.offlineLogout) return enqueue(name, 9, 0);
+        if (name === 'webSession' && tab.has('cloud.return')) assert.equal(saved.signal, '');
         const reply = sessions.respond(name, url, headers, body);
         if (grant && reply.body?.refresh_token) {
             const server = url.pathname.split('/')[3];
@@ -178,7 +179,10 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
                 return 1;
             }
             if (mode === 3) {
-                assert.ok(text(kp, kn).length > 0);
+                const prefix = text(kp, kn);
+                assert.ok(prefix.startsWith('shell.v1.') && prefix.endsWith('.'));
+                saved.removedPrefixes.push(prefix);
+                for (const key of saved.layouts) if (key.startsWith(prefix)) saved.layouts.delete(key);
                 return 1;
             }
             assert.equal(mode, 2);
