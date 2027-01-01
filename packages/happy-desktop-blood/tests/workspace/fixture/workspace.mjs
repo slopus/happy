@@ -6,6 +6,7 @@ export { cursor, envelope, scopes };
 
 const routes = new Map([
   ['GET /v0/health', 'health'],
+  ['GET /v0/teams', 'teams'],
   ['GET /v0/config', 'config'],
   ['GET /v0/sidebar', 'sidebar'],
   ['POST /v0/sidebar/entries/move', 'layout'],
@@ -410,12 +411,14 @@ function createServer(name, options, pause) {
   async function respond(req, res) {
     const { pathname, searchParams: params } = new URL(req.url, 'http://127.0.0.1');
     const path = `${req.method} ${pathname}`;
+    const channel = /^GET \/v0\/messaging\/channels\/([a-z][a-z0-9]{23})(?:\/(members|messages|agent))?$/.exec(path);
+    const focus = channel && ({ members: 'channelMembers', messages: 'channelMessages', agent: 'channelAgent' }[channel[2]] ?? 'channel');
     const layout = pathname.startsWith('/v0/sidebar/') ? await import('./layout.mjs') : undefined;
     const action = layout?.layoutRoute(path);
     const taskRead = /^POST \/v0\/tasks\/([a-z][a-z0-9]{23})\/read$/.exec(path);
     const taskAvatar = /^GET \/v0\/tasks\/([a-z][a-z0-9]{23})\/avatar$/.exec(path);
     const reorder = /^POST \/v0\/agents\/([a-z][a-z0-9]{23})\/subtask-reorder$/.exec(path);
-    const operation = action ? 'layout' : taskRead ? 'read' : taskAvatar ? 'taskAvatar' : reorder ? 'subtask' : routes.get(path);
+    const operation = action ? 'layout' : taskRead ? 'read' : taskAvatar ? 'taskAvatar' : reorder ? 'subtask' : focus ?? routes.get(path);
     if (closed) return res.writeHead(503).end();
     // Never retain query strings, request bodies, credentials or unrecognized paths.
     const key = operation ? path : 'unknown';
@@ -508,6 +511,16 @@ function createServer(name, options, pause) {
     if (fault) return send(fault.status, { code: fault.code });
     const after = params.get('after');
     switch (operation) {
+      case 'teams': {
+        const { teamList } = await import('./directory.mjs');
+        const accountId = (options.tenant ?? scopes[name]).accountId;
+        return send(200, teamList(accountId, name === 'Studio' ? 2 : 1, cursor(1), options.now));
+      }
+      case 'channel': case 'channelMembers': case 'channelMessages': case 'channelAgent': {
+        const { channelReply } = await import('./directory.mjs');
+        const result = channelReply(snapshot(), channel[1], operation, options.now);
+        return result ? send(200, result) : send(404, { code: 'not_found' });
+      }
       case 'taskAvatar': {
         if (targets.size && !materialized) model();
         const picture = pictures.get(taskAvatar[1]);

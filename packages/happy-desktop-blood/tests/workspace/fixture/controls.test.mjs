@@ -746,3 +746,43 @@ test('a visible mixed checkout is changed and deleted before an old batch is rel
   assert.equal(remaining[0].repositories[0].checkouts[0].changes.insertions, 110000);
   assert.deepEqual(studio.snapshot().sidebar.entries, snapshot.sidebar.entries);
 });
+
+
+test('Pipelines opens as a joined channel with empty history and no agent', async t => {
+  const { request, studio } = capture(t, { pipelines: true });
+  const initial = studio.snapshot();
+  const id = initial.messagingChannels[0].channel.id;
+  const path = `messaging/channels/${id}`;
+  const detail = (await request(path)).json();
+  assert.equal(detail.channel.name, 'Pipelines');
+  assert.deepEqual(detail.channel.agentsWorking, []);
+  assert.equal(detail.membership.hidden, false);
+  assert.deepEqual((await request(path + '/members')).json().members.map(x => x.userId), initial.teammates.map(x => x.id));
+  assert.deepEqual((await request(path + '/agent')).json(), { agentId: null });
+  const page = (await request(path + '/messages?limit=50')).json();
+  assert.deepEqual(page.messages, []);
+  assert.equal(page.cursor, initial.cursor);
+  assert.equal((await request(path, scopes.Orbit)).status, 404);
+  assert.deepEqual(studio.snapshot(), initial);
+});
+
+test('teams list is scope-bound, optional and recoverable', async t => {
+  const { request, studio } = capture(t);
+  assert.ok(!studio.metrics().operations.teams);
+  const gate = studio.holdNext('teams');
+  const pending = request('teams');
+  await gate.entered;
+  gate.release();
+  const { teams } = (await pending).json();
+  assert.deepEqual(teams.map(x => x.kind), ['owners', 'members', 'shared_bots', 'external_users', 'custom', 'custom']);
+  assert.deepEqual(teams[0].people, [scopes.Studio.accountId]);
+  assert.ok(teams.slice(1, 4).every(x => x.people === null));
+  assert.deepEqual(teams[4].teams, [teams[5].id]);
+  assert.ok(teams.every(x => x.image === null));
+  for (const status of [503, 403, 404]) {
+    studio.failNext('teams', status);
+    assert.equal((await request('teams')).status, status);
+  }
+  assert.deepEqual((await request('teams')).json().teams, teams);
+  assert.deepEqual((await request('teams', scopes.Harbor)).json().teams[0].people, [scopes.Harbor.accountId]);
+});
