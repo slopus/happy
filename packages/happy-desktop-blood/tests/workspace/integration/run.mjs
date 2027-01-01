@@ -13,9 +13,11 @@ import { createWorkspace, scopes } from '../fixture/workspace.mjs';
 // Run inside the test build script's disposable directory. No app/service configuration is read.
 const build = process.env.WORKSPACE_TEST_BUILD;
 
-function serve(req, res) {
+function serve(req, res, initial) {
+  const logical = initial.toLowerCase();
+  assert.ok(['studio', 'orbit', 'harbor'].includes(logical));
   const file = new Map([
-    ['/', ['text/html', '<!doctype html><script type="module" src="/web.mjs"></script>']],
+    ['/', ['text/html', `<!doctype html><html data-logical="${logical}"><script type="module" src="/web.mjs"></script></html>`]],
     ['/web.mjs', ['text/javascript', new URL('./web.mjs', import.meta.url)]],
     ['/io.mjs', ['text/javascript', new URL('../../../platform/web/io.mjs', import.meta.url)]],
     ...['local.mjs', 'local-worker.mjs', 'avatar.mjs', 'avatar-worker.mjs'].map(file =>
@@ -137,7 +139,8 @@ export async function runStore({ target, initial = 'Studio', holdInitialMentions
   const profile = mkdtempSync(join(build, 'profile-'));
   const fixture = createWorkspace(options);
   const studio = fixture.server('Studio');
-  const cloud = await startCloud({ workspace: fixture.workspace, webServer: initial.toLowerCase(), sharedStudio: options.sharedStudio, serve });
+  const cloud = await startCloud({ workspace: fixture.workspace, webServer: initial.toLowerCase(), sharedStudio: options.sharedStudio,
+    serve: (req, res) => serve(req, res, initial) });
   let host;
   try {
     assert.match(cloud.origin, /^http:\/\/127\.0\.0\.1:[1-9]\d*$/);
