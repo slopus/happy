@@ -61,7 +61,7 @@ priv fn draw_tabs(s: State, e: happy.ui.Event, p: happy.controls.Palette) needs 
     let w = std.num.max(1.0, e.width - 8.0 - panel)
     happy.ui.rect(panel, 9.0, w, height, 10.0, if p.dark { 0x00000040 } else { 0x0000000b })
     happy.ui.rect(panel, 8.0, w, height, 10.0, p.surface)
-    if s.tabs.items.is_empty() { draw_empty(panel, w, e.height, p); return }
+    if s.tabs.items.is_empty() { draw_empty(s, panel, w, e.height, p); return }
     let title = if draft_selected(s.tabs) { "Create a new thread" } else { selected_title(s) }
     let room = std.num.max(1.0, w - 48.0)
     let tw = std.num.min(room, happy.ui.measure(title, 18.0, 600, 0))
@@ -114,4 +114,5 @@ pub fn draw(s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { h
     }
     if s.menu != .None { menu_draw(s, store, e, p) }
     if s.searching || happy.search.exiting(s.search) { happy.search.draw(s.search, store, e) }
+    if s.project_visible { happy.controls.clone_draw(s.project, e, p) }
 }
