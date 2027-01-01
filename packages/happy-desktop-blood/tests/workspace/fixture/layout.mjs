@@ -9,6 +9,9 @@ export function layoutRoute(path) {
   return groupRoute(path);
 }
 
+const missing = { status: 404, code: 'not_found' };
+const anchor = { status: 409, code: 'conflict' };
+
 function order(rows) {
   rows.forEach((row, index) => { row.orderKey = `a${String(index).padStart(6, '0')}`; });
 }
@@ -33,11 +36,12 @@ function editEntries(layout, action, path, body) {
   if (action === 'create' || action === 'reorder') {
     const space = action === 'create' ? spaces.find(s => s.id === path.split('/').at(-2))
       : spaces.find(s => s.widgets.some(w => w.id === target));
-    if (!space) return;
+    if (!space) return missing;
     const widgets = space.widgets;
     let widget;
     if (action === 'create') {
-      if (widgets.length >= 16 || !['avatars', 'icons', 'list'].includes(kind)) return;
+      if (!['avatars', 'icons', 'list'].includes(kind)) return;
+      if (widgets.length >= 16) return { status: 409, code: 'too_many_widgets' };
       created = `w${String(layout.revision + 1).padStart(23, '0')}`;
       widget = { id: created, kind };
     } else {
@@ -45,14 +49,18 @@ function editEntries(layout, action, path, body) {
       if ((widgets[at - 1]?.id ?? null) === (afterWidgetId ?? null)) return { changed: false };
       [widget] = widgets.splice(at, 1);
     }
-    if (!insert(widgets, widget, 'id', action === 'create' ? afterWidgetId : afterWidgetId ?? null)) return;
+    if (!insert(widgets, widget, 'id', action === 'create' ? afterWidgetId : afterWidgetId ?? null)) return anchor;
     order(widgets);
   } else {
     const space = spaces.find(s => s.id === spaceId);
-    if (!space) return;
+    if (!space) return missing;
     let at = entries.findIndex(e => e.item === item && e.spaceId === spaceId);
     if (at < 0) {
-      if (!detach(layout, spaceId, item)) return;
+      const i = hidden.findIndex(row => row.spaceId === spaceId && row.item === item);
+      if (i >= 0) {
+        if (action === 'remove') return { changed: false };
+        hidden.splice(i, 1);
+      } else if (!detach(layout, spaceId, item)) return missing;
       at = entries.push({ item, spaceId }) - 1;
     }
     const entry = entries[at];
@@ -61,15 +69,16 @@ function editEntries(layout, action, path, body) {
       hidden.push({ spaceId, item });
     } else {
       const widget = space.widgets.find(w => w.id === widgetId);
-      if (widgetId !== null && !widget) return;
+      if (widgetId === undefined) return;
+      if (widgetId !== null && !widget) return missing;
       const members = entries.filter(e => e.spaceId === spaceId && e.widgetId === widgetId);
       const current = members.indexOf(entry);
       if (current >= 0) {
         if (afterItem === undefined || (members[current - 1]?.item ?? null) === afterItem) return { changed: false };
         members.splice(current, 1);
-      } else if (widget?.kind === 'avatars' && members.length >= 3) return;
+      } else if (widget?.kind === 'avatars' && members.length >= 3) return { status: 400, code: 'too_many_avatars' };
       entry.widgetId = widgetId;
-      if (!insert(members, entry, 'item', widgetId === null && afterItem === undefined ? null : afterItem)) return;
+      if (!insert(members, entry, 'item', widgetId === null && afterItem === undefined ? null : afterItem)) return anchor;
       order(members);
     }
   }
@@ -84,9 +93,10 @@ export function editLayout(layout, action, path, body, userId) {
   for (const space of spaces) {
     for (const w of space.widgets) {
       const items = entries.filter(e => e.spaceId === space.id && e.widgetId === w.id);
-      if (w.kind !== 'list' && items.some(e => /^(folder|split):/.test(e.item))) return;
+      if (w.kind !== 'list' && items.some(e => /^(folder|split):/.test(e.item))) return { status: 400, code: 'not_a_list' };
       const count = items.reduce((n, e) => n + (e.item.startsWith('split:') ? 2 : 1), 0);
-      if (count > (w.kind === 'avatars' ? 3 : 96)) return;
+      if (w.kind === 'avatars' && count > 3) return { status: 400, code: 'too_many_avatars' };
+      if (count > 96) return { status: 409, code: 'too_many_pinned' };
     }
   }
   const rank = new Map();

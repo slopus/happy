@@ -33,8 +33,11 @@ priv fn accept_delta(mut s: Store, d: Delta, now: u64) needs { happy.Platform } 
         revoke(mut s)
         return
     }
-    if d.change == .Profile && status_echo(s, d.id) { return }
-    if d.change == .Layout || d.change == .MemberRemoved || d.change == .Profile {
+    if d.change == .Profile {
+        if !status_echo(s, d.id) && !profile_echo(s, d.id) { profile_hint(mut s, now) }
+        return
+    }
+    if d.change == .Layout || d.change == .MemberRemoved {
         s.engine.layout_cursor = d.cursor.clone()
         if s.engine.layout_due == 0 { s.engine.layout_due = now + 250 }
         return
@@ -83,6 +86,7 @@ priv fn stream_result(mut s: Store, e: happy.ui.Event) needs { happy.Platform } 
         s.engine.stream.hello = true
         s.engine.stream.connected_at = now
         optional_resume(mut s.engine.config, now)
+        optional_resume(mut s.engine.profile, now)
         optional_resume(mut s.engine.cards, now)
         sync_phase(mut s, .Ready)
         return

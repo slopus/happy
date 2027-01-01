@@ -1,0 +1,50 @@
+namespace happy.workspace
+
+test "member profile edits update only the bound owner and directory copies" {
+    let s = Store { user_id: "self", member_count: 2, account_name: "Before", avatar: "old",
+        directory: [Hit { kind: .User, id: "self", title: "Before", avatar: "old" },
+            Hit { kind: .User, id: "other", title: "Else" }],
+        rows: [Row { owner_id: "self", owner_name: "Before" }, Row { owner_id: "other", owner_name: "Else" },
+            Row { avatar_user_id: "self", avatar: "old" }],
+    }
+    profile_display(mut s, "After", "team@example.test", "")
+    assert s.account_name == "After" && s.email == "team@example.test" && s.avatar.is_empty()
+    assert s.directory[0].title == "After" && s.directory[0].avatar.is_empty()
+    assert s.rows[0].owner_name == "After" && s.rows[2].avatar.is_empty()
+    assert s.directory[1].title == "Else" && s.rows[1].owner_name == "Else"
+    assert s.revision == 1 && s.directory_revision == 1 && s.rows_revision == 0
+    profile_display(mut s, "After", "team@example.test", "")
+    assert s.revision == 1 && s.directory_revision == 1
+}
+
+test "member profile hints coalesce and supersede an earlier reply" {
+    let s = Store { event_cursor: "first", restored: true }
+    profile_hint(mut s, 1)
+    s.event_cursor = "newer"
+    profile_hint(mut s, 10)
+    assert s.engine.profile.due == 251 && s.engine.profile.cursor == "newer"
+    s.engine.profile = OptionalRead { id: 71, credential: 1, expires: 1000 }
+    s.engine.credential = 2
+    assert !current_request(s, 71)
+    s.engine.profile.credential = 2
+    assert current_request(s, 71)
+    profile_hint(mut s, 300)
+    assert !optional_response(mut s.engine.profile, happy.ui.Event { status: 200 })
+    assert s.engine.profile.due == 550 && s.engine.profile.id == 0
+    assert s.engine.layout_due == 0 && s.revision == 0
+}
+
+
+test "a delayed layout preserves the newer profile only for the bound member" {
+    let fresh = Store { member_count: 2, user_id: "owned",
+        directory: [Hit { kind: .User, id: "peer", title: "Peer" },
+            Hit { kind: .User, id: "owned", title: "Old" }],
+        rows: [Row { title: "Renamed task", owner_id: "owned", owner_name: "Old" },
+            Row { title: "Peer task", owner_id: "peer", owner_name: "Peer" }],
+    }
+    profile_copies(mut fresh, "Current", "photo", true, true)
+    assert fresh.directory[0].title == "Peer" && fresh.directory[1].title == "Current"
+    assert fresh.directory[1].avatar == "photo" && fresh.rows[0].title == "Renamed task"
+    assert fresh.rows[0].owner_name == "Current" && fresh.rows[1].owner_name == "Peer"
+    assert fresh.rows_revision == 0 && fresh.revision == 0
+}

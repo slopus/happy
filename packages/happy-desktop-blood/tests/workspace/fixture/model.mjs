@@ -71,12 +71,14 @@ function populate(sidebar, tasks, userId, nested) {
 
 export function createModel(server, {
   rows = 5, now = Date.now(), mentionPageSize = 1000, extraMentions = 0,
-  accountDevices = true, multiSpace = false, settings: seedSettings = {}, scale, tenant, populated = false,
+  accountDevices = true, multiSpace = false, settings: seedSettings = {}, scale, tenant, populated = false, multiOwner = false, taskPicture,
 } = {}) {
   const { userId } = tenant ?? scopes[server];
   let { name, email } = tenant ? (scale.account ?? avery) : scopes[server];
   const studio = server === 'Studio';
   const rich = populated && (studio || tenant);
+  const owners = multiOwner && studio;
+  if (owners && rich) throw Error('Select one Studio layout');
   const serverName = tenant?.name ?? (server === 'MinaStudio' ? 'Studio' : server);
   const tasks = new Map();
   const agents = new Map();
@@ -123,6 +125,23 @@ export function createModel(server, {
     return task;
   }
 
+  // A single server-visible branch exercises both sibling reorders and descendants.
+  function branch(root) {
+    function child(parent, n, title, position) {
+      const agent = { ...parent, id: id('a', 900000 + n), parentAgentId: parent.id,
+        title, status: 'idle', subtasks: [], subtask: true, managedByAnotherAgent: true,
+        subtaskOrderKey: `a${position}`, creatorUserId: root.creatorUserId };
+      agents.set(agent.id, agent);
+      parent.subtasks.push(agent);
+      return agent;
+    }
+    const first = child(root, 0, 'Check keyboard shortcuts', 0);
+    child(first, 1, 'Build the menu', 0);
+    child(first, 2, 'Review focus order', 1);
+    child(root, 3, 'Check contrast', 1);
+    child(root, 4, 'Test navigation', 2);
+  }
+
   function seedTasks(count) {
     if (!Number.isInteger(count) || count < (titles[server]?.length ?? 1) || count > 10000 ||
         (tenant && count !== tenant.rows)) throw new RangeError('Invalid row count');
@@ -132,10 +151,16 @@ export function createModel(server, {
     home.length = work.length = nextId = 0;
     for (let i = 0; i < count; i++) {
       const supplied = tenant ? scale.task(tenant, i + 1) : undefined;
-      const title = supplied?.title ?? titles[server][i] ?? (rich ? sectionTasks[i - 5] : null) ?? `Workspace item ${i + 1}`;
+      const title = supplied?.title ?? titles[server][i] ?? (rich || owners ? sectionTasks[i - 5] : null) ?? `Workspace item ${i + 1}`;
       const task = addTask(title, now - (minutes[i] ?? 180 + i) * 60000, supplied);
       if (rich && i < groups.length && i % 3 !== 1) {
         task.avatar = { kind: 'emoji', emoji: ['🎨', '🌱', '📐', '📅', '📌', '💬', '📚'][i % 7] };
+      }
+      if (owners) {
+        if (i % 2 === 1) task.ownerUserId = task.agent.creatorUserId = sam.id;
+        if (i === 1) branch(task.agent);
+        if (i === 4) task.avatar = { kind: 'emoji', emoji: '🌱' };
+        if (i === 5) task.avatar = taskPicture;
       }
       home.push(task);
       if (studio && (i === 2 || i < extraMentions)) {
@@ -148,7 +173,7 @@ export function createModel(server, {
       for (const title of ['Work review', 'Check deployment logs', 'Draft status post']) work.push(addTask(title, now));
     }
   }
-  seedTasks(tenant?.rows ?? (studio ? (rich ? Math.max(25, rows) : rows) : 1));
+  seedTasks(tenant?.rows ?? (studio ? (rich ? Math.max(25, rows) : owners ? Math.max(8, rows) : rows) : 1));
 
   function insertActivity(title) {
     const task = addTask(title, Date.now());
@@ -227,10 +252,11 @@ export function createModel(server, {
       conversationMentions: page.reads, conversationMentionsComplete: page.complete,
     });
     if (rich) populate(result.sidebar, result.tasks, userId, studio);
-    for (const task of result.tasks) {
-      task.agent.lastCursor = position;
-      for (const child of task.agent.subtasks) child.lastCursor = position;
+    function mark(agent) {
+      agent.lastCursor = position;
+      for (const child of agent.subtasks) mark(child);
     }
+    for (const task of result.tasks) mark(task.agent);
     return result;
   }
 
@@ -238,11 +264,44 @@ export function createModel(server, {
   function apply({ type, payload }) {
     if (type === 'task.updated' || type === 'agent.updated') {
       const record = type === 'task.updated' ? tasks.get(payload.taskId) : agents.get(payload.agentId);
-      if (record) Object.assign(record, payload.changes, { version: payload.version ?? record.version });
+      if (record) {
+        Object.assign(record, payload.changes, { version: payload.version ?? record.version });
+        if (owners && type === 'agent.updated' && payload.changes.subtasks) {
+          record.subtasks = payload.changes.subtasks.map(child => agents.get(child.id) ?? child);
+        }
+      }
     } else if (type === 'feed.highlights.updated') feedUnread = payload.highlightsUnread;
     else if (type === 'user_settings.updated') settings.set(payload.setting.key, payload.setting);
     else if (type === 'conversation.read.updated') reads.set(payload.agentId, payload.read);
     else if (type === 'sidebar.updated') revision = payload.revision;
+  }
+
+  // Return one ordered batch. Keep references to the canonical children in the model.
+  function reorder(agentId, afterId, mutationId, sequence) {
+    const agent = agents.get(agentId);
+    const parent = agents.get(agent?.parentAgentId);
+    if (!parent || agent.archivedAt || afterId === agentId) return;
+    const siblings = parent.subtasks.filter(child => child !== agent);
+    const at = afterId == null ? 0 : siblings.findIndex(child => child.id === afterId) + 1;
+    if (at === 0 && afterId != null) return;
+    siblings.splice(at, 0, agent);
+    const events = [];
+    if (siblings.some((child, i) => parent.subtasks[i] !== child)) {
+      parent.subtasks = siblings;
+      const updatedAt = Date.now();
+      function update(record, changes) {
+        const version = cursor(++sequence);
+        const payload = { agentId: record.id, previousVersion: record.version, version, changes: { ...changes, updatedAt } };
+        if (mutationId) payload.mutationId = mutationId;
+        events.push(envelope(sequence, 'agent.updated', payload));
+        Object.assign(record, changes, { version, updatedAt });
+      }
+      for (const [i, child] of siblings.entries()) {
+        if (child.subtaskOrderKey !== `a${i}`) update(child, { subtaskOrderKey: `a${i}` });
+      }
+      update(parent, { subtasks: siblings });
+    }
+    return { events, agent };
   }
 
   function search({ q, types, limit = 30 }) {
@@ -256,8 +315,8 @@ export function createModel(server, {
         results.push({ type, key: `${type}:${target}`, rank: results.length + 1, ...fields });
       }
     }
-    for (const { id: taskId, agent, name } of tasks.values()) {
-      add('task', taskId, { taskId, agentId: agent.id, title: name, joined: true, left: false, archived: false, draft: false });
+    for (const { id: taskId, agent, name, ownerUserId, avatar } of tasks.values()) {
+      add('task', taskId, { taskId, agentId: agent.id, title: name, ...(owners ? { ownerUserId, avatar } : {}), joined: true, left: false, archived: false, draft: false });
     }
     if (studio) {
       add('task', id('t', 999999), { taskId: id('t', 999999), agentId: id('a', 999999), title: 'Retire old preview',
@@ -293,5 +352,5 @@ export function createModel(server, {
       createdAt: new Date(now - 86400000).toISOString(), lastUsedAt: new Date(now).toISOString(),
     }] };
   }
-  return { seedTasks, insertActivity, removeActivity, orderedTasks, snapshot, mentions, apply, search, devices, profile, setProfile, setStatus, taskRead };
+  return { seedTasks, insertActivity, removeActivity, orderedTasks, snapshot, mentions, apply, search, devices, profile, setProfile, setStatus, taskRead, reorder };
 }

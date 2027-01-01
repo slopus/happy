@@ -1,0 +1,47 @@
+namespace happy.workspace
+
+// A pending PATCH is always tied to the exact version observed by the
+// editor. A restart must never turn it into an unconditional overwrite.
+@derive(std.Json, Eq)
+priv struct SavedMember {
+    priv version: str = "",
+    priv stamp: u64 = 0,
+    priv name: str = "",
+    priv email: str = "",
+    priv mutation: str = "",
+    priv next_name: str = "",
+    priv next_email: str = "",
+}
+
+priv fn saved_member(s: Store) -> SavedMember {
+    if !s.profile.saved { return SavedMember {} }
+    let action = s.actions.profile
+    SavedMember {
+        version: s.profile.version.clone(), stamp: action.updated_at,
+        name: action.confirmed_name.clone(), email: action.confirmed_email.clone(),
+        mutation: action.mutation.clone(),
+        next_name: if s.profile.saving { s.profile.name.clone() } else { "" },
+        next_email: if s.profile.saving { s.profile.email.clone() } else { "" },
+    }
+}
+
+priv fn restore_member(mut s: Store, record: SavedMember) -> bool {
+    if record.version.is_empty() { return record == SavedMember {} }
+    if !profile_version(record.version) || record.name.len() > 1024 || record.email.len() > 1280 { return false }
+    let pending = !record.mutation.is_empty()
+    if pending {
+        if s.status.saving || !saved_mutation(record.mutation) || !profile_text(record.next_name, 256) { return false }
+        if !record.next_email.is_empty() && !profile_text(record.next_email, 320) { return false }
+        if record.next_name == record.name && record.next_email == record.email { return false }
+    } else if !record.next_name.is_empty() || !record.next_email.is_empty() { return false }
+    s.actions.profile = ProfileAction {
+        updated_at: record.stamp, confirmed_name: record.name.clone(), confirmed_email: record.email.clone(),
+        mutation: record.mutation.clone(),
+    }
+    s.profile = Profile {
+        available: true, saved: true, saving: pending, pending_sync: pending, version: record.version.clone(),
+        name: if pending { record.next_name.clone() } else { record.name.clone() },
+        email: if pending { record.next_email.clone() } else { record.email.clone() },
+    }
+    true
+}

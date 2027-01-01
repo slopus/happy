@@ -87,7 +87,7 @@ priv fn status_finish(mut s: Store, message: str) {
 /// Empty emoji and text clear the status. The caller owns the editable draft.
 /// Display the queued choice immediately and retain the confirmed profile for rollback.
 pub fn profile_status_update(mut s: Store, emoji: str, text: str) needs { happy.Platform } {
-    if !s.restored || !s.status.available || s.actions.status.id != 0 { return }
+    if !s.restored || !s.status.available || s.profile.saving || s.actions.status.id != 0 { return }
     if s.status.saving && (!s.status.pending_sync || s.phase == .Ready) { return }
     let icon = workspace_trim(emoji)
     let line = workspace_trim(text)
@@ -194,7 +194,9 @@ priv fn status_response(mut s: Store, e: happy.ui.Event, credential_revision: u6
         if credential_revision == s.actions.status.credential_revision { unauthorized(mut s) }
         return
     }
-    if e.status == 200 && (status_ack(mut s, e.text) ?? false) { return }
+    if e.status == 200 && (status_ack(mut s, e.text) ?? false) {
+        return
+    }
     if e.status == 400 {
         status_finish(mut s, "Use one emoji or a single line of up to 100 characters.")
     } else {

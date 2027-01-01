@@ -1,0 +1,108 @@
+namespace happy.workspace
+
+priv fn staged_member() -> Store {
+    let s = Store { restored: true, user_id: "member", server_id: "server", account_id: "account", instance_id: "instance" }
+    let _ = restore_member(mut s, SavedMember {
+        version: "01991aa1-0010-7000-8000-000000000001", stamp: 30,
+        name: "Avery", email: "avery@example.test", next_name: "Alex", next_email: "",
+        mutation: "0123456789abcdef0123456789abcdef",
+    })
+    s
+}
+
+priv fn confirmed_member() -> Snapshot {
+    Snapshot {
+        user_id: "member", account_name: "Alex", email: "", profile_saved: true,
+        profile_version: "01991aa1-0010-7000-8000-000000000002", profile_updated_at: 30,
+    }
+}
+
+test "Member body only contains changed fields and explicitly clears Git email" {
+    let s = staged_member()
+    assert s.profile.saving && s.profile.pending_sync
+    let json = std.json.Cursor.new(profile_body(s))
+    assert json.field("name")?.as_str()? == "Alex" && json.field("email")?.kind()? == .Null
+    assert json.field("mutationId")?.as_str()? == s.actions.profile.mutation
+    assert json.opt_field("version")?.is_none() && json.opt_field("userId")?.is_none()
+    s.profile.email = "avery@example.test"
+    let partial = std.json.Cursor.new(profile_body(s))
+    assert partial.opt_field("email")?.is_none()
+    s.profile.email = "edited@example.test"
+    s.profile.name = "Avery"
+    let mail = std.json.Cursor.new(profile_body(s))
+    assert mail.opt_field("name")?.is_none()
+    assert mail.field("email")?.as_str()? == "edited@example.test"
+}
+
+test "Only the active member and an authoritative newer version can settle an edit" {
+    let s = staged_member()
+    let snap = confirmed_member()
+    let mutation = s.actions.profile.mutation.clone()
+    snap.user_id = "another"
+    assert !profile_accept(mut s, snap, true) && s.profile.saving
+    snap.user_id = "member"
+    snap.profile_updated_at = 29
+    assert !profile_accept(mut s, snap, true) && s.profile.saving
+    snap.profile_updated_at = 30
+    snap.profile_version = "01991aa1-0010-7000-8000-000000000000"
+    assert !profile_snapshot_current(s, snap)
+    snap.profile_version = s.profile.version.clone()
+    assert profile_accept(mut s, snap, false) && s.profile.saving
+    assert !profile_accept(mut s, snap, true)
+    assert profile_accept(mut s, confirmed_member(), true) && !s.profile.saving
+    assert profile_echo(s, mutation) && s.profile.name == "Alex" && s.profile.email.is_empty()
+    let previous = s.revision
+    assert profile_accept(mut s, confirmed_member(), false) && s.revision == previous
+    assert !profile_accept(mut s, snap, false) && s.profile.name == "Alex"
+}
+
+test "Competing profile edits surface a conflict without silently changing the precondition" {
+    let s = staged_member()
+    let newer = confirmed_member()
+    newer.account_name = "Another device"
+    newer.email = "different@example.test"
+    assert profile_accept(mut s, newer, false)
+    assert !s.profile.saving && !s.profile.pending_sync && s.profile.error == profile_conflict()
+    assert s.profile.name == newer.account_name && s.profile.email == newer.email
+    assert s.actions.profile.mutation.is_empty() && s.profile.version == newer.profile_version
+}
+
+test "A durable profile intent preserves version and identity, excluding request state" {
+    let s = staged_member()
+    s.actions.profile.id = 771
+    s.actions.profile.credential_revision = 90
+    s.engine.credential = 90
+    assert action_current(s, 771)
+    let data = actions_encode(s)
+    let .Some(record) = decode_actions(s, data) else { assert false; return }
+    let fresh = Store {}
+    assert restore_actions(mut fresh, move record)
+    assert fresh.profile == s.profile && fresh.actions.profile.mutation == s.actions.profile.mutation
+    assert fresh.actions.profile.id == 0 && fresh.actions.profile.credential_revision == 0
+    actions_retire(mut s.actions)
+    assert s.profile.saving && !action_current(s, 771)
+    s.actions.journal.profile = 10
+    s.profile.pending_sync = false
+    assert !action_commit(mut s, 9) && !s.profile.pending_sync
+    action_save_failed(mut s, 10)
+    assert s.profile.error == local_save_error()
+    assert action_commit(mut s, 10) && s.profile.pending_sync && s.profile.error.is_empty()
+    s.user_id = "other"
+    assert decode_actions(s, data).is_none()
+}
+
+test "Profile validation rejects invalid text, inactive contacts and invalid conditional versions" {
+    assert profile_text("Avery", 5) && profile_text("太郎", 2)
+    assert !profile_text("太郎", 1) && !profile_text("", 8) && !profile_text(" Alex ", 8)
+    assert !profile_text("A\nB", 256) && !profile_text("a\tb", 320)
+    assert !profile_version("unverified") && !profile_version("01991aa1-0010-70ZZ-8000-000000000002")
+    let s = staged_member()
+    let bad = saved_member(s)
+    bad.mutation = ""
+    assert !restore_member(mut s, bad)
+    bad.version = ""
+    assert !restore_member(mut s, bad)
+    let snap = confirmed_member()
+    snap.profile_saved = false
+    assert !profile_accept(mut s, snap, true)
+}

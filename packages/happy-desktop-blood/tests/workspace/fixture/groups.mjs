@@ -101,7 +101,7 @@ function folder(layout, action, body, target, userId) {
   }
   const record = folders.find(f => f.id === target);
   if (action === 'ungroup') return replaceGroup(layout, 'folder', record, folders);
-  if (!record) return;
+  if (!record) return { status: 404, code: 'not_found' };
   if (action === 'rename') {
     if (record.name === name.trim()) return same;
     record.name = name.trim();
@@ -121,14 +121,14 @@ function folder(layout, action, body, target, userId) {
       if (afterItem === undefined || (record.items[index - 1] ?? null) === afterItem) return same;
       record.items.splice(index, 1);
     } else {
-      if (record.items.length >= 96) return;
+      if (record.items.length >= 96) return { status: 409, code: 'too_many_pinned' };
       const source = entries.find(e => (!spaceId || e.spaceId === spaceId) && e.item === item);
       const prior = folders.find(f => f.items.includes(item));
       if (!source && !prior && !detach(layout, spaceId, item)) return;
       if (source && spaceId) entries.splice(entries.indexOf(source), 1);
       if (prior) { prior.items.splice(prior.items.indexOf(item), 1); prior.revision++; }
     }
-    if (afterItem !== undefined && afterItem !== null && !record.items.includes(afterItem)) return;
+    if (afterItem !== undefined && afterItem !== null && !record.items.includes(afterItem)) return { status: 409, code: 'conflict' };
     const pos = afterItem === undefined ? record.items.length : afterItem === null ? 0 : record.items.indexOf(afterItem) + 1;
     record.items.splice(pos, 0, item);
   }

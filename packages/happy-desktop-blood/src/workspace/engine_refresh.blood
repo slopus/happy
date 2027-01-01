@@ -63,6 +63,11 @@ priv fn apply_snapshot(mut s: Store, move snap: Snapshot, items: Vec<PreferenceV
     std.mem.swap(mut fresh.index.feed_rows, mut snap.feed_rows)
     std.mem.swap(mut fresh.index.inbox_rows, mut snap.inbox_rows)
     replay_overlay(mut fresh, s.engine.refresh, snap.cursor, e.now_ms)
+    let current_profile = first || (snap.cursor >= s.engine.profile.cursor && profile_snapshot_current(s, snap))
+    if !current_profile {
+        fresh.user_id = s.user_id.clone()
+        profile_copies(mut fresh, s.account_name, s.avatar, true, true)
+    }
     let changed = first || s.inbox_unread != fresh.inbox_unread || s.feed_unread != fresh.feed_unread
     s.engine.instance_id = snap.instance_id.clone()
     s.instance_id = snap.instance_id.clone()
@@ -95,15 +100,22 @@ priv fn apply_snapshot(mut s: Store, move snap: Snapshot, items: Vec<PreferenceV
     s.space_id = move space
     s.inbox_unread = fresh.inbox_unread
     s.feed_unread = fresh.feed_unread
-    let name = if snap.account_name.is_empty() { c.account_name.clone() } else { snap.account_name.clone() }
-    let email = if snap.email.is_empty() { c.email.clone() } else { snap.email.clone() }
     let server = if c.server_name.is_empty() { snap.server_name.clone() } else { c.server_name.clone() }
-    if s.account_name != name || s.server_name != server || s.email != email || s.avatar != snap.avatar {
-        s.account_name = move name
+    if s.server_name != server {
         s.server_name = move server
-        s.email = move email
-        s.avatar = snap.avatar.clone()
         changed = true
+    }
+    if current_profile {
+        happy.io.cancel(s.engine.profile.id)
+        s.engine.profile = OptionalRead {}
+        let name = if snap.account_name.is_empty() { c.account_name.clone() } else { snap.account_name.clone() }
+        let email = if snap.email.is_empty() { c.email.clone() } else { snap.email.clone() }
+        if s.account_name != name || s.email != email || s.avatar != snap.avatar {
+            s.account_name = move name
+            s.email = move email
+            s.avatar = snap.avatar.clone()
+            changed = true
+        }
     }
     s.user_id = snap.user_id.clone()
     if s.engine.refresh.floor.is_empty() || snap.cursor > s.event_cursor { s.event_cursor = snap.cursor.clone() }
@@ -119,7 +131,10 @@ priv fn apply_snapshot(mut s: Store, move snap: Snapshot, items: Vec<PreferenceV
     }
     if first { actions_begin(mut s, e.native) }
     actions_snapshot(mut s, items, snap.account_devices)
-    status_snapshot(mut s, snap.user_status, snap.status_emoji, snap.status_text, snap.status_updated_at)
+    if current_profile {
+        status_snapshot(mut s, snap.user_status, snap.status_emoji, snap.status_text, snap.status_updated_at)
+        profile_snapshot(mut s, snap)
+    }
     happy.io.cancel(s.engine.mentions.id)
     s.engine.mentions = MentionPages { after: snap.mentions_after.clone(), floor: snap.cursor.clone() }
     s.restored = true

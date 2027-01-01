@@ -272,6 +272,124 @@ test('folder and split changes preserve children, reject invalid moves and repla
   assert.equal(saved.folders[0].createdBy, scopes.Studio.userId);
   const deleted = (await write('widgets/empty', {}, 'DELETE')).json();
   assert.equal(deleted.entries.find(e => !e.widgetId).item, item);
-  assert.equal((await write('entries/move', { item, spaceId, widgetId: 'empty' })).status, 400);
+  assert.equal((await write('entries/move', { item, spaceId, widgetId: 'empty' })).status, 404);
   assert.equal(studio.snapshot().sidebar.revision, deleted.revision);
+});
+
+
+test('a delayed drop and an explicit rejection keep the first successful layout', async t => {
+  const { studio, request } = capture(t, { populated: true });
+  const item = studio.snapshot().sidebar.entries.at(-1).item;
+  const move = widgetId => request('sidebar/entries/move', scopes.Studio, { item, widgetId, spaceId: 'home' });
+  studio.delay('layout', 15);
+  const held = studio.holdNext('layout');
+  const pending = move('empty');
+  await held.entered;
+  const saved = studio.snapshot().sidebar;
+  assert.equal(saved.revision, 2);
+  const [timing] = studio.timings();
+  assert.equal(timing.sentMs, null);
+  assert.ok(timing.readyMs - timing.startedMs >= 14);
+  studio.delay('layout', 0);
+  studio.failNext('layout', 400, 'invalid_request');
+  assert.equal((await move('small')).status, 400);
+  held.release();
+  assert.equal((await pending).status, 200);
+  assert.deepEqual(studio.snapshot().sidebar, saved);
+});
+
+
+test('distinct owners keep a protected image, an emoji and two levels of reorderable plain children', async t => {
+  const { studio, request } = capture(t, { multiOwner: true, sharedStudio: true });
+  const { tasks, teammates } = studio.snapshot();
+  assert.equal(tasks.length, 8);
+  for (const [i, item] of tasks.entries()) {
+    assert.equal(item.ownerUserId, teammates[i % 2].id);
+    assert.equal(item.agent.creatorUserId, item.ownerUserId);
+    if (![4, 5].includes(i)) assert.equal(item.avatar, null);
+  }
+  assert.equal(tasks[4].avatar.kind, 'emoji');
+  assert.equal(tasks[5].avatar.kind, 'image');
+  const path = `tasks/${tasks[5].id}/avatar?size=64&theme=light`;
+  const photo = await request(path);
+  assert.equal(photo.status, 200);
+  assert.equal((await request(path, scopes.MinaStudio)).status, 404);
+  assert.equal((await request(path, scopes.Orbit)).status, 404);
+  const stream = await request('events/stream');
+  studio.taskAvatar('replacement');
+  assert.notDeepEqual((await request(path)).chunks[0], photo.chunks[0]);
+  assert.notEqual(studio.snapshot().tasks[5].avatar.thumbhash, tasks[5].avatar.thumbhash);
+  assert.match(stream.chunks.at(-1), /task.updated/);
+  studio.taskAvatar('missing');
+  assert.equal((await request(path)).status, 404);
+  studio.taskAvatar('original');
+  assert.deepEqual((await request(path)).chunks[0], photo.chunks[0]);
+  const root = tasks[1].agent;
+  const [branch, second, third] = root.subtasks;
+  assert.equal(branch.subtasks.length, 2);
+  for (const child of branch.subtasks) {
+    assert.equal(child.rootAgentId, root.id);
+    assert.equal(child.parentAgentId, branch.id);
+    assert.equal(child.lastCursor, root.lastCursor);
+    assert.equal(child.avatar, undefined);
+  }
+  const move = (agent, afterId) => request(`agents/${agent.id}/subtask-reorder`, scopes.Studio,
+    { afterId, mutationId: `move-${agent.id}` });
+  assert.equal((await move(branch, branch.id)).status, 409);
+  assert.equal((await move(branch, branch.subtasks[1].id)).status, 409);
+  const saved = (await move(branch, third.id)).json();
+  assert.equal(saved.agent.id, branch.id);
+  const children = () => studio.snapshot().tasks[1].agent.subtasks;
+  assert.deepEqual(children().map(s => s.id), [second.id, third.id, branch.id]);
+  assert.ok(stream.chunks.at(-1).includes(`move-${branch.id}`));
+  assert.ok(stream.chunks.at(-1).includes('subtaskOrderKey'));
+  const synced = studio.sequence();
+  assert.equal((await move(branch, third.id)).status, 200);
+  assert.equal(studio.sequence(), synced);
+  const grandchild = branch.subtasks[1];
+  assert.equal((await move(grandchild, null)).status, 200);
+  assert.equal(children()[2].subtasks[0].id, grandchild.id);
+  assert.equal(studio.metrics().operations.subtask.commits, 2);
+});
+
+
+test('section limits, split weights and stale anchors reject edits without side effects', async t => {
+  const { studio, request } = capture(t, { rows: 120, populated: true });
+  const spaceId = 'home';
+  const tasks = studio.snapshot().tasks;
+  const move = (item, widgetId, afterItem) => request('sidebar/entries/move', scopes.Studio,
+    { spaceId, item, widgetId, afterItem });
+  const current = () => studio.snapshot().sidebar;
+  const add = body => request('sidebar/spaces/home/widgets', scopes.Studio, { kind: 'icons', ...body });
+  const section = (await add({ afterWidgetId: null })).json();
+  assert.equal(section.spaces[0].widgets[0].id, section.widgetId);
+  for (let i = 6; i < 16; i++) assert.equal((await add({})).status, 200);
+  assert.equal((await add({})).json().code, 'too_many_widgets');
+  const list = 'pin';
+  const split = current().splits[0];
+  assert.equal((await move(`split:${split.id}`, list, null)).status, 200);
+  for (const task of tasks.slice(21, 113)) assert.equal((await move(`task:${task.id}`, list)).status, 200);
+  const full = current();
+  const extra = `task:${tasks[113].id}`;
+  assert.equal(full.entries.filter(e => e.widgetId === list).length, 95);
+  assert.equal((await move(extra, list)).json().code, 'too_many_pinned');
+  assert.equal((await move(extra, 'large')).json().code, 'too_many_avatars');
+  assert.equal((await move(extra, 'small', `task:${tasks[0].id}`)).status, 409);
+  assert.equal((await move(extra, 'deleted')).status, 404);
+  assert.deepEqual(current(), full);
+  assert.equal((await move(split.items[0], 'empty')).status, 200);
+  assert.equal((await move(extra, list)).status, 200);
+  assert.equal(current().entries.filter(e => e.widgetId === list).length, 96);
+});
+
+test('hiding an item twice is idempotent and moving it back clears its hidden mark', async t => {
+  const { studio, request } = capture(t, { populated: true });
+  const item = studio.snapshot().sidebar.entries[6].item;
+  const body = { spaceId: 'home', item, mutationId: 'hide-once' };
+  for (let i = 0; i < 2; i++) assert.equal((await request('sidebar/entries/remove', scopes.Studio, body)).status, 200);
+  assert.equal(studio.metrics().operations.layout.commits, 1);
+  const restored = await request('sidebar/entries/move', scopes.Studio, { ...body, widgetId: 'small', mutationId: 'show' });
+  assert.equal(restored.status, 200);
+  assert.equal(restored.json().hidden.length, 0);
+  assert.equal(restored.json().entries.filter(e => e.item === item).length, 1);
 });
