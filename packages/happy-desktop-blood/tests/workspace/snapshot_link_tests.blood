@@ -46,6 +46,8 @@ test "only the current live HTTPS placement can supply a web target" {
     assert web_link(s, row).is_none()
     s.links_offered = true
     assert web_link(s, row) == .Some("https://example.test")
+    assert web_link_at(s, 6) == web_link(s, row)
+    assert web_link_at(s, 3).is_none() && web_link_at(s, s.rows.len()).is_none()
     s.space_id = "work"
     assert web_link(s, row).is_none()
     s.space_id = "home"
@@ -61,6 +63,7 @@ test "only the current live HTTPS placement can supply a web target" {
     let hits = s.directory.len()
     assert offline_install(mut s, move pages, rows, hits)
     assert s.web_links.len() == 0 && row_available(s, row) && web_link(s, row).is_none()
+    assert web_link_at(s, 6).is_none()
 }
 
 test "invalid targets retain a disabled row without losing the rest of the sidebar" {

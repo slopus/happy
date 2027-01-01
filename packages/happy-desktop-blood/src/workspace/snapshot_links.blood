@@ -24,15 +24,23 @@ priv fn sidebar_personal_link(mut urls: Map<str, str>, link: SidebarLink) -> Row
 /// Resolve only an explicit selection from the current, live workspace.
 /// Restoring a saved page never grants a URL, even when its row is visible.
 pub fn web_link(s: Store, row: Row) -> Option<str> {
+    if row.kind != .Link || !row_available(s, row) { return .None }
+    for i in 0..s.rows.len() {
+        if s.rows[i].kind == .Link && s.rows[i].id == row.id && s.rows[i] == row { return web_link_at(s, i) }
+    }
+    return .None
+}
+
+/// The shell verifies its selected key before resolving this physical row.
+pub fn web_link_at(s: Store, index: u64) -> Option<str> {
+    if index >= s.rows.len() { return .None }
+    let row = s.rows[index]
     if s.phase != .Ready || s.account_id.is_empty() || s.server_id.is_empty() || s.user_id.is_empty() || s.instance_id.is_empty() { return .None }
     if row.kind != .Link || row.link_target != .Web || row.archived || !row.item.starts_with("link:") || !row_available(s, row) { return .None }
     if row.space_id.is_empty() || s.space_id != row.space_id { return .None }
     let .Some(url) = s.web_links.get_view(row.id) else { return .None }
     if !url.starts_with("https://") || !sidebar_address(url, false) { return .None }
-    for active in s.rows {
-        if active.kind == .Link && active.id == row.id && active == row { return .Some(url.to_owned()) }
-    }
-    return .None
+    return .Some(url.to_owned())
 }
 
 priv fn sidebar_computer_id(id: str) -> bool {
