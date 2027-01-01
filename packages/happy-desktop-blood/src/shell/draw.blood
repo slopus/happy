@@ -125,6 +125,7 @@ pub fn draw(s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { h
         }
     }
     if s.gesture.moving { paint_carry(s, store, e, p) }
+    link_notice_draw(s, e, p)
     if s.menu != .None { menu_draw(s, store, e, p) }
     if e.native && join_shown(s.join) { draw_join(s, store, p) }
     if s.searching || happy.search.exiting(s.search) { happy.search.draw_pictures(s.search, store, e, s.pictures) }

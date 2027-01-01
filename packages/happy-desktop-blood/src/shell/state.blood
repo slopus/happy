@@ -62,6 +62,7 @@ pub struct State {
     priv session: Session = Session {}
     priv revision: u64 = 0
     priv sign_out: bool = false
+    priv link_notice: u64 = 0
     priv switch_id: str = ""
     priv join: Join = Join {}
     priv picker_requested: bool = false
@@ -204,6 +205,7 @@ priv fn show_search(mut s: State, mut store: happy.workspace.Store, e: happy.ui.
 
 priv fn activate_tab(mut s: State, store: happy.workspace.Store, e: happy.ui.Event, move tab: Tab) needs { happy.Platform } {
     if !available_in(tab, s.side) { return }
+    if tab.kind == .Link && !tab.id.starts_with("nav:") { open_link(mut s, store, tab, e); return }
     s.surface = .Workspace
     visit(mut s.tabs, move tab, happy.io.wall_ms())
     geometry_changed(mut s, store, e)
