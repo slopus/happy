@@ -1,0 +1,23 @@
+namespace happy.settings
+
+test "Theme hit testing follows centered segments and excludes the rest of the row" {
+    let store = happy.workspace.new()
+    store.phase = .Ready
+    let points: Vec<f64> = [959.0, 1037.0, 1114.0, 1192.0]
+    for i in 0..points.len() {
+        let event = happy.ui.Event { x: points[i], y: 173.0 }
+        assert control_hit(store, .Theme, 376.0, 173.0, 856.0, event) == .Some(i)
+    }
+    assert control_hit(store, .Theme, 376.0, 173.0, 856.0, happy.ui.Event { x: 401.0, y: 173.0 }) == .None
+    assert control_hit(store, .Theme, 376.0, 173.0, 856.0, happy.ui.Event { x: 1010.0, y: 205.0 }) == .None
+}
+
+test "A switch reads the current setting, including updates from another surface" {
+    let store = happy.workspace.new()
+    let event = happy.ui.Event { x: 399.0, y: 200.0 }
+    assert control_hit(store, .HideSubtasks, 100.0, 200.0, 300.0, event) == .None
+    store.phase = .Ready
+    assert control_hit(store, .HideSubtasks, 100.0, 200.0, 300.0, event) == .Some(1)
+    store.settings.hide_subtasks = true
+    assert control_hit(store, .HideSubtasks, 100.0, 200.0, 300.0, event) == .Some(0)
+}

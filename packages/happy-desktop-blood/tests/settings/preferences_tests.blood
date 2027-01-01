@@ -1,0 +1,36 @@
+namespace happy.settings
+
+test "Only changed, valid preference choices request a write" {
+    let store = happy.workspace.new()
+    store.phase = .Ready
+    store.account_id = "a"
+    store.server_id = "b"
+    for pref in preferences() {
+        let index = value(store, pref)
+        assert !can_select(store, pref, index)
+        assert !can_select(store, pref, choice_count(pref))
+        assert can_select(store, pref, (index + 1) % choice_count(pref))
+        assert !preference_label(pref).is_empty()
+        assert !choice_label(pref, index).is_empty()
+    }
+    store.settings.saving = true
+    store.settings.theme = .Midnight
+    assert can_select(store, .Theme, 0)
+    assert !can_select(store, .Theme, 3)
+}
+
+test "Server preferences wait for a connection, scoped device controls keep working" {
+    let store = happy.workspace.new()
+    assert !available(store, .Scrollbars)
+    store.phase = .Reconnecting
+    store.account_id = "a"
+    store.server_id = "b"
+    assert available(store, .Scrollbars)
+    assert available(store, .ThemeSwitch)
+    assert available(store, .UnreadDots)
+    assert !available(store, .HideSubtasks)
+    assert !available(store, .JoinTasks)
+    store.phase = .Ready
+    assert available(store, .JoinTasks)
+    assert preference_page(.JoinTasks) == .Sharing
+}
