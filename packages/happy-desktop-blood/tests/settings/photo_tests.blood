@@ -1,0 +1,63 @@
+namespace happy.settings
+
+test "Account loads a photo only for the visible authenticated profile" {
+    let store = linked_store()
+    let s = new()
+    let e = happy.ui.Event { native: true, width: 1280.0, height: 800.0 }
+    open(mut s, .Account)
+    bind_view(mut s, store)
+    s.form.photo_y = 161.0
+    prepare_photo(mut s, store, 744.0)
+    assert visible_hits(s, store, e).is_empty() && visible_revision(s) == 0
+    store.avatar = "synthetic-photo"
+    prepare_photo(mut s, store, 744.0)
+    let rev = visible_revision(s)
+    assert rev > 0
+    let hits = visible_hits(s, store, e)
+    assert hits.len() == 1 && hits[0].kind == .User && hits[0].id == store.user_id
+    assert hits[0].avatar == store.avatar && hits[0].title == store.account_name
+    prepare_photo(mut s, store, 744.0)
+    assert visible_revision(s) == rev
+    store.avatar = "updated-photo"
+    assert visible_hits(s, store, e).is_empty()
+    prepare_photo(mut s, store, 744.0)
+    assert visible_revision(s) > rev && visible_hits(s, store, e)[0].avatar == "updated-photo"
+    s.scroll = 183.0
+    prepare_photo(mut s, store, 744.0)
+    assert visible_hits(s, store, e).is_empty() && visible_revision(s) == 0
+    s.scroll = 182.0
+    prepare_photo(mut s, store, 744.0)
+    assert visible_hits(s, store, e).len() == 1
+    store.account_id = "different"
+    assert visible_hits(s, store, e).is_empty()
+    bind_view(mut s, store)
+    assert visible_revision(s) == 0 && s.filtering
+}
+
+test "A read-only photo is not a focus stop or a clickable field" {
+    let s = new()
+    let store = linked_store()
+    let e = happy.ui.Event { native: true, width: 1280.0, height: 800.0, x: 1210.0, y: 209.0 }
+    let f = frame(e, 56.0, 288.0)
+    open(mut s, .Account)
+    s.form.rows = [Row { entry: .Photo, top: 127.0, height: 69.0, cy: 161.0, lines: [], stacked: false, heading: .None }]
+    assert pick(s, store, f, e).target == .None
+    s.focus = .Share
+    focus_step(mut s, store, false, f.h)
+    assert s.focus == .Back
+    assert entries(store, .Account, true, true, "photo", "en", false)[0] == .Photo
+    assert subtitle(.Account) == "Your name, photo and Happy account"
+}
+
+test "Workspace display handles are authoritative across link reordering" {
+    let store = linked_store()
+    store.servers = [happy.session.Server { id: "studio", slug: "design-team" }, happy.session.Server { id: "orbit", slug: "planet" }]
+    store.server_name = "Design team"
+    assert active_workspace_label(store) == "@design-team"
+    store.servers = [happy.session.Server { id: "orbit", slug: "planet" }, happy.session.Server { id: "studio", slug: "design-team" }]
+    assert active_workspace_label(store) == "@design-team"
+    store.servers[1].slug = ""
+    assert active_workspace_label(store) == "Design team"
+    store.server_id = "orbit"
+    assert active_workspace_label(store) == "@planet"
+}

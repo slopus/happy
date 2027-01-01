@@ -53,13 +53,18 @@ priv fn end_row(page: Page, bottom: f64, count: u64) -> u64 {
 /// This is sampled by the shared picture manager before drawing. Idle ticks
 /// and scrolling inside the same row interval need no new enrollment.
 pub fn visible_revision(s: State) -> u64 {
-    if !s.filtering && s.page == .Members { s.picture_revision } else { 0 }
+    if (!s.filtering && s.page == .Members) || !s.photo_revision.is_empty() { s.picture_revision } else { 0 }
 }
 
 pub fn visible_hits(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> Vec<happy.workspace.Hit> {
     let hits: Vec<happy.workspace.Hit> = []
-    if visible_revision(s) == 0 || !store.restored || !belongs(s.directory.owner, store) { return hits }
+    if visible_revision(s) == 0 || !store.restored { return hits }
     let h = e.height - body_top(e.native) - 8.0
+    if s.page != .Members || s.filtering {
+        if e.width > 0.0 && s.photo_revision == store.avatar && photo_visible(s, store, h) { hits.push(photo_hit(store)) }
+        return hits
+    }
+    if !belongs(s.directory.owner, store) { return hits }
     if h <= 0.0 || e.width <= 0.0 || s.directory.end == 0 { return hits }
     let count = directory_count(.Members, store)
     let first = std.num.min(count, first_row(s.page, s.scroll))

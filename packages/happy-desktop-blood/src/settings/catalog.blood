@@ -56,7 +56,7 @@ pub fn keywords(page: Page) -> str {
 priv fn subtitle(page: Page) -> str {
     match page {
         .General => "Appearance, behavior and new-session defaults",
-        .Account => "Your name, email and Happy account",
+        .Account => "Your name, photo and Happy account",
         .Sharing => "Which of other people’s tasks come to you",
         .Devices => "Every device signed in to your Happy account",
         .Members => "Who is on this server",

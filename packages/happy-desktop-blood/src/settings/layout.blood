@@ -39,7 +39,7 @@ priv fn frame(e: happy.ui.Event, rail: f64, sidebar: f64) -> Frame {
 }
 
 @derive(Copy, Eq)
-priv enum Entry { Language, Avatars, Preference(Preference), Identity, AuthorName, GitEmail, Status, SwitchServer, SignOut, Destination(Page) }
+priv enum Entry { Language, Avatars, Preference(Preference), Identity, Photo, AuthorName, GitEmail, Status, SwitchServer, SignOut, Destination(Page) }
 
 @derive(Copy, Eq)
 priv enum Group { Appearance, Notifications, Cloud, Profile, Status, Connection, More }
@@ -50,7 +50,7 @@ priv fn group(entry: Entry) -> Group {
         .Preference(.UnreadDots) => .Notifications,
         .Preference(.JoinTasks) => .Connection,
         .Preference(_) => .Appearance,
-        .Identity | .AuthorName | .GitEmail => .Profile,
+        .Identity | .Photo | .AuthorName | .GitEmail => .Profile,
         .Status => .Status,
         .Destination(_) => .More,
         .SwitchServer | .SignOut => .Cloud,
@@ -73,7 +73,7 @@ priv fn entry_width(entry: Entry) -> f64 {
         .Language => 202.0,
         .Avatars => 28.0,
         .Preference(pref) => width(pref),
-        .Identity => 44.0,
+        .Identity | .Photo => 44.0,
         .AuthorName | .GitEmail | .Status => 260.0,
         .SwitchServer => 104.0,
         .SignOut => 68.90625,
@@ -86,7 +86,7 @@ priv fn entry_description(entry: Entry, native: bool) -> str {
         .Language => "Words, dates and numbers in the app",
         .Avatars => "Avatars without a picture move. Uses more CPU, GPU, and battery.",
         .Preference(pref) => description(pref),
-        .Identity => "",
+        .Identity | .Photo => "",
         .AuthorName => "Shown on work this machine authors",
         .GitEmail => "The Git author address on every commit made here",
         .Status => "An emoji and a few words, shown next to your name",
@@ -105,9 +105,10 @@ priv fn entry_label(entry: Entry, store: happy.workspace.Store, native: bool) ->
         .Status => "Status",
         .AuthorName => "Name",
         .GitEmail => "Git email",
+        .Photo => "Photo",
         .Identity => if store.account_name.is_empty() { "Happy account" } else { store.account_name.clone() },
         .SignOut if !native => "Sign out",
-        _ => if store.server_name.is_empty() { "Happy Cloud" } else { "@${store.server_name}" },
+        _ => active_workspace_label(store),
     }
 }
 
@@ -116,6 +117,7 @@ priv fn matches(entry: Entry, words: Vec<str>, native: bool, locale: str) -> boo
     let text = match entry {
         .Language => "Language system locale appearance",
         .Avatars => "Animated avatars appearance",
+        .Photo => "Account profile photo avatar picture",
         .Identity => "Account profile name email",
         .AuthorName => "Account profile name",
         .GitEmail => "Account profile Git email commit author",
@@ -142,6 +144,7 @@ priv fn matches(entry: Entry, words: Vec<str>, native: bool, locale: str) -> boo
     let label = match entry {
         .Language => "Language",
         .Avatars => "Animated avatars",
+        .Photo => "Photo",
         .Identity => "Account",
         .AuthorName => "Name",
         .GitEmail => "Git email",
@@ -168,6 +171,7 @@ priv fn entries(store: happy.workspace.Store, page: Page, native: bool, filterin
             if !native && matches(.SwitchServer, words, native, locale) { items.push(.SwitchServer) }
             if matches(.SignOut, words, native, locale) { items.push(.SignOut) }
             if has_author(store) {
+                if matches(.Photo, words, native, locale) { items.push(.Photo) }
                 if matches(.AuthorName, words, native, locale) || matches(.GitEmail, words, native, locale) {
                     items.push(.AuthorName)
                     items.push(.GitEmail)
@@ -193,7 +197,7 @@ priv fn entry_page(entry: Entry) -> Page {
     match entry {
         .Language | .Avatars => .General,
         .Preference(pref) => preference_page(pref),
-        .Identity | .AuthorName | .GitEmail | .SwitchServer | .SignOut | .Status => .Account,
+        .Identity | .Photo | .AuthorName | .GitEmail | .SwitchServer | .SignOut | .Status => .Account,
         .Destination(page) => page,
     }
 }
@@ -212,6 +216,7 @@ priv struct Layout {
     priv locale: str = "en"
     priv avatars: bool = false
     priv rows: Vec<Row> = []
+    priv photo_y: f64 = -1.0
     priv height: f64 = 0.0
     priv w: f64 = -1.0
     priv native: bool = false
@@ -264,14 +269,15 @@ priv fn layout(items: Vec<Entry>, store: happy.workspace.Store, w: f64, native: 
             previous = .Some(section)
         }
         let max_text = room - entry_width(entry) - 24.0
-        let stacked = entry != .Identity && max_text < 180.0
+        let stacked = !(entry is .Identity | .Photo) && max_text < 180.0
         let intro = happy.controls.tr(locale, entry_description(entry, native))
         let detail = lines(intro, if stacked { room } else { max_text })
-        let text_h: f64 = if entry == .Identity { 44.0 } else if detail.is_empty() { 20.0 } else { 24.0 + 16.0 * detail.len().to_f64() }
+        let text_h: f64 = if entry is .Identity | .Photo { 44.0 } else if detail.is_empty() { 20.0 } else { 24.0 + 16.0 * detail.len().to_f64() }
         let control_h: f64 = if entry is .Preference(pref) && !segmented(pref) { 16.0 } else if entry == .Status { 32.0 } else if entry is .AuthorName | .GitEmail { 36.0 } else { 28.0 }
         let content_h = if stacked { text_h + 12.0 + control_h } else { std.num.max(text_h, control_h) }
         let cy = if stacked { y + 12.0 + content_h - control_h / 2.0 } else { y + 12.0 + content_h / 2.0 }
         let h = content_h + 25.0
+        if entry is .Identity | .Photo { result.photo_y = cy }
         result.rows.push(Row { heading: heading, entry: entry, top: y, height: h, cy: cy, lines: detail, stacked: stacked })
         y += h
         if entry == .Status { y += status_action_height(room) }
