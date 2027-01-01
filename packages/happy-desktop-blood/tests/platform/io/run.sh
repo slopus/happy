@@ -9,7 +9,7 @@ export HAPPY_BLOOD_PROFILE="$TMPDIR/profile"
 unset HAPPY_BLOOD_QA_ORIGIN
 if [[ $(uname) == Darwin ]]; then
     for qa in 0 1; do
-        clang -std=gnu11 -O2 -Wall -Werror -fobjc-arc -mmacosx-version-min=13.0 -DHB_QA="$qa" \
+        clang -std=gnu11 -O2 -Wall -Wextra -Werror -fobjc-arc -mmacosx-version-min=13.0 -DHB_QA="$qa" \
             -framework AppKit -framework Security -framework AuthenticationServices \
             platform/mac/IO.m tests/platform/io/native.m -o "$TMPDIR/mac-$qa"
     done
