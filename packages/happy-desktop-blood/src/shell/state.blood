@@ -27,6 +27,7 @@ pub struct State {
     priv visible_version: u64 = 0
     priv side: Sidebar = Sidebar {}
     priv quest: QuestView = QuestView {}
+    priv pair: PairView = PairView {}
     priv tabs: Tabs = Tabs {}
     priv search: happy.search.State
     priv settings: happy.settings.State
@@ -145,6 +146,11 @@ priv fn exact_rows(store: happy.workspace.Store, previous: u64) -> bool {
 pub fn store_visible(s: State, store: happy.workspace.Store, e: happy.ui.Event, previous_revision: u64) -> bool {
     if !exact_rows(store, previous_revision) || needs_index(s.side, store) || s.searching { return true }
     if s.surface == .Settings { return false }
+    if s.pair.live {
+        for i in store.changed_rows {
+            if i == s.pair.slot.row || i == s.pair.slot.first_face || i == s.pair.slot.second_face { return true }
+        }
+    }
     if !s.hidden {
         for index in store.changed_rows {
             if row_visible(s.side, index, viewport(e)) { return true }
@@ -200,7 +206,7 @@ priv fn show_search(mut s: State, mut store: happy.workspace.Store, e: happy.ui.
     s.hover = Target {}
     let recent = search_visits(s.tabs, s.side, store)
     let panel: Option<(str, bool)> = .None
-    if s.surface == .Workspace && !s.quest.id.is_empty() {
+    if s.surface == .Workspace && !s.pair.live && !s.quest.id.is_empty() {
         panel = .Some((s.quest.id.clone(), !happy.pane.layout(s.quest.state).collapsed))
     }
     happy.search.open_with_panel(mut s.search, mut store, recent, s.hidden, panel)

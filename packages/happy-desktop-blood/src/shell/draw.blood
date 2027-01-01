@@ -113,7 +113,8 @@ pub fn draw(s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { h
             draw_arrow(s, e, p)
             draw_footer(s, store, e, p)
         }
-        if !s.quest.id.is_empty() { happy.pane.draw(s.quest.state, store, quest_target(s, store, e), e, p) }
+        if s.pair.live { happy.pane.split_draw(s.pair.state, pair_target(s, store, e), e, p) }
+        else if !s.quest.id.is_empty() { happy.pane.draw(s.quest.state, store, quest_target(s, store, e), e, p) }
         else { draw_tabs(s, e, p) }
         let toggle = if s.hidden { "sidebar-expand" } else { "sidebar-collapse" }
         let x = toggle_x(e)
