@@ -204,7 +204,7 @@ priv struct SidebarLayout {
     priv hidden: Vec<SidebarHidden>,
     priv folders: Vec<SidebarFolder>,
     priv splits: Vec<SidebarSplit>,
-    priv links: Vec<SidebarLink>,
+    priv links: Vec<SidebarLink> = [],
 }
 
 @derive(std.Json)
@@ -243,8 +243,8 @@ priv struct SidebarSplit { priv id: str, priv space_id: str, priv items: Vec<str
 
 @derive(std.Json)
 priv struct SidebarLink {
-    priv id: str,
-    priv title: str,
+    priv id: str = "",
+    priv title: Option<str> = .None,
     @std.Json(raw)
     priv link: str = "null",
 }
