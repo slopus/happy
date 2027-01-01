@@ -36,3 +36,20 @@ test "a focused parent response must match the requested identity and complete s
     assert !reorder_subtasks(mut s, "parent", ["b", "b"])
     assert s.rows[1].id == "a" && s.rows[3].id == "b" && s.rows_revision == 0
 }
+
+
+test "an in-flight snapshot keeps later activity and sibling order without reapplying older stages" {
+    let fresh = order_fixture()
+    fresh.restored = false
+    fresh.index.tasks.insert("work", [0])
+    let refresh = Refresh { floor: "1" }
+    assert record_overlay(mut refresh, Delta { change: .Agent, cursor: "2", id: "child", waiting: .Some(true) })
+    assert record_overlay(mut refresh, Delta { change: .Agent, cursor: "3", id: "child", running: .Some(true) })
+    assert record_overlay(mut refresh, Delta { change: .Agent, cursor: "4", id: "parent", children: .Some(["b", "a"]) })
+    assert record_overlay(mut refresh, Delta { change: .Agent, cursor: "5", id: "child", awaiting_input: .Some(true) })
+    replay_overlay(mut fresh, refresh, "2", 100)
+    assert fresh.rows[1].id == "b" && fresh.rows[2].id == "a" && fresh.rows[3].id == "child"
+    assert fresh.rows[3].running && fresh.rows[3].awaiting_input && !fresh.rows[3].waiting
+    assert search_row_index(fresh, .Agent, "child") == .Some(3)
+    assert !fresh.rows[1].running && !fresh.rows[2].running
+}
