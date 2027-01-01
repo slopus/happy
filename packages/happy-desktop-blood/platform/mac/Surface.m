@@ -2,6 +2,17 @@
 #import <QuartzCore/CADisplayLink.h>
 #include "../happy.h"
 
+// A trapped Blood export returns a zero sentinel. Never continue dispatching
+// with partially updated state or publish a successful capture in that case.
+extern int32_t blood_last_trap_code(void);
+static void checkExport(void) {
+    int32_t code = blood_last_trap_code();
+    if (code) {
+        fprintf(stderr, "Blood export failed (code %d).\n", code);
+        exit(EXIT_FAILURE);
+    }
+}
+
 static NSString *utf8(const uint8_t *p, size_t n) {
     return n ? [[NSString alloc] initWithBytes:p length:n encoding:NSUTF8StringEncoding] ?: @"" : @"";
 }
@@ -71,6 +82,7 @@ static void deliver(uint32_t kind, double dx, double dy, uint32_t mods, uint32_t
     eventCount++;
     hb_event(kind, size.width, size.height, p.x, p.y, dx, dy, clockMS() - launched, flags() | mods,
              identifier, status, bytes, length);
+    checkExport();
     insideBlood = NO;
 }
 
@@ -162,6 +174,7 @@ uint32_t hb_clipboard(const uint8_t *text, size_t len) {
     canvas = NSGraphicsContext.currentContext.CGContext;
     cursor = 0;
     hb_draw();
+    checkExport();
     while (clipDepth) hb_restore();
     finishImages();
     canvas = NULL;
