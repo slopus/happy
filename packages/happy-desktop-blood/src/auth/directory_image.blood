@@ -24,21 +24,37 @@ priv fn rail_server(member: Membership) -> happy.session.Server {
     }
 }
 
-priv fn avatar_url(s: State, server_id: str) -> str {
-    if !s.native || s.phase != .Ready || s.active.paused || checking(s) { return "" }
-    if s.active.account_id.is_empty() || s.active.account_id != s.saved.account_id || s.saved.account.access_token.is_empty() { return "" }
+priv struct DirectoryPicture {
+    url: str = ""
+    scope: str = ""
+    version: str = ""
+}
+
+priv fn picture_ref(s: State, server_id: str) -> DirectoryPicture {
+    if !s.native || s.phase != .Ready || checking(s) { return DirectoryPicture {} }
+    if s.active.account_id.is_empty() || s.active.account_id != s.saved.account_id { return DirectoryPicture {} }
     for member in s.roster {
         if member.id != server_id { continue }
         let version = directory_version(member)
-        if version.is_empty() { return "" }
-        return "$ACCOUNTS/v1/servers/$server_id/image?v=$version"
+        if version.is_empty() || member.onboarding_chat_open || !server_slug(member.name) { return DirectoryPicture {} }
+        return DirectoryPicture {
+            url: "$ACCOUNTS/v1/servers/$server_id/image?v=$version"
+            scope: happy.io.cache_scope(member.id, server_origin(member.name))
+            version: version
+        }
     }
-    ""
+    DirectoryPicture {}
+}
+
+priv fn picture_local(s: State, now: u64) -> bool {
+    s.local_wait || s.reconciling || s.active.paused || s.saved.account.access_token.is_empty() || s.saved.account_expires <= now
 }
 
 /// Call on a visible cache miss only. Keep the directory bearer within auth.
 pub fn directory_avatar(s: State, server_id: str) -> u32 needs { happy.Platform } {
-    let url = avatar_url(s, server_id)
-    if url.is_empty() || s.saved.account_expires <= happy.io.wall_ms() { return 0 }
-    happy.io.avatar_load(url, s.saved.account.access_token)
+    let picture = picture_ref(s, server_id)
+    if picture.url.is_empty() { return 0 }
+    let only_local = picture_local(s, happy.io.wall_ms())
+    if only_local { return happy.io.avatar_cached(picture.url, "", s.active.account_id, picture.scope, picture.version, true) }
+    happy.io.avatar_cached(picture.url, s.saved.account.access_token, s.active.account_id, picture.scope, picture.version, false)
 }

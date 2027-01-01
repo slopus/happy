@@ -46,15 +46,22 @@ test "Visible directory images require the current authorized account and exact 
     s.roster = [Membership { id: "team", name: "studio", displayName: .Some("White Room"), image: .Some(DirectoryImage { url: url.clone() }) }]
     let entry = rail_server(s.roster[0])
     assert entry.name == "White Room" && entry.slug == "studio"
-    assert avatar_url(s, "team") == url && avatar_url(s, "other").is_empty()
+    let ref = picture_ref(s, "team")
+    assert ref.url == url && picture_ref(s, "other").url.is_empty()
+    assert ref.scope == happy.io.cache_scope("team", "https://studio.happy-clusters.com")
+    assert ref.version == entry.image_version
+    s.saved.account_expires = 10000
+    assert !picture_local(s, 9999) && picture_local(s, 10000)
     s.native = false
-    assert avatar_url(s, "team").is_empty()
+    assert picture_ref(s, "team").url.is_empty()
     s.native = true
     s.active.paused = true
-    assert avatar_url(s, "team").is_empty()
+    assert picture_ref(s, "team").url == url && picture_local(s, 9999)
     s.active.paused = false
+    s.saved.account.access_token = ""
+    assert picture_local(s, 9999)
     s.active.account_id = "mina"
-    assert avatar_url(s, "team").is_empty()
+    assert picture_ref(s, "team").url.is_empty()
     forget(mut s)
-    assert avatar_url(s, "team").is_empty()
+    assert picture_ref(s, "team").url.is_empty()
 }
