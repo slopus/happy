@@ -115,6 +115,9 @@ static uint32_t fileValue(uint32_t op, BOOL secret, NSString *key, NSData *value
 
 static uint32_t storage(uint32_t op, BOOL secret, NSString *key, NSData *value, NSData **output) {
     if (!key.length || op > 2 || (op == 1 && (!value || value.length > maxValue))) return 0;
+#if HB_QA
+    return fileValue(op, secret, key, value, output);
+#else
     if (!secret || isolated()) return fileValue(op, secret, key, value, output);
     NSDictionary *item = @{(__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
         (__bridge id)kSecAttrService:service, (__bridge id)kSecAttrAccount:key};
@@ -143,9 +146,11 @@ static uint32_t storage(uint32_t op, BOOL secret, NSString *key, NSData *value, 
         return SecItemAdd((__bridge CFDictionaryRef)attributes, NULL) == errSecSuccess;
     }
     return SecItemUpdate((__bridge CFDictionaryRef)item, (__bridge CFDictionaryRef)changes) == errSecSuccess;
+#endif
 }
 
 uint32_t hb_load(uint32_t secret, const uint8_t *key, size_t n, uint8_t *out, size_t capacity) {
+    if (secret) return 0; // Only hb_secret can reach Keychain, always off the main thread.
     NSData *data = nil;
     if (storage(0, secret, string(key, n, 1024), nil, &data) != 1) return 0;
     if (data.length <= capacity && data.length && out) memcpy(out, data.bytes, data.length);
@@ -153,12 +158,13 @@ uint32_t hb_load(uint32_t secret, const uint8_t *key, size_t n, uint8_t *out, si
 }
 
 uint32_t hb_store(uint32_t secret, const uint8_t *key, size_t n, const uint8_t *value, size_t length) {
-    if (length > maxValue) return 0;
+    if (secret || length > maxValue) return 0;
     NSData *previous = nil;
     return storage(1, secret, string(key, n, 1024), [NSData dataWithBytes:value length:length], &previous);
 }
 
 uint32_t hb_remove(uint32_t secret, const uint8_t *key, size_t n) {
+    if (secret) return 0;
     NSData *previous = nil;
     return storage(2, secret, string(key, n, 1024), nil, &previous);
 }
@@ -180,14 +186,22 @@ static NSURL *secureURL(NSString *text) {
 }
 
 uint32_t hb_open(const uint8_t *p, size_t n) {
+#if HB_QA
+    (void)p; (void)n;
+    return 0;
+#else
     NSURL *url = secureURL(string(p, n, 16384));
     return !isolated() && url && [NSWorkspace.sharedWorkspace openURL:url];
+#endif
 }
 
-@interface HBOperation : NSObject <ASWebAuthenticationPresentationContextProviding>
+@interface HBOperation : NSObject
+#if !HB_QA
+<ASWebAuthenticationPresentationContextProviding>
+@property (nonatomic, strong) ASWebAuthenticationSession *auth;
+#endif
 @property uint32_t number, kind, status;
 @property (nonatomic, strong) NSURLSessionDataTask *task;
-@property (nonatomic, strong) ASWebAuthenticationSession *auth;
 @property (nonatomic, copy) NSString *callback;
 @property (nonatomic, strong) NSTimer *timeout;
 @property (nonatomic, strong) NSMutableData *data;
@@ -222,12 +236,15 @@ void hb_cancel(uint32_t number) {
     [pending removeObjectForKey:@(number)];
     [op.timeout invalidate];
     [op.task cancel];
+#if !HB_QA
     [op.auth cancel];
+#endif
 }
 
 uint32_t hb_secret(uint32_t action, const uint8_t *key, size_t n, const uint8_t *value, size_t length) {
+    static NSUInteger queued;
     NSString *name = string(key, n, 1024);
-    if (action > 2 || !name.length || length > maxValue) return 0;
+    if (action > 2 || !name.length || length > maxValue || queued >= 32) return 0;
     HBOperation *op = begin(Secret);
     if (!op) return 0;
     NSData *input = [NSData dataWithBytes:value length:length];
@@ -235,11 +252,12 @@ uint32_t hb_secret(uint32_t action, const uint8_t *key, size_t n, const uint8_t 
     if (!queue) queue = dispatch_queue_create("engineering.happy.desktop.blood.credentials", DISPATCH_QUEUE_SERIAL);
     // Mutations run to completion in request order. Canceling only suppresses delivery,
     // so an older write cannot resurrect a credential after a later sign-out.
+    queued++;
     dispatch_async(queue, ^{
         NSData *output = nil;
         uint32_t result = storage(action, YES, name, input, &output);
         if (action != 0) output = nil;
-        dispatch_async(dispatch_get_main_queue(), ^{ finish(op, result, output); });
+        dispatch_async(dispatch_get_main_queue(), ^{ queued--; finish(op, result, output); });
     });
     return op.number;
 }
@@ -256,10 +274,23 @@ uint32_t hb_digest(const uint8_t *p, size_t n) {
     return op.number;
 }
 
-@implementation HBOperation
-- (ASPresentationAnchor)presentationAnchorForWebAuthenticationSession:(ASWebAuthenticationSession *)session {
-    return NSApp.keyWindow ?: NSApp.mainWindow;
+#if !HB_QA
+static NSWindow *presentationWindow(void) {
+    NSWindow *active = NSApp.keyWindow ?: NSApp.mainWindow;
+    if (active) return active;
+    for (NSWindow *window in NSApp.windows) {
+        if (window.isVisible && (window.styleMask & NSWindowStyleMaskTitled)) return window;
+    }
+    return nil;
 }
+#endif
+
+@implementation HBOperation
+#if !HB_QA
+- (ASPresentationAnchor)presentationAnchorForWebAuthenticationSession:(ASWebAuthenticationSession *)session {
+    return presentationWindow();
+}
+#endif
 
 - (void)fail {
     [_task cancel];
@@ -318,10 +349,11 @@ uint32_t hb_digest(const uint8_t *p, size_t n) {
     }
     if (_offset < _data.length) {
         _scheduled = YES;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{
             self.scheduled = NO;
             [self drain];
         });
+        CFRunLoopWakeUp(CFRunLoopGetMain());
     } else if (_ended) finish(self, 0, nil);
     else if (_paused) { _paused = NO; [_task resume]; }
 }
@@ -490,7 +522,7 @@ uint32_t hb_authorize(const uint8_t *p, size_t n, const uint8_t *cp, size_t cn) 
     [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
     return startRequest(request, Auth, callback);
 #else
-    if (isolated() || !(NSApp.keyWindow ?: NSApp.mainWindow)) return 0;
+    if (isolated() || !presentationWindow()) return 0;
     HBOperation *op = begin(Auth);
     if (!op) return 0;
     __weak HBOperation *weak = op;
