@@ -18,13 +18,12 @@ priv fn footer_target(index: u64) -> Target {
 }
 
 priv fn tab_target(tabs: Tabs, dx: f64) -> Target {
-    let x = -tabs.offset
-    for i in 0..tabs.items.len() {
-        x += tabs.items[i].width
-        if dx < x {
-            if dx >= x - 26.0 && dx < x - 8.0 { return Target { control: .Close, index: i } }
-            return Target { control: .Tab, index: i }
-        }
+    let i = tab_at(tabs, dx + tabs.offset)
+    if i < tabs.items.len() {
+        let item = tabs.items[i]
+        let right = item.left + item.width - tabs.offset
+        if dx >= right - 26.0 && dx < right - 8.0 { return Target { control: .Close, index: i } }
+        return Target { control: .Tab, index: i }
     }
     Target { control: .Drag }
 }

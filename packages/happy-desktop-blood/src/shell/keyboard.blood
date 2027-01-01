@@ -21,22 +21,21 @@ priv fn next_focus(s: State, backwards: bool) -> Focus {
     }
 }
 
-priv fn tab_shortcut(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) -> bool needs { happy.Platform } {
-    let count = s.tabs.items.len()
+priv fn tab_command(mut tabs: Tabs, e: happy.ui.Event, now: u64) -> bool {
+    let count = tabs.items.len()
     if count == 0 { return false }
-    let index = s.tabs.active
+    let index = tabs.active
     if e.text == "w" || e.text == "W" {
-        close_tab(mut s.tabs, index, happy.io.wall_ms())
+        close_tab(mut tabs, index, now)
     } else if e.text == "Tab" || e.text == "[" || e.text == "]" || e.text == "{" || e.text == "}" {
         let backwards = (e.text == "Tab" && e.shift) || e.text == "[" || e.text == "{"
         let next = if backwards { (index + count - 1) % count } else { (index + 1) % count }
-        select_tab(mut s.tabs, next, happy.io.wall_ms())
+        select_tab(mut tabs, next, now)
     } else if e.text.len() == 1 && e.text.byte(0) >= 49 && e.text.byte(0) <= 57 {
         let n = e.text.byte(0).to_u64() - 49
         let at = if n == 8 { count - 1 } else { n }
-        select_tab(mut s.tabs, at, happy.io.wall_ms())
+        select_tab(mut tabs, at, now)
     } else { return false }
-    geometry_changed(mut s, store, e)
     true
 }
 
@@ -96,7 +95,7 @@ priv fn workspace_key(mut s: State, mut store: happy.workspace.Store, e: happy.u
         else if e.text == "," { show_settings(mut s, .General) }
         else if e.text == "s" || e.text == "S" { toggle_sidebar(mut s, store, e) }
         else if e.text == "n" || e.text == "N" || e.text == "t" { new_tab(mut s, store, e) }
-        else { let _ = tab_shortcut(mut s, store, e) }
+        else if tab_command(mut s.tabs, e, happy.io.wall_ms()) { geometry_changed(mut s, store, e) }
         return
     }
     if e.text == "Escape" { s.focus = .Content; s.keyboard = false; return }

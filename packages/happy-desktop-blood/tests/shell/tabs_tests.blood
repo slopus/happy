@@ -26,3 +26,37 @@ test "new tabs remain distinct and old visits are bounded" {
     let recent = search_visits(tabs, Sidebar {}, happy.workspace.new())
     assert recent.len() == 50 && recent[0].id == "task-68" && recent[49].id == "task-19"
 }
+
+test "the active tab remains fully visible through narrow resize, cycle, close and restore" {
+    let store = long_store(18)
+    let s = new()
+    reindex(mut s.side, store)
+    for i in 0..18 {
+        open_tab(mut s.tabs, row_tab(store.rows[i]), i)
+        s.tabs.items[i].natural = 288.0
+    }
+    position_tabs(mut s.tabs, 370.0)
+    assert tab_at(s.tabs, s.tabs.offset) == 16
+    assert tab_target(s.tabs, 353.0) == Target { control: .Close, index: 17 }
+    position_tabs(mut s.tabs, 136.0)
+    assert s.tabs.items[17].left == s.tabs.offset && s.tabs.items[17].width == 136.0
+    let key = happy.ui.Event { kind: .Key, text: "Tab", ctrl: true }
+    assert tab_command(mut s.tabs, key, 40)
+    position_tabs(mut s.tabs, 136.0)
+    assert s.tabs.active == 0 && s.tabs.offset == 0.0
+    key.shift = true
+    assert tab_command(mut s.tabs, key, 41)
+    position_tabs(mut s.tabs, 136.0)
+    assert tab_target(s.tabs, 30.0) == Target { control: .Tab, index: 17 }
+    key.text = "w"
+    assert tab_command(mut s.tabs, key, 42)
+    position_tabs(mut s.tabs, 136.0)
+    assert s.tabs.active == 16 && s.tabs.items[16].left == s.tabs.offset
+    let restored = new()
+    apply_view(mut restored, store, save_view(s), 560.0)
+    for item in mut restored.tabs.items { item.natural = 288.0 }
+    position_tabs(mut restored.tabs, 930.0)
+    assert restored.tabs.active == 16 && restored.tabs.items[16].width == 288.0
+    assert restored.tabs.items[16].left + 288.0 == restored.tabs.offset + 930.0
+    assert tab_target(restored.tabs, 913.0) == Target { control: .Close, index: 16 }
+}
