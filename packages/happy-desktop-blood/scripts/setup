@@ -9,7 +9,8 @@ skill=$TOOLS/skills/bleed-design/SKILL.md
 fetch_checked() {
     local digest=$1 path=$2 url=$3
     if [[ ! -f $path ]]; then
-        curl --fail --silent --show-error --location --proto '=https' --retry 2 "$url" -o "$TMPDIR/download"
+        shift 3
+        curl --fail --silent --show-error --location --proto '=https' --retry 2 "$@" "$url" -o "$TMPDIR/download"
         printf '%s  %s\n' "$digest" "$TMPDIR/download" | shasum -a 256 -c -
         mkdir -p "$(dirname "$path")"
         mv "$TMPDIR/download" "$path"
@@ -29,4 +30,16 @@ ln -sfn ../0.0.25/share/skill "$TOOLS/skills/blood"
 [[ $(blood --version) == 'blood 0.0.25 '* ]]
 blood --version
 "$BLOOD_CC" --version | head -1
-"${BLOOD_WASM_LD:?Set BLOOD_WASM_LD to your wasm-ld executable}" --version
+if [[ -z ${BLOOD_WASM_LD:-} ]]; then
+    # Public GHCR bottle. Use its anonymous download header, never a user token.
+    digest=f2ef7f57a9d2e03f0bd88fb5ee03450203f608b87c627c5db4821c5ac0055352
+    bottle=$TOOLS/lld-23.1.8.tar.gz
+    test -e /opt/homebrew/opt/llvm/lib/libLLVM.23.1.dylib || { echo 'Provide Homebrew LLVM 23 or set BLOOD_WASM_LD to a compatible linker.' >&2; exit 1; }
+    fetch_checked "$digest" "$bottle" "https://ghcr.io/v2/homebrew/core/lld/blobs/sha256:$digest" -H 'Authorization: Bearer QQ=='
+    tar -xzf "$bottle" -C "$TMPDIR"
+    scripts/relocate-lld "$TMPDIR/lld/23.1.8"
+    mkdir -p "$TOOLS/lld"
+    mv "$TMPDIR/lld/23.1.8" "$TOOLS/lld/"
+    BLOOD_WASM_LD=$TOOLS/lld/23.1.8/bin/wasm-ld
+fi
+"$BLOOD_WASM_LD" --version

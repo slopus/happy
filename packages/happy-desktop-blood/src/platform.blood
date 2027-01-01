@@ -5,6 +5,8 @@ namespace happy
 pub extern service Platform {
     fn slot(value: u64) -> u64 = "hb_slot"
     fn wake(delay_ms: u32) = "hb_wake"
+    fn drag() = "hb_drag"
+
     fn invalidate() = "hb_invalidate"
     fn rect(x: f64, y: f64, w: f64, h: f64, radius: f64, color: u32) = "hb_rect"
     fn stroke(x: f64, y: f64, w: f64, h: f64, radius: f64, line_width: f64, color: u32) = "hb_stroke"

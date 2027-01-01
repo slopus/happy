@@ -33,3 +33,4 @@ pub fn restore() needs { happy.Platform } { happy.Platform.restore() }
 pub fn cursor(kind: u32) needs { happy.Platform } { happy.Platform.cursor(kind) }
 pub fn invalidate() needs { happy.Platform } { happy.Platform.invalidate() }
 pub fn wake(delay_ms: u32) needs { happy.Platform } { happy.Platform.wake(delay_ms) }
+pub fn drag() needs { happy.Platform } { happy.Platform.drag() }

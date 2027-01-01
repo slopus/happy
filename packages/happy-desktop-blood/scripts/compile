@@ -2,6 +2,8 @@
 # the Wasm-only linker flags never enter the native static library.
 compile_both() {
     local src=$1 out=$2
+    local flags=(--release --opt 2)
+    if [[ ${HB_DEV:-0} == 1 ]]; then flags=(--dev --lto off); fi
     mkdir -p "$out" "$TMPDIR/pkg"
     cp -R "$src" "$TMPDIR/pkg/src"
     cp "$ROOT/package.blood" "$TMPDIR/pkg/"
@@ -10,10 +12,10 @@ compile_both() {
         export BLOOD_DB=$(mktemp -d "$CACHE/db/stage.XXXXXXXX")
         trap 'rm -rf "$BLOOD_DB"' EXIT
 
-        blood build happy --emit staticlib --emit-header "$out/happy.h" --dev -o "$out/happy.a"
+        blood build happy --emit staticlib --emit-header "$out/happy.h" "${flags[@]}" -o "$out/happy.a"
         sed -i '' '/symbols: /a\
         common: Link { ld_flags: ["--allow-undefined"] }\
 ' package.blood
-        blood build happy --target wasm32-unknown-unknown --emit cdylib --dev -o "$out/happy.wasm"
+        blood build happy --target wasm32-unknown-unknown --emit cdylib "${flags[@]}" -o "$out/happy.wasm"
     )
 }

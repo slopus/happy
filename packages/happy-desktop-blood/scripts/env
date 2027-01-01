@@ -12,9 +12,7 @@ export TMPDIR TMP="$TMPDIR" TEMP="$TMPDIR"
 export BLOOD_TOOLCHAIN=local BLOOD_CACHE_DIR="$CACHE/cache" BLOOD_DB="$CACHE/db/application"
 export BLOOD_CC=${BLOOD_CC:-/usr/bin/clang}
 export PATH="$TOOLS/0.0.25:/opt/homebrew/bin:$PATH"
-if [[ -z ${BLOOD_WASM_LD:-} ]]; then
-    for candidate in "$(command -v wasm-ld || true)" /opt/homebrew/opt/lld*/bin/wasm-ld /opt/homebrew/share/android-commandlinetools/ndk/*/toolchains/llvm/prebuilt/darwin-x86_64/bin/wasm-ld; do
-        if [[ -x $candidate ]]; then export BLOOD_WASM_LD=$candidate; break; fi
-    done
+if [[ -z ${BLOOD_WASM_LD:-} && -x $TOOLS/lld/23.1.8/bin/wasm-ld ]]; then
+    export BLOOD_WASM_LD=$TOOLS/lld/23.1.8/bin/wasm-ld
 fi
 cd "$ROOT"
