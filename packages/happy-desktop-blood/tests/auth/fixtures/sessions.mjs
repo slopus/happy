@@ -39,7 +39,7 @@ function sessionCookie(id = '') {
     return `fixture_session=${id}; HttpOnly; SameSite=Strict; Path=/${id ? '' : '; Max-Age=0'}`;
 }
 
-export function createSessions({ picker, webServer }) {
+export function createSessions({ picker, webServer, sharedStudio = false }) {
     const codes = new Map();
     const identities = new Map();
     const access = new Map();
@@ -49,6 +49,10 @@ export function createSessions({ picker, webServer }) {
     // A login chooses an account, never the host that accepted the browser request.
     // A separate listener and browser context represent a different web origin.
     const host = membership(webServer);
+    const members = new Map([[host.account.accountId, host.server]]);
+    if (sharedStudio && webServer === 'studio') {
+        members.set(membership('harbor').account.accountId, { ...host.server, userId: 'u55555555555555555555555' });
+    }
     let selected = host;
     let outcome = 'allow';
     let listing = 'ready';
@@ -177,11 +181,12 @@ export function createSessions({ picker, webServer }) {
             handoffs.delete(ticket);
             if (!pending || pending.expires <= now() || cookie(headers, 'fixture_nonce') !== pending.proof) return unauthorized;
             browsers.delete(id);
-            if (!picker && pending.account.accountId !== host.account.accountId) {
+            const member = members.get(pending.account.accountId);
+            if (!picker && !member) {
                 return { status: 403, headers: { 'Set-Cookie': sessionCookie() }, body: { code: 'not_a_member' } };
             }
             const next = nonce();
-            browsers.set(next, { account: pending.account, server: picker ? undefined : host.server, expires: now() + ttl });
+            browsers.set(next, { account: pending.account, server: picker ? undefined : member, expires: now() + ttl });
             return { status: 302, headers: {
                 'Set-Cookie': [sessionCookie(next), 'fixture_nonce=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'],
                 Location: '/',
