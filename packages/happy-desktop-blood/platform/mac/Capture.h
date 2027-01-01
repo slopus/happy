@@ -51,7 +51,7 @@ static void capture(void) {
             @"width":@(bounds.size.width), @"height":@(bounds.size.height), @"scale":@(window.backingScaleFactor),
             @"visible":@(window.visible), @"occluded":@(!(window.occlusionState & NSWindowOcclusionStateVisible)),  @"key":@(window.keyWindow), @"flags":@(flags()),
             @"closeButton":@[@(close.x), @(close.y)], @"startupMS":@(started - launched),
-            @"elapsedMS":@(elapsed), @"eventCount":@(eventCount), @"drawCount":@(drawCount),
+            @"launchStagesMS":launchStages, @"elapsedMS":@(elapsed), @"eventCount":@(eventCount), @"drawCount":@(drawCount),
             @"draws":draws, @"inputs":inputs, @"drawDurationMS":drawStats(),
             @"displayHz":@(window.screen.maximumFramesPerSecond), @"displayLinkFrames":@(linkFrames),
             @"timerFrames":@(timerFrames), @"inputCount":@(inputCount)
