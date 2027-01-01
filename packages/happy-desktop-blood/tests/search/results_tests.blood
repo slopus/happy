@@ -18,25 +18,25 @@ priv fn studio() -> happy.workspace.Store {
 
 test "visits replace actions and numbered shortcuts skip commands" {
     let store = studio()
-    let fresh = project(store, [], false, true, "", .Everything)
+    let fresh = project(store, index_for(store), [], false, true, "", .Everything)
     assert fresh.lines.len() == 3 && fresh.numbered.is_empty()
     assert fresh.lines[0].choice.action is .NewTask
     assert fresh.lines[1].choice.title == "Hide sidebar"
     assert fresh.lines[2].choice.action is .Settings(.General)
     let r = Recent { kind: .Task, id: "tokens", title: "Update design tokens", visited_at: 42 }
-    let recent = project(store, [r.clone(), r.clone()], false, true, "", .Everything)
+    let recent = project(store, index_for(store), [r.clone(), r.clone()], false, true, "", .Everything)
     assert recent.lines.len() == 1 && recent.lines[0].heading == "Recent"
     assert recent.lines[0].choice.shortcut == "⌘1"
     assert recent.lines[0].choice.visited_at == 42
     store.rows.push(happy.workspace.Row { id: "intro", kind: .Task, title: "A New Tab" })
-    let mixed = project(store, [], true, true, "new tab", .Everything)
+    let mixed = project(store, index_for(store), [], true, true, "new tab", .Everything)
     assert mixed.lines[0].choice.action is .NewTask
     assert mixed.numbered.len() == 1 && mixed.numbered[0] == 1
 }
 
 test "local hits arrive immediately and remote matches retain destination identity" {
     let store = studio()
-    let local = project(store, [], false, true, "design", .Everything)
+    let local = project(store, index_for(store), [], false, true, "design", .Everything)
     assert local.lines.len() == 2 && local.height == 124.0
     assert local.lines[0].heading == "Results" && local.lines[0].choice.title == "Design review"
     assert local.lines[1].choice.shortcut == "⌘2" && local.lines[1].choice.avatar == "Avery Chen"
@@ -47,28 +47,28 @@ test "local hits arrive immediately and remote matches retain destination identi
             happy.workspace.Hit { id: "p", kind: .Page, title: "Unknown route" },
         ],
     }
-    let full = project(store, [], false, true, "design", .Everything)
+    let full = project(store, index_for(store), [], false, true, "design", .Everything)
     assert full.lines.len() == 3
     let .Open(message) = full.lines[2].choice.action else { assert false; return }
     assert message.message_id == "m" && message.channel_id == "general"
-    let stale = project(store, [], false, true, "xyzzy", .Everything)
+    let stale = project(store, index_for(store), [], false, true, "xyzzy", .Everything)
     assert stale.lines.is_empty() && stale.notice == "No results"
-    let other_scope = project(store, [], false, true, "design", .Channels)
+    let other_scope = project(store, index_for(store), [], false, true, "design", .Channels)
     assert other_scope.lines.is_empty()
 }
 
 test "scopes use the available directory without a query and failures keep local work usable" {
     let store = studio()
-    let persons = project(store, [], false, false, "", .People)
+    let persons = project(store, index_for(store), [], false, false, "", .People)
     assert persons.lines.len() == 1 && persons.lines[0].choice.title == "Sam Rivera"
-    let channels = project(store, [], false, false, "", .Channels)
+    let channels = project(store, index_for(store), [], false, false, "", .Channels)
     assert channels.lines.len() == 1 && channels.lines[0].choice.title == "general"
-    let artifacts = project(store, [], false, false, "", .Artifacts)
+    let artifacts = project(store, index_for(store), [], false, false, "", .Artifacts)
     assert artifacts.lines.is_empty() && artifacts.notice == "Nothing recent yet"
     store.search = happy.workspace.Search { query: "design", phase: .Failed, error: "Offline" }
-    let local = project(store, [], false, false, "design", .Everything)
+    let local = project(store, index_for(store), [], false, false, "design", .Everything)
     assert local.lines.len() == 2 && local.failed && local.detail == "Offline"
     store.search = happy.workspace.Search { query: "xyzzy", phase: .Loading }
-    let pending = project(store, [], false, false, "xyzzy", .Everything)
+    let pending = project(store, index_for(store), [], false, false, "xyzzy", .Everything)
     assert pending.lines.is_empty() && pending.notice == "Searching…"
 }
