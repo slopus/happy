@@ -47,11 +47,12 @@ pub fn draw_animated_control(m: ControlMotion, store: happy.workspace.Store, pre
             let start = left + 2.0 + step * i.to_f64()
             let selected = i == current
             let fill = fraction(m, pref, i, false, selected)
+            if selected { happy.ui.shadow(start, cy - 12.0, step - 2.0, 24.0, 6.0, 0.0, 1.0, 2.0, 0x0000001a) }
             if fill > 0.0 {
                 happy.ui.rect(start, cy - 12.0, step - 2.0, 24.0, 6.0, happy.controls.mix_color(0, p.surface, fill))
                 happy.ui.stroke(start + 0.5, cy - 11.5, step - 3.0, 23.0, 5.5, 1.0, happy.controls.mix_color(0, p.modal_border, fill))
             }
-            if selected && focused { happy.ui.stroke(start, cy - 12.0, step - 2.0, 24.0, 6.0, 2.0, p.focus) }
+            if selected && focused { happy.ui.stroke(start, cy - 12.0, step - 2.0, 24.0, 6.0, 2.0, p.info) }
             let emphasis = fraction(m, pref, i, true, selected || m.over == .Some((pref, i)))
             let ink = if !enabled { p.tertiary } else { happy.controls.mix_color(p.secondary, p.text, emphasis) }
             happy.controls.center(choice_label(pref, i), start + step * 0.5 - 1.0, cy, 12.0, 600, ink)
@@ -59,13 +60,12 @@ pub fn draw_animated_control(m: ControlMotion, store: happy.workspace.Store, pre
         return
     }
     let on = current == 1
-    let inactive: u32 = if p.dark { 0x3a393fff } else { 0x8a8a8aff }
     let active: u32 = if p.dark { 0x1976d2ff } else { p.accent }
     let travel = fraction(m, pref, 1, false, on)
-    let track = if !enabled { p.divider } else { happy.controls.mix_color(inactive, active, travel) }
+    let track = if !enabled { p.divider } else { happy.controls.mix_color(p.switch_inactive, active, travel) }
     happy.ui.rect(left, cy - 8.0, 28.0, 16.0, 8.0, track)
     if !on { happy.ui.stroke(left + 0.5, cy - 7.5, 27.0, 15.0, 7.5, 1.0, p.divider) }
     let thumb = left + 2.0 + 12.0 * travel
     happy.ui.rect(thumb, cy - 6.0, 12.0, 12.0, 6.0, 0xffffffff)
-    if focused { happy.ui.stroke(left - 3.0, cy - 11.0, 34.0, 22.0, 11.0, 2.0, p.focus) }
+    if focused { happy.ui.stroke(left - 3.0, cy - 11.0, 34.0, 22.0, 11.0, 2.0, p.info) }
 }
