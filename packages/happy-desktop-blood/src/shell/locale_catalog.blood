@@ -107,8 +107,9 @@ priv fn catalog_label(locale: str, english: str) -> str {
             "Updates" => localized_label(locale, "Updates", "Nouvelles", "Novedades", "Aggiornamenti", "Atualizações", "Novetats", "Aktualności", "Обновления", "更新", "업데이트", "更新", "更新", english),
             "Private" => localized_label(locale, "Privat", "Privé", "Privado", "Privato", "Privado", "Privat", "Prywatny", "Личный", "プライベート", "개인", "私人", "私人", english),
             "Account" => localized_label(locale, "Konto", "Compte", "Cuenta", "Account", "Conta", "Compte", "Konto", "Аккаунт", "アカウント", "계정", "账户", "帳號", english),
-            "Browser" => localized_label(locale, "Browser", "Navigateur", "Navegador", "Browser", "Navegador", "Navegador", "Przeglądarka", "В браузере", "ブラウザ", "브라우저", "浏览器", "瀏覽器", english),
+            "Browser" => localized_label(locale, "Browser", "Navigateur", "Navegador", "Browser", "Navegador", "Navegador", "Przeglądarka", "Браузер", "ブラウザ", "브라우저", "浏览器", "瀏覽器", english),
             "Results" => localized_label(locale, "Ergebnisse", "Résultats", "Resultados", "Risultati", "Resultados", "Resultats", "Wyniki", "Результаты", "結果", "결과", "结果", "結果", english),
+            "Changes" => localized_label(locale, "Änderungen", "Modifications", "Cambios", "Modifiche", "Alterações", "Canvis", "Zmiany", "Изменения", "変更", "변경 사항", "更改", "變更", english),
             "Channel" => localized_label(locale, "Kanal", "Canal", "Canal", "Canale", "Canal", "Canal", "Kanał", "Канал", "チャンネル", "채널", "频道", "頻道", english),
             "Members" => localized_label(locale, "Mitglieder", "Membres", "Miembros", "Membri", "Membros", "Membres", "Członkowie", "Участники", "メンバー", "멤버", "成员", "成員", english),
             "Widgets" => localized_label(locale, "Widgets", "Widgets", "Widgets", "Widget", "Widgets", "Ginys", "Widżety", "Виджеты", "ウィジェット", "위젯", "小组件", "小工具", english),
@@ -129,22 +130,27 @@ priv fn catalog_label(locale: str, english: str) -> str {
             "Overview" => localized_label(locale, "Übersicht", "Aperçu", "Resumen", "Panoramica", "Visão geral", "Resum", "Przegląd", "Обзор", "概要", "개요", "概览", "概覽", english),
             "Activity" => localized_label(locale, "Aktivität", "Activité", "Actividad", "Attività", "Atividade", "Activitat", "Aktywność", "Активность", "アクティビティ", "활동", "活动", "活動", english),
             "Advanced" => localized_label(locale, "Erweitert", "Avancé", "Avanzado", "Avanzate", "Avançado", "Avançat", "Zaawansowane", "Дополнительно", "詳細設定", "고급", "高级", "進階", english),
+            "Web page" => localized_label(locale, "Webseite", "Page web", "Página web", "Pagina web", "Página da web", "Pàgina web", "Strona internetowa", "Веб-страница", "Webページ", "웹 페이지", "网页", "網頁", english),
             "Navigate" => localized_label(locale, "Navigieren", "Naviguer", "Navegar", "Naviga", "Navegar", "Navega", "Przejdź", "Перейти", "移動", "이동", "导航", "瀏覽", english),
             "Midnight" => localized_label(locale, "Mitternacht", "Minuit", "Medianoche", "Mezzanotte", "Meia-noite", "Mitjanit", "Północ", "Полночь", "ミッドナイト", "미드나이트", "午夜", "午夜", english),
             _ => english.clone(),
         },
         9 => match english {
             "Copy link" => localized_label(locale, "Link kopieren", "Copier le lien", "Copiar enlace", "Copia link", "Copiar link", "Copia l'enllaç", "Kopiuj link", "Копировать ссылку", "リンクをコピー", "링크 복사", "复制链接", "複製連結", english),
+            "Show more" => localized_label(locale, "Mehr anzeigen", "Afficher plus", "Ver más", "Mostra altro", "Mostrar mais", "Mostra'n més", "Pokaż więcej", "Показать больше", "さらに表示", "더 보기", "显示更多", "顯示更多", english),
             "Try again" => localized_label(locale, "Erneut versuchen", "Réessayer", "Volver a intentarlo", "Riprova", "Tentar novamente", "Torna-ho a provar", "Spróbuj ponownie", "Попробовать снова", "もう一度試す", "다시 시도", "再试一次", "再試一次", english),
             "Saving…" => localized_label(locale, "Wird gespeichert…", "Enregistrement…", "Guardando…", "Salvataggio…", "Salvando…", "S'està desant…", "Zapisywanie…", "Сохранение…", "保存中…", "저장 중…", "正在保存…", "正在儲存…", english),
             "Artifacts" => localized_label(locale, "Artefakte", "Artefacts", "Artefactos", "Artefatti", "Artefatos", "Artefactes", "Artefakty", "Артефакты", "アーティファクト", "아티팩트", "产物", "產物", english),
             "Automatic" => localized_label(locale, "Automatisch", "Automatique", "Automático", "Automatico", "Automático", "Automàtic", "Automatycznie", "Автоматически", "自動", "자동", "自动", "自動", english),
             "Git email" => localized_label(locale, "Git-E-Mail", "E-mail Git", "Correo de Git", "Email Git", "E-mail do Git", "Correu de Git", "E-mail Git", "Эл. почта Git", "Git メールアドレス", "Git 이메일", "Git 电子邮件", "Git 電子郵件", english),
             "Your name" => localized_label(locale, "Dein Name", "Votre nom", "Tu nombre", "Il tuo nome", "Seu nome", "El teu nom", "Imię i nazwisko", "Ваше имя", "名前", "이름", "你的名字", "你的名字", english),
+            "All files" => localized_label(locale, "Alle Dateien", "Tous les fichiers", "Todos los archivos", "Tutti i file", "Todos os arquivos", "Tots els fitxers", "Wszystkie pliki", "Все файлы", "すべてのファイル", "모든 파일", "所有文件", "所有檔案", english),
+            "All Files" => localized_label(locale, "Alle Dateien", "Tous les fichiers", "Todos los archivos", "Tutti i file", "Todos os arquivos", "Tots els fitxers", "Wszystkie pliki", "Все файлы", "すべてのファイル", "모든 파일", "所有文件", "所有檔案", english),
             "Close tab" => localized_label(locale, "Tab schließen", "Fermer l’onglet", "Cerrar pestaña", "Chiudi scheda", "Fechar aba", "Tanca la pestanya", "Zamknij kartę", "Закрыть вкладку", "タブを閉じる", "탭 닫기", "关闭标签页", "關閉分頁", english),
             _ => english.clone(),
         },
         10 => match english {
+            "Loading…" => localized_label(locale, "Wird geladen…", "Chargement…", "Cargando…", "Caricamento…", "Carregando…", "S'està carregant…", "Ładowanie…", "Загрузка…", "読み込み中…", "불러오는 중…", "正在加载…", "正在載入…", english),
             "No devices" => localized_label(locale, "Keine Geräte", "Aucun appareil", "No hay dispositivos", "Nessun dispositivo", "Nenhum dispositivo", "Cap dispositiu", "Brak urządzeń", "Нет устройств", "デバイスはありません", "기기 없음", "没有设备", "沒有裝置", english),
             "Appearance" => localized_label(locale, "Darstellung", "Apparence", "Apariencia", "Aspetto", "Aparência", "Aparença", "Wygląd", "Оформление", "外観", "모양", "外观", "外觀", english),
             "Scrollbars" => localized_label(locale, "Scrollbalken", "Barres de défilement", "Barras de desplazamiento", "Barre di scorrimento", "Barras de rolagem", "Barres de desplaçament", "Paski przewijania", "Полосы прокрутки", "スクロールバー", "스크롤 막대", "滚动条", "捲軸", english),
@@ -207,6 +213,8 @@ priv fn catalog_label(locale: str, english: str) -> str {
         18 => match english {
             "Nothing recent yet" => localized_label(locale, "Noch nichts Neues", "Rien de récent pour l’instant", "Aún no hay nada reciente", "Ancora niente di recente", "Ainda não há nada recente", "Encara no hi ha res recent", "Brak ostatnich elementów", "Пока ничего недавнего", "最近の項目はまだありません", "아직 최근 항목이 없어요", "暂无最近项目", "尚無最近項目", english),
             "Sign in with Apple" => localized_label(locale, "Mit Apple anmelden", "Se connecter avec Apple", "Iniciar sesión con Apple", "Accedi con Apple", "Iniciar sessão com a Apple", "Inicia la sessió amb Apple", "Zaloguj się przez Apple", "Войти с Apple", "Apple でサインイン", "Apple로 로그인", "通过 Apple 登录", "使用 Apple 登入", english),
+            "Skills unavailable" => localized_label(locale, "Skills nicht verfügbar", "Compétences indisponibles", "Habilidades no disponibles", "Skill non disponibili", "Skills indisponíveis", "Habilitats no disponibles", "Umiejętności niedostępne", "Навыки недоступны", "スキルを取得できません", "스킬을 불러올 수 없음", "技能不可用", "無法取得技能", english),
+            "Address and search" => localized_label(locale, "Adresse und Suche", "Adresse et recherche", "Dirección y búsqueda", "Indirizzo e ricerca", "Endereço e busca", "Adreça i cerca", "Adres i wyszukiwanie", "Адрес и поиск", "アドレスと検索", "주소 및 검색", "地址和搜索", "網址與搜尋", english),
             _ => english.clone(),
         },
         19 => match english {
@@ -232,6 +240,8 @@ priv fn catalog_label(locale: str, english: str) -> str {
         },
         21 => match english {
             "Shimmer active titles" => localized_label(locale, "Aktive Titel schimmern lassen", "Faire scintiller les titres actifs", "Destello en títulos activos", "Effetto luccichio sui titoli attivi", "Brilho nos títulos ativos", "Brillantor als títols actius", "Połysk aktywnych tytułów", "Мерцание активных названий", "実行中のタイトルを光らせる", "실행 중인 제목 반짝임", "活动标题微光效果", "活動標題微光效果", english),
+            "Reading the skills…" => localized_label(locale, "Skills werden geladen…", "Lecture des compétences…", "Leyendo las habilidades…", "Lettura delle skill…", "Lendo as skills…", "Llegint les habilitats…", "Wczytywanie umiejętności…", "Загрузка навыков…", "スキルを読み込み中…", "스킬 읽는 중…", "正在读取技能…", "正在讀取技能…", english),
+            "Search or enter a URL" => localized_label(locale, "Suchen oder URL eingeben", "Rechercher ou saisir une URL", "Busca o introduce una URL", "Cerca o inserisci un URL", "Pesquise ou digite uma URL", "Cerca o introdueix un URL", "Wyszukaj lub wpisz adres URL", "Введите запрос или URL", "検索またはURLを入力", "검색어 또는 URL 입력", "搜索或输入网址", "搜尋或輸入網址", english),
             _ => english.clone(),
         },
         23 => match english {
@@ -255,6 +265,7 @@ priv fn catalog_label(locale: str, english: str) -> str {
         27 => match english {
             "Reading the repositories…" => localized_label(locale, "Repositorys werden geladen…", "Lecture des dépôts…", "Leyendo los repositorios…", "Lettura dei repository…", "Lendo os repositórios…", "S'estan llegint els repositoris…", "Odczytywanie repozytoriów…", "Чтение репозиториев…", "リポジトリを読み込んでいます…", "저장소 읽는 중…", "正在读取仓库…", "正在讀取存放庫…", english),
             "Join other people’s tasks" => localized_label(locale, "Aufgaben anderer beitreten", "Rejoindre les tâches des autres", "Unirse a tareas de otras personas", "Partecipa alle attività di altre persone", "Entrar em tarefas de outras pessoas", "Uneix-te a les tasques d'altres persones", "Dołączaj do zadań innych osób", "Присоединяться к чужим задачам", "ほかの人のタスクに参加", "다른 사람의 작업에 참여", "加入他人的任务", "加入他人的任務", english),
+            "Agents can't use this skill" => localized_label(locale, "Agenten können diesen Skill nicht nutzen", "Les agents ne peuvent pas utiliser cette compétence", "Los agentes no pueden usar esta habilidad", "Gli agenti non possono usare questa skill", "Os agentes não podem usar esta skill", "Els agents no poden fer servir aquesta habilitat", "Agenci nie mogą używać tej umiejętności", "Агенты не могут использовать этот навык", "エージェントはこのスキルを使用できません", "에이전트가 이 스킬을 쓸 수 없어요", "智能体无法使用此技能", "代理程式無法使用此技能", english),
             _ => english.clone(),
         },
         29 => match english {
@@ -309,6 +320,10 @@ priv fn catalog_label(locale: str, english: str) -> str {
         },
         50 => match english {
             "Try another word, or open a section from the list." => localized_label(locale, "Versuche ein anderes Wort oder öffne einen Bereich aus der Liste.", "Essayez un autre mot ou ouvrez une section de la liste.", "Prueba con otra palabra o abre una sección de la lista.", "Prova un'altra parola o apri una sezione dall'elenco.", "Tente outra palavra ou abra uma seção da lista.", "Prova una altra paraula o obre una secció de la llista.", "Spróbuj innego słowa albo otwórz sekcję z listy.", "Попробуйте другое слово или откройте раздел из списка.", "別の言葉で試すか、一覧からセクションを開いてください。", "다른 단어로 검색하거나 목록에서 섹션을 여세요.", "换个词试试，或从列表中打开一个分类。", "換個詞試試，或從列表中打開一個分類。", english),
+            _ => english.clone(),
+        },
+        52 => match english {
+            "What agents know how to do, as folders under /skills" => localized_label(locale, "Was Agenten können, als Ordner unter /skills", "Ce que les agents savent faire, sous forme de dossiers dans /skills", "Lo que saben hacer los agentes, como carpetas en /skills", "Ciò che gli agenti sanno fare, come cartelle in /skills", "O que os agentes sabem fazer, como pastas em /skills", "Què saben fer els agents, com a carpetes a /skills", "Co potrafią agenci — jako foldery w /skills", "Что умеют агенты — в виде папок в /skills", "エージェントができること（/skills 以下のフォルダ）", "에이전트가 할 수 있는 일, /skills 아래 폴더로 관리", "智能体掌握的能力，以 /skills 下的文件夹形式存放", "代理程式具備的能力，以 /skills 下的資料夾形式存放", english),
             _ => english.clone(),
         },
         53 => match english {
