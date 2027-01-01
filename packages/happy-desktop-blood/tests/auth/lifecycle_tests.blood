@@ -119,3 +119,11 @@ test "Switching clears the public identity and covers all delayed restore work" 
         assert !accepts_login(s) && connection(s).is_none()
     }
 }
+
+test "A denied membership drops just its server family" {
+    let s = State { saved: Saved { account_id: "owner", account: Grant { refresh_token: "account" }, server_id: "old", server_name: "orbit", server: Grant { access_token: "access", refresh_token: "refresh" }, server_expires: 4000 } }
+    discard_server(mut s)
+    assert s.saved.account_id == "owner" && s.saved.account.refresh_token == "account"
+    assert s.saved.server_id.is_empty() && s.saved.server_name.is_empty() && s.saved.server_expires == 0
+    assert s.saved.server.access_token.is_empty() && s.saved.server.refresh_token.is_empty()
+}
