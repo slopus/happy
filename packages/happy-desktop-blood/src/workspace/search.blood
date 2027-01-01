@@ -35,6 +35,21 @@ priv fn search_body(search: Search, limit: u64) -> str {
     std.json.encode(SearchBody { q: search.query.clone(), types: search_types(search.scope), limit: limit })
 }
 
+priv fn workspace_trim(value: str) -> str {
+    let start: u64 = 0
+    let end: u64 = 0
+    let offset: u64 = 0
+    while offset < value.len() {
+        let decoded = std.text.decode_char(value, offset)
+        if !std.text.is_whitespace(decoded.c) {
+            if end == 0 { start = offset }
+            end = offset + decoded.len
+        }
+        offset += decoded.len
+    }
+    value[start..end].clone()
+}
+
 priv fn search_too_long(query: str) -> bool {
     if query.len() <= 256 { return false }
     if query.len() > 1024 { return true }
@@ -66,7 +81,7 @@ priv fn search_edit(mut s: Store, query: str, scope: SearchScope) needs { happy.
 
 pub fn search_update(mut s: Store, query: str) needs { happy.Platform } {
     let scope = s.search.scope
-    search_edit(mut s, query.trim(), scope)
+    search_edit(mut s, workspace_trim(query), scope)
 }
 
 pub fn search_scope_update(mut s: Store, scope: SearchScope) needs { happy.Platform } {
