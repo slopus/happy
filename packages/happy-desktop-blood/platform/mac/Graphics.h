@@ -260,6 +260,7 @@ void hb_ramp_text(const uint8_t *p, size_t n, double x, double y, double size, u
 // All cache bookkeeping is on the main queue. Only decoding runs off-thread.
 static NSCache *images;
 static NSMutableSet<NSString *> *pending, *visibleImages, *previousImages;
+static NSMutableSet<NSString *> *preloadedImages;
 static NSMutableDictionary<NSString *, NSValue *> *rasterSizes;
 static dispatch_queue_t decoder;
 
@@ -290,6 +291,16 @@ static CGImageRef decodeImage(NSURL *url, CGSize backing) CF_RETURNS_RETAINED {
 }
 
 static void finishImages(void) {
+    // A warm request is valid until its next paint. A path still needed after
+    // that must be referenced by the renderer, like any other bundled image.
+    if (preloadedImages.count) {
+        [preloadedImages minusSet:visibleImages];
+        for (NSString *path in preloadedImages) {
+            [images removeObjectForKey:path];
+            [rasterSizes removeObjectForKey:path];
+        }
+        [preloadedImages removeAllObjects];
+    }
     [previousImages minusSet:visibleImages];
     for (NSString *path in previousImages) {
         [images removeObjectForKey:path];
@@ -299,29 +310,37 @@ static void finishImages(void) {
     visibleImages = nil;
 }
 
-void hb_image(const uint8_t *p, size_t n, double x, double y, double w, double h, double alpha) {
-    if (!n || n > 1024 || w <= 0 || h <= 0) return;
+static id requestImage(const uint8_t *p, size_t n, double w, double h, double warmScale) {
+    if (!n || n > 1024 || !isfinite(w) || !isfinite(h) || w <= 0 || h <= 0) return nil;
     NSString *path = utf8(p, n);
     NSString *ext = path.pathExtension;
     if ((![ext isEqual:@"png"] && ![ext isEqual:@"webp"]) || path.isAbsolutePath ||
-        [path.pathComponents containsObject:@".."]) return;
+        [path.pathComponents containsObject:@".."]) return nil;
     if (!images) {
         images = [NSCache new];
         images.totalCostLimit = 56 * 1024 * 1024;
         images.countLimit = 128;
         pending = [NSMutableSet set];
+        preloadedImages = [NSMutableSet set];
         rasterSizes = [NSMutableDictionary dictionary];
         decoder = dispatch_queue_create("app.graphics.images", DISPATCH_QUEUE_SERIAL);
     }
-    if (!visibleImages) visibleImages = [NSMutableSet set];
-    BOOL reused = [visibleImages containsObject:path];
-    [visibleImages addObject:path];
+    BOOL warming = warmScale > 0;
+    BOOL reused = !warming && [visibleImages containsObject:path];
+    if (warming) {
+        if (preloadedImages.count >= 32 && ![preloadedImages containsObject:path]) return nil;
+        [preloadedImages addObject:path];
+    } else {
+        if (!visibleImages) visibleImages = [NSMutableSet set];
+        [visibleImages addObject:path];
+    }
     id cached = [images objectForKey:path];
     // Keep the last usable bitmap during resize. Limit each path to one
     // in-flight decode and one resident size, regardless of resize frequency.
     CGSize target = CGSizeZero;
     if ([ext isEqual:@"webp"]) {
-        CGSize pixels = CGContextConvertSizeToDeviceSpace(canvas, CGSizeMake(w, h));
+        CGSize pixels = warming ? CGSizeMake(w * warmScale, h * warmScale)
+                                : CGContextConvertSizeToDeviceSpace(canvas, CGSizeMake(w, h));
         target = CGSizeMake(round(fabs(pixels.width)), round(fabs(pixels.height)));
     }
     BOOL changed = !reused && target.width && !CGSizeEqualToSize(target, rasterSizes[path].sizeValue);
@@ -332,17 +351,27 @@ void hb_image(const uint8_t *p, size_t n, double x, double y, double w, double h
             CGImageRef image = decodeImage(url, target);
             dispatch_async(dispatch_get_main_queue(), ^{
                 [pending removeObject:path];
-                if ([previousImages containsObject:path]) {
+                BOOL visible = [previousImages containsObject:path];
+                if (visible || [preloadedImages containsObject:path]) {
                     NSUInteger bytes = image ? CGImageGetBytesPerRow(image) * CGImageGetHeight(image) : 0;
                     if (target.width) rasterSizes[path] = [NSValue valueWithSize:target];
                     [images setObject:image ? (__bridge id)image : NSNull.null forKey:path cost:bytes];
-                    if (image) hb_invalidate();
+                    if (image && visible) hb_invalidate();
                 }
                 if (image) CGImageRelease(image);
             });
         }});
     }
-    if (!cached || cached == NSNull.null || alpha <= 0) return;
+    return cached == NSNull.null ? nil : cached;
+}
+
+void hb_preload(const uint8_t *p, size_t n, double w, double h, double scale) {
+    if (isfinite(scale) && scale > 0) requestImage(p, n, w, h, scale);
+}
+
+void hb_image(const uint8_t *p, size_t n, double x, double y, double w, double h, double alpha) {
+    id cached = requestImage(p, n, w, h, 0);
+    if (!cached || alpha <= 0) return;
     CGContextSaveGState(canvas);
     CGContextSetAlpha(canvas, MIN(1, alpha));
     CGContextTranslateCTM(canvas, x, y + h);
