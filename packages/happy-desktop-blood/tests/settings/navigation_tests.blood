@@ -17,20 +17,20 @@ test "General filters only supported controls and rejects unavailable search hit
     }
 }
 
-test "Account exposes switch only in a browser with another eligible server" {
+test "Web returns to the trusted picker without requiring a second server or a destination ID" {
     let store = happy.workspace.new()
+    assert picker_action(store, false) == .None
     store.restored = true
     store.servers = [happy.session.Server { id: "studio", name: "Studio" }]
     store.server_id = "studio"
-    assert entries(store, .Account, false, false, "")[0] == .SignOut
+    assert entries(store, .Account, false, false, "")[0] == .SwitchServer
+    assert entries(store, .Account, false, false, "")[1] == .SignOut
+    assert entries(store, .Account, false, true, "switch server")[0] == .SwitchServer
+    assert picker_action(store, false) == .ServerPicker
     store.servers.push(happy.session.Server { id: "orbit", name: "Orbit" })
     assert entries(store, .Account, true, false, "")[0] == .SignOut
-    assert entries(store, .Account, false, false, "")[0] == .SwitchServer
-    let state = new()
-    open(mut state, .Account)
-    assert server_selected(mut state, store, 1) == .SwitchServer("orbit")
-    assert server_selected(mut state, store, 0) == .None
-    assert server_selected(mut state, store, 9) == .None
+    assert entries(store, .Account, true, true, "switch server").is_empty()
+    assert picker_action(store, true) == .None
 }
 
 test "Back, search and category hit bounds respect the rail and native window buttons" {
@@ -55,17 +55,16 @@ test "Back, search and category hit bounds respect the rail and native window bu
     assert pick(state, store, f, e).target == .None
 }
 
-test "Opening a page drops transient search, menu, scroll and hover state" {
+test "Opening a page drops transient search, scroll and hover state" {
     let state = new()
     search(mut state)
     state.query = happy.controls.field("quiet")
-    state.menu = true
     state.scroll = 150.0
     state.hover = Hit { target: .Back }
     open(mut state, .Sharing)
     assert state.focus == .Category(.Sharing)
     assert !state.filtering && state.query.value.is_empty()
-    assert !state.menu && state.scroll == 0.0
+    assert state.scroll == 0.0
     assert state.hover.target == .None
     let store = happy.workspace.new()
     store.restored = true
@@ -104,27 +103,6 @@ test "Keyboard focus opens search before the first character is committed" {
     assert state.focus == .Search
     assert state.filtering
     assert state.query.value.is_empty()
-}
-
-test "A long server menu follows its selection by identity or safely closes" {
-    let store = happy.workspace.new()
-    store.restored = true
-    store.server_id = "ten"
-    for name in ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"] {
-        store.servers.push(happy.session.Server { id: name.clone() })
-    }
-    let state = new()
-    begin_server_menu(mut state, store)
-    assert state.first_server == 2
-    assert state.server == 9
-    show_server(mut state, store, 8, 8)
-    store.servers = [happy.session.Server { id: "nine" }, happy.session.Server { id: "other" }]
-    reconcile_server(mut state, store, 8)
-    assert state.menu && state.server == 0 && state.first_server == 0
-    assert state.server_target == "nine"
-    store.servers = [happy.session.Server { id: "one" }, happy.session.Server { id: "two" }]
-    reconcile_server(mut state, store, 8)
-    assert !state.menu
 }
 
 test "The settings surface and palette expose no defaults until restore completes" {
@@ -227,5 +205,15 @@ test "Origin-bound web settings begin at the left edge and Mac keeps the rail" {
     let mac = frame(e, 56.0, 288.0)
     assert mac.back == 84.0 && mac.left == 344.0
     assert mac.x == 360.0 && mac.w == 888.0
-    assert web.h == mac.h
+    assert web.h == mac.h + 8.0
+    assert web.top == 40.0 && mac.top == 48.0
+    e.native = false
+    e.x = 6.0
+    e.y = 46.0
+    let store = happy.workspace.new()
+    store.restored = true
+    let state = new()
+    assert pick(state, store, web, e).target == .Search
+    e.y = 92.0
+    assert pick(state, store, web, e).target == .Category(.General)
 }

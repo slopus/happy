@@ -119,7 +119,7 @@ priv fn status_geometry(f: Frame, cy: f64, bottom: f64) -> StatusGeometry {
 priv fn status_rect(s: State, f: Frame) -> Option<StatusGeometry> {
     for row in s.form.rows {
         if row.entry == .Status {
-            let offset = 48.0 - s.scroll
+            let offset = f.top - s.scroll
             return .Some(status_geometry(f, row.cy + offset, row.top + offset + row.height))
         }
     }

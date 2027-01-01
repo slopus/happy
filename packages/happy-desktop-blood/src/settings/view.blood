@@ -16,7 +16,7 @@ priv fn tile(page: Page, search: bool, cx: f64, cy: f64, dark: bool) needs { hap
     happy.controls.icon(if search { "search" } else { icon(page) }, cx, cy, 14.0, 0xffffffff)
 }
 
-priv fn focus(s: State, target: Target) -> bool { s.keyboard && s.focus == target && !s.menu }
+priv fn focus(s: State, target: Target) -> bool { s.keyboard && s.focus == target }
 
 priv fn draw_navigation(s: State, store: happy.workspace.Store, e: happy.ui.Event, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
     let x = f.rail + 6.0
@@ -27,18 +27,18 @@ priv fn draw_navigation(s: State, store: happy.workspace.Store, e: happy.ui.Even
     happy.controls.icon("chevron-left", f.back + 14.0, 20.0, 16.0, p.secondary)
     happy.ui.text("Settings", f.back + 34.0, 20.5, 15.0, 700, p.secondary, 0)
     if s.filtering || hover == .Search {
-        happy.ui.rect(x, 54.0, w, 40.0, 6.0, if s.filtering { p.selected } else { p.hover })
+        happy.ui.rect(x, f.top + 6.0, w, 40.0, 6.0, if s.filtering { p.selected } else { p.hover })
     }
-    happy.controls.icon("search", f.rail + 22.0, 74.0, 16.0, p.secondary)
+    happy.controls.icon("search", f.rail + 22.0, f.top + 26.0, 16.0, p.secondary)
     if s.filtering {
-        happy.controls.field_draw(s.query, "Search settings", f.rail + 40.0, 74.0, f.sidebar - 80.0, 28.0, 14.0, 400, s.focus == .Search, p)
+        happy.controls.field_draw(s.query, "Search settings", f.rail + 40.0, f.top + 26.0, f.sidebar - 80.0, 28.0, 14.0, 400, s.focus == .Search, p)
     } else {
-        happy.ui.text("Search settings", f.rail + 40.0, 74.0, 14.0, 400, p.secondary, 0)
+        happy.ui.text("Search settings", f.rail + 40.0, f.top + 26.0, 14.0, 400, p.secondary, 0)
     }
     let list = pages(store, e.native)
     for i in 0..list.len() {
         let page = list[i]
-        let y = category_top(page, i)
+        let y = category_top(page, i, f)
         if page == .Members { happy.ui.text("Server", x + 10.0, y - 14.0, 11.0, 700, p.secondary, 0) }
         let active = !s.filtering && s.page == page
         if active || hover == .Category(page) {
@@ -71,20 +71,20 @@ priv fn draw_heading(s: State, store: happy.workspace.Store, f: Frame, p: happy.
     let shown = detail_w > 0.0 && detail_w + name_w <= f.w
     let total = if shown { name_w + detail_w } else { name_w }
     let start = f.x + (f.w - total) / 2.0
-    tile(s.page, s.filtering, start + 10.0, 28.0, p.dark)
-    happy.ui.text(name, start + 28.0, 28.0, 15.0, 600, p.text, 0)
+    tile(s.page, s.filtering, start + 10.0, f.top - 20.0, p.dark)
+    happy.ui.text(name, start + 28.0, f.top - 20.0, 15.0, 600, p.text, 0)
     // Keep the page title stationary through local persistence and sync acks.
     let status = notice(store)
     if status.is_empty() {
-        if shown { happy.ui.text(detail, start + name_w + 8.0, 29.0, 13.0, 400, p.secondary, 0) }
+        if shown { happy.ui.text(detail, start + name_w + 8.0, f.top - 19.0, 13.0, 400, p.secondary, 0) }
         return
     }
     let color = if !store.settings.error.is_empty() { p.danger } else { p.secondary }
     let left = start + name_w + 8.0
     if happy.ui.measure(status, 12.0, 400, 0) <= f.x + f.w - left {
-        happy.ui.text(status, left, 29.0, 12.0, 400, color, 0)
+        happy.ui.text(status, left, f.top - 19.0, 12.0, 400, color, 0)
     } else {
-        happy.controls.label(status, f.x, 45.0, f.w, 11.0, 400, color)
+        happy.controls.label(status, f.x, f.top - 3.0, f.w, 11.0, 400, color)
     }
 }
 
@@ -138,8 +138,8 @@ priv fn draw_scrollbar(s: State, store: happy.workspace.Store, height: f64, scro
 }
 
 priv fn draw_form(s: State, store: happy.workspace.Store, form: Layout, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
-    let offset = 48.0 - happy.controls.scroll(s.scroll, 0.0, form.height, f.h)
-    happy.ui.clip(f.left, 48.0, f.panel, f.h)
+    let offset = f.top - happy.controls.scroll(s.scroll, 0.0, form.height, f.h)
+    happy.ui.clip(f.left, f.top, f.panel, f.h)
     let drawn: u64 = 0
     let index: u64 = 0
     while index < form.rows.len() {
@@ -148,19 +148,19 @@ priv fn draw_form(s: State, store: happy.workspace.Store, form: Layout, f: Frame
         let end = index + 1
         while end < form.rows.len() && group(form.rows[end].entry) == section { end += 1 }
         let bottom = form.rows[end - 1].top + form.rows[end - 1].height + offset
-        if form.rows[index].heading is .Some(page) && top > 86.0 && top < f.h + 110.0 {
+        if form.rows[index].heading is .Some(page) && top > f.top + 38.0 && top < f.top + f.h + 62.0 {
             tile(page, false, f.x + 10.0, top - 52.0, p.dark)
             happy.ui.text(title(page), f.x + 28.0, top - 52.0, 15.0, 600, p.text, 0)
         }
         let actions = if section == .Status { status_action_height(f.w - 32.0) } else { 0.0 }
-        if bottom + actions >= 48.0 && top - 26.0 <= 48.0 + f.h {
+        if bottom + actions >= f.top && top - 26.0 <= f.top + f.h {
             let heading = group_title(section, store)
             let ink = if p.dark { p.secondary } else { p.tertiary }
             happy.controls.label(heading, f.x + 16.0, top - 17.0, f.w - 32.0, 13.0, 600, ink)
             happy.ui.rect(f.x, top, f.w, bottom - top, 10.0, p.inset)
             for i in index..end {
                 let y = form.rows[i].top + offset
-                if y + form.rows[i].height + actions < 48.0 || y > 48.0 + f.h { continue }
+                if y + form.rows[i].height + actions < f.top || y > f.top + f.h { continue }
                 if i > index { happy.ui.rect(f.x + 16.0, y - 1.0, f.w - 32.0, 1.0, 0.0, p.divider) }
                 draw_row(s, store, form, form.rows[i], f, offset, p)
                 drawn += 1
@@ -170,11 +170,11 @@ priv fn draw_form(s: State, store: happy.workspace.Store, form: Layout, f: Frame
     }
     if form.rows.is_empty() && s.filtering {
         let x = f.x + 16.0
-        happy.controls.label("No settings match “${s.query.value}”", x, 86.0, f.w - 32.0, 15.0, 600, p.text)
-        happy.ui.text("Try another word, or open a section from the list.", x, 110.0, 12.0, 400, p.secondary, 0)
+        happy.controls.label("No settings match “${s.query.value}”", x, f.top + 38.0, f.w - 32.0, 15.0, 600, p.text)
+        happy.ui.text("Try another word, or open a section from the list.", x, f.top + 62.0, 12.0, 400, p.secondary, 0)
     }
     happy.ui.restore()
-    draw_scrollbar(s, store, form.height, 48.0 - offset, f, p)
+    draw_scrollbar(s, store, form.height, f.top - offset, f, p)
     happy.ui.work(form.rows.len(), drawn, 0)
 }
 
@@ -183,7 +183,7 @@ pub fn draw(s: State, store: happy.workspace.Store, e: happy.ui.Event, rail_widt
     let f = frame(e, rail_width, sidebar_width)
     let p = happy.controls.palette(store.settings.theme, e.dark)
     happy.ui.rect(f.rail, 0.0, e.width - f.rail, e.height, 0.0, p.ground)
-    happy.ui.rect(f.left, 8.0, f.panel, f.h + 40.0, 10.0, p.surface)
+    happy.ui.rect(f.left, f.top - 40.0, f.panel, f.h + 40.0, 10.0, p.surface)
     draw_navigation(s, store, e, f, p)
     draw_heading(s, store, f, p)
     if directory_page(s) {
@@ -196,7 +196,6 @@ pub fn draw(s: State, store: happy.workspace.Store, e: happy.ui.Event, rail_widt
         draw_form(s, store, s.form, f, p)
     }
     if s.draft.picker { draw_picker(s, f, p) }
-    if s.menu { draw_menu(s, store, f, p) }
     if s.hover.target == .Item(.Status) || (s.filtering && s.hover.target == .Search) { happy.ui.cursor(2) }
     else if s.hover.target != .None && s.hover.target != .Scrollbar { happy.ui.cursor(1) }
 }

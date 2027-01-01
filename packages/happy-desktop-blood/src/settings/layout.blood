@@ -2,7 +2,6 @@ namespace happy.settings
 
 /// Coordinates are relative to the window except row bounds, which are relative
 /// to the scrollable body. Retain the scrollbar lane when the viewport grows.
-@derive(Copy)
 priv struct Frame {
     priv rail: f64
     priv sidebar: f64
@@ -12,9 +11,11 @@ priv struct Frame {
     priv x: f64
     priv w: f64
     priv h: f64
+    priv top: f64
 }
 
 priv fn frame(e: happy.ui.Event, rail: f64, sidebar: f64) -> Frame {
+    let top: f64 = if e.native { 48.0 } else { 40.0 }
     let left = rail + sidebar
     let panel = std.num.max(0.0, e.width - left - 8.0)
     let lane = std.num.max(0.0, panel - 8.0)
@@ -24,7 +25,7 @@ priv fn frame(e: happy.ui.Event, rail: f64, sidebar: f64) -> Frame {
         back: std.num.max(rail + 6.0, e.traffic_width),
         left: left, panel: panel,
         x: left + (lane - column) / 2.0 + 16.0,
-        w: std.num.max(0.0, column - 32.0), h: std.num.max(0.0, e.height - 56.0),
+        w: std.num.max(0.0, column - 32.0), h: std.num.max(0.0, e.height - top - 8.0), top,
     }
 }
 
@@ -86,7 +87,7 @@ priv fn entry_label(entry: Entry, store: happy.workspace.Store, native: bool) ->
         .Destination(page) => title(page),
         .Status => "Status",
         .Identity => if store.account_name.is_empty() { "Happy account" } else { store.account_name.clone() },
-        .SignOut if !native && store.servers.len() > 1 => "Sign out",
+        .SignOut if !native => "Sign out",
         _ => if store.server_name.is_empty() { "Happy Cloud" } else { "@${store.server_name}" },
     }
 }
@@ -123,7 +124,7 @@ priv fn entries(store: happy.workspace.Store, page: Page, native: bool, filterin
         if category is .Members | .Devices {
             if filtering && matches(.Destination(category), words, native) { items.push(.Destination(category)) }
         } else if category == .Account {
-            if !native && store.servers.len() > 1 && matches(.SwitchServer, words, native) { items.push(.SwitchServer) }
+            if !native && matches(.SwitchServer, words, native) { items.push(.SwitchServer) }
             if matches(.SignOut, words, native) { items.push(.SignOut) }
             if matches(.Identity, words, native) { items.push(.Identity) }
             if store.status.available && matches(.Status, words, native) { items.push(.Status) }
@@ -163,7 +164,6 @@ priv struct Layout {
     priv native: bool = false
     priv device: bool = false
     priv status: bool = false
-    priv switcher: bool = false
     priv devices: bool = false
 }
 
@@ -188,7 +188,7 @@ priv fn lines(text: str, room: f64) -> Vec<str> needs { happy.Platform } {
 }
 
 priv fn layout(items: Vec<Entry>, store: happy.workspace.Store, w: f64, native: bool, filtering: bool) -> Layout needs { happy.Platform } {
-    let result = Layout { w: w, native: native, status: store.status.available, devices: store.devices.available, device: store.settings.theme_device_available, switcher: store.servers.len() > 1 }
+    let result = Layout { w: w, native: native, status: store.status.available, devices: store.devices.available, device: store.settings.theme_device_available }
     let room = std.num.max(1.0, w - 32.0)
     let y: f64 = 8.0
     let previous: Option<Group> = .None

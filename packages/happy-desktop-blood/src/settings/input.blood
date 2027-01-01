@@ -1,8 +1,8 @@
 namespace happy.settings
 
-priv fn category_top(page: Page, index: u64) -> f64 {
+priv fn category_top(page: Page, index: u64, f: Frame) -> f64 {
     let space: f64 = if page == .Members { 36.0 } else { 0.0 }
-    100.0 + 34.0 * index.to_f64() + space
+    f.top + 52.0 + 34.0 * index.to_f64() + space
 }
 
 priv fn thumb_height(f: Frame, content: f64) -> f64 {
@@ -11,31 +11,31 @@ priv fn thumb_height(f: Frame, content: f64) -> f64 {
 }
 
 priv fn thumb_top(f: Frame, content: f64, scroll: f64) -> f64 {
-    if content <= f.h { return 48.0 }
-    48.0 + (f.h - thumb_height(f, content)) * scroll / (content - f.h)
+    if content <= f.h { return f.top }
+    f.top + (f.h - thumb_height(f, content)) * scroll / (content - f.h)
 }
 
 priv fn pick(s: State, store: happy.workspace.Store, f: Frame, e: happy.ui.Event) -> Hit {
     if happy.controls.hit(e, f.back, 6.0, 28.0, 28.0) { return Hit { target: .Back } }
     if e.x < f.left {
-        if happy.controls.hit(e, f.rail + 6.0, 54.0, f.sidebar - 12.0, 40.0) {
+        if happy.controls.hit(e, f.rail + 6.0, f.top + 6.0, f.sidebar - 12.0, 40.0) {
             return Hit { target: .Search }
         }
         let list = pages(store, e.native)
         for i in 0..list.len() {
-            if happy.controls.hit(e, f.rail + 6.0, category_top(list[i], i), f.sidebar - 12.0, 32.0) {
+            if happy.controls.hit(e, f.rail + 6.0, category_top(list[i], i, f), f.sidebar - 12.0, 32.0) {
                 return Hit { target: .Category(list[i]) }
             }
         }
         return Hit {}
     }
-    if e.y < 48.0 || e.y >= 48.0 + f.h { return Hit {} }
-    if f.h < s.form.height && happy.controls.hit(e, f.left + f.panel - 8.0, 48.0, 8.0, f.h) {
+    if e.y < f.top || e.y >= f.top + f.h { return Hit {} }
+    if f.h < s.form.height && happy.controls.hit(e, f.left + f.panel - 8.0, f.top, 8.0, f.h) {
         return Hit { target: .Scrollbar }
     }
     let x = f.x + 16.0
     let room = f.w - 32.0
-    let offset = 48.0 - s.scroll
+    let offset = f.top - s.scroll
     for row in s.form.rows {
         if row.entry == .Status {
             let hit = status_hit(s, store, status_geometry(f, row.cy + offset, row.top + offset + row.height), e)
@@ -104,7 +104,7 @@ priv fn pointer(mut s: State, mut store: happy.workspace.Store, f: Frame, e: hap
         if s.pressed.target == .Scrollbar {
             let travel = f.h - thumb_height(f, s.form.height)
             if travel > 0.0 {
-                let pos = (e.y - 48.0 - s.thumb_offset) * (s.form.height - f.h) / travel
+                let pos = (e.y - f.top - s.thumb_offset) * (s.form.height - f.h) / travel
                 let delta = pos - s.scroll
                 scroll_to(mut s, f, delta, e.now_ms)
             }
@@ -132,7 +132,6 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event,
     if !store.restored { return .None }
     let f = frame(e, rail_width, sidebar_width)
     prepare(mut s, mut store, f, e.native)
-    if s.menu { reconcile_server(mut s, store, 8) }
     if e.kind == .Tick {
         if s.scroll_until > 0 {
             if s.scroll_until > e.now_ms { happy.ui.wake((s.scroll_until - e.now_ms).to_u32()) }
@@ -143,16 +142,18 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event,
         }
         return .None
     }
-    if e.kind == .Blur || e.kind == .Resize {
-        s.menu = false
+    if e.kind == .Blur || e.kind == .Cancel || e.kind == .Resize {
         s.draft.picker = false
         if s.draft.loaded { status_field(mut s, f, happy.ui.Event { kind: .Blur }) }
-        s.pressed_server = ""
         s.pressed = Hit {}
         s.hover = Hit {}
         s.thumb_offset = 0.0
         if s.filtering { field_input(mut s, f, happy.ui.Event { kind: .Blur }) }
-        if e.kind == .Blur { return .None }
+        if e.kind != .Resize { return .None }
+    }
+    if e.secondary && (e.kind == .Down || e.kind == .Up) {
+        s.pressed = Hit {}
+        return .None
     }
     if !(e.kind is .Move | .Down | .Up | .Key | .Text | .Scroll | .Resize) { return .None }
     if e.kind == .Resize {
@@ -162,7 +163,6 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event,
         return .None
     }
     if s.draft.picker { return picker_input(mut s, e, f) }
-    if s.menu { return menu_input(mut s, store, e, f) }
     let action: Action = match e.kind {
         .Key => key(mut s, mut store, e, f),
         .Text => {
