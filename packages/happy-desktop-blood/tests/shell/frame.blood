@@ -1,0 +1,101 @@
+namespace happy.shell
+
+/// Included only in opt-in QA builds with synthetic data. Emit the identities
+/// and geometry used for painting, never display text, queries or credentials.
+@derive(std.Json)
+priv struct ShellFrame {
+    priv layout: str = "current"
+    priv settings_visible: bool = false
+    priv sidebar_visible: bool = false
+    priv search_visible: bool = false
+    priv space_bar_visible: bool = false
+    priv space_dots_visible: bool = false
+    priv extra_footer_actions: bool = false
+    priv pinned_visible: bool = false
+    priv workspace_tabs_visible: bool = false
+    priv active_tab_visible: bool = false
+    priv space_id: str = ""
+    priv active_tab: u64 = 0
+    priv selected_id: str = ""
+    priv selected_key: str = ""
+    priv tabs: Vec<str> = []
+    priv focus: str = ""
+    priv focus_key: str = ""
+    priv anchor: str = ""
+    priv anchor_key: str = ""
+    priv anchor_y: f64 = 0.0
+    priv visible_rows: Vec<str> = []
+    priv theme: str = ""
+    priv effective_theme: str = ""
+    priv ground: u32 = 0
+    priv settings_ready: bool = false
+    priv saved_prefs_applied: bool = false
+}
+
+priv fn inspect_tabs(mut frame: ShellFrame, s: State, e: happy.ui.Event) {
+    let width = pane_width(s, e)
+    let x = -s.tabs.offset
+    for i in 0..s.tabs.items.len() {
+        let tab = s.tabs.items[i]
+        frame.tabs.push(tab.id.clone())
+        let right = x + tab.width
+        let shown = !frame.settings_visible && x < width && right > 0.0 && tab.width > 0.0
+        if shown { frame.workspace_tabs_visible = true }
+        if i == s.tabs.active {
+            frame.selected_id = tab.id.clone()
+            frame.selected_key = entity_key(tab.kind, tab.id)
+            frame.active_tab_visible = shown && x >= -0.01 && right <= width + 0.01
+        }
+        x = right
+    }
+}
+
+priv fn inspect_sidebar(mut frame: ShellFrame, s: State, store: happy.workspace.Store, e: happy.ui.Event) {
+    if !frame.sidebar_visible { return }
+    // Derive the actual painted anchor from this frame. The remembered anchor
+    // might be stale and is deliberately not used as its own test oracle.
+    let i = first_visible(s.side)
+    while i < s.side.slots.len() {
+        let slot = s.side.slots[i]
+        let y = slot.top - s.side.offset
+        if y >= viewport(e) { break }
+        if slot.kind == .Section { frame.pinned_visible = true }
+        if slot.kind == .Row && slot.row < store.rows.len() {
+            let row = store.rows[slot.row]
+            if frame.visible_rows.is_empty() {
+                frame.anchor = row.id.clone()
+                frame.anchor_key = row_key(row)
+                frame.anchor_y = y + 40.0
+            }
+            frame.visible_rows.push(row.id.clone())
+        }
+        i += 1
+    }
+    // No sidebar layout switcher exists in the slot or control enums. Probe
+    // the footer's free area as well, to detect unexpected active hit regions.
+    let cursor = e.clone()
+    cursor.y = e.height - 20.0
+    cursor.x = 62.0
+    let edge = pane_x(s, e)
+    while cursor.x < edge - 104.0 {
+        if sidebar_target(s, store, cursor, edge).control != .None { frame.extra_footer_actions = true; break }
+        cursor.x += 4.0
+    }
+}
+
+pub fn frame_info(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> str {
+    let p = happy.controls.palette(store.settings.theme, e.dark)
+    let theme = match store.settings.theme { .System => "system", .Light => "light", .Dark => "dark", .Midnight => "midnight" }
+    let settings = s.surface == .Settings
+    let frame = ShellFrame {
+        settings_visible: settings, sidebar_visible: !settings && !s.hidden, search_visible: s.searching,
+        space_id: s.side.space.clone(), active_tab: s.tabs.active,
+        focus: if s.searching { "search" } else if settings { "settings" } else if s.menu != .None { "menu" } else { focus_name(s.focus) },
+        theme: theme.clone(), effective_theme: if theme == "midnight" { "midnight" } else if p.dark { "dark" } else { "light" },
+        ground: p.ground, settings_ready: store.restored, saved_prefs_applied: store.restored && s.session.loaded,
+    }
+    if frame.focus == "sidebar" { frame.focus_key = s.side.focus_id.clone() }
+    inspect_tabs(mut frame, s, e)
+    inspect_sidebar(mut frame, s, store, e)
+    std.json.encode(frame)
+}

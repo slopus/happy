@@ -1,0 +1,35 @@
+namespace happy.shell
+
+test "frame diagnostics use actual on-screen geometry and omit user-facing text" {
+    let store = long_store(80)
+    let s = new()
+    store.settings.theme = .Midnight
+    store.restored = true
+    s.session.loaded = true
+    let e = pointer(0.0, 0.0)
+    reindex(mut s.side, store)
+    let before = std.json.decode<ShellFrame>(frame_info(s, store, e))?
+    assert before.saved_prefs_applied && before.effective_theme == "midnight"
+    assert !before.workspace_tabs_visible && !before.space_bar_visible && !before.extra_footer_actions
+    assert before.anchor == "task-0" && before.pinned_visible
+    open_tab(mut s.tabs, row_tab(store.rows[2]), 20)
+    s.tabs.items[0].width = 130.0
+    let one = std.json.decode<ShellFrame>(frame_info(s, store, e))?
+    assert one.tabs.len() == 1 && one.workspace_tabs_visible && one.active_tab_visible
+    open_tab(mut s.tabs, row_tab(store.rows[41]), 30)
+    s.tabs.items[1].width = 125.0
+    s.side.anchor = "stale"
+    s.side.offset = 1820.5
+    s.searching = true
+    let encoded = frame_info(s, store, e)
+    assert !encoded.contains("Task 41") && encoded.len() < 4096
+    let two = std.json.decode<ShellFrame>(encoded)?
+    assert two.tabs.len() == 2 && two.tabs[0] == "task-2" && two.selected_id == "task-41"
+    assert !two.pinned_visible && two.anchor == "task-40" && two.anchor_y == 36.5
+    assert two.visible_rows[0] == two.anchor && two.focus == "search"
+    s.searching = false
+    s.surface = .Settings
+    let settings = std.json.decode<ShellFrame>(frame_info(s, store, e))?
+    assert settings.settings_visible && !settings.workspace_tabs_visible && settings.anchor.is_empty()
+    assert settings.visible_rows.is_empty() && settings.selected_id == two.selected_id
+}
