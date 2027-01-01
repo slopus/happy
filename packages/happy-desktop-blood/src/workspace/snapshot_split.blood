@@ -1,5 +1,10 @@
 namespace happy.workspace
 
+// The ratio belongs to the leading position, even when the two items swap.
+priv fn sidebar_split_ratio_valid(ratio: f64) -> bool {
+    return ratio >= 0.2 && ratio <= 0.8
+}
+
 /// A title computed from the two current halves stays correct on a rename
 /// without another invalidation or a scan through the rest of the layout.
 pub fn sidebar_split_title(rows: Vec<Row>, index: u64) -> str {
