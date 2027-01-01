@@ -233,6 +233,8 @@ async function boot() {
     ...surface.imports,
     ...createIO({
       memory: () => wasm.memory,
+      context: () => ctx,
+      invalidate,
       receive: (kind, id, status, text) => send(kind, null, text, 0, 0, id, status),
     }),
     hb_slot(value) {
