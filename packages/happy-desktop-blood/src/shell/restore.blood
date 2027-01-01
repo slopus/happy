@@ -98,7 +98,7 @@ priv fn bounded_record(data: str) -> bool {
             if size > 2048 { return false }
         } else if c == 34 {
             strings += 1
-            if strings > 1800 { return false }
+            if strings > 2300 { return false }
             size = 0
             quoted = true
         } else if c == 123 || c == 91 {

@@ -25,6 +25,7 @@ priv struct Slot {
 /// of product state. A status or title change leaves this index entirely intact.
 priv struct Sidebar {
     priv ready: bool = false
+    priv links_offered: bool = false
     priv revision: u64 = 0
     priv space: str = ""
     priv hide_subtasks: bool = false
@@ -110,7 +111,7 @@ priv fn scroll_list(mut side: Sidebar, delta: f64, height: f64) {
 }
 
 priv fn needs_index(side: Sidebar, store: happy.workspace.Store) -> bool {
-    !side.ready || side.revision != store.rows_revision || side.space != store.space_id || side.hide_subtasks != store.settings.hide_subtasks
+    !side.ready || side.links_offered != store.links_offered || side.revision != store.rows_revision || side.space != store.space_id || side.hide_subtasks != store.settings.hide_subtasks
 }
 
 priv fn reindex(mut side: Sidebar, store: happy.workspace.Store) {
@@ -121,6 +122,7 @@ priv fn reindex(mut side: Sidebar, store: happy.workspace.Store) {
         side.folded = Set.new()
     }
     side.ready = true
+    side.links_offered = store.links_offered
     side.revision = store.rows_revision
     side.space = store.space_id.clone()
     side.hide_subtasks = store.settings.hide_subtasks

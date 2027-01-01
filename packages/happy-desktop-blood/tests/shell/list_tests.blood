@@ -58,3 +58,31 @@ test "subtask filtering retains folder children but hides nested task families" 
     reindex(mut side, store)
     assert side.positions.len() == 1
 }
+
+test "personal links hidden by capability leave no folder count or empty split half" {
+    let store = long_store(9)
+    store.rows[1].kind = .Folder
+    store.rows[3].kind = .Split
+    for i in 2..6 {
+        if i == 3 { continue }
+        let parent: u64 = if i == 2 { 1 } else { 3 }
+        store.rows[i].parent_id = store.rows[parent].id.clone()
+        store.rows[i].parent_kind = store.rows[parent].kind
+        store.rows[i].depth = 1
+        if i != 5 {
+            store.rows[i].kind = .Link
+            store.rows[i].item = "link:local-$i"
+            store.rows[i].id = "local-$i"
+        }
+    }
+    let side = Sidebar {}
+    reindex(mut side, store)
+    assert !side.slots[side.positions.get(1)?].children
+    assert !side.positions.contains(2) && !side.positions.contains(3) && !side.positions.contains(4)
+    assert side.slots[side.positions.get(5)?].depth == 0 && !side.slots[side.positions.get(5)?].split
+    store.links_offered = true
+    assert needs_index(side, store)
+    reindex(mut side, store)
+    assert side.slots[side.positions.get(1)?].children && side.positions.contains(2)
+    assert side.positions.get(4)? == side.positions.get(5)? && side.slots[side.positions.get(5)?].split
+}
