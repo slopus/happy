@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+CHECKOUT=$(cd "$ROOT/../.." && pwd -P)
+TOOLS=${HAPPY_BLOOD_TOOLS:-"$CHECKOUT/.context/blood"}
+# Blood requires the compiler cache to sit outside the Git checkout.
+CACHE=${HAPPY_BLOOD_CACHE:-"$(dirname "$CHECKOUT")/.context/happy-blood"}
+mkdir -p "$TOOLS" "$CACHE/cache" "$CACHE/db"
+TMPDIR=$(mktemp -d "$TOOLS/run.XXXXXXXX")
+trap 'rm -rf "$TMPDIR"' EXIT
+export TMPDIR TMP="$TMPDIR" TEMP="$TMPDIR"
+export BLOOD_TOOLCHAIN=local BLOOD_CACHE_DIR="$CACHE/cache" BLOOD_DB="$CACHE/db/application"
+export BLOOD_CC=${BLOOD_CC:-/usr/bin/clang}
+export PATH="$TOOLS/0.0.25:/opt/homebrew/bin:$PATH"
+if [[ -z ${BLOOD_WASM_LD:-} ]]; then
+    for candidate in "$(command -v wasm-ld || true)" /opt/homebrew/opt/lld*/bin/wasm-ld /opt/homebrew/share/android-commandlinetools/ndk/*/toolchains/llvm/prebuilt/darwin-x86_64/bin/wasm-ld; do
+        if [[ -x $candidate ]]; then export BLOOD_WASM_LD=$candidate; break; fi
+    done
+fi
+cd "$ROOT"

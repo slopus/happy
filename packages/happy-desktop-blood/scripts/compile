@@ -1,0 +1,19 @@
+# Source from build and probe. Stage both targets from the same sources so that
+# the Wasm-only linker flags never enter the native static library.
+compile_both() {
+    local src=$1 out=$2
+    mkdir -p "$out" "$TMPDIR/pkg"
+    cp -R "$src" "$TMPDIR/pkg/src"
+    cp "$ROOT/package.blood" "$TMPDIR/pkg/"
+    (
+        cd "$TMPDIR/pkg"
+        export BLOOD_DB=$(mktemp -d "$CACHE/db/stage.XXXXXXXX")
+        trap 'rm -rf "$BLOOD_DB"' EXIT
+
+        blood build happy --emit staticlib --emit-header "$out/happy.h" --dev -o "$out/happy.a"
+        sed -i '' '/symbols: /a\
+        common: Link { ld_flags: ["--allow-undefined"] }\
+' package.blood
+        blood build happy --target wasm32-unknown-unknown --emit cdylib --dev -o "$out/happy.wasm"
+    )
+}

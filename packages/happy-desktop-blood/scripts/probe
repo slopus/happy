@@ -1,0 +1,28 @@
+#!/bin/bash
+source "$(dirname "$0")/env"
+source scripts/compile
+compile_both "$ROOT/tests/probe" "$TMPDIR/probe"
+cd "$TMPDIR/probe"
+cat > probe.c <<'C'
+#include <stdio.h>
+#include "happy.h"
+static uint32_t seen;
+void hb_mark(uint32_t value) { seen = value; }
+int main(void) {
+    uint32_t result = hb_probe(122);
+    if (blood_last_trap_code() || result != 123 || seen != 122) return 1;
+    printf("macOS arm64: callback %u, result %u\n", seen, result);
+}
+C
+"$BLOOD_CC" -arch arm64 -mmacosx-version-min=15.0 -o native probe.c happy.a
+./native
+node --input-type=module <<'JS'
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+let seen;
+const {instance: {exports}} = await WebAssembly.instantiate(readFileSync('happy.wasm'), {env: {hb_mark: value => seen = value}});
+exports.__wasm_call_ctors?.();
+const result = exports.hb_probe(122);
+assert.deepEqual([seen, result], [122, 123]);
+console.log(`WebAssembly: callback ${seen}, result ${result}`);
+JS

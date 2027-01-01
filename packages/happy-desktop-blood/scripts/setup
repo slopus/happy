@@ -1,0 +1,32 @@
+#!/bin/bash
+source "$(dirname "$0")/env"
+[[ $(uname -sm) == 'Darwin arm64' ]] || { echo 'Setup needs an Apple silicon Mac.' >&2; exit 1; }
+archive=$TOOLS/blood-0.0.25.tar.gz
+archive_digest=d480f13c805a11a829297fd5dcc9cb0cef71fbcbbacae87725dd3edaabdbe566
+skill_digest=147ea1fa93a86cbc8be9259f3f812002b822bd7bb7368d7bb7b9e115042c5e4e
+bleed=2d3c343b960043c909ed078a9eddc41eb4f7930f
+skill=$TOOLS/skills/bleed-design/SKILL.md
+fetch_checked() {
+    local digest=$1 path=$2 url=$3
+    if [[ ! -f $path ]]; then
+        curl --fail --silent --show-error --location --proto '=https' --retry 2 "$url" -o "$TMPDIR/download"
+        printf '%s  %s\n' "$digest" "$TMPDIR/download" | shasum -a 256 -c -
+        mkdir -p "$(dirname "$path")"
+        mv "$TMPDIR/download" "$path"
+    fi
+    printf '%s  %s\n' "$digest" "$path" | shasum -a 256 -c -
+}
+fetch_checked "$archive_digest" "$archive" https://github.com/anomalyco/blood/releases/download/v0.0.25/blood-0.0.25-macos-arm64.tar.gz
+fetch_checked "$skill_digest" "$skill" "https://raw.githubusercontent.com/anomalyco/bleed/$bleed/skills/bleed-design/SKILL.md"
+if [[ ! -x $TOOLS/0.0.25/blood ]]; then
+    mkdir "$TMPDIR/blood"
+    tar -xzf "$archive" -C "$TMPDIR/blood"
+    test -s "$TMPDIR/blood/std-store/sysroot.k2"
+    mv "$TMPDIR/blood" "$TOOLS/0.0.25"
+fi
+printf '%s  %s\n' 26bde03d6d91ef3ce8d7f3ea401c3140b9e1e757d06d4ee59988099f3896861f "$TOOLS/0.0.25/share/skill/SKILL.md" | shasum -a 256 -c -
+ln -sfn ../0.0.25/share/skill "$TOOLS/skills/blood"
+[[ $(blood --version) == 'blood 0.0.25 '* ]]
+blood --version
+"$BLOOD_CC" --version | head -1
+"${BLOOD_WASM_LD:?Set BLOOD_WASM_LD to your wasm-ld executable}" --version

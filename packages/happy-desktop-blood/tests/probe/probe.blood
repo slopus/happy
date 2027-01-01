@@ -1,0 +1,11 @@
+namespace happy
+
+priv extern service Platform {
+    fn mark(value: u32) = "hb_mark"
+}
+
+@export("hb_probe")
+pub fn probe(value: u32) -> u32 needs { Platform } {
+    Platform.mark(value)
+    value + 1
+}

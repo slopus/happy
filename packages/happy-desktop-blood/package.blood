@@ -1,0 +1,9 @@
+Package {
+    name: "happy"
+    src: "src"
+    toolchain: "0.0.25"
+    caps: []
+    ffi: Ffi {
+        symbols: ["hb_*"]
+    }
+}
