@@ -1,5 +1,37 @@
 namespace happy.shell
 
+test "split panels follow their items through resize, swap and a route change" {
+    let view = PairView {}
+    load_pair(mut view, "task:a", "task:b", 0.5)
+    view.live = true
+    happy.pane.split_restore_panel(mut view.state, false, 3)
+    happy.pane.split_restore_panel(mut view.state, true, 1)
+    load_pair(mut view, "task:a", "task:b", 0.375)
+    assert happy.pane.split_width(view.state) == 0.375
+    assert happy.pane.split_panel(view.state, false) == 3 && happy.pane.split_panel(view.state, true) == 1
+    load_pair(mut view, "task:b", "task:a", 0.625)
+    assert happy.pane.split_panel(view.state, false) == 1 && happy.pane.split_panel(view.state, true) == 3
+    happy.pane.split_restore_panel(mut view.state, true, 2)
+    remember_pair(mut view)
+    view.live = false
+    view.state = happy.pane.split_new()
+    load_pair(mut view, "task:a", "channel:b", 0.5)
+    assert happy.pane.split_panel(view.state, false) == 2 && happy.pane.split_panel(view.state, true) == 0
+    view.live = true
+    happy.pane.split_restore_panel(mut view.state, false, 0)
+    load_pair(mut view, "task:b", "task:a", 0.5)
+    assert happy.pane.split_panel(view.state, false) == 1 && happy.pane.split_panel(view.state, true) == 0
+}
+
+test "a fresh workspace releases split panel choices and bounds retained visits" {
+    let s = new()
+    for i in 0..200 { remember_side(mut s.pair, "task:$i", 1) }
+    assert s.pair.panels.len() == 64
+    let store = two_faces()
+    apply_view(mut s, store, SavedView {}, 712.0)
+    assert s.pair.panels.is_empty()
+}
+
 priv fn two_faces() -> happy.workspace.Store {
     let store = long_store(80)
     store.restored = true

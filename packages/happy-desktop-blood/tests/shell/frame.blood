@@ -38,6 +38,11 @@ priv struct ShellFrame {
     priv active_tab_visible: bool = false
     priv space_id: str = ""
     priv active_tab: u64 = 0
+    priv split_visible: bool = false
+    priv split_right: bool = false
+    priv split_ratio: f64 = 0.0
+    priv leading_panel: u64 = 0
+    priv trailing_panel: u64 = 0
     priv selected_id: str = ""
     priv server_id: str = ""
     priv rail_focus_id: str = ""
@@ -170,6 +175,13 @@ pub fn frame_info(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> 
         focus: if s.searching { "search" } else if settings { "settings" } else if s.menu != .None { "menu" } else { focus_name(s.focus) },
         theme: theme.clone(), effective_theme: if theme == "midnight" { "midnight" } else if p.dark { "dark" } else { "light" },
         ground: p.ground, settings_ready: store.restored, saved_prefs_applied: store.restored && s.session.loaded,
+    }
+    if !settings && s.pair.live {
+        frame.split_visible = true
+        frame.split_right = s.pair.right
+        frame.split_ratio = happy.pane.split_width(s.pair.state)
+        frame.leading_panel = happy.pane.split_panel(s.pair.state, false)
+        frame.trailing_panel = happy.pane.split_panel(s.pair.state, true)
     }
     if frame.focus == "sidebar" { frame.focus_key = s.side.focus_id.clone() }
     for index in rail_start(s, e)..rail_end(s, store, e) {
