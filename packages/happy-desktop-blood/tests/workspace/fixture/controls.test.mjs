@@ -73,3 +73,39 @@ test('denied memberships never reach a workspace', async t => {
   }
   assert.deepEqual(studio.timings(), []);
 });
+
+test('server pictures follow configuration changes and stay scoped to a tenant', async t => {
+  const { studio, request } = capture(t, { avatars: true });
+  const path = 'node/avatar?size=64&theme=light';
+  const original = await request(path);
+  assert.equal(original.headers['Content-Type'], 'image/png');
+  assert.notDeepEqual(original.chunks, (await request(path, scopes.Orbit)).chunks);
+  const initial = studio.snapshot().config.node.avatar;
+  assert.equal(initial.kind, 'image');
+  assert.deepEqual((await request('config')).json().config.node.avatar, initial);
+  const stream = await request('events/stream');
+  studio.avatar('replacement');
+  assert.match(stream.chunks.at(-1), /event: config.updated/);
+  assert.notEqual((await request('config')).json().config.node.avatar.thumbhash, initial.thumbhash);
+  assert.notDeepEqual((await request(path)).chunks, original.chunks);
+  studio.avatar('error');
+  assert.equal((await request(path)).status, 503);
+  studio.avatar('missing');
+  assert.equal((await request(path)).status, 404);
+  assert.equal((await request('config')).json().config.node.avatar, null);
+  studio.avatar('original');
+  assert.deepEqual((await request('node/avatar?size=64&theme=dark')).chunks, original.chunks);
+});
+
+test('the populated layout keeps both pin sizes, grouped entries and a nested child', t => {
+  const { studio } = capture(t, { populated: true });
+  const { sidebar, tasks } = studio.snapshot();
+  assert.equal(tasks.length, 25);
+  assert.deepEqual(sidebar.spaces[0].widgets.map(w => [w.kind, sidebar.entries.filter(e => e.widgetId === w.id).length]),
+    [['avatars', 3], ['list', 2], ['icons', 10], ['icons', 0], ['list', 2]]);
+  assert.equal(sidebar.folders[0].items.length, 2);
+  assert.equal(sidebar.splits[0].items.length, 2);
+  assert.equal(tasks[17].agent.subtasks[0].parentAgentId, tasks[17].agent.id);
+  const grouped = [...sidebar.entries.map(e => e.item), ...sidebar.folders[0].items, ...sidebar.splits[0].items];
+  assert.deepEqual(grouped.filter(item => item.startsWith('task:')).sort(), tasks.map(t => `task:${t.id}`).sort());
+});

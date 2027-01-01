@@ -1,9 +1,12 @@
 import { authority, createModel, cursor, envelope, scopes } from './model.mjs';
 import { createRequire } from 'node:module';
+import { existsSync, readFileSync } from 'node:fs';
 export { cursor, envelope, scopes };
 
 const routes = new Map([
   ['GET /v0/health', 'health'],
+  ['GET /v0/config', 'config'],
+  ['GET /v0/node/avatar', 'avatar'],
   ['GET /v0/bootstrap/desktop', 'bootstrap'],
   ['GET /v0/conversation-reads', 'mentions'],
   ['GET /v0/events/stream', 'stream'],
@@ -18,6 +21,15 @@ const routes = new Map([
 
 function frame(event) {
   return `id: ${event.cursor}\nevent: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
+}
+
+// Tests in the repo and the portable QA harness have different relative paths.
+function imageAsset(key) {
+  const folder = ['../../auth/fixtures/avatars/', '../auth/avatars/']
+    .map(path => new URL(path, import.meta.url)).find(dir => existsSync(new URL('metadata.json', dir)));
+  if (!folder) throw Error('Copy the matching synthetic auth avatar directory');
+  const { thumbhash } = JSON.parse(readFileSync(new URL('metadata.json', folder), 'utf8'))[key];
+  return { meta: { kind: 'image', source: 'user', thumbhash }, bytes: readFileSync(new URL(`${key}.png`, folder)) };
 }
 
 function createServer(name, options, pause) {
@@ -52,7 +64,25 @@ function createServer(name, options, pause) {
   let fetched = 0;
   let closed = false;
   const latest = () => cursor(sequence);
-  const snapshot = () => model().snapshot(latest());
+  const original = name === 'Orbit' ? 'orbit' : ['Studio', 'MinaStudio'].includes(name) ? 'studio' : null;
+  let image = options.avatars && original ? imageAsset(original) : null;
+  let broken = false;
+  function config() {
+    return { node: { name: options.tenant?.name ?? (name === 'MinaStudio' ? 'Studio' : name), avatar: image?.meta ?? null } };
+  }
+  function snapshot() {
+    const result = model().snapshot(latest());
+    if (options.avatars) result.config = structuredClone(config());
+    return result;
+  }
+  function avatar(mode) {
+    if (!options.avatars || !original || !['original', 'replacement', 'missing', 'error'].includes(mode)) {
+      throw Error('Invalid avatar control');
+    }
+    broken = mode === 'error';
+    image = mode === 'missing' ? null : imageAsset(mode === 'replacement' ? 'replacement' : original);
+    publish([envelope(sequence + 1, 'config.updated', {})]);
+  }
   const metrics = () => structuredClone({ cursor: latest(), endpoints, pages, streams: opened,
     activeStreams: streams.size, closedStreams: opened - streams.size, frames, fetched });
 
@@ -205,12 +235,13 @@ function createServer(name, options, pause) {
       return true;
     }
     async function send(status, value) {
-      const text = JSON.stringify(value);
+      const binary = Buffer.isBuffer(value);
+      const text = binary ? value : JSON.stringify(value);
       if (!await release(status)) return;
       if (status >= 400) counts.errors++;
       stamp.responseBytes = Buffer.byteLength(text);
       counts.responseBytes += stamp.responseBytes;
-      res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(text);
+      res.writeHead(status, { 'Content-Type': binary ? 'image/png' : 'application/json', 'Cache-Control': 'no-store' }).end(text);
     }
     const invalid = () => send(400, { code: 'invalid_request' });
     if (!operation) return send(404, { code: 'not_found' });
@@ -231,6 +262,10 @@ function createServer(name, options, pause) {
     if (fault) return send(fault.status, { code: fault.code });
     const after = params.get('after');
     switch (operation) {
+      case 'config': return send(200, { config: config() });
+      case 'avatar':
+        if (broken) return send(503, { code: 'service_unavailable' });
+        return image ? send(200, image.bytes) : send(404, { code: 'not_found' });
       case 'health': {
         const { health } = snapshot();
         if (mismatches.delete('health')) Object.assign(health, authority(other));
@@ -309,7 +344,7 @@ function createServer(name, options, pause) {
     disconnect();
   }
   const controls = { snapshot, insertActivity, metrics, publish, replay, disconnect, gap, holdNext, failNext, mismatchNext,
-    delay, timings: () => structuredClone(log),
+    avatar, delay, timings: () => structuredClone(log),
     orderedTasks: space => model().orderedTasks(space), seedTasks: count => model().seedTasks(count), sequence: () => sequence,
     heartbeat: () => { for (const res of streams) write(res, ': keepalive\n\n'); } };
   function resume(from) {
