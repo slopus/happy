@@ -38,11 +38,46 @@ test "only visible controls can receive a sign-in click" {
 }
 
 test "provider hit targets remain centered when resized" {
-    let e = happy.ui.Event { width: 1024.0, height: 720.0, x: 372.0, y: 484.0 }
+    let e = happy.ui.Event { width: 1024.0, height: 720.0, x: 372.0, y: 506.0 }
     for i in 0..4 {
         assert view_hit(.SignedOut, e) == i + 1
         e.y += 56.0
     }
+    assert view_hit(.SignedOut, e) == 0
+}
+
+test "transparent button corners do not hover or start sign-in" {
+    let e = happy.ui.Event { width: 1280.0, height: 800.0 }
+    for row in 0..4 {
+        let top = 564.0 + row.to_f64() * 56.0
+        e.y = top + 1.0
+        e.x = 501.0
+        assert view_hit(.SignedOut, e) == 0
+        e.x = 779.0
+        assert view_hit(.SignedOut, e) == 0
+        e.y = top + 43.0
+        assert view_hit(.SignedOut, e) == 0
+        e.x = 501.0
+        assert view_hit(.SignedOut, e) == 0
+        e.y = top + 22.0
+        assert view_hit(.SignedOut, e) == row + 1
+        e.x = 779.0
+        assert view_hit(.SignedOut, e) == row + 1
+        e.x = 640.0
+        e.y = top
+        assert view_hit(.SignedOut, e) == row + 1
+    }
+    e.x = 501.0
+    assert view_hit(.Connecting, e) == 0
+    assert view_hit(.Failed, e) == 0
+    e.y = 580.0
+    assert view_hit(.SignedOut, e) == 1
+    e.y = 579.0
+    assert view_hit(.SignedOut, e) == 0
+    e.x = 500.0
+    e.y = 586.0
+    assert view_hit(.SignedOut, e) == 1
+    e.y = 585.0
     assert view_hit(.SignedOut, e) == 0
 }
 
