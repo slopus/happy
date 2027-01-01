@@ -111,7 +111,7 @@ priv fn slot_draw(s: State, store: happy.workspace.Store, index: u64, x: f64, y:
             let tint = (p.text & 0xffffff00) | if hot { 0x1a } else { 0x0f }
             happy.ui.rect(x, y, w, 40.0, 10.0, tint)
             happy.controls.icon("search", x + 16.0, cy, 16.0, p.secondary)
-            happy.ui.text("Search", x + 34.0, cy, 14.0, 400, p.secondary, 0)
+            happy.ui.text(s.language.search, x + 34.0, cy, 14.0, 400, p.secondary, 0)
             happy.controls.keycap("⌘K", x + w - 22.25, cy, p)
         },
         .Create => {
@@ -121,7 +121,7 @@ priv fn slot_draw(s: State, store: happy.workspace.Store, index: u64, x: f64, y:
             if !s.side.local_draft && draft_selected(s.tabs) { happy.ui.rect(x, y, w, 40.0, 10.0, p.selected) }
             else if hot { happy.ui.rect(x, y, w, 40.0, 10.0, p.hover) }
             happy.controls.icon("plus", x + 16.0, cy - 1.0, 16.0, p.secondary)
-            happy.ui.text("New Tab", x + 34.0, cy - 0.4, 14.0, 500, p.secondary, 0)
+            happy.ui.text(s.language.draft, x + 34.0, cy - 0.4, 14.0, 500, p.secondary, 0)
             happy.controls.keycap("⌘N", x + w - 22.25, cy, p)
         },
         .Draft => paint_local_draft(s, store, x, cy, w, hot, p),

@@ -1,0 +1,32 @@
+namespace happy.shell
+
+/// Cache the fixed labels repeated during scrolling and animation. Titles and
+/// membership names are always the unmodified strings from the active store.
+priv struct ShellCopy {
+    priv locale: str = "en"
+    priv search: str = "Search"
+    priv draft: str = "New Tab"
+    priv empty: str = "No project open"
+    priv prompt: str = "Pick one in the sidebar, or add a project."
+    priv project: str = "Add project"
+    priv draft_width: f64 = 72.0
+    priv project_width: f64 = 124.0
+}
+
+priv fn translated_copy(locale: str) -> ShellCopy {
+    if locale.is_empty() || locale == "en" { return ShellCopy {} }
+    ShellCopy { locale: locale.clone(), search: happy.controls.tr(locale, "Search"),
+        draft: happy.controls.tr(locale, "New Tab"), empty: happy.controls.tr(locale, "No project open"),
+        prompt: happy.controls.tr(locale, "Pick one in the sidebar, or add a project."),
+        project: happy.controls.tr(locale, "Add project") }
+}
+
+priv fn localize(mut copy: ShellCopy, locale: str) -> bool needs { happy.Platform } {
+    if copy.locale == locale || (locale.is_empty() && copy.locale == "en") { return false }
+    copy = translated_copy(locale)
+    if copy.locale != "en" {
+        copy.draft_width = std.num.max(72.0, happy.ui.measure(copy.draft, 13.0, 500, 0) + 20.0)
+        copy.project_width = std.num.max(124.0, happy.ui.measure(copy.project, 13.0, 700, 0) + 56.0)
+    }
+    true
+}

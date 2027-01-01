@@ -73,7 +73,7 @@ priv fn draw_tabs(s: State, e: happy.ui.Event, p: happy.controls.Palette) needs 
 
 priv fn pane_contents(s: State, e: happy.ui.Event, p: happy.controls.Palette, panel: f64, w: f64, left: f64, width: f64) needs { happy.Platform } {
     if s.tabs.items.is_empty() { draw_empty(s, panel, w, e.height, p); return }
-    let title = if draft_selected(s.tabs) { "Create a new thread" } else { selected_title(s) }
+    let title = if draft_selected(s.tabs) { happy.controls.tr(s.language.locale, "Create a new thread") } else { selected_title(s) }
     let room = std.num.max(1.0, w - 48.0)
     let tw = std.num.min(room, happy.ui.measure(title, 18.0, 600, 0))
     happy.controls.label(title, panel + (w - tw) / 2.0, e.height / 2.0, room, 18.0, 600, p.text)
@@ -88,7 +88,7 @@ priv fn pane_contents(s: State, e: happy.ui.Event, p: happy.controls.Palette, pa
         let close = s.hover.control == .Close && s.hover.index == i
         let hot = close || (s.hover.control == .Tab && s.hover.index == i)
         if hot && !active { happy.ui.rect(x + 3.0, 12.0, item.width - 6.0, 32.0, 6.0, p.hover) }
-        happy.controls.label(item.title, x + 10.0, 28.0, item.width - (if item.id.is_empty() { 16.0 } else { 34.0 }), 13.0, 500, if active { p.text } else { p.secondary })
+        happy.controls.label(if item.id.is_empty() { s.language.draft } else { item.title }, x + 10.0, 28.0, item.width - (if item.id.is_empty() { 16.0 } else { 34.0 }), 13.0, 500, if active { p.text } else { p.secondary })
         if (active && !item.id.is_empty()) || hot {
             if close { happy.ui.rect(right - 26.0, 19.0, 18.0, 18.0, 4.0, p.selected) }
             happy.controls.icon("close", right - 17.0, 28.0, 12.0, p.secondary)

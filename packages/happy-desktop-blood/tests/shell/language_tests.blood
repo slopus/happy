@@ -1,0 +1,15 @@
+namespace happy.shell
+
+test "language changes update fixed labels without translating user names or task titles" {
+    let s = new()
+    s.language = translated_copy("fr")
+    assert s.language.search == "Rechercher" && s.language.draft == "Nouvel onglet"
+    assert selected_title(s) == s.language.empty
+    visit(mut s.tabs, Tab { kind: .Task, id: "actual", title: "New Tab" }, 0)
+    assert selected_title(s) == "New Tab"
+    visit(mut s.tabs, Tab { kind: .Other, id: "", title: "New Tab" }, 1)
+    assert selected_title(s) == "Nouvel onglet"
+    s.language = translated_copy("en")
+    assert selected_title(s) == "New Tab" && s.language.draft_width == 72.0
+    assert s.language.project_width == 124.0
+}

@@ -81,7 +81,7 @@ priv fn target_at(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> 
     if e.native && e.x < rail_width(e) && (!s.hidden || s.surface == .Settings) { return rail_target(s, store, e) }
     if s.surface == .Settings { return Target {} }
     let edge = pane_x(s, e)
-    if s.tabs.items.is_empty() && happy.controls.hit(e, empty_center(s, e) - 62.0, e.height / 2.0 + 46.0, 124.0, 36.0) { return Target { control: .AddProject } }
+    if s.tabs.items.is_empty() && happy.controls.hit(e, empty_center(s, e) - 0.5 * s.language.project_width, e.height / 2.0 + 46.0, s.language.project_width, 36.0) { return Target { control: .AddProject } }
     if !s.hidden && happy.controls.hit(e, edge - 4.0, 40.0, 8.0, e.height - 40.0) { return Target { control: .Resize } }
     if e.x < edge {
         let left = toggle_x(e)

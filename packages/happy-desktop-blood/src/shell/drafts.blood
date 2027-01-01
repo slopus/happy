@@ -63,7 +63,7 @@ priv fn paint_local_draft(s: State, store: happy.workspace.Store, x: f64, cy: f6
     let active = draft_selected(s.tabs)
     if active || hot { happy.ui.rect(x, cy - 20.0, width, 40.0, 10.0, if active { p.selected } else { p.hover }) }
     if !store.user_id.is_empty() { happy.controls.generated_face(store.user_id, x + 16.0, cy, 20.0, false) }
-    happy.ui.text("New Tab", x + 34.0, cy - 0.4, 14.0, if active { 600 } else { 500 }, p.secondary, 0)
+    happy.ui.text(s.language.draft, x + 34.0, cy - 0.4, 14.0, if active { 600 } else { 500 }, p.secondary, 0)
     if hot { draw_remove(x + width - 16.0, cy, s.hover.control == .Remove, p); return }
     let meta = happy.ui.measure("Draft", 11.0, 500, 0)
     happy.ui.text("Draft", x + width - 10.0 - meta, cy, 11.0, 500, p.secondary, 0)

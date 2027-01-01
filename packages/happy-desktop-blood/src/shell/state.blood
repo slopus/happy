@@ -23,6 +23,7 @@ pub struct State {
     pub pictures: Map<str, u32> = Map.new()
     priv scale: f64 = 1.0
     priv native: bool = false
+    priv language: ShellCopy = ShellCopy {}
     priv scenes: Scenes = Scenes {}
     priv working: Working = Working {}
     priv visible_version: u64 = 0
@@ -119,7 +120,7 @@ priv fn geometry_changed(mut s: State, store: happy.workspace.Store, e: happy.ui
         capture_anchor(mut s.side, store, viewport(e))
         s.visible_version += 1
     }
-    layout_tabs(mut s.tabs, s.side, store, width)
+    layout_tabs(mut s.tabs, s.side, store, width, s.language.draft_width)
 }
 
 priv fn refresh_index(mut s: State, store: happy.workspace.Store) needs { happy.Platform } {

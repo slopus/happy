@@ -156,7 +156,7 @@ priv fn position_tabs(mut tabs: Tabs, width: f64) {
     tabs.offset = happy.controls.scroll(tabs.offset, 0.0, x, width)
 }
 
-priv fn layout_tabs(mut tabs: Tabs, side: Sidebar, store: happy.workspace.Store, width: f64) needs { happy.Platform } {
+priv fn layout_tabs(mut tabs: Tabs, side: Sidebar, store: happy.workspace.Store, width: f64, draft_width: f64) needs { happy.Platform } {
     let shown = strip_visible(tabs)
     for item in mut tabs.items {
         if side.identities.lookup(entity_key(item.kind, item.id)) is .Some(i) {
@@ -168,7 +168,7 @@ priv fn layout_tabs(mut tabs: Tabs, side: Sidebar, store: happy.workspace.Store,
                 item.natural = 0.0
             }
         }
-        if item.id.is_empty() { item.natural = 72.0 }
+        if item.id.is_empty() { item.natural = draft_width }
         else if item.natural <= 0.0 && shown {
             let natural = happy.ui.measure(item.title, 13.0, 500, 0) + 44.0
             item.natural = std.num.clamp((natural + 0.5).to_u64().to_f64(), 88.0, 288.0)
@@ -194,8 +194,9 @@ priv fn page_title(page: str) -> str {
 /// Plain tasks replace the conversation without a tab strip. This same title
 /// identifies the content to the renderer and to the host accessibility bridge.
 pub fn selected_title(s: State) -> str {
-    if s.surface == .Settings { return "Settings" }
-    if s.tabs.active >= s.tabs.items.len() { return "No project open" }
+    if s.surface == .Settings { return happy.controls.tr(s.language.locale, "Settings") }
+    if s.tabs.active >= s.tabs.items.len() { return s.language.empty.clone() }
+    if draft_selected(s.tabs) { return s.language.draft.clone() }
     s.tabs.items[s.tabs.active].title.clone()
 }
 
