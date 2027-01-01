@@ -494,6 +494,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate, Gen
         var artifacts: [String] = []
         var users: [String] = []
         var agents: [String] = []
+        var lists: Set<ServerList> = []
         for message in feedState.messages where message.status == .active && !message.isService && !message.isCall && !message.text.isEmpty {
             guard scannedTexts[message.id] != message.text else { continue }
             scannedTexts[message.id] = message.text
@@ -501,6 +502,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate, Gen
             artifacts += references.unread(in: message.text)
             users += references.unknownUsers(in: message.text)
             agents += references.unreadAgents(in: message.text)
+            lists.formUnion(references.unreadLists(in: message.text))
         }
         // And the conversations messages were forwarded from.
         agents += references.unreadAgents(of: feedState.messages.compactMap { $0.forwardedFrom?.origin })
@@ -508,6 +510,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate, Gen
         if !artifacts.isEmpty { Task { await store.readArtifacts(artifacts) } }
         if !users.isEmpty { Task { await store.readUsers(users) } }
         if !agents.isEmpty { Task { await store.readAgents(agents) } }
+        if !lists.isEmpty { Task { [lists] in await store.read(lists) } }
     }
 
     private func feedChanged(_ state: ChannelFeed.State) {

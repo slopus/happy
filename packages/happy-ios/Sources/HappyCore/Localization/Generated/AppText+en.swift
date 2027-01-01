@@ -6746,6 +6746,8 @@ extension EnglishText {
     public var native_happyCards_directMessage: String { "Direct message" }
     public var native_happyCards_channel: String { "Channel" }
     public var native_happyCards_vault: String { "Vault" }
+    public var native_happyCards_computer: String { "Computer" }
+    public var native_happyCards_repository: String { "Repository" }
     public var native_happyCards_surface: String { "Happy" }
     public func native_happyCards_members(count: Int) -> String {
         Plural.english(count, one: "\(TextNumber.format(count, "en")) member", other: "\(TextNumber.format(count, "en")) members")

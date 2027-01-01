@@ -4561,6 +4561,8 @@
   "native.happyCards.directMessage": "私信",
   "native.happyCards.channel": "频道",
   "native.happyCards.vault": "保险库",
+  "native.happyCards.computer": "电脑",
+  "native.happyCards.repository": "仓库",
   "native.happyCards.surface": "Happy",
   "native.happyCards.members": {
     "other": "${count} 位成员"

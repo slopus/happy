@@ -9977,6 +9977,8 @@
   "native.happyCards.directMessage": "Direct message",
   "native.happyCards.channel": "Channel",
   "native.happyCards.vault": "Vault",
+  "native.happyCards.computer": "Computer",
+  "native.happyCards.repository": "Repository",
   "native.happyCards.surface": "Happy",
   "native.happyCards.members": {
     "params": {

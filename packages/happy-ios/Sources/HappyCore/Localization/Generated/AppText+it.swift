@@ -6746,6 +6746,8 @@ extension ItalianText {
     public var native_happyCards_directMessage: String { "Messaggio diretto" }
     public var native_happyCards_channel: String { "Canale" }
     public var native_happyCards_vault: String { "Cassaforte" }
+    public var native_happyCards_computer: String { "Computer" }
+    public var native_happyCards_repository: String { "Repository" }
     public var native_happyCards_surface: String { "Happy" }
     public func native_happyCards_members(count: Int) -> String {
         Plural.italian(count, one: "\(TextNumber.format(count, "it")) membro", many: "\(TextNumber.format(count, "it")) di membri", other: "\(TextNumber.format(count, "it")) membri")

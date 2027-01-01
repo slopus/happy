@@ -16,7 +16,8 @@ private struct MentionsNoSocket: WebSocketConnector {
 /// A team's computer, a Happy Agent daemon in team mode or a Happy Cloud
 /// server, as the `@` and `#` palettes read it: the desktop bootstrap's
 /// `teammates` (Steve signed in), two tasks, "Plan the launch" and "Ship
-/// the iOS build", and on Happy Cloud the channels Steve is in.
+/// the iOS build", and on Happy Cloud the channels Steve is in and the
+/// server's computers and repositories.
 private struct MentionsServer: AgentTransport {
     static let team: [(id: String, name: String, role: String?, hash: String?)] = [
         ("steve", "Steve", "founder", nil),
@@ -56,7 +57,7 @@ private struct MentionsServer: AgentTransport {
         "id": .string("r1"), "status": .string("completed"), "startedAt": .number(1_000), "endedAt": .number(2_000), "reason": .string("completed"),
         "messages": .array([
             message("u1", role: "user", "Draft the launch plan for Monday."),
-            message("m1", role: "agent", "Here is a first plan. [Anna Petrova](happy://users/anna) could take the visuals; I posted it in [launch](happy://channels/c-launch). See [Launch plan](happy://artifacts/art-plan) and [Launch dashboard](happy://spaces/kd3x9q2m7p0a4b8c1d5e6f7g), ask [Scout](happy://agents/scout-agent), and track it in [Ship the iOS build](happy://agents/ios-agent). Gone: [old](happy://artifacts/art-gone)."),
+            message("m1", role: "agent", "Here is a first plan. [Anna Petrova](happy://users/anna) could take the visuals; I posted it in [launch](happy://channels/c-launch). See [Launch plan](happy://artifacts/art-plan) and [Launch dashboard](happy://spaces/kd3x9q2m7p0a4b8c1d5e6f7g), ask [Scout](happy://agents/scout-agent), and track it in [Ship the iOS build](happy://agents/ios-agent). Gone: [old](happy://artifacts/art-gone). Built [the app](happy://repositories/repo-app) on [the builder](happy://computers/c-linux), not on [old box](happy://computers/c-gone)."),
         ]),
     ])])])
 
@@ -73,6 +74,10 @@ private struct MentionsServer: AgentTransport {
         ]
         let channels = (try? JSONEncoder().encode(list)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
         return Data(#"{"channels":\#(channels)}"#.utf8)
+    }
+
+    static let computers = [("c-linux", "acme-builder", "linux", "online"), ("c-mac", "acme-mac-mini", "macos", "offline")].map { id, name, os, status in
+        #"{"id":"\#(id)","name":"\#(name)","os":"\#(os)","status":"\#(status)","access":"shared","concurrency":0,"agents":[],"boundary":{"available":true,"reason":null}}"#
     }
 
     /// Who is in #general: not Max or Bo, whom an `@` offers after the members.
@@ -114,7 +119,12 @@ private struct MentionsServer: AgentTransport {
         }
         if path.hasPrefix("/v0/messaging/channels"), !path.hasPrefix("/v0/messaging/channels/") { return HTTP1Response(status: 200, body: Self.channels) }
         if path == "/v0/bootstrap/desktop" { return ok(Self.bootstrap) }
-        if path == "/v0/permissions" { return ok(#"{"granted":["content.write"]}"#) }
+        if path == "/v0/permissions" { return ok(#"{"granted":["content.write","compute.use"]}"#) }
+        if path == "/v0/computers" { return ok(#"{"computers":[\#(Self.computers.joined(separator: ","))]}"#) }
+        if path == "/v0/computers/c-linux" { return ok(#"{"computer":\#(Self.computers[0])}"#) }
+        if path == "/v0/repositories" {
+            return ok(#"{"repositories":[{"id":"repo-app","name":"acme-app","host":"github.com","path":"acme/acme-app"},{"id":"repo-web","name":"acme-web","host":"gitlab.com","path":"acme/web"}]}"#)
+        }
         if path == "/v0/health" { return ok(#"{"ok":true,"capabilities":{"spaces":true}}"#) }
         if path.hasPrefix("/v0/artifacts?") {
             return ok(#"""

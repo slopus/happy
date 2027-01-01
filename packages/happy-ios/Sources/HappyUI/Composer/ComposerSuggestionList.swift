@@ -410,11 +410,14 @@ final class ComposerSuggestionRowView: UIControl {
         case .artifact(let type): Search.artifactTypeLabel(type)
         case .space: L.native_searchShown_space
         case .channel: place.detail ?? L.native_searchShown_channel
+        case .computer: place.detail ?? L.native_happyCards_computer
+        case .repository: place.detail ?? L.native_happyCards_repository
         }
     }
 
     /// A place's mark: a private channel's lock, a bot's chip, a task's box,
-    /// a chat's bubbles, an automaton's timer, an artifact's page, a Space's cube.
+    /// a chat's bubbles, an automaton's timer, an artifact's page, a Space's cube,
+    /// a computer's screen, a repository's branch.
     static func glyph(_ kind: MentionPlace.Kind) -> Icon {
         switch kind {
         case .vault: .ionicons("lock-closed-outline")
@@ -426,6 +429,8 @@ final class ComposerSuggestionRowView: UIControl {
         case .artifact: .ionicons("document-text-outline")
         case .space: .ionicons("cube-outline")
         case .channel: .ionicons("lock-closed")
+        case .computer: .ionicons("desktop-outline")
+        case .repository: .ionicons("git-branch-outline")
         }
     }
 

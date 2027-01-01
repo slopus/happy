@@ -133,6 +133,16 @@ public actor Store {
     private var usersMissing: Set<String> = []
     private var usersUnread: Set<String> = []
     private var me: String?
+    /// The server's computers and repositories, as last read (`read(_:)`);
+    /// the lists being read, those whose news came meanwhile, those whose
+    /// read failed, asked again when the stream opens, and when each was read.
+    private var computersListed: [String: ListedComputer]?
+    private var repositoriesListed: [String: ListedRepository]?
+    private var listReads: Set<ServerList> = []
+    private var listsStale: Set<ServerList> = []
+    private var listsUnread: Set<ServerList> = []
+    private var listsRead: [ServerList: ContinuousClock.Instant] = [:]
+    private var listRereads: Set<ServerList> = []
     /// The channels the person is in, by ID, as named (`setChannels`).
     private var channelNames: [String: String] = [:]
     private var places = Places()
@@ -796,6 +806,74 @@ public actor Store {
     private func readUnread() {
         readUsers(Array(usersUnread))
         readAgents(Array(agentsUnread))
+        read(listsUnread)
+        // What was missed while the stream was away may have changed a held list.
+        for list in listsRead.keys { listChanged(list) }
+    }
+
+    /// Reads the server's computers or repositories, which a message links
+    /// or an `@` offers: once, and after that as the server says they
+    /// changed, or once older than `age`. Only a Happy Cloud server has them.
+    public func read(_ lists: Set<ServerList>, olderThan age: Duration? = nil) {
+        guard client.cluster else { return }
+        for list in lists where !listReads.contains(list) {
+            if let read = listsRead[list], age.map({ ContinuousClock.now - read < $0 }) ?? true { continue }
+            reread(list)
+        }
+    }
+
+    private func reread(_ list: ServerList) {
+        listReads.insert(list)
+        listsStale.remove(list)
+        listsUnread.remove(list)
+        let client = client
+        Task {
+            do {
+                switch list {
+                case .computers:
+                    let computers = try await client.computers()
+                    computersListed = Dictionary(computers.map { ($0.id, ListedComputer($0)) }, uniquingKeysWith: { first, _ in first })
+                case .repositories:
+                    let repositories = try await client.repositories()
+                    repositoriesListed = Dictionary(repositories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                }
+                listRead(list, answered: true)
+            } catch AgentClientError.status(403, _, _), AgentClientError.status(404, _, _) {
+                // Not this person's to see, or a server without them: none.
+                if list == .computers { computersListed = [:] } else { repositoriesListed = [:] }
+                listRead(list, answered: true)
+            } catch {
+                listRead(list, answered: false)
+            }
+        }
+    }
+
+    private func listRead(_ list: ServerList, answered: Bool) {
+        listReads.remove(list)
+        guard answered else {
+            listsUnread.insert(list)
+            return
+        }
+        listsRead[list] = .now
+        if snapshot.references.computers != computersListed || snapshot.references.repositories != repositoriesListed { publish() }
+        if listsStale.remove(list) != nil { listChanged(list) }
+    }
+
+    /// News of a list that was read: read again a second on, and at most
+    /// every ten, as agents joining computers say it often.
+    private func listChanged(_ list: ServerList) {
+        if listReads.contains(list) { listsStale.insert(list); return }
+        guard let read = listsRead[list], listRereads.insert(list).inserted else { return }
+        let wait = max(.seconds(1), .seconds(10) - (ContinuousClock.now - read))
+        Task { [weak self] in
+            try? await Task.sleep(for: wait)
+            await self?.listSettled(list)
+        }
+    }
+
+    private func listSettled(_ list: ServerList) {
+        listRereads.remove(list)
+        if !listReads.contains(list) { reread(list) }
     }
 
     private func readProfile() {
@@ -853,6 +931,10 @@ public actor Store {
     private func receive(_ event: JSONValue) {
         if heldEvents != nil { heldEvents?.append(event); return }
         guard let type = event["type"]?.stringValue else { return }
+        if let lists = ServerList.events[type] {
+            for list in lists { listChanged(list) }
+            return
+        }
         let payload = event["payload"] ?? .null
         switch type {
         case "space.created", "space.updated":
@@ -1052,6 +1134,8 @@ public actor Store {
         references.writesVaultLinks = client.cluster && capabilities.vaultLinks == true
         references.surfaces = Dictionary((bootstrapped?.surfaces ?? surfaces).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         references.channels = channelNames
+        references.computers = client.cluster ? computersListed : [:]
+        references.repositories = client.cluster ? repositoriesListed : [:]
         references.bots = snapshot.botAgentIds.union(bootstrappedBots)
         // The conversations whose rows shimmer: links to them do too.
         references.busy = References.busy(in: snapshot.allRows)

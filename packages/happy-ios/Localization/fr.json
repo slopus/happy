@@ -4732,6 +4732,8 @@
   "native.happyCards.directMessage": "Message direct",
   "native.happyCards.channel": "Canal",
   "native.happyCards.vault": "Coffre",
+  "native.happyCards.computer": "Ordinateur",
+  "native.happyCards.repository": "Dépôt",
   "native.happyCards.surface": "Happy",
   "native.happyCards.members": {
     "one": "${count} membre",

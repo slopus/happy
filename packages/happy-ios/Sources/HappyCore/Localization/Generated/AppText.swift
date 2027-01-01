@@ -12238,6 +12238,10 @@ public protocol AppText: Sendable {
     var native_happyCards_channel: String { get }
     /// native.happyCards.vault: Vault
     var native_happyCards_vault: String { get }
+    /// native.happyCards.computer: Computer
+    var native_happyCards_computer: String { get }
+    /// native.happyCards.repository: Repository
+    var native_happyCards_repository: String { get }
     /// native.happyCards.surface: Happy
     var native_happyCards_surface: String { get }
     /// native.happyCards.members: ${count} members
@@ -12528,7 +12532,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5444)
+        index.reserveCapacity(5446)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -18645,6 +18649,8 @@ extension TranslationCatalog {
         index["native.happyCards.directMessage"] = { text, _ in text.native_happyCards_directMessage }
         index["native.happyCards.channel"] = { text, _ in text.native_happyCards_channel }
         index["native.happyCards.vault"] = { text, _ in text.native_happyCards_vault }
+        index["native.happyCards.computer"] = { text, _ in text.native_happyCards_computer }
+        index["native.happyCards.repository"] = { text, _ in text.native_happyCards_repository }
         index["native.happyCards.surface"] = { text, _ in text.native_happyCards_surface }
         index["native.happyCards.members"] = { text, values in
             guard let count = values.number("count") else { return nil }
@@ -18706,11 +18712,11 @@ extension TranslationCatalog {
         index["native.serverDocuments.chatDocument"] = { text, _ in text.native_serverDocuments_chatDocument }
         index["native.serverDocuments.chatList"] = { text, _ in text.native_serverDocuments_chatList }
         index["native.serverDocuments.chatDocumentRead"] = { text, _ in text.native_serverDocuments_chatDocumentRead }
-        index["native.serverDocuments.chatListRead"] = { text, _ in text.native_serverDocuments_chatListRead }
-        index["native.serverDocuments.askSummarize"] = { text, _ in text.native_serverDocuments_askSummarize }
     }
 
     private static func fill27(_ index: inout [String: Lookup]) {
+        index["native.serverDocuments.chatListRead"] = { text, _ in text.native_serverDocuments_chatListRead }
+        index["native.serverDocuments.askSummarize"] = { text, _ in text.native_serverDocuments_askSummarize }
         index["native.serverDocuments.askKeyPoints"] = { text, _ in text.native_serverDocuments_askKeyPoints }
         index["native.serverDocuments.askProofread"] = { text, _ in text.native_serverDocuments_askProofread }
         index["native.serverDocuments.askContinue"] = { text, _ in text.native_serverDocuments_askContinue }

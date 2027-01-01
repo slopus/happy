@@ -38,6 +38,13 @@ extension References {
         }
         let noAccess = { (kind: String) in card(kind, L.native_happyCards_noAccess, L.native_happyCards_noAccessDetail) }
         let reading = L.native_happyCards_loading
+        /// One of a list's: nil while it is read, holding nil where it is left out.
+        func listed(_ kind: String, _ found: (name: String, detail: String?)??) -> LinkPreview {
+            guard let read = found else { return card(kind, reading) }
+            guard let found = read else { return noAccess(kind) }
+            let name = Self.trimmed(found.name)
+            return card(kind, name.isEmpty ? L.native_happyCards_untitled : name, found.detail)
+        }
         switch link.target {
         case .settings(let page):
             let words = page.rawValue.split(separator: "/").map { $0.replacingOccurrences(of: "-", with: " ").capitalized }
@@ -120,6 +127,10 @@ extension References {
                 }
                 guard let name = channels[named.id].map(Self.trimmed), !name.isEmpty else { return noAccess(kind) }
                 return card(kind, "# " + name)
+            case .computer:
+                return listed(L.native_happyCards_computer, computers.map { $0[named.id].map { ($0.name, $0.detail) } })
+            case .repository:
+                return listed(L.native_happyCards_repository, repositories.map { $0[named.id].map { ($0.name, $0.detail) } })
             case .workspace, .project, .quest, .service, .folder:
                 return nil
             }

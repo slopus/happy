@@ -6746,6 +6746,8 @@ extension CatalanText {
     public var native_happyCards_directMessage: String { "Missatge directe" }
     public var native_happyCards_channel: String { "Canal" }
     public var native_happyCards_vault: String { "Caixa forta" }
+    public var native_happyCards_computer: String { "Ordinador" }
+    public var native_happyCards_repository: String { "Repositori" }
     public var native_happyCards_surface: String { "Happy" }
     public func native_happyCards_members(count: Int) -> String {
         Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) membre", many: "\(TextNumber.format(count, "ca")) de membres", other: "\(TextNumber.format(count, "ca")) membres")

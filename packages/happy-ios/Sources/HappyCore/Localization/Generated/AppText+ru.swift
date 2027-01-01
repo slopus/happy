@@ -6746,6 +6746,8 @@ extension RussianText {
     public var native_happyCards_directMessage: String { "Личное сообщение" }
     public var native_happyCards_channel: String { "Канал" }
     public var native_happyCards_vault: String { "Хранилище" }
+    public var native_happyCards_computer: String { "Компьютер" }
+    public var native_happyCards_repository: String { "Репозиторий" }
     public var native_happyCards_surface: String { "Happy" }
     public func native_happyCards_members(count: Int) -> String {
         Plural.russian(count, one: "\(TextNumber.format(count, "ru")) участник", few: "\(TextNumber.format(count, "ru")) участника", many: "\(TextNumber.format(count, "ru")) участников", other: "\(TextNumber.format(count, "ru")) участника")

@@ -4563,6 +4563,8 @@
   "native.happyCards.directMessage": "ダイレクトメッセージ",
   "native.happyCards.channel": "チャンネル",
   "native.happyCards.vault": "保管庫",
+  "native.happyCards.computer": "コンピューター",
+  "native.happyCards.repository": "リポジトリ",
   "native.happyCards.surface": "Happy",
   "native.happyCards.members": {
     "other": "メンバー ${count} 人"

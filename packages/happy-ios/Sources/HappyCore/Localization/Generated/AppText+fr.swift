@@ -6746,6 +6746,8 @@ extension FrenchText {
     public var native_happyCards_directMessage: String { "Message direct" }
     public var native_happyCards_channel: String { "Canal" }
     public var native_happyCards_vault: String { "Coffre" }
+    public var native_happyCards_computer: String { "Ordinateur" }
+    public var native_happyCards_repository: String { "Dépôt" }
     public var native_happyCards_surface: String { "Happy" }
     public func native_happyCards_members(count: Int) -> String {
         Plural.french(count, one: "\(TextNumber.format(count, "fr")) membre", many: "\(TextNumber.format(count, "fr")) de membres", other: "\(TextNumber.format(count, "fr")) membres")

@@ -6746,6 +6746,8 @@ extension GermanText {
     public var native_happyCards_directMessage: String { "Direktnachricht" }
     public var native_happyCards_channel: String { "Kanal" }
     public var native_happyCards_vault: String { "Tresor" }
+    public var native_happyCards_computer: String { "Computer" }
+    public var native_happyCards_repository: String { "Repository" }
     public var native_happyCards_surface: String { "Happy" }
     public func native_happyCards_members(count: Int) -> String {
         Plural.german(count, one: "\(TextNumber.format(count, "de")) Mitglied", other: "\(TextNumber.format(count, "de")) Mitglieder")

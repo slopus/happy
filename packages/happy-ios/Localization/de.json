@@ -4631,6 +4631,8 @@
   "native.happyCards.directMessage": "Direktnachricht",
   "native.happyCards.channel": "Kanal",
   "native.happyCards.vault": "Tresor",
+  "native.happyCards.computer": "Computer",
+  "native.happyCards.repository": "Repository",
   "native.happyCards.surface": "Happy",
   "native.happyCards.members": {
     "one": "${count} Mitglied",

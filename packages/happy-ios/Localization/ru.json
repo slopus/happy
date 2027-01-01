@@ -4798,6 +4798,8 @@
   "native.happyCards.directMessage": "Личное сообщение",
   "native.happyCards.channel": "Канал",
   "native.happyCards.vault": "Хранилище",
+  "native.happyCards.computer": "Компьютер",
+  "native.happyCards.repository": "Репозиторий",
   "native.happyCards.surface": "Happy",
   "native.happyCards.members": {
     "one": "${count} участник",

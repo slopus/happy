@@ -6746,6 +6746,8 @@ extension TraditionalChineseText {
     public var native_happyCards_directMessage: String { "私訊" }
     public var native_happyCards_channel: String { "頻道" }
     public var native_happyCards_vault: String { "保險庫" }
+    public var native_happyCards_computer: String { "電腦" }
+    public var native_happyCards_repository: String { "儲存庫" }
     public var native_happyCards_surface: String { "Happy" }
     public func native_happyCards_members(count: Int) -> String {
         Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hant")) 位成員")

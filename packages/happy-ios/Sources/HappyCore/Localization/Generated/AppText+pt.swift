@@ -6746,6 +6746,8 @@ extension PortugueseText {
     public var native_happyCards_directMessage: String { "Mensagem direta" }
     public var native_happyCards_channel: String { "Canal" }
     public var native_happyCards_vault: String { "Cofre" }
+    public var native_happyCards_computer: String { "Computador" }
+    public var native_happyCards_repository: String { "Repositório" }
     public var native_happyCards_surface: String { "Happy" }
     public func native_happyCards_members(count: Int) -> String {
         Plural.portuguese(count, one: "\(TextNumber.format(count, "pt")) membro", many: "\(TextNumber.format(count, "pt")) de membros", other: "\(TextNumber.format(count, "pt")) membros")

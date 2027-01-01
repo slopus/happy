@@ -6746,6 +6746,8 @@ extension PolishText {
     public var native_happyCards_directMessage: String { "Wiadomość prywatna" }
     public var native_happyCards_channel: String { "Kanał" }
     public var native_happyCards_vault: String { "Sejf" }
+    public var native_happyCards_computer: String { "Komputer" }
+    public var native_happyCards_repository: String { "Repozytorium" }
     public var native_happyCards_surface: String { "Happy" }
     public func native_happyCards_members(count: Int) -> String {
         Plural.polish(count, one: "\(TextNumber.format(count, "pl")) członek", few: "\(TextNumber.format(count, "pl")) członków", many: "\(TextNumber.format(count, "pl")) członków", other: "\(TextNumber.format(count, "pl")) członka")

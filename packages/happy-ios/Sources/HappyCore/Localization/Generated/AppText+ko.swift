@@ -6746,6 +6746,8 @@ extension KoreanText {
     public var native_happyCards_directMessage: String { "다이렉트 메시지" }
     public var native_happyCards_channel: String { "채널" }
     public var native_happyCards_vault: String { "보관함" }
+    public var native_happyCards_computer: String { "컴퓨터" }
+    public var native_happyCards_repository: String { "저장소" }
     public var native_happyCards_surface: String { "Happy" }
     public func native_happyCards_members(count: Int) -> String {
         Plural.korean(count, other: "멤버 \(TextNumber.format(count, "ko"))명")

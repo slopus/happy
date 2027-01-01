@@ -44,6 +44,13 @@ final class ComputeViewController: SettingsPageViewController {
         session.isCloud && ComputeRole(session.gate) != .none
     }
 
+    /// A link to one computer: its page, which says when it isn't listed.
+    /// Nothing for someone without compute, as `happy://settings/compute`.
+    static func open(_ id: String, session: Session, from controller: UIViewController) {
+        guard offered(session) else { return }
+        controller.navigationController?.pushViewController(ComputeViewController(session: session, page: .computer(id)), animated: true)
+    }
+
     private var role: ComputeRole { ComputeRole(session.gate) }
     /// Who reads, for which private computers are theirs.
     private var viewer: String? { session.home.userId ?? session.context?.account.agentConnections.userId(for: session.accountID) }

@@ -6746,6 +6746,8 @@ extension JapaneseText {
     public var native_happyCards_directMessage: String { "ダイレクトメッセージ" }
     public var native_happyCards_channel: String { "チャンネル" }
     public var native_happyCards_vault: String { "保管庫" }
+    public var native_happyCards_computer: String { "コンピューター" }
+    public var native_happyCards_repository: String { "リポジトリ" }
     public var native_happyCards_surface: String { "Happy" }
     public func native_happyCards_members(count: Int) -> String {
         Plural.japanese(count, other: "メンバー \(TextNumber.format(count, "ja")) 人")

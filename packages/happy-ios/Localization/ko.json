@@ -4559,6 +4559,8 @@
   "native.happyCards.directMessage": "다이렉트 메시지",
   "native.happyCards.channel": "채널",
   "native.happyCards.vault": "보관함",
+  "native.happyCards.computer": "컴퓨터",
+  "native.happyCards.repository": "저장소",
   "native.happyCards.surface": "Happy",
   "native.happyCards.members": {
     "other": "멤버 ${count}명"

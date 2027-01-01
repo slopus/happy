@@ -6746,6 +6746,8 @@ extension SpanishText {
     public var native_happyCards_directMessage: String { "Mensaje directo" }
     public var native_happyCards_channel: String { "Canal" }
     public var native_happyCards_vault: String { "Bóveda" }
+    public var native_happyCards_computer: String { "Ordenador" }
+    public var native_happyCards_repository: String { "Repositorio" }
     public var native_happyCards_surface: String { "Happy" }
     public func native_happyCards_members(count: Int) -> String {
         Plural.spanish(count, one: "\(TextNumber.format(count, "es")) miembro", many: "\(TextNumber.format(count, "es")) de miembros", other: "\(TextNumber.format(count, "es")) miembros")

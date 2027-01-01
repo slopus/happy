@@ -4741,6 +4741,8 @@
   "native.happyCards.directMessage": "Mensaje directo",
   "native.happyCards.channel": "Canal",
   "native.happyCards.vault": "Bóveda",
+  "native.happyCards.computer": "Ordenador",
+  "native.happyCards.repository": "Repositorio",
   "native.happyCards.surface": "Happy",
   "native.happyCards.members": {
     "one": "${count} miembro",

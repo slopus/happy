@@ -4721,6 +4721,8 @@
   "native.happyCards.directMessage": "Mensagem direta",
   "native.happyCards.channel": "Canal",
   "native.happyCards.vault": "Cofre",
+  "native.happyCards.computer": "Computador",
+  "native.happyCards.repository": "Repositório",
   "native.happyCards.surface": "Happy",
   "native.happyCards.members": {
     "one": "${count} membro",
