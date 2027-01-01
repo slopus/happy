@@ -1,0 +1,33 @@
+namespace happy.shell
+
+/// The Cloud bootstrap currently has no project collection or clone action.
+/// Keep the title and real navigation available without offering a dead action.
+priv fn draw_empty(panel: f64, width: f64, height: f64, p: happy.controls.Palette) needs { happy.Platform } {
+    let cx = panel + width / 2.0
+    let cy = height / 2.0
+    happy.ui.clip(panel, 8.0, width, std.num.max(1.0, height - 16.0))
+    happy.ui.rect(cx - 24.0, cy - 82.0, 48.0, 48.0, 10.0, p.inset)
+    happy.ui.stroke(cx - 24.0, cy - 82.0, 48.0, 48.0, 10.0, 1.0, p.divider)
+    happy.controls.icon("files", cx, cy - 58.0, 20.0, p.secondary)
+    happy.controls.center("No project open", cx, cy - 8.0, 15.0, 700, p.text)
+    happy.controls.center("Pick a task in the sidebar.", cx, cy + 17.0, 13.0, 400, p.secondary)
+    if width >= 294.0 {
+        happy.controls.center("This server doesn’t support adding projects.", cx, cy + 56.0, 12.0, 400, p.tertiary)
+    } else {
+        happy.controls.center("This server doesn’t support", cx, cy + 48.0, 12.0, 400, p.tertiary)
+        happy.controls.center("adding projects.", cx, cy + 64.0, 12.0, 400, p.tertiary)
+    }
+    happy.ui.restore()
+}
+
+priv fn draw_projects(s: State, y: f64, w: f64, p: happy.controls.Palette) needs { happy.Platform } {
+    let hot = s.hover.control == .Projects
+    if hot { happy.ui.rect(62.0, y, w - 12.0, 24.0, 6.0, p.hover) }
+    happy.ui.text("PROJECTS", 72.0, y + 11.0, 11.0, 600, p.secondary, 3)
+    if hot || s.side.projects_closed {
+        happy.controls.icon(if s.side.projects_closed { "chevron-right" } else { "chevron-down" }, w + 34.0, y + 12.0, 12.0, p.secondary)
+    }
+    if s.side.projects_closed { return }
+    happy.ui.text("No projects on this server. Open a", 72.0, y + 34.0, 11.0, 400, p.secondary, 0)
+    happy.ui.text("task above to get started.", 72.0, y + 49.0, 11.0, 400, p.secondary, 0)
+}
