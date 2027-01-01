@@ -36,7 +36,7 @@ priv fn row_face(s: State, row: happy.workspace.Row, cx: f64, cy: f64, size: f64
     }
     let still = content_still(row)
     if !still.is_empty() {
-        happy.ui.image(still, cx - half, cy - half, size, size, 1.0)
+        scene_paint(s.scenes, row, still, cx - half, cy - half, size)
         return
     }
     let seed = row_seed(row)

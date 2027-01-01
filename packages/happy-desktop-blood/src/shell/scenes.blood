@@ -1,0 +1,99 @@
+namespace happy.shell
+
+/// The Desktop sidebar uses a decorative, play-once LottieScene. Each sheet
+/// holds 24 genuine 64pt source frames in 8 columns. A single wake covers
+/// all visible scenes, and the last frame is the licensed Desktop still.
+priv struct Scenes {
+    priv seen: Map<str, u64> = Map.new()
+    priv visible: Vec<str> = []
+    priv now: u64 = 0
+    priv due: u64 = 0
+    priv version: u64 = 0
+    priv revision: u64 = 0
+    priv ready: bool = false
+    priv reduced: bool = false
+}
+
+priv fn scene_path(kind: str) -> str {
+    match kind {
+        "quest" => "avatars/party-motion.png",
+        "document" => "avatars/memo-motion.png",
+        "todo_list" => "avatars/checkmark-motion.png",
+        "artifact" => "avatars/sparkles-motion.png",
+        _ => "",
+    }
+}
+
+priv fn scene_frame(scenes: Scenes, row: happy.workspace.Row) -> u64 {
+    if scenes.reduced { return 24 }
+    let .Some(start) = scenes.seen.lookup(row_key(row)) else { return 24 }
+    let ms = scenes.now - std.num.min(scenes.now, start)
+    if row.content_kind == "document" && ms >= 2933 { return 24 }
+    std.num.min(24, ms / 125)
+}
+
+priv fn scene_paint(scenes: Scenes, row: happy.workspace.Row, still: str, x: f64, y: f64, size: f64) needs { happy.Platform } {
+    let frame = scene_frame(scenes, row)
+    if frame >= 24 || frame == 0 {
+        happy.ui.image(still, x, y, size, size, 1.0)
+        return
+    }
+    happy.ui.clip(x, y, size, size)
+    happy.ui.image(scene_path(row.content_kind), x - (frame % 8).to_f64() * size, y - (frame / 8).to_f64() * size, size * 8.0, size * 3.0, 1.0)
+    happy.ui.restore()
+}
+
+priv fn scene_set(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> Scenes {
+    let next = Scenes { ready: true, version: s.visible_version, revision: store.revision, reduced: e.reduced_motion, now: e.now_ms }
+    if e.reduced_motion || s.hidden || s.surface != .Workspace { return next }
+    for index in visible_rows(s, e) {
+        if next.visible.len() >= 32 { break }
+        let row = store.rows[index]
+        if row.content_kind.is_empty() || content_still(row).is_empty() { continue }
+        let key = row_key(row)
+        let start = s.scenes.seen.get(key) ?? e.now_ms
+        next.seen.insert(key.clone(), start)
+        if start + 3000 > e.now_ms { next.visible.push(move key) }
+    }
+    next
+}
+
+priv fn scene_step(mut scenes: Scenes, now: u64) -> u64 {
+    scenes.now = now
+    let delay: u64 = 0
+    for key in scenes.visible {
+        let start = scenes.seen.get(key) ?? now
+        let age = now - std.num.min(now, start)
+        if age >= 3000 { continue }
+        let left = 125 - age % 125
+        if delay == 0 || left < delay { delay = left }
+    }
+    scenes.due = if delay == 0 { 0 } else { now + delay }
+    if delay == 0 { scenes.visible = [] }
+    delay
+}
+
+priv fn scenes_update(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
+    let refresh = !s.scenes.ready || s.scenes.version != s.visible_version || s.scenes.reduced != e.reduced_motion ||
+        (s.scenes.revision != store.revision && store_visible(s, store, e, s.scenes.revision))
+    let due = s.scenes.due != 0 && s.scenes.due <= e.now_ms
+    if refresh {
+        let previous = s.scenes.due
+        s.scenes = scene_set(s, store, e)
+        if !s.scenes.visible.is_empty() {
+            for index in visible_rows(s, e) {
+                let row = store.rows[index]
+                if row.content_kind.is_empty() || !s.scenes.seen.contains(row_key(row)) { continue }
+                if scene_frame(s.scenes, row) == 0 { happy.ui.preload(scene_path(row.content_kind), 512.0, 192.0, 1.0) }
+            }
+        }
+        s.scenes.due = previous
+    }
+    s.scenes.revision = store.revision
+    if s.scenes.visible.is_empty() { s.scenes.due = 0; return }
+    if !due && !refresh { return }
+    let old = s.scenes.due
+    let delay = scene_step(mut s.scenes, e.now_ms)
+    if delay != 0 && old != s.scenes.due { happy.ui.wake(delay.to_u32()) }
+    if due { happy.ui.invalidate() }
+}
