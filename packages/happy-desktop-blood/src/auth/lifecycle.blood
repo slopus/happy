@@ -29,7 +29,7 @@ priv fn wait_for(mut s: State, op: Operation, id: u32) needs { happy.Platform } 
     s.request = id
     s.request_epoch = s.epoch
     if !s.native { s.request_signal = happy.io.get(SESSION_SIGNAL) }
-    if op == .WebSession || op == .WebRefresh { s.request_renewal = happy.io.get(RENEWAL_SIGNAL) }
+    if tracks_renewal(op) { s.request_renewal = happy.io.get(RENEWAL_SIGNAL) }
     let timeout: u32 = if op == .Authorize { 600000 } else { 20000 }
     s.deadline = s.now_ms + timeout.to_u64()
     happy.ui.wake(timeout)

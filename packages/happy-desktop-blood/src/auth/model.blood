@@ -42,6 +42,7 @@ pub struct State {
     priv request_signal: str = ""
     priv request_renewal: str = ""
     priv installed_signal: str = ""
+    priv admission: Admission = Admission {}
     priv deadline: u64 = 0
     priv after_save: Operation = .Idle
     priv previous: Operation = .Idle
@@ -93,6 +94,7 @@ priv enum Operation {
     Idle
     Load
     LocalProfile
+    AdoptProfile
     Digest
     PickSend
     PickVerify
@@ -149,6 +151,7 @@ priv fn advance(mut s: State) {
     s.request = 0
     s.request_signal = ""
     s.request_renewal = ""
+    s.admission = Admission {}
     s.verifier = ""
     s.state = ""
     s.pick = Pick {}
@@ -184,7 +187,7 @@ priv fn response_matches(s: State, e: happy.ui.Event) -> bool {
     if s.request == 0 || s.request != e.id || s.request_epoch != s.epoch { return false }
     match s.operation {
         .Load | .Save | .Erase => e.kind == .Secret
-        .LocalProfile => e.kind == .Local
+        .LocalProfile | .AdoptProfile => e.kind == .Local
         .Digest | .PickSend | .PickVerify => e.kind == .Digest
         .Authorize => e.kind == .Auth
         .Navigation | .Idle | .Backoff => false

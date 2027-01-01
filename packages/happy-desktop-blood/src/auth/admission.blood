@@ -1,0 +1,62 @@
+namespace happy.auth
+
+// A browser handoff can bypass every previous profile read. Commit the new
+// profile and retire other owners together, before allowing workspace I/O.
+priv struct Admission {
+    expires: u64 = 0
+    picked: str = ""
+    returning: bool = false
+}
+
+priv fn revalidating_owner(s: State, owner: str, signal: str) -> bool {
+    s.phase == .Ready && s.admission.expires == 0 && s.active.account_id == owner &&
+    s.saved.account_id == owner && s.active.server_id == s.origin && s.active.base_url == s.origin &&
+    valid_signal(signal) && s.installed_signal == signal
+}
+
+priv fn adopt_profile(mut s: State, expires: u64, picked: str, returning: bool) needs { happy.Platform } {
+    // Also cover a peer retaining a mounted store for the same owner. The
+    // request may complete after another account has taken over this origin.
+    s.checking_account = true
+    if s.native || workspace_host(s.origin).is_none() || happy.io.origin() != s.origin || expires <= happy.io.wall_ms() {
+        show_error(mut s, BAD_RESPONSE)
+        return
+    }
+    if displaced(mut s) || !bind_workspace(mut s, true) { return }
+    let profile = snapshot_profile(s)
+    if profile.version != 1 || profile.origin != s.origin || profile.target != s.origin {
+        show_error(mut s, BAD_RESPONSE)
+        return
+    }
+    profile.signal = s.installed_signal.clone()
+    s.admission = Admission { expires: expires, picked: picked.clone(), returning: returning }
+    let id = happy.io.local_adopt(profile.account.id, profile.signal, std.json.encode(profile))
+    if id == 0 { show_error(mut s, STORAGE_FAILURE); return }
+    wait_for(mut s, .AdoptProfile, id)
+}
+
+priv fn profile_adopted(mut s: State, status: u32) needs { happy.Platform } {
+    if status != 1 { show_error(mut s, STORAGE_FAILURE); return }
+    if displaced(mut s) { return }
+    let now = happy.io.wall_ms()
+    let admission = s.admission.clone()
+    if !checking(s) || s.native || s.origin != happy.io.origin() || s.target != s.origin || admission.expires <= now {
+        show_error(mut s, BAD_RESPONSE)
+        return
+    }
+    if admission.picked != happy.io.tab_get(PICK_ARRIVAL) || pending_return() != admission.returning {
+        show_error(mut s, PICK_FAILED)
+        return
+    }
+    if !admission.picked.is_empty() {
+        if !valid_pick(admission.picked, now) || admission.picked != happy.io.tab_get(PICK_SENT) {
+            show_error(mut s, PICK_FAILED)
+            return
+        }
+        if !happy.io.tab_remove(PICK_SENT) || !happy.io.tab_remove(PICK_ARRIVAL) { show_error(mut s, STORAGE_FAILURE); return }
+    }
+    if admission.returning && !happy.io.tab_remove(RETURN_MARK) { show_error(mut s, STORAGE_FAILURE); return }
+    s.admission = Admission {}
+    s.checking_account = false
+    ready(mut s, admission.expires)
+}

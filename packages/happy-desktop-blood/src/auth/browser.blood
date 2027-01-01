@@ -42,7 +42,11 @@ priv fn note_renewal() needs { happy.Platform } {
 }
 
 priv fn newer_renewal(op: Operation, previous: str, current: str) -> bool {
-    (op == .WebSession || op == .WebRefresh) && current != previous && valid_signal(current)
+    tracks_renewal(op) && current != previous && valid_signal(current)
+}
+
+priv fn tracks_renewal(op: Operation) -> bool {
+    op == .WebSession || op == .WebRefresh || op == .AdoptProfile
 }
 
 // Drop the prior cookie's authority before the browser leaves for the IdP.
@@ -106,7 +110,7 @@ priv fn stale_web_reply(mut s: State, op: Operation) -> bool needs { happy.Platf
         begin_check(mut s, true)
         return true
     }
-    if op != .WebRefresh && op != .WebSession { return false }
+    if !tracks_renewal(op) { return false }
     if !newer_renewal(op, s.request_renewal, happy.io.get(RENEWAL_SIGNAL)) { return false }
     // The newer cookie might have a different owner. Confirm it using a new
     // session read before acting on any old denial, success or timeout.

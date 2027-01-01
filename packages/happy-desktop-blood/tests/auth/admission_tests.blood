@@ -1,0 +1,40 @@
+namespace happy.auth
+
+test "Only a matching saved workspace and current session may skip owner adoption" {
+    let signal = "0123456789abcdef0123456789abcdef"
+    let other = "1123456789abcdef0123456789abcdef"
+    let host = "https://studio.happybases.com"
+    let s = State { phase: .Ready, origin: host.clone(), installed_signal: signal.clone() }
+    s.active.account_id = "member"
+    s.active.base_url = host.clone()
+    s.active.server_id = host.clone()
+    s.saved.account_id = "member"
+    assert revalidating_owner(s, "member", signal)
+    assert !revalidating_owner(s, "member", other)
+    assert !revalidating_owner(s, "different", signal)
+    s.admission = Admission { expires: 1 }
+    assert !revalidating_owner(s, "member", signal)
+    s.admission = Admission {}
+    s.active.server_id = "https://other.happybases.com"
+    assert !revalidating_owner(s, "member", signal)
+    s.active.server_id = host
+    s.phase = .Boot
+    assert !revalidating_owner(s, "member", signal)
+}
+
+test "A late owner handoff cannot release a different epoch or an unconfirmed cookie" {
+    let s = State { phase: .Ready, epoch: 5, request_epoch: 5, request: 3, checking_account: true, operation: .AdoptProfile }
+    s.admission = Admission { expires: 12, picked: "intent" }
+    let event = happy.ui.Event { kind: .Local, id: 3, status: 1 }
+    assert connection(s).is_none()
+    assert response_matches(s, event)
+    event.kind = .Http
+    assert !response_matches(s, event)
+    event.kind = .Local
+    assert newer_renewal(.AdoptProfile, "old", "1123456789abcdef0123456789abcdef")
+    s.epoch += 1
+    assert !response_matches(s, event)
+    forget(mut s)
+    assert s.admission.expires == 0 && s.admission.picked.is_empty()
+    assert !response_matches(s, event)
+}
