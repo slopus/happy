@@ -389,8 +389,17 @@ final class HostedListResizeTests: XCTestCase {
         show()
         let ready = try await until { !cards.list.loadedItemViews.isEmpty && cards.list.loadedItemViews.allSatisfy(\.isDisplayReady) }
         XCTAssertTrue(ready)
-        for (name, change) in Self.sizes(of: window) {
-            let places = Self.places(cards.list)
+        // The widths this test has given the window, by which it says what is
+        // new: never by what the list kept.
+        var given: [CGFloat] = [window.bounds.width], newNarrower = 0, newWider = 0
+        let size = window.bounds.size
+        let steps = Self.sizes(of: window) + [
+            ("narrowed to a new width", .size(CGSize(width: size.width - 90, height: size.height))),
+            ("widened to a new width", .size(CGSize(width: size.width - 40, height: size.height))),
+            ("whole again", .size(size)),
+        ]
+        for (name, change) in steps {
+            let places = Self.places(cards.list), was = window.bounds.width
             try await resize(window, to: change, "card list, \(name)") {
                 Self.drawnAtWidth(cards.list) + Self.moved(from: places, cards.list)
             }
@@ -398,11 +407,22 @@ final class HostedListResizeTests: XCTestCase {
             let resize = try XCTUnwrap(cards.list.lastResize, name)
             XCTAssertEqual(resize.lateRows, 0, name)
             XCTAssertEqual(resize.keptRows, 0, name)
-            XCTAssertGreaterThan(resize.preparedRows, 0, name)
+            // At a width it had before, the list still has its rows' measures
+            // (traced), and prepares only those whose drawings it let go of:
+            // none, where it kept them all (read from UltraList's code, not
+            // traced). At a new one some are always prepared.
+            let now = window.bounds.width
+            if !given.contains(where: { abs($0 - now) < 1 }) {
+                XCTAssertGreaterThan(resize.preparedRows, 0, name)
+                given.append(now)
+                if now < was { newNarrower += 1 } else { newWider += 1 }
+            }
             // The screen derives its rows again at the new width, as
             // Artifacts' pipeline does.
             show()
         }
+        XCTAssertGreaterThan(newNarrower, 0, "no new narrower width was tried")
+        XCTAssertGreaterThan(newWider, 0, "no new wider width was tried")
     }
 
     /// A list screen as Activity is: its insets are worked out from the safe

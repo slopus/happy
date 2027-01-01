@@ -170,6 +170,9 @@ final class HostedSidebarArrangeTests: XCTestCase {
     @MainActor private final class Finger: NSObject {
         let home: Home
         let legs: [(to: CGPoint, takes: Double)]
+        /// The legs that go to a row wherever the list has scrolled it since,
+        /// as a person does; the others keep to their place on the screen.
+        let follows: Set<Int>
         let handle: Bool
         let watches: Double
         private(set) var frames: [Frame] = []
@@ -178,10 +181,14 @@ final class HostedSidebarArrangeTests: XCTestCase {
         private var released: CFTimeInterval?
         private var done: CheckedContinuation<Void, Never>?
         private var point: CGPoint
+        private let offset: CGFloat
+        private(set) var scrolled: CGFloat = 0
 
-        init(_ home: Home, from start: CGPoint, legs: [(to: CGPoint, takes: Double)], handle: Bool, watches: Double) {
+        init(_ home: Home, from start: CGPoint, legs: [(to: CGPoint, takes: Double)], follows: Set<Int> = [], handle: Bool, watches: Double) {
             self.home = home
             self.legs = legs
+            self.follows = follows
+            offset = home.list.contentOffsetY
             self.handle = handle
             self.watches = watches
             point = start
@@ -216,7 +223,10 @@ final class HostedSidebarArrangeTests: XCTestCase {
                 return
             }
             var left = link.timestamp - began, from = start
-            for leg in legs {
+            scrolled = home.list.contentOffsetY - offset
+            for (index, aim) in legs.enumerated() {
+                var leg = aim
+                if follows.contains(index) { leg.to.y -= scrolled }
                 if left < leg.takes {
                     let part = left / leg.takes
                     point = CGPoint(x: from.x + (leg.to.x - from.x) * part, y: from.y + (leg.to.y - from.y) * part)
@@ -247,7 +257,7 @@ final class HostedSidebarArrangeTests: XCTestCase {
         return CGPoint(x: box.minX + box.width * dx, y: box.minY + box.height * dy)
     }
 
-    private func carry(_ id: String, _ home: Home, legs: [(CGPoint, Double)], watches: Double = 1.4) async throws -> [Frame] {
+    private func carry(_ id: String, _ home: Home, legs: [(CGPoint, Double)], follows: Set<Int> = [], watches: Double = 1.4) async throws -> [Frame] {
         let start = try middle(id, home, dx: 0.35)
         if let view = home.list.view(for: id) {
             home.list.openHold(view, at: start)
@@ -255,8 +265,9 @@ final class HostedSidebarArrangeTests: XCTestCase {
             let view = try XCTUnwrap(home.list.tilesViews.first { $0.index(of: id) != nil })
             home.list.openTileHold(view, index: view.index(of: id)!, at: start)
         }
-        let finger = Finger(home, from: start, legs: legs.map { (to: $0.0, takes: $0.1) }, handle: false, watches: watches)
+        let finger = Finger(home, from: start, legs: legs.map { (to: $0.0, takes: $0.1) }, follows: follows, handle: false, watches: watches)
         await finger.play()
+        print("ARRANGE \(id): the list went \(finger.scrolled) under the finger")
         return finger.frames
     }
 
@@ -423,7 +434,9 @@ final class HostedSidebarArrangeTests: XCTestCase {
         let home = try await Self.usual(in: self)
         let down = try middle("task:k", home, dx: 0.35, dy: 0.9)
         let back = try middle("task:h", home, dx: 0.35, dy: 0.2)
-        let frames = try await carry("task:i", home, legs: [(down, 0.7), (down, 0.3), (back, 0.7), (back, 0.4)])
+        // In a short window `down` is by the foot, where the list scrolls
+        // under the finger: the way back is to the row, wherever it is by then.
+        let frames = try await carry("task:i", home, legs: [(down, 0.7), (down, 0.3), (back, 0.7), (back, 0.4)], follows: [2, 3])
         XCTAssertEqual(Array(home.space.recents.prefix(4)), ["task:g", "task:i", "task:h", "task:j"])
         assertContinuous(frames, "recents")
         assertRests(frames, "recents")
