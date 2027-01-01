@@ -89,3 +89,17 @@ test "Only an explicit switch can expose a pending destination on the rail" {
     forget(mut s)
     assert !switching(s) && switch_target(s).is_empty()
 }
+
+test "Saving a choice distinguishes the exact persisted grant from a rotation or pending write" {
+    let s = sample_directory()
+    fresh_grant(mut s)
+    s.stored_grant = s.current_grant
+    assert choice_unchanged(s)
+    s.choice_write = 2
+    assert !choice_unchanged(s)
+    s.choice_write = 0
+    fresh_grant(mut s)
+    assert !choice_unchanged(s)
+    forget(mut s)
+    assert !choice_unchanged(s)
+}

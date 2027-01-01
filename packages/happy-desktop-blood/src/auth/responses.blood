@@ -5,6 +5,8 @@ priv fn save(mut s: State) needs { happy.Platform } {
         happy.io.cancel(s.choice_write)
         s.choice_write = 0
         s.choice_dirty = false
+        s.writing_grant = 0
+        s.stored_grant = 0
     }
     let id = happy.io.secret(1, STORAGE_KEY, std.json.encode(s.saved))
     wait_for(mut s, .Save, id)
@@ -55,6 +57,10 @@ priv fn loaded(mut s: State, text: str) needs { happy.Platform } {
     }
     s.target = saved.server_id.clone()
     s.saved = move saved
+    if !s.target.is_empty() {
+        fresh_grant(mut s)
+        s.stored_grant = s.current_grant
+    }
     read_directory(mut s)
 }
 
@@ -121,6 +127,7 @@ priv fn grant_received(mut s: State, op: Operation, text: str) needs { happy.Pla
     s.saved.server_name = server.name.clone()
     s.saved.server_expires = now + grant.expires_in * 1000
     s.saved.server = move grant
+    fresh_grant(mut s)
     if s.switching && op == .Issue {
         if !s.queued_server.is_empty() {
             park_server(mut s, now)

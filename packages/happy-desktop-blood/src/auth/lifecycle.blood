@@ -190,6 +190,7 @@ priv fn choose(mut s: State) needs { happy.Platform } {
 }
 
 priv fn discard_server(mut s: State) {
+    s.current_grant = 0
     s.saved.server = Grant {}
     s.saved.server_id = ""
     s.saved.server_name = ""
