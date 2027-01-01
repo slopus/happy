@@ -170,7 +170,19 @@ priv fn patch_positions(mut rows: Vec<Row>, mut dirty: Dirty, positions: Vec<u64
         let marker = rows[i].unread_marker
         let visible = patch_row(mut rows[i], d)
         if visible { mark_row(mut dirty, i, now) }
-        if visible || mentions != rows[i].mentions || marker != rows[i].unread_marker {
+        // Optional pages can observe later data than the global event log.
+        // Keep only the per-row fence needed to avoid replaying an older read.
+        let fence = false
+        if d.change == .Mentions {
+            if d.ahead {
+                rows[i].mention_cursor = d.cursor.clone()
+                fence = true
+            } else if !rows[i].mention_cursor.is_empty() {
+                rows[i].mention_cursor = ""
+                fence = true
+            }
+        }
+        if visible || fence || mentions != rows[i].mentions || marker != rows[i].unread_marker {
             dirty.changed.push(i)
         }
     }

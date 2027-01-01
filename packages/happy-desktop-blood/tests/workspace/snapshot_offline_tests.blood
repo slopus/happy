@@ -119,3 +119,18 @@ test "invalid parents and stale identities leave the current candidate unchanged
     assert !offline_install(mut before, move d, s.rows.len(), s.directory.len())
     assert before.account_name == "Keep" && before.spaces.is_empty() && before.directory.is_empty()
 }
+
+test "restart keeps the latest mention cursor across repeated placements" {
+    let source = offline_test_store()
+    source.rows[3].mention_cursor = "01a2ce8b-d40a-7000-8000-00000a000009"
+    source.rows[12].mention_cursor = "01a2ce8b-d40a-7000-8000-00000a000006"
+    let s = offline_test_identity()
+    let p = offline_test_pages(source)
+    assert offline_install(mut s, move p, source.rows.len(), source.directory.len())
+    assert s.index.mention_cursors.len() == 1
+    assert s.index.mention_cursors.get("root")? == source.rows[3].mention_cursor
+    let bad = offline_test_pages(source)
+    bad.rows[3].mention_cursor = "invalid"
+    assert !offline_install(mut s, move bad, source.rows.len(), source.directory.len())
+    assert s.index.mention_cursors.get("root")? == source.rows[3].mention_cursor
+}

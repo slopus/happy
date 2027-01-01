@@ -129,6 +129,9 @@ priv fn start_session(mut s: Store, c: happy.session.Connection, e: happy.ui.Eve
 // generation. Start the background resume without requiring a bootstrap.
 priv fn disk_resumed(mut s: Store, now: u64) {
     s.engine.instance_id = s.instance_id.clone()
+    if !s.engine.mentions.after.is_empty() && s.engine.mentions.floor < s.event_cursor {
+        s.engine.mentions.floor = s.event_cursor.clone()
+    }
     s.phase = .Reconnecting
     s.engine.read = Read { kind: .Catchup }
     if !s.engine.layout_cursor.is_empty() { s.engine.layout_due = std.num.max(1, now) }
@@ -289,6 +292,31 @@ pub fn update(mut s: Store, connection: happy.session.Connection, e: happy.ui.Ev
     if s.blocked != .Unavailable { disk_pump(mut s, e) }
 }
 
+// A server admission decision is authoritative only for an active request
+// using the currently verified principal. An ordinary per-resource refusal
+// must not invalidate the rest of a locally authorized workspace.
+priv fn current_request(s: Store, id: u32) -> bool {
+    if id == 0 { return false }
+    let revision = s.engine.credential
+    if id == s.engine.read.id { return s.engine.read.credential == revision }
+    if id == s.engine.mentions.id { return s.engine.mentions.credential == revision }
+    if id == s.engine.config.id { return s.engine.config.credential == revision }
+    if id == s.engine.sidebar.id { return s.engine.sidebar.credential == revision }
+    if id == s.engine.cards.id { return s.engine.cards.credential == revision }
+    action_current(s, id)
+}
+
+priv fn access_lost(s: Store, e: happy.ui.Event) -> bool {
+    if e.status != 403 || e.id == 0 { return false }
+    if e.kind == .Stream {
+        if s.engine.stream.id != e.id || s.engine.stream.credential != s.engine.credential { return false }
+    } else if e.kind != .Http || !current_request(s, e.id) { return false }
+    let input = std.json.Cursor.new(e.text)
+    let .Ok(doc) = try event_doc(mut input) else { return false }
+    let code = doc.str_or("code", "") ?? ""
+    code == "server_banned" || code == "server_waitlisted"
+}
+
 priv fn session_step(mut s: Store, connection: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
     if connection.paused {
         if !s.engine.paused {
@@ -307,6 +335,10 @@ priv fn session_step(mut s: Store, connection: happy.session.Connection, e: happ
         }
     }
     if !s.local_checked || s.engine.paused || connection.credential_revision < s.engine.credential { return }
+    if access_lost(s, e) {
+        revoke(mut s)
+        return
+    }
     if s.user_id.is_empty() && !connection.user_id.is_empty() { s.user_id = connection.user_id.clone() }
     if e.kind == .Http && e.id != 0 && e.id == s.engine.read.id {
         read_result(mut s, connection, e)

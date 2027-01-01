@@ -65,3 +65,16 @@ test "only placed cards refresh and deletion wins over an in-flight listing" {
     cards_result(mut s, happy.ui.Event { id: 10, status: 200, text: move body })
     assert s.cards.is_empty() && s.cards_revision == 2 && s.engine.cards.due == 253
 }
+
+
+test "exhausted optional retries remain durable with no timer until reconnection" {
+    let r = OptionalRead { failures: 2, id: 8, cursor: "c4" }
+    optional_retry(mut r, 2000)
+    assert optional_pending(r) && optional_wake(r, true) == 0
+    optional_resume(mut r, 3000)
+    assert optional_pending(r) && optional_wake(r, true) == 3000
+    r.id = 9
+    r.due = 0
+    assert optional_response(mut r, happy.ui.Event { status: 200 })
+    assert !optional_pending(r)
+}

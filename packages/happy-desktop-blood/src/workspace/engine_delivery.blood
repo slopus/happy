@@ -25,6 +25,7 @@ priv fn accept_delta(mut s: Store, d: Delta, now: u64) needs { happy.Platform } 
         return
     }
     if d.change == .Config {
+        if !optional_pending(s.engine.config) { disk_meta(mut s) }
         optional_request(mut s.engine.config, d.cursor, now + 250)
         return
     }
@@ -81,6 +82,8 @@ priv fn stream_result(mut s: Store, e: happy.ui.Event) needs { happy.Platform } 
         }
         s.engine.stream.hello = true
         s.engine.stream.connected_at = now
+        optional_resume(mut s.engine.config, now)
+        optional_resume(mut s.engine.cards, now)
         sync_phase(mut s, .Ready)
         return
     }
@@ -127,15 +130,6 @@ priv fn read_result(mut s: Store, c: happy.session.Connection, e: happy.ui.Event
     if e.status == 401 {
         if s.engine.read.credential == s.engine.credential { unauthorized(mut s) }
         return
-    }
-    if e.status == 403 && kind == .Bootstrap {
-        let code = std.json.Cursor.new(e.text).str_or("code", "") ?? ""
-        if code == "server_banned" || code == "server_waitlisted" {
-            if s.engine.read.credential == s.engine.credential {
-                revoke(mut s)
-            }
-            return
-        }
     }
     if e.status == 409 && kind == .Catchup {
         recover(mut s, .Bootstrap, e.now_ms)

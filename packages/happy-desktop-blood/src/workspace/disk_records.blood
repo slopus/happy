@@ -31,9 +31,9 @@ priv fn disk_header(s: Store) -> DiskHeader {
         origin: s.engine.base_url.clone(), member: s.user_id.clone(), instance: s.instance_id.clone(),
         cursor: s.event_cursor.clone(), rows: s.rows.len(), hits: s.directory.len(),
         layout: s.engine.layout_cursor.clone(),
-        cards: s.engine.cards.id != 0 || s.engine.cards.due != 0,
-        config: s.engine.config.id != 0 || s.engine.config.due != 0,
-        sidebar: s.engine.sidebar.id != 0 || s.engine.sidebar.due != 0,
+        cards: optional_pending(s.engine.cards),
+        config: optional_pending(s.engine.config),
+        sidebar: optional_pending(s.engine.sidebar),
         target: s.engine.sidebar_target,
     }
 }

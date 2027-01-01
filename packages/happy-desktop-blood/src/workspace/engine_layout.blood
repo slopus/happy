@@ -5,6 +5,7 @@ namespace happy.workspace
 priv fn layout_changed(mut s: Store, now: u64) needs { happy.Platform } {
     if !s.restored { return }
     optional_request(mut s.engine.sidebar, s.event_cursor, now + 250)
+    disk_meta(mut s)
     happy.ui.wake(250)
 }
 
@@ -13,6 +14,7 @@ priv fn sidebar_hint(mut s: Store, d: Delta, now: u64) {
     if !d.id.is_empty() && layout_echo(s, d.id) { return }
     s.engine.sidebar_target = d.count
     optional_request(mut s.engine.sidebar, d.cursor, now + 250)
+    disk_meta(mut s)
 }
 
 priv fn sidebar_covered(mut s: Store) needs { happy.Platform } {
@@ -61,6 +63,7 @@ priv fn sidebar_fallback(mut s: Store, now: u64) {
     s.engine.sidebar = OptionalRead {}
     s.engine.sidebar_target = 0
     s.engine.layout_cursor = s.event_cursor.clone()
+    disk_meta(mut s)
     if s.engine.layout_due == 0 { s.engine.layout_due = std.num.max(1, now) }
 }
 
@@ -73,5 +76,8 @@ priv fn sidebar_result(mut s: Store, e: happy.ui.Event) needs { happy.Platform }
     let ok = layout_accept(mut s, e.text, e.now_ms)
     if !ok || s.engine.sidebar_target > s.sidebar_revision {
         sidebar_fallback(mut s, e.now_ms)
-    } else { sidebar_covered(mut s) }
+    } else {
+        sidebar_covered(mut s)
+        disk_meta(mut s)
+    }
 }

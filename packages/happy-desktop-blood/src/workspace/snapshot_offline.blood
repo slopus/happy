@@ -71,7 +71,7 @@ priv fn offline_bind(mut p: OfflinePages, scope: OfflineScope) -> bool {
 }
 
 priv fn offline_pending(read: OptionalRead) -> Option<str> {
-    if read.id == 0 && read.due == 0 { return .None }
+    if !optional_pending(read) { return .None }
     return .Some(read.cursor.clone())
 }
 
