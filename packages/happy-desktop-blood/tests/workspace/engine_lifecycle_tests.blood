@@ -48,6 +48,33 @@ test "a queued row publication tick cannot swallow the disconnect retry" {
     assert wake_delay(mut engine, 30, 0, true) == 0 && engine.wake_at == 0
 }
 
+test "session verification retires request IDs and resumes an interrupted layout from the live cursor" {
+    let engine = Engine {
+        read: Read { kind: .Bootstrap, id: 3, expires: 130 },
+        stream: Stream { id: 4, expires: 120, hello: true },
+        mentions: MentionPages { id: 5, expires: 110, after: "agent" },
+        refresh: Refresh { floor: "c1", overlay: [Delta { change: .Ignore, cursor: "c2" }] },
+        layout_due: 80, layout_cursor: "c1", wake_at: 90,
+    }
+    pause_reads(mut engine)
+    assert engine.paused && engine.wake_at == 0
+    assert engine.read.id == 0 && engine.read.kind == .Catchup && engine.read.expires == 0
+    assert engine.stream.id == 0 && engine.stream.expires == 0 && !engine.stream.hello
+    assert engine.mentions.id == 0 && engine.mentions.expires == 0 && engine.mentions.after == "agent"
+    assert engine.refresh.overlay.is_empty() && engine.refresh.floor.is_empty()
+    assert engine.layout_due == 80 && engine.layout_cursor == "c1"
+}
+
+test "pausing preserves the initial or gap bootstrap and the bound of an active catchup" {
+    let engine = Engine { read: Read { kind: .Bootstrap, id: 1 } }
+    pause_reads(mut engine)
+    assert engine.read.kind == .Bootstrap && engine.read.id == 0
+    engine = Engine { read: Read { kind: .Catchup, id: 2, pages: 7, until: "c9" } }
+    pause_reads(mut engine)
+    assert engine.read.kind == .Catchup && engine.read.id == 0
+    assert engine.read.until == "c9" && engine.read.pages == 7
+}
+
 test "catchup captures its upper cursor and opens the stream after the last page" {
     let s = new()
     s.engine.base_url = "https://example.test"
