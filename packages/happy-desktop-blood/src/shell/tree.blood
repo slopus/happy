@@ -14,11 +14,19 @@ priv fn mark_x(row: happy.workspace.Row, slot: Slot, x: f64) -> f64 {
     tree_x(slot, x) + (if slot.depth > 0 && has_face(row, slot) { 28.0 } else { 0.0 })
 }
 
-priv fn tree_line(cx: f64, cy: f64, p: happy.controls.Palette) needs { happy.Platform } {
+/// Snap the outer edge of the 1pt stroke to the device grid. The 1× edge
+/// starts on an integral point and the 2× edge retains the half-point inset.
+priv fn branch_edge(cx: f64, scale: f64) -> f64 {
+    let unit = std.num.max(scale, 1.0)
+    ((cx - 0.5) * unit + 0.5).to_u64().to_f64() / unit
+}
+
+priv fn tree_line(cx: f64, cy: f64, scale: f64, p: happy.controls.Palette) needs { happy.Platform } {
     // Only the lower left quarter of the rounded border and its two legs.
     let color = (p.secondary & 0xffffff00) | 0x66
-    happy.ui.clip(cx - 0.5, cy - 15.0, 9.0, 16.0)
-    happy.ui.stroke(cx - 0.5, cy - 23.0, 20.0, 24.0, 6.0, 1.0, color)
+    let x = branch_edge(cx, scale)
+    happy.ui.clip(x, cy - 15.0, 9.0, 16.0)
+    happy.ui.stroke(x + 0.5, cy - 23.5, 19.0, 24.0, 5.5, 1.0, color)
     happy.ui.restore()
 }
 
@@ -27,7 +35,7 @@ priv fn tree_mark(s: State, row: happy.workspace.Row, slot: Slot, cx: f64, cy: f
     let over = s.hover.control == .Fold && s.hover.index < s.side.slots.len() && s.side.slots[s.hover.index].row == slot.row
     let show = slot.children && over
     let folded = slot.children && s.side.folded.contains(row_key(row))
-    if slot.depth > 0 && (face || (!show && !folded)) { tree_line(if face { cx - 28.0 } else { cx }, cy, p) }
+    if slot.depth > 0 && (face || (!show && !folded)) { tree_line(if face { cx - 28.0 } else { cx }, cy, s.scale, p) }
     if show { happy.controls.icon(if folded { "chevron-right" } else { "chevron-down" }, cx, cy + 0.65, 12.0, p.text); return }
     if face {
         if row.kind == .Folder && row.avatar.is_empty() && row.emoji.is_empty() {
