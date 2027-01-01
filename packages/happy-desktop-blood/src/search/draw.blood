@@ -116,7 +116,7 @@ priv fn draw_row(controls: happy.settings.ControlMotion, pictures: Map<str, u32>
     let end = f.x + f.width - 29.0
     if row.preference is .Some(pref) {
         let width = std.num.max(0.0, f.width - 162.0)
-        happy.settings.draw_animated_control(controls, store, pref, f.x + 133.0, cy, width, false, p)
+        happy.settings.draw_localized_control(controls, store, pref, f.x + 133.0, cy, width, false, p, locale)
         let space = end - std.num.min(width, happy.settings.width(pref)) - 12.0 - (f.x + 53.0)
         happy.controls.label(row_title(row, locale), f.x + 53.0, line_center(f, cy - 10.0, 13.0), space, 13.0, 600, p.text)
         happy.controls.label(row_detail(row, locale), f.x + 53.0, line_center(f, cy + 12.0, 12.0), space, 12.0, 400, p.secondary)
