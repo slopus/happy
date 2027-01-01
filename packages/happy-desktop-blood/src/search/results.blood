@@ -205,13 +205,17 @@ priv fn section(mut out: Results, label: str, rows: Vec<Ranked>, limit: u64, num
     }
 }
 
+priv fn visit_hit(r: Recent) -> happy.workspace.Hit {
+    happy.workspace.Hit {
+        kind: r.kind, id: r.id.clone(), title: r.title.clone(), agent_id: r.agent_id.clone(),
+    }
+}
+
 priv fn suggestions(mut out: Results, recent: Vec<Recent>, hidden: bool) {
     for r in recent {
         if out.lines.len() >= 50 { break }
         if r.title.is_empty() || r.id.is_empty() { continue }
-        let hit = happy.workspace.Hit {
-            kind: r.kind, id: r.id.clone(), title: r.title.clone(), agent_id: r.agent_id.clone(),
-        }
+        let hit = visit_hit(r)
         let caption = next_heading(out, 0, "Recent")
         append(mut out, caption, true, choice_for(hit, r.visited_at))
     }

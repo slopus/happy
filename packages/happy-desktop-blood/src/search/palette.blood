@@ -16,9 +16,8 @@ pub struct State {
     priv account: str = "",
     priv server: str = "",
     priv search_revision: u64 = 0,
-    priv rows_revision: u64 = 0,
+    priv index: Index = Index {},
     priv directory_revision: u64 = 0,
-    priv changes: u64 = 0,
 }
 
 pub fn new() -> State { State { field: happy.controls.field("") } }
@@ -42,11 +41,12 @@ priv fn reveal(mut s: State, viewport: f64) {
 
 priv fn rebuild(mut s: State, store: happy.workspace.Store, e: happy.ui.Event, reset: bool) {
     let key = if reset { "" } else { active_key(s) }
-    s.results = project(store, s.recent, s.hidden, e.native, s.text, s.scope)
+    if !s.text.is_empty() || s.scope != .Everything {
+        let _ = sync_index(mut s.index, store, s.scope, s.text)
+    }
+    s.results = project(store, s.index, s.recent, s.hidden, e.native, s.text, s.scope)
     s.search_revision = store.search.revision
-    s.rows_revision = store.rows_revision
     s.directory_revision = store.directory_revision
-    s.changes = store.changed_rows_revision
     if reset || s.results.lines.is_empty() {
         s.selected = 0
         s.offset = 0.0
@@ -76,14 +76,8 @@ pub fn open(mut s: State, mut store: happy.workspace.Store, recent: Vec<Recent>,
 
 priv fn needs_results(mut s: State, store: happy.workspace.Store) -> bool {
     if s.scope == .Everything && s.text.is_empty() { return false }
-    if s.search_revision != store.search.revision || s.rows_revision != store.rows_revision ||
-        s.directory_revision != store.directory_revision { return true }
-    if s.changes == store.changed_rows_revision { return false }
-    s.changes = store.changed_rows_revision
-    for index in store.changed_rows {
-        if index < local_limit(store) { return true }
-    }
-    false
+    let changed = sync_index(mut s.index, store, s.scope, s.text)
+    changed || s.search_revision != store.search.revision || s.directory_revision != store.directory_revision
 }
 
 priv fn scope_change(mut s: State, mut store: happy.workspace.Store, scope: happy.workspace.SearchScope, e: happy.ui.Event) needs { happy.Platform } {
@@ -140,10 +134,9 @@ priv fn key_press(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Ev
 priv fn edit(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event, f: Frame) needs { happy.Platform } {
     if !happy.controls.field_update(mut s.field, e, f.x + 53.0, f.y + 29.0, f.width - 74.0, 40.0, 16.0, 400, 256) { return }
     let text = s.field.value.trim()
-    if text != s.text {
-        s.text = text.clone()
-        happy.workspace.search_update(mut store, text)
-    }
+    if text == s.text { return }
+    s.text = text.clone()
+    happy.workspace.search_update(mut store, text)
     rebuild(mut s, store, e, true)
 }
 
