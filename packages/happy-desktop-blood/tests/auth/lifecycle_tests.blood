@@ -36,3 +36,29 @@ test "Automatic retry never replays a completed authorization code" {
     assert !retryable(.Session) && !retryable(.Identity) && !retryable(.Authorize)
     assert retryable(.Directory) && retryable(.WebSession)
 }
+
+test "A pre-login failure has no account to sign out" {
+    let s = State { phase: .Failed, origin: "http://127.0.0.1:5678" }
+    assert !can_sign_out(s)
+    s.profile.id = "first"
+    assert !can_sign_out(s)
+    s.origin = "https://studio.happybases.com"
+    assert can_sign_out(s)
+    s.previous = .WebLogout
+    s.profile = Account {}
+    assert can_sign_out(s)
+    s.native = true
+    assert !can_sign_out(s)
+    s.saved.account_id = "second"
+    assert can_sign_out(s)
+}
+
+test "A completed account lookup accepts login on the same frame" {
+    let s = State { operation: .Load, initialized: true, started_ms: 10, now_ms: 10 }
+    assert !accepts_login(s)
+    reset_login(mut s)
+    assert s.phase == .SignedOut && accepts_login(s)
+    assert s.deadline == 0 && s.now_ms == s.started_ms
+    s.phase = .Authorizing
+    assert !accepts_login(s)
+}

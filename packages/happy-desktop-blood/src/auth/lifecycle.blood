@@ -27,18 +27,17 @@ priv fn wait_for(mut s: State, op: Operation, id: u32) needs { happy.Platform } 
     happy.ui.wake(timeout)
 }
 
-priv fn signed_out(mut s: State) needs { happy.Platform } {
+priv fn reset_login(mut s: State) {
     forget(mut s)
-    if s.now_ms < s.splash_until {
-        s.phase = .Boot
-        s.operation = .Splash
-        s.deadline = s.splash_until
-        happy.ui.wake((s.deadline - s.now_ms).to_u32())
-    } else {
-        s.phase = .SignedOut
-    }
+    s.phase = .SignedOut
+}
+
+priv fn signed_out(mut s: State) needs { happy.Platform } {
+    reset_login(mut s)
     happy.ui.invalidate()
 }
+
+priv fn accepts_login(s: State) -> bool { s.phase == .SignedOut && s.operation == .Idle }
 
 priv fn restore(mut s: State) needs { happy.Platform } {
     if s.native {
@@ -58,7 +57,7 @@ priv fn navigate(mut s: State, url: str) needs { happy.Platform } {
 }
 
 pub fn begin(mut s: State, provider: Provider) needs { happy.Platform } {
-    if s.phase != .SignedOut || s.operation != .Idle { return }
+    if !accepts_login(s) { return }
     forget(mut s)
     s.provider = provider
     s.phase = .Authorizing
@@ -94,9 +93,17 @@ priv fn revoke(refresh: str) needs { happy.Platform } {
     }
 }
 
+pub fn can_sign_out(s: State) -> bool {
+    if s.native {
+        return !s.saved.account_id.is_empty() || s.previous == .Load || s.previous == .Erase
+    }
+    (s.origin == PICKER || workspace_host(s.origin).is_some()) && (!s.profile.id.is_empty() || s.previous == .WebLogout)
+}
+
 pub fn sign_out(mut s: State) needs { happy.Platform } {
     if s.operation == .Erase || s.operation == .WebLogout { return }
     happy.io.cancel(s.request)
+    if !can_sign_out(s) { signed_out(mut s); return }
     if s.native {
         revoke(s.saved.server.refresh_token)
         revoke(s.saved.account.refresh_token)
@@ -212,7 +219,11 @@ pub fn retry(mut s: State) needs { happy.Platform } {
     s.phase = .Connecting
     happy.ui.invalidate()
     if s.previous == .Erase || s.previous == .WebLogout { sign_out(mut s); return }
-    if !s.native || s.previous == .Load { restore(mut s); return }
+    if !s.native || s.previous == .Load {
+        restore(mut s)
+        return
+    }
+    if s.previous == .Save { save(mut s); return }
     if s.saved.account_id.is_empty() {
         s.phase = .SignedOut
         let provider = s.provider
