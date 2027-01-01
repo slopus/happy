@@ -1,0 +1,99 @@
+namespace happy.workspace
+
+priv fn action_sample() -> Store {
+    Store { account_id: "account", user_id: "member", instance_id: "instance", server_id: "server" }
+}
+
+priv fn pending_sample() -> Store {
+    let s = action_sample()
+    s.actions.preferences.saved = [PreferenceValue { key: .Theme, value: .Str("dark"), version: "a", updated_at: 12 }]
+    s.actions.local = DevicePreferences { midnight: true, scrollbars_always: true }
+    s.actions.preferences.edits = [PreferenceValue {
+        key: .HideSubtasks, value: .Bool(true), version: "00000000000000000000000000000001", updated_at: 20,
+    }]
+    s.status = ProfileStatus { available: true, saving: true, text: "On the train" }
+    s.actions.status = StatusAction {
+        confirmed_text: "Working", updated_at: 10, text: "On the train", mutation: "00000000000000000000000000000002",
+    }
+    s.devices.available = true
+    s.actions.devices.known = true
+    s.actions.devices.cache = [Device {
+        id: "phone", name: "Work phone", account: true,
+        servers: [happy.session.Server { id: "server", name: "Team" }],
+    }]
+    s.sidebar_edit.saving = true
+    s.actions.layout = SidebarWrite {
+        command: SidebarCommand { op: .Move, item: "task:select", widget: "pins", space: "home", revision: 3 },
+        mutation: "00000000000000000000000000000003",
+    }
+    s
+}
+
+test "An offline restart restores only scoped choices and outstanding mutations" {
+    let s = pending_sample()
+    s.search.query = "private-query"
+    s.search.results = [Hit { snippet: "private-snippet" }]
+    s.actions.search.id = 913
+    s.actions.layout.id = 812
+    s.actions.layout.credential_revision = 129
+    s.settings.error = "private-error"
+    let encoded = actions_encode(s)
+    assert !encoded.contains("private-") && !encoded.contains("credential") && !encoded.contains("812")
+    let restored = action_sample()
+    let .Some(record) = decode_actions(restored, encoded) else { assert false; return }
+    assert restore_actions(mut restored, move record)
+    assert restored.settings.theme == .Midnight && restored.settings.scrollbars_always
+    assert restored.settings.hide_subtasks && restored.settings.pending_sync && restored.settings.saving
+    assert restored.status.pending_sync && restored.status.text == "On the train" && restored.actions.status.confirmed_text == "Working"
+    assert restored.actions.layout.command.item == "task:select" && restored.actions.layout.mutation == s.actions.layout.mutation
+    assert restored.actions.layout.id == 0 && restored.actions.layout.validate && restored.sidebar_edit.pending_sync
+    assert restored.devices.items.is_empty() && restored.actions.devices.cache[0].servers[0].name == "Team"
+    assert restored.search.query.is_empty() && restored.actions.search.id == 0
+    assert actions_encode(restored) == encoded
+    status_finish(mut restored, "Refused")
+    assert restored.status.text == "Working" && !restored.status.pending_sync
+}
+
+test "A different account, member, server or instance cannot consume the saved record" {
+    let s = action_sample()
+    let saved = actions_encode(s)
+    assert decode_actions(s, saved).is_some()
+    assert decode_actions(s, "{}").is_none() && decode_actions(s, "truncated").is_none()
+    s.account_id = "another"
+    assert decode_actions(s, saved).is_none()
+    s.account_id = "account"
+    s.user_id = "another"
+    assert decode_actions(s, saved).is_none()
+    s.user_id = "member"
+    s.server_id = "another"
+    assert decode_actions(s, saved).is_none()
+    s.server_id = "server"
+    s.instance_id = "another"
+    assert decode_actions(s, saved).is_none()
+}
+
+test "An older disk acknowledgement cannot authorize transmission of a newer edit" {
+    let s = pending_sample()
+    s.actions.journal = ActionJournal { settings: 3, status: 4, layout: 5 }
+    preferences_publish(mut s)
+    assert !s.settings.pending_sync && !action_commit(mut s, 2)
+    action_save_failed(mut s, 3)
+    assert !s.settings.error.is_empty() && s.status.error.is_empty()
+    assert action_commit(mut s, 3)
+    assert s.settings.pending_sync && s.settings.error.is_empty() && !s.status.pending_sync
+    assert action_commit(mut s, 4) && s.status.pending_sync && !s.sidebar_edit.pending_sync
+    assert action_commit(mut s, 5) && s.sidebar_edit.pending_sync
+    let rev = s.revision
+    assert !action_commit(mut s, 5) && s.revision == rev
+}
+
+test "An explicit read action or arbitrary operation cannot be restored as a placement" {
+    let s = pending_sample()
+    s.actions.layout.command.op = .MarkRead
+    assert saved_placement(s).operation.is_empty()
+    assert !restore_placement(mut s, SavedPlacement { operation: "read", mutation: "00000000000000000000000000000003", space: "home" })
+    assert !restore_placement(mut s, SavedPlacement { operation: "move", mutation: "other", space: "home" })
+    let bogus = SavedChoice { key: "unsupported", value: "true", stamp: 3, version: "v" }
+    assert restored_choices([bogus], false).is_none()
+    assert !saved_mutation("invalid") && !saved_mutation("zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz")
+}

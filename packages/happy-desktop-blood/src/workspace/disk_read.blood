@@ -1,0 +1,105 @@
+namespace happy.workspace
+
+// A read is detached until its terminal status. Revocation and switches drop
+// this entire buffer. No page is ever installed into the visible store early.
+priv struct DiskRead {
+    priv invalid: bool = false,
+    priv header: Option<DiskHeader> = .None,
+    priv index: DiskIndex = DiskIndex {},
+    priv pages: OfflinePages = OfflinePages {},
+    priv actions: str = "",
+    priv keys: Vec<str> = [],
+    priv position: u64 = 0,
+    priv part: u64 = 0,
+    priv buffer: str = "",
+}
+
+priv fn disk_record(r: DiskRead) -> u64 {
+    if r.position < 3 + r.index.rows { return r.position }
+    disk_hit_key(r.position - 3 - r.index.rows)
+}
+
+priv fn disk_parse(mut r: DiskRead, c: happy.session.Connection, record: u64, move text: str) -> bool {
+    if record == 0 {
+        let h = std.json.decode<DiskHeader>(text) ?? return false
+        if !disk_matches(h, c) { return false }
+        r.index.rows = disk_pages(h.rows)
+        r.index.hits = disk_pages(h.hits)
+        r.header = .Some(move h)
+        return true
+    }
+    if record == 1 { return offline_read_meta(mut r.pages, text) }
+    if record == 2 {
+        if text.is_empty() { return false }
+        r.actions = move text
+        return true
+    }
+    if record < 5000 { return offline_read_rows(mut r.pages, record - 3, text) }
+    offline_read_hits(mut r.pages, record - 5000, text)
+}
+
+priv fn disk_part(mut r: DiskRead, c: happy.session.Connection, packet: str) -> bool {
+    let lf = packet.find("\n") ?? return false
+    if lf == 0 || lf > 256 || r.keys.len() >= 4096 { return false }
+    let key = packet[0..lf].clone()
+    r.keys.push(key.clone())
+    if r.invalid || r.position >= 3 + r.index.rows + r.index.hits || packet.len() <= lf + 2 { return false }
+    let record = disk_record(r)
+    if disk_key(record, r.part) != key || packet.len() - lf - 1 > 1048576 { return false }
+    let mark = packet.byte(lf + 1)
+    if mark != '=' && mark != '+' { return false }
+    r.part += 1
+    r.buffer.push(packet[lf + 2..packet.len()])
+    if r.part > 33 || r.index.bytes + r.buffer.len() + r.part > 33554432 { return false }
+    if mark == '+' { return true }
+    let text = ""
+    std.mem.swap(mut text, mut r.buffer)
+    let bytes = text.len() + r.part
+    if !disk_parse(mut r, c, record, move text) { return false }
+    let _ = disk_size(mut r.index, record, DiskSize { bytes, parts: r.part })
+    r.part = 0
+    r.position += 1
+    true
+}
+
+priv fn disk_complete(r: DiskRead) -> bool {
+    !r.invalid && r.part == 0 && r.header.is_some() && r.position == 3 + r.index.rows + r.index.hits
+}
+
+priv fn disk_install(mut s: Store, mut r: DiskRead, c: happy.session.Connection, e: happy.ui.Event) -> bool needs { happy.Platform } {
+    if !disk_complete(r) || s.restored || !same_session(s, c) { return false }
+    let .Some(h) = r.header else { return false }
+    if !disk_matches(h, c) || (!s.user_id.is_empty() && s.user_id != h.member) ||
+        (!s.instance_id.is_empty() && s.instance_id != h.instance) { return false }
+    let fresh = Store {
+        epoch: s.epoch, account_id: h.account.clone(), server_id: h.server.clone(),
+        user_id: h.member.clone(), instance_id: h.instance.clone(), event_cursor: h.cursor.clone(),
+        server_name: s.server_name.clone(), account_name: s.account_name.clone(), email: s.email.clone(),
+    }
+    fresh.engine.base_url = h.origin.clone()
+    let pages = OfflinePages {}
+    std.mem.swap(mut r.pages, mut pages)
+    if !offline_install(mut fresh, move pages, h.rows, h.hits) ||
+        !actions_restore(mut fresh, r.actions, e.native) { return false }
+    fresh.engine.layout_cursor = h.layout.clone()
+    fresh.engine.sidebar_target = h.target
+    if h.cards { optional_request(mut fresh.engine.cards, h.cursor, 1) }
+    if h.config { optional_request(mut fresh.engine.config, h.cursor, 1) }
+    if h.sidebar || h.target > fresh.sidebar_revision { optional_request(mut fresh.engine.sidebar, h.cursor, 1) }
+    fresh.engine.credential = s.engine.credential
+    fresh.engine.paused = s.engine.paused
+    fresh.restored = true
+    fresh.local_checked = true
+    fresh.revision = s.revision + 1
+    fresh.rows_revision = s.rows_revision + 1
+    fresh.directory_revision = s.directory_revision + 1
+    fresh.cards_revision = s.cards_revision + 1
+    std.mem.swap(mut s.servers, mut fresh.servers)
+    std.mem.swap(mut s.disk, mut fresh.disk)
+    std.mem.swap(mut r.index, mut fresh.disk.index)
+    fresh.disk.cursor = h.cursor.clone()
+    std.mem.swap(mut fresh.disk.baseline, mut r.actions)
+    disk_resumed(mut fresh, e.now_ms)
+    s = move fresh
+    true
+}

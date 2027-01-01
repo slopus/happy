@@ -7,6 +7,9 @@ priv struct StatusAction {
     priv updated_at: u64 = 0,
     priv mutation: str = "",
     priv confirmed_mutation: str = "",
+    priv confirmed_emoji: str = "",
+    priv confirmed_text: str = "",
+    priv overlay: bool = false,
     priv emoji: str = "",
     priv text: str = "",
 }
@@ -20,6 +23,7 @@ priv fn status_snapshot(mut s: Store, available: bool, emoji: str, text: str, up
         if !s.status.available { return }
         happy.io.cancel(s.actions.status.id)
         s.actions.status = StatusAction {}
+        s.actions.journal.status = 0
         s.status = ProfileStatus {}
         s.revision += 1
         return
@@ -30,6 +34,16 @@ priv fn status_snapshot(mut s: Store, available: bool, emoji: str, text: str, up
 priv fn status_install(mut s: Store, emoji: str, text: str, updated_at: u64) {
     if s.status.available && updated_at <= s.actions.status.updated_at { return }
     s.actions.status.updated_at = updated_at
+    s.actions.status.confirmed_emoji = emoji.clone()
+    s.actions.status.confirmed_text = text.clone()
+    if s.status.saving {
+        if s.actions.status.emoji == emoji && s.actions.status.text == text {
+            status_finish(mut s, "")
+        } else {
+            status_finish(mut s, "Your status was changed on another device.")
+        }
+        return
+    }
     if s.status.available && s.status.emoji == emoji && s.status.text == text { return }
     s.status.available = true
     s.status.emoji = emoji.clone()
@@ -52,41 +66,65 @@ priv fn status_validation(emoji: str, text: str) -> str {
 
 priv fn status_finish(mut s: Store, message: str) {
     if !s.status.saving && s.status.error == message { return }
+    let pending = s.status.saving
+    if s.actions.status.overlay {
+        s.status.text = s.actions.status.confirmed_text.clone()
+        s.status.emoji = s.actions.status.confirmed_emoji.clone()
+    }
+    s.actions.status.overlay = false
+    s.actions.journal.status = 0
     s.actions.status.id = 0
     s.actions.status.mutation = ""
     s.actions.status.emoji = ""
     s.actions.status.text = ""
     s.status.saving = false
+    s.status.pending_sync = false
     s.status.error = message.clone()
+    if pending { let _ = disk_actions(mut s) }
     s.revision += 1
 }
 
 /// Empty emoji and text clear the status. The caller owns the editable draft.
-/// Publish only acknowledged values so a rejected save leaves the profile intact.
+/// Display the queued choice immediately and retain the confirmed profile for rollback.
 pub fn profile_status_update(mut s: Store, emoji: str, text: str) needs { happy.Platform } {
-    if !s.restored || !s.status.available || s.status.saving { return }
+    if !s.restored || !s.status.available || s.actions.status.id != 0 { return }
+    if s.status.saving && (!s.status.pending_sync || s.phase == .Ready) { return }
     let icon = workspace_trim(emoji)
     let line = workspace_trim(text)
     if s.status.emoji == icon && s.status.text == line {
-        if !s.status.error.is_empty() { status_finish(mut s, "") }
+        if !s.status.saving && !s.status.error.is_empty() { status_finish(mut s, "") }
         return
     }
     let message = status_validation(icon, line)
     if !message.is_empty() {
-        status_finish(mut s, message)
+        if s.status.error != message { s.status.error = move message; s.revision += 1 }
         return
     }
+    if s.status.saving && icon == s.actions.status.confirmed_emoji && line == s.actions.status.confirmed_text {
+        status_finish(mut s, "")
+        happy.ui.wake(1)
+        return
+    }
+    let mutation = ""
     if !icon.is_empty() || !line.is_empty() {
-        s.actions.status.mutation = happy.io.random_hex(16)
-        if s.actions.status.mutation.is_empty() {
-            status_finish(mut s, "Could not save your status. Try again.")
+        mutation = happy.io.random_hex(16)
+        if mutation.is_empty() {
+            s.status.error = "Could not save your status. Try again."
+            s.revision += 1
             return
         }
     }
+    s.actions.status.mutation = move mutation
+    s.status.emoji = icon.clone()
+    s.status.text = line.clone()
+    s.actions.status.overlay = true
     s.actions.status.emoji = move icon
     s.actions.status.text = move line
     s.status.error = ""
     s.status.saving = true
+    s.status.pending_sync = false
+    let seq = disk_actions(mut s)
+    s.actions.journal.status = seq
     s.revision += 1
     happy.ui.wake(1)
 }
@@ -139,6 +177,8 @@ priv fn status_ack(mut s: Store, text: str) -> bool fails { std.json.Bad } {
     }
     if updated_at >= s.actions.status.updated_at {
         s.actions.status.updated_at = updated_at
+        s.actions.status.confirmed_emoji = s.actions.status.emoji.clone()
+        s.actions.status.confirmed_text = s.actions.status.text.clone()
         s.status.emoji = s.actions.status.emoji.clone()
         s.status.text = s.actions.status.text.clone()
     }

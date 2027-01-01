@@ -93,5 +93,6 @@ priv fn config_result(mut s: Store, e: happy.ui.Event) {
     s.engine.config.failures = 0
     if s.node_avatar_revision == revision { return }
     s.node_avatar_revision = move revision
+    disk_meta(mut s)
     s.revision += 1
 }

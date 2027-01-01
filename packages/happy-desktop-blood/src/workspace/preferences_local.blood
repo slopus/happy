@@ -23,7 +23,7 @@ priv fn device_preferences(data: str) -> Option<DevicePreferences> {
 
 priv fn preference_store(mut s: Store, value: DevicePreferences) -> bool needs { happy.Platform } {
     if s.actions.local == value { return true }
-    if s.actions.storage_key.is_empty() || !happy.io.set(s.actions.storage_key, std.json.encode(value)) {
+    if s.actions.storage_key.is_empty() {
         s.actions.preferences.error = "Could not save settings on this device."
         preferences_publish(mut s)
         return false

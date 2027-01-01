@@ -46,3 +46,22 @@ test "optional metadata failures stop retrying and stale auth failures do not bl
     config_result(mut s, happy.ui.Event { status: 401 })
     assert take_unauthorized(mut s) && !take_unauthorized(mut s)
 }
+
+test "only placed cards refresh and deletion wins over an in-flight listing" {
+    let s = Store { restored: true }
+    s.index.widget_rows.insert("today", [0, 2])
+    card_hint(mut s, Delta { cursor: "c1", change: .Card, id: "elsewhere" }, 1)
+    assert s.engine.cards.due == 0 && s.cards_revision == 0
+    let body = r#"{"widgets":[{"id":"today","name":"Today","description":"Summary","version":"v1","updatedAt":12}]}"#
+    cards_result(mut s, happy.ui.Event { id: 8, status: 200, text: body.clone() })
+    assert s.cards.len() == 1 && s.cards_revision == 1
+    card_hint(mut s, Delta { cursor: "c2", change: .Card, id: "today", title: .Some("v1") }, 2)
+    assert s.engine.cards.due == 0
+    cards_result(mut s, happy.ui.Event { id: 9, status: 200, text: body.clone() })
+    assert s.cards_revision == 1
+    s.engine.cards.id = 10
+    card_hint(mut s, Delta { cursor: "c3", change: .Card, id: "today", marker: .Some(true) }, 3)
+    assert s.cards.is_empty() && s.cards_revision == 2
+    cards_result(mut s, happy.ui.Event { id: 10, status: 200, text: move body })
+    assert s.cards.is_empty() && s.cards_revision == 2 && s.engine.cards.due == 253
+}

@@ -1,0 +1,144 @@
+namespace happy.workspace
+
+priv fn disk_test_store() -> Store {
+    let s = Store {
+        account_id: "account", server_id: "studio", instance_id: "instance", user_id: "member",
+        epoch: 7, event_cursor: "00000000-0001-7000-8000-000000000000",
+    }
+    s.engine.base_url = "https://studio.example.test"
+    s
+}
+
+priv fn disk_test_connection() -> happy.session.Connection {
+    happy.session.Connection {
+        account_id: "account", server_id: "studio", base_url: "https://studio.example.test", epoch: 7,
+        token: "synthetic-never-serialized", paused: true,
+    }
+}
+
+test "saved header binds the complete scope and excludes credentials and search terms" {
+    let s = disk_test_store()
+    s.search.query = "never-save-this-query"
+    let c = disk_test_connection()
+    let text = disk_encode(s, 0)
+    assert !text.contains(c.token) && !text.contains(s.search.query) && !text.contains("epoch")
+    let h: DiskHeader = std.json.decode(text)?
+    assert disk_matches(h, c)
+    c.credential_revision = 99
+    c.epoch = 100
+    assert disk_matches(h, c)
+    c.account_id = "other"
+    assert !disk_matches(h, c)
+    c.account_id = "account"
+    c.server_id = "orbit"
+    assert !disk_matches(h, c)
+    c.server_id = "studio"
+    c.user_id = "other"
+    assert !disk_matches(h, c)
+    c.user_id = "member"
+    c.base_url = "https://other.example.test"
+    assert !disk_matches(h, c)
+    c.base_url = "https://studio.example.test"
+    h.instance = ""
+    assert !disk_matches(h, c)
+    h.instance = "instance"
+    h.schema = 0
+    assert !disk_matches(h, c)
+    h.schema = 1
+    h.cursor = ""
+    assert !disk_matches(h, c)
+}
+
+test "a stream of changes marks each 64-row page once and never dirties the full layout" {
+    let s = disk_test_store()
+    s.disk.cursor = s.event_cursor.clone()
+    assert !disk_changed(s)
+    for i in 0..10000 { disk_row(mut s, i % 64) }
+    disk_row(mut s, 64)
+    disk_hit(mut s, 129)
+    assert disk_changed(s)
+    assert s.disk.dirty.keys == [3, 4, 5002]
+    assert !s.disk.dirty.rows && !s.disk.dirty.hits && !s.disk.dirty.actions && !s.disk.dirty.meta
+    let old = DiskIndex { rows: 79, hits: 6 }
+    disk_keys(mut s.disk.dirty, old, 79, 6)
+    assert s.disk.dirty.keys == [3, 4, 5002, 0]
+    disk_layout(mut s)
+    disk_keys(mut s.disk.dirty, old, 1, 6)
+    assert s.disk.dirty.keys.len() == 82
+    assert s.disk.dirty.seen.contains(81) && !s.disk.dirty.seen.contains(5000)
+}
+
+test "failed transactions put back exact byte and part counts across changed and deleted keys" {
+    let index = DiskIndex { rows: 3, hits: 1 }
+    let _ = disk_size(mut index, 4, DiskSize { bytes: 800, parts: 1 })
+    let _ = disk_size(mut index, 5, DiskSize { bytes: 1100000, parts: 2 })
+    let flight = DiskFlight {}
+    let s = disk_test_store()
+    assert disk_body(s, mut index, mut flight, [4, 5, 0]).is_some()
+    assert index.parts == 1 && index.rows == 0 && index.hits == 0
+    disk_rollback(mut index, flight)
+    assert index.parts == 3 && index.bytes == 1100800 && index.rows == 3 && index.hits == 1
+    assert !index.sizes.contains(0) && index.sizes.contains(4) && index.sizes.contains(5)
+}
+
+test "a damaged or partial read cannot publish data" {
+    let c = disk_test_connection()
+    let s = disk_test_store()
+    let r = DiskRead {}
+    assert !disk_part(mut r, c, "bad")
+    assert !disk_part(mut r, c, "10000.101\n={}")
+    assert !disk_part(mut r, c, "10000.100\n?{}")
+    assert !disk_complete(r)
+    let reading = DiskRead {}
+    let header = disk_encode(s, 0)
+    assert disk_part(mut reading, c, "10000.100\n+$header")
+    assert reading.part == 1 && !disk_complete(reading)
+    assert !disk_part(mut reading, c, "10001.100\n={}")
+    let partial = DiskRead {}
+    assert disk_part(mut partial, c, "10000.100\n=$header")
+    assert !disk_complete(partial)
+    assert !disk_part(mut partial, c, "10000.100\n=$header")
+    assert !disk_part(mut partial, c, "10002.100\n={}")
+    assert !disk_complete(partial)
+}
+
+test "local generation is decimal and does not admit a writer dependency from storage" {
+    assert disk_generation("0") && disk_generation("10012")
+    assert !disk_generation("") && !disk_generation("@7") && !disk_generation("4\n")
+    assert !disk_generation("-1") && !disk_generation("111111111111111111111")
+}
+
+test "cursor-only advancement is saved without touching any row or hit" {
+    let s = disk_test_store()
+    s.disk.cursor = s.event_cursor.clone()
+    assert !disk_changed(s)
+    s.event_cursor = "00000000-0002-7000-8000-000000000000"
+    assert disk_changed(s)
+    let index = DiskIndex { rows: 79, hits: 2 }
+    disk_keys(mut s.disk.dirty, index, 79, 2)
+    assert s.disk.dirty.keys == [0]
+}
+
+
+test "large records split on UTF-8 boundaries and shrinking removes trailing shards" {
+    let block = "1234567890abcdef"
+    for i in 0..16 {
+        let copy = block.clone()
+        block.push(copy)
+    }
+    let text = block[0..1048574].clone()
+    text.push("🥐 漢字")
+    let end = disk_chunk_end(text, 0)
+    assert end == 1048574 && text[end..text.len()] == "🥐 漢字"
+    let index = DiskIndex {}
+    let first = "["
+    assert disk_put(mut first, mut index, 3, text)
+    assert index.parts == 2 && index.bytes == text.len() + 2
+    let second = "["
+    assert disk_put(mut second, mut index, 3, "new")
+    second.push("]")
+    let changes: Vec<DiskChange> = std.json.decode(second)?
+    assert changes.len() == 2 && changes[0].value == "=new" && !changes[0].remove
+    assert changes[1].key == disk_key(3, 1) && changes[1].remove
+    assert index.parts == 1 && index.bytes == 4
+}

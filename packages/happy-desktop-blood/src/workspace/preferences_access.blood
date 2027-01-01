@@ -1,0 +1,14 @@
+namespace happy.workspace
+
+// Only a reply to an outstanding request under the current credential can
+// carry an authoritative loss of access for this workspace.
+priv fn action_current(s: Store, id: u32) -> bool {
+    if id == 0 { return false }
+    let a = s.actions
+    let rev = s.engine.credential
+    (id == a.search.id && rev == a.search.credential_revision) ||
+        (id == a.preferences.write.id && rev == a.preferences.write.credential_revision) ||
+        (id == a.status.id && rev == a.status.credential_revision) ||
+        (id == a.devices.id && rev == a.devices.credential_revision) ||
+        (id == a.layout.id && rev == a.layout.credential_revision)
+}

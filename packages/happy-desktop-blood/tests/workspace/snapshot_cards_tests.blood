@@ -1,0 +1,35 @@
+namespace happy.workspace
+
+test "a card list retains one sidebar variant per placed widget and ignores scripts" {
+    let refs: Map<str, Vec<u64>> = Map.new()
+    refs.insert("builds", [1, 4])
+    refs.insert("activity", [2])
+    refs.insert("chart", [3])
+    let text = """
+    {"widgets":[
+      {"id":"builds","name":"Builds","description":"Today","version":"v3","updatedAt":25,
+       "render":{"document":{"root":"full"}},"renders":{"sidebar":{"document":{"root":"compact"}}}},
+      {"id":"activity","name":"Feed","description":"","version":"v5","updatedAt":1,
+       "render":{"document":{"root":"feed"}}},
+      {"id":"chart","name":"Timing","description":"","version":"v1","updatedAt":2,"script":{"code":"ignored"}},
+      {"id":"hidden","name":"Unplaced","description":"","version":"v1","updatedAt":12}
+    ]}
+    """
+    let .Some(cards) = sidebar_cards_decode(text, refs) else { assert false; return }
+    assert cards.len() == 3 && !cards.contains("hidden")
+    let card = cards.get("builds")?
+    assert card.name == "Builds" && card.updated_at == 25 && card.version == "v3"
+    assert card.render == "{\"document\":{\"root\":\"compact\"}}"
+    assert cards.get("activity")?.render == "{\"document\":{\"root\":\"feed\"}}"
+    assert cards.get("chart")?.render.is_empty()
+    assert sidebar_cards_decode(text.replace("hidden", "chart"), refs).is_none()
+    assert sidebar_cards_decode(text.replace("\"version\":\"v3\"", "\"version\":7"), refs).is_none()
+    assert sidebar_cards_decode(text.replace("\"sidebar\":", "\"sidebar\":[],\"invalid\":"), refs).is_none()
+}
+
+test "a malformed optional catalog cannot change the first-frame rows" {
+    let .Some(snapshot) = snapshot_decode(sidebar_example().replace("task:gone", "widget:builds"), "avery") else { assert false; return }
+    assert sidebar_cards_decode("{}", snapshot.widget_rows).is_none()
+    let .Some(cards) = sidebar_cards_decode("{\"widgets\":[]}", snapshot.widget_rows) else { assert false; return }
+    assert cards.len() == 0 && snapshot.widget_rows.len() == 1 && snapshot.rows[10].item == "widget:builds"
+}

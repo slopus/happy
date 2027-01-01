@@ -1,0 +1,50 @@
+namespace happy.workspace
+
+@derive(std.Json)
+priv struct SidebarCatalog { priv widgets: Vec<SidebarCatalogItem> }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct SidebarCatalogItem {
+    priv id: str,
+    priv name: str,
+    priv description: str,
+    priv version: str,
+    priv updated_at: u64,
+    @std.Json(raw)
+    priv render: str = "",
+    priv renders: Option<SidebarCardPlaces> = .None,
+}
+
+@derive(std.Json)
+priv struct SidebarCardPlaces {
+    @std.Json(raw)
+    priv sidebar: str = "",
+}
+
+/// A separate, optional response. Keep one inert document per placed card.
+/// No scripts, tools, or media loaders are part of the workspace snapshot.
+priv fn sidebar_cards_decode(text: str, widget_rows: Map<str, Vec<u64>>) -> Option<Map<str, SidebarCard>> {
+    if text.len() > 8 * 1024 * 1024 { return .None }
+    let catalog: SidebarCatalog = std.json.decode(text) catch { std.json.Bad { .. } => return .None }
+    if catalog.widgets.len() > 200 { return .None }
+    let seen: Set<str> = Set.new()
+    let cards: Map<str, SidebarCard> = Map.new()
+    for widget in catalog.widgets {
+        if widget.id.is_empty() || widget.id.len() > 96 || !seen.insert(widget.id.clone()) { return .None }
+        if !widget_rows.contains(widget.id) { continue }
+        if widget.name.is_empty() || widget.name.len() > 256 || widget.description.len() > 2000 { return .None }
+        if widget.version.is_empty() || widget.version.len() > 128 { return .None }
+        let render = widget.render.clone()
+        if widget.renders is .Some(places) && !places.sidebar.is_empty() && places.sidebar != "null" {
+            render = places.sidebar.clone()
+        }
+        if render == "null" { render = "" }
+        if render.len() > 512 * 1024 || (!render.is_empty() && !render.starts_with("{")) { return .None }
+        cards.insert(widget.id.clone(), SidebarCard {
+            id: widget.id.clone(), name: widget.name.clone(), description: widget.description.clone(),
+            version: widget.version.clone(), updated_at: widget.updated_at, render: move render,
+        })
+    }
+    return .Some(move cards)
+}

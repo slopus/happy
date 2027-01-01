@@ -1,0 +1,97 @@
+namespace happy.workspace
+
+priv fn disk_report(mut s: Store, message: str) needs { happy.Platform } {
+    disk_error(mut s, message)
+    if s.disk.serial > s.disk.reported {
+        s.disk.reported = s.disk.serial
+        let serial = s.disk.serial
+        actions_failed(mut s, serial)
+    }
+}
+
+priv fn disk_backoff(mut s: Store, now: u64) needs { happy.Platform } {
+    s.disk.failures = std.num.min(6, s.disk.failures + 1)
+    let delay: u64 = 500
+    for i in 1..s.disk.failures { delay *= 2 }
+    s.disk.retry = now + delay
+    s.disk.due = s.disk.retry
+    disk_report(mut s, "Changes could not be saved on this device. Retrying…")
+}
+
+priv fn disk_result(mut s: Store, c: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
+    s.disk.write = 0
+    let flight = DiskFlight {}
+    std.mem.swap(mut s.disk.flight, mut flight)
+    if e.status == 1 && disk_generation(e.text) {
+        s.disk.generation = e.text.clone()
+        s.disk.failures = 0
+        s.disk.retry = 0
+        s.disk.incoming.keys = []
+        if !flight.actions.is_empty() { std.mem.swap(mut s.disk.baseline, mut flight.actions) }
+        disk_error(mut s, "")
+        if flight.serial > s.disk.confirmed {
+            s.disk.confirmed = flight.serial
+            actions_durable(mut s, flight.serial)
+        }
+        return
+    }
+    disk_rollback(mut s.disk.index, flight)
+    disk_full(mut s)
+    if e.status == 3 || flight.chained {
+        // A clear or another writer won. Never retry against the supplied
+        // generation without first reading its bound member and instance.
+        s.disk.generation = ""
+        s.disk.incoming = DiskRead {}
+        s.disk.read = happy.io.cache_read(c.account_id, s.disk.scope)
+        if s.disk.read == 0 { disk_report(mut s, "Could not verify the newer saved workspace.") }
+        return
+    }
+    disk_backoff(mut s, e.now_ms)
+}
+
+priv fn disk_conflict(mut s: Store, mut r: DiskRead, c: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
+    if e.status != 1 || !disk_complete(r) {
+        disk_report(mut s, "The saved workspace changed on this device. Changes are paused.")
+        return
+    }
+    let .Some(h) = r.header else { return }
+    if !disk_matches(h, c) || h.member != s.user_id || h.instance != s.instance_id ||
+        h.cursor > s.event_cursor || (r.actions != s.disk.baseline && r.actions != actions_encode(s)) {
+        disk_report(mut s, "A newer saved workspace is in use. Changes are paused.")
+        return
+    }
+    std.mem.swap(mut s.disk.index, mut r.index)
+    s.disk.generation = e.text.clone()
+    std.mem.swap(mut s.disk.baseline, mut r.actions)
+    disk_full(mut s)
+    s.disk.due = e.now_ms + 100
+}
+
+priv fn disk_pump(mut s: Store, e: happy.ui.Event) needs { happy.Platform } {
+    if e.kind == .Blur { disk_flush(mut s) }
+    if !s.restored || !s.local_checked || s.disk.write != 0 || s.disk.read != 0 || !disk_changed(s) { return }
+    if s.disk.generation.is_empty() {
+        if s.disk.serial > s.disk.reported { disk_report(mut s, "Changes could not be saved on this device.") }
+        return
+    }
+    // Collapse a burst of changes to the same 64-row pages. Run serialization
+    // at a wake boundary, away from the input that updated a preference.
+    let now = e.now_ms
+    if e.kind == .Tick { s.disk.wake = 0 }
+    if s.disk.retry > now { s.disk.due = s.disk.retry }
+    else if s.disk.dirty.actions && (s.disk.due == 0 || s.disk.due > now) { s.disk.due = now }
+    else if s.disk.due == 0 {
+        let delay = if s.disk.dirty.keys.is_empty() && !s.disk.dirty.meta { 250 } else { 80 }
+        s.disk.due = now + delay
+    }
+    if s.disk.due <= now && e.kind == .Tick {
+        let generation = s.disk.generation.clone()
+        if disk_send(mut s, generation) { return }
+        disk_backoff(mut s, now)
+    }
+    if s.disk.wake <= now || s.disk.wake > s.disk.due {
+        let delay = if s.disk.due <= now { 1 } else { s.disk.due - now }
+        happy.ui.wake(std.num.min(30000, delay).to_u32())
+        s.disk.wake = now + delay
+    }
+}
