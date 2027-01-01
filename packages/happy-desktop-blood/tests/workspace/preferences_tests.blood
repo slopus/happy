@@ -166,3 +166,26 @@ test "Revalidation retires all callback ids and keeps only the same-session inte
     devices_response(mut s, happy.ui.Event { id: 12, kind: .Http, status: 401 }, 1)
     assert !take_unauthorized(mut s) && s.revision == 0
 }
+
+test "A confirmation during backoff retires the retry without another write" {
+    let s = Store {}
+    preference_queue(mut s.actions.preferences, .HideSubtasks, .Bool(true))
+    s.actions.preferences.write = PreferenceWrite { mutation: "original", retries: 1, deadline: 700, value: .Bool(true) }
+    preferences_publish(mut s)
+    assert s.settings.saving && preference_still_needed(mut s)
+    let echo = PreferenceValue { key: .HideSubtasks, value: .Bool(true), updated_at: 2, version: "v2" }
+    assert preference_accept(mut s.actions.preferences, echo)
+    assert !preference_still_needed(mut s)
+    assert s.settings.hide_subtasks && !s.settings.saving && s.settings.error.is_empty()
+    assert s.actions.preferences.edits.is_empty()
+}
+
+test "Changing the pending theme during renewal never replays a superseded value" {
+    let s = Store {}
+    preference_queue(mut s.actions.preferences, .Theme, .Str("dark"))
+    s.actions.preferences.write = PreferenceWrite { mutation: "old", value: .Str("dark") }
+    preference_queue(mut s.actions.preferences, .Theme, .Str("light"))
+    assert !preference_still_needed(mut s)
+    assert s.settings.saving && s.settings.theme == .Light
+    assert s.actions.preferences.write.mutation.is_empty() && preference_still_needed(mut s)
+}
