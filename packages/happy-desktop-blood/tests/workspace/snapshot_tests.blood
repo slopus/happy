@@ -163,3 +163,35 @@ test "first frame requires the preferences array and allows fresh member default
     assert snapshot_decode(text.replace(prefs, "{}"), "avery").is_none()
     assert snapshot_decode(text.replace("userSettings", "missing"), "avery").is_none()
 }
+
+test "the first server space is active even when its rows are empty" {
+    let text = sidebar_example().replace("\"spaces\":[", "\"spaces\":[{\"id\":\"start\",\"name\":\"Start\",\"widgets\":[]},")
+    let decoded = snapshot_decode(text, "avery")
+    assert decoded.is_some()
+    let .Some(s) = decoded else { return }
+    assert s.space_id == "start" && s.spaces[0].id == "start"
+    assert s.spaces[0].row_start == 0 && s.spaces[0].row_end == 0
+    assert s.spaces[1].id == "home" && s.spaces[1].row_start == 0 && s.spaces[1].row_end == 11
+    assert s.rows[0].space_id == "home" && s.rows[11].space_id == "work"
+}
+
+test "hidden membership is local to one space and preserves the other placement" {
+    let text = sidebar_example().replace("\"item\":\"agent:child\"", "\"item\":\"task:same\"")
+    let decoded = snapshot_decode(text, "avery")
+    assert decoded.is_some()
+    let .Some(s) = decoded else { return }
+    assert s.rows.len() == 12
+    assert s.rows[3].kind == .Task && s.rows[3].id == "same" && s.rows[3].unread == 3
+    assert s.spaces[1].row_start == 11 && s.spaces[1].row_end == 12
+    assert s.rows[11].id == "nav:inbox"
+    assert s.tasks.get("same")?.len() == 1
+    assert s.agents.get("root")?.len() == 1
+}
+
+test "reject missing placement targets instead of accepting a partial layout" {
+    let text = sidebar_example()
+    assert snapshot_decode(text.replace("\"widgetId\":\"tiles\"", "\"widgetId\":\"absent\""), "avery").is_none()
+    assert snapshot_decode(text.replace("\"spaceId\":\"work\"", "\"spaceId\":\"absent\""), "avery").is_none()
+    assert snapshot_decode(text.replace("\"id\":\"heads\"", "\"id\":\"tiles\""), "avery").is_none()
+    assert snapshot_decode(text.replace("\"id\":\"empty\"", "\"id\":\"home\""), "avery").is_none()
+}
