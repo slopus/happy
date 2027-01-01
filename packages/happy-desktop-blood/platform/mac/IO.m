@@ -554,7 +554,7 @@ static uint32_t startRequest(NSMutableURLRequest *request, uint32_t kind, NSStri
     op.callback = callback;
     if (kind != Stream) {
         __weak HBOperation *weak = op;
-        op.timeout = [NSTimer scheduledTimerWithTimeInterval:30 repeats:NO block:^(NSTimer *timer) { [weak fail]; }];
+        op.timeout = [NSTimer scheduledTimerWithTimeInterval:30 repeats:NO block:^(__unused NSTimer *timer) { [weak fail]; }];
     }
     [op.task resume];
     return op.number;
