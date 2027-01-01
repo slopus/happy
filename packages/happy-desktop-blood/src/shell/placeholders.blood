@@ -13,3 +13,19 @@ priv fn tile_number(seed: str) -> u32 {
 }
 
 pub fn tile_path(seed: str) -> str { "avatars/${tile_number(seed)}.png" }
+
+/// Desktop indexes the shader table from zero and the stills from one.
+pub fn generated_index(seed: str) -> u32 { tile_number(seed) - 1 }
+
+/// The host draws an already clipped, visible generated tile or declines it.
+/// The original still remains the first-frame fallback. The server still has
+/// a baked ten-point mask, so it must not receive a second antialias pass.
+pub fn generated_tile(seed: str, left: f64, top: f64, size: f64, radius: f64, masked_still: bool) needs { happy.Platform } {
+    if seed.is_empty() || size <= 0.0 { return }
+    let index = generated_index(seed)
+    happy.ui.round_clip(left, top, size, size, radius)
+    let painted = happy.ui.generated(index, left, top, size)
+    if masked_still { happy.ui.restore() }
+    if !painted { happy.ui.image("avatars/${index + 1}.png", left, top, size, size, 1.0) }
+    if !masked_still { happy.ui.restore() }
+}
