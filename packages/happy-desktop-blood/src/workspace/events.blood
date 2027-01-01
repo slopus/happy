@@ -184,8 +184,12 @@ priv fn decode_payload(mut d: Delta, name: str, p: std.json.Cursor, user_id: str
     } else if name == "config.updated" {
         d.change = .Config
     } else if name == "profile.updated" {
-        d.change = .Profile
-        if p.field("userId")?.as_str()? == user_id { d.id = p.str_or("mutationId", "")? }
+        let member = p.field("userId")?.as_str()?
+        if member.is_empty() { fail event_error() }
+        if member == user_id {
+            d.change = .Profile
+            d.id = p.str_or("mutationId", "")?
+        } else { d.change = .Layout }
     } else if name == "member.removed" {
         d.change = .MemberRemoved
         d.id = p.field("accountId")?.as_str()?

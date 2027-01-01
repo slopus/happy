@@ -27,7 +27,7 @@ test "only the current user's profile event can identify a local status echo" {
     assert own.change == .Profile && own.id == "saved"
     let remote = Delta { cursor: "c2" }
     decode_payload(mut remote, "profile.updated", p, "peer")?
-    assert remote.change == .Profile && remote.id.is_empty()
+    assert remote.change == .Layout && remote.id.is_empty()
     let other = Delta { cursor: "c3" }
     decode_payload(mut other, "profile.updated", std.json.Cursor.new(r#"{"userId":"self"}"#), "self")?
     assert other.change == .Profile && other.id.is_empty()
