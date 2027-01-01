@@ -21,7 +21,7 @@ before(() => { Date.now = () => 1700000000000; });
 after(() => { Date.now = clock; });
 
 function profile(sharedStudio = false) {
-    return { sessions: createSessions({ webServer: 'studio', sharedStudio }), secrets: new Map(), cookie: '', signals: 0, signal: '', descriptor: '', logout: '', purges: [] };
+    return { sessions: createSessions({ webServer: 'studio', sharedStudio }), secrets: new Map(), cookie: '', signals: 0, removals: 0, signal: '', descriptor: '', logout: '', purges: [] };
 }
 
 function controller({ saved = profile(), native = true, tab = new Map() } = {}) {
@@ -158,6 +158,11 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
         },
         hb_remove(mode, kp, kn) {
             if (mode === 0 && text(kp, kn) === 'cloud.logout') { saved.logout = ''; return 1; }
+            if (mode === 0 && text(kp, kn) === 'signal.session') {
+                if (saved.signal) saved.removals++;
+                saved.signal = '';
+                return 1;
+            }
             if (mode === 3) {
                 assert.ok(text(kp, kn).length > 0);
                 return 1;
