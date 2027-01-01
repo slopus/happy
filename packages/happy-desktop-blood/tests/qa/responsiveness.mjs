@@ -31,6 +31,7 @@ function start({holdImages=false, stalled=false}={}) {
         hb_invalidate:()=>{dirty=true;},
         hb_preload:(p,n)=>{paths.add(text(p,n));},
         hb_preload_pending:()=>awaitingImages?paths.size:0,
+        hb_grain:()=>0,
         hb_request(mode,mp,mn,p,n){const path=new URL(text(p,n),origin).pathname;
             const id=++seq; calls.push(path);
             if(path==='/auth/session')queue.push([id,{signedIn:true,account:{id:profile.accountId,name:profile.name,email:profile.email},expiresAt:Math.floor(now/1000)+3600}]);

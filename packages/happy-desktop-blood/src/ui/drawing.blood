@@ -29,6 +29,14 @@ pub fn preload(path: str, w: f64, h: f64, scale: f64) needs { happy.Platform } {
 /// Close this batch and count pending bundled image decodes.
 pub fn preload_pending() -> u32 needs { happy.Platform } { happy.Platform.preload_pending() }
 
+/// Returns false while the fixed sky shader is preparing or unavailable.
+/// The caller paints the packaged artwork in the same draw on a miss.
+pub fn grain(width: f64, height: f64, scale: f64, seconds: f64, base: u32, c0: u32, c1: u32, c2: u32, c3: u32) -> bool needs { happy.Platform } {
+    let pixels = width * scale * height * scale
+    if !(width > 0.0 && height > 0.0 && scale > 0.0 && seconds >= 0.0 && pixels <= 4194304.0) { return false }
+    happy.Platform.grain(width, height, scale, seconds, base, c0, c1, c2, c3) != 0
+}
+
 /// Paint only the exterior of the rounded panel, before its opaque fill.
 pub fn shadow(x: f64, y: f64, w: f64, h: f64, radius: f64, dx: f64, dy: f64, blur: f64, color: u32) needs { happy.Platform } {
     happy.Platform.shadow(x, y, w, h, radius, dx, dy, blur, color)
