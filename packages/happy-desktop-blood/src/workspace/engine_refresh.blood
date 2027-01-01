@@ -17,7 +17,7 @@ priv fn begin_refresh(mut r: Refresh, cursor: str) {
 
 priv fn record_overlay(mut r: Refresh, d: Delta) -> bool {
     if r.overlay.len() >= 1024 { return false }
-    r.bytes += d.id.len()
+    r.bytes += d.id.len() + d.task_previous.len() + d.task_version.len()
     if d.children is .Some(children) {
         for id in children { r.bytes += 24 + id.len() }
     }
@@ -82,6 +82,7 @@ priv fn apply_snapshot(mut s: Store, move snap: Snapshot, items: Vec<PreferenceV
     s.engine.instance_id = snap.instance_id.clone()
     s.instance_id = snap.instance_id.clone()
     s.sidebar_revision = snap.sidebar_revision
+    if snap.cursor >= s.event_cursor { task_repairs_covered(mut s) }
     sidebar_covered(mut s)
     if s.task_drafts != snap.task_drafts {
         s.task_drafts = snap.task_drafts

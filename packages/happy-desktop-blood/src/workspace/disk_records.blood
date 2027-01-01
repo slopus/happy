@@ -22,6 +22,8 @@ priv struct DiskHeader {
     priv config: bool,
     priv cards: bool,
     priv profile: bool = false,
+    @std.Json(omit_empty)
+    priv task_gaps: Vec<str> = [],
     priv sidebar: bool,
     priv target: u64,
     priv batches: u64 = 0,
@@ -35,6 +37,7 @@ priv fn disk_header(s: Store) -> DiskHeader {
         layout: s.engine.layout_cursor.clone(),
         cards: optional_pending(s.engine.cards),
         profile: optional_pending(s.engine.profile),
+        task_gaps: s.engine.task_gaps.clone(),
         config: optional_pending(s.engine.config),
         sidebar: optional_pending(s.engine.sidebar),
         target: s.engine.sidebar_target,
@@ -46,7 +49,7 @@ priv fn disk_matches(h: DiskHeader, c: happy.session.Connection) -> bool {
         !h.server.is_empty() && h.server == c.server_id && !h.origin.is_empty() && h.origin == c.base_url &&
         !h.member.is_empty() && (c.user_id.is_empty() || c.user_id == h.member) && !h.instance.is_empty() &&
         valid_cursor(h.cursor) && (h.layout.is_empty() || (valid_cursor(h.layout) && h.layout <= h.cursor)) &&
-        h.rows <= 100000 && h.hits <= 100000 && h.batches <= 48 && 3 + h.batches + disk_pages(h.rows) + disk_pages(h.hits) <= 4096
+        h.task_gaps.len() <= 32 && h.rows <= 100000 && h.hits <= 100000 && h.batches <= 48 && 3 + h.batches + disk_pages(h.rows) + disk_pages(h.hits) <= 4096
 }
 
 // Record byte counts and the number of exceptional continuation shards. This

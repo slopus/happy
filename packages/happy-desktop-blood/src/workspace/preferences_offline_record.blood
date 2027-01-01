@@ -111,6 +111,7 @@ priv fn restore_profile(mut s: Store, profile: SavedProfile) -> bool {
     if setting && !saved_mutation(profile.mutation) { return false }
     if !setting && !profile.mutation.is_empty() { return false }
     s.actions.status = StatusAction {
+        verify: profile.pending,
         updated_at: profile.stamp, confirmed_text: profile.text.clone(), confirmed_emoji: profile.emoji.clone(), overlay: profile.pending,
         text: profile.next_text.clone(), emoji: profile.next_emoji.clone(), mutation: profile.mutation.clone(),
     }

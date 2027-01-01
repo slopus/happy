@@ -88,6 +88,7 @@ priv fn disk_conflict(mut s: Store, mut r: DiskRead, c: happy.session.Connection
     if s.disk.dirty.hits || offline_meta(s) != offline_meta(peer) ||
         h.config != optional_pending(s.engine.config) || h.cards != optional_pending(s.engine.cards) ||
         h.sidebar != optional_pending(s.engine.sidebar) || h.profile != optional_pending(s.engine.profile) ||
+        h.task_gaps != s.engine.task_gaps ||
         h.target != s.engine.sidebar_target || h.layout != s.engine.layout_cursor { disk_meta(mut s) }
     if !journal && s.disk.serial > s.disk.confirmed {
         s.disk.confirmed = s.disk.serial

@@ -1,0 +1,15 @@
+namespace happy.workspace
+
+test "saved split keeps its remaining real task and its children after discarding the built-in shortcut" {
+    let s = Store { space_id: "home", spaces: [Space { id: "home", name: "Home", row_start: 0, recents_start: 0, row_end: 5 }], rows: [
+        Row { kind: .Split, space_id: "home", item: "split:pair", id: "pair" },
+        Row { kind: .Link, space_id: "home", item: "nav:pipelines", id: "nav:pipelines", parent_id: "pair", parent_kind: .Split, depth: 1 },
+        Row { kind: .Task, space_id: "home", item: "task:work", id: "work", group_id: "work", title: "Pipelines", parent_id: "pair", parent_kind: .Split, depth: 1 },
+        Row { kind: .Agent, space_id: "home", item: "agent:child", id: "child", agent_id: "child", group_id: "work", parent_id: "work", parent_kind: .Task, depth: 2 },
+        Row { kind: .Link, space_id: "home", item: "link:real", id: "real", title: "Pipelines" },
+    ] }
+    assert disk_filter_navigation(mut s)
+    assert s.rows.len() == 3 && s.spaces[0].row_end == 3 && s.rows[0].depth == 0 && s.rows[0].parent_kind == .Other
+    assert s.rows[1].depth == 1 && s.rows[1].parent_id == "work" && s.rows[2].item == "link:real"
+    assert search_row_index(s, .Task, "work") == .Some(0) && search_row_index(s, .Agent, "child") == .Some(1)
+}

@@ -1,0 +1,50 @@
+namespace happy.workspace
+
+test "discarded navigation has no placement while matching task channel and web link titles survive" {
+    let text = sidebar_example().replace("Review", "Pipelines").replace("general", "Pipelines").replace("Read me", "Pipelines")
+    text = text.replace("task:gone", "nav:pipelines").replace("\"link:guide\"", "\"nav:pipelines\",\"link:guide\"")
+    text = text.replace("nav:inbox", "nav:pipelines")
+    let .Some(s) = snapshot_decode(text, "avery") else { assert false; return }
+    assert s.rows.len() == 11 && s.spaces[0].widgets[0].row_end == 0 && s.inbox_rows.is_empty()
+    assert s.rows[2].kind == .Task && s.rows[2].title == "Pipelines"
+    assert s.rows[5].item == "link:guide" && s.rows[5].title == "Pipelines"
+    assert s.rows[7].kind == .Channel && s.rows[7].title == "Pipelines"
+    let restored = offline_faces_snapshot(s)
+    assert restored.rows == s.rows && restored.index.feed_rows[0] == 9
+    for row in restored.rows { assert destination_available(row.kind, row.id) && !sidebar_discarded(row.item) }
+}
+
+test "live layout updates preserve order and indexes when an unsupported page comes back" {
+    let .Some(s) = snapshot_decode(sidebar_example(), "avery") else { assert false; return }
+    let text = sidebar_move_reply().replace("nav:inbox", "nav:pipelines").replace("widget:today", "nav:unrecognized")
+    let .Some(edit) = sidebar_reproject(s.rows, text, 5, 8) else { assert false; return }
+    assert edit.rows.len() == 7 && edit.spaces[0].recents_start == 3 && edit.inbox_rows.is_empty()
+    assert edit.feed_rows[0] == 3 && edit.rows[3].unread == 8 && edit.channels.get("room")?[0] == 4
+    assert edit.rows[6].item == "task:notes" && edit.rows[6].parent_id == "docs"
+}
+
+test "a discarded split face leaves the visible task and its subtree in place" {
+    let .Some(s) = snapshot_decode(sidebar_example(), "avery") else { assert false; return }
+    for pair in ["\"task:same\",\"nav:pipelines\"", "\"nav:pipelines\",\"task:same\""] {
+        let text = sidebar_join_reply().replace("\"task:same\",\"channel:room\"", pair)
+        let .Some(edit) = sidebar_reproject(s.rows, text, 0, 0) else { assert false; return }
+        assert edit.rows.len() == 5 && edit.spaces[0].widgets[1].row_end == 3
+        assert edit.rows[0].parent_id.is_empty() && edit.rows[0].parent_kind == .Other && edit.rows[0].depth == 0
+        assert edit.rows[0].item == "task:same" && edit.rows[1].depth == 1 && edit.rows[2].depth == 2
+        assert edit.tasks.get("same")?[0] == 0 && edit.agents.get("leaf")?[0] == 2
+    }
+    let absent = sidebar_example().replace("channel:room", "nav:pipelines").replace("task:notes", "task:inaccessible")
+    let .Some(empty) = snapshot_decode(absent, "avery") else { assert false; return }
+    assert empty.rows.len() == 10 && empty.rows[7].item == "nav:activity"
+}
+
+test "only an exact old built in page identity passes offline validation for replay" {
+    let old = Row { kind: .Link, item: "nav:pipelines", id: "nav:pipelines", title: "Old label" }
+    assert offline_item(old) && !destination_available(old.kind, old.id) && sidebar_extra(old.item).is_none()
+    assert destination_available(.Task, "nav:pipelines") && destination_available(.Link, "pipelines")
+    old.id = "nav:files"
+    assert !offline_item(old)
+    old.id = "nav:unknown"
+    old.item = "nav:unknown"
+    assert !offline_item(old)
+}

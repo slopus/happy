@@ -42,15 +42,27 @@ function createServer(name, options, pause) {
   // Build only the selected server. A clean scale model can be discarded after switching.
   let materialized;
   const owners = options.multiOwner && name === 'Studio';
-  let taskImage = owners ? imageAsset('orbit') : null;
-  const pictureTask = 't10000000000000000000006';
+  const targets = new Set(options.taskPictures?.[name] ?? []);
+  if (owners) targets.add(6);
+  if (targets.size > 32 || [...targets].some(n => !Number.isInteger(n) || n < 1 || n > 10000)) {
+    throw Error('Expected up to 32 one-based picture ordinals per server');
+  }
+  const pictures = new Map();
+  const pictureIds = new Map();
+  function seedPicture(task, ordinal) {
+    if (!targets.has(ordinal)) return;
+    const image = imageAsset('orbit');
+    pictureIds.set(ordinal, task.id);
+    pictures.set(task.id, image);
+    task.avatar = image.meta;
+  }
   function model() {
     if (!materialized) {
       if (options.tenant) {
         pause.cool?.();
         pause.cool = () => { if (sequence === 10) materialized = undefined; };
       }
-      materialized = createModel(name, owners ? { ...options, taskPicture: taskImage?.meta } : options);
+      materialized = createModel(name, targets.size ? { ...options, seedPicture } : options);
     }
     return materialized;
   }
@@ -94,7 +106,7 @@ function createServer(name, options, pause) {
   }
   // Publish the same versioned status and direct-child count updates consumed by
   // the app. Return the batch for delayed replay without advancing the journal.
-  function activity(target, status) {
+  function activity(target, status, state = {}) {
     if (name !== 'Studio' || (!owners && !options.populated)) throw Error('Select a Studio activity fixture');
     if (!['idle', 'thinking', 'working', 'running_tools'].includes(status)) throw Error('Invalid agent stage');
     const ids = { root: 'a10000000000000000000002', large: 'a10000000000000000000001',
@@ -102,14 +114,29 @@ function createServer(name, options, pause) {
     const roots = snapshot().tasks.map(task => task.agent);
     const row = roots.flatMap(a => [a, ...a.subtasks]).find(a => a.id === ids[target]);
     if (!row || (['large', 'small'].includes(target) && !options.populated)) throw Error('No such activity target');
-    if (row.status === status) return [];
+    const changes = {};
+    if (row.status !== status) changes.status = status;
+    if (state.waiting !== undefined || status === 'idle') {
+      const waiting = status !== 'idle' && state.waiting;
+      if (Boolean(row.wait) !== Boolean(waiting)) {
+        const startedAt = options.now + sequence + 1;
+        changes.wait = waiting ? { startedAt, dueAt: startedAt + 60000 } : null;
+      }
+    }
+    if (state.question !== undefined || status === 'idle') {
+      const question = status !== 'idle' && state.question;
+      if (Boolean(row.pendingQuestionId) !== Boolean(question)) {
+        changes.pendingQuestionId = question ? `q${row.id.slice(1)}` : null;
+      }
+    }
+    if (!Object.keys(changes).length) return [];
     const batch = [];
     function update(agent, changes) {
       const n = sequence + batch.length + 1;
       batch.push(envelope(n, 'agent.updated', { agentId: agent.id, previousVersion: agent.version,
         version: cursor(n), changes: { ...changes, updatedAt: options.now + n } }));
     }
-    update(row, { status });
+    update(row, changes);
     const parent = roots.find(a => a.id === row.parentAgentId);
     if (parent && (row.status === 'idle') !== (status === 'idle')) {
       const running = parent.subtasks.filter(a => (a.id === row.id ? status : a.status) !== 'idle').length;
@@ -118,17 +145,54 @@ function createServer(name, options, pause) {
     publish(batch);
     return batch;
   }
-  function taskAvatar(mode) {
-    if (!owners || !['original', 'replacement', 'missing'].includes(mode)) throw Error('Expected the two-owner Studio fixture');
-    const current = snapshot().tasks.find(item => item.id === pictureTask);
-    if (!current) throw Error('Missing pictured task');
-    taskImage = mode === 'missing' ? null : imageAsset(mode === 'replacement' ? 'replacement' : 'orbit');
-    const avatar = taskImage?.meta ?? null;
-    if (avatar?.thumbhash !== current.avatar?.thumbhash) {
-      publish([envelope(sequence + 1, 'task.updated', {
-        taskId: current.id, previousVersion: current.version, version: cursor(sequence + 1), changes: { avatar, updatedAt: Date.now() },
-      })]);
+  function pipelineNav(present) {
+    if (!options.pipelines || name !== 'Studio' || typeof present !== 'boolean') throw Error('Expected the legacy Studio layout');
+    const { cursor: _, ...sidebar } = snapshot().sidebar;
+    const item = 'nav:pipelines';
+    const current = sidebar.entries.findIndex(entry => entry.item === item);
+    if ((current >= 0) === present) return [];
+    if (present) {
+      sidebar.hidden = sidebar.hidden.filter(entry => entry.item !== item);
+      sidebar.entries.push({ item, spaceId: 'home', widgetId: 'pin', orderKey: sidebar.entries.at(-1).orderKey + 'V' });
+    } else {
+      sidebar.entries.splice(current, 1);
+      sidebar.hidden.push({ spaceId: 'home', item });
     }
+    savedLayout = sidebar;
+    const batch = [envelope(sequence + 1, 'sidebar.updated', { revision: ++sidebar.revision })];
+    publish(batch);
+    return batch;
+  }
+
+  function taskAvatar(mode, ordinal = 6, { gap: expire = false } = {}) {
+    const data = model();
+    const taskId = pictureIds.get(ordinal);
+    const current = data.pictureTask(taskId);
+    if (!current || !['original', 'replacement', 'missing'].includes(mode)) throw Error('Unknown picture target or revision');
+    const image = mode === 'missing' ? null : imageAsset(mode === 'replacement' ? 'replacement' : 'orbit');
+    const avatar = image?.meta ?? null;
+    if (avatar?.thumbhash === current.avatar?.thumbhash) return [];
+    const batch = [envelope(sequence + 1, 'task.updated', { taskId, previousVersion: current.version,
+      version: cursor(sequence + 1), changes: { avatar, updatedAt: options.now + sequence + 1 } })];
+    pictures.set(taskId, image);
+    if (expire) gap(batch); else publish(batch);
+    return batch;
+  }
+
+  // A delayed upstream hint can arrive at a new cursor with a stale task
+  // version. Keep it in catch-up history without replacing the newer picture.
+  function staleTaskAvatar(batch) {
+    const previous = batch?.[0];
+    const { taskId, version, changes } = previous?.payload ?? {};
+    const row = model().pictureTask(taskId);
+    if (batch?.length !== 1 || previous.type !== 'task.updated' || !pictures.has(taskId) ||
+        !row || !Object.hasOwn(changes ?? {}, 'avatar') || !(version < row.version) ||
+        !history.has(position(previous.cursor))) throw Error('Expected an older task picture from this journal');
+    const old = history.get(position(previous.cursor));
+    if (old?.payload?.taskId !== taskId || old.payload.version !== version) throw Error('Mismatched picture event');
+    const delivery = [envelope(sequence + 1, 'task.updated', structuredClone(old.payload))];
+    appendEvents(delivery, true, false, false);
+    return delivery;
   }
   function avatar(mode) {
     if (!options.avatars || !original || !['original', 'replacement', 'missing', 'error'].includes(mode)) {
@@ -159,11 +223,15 @@ function createServer(name, options, pause) {
   }
 
   function publish(events, { deliver = true, filtered = false } = {}) {
+    appendEvents(events, deliver, filtered, true);
+  }
+
+  function appendEvents(events, deliver, filtered, apply) {
     for (const event of events) {
       if (event.cursor !== cursor(sequence + 1)) throw new Error('Expected consecutive workspace cursor');
       const change = structuredClone(event);
       history.set(++sequence, filtered ? null : change);
-      if (!filtered) model().apply(change);
+      if (!filtered && apply) model().apply(change);
       if (sequence - floor > 8192) history.delete(++floor);
     }
     if (deliver && !filtered) replay(events);
@@ -393,8 +461,11 @@ function createServer(name, options, pause) {
     if (fault) return send(fault.status, { code: fault.code });
     const after = params.get('after');
     switch (operation) {
-      case 'taskAvatar': return taskAvatar[1] === pictureTask && taskImage
-        ? send(200, taskImage.bytes) : send(404, { code: 'not_found' });
+      case 'taskAvatar': {
+        if (targets.size && !materialized) model();
+        const picture = pictures.get(taskAvatar[1]);
+        return picture ? send(200, picture.bytes) : send(404, { code: 'not_found' });
+      }
       case 'subtask': {
         if (Object.keys(body).some(key => !['afterId', 'mutationId'].includes(key)) ||
             [body.afterId, body.mutationId].some(field => field != null && typeof field !== 'string')) return invalid();
@@ -492,6 +563,7 @@ function createServer(name, options, pause) {
         const expected = req.headers?.['if-match']?.trim().replace(/^"|"$/g, '');
         if (expected !== undefined) {
           if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(expected)) return invalid();
+          counts.conditionalRequests = (counts.conditionalRequests ?? 0) + 1;
           if (expected !== profile.version) return send(409, { code: 'conflict', currentVersion: profile.version, profile });
         }
         const { name = profile.name, email = profile.email, mutationId } = body;
@@ -540,8 +612,8 @@ function createServer(name, options, pause) {
     disconnect();
   }
   const controls = { snapshot, insertActivity, metrics, publish, replay, disconnect, gap, holdNext, failNext, mismatchNext,
-    avatar, taskAvatar, activity, delay, offline, offlineChanges, loseNextAck, timings: () => structuredClone(log),
-    orderedTasks: space => model().orderedTasks(space), seedTasks: count => model().seedTasks(count), sequence: () => sequence,
+    avatar, taskAvatar, staleTaskAvatar, pipelineNav, activity, delay, offline, offlineChanges, loseNextAck, timings: () => structuredClone(log),
+    orderedTasks: space => model().orderedTasks(space), seedTasks: count => { pictures.clear(); pictureIds.clear(); model().seedTasks(count); }, sequence: () => sequence,
     heartbeat: () => { for (const res of streams) write(res, ': keepalive\n\n'); } };
   function resume(from) {
     if (from < floor) disconnect();

@@ -1,0 +1,37 @@
+namespace happy.workspace
+
+test "Long transient setting failures keep one mutation and cap the retry delay" {
+    let s = merge_sample(.HideSubtasks, "00000000000000000000000000000001")
+    s.actions.preferences.write = PreferenceWrite {
+        mutation: s.actions.preferences.edits[0].version.clone(), value: .Bool(true), updated_at: 20,
+    }
+    let bytes = actions_encode(s)
+    let body = preference_body(s.actions.preferences.write)
+    assert preference_backoff(mut s.actions.preferences.write, 100) == 300
+    assert preference_backoff(mut s.actions.preferences.write, 400) == 1200
+    for _ in 0..20 { let _ = preference_backoff(mut s.actions.preferences.write, 2000) }
+    assert s.actions.preferences.write.deadline == 32000 && s.actions.preferences.write.id == 0
+    assert preference_body(s.actions.preferences.write) == body && actions_encode(s) == bytes
+    assert s.settings.pending_sync && s.settings.hide_subtasks
+    preference_finish(mut s, true)
+    assert !s.settings.saving && !s.settings.error.is_empty() && !s.settings.hide_subtasks
+}
+
+test "A status response lost during delivery requires verification even across restart" {
+    let s = pending_sample()
+    let prior = actions_encode(s)
+    s.actions.status.id = 94
+    s.actions.status.overlay = true
+    status_response(mut s, happy.ui.Event { kind: .Http, id: 94, status: 503, now_ms: 8 }, 0)
+    assert s.status.saving && s.actions.status.verify && s.actions.status.deadline == 1008
+    assert actions_encode(s) == prior && s.actions.status.id == 0
+    for _ in 0..12 { status_retry(mut s.actions.status, 50) }
+    assert s.actions.status.deadline == 30050 && actions_encode(s) == prior
+    let next = action_sample()
+    let .Some(record) = decode_actions(next, prior) else { assert false; return }
+    assert restore_actions(mut next, move record) && next.actions.status.verify
+    status_install(mut next, "", "On the train", 12)
+    assert !next.status.saving && next.status.error.is_empty() && !next.actions.status.verify
+    status_install(mut s, "", "Changed elsewhere", 13)
+    assert !s.status.saving && s.status.text == "Changed elsewhere" && !s.status.error.is_empty()
+}

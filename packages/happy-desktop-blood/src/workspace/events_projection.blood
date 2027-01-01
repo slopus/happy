@@ -25,6 +25,15 @@ priv fn matching_row(rows: Vec<Row>, index: Map<str, Vec<u64>>, kind: Kind, id: 
     .None
 }
 
+/// Resolve one task across search, restored visits and duplicate placements.
+pub fn task_kind(s: Store, id: str) -> Option<Kind> {
+    if s.index.tasks.get_view(id) is .Some(positions) && !positions.is_empty() {
+        return .Some(s.rows[positions[0]].kind)
+    }
+    if s.index.directory_tasks.lookup(id) is .Some(at) { return .Some(s.directory[at].kind) }
+    .None
+}
+
 /// Resolve an existing selection without scanning a newly ordered sidebar.
 pub fn search_row_index(s: Store, kind: Kind, id: str) -> Option<u64> {
     match kind {
@@ -211,6 +220,8 @@ priv fn patch_positions(mut rows: Vec<Row>, mut dirty: Dirty, positions: Vec<u64
         let mentions = rows[i].mentions
         let marker = rows[i].unread_marker
         let was_unread = rows[i].unread != 0
+        let versioned = !d.task_version.is_empty() && rows[i].task_version != d.task_version
+        if versioned { rows[i].task_version = d.task_version.clone() }
         let visible = patch_row(mut rows[i], d)
         if d.appearance.picture && picture_row(mut rows[i], d.appearance) {
             dirty.pictures = true
@@ -230,7 +241,7 @@ priv fn patch_positions(mut rows: Vec<Row>, mut dirty: Dirty, positions: Vec<u64
                 fence = true
             }
         }
-        if visible || fence || mentions != rows[i].mentions || marker != rows[i].unread_marker {
+        if visible || versioned || fence || mentions != rows[i].mentions || marker != rows[i].unread_marker {
             dirty.changed.push(i)
         }
     }
@@ -265,7 +276,17 @@ priv fn activity_parents(rows: Vec<Row>, index: RowIndex, mut dirty: Dirty, star
     }
 }
 
+// Resource versions are independent of event delivery order. An older
+// resource can be delivered again under a newer log cursor, including after
+// offline restore or while replaying a late snapshot's buffered changes.
+priv fn task_outdated(s: Store, d: Delta) -> bool {
+    if d.task_version.is_empty() { return false }
+    let current = known_task_version(s, d.id)
+    d.task_version < current || (d.task_version == current && !d.task_complete)
+}
+
 priv fn project_delta(mut s: Store, d: Delta, now: u64) {
+    if task_outdated(s, d) { return }
     let spoke = server_unread(s)
     match d.change {
         .Task | .Membership => patch_index(mut s.rows, mut s.dirty, s.index.tasks, d, now),

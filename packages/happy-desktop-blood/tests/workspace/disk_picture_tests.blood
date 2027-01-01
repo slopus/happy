@@ -9,6 +9,7 @@ test "task picture replacement and clearing at one stable row survive compact re
     let position: u64 = 6
     r.pages.rows[position].avatar = "first"
     r.pages.rows[position].avatar_kind = "image"
+    s.rows[position].task_version = "00000000-0001-7000-8000-000000000002"
     s.rows[position].avatar = "replacement"
     s.rows[position].avatar_kind = "image"
     s.rows[position].avatar_source = "user"
