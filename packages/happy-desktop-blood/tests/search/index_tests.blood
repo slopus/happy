@@ -72,3 +72,42 @@ test "long labels and tasks beyond the cache remain searchable" {
     let _ = settle(mut s, store)
     assert active_key(s) == "task:8499" && s.index.labels.len() == 8192
 }
+
+test "typing, deleting and retyping select the live end task before any timer" {
+    let store = long_list(5000)
+    let s = State { field: happy.controls.field("S50T05000"), text: "S50T05000", scope: .Agents }
+    let text = happy.ui.Event { kind: .Text, ..window() }
+    rebuild(mut s, store, text, true)
+    assert active_key(s) == "task:4999" && !scanning(s.index)
+    s.text = "S50T0500"
+    rebuild(mut s, store, happy.ui.Event { kind: .Key, ..window() }, true)
+    assert active_key(s) == "task:4999" && !scanning(s.index)
+    store.search = happy.workspace.Search {
+        revision: 2, scope: .Agents, phase: .Ready, query: "S50T0500",
+        results: [happy.workspace.Hit { kind: .Task, id: "old", title: "Late answer" }],
+    }
+    s.text = "S50T05000"
+    rebuild(mut s, store, text, true)
+    assert s.results.lines.len() == 1 && !scanning(s.index)
+    let .Open(hit) = s.results.lines[s.selected].choice.action else { assert false; return }
+    assert hit.id == "4999" && hit.kind == .Task
+    s = new()
+    assert s.index.labels.is_empty() && active_key(s).is_empty()
+}
+
+test "large multilingual scans resume with no obsolete row or false empty message" {
+    let store = long_list(1000)
+    let title = ""
+    for _ in 0..36 { title.push("Mémoire 東京 ") }
+    for i in 128..999 { store.rows[i].title = title.clone() }
+    let s = State { field: happy.controls.field("review"), text: "review", scope: .Agents }
+    let e = happy.ui.Event { kind: .Text, ..window() }
+    rebuild(mut s, store, e, true)
+    assert !active_key(s).is_empty()
+    s.text = "S50T05000"
+    rebuild(mut s, store, e, true)
+    assert scanning(s.index) && s.index.more.cursor > 0
+    assert s.results.notice == "Searching…" && active_key(s).is_empty()
+    let _ = settle(mut s, store)
+    assert active_key(s) == "task:999"
+}

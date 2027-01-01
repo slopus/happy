@@ -12,6 +12,8 @@ priv struct Scan {
     total: u64 = 0,
     matches: Vec<Ranked> = [],
     seen: Set<str> = Set.new(),
+    label_bytes: u64 = 0,
+    admitted: u64 = 0,
 }
 
 priv fn start_scan(mut index: Index, store: happy.workspace.Store, scope: happy.workspace.SearchScope, text: str) {
@@ -40,6 +42,7 @@ priv fn ranked_hit(mut scan: Scan, hit: happy.workspace.Hit, at: u64, activity: 
     }
     let choice = choice_for(hit, 0)
     if !scan.seen.insert(choice.key.clone()) { return }
+    scan.admitted += 1
     scan.matches.push(Ranked { score, order: at + 128, updated_at: activity, choice: move choice })
 }
 
@@ -89,6 +92,7 @@ priv fn advance(mut index: Index, store: happy.workspace.Store) -> bool {
     for i in index.more.cursor..stop {
         if i < index.more.row_count {
             let row = store.rows[(first + i) % index.count]
+            index.more.label_bytes += row.title.len()
             if i == index.labels.len() && i < 8192 {
                 index.labels.push(cached_title(row.title))
             }
@@ -103,7 +107,9 @@ priv fn advance(mut index: Index, store: happy.workspace.Store) -> bool {
             }
         } else {
             let at = i - index.more.row_count + 128
-            extra_hit(mut index.more, store.directory[at], i, 0)
+            let hit = store.directory[at]
+            index.more.label_bytes += hit.title.len() + hit.snippet.len()
+            extra_hit(mut index.more, hit, i, 0)
         }
     }
     index.more.cursor = stop
@@ -112,9 +118,21 @@ priv fn advance(mut index: Index, store: happy.workspace.Store) -> bool {
     true
 }
 
-// Let the first changed batch paint immediately. If the query has no early
-// matches, avoid a timer round trip per 128 rows. Charge extra for multi-word
-// queries. The synchronous input path only searches the initial prefix.
+// Finish a typical 5,000-row search before the next Enter event can arrive.
+// Check the budget every 128 rows. Complex queries, long labels and frequent
+// changes to the top 50 yield to a scheduled continuation.
+priv fn scan_input(mut index: Index, store: happy.workspace.Store) {
+    if index.more.q.text.is_empty() { return }
+    let words = std.num.max(1, index.more.q.words.len())
+    let batches = std.num.max(1, 40 / words)
+    for _ in 0..batches {
+        if !scanning(index) || index.more.label_bytes * words >= 327680 || index.more.admitted >= 256 { break }
+        let _ = advance(mut index, store)
+    }
+}
+
+// Return to the host as soon as a continuation has something new to paint.
+// Coalesce empty batches so an absent match needs fewer timer callbacks.
 priv fn scan_step(mut index: Index, store: happy.workspace.Store) -> bool {
     let batches = std.num.max(1, 8 / std.num.max(1, index.more.q.words.len()))
     for _ in 0..batches {

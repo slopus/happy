@@ -54,6 +54,7 @@ priv fn rebuild(mut s: State, store: happy.workspace.Store, e: happy.ui.Event, r
         if reset || !s.index.more.initialized || s.directory_revision != store.directory_revision {
             start_scan(mut s.index, store, s.scope, s.text)
             if !reset { revalidate(mut s.index, store, s.results) }
+            else if e.kind is .Key | .Text | .Up { scan_input(mut s.index, store) }
         }
     } else { s.index.more = Scan {} }
     s.results = project(store, s.index, s.recent, s.hidden, e.native, s.text, s.scope)
@@ -104,7 +105,7 @@ priv fn scope_change(mut s: State, mut store: happy.workspace.Store, scope: happ
     if scope == s.scope { return }
     s.scope = scope
     happy.workspace.search_scope_update(mut store, scope)
-    rebuild(mut s, store, e, true)
+    input_results(mut s, store, e)
 }
 
 priv fn number_index(s: State, key: str) -> Option<u64> {
@@ -172,7 +173,12 @@ priv fn edit(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event, 
     if text == s.text { return }
     s.text = text.clone()
     happy.workspace.search_update(mut store, text)
+    input_results(mut s, store, e)
+}
+
+priv fn input_results(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
     rebuild(mut s, store, e, true)
+    if s.index.more.cursor > 0 { happy.ui.work(s.index.more.cursor, 0, 0) }
 }
 
 // Hosts supply the latest pointer position with keyboard input. Keep the
