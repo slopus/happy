@@ -1,4 +1,5 @@
 import { createIO } from './io.mjs'
+import { createGrain } from './grain.mjs'
 
 const families = ['Figtree', 'Ionicons', 'Octicons', 'JetBrainsMono']
 const assets = new URL('./assets/', import.meta.url)
@@ -34,6 +35,7 @@ function color(value) {
 }
 
 function drawing(ctx, read, invalidate) {
+  const grain = createGrain()
   const images = new Map()
   const used = new Set()
   let preloading = new Set(), waiting = null
@@ -188,6 +190,7 @@ function drawing(ctx, read, invalidate) {
 
   function finish() {
     while (clips.length > 1) restore()
+    grain.finish()
     if (!usedLayer) spare = null
     usedLayer = false
     if (ctx.canvas.style.cursor !== cursor) ctx.canvas.style.cursor = cursor
@@ -236,7 +239,7 @@ function drawing(ctx, read, invalidate) {
   }
 
   const imports = {
-    hb_grain() { return 0 }, // Use the bundled sky and animated strips on the web.
+    hb_grain(...args) { return grain.draw(ctx, ...args) },
     hb_shadow: shadow,
     hb_gradient: gradientRect,
     hb_sweep(x, y, w, h, x1, y1, x2, y2, base, peak) {
